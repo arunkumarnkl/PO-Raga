@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ragasaan PO | Migration Preview</title><link rel="stylesheet" href="./style.css"></head>
+<body>
+<div class="shell">
+<aside class="side"><div class="brand"><div class="brand-icon">R</div><div><b>RAGASAAN</b><small>Purchase Order Studio</small></div></div>
+<div class="tag">MIGRATION PREVIEW</div>
+<nav aria-label="Main navigation">
+<button class="nav active" data-tab="dashboard">◫ &nbsp; Dashboard</button>
+<button class="nav" data-tab="calculator">▦ &nbsp; PO Calculator</button>
+<button class="nav" data-tab="recipes">♧ &nbsp; Recipe Book</button>
+<button class="nav" data-tab="orders">▤ &nbsp; Purchase Orders</button>
+<button class="nav" data-tab="admin">⚙ &nbsp; Admin & Database</button>
+</nav>
+<div class="side-footer">Live data is intentionally disconnected.<br>Authentication and D1 integration pending.</div></aside>
+<main><header><div><p class="eyebrow">RAGASAAN • OPERATIONS</p><h1 id="page-title">Purchase Order Dashboard</h1></div><div class="header-actions"><span class="status"><i></i> Preview only</span></div></header>
+<div class="notice" role="status"><b>Safe development preview.</b> Synthetic sample figures only. No real supplier data or user records are loaded. Do not use for actual purchase orders.</div>
+<section id="dashboard" class="page active">
+<div class="stats"><div class="stat lavender"><small>Application modules</small><strong>4</strong><span>Calculation · Recipes · PO · Admin</span></div>
+<div class="stat peach"><small>Database migration</small><strong>Pending</strong><span>Requires protected Cloudflare D1</span></div>
+<div class="stat mint"><small>Export parity</small><strong>Pending</strong><span>DOCX comparison required</span></div></div>
+<div class="panel"><h2>Migration checklist</h2><div class="checks"><p>✓ Isolated migration branch created</p><p>✓ Initial responsive UI and pure-calculation regression fixtures</p><p>○ Complete Python-to-web calculation parity</p><p>○ Secure login and role permissions</p><p>○ D1 import, persistence, images and Word export</p><p>○ Cross-browser checks and production approval</p></div></div>
+</section>
+<section id="calculator" class="page">
+<div class="section-head"><div><h2>Purchase order calculation</h2><p>Demonstration of combined individual demand, followed by case rounding.</p></div></div>
+<div class="panel formgrid"><label>Breakfast guests<input id="breakfast" type="number" min="0" max="100000" value="100"></label>
+<label>Lunch guests<input id="lunch" type="number" min="0" max="100000" value="150"></label>
+<label>Dinner guests<input id="dinner" type="number" min="0" max="100000" value="200"></label>
+<button id="calc" class="primary">Calculate sample</button></div>
+<div class="panel"><h2>Illustrative purchase quantities</h2><p class="muted">Synthetic data. These are NOT your real event rules.</p><div id="calc-results" aria-live="polite"></div></div>
+</section>
+<section id="recipes" class="page"><div class="panel"><h2>Recipe Book</h2><p>Reserved for category-grouped recipe cards with 2 cm thumbnails, ingredients with quantities, and garnish/glassware.</p><p class="muted">Live recipes, editing and image uploads remain disabled until authenticated backend integration is validated.</p></div></section>
+<section id="orders" class="page"><div class="panel"><h2>Purchase Orders</h2><p>Supplier-grouped preview, meal-wise breakdown, inventory and Word downloads will be enabled after conversion tests.</p><button disabled>Download Word (not available in preview)</button></div></section>
+<section id="admin" class="page"><div class="panel"><h2>Admin & Database</h2><p>All user, vendor, ingredient and recipe edits must use an authenticated server-side API. There is no direct browser access to GitHub tokens.</p><button disabled>Manage users (backend pending)</button></div></section>
+</main></div><script type="module" src="./src/app.mjs"></script></body></html>
