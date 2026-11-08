@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ragasaan PO · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
+<header class="topbar"><div class="logo">R</div><div><strong>RAGASAAN</strong><small>Purchase Order Studio · Secure Workspace</small></div><span class="environment">LIVE MIGRATION · STAGING ONLY</span></header>
+<main><div class="notice">Secure account setup is under development. This environment does not yet create or manage real purchase orders. Continue using the existing Streamlit app for operational orders.</div>
+<div id="status" aria-live="polite"></div>
+<section id="setup" class="panel" hidden><h1>Set up the first Administrator</h1><p>A one-time setup key must be configured as a Cloudflare Worker secret. No default credentials are supplied.</p>
+<form id="setup-form"><label>One-time setup key<input name="setupKey" type="password" autocomplete="off" required minlength="32"></label>
+<label>Admin username<input name="username" autocomplete="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+"></label>
+<label>New admin password<input name="password" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label>
+<label>Confirm password<input name="confirmation" type="password" autocomplete="new-password" required minlength="14"></label><button type="submit">Create Administrator</button></form></section>
+<section id="login" class="panel" hidden><h1>Sign in</h1><form id="login-form"><label>Username<input name="username" autocomplete="username" required></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required></label><button type="submit">Sign in</button></form></section>
+<section id="password" class="panel" hidden><h1>Change password</h1><p>Your password must be updated before accessing the workspace, or use this form for a voluntary password change.</p>
+<form id="password-form"><label>Current password<input name="currentPassword" type="password" autocomplete="current-password" required></label>
+<label>New password (14–128 characters)<input name="newPassword" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label>
+<label>Confirm new password<input name="confirmation" type="password" autocomplete="new-password" required></label>
+<button type="submit">Change password</button><button type="button" id="cancel-password" class="secondary">Cancel</button></form></section>
+<section id="workspace" hidden><div class="workspace-head"><div><h1>Secure Ragasaan Workspace</h1><p id="who"></p></div>
+<div class="actions"><button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button></div></div>
+<div class="grid"><div class="panel"><h2>Purchase Orders</h2><p>Live PO calculations, supplier selection and Word exports are not enabled yet. Operational migration and parity tests are still required.</p><button disabled>New Purchase Order (coming after validation)</button></div>
+<div class="panel"><h2>Recipe Book</h2><p>Role-controlled read-only recipe book and photo assets will be added after the protected data import.</p><button disabled>Recipe Book (not connected)</button></div></div>
+<section id="admin" class="panel" hidden><h2>Administrator · Users</h2><p>Only administrators can create accounts or change roles. New users must change their password at first login.</p><form id="new-user-form" class="horizontal">
+<label>New username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+"></label>
+<label>Role<select name="role"><option>Standard user</option><option>Bartenders</option><option>Admin</option></select></label>
+<label>Temporary password<input name="password" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label><button type="submit">Add user</button></form>
+<div class="tablewrap"><table><thead><tr><th>Username</th><th>Role</th><th>First login reset</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div></section>
+</section>
+</main><script type="module" src="./app.mjs"></script></body></html>
