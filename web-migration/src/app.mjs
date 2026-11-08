@@ -26,6 +26,10 @@ function recordInputs(){
 }
 function renderSelections(){
  const names=$("selected-drinks"),alcohol=$("selected-alcohol");names.replaceChildren();alcohol.replaceChildren();
+ $("drink-selected-count").textContent=String(state.drinks.length);
+ $("alcohol-selected-count").textContent=String(state.alcohol.length);
+ if(!state.drinks.length)names.append(text("p","No drinks selected yet","muted"));
+ if(!state.alcohol.length)alcohol.append(text("p","No alcohol selected yet","muted"));
  for(const [i,[name,qty]] of state.drinks.entries()){
   const r=text("div",name+" · "+qty+" servings","selection");
   const b=text("button","Remove");b.type="button";b.addEventListener("click",()=>{state.drinks.splice(i,1);renderSelections();});r.append(b);names.append(r);
