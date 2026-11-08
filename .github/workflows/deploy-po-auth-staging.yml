@@ -1,0 +1,64 @@
+name: Deploy Ragasaan PO Secure Admin STAGING (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: 'Type STAGING_ONLY to confirm this never replaces production'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-auth-staging-deploy
+  cancel-in-progress: false
+jobs:
+  staging:
+    if: ${{ inputs.confirm_staging == 'STAGING_ONLY' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-migration
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ secrets.RAGASAAN_D1_STAGING_ID }}
+      ADMIN_SETUP_KEY: ${{ secrets.RAGASAAN_ADMIN_SETUP_KEY }}
+      AUTH_RATE_SECRET: ${{ secrets.RAGASAAN_AUTH_RATE_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reject missing or malformed staging configuration
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          [[ "$D1_DATABASE_ID" =~ ^[0-9a-fA-F-]{36}$ ]]
+          test "${#ADMIN_SETUP_KEY}" -ge 32
+          test "${#AUTH_RATE_SECRET}" -ge 32
+          test "$ADMIN_SETUP_KEY" != "$AUTH_RATE_SECRET"
+      - name: Run full regression suite
+        run: npm test
+      - name: Check live-auth syntax and static asset separation
+        run: |
+          node --check live/worker.mjs
+          node --check live/auth.mjs
+          node --check live/public/app.mjs
+          test ! -d live/public/database
+          test ! -f live/public/users.json
+          test ! -f live/public/.dev.vars
+      - name: Configure isolated staging Worker and D1 binding
+        run: |
+          cp wrangler.live.example.toml wrangler.live.toml
+          sed -i "s/REPLACE_WITH_CREATED_D1_DATABASE_ID/$D1_DATABASE_ID/" wrangler.live.toml
+          grep -q 'name = "ragasaan-po-live-staging"' wrangler.live.toml
+      - name: Apply authentication migrations to staging D1 only
+        run: npx --yes wrangler@4 d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml
+      - name: Deploy standalone auth staging Worker
+        run: npx --yes wrangler@4 deploy --config wrangler.live.toml
+      - name: Install bootstrap and rate-limit secrets in staging Worker
+        run: |
+          printf '%s' "$ADMIN_SETUP_KEY" | npx --yes wrangler@4 secret put ADMIN_SETUP_KEY --config wrangler.live.toml
+          printf '%s' "$AUTH_RATE_SECRET" | npx --yes wrangler@4 secret put AUTH_RATE_SECRET --config wrangler.live.toml
+      - name: Deployment note
+        run: echo "STAGING ONLY. Create first Administrator from staging UI; production Streamlit remains unchanged."
