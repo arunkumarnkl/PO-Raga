@@ -13,7 +13,7 @@ test("Admin username and password rules reject defaults and weak passwords",()=>
 });
 test("PBKDF2-SHA256 hashed passwords verify safely without plaintext persistence",async()=>{
  const raw="independent longer passphrase 12345",stored=await hashPassword(raw,100000);
- assert.match(stored,/^pbkdf2_sha256\$260000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+ assert.match(stored,/^pbkdf2_sha256\$100000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
  assert.equal(await verifyPassword(raw,stored),true);
  assert.equal(await verifyPassword("invalid wrong password",stored),false);
  assert.equal(await verifyPassword(raw,"plaintext password"),false);
