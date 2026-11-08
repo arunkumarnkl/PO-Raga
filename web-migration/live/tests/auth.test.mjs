@@ -12,8 +12,8 @@ test("Admin username and password rules reject defaults and weak passwords",()=>
  assert.equal(passwordValid("OwnerAdminLongPass999","admin"),false);
 });
 test("PBKDF2-SHA256 hashed passwords verify safely without plaintext persistence",async()=>{
- const raw="independent longer passphrase 12345",stored=await hashPassword(raw,260000);
- assert.match(stored,/^pbkdf2_sha256\$260000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+ const raw="independent longer passphrase 12345",stored=await hashPassword(raw,100000);
+ assert.match(stored,/^pbkdf2_sha256\$100000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
  assert.equal(await verifyPassword(raw,stored),true);
  assert.equal(await verifyPassword("invalid wrong password",stored),false);
  assert.equal(await verifyPassword(raw,"plaintext password"),false);
@@ -89,4 +89,12 @@ test("bootstrap is single-use; sessions, CSRF, Admin permissions and forced pass
  assert.equal(badOrigin.status,403);
  const out=await read(await worker.fetch(post("/api/auth/logout",{},{...headers,"X-CSRF-Token":profile.json.csrf}),env));
  assert.equal(out.status,200);assert.equal((await worker.fetch(get("/api/auth/me",headers),env)).status,401);
+});
+
+test("Cloudflare-compatible password KDF rejects PBKDF2 iterations above runtime ceiling",async()=>{
+ const raw="Secure test passphrase 56384719";
+ const hash=await hashPassword(raw);
+ assert.ok(hash.startsWith("pbkdf2_sha256$100000$"));
+ assert.equal(await verifyPassword(raw,hash),true);
+ assert.equal(await verifyPassword(raw,hash.replace("$100000$","$310000$")),false);
 });

@@ -36,7 +36,11 @@ async function installAdmin(request,env){
  if(!await secureSecretMatch(incoming,env.ADMIN_SETUP_KEY))return fault(403,"SETUP_KEY_INVALID");
  const info=await body(request),username=String(info.username||"").trim(),password=info.password;
  if(!usernameValid(username)||!passwordValid(password,username))return fault(422,"USE_USERNAME_3_TO_40_AND_PASSWORD_14_TO_128");
- const id=crypto.randomUUID(),hash=await hashPassword(password),timestamp=now();
+ const id=crypto.randomUUID();
+ let hash;
+ try { hash=await hashPassword(password); }
+ catch(e){console.error("admin_bootstrap_password_hash_failed",{errorName:String(e?.name||"Error"),stage:"password_hash"});return fault(503,"PASSWORD_HASH_UNAVAILABLE");}
+ const timestamp=now();
  try{
   // D1 batch is transactional: concurrent bootstrap attempts cannot both insert singleton.
   await env.DB.batch([
@@ -67,7 +71,7 @@ async function signIn(request,env){
  if(await rateStatus(env.DB,key))return fault(429,"TOO_MANY_ATTEMPTS");
  const user=await env.DB.prepare("SELECT id,username,password_hash,role,must_reset FROM auth_users WHERE username=? COLLATE NOCASE").bind(username).first();
  // Perform comparable PBKDF2 work for unknown users to reduce username enumeration.
- const dummy="pbkdf2_sha256$310000$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000";
+ const dummy="pbkdf2_sha256$100000$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000";
  const valid=await verifyPassword(password,user?.password_hash||dummy);
  if(!user||!valid){await failLogin(env.DB,key);return fault(401,"INVALID_CREDENTIALS");}
  await env.DB.prepare("DELETE FROM auth_login_attempts WHERE rate_key=?").bind(key).run();
