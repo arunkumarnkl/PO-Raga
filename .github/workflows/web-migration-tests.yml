@@ -1,0 +1,30 @@
+name: Ragasaan PO web-migration checks
+on:
+  push:
+    branches: [feature/cloudflare-po-migration]
+    paths:
+      - 'web-migration/**'
+      - '.github/workflows/web-migration-tests.yml'
+  pull_request:
+    paths:
+      - 'web-migration/**'
+      - '.github/workflows/web-migration-tests.yml'
+jobs:
+  calculate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-migration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run parity-focused unit tests
+        run: npm test
+      - name: Check JavaScript syntax
+        run: |
+          node --check src/calculations.mjs
+          node --check src/app.mjs
+          node --check src/wizard-model.mjs
+          node --check src/docx-export.mjs
