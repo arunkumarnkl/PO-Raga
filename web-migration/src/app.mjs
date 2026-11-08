@@ -9,6 +9,8 @@ const showError=message=>{window.alert(message);};
 function refreshInputs(){
  for(const [key,id] of [["eventName","event-name"],["eventDate","event-date"],["venue","venue"],["contact","contact"],["address","address"],["deliveryTime","delivery-time"]])$(id).value=state[key]||"";
  $("soft-package").value=state.softPackage;$("mixer-package").value=state.mixerPackage;
+ for(const radio of document.querySelectorAll('input[name="alcohol-package"]'))radio.checked=(radio.value===(state.alcoholPackage===false?"no":"yes"));
+ $("alcohol-selection-panel").hidden=state.alcoholPackage===false;
  for(const m of ["Breakfast","Lunch","Dinner"]){
    const count=document.querySelector('[data-guests="'+m+'"]'),toggle=document.querySelector('[data-meal="'+m+'"]');
    count.value=state.meals[m]||0;toggle.checked=state.meals[m]>0;count.disabled=!toggle.checked;
@@ -18,6 +20,7 @@ function refreshInputs(){
 function recordInputs(){
  for(const [key,id] of [["eventName","event-name"],["eventDate","event-date"],["venue","venue"],["contact","contact"],["address","address"],["deliveryTime","delivery-time"]])state[key]=$(id).value.trim();
  state.softPackage=$("soft-package").value;state.mixerPackage=$("mixer-package").value;
+ state.alcoholPackage=document.querySelector('input[name="alcohol-package"]:checked')?.value!=="no";
  for(const m of ["Breakfast","Lunch","Dinner"]){
   const active=document.querySelector('[data-meal="'+m+'"]').checked;
   state.meals[m]=active?cleanInt(document.querySelector('[data-guests="'+m+'"]').value):0;
@@ -91,6 +94,9 @@ $("next").addEventListener("click",()=>showStep(step+1));$("back").addEventListe
 for(const meal of document.querySelectorAll("[data-meal]"))meal.addEventListener("change",()=>{
  const m=meal.dataset.meal,count=document.querySelector('[data-guests="'+m+'"]');count.disabled=!meal.checked;if(meal.checked&&Number(count.value)===0)count.value=100;});
 for(const key of ["event-name","venue","soft-package","mixer-package"])$(key).addEventListener("change",recordInputs);
+for(const radio of document.querySelectorAll('input[name="alcohol-package"]'))radio.addEventListener("change",()=>{
+ recordInputs();$("alcohol-selection-panel").hidden=state.alcoholPackage===false;
+});
 for(const [name] of Object.entries(DEMO_CATALOG.recipes))$("drink-list").append(Object.assign(document.createElement("option"),{value:name}));
 for(const [name] of Object.entries(DEMO_CATALOG.alcohol))$("alcohol-list").append(Object.assign(document.createElement("option"),{value:name}));
 $("add-drink").addEventListener("click",()=>{
