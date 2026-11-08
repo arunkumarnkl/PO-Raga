@@ -17,8 +17,44 @@
 <button type="submit">Change password</button><button type="button" id="cancel-password" class="secondary">Cancel</button></form></section>
 <section id="workspace" hidden><div class="workspace-head"><div><h1>Secure Ragasaan Workspace</h1><p id="who"></p></div>
 <div class="actions"><button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button></div></div>
-<div class="grid"><div class="panel"><h2>Purchase Orders</h2><p>Live PO calculations, supplier selection and Word exports are not enabled yet. Operational migration and parity tests are still required.</p><button disabled>New Purchase Order (coming after validation)</button></div>
+<div class="grid"><div class="panel"><h2>Purchase Orders</h2><p>Live PO calculations, supplier selection and Word exports are not enabled yet. Operational migration and parity tests are still required.</p><button type="button" id="open-po" class="secondary">Open calculation workspace</button></div>
 <div class="panel"><h2>Recipe Book</h2><p>Role-controlled read-only recipe book and photo assets will be added after the protected data import.</p><button type="button" id="open-recipes" class="secondary">View protected Recipe Book</button></div></div>
+<section class="panel" id="po-workspace" hidden>
+<div class="workspace-head"><div><h2>New Purchase Order · Calculation workspace</h2><p>Real D1 master rules · Staging only · Quantities require parity approval before ordering</p></div><button type="button" id="close-po" class="secondary">Close</button></div>
+<div class="stepper"><span>1 Event and sessions</span><span>2 Drinks & Alcohol</span><span>3 Review quantities</span><span>4 Supplier preview</span></div>
+<form id="po-form" class="po-form">
+<div class="po-grid">
+<label>Event name<input name="eventName" id="po-name" placeholder="Event name" required maxlength="100"></label>
+<label>Event date<input name="eventDate" type="date" id="po-date" required></label>
+<label>Venue<input name="venue" id="po-venue" placeholder="Delivery venue" required maxlength="150"></label>
+<label>Soft drinks<select id="po-soft"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
+<label>Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
+<label>Alcohol Package<select id="po-alcohol-enabled"><option value="no">No</option><option value="yes">Yes</option></select></label>
+</div>
+<h3>Meal sessions · guests and tables</h3>
+<div class="po-sessions">
+<label>Breakfast guests<input id="po-b" type="number" min="0" max="100000" value="0"></label>
+<label>Breakfast tables<input id="po-bt" type="number" min="0" max="10000" placeholder="Auto"></label>
+<label>Lunch guests<input id="po-l" type="number" min="0" max="100000" value="0"></label>
+<label>Lunch tables<input id="po-lt" type="number" min="0" max="10000" placeholder="Auto"></label>
+<label>Dinner guests<input id="po-d" type="number" min="0" max="100000" value="0"></label>
+<label>Dinner tables<input id="po-dt" type="number" min="0" max="10000" placeholder="Auto"></label>
+</div>
+<label class="po-check"><input id="po-small-water" type="checkbox"> Include small water for Breakfast/Lunch</label>
+<div class="po-split">
+<div><h3>Cocktails & Mocktails</h3><div class="po-inline"><input id="po-drink-filter" type="search" list="po-drink-list" placeholder="Search drink"><datalist id="po-drink-list"></datalist><input id="po-drink-servings" type="number" min="1" max="100000" value="50" aria-label="Servings"><button type="button" id="po-add-drink" class="secondary">+ Add</button></div><div id="po-drink-selected" class="po-selected"></div></div>
+<div id="po-alcohol-panel" hidden><h3>Alcohol items</h3><div class="po-inline"><input id="po-alcohol-filter" type="search" list="po-alcohol-list" placeholder="Search alcohol"><datalist id="po-alcohol-list"></datalist><select id="po-alcohol-service" aria-label="Service"><option>Bar</option></select><input id="po-alcohol-manual" type="number" min="0" step="0.1" placeholder="Guide" aria-label="Manual guide quantity"><button type="button" id="po-add-alcohol" class="secondary">+ Add</button></div><div id="po-alcohol-selected" class="po-selected"></div></div>
+</div>
+<div class="po-actions"><button type="button" id="po-recalculate">Calculate real requirements</button><button type="button" class="secondary" id="po-reset-overrides">Clear quantity overrides</button></div>
+</form>
+<div id="po-output" hidden>
+<h3>Meal-wise Breakdown · edit before supplier rounding</h3><div class="tablewrap"><table><thead><tr><th>ID / Ingredient</th><th>Breakfast</th><th>Lunch</th><th>Dinner</th><th>Total</th></tr></thead><tbody id="po-meal-body"></tbody></table></div>
+<h3>Consolidated Purchase Requirements · supplier and quantity editable</h3><div class="tablewrap"><table><thead><tr><th>Ingredient</th><th>Calculated</th><th>Order Qty</th><th>Unit</th><th>Source</th><th>Estimated net</th></tr></thead><tbody id="po-order-body"></tbody></table></div>
+<p id="po-total" class="po-summary"></p><details><summary>Calculation warnings</summary><div id="po-issues"></div></details>
+<div id="po-supplier-preview"></div>
+<p class="po-safety">STAGING ONLY: Supplier preview is not a validated printable order. No PO numbers or saved order history yet. Do not place supplier orders using this screen.</p>
+</div>
+</section>
 <section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2>Recipe Book · Read-only</h2><p>Imported securely from the private repository. Recipes contain ingredient names and quantities, but no supplier prices.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><label>Filter recipes<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section>
 <section id="admin" class="panel" hidden><h2>Administrator · Users</h2><p>Only administrators can create accounts or change roles. New users must change their password at first login.</p><form id="new-user-form" class="horizontal">
 <label>New username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+"></label>
