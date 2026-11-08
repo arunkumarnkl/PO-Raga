@@ -51,14 +51,21 @@ jobs:
       - name: Build non-public SQL import from private database JSON
         run: |
           umask 077
-          node live/scripts/prepare-master-import.mjs /tmp/ragasaan_master_import.sql
-          test -s /tmp/ragasaan_master_import.sql
-          test ! -e live/public/ragasaan_master_import.sql
-      - name: Import masters into STAGING D1 (no user credentials)
-        run: npx --yes wrangler@4 d1 execute ragasaan-po-live-staging --remote --yes --config wrangler.live.toml --file /tmp/ragasaan_master_import.sql
+          node live/scripts/prepare-master-import.mjs /tmp/ragasaan_master_import
+          test -s /tmp/ragasaan_master_import/001.sql
+          test ! -e live/public/ragasaan_master_import
+      - name: Import masters in safe-sized batches to STAGING D1
+        run: |
+          shopt -s nullglob
+          batches=(/tmp/ragasaan_master_import/*.sql)
+          test "${#batches[@]}" -gt 0
+          for batch in "${batches[@]}"; do
+            echo "Importing protected master batch $(basename "$batch")"
+            npx --yes wrangler@4 d1 execute ragasaan-po-live-staging --remote --yes --config wrangler.live.toml --file "$batch"
+          done
       - name: Remove import file from CI runner
         if: always()
-        run: rm -f /tmp/ragasaan_master_import.sql
+        run: rm -rf /tmp/ragasaan_master_import
       - name: Deploy updated STAGING Worker (keeps existing secrets)
         run: npx --yes wrangler@4 deploy --config wrangler.live.toml
       - name: Verify authenticated API guard remains enabled
