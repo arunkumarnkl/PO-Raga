@@ -5,7 +5,8 @@ import {IMPORTABLE_DATASETS} from "../catalog.mjs";
 const out=path.resolve(process.argv[2]||"/tmp/ragasaan_master_import.sql");
 const base=path.resolve("..","database");
 const escape=s=>String(s).replaceAll("'","''");
-const statements=["BEGIN TRANSACTION;"];
+// D1 import CLI does not support explicit BEGIN/COMMIT (it manages transactions internally).
+const statements=[];
 for(const name of IMPORTABLE_DATASETS){
  const file=path.join(base,name+".json");
  const data=JSON.parse(fs.readFileSync(file,"utf8"));
@@ -17,6 +18,6 @@ for(const name of IMPORTABLE_DATASETS){
  statements.push("INSERT INTO po_master_snapshots(dataset,payload,row_count,imported_at) VALUES ('"+escape(name)+"','"+escape(json)+"',"+count+",CURRENT_TIMESTAMP) ON CONFLICT(dataset) DO UPDATE SET payload=excluded.payload,row_count=excluded.row_count,imported_at=excluded.imported_at;");
  process.stdout.write(name+": "+count+" records validated\n");
 }
-statements.push("COMMIT;");
+
 fs.writeFileSync(out,statements.join("\n"),{mode:0o600});
 process.stdout.write("Prepared "+IMPORTABLE_DATASETS.length+" private datasets for D1 import. Values are not logged.\n");
