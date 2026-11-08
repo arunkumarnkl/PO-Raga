@@ -1,0 +1,182 @@
+import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,verifyPassword,cookieValue,sameOrigin,secureSecretMatch,equalBytes} from "./auth.mjs";
+const SESSION_SECONDS=8*60*60,WINDOW_SECONDS=15*60,MAX_FAILURES=6;
+const safeHeaders={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"};
+function json(value,status=200,extra={}){return new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json; charset=utf-8",...safeHeaders,...extra}});}
+function fault(status,code){return json({ok:false,error:code},status);}
+function now(){return Math.floor(Date.now()/1000);}
+async function body(request){
+ if(!String(request.headers.get("Content-Type")||"").toLowerCase().startsWith("application/json"))throw Object.assign(new Error("JSON_REQUIRED"),{status:415});
+ const text=await request.text();if(text.length>8192)throw Object.assign(new Error("BODY_TOO_LARGE"),{status:413});
+ let parsed;try{parsed=JSON.parse(text);}catch{throw Object.assign(new Error("INVALID_JSON"),{status:400});}
+ if(!parsed||Array.isArray(parsed)||typeof parsed!=="object")throw Object.assign(new Error("INVALID_BODY"),{status:400});
+ return parsed;
+}
+const cookie=token=>"ragasaan_session="+token+"; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age="+SESSION_SECONDS;
+const expireCookie="ragasaan_session=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
+const anonymous=()=>fault(401,"LOGIN_REQUIRED");
+async function audit(db,actor,action){await db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),actor||null,action,now()).run();}
+async function installation(db){return await db.prepare("SELECT user_id FROM auth_setup WHERE singleton=1").first();}
+async function sessionFor(request,db){
+ const token=cookieValue(request.headers.get("Cookie"),"ragasaan_session");
+ if(!/^[A-Za-z0-9_-]{40,90}$/.test(token))return null;
+ const hash=await sha256Hex(token);
+ const session=await db.prepare("SELECT s.token_hash,s.csrf_token,s.expires_at,u.id,u.username,u.role,u.must_reset FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?").bind(hash,now()).first();
+ return session||null;
+}
+function authorized(session,role){return !!session&&(!role||session.role===role)&&!session.must_reset;}
+function csrfOkay(request,session){
+ if(!session||!sameOrigin(request))return false;
+ const supplied=request.headers.get("X-CSRF-Token")||"",expected=session.csrf_token||"";
+ return supplied.length>20&&expected.length===supplied.length&&equalBytes(new TextEncoder().encode(supplied),new TextEncoder().encode(expected));
+}
+async function installAdmin(request,env){
+ if(!env.ADMIN_SETUP_KEY||env.ADMIN_SETUP_KEY.length<32)return fault(503,"SETUP_SECRET_REQUIRED");
+ if(await installation(env.DB))return fault(409,"ALREADY_CONFIGURED");
+ const incoming=request.headers.get("X-Admin-Setup-Key")||"";
+ if(!await secureSecretMatch(incoming,env.ADMIN_SETUP_KEY))return fault(403,"SETUP_KEY_INVALID");
+ const info=await body(request),username=String(info.username||"").trim(),password=info.password;
+ if(!usernameValid(username)||!passwordValid(password,username))return fault(422,"USE_USERNAME_3_TO_40_AND_PASSWORD_14_TO_128");
+ const id=crypto.randomUUID(),hash=await hashPassword(password),timestamp=now();
+ try{
+  // D1 batch is transactional: concurrent bootstrap attempts cannot both insert singleton.
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO auth_users (id,username,password_hash,role,must_reset,created_at) VALUES (?,?,?,?,?,?)").bind(id,username,hash,"Admin",0,timestamp),
+   env.DB.prepare("INSERT INTO auth_setup (singleton,user_id,created_at) VALUES (1,?,?)").bind(id,timestamp),
+   env.DB.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),id,"admin_bootstrap",timestamp)
+  ]);
+ }catch{return fault(409,"SETUP_NOT_COMPLETED");}
+ return json({ok:true,message:"ADMIN_CREATED_LOGIN_REQUIRED"},201);
+}
+async function rateKey(request,env,username){
+ const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+ return sha256Hex(env.AUTH_RATE_SECRET+"|"+ip+"|"+String(username).toLowerCase());
+}
+async function rateStatus(db,key){
+ const record=await db.prepare("SELECT failures,window_started FROM auth_login_attempts WHERE rate_key=?").bind(key).first();
+ return record&&now()-Number(record.window_started)<WINDOW_SECONDS&&Number(record.failures)>=MAX_FAILURES;
+}
+async function failLogin(db,key){
+ const ts=now();
+ await db.prepare("INSERT INTO auth_login_attempts (rate_key,failures,window_started) VALUES (?,1,?) ON CONFLICT(rate_key) DO UPDATE SET failures=CASE WHEN ?-window_started>=? THEN 1 ELSE failures+1 END,window_started=CASE WHEN ?-window_started>=? THEN ? ELSE window_started END").bind(key,ts,ts,WINDOW_SECONDS,ts,WINDOW_SECONDS,ts).run();
+}
+async function signIn(request,env){
+ if(!env.AUTH_RATE_SECRET||env.AUTH_RATE_SECRET.length<32)return fault(503,"RATE_LIMIT_SECRET_REQUIRED");
+ const info=await body(request),username=String(info.username||"").trim(),password=info.password;
+ if(!usernameValid(username)||typeof password!=="string"||password.length>128)return fault(401,"INVALID_CREDENTIALS");
+ const key=await rateKey(request,env,username);
+ if(await rateStatus(env.DB,key))return fault(429,"TOO_MANY_ATTEMPTS");
+ const user=await env.DB.prepare("SELECT id,username,password_hash,role,must_reset FROM auth_users WHERE username=? COLLATE NOCASE").bind(username).first();
+ // Perform comparable PBKDF2 work for unknown users to reduce username enumeration.
+ const dummy="pbkdf2_sha256$310000$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000";
+ const valid=await verifyPassword(password,user?.password_hash||dummy);
+ if(!user||!valid){await failLogin(env.DB,key);return fault(401,"INVALID_CREDENTIALS");}
+ await env.DB.prepare("DELETE FROM auth_login_attempts WHERE rate_key=?").bind(key).run();
+ const token=randomToken(),tokenHash=await sha256Hex(token),csrf=randomToken();
+ await env.DB.prepare("INSERT INTO auth_sessions (token_hash,user_id,csrf_token,expires_at,created_at) VALUES (?,?,?,?,?)").bind(tokenHash,user.id,csrf,now()+SESSION_SECONDS,now()).run();
+ return json({ok:true,username:user.username,role:user.role,mustReset:!!user.must_reset,csrf},200, {"Set-Cookie":cookie(token)});
+}
+async function changePassword(request,db,session){
+ if(!session)return anonymous();if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+ const info=await body(request),old=info.currentPassword,newValue=info.newPassword;
+ if(typeof old!=="string"||!passwordValid(newValue,session.username))return fault(422,"PASSWORD_POLICY_FAILED");
+ const record=await db.prepare("SELECT password_hash FROM auth_users WHERE id=?").bind(session.id).first();
+ if(!record||!await verifyPassword(old,record.password_hash))return fault(401,"INCORRECT_CURRENT_PASSWORD");
+ if(old===newValue)return fault(422,"NEW_PASSWORD_REQUIRED");
+ await db.batch([
+  db.prepare("UPDATE auth_users SET password_hash=?,must_reset=0 WHERE id=?").bind(await hashPassword(newValue),session.id),
+  db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(session.id),
+  db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"password_changed",now())
+ ]);
+ return json({ok:true,message:"PASSWORD_CHANGED_LOGIN_AGAIN"},200,{"Set-Cookie":expireCookie});
+}
+async function listUsers(db){
+ const result=await db.prepare("SELECT id,username,role,must_reset,created_at FROM auth_users ORDER BY username COLLATE NOCASE").all();
+ return json({ok:true,users:result.results||[]});
+}
+async function createUser(request,db,session){
+ const info=await body(request),username=String(info.username||"").trim(),role=String(info.role||"Standard user"),password=info.password;
+ if(!usernameValid(username)||!ROLES.includes(role)||!passwordValid(password,username))return fault(422,"INVALID_USER_DETAILS");
+ try{
+  const id=crypto.randomUUID();await db.batch([
+   db.prepare("INSERT INTO auth_users (id,username,password_hash,role,must_reset,created_at) VALUES (?,?,?,?,?,?)").bind(id,username,await hashPassword(password),role,1,now()),
+   db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_created",now())
+  ]);
+  return json({ok:true,id,username,role,mustReset:true},201);
+ }catch{return fault(409,"USERNAME_ALREADY_EXISTS_OR_WRITE_FAILED");}
+}
+async function updateRole(request,db,session,userId){
+ const info=await body(request),role=info.role;
+ if(!ROLES.includes(role))return fault(422,"INVALID_ROLE");
+ if(userId===session.id)return fault(403,"CANNOT_CHANGE_OWN_ROLE");
+ const user=await db.prepare("SELECT id FROM auth_users WHERE id=?").bind(userId).first();
+ if(!user)return fault(404,"USER_NOT_FOUND");
+ await db.batch([
+  db.prepare("UPDATE auth_users SET role=? WHERE id=?").bind(role,userId),
+  db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(userId),
+  db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_role_changed",now())
+ ]);
+ return json({ok:true});
+}
+async function resetPassword(request,db,session,userId){
+ if(userId===session.id)return fault(403,"USE_CHANGE_PASSWORD_FOR_SELF");
+ const record=await db.prepare("SELECT username FROM auth_users WHERE id=?").bind(userId).first();
+ if(!record)return fault(404,"USER_NOT_FOUND");
+ const info=await body(request);
+ if(!passwordValid(info.newPassword,record.username))return fault(422,"PASSWORD_POLICY_FAILED");
+ await db.batch([
+  db.prepare("UPDATE auth_users SET password_hash=?,must_reset=1 WHERE id=?").bind(await hashPassword(info.newPassword),userId),
+  db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(userId),
+  db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_password_reset",now())
+ ]);
+ return json({ok:true,mustReset:true});
+}
+async function route(request,env){
+ const u=new URL(request.url),path=u.pathname,method=request.method;
+ if(!env.DB)return fault(503,"D1_NOT_CONFIGURED");
+ if(!["GET","POST","PATCH"].includes(method))return fault(405,"METHOD_NOT_ALLOWED");
+ if(method!=="GET"&&!sameOrigin(request))return fault(403,"ORIGIN_CHECK_FAILED");
+ if(path==="/api/setup/status"&&method==="GET")return json({ok:true,needsSetup:!(await installation(env.DB))});
+ if(path==="/api/setup/admin"&&method==="POST")return installAdmin(request,env);
+ if(path==="/api/auth/login"&&method==="POST")return signIn(request,env);
+ const session=await sessionFor(request,env.DB);
+ if(path==="/api/auth/me"&&method==="GET")return session?json({ok:true,username:session.username,role:session.role,mustReset:!!session.must_reset,csrf:session.csrf_token}):anonymous();
+ if(path==="/api/auth/logout"&&method==="POST"){
+  if(!session)return anonymous();if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  await env.DB.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(session.token_hash).run();
+  return json({ok:true},200,{"Set-Cookie":expireCookie});
+ }
+ if(path==="/api/auth/password"&&method==="POST")return changePassword(request,env.DB,session);
+ if(!session)return anonymous();
+ if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
+ // Future recipe, PO and database endpoints MUST require explicit role checks here, never static-file authorization.
+ if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+ if(path==="/api/admin/users"&&method==="GET")return listUsers(env.DB);
+ if(path==="/api/admin/users"&&method==="POST"){
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  return createUser(request,env.DB,session);
+ }
+ const match=/^\/api\/admin\/users\/([a-zA-Z0-9-]{16,64})(?:\/(reset-password))?$/.exec(path);
+ if(match&&method==="PATCH"&&!match[2]){
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  return updateRole(request,env.DB,session,match[1]);
+ }
+ if(match&&method==="POST"&&match[2]==="reset-password"){
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  return resetPassword(request,env.DB,session,match[1]);
+ }
+ return fault(404,"NOT_FOUND");
+}
+export default {async fetch(request,env){
+ const path=new URL(request.url).pathname;
+ if(!path.startsWith("/api/")){
+  if(env.ASSETS)return env.ASSETS.fetch(request);
+  return new Response("Ragasaan PO secure backend. Static assets not configured.",{status:503,headers:{"Cache-Control":"no-store"}});
+ }
+ try{return await route(request,env);}
+ catch(e){
+  if(e?.status)return fault(e.status,e.message);
+  // No exception internals, SQL statements or credentials leaked in public response.
+  console.error("Ragasaan auth request failed",e?.name||"Error");
+  return fault(500,"SERVER_ERROR");
+ }
+}};

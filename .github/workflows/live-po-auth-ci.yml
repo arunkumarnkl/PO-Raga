@@ -1,0 +1,36 @@
+name: Ragasaan PO live authentication security tests
+on:
+  push:
+    branches: [feature/live-po-cloudflare-worker]
+    paths:
+      - 'web-migration/**'
+      - '.github/workflows/live-po-auth-ci.yml'
+  pull_request:
+    paths:
+      - 'web-migration/**'
+      - '.github/workflows/live-po-auth-ci.yml'
+permissions:
+  contents: read
+jobs:
+  auth-security:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-migration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify security module and interface syntax
+        run: |
+          node --check live/auth.mjs
+          node --check live/worker.mjs
+          node --check live/public/app.mjs
+      - name: Run all purchasing and authentication tests
+        run: npm test
+      - name: Assert no default secrets or live data in static asset folder
+        run: |
+          test ! -e live/public/database
+          test ! -e live/public/users.json
+          ! grep -REq 'CLOUDFLARE_API_TOKEN|AUTH_RATE_SECRET=|ADMIN_SETUP_KEY=' live/public

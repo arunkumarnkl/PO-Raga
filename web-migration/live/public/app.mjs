@@ -1,0 +1,111 @@
+// Staging-only Admin and login UI. No live purchase-order records are accessible here.
+const viewIds=["setup","login","password","workspace"];
+const $=id=>document.getElementById(id);
+let signedIn=null;
+const errorText={
+ LOGIN_REQUIRED:"Sign in to continue.",INVALID_CREDENTIALS:"Incorrect username or password.",
+ TOO_MANY_ATTEMPTS:"Too many login attempts. Try again in 15 minutes.",
+ SETUP_SECRET_REQUIRED:"The Cloudflare one-time Admin setup secret is not configured.",
+ RATE_LIMIT_SECRET_REQUIRED:"Cloudflare login rate limiting is not configured.",
+ SETUP_KEY_INVALID:"Incorrect one-time setup key.",
+ ALREADY_CONFIGURED:"The first Admin has already been created. Sign in instead.",
+ CSRF_CHECK_FAILED:"Security token invalid. Refresh the page and sign in again.",
+ PASSWORD_POLICY_FAILED:"Use a new password of 14–128 characters, without the username.",
+ USE_USERNAME_3_TO_40_AND_PASSWORD_14_TO_128:"Username must be 3–40 letters/numbers/._- and password 14–128 characters.",
+ USERNAME_ALREADY_EXISTS_OR_WRITE_FAILED:"Username already exists or account could not be created.",
+ PASSWORD_CHANGE_REQUIRED:"You must change your password before continuing.",
+ D1_NOT_CONFIGURED:"Secure database is not connected.",
+ SERVER_ERROR:"The server encountered an error. Check Cloudflare logs without sharing secrets."
+};
+function say(message,success=false){const target=$("status");target.textContent=message;target.classList.toggle("success",success);}
+function show(id){for(const view of viewIds)$(view).hidden=view!==id;}
+async function call(path,method="GET",data=null,extra={}){
+ const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
+ if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
+ const response=await fetch(path,{method,credentials:"same-origin",headers,body:data===null?undefined:JSON.stringify(data),cache:"no-store"});
+ let result;try{result=await response.json();}catch{throw Error("Invalid server response");}
+ if(!response.ok)throw Error(errorText[result.error]||result.error||"Request failed");
+ return result;
+}
+const fields=form=>Object.fromEntries(new FormData(form).entries());
+const buttonBusy=(form,yes)=>{const button=form.querySelector('button[type="submit"]');if(button)button.disabled=yes;};
+async function start(){
+ say("");try{
+  const profile=await call("/api/auth/me");signedIn=profile;return showProfile(profile);
+ }catch(e){
+  if(e.message!=="Sign in to continue.")return say(e.message);
+  signedIn=null;
+ }
+ try{const status=await call("/api/setup/status");show(status.needsSetup?"setup":"login");}
+ catch(e){say(e.message);}
+}
+async function showProfile(profile){
+ signedIn=profile;const label=profile.username+" · "+profile.role;
+ $("who").textContent=label;
+ if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
+ $("cancel-password").hidden=false;show("workspace");
+ $("admin").hidden=profile.role!=="Admin";
+ if(profile.role==="Admin")await loadUsers();
+}
+async function loadUsers(){
+ try{const users=await call("/api/admin/users"),body=$("users-body");body.replaceChildren();
+  for(const user of users.users){
+   const row=document.createElement("tr"),name=document.createElement("td");name.textContent=user.username;
+   const roleCell=document.createElement("td"),select=document.createElement("select");select.setAttribute("aria-label","Role for "+user.username);
+   for(const role of ["Admin","Standard user","Bartenders"]){
+    const option=document.createElement("option");option.textContent=role;option.value=role;option.selected=role===user.role;select.append(option);
+   }
+   roleCell.append(select);
+   const resetCell=document.createElement("td");resetCell.textContent=user.must_reset?"Required":"No";
+   const actions=document.createElement("td"),change=document.createElement("button");change.textContent="Save role";
+   change.disabled=user.username===signedIn.username;change.addEventListener("click",async()=>{
+    try{await call("/api/admin/users/"+encodeURIComponent(user.id),"PATCH",{role:select.value});say("Role updated",true);await loadUsers();}
+    catch(e){say(e.message);}
+   });
+   const newPassword=document.createElement("input");newPassword.type="password";newPassword.placeholder="New temp password";newPassword.autocomplete="new-password";newPassword.maxLength=128;newPassword.setAttribute("aria-label","New temporary password for "+user.username);
+   const reset=document.createElement("button");reset.textContent="Reset password";reset.disabled=user.username===signedIn.username;
+   reset.addEventListener("click",async()=>{try{await call("/api/admin/users/"+encodeURIComponent(user.id)+"/reset-password","POST",{newPassword:newPassword.value});
+    newPassword.value="";say("Temporary password set; user must change it at next login.",true);await loadUsers();
+   }catch(e){say(e.message);}});
+   actions.append(change,newPassword,reset);
+   row.append(name,roleCell,resetCell,actions);body.append(row);
+  }
+ }catch(e){say(e.message);}
+}
+$("setup-form").addEventListener("submit",async(event)=>{
+ event.preventDefault();const form=event.currentTarget,values=fields(form);
+ if(values.password!==values.confirmation)return say("Passwords do not match.");
+ buttonBusy(form,true);try{
+  await call("/api/setup/admin","POST",{username:values.username,password:values.password},{"X-Admin-Setup-Key":values.setupKey});
+  form.reset();say("Administrator created. Please sign in.",true);show("login");
+ }catch(e){say(e.message);}
+ finally{form.elements.setupKey.value="";buttonBusy(form,false);}
+});
+$("login-form").addEventListener("submit",async(event)=>{
+ event.preventDefault();const form=event.currentTarget,values=fields(form);buttonBusy(form,true);
+ try{const profile=await call("/api/auth/login","POST",{username:values.username,password:values.password});
+  form.reset();say("Signed in.",true);await showProfile(profile);
+ }catch(e){say(e.message);}
+ finally{form.elements.password.value="";buttonBusy(form,false);}
+});
+$("password-form").addEventListener("submit",async(event)=>{
+ event.preventDefault();const form=event.currentTarget,values=fields(form);
+ if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
+ buttonBusy(form,true);try{
+  await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
+  signedIn=null;form.reset();say("Password updated. Please sign in again.",true);show("login");
+ }catch(e){say(e.message);}finally{buttonBusy(form,false);}
+});
+$("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
+$("open-password").addEventListener("click",()=>{say("");show("password");});
+$("logout").addEventListener("click",async()=>{
+ try{await call("/api/auth/logout","POST",{});signedIn=null;say("Signed out.",true);show("login");}
+ catch(e){say(e.message);}
+});
+$("new-user-form").addEventListener("submit",async(event)=>{
+ event.preventDefault();const form=event.currentTarget,values=fields(form);buttonBusy(form,true);
+ try{await call("/api/admin/users","POST",{username:values.username,password:values.password,role:values.role});
+  form.reset();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
+ }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
+});
+start();
