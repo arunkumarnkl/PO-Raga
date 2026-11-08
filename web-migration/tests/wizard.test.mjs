@@ -42,3 +42,23 @@ test("sample DOCX is a valid ZIP container with escaped XML and label",()=>{
  assert.ok(decoded.includes("Water &amp; Ice"));
  assert.equal(xmlEscape("<x>"),"&lt;x&gt;");
 });
+
+test("Alcohol Package OFF removes alcoholic cocktail components, keeps mixers/garnish and selections",()=>{
+ const a=defaultState();a.drinks=[["Demo Vodka Tonic",8]];a.alcohol=[{id:"G",quantity:3}];
+ const on=calculateDemoOrder(a).rows;
+ assert.ok(on.some(x=>x.ingredient_id==="V"));assert.ok(on.some(x=>x.ingredient_id==="G"));
+ a.alcoholPackage=false;
+ const off=calculateDemoOrder(a).rows;
+ assert.ok(!off.some(x=>x.ingredient_id==="V"));assert.ok(!off.some(x=>x.ingredient_id==="G"));
+ assert.ok(off.some(x=>x.ingredient_id==="S"));assert.ok(off.some(x=>x.ingredient_id==="L"));
+ assert.deepEqual(a.drinks,[["Demo Vodka Tonic",8]]);
+ assert.deepEqual(a.alcohol,[{id:"G",quantity:3}]);
+ a.alcoholPackage=true;
+ const restored=calculateDemoOrder(a).rows;
+ assert.ok(restored.some(x=>x.ingredient_id==="V"));
+ assert.ok(restored.some(x=>x.ingredient_id==="G"));
+});
+test("Alcohol Package preference survives a browser restart",()=>{
+ const storage=memory();const a=defaultState();a.alcoholPackage=false;
+ savePreferences(storage,a);assert.equal(loadPreferences(storage).alcoholPackage,false);
+});
