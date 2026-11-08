@@ -1,7 +1,4 @@
 /*
-  /_headers applies only to static assets and is not an API authorization mechanism.
-*/
-/*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
