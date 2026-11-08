@@ -9,6 +9,20 @@ jobs:
   endpoints:
     runs-on: ubuntu-latest
     steps:
+      - name: Exercise setup authentication safely without creating a user
+        env:
+          SETUP_KEY: ${{ secrets.RAGASAAN_ADMIN_SETUP_KEY }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          test "${#SETUP_KEY}" -ge 32
+          host="https://ragasaan-po-live-staging.arunkumarnkl.workers.dev"
+          echo "::group::POST setup with valid key but deliberately INVALID username (no account creation)"
+          code=$(curl --silent --show-error --max-time 14 -o post.json -w '%{http_code}' -X POST "$host/api/setup/admin" -H 'Content-Type: application/json' -H 'Origin: https://ragasaan-po-live-staging.arunkumarnkl.workers.dev' -H "X-Admin-Setup-Key: $SETUP_KEY" --data '{"username":"x","password":"not-a-valid-user-account-123456"}') || true
+          echo "HTTP_STATUS=$code"
+          head -c 700 post.json 2>/dev/null || true
+          echo
+          echo "::endgroup::"
       - name: Probe setup and session endpoints without credentials
         shell: bash
         run: |
