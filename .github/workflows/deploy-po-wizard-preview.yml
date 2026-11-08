@@ -1,0 +1,42 @@
+name: Deploy Ragasaan PO Wizard PREVIEW to Cloudflare
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-wizard-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-migration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run prototype regression tests
+        run: npm test
+      - name: Verify frontend syntax
+        run: |
+          node --check src/calculations.mjs
+          node --check src/wizard-model.mjs
+          node --check src/docx-export.mjs
+          node --check src/app.mjs
+      - name: Build SAFE static preview (no live database or secrets)
+        run: |
+          mkdir -p dist/src
+          cp index.html style.css dist/
+          cp src/{app,calculations,wizard-model,docx-export}.mjs dist/src/
+          test ! -e dist/database
+          test ! -e dist/users.json
+      - name: Deploy ONLY standalone preview worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN missing. Configure the repository secret."; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "CLOUDFLARE_ACCOUNT_ID missing. Configure the repository secret."; exit 1; }
+          npx --yes wrangler@4 deploy --config wrangler.preview.toml
