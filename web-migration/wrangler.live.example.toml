@@ -1,0 +1,17 @@
+# STAGING-ONLY reference: do not deploy until D1 binding, secrets and tests are configured.
+# Copy to wrangler.live.toml locally and replace the D1 placeholder.
+name = "ragasaan-po-live-staging"
+main = "./live/worker.mjs"
+compatibility_date = "2026-11-08"
+workers_dev = true
+
+[assets]
+directory = "./live/public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ragasaan-po-live-staging"
+database_id = "REPLACE_WITH_CREATED_D1_DATABASE_ID"
+migrations_dir = "./live/migrations"
