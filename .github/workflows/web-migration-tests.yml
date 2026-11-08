@@ -25,4 +25,4 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check src/calculations.mjs
-          node --check src/app.mjs
+          node --check src/app.mjs\n          node --check src/wizard-model.mjs\n          node --check src/docx-export.mjs
