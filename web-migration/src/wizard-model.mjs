@@ -28,7 +28,8 @@ export function loadPreferences(storage){
   base.venue=String(obj.venue||"").slice(0,120);
   base.softPackage=["Regular","Glass","Canned"].includes(obj.softPackage)?obj.softPackage:base.softPackage;
   base.mixerPackage=["Regular","Glass","Canned"].includes(obj.mixerPackage)?obj.mixerPackage:base.mixerPackage;
-  for(const [ingredient,source] of Object.entries(obj.sourceOverrides||{})){if(DEMO_CATALOG.ingredients[ingredient]&&Object.hasOwn(DEMO_CATALOG.suppliers,source))base.sourceOverrides[ingredient]=source;}\n  for(const key of Object.keys(DEMO_CATALOG.suppliers)){
+  for(const [ingredient,source] of Object.entries(obj.sourceOverrides||{})){if(DEMO_CATALOG.ingredients[ingredient]&&Object.hasOwn(DEMO_CATALOG.suppliers,source))base.sourceOverrides[ingredient]=source;}
+  for(const key of Object.keys(DEMO_CATALOG.suppliers)){
    const v=obj.supplierNames?.[key];if(typeof v==="string")base.supplierNames[key]=v.slice(0,80);
   }
  }catch{}return base;
