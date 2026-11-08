@@ -1,6 +1,11 @@
 name: Deploy Ragasaan PO Wizard PREVIEW to Cloudflare
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/compact-po-wizard-ui]
+    paths:
+      - 'web-migration/**'
+      - '.github/workflows/deploy-po-wizard-preview.yml'
 permissions:
   contents: read
 concurrency:
