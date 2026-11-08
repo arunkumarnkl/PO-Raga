@@ -1,5 +1,6 @@
 import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,verifyPassword,cookieValue,sameOrigin,secureSecretMatch,equalBytes} from "./auth.mjs";
 import {getCatalog} from "./catalog.mjs";
+import {calculationRoute,optionsRoute} from "./po-api.mjs";
 const SESSION_SECONDS=8*60*60,WINDOW_SECONDS=15*60,MAX_FAILURES=6;
 const safeHeaders={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"};
 function json(value,status=200,extra={}){return new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json; charset=utf-8",...safeHeaders,...extra}});}
@@ -154,6 +155,8 @@ async function route(request,env){
  if(!session)return anonymous();
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
  if(path.startsWith("/api/catalog/")&&method==="GET")return getCatalog(request,env,session);
+ if(path==="/api/po/options"&&method==="GET")return optionsRoute(env,session);
+ if(path==="/api/po/calculate"&&method==="POST")return calculationRoute(request,env,session,csrfOkay);
  // Future recipe, PO and database endpoints MUST require explicit role checks here, never static-file authorization.
  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
  if(path==="/api/admin/users"&&method==="GET")return listUsers(env.DB);
