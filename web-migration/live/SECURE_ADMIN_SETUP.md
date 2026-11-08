@@ -15,11 +15,24 @@
 ## Not yet live
 **This is not the full Ragasaan PO app.** No real ingredient/recipe/customer data is served; calculations, saved PO, supplier profiles, images and production DOCX exports are not integrated. Cloudflare D1 resources and credentials must be provisioned by the account owner before any staging deployment. Do NOT point the production PO hostname at this Worker or retire Streamlit.
 
-## Required Cloudflare staging configuration (do not share secret values)
+## Simplified GitHub Actions staging setup (recommended; do not share secret values)
+1. Create a **NEW empty** Cloudflare D1 database named `ragasaan-po-live-staging`. Do not point this migration at any existing Menu Studio database.
+2. In repository **Settings → Secrets and variables → Actions**, retain the existing `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and add three new repository secrets:
+   - `RAGASAAN_D1_STAGING_ID` = the D1 database UUID from Cloudflare.
+   - `RAGASAAN_ADMIN_SETUP_KEY` = new independent random secret of at least 32 characters.
+   - `RAGASAAN_AUTH_RATE_SECRET` = a **different** independent random secret of at least 32 characters.
+3. To generate each independent secret locally, use `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Do not reuse the Cloudflare API token as a setup secret.
+4. The Cloudflare API token must be permitted to deploy a new Workers script and apply D1 migrations. Depending on token type, this may require Workers product Admin plus D1 Edit/Write permissions. Keep its scope to your selected account. See the Cloudflare permissions guide.
+5. After PR review, the workflow `.github/workflows/deploy-po-auth-staging.yml` can be run manually from the **main branch** (after merging). Enter exactly `STAGING_ONLY` in the required confirmation field. It runs tests, applies only the new staging D1 migration, deploys the **ragasaan-po-live-staging** Worker and installs the two Worker secrets.
+6. The deployment creates a **separate staging website**, not a replacement for either the current Streamlit app or the Cloudflare wizard preview. Open the site and register the first Admin using the one-time setup key. After success, remove/rotate the setup key and keep the rate-limit secret stable.
+
+The manual workflow is **not run automatically** and is not available as a main-branch Actions workflow until it is merged. The code and tests are in a draft PR at this stage.
+
+## Alternative local Wrangler staging configuration (do not share secret values)
 1. In Cloudflare, create a new D1 database called `ragasaan-po-live-staging`. Keep its database ID private to your administration workflow.
 2. Copy `web-migration/wrangler.live.example.toml` to a LOCAL, non-committed `web-migration/wrangler.live.toml` and replace `REPLACE_WITH_CREATED_D1_DATABASE_ID` with the new D1 ID.
 3. Generate independent long secrets using a trusted local terminal, e.g. `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Store them with Cloudflare Wrangler secrets under **ADMIN_SETUP_KEY** and **AUTH_RATE_SECRET**. **Never add them to repository code, commits, GitHub issues or chat.** Do not reuse the Cloudflare API token.
-4. From `web-migration/`, run `npx wrangler d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml` only after confirming the database is an empty STAGING database. Do not apply this to another D1 database.
+4. From `web-migration/`, run `npx wrangler d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml` only after confirming the database is an empty STAGING database. Wrangler applies remote migrations transactionally and creates a backup. Do not apply this to another D1 database.
 5. Run `npm test`, then deploy the Worker using `npx wrangler deploy --config wrangler.live.toml` after verifying bindings and secrets. The worker name is intentionally `ragasaan-po-live-staging`, not the production Worker.
 6. Open the staging URL, create the first administrator by entering the one-time setup key, your chosen username and a strong password. The key must not be logged or persisted in the browser.
 7. After first Admin creation, remove or rotate **ADMIN_SETUP_KEY** in Cloudflare. Further bootstrap attempts will still be rejected because the D1 singleton is already set. Keep **AUTH_RATE_SECRET** stable to preserve rate-limit buckets.
