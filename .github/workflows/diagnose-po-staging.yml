@@ -1,0 +1,24 @@
+name: Ragasaan PO staging API smoke diagnostic
+on:
+  push:
+    branches: [fix/staging-admin-server-error-20261108]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  endpoints:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe setup and session endpoints without credentials
+        shell: bash
+        run: |
+          set -uo pipefail
+          host="https://ragasaan-po-live-staging.arunkumarnkl.workers.dev"
+          for endpoint in api/auth/me api/setup/status; do
+            echo "::group::GET /$endpoint"
+            code=$(curl --silent --show-error --location --max-time 12 -o response.json -w '%{http_code}' "$host/$endpoint") || true
+            echo "HTTP_STATUS=$code"
+            head -c 700 response.json 2>/dev/null || true
+            echo
+            echo "::endgroup::"
+          done
