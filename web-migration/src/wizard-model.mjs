@@ -17,7 +17,7 @@ const allowedMeals=["Breakfast","Lunch","Dinner"];
 export function defaultState(){
  return {eventName:"",eventDate:"",venue:"",contact:"",address:"",deliveryTime:"09:00",
   meals:{Breakfast:100,Lunch:0,Dinner:200},softPackage:"Regular",mixerPackage:"Regular",
-  drinks:[],alcohol:[],quantities:{},supplierNames:{...DEMO_CATALOG.suppliers}};
+  drinks:[],alcohol:[],quantities:{},sourceOverrides:{},supplierNames:{...DEMO_CATALOG.suppliers}};
 }
 // Strict allowlist: do not persist arbitrary object keys or personally sensitive data.
 // Preview preferences are local per-browser; production requires user-scoped server defaults.
@@ -28,7 +28,7 @@ export function loadPreferences(storage){
   base.venue=String(obj.venue||"").slice(0,120);
   base.softPackage=["Regular","Glass","Canned"].includes(obj.softPackage)?obj.softPackage:base.softPackage;
   base.mixerPackage=["Regular","Glass","Canned"].includes(obj.mixerPackage)?obj.mixerPackage:base.mixerPackage;
-  for(const key of Object.keys(DEMO_CATALOG.suppliers)){
+  for(const [ingredient,source] of Object.entries(obj.sourceOverrides||{})){if(DEMO_CATALOG.ingredients[ingredient]&&Object.hasOwn(DEMO_CATALOG.suppliers,source))base.sourceOverrides[ingredient]=source;}\n  for(const key of Object.keys(DEMO_CATALOG.suppliers)){
    const v=obj.supplierNames?.[key];if(typeof v==="string")base.supplierNames[key]=v.slice(0,80);
   }
  }catch{}return base;
@@ -37,7 +37,7 @@ export function savePreferences(storage,state){
  const supplierNames=Object.fromEntries(Object.keys(DEMO_CATALOG.suppliers).map(k=>[k,String(state.supplierNames?.[k]||DEMO_CATALOG.suppliers[k]).slice(0,80)]));
  storage.setItem("ragasaan-demo-preferences-v1",JSON.stringify({
   venue:String(state.venue||"").slice(0,120),softPackage:state.softPackage,
-  mixerPackage:state.mixerPackage,supplierNames}));
+  mixerPackage:state.mixerPackage,sourceOverrides:Object.fromEntries(Object.entries(state.sourceOverrides||{}).filter(([i,s])=>DEMO_CATALOG.ingredients[i]&&Object.hasOwn(DEMO_CATALOG.suppliers,s))),supplierNames}));
 }
 export function validateEvent(state){
  const issues=[];
@@ -56,7 +56,7 @@ export function calculateDemoOrder(state){
  const meal=[{"Ingredient ID":"W",base_units:water}];
  const {demand:drinkDemand,recipeNames,issues:recipeIssues}=recipeDemand(state.drinks,DEMO_CATALOG.recipes,i);
  const alcohol={};for(const entry of state.alcohol)alcohol[entry.id]=(alcohol[entry.id]||0)+entry.quantity;
- const {rows,issues}=orderFromDemand(meal,drinkDemand,alcohol,i,{quantityOverrides:state.quantities,recipeNames});
+ const {rows,issues}=orderFromDemand(meal,drinkDemand,alcohol,i,{quantityOverrides:state.quantities,sourceOverrides:state.sourceOverrides,recipeNames});
  return {rows:rows.map(row=>({...row,Supplier:state.supplierNames[row.Source]||row.Source})),issues:[...recipeIssues,...issues]};
 }
 export function groupBySupplier(rows){
