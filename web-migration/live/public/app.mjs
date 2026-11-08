@@ -2,6 +2,8 @@
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
 let signedIn=null;
+let cachedRecipes=null;
+function recipeResults(){const query=$("recipe-filter").value.trim().toLowerCase(),out=$("recipe-results");out.replaceChildren();const filtered=(cachedRecipes||[]).filter(r=>[r.name,r.category,...r.ingredients.map(x=>x.name)].join(" ").toLowerCase().includes(query));$("recipe-count").textContent=filtered.length+" matching recipes";for(const item of filtered.slice(0,150)){const card=document.createElement("details"),title=document.createElement("summary");title.textContent=item.name+" · "+item.category;card.append(title);const ul=document.createElement("ul");for(const ingredient of item.ingredients){const li=document.createElement("li");li.textContent=ingredient.name+" — "+ingredient.qty;ul.append(li);}card.append(ul);out.append(card);}}
 const errorText={
  LOGIN_REQUIRED:"Sign in to continue.",INVALID_CREDENTIALS:"Incorrect username or password.",
  TOO_MANY_ATTEMPTS:"Too many login attempts. Try again in 15 minutes.",
@@ -102,6 +104,9 @@ $("logout").addEventListener("click",async()=>{
  try{await call("/api/auth/logout","POST",{});signedIn=null;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
+$("open-recipes").addEventListener("click",async()=>{try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}$("recipe-catalogue").hidden=false;recipeResults();$("recipe-catalogue").scrollIntoView({behavior:"smooth",block:"start"});}catch(e){say(e.message);}});
+$("close-recipes").addEventListener("click",()=>{$("recipe-catalogue").hidden=true;});
+$("recipe-filter").addEventListener("input",recipeResults);
 $("new-user-form").addEventListener("submit",async(event)=>{
  event.preventDefault();const form=event.currentTarget,values=fields(form);buttonBusy(form,true);
  try{await call("/api/admin/users","POST",{username:values.username,password:values.password,role:values.role});

@@ -1,0 +1,67 @@
+name: Import Ragasaan PO Masters into D1 STAGING (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_import:
+        description: "Type IMPORT_STAGING_ONLY to update protected masters in the separate staging D1"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-staging-import
+  cancel-in-progress: false
+jobs:
+  staging-import:
+    if: ${{ inputs.confirm_import == 'IMPORT_STAGING_ONLY' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-migration
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ secrets.RAGASAAN_D1_STAGING_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate staging target and Cloudflare access
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          [[ "$D1_DATABASE_ID" =~ ^[0-9a-fA-F-]{36}$ ]]
+      - name: Run all tests
+        run: npm test
+      - name: Validate protected Worker and importer syntax
+        run: |
+          node --check live/worker.mjs
+          node --check live/catalog.mjs
+          node --check live/public/app.mjs
+          node --check live/scripts/prepare-master-import.mjs
+          test ! -e live/public/database
+      - name: Configure existing isolated staging D1 and Worker
+        run: |
+          cp wrangler.live.example.toml wrangler.live.toml
+          sed -i "s/REPLACE_WITH_CREATED_D1_DATABASE_ID/$D1_DATABASE_ID/" wrangler.live.toml
+          grep -q 'name = "ragasaan-po-live-staging"' wrangler.live.toml
+      - name: Apply additive D1 master-data migration
+        run: npx --yes wrangler@4 d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml
+      - name: Build non-public SQL import from private database JSON
+        run: |
+          umask 077
+          node live/scripts/prepare-master-import.mjs /tmp/ragasaan_master_import.sql
+          test -s /tmp/ragasaan_master_import.sql
+          test ! -e live/public/ragasaan_master_import.sql
+      - name: Import masters into STAGING D1 (no user credentials)
+        run: npx --yes wrangler@4 d1 execute ragasaan-po-live-staging --remote --yes --config wrangler.live.toml --file /tmp/ragasaan_master_import.sql
+      - name: Remove import file from CI runner
+        if: always()
+        run: rm -f /tmp/ragasaan_master_import.sql
+      - name: Deploy updated STAGING Worker (keeps existing secrets)
+        run: npx --yes wrangler@4 deploy --config wrangler.live.toml
+      - name: Verify authenticated API guard remains enabled
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' 'https://ragasaan-po-live-staging.arunkumarnkl.workers.dev/api/catalog/recipes')
+          test "$code" = 401 || { echo "Unauthenticated catalog must return HTTP 401; got $code"; exit 1; }
