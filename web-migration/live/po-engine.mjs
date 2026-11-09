@@ -41,7 +41,7 @@ for(const [iid,amount] of Object.entries(a.raw))componentRow(iid).Alcohol+=amoun
 for(const [iid,patch] of Object.entries(input.componentOverrides||{})){
  if(!masters[iid]||!patch)continue;
  const factor=packFactor(masters[iid]);
- for(const key of ["RecDrinks","Alcohol"])if(patch[key]!==undefined&&patch[key]!==null){
+ for(const key of ["RecDrinks","Alcohol"])if(patch[key]!==undefined&&patch[key]!==null&&(key==="RecDrinks"?Object.hasOwn(c.raw,iid):input.alcoholPackage===true&&Object.hasOwn(a.raw,iid))){
   const amount=Math.max(0,n(patch[key]))*factor;
   componentRow(iid)[key]=amount;
   if(key==="RecDrinks")c.raw[iid]=amount;
@@ -50,7 +50,7 @@ for(const [iid,patch] of Object.entries(input.componentOverrides||{})){
 }
 const order=finalOrders(merged,c.raw,a.raw,masters,c.names,input.sourceOverrides||{},input.quantityOverrides||{},prices);
 const ordered=Object.fromEntries(order.map(r=>[r.id,r]));
-const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[iid]&&Object.values(columns).some(x=>x>0)).map(([iid,columns])=>{
+const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[iid]&&(Object.values(columns).some(x=>x>0)||input.componentOverrides?.[iid]||input.quantityOverrides?.[iid]!==undefined)).map(([iid,columns])=>{
  const master=masters[iid],factor=packFactor(master),source=sourceOf(master,input.sourceOverrides?.[iid]);
  const orderFactor=packFactor(master,source);
  const rawDemand=Object.values(columns).reduce((sum,value)=>sum+value,0);
