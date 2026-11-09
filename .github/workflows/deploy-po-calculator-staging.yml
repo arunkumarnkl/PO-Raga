@@ -79,6 +79,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sleep 12 # allow Cloudflare asset-manifest propagation
           host="https://ragasaan-po-live-staging.arunkumarnkl.workers.dev"
           status=$(curl --retry 3 --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host/")
           test "$status" = "200"
