@@ -1,8 +1,21 @@
 import {calculateOrder,records,indexIngredients,recipeMatrix,categoryLabel} from "./po-engine.mjs";
+import {venueOptions,contactOptions} from "./po-master-options.mjs";
 const datasets=["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"];
 export const preparedNames=datasets;
 const out=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY"}});
 export async function loadMasters(db){const result=await db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ("+datasets.map(()=>"?").join(",")+")").bind(...datasets).all();const values={};for(const row of result.results||[])values[row.dataset]=JSON.parse(row.payload);for(const name of datasets)if(!Array.isArray(values[name])||values[name].length<1)throw Error("Master missing: "+name);const guides=await db.prepare("SELECT ingredient_id,meal,method,rate,fixed_units,bands_json,active,revision FROM po_hybrid_guides WHERE active=1").all();values.hybridGuides=(guides.results||[]).map(g=>({...g,bands:JSON.parse(g.bands_json||"{}")}));return values;}
+export async function loadLookupMasters(db){
+ const names=["venue","contacts","vendor_data"];
+ const r=await db.prepare("SELECT dataset,payload,row_count,imported_at FROM po_master_snapshots WHERE dataset IN (?,?,?)").bind(...names).all();
+ const tables={},dates={};
+ for(const record of r.results||[]){
+  try{tables[record.dataset]=JSON.parse(record.payload);dates[record.dataset]=record.imported_at||"";}
+  catch{tables[record.dataset]=[];}
+ }
+ const missing=names.filter(name=>!Array.isArray(tables[name])||!Array.isArray(tables[name][0]));
+ const venues=venueOptions(tables.venue||[]),contacts=contactOptions(tables.contacts||[]),vendors=records(tables.vendor_data||[]);
+ return {venues,contacts,vendors,missing,dates,counts:{venues:venues.length,contacts:contacts.length,vendors:vendors.length}};
+}
 const int=(value,max)=>Number.isSafeInteger(Number(value))&&Number(value)>=0&&Number(value)<=max;
 function cleanMap(value,maxValue){if(value===undefined||value===null)return {};if(typeof value!=="object"||Array.isArray(value)||Object.keys(value).length>500)throw Error("INVALID_OVERRIDES");const out={};for(const [key,amount] of Object.entries(value)){if(!/^\d{1,8}$/.test(key))throw Error("INVALID_INGREDIENT_ID");if(typeof amount==="object"&&amount!==null){const row={};for(const [meal,n] of Object.entries(amount)){if(!["Breakfast","Lunch","Dinner"].includes(meal)||!Number.isFinite(Number(n))||Number(n)<0||Number(n)>1e6)throw Error("INVALID_MEAL_OVERRIDE");row[meal]=Number(n);}out[key]=row;}else{if(!Number.isFinite(Number(amount))||Number(amount)<0||Number(amount)>1e6)throw Error("INVALID_QUANTITY_OVERRIDE");out[key]=Number(amount);}}return out;}
 function cleanComponentOverrides(value){
@@ -29,4 +42,4 @@ const eligible=Object.entries(ingredients).filter(([,x])=>{
 }).map(([iid,x])=>{
  const cat=String(x.category||"").trim().toLowerCase()==="prosecco"?"sparkling wine / champagne":String(x.category||"").trim().toLowerCase();
  return {id:iid,name:x.item,category:x.category,services:[...new Set(matrix.filter(y=>String(y.category).trim().toLowerCase()===cat).map(y=>y.service))]};
-});const juices=Object.entries(ingredients).filter(([,x])=>String(x.category||"").toLowerCase()==="juices").map(([id,x])=>({id,name:x.item}));return out({ok:true,recipes:recipes.map(x=>({name:x.name,category:x.category})),alcohol:eligible,juices,defaults:{vat:Number(settings.Default_VAT_Percent||20),juiceIds:{Breakfast:String(settings.Breakfast_Juice_ID||""),Lunch:String(settings.Lunch_Juice_ID||""),Dinner:String(settings.Dinner_Juice_ID||"")}}});}
+});const juices=Object.entries(ingredients).filter(([,x])=>String(x.category||"").toLowerCase()==="juices").map(([id,x])=>({id,name:x.item}));const masterLookups=await loadLookupMasters(env.DB);return out({ok:true,recipes:recipes.map(x=>({name:x.name,category:x.category})),alcohol:eligible,juices,venues:masterLookups.venues,contacts:masterLookups.contacts,masterSync:{...masterLookups.counts,ingredients:Object.keys(ingredients).length,recipes:recipes.length,mealRules:records(data.po_rules).length,alcoholGuides:matrix.length,missing:masterLookups.missing,checkedAt:new Date().toISOString()},defaults:{vat:Number(settings.Default_VAT_Percent||20),juiceIds:{Breakfast:String(settings.Breakfast_Juice_ID||""),Lunch:String(settings.Lunch_Juice_ID||""),Dinner:String(settings.Dinner_Juice_ID||"")}}});}
