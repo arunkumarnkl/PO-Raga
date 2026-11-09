@@ -50,6 +50,10 @@ for(const [iid,patch] of Object.entries(input.componentOverrides||{})){
 }
 const order=finalOrders(merged,c.raw,a.raw,masters,c.names,input.sourceOverrides||{},input.quantityOverrides||{},prices);
 const ordered=Object.fromEntries(order.map(r=>[r.id,r]));
+const editableMeals={};
+for(const detail of merged)(editableMeals[detail.id]??=new Set()).add(detail.meal);
+const editableRecipes=new Set(Object.keys(c.raw));
+const editableAlcohol=new Set(Object.keys(a.raw));
 const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[iid]&&(Object.values(columns).some(x=>x>0)||input.componentOverrides?.[iid]||input.quantityOverrides?.[iid]!==undefined)).map(([iid,columns])=>{
  const master=masters[iid],factor=packFactor(master),source=sourceOf(master,input.sourceOverrides?.[iid]);
  const orderFactor=packFactor(master,source);
@@ -59,6 +63,11 @@ const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[i
  const quantity=override===undefined||override===null||override===""?computed:Math.max(0,ceil(n(override)));
  const componentQuantities=Object.fromEntries(Object.entries(columns).map(([key,value])=>[key,factor>0?value/factor:0]));
  const item=ordered[iid];
- return {id:iid,ingredient:String(master.item),category:categoryLabel(master),source,unit:purchaseUnit(master,source),components:componentQuantities,computed,quantity,rawDemand,net:item?.net??0,remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
+ return {id:iid,ingredient:String(master.item),category:categoryLabel(master),source,unit:purchaseUnit(master,source),components:componentQuantities,editable:{
+  Breakfast:editableMeals[iid]?.has("Breakfast")||false,
+  Lunch:editableMeals[iid]?.has("Lunch")||false,
+  Dinner:editableMeals[iid]?.has("Dinner")||false,
+  RecDrinks:editableRecipes.has(iid),Alcohol:editableAlcohol.has(iid)
+ },computed,quantity,rawDemand,net:item?.net??0,remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
 }).sort((a,b)=>a.source.localeCompare(b.source)||a.category.localeCompare(b.category)||a.ingredient.localeCompare(b.ingredient));
 return {order,breakdownRows,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,issues:[...m.issues,...parsed.issues,...c.issues,...a.issues],meta:{guestCount:guests,tableCount:tables,vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}
