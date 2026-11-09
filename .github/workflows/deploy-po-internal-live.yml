@@ -115,14 +115,20 @@ jobs:
           grep -q 'admin-formula-grid-body' <<< "$html"
           grep -q 'admin-hybrid-designer' <<< "$html"
           grep -q 'po-save-draft' <<< "$html"
+          grep -q 'id="po-word-preview"' <<< "$html"
+          grep -q 'id="po-export-sources"' <<< "$html"
+          pojs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/po-ui.mjs")
+          grep -q 'previewSupplierWord' <<< "$pojs"
+          grep -q '/preview?source=' <<< "$pojs"
+          grep -q '"/docx"' <<< "$pojs"
           for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /style.css; do
             code=$(curl --retry 8 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$asset")
             test "$code" = 200 || { echo "ASSET_FAILED $asset HTTP $code"; exit 1; }
           done
-          for uri in /api/admin/studio/hybrid /api/admin/studio/grid /api/po/options /api/po/orders; do
+          for uri in /api/admin/studio/hybrid /api/admin/studio/grid /api/po/options /api/po/orders /api/po/orders/11111111-1111-4111-8111-111111111111/preview?source=Supplier; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$uri")
             test "$code" = 401 || { echo "AUTH_BOUNDARY_FAILED $uri HTTP $code"; exit 1; }
           done
           setup=$(curl -fsSL "$host/api/setup/status")
           echo "$setup" | grep -q '"needsSetup":false' || { echo "Existing admin setup was not found"; exit 1; }
-          echo "Internal live Worker checks passed. Supplier documents remain DRAFT-ONLY."
+          echo "Internal live PO Save/Preview/DOCX assets and unauthenticated access checks passed. Supplier documents require final human review."
