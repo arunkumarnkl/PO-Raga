@@ -14,9 +14,11 @@ const masters={
  po_alcohol_matrix:[["code","category","service","bottles_per_guide_unit","guide_unit","100","200"]],
  po_supplier_prices:[["Source","ingredient_id","net_price","price_basis"]],
  vendor_data:[["id","vendor_name","contact1_name","Address","contact1_email"],[1,"Supplier","Supply Contact","123 Vendor Street, London W1A 1AA","supplier@example.org"]],
- venue:[["id","name","hall_name","address","contact_name"],[1,"Sample Hall","Main","14 Sample Road, London W1A 1AA","Venue Host"]]
+ venue:[["id","name","hall_name","address","contact_name","contact_phone"],[1,"Sample Hall","Main","14 Sample Road, London W1A 1AA","32","32"]],
+ contacts:[["id","name","phone","email"],[2,"Events Manager",7714133025,"events@example.org"]]
 };
 const plan={eventName:"Sample Reception",eventDate:"2026-11-21",venue:"Sample Hall",
+ contactOnDayName:"Events Manager",contactOnDayPhone:"07714133025",deliveryAddress:"14 Sample Road, London W1A 1AA",
  guests:{Breakfast:120,Lunch:0,Dinner:0},tables:{Breakfast:10},alcoholPackage:false,
  drinks:[],alcohol:[],smallWater:false,softPackage:"Regular",mixerPackage:"Regular"};
 function mockD1(){
@@ -24,7 +26,7 @@ function mockD1(){
  const statement=(sql,args=[])=>({
   sql,args,bind(...values){return statement(sql,values);},
   async all(){
-   if(sql.includes("FROM po_master_snapshots")&&sql.includes("vendor_data"))return {results:["ingredients","vendor_data","venue"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset])}))};
+   if(sql.includes("FROM po_master_snapshots")&&sql.includes("vendor_data"))return {results:["vendor_data","venue","contacts"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset]),row_count:masters[dataset].length-1}))};
    if(sql.includes("FROM po_master_snapshots"))return {results:["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset])}))};
    if(sql.includes("FROM po_hybrid_guides"))return {results:[]};
    if(sql.includes("FROM po_orders"))return {results:record?[record]:[]};
@@ -88,6 +90,10 @@ test("Actual /api/po/orders routes create, list, open, supplier-preview and expo
  const options=await response.json();
  assert.deepEqual(options.sources,["Supplier"]);
  assert.equal(options.vendors[0].id,"1");
+ assert.equal(options.deliveryContact,"Events Manager · 07714133025");
+ assert.equal(options.deliveryAddress,plan.deliveryAddress);
+ assert.equal(doc.plan.contactOnDayName,"Events Manager");
+ assert.equal(doc.plan.contactOnDayPhone,"07714133025");
  response=await route(db,"/api/po/orders/"+saved.id+"/preview?source=Supplier");
  assert.equal(response.status,200);
  const preview=await response.json();
