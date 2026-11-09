@@ -160,13 +160,13 @@ export function mountPoUI({call,say,$,getProfile}){
   target.classList.toggle("error",isError);
  }
  function markUnsaved(){
-  dirty=true;$("po-word-export").hidden=true;
+  dirty=true;$("po-word-export").hidden=true;$("po-word-preview").hidden=true;
   $("po-export-message").textContent="Save the updated purchase order before downloading Word files.";
  }
  async function loadExportOptions(){
   if(!savedDraft||dirty){$("po-word-export").hidden=true;return;}
   const info=await call("/api/po/orders/"+encodeURIComponent(savedDraft.id)+"/export-options");
-  const target=$("po-export-sources");target.replaceChildren();
+  const target=$("po-export-sources");target.replaceChildren();$("po-word-preview").hidden=true;
   if(!value("po-export-date"))$("po-export-date").value=info.eventDate||"";
   if(!value("po-export-address"))$("po-export-address").value=info.deliveryAddress||"";
   if(!value("po-export-contact"))$("po-export-contact").value=info.deliveryContact||"";
@@ -180,15 +180,55 @@ export function mountPoUI({call,say,$,getProfile}){
     select.append(option);
    }
    select.value=info.defaultVendorIds?.[source]||"";
+   const preview=el("button","Preview");
+   preview.type="button";preview.className="secondary";
+   preview.setAttribute("aria-label","Preview saved purchase order for "+source);
+   preview.addEventListener("click",async()=>previewSupplierWord(source,select,preview));
    const button=el("button","Download Word");
    button.type="button";button.className="secondary";
    button.addEventListener("click",async()=>downloadSupplierWord(source,select.value,button));
-   label.append(select);row.append(group,label,button);target.append(row);
+   label.append(select);row.append(group,label,preview,button);target.append(row);
   }
   $("po-word-export").hidden=false;
   exportStatus(info.sources.length
    ? "Save complete. Add delivery details, confirm each supplier and download its Word file."
    : "This saved purchase order has no supplier quantities.",!info.sources.length);
+ }
+ async function previewSupplierWord(source,supplierSelector,button){
+  if(!savedDraft||dirty)return exportStatus("Save your purchase order before previewing.",true);
+  const target=$("po-word-preview");
+  button.disabled=true;exportStatus("Loading saved supplier quantities...");
+  try{
+   const data=await call("/api/po/orders/"+encodeURIComponent(savedDraft.id)+"/preview?source="+encodeURIComponent(source));
+   if(data.revision!==savedDraft.revision)throw Error("The saved order changed. Reopen the latest revision.");
+   target.replaceChildren();
+   const header=el("div");header.className="po-word-preview-heading";
+   const title=el("h4","RAGASAAN · PURCHASE ORDER");
+   const close=el("button","Close Preview");close.type="button";close.className="secondary";
+   close.addEventListener("click",()=>{target.hidden=true;});
+   header.append(title,close);target.append(header);
+   target.append(el("p",data.poNumber+" · "+data.eventName+" · "+data.venue+" · "+source));
+   const selected=supplierSelector.selectedOptions[0];
+   if(selected&&supplierSelector.value)target.append(el("p","Supplier: "+selected.textContent));
+   const table=el("table"),head=el("thead"),heading=el("tr");
+   for(const label of ["Item Name","Qty","Remarks"]){const th=el("th",label);heading.append(th);}
+   head.append(heading);table.append(head);
+   const body=el("tbody");let category="";
+   for(const item of data.items){
+    if(item.category!==category){
+     const tr=el("tr");tr.className="po-word-category";
+     const td=el("td",item.category.toUpperCase());td.colSpan=3;tr.append(td);body.append(tr);category=item.category;
+    }
+    const tr=el("tr");
+    tr.append(el("td",item.item),el("td",String(item.quantity)+(item.unit?" "+item.unit:"")),el("td",item.remarks||""));
+    body.append(tr);
+   }
+   if(!data.items.length){const tr=el("tr"),td=el("td","No items assigned to this supplier.");td.colSpan=3;tr.append(td);body.append(tr);}
+   table.append(body);target.append(table);
+   target.hidden=false;target.scrollIntoView({behavior:"smooth",block:"nearest"});
+   exportStatus("Showing "+data.items.length+" saved line items. Select Download Word to generate the DOCX.");
+  }catch(e){target.hidden=true;exportStatus("Preview unavailable: "+e.message,true);}
+  finally{button.disabled=false;}
  }
  async function downloadSupplierWord(source,vendorId,button){
   if(!savedDraft||dirty)return exportStatus("Save the latest calculation first.",true);
@@ -232,9 +272,9 @@ export function mountPoUI({call,say,$,getProfile}){
    savedDraft=result.order;dirty=false;
    $("po-save-status").textContent="Saved draft "+savedDraft.number+" · revision "+savedDraft.revision;
    say("Saved private draft with unique PO number. Not for issuing to suppliers.",true);
-   await loadHistory();
-   try{await loadExportOptions();}catch(e){exportStatus("Draft saved, but Word options could not load: "+e.message,true);}
-  }catch(e){say("Could not save draft: "+e.message);}
+   try{await loadHistory();}catch(e){say("Draft saved. History could not refresh: "+e.message);}
+   try{await loadExportOptions();}catch(e){$("po-save-status").textContent="Draft saved, but Word options could not load: "+e.message;exportStatus("Word options: "+e.message,true);}
+  }catch(e){const message="Could not save draft: "+e.message;$("po-save-status").textContent=message;say(message);}
   finally{btn.disabled=false;}
  }
  async function openDraft(item){

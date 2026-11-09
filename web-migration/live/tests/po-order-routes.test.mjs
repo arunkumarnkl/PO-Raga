@@ -1,0 +1,133 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {historyRoute} from "../po-history.mjs";
+
+const UID="11111111-1111-4111-8111-111111111111";
+const ingredients=[["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
+ [54,"Hildon Water 1L","Water",1000,"ml","Supplier",1000,12,12,"Pack"],
+ [100,"Orange Juice","Juices",1000,"ml","Supplier",1000,6,9,"Pack"]];
+const masters={
+ ingredients,recipe:[["category","ID No:","54"],["category","Names","Hildon Water 1L"]],
+ po_rules:[["rule_id","meal","group","package","ingredient_id","formula","enabled","quantity_basis"],["B-W","Breakfast","Water","Any","54","TBL*2","TRUE","Individual"]],
+ po_settings:[["Setting","Value"],["Tables_Per_Guests",12],["Default_VAT_Percent",20],["Breakfast_Juice_ID",100],["Lunch_Juice_ID",100],["Dinner_Juice_ID",100]],
+ po_alcohol_matrix:[["code","category","service","bottles_per_guide_unit","guide_unit","100","200"]],
+ po_supplier_prices:[["Source","ingredient_id","net_price","price_basis"]],
+ vendor_data:[["id","vendor_name","contact1_name","Address","contact1_email"],[1,"Supplier","Supply Contact","123 Vendor Street, London W1A 1AA","supplier@example.org"]],
+ venue:[["id","name","hall_name","address","contact_name"],[1,"Sample Hall","Main","14 Sample Road, London W1A 1AA","Venue Host"]]
+};
+const plan={eventName:"Sample Reception",eventDate:"2026-11-21",venue:"Sample Hall",
+ guests:{Breakfast:120,Lunch:0,Dinner:0},tables:{Breakfast:10},alcoholPackage:false,
+ drinks:[],alcohol:[],smallWater:false,softPackage:"Regular",mixerPackage:"Regular"};
+function mockD1(){
+ let record=null,revisionCalls=0,counter=0;
+ const statement=(sql,args=[])=>({
+  sql,args,bind(...values){return statement(sql,values);},
+  async all(){
+   if(sql.includes("FROM po_master_snapshots")&&sql.includes("vendor_data"))return {results:["ingredients","vendor_data","venue"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset])}))};
+   if(sql.includes("FROM po_master_snapshots"))return {results:["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset])}))};
+   if(sql.includes("FROM po_hybrid_guides"))return {results:[]};
+   if(sql.includes("FROM po_orders"))return {results:record?[record]:[]};
+   if(sql.includes("FROM po_order_revisions"))return {results:[{revision:record?.revision||1}]};
+   throw Error("Unknown ALL: "+sql);
+  },
+  async first(){
+   if(sql.includes("po_number_counters"))return {last_value:++counter};
+   if(sql.includes("FROM po_orders WHERE id=?"))return record?.id===args[0]?record:null;
+   throw Error("Unknown FIRST: "+sql);
+  },
+  async run(){
+   if(sql.startsWith("UPDATE po_orders SET")){
+    if(!record||args[7]!==record.id||args[8]!==record.revision)return {meta:{changes:0}};
+    Object.assign(record,{event_name:args[0],event_date:args[1],venue:args[2],plan_json:args[3],snapshot_json:args[4],revision:args[5],updated_at:args[6]});
+    return {meta:{changes:1}};
+   }
+   if(sql.startsWith("INSERT INTO po_order_revisions")){revisionCalls++;return {meta:{changes:1}};}
+   throw Error("Unknown RUN: "+sql);
+  }
+ });
+ return {
+  prepare(sql){return statement(sql);},
+  async batch(items){
+   for(const item of items){
+    if(item.sql.startsWith("INSERT INTO po_orders(")){
+     const a=item.args;
+     record={id:a[0],po_number:a[1],created_by:a[2],event_name:a[3],event_date:a[4],venue:a[5],
+      status:"Draft",plan_json:a[6],snapshot_json:a[7],revision:1,created_at:a[8],updated_at:a[9]};
+    }else if(item.sql.startsWith("INSERT INTO po_order_revisions"))revisionCalls++;
+    else throw Error("Unknown BATCH: "+item.sql);
+   }
+  },
+  get record(){return record;},
+  get revisionCalls(){return revisionCalls;}
+ };
+}
+const session={id:"staff-123",role:"Standard user",must_reset:false};
+const req=(path,method="GET",body=null)=>new Request("https://po.example"+path,{method,
+ ...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
+const route=(db,path,method="GET",body=null,user=session)=>historyRoute(req(path,method,body),{DB:db},user,()=>true);
+
+test("Actual /api/po/orders routes create, list, open, supplier-preview and export DOCX",async()=>{
+ const db=mockD1();
+ let response=await route(db,"/api/po/orders","POST",plan);
+ assert.equal(response.status,201,"POST /orders must save, not return 404");
+ const saved=(await response.json()).order;
+ assert.match(saved.number,/^RAG-\d{4}-00001$/);
+ assert.equal(saved.revision,1);
+ assert.equal(db.revisionCalls,1);
+ response=await route(db,"/api/po/orders");
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).orders[0].number,saved.number);
+ response=await route(db,"/api/po/orders/"+saved.id);
+ assert.equal(response.status,200);
+ const doc=await response.json();
+ assert.equal(doc.plan.eventName,plan.eventName);
+ assert.equal(doc.snapshot.order.find(x=>x.id==="54").quantity,2);
+ response=await route(db,"/api/po/orders/"+saved.id+"/export-options");
+ assert.equal(response.status,200);
+ const options=await response.json();
+ assert.deepEqual(options.sources,["Supplier"]);
+ assert.equal(options.vendors[0].id,"1");
+ response=await route(db,"/api/po/orders/"+saved.id+"/preview?source=Supplier");
+ assert.equal(response.status,200);
+ const preview=await response.json();
+ assert.equal(preview.items.length,1);
+ assert.equal(preview.items[0].item,"Hildon Water 1L");
+ assert.equal(preview.items[0].quantity,2);
+ assert.equal(preview.items[0].category,"Water");
+ assert.equal(preview.revision,1);
+ const delivery={expectedRevision:1,source:"Supplier",vendorId:"1",deliveryDate:"2026-11-21",deliveryTime:"18:00",
+  deliveryAddress:"Sample Hall, 14 Sample Road, London W1A 1AA",deliveryContact:"Venue Host 07000 000000"};
+ response=await route(db,"/api/po/orders/"+saved.id+"/docx","POST",delivery);
+ assert.equal(response.status,200);
+ assert.match(response.headers.get("Content-Type"),/wordprocessingml\.document/);
+ const file=new Uint8Array(await response.arrayBuffer());
+ assert.equal(String.fromCharCode(...file.slice(0,2)),"PK");
+ assert.ok(file.length>1300);
+ assert.match(response.headers.get("Content-Disposition"),/\.docx/);
+ response=await route(db,"/api/po/orders/"+saved.id,"PATCH",{...plan,expectedRevision:1});
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).order.revision,2);
+ response=await route(db,"/api/po/orders/"+saved.id+"/docx","POST",delivery);
+ assert.equal(response.status,409,"stale draft revision must not export");
+});
+test("Supplier previews are protected by ownership, active draft and source allowlist",async()=>{
+ const db=mockD1();
+ const saved=(await (await route(db,"/api/po/orders","POST",plan)).json()).order;
+ let response=await route(db,"/api/po/orders/"+saved.id+"/preview?source=Invalid");
+ assert.equal(response.status,422);
+ response=await route(db,"/api/po/orders/"+saved.id+"/preview?source=Supplier","GET",null,{id:"other",role:"Standard user",must_reset:false});
+ assert.equal(response.status,403);
+ response=await historyRoute(req("/api/po/orders/"+saved.id+"/preview?source=Supplier"),{DB:db},null,()=>false);
+ assert.equal(response.status,403);
+});
+test("UI has server-backed Preview and Download buttons visible after successful save",()=>{
+ const html=fs.readFileSync("live/public/index.html","utf8");
+ const ui=fs.readFileSync("live/public/po-ui.mjs","utf8");
+ assert.ok(html.includes('id="po-word-preview"'));
+ assert.ok(ui.includes('previewSupplierWord(source,select,preview)'));
+ assert.ok(ui.includes('"/preview?source="'));
+ assert.ok(ui.includes('"/docx"'));
+ assert.ok(ui.includes('dirty=false'));
+ assert.ok(ui.includes('target.hidden=false;target.scrollIntoView'));
+});

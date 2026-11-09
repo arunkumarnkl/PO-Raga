@@ -1,7 +1,7 @@
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
 import {loadMasters,validatePlan} from "./po-api.mjs";
 import {calculateOrder,records,indexIngredients} from "./po-engine.mjs";
-import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers} from "./supplier-docx.mjs";
+import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers,supplierItems} from "./supplier-docx.mjs";
 const send=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
 const refuse=(code,status)=>send({ok:false,error:code},status);
 const clock=()=>Math.floor(Date.now()/1000);
@@ -38,7 +38,8 @@ async function readJSON(request){if(!String(request.headers.get("Content-Type")|
 export async function calculateSnapshot(env,input){const plan=validatePlan(input);const meta=validMetadata(input);const data=await loadMasters(env.DB);const result=calculateOrder(data,plan);if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
 export async function historyRoute(request,env,session,csrfOkay){
  if(!session||session.must_reset||session.role==="Bartenders")return refuse("ROLE_FORBIDDEN",403);
- const method=request.method,url=new URL(request.url),segments=url.pathname.split("/").filter(Boolean);
+ // The Worker routes /api/po/orders; remove only the leading api segment before matching.
+ const method=request.method,url=new URL(request.url),segments=url.pathname.split("/").filter(Boolean).slice(1);
  if(method!=="GET"&&!csrfOkay(request,session))return refuse("CSRF_CHECK_FAILED",403);
  if(segments.length===2&&method==="GET"){
   const query=session.role==="Admin"?"SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders ORDER BY updated_at DESC LIMIT 100":"SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders WHERE created_by=? ORDER BY updated_at DESC LIMIT 100";
@@ -66,6 +67,18 @@ export async function historyRoute(request,env,session,csrfOkay){
   const snapshot=JSON.parse(record.snapshot_json);
   let masters;try{masters=await exportMasters(env.DB);}catch{return refuse("EXPORT_MASTERS_UNAVAILABLE",503);}
   return send(exportOptions(record,snapshot,masters));
+ }
+ if(segments.length===4&&segments[3]==="preview"&&method==="GET"){
+  if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
+  const source=url.searchParams.get("source")||"";
+  if(!["Supplier","Majestics","Unit"].includes(source))return refuse("INVALID_SUPPLIER_SOURCE",422);
+  const snapshot=JSON.parse(record.snapshot_json);
+  let masters;try{masters=await exportMasters(env.DB);}catch{return refuse("EXPORT_MASTERS_UNAVAILABLE",503);}
+  let items;
+  try{items=supplierItems(snapshot,source,masters.ingredients);}
+  catch{return refuse("INVALID_SAVED_SNAPSHOT",422);}
+  return send({ok:true,poNumber:record.po_number,revision:record.revision,eventName:record.event_name,
+   eventDate:record.event_date,venue:record.venue,source,items});
  }
  if(segments.length===4&&segments[3]==="docx"&&method==="POST"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
