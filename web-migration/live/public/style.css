@@ -46,3 +46,54 @@
 #po-history table{width:100%}
 @media(max-width:920px){.po-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}.po-event-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.po-sessions{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:530px){#po-workspace.compact-wizard{padding:10px}.po-event-grid{grid-template-columns:1fr}.po-sessions{grid-template-columns:repeat(2,minmax(0,1fr))}.po-stepper{gap:4px}.po-stepper button{font-size:10px;padding:8px 5px}.po-table-tools label{min-width:calc(50% - 8px)}.po-table-tools label.po-filter-search{flex:1 0 100%;max-width:none}}
+
+
+/* Full-width operational workspace: use available desktop space, avoid narrow centered table */
+main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px);margin-inline:auto}
+#setup,#login,#password{max-width:700px;margin-left:auto;margin-right:auto}
+#workspace{width:100%;max-width:none}
+#po-workspace.compact-wizard{width:100%;max-width:none}
+#po-workspace .po-table-scroller{overflow-x:auto;max-width:100%}
+/* User-defined category / item / grouped meal+drinks / editable final qty layout */
+.po-unified-table{min-width:1250px}
+.po-unified-table thead th{vertical-align:middle;text-align:left}
+.po-unified-table thead th.po-breakdown-heading{text-align:center;background:#eae3fa!important;color:#60479e}
+.po-unified-table thead tr.po-breakdown-columns th{text-align:center;background:#f1edfa!important}
+.po-unified-table td:nth-child(1){width:50px;max-width:56px;font-weight:650;color:#6a569c}
+.po-unified-table td:nth-child(2){min-width:115px;width:140px;max-width:162px;white-space:normal;font-size:10px}
+.po-unified-table td:nth-child(3){min-width:225px;width:26%;max-width:none;white-space:normal;overflow:visible;text-overflow:clip;font-weight:650}
+.po-unified-table td:nth-child(n+4):nth-child(-n+9){text-align:right}
+.po-unified-table td:nth-child(9){min-width:74px}
+.po-unified-table td:nth-child(10){white-space:nowrap}
+.po-unified-table .po-auto-note{display:block;font-size:9px;color:#956313;text-align:center;line-height:1.2;margin:1px 0 0}
+.po-unified-table td:nth-child(9) input[type=number]{width:60px!important;max-width:60px}
+.po-unified-table th[rowspan="2"]{position:sticky;top:0;z-index:2}
+.po-unified-table tr.po-group-heading th{height:40px}
+.po-unified-table tr.po-breakdown-columns th{top:40px;z-index:2}
+/* Compact Table Juice choices alongside the small-water question on Drinks tab */
+.po-juice-preferences{display:flex;align-items:stretch;gap:12px;flex-wrap:wrap;margin:8px 0 14px}
+.po-juice-preferences>.po-check{align-self:center;min-width:220px;flex:0 1 235px;margin:0;font-size:11px}
+.po-juice-fieldset{border:1px solid #e8e1f3;border-radius:10px;padding:9px 12px;flex:1 1 550px;min-width:260px;margin:0}
+.po-juice-fieldset legend{font-size:11px;font-weight:700;color:#645091;padding:0 5px}
+.po-juice-grid{display:grid;grid-template-columns:repeat(3,minmax(110px,1fr));gap:9px}
+.po-juice-grid label{font-size:10px}
+.po-juice-grid select{margin-top:4px;min-height:32px;height:32px;padding:5px 7px;font-size:11px}
+#po-alcohol-panel .po-alcohol-entry{display:grid;grid-template-columns:minmax(200px,1fr) 118px 86px auto;gap:6px;align-items:center}
+#po-alcohol-filter{width:100%;min-width:0;max-width:none;flex:1}
+#po-alcohol-service{width:118px;min-width:0;max-width:118px;font-size:11px;overflow:hidden;text-overflow:ellipsis}
+#po-alcohol-manual{width:85px!important;min-width:0;max-width:86px}
+#po-add-alcohol{min-width:50px;padding:8px!important}
+#po-alcohol-panel .po-selected .selection{gap:7px;justify-content:space-between}
+@media(max-width:900px){
+  main{width:calc(100% - 12px);padding:10px 4px}
+  .po-juice-preferences>.po-check{flex:1 1 100%;min-width:0}
+  #po-alcohol-panel .po-alcohol-entry{grid-template-columns:minmax(130px,1fr) 110px 76px auto}
+  #po-alcohol-service{width:110px;max-width:110px}
+  #po-alcohol-manual{width:75px!important}
+}
+@media(max-width:620px){
+  .po-juice-grid{grid-template-columns:1fr}
+  #po-alcohol-panel .po-alcohol-entry{grid-template-columns:minmax(100px,1fr) 100px;gap:7px}
+  #po-alcohol-filter{grid-column:1/-1;flex-basis:auto;min-width:0}
+  #po-alcohol-service{width:100px;max-width:100px}
+}
