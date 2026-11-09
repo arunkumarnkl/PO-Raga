@@ -230,7 +230,7 @@ export function mountPoUI({call,say,$,getProfile}){
   try{
    const result=await call(savedDraft?"/api/po/orders/"+savedDraft.id:"/api/po/orders",savedDraft?"PATCH":"POST",{...info,...(savedDraft?{expectedRevision:savedDraft.revision}:{})});
    savedDraft=result.order;dirty=false;
-   $("po-save-status").textContent="Saved STAGING draft "+savedDraft.number+" · revision "+savedDraft.revision;
+   $("po-save-status").textContent="Saved draft "+savedDraft.number+" · revision "+savedDraft.revision;
    say("Saved private draft with unique PO number. Not for issuing to suppliers.",true);
    await loadHistory();
    try{await loadExportOptions();}catch(e){exportStatus("Draft saved, but Word options could not load: "+e.message,true);}
