@@ -97,3 +97,72 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
   #po-alcohol-filter{grid-column:1/-1;flex-basis:auto;min-width:0}
   #po-alcohol-service{width:100px;max-width:100px}
 }
+
+
+/* Restored Admin workspace from original Streamlit section taxonomy */
+#open-admin-studio{background:#ecdefd;color:#5933a9;border:1px solid #caacef}
+.admin-studio{width:100%;max-width:none;padding:16px}
+.admin-studio .workspace-head h2{font-size:20px}
+.admin-nav{display:flex;flex-wrap:wrap;gap:7px;margin:15px 0 16px}
+.admin-nav button{font-size:11px;padding:9px 12px;white-space:nowrap;flex:1 1 140px;max-width:230px}
+.admin-nav button.active{background:#6444aa;color:#fff;border-color:#6444aa}
+.admin-pane{padding:8px 3px}
+.admin-pane[hidden]{display:none}
+.admin-pane>h3{font-size:15px;margin:7px 0 10px}
+#admin-status{font-size:11px;color:#4f4481;min-height:18px}
+#admin-status.error{color:#b13d35}
+.admin-note{font-size:12px;border-radius:9px;background:#f4effd;padding:11px 13px;color:#554277;margin:6px 0 12px}
+.admin-formula-toolbar{display:flex;flex-wrap:wrap;gap:9px;align-items:end;margin:10px 0}
+.admin-formula-toolbar label{min-width:105px;flex:0 1 150px;font-size:11px}
+.admin-formula-toolbar label:nth-last-of-type(1){flex:1 1 170px;max-width:280px}
+.admin-formula-toolbar input,.admin-formula-toolbar select{min-height:32px;height:32px;font-size:11px;padding:6px;margin-top:4px}
+.admin-formula-toolbar button{height:32px;font-size:11px;padding:6px 10px}
+.admin-formula-wrap{max-height:560px;overflow:auto;border:1px solid #e8e1f3;border-radius:9px}
+.admin-formula-table{min-width:1370px;width:100%;border-collapse:collapse}
+.admin-formula-table td,.admin-formula-table th{padding:6px 8px;border-bottom:1px solid #f0ebf5;font-size:10px;text-align:left;white-space:nowrap}
+.admin-formula-table th{position:sticky;top:0;background:#eae1f9;color:#553f88;z-index:2}
+.admin-formula-table td:nth-child(3){min-width:170px;white-space:normal;font-weight:650}
+.admin-formula-table td:nth-child(n+5):nth-child(-n+11){font-variant-numeric:tabular-nums;text-align:right}
+.admin-formula-table tr:nth-child(odd){background:#faf8fd}
+.admin-formula-table button{font-size:10px;padding:5px 8px}
+.admin-subnav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.admin-subnav button{font-size:11px;padding:8px 10px}
+.admin-edit-toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin:10px 0}
+.admin-edit-toolbar .admin-find{flex:1 1 220px;max-width:440px;min-width:170px;font-size:11px}
+.admin-edit-toolbar .admin-find input{height:32px;min-height:32px;padding:6px;margin-top:4px;font-size:11px}
+.admin-edit-toolbar button{font-size:11px;padding:8px 10px}
+.admin-list{max-height:400px;overflow:auto;border:1px solid #ebe5f6;border-radius:9px}
+.admin-item-line{display:grid;grid-template-columns:75px minmax(160px,1fr) minmax(130px,1.4fr) 60px;align-items:center;gap:7px;padding:6px 8px;border-bottom:1px solid #f0ecf6}
+.admin-item-line:nth-child(even){background:#fbf9fd}
+.admin-item-line span,.admin-item-line small{font-size:11px;color:#726683;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-item-line strong{font-size:11px;font-weight:650}
+.admin-item-line button{font-size:10px;padding:6px 7px}
+.admin-edit-form{margin:12px 0;padding:12px;background:#faf7ff;border:1px solid #e4d8f5;border-radius:10px}
+.admin-edit-form:empty{display:none}
+.admin-edit-form h4{margin:0 0 9px;font-size:13px}
+.admin-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px}
+.admin-fields label{font-size:11px}
+.admin-fields input{height:33px;min-height:33px;font-size:11px;padding:6px 8px;margin-top:4px}
+.admin-form-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.admin-form-actions button{font-size:11px;padding:9px 12px}
+.admin-guide-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.admin-guide-grid article{background:#faf8ff;border:1px solid #eee5fa;border-radius:10px;padding:12px}
+.admin-guide-grid h4{margin:0 0 6px;font-size:13px}
+.admin-guide-grid p{margin:0;font-size:11px}
+#admin-audit{max-height:270px;overflow:auto}
+#admin-audit div{border-bottom:1px solid #eee8f5;padding:5px;font-size:11px}
+.admin-master-pill{display:inline-block;background:#f1eaf9;border-radius:7px;margin:3px;padding:7px;font-size:11px}
+#admin-vendor-dataset{width:min(280px,100%)}
+#admin-vendor-editor,#admin-ingredient-editor,#admin-recipe-editor,#admin-formula-editor{margin-top:12px}
+#admin .horizontal{max-width:none}
+#admin .horizontal input,#admin .horizontal select{max-width:220px}
+@media(max-width:760px){.admin-formula-wrap{max-height:440px}.admin-item-line{grid-template-columns:48px minmax(100px,1fr) 80px}.admin-item-line small{display:none}.admin-guide-grid{grid-template-columns:1fr}.admin-nav button{flex:1 1 42%;max-width:none}}
+/* Requested 2 cm controls where semantically practical; long text must remain readable */
+.po-sessions input{max-width:80px}
+#po-bt,#po-lt,#po-dt{width:80px}
+#po-event-options select,.po-event-grid select:not(#po-venue){max-width:120px}
+.po-event-grid input[type=date]{min-width:135px}
+.po-event-juice{margin:8px 0;padding:6px 10px;border:1px solid #eee6fa;border-radius:9px;background:#faf8ff}
+.po-event-juice .po-juice-fieldset{flex:1 1 520px}
+.po-event-juice .po-check{flex:0 1 230px}
+.po-event-juice .po-juice-grid select{min-width:125px;max-width:210px}
