@@ -1,6 +1,7 @@
 // Admin-only D1 master-data workspace. Never expose raw masters through public assets.
 // All edits are optimistic, recorded, validated and limited to the isolated staging D1.
 import {records,indexIngredients,mealDemand,packFactor,purchaseUnit,displayCategory,displayCategoryRank,interpolateGuide,evaluateFormula} from "./po-engine.mjs";
+import {normalizeHybridGuide,HYBRID_METHODS,HYBRID_GUEST_BANDS,mergeHybridMealDetails} from "./hybrid-engine.mjs";
 const ALLOWED=new Set(["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices","vendor_data","venue","contacts","po_recipe_notes","po_recipe_images"]);
 const EDITABLE={
  ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
@@ -107,31 +108,49 @@ export function buildGuestGrid(data,{meal="Dinner",soft="Regular",mixer="Regular
  if(!["Regular","Glass","Canned"].includes(soft)||!["Regular","Glass","Canned"].includes(mixer))throw Error("INVALID_PACK_OPTION");
  const masters=indexIngredients(records(data.ingredients)),rules=records(data.po_rules),matrix=records(data.po_alcohol_matrix),settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));
  const juiceId=String(settings[meal+"_Juice_ID"]||"");
- const demandByGuest={};
- const issues=[];
+ const hybrids=(data.hybridGuides||[]).filter(r=>r.meal===meal&&[true,1,"1"].includes(r.active));
+ const activeRules=rules.filter(rule=>{
+  if(rule.meal!==meal||["false","0","no","off"].includes(String(rule.enabled??"TRUE").toLowerCase()))return false;
+  const pack=String(rule.package||"Any");
+  if(pack!=="Any"&&pack!==""){
+   const group=String(rule.group||"").toLowerCase();
+   if(pack!==(group.includes("soft")?soft:mixer))return false;
+  }
+  return true;
+ });
+ const activeIngredientIds=new Set(activeRules.map(rule=>String(rule.ingredient_id)==="TABLE_JUICE"?juiceId:String(rule.ingredient_id)));
+ for(const guide of hybrids)activeIngredientIds.add(String(guide.ingredient_id));
+ const demandByGuest={},issues=[];
  for(const guest of guestBands){
-  const mealResult=mealDemand({rules,guests:{Breakfast:meal==="Breakfast"?guest:0,Lunch:meal==="Lunch"?guest:0,Dinner:meal==="Dinner"?guest:0},tables:{[meal]:Math.ceil(guest/Number(settings.Tables_Per_Guests||12))},juiceIds:{[meal]:juiceId},smallWater:false,softPackage:soft,mixerPackage:mixer},masters);
-  issues.push(...mealResult.issues);
+  const guests={Breakfast:0,Lunch:0,Dinner:0},tables={Breakfast:0,Lunch:0,Dinner:0};
+  guests[meal]=guest;tables[meal]=Math.ceil(guest/Number(settings.Tables_Per_Guests||12));
+  const base=mealDemand({rules,guests,tables,juiceIds:{[meal]:juiceId},smallWater:false,softPackage:soft,mixerPackage:mixer},masters);
+  const merged=mergeHybridMealDetails(base.details,hybrids,masters,{guests,tables,alcoholPackage:true},packFactor,purchaseUnit);
+  issues.push(...base.issues,...merged.issues);
   const aggregate={};
-  for(const entry of mealResult.details)aggregate[entry.id]=(aggregate[entry.id]||0)+entry.baseUnits;
+  for(const d of merged.details)aggregate[d.id]=(aggregate[d.id]||0)+d.baseUnits;
   demandByGuest[guest]=aggregate;
  }
- const rows=Object.entries(masters).map(([iid,m])=>{
-  const quantity={},unit=purchaseUnit(m),factor=packFactor(m);
-  const mealRules=rules.filter(r=>String(r.meal)===meal&&(String(r.ingredient_id)===iid||(String(r.ingredient_id)==="TABLE_JUICE"&&iid===juiceId)));
+ const rows=[];
+ for(const [iid,m] of Object.entries(masters)){
   const normalized=String(m.category||"").toLowerCase()==="prosecco"?"sparkling wine / champagne":String(m.category||"").trim().toLowerCase();
-  const guides=matrix.filter(r=>String(r.category||"").trim().toLowerCase()===normalized&&String(r.service||"").trim().toLowerCase()===String(service).toLowerCase());
-  const guide=guides[0];
-  const mode=mealRules.length?"Meal rule":guide?"Alcohol guide":"Recipe / manual";
+  const guide=matrix.find(r=>String(r.category||"").trim().toLowerCase()===normalized&&String(r.service||"").trim().toLowerCase()===String(service).toLowerCase());
+  const hybrid=hybrids.find(x=>String(x.ingredient_id)===iid);
+  const defined=activeIngredientIds.has(iid)||!!guide;
+  if(!defined)continue; // Never show recipe-only or unconfigured items in Formula Studio.
+  const currentRules=activeRules.filter(rule=>String(rule.ingredient_id)==="TABLE_JUICE"?iid===juiceId:String(rule.ingredient_id)===iid);
+  const mode=hybrid?"Hybrid":currentRules.length?"Meal rule":"Alcohol guide";
+  const formula=hybrid?"Custom "+hybrid.method:currentRules.map(r=>String(r.formula||"")).join(" · ");
+  const factor=packFactor(m),quantity={};
   for(const guest of guestBands){
    let raw=demandByGuest[guest][iid];
-   if(raw===undefined&&guide)raw=interpolateGuide(guide,guest)*Number(guide.bottles_per_guide_unit||0);
+   if(raw===undefined&&!hybrid&&guide)raw=interpolateGuide(guide,guest)*Number(guide.bottles_per_guide_unit||0);
    quantity[guest]=raw===undefined||factor<=0?null:Math.ceil(raw/factor-1e-10);
   }
-  const formulas=mealRules.map(r=>String(r.formula||"")).join(" · ");
-  return {id:iid,category:displayCategory(m,m.Source),name:String(m.item||""),mode,formula:formulas,quantity,unit,source:String(m.Source||""),caseSize:Number(m["case size"]||0),bottleSize:Number(m["Bottle Size"]||0),yield:Number(m.Yield||0),rawCategory:String(m.category||""),guideCode:guide?.code||null};
- }).sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||a.name.localeCompare(b.name));
- return {rows,issues:[...new Set(issues)],guestBands,meal,soft,mixer,service,defaultJuiceId:juiceId,notes:"Standalone purchase-pack estimates at each guest band. Recipes need servings; guide products assume one selected choice. The 700-pax alcohol value is extrapolated unless a 700 anchor exists. Event orders always consolidate exact consumption before rounding."};
+  rows.push({id:iid,category:displayCategory(m,m.Source),name:String(m.item||""),mode,formula,quantity,unit:purchaseUnit(m),source:String(m.Source||""),caseSize:Number(m["case size"]||0),bottleSize:Number(m["Bottle Size"]||0),yield:Number(m.Yield||0),rawCategory:String(m.category||""),guideCode:guide?.code||null,ruleIds:currentRules.map(r=>r.rule_id),hybridMethod:hybrid?.method||null,hybridRevision:hybrid?.revision||0});
+ }
+ rows.sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||a.name.localeCompare(b.name));
+ return {rows,issues:[...new Set(issues)],guestBands,meal,soft,mixer,service,defaultJuiceId:juiceId,notes:"Only ingredients with active meal formulas, explicit hybrid rules or an alcohol guide for this service are displayed. All values are standalone order-pack estimates. Recipe-only ingredients are excluded because drink servings are unknown. The 700-pax alcohol value is extrapolated unless an explicit matrix anchor exists."};
 }
 async function snapshot(db,dataset){const r=await db.prepare("SELECT dataset,payload,row_count,imported_at,revision FROM po_master_snapshots WHERE dataset=?").bind(dataset).first();if(!r)throw Error("MASTER_NOT_IMPORTED");return {name:dataset,rows:JSON.parse(r.payload),revision:Number(r.revision||0),importedAt:r.imported_at};}
 async function safeBody(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const t=await request.text();if(t.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(t);}
@@ -151,8 +170,32 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   if(path==="grid"&&method==="GET"){
    const names=["ingredients","po_rules","po_alcohol_matrix","po_settings"],data={};
    for(const name of names)data[name]=(await snapshot(env.DB,name)).rows;
+   const hybridResult=await env.DB.prepare("SELECT ingredient_id,meal,method,rate,fixed_units,bands_json,active,revision FROM po_hybrid_guides WHERE active=1").all();
+   data.hybridGuides=(hybridResult.results||[]).map(g=>({...g,bands:JSON.parse(g.bands_json||"{}")}));
    const grid=buildGuestGrid(data,{meal:url.searchParams.get("meal")||"Dinner",soft:url.searchParams.get("soft")||"Regular",mixer:url.searchParams.get("mixer")||"Regular",service:url.searchParams.get("service")||"Bar"});
    return reply({ok:true,...grid});
+  }
+  if(path==="hybrid"&&method==="GET"){
+   const q=await env.DB.prepare("SELECT ingredient_id,meal,method,rate,fixed_units,bands_json,active,revision,updated_at FROM po_hybrid_guides ORDER BY meal,ingredient_id").all();
+   return reply({ok:true,guides:(q.results||[]).map(g=>({...g,bands:JSON.parse(g.bands_json||"{}")})),methods:HYBRID_METHODS,guestBands:HYBRID_GUEST_BANDS});
+  }
+  if(path==="hybrid"&&method==="POST"){
+   const body=await safeBody(request);
+   const master=await snapshot(env.DB,"ingredients"),ingredients=indexIngredients(records(master.rows));
+   const rule=normalizeHybridGuide(body,ingredients),expected=Number(body.expectedRevision);
+   if(!Number.isSafeInteger(expected)||expected<0)return fail("INVALID_HYBRID_REVISION",422);
+   const current=await env.DB.prepare("SELECT * FROM po_hybrid_guides WHERE ingredient_id=? AND meal=?").bind(rule.ingredient_id,rule.meal).first();
+   if(expected!==Number(current?.revision||0))return fail("REVISION_CONFLICT",409);
+   const now=Math.floor(Date.now()/1000),bands=JSON.stringify(rule.bands);
+   let result;
+   if(current){
+    result=await env.DB.prepare("UPDATE po_hybrid_guides SET method=?,rate=?,fixed_units=?,bands_json=?,active=?,revision=revision+1,updated_by=?,updated_at=? WHERE ingredient_id=? AND meal=? AND revision=?").bind(rule.method,rule.rate,rule.fixed_units,bands,rule.active?1:0,session.id,now,rule.ingredient_id,rule.meal,expected).run();
+   }else{
+    result=await env.DB.prepare("INSERT INTO po_hybrid_guides (ingredient_id,meal,method,rate,fixed_units,bands_json,active,revision,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,1,?,?)").bind(rule.ingredient_id,rule.meal,rule.method,rule.rate,rule.fixed_units,bands,rule.active?1:0,session.id,now).run();
+   }
+   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
+   await env.DB.prepare("INSERT INTO po_master_audit(audit_id,dataset,operation,record_key,actor_id,before_json,after_json,revision,changed_at) VALUES (?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"po_hybrid_guides","upsert",rule.ingredient_id+":"+rule.meal,session.id,JSON.stringify(current),JSON.stringify(rule),expected+1,now).run();
+   return reply({ok:true,revision:expected+1,rule,message:"HYBRID_RULE_SAVED"});
   }
   if(!path.startsWith("master/"))return fail("NOT_FOUND",404);
   const dataset=path.slice(7);
@@ -172,6 +215,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
  }catch(e){
   const code=e?.message||"ADMIN_REQUEST_FAILED";
   if(code==="MASTER_NOT_IMPORTED")return fail(code,503);
+  if(["INVALID_HYBRID_RULE","INVALID_HYBRID_INGREDIENT","INVALID_HYBRID_METHOD","INVALID_HYBRID_RATE","INVALID_HYBRID_BANDS","INCOMPLETE_HYBRID_BANDS","INVALID_HYBRID_REVISION"].includes(code))return fail(code,422);
   if(["INVALID_DATASET","INVALID_ROW_INDEX","INVALID_RULE","INVALID_RULE_FORMULA","INVALID_RULE_PACKAGE","INVALID_RULE_INGREDIENT","INVALID_INGREDIENT_MEASURES","INVALID_INGREDIENT_SOURCE_OR_PRICE","INVALID_ALCOHOL_GUIDE","INVALID_GUIDE_QUANTITY","INVALID_SETTING","INVALID_SETTING_VALUE","INVALID_SUPPLIER_PRICE","INVALID_RECIPE_COLUMN","INVALID_RECIPE_TEXT","INVALID_RECIPE_MEASURE","INVALID_EDIT","INVALID_EDIT_COUNT","INVALID_CELL_TEXT","FIELD_NOT_EDITABLE","FIELD_NOT_FOUND","INVALID_ROW_INDEX","MASTER_TOO_LARGE","ADD_NOT_SUPPORTED","DELETE_NOT_SUPPORTED","DUPLICATE_RULE_ID","DUPLICATE_RECIPE_NAME","DUPLICATE_INGREDIENT_ID","INVALID_RECIPE","MASTER_CAPACITY","INVALID_MEAL","INVALID_PACK_OPTION","BODY_TOO_LARGE","JSON_REQUIRED"].includes(code))return fail(code,422);
   console.error("admin_studio_error",String(e?.name||"Error"));
   return fail("ADMIN_REQUEST_FAILED",500);
