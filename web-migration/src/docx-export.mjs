@@ -9,20 +9,39 @@ function crc32(data){let crc=0xFFFFFFFF;for(const b of data){crc^=b;for(let j=0;
 function u16(arr,n){arr.push(n&255,(n>>>8)&255);}
 function u32(arr,n){arr.push(n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255);}
 export function zipStore(files){
- const bytes=[],central=[];let offset=0;
+ // Uncompressed standards-based OPC ZIP. Preallocated typed buffers are essential:
+ // spreading a 100+ item Word document into Array.push overflows the JS stack.
+ const locals=[],centrals=[];let localSize=0,centralSize=0,count=0;
  for(const [name,text] of Object.entries(files)){
-  const path=te.encode(name),content=te.encode(text),crc=crc32(content);
-  const local=[];u32(local,0x04034b50);u16(local,20);u16(local,0);u16(local,0);u16(local,0);u16(local,0);
-  u32(local,crc);u32(local,content.length);u32(local,content.length);u16(local,path.length);u16(local,0);
-  bytes.push(...local,...path,...content);
-  const c=[];u32(c,0x02014b50);u16(c,20);u16(c,20);u16(c,0);u16(c,0);u16(c,0);u16(c,0);u32(c,crc);
-  u32(c,content.length);u32(c,content.length);u16(c,path.length);u16(c,0);u16(c,0);u16(c,0);u16(c,0);u32(c,0);u32(c,offset);
-  central.push(...c,...path);offset+=local.length+path.length+content.length;
+  const nameBytes=te.encode(name),content=typeof text==="string"?te.encode(text):text;
+  if(!(content instanceof Uint8Array)||nameBytes.length>65535)throw Error("INVALID_ZIP_ENTRY");
+  const crc=crc32(content),local=new Uint8Array(30+nameBytes.length+content.length);
+  const lv=new DataView(local.buffer);
+  lv.setUint32(0,0x04034b50,true);
+  lv.setUint16(4,20,true);lv.setUint16(6,0,true);lv.setUint16(8,0,true);
+  lv.setUint32(14,crc,true);lv.setUint32(18,content.length,true);lv.setUint32(22,content.length,true);
+  lv.setUint16(26,nameBytes.length,true);lv.setUint16(28,0,true);
+  local.set(nameBytes,30);local.set(content,30+nameBytes.length);
+  const central=new Uint8Array(46+nameBytes.length),cv=new DataView(central.buffer);
+  cv.setUint32(0,0x02014b50,true);
+  cv.setUint16(4,20,true);cv.setUint16(6,20,true);
+  cv.setUint32(16,crc,true);cv.setUint32(20,content.length,true);cv.setUint32(24,content.length,true);
+  cv.setUint16(28,nameBytes.length,true);cv.setUint32(42,localSize,true);
+  central.set(nameBytes,46);
+  locals.push(local);centrals.push(central);
+  localSize+=local.length;centralSize+=central.length;count++;
  }
- const tail=[];u32(tail,0x06054b50);u16(tail,0);u16(tail,0);u16(tail,Object.keys(files).length);u16(tail,Object.keys(files).length);
- u32(tail,central.length);u32(tail,bytes.length);u16(tail,0);
- return new Uint8Array([...bytes,...central,...tail]);
+ if(count>65535||localSize+centralSize+22>0xffffffff)throw Error("ZIP_TOO_LARGE");
+ const result=new Uint8Array(localSize+centralSize+22);
+ let offset=0;
+ for(const chunk of [...locals,...centrals]){result.set(chunk,offset);offset+=chunk.length;}
+ const end=new DataView(result.buffer,offset,22);
+ end.setUint32(0,0x06054b50,true);
+ end.setUint16(8,count,true);end.setUint16(10,count,true);
+ end.setUint32(12,centralSize,true);end.setUint32(16,localSize,true);
+ return result;
 }
+
 export function createSampleDocx(event,rows){
  const group={};for(const r of rows)(group[r.Supplier]??=[]).push(r);
  let body=paragraph("RAGASAAN — SAMPLE PURCHASE ORDER",true)+paragraph("DEMONSTRATION ONLY — NOT VALID FOR PLACING ORDERS",true);

@@ -195,3 +195,21 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
 #admin-hybrid-save-note{flex:1;min-width:250px}
 @media(max-width:1000px){.admin-hybrid-band-grid{grid-template-columns:repeat(4,minmax(80px,1fr))}}
 @media(max-width:650px){.admin-hybrid-fields{grid-template-columns:1fr}.admin-hybrid-band-grid{grid-template-columns:repeat(2,minmax(90px,1fr))}}
+
+
+/* Word Purchase Orders: compact delivery details, one real supplier per saved source. */
+.po-word-export{border:1px solid #dfd5f2;border-radius:10px;background:#fbfaff;padding:13px;margin:14px 0}
+.po-word-export h3{margin:0 0 6px;color:#533b8e}
+.po-export-header-fields{display:grid;grid-template-columns:160px 120px minmax(210px,1fr) minmax(270px,1.5fr);gap:9px;margin:12px 0}
+.po-export-header-fields label{font-size:11px;font-weight:600;color:#625581}
+.po-export-header-fields input{height:33px;min-height:33px;margin-top:5px;padding:6px 8px;font-size:11px}
+.po-export-header-fields input[type=time]{max-width:120px}
+.po-export-suppliers{display:grid;gap:8px}
+.po-export-supplier{display:grid;grid-template-columns:minmax(135px,1fr) minmax(250px,1.8fr) auto;gap:12px;align-items:end;padding:10px;border:1px solid #e8e0f4;border-radius:8px;background:#fff}
+.po-export-supplier strong{font-size:12px;align-self:center}
+.po-export-supplier label{font-size:11px}
+.po-export-supplier select{width:100%;height:33px;min-height:33px;margin-top:5px;font-size:11px;padding:5px 8px}
+.po-export-supplier button{font-size:11px;min-height:33px;padding:7px 12px;white-space:nowrap}
+#po-export-message.error{color:#b34536}
+@media(max-width:1000px){.po-export-header-fields{grid-template-columns:repeat(2,minmax(180px,1fr))}}
+@media(max-width:620px){.po-export-header-fields,.po-export-supplier{grid-template-columns:minmax(0,1fr)}.po-export-supplier button{justify-self:start}}
