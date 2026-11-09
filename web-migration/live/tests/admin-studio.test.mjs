@@ -28,12 +28,11 @@ test("All-master guest bands report exact meal rule consumption and only applica
  assert.equal(vodka.quantity[100],8);
  assert.equal(vodka.quantity[700],42);
  const garnish=grid.rows.find(r=>r.id==="151");
- assert.equal(garnish.mode,"Recipe / manual");
- assert.equal(garnish.quantity[700],null);
- assert.equal(garnish.yield,8);
+ assert.equal(garnish,undefined,"Recipe-only garnishes without an active formula must be hidden");
  const glass=grid.rows.find(r=>r.id==="201");
- assert.equal(glass.caseSize,24);
- assert.equal(glass.quantity[100],null);
+ assert.equal(glass,undefined,"Unconfigured glassware must be hidden");
+ assert.ok(grid.rows.every(r=>["Meal rule","Alcohol guide","Hybrid"].includes(r.mode)));
+ assert.equal(grid.tableRatio,12);
 });
 test("Row edits preserve ingredient IDs and forbid unsupported fields",()=>{
  const patched=applyMasterPatch("ingredients",ingredients,"patch",{index:1,changes:{"Yield":10,"case size":6}});

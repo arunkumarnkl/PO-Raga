@@ -49,7 +49,9 @@ jobs:
           node --check live/po-engine.mjs
           node --check live/po-history.mjs
           node --check live/admin-studio.mjs
+          node --check live/hybrid-engine.mjs
           node --check live/public/admin-ui.mjs
+          node --check live/public/hybrid-ui.mjs
           node --check live/public/app.mjs
           node --check live/public/po-ui.mjs
       - name: Cross-check exact live D1 master calculations with legacy Python
@@ -83,13 +85,17 @@ jobs:
           grep -q 'id="admin-studio"' <<< "$html"
           grep -q 'id="open-admin-studio"' <<< "$html"
           grep -q 'id="admin-formula-grid-body"' <<< "$html"
+          grep -q 'id="admin-formula-category"' <<< "$html"
+          grep -q 'id="admin-hybrid-designer"' <<< "$html"
           grep -q 'data-admin-tab="recipes"' <<< "$html"
           adminjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/admin-ui.mjs")
           grep -q '100–700' <<< "$adminjs"
+          hybridjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/hybrid-ui.mjs")
+          grep -q 'admin-hybrid-preview' <<< "$hybridjs"
           js=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/po-ui.mjs")
           grep -q 'componentOverrides' <<< "$js"
           grep -q 'juiceIds:Object.fromEntries' <<< "$js"
-          for uri in /api/admin/studio/overview /api/admin/studio/grid /api/admin/studio/master/ingredients /api/po/options /api/po/orders; do
+          for uri in /api/admin/studio/overview /api/admin/studio/grid /api/admin/studio/hybrid /api/admin/studio/master/ingredients /api/po/options /api/po/orders; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$uri")
             test "$code" = "401" || { echo "AUTH_BOUNDARY_FAILED $uri (HTTP $code)"; exit 1; }
           done

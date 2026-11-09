@@ -1,3 +1,4 @@
+import {mountHybridDesigner} from "./hybrid-ui.mjs";
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
 export function mountAdminUI({call,say,$,getProfile}){
  const EDITABLE={
@@ -13,6 +14,7 @@ export function mountAdminUI({call,say,$,getProfile}){
  const panes=["vendors","ingredients","recipes","formulas","guide","users"];
  const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Ingredient",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
  let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null;
+ const hybridDesigner=mountHybridDesigner({call,$,status:(text,error=false)=>status(text,error),refreshGrid:()=>refreshGrid()});
  const masterPath=name=>"/api/admin/studio/master/"+encodeURIComponent(name);
  const fieldType=name=>["Bottle Size","Yield","case size","unit_price","bottles_per_guide_unit","net_price","100","200","300","400","500","600","700"].includes(name)?"number":"text";
  const shortText=(x,limit=60)=>{const s=String(x??"");return s.length>limit?s.slice(0,limit-1)+"…":s;};
@@ -175,30 +177,43 @@ export function mountAdminUI({call,say,$,getProfile}){
  }
  async function refreshGrid(){
   const params=new URLSearchParams({meal:$("admin-formula-meal").value,soft:$("admin-formula-soft").value,mixer:$("admin-formula-mixer").value,service:$("admin-formula-service").value});
-  try{const doc=await call("/api/admin/studio/grid?"+params.toString());latestGuide=doc;renderGuide();$("admin-formula-note").textContent=doc.notes;
-    if(doc.issues.length)status("Projection warnings: "+doc.issues.slice(0,4).join("; "),true);
+  try{
+   const doc=await call("/api/admin/studio/grid?"+params.toString());
+   latestGuide=doc;
+   const dropdown=$("admin-formula-category"),selected=dropdown.value;
+   const categories=[...new Set(doc.rows.map(r=>r.category))];
+   dropdown.replaceChildren();
+   const all=el("option","All categories");all.value="";dropdown.append(all);
+   for(const category of categories){const opt=el("option",category);opt.value=category;dropdown.append(opt);}
+   dropdown.value=categories.includes(selected)?selected:"";
+   renderGuide();
+   $("admin-formula-note").textContent=doc.notes;
+   if(doc.issues.length)status("Projection warnings: "+doc.issues.slice(0,4).join("; "),true);
   }catch(e){status("Could not calculate 100–700 guide: "+e.message,true);}
  }
  function renderGuide(){
   const target=$("admin-formula-grid-body");target.replaceChildren();
   if(!latestGuide)return;
-  const search=$("admin-formula-search").value.trim().toLowerCase();
-  let total=0;
+  const search=$("admin-formula-search").value.trim().toLowerCase(),category=$("admin-formula-category").value,type=$("admin-formula-type").value;
+  let displayed=0;
   for(const row of latestGuide.rows){
+   if(category&&row.category!==category)continue;
+   if(type&&row.mode!==type)continue;
    if(![row.id,row.name,row.category,row.mode,row.formula].join(" ").toLowerCase().includes(search))continue;
-   if(total++>=280)break;
+   displayed++;
    const tr=el("tr");tr.append(el("td",row.id),el("td",row.category),el("td",row.name),el("td",row.mode));
-   for(const g of latestGuide.guestBands){const v=row.quantity[g],cell=el("td",v===null?"—":Math.round(v).toLocaleString("en-GB"));cell.title=v===null?"Requires recipe servings or a rule":"Estimated "+row.unit+" at "+g+" guests";tr.append(cell);}
+   for(const g of latestGuide.guestBands){
+    const v=row.quantity[g],cell=el("td",v===null?"—":Math.round(v).toLocaleString("en-GB"));
+    cell.title=v===null?"No standalone guest quantity":"Estimated "+row.unit+" for "+g+" guests";tr.append(cell);
+   }
    tr.append(el("td",row.unit),el("td",row.caseSize),el("td",row.bottleSize),el("td",row.yield),el("td",row.source));
-   const cell=el("td"),button=el("button","Edit");button.type="button";button.className="secondary";
-   button.addEventListener("click",async()=>{
-    activeFormulaDataset=row.mode==="Alcohol guide"?"po_alcohol_matrix":row.mode==="Meal rule"?"po_rules":"ingredients";
-    await showDataset(activeFormulaDataset,$("admin-formula-editor"));
-    const input=$("admin-formula-editor").querySelector(".admin-find input");
-    if(input){input.value=activeFormulaDataset==="ingredients"?row.id:row.mode==="Alcohol guide"?row.guideCode:row.formula.split(" · ")[0];input.dispatchEvent(new Event("input"));}
-   });cell.append(button);tr.append(cell);target.append(tr);
+   const cell=el("td"),button=el("button","Edit");
+   button.type="button";button.className="secondary";
+   button.addEventListener("click",async()=>{try{await hybridDesigner.open(row,$("admin-formula-meal").value,latestGuide.tableRatio);}catch(e){status("Cannot open formula editor: "+e.message,true);}});
+   cell.append(button);tr.append(cell);target.append(tr);
   }
-  if(!total){const tr=el("tr"),td=el("td","No matching ingredient");td.colSpan=17;tr.append(td);target.append(tr);}
+  $("admin-formula-count").textContent=displayed+" defined formula item"+(displayed===1?"":"s")+" in this view. Recipe-only/unconfigured items are hidden.";
+  if(!displayed){const tr=el("tr"),td=el("td","No active formula items match these filters.");td.colSpan=17;tr.append(td);target.append(tr);}
  }
  async function loadOverview(){
   try{
@@ -220,7 +235,7 @@ export function mountAdminUI({call,say,$,getProfile}){
    if(tab==="vendors")await showDataset($("admin-vendor-dataset").value,parentFor(tab));
    else if(tab==="ingredients")await showDataset("ingredients",parentFor(tab));
    else if(tab==="recipes"){await showDataset("recipe",parentFor(tab));}
-   else if(tab==="formulas"){await refreshGrid();await showDataset(activeFormulaDataset,parentFor(tab));}
+   else if(tab==="formulas"){await refreshGrid();hybridDesigner.close();}
    else if(tab==="guide"||tab==="users")await loadOverview();
   }catch(e){status(e.message,true);}
  }
@@ -235,6 +250,8 @@ export function mountAdminUI({call,say,$,getProfile}){
  $("admin-vendor-dataset").addEventListener("change",e=>showDataset(e.target.value,$("admin-vendor-editor")));
  for(const select of ["admin-formula-meal","admin-formula-soft","admin-formula-mixer","admin-formula-service"])$(select).addEventListener("change",refreshGrid);
  $("admin-formula-search").addEventListener("input",renderGuide);
+ $("admin-formula-category").addEventListener("change",renderGuide);
+ $("admin-formula-type").addEventListener("change",renderGuide);
  $("admin-refresh-guide").addEventListener("click",refreshGrid);
  for(const button of document.querySelectorAll("[data-admin-formula-edit]"))button.addEventListener("click",async()=>{activeFormulaDataset=button.dataset.adminFormulaEdit;await showDataset(activeFormulaDataset,$("admin-formula-editor"));});
 }

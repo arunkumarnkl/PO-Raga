@@ -149,21 +149,52 @@
     <details><summary>Recipe image references</summary><p>Manage existing image references here. Secure image uploads require a separate private media-storage endpoint and are not yet enabled.</p><div id="admin-image-editor"></div></details>
   </section>
   <section class="admin-pane" data-admin-pane="formulas" hidden>
-    <div class="admin-note"><strong>Formula Studio</strong> · Rows show guest-based estimates for <strong>100 / 200 / 300 / 400 / 500 / 600 / 700 pax</strong>. These are standalone estimates, not combined event orders. Formula parameters and alcohol guide values can be edited below.</div>
+    <div class="admin-note"><strong>Formula Studio</strong> · <strong>Hybrid mode (Option C)</strong> · Only ingredients with an active meal formula, a defined alcohol guide or an active hybrid rule are listed. Pick a category and an item, choose a calculation method, compare 100–700 guest quantities, then save. Recipe-only items are managed in Recipe Management.</div>
     <div class="admin-formula-toolbar">
       <label>Session<select id="admin-formula-meal"><option>Breakfast</option><option>Lunch</option><option selected>Dinner</option></select></label>
       <label>Soft drinks<select id="admin-formula-soft"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
       <label>Mixers<select id="admin-formula-mixer"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
       <label>Alcohol service<select id="admin-formula-service"><option>Bar</option><option>On Table</option><option>Reception Only</option><option>Whole Evening</option></select></label>
+      <label>Category<select id="admin-formula-category"><option value="">All categories</option></select></label>
+      <label>Rule type<select id="admin-formula-type"><option value="">All types</option><option value="Meal rule">Meal formula</option><option value="Alcohol guide">Alcohol guide</option><option value="Hybrid">Hybrid override</option></select></label>
       <label>Find ingredient<input id="admin-formula-search" type="search" placeholder="ID / name / category"></label>
       <button id="admin-refresh-guide" type="button" class="secondary">Refresh 100–700 Guide</button>
     </div>
-    <p id="admin-formula-note" class="po-hint"></p>
+    <p id="admin-formula-note" class="po-hint"></p><p id="admin-formula-count" class="po-hint" aria-live="polite"></p>
     <div class="tablewrap admin-formula-wrap"><table class="admin-formula-table">
       <thead><tr><th>ID</th><th>Category</th><th>Ingredient</th><th>Method</th><th>100</th><th>200</th><th>300</th><th>400</th><th>500</th><th>600</th><th>700*</th><th>Unit</th><th>Case</th><th>Bottle / Item</th><th>Yield</th><th>Source</th><th>Edit</th></tr></thead>
       <tbody id="admin-formula-grid-body"></tbody>
     </table></div>
     <p class="po-hint">*For alcohol matrices without a 700-pax anchor, the 700 column is calculated by the existing extrapolation rule. Adding an explicit 700 anchor is a separate Admin edit.</p>
+    <section id="admin-hybrid-designer" class="admin-hybrid-designer" hidden>
+      <div class="admin-designer-head"><h3 id="admin-hybrid-title">Edit calculation</h3><button type="button" class="secondary" id="admin-hybrid-close">Close</button></div>
+      <p id="admin-hybrid-summary" class="po-hint"></p>
+      <div class="admin-hybrid-fields">
+        <label>Calculation method<select id="admin-hybrid-method"><option value="per_guest">Per Guest</option><option value="per_table">Per Table</option><option value="fixed">Fixed quantity</option><option value="guest_band">Guest band (custom)</option></select></label>
+        <label id="admin-hybrid-rate-wrap">Items per guest / table<input id="admin-hybrid-rate" type="number" min="0" max="100000" step="any" value="0"></label>
+        <label id="admin-hybrid-fixed-wrap" hidden>Fixed individual items<input id="admin-hybrid-fixed" type="number" min="0" max="1000000" step="any" value="0"></label>
+        <div class="admin-hybrid-meta" id="admin-hybrid-meta"></div>
+      </div>
+      <fieldset id="admin-hybrid-bands" class="admin-hybrid-band-inputs" hidden><legend>Individual items needed at each guest count</legend>
+        <div class="admin-hybrid-band-grid">
+          <label>100 pax<input data-hybrid-band="100" type="number" min="0" step="any" placeholder="Required"></label>
+          <label>200 pax<input data-hybrid-band="200" type="number" min="0" step="any" placeholder="Required"></label>
+          <label>300 pax<input data-hybrid-band="300" type="number" min="0" step="any" placeholder="Required"></label>
+          <label>400 pax<input data-hybrid-band="400" type="number" min="0" step="any" placeholder="Required"></label>
+          <label>500 pax<input data-hybrid-band="500" type="number" min="0" step="any" placeholder="Required"></label>
+          <label>600 pax<input data-hybrid-band="600" type="number" min="0" step="any" placeholder="Required"></label>
+          <label>700 pax<input data-hybrid-band="700" type="number" min="0" step="any" placeholder="Required"></label>
+        </div>
+      </fieldset>
+      <p class="po-hint">Enter individual bottles/items, not cases. The app combines meal, recipe and alcohol requirements, then rounds once to supplier packs. Original formulas remain available when the override is disabled.</p>
+      <h4>Before / After · estimated supplier packs</h4>
+      <div id="admin-hybrid-preview" class="tablewrap"></div>
+      <div class="admin-form-actions">
+        <button type="button" id="admin-hybrid-save">Save Hybrid Rule</button>
+        <button type="button" id="admin-hybrid-disable" class="secondary" hidden>Use original formula</button>
+        <span class="po-hint" id="admin-hybrid-save-note"></span>
+      </div>
+    </section>
     <div class="admin-subnav">
       <button type="button" class="secondary" data-admin-formula-edit="po_rules">Meal-service formulas</button>
       <button type="button" class="secondary" data-admin-formula-edit="po_alcohol_matrix">Alcohol guest-band matrix</button>
@@ -173,16 +204,19 @@
     <div id="admin-formula-editor"></div>
   </section>
   <section class="admin-pane" data-admin-pane="guide" hidden>
-    <h3>Calculation Guide & Method Review</h3>
+    <h3>Calculation Guide · How to use Formula Studio</h3>
+    <p class="po-hint">This guide explains the calculation in everyday terms. You do not need to write a formula unless you use Advanced Rules.</p>
     <div class="admin-guide-grid">
-      <article><h4>Meal rules</h4><p>Rule formulas use GST, TBL, PACK, BOTTLE, YIELD, B_GST and L_GST. Each rule explicitly declares whether the formula returns individual items or purchase packs.</p></article>
-      <article><h4>Alcohol</h4><p>Guide cases or bottles depend on category, service and guest band. Wine and sparkling guide units convert to bottles; beer uses the guide's per-case multiplier; spirits use bottles. Pack rounding follows consolidation.</p></article>
-      <article><h4>Recipes & garnishes</h4><p>Recipe quantity × servings ÷ bottle or item size. Portion garnishes use the Yield value. Glassware is counted in individual glasses before rack/pack rounding.</p></article>
-      <article><h4>Consolidation</h4><p>Breakfast + Lunch + Dinner + Rec Drinks + Alcohol = individual demand. <strong>Order Qty = ceil(total demand ÷ selected supplier pack factor)</strong>, once. Source-specific prices override ingredient defaults.</p></article>
+      <article><h4>1. Find the item</h4><p>Open <strong>Editable Formulas</strong>. Select Water, Juices, Beer or another category. The list shows only products with a defined rule. Unconfigured ingredients remain in Ingredients Master.</p></article>
+      <article><h4>2. Choose the calculation</h4><p><strong>Per Guest:</strong> items × guests. <strong>Per Table:</strong> items × tables. <strong>Fixed:</strong> same quantity for any booked session. <strong>Guest Band:</strong> set 100–700 guest quantities, interpolated between those points.</p></article>
+      <article><h4>3. Compare results</h4><p>Check Before / After for all seven guest counts. Each number is an estimated order quantity in packs, bottles or units. Look for unexpected changes before saving.</p></article>
+      <article><h4>4. Save safely</h4><p>Admin saves to private D1 with change history. A hybrid rule replaces the original meal rule for that ingredient/session; it does not add a duplicate demand. You can switch back to the original rule.</p></article>
+      <article><h4>Recipes and garnish yield</h4><p>Recipe ingredients come from selected drinks × servings. A garnish with Yield = 8 means one fruit/unit provides eight garnishes. Edit its yield in Ingredients Master; do not set a standalone guest rate unless you want a separate event requirement.</p></article>
+      <article><h4>Supplier order rounding</h4><p>Example: 46 individual bottles required, supplier case size 12 → <strong>4 cases</strong> ordered. Each session and drink contributes to 46 first; only then is the case quantity rounded up.</p></article>
     </div>
-    <h4>Diagnostics & data freshness</h4><div id="admin-overview"></div>
-    <h4>Recent changes</h4><div id="admin-audit"></div>
-    <p class="po-safety">Any new guest-band override policy must be approved before changing production formulas. A recipe-only ingredient has no meaningful standalone 100–700 quantity without drink selections.</p>
+    <details><summary>Advanced calculation symbols (for administrators)</summary><p>GST = guests in selected meal, TBL = tables, PACK = case size, BOTTLE = bottle size, YIELD = portions per unit, B_GST / L_GST = Breakfast/Lunch guests. Original formulas use these safe symbols. Individual-basis rules return pieces/bottles; Purchase-basis rules return fractions of a supplier pack.</p></details>
+    <h4>Database and change history</h4><div id="admin-overview"></div>
+    <h4>Recent master changes</h4><div id="admin-audit"></div>
   </section>
   <section class="admin-pane" data-admin-pane="users" hidden>
     <h3>Users & Diagnostics</h3>
