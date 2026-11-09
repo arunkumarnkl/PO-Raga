@@ -39,6 +39,18 @@
         <label>Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
         <label>Alcohol Package<select id="po-alcohol-enabled"><option value="no">No</option><option value="yes">Yes</option></select></label>
       </div>
+      <div class="po-juice-preferences po-event-juice">
+        <label class="po-check"><input id="po-small-water" type="checkbox"> Small water bottles required for Breakfast/Lunch</label>
+        <fieldset class="po-juice-fieldset">
+          <legend>Table Juices · choose separately for each meal</legend>
+          <div class="po-juice-grid">
+            <label>Breakfast table juice<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
+            <label>Lunch table juice<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
+            <label>Dinner table juice<select id="po-juice-Dinner" aria-label="Dinner table juice"></select></label>
+          </div>
+        </fieldset>
+      </div>
+      
       <h3>Guest and table counts</h3>
       <div class="po-sessions">
         <label>Breakfast guests<input id="po-b" type="number" min="0" max="100000" value="0"></label>
@@ -53,17 +65,6 @@
     <section class="po-stage" data-po-panel="2" hidden>
       <h3>Drinks and alcohol selections</h3>
       <p class="po-hint">Selections stay saved when you move between steps. Alcohol Package OFF excludes alcoholic products but retains cocktail mixers and garnishes.</p>
-      <div class="po-juice-preferences">
-        <label class="po-check"><input id="po-small-water" type="checkbox"> Small water bottles required for Breakfast/Lunch</label>
-        <fieldset class="po-juice-fieldset">
-          <legend>Table Juices · choose separately for each meal</legend>
-          <div class="po-juice-grid">
-            <label>Breakfast table juice<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
-            <label>Lunch table juice<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
-            <label>Dinner table juice<select id="po-juice-Dinner" aria-label="Dinner table juice"></select></label>
-          </div>
-        </fieldset>
-      </div>
       <div class="po-split">
         <div><h3>Cocktails & Mocktails</h3>
           <div class="po-inline"><input id="po-drink-filter" type="search" list="po-drink-list" placeholder="Search drink"><datalist id="po-drink-list"></datalist><input id="po-drink-servings" type="number" min="1" max="100000" value="50" aria-label="Servings"><button type="button" id="po-add-drink" class="secondary">+ Add</button></div>
@@ -74,7 +75,7 @@
           <div id="po-alcohol-selected" class="po-selected"></div>
         </div>
       </div>
-      <p id="po-no-alcohol-note" class="po-hint">Alcohol Package is OFF. Choose Yes in Event & Sessions to add guide-based alcohol.</p>
+      <p id="po-no-alcohol-note" class="po-hint">Alcohol Package is OFF. You can enable it in Event & Sessions to add guide-based alcohol.</p>
     </section>
     <section class="po-stage" data-po-panel="3" hidden>
       <h3>Single consolidated quantity table</h3>
