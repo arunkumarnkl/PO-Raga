@@ -166,3 +166,32 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
 .po-event-juice .po-juice-fieldset{flex:1 1 520px}
 .po-event-juice .po-check{flex:0 1 230px}
 .po-event-juice .po-juice-grid select{min-width:125px;max-width:210px}
+
+
+/* Option C: hybrid formula builder, clean category/role filters and clear preview */
+#admin-formula-category{min-width:140px}
+#admin-formula-type{min-width:130px}
+#admin-formula-count{font-weight:650;color:#5f47a1}
+.admin-hybrid-designer{border:1px solid #d7c5f7;background:#fcfaff;border-radius:13px;padding:15px;margin:15px 0}
+.admin-designer-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.admin-designer-head h3{font-size:16px;margin:0 0 6px;color:#553792}
+.admin-designer-head button{font-size:11px;padding:8px 10px}
+.admin-hybrid-fields{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:12px;margin:12px 0}
+.admin-hybrid-fields label{font-size:11px;font-weight:600}
+.admin-hybrid-fields select,.admin-hybrid-fields input{height:34px;min-height:34px;padding:7px 9px;margin-top:4px;font-size:12px}
+.admin-hybrid-meta{padding:9px 12px;background:#f0ebfa;border-radius:9px;font-size:11px;align-self:end}
+.admin-hybrid-band-inputs{padding:12px;border-radius:10px;border:1px solid #dfd3f7;margin:9px 0}
+.admin-hybrid-band-inputs legend{color:#60429b;font-weight:700;font-size:12px;padding:0 6px}
+.admin-hybrid-band-grid{display:grid;grid-template-columns:repeat(7,minmax(72px,1fr));gap:8px}
+.admin-hybrid-band-grid label{font-size:11px;font-weight:650}
+.admin-hybrid-band-grid input{width:100%;height:33px;min-height:33px;padding:5px 7px;margin-top:4px;font-size:11px}
+#admin-hybrid-preview{margin:9px 0;border-radius:9px}
+#admin-hybrid-preview table{width:100%;min-width:610px;border-collapse:collapse}
+#admin-hybrid-preview th,#admin-hybrid-preview td{font-size:11px;padding:8px 10px;border:1px solid #e7ddf3;text-align:center}
+#admin-hybrid-preview thead th{background:#f0e9fc}
+#admin-hybrid-preview .hybrid-difference{background:#fff0cd;color:#805715;font-weight:700}
+.admin-hybrid-designer h4{font-size:12px;margin:14px 0 5px}
+.admin-hybrid-designer .admin-form-actions{align-items:center}
+#admin-hybrid-save-note{flex:1;min-width:250px}
+@media(max-width:1000px){.admin-hybrid-band-grid{grid-template-columns:repeat(4,minmax(80px,1fr))}}
+@media(max-width:650px){.admin-hybrid-fields{grid-template-columns:1fr}.admin-hybrid-band-grid{grid-template-columns:repeat(2,minmax(90px,1fr))}}
