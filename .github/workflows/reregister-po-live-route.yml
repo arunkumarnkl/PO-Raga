@@ -1,0 +1,46 @@
+name: Re-register Ragasaan PO live workers.dev route
+on:
+  push:
+    branches: [fix/re-register-live-workers-dev-20261109]
+permissions:
+  contents: read
+jobs:
+  route:
+    runs-on: ubuntu-latest
+    env:
+      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Re-register the live Worker hostname without touching data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN"
+          test -n "$CF_ACCOUNT"
+          url="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/ragasaan-po-live/subdomain"
+          for enabled in false true; do
+            code=$(curl --retry 4 --retry-all-errors --retry-delay 2 -sS -o /tmp/subdomain_response.json -w '%{http_code}' -X POST -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data "{\"enabled\":$enabled,\"previews_enabled\":false}" "$url")
+            echo "Set live workers.dev enabled=$enabled -> HTTP $code"
+            test "$code" = "200"
+            EXPECTED="$enabled" python3 - <<'PY'
+          import json,os
+          response=json.load(open("/tmp/subdomain_response.json"))
+          assert response.get("success") is True
+          assert response["result"]["enabled"] is (os.environ["EXPECTED"]=="true")
+          PY
+            sleep 3
+          done
+          rm -f /tmp/subdomain_response.json
+      - name: Validate hostname after route re-registration
+        shell: bash
+        run: |
+          set -uo pipefail
+          host="https://ragasaan-po-live.arunkumarnkl.workers.dev"
+          for try in $(seq 1 10); do
+            home=$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "$host/") || home=000
+            login=$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "$host/api/auth/me") || login=000
+            echo "Probe $try: homepage HTTP $home, anonymous auth HTTP $login"
+            if [[ "$home" == "200" && "$login" == "401" ]]; then exit 0; fi
+            sleep 6
+          done
+          exit 1
