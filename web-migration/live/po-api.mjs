@@ -10,7 +10,7 @@ function cleanComponentOverrides(value){
  if(typeof value!=="object"||Array.isArray(value)||Object.keys(value).length>500)throw Error("INVALID_COMPONENT_OVERRIDES");
  const result={};
  for(const [id,values] of Object.entries(value)){
-  if(!/^\\d{1,8}$/.test(id)||!values||typeof values!=="object"||Array.isArray(values))throw Error("INVALID_COMPONENT_OVERRIDES");
+  if(!/^\d{1,8}$/.test(id)||!values||typeof values!=="object"||Array.isArray(values))throw Error("INVALID_COMPONENT_OVERRIDES");
   const filtered={};
   for(const [key,raw] of Object.entries(values)){
    if(!["RecDrinks","Alcohol"].includes(key)||raw===null||raw===""||!Number.isFinite(Number(raw))||Number(raw)<0||Number(raw)>1000000)throw Error("INVALID_COMPONENT_OVERRIDES");
