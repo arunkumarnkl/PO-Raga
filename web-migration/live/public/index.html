@@ -89,6 +89,19 @@
         <button type="button" class="secondary" id="po-history-open">Past Drafts</button>
       </div>
       <p id="po-save-status" aria-live="polite"></p>
+
+      <section id="po-word-export" class="po-word-export" hidden>
+        <h3><icon>📄</icon> Supplier-wise Word Purchase Orders</h3>
+        <p class="po-hint">Each supplier receives a separate A4 Word document. The item table contains <strong>Item Name · Qty · Remarks</strong> only, grouped by category. No session-wise breakdown and no estimated prices. Quantities come from the saved D1 order revision.</p>
+        <div class="po-export-header-fields">
+          <label>Delivery date<input id="po-export-date" type="date" required></label>
+          <label>Delivery time<input id="po-export-time" type="time" required></label>
+          <label>Delivery contact<input id="po-export-contact" placeholder="Contact name / telephone" maxlength="130" required></label>
+          <label>Delivery address<input id="po-export-address" placeholder="Full venue address" maxlength="350" required></label>
+        </div>
+        <div id="po-export-sources" class="po-export-suppliers"></div>
+        <p id="po-export-message" class="po-hint" aria-live="polite"></p>
+      </section>
       <section id="po-history" hidden><h3>Saved purchase orders</h3><div class="tablewrap"><table><thead><tr><th>PO Number</th><th>Event</th><th>Date</th><th>Status</th><th>Revision</th><th>Open</th></tr></thead><tbody id="po-history-body"></tbody></table></div></section>
     </section>
   </form>
