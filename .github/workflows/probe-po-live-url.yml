@@ -1,24 +1,29 @@
-name: Verify Ragasaan PO internal live URL (no credentials)
+name: Probe Ragasaan PO published asset versions safely
 on:
   push:
     branches: [diagnostics/live-worker-url-20261109]
 permissions:
   contents: read
 jobs:
-  probe:
+  inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Check deployed Worker URL, assets and public auth status
+      - name: Check both Workers and expected assets without authentication
         shell: bash
         run: |
           set -u
-          for host in             "https://ragasaan-po-live.arunkumarnkl.workers.dev"             "https://ragasaan-po-live-staging.arunkumarnkl.workers.dev"; do
-            echo "=== $host ==="
-            for endpoint in "/" "/app.mjs" "/hybrid-ui.mjs" "/api/setup/status" "/api/auth/me" "/api/admin/studio/hybrid"; do
-              code=$(curl --silent --show-error --max-time 15 --retry 2 --retry-delay 2 -o /tmp/po-probe-response -w '%{http_code}' "$host$endpoint") || code="network-error"
-              echo "$endpoint -> HTTP $code"
-              if [[ "$endpoint" == "/api/setup/status" ]]; then
-                grep -o '"needsSetup":[a-z]*' /tmp/po-probe-response || true
+          for host in "https://ragasaan-po-live.arunkumarnkl.workers.dev" "https://ragasaan-po-live-staging.arunkumarnkl.workers.dev"; do
+            echo "=== Worker: $host ==="
+            for endpoint in "/" "/admin-ui.mjs" "/app.mjs" "/po-ui.mjs" "/hybrid-ui.mjs" "/api/auth/me" "/api/admin/studio/hybrid"; do
+              code=$(curl --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' -o /tmp/assets-response -w '%{http_code}' "$host$endpoint?probe=v2") || code=000
+              echo "$endpoint => HTTP $code"
+              if [[ "$code" == "200" && "$endpoint" == "/" ]]; then
+                grep -q 'admin-hybrid-designer' /tmp/assets-response && echo "  new hybrid HTML: yes" || echo "  new hybrid HTML: no"
+                grep -q 'INTERNAL LIVE' /tmp/assets-response && echo "  live branding: yes" || echo "  live branding: no"
+              fi
+              if [[ "$code" == "200" && "$endpoint" == "/admin-ui.mjs" ]]; then
+                grep -q 'function mountHybridDesigner' /tmp/assets-response && echo "  embedded hybrid editor: yes" || echo "  embedded hybrid editor: no"
+                grep -q 'from "./hybrid-ui.mjs"' /tmp/assets-response && echo "  missing dependency still referenced: yes" || echo "  missing dependency still referenced: no"
               fi
             done
           done
