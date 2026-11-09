@@ -71,9 +71,16 @@ jobs:
           grep -q 'id="po-unified-body"' <<< "$html"
           grep -q 'id="po-filter-supplier"' <<< "$html"
           grep -q 'Rec Drinks' <<< "$html"
+          for meal in Breakfast Lunch Dinner; do
+            grep -q "id=\"po-juice-$meal\"" <<< "$html"
+          done
+          grep -q 'class="po-breakdown-heading"' <<< "$html"
+          grep -q 'Order Qty' <<< "$html"
+          grep -q 'id="po-small-water"' <<< "$html"
           grep -q 'id="po-save-draft"' <<< "$html"
           js=$(curl -fsSL "$host/po-ui.mjs")
           grep -q 'componentOverrides' <<< "$js"
+          grep -q 'juiceIds:Object.fromEntries' <<< "$js"
           for uri in /api/po/options /api/po/orders; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$uri")
             test "$code" = "401" || { echo "AUTH_BOUNDARY_FAILED $uri (HTTP $code)"; exit 1; }
