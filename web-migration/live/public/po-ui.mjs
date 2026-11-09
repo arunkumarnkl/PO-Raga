@@ -396,7 +396,10 @@ export function mountPoUI({call,say,$,getProfile}){
  $("po-next").addEventListener("click",()=>navigate(stage+1));
  $("po-back").addEventListener("click",()=>navigate(stage-1));
  for(const btn of document.querySelectorAll("#po-workspace [data-po-step]"))btn.addEventListener("click",()=>navigate(Number(btn.dataset.poStep)));
- $("po-form").addEventListener("input",markUnsaved);
- $("po-form").addEventListener("change",markUnsaved);
+ // Delivery date/time/contact and supplier choices are export-only values, not changes
+ // to the saved calculation. Do not hide Word download controls while they are entered.
+ const onPoFormChange=event=>{if(event.target?.closest?.("#po-word-export"))return;markUnsaved();};
+ $("po-form").addEventListener("input",onPoFormChange);
+ $("po-form").addEventListener("change",onPoFormChange);
  $("po-form").addEventListener("submit",event=>event.preventDefault());
 }
