@@ -2,6 +2,7 @@ import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,ver
 import {getCatalog} from "./catalog.mjs";
 import {calculationRoute,optionsRoute} from "./po-api.mjs";
 import {historyRoute} from "./po-history.mjs";
+import {adminStudioRoute} from "./admin-studio.mjs";
 const SESSION_SECONDS=8*60*60,WINDOW_SECONDS=15*60,MAX_FAILURES=6;
 const safeHeaders={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"};
 function json(value,status=200,extra={}){return new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json; charset=utf-8",...safeHeaders,...extra}});}
@@ -161,6 +162,7 @@ async function route(request,env){
  if((path==="/api/po/orders"||path.startsWith("/api/po/orders/"))&&["GET","POST","PATCH"].includes(method))return historyRoute(request,env,session,csrfOkay);
  // Future recipe, PO and database endpoints MUST require explicit role checks here, never static-file authorization.
  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+ if(path.startsWith("/api/admin/studio/"))return adminStudioRoute(request,env,session,csrfOkay);
  if(path==="/api/admin/users"&&method==="GET")return listUsers(env.DB);
  if(path==="/api/admin/users"&&method==="POST"){
   if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
