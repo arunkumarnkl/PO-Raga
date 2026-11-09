@@ -1,3 +1,4 @@
+import {EMBEDDED_ASSETS} from "./static-embedded.mjs";
 import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,verifyPassword,cookieValue,sameOrigin,secureSecretMatch,equalBytes} from "./auth.mjs";
 import {getCatalog} from "./catalog.mjs";
 import {calculationRoute,optionsRoute} from "./po-api.mjs";
@@ -182,6 +183,15 @@ async function route(request,env){
 export default {async fetch(request,env){
  const path=new URL(request.url).pathname;
  if(!path.startsWith("/api/")){
+  const asset=path==="/"?"/index.html":path;
+  if(Object.hasOwn(EMBEDDED_ASSETS,asset)){
+   const type=asset.endsWith(".css")?"text/css; charset=utf-8":asset.endsWith(".mjs")?"text/javascript; charset=utf-8":"text/html; charset=utf-8";
+   return new Response(EMBEDDED_ASSETS[asset],{status:200,headers:{
+    "Content-Type":type,"Cache-Control":"no-store, max-age=0","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY",
+    "Referrer-Policy":"no-referrer",
+    "Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+   }});
+  }
   if(env.ASSETS)return env.ASSETS.fetch(request);
   return new Response("Ragasaan PO secure backend. Static assets not configured.",{status:503,headers:{"Cache-Control":"no-store"}});
  }
