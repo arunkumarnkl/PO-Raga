@@ -14,5 +14,5 @@ map["/"]=map["/index.html"];
 if(Object.keys(map).length!==allowed.length+1)throw Error("Embedded asset inventory mismatch");
 const encoded=JSON.stringify(map);
 if(encoded.length>400000)throw Error("Public assets exceed Worker embedding limit");
-fs.writeFileSync(path.resolve("live/static-embedded.mjs"),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\n",{mode:0o600});
+fs.writeFileSync(path.resolve(process.argv[2]||"live/static-embedded.mjs"),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\n",{mode:0o600});
 console.log("Embedded "+allowed.length+" public UI files in Worker bundle; no data-master files included.");
