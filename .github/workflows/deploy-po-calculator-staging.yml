@@ -68,7 +68,7 @@ jobs:
           host="https://ragasaan-po-live-staging.arunkumarnkl.workers.dev"
           status=$(curl --retry 3 --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host/")
           test "$status" = "200"
-          html=$(curl -fsSL "$host/")
+          html=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/")
           grep -q 'Compact Wizard' <<< "$html"
           grep -q 'id="po-unified-body"' <<< "$html"
           grep -q 'id="po-filter-supplier"' <<< "$html"
@@ -84,9 +84,9 @@ jobs:
           grep -q 'id="open-admin-studio"' <<< "$html"
           grep -q 'id="admin-formula-grid-body"' <<< "$html"
           grep -q 'data-admin-tab="recipes"' <<< "$html"
-          adminjs=$(curl -fsSL "$host/admin-ui.mjs")
+          adminjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/admin-ui.mjs")
           grep -q '100–700' <<< "$adminjs"
-          js=$(curl -fsSL "$host/po-ui.mjs")
+          js=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/po-ui.mjs")
           grep -q 'componentOverrides' <<< "$js"
           grep -q 'juiceIds:Object.fromEntries' <<< "$js"
           for uri in /api/admin/studio/overview /api/admin/studio/grid /api/admin/studio/master/ingredients /api/po/options /api/po/orders; do
