@@ -30,4 +30,35 @@ const merged=m.details.map(x=>{
  if(appliedOverrides.has(key))return {...x,baseUnits:0};
  appliedOverrides.add(key);
  return {...x,baseUnits:Math.max(0,n(override))*pack};
-});const originalPivot=mealPivot(m.details,masters),pivot=mealPivot(merged,masters);const order=finalOrders(merged,c.raw,a.raw,masters,c.names,input.sourceOverrides||{},input.quantityOverrides||{},prices);return {order,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,issues:[...m.issues,...parsed.issues,...c.issues,...a.issues],meta:{guestCount:guests,tableCount:tables,vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}
+});const originalPivot=mealPivot(m.details,masters),pivot=mealPivot(merged,masters);
+const components={};
+const componentRow=iid=>(components[iid]??={Breakfast:0,Lunch:0,Dinner:0,RecDrinks:0,Alcohol:0});
+for(const detail of merged)componentRow(detail.id)[detail.meal]+=detail.baseUnits;
+for(const [iid,amount] of Object.entries(c.raw))componentRow(iid).RecDrinks+=amount;
+for(const [iid,amount] of Object.entries(a.raw))componentRow(iid).Alcohol+=amount;
+// Column overrides are specified in the original ingredient master purchase units.
+// Keep underlying individual-unit demand fractional; supplier pack rounding is applied once.
+for(const [iid,patch] of Object.entries(input.componentOverrides||{})){
+ if(!masters[iid]||!patch)continue;
+ const factor=packFactor(masters[iid]);
+ for(const key of ["RecDrinks","Alcohol"])if(patch[key]!==undefined&&patch[key]!==null){
+  const amount=Math.max(0,n(patch[key]))*factor;
+  componentRow(iid)[key]=amount;
+  if(key==="RecDrinks")c.raw[iid]=amount;
+  else a.raw[iid]=amount;
+ }
+}
+const order=finalOrders(merged,c.raw,a.raw,masters,c.names,input.sourceOverrides||{},input.quantityOverrides||{},prices);
+const ordered=Object.fromEntries(order.map(r=>[r.id,r]));
+const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[iid]&&Object.values(columns).some(x=>x>0)).map(([iid,columns])=>{
+ const master=masters[iid],factor=packFactor(master),source=sourceOf(master,input.sourceOverrides?.[iid]);
+ const orderFactor=packFactor(master,source);
+ const rawDemand=Object.values(columns).reduce((sum,value)=>sum+value,0);
+ const computed=orderFactor>0?ceil(rawDemand/orderFactor):0;
+ const override=input.quantityOverrides?.[iid];
+ const quantity=override===undefined||override===null||override===""?computed:Math.max(0,ceil(n(override)));
+ const componentQuantities=Object.fromEntries(Object.entries(columns).map(([key,value])=>[key,factor>0?value/factor:0]));
+ const item=ordered[iid];
+ return {id:iid,ingredient:String(master.item),category:categoryLabel(master),source,unit:purchaseUnit(master,source),components:componentQuantities,computed,quantity,rawDemand,net:item?.net??0,remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
+}).sort((a,b)=>a.source.localeCompare(b.source)||a.category.localeCompare(b.category)||a.ingredient.localeCompare(b.ingredient));
+return {order,breakdownRows,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,issues:[...m.issues,...parsed.issues,...c.issues,...a.issues],meta:{guestCount:guests,tableCount:tables,vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}
