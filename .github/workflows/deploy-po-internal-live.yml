@@ -46,7 +46,7 @@ jobs:
       - name: Run PO engine, auth and hybrid Formula Studio regression tests
         run: |
           npm test
-          for script in live/worker.mjs live/admin-studio.mjs live/hybrid-engine.mjs live/po-api.mjs live/po-engine.mjs live/po-history.mjs live/public/app.mjs live/public/admin-ui.mjs live/public/hybrid-ui.mjs live/public/po-ui.mjs; do
+          for script in live/worker.mjs live/scripts/embed-static.mjs live/admin-studio.mjs live/hybrid-engine.mjs live/po-api.mjs live/po-engine.mjs live/po-history.mjs live/public/app.mjs live/public/admin-ui.mjs live/public/hybrid-ui.mjs live/public/po-ui.mjs; do
             node --check "$script"
           done
       - name: Compare calculations against original private Python PO engine
@@ -77,6 +77,18 @@ jobs:
           PY
           grep -q 'INTERNAL LIVE · DRAFTS ONLY' live/public/index.html
           grep -q 'not approved supplier orders' live/public/index.html
+      - name: Bundle approved public UI into the live Worker; route all assets through same Worker version
+        run: |
+          node live/scripts/embed-static.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("wrangler.live.toml")
+          s=p.read_text()
+          assert 'run_worker_first = ["/api/*"]' in s
+          p.write_text(s.replace('run_worker_first = ["/api/*"]', 'run_worker_first = true'))
+          PY
+          node --check live/static-embedded.mjs
+          grep -q 'run_worker_first = true' wrangler.live.toml
       - name: Ensure additive D1 migrations are applied to existing protected database
         run: npx --yes wrangler@4 d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml
       - name: Deploy dedicated INTERNAL LIVE Worker with Cloudflare 504 retry
@@ -98,8 +110,9 @@ jobs:
         run: |
           set -euo pipefail
           host="https://ragasaan-po-live.arunkumarnkl.workers.dev"
-          html=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/")
+          html=$(curl --retry 12 --retry-all-errors --retry-delay 3 -fsSL "$host/")
           grep -q 'INTERNAL LIVE · DRAFTS ONLY' <<< "$html"
+          grep -q 'admin-formula-grid-body' <<< "$html"
           grep -q 'admin-hybrid-designer' <<< "$html"
           grep -q 'po-save-draft' <<< "$html"
           for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /style.css; do
