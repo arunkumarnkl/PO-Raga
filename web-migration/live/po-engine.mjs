@@ -10,6 +10,33 @@ export function records(matrix){if(!Array.isArray(matrix)||matrix.length===0)ret
 export function indexIngredients(rows){return Object.fromEntries(rows.filter(r=>id(r.id)&&r.item).map(r=>[id(r.id),r]));}
 export function recipeMatrix(rows,ingredients){if(!rows||rows.length<3)return {recipes:[],issues:[]};const ids=rows[0].map(id),names=rows[1],issues=[];let category="Uncategorised";const recipes=[];const v3=String(rows[0][0]??"").toLowerCase()==="category",offset=v3?2:1;for(const [ri,row] of rows.slice(2).entries()){if(!Array.isArray(row))continue;const name=String(row[v3?1:0]??"").trim();if(!name)continue;if(v3)category=String(row[0]||"Uncategorised");const ingredientsInRecipe=[];for(let j=offset;j<row.length;j++){const q=n(row[j]);if(!q)continue;const iid=ids[j];const master=ingredients[iid];if(!master){issues.push(name+": unmatched ingredient "+iid);continue;}ingredientsInRecipe.push({id:iid,name:String(master.item||names[j]),qty:q,category:String(master.category||""),unit:String(master.unit||"")});}if(!ingredientsInRecipe.length){if(!v3)category=name;continue;}recipes.push({name,category,ingredients:ingredientsInRecipe,row:ri+3});}return {recipes,issues};}
 export function categoryLabel(master){const c=String(master.category||"").toLowerCase();if(c==="water")return "Water";if(c.includes("juice"))return "Juices";if(c.includes("soft"))return "Soft Beverages";if(c.includes("mixer"))return "Mixers";if(c.includes("wine")||c.includes("champagne")||c.includes("prosecco"))return "Wines";if(c.includes("beer"))return "Beer";if(["whisky","vodka","rum","gin","cognac","tequila","brandy"].some(x=>c.includes(x)))return "Spirits";if(c.includes("liqueur")||c.includes("appretif"))return "Liqueur";if(c.includes("puree")||c.includes("syrup"))return "Puree & Syrups";return "Others";}
+// UI ordering is independent of the legacy purchase-order calculation/category rules.
+export const DISPLAY_CATEGORIES=Object.freeze([
+ "Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne",
+ "Wines","Beer","Spirits","Liqueur","Puree & Syrups","Garnish",
+ "Unit List","Glassware","Others"
+]);
+export function displayCategory(master,source){
+ const c=String(master.category||"").trim().toLowerCase();
+ if(c==="glasses"||c.includes("glassware"))return "Glassware";
+ if(c==="garnish")return "Garnish";
+ if(String(source||master.Source||"").trim().toLowerCase()==="unit")return "Unit List";
+ if(c==="water")return "Water";
+ if(c.includes("juice"))return "Juices";
+ if(c.includes("soft"))return "Soft Drinks";
+ if(c.includes("mixer"))return "Mixers";
+ if(c==="prosecco"||c.includes("sparkling")||c.includes("champagne"))return "Sparkling Wine / Champagne";
+ if(c.includes("wine"))return "Wines";
+ if(c.includes("beer"))return "Beer";
+ if(["whisky","vodka","rum","gin","cognac","tequila","brandy","bourbon"].some(x=>c.includes(x)))return "Spirits";
+ if(c.includes("liqueur")||c.includes("appretif"))return "Liqueur";
+ if(c.includes("puree")||c.includes("syrup"))return "Puree & Syrups";
+ return "Others";
+}
+export function displayCategoryRank(category){
+ const index=DISPLAY_CATEGORIES.indexOf(category);
+ return index<0?DISPLAY_CATEGORIES.length:index;
+}
 export function sourceOf(master,override){return String(override||master.Source||"Supplier").trim();}
 export function packFactor(master,source){source=sourceOf(master,source);const pack=n(master["case size"]??master["Case Size"]);if(source.toLowerCase()==="unit"){if(String(master.category||"").toLowerCase()==="glasses")return pack>0?pack:0;return 1;}return pack>0?pack:0;}
 export function purchaseUnit(master,source){source=sourceOf(master,source);const pack=n(master["case size"]??master["Case Size"]);if(String(master.category||"").toLowerCase()==="glasses"){if(source.toLowerCase()!=="unit"&&pack>1)return "Case";if(pack>1)return String(master.unit||"Pack").trim().replace(/^./,x=>x.toUpperCase());return "Unit";}if(source.toLowerCase()!=="unit"&&pack>1)return "Case";const unit=String(master.unit||"").toLowerCase();return ["ml","millilitre","milliliter","l","litre","liter"].includes(unit)?"Bottle":"Unit";}
@@ -63,11 +90,11 @@ const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[i
  const quantity=override===undefined||override===null||override===""?computed:Math.max(0,ceil(n(override)));
  const componentQuantities=Object.fromEntries(Object.entries(columns).map(([key,value])=>[key,factor>0?value/factor:0]));
  const item=ordered[iid];
- return {id:iid,ingredient:String(master.item),category:categoryLabel(master),source,unit:purchaseUnit(master,source),components:componentQuantities,editable:{
+ return {id:iid,ingredient:String(master.item),category:displayCategory(master,source),source,unit:purchaseUnit(master,source),components:componentQuantities,editable:{
   Breakfast:editableMeals[iid]?.has("Breakfast")||false,
   Lunch:editableMeals[iid]?.has("Lunch")||false,
   Dinner:editableMeals[iid]?.has("Dinner")||false,
   RecDrinks:editableRecipes.has(iid),Alcohol:editableAlcohol.has(iid)
  },computed,quantity,rawDemand,net:item?.net??0,remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
-}).sort((a,b)=>a.source.localeCompare(b.source)||a.category.localeCompare(b.category)||a.ingredient.localeCompare(b.ingredient));
+}).sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||a.ingredient.localeCompare(b.ingredient)||a.id.localeCompare(b.id));
 return {order,breakdownRows,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,issues:[...m.issues,...parsed.issues,...c.issues,...a.issues],meta:{guestCount:guests,tableCount:tables,vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}

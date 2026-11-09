@@ -48,18 +48,29 @@
         <label>Dinner guests<input id="po-d" type="number" min="0" max="100000" value="0"></label>
         <label>Dinner tables<input id="po-dt" type="number" min="0" max="10000" placeholder="Auto"></label>
       </div>
-      <label class="po-check"><input id="po-small-water" type="checkbox"> Include small water for Breakfast/Lunch</label>
+      
     </section>
     <section class="po-stage" data-po-panel="2" hidden>
       <h3>Drinks and alcohol selections</h3>
       <p class="po-hint">Selections stay saved when you move between steps. Alcohol Package OFF excludes alcoholic products but retains cocktail mixers and garnishes.</p>
+      <div class="po-juice-preferences">
+        <label class="po-check"><input id="po-small-water" type="checkbox"> Small water bottles required for Breakfast/Lunch</label>
+        <fieldset class="po-juice-fieldset">
+          <legend>Table Juices · choose separately for each meal</legend>
+          <div class="po-juice-grid">
+            <label>Breakfast table juice<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
+            <label>Lunch table juice<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
+            <label>Dinner table juice<select id="po-juice-Dinner" aria-label="Dinner table juice"></select></label>
+          </div>
+        </fieldset>
+      </div>
       <div class="po-split">
         <div><h3>Cocktails & Mocktails</h3>
           <div class="po-inline"><input id="po-drink-filter" type="search" list="po-drink-list" placeholder="Search drink"><datalist id="po-drink-list"></datalist><input id="po-drink-servings" type="number" min="1" max="100000" value="50" aria-label="Servings"><button type="button" id="po-add-drink" class="secondary">+ Add</button></div>
           <div id="po-drink-selected" class="po-selected"></div>
         </div>
         <div id="po-alcohol-panel" hidden><h3>Alcohol items</h3>
-          <div class="po-inline"><input id="po-alcohol-filter" type="search" list="po-alcohol-list" placeholder="Search alcohol"><datalist id="po-alcohol-list"></datalist><select id="po-alcohol-service" aria-label="Service"><option>Bar</option></select><input id="po-alcohol-manual" type="number" min="0" step="0.1" placeholder="Guide" aria-label="Manual guide quantity"><button type="button" id="po-add-alcohol" class="secondary">+ Add</button></div>
+          <div class="po-inline po-alcohol-entry"><input id="po-alcohol-filter" type="search" list="po-alcohol-list" placeholder="Search alcohol"><datalist id="po-alcohol-list"></datalist><select id="po-alcohol-service" aria-label="Service"><option>Bar</option></select><input id="po-alcohol-manual" type="number" min="0" step="0.1" placeholder="Guide" aria-label="Manual guide quantity"><button type="button" id="po-add-alcohol" class="secondary">+ Add</button></div>
           <div id="po-alcohol-selected" class="po-selected"></div>
         </div>
       </div>
@@ -67,7 +78,7 @@
     </section>
     <section class="po-stage" data-po-panel="3" hidden>
       <h3>Single consolidated quantity table</h3>
-      <p class="po-hint">Every column displays a whole purchasing-unit figure. Actual fractional demand is retained internally; it is added across sources and rounded <strong>once</strong> for the calculated order quantity. Therefore displayed columns may not add to the calculated figure.</p>
+      <p class="po-hint">Breakfast (B), Lunch (L), Dinner (D), Rec Drinks (Rec D) and Alcohol columns show rounded figures. The single <strong>Order Qty</strong> field shows the calculated order automatically and can be edited. Internally, fractional demand is added first and supplier packs are rounded only once.</p>
     </section>
     <section class="po-stage" data-po-panel="4" hidden>
       <h3>Supplier preview & draft saving</h3>
@@ -90,7 +101,10 @@
     </div>
     <p id="po-row-count" class="po-hint" aria-live="polite"></p>
     <div class="tablewrap po-table-scroller"><table class="po-unified-table">
-      <thead><tr><th>ID</th><th>Ingredient</th><th>Category</th><th>B</th><th>L</th><th>D</th><th>Rec Drinks</th><th>Alcohol</th><th>Calculated</th><th>Order Qty</th><th>Unit</th><th>Supplier</th><th>Net</th><th>Reset</th></tr></thead>
+      <thead>
+        <tr class="po-group-heading"><th rowspan="2">ID</th><th rowspan="2">Category</th><th rowspan="2">Ingredient</th><th colspan="5" class="po-breakdown-heading">Meal / drinks breakdown</th><th rowspan="2" title="Automatically calculated, editable final purchase quantity">Order Qty</th><th rowspan="2">Unit</th><th rowspan="2">Supplier</th><th rowspan="2">Net</th><th rowspan="2">Reset</th></tr>
+        <tr class="po-breakdown-columns"><th title="Breakfast">B</th><th title="Lunch">L</th><th title="Dinner">D</th><th title="Recipe drinks">Rec D</th><th title="Alcohol guide">Alcohol</th></tr>
+      </thead>
       <tbody id="po-unified-body"></tbody>
     </table></div>
     <p id="po-total" class="po-summary"></p>
