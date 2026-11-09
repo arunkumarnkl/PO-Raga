@@ -1,6 +1,7 @@
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
 import {loadMasters,validatePlan} from "./po-api.mjs";
-import {calculateOrder} from "./po-engine.mjs";
+import {calculateOrder,records,indexIngredients} from "./po-engine.mjs";
+import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers} from "./supplier-docx.mjs";
 const send=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
 const refuse=(code,status)=>send({ok:false,error:code},status);
 const clock=()=>Math.floor(Date.now()/1000);
@@ -11,6 +12,27 @@ export function validMetadata(input){
  return {eventName,eventDate,venue};
 }
 const owns=(record,user)=>record.created_by===user.id||user.role==="Admin";
+async function exportMasters(db){
+ const query=await db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('ingredients','vendor_data','venue')").all();
+ const datasets=Object.fromEntries((query.results||[]).map(x=>[x.dataset,JSON.parse(x.payload)]));
+ for(const name of ["ingredients","vendor_data","venue"])if(!Array.isArray(datasets[name]))throw Error("EXPORT_MASTER_NOT_IMPORTED");
+ return {ingredients:indexIngredients(records(datasets.ingredients)),vendors:records(datasets.vendor_data),venues:records(datasets.venue)};
+}
+const exportOptions=(record,snapshot,masters)=>{
+ const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>String(x.vendor_name||"").trim()).map(x=>({
+  id:String(x.id),name:String(x.vendor_name||""),address:String(x.Address||""),email:String(x.contact1_email||"")
+ }));
+ const defaults={};
+ for(const source of sources){
+  const matching=masters.vendors.find(v=>String(v.vendor_name||"").trim().toLowerCase()===(source==="Majestics"?"majestic":source).toLowerCase());
+  if(matching&&String(matching.Address||"").trim())defaults[source]=String(matching.id);
+ }
+ const venue=masters.venues.find(v=>String(v.name||"").trim().toLowerCase()===String(record.venue||"").trim().toLowerCase());
+ return {ok:true,sources,vendors,defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
+  deliveryAddress:String(venue?.address||""),deliveryContact:String(venue?.contact_name||""),
+  poNumber:record.po_number,revision:record.revision};
+};
+
 const display=r=>({id:r.id,number:r.po_number,eventName:r.event_name,eventDate:r.event_date,venue:r.venue,status:r.status,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at,createdBy:r.created_by});
 async function readJSON(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const s=await request.text();if(s.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(s);}
 export async function calculateSnapshot(env,input){const plan=validatePlan(input);const meta=validMetadata(input);const data=await loadMasters(env.DB);const result=calculateOrder(data,plan);if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
@@ -38,6 +60,37 @@ export async function historyRoute(request,env,session,csrfOkay){
  const record=await env.DB.prepare("SELECT * FROM po_orders WHERE id=?").bind(id).first();
  if(!record)return refuse("NOT_FOUND",404);
  if(!owns(record,session))return refuse("ROLE_FORBIDDEN",403);
+
+ if(segments.length===4&&segments[3]==="export-options"&&method==="GET"){
+  if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
+  const snapshot=JSON.parse(record.snapshot_json);
+  let masters;try{masters=await exportMasters(env.DB);}catch{return refuse("EXPORT_MASTERS_UNAVAILABLE",503);}
+  return send(exportOptions(record,snapshot,masters));
+ }
+ if(segments.length===4&&segments[3]==="docx"&&method==="POST"){
+  if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
+  let input,fields,masters;
+  try{
+   input=await readJSON(request);
+   if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
+   fields=validExportFields(input);
+   masters=await exportMasters(env.DB);
+  }catch(e){return refuse(["EXPORT_MASTER_NOT_IMPORTED"].includes(e.message)?"EXPORT_MASTERS_UNAVAILABLE":e.message||"INVALID_EXPORT",422);}
+  const vendor=masters.vendors.find(v=>String(v.id)===fields.vendorId);
+  if(!vendor)return refuse("SUPPLIER_NOT_IN_MASTER",422);
+  let bytes;
+  const snapshot=JSON.parse(record.snapshot_json);
+  try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,
+   delivery:fields,masters:masters.ingredients});}
+  catch(e){return refuse(["SUPPLIER_HAS_NO_ITEMS","INVALID_SAVED_SNAPSHOT","INVALID_SNAPSHOT_ITEM","SUPPLIER_MASTER_INCOMPLETE","DOCUMENT_TOO_LARGE","INVALID_PO_METADATA"].includes(e.message)?e.message:"WORD_EXPORT_FAILED",422);}
+  const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:vendor.vendor_name,venue:record.venue});
+  return new Response(bytes,{status:200,headers:{
+   "Content-Type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+   "Content-Disposition":'attachment; filename="'+name+'"',
+   "Content-Length":String(bytes.byteLength),
+   "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY"
+  }});
+ }
  if(segments.length===3&&method==="GET")return send({ok:true,order:display(record),plan:JSON.parse(record.plan_json),snapshot:JSON.parse(record.snapshot_json)});
  if(segments.length===4&&segments[3]==="revisions"&&method==="GET"){
   const rows=await env.DB.prepare("SELECT revision,changed_by,changed_at FROM po_order_revisions WHERE order_id=? ORDER BY revision DESC LIMIT 100").bind(id).all();
