@@ -213,3 +213,19 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
 #po-export-message.error{color:#b34536}
 @media(max-width:1000px){.po-export-header-fields{grid-template-columns:repeat(2,minmax(180px,1fr))}}
 @media(max-width:620px){.po-export-header-fields,.po-export-supplier{grid-template-columns:minmax(0,1fr)}.po-export-supplier button{justify-self:start}}
+
+/* Server-backed saved supplier PO preview (same three item columns as DOCX) */
+.po-word-preview{border:1px solid #ddd5ee;border-radius:10px;background:#fff;padding:14px;margin:12px 0;max-width:900px}
+.po-word-preview[hidden]{display:none}
+.po-word-preview-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.po-word-preview-heading h4{margin:0;color:#44316b;font-size:16px}
+.po-word-preview-heading button{padding:6px 9px;font-size:11px}
+.po-word-preview p{font-size:11px;margin:6px 0}
+.po-word-preview table{width:100%;border-collapse:collapse;table-layout:fixed}
+.po-word-preview th,.po-word-preview td{font-size:11px;padding:7px 8px;text-align:left;vertical-align:top;border-bottom:1px solid #e9e3ed;overflow-wrap:anywhere}
+.po-word-preview th:nth-child(1){width:48%}
+.po-word-preview th:nth-child(2){width:22%}
+.po-word-preview th:nth-child(3){width:30%}
+.po-word-preview .po-word-category td{font-weight:750;color:#44316b;background:#f6f2fc;border-bottom:1px solid #e1d5f0}
+#po-save-status:not(:empty){padding:7px 9px;border-left:3px solid #a28bca;margin:8px 0}
+#po-export-message.error{color:#ac352f;font-weight:650}
