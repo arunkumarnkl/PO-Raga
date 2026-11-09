@@ -46,7 +46,7 @@ jobs:
       - name: Run PO engine, auth and hybrid Formula Studio regression tests
         run: |
           npm test
-          for script in live/worker.mjs live/scripts/embed-static.mjs live/admin-studio.mjs live/hybrid-engine.mjs live/po-api.mjs live/po-engine.mjs live/po-history.mjs live/public/app.mjs live/public/admin-ui.mjs live/public/hybrid-ui.mjs live/public/po-ui.mjs; do
+          for script in live/worker.mjs live/scripts/embed-static.mjs live/admin-studio.mjs live/hybrid-engine.mjs live/po-api.mjs live/po-engine.mjs live/po-history.mjs live/supplier-docx.mjs live/public/app.mjs live/public/admin-ui.mjs live/public/hybrid-ui.mjs live/public/po-ui.mjs; do
             node --check "$script"
           done
       - name: Compare calculations against original private Python PO engine
