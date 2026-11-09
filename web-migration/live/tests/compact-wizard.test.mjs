@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {calculateOrder} from "../po-engine.mjs";
+import {calculateOrder,displayCategory,DISPLAY_CATEGORIES,displayCategoryRank} from "../po-engine.mjs";
 import {validatePlan} from "../po-api.mjs";
 const data={
  ingredients:[["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
@@ -71,4 +71,74 @@ test("Compact wizard has exactly one editable purchasing table and four distinct
  assert.ok(ui.includes("componentOverrides"));
  assert.ok(ui.includes("Math.ceil"));
  assert.ok(ui.includes("renderTable"));
+});
+
+
+test("Table Juice selections independently route Breakfast Lunch Dinner into existing ingredient formulas",()=>{
+ const extra={
+  ...data,
+  ingredients:[...data.ingredients,[101,"Apple Juice","Juices",1000,"ml","Supplier",1000,6,9,"Pack"],[102,"Mango Juice","Juices",1000,"ml","Supplier",1000,6,9,"Pack"]],
+  po_rules:[data.po_rules[0],
+   ["table-B","Breakfast","Juices","Any","TABLE_JUICE","GST/100/PACK","TRUE","Purchase"],
+   ["table-L","Lunch","Juices","Any","TABLE_JUICE","GST/100/PACK","TRUE","Purchase"],
+   ["table-D","Dinner","Juices","Any","TABLE_JUICE","GST/100/PACK","TRUE","Purchase"]]
+ };
+ const result=calculateOrder(extra,{
+  guests:{Breakfast:100,Lunch:100,Dinner:100},
+  juiceIds:{Breakfast:"100",Lunch:"101",Dinner:"102"},
+  alcoholPackage:false,drinks:[],alcohol:[]
+ });
+ assert.equal(result.issues.length,0);
+ for(const [id,meal] of [["100","Breakfast"],["101","Lunch"],["102","Dinner"]]){
+  const row=result.breakdownRows.find(x=>x.id===id);
+  assert.ok(row,id+" should appear in breakdown");
+  assert.ok(row.components[meal]>0,id+" should be allocated to "+meal);
+  for(const other of ["Breakfast","Lunch","Dinner"].filter(m=>m!==meal))assert.equal(row.components[other],0);
+ }
+});
+test("Requested category sequence separates sparkling wine, garnishes, Unit list and glassware",()=>{
+ assert.deepEqual(DISPLAY_CATEGORIES.slice(0,13),[
+  "Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne",
+  "Wines","Beer","Spirits","Liqueur","Puree & Syrups","Garnish",
+  "Unit List","Glassware"
+ ]);
+ const checks=[
+  [{category:"Water",Source:"Supplier"},"Water"],
+  [{category:"Juices",Source:"Supplier"},"Juices"],
+  [{category:"Softdrinks-canned",Source:"Supplier"},"Soft Drinks"],
+  [{category:"Mixers-Canned",Source:"Supplier"},"Mixers"],
+  [{category:"Prosecco",Source:"Supplier"},"Sparkling Wine / Champagne"],
+  [{category:"Sparkling Wine / Champagne",Source:"Supplier"},"Sparkling Wine / Champagne"],
+  [{category:"Red Wine",Source:"Supplier"},"Wines"],
+  [{category:"Beers",Source:"Supplier"},"Beer"],
+  [{category:"Vodka",Source:"Supplier"},"Spirits"],
+  [{category:"Liqueur/Appretif",Source:"Supplier"},"Liqueur"],
+  [{category:"Puree",Source:"Supplier"},"Puree & Syrups"],
+  [{category:"Garnish",Source:"Unit"},"Garnish"],
+  [{category:"Whisky-Blended",Source:"Unit"},"Unit List"],
+  [{category:"Glasses",Source:"Unit"},"Glassware"]
+ ];
+ for(const [ingredient,expected] of checks)assert.equal(displayCategory(ingredient),expected);
+ for(let i=1;i<DISPLAY_CATEGORIES.length;i++)assert.ok(displayCategoryRank(DISPLAY_CATEGORIES[i])>displayCategoryRank(DISPLAY_CATEGORIES[i-1]));
+});
+test("Small water moved to Drinks tab, meal juice fields exist, and calculated/order qty are one field",()=>{
+ const html=fs.readFileSync("live/public/index.html","utf8");
+ const js=fs.readFileSync("live/public/po-ui.mjs","utf8");
+ const css=fs.readFileSync("live/public/style.css","utf8");
+ const tab2=html.indexOf('data-po-panel="2"'),tab3=html.indexOf('data-po-panel="3"');
+ const water=html.indexOf('id="po-small-water"');
+ assert.ok(water>tab2&&water<tab3);
+ for(const meal of ["Breakfast","Lunch","Dinner"]){
+  const id='id="po-juice-'+meal+'"';
+  assert.ok(html.indexOf(id)>tab2&&html.indexOf(id)<tab3,id);
+ }
+ assert.ok(html.includes('class="po-breakdown-heading"'));
+ assert.ok(html.includes('colspan="5"'));
+ assert.ok(html.includes('<th rowspan="2">ID</th><th rowspan="2">Category</th><th rowspan="2">Ingredient</th>'));
+ assert.equal(html.includes('<th>Calculated</th>'),false);
+ assert.equal((html.match(/>Order Qty<\/th>/g)||[]).length,1);
+ assert.ok(js.includes("juiceIds:Object.fromEntries"));
+ assert.ok(js.includes("Auto "+'"+row.computed'));
+ assert.ok(css.includes("max-width:1760px"));
+ assert.ok(css.includes("#po-alcohol-service"));
 });
