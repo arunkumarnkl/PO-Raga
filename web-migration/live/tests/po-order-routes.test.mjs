@@ -26,7 +26,7 @@ function mockD1(){
  const statement=(sql,args=[])=>({
   sql,args,bind(...values){return statement(sql,values);},
   async all(){
-   if(sql.includes("FROM po_master_snapshots")&&sql.includes("vendor_data"))return {results:["vendor_data","venue","contacts"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset]),row_count:masters[dataset].length-1}))};
+   if(sql.includes("FROM po_master_snapshots")&&sql.includes("row_count,imported_at"))return {results:["vendor_data","venue","contacts"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset]),row_count:masters[dataset].length-1}))};
    if(sql.includes("FROM po_master_snapshots"))return {results:["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset])}))};
    if(sql.includes("FROM po_hybrid_guides"))return {results:[]};
    if(sql.includes("FROM po_orders"))return {results:record?[record]:[]};
