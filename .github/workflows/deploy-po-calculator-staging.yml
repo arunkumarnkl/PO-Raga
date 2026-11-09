@@ -59,13 +59,21 @@ jobs:
         run: npx --yes wrangler@4 d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml
       - name: Deploy isolated staging Worker (do NOT reinstall ADMIN_SETUP_KEY)
         run: npx --yes wrangler@4 deploy --config wrangler.live.toml
-      - name: Verify public authentication boundary and static front end
+      - name: Verify deployed Compact Wizard and public authentication boundary
         shell: bash
         run: |
           set -euo pipefail
           host="https://ragasaan-po-live-staging.arunkumarnkl.workers.dev"
           status=$(curl --retry 3 --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host/")
           test "$status" = "200"
+          html=$(curl -fsSL "$host/")
+          grep -q 'Compact Wizard' <<< "$html"
+          grep -q 'id="po-unified-body"' <<< "$html"
+          grep -q 'id="po-filter-supplier"' <<< "$html"
+          grep -q 'Rec Drinks' <<< "$html"
+          grep -q 'id="po-save-draft"' <<< "$html"
+          js=$(curl -fsSL "$host/po-ui.mjs")
+          grep -q 'componentOverrides' <<< "$js"
           for uri in /api/po/options /api/po/orders; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$uri")
             test "$code" = "401" || { echo "AUTH_BOUNDARY_FAILED $uri (HTTP $code)"; exit 1; }
