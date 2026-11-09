@@ -83,7 +83,9 @@ test("Each supplier DOCX excludes all other supplier items",()=>{
   const bytes=createSupplierDocx({order,snapshot:saved,source,vendor,delivery,masters});
   const xml=unzipEntries(bytes)["word/document.xml"];
   for(const entry of saved.order){
-   assert.equal(xml.includes("Ingredient "+entry.id),entry.source===source,"source "+source+" ingredient "+entry.id);
+   const displayed=entry.ingredient;
+   const escaped=displayed.replace(/[&<>"\']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","\'":"&apos;"}[c]));
+   assert.equal(xml.includes(escaped),entry.source===source,"source "+source+" ingredient "+entry.id);
   }
  }
 });
