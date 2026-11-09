@@ -1,0 +1,23 @@
+name: Inspect Ragasaan PO staging assets (no secrets)
+on:
+  push:
+    branches: [fix/admin-staging-asset-availability]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe current deployed static assets and login boundary
+        run: |
+          set -euo pipefail
+          host="https://ragasaan-po-live-staging.arunkumarnkl.workers.dev"
+          for uri in / /app.mjs /admin-ui.mjs /po-ui.mjs /style.css /api/admin/studio/overview; do
+            status=$(curl --max-time 12 --retry 4 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$uri")
+            echo "$uri: HTTP $status"
+            if [[ "$uri" == "/api/admin/studio/overview" ]]; then
+              test "$status" = 401
+            else
+              test "$status" = 200
+            fi
+          done
