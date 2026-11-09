@@ -24,7 +24,9 @@ async function exportMasters(db){
  const source=(query.results||[])[0];
  if(!source)throw Error("EXPORT_MASTER_NOT_IMPORTED");
  const lookup=await loadLookupMasters(db);
- if(lookup.missing.length)throw Error("EXPORT_MASTER_NOT_IMPORTED");
+ // Venue/contact masters are optional for export: users can enter delivery details manually.
+ // A protected Vendor master is required to select an authenticated supplier.
+ if(lookup.missing.includes("vendor_data"))throw Error("EXPORT_MASTER_NOT_IMPORTED");
  return {ingredients:indexIngredients(records(JSON.parse(source.payload))),vendors:lookup.vendors,venues:lookup.venues,contacts:lookup.contacts};
 }
 const exportOptions=(record,snapshot,masters)=>{
