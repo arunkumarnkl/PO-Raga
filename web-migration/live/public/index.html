@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ragasaan PO · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
-<header class="topbar"><div class="logo">R</div><div><strong>RAGASAAN</strong><small>Purchase Order Studio · Secure Workspace</small></div><span class="environment">LIVE MIGRATION · STAGING ONLY</span></header>
-<main><div class="notice">Authenticated PO calculations and saved draft records are available for staging validation. This is NOT approved for issuing supplier orders. Continue using Streamlit for operational purchase orders.</div>
+<header class="topbar"><div class="logo">R</div><div><strong>RAGASAAN</strong><small>Purchase Order Studio · Secure Workspace</small></div><span class="environment">STAGING BUILD · SECURE PO</span></header>
+<main><div class="notice">Calculate purchase quantities, save numbered drafts and preview or download supplier-specific Word orders. Check quantities and delivery details before sending.</div>
 <div id="status" aria-live="polite"></div>
 <section id="setup" class="panel" hidden><h1>Set up the first Administrator</h1><p>A one-time setup key must be configured as a Cloudflare Worker secret. No default credentials are supplied.</p>
 <form id="setup-form"><label>One-time setup key<input name="setupKey" type="password" autocomplete="off" required minlength="32"></label>
@@ -21,7 +21,7 @@
 <div class="panel"><h2>Recipe Book</h2><p>Role-controlled read-only recipe book and photo assets will be added after the protected data import.</p><button type="button" id="open-recipes" class="secondary">View protected Recipe Book</button></div></div>
 
 <section class="panel compact-wizard" id="po-workspace" hidden>
-  <div class="workspace-head"><div><h2>Ragasaan Purchase Order · Compact Wizard</h2><p>Secure D1 calculations · Staging drafts only</p></div><button id="close-po" type="button" class="secondary">Close</button></div>
+  <div class="workspace-head"><div><h2>Ragasaan Purchase Order · Compact Wizard</h2><p>Secure D1 calculations · Supplier Word exports available</p></div><button id="close-po" type="button" class="secondary">Close</button></div>
   <nav class="po-stepper" aria-label="Purchase-order stages">
     <button type="button" data-po-step="1" class="current" aria-current="step"><span>1</span> Event & Sessions</button>
     <button type="button" data-po-step="2"><span>2</span> Drinks & Alcohol</button>
@@ -34,11 +34,17 @@
       <div class="po-grid po-event-grid">
         <label>Event name<input name="eventName" id="po-name" placeholder="Wedding / event" required maxlength="100"></label>
         <label>Event date<input name="eventDate" type="date" id="po-date" required></label>
-        <label>Venue<input name="venue" id="po-venue" placeholder="Delivery venue" required maxlength="150"></label>
+        <label>Venue<input name="venue" id="po-venue" list="po-venue-list" placeholder="Choose a saved venue or type a new one" required maxlength="150"><datalist id="po-venue-list"></datalist></label>
         <label>Soft drinks<select id="po-soft"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
         <label>Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
         <label>Alcohol Package<select id="po-alcohol-enabled"><option value="no">No</option><option value="yes">Yes</option></select></label>
       </div>
+      <div class="po-grid po-event-extras">
+        <label>Contact on the day<input id="po-contact-name" list="po-contact-list" placeholder="Choose Ragasaan contact or type" maxlength="130" autocomplete="off"><datalist id="po-contact-list"></datalist></label>
+        <label>Contact phone<input id="po-contact-phone" type="tel" placeholder="Phone number" maxlength="45" autocomplete="tel"></label>
+        <label>Venue delivery address<input id="po-delivery-address" placeholder="Auto-fill from selected venue; editable" maxlength="350"></label>
+      </div>
+      <p id="po-master-sync" class="po-hint" role="status" aria-live="polite">Venue, contact and supplier records load from protected D1 when you open Purchase Orders.</p>
       <div class="po-juice-preferences po-event-juice">
         <label class="po-check"><input id="po-small-water" type="checkbox"> Small water bottles required for Breakfast/Lunch</label>
         <fieldset class="po-juice-fieldset">
@@ -124,7 +130,7 @@
     </table></div>
     <p id="po-total" class="po-summary"></p>
     <details class="po-warnings"><summary>Calculation warnings & excluded ingredients</summary><div id="po-issues"></div></details>
-    <p class="po-safety">STAGING ONLY · Saved records are drafts, not approved supplier orders. Do not issue these documents to suppliers.</p>
+    <p class="po-safety">Saved records retain Draft status. Review the supplier, quantities, delivery details and Word document before issuing an order.</p>
   </div>
   <div class="po-wizard-bottom">
     <button type="button" class="secondary" id="po-back" hidden>Previous</button>
@@ -135,7 +141,7 @@
 <section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2>Recipe Book · Read-only</h2><p>Imported securely from the private repository. Recipes contain ingredient names and quantities, but no supplier prices.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><label>Filter recipes<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section>
 
 <section id="admin-studio" class="panel admin-studio" hidden>
-  <div class="workspace-head"><div><h2>⚙️ Ragasaan Admin Settings</h2><p>Protected staging masters · Changes have an audit trail · Existing PO drafts and users remain intact</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
+  <div class="workspace-head"><div><h2>⚙️ Ragasaan Admin Settings</h2><p>Protected D1 masters · Changes have an audit trail · Existing PO drafts and users remain intact</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
   <div id="admin-status" role="status" aria-live="polite"></div>
   <nav class="admin-nav" aria-label="Administrator sections">
     <button type="button" data-admin-tab="vendors" class="secondary">📦 Vendors & Venues</button>
@@ -147,7 +153,7 @@
   </nav>
   <section class="admin-pane" data-admin-pane="vendors" hidden>
     <h3>Vendors, Venues, Contacts & Supplier Prices</h3>
-    <p>Master records are editable individually and saved to private staging D1 with revision checks. Back up before editing.</p>
+    <p>Master records are editable individually and saved to protected D1 with revision checks. Back up before editing.</p>
     <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Contacts</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
     <div id="admin-vendor-editor"></div>
   </section>
