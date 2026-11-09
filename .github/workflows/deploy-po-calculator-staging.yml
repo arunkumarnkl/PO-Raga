@@ -61,8 +61,20 @@ jobs:
           rm -f /tmp/po_reference_cases.json
       - name: Apply additive D1 migrations — no account deletion
         run: npx --yes wrangler@4 d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml
-      - name: Deploy isolated staging Worker (do NOT reinstall ADMIN_SETUP_KEY)
-        run: npx --yes wrangler@4 deploy --config wrangler.live.toml
+      - name: Deploy isolated staging Worker with retry for transient Cloudflare API timeouts
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Deploy attempt $attempt of 3"
+            if npx --yes wrangler@4 deploy --config wrangler.live.toml; then
+              echo "Worker deployment completed"
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then sleep 18; fi
+          done
+          echo "Cloudflare deploy failed after retries"
+          exit 1
       - name: Verify deployed Compact Wizard and public authentication boundary
         shell: bash
         run: |
