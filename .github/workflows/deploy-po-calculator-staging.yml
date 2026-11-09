@@ -48,6 +48,7 @@ jobs:
           node --check live/po-api.mjs
           node --check live/po-engine.mjs
           node --check live/po-history.mjs
+          node --check live/supplier-docx.mjs
           node --check live/admin-studio.mjs
           node --check live/scripts/embed-static.mjs
           node --check live/hybrid-engine.mjs
