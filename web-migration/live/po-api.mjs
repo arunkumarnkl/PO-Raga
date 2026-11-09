@@ -29,4 +29,4 @@ const eligible=Object.entries(ingredients).filter(([,x])=>{
 }).map(([iid,x])=>{
  const cat=String(x.category||"").trim().toLowerCase()==="prosecco"?"sparkling wine / champagne":String(x.category||"").trim().toLowerCase();
  return {id:iid,name:x.item,category:x.category,services:[...new Set(matrix.filter(y=>String(y.category).trim().toLowerCase()===cat).map(y=>y.service))]};
-});const juices=Object.entries(ingredients).filter(([,x])=>String(x.category||"").toLowerCase()==="juices").map(([id,x])=>({id,name:x.item}));return out({ok:true,recipes:recipes.map(x=>({name:x.name,category:x.category})),alcohol:eligible,juices,defaults:{vat:Number(settings.Default_VAT_Percent||20)}});}
+});const juices=Object.entries(ingredients).filter(([,x])=>String(x.category||"").toLowerCase()==="juices").map(([id,x])=>({id,name:x.item}));return out({ok:true,recipes:recipes.map(x=>({name:x.name,category:x.category})),alcohol:eligible,juices,defaults:{vat:Number(settings.Default_VAT_Percent||20),juiceIds:{Breakfast:String(settings.Breakfast_Juice_ID||""),Lunch:String(settings.Lunch_Juice_ID||""),Dinner:String(settings.Dinner_Juice_ID||"")}}});}
