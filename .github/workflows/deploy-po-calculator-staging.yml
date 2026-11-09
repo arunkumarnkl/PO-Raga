@@ -79,6 +79,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sleep 12 # allow Cloudflare asset-manifest propagation
           host="https://ragasaan-po-live-staging.arunkumarnkl.workers.dev"
           status=$(curl --retry 3 --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host/")
           test "$status" = "200"
@@ -102,8 +103,7 @@ jobs:
           grep -q 'data-admin-tab="recipes"' <<< "$html"
           adminjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/admin-ui.mjs")
           grep -q 'hybridDesigner.open' <<< "$adminjs"
-          hybridjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/hybrid-ui.mjs")
-          grep -q 'admin-hybrid-preview' <<< "$hybridjs"
+          grep -q 'function mountHybridDesigner' <<< "$adminjs"
           js=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/po-ui.mjs")
           grep -q 'componentOverrides' <<< "$js"
           grep -q 'juiceIds:Object.fromEntries' <<< "$js"
