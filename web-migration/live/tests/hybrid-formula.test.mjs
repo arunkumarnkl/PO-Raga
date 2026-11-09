@@ -81,6 +81,9 @@ test("Formula UI is category-filtered and includes before-after save controls",(
  assert.ok(html.includes('id="admin-hybrid-save"'));
  assert.ok(html.includes('data-hybrid-band="700"'));
  assert.ok(js.includes("hybridDesigner.open"));
+ assert.ok(js.includes("function mountHybridDesigner"));
+ assert.ok(!js.includes('from "./hybrid-ui.mjs"'));
+
  assert.ok(js.includes('No active formula items match these filters'));
 });
 test("Hybrid Admin endpoints cannot be accessed by anonymous or non-Admin users",async()=>{
