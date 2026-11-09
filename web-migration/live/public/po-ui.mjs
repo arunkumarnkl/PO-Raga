@@ -215,7 +215,8 @@ export function mountPoUI({call,say,$,getProfile}){
    const select=el("select");select.setAttribute("aria-label","Supplier for "+source);
    const empty=el("option","Select a supplier");empty.value="";select.append(empty);
    for(const vendor of info.vendors){
-    const option=el("option",vendor.name);option.value=vendor.id;
+    const option=el("option",vendor.addressReady?vendor.name:vendor.name+" — address missing in Vendor master");
+    option.value=vendor.id;option.disabled=vendor.addressReady===false;
     select.append(option);
    }
    select.value=info.defaultVendorIds?.[source]||"";
