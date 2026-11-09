@@ -89,7 +89,7 @@ jobs:
           grep -q 'id="admin-hybrid-designer"' <<< "$html"
           grep -q 'data-admin-tab="recipes"' <<< "$html"
           adminjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/admin-ui.mjs")
-          grep -q '100–700' <<< "$adminjs"
+          grep -q 'hybridDesigner.open' <<< "$adminjs"
           hybridjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/hybrid-ui.mjs")
           grep -q 'admin-hybrid-preview' <<< "$hybridjs"
           js=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/po-ui.mjs")
