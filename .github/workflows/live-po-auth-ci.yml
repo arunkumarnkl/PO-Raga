@@ -27,8 +27,17 @@ jobs:
           node --check live/auth.mjs
           node --check live/worker.mjs
           node --check live/public/app.mjs
+          node --check live/public/po-ui.mjs
+          node --check live/po-engine.mjs
+          node --check live/po-api.mjs
+          node --check live/po-history.mjs
       - name: Run all purchasing and authentication tests
         run: npm test
+      - name: Compare live engine with original Python engine using complete private master dataset
+        run: |
+          python3 live/tests/reference_oracle.py /tmp/po_reference_cases.json
+          node live/tests/verify-parity.mjs /tmp/po_reference_cases.json
+          rm -f /tmp/po_reference_cases.json
       - name: Assert no default secrets or live data in static asset folder
         run: |
           test ! -e live/public/database
