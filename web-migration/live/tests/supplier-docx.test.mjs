@@ -101,7 +101,8 @@ test("Long category lists generate repeatable table header and non-splitting row
  const bytes=createSupplierDocx({order,snapshot:many,source:"Supplier",vendor,delivery});
  const xml=unzipEntries(bytes)["word/document.xml"];
  assert.equal((xml.match(/<w:tblHeader w:val="true"\/>/g)||[]).length,1);
- assert.equal((xml.match(/<w:cantSplit\/>/g)||[]).length,128+2+1); // header + two category rows + items
+ const itemXml=(xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g)||[])[2];
+ assert.equal((itemXml.match(/<w:cantSplit\/>/g)||[]).length,128+13+1); // item rows, one heading per category, repeating table header
  assert.ok(xml.includes("Long Ingredient Name 127"));
  assert.ok(bytes.byteLength>20000);
 });
