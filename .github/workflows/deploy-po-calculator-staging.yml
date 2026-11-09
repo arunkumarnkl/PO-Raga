@@ -49,6 +49,7 @@ jobs:
           node --check live/po-engine.mjs
           node --check live/po-history.mjs
           node --check live/admin-studio.mjs
+          node --check live/scripts/embed-static.mjs
           node --check live/hybrid-engine.mjs
           node --check live/public/admin-ui.mjs
           node --check live/public/hybrid-ui.mjs
@@ -59,6 +60,18 @@ jobs:
           python3 live/tests/reference_oracle.py /tmp/po_reference_cases.json
           node live/tests/verify-parity.mjs /tmp/po_reference_cases.json
           rm -f /tmp/po_reference_cases.json
+      - name: Embed public UI directly in the Worker and force Worker-first routing
+        run: |
+          node live/scripts/embed-static.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          file=Path("wrangler.live.toml")
+          content=file.read_text()
+          assert 'run_worker_first = ["/api/*"]' in content
+          file.write_text(content.replace('run_worker_first = ["/api/*"]','run_worker_first = true'))
+          PY
+          grep -q 'run_worker_first = true' wrangler.live.toml
+          node --check live/static-embedded.mjs
       - name: Apply additive D1 migrations — no account deletion
         run: npx --yes wrangler@4 d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml
       - name: Deploy isolated staging Worker with retry for transient Cloudflare API timeouts
