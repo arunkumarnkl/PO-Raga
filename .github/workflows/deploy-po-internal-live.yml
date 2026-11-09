@@ -79,8 +79,17 @@ jobs:
           grep -q 'not approved supplier orders' live/public/index.html
       - name: Ensure additive D1 migrations are applied to existing protected database
         run: npx --yes wrangler@4 d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml
-      - name: Deploy dedicated INTERNAL LIVE Worker
-        run: npx --yes wrangler@4 deploy --config wrangler.live.toml
+      - name: Deploy dedicated INTERNAL LIVE Worker with Cloudflare 504 retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Internal live Worker deploy attempt $attempt"
+            if npx --yes wrangler@4 deploy --config wrangler.live.toml; then exit 0; fi
+            if [[ "$attempt" -lt 3 ]]; then sleep 18; fi
+          done
+          echo "Internal live Worker deployment failed after retries"
+          exit 1
       - name: Install secure login rate-limit secret — never reinstall setup key
         run: |
           printf '%s' "$AUTH_RATE_SECRET" | npx --yes wrangler@4 secret put AUTH_RATE_SECRET --config wrangler.live.toml
