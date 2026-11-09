@@ -1,0 +1,75 @@
+name: Deploy Ragasaan PO Calculator to STAGING
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-po-calculator-staging.yml'
+  workflow_dispatch:
+    inputs:
+      confirm_staging:
+        description: 'Type STAGING_ONLY to deploy the calculator to the isolated staging Worker'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-calculator-staging-deploy
+  cancel-in-progress: false
+jobs:
+  deploy-staging:
+    if: ${{ github.event_name == 'push' || inputs.confirm_staging == 'STAGING_ONLY' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-migration
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ secrets.RAGASAAN_D1_STAGING_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check isolated staging configuration and access
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          [[ "$D1_DATABASE_ID" =~ ^[0-9a-fA-F-]{36}$ ]]
+          cp wrangler.live.example.toml wrangler.live.toml
+          sed -i "s/REPLACE_WITH_CREATED_D1_DATABASE_ID/$D1_DATABASE_ID/" wrangler.live.toml
+          grep -q 'name = "ragasaan-po-live-staging"' wrangler.live.toml
+          test ! -e live/public/database
+          test ! -e live/public/users.json
+      - name: Run full regression tests and syntax checks
+        run: |
+          npm test
+          node --check live/worker.mjs
+          node --check live/po-api.mjs
+          node --check live/po-engine.mjs
+          node --check live/po-history.mjs
+          node --check live/public/app.mjs
+          node --check live/public/po-ui.mjs
+      - name: Cross-check exact live D1 master calculations with legacy Python
+        run: |
+          python3 live/tests/reference_oracle.py /tmp/po_reference_cases.json
+          node live/tests/verify-parity.mjs /tmp/po_reference_cases.json
+          rm -f /tmp/po_reference_cases.json
+      - name: Apply additive D1 migrations — no account deletion
+        run: npx --yes wrangler@4 d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml
+      - name: Deploy isolated staging Worker (do NOT reinstall ADMIN_SETUP_KEY)
+        run: npx --yes wrangler@4 deploy --config wrangler.live.toml
+      - name: Verify public authentication boundary and static front end
+        shell: bash
+        run: |
+          set -euo pipefail
+          host="https://ragasaan-po-live-staging.arunkumarnkl.workers.dev"
+          status=$(curl --retry 3 --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host/")
+          test "$status" = "200"
+          for uri in /api/po/options /api/po/orders; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$uri")
+            test "$code" = "401" || { echo "AUTH_BOUNDARY_FAILED $uri (HTTP $code)"; exit 1; }
+          done
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$host/api/catalog/recipes")
+          test "$code" = "401"
+          echo "Staging deployment and unauthenticated API boundaries passed."

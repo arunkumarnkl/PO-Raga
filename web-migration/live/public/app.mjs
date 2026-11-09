@@ -1,3 +1,4 @@
+import {mountPoUI} from "./po-ui.mjs";
 // Staging-only Admin and login UI. No live purchase-order records are accessible here.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
@@ -113,4 +114,5 @@ $("new-user-form").addEventListener("submit",async(event)=>{
   form.reset();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
+mountPoUI({call,say,$,getProfile:()=>signedIn});
 start();
