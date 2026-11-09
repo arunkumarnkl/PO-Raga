@@ -1,5 +1,6 @@
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
-import {loadMasters,validatePlan} from "./po-api.mjs";
+import {loadMasters,validatePlan,loadLookupMasters} from "./po-api.mjs";
+import {masterText,masterSelection} from "./po-master-options.mjs";
 import {calculateOrder,records,indexIngredients} from "./po-engine.mjs";
 import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers,supplierItems} from "./supplier-docx.mjs";
 const send=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
@@ -9,27 +10,42 @@ const year=()=>Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",
 export function validMetadata(input){
  const eventName=String(input.eventName||"").trim(),eventDate=String(input.eventDate||"").trim(),venue=String(input.venue||"").trim();
  if(eventName.length<2||eventName.length>120||venue.length<2||venue.length>180||!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)||!Number.isFinite(Date.parse(eventDate+"T12:00:00")))throw Error("INVALID_EVENT_METADATA");
- return {eventName,eventDate,venue};
+ const extra={};
+ for(const [key,max] of [["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
+  const value=String(input[key]??"").trim();
+  if(value.length>max||/[\u0000-\u001f]/.test(value))throw Error("INVALID_EVENT_CONTACT");
+  extra[key]=value;
+ }
+ return {eventName,eventDate,venue,...extra};
 }
 const owns=(record,user)=>record.created_by===user.id||user.role==="Admin";
 async function exportMasters(db){
- const query=await db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('ingredients','vendor_data','venue')").all();
- const datasets=Object.fromEntries((query.results||[]).map(x=>[x.dataset,JSON.parse(x.payload)]));
- for(const name of ["ingredients","vendor_data","venue"])if(!Array.isArray(datasets[name]))throw Error("EXPORT_MASTER_NOT_IMPORTED");
- return {ingredients:indexIngredients(records(datasets.ingredients)),vendors:records(datasets.vendor_data),venues:records(datasets.venue)};
+ const query=await db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset='ingredients'").all();
+ const source=(query.results||[])[0];
+ if(!source)throw Error("EXPORT_MASTER_NOT_IMPORTED");
+ const lookup=await loadLookupMasters(db);
+ // Venue/contact masters are optional for export: users can enter delivery details manually.
+ // A protected Vendor master is required to select an authenticated supplier.
+ if(lookup.missing.includes("vendor_data"))throw Error("EXPORT_MASTER_NOT_IMPORTED");
+ return {ingredients:indexIngredients(records(JSON.parse(source.payload))),vendors:lookup.vendors,venues:lookup.venues,contacts:lookup.contacts};
 }
 const exportOptions=(record,snapshot,masters)=>{
- const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>String(x.vendor_name||"").trim()).map(x=>({
-  id:String(x.id),name:String(x.vendor_name||""),address:String(x.Address||""),email:String(x.contact1_email||"")
+ const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>masterText(x.vendor_name)).map(x=>({
+  id:String(x.id),name:masterText(x.vendor_name),address:masterText(x.Address,350),
+  email:masterText(x.contact1_email,150),addressReady:!!masterText(x.Address,350)
  }));
  const defaults={};
  for(const source of sources){
   const matching=masters.vendors.find(v=>String(v.vendor_name||"").trim().toLowerCase()===(source==="Majestics"?"majestic":source).toLowerCase());
-  if(matching&&String(matching.Address||"").trim())defaults[source]=String(matching.id);
+  if(matching&&masterText(matching.Address,350))defaults[source]=String(matching.id);
  }
  const venue=masters.venues.find(v=>String(v.name||"").trim().toLowerCase()===String(record.venue||"").trim().toLowerCase());
+ const saved=JSON.parse(record.plan_json||"{}");
+ const contact=masterSelection(venue,masters.contacts,saved.contactOnDayName,saved.contactOnDayPhone);
+ const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
  return {ok:true,sources,vendors,defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
-  deliveryAddress:String(venue?.address||""),deliveryContact:String(venue?.contact_name||""),
+  deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
+  deliveryContact,contactName:contact.name,contactPhone:contact.phone,
   poNumber:record.po_number,revision:record.revision};
 };
 
