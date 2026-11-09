@@ -1,0 +1,115 @@
+name: Deploy Ragasaan PO INTERNAL LIVE (authenticated drafts)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-po-internal-live.yml'
+  workflow_dispatch:
+    inputs:
+      confirm_release:
+        description: 'Type LIVE_DRAFTS_ONLY to deploy the authenticated internal draft workspace'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-internal-live
+  cancel-in-progress: false
+jobs:
+  internal-live:
+    if: ${{ github.event_name == 'push' || inputs.confirm_release == 'LIVE_DRAFTS_ONLY' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-migration
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ secrets.RAGASAAN_D1_STAGING_ID }}
+      AUTH_RATE_SECRET: ${{ secrets.RAGASAAN_AUTH_RATE_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify restricted Worker, retained private repository, and secret permissions
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          [[ "$D1_DATABASE_ID" =~ ^[0-9a-fA-F-]{36}$ ]]
+          test "${#AUTH_RATE_SECRET}" -ge 32
+          test ! -e live/public/database
+          test ! -e live/public/users.json
+          test ! -e live/public/.dev.vars
+          test ! -e live/public/ragasaan_master_import.sql
+      - name: Run PO engine, auth and hybrid Formula Studio regression tests
+        run: |
+          npm test
+          for script in live/worker.mjs live/admin-studio.mjs live/hybrid-engine.mjs live/po-api.mjs live/po-engine.mjs live/po-history.mjs live/public/app.mjs live/public/admin-ui.mjs live/public/hybrid-ui.mjs live/public/po-ui.mjs; do
+            node --check "$script"
+          done
+      - name: Compare calculations against original private Python PO engine
+        run: |
+          python3 live/tests/reference_oracle.py /tmp/po_reference_cases.json
+          node live/tests/verify-parity.mjs /tmp/po_reference_cases.json
+          rm -f /tmp/po_reference_cases.json
+      - name: Configure separate INTERNAL LIVE Worker bound to existing protected D1
+        run: |
+          cp wrangler.live.example.toml wrangler.live.toml
+          sed -i 's/^name = "ragasaan-po-live-staging"$/name = "ragasaan-po-live"/' wrangler.live.toml
+          sed -i "s/REPLACE_WITH_CREATED_D1_DATABASE_ID/$D1_DATABASE_ID/" wrangler.live.toml
+          grep -q 'name = "ragasaan-po-live"' wrangler.live.toml
+          grep -q 'database_name = "ragasaan-po-live-staging"' wrangler.live.toml
+          grep -q 'run_worker_first = \["/api/\*"\]' wrangler.live.toml
+      - name: Remove staging wording from INTERNAL LIVE UI but retain draft warning
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("live/public/index.html")
+          s=p.read_text(encoding="utf-8")
+          s=s.replace("LIVE MIGRATION · STAGING ONLY","INTERNAL LIVE · DRAFTS ONLY")
+          s=s.replace("Secure D1 calculations · Staging drafts only","Secure D1 calculations · Drafts only")
+          s=s.replace("staging validation","internal draft planning")
+          s=s.replace("STAGING ONLY · Saved records","DRAFTS ONLY · Saved records")
+          s=s.replace("NOT approved for issuing supplier orders","NOT approved for issuing supplier orders")
+          p.write_text(s,encoding="utf-8")
+          PY
+          grep -q 'INTERNAL LIVE · DRAFTS ONLY' live/public/index.html
+          grep -q 'not approved supplier orders' live/public/index.html
+      - name: Ensure additive D1 migrations are applied to existing protected database
+        run: npx --yes wrangler@4 d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml
+      - name: Deploy dedicated INTERNAL LIVE Worker with Cloudflare 504 retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Internal live Worker deploy attempt $attempt"
+            if npx --yes wrangler@4 deploy --config wrangler.live.toml; then exit 0; fi
+            if [[ "$attempt" -lt 3 ]]; then sleep 18; fi
+          done
+          echo "Internal live Worker deployment failed after retries"
+          exit 1
+      - name: Install secure login rate-limit secret — never reinstall setup key
+        run: |
+          printf '%s' "$AUTH_RATE_SECRET" | npx --yes wrangler@4 secret put AUTH_RATE_SECRET --config wrangler.live.toml
+      - name: Verify authenticated live frontend and API guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          host="https://ragasaan-po-live.arunkumarnkl.workers.dev"
+          html=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/")
+          grep -q 'INTERNAL LIVE · DRAFTS ONLY' <<< "$html"
+          grep -q 'admin-hybrid-designer' <<< "$html"
+          grep -q 'po-save-draft' <<< "$html"
+          for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /style.css; do
+            code=$(curl --retry 8 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$asset")
+            test "$code" = 200 || { echo "ASSET_FAILED $asset HTTP $code"; exit 1; }
+          done
+          for uri in /api/admin/studio/hybrid /api/admin/studio/grid /api/po/options /api/po/orders; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$uri")
+            test "$code" = 401 || { echo "AUTH_BOUNDARY_FAILED $uri HTTP $code"; exit 1; }
+          done
+          setup=$(curl -fsSL "$host/api/setup/status")
+          echo "$setup" | grep -q '"needsSetup":false' || { echo "Existing admin setup was not found"; exit 1; }
+          echo "Internal live Worker checks passed. Supplier documents remain DRAFT-ONLY."
