@@ -1,0 +1,58 @@
+name: Enable Ragasaan PO internal live workers.dev route (no secrets logged)
+on:
+  push:
+    branches: [fix/enable-po-live-workers-dev-20261109]
+permissions:
+  contents: read
+jobs:
+  route:
+    runs-on: ubuntu-latest
+    env:
+      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Inspect and enable only the new Ragasaan PO live Worker route
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN"
+          test -n "$CF_ACCOUNT"
+          endpoint="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/ragasaan-po-live/subdomain"
+          status=$(curl --retry 3 --retry-all-errors --retry-delay 3 -sS -o /tmp/current-subdomain.json -w '%{http_code}' -H "Authorization: Bearer $CF_API_TOKEN" "$endpoint")
+          echo "Cloudflare subdomain metadata status: HTTP $status"
+          if [[ "$status" != "200" ]]; then
+            echo "Could not read live Worker subdomain configuration; do not reveal API response."
+            exit 1
+          fi
+          enabled=$(python3 - <<'PY'
+          import json
+          data=json.load(open("/tmp/current-subdomain.json"))
+          if not data.get("success"): raise SystemExit("API returned failure")
+          print("true" if data.get("result",{}).get("enabled") is True else "false")
+          PY
+          )
+          echo "Live Worker workers.dev enabled before: $enabled"
+          if [[ "$enabled" != "true" ]]; then
+            status=$(curl --retry 3 --retry-all-errors --retry-delay 3 -sS -o /tmp/updated-subdomain.json -w '%{http_code}' -X POST -H "Authorization: Bearer $CF_API_TOKEN" -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$endpoint")
+            echo "Update live Worker route: HTTP $status"
+            test "$status" = "200"
+            python3 - <<'PY'
+          import json
+          data=json.load(open("/tmp/updated-subdomain.json"))
+          assert data.get("success") and data.get("result",{}).get("enabled") is True, "Cloudflare did not enable the live Worker route"
+          PY
+          fi
+          rm -f /tmp/current-subdomain.json /tmp/updated-subdomain.json
+      - name: Inspect live hostname and anonymous API after route activation
+        shell: bash
+        run: |
+          set -uo pipefail
+          host="https://ragasaan-po-live.arunkumarnkl.workers.dev"
+          for attempt in $(seq 1 8); do
+            home=$(curl --max-time 15 --silent --show-error -o /dev/null -w '%{http_code}' "$host/") || home=000
+            auth=$(curl --max-time 15 --silent --show-error -o /dev/null -w '%{http_code}' "$host/api/auth/me") || auth=000
+            echo "Attempt $attempt: homepage HTTP $home; anonymous auth HTTP $auth"
+            if [[ "$home" == "200" && "$auth" == "401" ]]; then exit 0; fi
+            sleep 6
+          done
+          exit 1
