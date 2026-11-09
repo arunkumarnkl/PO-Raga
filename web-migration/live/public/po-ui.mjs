@@ -26,6 +26,7 @@ export function mountPoUI({call,say,$,getProfile}){
   for(const [id,items] of [["po-drink-list",options.recipes],["po-alcohol-list",options.alcohol]]){
    const target=$(id);target.replaceChildren();
    for(const item of items){const opt=el("option");opt.value=item.name;target.append(opt);}
+  }
   for(const meal of MEALS){
    const select=$("po-juice-"+meal);select.replaceChildren();
    for(const juice of options.juices||[]){
@@ -33,7 +34,6 @@ export function mountPoUI({call,say,$,getProfile}){
    }
    const preferred=String(options.defaults?.juiceIds?.[meal]||"");
    if([...select.options].some(opt=>opt.value===preferred))select.value=preferred;
-  }
   }
  }
  function updateService(){
