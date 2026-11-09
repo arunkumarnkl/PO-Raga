@@ -28,13 +28,14 @@ async function exportMasters(db){
  return {ingredients:indexIngredients(records(JSON.parse(source.payload))),vendors:lookup.vendors,venues:lookup.venues,contacts:lookup.contacts};
 }
 const exportOptions=(record,snapshot,masters)=>{
- const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>String(x.vendor_name||"").trim()).map(x=>({
-  id:String(x.id),name:String(x.vendor_name||""),address:String(x.Address||""),email:String(x.contact1_email||"")
+ const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>masterText(x.vendor_name)).map(x=>({
+  id:String(x.id),name:masterText(x.vendor_name),address:masterText(x.Address,350),
+  email:masterText(x.contact1_email,150),addressReady:!!masterText(x.Address,350)
  }));
  const defaults={};
  for(const source of sources){
   const matching=masters.vendors.find(v=>String(v.vendor_name||"").trim().toLowerCase()===(source==="Majestics"?"majestic":source).toLowerCase());
-  if(matching&&String(matching.Address||"").trim())defaults[source]=String(matching.id);
+  if(matching&&masterText(matching.Address,350))defaults[source]=String(matching.id);
  }
  const venue=masters.venues.find(v=>String(v.name||"").trim().toLowerCase()===String(record.venue||"").trim().toLowerCase());
  const saved=JSON.parse(record.plan_json||"{}");
