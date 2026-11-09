@@ -3,3 +3,46 @@
 
 /* Compact 4-stage purchase-order staging workspace */
 #po-workspace{margin-top:18px}#po-workspace h3{font-size:14px;margin:14px 0 8px}.stepper{display:flex;gap:8px;flex-wrap:wrap;margin:9px 0 17px}.stepper span{font-size:11px;background:#f1ecfa;padding:8px 11px;border-radius:9px;color:#65548b}.po-form{max-width:none;display:block;margin:8px 0}.po-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.po-grid label,.po-sessions label{font-size:11px}.po-grid input,.po-grid select,.po-sessions input{margin-top:3px;padding:7px 9px;min-height:34px;font-size:12px}.po-sessions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.po-check{display:flex;align-items:center;gap:6px;margin:11px 0;font-size:11px}.po-check input{display:inline;width:14px;margin:0;accent-color:#7251d2}.po-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.po-split>div{border:1px solid #eee8f7;padding:10px;border-radius:10px;min-height:110px}.po-inline{display:flex;gap:6px;align-items:center}.po-inline input,.po-inline select{margin:0;min-width:0;padding:7px;font-size:11px}.po-inline input[type=number]{width:85px;flex:0 0 85px}.po-inline input[type=search]{flex:1;min-width:100px}.po-inline button{white-space:nowrap;padding:8px;font-size:11px}.po-selected{max-height:150px;overflow:auto;margin-top:8px}.po-selected p{font-size:11px}.po-selected .selection{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 3px;border-bottom:1px solid #f1edf7;font-size:11px}.po-selected button{padding:5px 8px;font-size:10px}.po-actions{display:flex;gap:8px;margin:14px 0}.po-summary{font-weight:700;color:#51427e;padding:9px;background:#f2eafd;border-radius:8px}#po-workspace th,#po-workspace td{padding:7px 8px;font-size:11px}#po-workspace td input{width:74px;padding:6px;font-size:11px;margin:0}#po-workspace td select{min-width:95px;padding:6px;font-size:11px;margin:0}.supplier-block{padding:10px;border:1px solid #eee8f7;border-radius:10px;margin:8px 0}.supplier-block h3{margin:0 0 7px!important}.po-safety{color:#9c4222;background:#fff1e5;padding:10px;border-radius:8px;font-size:11px}#po-output details{font-size:12px;margin:8px 0}#po-output details summary{cursor:pointer}#po-output details p{font-size:11px}@media(max-width:850px){.po-sessions{grid-template-columns:repeat(3,1fr)}.po-grid{grid-template-columns:repeat(2,1fr)}.po-split{grid-template-columns:1fr}}@media(max-width:490px){.po-sessions,.po-grid{grid-template-columns:repeat(2,1fr)}.po-inline{flex-wrap:wrap}.po-inline input[type=search]{flex:1 0 100%}}
+
+
+/* Option A — real compact wizard; all supplier filtering uses one editable table. */
+#po-workspace.compact-wizard{padding:14px;max-width:none}
+.po-stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:10px 0 14px}
+.po-stepper button{display:flex;align-items:center;justify-content:center;gap:7px;background:#f2effa;border:1px solid #e7e0f7;border-radius:9px;padding:9px 7px;color:#5b5074;font-size:11px;font-weight:650;text-align:center;min-width:0}
+.po-stepper button span{display:grid;place-items:center;background:#e0d5f5;width:21px;height:21px;border-radius:50%;font-size:11px;flex:0 0 21px}
+.po-stepper button.current{background:#6245a6;border-color:#6245a6;color:#fff}
+.po-stepper button.current span{background:#fff;color:#6245a6}
+.po-stage{margin-bottom:12px}
+.po-stage h3{margin:8px 0 10px!important}
+.po-hint{font-size:11px;color:#736a84;margin:5px 0 9px;line-height:1.45}
+.po-event-grid{grid-template-columns:minmax(155px,1.5fr) minmax(125px,0.85fr) minmax(155px,1.5fr);column-gap:9px;row-gap:6px}
+.po-event-grid label{max-width:100%}
+.po-event-grid input,.po-event-grid select{height:32px;min-height:32px;padding:5px 8px;font-size:12px}
+.po-sessions{grid-template-columns:repeat(6,minmax(72px,1fr));gap:7px;max-width:800px}
+.po-sessions input{width:100%;max-width:90px;height:31px;min-height:31px;padding:5px 7px;font-size:12px}
+.po-table-tools{display:flex;gap:7px;align-items:end;flex-wrap:wrap;margin:10px 0 6px}
+.po-table-tools label{font-size:10px;font-weight:650;color:#665a83;min-width:105px;max-width:180px}
+.po-table-tools label.po-filter-search{flex:1;min-width:150px;max-width:260px}
+.po-table-tools input,.po-table-tools select{margin:4px 0 0;height:32px;min-height:32px;padding:5px 8px;font-size:11px}
+.po-table-tools button{font-size:11px;white-space:nowrap;padding:8px 10px}
+.po-table-scroller{width:100%;max-height:520px;overflow:auto;border:1px solid #e6e0f2;border-radius:9px}
+.po-unified-table{width:100%;border-collapse:separate;border-spacing:0;min-width:1120px}
+.po-unified-table th{position:sticky;top:0;z-index:1;white-space:nowrap;background:#f3effc!important;color:#514477;font-size:10px!important;padding:9px 6px!important}
+.po-unified-table td{font-size:10px!important;padding:5px 6px!important;white-space:nowrap;border-bottom:1px solid #f2eef7}
+.po-unified-table td:nth-child(2){font-weight:600;min-width:160px;white-space:normal}
+.po-unified-table td:nth-child(3){max-width:112px;overflow:hidden;text-overflow:ellipsis}
+.po-unified-table td input[type=number]{width:52px!important;min-width:52px;max-width:52px;min-height:29px;padding:3px!important;margin:0!important;text-align:right;font-variant-numeric:tabular-nums}
+.po-unified-table td select{min-width:90px!important;max-width:120px;font-size:10px}
+.po-unified-table td.po-edited{background:#fff3da}
+.po-unified-table .po-row-reset{padding:5px 8px!important;font-size:15px!important}
+.po-unified-table .po-row-reset:disabled{opacity:.25}
+.po-unavailable{color:#b0a8b9}
+.po-wizard-bottom{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding-top:12px;margin-top:12px;border-top:1px solid #e9e4f1}
+.po-wizard-bottom #po-back{margin-right:auto}
+.po-wizard-bottom button{padding:9px 15px}
+.po-warnings summary{font-weight:600;font-size:11px}
+#po-row-count{margin-top:2px}
+#po-history{margin:12px 0}
+#po-history table{width:100%}
+@media(max-width:920px){.po-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}.po-event-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.po-sessions{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:530px){#po-workspace.compact-wizard{padding:10px}.po-event-grid{grid-template-columns:1fr}.po-sessions{grid-template-columns:repeat(2,minmax(0,1fr))}.po-stepper{gap:4px}.po-stepper button{font-size:10px;padding:8px 5px}.po-table-tools label{min-width:calc(50% - 8px)}.po-table-tools label.po-filter-search{flex:1 0 100%;max-width:none}}
