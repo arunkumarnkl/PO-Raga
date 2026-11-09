@@ -23,8 +23,8 @@ test("purchase-basis meal rules preserve raw single-bottle demand then consolida
 test("recipe matrix scaled quantities and garnish yields, alcohol package exclusion",()=>{
  const source=[["category","ID No:","705","100","151"],["category","Names","Grey Goose","Orange Juice","Lime Garnish"],["Vodka","Cocktail A",50,30,1]];
  const recipes=recipeMatrix(source,ingredients).recipes;
- const yes=cocktailDemand([{name:"Cocktail A",16}],recipes,ingredients,matrix,true);
- const no=cocktailDemand([{name:"Cocktail A",16}],recipes,ingredients,matrix,false);
+ const yes=cocktailDemand([{name:"Cocktail A",servings:16}],recipes,ingredients,matrix,true);
+ const no=cocktailDemand([{name:"Cocktail A",servings:16}],recipes,ingredients,matrix,false);
  assert.ok(yes.raw["705"]>0);assert.equal(no.raw["705"],undefined);
  assert.equal(no.raw["151"],2);assert.ok(no.raw["100"]>0);
 });
