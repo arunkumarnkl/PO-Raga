@@ -17,7 +17,7 @@
 <button type="submit">Change password</button><button type="button" id="cancel-password" class="secondary">Cancel</button></form></section>
 <section id="workspace" hidden><div class="workspace-head"><div><h1>Secure Ragasaan Workspace</h1><p id="who"></p></div>
 <div class="actions"><button id="open-admin-studio" class="secondary" hidden>⚙️ Admin Settings</button><button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button></div></div>
-<div class="grid"><div class="panel"><h2>Purchase Orders</h2><p>Calculate draft purchase requirements from real D1 ingredients, recipes, meal rules and alcohol guides. Save drafts with revision history; supplier-ready exports remain unavailable.</p><button type="button" id="open-po" class="secondary">Open calculation workspace</button></div>
+<div class="grid"><div class="panel"><h2>Purchase Orders</h2><p>Calculate purchase requirements, save numbered drafts and preview/download a separate three-column Word purchase order for each supplier.</p><button type="button" id="open-po" class="secondary">Open calculation workspace</button></div>
 <div class="panel"><h2>Recipe Book</h2><p>Role-controlled read-only recipe book and photo assets will be added after the protected data import.</p><button type="button" id="open-recipes" class="secondary">View protected Recipe Book</button></div></div>
 
 <section class="panel compact-wizard" id="po-workspace" hidden>
@@ -101,6 +101,7 @@
         </div>
         <div id="po-export-sources" class="po-export-suppliers"></div>
         <p id="po-export-message" class="po-hint" aria-live="polite"></p>
+        <div id="po-word-preview" class="po-word-preview" hidden aria-label="Saved supplier purchase order preview"></div>
       </section>
       <section id="po-history" hidden><h3>Saved purchase orders</h3><div class="tablewrap"><table><thead><tr><th>PO Number</th><th>Event</th><th>Date</th><th>Status</th><th>Revision</th><th>Open</th></tr></thead><tbody id="po-history-body"></tbody></table></div></section>
     </section>
