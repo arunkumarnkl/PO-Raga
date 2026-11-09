@@ -1,0 +1,80 @@
+name: Validate Ragasaan supplier Word export and page layout
+on:
+  pull_request:
+    paths:
+      - 'web-migration/live/supplier-docx.mjs'
+      - 'web-migration/live/po-history.mjs'
+      - 'web-migration/live/public/**'
+      - 'web-migration/live/tests/supplier-docx.test.mjs'
+      - 'web-migration/live/tests/generate-supplier-docx-fixture.mjs'
+      - '.github/workflows/word-export-qa.yml'
+permissions:
+  contents: read
+jobs:
+  docx-render:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-migration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate synthetic supplier Word files
+        run: |
+          node --test live/tests/supplier-docx.test.mjs
+          node live/tests/generate-supplier-docx-fixture.mjs /tmp/ragasaan-qa
+      - name: Check ZIP integrity and every OOXML part
+        run: |
+          python3 - <<'PY'
+          import zipfile,xml.etree.ElementTree as ET
+          from pathlib import Path
+          ns={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+          for file in Path('/tmp/ragasaan-qa').glob('*.docx'):
+              with zipfile.ZipFile(file) as z:
+                  assert z.testzip() is None
+                  names=set(z.namelist())
+                  assert {'[Content_Types].xml','word/document.xml','word/footer1.xml','word/_rels/document.xml.rels'} <= names
+                  for name in names:
+                      if name.endswith(('.xml','.rels')):
+                          ET.fromstring(z.read(name))
+                  root=ET.fromstring(z.read('word/document.xml'))
+                  tables=root.findall('.//w:tbl',ns)
+                  assert len(tables)==3
+                  rows=tables[-1].findall('w:tr',ns)
+                  assert len(rows)>=9
+                  print(file.name,'valid XML, tables:',len(tables),'rows:',len(rows))
+          PY
+      - name: Install headless LibreOffice renderer if missing
+        run: |
+          if ! command -v libreoffice >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libreoffice-writer poppler-utils
+          fi
+      - name: Render both single- and multi-page Word documents and verify no missing item lines
+        run: |
+          mkdir -p /tmp/ragasaan-pdf
+          for doc in /tmp/ragasaan-qa/*.docx; do
+            libreoffice -env:UserInstallation=file:///tmp/lo-ragasaan-$$ --headless --convert-to pdf --outdir /tmp/ragasaan-pdf "$doc"
+          done
+          pdfinfo /tmp/ragasaan-pdf/single-page.pdf | grep -E '^Pages:[[:space:]]+1$'
+          pages=$(pdfinfo /tmp/ragasaan-pdf/multi-page.pdf | awk '/^Pages:/{print $2}')
+          test "$pages" -ge 2
+          test "$pages" -le 9
+          pdftotext -layout /tmp/ragasaan-pdf/multi-page.pdf /tmp/ragasaan-pdf/multi-page.txt
+          grep -q 'Sample product 001' /tmp/ragasaan-pdf/multi-page.txt
+          grep -q 'Sample product 124' /tmp/ragasaan-pdf/multi-page.txt
+          grep -q 'PURCHASE ORDER' /tmp/ragasaan-pdf/multi-page.txt
+          pdftoppm -f 1 -l 1 -scale-to 1100 -png -singlefile /tmp/ragasaan-pdf/multi-page.pdf /tmp/ragasaan-pdf/first-page
+          echo "A4 single page and $pages multi-page document render successfully."
+      - name: Attach synthetic QA previews (no actual supplier data)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ragasaan-word-layout-qa
+          path: |
+            /tmp/ragasaan-pdf/*.pdf
+            /tmp/ragasaan-pdf/first-page.png
+          if-no-files-found: ignore
+          retention-days: 7
