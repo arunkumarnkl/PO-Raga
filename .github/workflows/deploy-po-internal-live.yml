@@ -62,21 +62,21 @@ jobs:
           grep -q 'name = "ragasaan-po-live"' wrangler.live.toml
           grep -q 'database_name = "ragasaan-po-live-staging"' wrangler.live.toml
           grep -q 'run_worker_first = \["/api/\*"\]' wrangler.live.toml
-      - name: Remove staging wording from INTERNAL LIVE UI but retain draft warning
+      - name: Use accurate INTERNAL LIVE messages; keep Draft status until supplier review
         run: |
           python3 - <<'PY'
           from pathlib import Path
           p=Path("live/public/index.html")
           s=p.read_text(encoding="utf-8")
-          s=s.replace("LIVE MIGRATION · STAGING ONLY","INTERNAL LIVE · DRAFTS ONLY")
-          s=s.replace("Secure D1 calculations · Staging drafts only","Secure D1 calculations · Drafts only")
-          s=s.replace("staging validation","internal draft planning")
-          s=s.replace("STAGING ONLY · Saved records","DRAFTS ONLY · Saved records")
-          s=s.replace("NOT approved for issuing supplier orders","NOT approved for issuing supplier orders")
+          s=s.replace("STAGING BUILD · SECURE PO","INTERNAL LIVE · SECURE PO")
           p.write_text(s,encoding="utf-8")
           PY
-          grep -q 'INTERNAL LIVE · DRAFTS ONLY' live/public/index.html
-          grep -q 'not approved supplier orders' live/public/index.html
+          grep -q 'INTERNAL LIVE · SECURE PO' live/public/index.html
+          grep -q 'download supplier-specific Word orders' live/public/index.html
+          ! grep -q 'Continue using Streamlit' live/public/index.html
+      - name: Check protected master dataset status (metadata only, no customer records)
+        run: |
+          npx --yes wrangler@4 d1 execute ragasaan-po-live-staging --remote --config wrangler.live.toml --command "SELECT dataset,row_count,imported_at FROM po_master_snapshots WHERE dataset IN ('ingredients','recipe','venue','contacts','vendor_data','po_rules','po_alcohol_matrix') ORDER BY dataset"
       - name: Bundle approved public UI into the live Worker; route all assets through same Worker version
         run: |
           node live/scripts/embed-static.mjs
@@ -111,7 +111,10 @@ jobs:
           set -euo pipefail
           host="https://ragasaan-po-live.arunkumarnkl.workers.dev"
           html=$(curl --retry 12 --retry-all-errors --retry-delay 3 -fsSL "$host/")
-          grep -q 'INTERNAL LIVE · DRAFTS ONLY' <<< "$html"
+          grep -q 'INTERNAL LIVE · SECURE PO' <<< "$html"
+          grep -q 'po-venue-list' <<< "$html"
+          grep -q 'po-contact-name' <<< "$html"
+          grep -q 'po-contact-phone' <<< "$html"
           grep -q 'admin-formula-grid-body' <<< "$html"
           grep -q 'admin-hybrid-designer' <<< "$html"
           grep -q 'po-save-draft' <<< "$html"
@@ -120,6 +123,8 @@ jobs:
           pojs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/po-ui.mjs")
           grep -q 'previewSupplierWord' <<< "$pojs"
           grep -q '/preview?source=' <<< "$pojs"
+          grep -q 'onPoFormChange' <<< "$pojs"
+          grep -q 'populateMasterChoices' <<< "$pojs"
           grep -q '"/docx"' <<< "$pojs"
           for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /style.css; do
             code=$(curl --retry 8 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$asset")
