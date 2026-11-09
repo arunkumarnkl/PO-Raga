@@ -121,16 +121,16 @@ test("Requested category sequence separates sparkling wine, garnishes, Unit list
  for(const [ingredient,expected] of checks)assert.equal(displayCategory(ingredient),expected);
  for(let i=1;i<DISPLAY_CATEGORIES.length;i++)assert.ok(displayCategoryRank(DISPLAY_CATEGORIES[i])>displayCategoryRank(DISPLAY_CATEGORIES[i-1]));
 });
-test("Small water moved to Drinks tab, meal juice fields exist, and calculated/order qty are one field",()=>{
+test("Small water and Table Juices belong in Event & Sessions, with one editable Order Qty",()=>{
  const html=fs.readFileSync("live/public/index.html","utf8");
  const js=fs.readFileSync("live/public/po-ui.mjs","utf8");
  const css=fs.readFileSync("live/public/style.css","utf8");
- const tab2=html.indexOf('data-po-panel="2"'),tab3=html.indexOf('data-po-panel="3"');
+ const tab1=html.indexOf('data-po-panel="1"'),tab2=html.indexOf('data-po-panel="2"');
  const water=html.indexOf('id="po-small-water"');
- assert.ok(water>tab2&&water<tab3);
+ assert.ok(water>tab1&&water<tab2);
  for(const meal of ["Breakfast","Lunch","Dinner"]){
   const id='id="po-juice-'+meal+'"';
-  assert.ok(html.indexOf(id)>tab2&&html.indexOf(id)<tab3,id);
+  assert.ok(html.indexOf(id)>tab1&&html.indexOf(id)<tab2,id);
  }
  assert.ok(html.includes('class="po-breakdown-heading"'));
  assert.ok(html.includes('colspan="5"'));

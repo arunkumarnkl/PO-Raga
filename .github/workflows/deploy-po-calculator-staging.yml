@@ -48,6 +48,8 @@ jobs:
           node --check live/po-api.mjs
           node --check live/po-engine.mjs
           node --check live/po-history.mjs
+          node --check live/admin-studio.mjs
+          node --check live/public/admin-ui.mjs
           node --check live/public/app.mjs
           node --check live/public/po-ui.mjs
       - name: Cross-check exact live D1 master calculations with legacy Python
@@ -78,10 +80,16 @@ jobs:
           grep -q 'Order Qty' <<< "$html"
           grep -q 'id="po-small-water"' <<< "$html"
           grep -q 'id="po-save-draft"' <<< "$html"
+          grep -q 'id="admin-studio"' <<< "$html"
+          grep -q 'id="open-admin-studio"' <<< "$html"
+          grep -q 'id="admin-formula-grid-body"' <<< "$html"
+          grep -q 'data-admin-tab="recipes"' <<< "$html"
+          adminjs=$(curl -fsSL "$host/admin-ui.mjs")
+          grep -q '100–700' <<< "$adminjs"
           js=$(curl -fsSL "$host/po-ui.mjs")
           grep -q 'componentOverrides' <<< "$js"
           grep -q 'juiceIds:Object.fromEntries' <<< "$js"
-          for uri in /api/po/options /api/po/orders; do
+          for uri in /api/admin/studio/overview /api/admin/studio/grid /api/admin/studio/master/ingredients /api/po/options /api/po/orders; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$uri")
             test "$code" = "401" || { echo "AUTH_BOUNDARY_FAILED $uri (HTTP $code)"; exit 1; }
           done

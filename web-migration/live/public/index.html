@@ -16,7 +16,7 @@
 <label>Confirm new password<input name="confirmation" type="password" autocomplete="new-password" required></label>
 <button type="submit">Change password</button><button type="button" id="cancel-password" class="secondary">Cancel</button></form></section>
 <section id="workspace" hidden><div class="workspace-head"><div><h1>Secure Ragasaan Workspace</h1><p id="who"></p></div>
-<div class="actions"><button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button></div></div>
+<div class="actions"><button id="open-admin-studio" class="secondary" hidden>⚙️ Admin Settings</button><button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button></div></div>
 <div class="grid"><div class="panel"><h2>Purchase Orders</h2><p>Calculate draft purchase requirements from real D1 ingredients, recipes, meal rules and alcohol guides. Save drafts with revision history; supplier-ready exports remain unavailable.</p><button type="button" id="open-po" class="secondary">Open calculation workspace</button></div>
 <div class="panel"><h2>Recipe Book</h2><p>Role-controlled read-only recipe book and photo assets will be added after the protected data import.</p><button type="button" id="open-recipes" class="secondary">View protected Recipe Book</button></div></div>
 
@@ -39,6 +39,18 @@
         <label>Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
         <label>Alcohol Package<select id="po-alcohol-enabled"><option value="no">No</option><option value="yes">Yes</option></select></label>
       </div>
+      <div class="po-juice-preferences po-event-juice">
+        <label class="po-check"><input id="po-small-water" type="checkbox"> Small water bottles required for Breakfast/Lunch</label>
+        <fieldset class="po-juice-fieldset">
+          <legend>Table Juices · choose separately for each meal</legend>
+          <div class="po-juice-grid">
+            <label>Breakfast table juice<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
+            <label>Lunch table juice<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
+            <label>Dinner table juice<select id="po-juice-Dinner" aria-label="Dinner table juice"></select></label>
+          </div>
+        </fieldset>
+      </div>
+      
       <h3>Guest and table counts</h3>
       <div class="po-sessions">
         <label>Breakfast guests<input id="po-b" type="number" min="0" max="100000" value="0"></label>
@@ -53,17 +65,6 @@
     <section class="po-stage" data-po-panel="2" hidden>
       <h3>Drinks and alcohol selections</h3>
       <p class="po-hint">Selections stay saved when you move between steps. Alcohol Package OFF excludes alcoholic products but retains cocktail mixers and garnishes.</p>
-      <div class="po-juice-preferences">
-        <label class="po-check"><input id="po-small-water" type="checkbox"> Small water bottles required for Breakfast/Lunch</label>
-        <fieldset class="po-juice-fieldset">
-          <legend>Table Juices · choose separately for each meal</legend>
-          <div class="po-juice-grid">
-            <label>Breakfast table juice<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
-            <label>Lunch table juice<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
-            <label>Dinner table juice<select id="po-juice-Dinner" aria-label="Dinner table juice"></select></label>
-          </div>
-        </fieldset>
-      </div>
       <div class="po-split">
         <div><h3>Cocktails & Mocktails</h3>
           <div class="po-inline"><input id="po-drink-filter" type="search" list="po-drink-list" placeholder="Search drink"><datalist id="po-drink-list"></datalist><input id="po-drink-servings" type="number" min="1" max="100000" value="50" aria-label="Servings"><button type="button" id="po-add-drink" class="secondary">+ Add</button></div>
@@ -74,7 +75,7 @@
           <div id="po-alcohol-selected" class="po-selected"></div>
         </div>
       </div>
-      <p id="po-no-alcohol-note" class="po-hint">Alcohol Package is OFF. Choose Yes in Event & Sessions to add guide-based alcohol.</p>
+      <p id="po-no-alcohol-note" class="po-hint">Alcohol Package is OFF. You can enable it in Event & Sessions to add guide-based alcohol.</p>
     </section>
     <section class="po-stage" data-po-panel="3" hidden>
       <h3>Single consolidated quantity table</h3>
@@ -118,6 +119,76 @@
   </div>
 </section>
 <section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2>Recipe Book · Read-only</h2><p>Imported securely from the private repository. Recipes contain ingredient names and quantities, but no supplier prices.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><label>Filter recipes<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section>
+
+<section id="admin-studio" class="panel admin-studio" hidden>
+  <div class="workspace-head"><div><h2>⚙️ Ragasaan Admin Settings</h2><p>Protected staging masters · Changes have an audit trail · Existing PO drafts and users remain intact</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
+  <div id="admin-status" role="status" aria-live="polite"></div>
+  <nav class="admin-nav" aria-label="Administrator sections">
+    <button type="button" data-admin-tab="vendors" class="secondary">📦 Vendors & Venues</button>
+    <button type="button" data-admin-tab="ingredients" class="secondary">🥫 Ingredients Master</button>
+    <button type="button" data-admin-tab="recipes" class="secondary">📒 Recipe Management</button>
+    <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
+    <button type="button" data-admin-tab="guide" class="secondary">📖 Calculation Guide</button>
+    <button type="button" data-admin-tab="users" class="secondary">🔐 Users & Diagnostics</button>
+  </nav>
+  <section class="admin-pane" data-admin-pane="vendors" hidden>
+    <h3>Vendors, Venues, Contacts & Supplier Prices</h3>
+    <p>Master records are editable individually and saved to private staging D1 with revision checks. Back up before editing.</p>
+    <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Contacts</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
+    <div id="admin-vendor-editor"></div>
+  </section>
+  <section class="admin-pane" data-admin-pane="ingredients" hidden>
+    <h3>Ingredients Master</h3>
+    <p>Manage ingredient ID, bottle or item unit, case factor, portion yield, source and prices. Changes affect subsequent calculations; saved PO snapshots are retained.</p>
+    <div id="admin-ingredient-editor"></div>
+  </section>
+  <section class="admin-pane" data-admin-pane="recipes" hidden>
+    <h3>Recipe Management</h3>
+    <p>Admin-only drinks and ingredient quantities from the original recipe matrix. All bartender views remain read-only.</p>
+    <div id="admin-recipe-editor"></div>
+    <details><summary>Recipe image references</summary><p>Manage existing image references here. Secure image uploads require a separate private media-storage endpoint and are not yet enabled.</p><div id="admin-image-editor"></div></details>
+  </section>
+  <section class="admin-pane" data-admin-pane="formulas" hidden>
+    <div class="admin-note"><strong>Formula Studio</strong> · Rows show guest-based estimates for <strong>100 / 200 / 300 / 400 / 500 / 600 / 700 pax</strong>. These are standalone estimates, not combined event orders. Formula parameters and alcohol guide values can be edited below.</div>
+    <div class="admin-formula-toolbar">
+      <label>Session<select id="admin-formula-meal"><option>Breakfast</option><option>Lunch</option><option selected>Dinner</option></select></label>
+      <label>Soft drinks<select id="admin-formula-soft"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
+      <label>Mixers<select id="admin-formula-mixer"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
+      <label>Alcohol service<select id="admin-formula-service"><option>Bar</option><option>On Table</option><option>Reception Only</option><option>Whole Evening</option></select></label>
+      <label>Find ingredient<input id="admin-formula-search" type="search" placeholder="ID / name / category"></label>
+      <button id="admin-refresh-guide" type="button" class="secondary">Refresh 100–700 Guide</button>
+    </div>
+    <p id="admin-formula-note" class="po-hint"></p>
+    <div class="tablewrap admin-formula-wrap"><table class="admin-formula-table">
+      <thead><tr><th>ID</th><th>Category</th><th>Ingredient</th><th>Method</th><th>100</th><th>200</th><th>300</th><th>400</th><th>500</th><th>600</th><th>700*</th><th>Unit</th><th>Case</th><th>Bottle / Item</th><th>Yield</th><th>Source</th><th>Edit</th></tr></thead>
+      <tbody id="admin-formula-grid-body"></tbody>
+    </table></div>
+    <p class="po-hint">*For alcohol matrices without a 700-pax anchor, the 700 column is calculated by the existing extrapolation rule. Adding an explicit 700 anchor is a separate Admin edit.</p>
+    <div class="admin-subnav">
+      <button type="button" class="secondary" data-admin-formula-edit="po_rules">Meal-service formulas</button>
+      <button type="button" class="secondary" data-admin-formula-edit="po_alcohol_matrix">Alcohol guest-band matrix</button>
+      <button type="button" class="secondary" data-admin-formula-edit="ingredients">Pack sizes & garnish yields</button>
+      <button type="button" class="secondary" data-admin-formula-edit="po_settings">General calculation settings</button>
+    </div>
+    <div id="admin-formula-editor"></div>
+  </section>
+  <section class="admin-pane" data-admin-pane="guide" hidden>
+    <h3>Calculation Guide & Method Review</h3>
+    <div class="admin-guide-grid">
+      <article><h4>Meal rules</h4><p>Rule formulas use GST, TBL, PACK, BOTTLE, YIELD, B_GST and L_GST. Each rule explicitly declares whether the formula returns individual items or purchase packs.</p></article>
+      <article><h4>Alcohol</h4><p>Guide cases or bottles depend on category, service and guest band. Wine and sparkling guide units convert to bottles; beer uses the guide's per-case multiplier; spirits use bottles. Pack rounding follows consolidation.</p></article>
+      <article><h4>Recipes & garnishes</h4><p>Recipe quantity × servings ÷ bottle or item size. Portion garnishes use the Yield value. Glassware is counted in individual glasses before rack/pack rounding.</p></article>
+      <article><h4>Consolidation</h4><p>Breakfast + Lunch + Dinner + Rec Drinks + Alcohol = individual demand. <strong>Order Qty = ceil(total demand ÷ selected supplier pack factor)</strong>, once. Source-specific prices override ingredient defaults.</p></article>
+    </div>
+    <h4>Diagnostics & data freshness</h4><div id="admin-overview"></div>
+    <h4>Recent changes</h4><div id="admin-audit"></div>
+    <p class="po-safety">Any new guest-band override policy must be approved before changing production formulas. A recipe-only ingredient has no meaningful standalone 100–700 quantity without drink selections.</p>
+  </section>
+  <section class="admin-pane" data-admin-pane="users" hidden>
+    <h3>Users & Diagnostics</h3>
+    <p>Keep using the secure Cloudflare user-management controls below. Accounts are stored separately from ingredient, formula and recipe masters.</p>
+  </section>
+</section>
 <section id="admin" class="panel" hidden><h2>Administrator · Users</h2><p>Only administrators can create accounts or change roles. New users must change their password at first login.</p><form id="new-user-form" class="horizontal">
 <label>New username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+"></label>
 <label>Role<select name="role"><option>Standard user</option><option>Bartenders</option><option>Admin</option></select></label>

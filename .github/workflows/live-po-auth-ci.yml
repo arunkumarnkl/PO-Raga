@@ -31,6 +31,8 @@ jobs:
           node --check live/po-engine.mjs
           node --check live/po-api.mjs
           node --check live/po-history.mjs
+          node --check live/admin-studio.mjs
+          node --check live/public/admin-ui.mjs
       - name: Run all purchasing and authentication tests
         run: npm test
       - name: Compare live engine with original Python engine using complete private master dataset

@@ -1,4 +1,5 @@
 import {mountPoUI} from "./po-ui.mjs";
+import {mountAdminUI} from "./admin-ui.mjs";
 // Staging-only Admin and login UI. No live purchase-order records are accessible here.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
@@ -47,7 +48,9 @@ async function showProfile(profile){
  $("who").textContent=label;
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
  $("cancel-password").hidden=false;show("workspace");
- $("admin").hidden=profile.role!=="Admin";
+ $("admin").hidden=true;
+ $("admin-studio").hidden=true;
+ $("open-admin-studio").hidden=profile.role!=="Admin";
  if(profile.role==="Admin")await loadUsers();
 }
 async function loadUsers(){
@@ -115,4 +118,5 @@ $("new-user-form").addEventListener("submit",async(event)=>{
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
 mountPoUI({call,say,$,getProfile:()=>signedIn});
+mountAdminUI({call,say,$,getProfile:()=>signedIn});
 start();
