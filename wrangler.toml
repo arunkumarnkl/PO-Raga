@@ -1,0 +1,8 @@
+name = "ragasaan-po-live"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ragasaan-po-db"
+database_id = "ba8051c4-259d-4c0c-aacd-cfc596653bef"

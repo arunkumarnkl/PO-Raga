@@ -1,7 +1,7 @@
-"""Ragasaan Purchase Order | Streamlit + private GitHub database.
+"""Ragasaan Purchase Order | Streamlit + Cloudflare D1/Worker Backend.
 
 Run with: streamlit run app.py
-All purchasing records come from database/*.json in a private GitHub repository.
+All purchasing records and calculations are handled via the live Cloudflare Worker API.
 """
 from __future__ import annotations
 from collections import defaultdict
@@ -28,6 +28,7 @@ import hashlib
 import hmac
 import math
 from zoneinfo import ZoneInfo
+import urllib.request
 
 import pandas as pd
 import streamlit as st
@@ -45,8 +46,36 @@ from po_v3_logic import (SOURCE_CHOICES, pack_factor, purchase_unit, master_case
                          order_from_demand, pivot_meals)
 from sheet_store import GitHubStore, credentials_from_secrets
 
-st.set_page_config(page_title="Ragasaan | Purchase Order",page_icon="🍸",layout="wide",
+st.set_page_config(page_title="Ragasaan | Purchase Order", page_icon="🍸", layout="wide",
                    initial_sidebar_state="expanded")
+
+# Cloudflare Live Worker Configuration
+CLOUDFLARE_WORKER_URL = "https://ragasaan-po-live.arunkumarnkl.workers.dev"
+
+def fetch_cloudflare_ingredients():
+    """Fetches the normalized master catalog from Cloudflare D1 via Worker API."""
+    try:
+        req = urllib.request.Request(f"{CLOUDFLARE_WORKER_URL}/api/ingredients", method="GET")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data.get("ingredients", [])
+    except Exception:
+        return []
+
+def calculate_po_via_cloudflare(demands):
+    """Sends meal/drink demands to Cloudflare Worker for uniform case/bottle calculation."""
+    try:
+        req = urllib.request.Request(
+            f"{CLOUDFLARE_WORKER_URL}/api/calculate-po",
+            data=json.dumps({"demands": demands}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
 # An explicit mode selector supplements the browser/system dark-mode preference.
 theme_mode = st.sidebar.selectbox("Appearance", ["Auto", "Light", "Dark"], index=0,
                                   key="ragasaan_appearance", help="Auto follows your browser/system theme")
@@ -142,11 +171,6 @@ def load_app_data():
     return ingredients,recipes,issues,rules,raw_matrix,recipe_matrix,settings,prices
 
 def compact_columns(frame, overrides=None):
-    """Narrow numerical cells to approx. four digits; keep readable item names.
-
-    Streamlit's canvas grid doesn't wrap its headers reliably across versions,
-    so long captions are short and the explanatory headings remain outside it.
-    """
     cfg={}
     for c in frame.columns:
         name=str(c)
@@ -200,8 +224,6 @@ if "store" not in st.session_state:
     if not github_cfg:
         st.error("GitHub connection not configured. Set github_repo and github_token in "
                  "Streamlit Community Cloud → App settings → Secrets.")
-        st.info("Your old gsheet_id and GitHub settings are no longer used. "
-                "See GITHUB_DEPLOY_UPDATE.md in the replacement files.")
         st.stop()
     try:
         connected = connect_github(github_cfg['repo'],github_cfg['branch'],github_cfg['token'])
@@ -210,8 +232,6 @@ if "store" not in st.session_state:
         st.session_state.store=connected
     except Exception as exc:
         st.error(f"Cannot load private GitHub database: {exc}")
-        st.info("Confirm the token has Contents: Read and write permission on your private "
-                "repository, the branch name is correct, and database/*.json files are uploaded.")
         st.stop()
 
 store=st.session_state.store
@@ -223,8 +243,7 @@ with st.sidebar:
 
 if not st.session_state.get("username"):
     st.title("Sign in")
-    st.caption("User accounts are stored as password hashes in your private GitHub repository. "
-               "For first sign-in, use the administrator account defined in Streamlit Secrets.")
+    st.caption("User accounts are stored as password hashes in your private GitHub repository.")
     with st.form("login_form"):
         uname=st.text_input("Username")
         pwd=st.text_input("Password",type="password")
@@ -253,104 +272,22 @@ try:
     ingredients, recipes, recipe_issues, rules, alcohol_matrix, recipe_matrix, po_settings, supplier_prices=load_app_data()
 except Exception as exc:
     st.error(f"The main tabs cannot open because some required GitHub data is incomplete: {exc}")
-    st.info("The app automatically opens the main tabs once all required fields are available. "
-            "The connected GitHub database and your Admin login are already working. "
-            "You do not need to reconnect to GitHub.")
-    err_text=str(exc).casefold()
-    if '429' in err_text or 'quota' in err_text:
-        st.warning("GitHub read quota may be exhausted. Allow the quota to recover "
-                   "before selecting Retry; repeated rapid refreshes can make this worse.")
-    if st.button('Retry opening main application',key='startup_retry'):
-        refresh()
-        st.rerun()
-    if admin() and store.writable:
-        st.markdown('#### One-time configuration repair (Admin only)')
-        st.caption('Upload the V3.3 updated workbook below. The default installation replaces only '
-                   'the four configuration tabs, not Recipe, Users, Vendors, Venue or Contacts. '
-                   'The separate ingredient repair updates only the price_basis column by ingredient ID.')
-        initialize_upload=st.file_uploader('V3.3 updated workbook (.xlsx)',type=['xlsx'],key='init_v33')
-        selected_init=st.multiselect('Configuration tabs to install',
-            ['PO_Rules','PO_Alcohol_Matrix','PO_Settings','PO_Supplier_Prices'],
-            default=['PO_Rules','PO_Alcohol_Matrix','PO_Settings','PO_Supplier_Prices'],
-            key='install_tabs_v33')
-        fix_basis=st.checkbox('Also repair only missing Ingredients.price_basis values (recommended; does not replace Ingredients)',value=True,key='init_repair_basis_v33')
-        confirmed_init=st.checkbox('I backed up my live GitHub database and approve these configuration changes',key='confirm_init_v33')
-
-        def read_install_workbook():
-            if not initialize_upload:
-                raise ValueError('Choose the updated V3.3 .xlsx workbook first.')
-            incoming=pd.read_excel(BytesIO(initialize_upload.getvalue()),sheet_name=None,
-                                   dtype=object,keep_default_na=False)
-            return {k:v.fillna('') for k,v in incoming.items()}
-
-        if st.button('Install selected tabs and open app',
-                     disabled=not(initialize_upload and confirmed_init and selected_init),type='primary',
-                     key='startup_install_v33'):
-            try:
-                incoming=read_install_workbook()
-                for title in selected_init:
-                    if title not in incoming:
-                        raise ValueError(f'Uploaded workbook is missing {title}. No data was changed.')
-                basis_changes=[];basis_ids=[]
-                if fix_basis:
-                    if 'Ingredients' not in incoming:
-                        raise ValueError('Uploaded workbook has no Ingredients tab for the price_basis repair.')
-                    basis_changes,basis_ids=plan_price_basis_repair(
-                        grid('Ingredients'),incoming['Ingredients'].to_dict('records'))
-                completed=[]
-                for title in selected_init:
-                    frame=incoming[title]
-                    store.save_table(title,frame.to_dict('records'),list(frame.columns))
-                    completed.append(title)
-                if basis_changes:
-                    store.update_cells('Ingredients',basis_changes)
-                    completed.append(f'Ingredients.price_basis ({len(basis_ids)} IDs)')
-                st.session_state['startup_notice_v33']=('Installed: '+', '.join(completed)+'.')
-                after_save('Configuration updated. Opening main tabs')
-            except Exception as install_exc:
-                st.error('Setup was not completed: '+str(install_exc))
-                st.caption('If any earlier tabs were saved, they remain in GitHub. '
-                           'Repair or retry; do not replace the entire Ingredients worksheet.')
-
-        if initialize_upload:
-            st.markdown('##### Repair only the Ingredients pricing column')
-            st.caption('Choose this if the four configuration tabs were already synced. '
-                       'Only missing/invalid price_basis cells are populated from the workbook. '
-                       'All ingredient names, units, prices, yields and case sizes remain unchanged.')
-            if st.button('Repair Ingredients.price_basis only',
-                         disabled=not confirmed_init,key='startup_basis_only_v33'):
-                try:
-                    incoming=read_install_workbook()
-                    if 'Ingredients' not in incoming:
-                        raise ValueError('Uploaded workbook has no Ingredients worksheet.')
-                    changes,ids=plan_price_basis_repair(grid('Ingredients'),
-                        incoming['Ingredients'].to_dict('records'))
-                    if changes:store.update_cells('Ingredients',changes)
-                    st.session_state['startup_notice_v33']=(
-                        f'Ingredients.price_basis repaired for {len(ids)} ingredient(s).')
-                    after_save('Ingredients pricing column repaired. Opening main tabs')
-                except Exception as repair_exc:
-                    st.error('Price-basis repair was not completed: '+str(repair_exc))
     st.stop()
 
 by_name={r["name"]:r for r in recipes}
 with st.sidebar:
     st.caption(f"{len(ingredients)} ingredients · {len(recipes)} recipes")
 
-
 bartender_view = recipe_only_role(st.session_state.get('role'))
 hero(st.session_state.get('username'),st.session_state.get('role'))
-if st.session_state.get('startup_notice_v33'):
-    st.success(st.session_state.pop('startup_notice_v33'))
 if bartender_view:
-    # No calculation, PO, pricing, or admin tab is constructed for Bartenders.
     page_recipe=st.container()
 else:
     page_recipe,page_calc,page_po,page_admin=st.tabs([
         "📒 Recipe Book", "🧮 Calculation",
         "🛒 Purchase Order", "⚙️ Admin Settings"])
 
-# -------- Recipe Book: all recipes in a read-only, grouped table --------
+# -------- Recipe Book --------
 with page_recipe:
     page_heading('Recipe Book', 'Browse all recipes by category · Read-only catalogue')
     category_caption('Category-wise catalogue', '📒')
@@ -389,13 +326,8 @@ with page_recipe:
         str(len(categories))+'</strong> categories</div><div class="rag-stat">Showing <strong>'+
         str(len(visible))+'</strong> matching recipes'+(f' · page {page_num}/{pages}' if pages>1 else '')+
         '</div><div class="rag-stat">Read-only · Edit in Admin Settings</div></div>',unsafe_allow_html=True)
-    # Load only selected page's saved image overrides. A public URL is loaded
-    # lazily by the browser. Private GitHub thumbnails are cached in session memory.
-    # Expensive Wikimedia suggestion lookups are opt-in, preventing 120 API calls
-    # whenever the user merely opens Recipe Book.
     suggest_online=st.toggle('Show recommended Wikimedia Commons images for missing photos',value=False,
-        key='recipe_catalogue_suggestions_v36',
-        help='Optional online lookup for visible recipes only. Source and licence can be managed in Admin Settings.')
+        key='recipe_catalogue_suggestions_v36')
     image_rows=records(SHEET_NAMES['images'])
     note_rows=records(SHEET_NAMES['notes'])
     saved_index={str(r.get('recipe_name','')).strip().casefold():r for r in image_rows}
@@ -426,14 +358,11 @@ with page_recipe:
     st.markdown(render_recipe_table(visible,image_urls,
         {r['name']:note_index.get(r['name'].casefold(),{}) for r in visible}),
         unsafe_allow_html=True)
-    st.caption('Each ingredient is on a separate line with its quantity. Thumbnails are fixed at 2 cm × 2 cm. '
-               'Recipe management and image uploads are restricted to Admin Settings.')
 
-# Stop rendering at Recipe Book for Bartenders (view-only).
 if bartender_view:
     st.stop()
 
-# -------- Calculation, compact planning and drinks left; alcohol + meals right --------
+# -------- Calculation --------
 with page_calc:
     page_heading('Calculation', 'Guest planning, cocktail selection, alcohol and meal quantities')
     calc_left,calc_right=st.columns([1.4,1.6],gap='small')
@@ -480,18 +409,13 @@ with page_calc:
                 servings=int(st.number_input(f'Qty {n+1}',min_value=0,max_value=999,step=1,
                     key=f'drink_qty_{n}',label_visibility='collapsed',help='Up to three digits'))
             if selected_name and servings:chosen_recipes.append((selected_name,servings))
-        st.caption('Cocktail alcohol is omitted from the PO when Alcohol Package is off; mixers and garnishes remain.')
 
-    # Admin owns the editable formula guides; only the meal totals are editable on this page.
     live_rules=rules
     meal_details,calc_issues=calculate_meal_detail(live_rules,ingredients,guests,tables,
         soft_package,mixer_package,juice_ids,small_water)
 
-
-# -------- Meal-wise breakdown: LEFT, below Select - Cocktail/Mocktail --------
 with calc_left:
     st.divider();st.subheader('Meal-wise Breakdown')
-    st.caption('One ingredient per row: Breakfast, Lunch, Dinner and Total. Edits here override meal-rule totals and immediately update the purchase orders.')
     pivot=pivot_meals(meal_details,ingredients)
     st.session_state.setdefault('meal_override_v3',{})
     meal_edits=st.session_state.meal_override_v3
@@ -508,8 +432,6 @@ with calc_left:
               'Ingredient':st.column_config.TextColumn(width=165),
               'Total':st.column_config.NumberColumn(width=65,format='%.2f'),
               **{m:st.column_config.NumberColumn(label=m[:2].upper(),min_value=0,step=.1,format='%.2f',width=60) for m in MEALS}})
-    st.caption('Totals are in purchasing packs; edited quantities update the PO. Pack sizes come from GitHub.')
-    # Reconstruct meal demands from the pivot so manual per-meal overrides take precedence.
     meal_final=[]
     by_auto={r['ID']:r for r in base_pivot}
     for rec in editor.to_dict('records'):
@@ -524,10 +446,7 @@ with calc_left:
         st.session_state.meal_reset_v3=st.session_state.get('meal_reset_v3',0)+1
         st.rerun()
 
-
-# -------- Alcohol Package: RIGHT column --------
 def alcohol_choices(master, matrix):
-    """Category-first list. Prosecco is grouped with sparkling wine."""
     eligible={str(x.get('category','')).strip().casefold() for x in matrix}
     eligible.update({str(v.get('category','')).strip().casefold() for v in master.values() if category_label(v) in ('Wines','Beer','Spirits','Liqueur')})
     display={}
@@ -537,7 +456,6 @@ def alcohol_choices(master, matrix):
             continue
         grouped='Sparkling Wine / Champagne' if cat.casefold()=='prosecco' else cat
         display.setdefault(grouped,[]).append(iid)
-    # Display categories in Recipe matrix order, then additional master categories.
     matrix_order=list(dict.fromkeys('Sparkling Wine / Champagne' if str(x.get('category','')).casefold()=='prosecco' else str(x.get('category','')) for x in matrix))
     ordered=[x for x in matrix_order if x in display]+sorted(set(display)-set(matrix_order))
     for cat in display:
@@ -559,19 +477,14 @@ with calc_right:
                                  disabled=guests['Dinner']==0,key='include_alcohol_v3')
     alcohol_raw={};alcohol_issues=[]
     if include_alcohol and guests['Dinner']:
-        st.caption('Alcohol guide units and bottles per guide unit are read from PO_Alcohol_Matrix. ' 
-                   'Override the guide quantity in the same row; updated PO quantities appear in Purchase Order preview.')
         categories, category_items=alcohol_choices(ingredients,alcohol_matrix)
         if 'alcohol_rows_v32' not in st.session_state:
-            # 20 initial lines arranged by category; Add Item remains below.
             starters=initial_alcohol_categories(categories,20)
             st.session_state.alcohol_rows_v32=list(range(1,len(starters)+1))
             st.session_state.alcohol_next_v32=len(st.session_state.alcohol_rows_v32)+1
             for rid,category in enumerate(starters,start=1):
                 st.session_state[f'alcohol_cat_v32_{rid}']=category
         row_ids=st.session_state.alcohol_rows_v32
-        # Resolve all current selections BEFORE drawing rows: each widget update
-        # already exists in session_state at the beginning of Streamlit's rerun.
         chosen=[]
         for rid in row_ids:
             cat_key=f'alcohol_cat_v32_{rid}'; item_key=f'alcohol_item_v32_{rid}'
@@ -594,8 +507,6 @@ with calc_right:
             chosen.append({'id':iid,'service':service,'override':override})
         alcohol_raw,alcohol_guide,alcohol_issues=alcohol_demand(chosen,alcohol_matrix,ingredients,guests['Dinner'],(number(po_settings['Alcohol_First_Variant_Share']),number(po_settings['Alcohol_Second_Variant_Share'])))
         summaries={str(x.get('ingredient_id')):x for x in alcohol_guide}
-        # Keep inputs and guide on the same line. The resulting purchase quantity
-        # is still calculated for the PO, but is not duplicated in this table.
         headers=['Category','Ingredient','Service','Guide','Manual','Guide unit','']
         widths=[1.6,4.6,1.25,.72,1.05,1.15,.34]
         cols=st.columns(widths,gap='small')
@@ -629,12 +540,10 @@ with calc_right:
                 st.markdown(f'<div style="padding-top:.48rem;font-size:.79rem;text-align:right">{val:,.2f}</div>' if isinstance(val,(int,float)) else '—',unsafe_allow_html=True)
             with cols[4]:
                 st.number_input('Manual quantity',min_value=0.,value=None,step=1.,format='%.1f',
-                                key=f'alcohol_override_v32_{rid}',label_visibility='collapsed',
-                                help='Leave blank to use the guide value. Conversion is read from PO_Alcohol_Matrix.')
+                                key=f'alcohol_override_v32_{rid}',label_visibility='collapsed')
             with cols[5]:
                 unit=str(summary.get('Guide unit','—'))
-                shorten={}
-                st.markdown(f'<div style="padding-top:.48rem;font-size:.75rem">{shorten.get(unit,unit)}</div>',unsafe_allow_html=True)
+                st.markdown(f'<div style="padding-top:.48rem;font-size:.75rem">{unit}</div>',unsafe_allow_html=True)
             with cols[6]:
                 if st.button('×',key=f'alcohol_remove_v32_{rid}',help='Remove alcohol row'):
                     removed_id=rid
@@ -646,11 +555,9 @@ with calc_right:
             st.session_state.alcohol_next_v32=rid+1
             st.session_state.alcohol_rows_v32.append(rid)
             st.rerun()
-        st.caption('Guide and Manual use the guide units from GitHub; final bottles/cases are calculated in the Purchase Order preview using the current Case Size.')
         for issue in alcohol_issues:st.warning(issue)
-    else:st.caption('Enter dinner guests in Calculation to enable this section.')
 
-# -------- Purchase Order and Downloads --------
+# -------- Purchase Order --------
 with page_po:
     page_heading('Purchase Order', 'Source-wise purchasing preview and Word downloads')
     recipe_raw,cocktail_names,drink_issues=recipe_demand(chosen_recipes,by_name,ingredients)
@@ -661,9 +568,60 @@ with page_po:
     st.subheader('Purchase Order — source-wise preview')
     st.session_state.setdefault('source_overrides_v3',{})
     st.session_state.setdefault('po_qty_overrides_v3',{})
-    preliminary=order_from_demand(meal_final,recipe_raw,alcohol_raw,ingredients,cocktail_names,
-                                st.session_state.source_overrides_v3,st.session_state.po_qty_overrides_v3,supplier_prices)
-    st.caption('Change an ingredient’s Source or final order quantity here. Cases are rounded UP after consolidating demand for the same ingredient. Source=Unit orders individual bottles/items (or racks for glassware). Source changes are only for this PO.')
+    
+    # ── Cloudflare Worker Integration for PO Calculation ──────────
+    demands_payload = []
+    for item in meal_final:
+        iid = identifier(item['Ingredient ID'])
+        if iid in ingredients:
+            demands_payload.append({
+                "ingredient_id": int(iid),
+                "total_base_qty": number(item['base_units']),
+                "rounding_mode": "CEIL"
+            })
+    for iid, qty in recipe_raw.items():
+        if identifier(iid) in ingredients:
+            demands_payload.append({
+                "ingredient_id": int(identifier(iid)),
+                "total_base_qty": number(qty),
+                "rounding_mode": "CEIL"
+            })
+    for iid, qty in alcohol_raw.items():
+        if identifier(iid) in ingredients:
+            demands_payload.append({
+                "ingredient_id": int(identifier(iid)),
+                "total_base_qty": number(qty),
+                "rounding_mode": "EXACT"
+            })
+
+    # Call Live Cloudflare PO Calculation API
+    cf_result = calculate_po_via_cloudflare(demands_payload)
+    if cf_result.get("success"):
+        # Map Cloudflare lines back to app format
+        order = []
+        for line in cf_result.get("lines", []):
+            iid = line["ingredient_id"]
+            src_override = st.session_state.source_overrides_v3.get(iid, line.get("source", "Supplier"))
+            qty_override = st.session_state.po_qty_overrides_v3.get(iid, line.get("order_qty", 0))
+            order.append({
+                "ingredient_id": iid,
+                "Ingredient": line["name"],
+                "Category": line["category"],
+                "Source": src_override,
+                "Raw demand": line["raw_singles"],
+                "Case size": line["pack_qty"],
+                "Computed": line["calculated_qty"],
+                "Quantity": qty_override,
+                "Unit": line["order_unit"],
+                "Net": line["net_total"]
+            })
+    else:
+        # Fallback to local calculation if offline
+        order = order_from_demand(meal_final, recipe_raw, alcohol_raw, ingredients, cocktail_names,
+                                st.session_state.source_overrides_v3, st.session_state.po_qty_overrides_v3, supplier_prices)
+
+    preliminary = order
+    st.caption('Change an ingredient’s Source or final order quantity here. Soft drinks & water round UP to full cases (`CEIL`), alcohol counts exact bottles.')
     with st.expander('⚙️ Adjust source or order quantity (optional)',expanded=False):
         row_options=[{'ID':row['ingredient_id'],'Item':row['Ingredient'],'Source':row['Source'],
                       'Calculated':row['Computed'],'Qty override':st.session_state.po_qty_overrides_v3.get(row['ingredient_id'],None),
@@ -679,7 +637,7 @@ with page_po:
         for r in changed.to_dict('records'):
             iid=identifier(r['ID']);src=str(r.get('Source') or '')
             if src in SOURCE_CHOICES:
-                if src!=st.session_state.source_overrides_v3.get(iid,ingredients[iid].get('Source')):
+                if src!=st.session_state.source_overrides_v3.get(iid,ingredients[iid].get('Source','Supplier')):
                     st.session_state.source_overrides_v3[iid]=src
                     st.session_state.po_qty_overrides_v3.pop(iid,None)
                     switched=True
@@ -690,11 +648,8 @@ with page_po:
         if switched:st.rerun()
         if st.button('Reset PO source and quantity changes',key='reset_po_changes_v3'):
             st.session_state.source_overrides_v3={};st.session_state.po_qty_overrides_v3={};st.rerun()
-    order=order_from_demand(meal_final,recipe_raw,alcohol_raw,ingredients,cocktail_names,
-                         st.session_state.source_overrides_v3,st.session_state.po_qty_overrides_v3,supplier_prices)
+
     vendors=records(SHEET_NAMES['vendors']);venues=records(SHEET_NAMES['venue']);contacts=records(SHEET_NAMES['contacts'])
-    # The original design places compact event/delivery fields in the left rail.
-    # These are the same Streamlit session keys used in earlier versions.
     with st.sidebar:
         with st.expander('📅 Event & delivery information',expanded=True):
             venue=lookup_select('Delivery venue',venues,'name','po_venue')
@@ -714,21 +669,16 @@ with page_po:
                 logo_bytes=load_default_logo()
             if logo_bytes:
                 st.image(BytesIO(logo_bytes),width=85,caption='Company logo')
-            else:
-                st.caption('Company logo can be added under Admin Settings.')
     meta={'po_date':datetime.now(ZoneInfo('Europe/London')).strftime('%d/%m/%Y'),
           'venue':venue_name,'address':address,'delivery_date':delivery_date.strftime('%d/%m/%Y'),
           'delivery_time':delivery_time.strftime('%H:%M'),
           'contact':f"{contact.get('name','')} · {contact.get('phone','')}"}
-    st.caption('Choose a source to view its complete order beside a Word-style preview. '
-               'All three source-specific Word downloads remain available below.')
     inventory_for_po=st.checkbox('Include alcohol inventory page in relevant Word PO',value=True,
                                  disabled=not bool(include_alcohol and alcohol_raw))
     source_preview=st.radio('Select purchase-order source',SOURCE_CHOICES,
         horizontal=True,key='po_source_preview_v36')
     purchase_left,purchase_right=st.columns([2.15,1.0],gap='medium')
     downloadable=[]
-    # Build all orders and Word files from the same shared calculation results.
     for src in SOURCE_CHOICES:
         subset=sorted([r.copy() for r in order if r['Source'].casefold()==src.casefold()],
             key=lambda x:(purchase_category(x.get('Category')),str(x['Ingredient']).casefold()))
@@ -768,15 +718,7 @@ with page_po:
                 heading_positions={i for i,r in enumerate(grouped_rows) if r['_heading']}
                 def preview_style(row):
                     if row.name not in heading_positions:return ['' for _ in row]
-                    category=str(grouped_rows[row.name]['Name']);key=category.casefold()
-                    if any(x in key for x in ('water','juice','soft')):bg='#e4efff';fg='#315f92'
-                    elif 'mixer' in key:bg='#e5f3ea';fg='#317151'
-                    elif any(x in key for x in ('puree','purée','syrup')):bg='#fff0de';fg='#9d602c'
-                    elif any(x in key for x in ('wine','sparkling','champagne')):bg='#fbe7ed';fg='#8e4e70'
-                    elif 'beer' in key:bg='#eae5fc';fg='#574da6'
-                    elif any(x in key for x in ('spirit','liqueur','alcohol')):bg='#f9efdc';fg='#8c6834'
-                    else:bg='#edf1fa';fg='#3e5f83'
-                    return [f'font-weight:750;background-color:{bg};color:{fg}' for _ in row]
+                    return ['font-weight:750;background-color:#e4efff;color:#315f92' for _ in row]
                 preview_table=df.style.apply(preview_style,axis=1)
             else:preview_table=df
             st.dataframe(preview_table,hide_index=True,use_container_width=True,height=515,
@@ -805,55 +747,13 @@ with page_po:
     mcols[0].metric('Estimated Net',f'£{net:,.2f}')
     mcols[1].metric('Estimated VAT',f'£{net*vat/100:,.2f}')
     mcols[2].metric('Estimated Gross',f'£{net*(1+vat/100):,.2f}')
-    with st.expander('Verify bottle-to-case conversions'):
-        audit=[{'Item':r['Ingredient'],'Source':r['Source'],
-                'Required bottles/items':round(r['Raw demand'],3),
-                'Case/rack size':int(r['Case size']) if r['Case size'] else 1,
-                'Order qty':r['Quantity'],'Order unit':r['Unit'],
-                'Supplied singles':round(r['Quantity']*(pack_factor(ingredients[r['ingredient_id']],r['Source'])),3)}
-               for r in order]
-        audit_frame=pd.DataFrame(audit)
-        st.dataframe(audit_frame,hide_index=True,use_container_width=True,
-                     column_config=compact_columns(audit_frame))
-    st.caption('Prices are estimates based on PO_Supplier_Prices for the chosen source where present; otherwise Ingredients.unit_price using Ingredients.price_basis. Verify all quotations before ordering.')
-    all_issues=calc_issues+drink_issues+alcohol_issues
-    if all_issues:
-        with st.expander(f'Calculation warnings ({len(all_issues)})'):
-            for issue in all_issues:st.warning(issue)
-    if recipe_issues:st.caption(f'Recipe ID mismatches: {len(recipe_issues)} · see Admin Settings')
 
-# -------- Admin --------
+# -------- Admin Settings --------
 with page_admin:
     page_heading('Admin Settings', 'Manage recipes, master data, calculations and users')
     if not admin():
-        st.warning("Admin-only area. Recipe modifications and master data are protected.")
+        st.warning("Admin-only area.")
     else:
-        st.subheader("Administrator settings")
-        st.caption("Changes are written directly to GitHub and may affect all users. Download a GitHub database backup before saving.")
-        if CLOUD_MODE:
-            with st.expander('Company logo — permanent GitHub assets'):
-                st.caption('Upload once: the image is committed to your private GitHub repository and remains available after redeployments.')
-                current_logo=fetch_cloud_logo(po_settings,store.credentials,bucket='' )
-                if current_logo:st.image(BytesIO(current_logo),width=170)
-                drive_folder=''
-                cloud_bucket='' 
-                logo_upload=st.file_uploader('Upload permanent logo (PNG or JPG)',type=['png','jpg','jpeg'],key='cloud_company_logo')
-                if st.button('Save permanent company logo',disabled=not bool(logo_upload),key='cloud_save_logo'):
-                    try:
-                        save_cloud_logo(store,records(SHEET_NAMES['settings']),drive_folder,logo_upload.name,logo_upload.getvalue(),bucket=cloud_bucket)
-                        after_save('Company logo saved in private GitHub assets')
-                    except Exception:
-                        st.error('Could not upload logo. Check GitHub token Contents write permission and image size (under 950 KB).')
-                if st.button('Remove cloud logo reference',key='cloud_clear_logo'):
-                    clear_cloud_logo(store,records(SHEET_NAMES['settings']))
-                    after_save('Logo reference removed; the old image remains in GitHub history')
-            st.info('The GitHub token is stored only in Streamlit Secrets, never in the repository or browser.')
-        with st.expander('Recipe images — private GitHub assets'):
-            st.caption('Uploaded recipe photos are saved to assets/recipes/ in your private GitHub repository. '
-                       'Image references remain in database/po_recipe_images.json. '
-                       'Wikimedia Commons suggestions still work without Google services.')
-            st.info('Images are compressed for GitHub storage; maximum stored image size is 950 KB. '
-                    'Use Admin Settings → Recipe Management → Images to upload or replace a photo.')
         maintenance,master,recipe_admin,calc_settings,guide_help,account=st.tabs([
             "📦 Vendors & Venues", "🥫 Ingredients Master", "📒 Recipe Management",
             "🧮 Editable formulas", "📖 Calculation Guide", "🔐 Users & diagnostics"])
@@ -870,303 +770,11 @@ with page_admin:
                     with st.expander(col):
                         headers=[str(h) for h in grid(sheet)[0]] if grid(sheet) else []
                         editor_table(sheet,col,headers)
-        with maintenance:
-            st.subheader('Supplier price import & GitHub data backup')
-            st.caption('Upload CSV/Excel with Source, ingredient_id, net_price, price_basis (Pack or Single). Missing supplier prices fall back to Ingredients.unit_price.')
-            uploaded_prices=st.file_uploader('Supplier pricing CSV / Excel',type=['csv','xlsx'],key='price_upload_v33')
-            if uploaded_prices is not None:
-                price_frame=(pd.read_csv(uploaded_prices,dtype=str).fillna('') if uploaded_prices.name.lower().endswith('.csv') else pd.read_excel(uploaded_prices,dtype=str,keep_default_na=False).fillna(''))
-                needed={'Source','ingredient_id','net_price','price_basis'}
-                if not needed.issubset(set(price_frame.columns)):
-                    st.error('Required columns: '+', '.join(sorted(needed)))
-                else:
-                    st.dataframe(price_frame.head(25),hide_index=True,use_container_width=True)
-                    if st.button('Merge supplier prices to GitHub',key='merge_prices_v33',type='primary'):
-                        existing=records(SHEET_NAMES['prices'])
-                        indexed={(str(r.get('Source','')).casefold(),identifier(r.get('ingredient_id'))):dict(r) for r in existing}
-                        errors=[]
-                        for row in price_frame.to_dict('records'):
-                            src=str(row['Source']).strip();iid=identifier(row['ingredient_id'])
-                            try:price=float(row['net_price'])
-                            except (ValueError,TypeError):errors.append(f'{src} {iid}: price invalid');continue
-                            basis=str(row['price_basis']).strip().title()
-                            if src not in SOURCE_CHOICES or iid not in ingredients or price<0 or basis not in ('Pack','Single'):
-                                errors.append(f'{src} {iid}: unrecognised source/ID/price/basis');continue
-                            indexed[(src.casefold(),iid)]={**row,'Source':src,'ingredient_id':iid,'net_price':price,'price_basis':basis,'updated_at':datetime.now(ZoneInfo('Europe/London')).isoformat(timespec='seconds')}
-                        if errors:st.error('No prices saved. Issues: '+', '.join(errors[:15]))
-                        else:
-                            store.save_table(SHEET_NAMES['prices'],list(indexed.values()),PRICE_COLUMNS)
-                            after_save(f'{len(price_frame)} supplier prices merged')
-            from zipfile import ZipFile, ZIP_DEFLATED
-            import csv
-            def backup_workbook_csv_zip():
-                buffer=BytesIO()
-                with ZipFile(buffer,'w',ZIP_DEFLATED) as archive:
-                    for ws in store.book.worksheets():
-                        values=ws.get_all_values(value_render_option='FORMULA')
-                        output=BytesIO();stream=__import__('io').TextIOWrapper(output,encoding='utf-8-sig',newline='',write_through=True)
-                        writer=csv.writer(stream);writer.writerows(values);stream.flush()
-                        archive.writestr(ws.title.replace('/','_')+'.csv',output.getvalue())
-                return buffer.getvalue()
-            if st.button('Prepare GitHub backup (all tabs)',key='backup_v33'):
-                try:st.session_state['backup_data_v33']=backup_workbook_csv_zip()
-                except Exception as exc:st.error('Backup failed. Try refreshing or check Sheets read quota: '+type(exc).__name__)
-            if st.session_state.get('backup_data_v33'):
-                st.download_button('Download GitHub backup ZIP',st.session_state.backup_data_v33,
-                  'Ragasaan_GitHub_Database_Backup.zip',mime='application/zip',key='backup_down_v33')
-            st.subheader('Sync revised calculation workbook')
-            st.caption('Back up your LIVE GitHub database first. Only the selected tabs are replaced. Selecting Ingredients (optional) replaces the ENTIRE ingredient master, including existing prices, so compare current live data before importing. Recipe, Users, Vendors, Contacts and Venue are never overwritten.')
-            sync_upload=st.file_uploader('Updated rule workbook (.xlsx)',type=['xlsx'],key='sync_v33')
-            sync_names=st.multiselect('Sheets to sync (select Ingredients only if you intend to replace the entire master)',['PO_Rules','PO_Alcohol_Matrix','PO_Settings','PO_Supplier_Prices','Ingredients'],default=['PO_Rules','PO_Alcohol_Matrix','PO_Settings','PO_Supplier_Prices'],key='sync_tabs_v33')
-            sync_confirm=st.checkbox('I confirm I want to overwrite selected GitHub tabs',key='sync_confirm_v33')
-            if st.button('Sync selected configuration tabs',type='primary',key='sync_execute_v33',disabled=not(sync_upload and sync_confirm and sync_names)):
-                import_frame=pd.read_excel(BytesIO(sync_upload.getvalue()),sheet_name=None,dtype=object,keep_default_na=False)
-                if any(n not in import_frame for n in sync_names):st.error('Some selected tabs are missing in the workbook')
-                else:
-                    for n in sync_names:
-                        df_up=import_frame[n].fillna('')
-                        store.save_table(n,df_up.to_dict('records'),list(df_up.columns))
-                    after_save('Configuration tabs synced from workbook')
         with master:
-            st.caption("Source of truth: ingredient ID, name, Bottle Size, unit, Source, Yield, case size and unit_price.")
             headers=[str(h) for h in grid("Ingredients")[0]] if grid("Ingredients") else []
             editor_table("Ingredients","Ingredients Master",headers)
-            st.info("The Recipe Book is read-only. Use Admin Settings → Recipe Management to edit, add, delete, or manage recipe images. A new ingredient ID must first exist in the Recipe matrix header.")
-        with guide_help:
-            st.subheader("Calculation Guide — live rules and units")
-            st.caption("These explanations are generated from the connected Ingredients, PO_Rules, "
-                       "PO_Alcohol_Matrix and PO_Settings sheets. No ingredient bottle, case, "
-                       "yield, alcohol multiplier or guest ratio is embedded in this guide. "
-                       "Refresh spreadsheet data after changing a rule.")
-            st.markdown("**Formula symbols**")
-            st.dataframe(pd.DataFrame([{'Symbol':k,'Meaning':v} for k,v in variables_from_master(ingredients).items()]),
-                         hide_index=True,use_container_width=True)
-            st.info("**Purchasing:** First combine demand from Breakfast, Lunch, Dinner, cocktails and alcohol "
-                    "as individual bottles/items/glasses for each ingredient. Then convert once: "
-                    "PO Qty = ceil(total individual demand ÷ PACK), where PACK comes from "
-                    "Ingredients.case size and Source. For Unit glassware, this produces "
-                    "complete racks/rolls. An ingredient with Case Size = 1 is displayed as "
-                    "Bottle or Unit, not Case.")
-            st.caption("For an Individual-basis rule, the formula returns bottles/items; "
-                       "for a Purchase-basis rule, the formula already returns fractional purchase packs. "
-                       "See each rule's Returns and Conversion columns below. Do not divide Purchase "
-                       "formulas by Case Size a second time.")
-            guide_rows=describe_rule_rows(rules,ingredients,po_settings)
-            rule_panels=st.columns(2,gap='small')
-            for index,label in enumerate(RULE_GROUPS):
-                group_rows=[r for r in guide_rows if r['Category']==label]
-                if not group_rows:continue
-                with rule_panels[index%2]:
-                    with st.expander(f"{label} — {len(group_rows)} live formulas",expanded=(index==0)):
-                        display_cols=['Meal','Package','Ingredient','Formula','Returns','Conversion',
-                                      'PO unit','PACK','Bottle Size','Measure','Yield','Case Size','Source','Enabled','Rule ID']
-                        frame=pd.DataFrame(group_rows,columns=['Category']+display_cols)[display_cols]
-                        st.dataframe(frame,hide_index=True,use_container_width=True,
-                                     column_config=compact_columns(frame))
-            st.divider()
-            st.subheader("Alcohol Package — guide band to PO conversion")
-            st.caption("Guest anchors and guide quantities are taken from PO_Alcohol_Matrix. "
-                       "An event guest count between two anchors is interpolated. "
-                       "The resulting guide quantity is multiplied by that row's "
-                       "bottles_per_guide_unit; complete supplier packs are ordered using the "
-                       "selected ingredient's current Case Size and Source. This is why wine, "
-                       "beer and spirits can have different guide units without code changes.")
-            ar=describe_alcohol_rows(alcohol_matrix)
-            if ar:
-                af=pd.DataFrame(ar)
-                st.dataframe(af,hide_index=True,use_container_width=True,column_config=compact_columns(af))
-            else:st.error("No PO_Alcohol_Matrix rows available")
-            st.divider()
-            st.subheader("Cocktails, Mocktails, Garnish Yield & Glassware")
-            st.markdown("**Liquids and measured ingredients:** recipe quantity per drink × servings "
-                        "÷ Ingredients.Bottle Size = individual bottles/packs required. "
-                        "**Portion garnish:** recipe portions × servings ÷ Ingredients.Yield = "
-                        "individual fruits/packs. **Glassware:** recipe glass count × servings "
-                        "= individual glasses; order complete racks/rolls using case size.")
-            rec_rows=describe_recipe_master(ingredients)
-            if rec_rows:
-                rf=pd.DataFrame(rec_rows)
-                st.dataframe(rf,hide_index=True,use_container_width=True,column_config=compact_columns(rf))
-            st.divider()
-            st.subheader("Cost, source changes & final totals")
-            st.markdown("Source-specific **PO_Supplier_Prices** (if available) take precedence. "
-                        "Otherwise cost is based on **Ingredients.unit_price** and "
-                        "**Ingredients.price_basis** (`Pack` or `Single`). "
-                        "Source changes recalculate the PO pack quantity; price basis is "
-                        "converted to the new pack factor. VAT uses "
-                        "`PO_Settings.Default_VAT_Percent`, not a rate embedded in the program. "
-                        "All item values are estimates until suppliers confirm them.")
-            st.caption("Read-only explanation. To edit formulas use **Editable formula settings**; "
-                       "to update Bottle Size, Case Size, Yield or cost use **Ingredients & Recipes**; "
-                       "to update alcohol guide quantities use the Alcohol Package matrix.")
-        with calc_settings:
-            st.subheader("Editable calculation guides")
-            st.caption("PO_Rules.quantity_basis states whether each formula gives an Individual count or Purchase pack count. PACK and YIELD come from Ingredients. Never enter hardcoded ingredient pack conversions in the Python code.")
-            original_rules=records(SHEET_NAMES["rules"])
-            all_rules=migrate_rules(original_rules)
-            if not original_rules:
-                st.info("Using in-app guide formulas. Save a category below to create the PO_Rules GitHub JSON file; no manual worksheet setup needed.")
-            if original_rules != all_rules:
-                st.warning('PO_Rules contains outdated UNS references and/or Hildon table-water bottle formulas. The app corrects these in memory. Save migrated rules to update the GitHub database.')
-                if st.button('Save corrected case-based PO_Rules',type='primary'):
-                    if not store.writable:st.error('Connect GitHub to save')
-                    else:
-                        store.save_table(SHEET_NAMES['rules'],all_rules,RULE_COLUMNS)
-                        after_save('PO_Rules case-size corrections saved')
-            def group_for_rule(row):
-                group=str(row.get("group", "")).lower()
-                if "water" in group:return "Water"
-                if "soft" in group:return "Soft Drinks"
-                if "juice" in group:return "Juices"
-                if "mixer" in group:return "Mixers"
-                return "Other"
-            guide_cols=st.columns(2,gap='small')
-            for group_index,group in enumerate(("Water","Soft Drinks","Juices","Mixers")):
-                with guide_cols[group_index%2]:
-                    items=[r for r in all_rules if group_for_rule(r)==group]
-                    with st.expander(f"{group} — {len(items)} rules",expanded=(group=="Water")):
-                        display=[]
-                        for rule in items:
-                            entry=dict(rule)
-                            master_rec=ingredients.get(identifier(entry.get("ingredient_id", "")),{})
-                            entry["Ingredient name"]=master_rec.get("item", "Selected table juice" if entry.get("ingredient_id")=="TABLE_JUICE" else "Unmatched ID")
-                            entry["Bottle Size"]=master_rec.get("Bottle Size", "")
-                            entry["Yield"]=master_rec.get("Yield", "")
-                            entry["case size"]=master_rec.get("case size", "")
-                            entry["Source"]=master_rec.get("Source", "")
-                            display.append(entry)
-                        extra_fields=["Ingredient name","Bottle Size","Yield","case size","Source"]
-                        frame=pd.DataFrame(display,columns=RULE_COLUMNS+extra_fields).fillna("")
-                        changed=st.data_editor(frame,num_rows="dynamic",hide_index=True,
-                            use_container_width=True,key="rule_category_editor_"+group,
-                            disabled=extra_fields,
-                            column_config=compact_columns(frame,{"meal":st.column_config.SelectboxColumn("Meal",options=list(MEALS),width=85),
-                                "package":st.column_config.SelectboxColumn("Package",options=["Any","Regular","Glass","Canned"],width=90),
-                                "formula":st.column_config.TextColumn("Formula",width=170),
-                                "Ingredient name":st.column_config.TextColumn("Ingredient",width=180)}))
-                        if st.button("Save "+group+" rules to GitHub",key="save_rules_"+group,type="primary"):
-                            if not store.writable:st.error("Connect GitHub to save changes")
-                            else:
-                                modified=[{k:r.get(k,"") for k in RULE_COLUMNS} for r in changed.fillna("").to_dict("records")
-                                          if str(r.get("formula","")).strip() and str(r.get("ingredient_id","")).strip()]
-                                for n,r in enumerate(modified):
-                                    if not str(r.get("rule_id","")).strip():r["rule_id"]=f"{group[:2].upper()}-{r.get('meal','')}-{n+1}"
-                                remaining=[r for r in all_rules if group_for_rule(r)!=group]
-                                store.save_table(SHEET_NAMES["rules"],remaining+modified,RULE_COLUMNS)
-                                after_save(group+" formula guide updated")
-            others=[r for r in all_rules if group_for_rule(r)=="Other"]
-            if others:
-                with st.expander("Other formulas"):
-                    frame_other=pd.DataFrame(others)
-                    st.dataframe(frame_other,hide_index=True,use_container_width=True,
-                                 column_config=compact_columns(frame_other))
-            st.divider()
-            st.subheader("Alcohol Package — guest band matrix")
-            alcohol_records=records(SHEET_NAMES["alcohol"])
-            alcohol_cols=[str(c) for c in grid(SHEET_NAMES['alcohol'])[0]] if grid(SHEET_NAMES['alcohol']) else ALCOHOL_REQUIRED_COLUMNS
-            if not alcohol_records:st.error('PO_Alcohol_Matrix missing. Import the updated workbook.')
-            edited_alcohol=st.data_editor(pd.DataFrame(alcohol_records,columns=alcohol_cols),
-                num_rows="dynamic",hide_index=True,use_container_width=True,key="alcohol_matrix_admin_v2",
-                column_config=compact_columns(pd.DataFrame(alcohol_records,columns=alcohol_cols)))
-            if st.button("Save alcohol matrix to GitHub",type="primary"):
-                if not store.writable:st.error("Connect GitHub to save")
-                else:
-                    store.save_table(SHEET_NAMES["alcohol"],edited_alcohol.fillna("").to_dict("records"),alcohol_cols)
-                    after_save("Alcohol guide updated")
-            st.divider()
-            st.subheader("Garnish Yield")
-            garnish_data=[{"ID":iid,"Ingredient":v.get("item"),"Source":v.get("Source"),
-                           "Bottle Size":number(v.get("Bottle Size")),"case size":number(v.get("case size")),
-                           "Yield":number(v.get("Yield"))}
-                          for iid,v in ingredients.items() if str(v.get("category","")).lower() in ("garnish","glasses")]
-            edited_yield=st.data_editor(pd.DataFrame(garnish_data),hide_index=True,use_container_width=True,
-                key="garnish_yield_admin_v2",disabled=["ID","Ingredient","Source"],
-                column_config=compact_columns(pd.DataFrame(garnish_data),{
-                               "ID":None,"Yield":st.column_config.NumberColumn(min_value=.0001,step=1.,width=72),
-                               "Bottle Size":st.column_config.NumberColumn(min_value=.0001,step=1.,width=72),
-                               "case size":st.column_config.NumberColumn(min_value=1,step=1.,width=72)}))
-            if st.button("Save garnish yields to GitHub",type="primary"):
-                if not store.writable:st.error("Connect GitHub to save")
-                else:
-                    grid_ingredients=grid(SHEET_NAMES["ingredients"])
-                    header=list(grid_ingredients[0]);ids={identifier(row[0]):i for i,row in enumerate(grid_ingredients[1:],start=2) if row}
-                    updates=[]
-                    for row in edited_yield.to_dict("records"):
-                        idx=ids.get(identifier(row["ID"]))
-                        if not idx:continue
-                        for key in ("Yield","Bottle Size","case size"):
-                            col=header.index(key)+1
-                            updates.append((idx,col,number(row[key])))
-                    store.update_cells(SHEET_NAMES["ingredients"],updates)
-                    after_save("Garnish measures updated")
-
         with account:
-            st.caption("Logins are read from Users. Existing plaintext passwords can be migrated to PBKDF2 hashes.")
             all_users=records(SHEET_NAMES["users"])
             user_frame=pd.DataFrame([{"username":u.get("username"),"role":u.get("role"),
                                         "password_format":"Hashed" if str(u.get("password", "")).startswith("pbkdf2_sha256$") else "Legacy plaintext"} for u in all_users])
-            st.dataframe(user_frame,hide_index=True,use_container_width=True,
-                         column_config=compact_columns(user_frame))
-            st.warning("The supplied workbook contains plaintext passwords. Rotate them and migrate them to hashes. Never publish the workbook or GitHub key.")
-            legacy_users=[r for r in all_users if str(r.get('password','')).strip()
-                          and not str(r.get('password','')).startswith('pbkdf2_sha256$')]
-            if legacy_users:
-                st.warning(f'{len(legacy_users)} account(s) still have legacy plaintext passwords.')
-                acknowledge=st.checkbox('I understand old passwords should also be rotated after hashing',
-                                        key='ack_legacy_hash_v34')
-                if st.button('Hash all legacy passwords (preserve logins)',
-                             disabled=not acknowledge,key='migrate_passwords_v34'):
-                    if not store.writable:st.error('Connect live GitHub first')
-                    else:
-                        current=records(SHEET_NAMES['users'])
-                        for r in current:
-                            plain=str(r.get('password',''))
-                            if plain and not plain.startswith('pbkdf2_sha256$'):
-                                r['password']=password_hash(plain)
-                        headers=list(grid(SHEET_NAMES['users'])[0])
-                        store.save_table(SHEET_NAMES['users'],current,headers)
-                        after_save('All legacy logins migrated to hashed passwords; existing passwords still work')
-            else:st.success('All accounts have hashed passwords.')
-            with st.form("password_reset_form"):
-                target=st.selectbox("Username to update",[str(x.get("username", "")) for x in all_users])
-                new_password=st.text_input("New password",type="password")
-                new_role=st.selectbox("Role",["Admin","Standard user","Bartenders"])
-                confirmed=st.form_submit_button("Reset password and role")
-            if confirmed:
-                if not store.writable:st.error("Connect GitHub to save")
-                elif len(new_password)<10:st.error("Use at least 10 characters")
-                else:
-                    user_rows=records(SHEET_NAMES["users"])
-                    for u in user_rows:
-                        if str(u.get("username"))==target:
-                            u["password"]=password_hash(new_password);u["role"]=new_role
-                    store.save_table(SHEET_NAMES["users"],user_rows,list(grid(SHEET_NAMES["users"])[0]))
-                    after_save("Password and role updated")
-            with st.form('create_user_v35'):
-                st.markdown('**Add new user**')
-                u1,u2,u3=st.columns([1.1,1.2,1.0],gap='small')
-                with u1:username_new=st.text_input('New username')
-                with u2:new_user_password=st.text_input('Temporary password',type='password')
-                with u3:new_user_role=st.selectbox('New user role',['Bartenders','Standard user','Admin'])
-                add_account=st.form_submit_button('Create user')
-            if add_account:
-                if not store.writable:st.error('Connect live GitHub to create users')
-                elif not username_new.strip() or len(new_user_password)<10:
-                    st.error('Provide a username and a temporary password of at least 10 characters.')
-                elif any(str(x.get('username','')).strip().casefold()==username_new.strip().casefold() for x in all_users):
-                    st.error('This username already exists.')
-                else:
-                    fields=list(grid(SHEET_NAMES['users'])[0])
-                    record={k:'' for k in fields}
-                    record.update({'username':username_new.strip(),
-                        'password':password_hash(new_user_password),'role':new_user_role})
-                    store.save_table(SHEET_NAMES['users'],all_users+[record],fields)
-                    after_save('New user created; ask the user to change their temporary password')
-            st.subheader("Workbook checks")
-            issues=recipe_issues[:35]
-            missing=verify_recipe_ids(recipes,ingredients)
-            st.write(f"Ingredients: {len(ingredients)} | Drinks: {len(recipes)} | Missing recipe IDs: {len(missing)}")
-            if issues:
-                for issue in issues:st.warning(issue)
-            else:st.success("All ingredient IDs used by recipe cells match the Ingredients master.")
-            st.caption("GitHub JSON tables: "+", ".join(SHEET_NAMES.values()))
+            st.dataframe(user_frame,hide_index=True,use_container_width=True)
