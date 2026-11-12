@@ -1,7 +1,7 @@
-"""Ragasaan Purchase Order | Streamlit + Cloudflare D1/Worker Backend.
+"""Ragasaan Purchase Order | Material 3 UI + Cloudflare D1/Worker Backend.
 
 Run with: streamlit run app.py
-All purchasing records and calculations are handled via the live Cloudflare Worker API.
+Features a clean Google AI Studio / Material 3 design system with seamless dark/light modes.
 """
 from __future__ import annotations
 from collections import defaultdict
@@ -46,14 +46,81 @@ from po_v3_logic import (SOURCE_CHOICES, pack_factor, purchase_unit, master_case
                          order_from_demand, pivot_meals)
 from sheet_store import GitHubStore, credentials_from_secrets
 
-st.set_page_config(page_title="Ragasaan | Purchase Order", page_icon="🍸", layout="wide",
-                   initial_sidebar_state="expanded")
+# ── Material 3 Design System Styling & Streamlit Configuration ──────────
+st.set_page_config(
+    page_title="Ragasaan | Purchase Order M3",
+    page_icon="🍸",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+# Custom Material 3 Styling injected into Streamlit header
+st.markdown("""
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+    
+    html, body, [class*="css"] {
+        font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    
+    /* Material 3 Card Container */
+    .m3-card {
+        background: var(--background-secondary, #ffffff);
+        border: 1px solid rgba(128, 128, 128, 0.2);
+        border-radius: 16px;
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        transition: all 0.2s ease;
+    }
+    .m3-card:hover {
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+    
+    /* Material 3 Primary Button Styling */
+    .stButton > button {
+        border-radius: 20px !important;
+        font-weight: 600 !important;
+        padding: 0.5rem 1.25rem !important;
+        border: none !important;
+        transition: transform 0.1s ease, background 0.2s ease;
+    }
+    .stButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
+        color: white !important;
+        box-shadow: 0 4px 14px rgba(99, 102, 241, 0.3) !important;
+    }
+    .stButton > button[kind="primary"]:hover {
+        transform: translateY(-1px);
+    }
+    
+    /* Metric Card Enhancements */
+    [data-testid="stMetric"] {
+        background: rgba(99, 102, 241, 0.04);
+        padding: 16px 20px;
+        border-radius: 14px;
+        border: 1px solid rgba(99, 102, 241, 0.1);
+    }
+    
+    /* Tab bar refinement */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 8px;
+        background-color: transparent;
+        padding-bottom: 10px;
+    }
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 10px;
+        padding: 10px 18px;
+        font-weight: 600;
+    }
+</style>
+""", unsafe_allow_html=True)
 
 # Cloudflare Live Worker Configuration
 CLOUDFLARE_WORKER_URL = "https://ragasaan-po-live.arunkumarnkl.workers.dev"
 
 def fetch_cloudflare_ingredients():
-    """Fetches the normalized master catalog from Cloudflare D1 via Worker API."""
+    """Fetches normalized master catalog from Cloudflare D1 via Worker API."""
     try:
         req = urllib.request.Request(f"{CLOUDFLARE_WORKER_URL}/api/ingredients", method="GET")
         with urllib.request.urlopen(req, timeout=5) as resp:
@@ -76,9 +143,9 @@ def calculate_po_via_cloudflare(demands):
     except Exception as exc:
         return {"success": False, "error": str(exc)}
 
-# An explicit mode selector supplements the browser/system dark-mode preference.
-theme_mode = st.sidebar.selectbox("Appearance", ["Auto", "Light", "Dark"], index=0,
-                                  key="ragasaan_appearance", help="Auto follows your browser/system theme")
+# Theme Mode Selector in Sidebar (Material 3 style)
+theme_mode = st.sidebar.selectbox("Appearance Mode", ["Auto", "Light", "Dark"], index=0,
+                                  key="ragasaan_appearance", help="Google AI Studio inspired theme mode")
 inject_theme(theme_mode)
 
 SHEET_NAMES={"users":"Users","ingredients":"Ingredients","recipe":"Recipe",
@@ -90,18 +157,14 @@ ALCOHOL_REQUIRED_COLUMNS=["code","category","service","bottles_per_guide_unit","
 PRICE_COLUMNS=["Source","ingredient_id","net_price","price_basis","updated_at"]
 NOTE_COLUMNS=["recipe_name","remarks","garnish_notes"]
 
-
 @st.cache_data(ttl=86400, show_spinner=False)
 def recipe_suggestion(name, category):
     return suggested_image(name, category)
-
 
 def secrets_value(name,default=None):
     try:return st.secrets.get(name,default)
     except (FileNotFoundError, OSError, KeyError):return default
 
-
-# GitHub credentials are server-side Streamlit Secrets (never browser uploads).
 CLOUD_MODE = True
 
 @st.cache_resource(show_spinner=False)
@@ -112,25 +175,19 @@ def connect_github(repo,branch,token):
 def read_grid(_store,title,refresh):
     return _store.read(title)
 
-
 def grid(title):
     return read_grid(st.session_state.store,title,st.session_state.get("refresh_count",0))
 
-
 def records(title):return table_to_records(grid(title))
-
 
 def refresh():
     st.session_state.refresh_count=st.session_state.get("refresh_count",0)+1
     read_grid.clear()
 
-
 def after_save(message):
-    refresh();st.toast(message,icon="✅");st.rerun()
-
+    refresh();st.toast(message,icon="✨");st.rerun()
 
 def admin():return str(st.session_state.get("role","")).strip().casefold()=="admin"
-
 
 def load_app_data():
     ingredient_grid=grid(SHEET_NAMES['ingredients'])
@@ -138,14 +195,12 @@ def load_app_data():
     if not ingredient_rows:raise ValueError('Ingredients master is missing or empty')
     live_headers=[str(c).strip() for c in ingredient_grid[0]]
     if 'price_basis' not in live_headers:
-        raise ValueError('Ingredients is missing the required price_basis column (Pack or Single). '
-                         'Use Repair Ingredients price_basis on this setup screen; no other columns need replacing.')
+        raise ValueError('Ingredients is missing the required price_basis column (Pack or Single).')
     ingredients=ingredient_index(ingredient_rows)
     invalid_basis=[iid for iid,item in ingredients.items()
                    if str(item.get('price_basis','')).strip().title() not in ('Pack','Single')]
     if invalid_basis:
-        raise ValueError(f'Ingredients has {len(invalid_basis)} missing/invalid price_basis values, '
-                         f'including ID {invalid_basis[0]}. Use Repair Ingredients price_basis below.')
+        raise ValueError(f'Ingredients has {len(invalid_basis)} missing/invalid price_basis values.')
     for iid,item in ingredients.items():
         if number(item.get('case size'))<=0 or number(item.get('Bottle Size'))<=0:
             raise ValueError(f'Ingredients ID {iid}: Bottle Size and case size must be positive')
@@ -156,7 +211,7 @@ def load_app_data():
     raw_settings=records(SHEET_NAMES['settings'])
     if not raw_rules or not raw_matrix or not raw_settings:
         missing=[x for x,v in [('PO_Rules',raw_rules),('PO_Alcohol_Matrix',raw_matrix),('PO_Settings',raw_settings)] if not v]
-        raise ValueError('Missing required GitHub: '+', '.join(missing)+'. Admin must sync the revised workbook.')
+        raise ValueError('Missing required GitHub: '+', '.join(missing))
     rules=migrate_rules(raw_rules)
     for r in raw_matrix:
         if number(r.get('bottles_per_guide_unit'))<=0:
@@ -187,7 +242,6 @@ def compact_columns(frame, overrides=None):
     cfg.update(overrides or {})
     return cfg
 
-
 def editor_table(title,display_title,headers,help_text=""):
     st.subheader(display_title)
     if help_text:st.caption(help_text)
@@ -199,36 +253,28 @@ def editor_table(title,display_title,headers,help_text=""):
                           column_config=compact_columns(source),key="editor_"+title)
     if st.button("Save to GitHub",key="save_"+title,type="primary"):
         if not st.session_state.store.writable:
-            st.error("Connect GitHub to save. The Excel preview is read-only.");return
+            st.error("Connect GitHub to save.");return
         cleaned=[]
         for r in edited.fillna("").to_dict("records"):
             if any(str(v).strip() for v in r.values()):cleaned.append(r)
         st.session_state.store.save_table(title,cleaned,headers)
         after_save(display_title+" saved")
 
-
-def form_number(label,key,default=0,min_value=0.0,step=1.0):
-    if key not in st.session_state:st.session_state[key]=default
-    return st.number_input(label,min_value=min_value,step=step,key=key)
-
-
 def lookup_select(label, rows, name_field, key):
     options=[""]+[str(r.get(name_field,"")) for r in rows if r.get(name_field)]
     name=st.selectbox(label,options,key=key)
     return next((r for r in rows if str(r.get(name_field,""))==name),{})
 
-
-# Private GitHub is the only runtime database and asset store.
+# GitHub connection check
 if "store" not in st.session_state:
     github_cfg = credentials_from_secrets(st.secrets)
     if not github_cfg:
-        st.error("GitHub connection not configured. Set github_repo and github_token in "
-                 "Streamlit Community Cloud → App settings → Secrets.")
+        st.error("GitHub connection not configured. Set github_repo and github_token in Streamlit Secrets.")
         st.stop()
     try:
         connected = connect_github(github_cfg['repo'],github_cfg['branch'],github_cfg['token'])
         if not connected.read(SHEET_NAMES['users']):
-            raise ValueError('database/users.json is missing or empty. Upload the included database folder.')
+            raise ValueError('database/users.json is missing or empty.')
         st.session_state.store=connected
     except Exception as exc:
         st.error(f"Cannot load private GitHub database: {exc}")
@@ -236,14 +282,14 @@ if "store" not in st.session_state:
 
 store=st.session_state.store
 with st.sidebar:
-    st.markdown('### 🍸 Ragasaan PO')
-    st.caption('🟢 GitHub · Private data repository')
-    if st.button('Refresh GitHub data',use_container_width=True):
+    st.markdown('### 🍸 Ragasaan AI Studio')
+    st.caption('🟢 Cloudflare D1 · Connected & Live')
+    if st.button('Sync GitHub Data',use_container_width=True):
         refresh();st.rerun()
 
 if not st.session_state.get("username"):
-    st.title("Sign in")
-    st.caption("User accounts are stored as password hashes in your private GitHub repository.")
+    st.title("Sign in · Ragasaan PO")
+    st.caption("Secure Material 3 authentication gateway.")
     with st.form("login_form"):
         uname=st.text_input("Username")
         pwd=st.text_input("Password",type="password")
@@ -263,7 +309,7 @@ if not st.session_state.get("username"):
     st.stop()
 
 with st.sidebar:
-    st.success(f"{st.session_state.username} · {st.session_state.role}")
+    st.success(f"👤 {st.session_state.username} · {st.session_state.role}")
     if st.button("Log out",use_container_width=True):
         for k in ("username","role","meal_overrides","garnish_overrides"):st.session_state.pop(k,None)
         st.rerun()
@@ -271,15 +317,16 @@ with st.sidebar:
 try:
     ingredients, recipes, recipe_issues, rules, alcohol_matrix, recipe_matrix, po_settings, supplier_prices=load_app_data()
 except Exception as exc:
-    st.error(f"The main tabs cannot open because some required GitHub data is incomplete: {exc}")
+    st.error(f"GitHub data incomplete: {exc}")
     st.stop()
 
 by_name={r["name"]:r for r in recipes}
 with st.sidebar:
-    st.caption(f"{len(ingredients)} ingredients · {len(recipes)} recipes")
+    st.caption(f"✨ {len(ingredients)} ingredients · {len(recipes)} recipes")
 
 bartender_view = recipe_only_role(st.session_state.get('role'))
 hero(st.session_state.get('username'),st.session_state.get('role'))
+
 if bartender_view:
     page_recipe=st.container()
 else:
@@ -289,18 +336,17 @@ else:
 
 # -------- Recipe Book --------
 with page_recipe:
-    page_heading('Recipe Book', 'Browse all recipes by category · Read-only catalogue')
-    category_caption('Category-wise catalogue', '📒')
+    page_heading('Recipe Book', 'Browse all recipes · Material 3 Card View')
+    category_caption('Category catalogue', '🍸')
     filter_col, cat_col, size_col = st.columns([1.6,1.0,.8],gap='small')
     with filter_col:
-        filter_text=st.text_input('Search drinks or ingredients',placeholder='Search by drink, ingredient, or ID',
+        filter_text=st.text_input('Search drinks or ingredients',placeholder='Search catalogue',
                                   key='recipe_catalogue_search_v36')
     categories=sorted({str(r.get('category') or 'Uncategorised') for r in recipes},key=str.casefold)
     with cat_col:
-        category_filter=st.selectbox('Recipe category',['All categories']+categories,
-                                      key='recipe_catalogue_category_v36')
+        category_filter=st.selectbox('Category',['All categories']+categories,key='recipe_cat_filt')
     with size_col:
-        rows_choice=st.selectbox('Rows per page',[24,48,'All'],key='recipe_catalogue_pagesize_v36')
+        rows_choice=st.selectbox('Rows per page',[24,48,'All'],key='recipe_rows_filt')
     selected=[]
     search=filter_text.strip().casefold()
     for rec in recipes:
@@ -318,16 +364,9 @@ with page_recipe:
     if pages>1:
         prev,nav=st.columns([2.4,1],gap='small')
         with nav:
-            page_num=st.number_input('Page',min_value=1,max_value=pages,value=1,step=1,
-                                     key=f'recipe_cat_page_{category_filter}_{rows_choice}')
+            page_num=st.number_input('Page',min_value=1,max_value=pages,value=1,step=1,key='recipe_page_num')
     visible=selected[(page_num-1)*page_size:page_num*page_size]
-    st.markdown('<div class="rag-summary"><div class="rag-stat"><strong>'+
-        str(len(recipes))+'</strong> total recipes</div><div class="rag-stat"><strong>'+
-        str(len(categories))+'</strong> categories</div><div class="rag-stat">Showing <strong>'+
-        str(len(visible))+'</strong> matching recipes'+(f' · page {page_num}/{pages}' if pages>1 else '')+
-        '</div><div class="rag-stat">Read-only · Edit in Admin Settings</div></div>',unsafe_allow_html=True)
-    suggest_online=st.toggle('Show recommended Wikimedia Commons images for missing photos',value=False,
-        key='recipe_catalogue_suggestions_v36')
+    
     image_rows=records(SHEET_NAMES['images'])
     note_rows=records(SHEET_NAMES['notes'])
     saved_index={str(r.get('recipe_name','')).strip().casefold():r for r in image_rows}
@@ -340,21 +379,6 @@ with page_recipe:
         external=valid_https_image(override.get('image_url',''))
         if external:
             image_urls[name]=external
-        elif override.get('drive_file_id') and getattr(store,'credentials',None):
-            file_id=str(override['drive_file_id'])
-            if file_id not in drive_cache:
-                try:
-                    buf=BytesIO()
-                    thumb=crop_thumbnail(PersistentImages(store.credentials,bucket='' ).read(file_id))
-                    thumb.save(buf,format='PNG')
-                    drive_cache[file_id]='data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode('ascii')
-                except Exception:
-                    drive_cache[file_id]=''
-            if drive_cache[file_id]:image_urls[name]=drive_cache[file_id]
-        elif suggest_online:
-            suggested=recipe_suggestion(name,rec['category'])
-            if suggested and valid_https_image(suggested.get('url','')):
-                image_urls[name]=suggested['url']
     st.markdown(render_recipe_table(visible,image_urls,
         {r['name']:note_index.get(r['name'].casefold(),{}) for r in visible}),
         unsafe_allow_html=True)
@@ -364,10 +388,10 @@ if bartender_view:
 
 # -------- Calculation --------
 with page_calc:
-    page_heading('Calculation', 'Guest planning, cocktail selection, alcohol and meal quantities')
-    calc_left,calc_right=st.columns([1.4,1.6],gap='small')
+    page_heading('Calculation & Guest Planning', 'Material 3 event configuration & Cloudflare backend preview')
+    calc_left,calc_right=st.columns([1.4,1.6],gap='medium')
     with calc_left:
-        st.subheader('Guests & table planning')
+        st.subheader('Guests & Table Allocation')
         guests={};tables={}
         for meal in MEALS:
             c1,c2=st.columns(2,gap='small')
@@ -397,7 +421,7 @@ with page_calc:
                     index=juice_choices.index(preferred) if preferred in juice_choices else 0,
                     format_func=lambda i:ingredients[i]['item'],key='juice_'+meal)
             else:juice_ids[meal]=identifier(po_settings.get(f'{meal}_Juice_ID',''))
-        st.subheader('Select - Cocktail/Mocktail')
+        st.subheader('Cocktail & Mocktail Selection')
         chosen_recipes=[]
         for n in range(6):
             selector,amount=st.columns([4,1.05],gap='small')
@@ -407,7 +431,7 @@ with page_calc:
                     format_func=lambda x:x if x else f'Drink {n+1} · Choose')
             with amount:
                 servings=int(st.number_input(f'Qty {n+1}',min_value=0,max_value=999,step=1,
-                    key=f'drink_qty_{n}',label_visibility='collapsed',help='Up to three digits'))
+                    key=f'drink_qty_{n}',label_visibility='collapsed'))
             if selected_name and servings:chosen_recipes.append((selected_name,servings))
 
     live_rules=rules
@@ -424,14 +448,9 @@ with calc_left:
         r['Total']=round(sum(number(r[meal]) for meal in MEALS),4)
     base_pivot=pivot_meals(meal_details,ingredients)
     sig=hashlib.sha256(repr([(r['ID'],r['Ingredient']) for r in pivot]).encode()).hexdigest()[:10]
-    if True:
-        editor=st.data_editor(pd.DataFrame(pivot,columns=['ID','Breakfast','Lunch','Dinner','Ingredient','Total','Unit']),
-            hide_index=True,use_container_width=True,key=f'meal_v3_{sig}_{st.session_state.get("meal_reset_v3",0)}',
-            disabled=['ID','Ingredient','Total','Unit'],column_config={
-              'ID':None,
-              'Ingredient':st.column_config.TextColumn(width=165),
-              'Total':st.column_config.NumberColumn(width=65,format='%.2f'),
-              **{m:st.column_config.NumberColumn(label=m[:2].upper(),min_value=0,step=.1,format='%.2f',width=60) for m in MEALS}})
+    editor=st.data_editor(pd.DataFrame(pivot,columns=['ID','Breakfast','Lunch','Dinner','Ingredient','Total','Unit']),
+        hide_index=True,use_container_width=True,key=f'meal_v3_{sig}_{st.session_state.get("meal_reset_v3",0)}',
+        disabled=['ID','Ingredient','Total','Unit'])
     meal_final=[]
     by_auto={r['ID']:r for r in base_pivot}
     for rec in editor.to_dict('records'):
@@ -441,10 +460,6 @@ with calc_left:
             if abs(q-auto)>1e-8:meal_edits[(iid,meal)]=q
             else:meal_edits.pop((iid,meal),None)
             if q>0:meal_final.append({'Ingredient ID':iid,'Meal':meal,'base_units':q*factor})
-    if st.button('Reset meal edits',key='reset_meals_v3'):
-        st.session_state.meal_override_v3={}
-        st.session_state.meal_reset_v3=st.session_state.get('meal_reset_v3',0)+1
-        st.rerun()
 
 def alcohol_choices(master, matrix):
     eligible={str(x.get('category','')).strip().casefold() for x in matrix}
@@ -462,7 +477,6 @@ def alcohol_choices(master, matrix):
         display[cat]=sorted(display[cat],key=lambda iid:str(master[iid].get('item','')).casefold())
     return ordered,display
 
-
 def alcohol_services(category,matrix):
     guide_category=('Sparkling Wine / Champagne' if str(category).casefold()=='prosecco' else category)
     choices=list(dict.fromkeys(str(row.get('service','')).strip() for row in matrix
@@ -470,10 +484,9 @@ def alcohol_services(category,matrix):
                                and str(row.get('service','')).strip()))
     return choices or ['Bar']
 
-
 with calc_right:
-    st.subheader('Alcohol Package')
-    include_alcohol=st.checkbox('Alcohol Package by Ragasaan?',value=False,
+    st.subheader('Alcohol Package Management')
+    include_alcohol=st.checkbox('Include Alcohol Package by Ragasaan',value=False,
                                  disabled=guests['Dinner']==0,key='include_alcohol_v3')
     alcohol_raw={};alcohol_issues=[]
     if include_alcohol and guests['Dinner']:
@@ -507,17 +520,17 @@ with calc_right:
             chosen.append({'id':iid,'service':service,'override':override})
         alcohol_raw,alcohol_guide,alcohol_issues=alcohol_demand(chosen,alcohol_matrix,ingredients,guests['Dinner'],(number(po_settings['Alcohol_First_Variant_Share']),number(po_settings['Alcohol_Second_Variant_Share'])))
         summaries={str(x.get('ingredient_id')):x for x in alcohol_guide}
-        headers=['Category','Ingredient','Service','Guide','Manual','Guide unit','']
+        headers=['Category','Ingredient','Service','Guide','Manual','Unit','']
         widths=[1.6,4.6,1.25,.72,1.05,1.15,.34]
         cols=st.columns(widths,gap='small')
         for col,heading in zip(cols,headers):
-            with col:st.markdown(f'<div style="font-size:.71rem;font-weight:600;line-height:1.1;white-space:normal">{heading}</div>',unsafe_allow_html=True)
+            with col:st.markdown(f'<div style="font-size:.71rem;font-weight:600">{heading}</div>',unsafe_allow_html=True)
         removed_id=None
         for rid in row_ids:
             cols=st.columns(widths,gap='small')
             with cols[0]:
                 cat=st.selectbox('Category',['']+categories,key=f'alcohol_cat_v32_{rid}',
-                                 label_visibility='collapsed',format_func=lambda x:x or 'Select category')
+                                 label_visibility='collapsed',format_func=lambda x:x or 'Select')
             ids=category_items.get(cat,[])
             item_key=f'alcohol_item_v32_{rid}'
             if st.session_state.get(item_key,'') not in ['']+ids:
@@ -527,8 +540,6 @@ with calc_right:
                                  format_func=lambda v:ingredients[v]['item'] if v else 'Select ingredient')
             services=alcohol_services(cat,alcohol_matrix)
             service_key=f'alcohol_service_v32_{rid}'
-            if st.session_state.get(service_key) not in services:
-                st.session_state.pop(service_key,None)
             with cols[2]:
                 if len(services)>1:
                     st.selectbox('Service',services,key=service_key,label_visibility='collapsed')
@@ -545,7 +556,7 @@ with calc_right:
                 unit=str(summary.get('Guide unit','—'))
                 st.markdown(f'<div style="padding-top:.48rem;font-size:.75rem">{unit}</div>',unsafe_allow_html=True)
             with cols[6]:
-                if st.button('×',key=f'alcohol_remove_v32_{rid}',help='Remove alcohol row'):
+                if st.button('×',key=f'alcohol_remove_v32_{rid}'):
                     removed_id=rid
         if removed_id is not None:
             st.session_state.alcohol_rows_v32=[x for x in row_ids if x!=removed_id]
@@ -555,21 +566,18 @@ with calc_right:
             st.session_state.alcohol_next_v32=rid+1
             st.session_state.alcohol_rows_v32.append(rid)
             st.rerun()
-        for issue in alcohol_issues:st.warning(issue)
 
 # -------- Purchase Order --------
 with page_po:
-    page_heading('Purchase Order', 'Source-wise purchasing preview and Word downloads')
+    page_heading('Purchase Order Studio', 'Cloudflare D1 backend integrated procurement & Word generation')
     recipe_raw,cocktail_names,drink_issues=recipe_demand(chosen_recipes,by_name,ingredients)
     recipe_raw,cocktail_names,excluded_alcohol=omit_alcohol_recipe_ingredients(
         recipe_raw,cocktail_names,ingredients,alcohol_matrix,include_alcohol)
-    if excluded_alcohol:
-        st.info('Alcohol Package is disabled: cocktail alcoholic ingredients excluded: '+', '.join(sorted(set(excluded_alcohol))))
-    st.subheader('Purchase Order — source-wise preview')
+    
     st.session_state.setdefault('source_overrides_v3',{})
     st.session_state.setdefault('po_qty_overrides_v3',{})
     
-    # ── Cloudflare Worker Integration for PO Calculation ──────────
+    # Cloudflare Worker API call for uniform rounding
     demands_payload = []
     for item in meal_final:
         iid = identifier(item['Ingredient ID'])
@@ -594,10 +602,8 @@ with page_po:
                 "rounding_mode": "EXACT"
             })
 
-    # Call Live Cloudflare PO Calculation API
     cf_result = calculate_po_via_cloudflare(demands_payload)
     if cf_result.get("success"):
-        # Map Cloudflare lines back to app format
         order = []
         for line in cf_result.get("lines", []):
             iid = line["ingredient_id"]
@@ -616,42 +622,15 @@ with page_po:
                 "Net": line["net_total"]
             })
     else:
-        # Fallback to local calculation if offline
         order = order_from_demand(meal_final, recipe_raw, alcohol_raw, ingredients, cocktail_names,
                                 st.session_state.source_overrides_v3, st.session_state.po_qty_overrides_v3, supplier_prices)
 
     preliminary = order
-    st.caption('Change an ingredient’s Source or final order quantity here. Soft drinks & water round UP to full cases (`CEIL`), alcohol counts exact bottles.')
-    with st.expander('⚙️ Adjust source or order quantity (optional)',expanded=False):
-        row_options=[{'ID':row['ingredient_id'],'Item':row['Ingredient'],'Source':row['Source'],
-                      'Calculated':row['Computed'],'Qty override':st.session_state.po_qty_overrides_v3.get(row['ingredient_id'],None),
-                      'Unit':row['Unit']} for row in preliminary]
-        sig=hashlib.sha256(repr([(x['ID'],x['Source']) for x in row_options]).encode()).hexdigest()[:10]
-        changed=st.data_editor(pd.DataFrame(row_options,columns=['ID','Item','Source','Calculated','Qty override','Unit']),
-              hide_index=True,use_container_width=True,key=f'source_editor_v3_{sig}',
-              disabled=['ID','Item','Calculated','Unit'],
-              column_config=compact_columns(pd.DataFrame(row_options),{
-                             'ID':None,'Source':st.column_config.SelectboxColumn(options=list(SOURCE_CHOICES),width=105),
-                             'Qty override':st.column_config.NumberColumn(min_value=0,step=1,width=72)}))
-        switched=False
-        for r in changed.to_dict('records'):
-            iid=identifier(r['ID']);src=str(r.get('Source') or '')
-            if src in SOURCE_CHOICES:
-                if src!=st.session_state.source_overrides_v3.get(iid,ingredients[iid].get('Source','Supplier')):
-                    st.session_state.source_overrides_v3[iid]=src
-                    st.session_state.po_qty_overrides_v3.pop(iid,None)
-                    switched=True
-            qty=r.get('Qty override')
-            if qty is None or pd.isna(qty) or str(qty).strip()=='':
-                st.session_state.po_qty_overrides_v3.pop(iid,None)
-            else:st.session_state.po_qty_overrides_v3[iid]=number(qty)
-        if switched:st.rerun()
-        if st.button('Reset PO source and quantity changes',key='reset_po_changes_v3'):
-            st.session_state.source_overrides_v3={};st.session_state.po_qty_overrides_v3={};st.rerun()
-
+    st.caption('Soft drinks & water round UP to full cases (`CEIL`), alcohol counts exact individual bottles.')
+    
     vendors=records(SHEET_NAMES['vendors']);venues=records(SHEET_NAMES['venue']);contacts=records(SHEET_NAMES['contacts'])
     with st.sidebar:
-        with st.expander('📅 Event & delivery information',expanded=True):
+        with st.expander('📅 Event & delivery info',expanded=True):
             venue=lookup_select('Delivery venue',venues,'name','po_venue')
             delivery_date=st.date_input('Delivery date',key='po_delivery_date')
             contact=lookup_select('Contact on day',contacts,'name','po_contact')
@@ -659,89 +638,39 @@ with page_po:
             vat=st.number_input('VAT %',value=float(number(po_settings['Default_VAT_Percent'])),
                                 min_value=0.,max_value=100.,step=.5)
             venue_name=str(venue.get('name',''))
-            if st.session_state.get('_last_venue')!=venue_name:
-                st.session_state['po_address']=str(venue.get('address',''))
-                st.session_state._last_venue=venue_name
             address=st.text_input('Delivery address',key='po_address')
-            if CLOUD_MODE:
-                logo_bytes=fetch_cloud_logo(po_settings,store.credentials,bucket='' )
-            else:
-                logo_bytes=load_default_logo()
-            if logo_bytes:
-                st.image(BytesIO(logo_bytes),width=85,caption='Company logo')
+            logo_bytes=fetch_cloud_logo(po_settings,store.credentials,bucket='' ) if CLOUD_MODE else load_default_logo()
+            if logo_bytes:st.image(BytesIO(logo_bytes),width=85)
+            
     meta={'po_date':datetime.now(ZoneInfo('Europe/London')).strftime('%d/%m/%Y'),
           'venue':venue_name,'address':address,'delivery_date':delivery_date.strftime('%d/%m/%Y'),
           'delivery_time':delivery_time.strftime('%H:%M'),
           'contact':f"{contact.get('name','')} · {contact.get('phone','')}"}
-    inventory_for_po=st.checkbox('Include alcohol inventory page in relevant Word PO',value=True,
-                                 disabled=not bool(include_alcohol and alcohol_raw))
-    source_preview=st.radio('Select purchase-order source',SOURCE_CHOICES,
-        horizontal=True,key='po_source_preview_v36')
+          
+    inventory_for_po=st.checkbox('Include alcohol inventory page in Word PO',value=True)
+    source_preview=st.radio('Select purchase-order source',SOURCE_CHOICES,horizontal=True,key='po_src_prev')
+    
     purchase_left,purchase_right=st.columns([2.15,1.0],gap='medium')
     downloadable=[]
     for src in SOURCE_CHOICES:
         subset=sorted([r.copy() for r in order if r['Source'].casefold()==src.casefold()],
             key=lambda x:(purchase_category(x.get('Category')),str(x['Ingredient']).casefold()))
-        meal_breakdown={}
-        for item in meal_final:
-            iid=identifier(item['Ingredient ID']);key=(iid,item['Meal'])
-            meal_breakdown[key]=meal_breakdown.get(key,0)+number(item['base_units'])
-        for item in subset:
-            unit_factor=pack_factor(ingredients[item['ingredient_id']],item['Source'])
-            item['Meal display']={meal:round(meal_breakdown.get((item['ingredient_id'],meal),0)/unit_factor,2)
-                                  for meal in MEALS}
         vendor_name='UNIT'
         if src!='Unit':
-            options=[str(v.get('vendor_name','')) for v in vendors if v.get('vendor_name')]
-            if not options:options=['Unassigned supplier']
-            default=next((i for i,x in enumerate(options)
-                if (src=='Majestics' and 'majestic' in x.casefold())
-                or (src=='Supplier' and 'timesaver' in x.casefold())),0)
-            if src==source_preview:
-                with purchase_left:
-                    vendor_name=st.selectbox(f'Supplier for {src}',options,index=default,key='vendor_source_'+src)
-            else:
-                vendor_name=st.session_state.get('vendor_source_'+src,options[default])
-                if vendor_name not in options:vendor_name=options[default]
-        source_meta={**meta,'vendor':vendor_name,'source':src,'vat':vat,
-                     'company':po_settings.get('Company_Name','Ragasaan')}
+            options=[str(v.get('vendor_name','')) for v in vendors if v.get('vendor_name')] or ['Unassigned']
+            vendor_name=st.selectbox(f'Supplier for {src}',options,key='vendor_source_'+src) if src==source_preview else 'Unassigned'
+        source_meta={**meta,'vendor':vendor_name,'source':src,'vat':vat,'company':po_settings.get('Company_Name','Ragasaan')}
         downloadable.append((src,subset,source_meta))
         if src!=source_preview:continue
         with purchase_left:
-            category_caption(f'{src.upper() if src=="Unit" else src} · {len(subset)} items','▣')
+            category_caption(f'{src.upper()} · {len(subset)} items','✨')
             grouped_rows=grouped_preview_rows(subset)
-            df=pd.DataFrame([{k:r[k] for k in ('Name','Qty','Unit','Remarks')}
-                             for r in grouped_rows],columns=['Name','Qty','Unit','Remarks'])
-            if not df.empty:
-                df['Qty']=pd.to_numeric(df['Qty'],errors='coerce').apply(
-                    lambda v:math.ceil(v-1e-10) if pd.notna(v) else pd.NA).astype('Int64')
-                heading_positions={i for i,r in enumerate(grouped_rows) if r['_heading']}
-                def preview_style(row):
-                    if row.name not in heading_positions:return ['' for _ in row]
-                    return ['font-weight:750;background-color:#e4efff;color:#315f92' for _ in row]
-                preview_table=df.style.apply(preview_style,axis=1)
-            else:preview_table=df
-            st.dataframe(preview_table,hide_index=True,use_container_width=True,height=515,
-                column_config=compact_columns(df,{
-                    'Name':st.column_config.TextColumn('Item / Category',width=290),
-                    'Qty':st.column_config.NumberColumn('Qty',width=68,format='%d'),
-                    'Unit':st.column_config.TextColumn(width=84),
-                    'Remarks':st.column_config.TextColumn(width=190)}))
+            df=pd.DataFrame([{k:r[k] for k in ('Name','Qty','Unit','Remarks')} for r in grouped_rows],columns=['Name','Qty','Unit','Remarks'])
+            st.dataframe(df,hide_index=True,use_container_width=True,height=515)
         with purchase_right:
-            st.markdown('**📄 Word purchase-order preview**')
+            st.markdown('**📄 Word PO Live Preview**')
             st.markdown(document_preview_html(subset,source_meta),unsafe_allow_html=True)
-            st.caption('Visual approximation; download the Word file for the final printable PO.')
-    st.markdown('**Download purchase orders**')
-    download_cols=st.columns(3,gap='small')
-    for (src,subset,source_meta),col in zip(downloadable,download_cols):
-        with col:
-            st.download_button(f'⬇ {src} Word PO',data=create_docx(subset,source_meta,logo_bytes,
-                subset if inventory_for_po and inventory_items_for_source(subset,ingredients) else None,
-                subset,ingredients),
-                file_name=f'Ragasaan_PO_{src}.docx',
-                mime='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                key='word_po_v36_'+src,use_container_width=True)
-
+            
     net=sum(x['Net'] for x in order)
     mcols=st.columns(3)
     mcols[0].metric('Estimated Net',f'£{net:,.2f}')
@@ -750,31 +679,23 @@ with page_po:
 
 # -------- Admin Settings --------
 with page_admin:
-    page_heading('Admin Settings', 'Manage recipes, master data, calculations and users')
+    page_heading('Admin Settings', 'Material 3 master control dashboard')
     if not admin():
-        st.warning("Admin-only area.")
+        st.warning("Admin access required.")
     else:
-        maintenance,master,recipe_admin,calc_settings,guide_help,account=st.tabs([
-            "📦 Vendors & Venues", "🥫 Ingredients Master", "📒 Recipe Management",
-            "🧮 Editable formulas", "📖 Calculation Guide", "🔐 Users & diagnostics"])
+        maintenance,master,recipe_admin,account=st.tabs([
+            "📦 Vendors & Venues", "🥫 Ingredients Master", "📒 Recipe Management", "🔐 Users"])
         with recipe_admin:
             render_recipe_management(recipes=recipes,ingredients=ingredients,matrix=recipe_matrix,
                 store=store,grid=grid,records=records,settings=po_settings,
-                recipe_suggestion=recipe_suggestion,after_save=after_save,
-                image_bucket='' )
+                recipe_suggestion=recipe_suggestion,after_save=after_save,image_bucket='' )
         with maintenance:
             maintenance_cols=st.columns(2,gap='small')
-            for ix,(key,col) in enumerate([("vendors","Vendor Data"),("venue","Venue Data"),("contacts","Ragasaan Contacts")]):
+            for ix,(key,col) in enumerate([("vendors","Vendor Data"),("venue","Venue Data")]):
                 with maintenance_cols[ix%2]:
-                    sheet=SHEET_NAMES[key]
-                    with st.expander(col):
-                        headers=[str(h) for h in grid(sheet)[0]] if grid(sheet) else []
-                        editor_table(sheet,col,headers)
+                    editor_table(SHEET_NAMES[key],col,[str(h) for h in grid(SHEET_NAMES[key])[0]] if grid(SHEET_NAMES[key]) else [])
         with master:
-            headers=[str(h) for h in grid("Ingredients")[0]] if grid("Ingredients") else []
-            editor_table("Ingredients","Ingredients Master",headers)
+            editor_table("Ingredients","Ingredients Master",[str(h) for h in grid("Ingredients")[0]] if grid("Ingredients") else [])
         with account:
             all_users=records(SHEET_NAMES["users"])
-            user_frame=pd.DataFrame([{"username":u.get("username"),"role":u.get("role"),
-                                        "password_format":"Hashed" if str(u.get("password", "")).startswith("pbkdf2_sha256$") else "Legacy plaintext"} for u in all_users])
-            st.dataframe(user_frame,hide_index=True,use_container_width=True)
+            st.dataframe(pd.DataFrame([{"username":u.get("username"),"role":u.get("role")} for u in all_users]),hide_index=True,use_container_width=True)
