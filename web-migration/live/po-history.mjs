@@ -11,7 +11,7 @@ export function validMetadata(input){
  const eventName=String(input.eventName||"").trim(),eventDate=String(input.eventDate||"").trim(),venue=String(input.venue||"").trim();
  if(eventName.length<2||eventName.length>120||venue.length<2||venue.length>180||!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)||!Number.isFinite(Date.parse(eventDate+"T12:00:00")))throw Error("INVALID_EVENT_METADATA");
  const extra={};
- for(const [key,max] of [["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
+ for(const [key,max] of [["eventNumber",60],["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
   const value=String(input[key]??"").trim();
   if(value.length>max||/[\u0000-\u001f]/.test(value))throw Error("INVALID_EVENT_CONTACT");
   extra[key]=value;
@@ -25,19 +25,16 @@ async function exportMasters(db){
  if(!source)throw Error("EXPORT_MASTER_NOT_IMPORTED");
  const lookup=await loadLookupMasters(db);
  // Venue/contact masters are optional for export: users can enter delivery details manually.
- // A protected Vendor master is required to select an authenticated supplier.
- if(lookup.missing.includes("vendor_data"))throw Error("EXPORT_MASTER_NOT_IMPORTED");
  return {ingredients:indexIngredients(records(JSON.parse(source.payload))),vendors:lookup.vendors,venues:lookup.venues,contacts:lookup.contacts};
 }
 const exportOptions=(record,snapshot,masters)=>{
  const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>masterText(x.vendor_name)).map(x=>({
-  id:String(x.id),name:masterText(x.vendor_name),address:masterText(x.Address,350),
-  email:masterText(x.contact1_email,150),addressReady:!!masterText(x.Address,350)
+  id:String(x.id),name:masterText(x.vendor_name)
  }));
  const defaults={};
  for(const source of sources){
   const matching=masters.vendors.find(v=>String(v.vendor_name||"").trim().toLowerCase()===(source==="Majestics"?"majestic":source).toLowerCase());
-  if(matching&&masterText(matching.Address,350))defaults[source]=String(matching.id);
+  if(matching&&source!=="Unit")defaults[source]=String(matching.id);
  }
  const venue=masters.venues.find(v=>String(v.name||"").trim().toLowerCase()===String(record.venue||"").trim().toLowerCase());
  const saved=JSON.parse(record.plan_json||"{}");
@@ -45,22 +42,29 @@ const exportOptions=(record,snapshot,masters)=>{
  const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
  return {ok:true,sources,vendors,defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
   deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
-  deliveryContact,contactName:contact.name,contactPhone:contact.phone,
+  eventNumber:saved.eventNumber||"",deliveryContact,contactName:contact.name,contactPhone:contact.phone,
   poNumber:record.po_number,revision:record.revision};
 };
 
 const display=r=>({id:r.id,number:r.po_number,eventName:r.event_name,eventDate:r.event_date,venue:r.venue,status:r.status,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at,createdBy:r.created_by});
 async function readJSON(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const s=await request.text();if(s.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(s);}
-export async function calculateSnapshot(env,input){const plan=validatePlan(input);const meta=validMetadata(input);const data=await loadMasters(env.DB);const result=calculateOrder(data,plan);if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
+export async function calculateSnapshot(env,input){const plan=validatePlan(input);const meta=validMetadata(input);const data=await loadMasters(env.DB);
+ const lookup=await loadLookupMasters(env.DB);
+ const venue=lookup.venues.find(v=>v.name.trim().toLowerCase()===meta.venue.trim().toLowerCase());
+ const contact=masterSelection(venue,lookup.contacts,meta.contactOnDayName,meta.contactOnDayPhone);
+ Object.assign(meta,{contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
 export async function historyRoute(request,env,session,csrfOkay){
  if(!session||session.must_reset||session.role==="Bartenders")return refuse("ROLE_FORBIDDEN",403);
  // The Worker routes /api/po/orders; remove only the leading api segment before matching.
  const method=request.method,url=new URL(request.url),segments=url.pathname.split("/").filter(Boolean).slice(1);
  if(method!=="GET"&&!csrfOkay(request,session))return refuse("CSRF_CHECK_FAILED",403);
  if(segments.length===2&&method==="GET"){
-  const query=session.role==="Admin"?"SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders ORDER BY updated_at DESC LIMIT 100":"SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders WHERE created_by=? ORDER BY updated_at DESC LIMIT 100";
-  const rows=await (session.role==="Admin"?env.DB.prepare(query):env.DB.prepare(query).bind(session.id)).all();
-  return send({ok:true,orders:(rows.results||[]).map(display)});
+  const offset=Number(url.searchParams.get("offset")||0);
+  if(!Number.isSafeInteger(offset)||offset<0)return refuse("INVALID_ARCHIVE_OFFSET",422);
+  const admin=session.role==="Admin";
+  const query="SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders "+(admin?"":"WHERE created_by=? ")+"ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET ?";
+  const rows=(await env.DB.prepare(query).bind(...(admin?[offset]:[session.id,offset])).all()).results||[];
+  return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null});
  }
  if(segments.length===2&&method==="POST"){
   let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(e.message==="CALCULATION_WARNINGS_MUST_BE_RESOLVED"?e.message:"INVALID_DRAFT",422);}
@@ -71,7 +75,7 @@ export async function historyRoute(request,env,session,csrfOkay){
     env.DB.prepare("INSERT INTO po_orders(id,po_number,created_by,event_name,event_date,venue,status,plan_json,snapshot_json,revision,created_at,updated_at) VALUES (?,?,?,?,?,?, 'Draft',?,?,1,?,?)").bind(id,number,session.id,calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,ts,ts),
     env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,1,?,?,?,?)").bind(id,session.id,p,s,ts)
   ]);
-  return send({ok:true,order:{id,number,revision:1,status:"Draft"},message:"DRAFT_SAVED_NOT_ISSUED"},201);
+  return send({ok:true,order:{id,number,revision:1,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_SAVED_NOT_ISSUED"},201);
  }
  const id=segments[2];if(!id||!/^[0-9a-f-]{36}$/i.test(id))return refuse("NOT_FOUND",404);
  const record=await env.DB.prepare("SELECT * FROM po_orders WHERE id=?").bind(id).first();
@@ -94,7 +98,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   try{items=supplierItems(snapshot,source,masters.ingredients);}
   catch{return refuse("INVALID_SAVED_SNAPSHOT",422);}
   return send({ok:true,poNumber:record.po_number,revision:record.revision,eventName:record.event_name,
-   eventDate:record.event_date,venue:record.venue,source,items});
+   eventDate:record.event_date,eventNumber:JSON.parse(record.plan_json||"{}").eventNumber||"",venue:record.venue,source,items});
  }
  if(segments.length===4&&segments[3]==="docx"&&method==="POST"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
@@ -106,13 +110,13 @@ export async function historyRoute(request,env,session,csrfOkay){
    masters=await exportMasters(env.DB);
   }catch(e){return refuse(["EXPORT_MASTER_NOT_IMPORTED"].includes(e.message)?"EXPORT_MASTERS_UNAVAILABLE":e.message||"INVALID_EXPORT",422);}
   const vendor=masters.vendors.find(v=>String(v.id)===fields.vendorId);
-  if(!vendor)return refuse("SUPPLIER_NOT_IN_MASTER",422);
+  if(fields.source!=="Unit"&&!vendor)return refuse("SUPPLIER_NOT_IN_MASTER",422);
   let bytes;
   const snapshot=JSON.parse(record.snapshot_json);
   try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,
    delivery:fields,masters:masters.ingredients});}
   catch(e){return refuse(["SUPPLIER_HAS_NO_ITEMS","INVALID_SAVED_SNAPSHOT","INVALID_SNAPSHOT_ITEM","SUPPLIER_MASTER_INCOMPLETE","DOCUMENT_TOO_LARGE","INVALID_PO_METADATA"].includes(e.message)?e.message:"WORD_EXPORT_FAILED",422);}
-  const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:vendor.vendor_name,venue:record.venue});
+  const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:fields.source==="Unit"?"Warehouse":vendor?.vendor_name,venue:record.venue});
   return new Response(bytes,{status:200,headers:{
    "Content-Type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
    "Content-Disposition":'attachment; filename="'+name+'"',
@@ -132,7 +136,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   const updated=await env.DB.prepare("UPDATE po_orders SET event_name=?,event_date=?,venue=?,plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft'").bind(calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,next,ts,id,record.revision).run();
   if(!updated.meta?.changes)return refuse("REVISION_CONFLICT",409);
   await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
-  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},message:"DRAFT_UPDATED"});
+  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED"});
  }
  if(segments.length===4&&segments[3]==="cancel"&&method==="POST"){
   if(record.status!=="Draft")return refuse("NOT_A_DRAFT",409);

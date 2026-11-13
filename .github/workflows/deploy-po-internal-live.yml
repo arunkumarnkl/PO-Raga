@@ -135,6 +135,10 @@ jobs:
           grep -q 'admin-formula-grid-body' <<< "$html"
           grep -q 'admin-hybrid-designer' <<< "$html"
           grep -q 'po-save-draft' <<< "$html"
+          grep -q 'id="po-event-no"' <<< "$html"
+          grep -q 'id="po-manual-add"' <<< "$html"
+          grep -q 'id="po-history-more"' <<< "$html"
+          ! grep -q 'data-admin-tab="guide"' <<< "$html"
           grep -q 'id="po-word-preview"' <<< "$html"
           grep -q 'id="po-export-sources"' <<< "$html"
           pojs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/po-ui.mjs")

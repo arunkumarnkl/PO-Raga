@@ -27,8 +27,8 @@ export function contactOptions(matrix){
  })).sort((a,b)=>a.name.localeCompare(b.name,"en",{sensitivity:"base"}));
 }
 export function masterSelection(venue,contacts,chosenName,chosenPhone){
- const name=masterText(chosenName,130),phone=contactPhone(chosenPhone);
- const contact=contacts.find(x=>x.name.toLowerCase()===name.toLowerCase());
- return {name:name||masterText(venue?.contactName,130),
-  phone:phone||contact?.phone||(!name?contactPhone(venue?.contactPhone):"")};
+ const venueName=masterText(venue?.contactName,130),name=masterText(chosenName,130)||venueName,phone=contactPhone(chosenPhone);
+ const normalize=v=>String(v||"").trim().replace(/\s+/g," ").toLowerCase();
+ const contact=name&&contacts.find(x=>normalize(x.name)===normalize(name));
+ return {name,phone:phone||contact?.phone||(!name||normalize(name)===normalize(venueName)?contactPhone(venue?.contactPhone):"")};
 }

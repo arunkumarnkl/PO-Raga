@@ -35,9 +35,18 @@ if beer:cases.append(("beer_guided",{"guests":{"Breakfast":0,"Lunch":0,"Dinner":
 output=[]
 for name,inp in cases:
     guests=inp["guests"]
+    # Keep parity pinned to the old table ratio. Separate operational tests cover the new default.
+    inp["guestsPerTable"]=int(settings["Tables_Per_Guests"])
     tables={k:math.ceil(v/float(settings["Tables_Per_Guests"])) for k,v in guests.items()}
     juice={k:identifier(settings[k+"_Juice_ID"]) for k in ("Breakfast","Lunch","Dinner")}
     details,meal_issues=calculate_meal_detail(rules,ing,guests,tables,inp["softPackage"],inp["mixerPackage"],juice,inp["smallWater"])
+    # Explicit live policy changes checked against independently built base-unit demands.
+    for detail in details:
+        if detail["Rule ID"] in ("B-Any-TABLE_JUICE-8","D-Any-TABLE_JUICE-10"):
+            detail["base_units"] *= detail["Pack factor"]
+    if inp["alcoholPackage"] or inp["softPackage"] != "None":
+        guests_for_package=max(guests.values())
+        details.extend({"Ingredient ID":iid,"base_units":guests_for_package*rate/100} for iid,rate in (("160",2),("152",4)) if guests_for_package and iid in ing)
     raw,names,cocktail_issues=recipe_demand([(x["name"],x["servings"]) for x in inp["drinks"]],by_name,ing)
     raw,names,excluded=omit_alcohol_recipe_ingredients(raw,names,ing,matrix,inp["alcoholPackage"])
     alc,guide,alc_issues=alcohol_demand(inp["alcohol"],matrix,ing,guests["Dinner"],(float(settings["Alcohol_First_Variant_Share"]),float(settings["Alcohol_Second_Variant_Share"]))) if inp["alcoholPackage"] else ({},[],[])

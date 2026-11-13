@@ -80,7 +80,7 @@ test("DOCX is a standards-compliant ZIP with category headings, three purchasing
 });
 test("Each supplier DOCX excludes all other supplier items",()=>{
  for(const source of exportSuppliers(saved)){
-  const bytes=createSupplierDocx({order,snapshot:saved,source,vendor,delivery,masters});
+  const bytes=createSupplierDocx({order,snapshot:saved,source,vendor,delivery:{...delivery,eventNumber:"EVT-145"},masters});
   const xml=unzipEntries(bytes)["word/document.xml"];
   for(const entry of saved.order){
    const displayed=entry.ingredient;
@@ -90,12 +90,22 @@ test("Each supplier DOCX excludes all other supplier items",()=>{
  }
 });
 test("Actual supplier, delivery time/address/contact are mandatory for issue-ready Word exports",()=>{
- assert.deepEqual(validExportFields({...delivery,source:"Supplier",vendorId:"2"}),{...delivery,source:"Supplier",vendorId:"2"});
+ assert.deepEqual(validExportFields({...delivery,source:"Supplier",vendorId:"2"}),{...delivery,source:"Supplier",vendorId:"2",eventNumber:""});
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:""}),/INVALID_SUPPLIER_SELECTION/);
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryTime:""}),/DELIVERY_TIME_REQUIRED/);
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryAddress:""}),/DELIVERY_ADDRESS_REQUIRED/);
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryContact:""}),/DELIVERY_CONTACT_REQUIRED/);
- assert.throws(()=>createSupplierDocx({order,snapshot:saved,source:"Supplier",vendor:{...vendor,Address:""},delivery,masters}),/SUPPLIER_MASTER_INCOMPLETE/);
+ assert.doesNotThrow(()=>createSupplierDocx({order,snapshot:saved,source:"Supplier",vendor:{...vendor,Address:""},delivery,masters}));
+ assert.throws(()=>createSupplierDocx({order,snapshot:saved,source:"Supplier",vendor:{...vendor,vendor_name:""},delivery,masters}),/SUPPLIER_MASTER_INCOMPLETE/);
+ assert.throws(()=>validExportFields({...delivery,source:"Unit"}),/EVENT_NUMBER_REQUIRED/);
+ const unit=validExportFields({...delivery,source:"Unit",eventNumber:"EVT-145"});
+ const parts=unzipEntries(createSupplierDocx({order,snapshot:saved,source:"Unit",delivery:unit,masters}));
+ for(const key of ["word/document.xml","word/footer1.xml"]){
+  assert.match(parts[key],/EVT-145/);
+  assert.doesNotMatch(parts[key],/Supplier Address|Supplier:|Order Revision|>Supplier</);
+ }
+ assert.match(parts["word/document.xml"],/WAREHOUSE PURCHASE ORDER/);
+ assert.match(parts["word/document.xml"],/<w:sz w:val="24"\/>/);
  assert.equal(supplierDocxFilename({number:order.po_number,source:"Supplier",vendorName:vendor.vendor_name,venue:order.venue}).endsWith(".docx"),true);
 });
 test("Long category lists generate repeatable table header and non-splitting rows for automatic multi-page flow",()=>{

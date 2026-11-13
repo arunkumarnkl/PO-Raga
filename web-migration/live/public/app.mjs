@@ -53,6 +53,8 @@ async function showProfile(profile){
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
  $("open-admin-studio").hidden=profile.role!=="Admin";
+ $("open-po").hidden=$("po-history-open").hidden=profile.role==="Bartenders";
+ if(profile.role==="Bartenders"){$("po-workspace").hidden=true;$("po-history").hidden=true;}
  if(profile.role==="Admin")await loadUsers();
 }
 async function loadUsers(){
