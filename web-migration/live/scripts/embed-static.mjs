@@ -2,17 +2,21 @@
 // Does not read/commit database files, secrets or user records.
 import fs from "node:fs";
 import path from "node:path";
-const root=path.resolve("live/public");
+import {fileURLToPath} from "node:url";
+const root=fileURLToPath(new URL("../public/",import.meta.url));
 const allowed=["index.html","app.mjs","admin-ui.mjs","hybrid-ui.mjs","po-ui.mjs","style.css"];
+const internal=process.argv.includes("--internal");
+const output=process.argv.slice(2).find(arg=>arg!=="--internal");
 const map={};
 for(const name of allowed){
  const file=path.join(root,name);
  if(!fs.statSync(file).isFile())throw Error("Missing public asset "+name);
- map["/"+name]=fs.readFileSync(file,"utf8");
+ const contents=fs.readFileSync(file,"utf8");
+ map["/"+name]=internal&&name==="index.html"?contents.replace("STAGING BUILD · SECURE PO","INTERNAL · SECURE PO"):contents;
 }
 map["/"]=map["/index.html"];
 if(Object.keys(map).length!==allowed.length+1)throw Error("Embedded asset inventory mismatch");
 const encoded=JSON.stringify(map);
 if(encoded.length>400000)throw Error("Public assets exceed Worker embedding limit");
-fs.writeFileSync(path.resolve(process.argv[2]||"live/static-embedded.mjs"),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\n",{mode:0o600});
+fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\n",{mode:0o600});
 console.log("Embedded "+allowed.length+" public UI files in Worker bundle; no data-master files included.");

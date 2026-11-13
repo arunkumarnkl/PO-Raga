@@ -193,11 +193,12 @@ export default {async fetch(request,env){
    }});
   }
   if(env.ASSETS)return env.ASSETS.fetch(request);
-  return new Response("Ragasaan PO secure backend. Static assets not configured.",{status:503,headers:{"Cache-Control":"no-store"}});
+  return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store"}});
  }
  try{return await route(request,env);}
  catch(e){
   if(e?.status)return fault(e.status,e.message);
+  if(/no such (table|column):/i.test(String(e?.message||"")))return fault(503,"D1_SCHEMA_MISSING");
   // No exception internals, SQL statements or credentials leaked in public response.
   console.error("Ragasaan auth request failed",e?.name||"Error");
   return fault(500,"SERVER_ERROR");

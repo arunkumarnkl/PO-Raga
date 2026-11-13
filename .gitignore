@@ -28,3 +28,14 @@ __pycache__/
 backups/
 backup/
 private/
+
+# Cloudflare PO build files
+!package.json
+!package-lock.json
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+wrangler.production.toml
+web-migration/wrangler.live.toml
+web-migration/live/static-embedded.mjs

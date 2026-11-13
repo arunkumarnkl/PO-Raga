@@ -1,7 +1,7 @@
 // Genuine, supplier-specific Word Purchase Order generated entirely from an authorised
 // saved D1 snapshot. A4 portrait, borderless, category-grouped, only THREE item columns.
 // Never recompute quantities at export time: the saved final PO is authoritative.
-import {zipStore,xmlEscape} from "../src/docx-export.mjs";
+import {zipStore,xmlEscape} from "./docx-zip.mjs";
 import {displayCategory,displayCategoryRank} from "./po-engine.mjs";
 
 const X=xmlEscape;

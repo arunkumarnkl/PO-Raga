@@ -1,0 +1,20 @@
+{
+  "name": "ragasaan-po",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "node web-migration/live/scripts/embed-static.mjs --internal",
+    "test": "npm run build && cd web-migration && node --test \"live/tests/*.test.mjs\"",
+    "local": "node scripts/start-local.mjs",
+    "db:migrate:cloud": "wrangler d1 migrations apply DB --remote --config wrangler.production.toml",
+    "db:seed:cloud": "node scripts/seed-cloud.mjs",
+    "deploy": "wrangler deploy --config wrangler.production.toml"
+  },
+  "devDependencies": {
+    "wrangler": "4.161.0"
+  }
+}

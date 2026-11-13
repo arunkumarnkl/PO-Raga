@@ -2,10 +2,10 @@
 <title>Ragasaan PO · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
 <header class="topbar"><div class="logo">R</div><div><strong>RAGASAAN</strong><small>Purchase Order Studio · Secure Workspace</small></div><span class="environment">STAGING BUILD · SECURE PO</span></header>
 <main><div class="notice">Calculate purchase quantities, save numbered drafts and preview or download supplier-specific Word orders. Check quantities and delivery details before sending.</div>
-<div id="status" aria-live="polite"></div>
-<section id="setup" class="panel" hidden><h1>Set up the first Administrator</h1><p>A one-time setup key must be configured as a Cloudflare Worker secret. No default credentials are supplied.</p>
+<div id="status" aria-live="polite">Start the Worker and open its web address. This page cannot run by opening index.html directly.</div>
+<section id="setup" class="panel" hidden><h1>Set up the first Administrator</h1><p>Use the one-time setup key from the local launcher or your Cloudflare Worker secrets. No default credentials are supplied.</p>
 <form id="setup-form"><label>One-time setup key<input name="setupKey" type="password" autocomplete="off" required minlength="32"></label>
-<label>Admin username<input name="username" autocomplete="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+"></label>
+<label>Admin username<input name="username" autocomplete="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._\-]+"></label>
 <label>New admin password<input name="password" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label>
 <label>Confirm password<input name="confirmation" type="password" autocomplete="new-password" required minlength="14"></label><button type="submit">Create Administrator</button></form></section>
 <section id="login" class="panel" hidden><h1>Sign in</h1><form id="login-form"><label>Username<input name="username" autocomplete="username" required></label>
@@ -18,7 +18,7 @@
 <section id="workspace" hidden><div class="workspace-head"><div><h1>Secure Ragasaan Workspace</h1><p id="who"></p></div>
 <div class="actions"><button id="open-admin-studio" class="secondary" hidden>⚙️ Admin Settings</button><button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button></div></div>
 <div class="grid"><div class="panel"><h2>Purchase Orders</h2><p>Calculate purchase requirements, save numbered drafts and preview/download a separate three-column Word purchase order for each supplier.</p><button type="button" id="open-po" class="secondary">Open calculation workspace</button></div>
-<div class="panel"><h2>Recipe Book</h2><p>Role-controlled read-only recipe book and photo assets will be added after the protected data import.</p><button type="button" id="open-recipes" class="secondary">View protected Recipe Book</button></div></div>
+<div class="panel"><h2>Recipe Book</h2><p>Browse the read-only recipe book from the protected master database.</p><button type="button" id="open-recipes" class="secondary">View protected Recipe Book</button></div></div>
 
 <section class="panel compact-wizard" id="po-workspace" hidden>
   <div class="workspace-head"><div><h2>Ragasaan Purchase Order · Compact Wizard</h2><p>Secure D1 calculations · Supplier Word exports available</p></div><button id="close-po" type="button" class="secondary">Close</button></div>
@@ -244,7 +244,7 @@
   </section>
 </section>
 <section id="admin" class="panel" hidden><h2>Administrator · Users</h2><p>Only administrators can create accounts or change roles. New users must change their password at first login.</p><form id="new-user-form" class="horizontal">
-<label>New username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+"></label>
+<label>New username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._\-]+"></label>
 <label>Role<select name="role"><option>Standard user</option><option>Bartenders</option><option>Admin</option></select></label>
 <label>Temporary password<input name="password" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label><button type="submit">Add user</button></form>
 <div class="tablewrap"><table><thead><tr><th>Username</th><th>Role</th><th>First login reset</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div></section>

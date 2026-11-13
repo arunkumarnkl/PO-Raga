@@ -3,10 +3,12 @@
 // and each SQL upload file stays < 40 KiB.
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import {fileURLToPath} from "node:url";
 import {IMPORTABLE_DATASETS} from "../catalog.mjs";
 
-const outDir=path.resolve(process.argv[2]||"/tmp/ragasaan_master_import");
-const base=path.resolve("..","database");
+const outDir=path.resolve(process.argv[2]||path.join(os.tmpdir(),"ragasaan_master_import"));
+const base=fileURLToPath(new URL("../../../database/",import.meta.url));
 const sqlQuote=value=>"'"+String(value).replaceAll("'","''")+"'";
 const MAX_CHUNK_BYTES=4096;
 const MAX_FILE_BYTES=32768;
