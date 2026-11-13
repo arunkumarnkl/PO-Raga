@@ -102,12 +102,14 @@ async function verify(){
   await $("#po-alcohol-enabled").selectOption("no");
   await $("#po-unified-body").getByText("Example Vodka",{exact:true}).waitFor({state:"hidden"});
   await $("#po-line-details").click();
-  assert.equal(await page.getByRole("columnheader",{name:"Category",exact:true}).isVisible(),true);
+  await $("#po-order-table.po-show-details").waitFor();
+  assert.equal(await $("#po-line-details").getAttribute("aria-expanded"),"true");
+  await $("#po-order-table th").filter({hasText:"Category"}).waitFor({state:"visible"});
   await $("#po-line-details").click();
   await $("#po-toggle-ribbon").click();
   assert.equal(await $("#po-ribbon").isVisible(),false);
   await $("#po-toggle-ribbon").click();
-  await $("#po-manual-kind").evaluate(e=>e.closest("details").open=true);
+  await page.getByText("Add a manual item",{exact:true}).click();
   await $("#po-manual-kind").selectOption("custom");
   await $("#po-manual-name").fill("Extra boxes");
   await $("#po-manual-qty").fill("1.4");
