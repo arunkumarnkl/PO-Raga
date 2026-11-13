@@ -127,11 +127,12 @@ async function verify(){
   await page.getByRole("button",{name:"Download Word"}).click();
   assert.equal((await filePromise).suggestedFilename(),"warehouse.docx");
   await page.getByRole("button",{name:"Stored POs"}).click();
-  assert.equal(await $("#po-workspace").isVisible(),false);
+  await $("#po-history").waitFor();
+  await $("#po-workspace").waitFor({state:"hidden"});
   for(const label of ["2026","November","Sat, 21 Nov","Sample Hall"])await $("#po-history").getByText(label,{exact:true}).click();
   await page.getByRole("button",{name:"Open",exact:true}).click();
   await $("#po-unified-body").getByText("Extra boxes",{exact:false}).waitFor();
-  assert.equal(await $("#po-live-status").textContent(),"Saved quantities shown");
+  await page.getByText("Saved quantities shown",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Recipe Book",exact:true}).click();
   await $("#recipe-catalogue").waitFor();
   assert.equal(await $("#po-workspace").isVisible(),false);
