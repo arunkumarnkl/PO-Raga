@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {calculateOrder,finalOrders,indexIngredients,records} from "../po-engine.mjs";
+import {calculateOrder,finalOrders,indexIngredients,isSoftPackageProduct,records} from "../po-engine.mjs";
 import {validatePlan} from "../po-api.mjs";
 import {supplierItems} from "../supplier-docx.mjs";
 import {masterSelection} from "../po-master-options.mjs";
@@ -9,7 +9,7 @@ import {masterSelection} from "../po-master-options.mjs";
 const data=Object.fromEntries(["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"].map(name=>[name,JSON.parse(fs.readFileSync("../database/"+name+".json")).rows]));
 const row=(order,id)=>order.find(x=>x.id===id);
 test("Imported breakfast/dinner juice rates use cases and lunch uses 25 bottles per 100 guests",()=>{
- const r=calculateOrder(data,validatePlan({guests:{Breakfast:140,Lunch:100,Dinner:168},juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"71"},softPackage:"None"}));
+ const r=calculateOrder(data,validatePlan({guests:{Breakfast:140,Lunch:100,Dinner:168},juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"71"},softPackage:"Regular"}));
  assert.ok(Math.abs(row(r.breakdownRows,"72").components.Breakfast-1.4)<1e-10);
  assert.equal(row(r.breakdownRows,"70").components.Lunch*12,25);
  assert.ok(Math.abs(row(r.breakdownRows,"71").components.Dinner-1.4)<1e-10);
@@ -77,4 +77,28 @@ test("A selected alcohol item without a guide stays editable in its source group
  assert.deepEqual(manual.issues,[]);
  assert.deepEqual(manual.unresolvedGuides,[]);
  assert.equal(row(manual.order,"705").quantity,2);
+});
+
+test("No soft drink package excludes all four groups from meal, hybrid, recipe, manual and saved export quantities",()=>{
+ const masters=indexIngredients(records(data.ingredients));
+ const fixture={...data,
+  recipe:[["Category","Drink","54","70","1","100","705","152"],["","",...["54","70","1","100","705","152"].map(id=>masters[id].item)],["Vodka","Package Test",50,50,50,50,50,1]],
+  hybridGuides:[{ingredient_id:"54",meal:"Breakfast",method:"fixed",fixed_units:12,active:1}]
+ };
+ const input=validatePlan({guests:{Breakfast:140,Lunch:100,Dinner:168},smallWater:true,softPackage:"None",mixerPackage:"Glass",alcoholPackage:true,
+  drinks:[{name:"Package Test",servings:40}],alcohol:[{id:"705",service:"Bar"}],
+  manualItems:[{key:"juice",catalogId:"70",quantity:3},{key:"water",name:"Extra water",category:"Water",source:"Unit",unit:"Case",quantity:5},{key:"garnish",name:"Extra garnish",category:"Garnish",source:"Unit",unit:"Box",quantity:1}],
+  sourceOverrides:{"54":"Unit"},quantityOverrides:{"54":4},componentOverrides:{"70":{RecDrinks:2}}});
+ const off=calculateOrder(fixture,input);
+ assert.deepEqual(off.issues,[]);
+ assert.ok(off.breakdownRows.some(x=>x.id==="705"));
+ assert.ok(off.order.some(x=>x.id==="manual-garnish"));
+ assert.ok(off.order.some(x=>x.id==="152"));
+ for(const row of [...off.order,...off.breakdownRows,...off.mealRows]){
+  assert.ok(!isSoftPackageProduct(masters[row.id]||row),row.id);
+ }
+ assert.ok(!supplierItems(off,"Unit",masters).some(x=>x.item==="Extra water"));
+ const on=calculateOrder(fixture,{...input,softPackage:"Regular"});
+ for(const iid of ["54","70","100","manual-water"])assert.ok(on.order.some(x=>x.id===iid),iid);
+ assert.ok(on.breakdownRows.some(x=>isSoftPackageProduct(masters[x.id])&&masters[x.id].category.includes("Mixers")));
 });

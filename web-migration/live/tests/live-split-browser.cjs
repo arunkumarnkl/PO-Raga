@@ -9,8 +9,8 @@ const order={id:"22222222-2222-4222-8222-222222222222",number:"RAG-2026-00420",r
  eventName:"Sample reception",eventDate:"2026-11-21",venue:"Sample Hall"};
 const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road, London",contactName:"Duty Manager"}],
  contacts:[{id:"10",name:"Duty Manager",phone:"07700000002"},{id:"11",name:"Event Lead",phone:"07700000011"}],recipes:[{name:"Virgin Mojito",category:"Mocktails"}],
- alcohol:[{id:"705",name:"Example Vodka",services:["Bar"]},{id:"999",name:"No Guide Gin",services:[]}],juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
- catalog:[{id:"54",name:"Still Water",source:"Supplier"}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
+ alcohol:[{id:"705",name:"Example Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"706",name:"Second Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"999",name:"No Guide Gin",category:"Gin",categoryKey:"gin",services:[]}],juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
+ catalog:[{id:"54",name:"Still Water",source:"Supplier",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
 const allMeals=["Breakfast","Lunch","Dinner"];
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false;
 const server=http.createServer(async(req,res)=>{
@@ -57,8 +57,8 @@ function snapshot(data){
   editable:Object.fromEntries(Object.keys(components).map(k=>[k,true])),net:0
  });
  const {Breakfast:b,Lunch:l,Dinner:d}=data.guests,rows=[];
- if(b||l||d)rows.push(make("54","Still Water",data.quantityOverrides?.["54"]??Math.ceil((b+l+d)/50),"Water","Supplier",{Breakfast:b/50,Lunch:l/50,Dinner:d/50}));
- if(data.drinks.length)rows.push(make("72","Orange Juice",2,"Juices","Supplier",{RecDrinks:2}));
+ if(data.softPackage!=="None"&&(b||l||d))rows.push(make("54","Still Water",data.quantityOverrides?.["54"]??Math.ceil((b+l+d)/50),"Water","Supplier",{Breakfast:b,Lunch:l,Dinner:d}));
+ if(data.softPackage!=="None"&&data.drinks.length)rows.push(make("72","Orange Juice",2,"Juices","Supplier",{RecDrinks:2}));
  if(data.alcoholPackage&&data.alcohol.some(x=>x.id==="705"))rows.push(make("705","Example Vodka",8,"Spirits","Majestics",{Alcohol:8},"Bottle"));
  const unresolvedGuides=[];
  if(data.alcoholPackage&&data.alcohol.some(x=>x.id==="999")){
@@ -107,7 +107,23 @@ async function verify(){
   await $("#po-drink-filter").fill("Virgin Mojito");
   await page.getByRole("button",{name:"Add cocktail or mocktail"}).click();
   await $("#po-order-table").getByText("Orange Juice",{exact:true}).waitFor();
+  await $("#po-soft").selectOption("None");
+  await $("#po-order-table").getByText("Still Water",{exact:true}).waitFor({state:"hidden"});
+  assert.equal(await $("#po-soft-options").isVisible(),false);
+  await $("#po-soft").selectOption("Regular");
+  await $("#po-order-table").getByText("Still Water",{exact:true}).waitFor();
   await $("#po-alcohol-enabled").selectOption("yes");
+  await $("#po-alcohol-category-slots").waitFor();
+  assert.equal(await $(".po-alcohol-category").count(),2);
+  assert.equal(await $(".po-alcohol-slot").count(),4);
+  assert.equal(await page.getByLabel("Vodka product 1",{exact:true}).inputValue(),"");
+  await page.getByLabel("Vodka product 1",{exact:true}).selectOption("705");
+  await $("#po-order-table").getByText("Example Vodka",{exact:true}).waitFor();
+  assert.equal(await page.getByLabel("Vodka product 2",{exact:true}).locator('option[value="705"]').isDisabled(),true);
+  const supplier=$("#po-order-table [data-source=Supplier]"),maj=$("#po-order-table [data-source=Majestics]");
+  assert.ok((await maj.boundingBox()).y>=(await supplier.boundingBox()).y+(await supplier.boundingBox()).height);
+  await page.getByLabel("Vodka product 1",{exact:true}).selectOption("");
+  await $("#po-order-table").getByText("Example Vodka",{exact:true}).waitFor({state:"hidden"});
   await $("#po-alcohol-filter").fill("Example Vodka");
   await page.getByRole("button",{name:"Add alcohol item"}).click();
   await $("#po-order-table").getByText("Example Vodka",{exact:true}).waitFor();
@@ -167,6 +183,11 @@ async function verify(){
   assert.equal(await $("#po-workspace").isVisible(),false);
   await page.getByRole("button",{name:"Build PO"}).click();
   await $("#po-workspace").waitFor();
+  const mealQty=page.getByLabel("Breakfast quantity for Still Water",{exact:true});
+  await mealQty.fill("1234");
+  assert.equal(await mealQty.inputValue(),"1234");
+  assert.ok((await mealQty.boundingBox()).width>=34,"meal input has room for four digits");
+  await mealQty.press("Tab");
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,"mobile table scrolls inside its container");
   assert.equal(await $("#po-ribbon").isVisible(),true);
