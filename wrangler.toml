@@ -1,8 +1,21 @@
-name = "ragasaan-po-live"
-main = "worker.js"
+# Local development only. This ID deliberately does not identify a real Cloudflare D1 database.
+name = "ragasaan-po-local"
+main = "web-migration/live/worker.mjs"
 compatibility_date = "2026-01-01"
+workers_dev = false
+preview_urls = false
+
+[build]
+command = "npm run build"
+watch_dir = "web-migration/live/public"
+
+[assets]
+directory = "web-migration/live/public"
+binding = "ASSETS"
+run_worker_first = true
 
 [[d1_databases]]
 binding = "DB"
-database_name = "ragasaan-po-db"
-database_id = "ba8051c4-259d-4c0c-aacd-cfc596653bef"
+database_name = "ragasaan-po-local"
+database_id = "00000000-0000-4000-8000-000000000001"
+migrations_dir = "web-migration/live/migrations"

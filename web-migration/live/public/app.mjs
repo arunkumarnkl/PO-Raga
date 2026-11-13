@@ -1,6 +1,6 @@
 import {mountPoUI} from "./po-ui.mjs";
 import {mountAdminUI} from "./admin-ui.mjs";
-// Staging-only Admin and login UI. No live purchase-order records are accessible here.
+// Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
 let signedIn=null;
@@ -9,8 +9,8 @@ function recipeResults(){const query=$("recipe-filter").value.trim().toLowerCase
 const errorText={
  LOGIN_REQUIRED:"Sign in to continue.",INVALID_CREDENTIALS:"Incorrect username or password.",
  TOO_MANY_ATTEMPTS:"Too many login attempts. Try again in 15 minutes.",
- SETUP_SECRET_REQUIRED:"The Cloudflare one-time Admin setup secret is not configured.",
- RATE_LIMIT_SECRET_REQUIRED:"Cloudflare login rate limiting is not configured.",
+ SETUP_SECRET_REQUIRED:"The one-time Admin setup secret is not configured.",
+ RATE_LIMIT_SECRET_REQUIRED:"Login rate limiting is not configured.",
  SETUP_KEY_INVALID:"Incorrect one-time setup key.",
  ALREADY_CONFIGURED:"The first Admin has already been created. Sign in instead.",
  CSRF_CHECK_FAILED:"Security token invalid. Refresh the page and sign in again.",
@@ -19,6 +19,8 @@ const errorText={
  USERNAME_ALREADY_EXISTS_OR_WRITE_FAILED:"Username already exists or account could not be created.",
  PASSWORD_CHANGE_REQUIRED:"You must change your password before continuing.",
  D1_NOT_CONFIGURED:"Secure database is not connected.",
+ D1_SCHEMA_MISSING:"The purchase-order database is missing its tables. Apply the PO migrations to the correct D1 database.",
+ PO_MASTER_NOT_READY:"The purchase-order master is missing or incomplete. Check the PO D1 binding and master import.",
  SERVER_ERROR:"The server encountered an error. Check Cloudflare logs without sharing secrets."
 };
 function say(message,success=false){const target=$("status");target.textContent=message;target.classList.toggle("success",success);}

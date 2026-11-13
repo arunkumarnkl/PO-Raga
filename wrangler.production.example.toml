@@ -1,0 +1,21 @@
+# Copy this file to wrangler.production.toml. Set the real Worker name and PO database details.
+name = "ragasaan-po-live"
+main = "web-migration/live/worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[build]
+command = "npm run build"
+watch_dir = "web-migration/live/public"
+
+[assets]
+directory = "web-migration/live/public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "REPLACE_WITH_PO_D1_NAME"
+database_id = "REPLACE_WITH_PO_D1_ID"
+migrations_dir = "web-migration/live/migrations"

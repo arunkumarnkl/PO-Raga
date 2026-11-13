@@ -32,6 +32,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install pinned Cloudflare CLI
+        working-directory: .
+        run: npm ci
       - name: Verify restricted Worker, retained private repository, and secret permissions
         run: |
           set -euo pipefail
@@ -74,9 +77,21 @@ jobs:
           grep -q 'INTERNAL LIVE · SECURE PO' live/public/index.html
           grep -q 'download supplier-specific Word orders' live/public/index.html
           ! grep -q 'Continue using Streamlit' live/public/index.html
-      - name: Check protected master dataset status (metadata only, no customer records)
+      - name: Confirm existing Admin, PO schema and master data before deploying
         run: |
-          npx --yes wrangler@4 d1 execute ragasaan-po-live-staging --remote --config wrangler.live.toml --command "SELECT dataset,row_count,imported_at FROM po_master_snapshots WHERE dataset IN ('ingredients','recipe','venue','contacts','vendor_data','po_rules','po_alcohol_matrix') ORDER BY dataset"
+          set -euo pipefail
+          result_file=$(mktemp)
+          trap 'rm -f "$result_file"' EXIT
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --json --command "SELECT (SELECT count(*) FROM auth_setup s JOIN auth_users u ON u.id=s.user_id WHERE s.singleton=1 AND u.role='Admin') AS configured_admin, (SELECT count(revision) FROM po_master_snapshots WHERE dataset IN ('ingredients','recipe','po_rules','po_settings','po_alcohol_matrix','po_supplier_prices','venue','contacts','vendor_data') AND json_valid(payload)) AS master_count, (SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('auth_sessions','auth_login_attempts','auth_events','po_orders','po_order_revisions','po_number_counters','po_master_audit','po_hybrid_guides')) AS table_count" > "$result_file"
+          node --input-type=module - "$result_file" <<'JS'
+          import fs from 'node:fs';
+          const [result] = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const row = result?.results?.[0];
+          if (row?.configured_admin !== 1 || row?.master_count !== 9 || row?.table_count !== 8) {
+            throw Error('Configured D1 does not contain the existing PO admin, required masters and complete schema. No Worker deployment was made.');
+          }
+          console.log('Existing PO administrator, required masters and schema confirmed. No D1 writes are needed for this release.');
+          JS
       - name: Bundle approved public UI into the live Worker; route all assets through same Worker version
         run: |
           node live/scripts/embed-static.mjs
@@ -89,22 +104,21 @@ jobs:
           PY
           node --check live/static-embedded.mjs
           grep -q 'run_worker_first = true' wrangler.live.toml
-      - name: Ensure additive D1 migrations are applied to existing protected database
-        run: npx --yes wrangler@4 d1 migrations apply ragasaan-po-live-staging --remote --config wrangler.live.toml
-      - name: Deploy dedicated INTERNAL LIVE Worker with Cloudflare 504 retry
+      - name: Deploy authenticated Worker with existing D1 and login secret
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
+          secret_file=$(mktemp)
+          trap 'rm -f "$secret_file"' EXIT
+          node -e 'process.stdout.write(JSON.stringify({AUTH_RATE_SECRET: process.env.AUTH_RATE_SECRET}));' > "$secret_file"
           for attempt in 1 2 3; do
             echo "Internal live Worker deploy attempt $attempt"
-            if npx --yes wrangler@4 deploy --config wrangler.live.toml; then exit 0; fi
+            if ../node_modules/.bin/wrangler deploy --config wrangler.live.toml --keep-vars --secrets-file "$secret_file" --message "Ragasaan PO ${GITHUB_SHA}"; then exit 0; fi
             if [[ "$attempt" -lt 3 ]]; then sleep 18; fi
           done
           echo "Internal live Worker deployment failed after retries"
           exit 1
-      - name: Install secure login rate-limit secret — never reinstall setup key
-        run: |
-          printf '%s' "$AUTH_RATE_SECRET" | npx --yes wrangler@4 secret put AUTH_RATE_SECRET --config wrangler.live.toml
       - name: Verify authenticated live frontend and API guard
         shell: bash
         run: |
@@ -112,6 +126,9 @@ jobs:
           host="https://ragasaan-po-live.arunkumarnkl.workers.dev"
           html=$(curl --retry 12 --retry-all-errors --retry-delay 3 -fsSL "$host/")
           grep -q 'INTERNAL LIVE · SECURE PO' <<< "$html"
+          grep -q 'id="login-form"' <<< "$html"
+          appjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/app.mjs")
+          grep -q 'D1_SCHEMA_MISSING' <<< "$appjs"
           grep -q 'po-venue-list' <<< "$html"
           grep -q 'po-contact-name' <<< "$html"
           grep -q 'po-contact-phone' <<< "$html"
