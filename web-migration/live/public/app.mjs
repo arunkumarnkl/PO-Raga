@@ -32,6 +32,8 @@ const errorText={
  D1_NOT_CONFIGURED:"Secure database is not connected.",
  D1_SCHEMA_MISSING:"The purchase-order database is missing its tables. Apply the PO migrations to the correct D1 database.",
  PO_MASTER_NOT_READY:"The purchase-order master is missing or incomplete. Check the PO D1 binding and master import.",
+ MANUAL_GUIDE_QUANTITY_REQUIRED:"Enter a manual Alc quantity on each red row before saving.",
+ REVISION_CONFLICT:"This order has changed. Refresh Stored POs and try again.",
  SERVER_ERROR:"The server encountered an error. Check Cloudflare logs without sharing secrets."
 };
 function say(message,success=false){const target=$("status");target.textContent=message;target.classList.toggle("success",success);}

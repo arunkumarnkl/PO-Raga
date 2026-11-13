@@ -8,11 +8,11 @@ const root=path.join(__dirname,"../public");
 const order={id:"22222222-2222-4222-8222-222222222222",number:"RAG-2026-00420",revision:1,status:"Draft",
  eventName:"Sample reception",eventDate:"2026-11-21",venue:"Sample Hall"};
 const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road, London",contactName:"Duty Manager"}],
- contacts:[{name:"Duty Manager",phone:"07700000002"}],recipes:[{name:"Virgin Mojito",category:"Mocktails"}],
- alcohol:[{id:"705",name:"Example Vodka",services:["Bar"]}],juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
+ contacts:[{id:"10",name:"Duty Manager",phone:"07700000002"},{id:"11",name:"Event Lead",phone:"07700000011"}],recipes:[{name:"Virgin Mojito",category:"Mocktails"}],
+ alcohol:[{id:"705",name:"Example Vodka",services:["Bar"]},{id:"999",name:"No Guide Gin",services:[]}],juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
  catalog:[{id:"54",name:"Still Water",source:"Supplier"}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
 const allMeals=["Breakfast","Lunch","Dinner"];
-let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false;
+let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost"),p=url.pathname;
  const json=x=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify(x));};
@@ -27,7 +27,8 @@ const server=http.createServer(async(req,res)=>{
    return json(snapshot(data));
   }
   if(p==="/api/po/orders"&&req.method==="POST"){savedPlan=data;savedSnapshot=snapshot(data);return json({order,snapshot:savedSnapshot});}
-  if(p==="/api/po/orders"&&req.method==="GET")return json({orders:savedPlan?[order]:[],nextOffset:null});
+  if(p==="/api/po/orders"&&req.method==="GET")return json({orders:savedPlan&&deleted===(url.searchParams.get("deleted")==="1")?[{...order,status:deleted?"Cancelled":"Draft"}]:[],nextOffset:null});
+  if(p.endsWith("/cancel")||p.endsWith("/restore")){assert.equal(data.expectedRevision,1);deleted=p.endsWith("/cancel");return json({ok:true});}
   if(p==="/api/po/orders/"+order.id)return json({order,plan:savedPlan,snapshot:savedSnapshot});
   if(p.endsWith("/export-options"))return json({sources:["Unit"],vendors:[],eventDate:order.eventDate,eventNumber:savedPlan.eventNumber});
   if(p.endsWith("/preview"))return json({items:[{category:"Others",item:"Extra boxes",quantity:2,unit:"boxes"}],
@@ -58,10 +59,16 @@ function snapshot(data){
  const {Breakfast:b,Lunch:l,Dinner:d}=data.guests,rows=[];
  if(b||l||d)rows.push(make("54","Still Water",data.quantityOverrides?.["54"]??Math.ceil((b+l+d)/50),"Water","Supplier",{Breakfast:b/50,Lunch:l/50,Dinner:d/50}));
  if(data.drinks.length)rows.push(make("72","Orange Juice",2,"Juices","Supplier",{RecDrinks:2}));
- if(data.alcoholPackage&&data.alcohol.length)rows.push(make("705","Example Vodka",8,"Spirits","Majestics",{Alcohol:8},"Bottle"));
+ if(data.alcoholPackage&&data.alcohol.some(x=>x.id==="705"))rows.push(make("705","Example Vodka",8,"Spirits","Majestics",{Alcohol:8},"Bottle"));
+ const unresolvedGuides=[];
+ if(data.alcoholPackage&&data.alcohol.some(x=>x.id==="999")){
+  const qty=data.componentOverrides?.["999"]?.Alcohol;
+  if(qty===undefined)unresolvedGuides.push("999");
+  rows.push({...make("999","No Guide Gin",qty??0,"Spirits","Majestics",{Alcohol:qty??0},"Bottle"),warning:qty===undefined?"No quantity guide. Enter a manual Alc quantity.":undefined});
+ }
  for(const item of data.manualItems)rows.push({...make("manual-"+item.key,item.name,Math.ceil(item.quantity),item.category,item.source,{},item.unit),
   priceMissing:true,manualQuantity:item.quantity});
- return {breakdownRows:rows,totals:{net:0,vat:0,gross:0,unpriced:data.manualItems.length},issues:[],excludedAlcohol:[],
+ return {breakdownRows:rows,totals:{net:0,vat:0,gross:0,unpriced:data.manualItems.length},issues:[],excludedAlcohol:[],unresolvedGuides,
   meta:{guestCount:data.guests,tableCount:Object.fromEntries(allMeals.map(m=>[m,data.tables[m]??Math.ceil(data.guests[m]/data.guestsPerTable)]))}};
 }
 async function verify(){
@@ -75,13 +82,18 @@ async function verify(){
   await page.goto("http://127.0.0.1:"+server.address().port);
   await page.getByRole("button",{name:"Build PO"}).click();
   await upToDate();
-  assert.equal(await $(".po-table-scroller").evaluate(x=>x.scrollWidth<=x.clientWidth+1),true,"default split table fits desktop");
+  assert.equal(await $(".po-table-scroller").count(),0,"no nested table scroller");
   await $("#po-name").fill(order.eventName);
   await $("#po-event-no").fill("EVT-24");
   await $("#po-venue").fill(order.venue);
   await $("#po-date").fill(order.eventDate);
-  await page.getByText("Delivery & contact",{exact:true}).click();
-  assert.equal(await $("#po-contact-phone").inputValue(),"07700000002");
+  assert.equal(await $("#po-contact-phone").inputValue(),"","venue must not assign the event contact");
+  await $("#po-contact-name").fill("Event");
+  const choices=$("#po-contact-name-results");
+  await choices.waitFor();
+  assert.equal(await choices.getByRole("option").count(),1,"filtered matches appear while typing");
+  await page.getByRole("option",{name:/Event Lead/}).click();
+  assert.equal(await $("#po-contact-phone").inputValue(),"07700000011");
   assert.equal(calcCount,1,"metadata alone does not rerun quantities");
   await $("#po-b").fill("120");
   for(let i=0;i<30&&!slowStarted;i++)await new Promise(r=>setTimeout(r,40));
@@ -94,17 +106,25 @@ async function verify(){
   await page.getByText("Breakfast · 140 guests · 18 tables",{exact:true}).waitFor();
   await $("#po-drink-filter").fill("Virgin Mojito");
   await page.getByRole("button",{name:"Add cocktail or mocktail"}).click();
-  await $("#po-unified-body").getByText("Orange Juice",{exact:true}).waitFor();
+  await $("#po-order-table").getByText("Orange Juice",{exact:true}).waitFor();
   await $("#po-alcohol-enabled").selectOption("yes");
   await $("#po-alcohol-filter").fill("Example Vodka");
   await page.getByRole("button",{name:"Add alcohol item"}).click();
-  await $("#po-unified-body").getByText("Example Vodka",{exact:true}).waitFor();
+  await $("#po-order-table").getByText("Example Vodka",{exact:true}).waitFor();
+  await $("#po-alcohol-filter").fill("No Guide");
+  await page.getByRole("option",{name:"No Guide Gin"}).click();
+  await page.getByRole("button",{name:"Add alcohol item"}).click();
+  const red=$("#po-order-table .po-row-warning");
+  await red.getByText("No quantity guide. Enter a manual Alc quantity.",{exact:true}).waitFor();
+  await page.getByLabel("Alcohol quantity for No Guide Gin",{exact:true}).fill("3");
+  await page.getByLabel("Alcohol quantity for No Guide Gin",{exact:true}).press("Tab");
+  await red.waitFor({state:"hidden"});
   await $("#po-alcohol-enabled").selectOption("no");
-  await $("#po-unified-body").getByText("Example Vodka",{exact:true}).waitFor({state:"hidden"});
+  await $("#po-order-table").getByText("Example Vodka",{exact:true}).waitFor({state:"hidden"});
   await $("#po-line-details").click();
   await $("#po-order-table.po-show-details").waitFor();
   assert.equal(await $("#po-line-details").getAttribute("aria-expanded"),"true");
-  await $("#po-order-table th").filter({hasText:"Category"}).waitFor({state:"visible"});
+  await page.getByLabel("Source for Still Water",{exact:true}).waitFor({state:"visible"});
   await $("#po-line-details").click();
   await $("#po-toggle-ribbon").click();
   assert.equal(await $("#po-ribbon").isVisible(),false);
@@ -114,11 +134,11 @@ async function verify(){
   await $("#po-manual-name").fill("Extra boxes");
   await $("#po-manual-qty").fill("1.4");
   await $("#po-manual-add").click();
-  await $("#po-unified-body").getByText("Extra boxes",{exact:false}).waitFor();
+  await $("#po-order-table").getByText("Extra boxes",{exact:false}).waitFor();
   await page.getByRole("button",{name:"Preview & Save"}).click();
   await $("#po-save-draft").click();
   await page.getByText("Warehouse PO",{exact:true}).waitFor();
-  assert.equal(savedPlan.guestsPerTable,8);assert.equal(savedPlan.manualItems[0].quantity,1.4);
+  assert.equal(savedPlan.guestsPerTable,8);assert.equal(savedPlan.contactOnDayId,"11");assert.equal(savedPlan.manualItems[0].quantity,1.4);
   assert.equal(await $("#po-export-sources select").count(),0);
   await $("#po-export-time").fill("17:00");
   await page.getByRole("button",{name:"Preview saved purchase order for Unit"}).click();
@@ -130,8 +150,17 @@ async function verify(){
   await $("#po-history").waitFor();
   await $("#po-workspace").waitFor({state:"hidden"});
   for(const label of ["2026","November","Sat, 21 Nov","Sample Hall"])await $("#po-history").getByText(label,{exact:true}).click();
+  page.once("dialog",dialog=>dialog.accept());
+  await page.getByRole("button",{name:"Delete "+order.number}).click();
+  await page.getByText("No saved purchase orders.",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Deleted POs",exact:true}).click();
+  for(const label of ["2026","November","Sat, 21 Nov","Sample Hall"])await $("#po-history").getByText(label,{exact:true}).click();
+  await page.getByRole("button",{name:"Restore "+order.number}).click();
+  await page.getByText("No deleted purchase orders.",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Back to Stored POs",exact:true}).click();
+  for(const label of ["2026","November","Sat, 21 Nov","Sample Hall"])await $("#po-history").getByText(label,{exact:true}).click();
   await page.getByRole("button",{name:"Open",exact:true}).click();
-  await $("#po-unified-body").getByText("Extra boxes",{exact:false}).waitFor();
+  await $("#po-order-table").getByText("Extra boxes",{exact:false}).waitFor();
   await page.getByText("Saved quantities shown",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Recipe Book",exact:true}).click();
   await $("#recipe-catalogue").waitFor();

@@ -13,7 +13,7 @@ test("Worker-first embedded UI includes only public assets and omits private mas
   assert.ok(src.includes("EMBEDDED_ASSETS"));
   assert.ok(src.includes("admin-hybrid-designer"));
   assert.ok(src.includes("function mountHybridDesigner"));
-  assert.ok(src.includes("po-unified-body"));
+  assert.ok(src.includes("po-supplier-table-template"));
   assert.ok(src.includes("Content")||src.length>50000);
   assert.ok(!src.includes("RAGASAAN_ADMIN_SETUP_KEY"));
   assert.ok(!src.includes("CLOUDFLARE_API_TOKEN"));

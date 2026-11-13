@@ -55,9 +55,26 @@ test("Rounding never drops real positive demand or a fractional manual override"
  assert.equal(row(finalOrders([],{"54":1e-11},{},master),"54").quantity,1);
  assert.equal(row(finalOrders([],{"54":12},{},master,{}, {},{"54":1.4}),"54").quantity,2);
 });
-test("Venue contacts resolve to D1 contact phone while explicit manual numbers are kept",()=>{
- const venue={contactName:"Duty  Manager",contactPhone:""};
+test("Only the chosen event contact syncs from D1 and manual numbers are kept",()=>{
  const contacts=[{name:"Duty Manager",phone:"07700000001"}];
- assert.equal(masterSelection(venue,contacts,"","").phone,"07700000001");
- assert.equal(masterSelection(venue,contacts,"Duty Manager","07700000002").phone,"07700000002");
+ assert.equal(masterSelection(contacts,"","").phone,"");
+ assert.equal(masterSelection(contacts,"Duty Manager","07700000002").phone,"07700000002");
+});
+
+test("A selected alcohol item without a guide stays editable in its source group",()=>{
+ const input={guests:{Dinner:100},softPackage:"None",alcoholPackage:true,alcohol:[{id:"705",service:"Unknown service"}]};
+ const missing=calculateOrder(data,validatePlan(input));
+ assert.deepEqual(missing.unresolvedGuides,["705"]);
+ assert.equal(row(missing.breakdownRows,"705").editable.Alcohol,true);
+ assert.match(row(missing.breakdownRows,"705").warning,/No quantity guide/);
+ assert.equal(row(missing.order,"705"),undefined);
+ const resolved=calculateOrder(data,validatePlan({...input,componentOverrides:{"705":{Alcohol:3}}}));
+ assert.deepEqual(resolved.unresolvedGuides,[]);
+ assert.equal(row(resolved.breakdownRows,"705").warning,undefined);
+ assert.equal(row(resolved.order,"705").quantity,3);
+ assert.deepEqual(resolved.issues,[]);
+ const manual=calculateOrder(data,validatePlan({...input,alcohol:[{...input.alcohol[0],override:2}]}));
+ assert.deepEqual(manual.issues,[]);
+ assert.deepEqual(manual.unresolvedGuides,[]);
+ assert.equal(row(manual.order,"705").quantity,2);
 });
