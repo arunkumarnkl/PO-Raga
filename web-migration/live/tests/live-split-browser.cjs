@@ -128,7 +128,7 @@ async function verify(){
   await page.getByRole("button",{name:"Add alcohol item"}).click();
   await $("#po-order-table").getByText("Example Vodka",{exact:true}).waitFor();
   await $("#po-alcohol-filter").fill("No Guide");
-  await page.getByRole("option",{name:"No Guide Gin"}).click();
+  await $("#po-alcohol-filter-results").getByRole("option",{name:"No Guide Gin"}).click();
   await page.getByRole("button",{name:"Add alcohol item"}).click();
   const red=$("#po-order-table .po-row-warning");
   await red.getByText("No quantity guide. Enter a manual Alc quantity.",{exact:true}).waitFor();
