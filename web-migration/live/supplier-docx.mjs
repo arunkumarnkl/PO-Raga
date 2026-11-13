@@ -8,7 +8,7 @@ const X=xmlEscape;
 const twip=(n)=>String(Math.round(n));
 const clamp=(value,max)=>String(value??"").replace(/[\u0000-\u001f]/g," ").slice(0,max);
 const n=(value)=>Number.isFinite(Number(value))?Number(value):0;
-const para=(value,{bold=false,size=150,color="1D2838",align="left",keepNext=false,spacing=12}={})=>
+const para=(value,{bold=false,size=240,color="1D2838",align="left",keepNext=false,spacing=12}={})=>
   '<w:p><w:pPr><w:spacing w:before="0" w:after="'+twip(spacing)+'" w:line="215" w:lineRule="auto"/>'+
   (keepNext?'<w:keepNext/>':"")+
   (align==="center"?'<w:jc w:val="center"/>':align==="right"?'<w:jc w:val="right"/>':"")+
@@ -16,8 +16,8 @@ const para=(value,{bold=false,size=150,color="1D2838",align="left",keepNext=fals
   '<w:sz w:val="'+twip(size/10)+'"/><w:color w:val="'+color+'"/>'+
   '<w:rFonts w:ascii="Aptos" w:hAnsi="Aptos"/></w:rPr>'+
   '<w:t xml:space="preserve">'+X(clamp(value,700))+'</w:t></w:r></w:p>';
-const cols=[5150,1320,3900],total=cols.reduce((a,b)=>a+b,0);
-const cell=(value,width,{bold=false,align="left",size=150,keepNext=false,color="1D2838",span=1,skipSplit=false}={})=>
+const cols=[5200,1620,3550],total=cols.reduce((a,b)=>a+b,0);
+const cell=(value,width,{bold=false,align="left",size=240,keepNext=false,color="1D2838",span=1,skipSplit=false}={})=>
   '<w:tc><w:tcPr><w:tcW w:w="'+twip(width)+'" w:type="dxa"/>'+
   (span>1?'<w:gridSpan w:val="'+span+'"/>':"")+
   '<w:tcMar><w:top w:w="35" w:type="dxa"/><w:bottom w:w="35" w:type="dxa"/>'+
@@ -38,11 +38,11 @@ export function supplierItems(snapshot,source,ingredientsById={}){
  const seen=new Set();
  const rows=filtered.map(row=>{
   const id=String(row.id??""),quantity=n(row.quantity);
-  if(!/^\d+$/.test(id)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10000000||seen.has(id))throw Error("INVALID_SNAPSHOT_ITEM");
+  if(!(/^[0-9]+$/.test(id)||/^manual-[a-z0-9-]{1,40}$/.test(id))||!Number.isSafeInteger(quantity)||quantity<1||quantity>10000000||seen.has(id))throw Error("INVALID_SNAPSHOT_ITEM");
   if(typeof row.ingredient!=="string"||!row.ingredient.trim())throw Error("INVALID_SNAPSHOT_ITEM");
   seen.add(id);
   const m=ingredientsById[id]||{};
-  const category=displayCategory(m.category?m:{category:row.category||"Others",Source:row.source},source);
+  const category=id.startsWith("manual-")?(row.category||"Others"):displayCategory(m.category?m:{category:row.category||"Others",Source:row.source},source);
   return {id,category,item:clamp(row.ingredient.trim(),200),quantity,unit:clamp(row.unit||"Unit",25),remarks:clamp(row.remarks||"",400)};
  });
  rows.sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||
@@ -56,7 +56,7 @@ export function exportSuppliers(snapshot){
 export function validExportFields(fields){
  if(!fields||typeof fields!=="object"||Array.isArray(fields))throw Error("INVALID_EXPORT_FIELDS");
  const source=String(fields.source||"").trim(),vendorId=String(fields.vendorId||"").trim();
- if(!["Supplier","Majestics","Unit"].includes(source)||!/^\d{1,6}$/.test(vendorId))throw Error("INVALID_SUPPLIER_SELECTION");
+ if(!["Supplier","Majestics","Unit"].includes(source)||(source!=="Unit"&&!/^\d{1,6}$/.test(vendorId)))throw Error("INVALID_SUPPLIER_SELECTION");
  const deliveryDate=String(fields.deliveryDate||"").trim(),deliveryTime=String(fields.deliveryTime||"").trim();
  const deliveryAddress=String(fields.deliveryAddress||"").trim(),deliveryContact=String(fields.deliveryContact||"").trim();
  if(!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)||!Number.isFinite(Date.parse(deliveryDate+"T12:00:00")))throw Error("DELIVERY_DATE_REQUIRED");
@@ -64,7 +64,9 @@ export function validExportFields(fields){
  if(deliveryAddress.length<8||deliveryAddress.length>350)throw Error("DELIVERY_ADDRESS_REQUIRED");
  if(deliveryContact.length<2||deliveryContact.length>130)throw Error("DELIVERY_CONTACT_REQUIRED");
  if(Object.values(fields).some(v=>typeof v==="string"&&/[\u0000-\u0008\u000e-\u001f]/.test(v)))throw Error("INVALID_EXPORT_FIELDS");
- return {source,vendorId,deliveryDate,deliveryTime,deliveryAddress,deliveryContact};
+ const eventNumber=String(fields.eventNumber??"").trim();
+ if(source==="Unit"&&(!eventNumber||eventNumber.length>60||/[\u0000-\u001f]/.test(eventNumber)))throw Error("EVENT_NUMBER_REQUIRED");
+ return {source,vendorId:source==="Unit"?"":vendorId,deliveryDate,deliveryTime,deliveryAddress,deliveryContact,eventNumber};
 }
 function wordFilename(parts){
  return parts.map(x=>String(x||"").normalize("NFKD").replace(/[^\w -]/g,"").trim().replace(/\s+/g,"-").slice(0,55)).filter(Boolean).join("_").slice(0,190)+".docx";
@@ -73,47 +75,47 @@ export function supplierDocxFilename({number,source,vendorName,venue}){
  return wordFilename([number,vendorName||source,venue]);
 }
 export function createSupplierDocx({order,snapshot,source,vendor,delivery,masters={}}){
- if(!order||!snapshot||!vendor||!delivery)throw Error("INVALID_EXPORT_CONTEXT");
+ if(!order||!snapshot||(source!=="Unit"&&!vendor)||!delivery)throw Error("INVALID_EXPORT_CONTEXT");
  const items=supplierItems(snapshot,source,masters);
  if(!items.length)throw Error("SUPPLIER_HAS_NO_ITEMS");
  if(items.length>750)throw Error("DOCUMENT_TOO_LARGE");
- const supplierName=String(vendor.vendor_name||"").trim(),supplierAddress=String(vendor.Address||"").trim();
- if(!supplierName||!supplierAddress)throw Error("SUPPLIER_MASTER_INCOMPLETE");
+ const unit=source==="Unit",supplierName=unit?"":String(vendor.vendor_name||"").trim();
+ if(!unit&&!supplierName)throw Error("SUPPLIER_MASTER_INCOMPLETE");
+ if(unit&&!String(delivery.eventNumber||"").trim())throw Error("EVENT_NUMBER_REQUIRED");
  const eventName=String(order.event_name||""),venue=String(order.venue||""),number=String(order.po_number||"");
  if(!eventName||!venue||!number||!/^RAG-\d{4}-\d{5,}$/.test(number))throw Error("INVALID_PO_METADATA");
  // Inlined text wordmark is used until an approved private logo asset is linked.
  // The wordmark and title deliberately share one fixed row, as in the original Streamlit PO.
  const title=table([tr([
   cell("RAGASAAN",3100,{bold:true,size:230,color:"53338C"}),
-  cell("PURCHASE ORDER",7270,{bold:true,size:260,color:"233155",align:"center"})
+  cell(unit?"WAREHOUSE PURCHASE ORDER":"PURCHASE ORDER",7270,{bold:true,size:260,color:"233155",align:"center"})
  ],{keep:true})],[3100,7270]);
  const infoRows=[
-  ["PO Number",number,"Supplier",supplierName],
+  ["PO Number",number,unit?"Event No":"Supplier",unit?delivery.eventNumber:supplierName],
   ["Event",eventName,"Venue",venue],
-  ["Supplier Address",supplierAddress,"Delivery Date",delivery.deliveryDate],
-  ["Delivery Address",delivery.deliveryAddress,"Delivery Time",delivery.deliveryTime],
-  ["Delivery Contact",delivery.deliveryContact,"Order Revision",String(order.revision||1)]
+  ["Delivery Address",delivery.deliveryAddress,"Delivery Date",delivery.deliveryDate],
+  ["Delivery Contact",delivery.deliveryContact,"Delivery Time",delivery.deliveryTime]
  ];
- const metaWidth=[1650,3700,1600,3420],meta=table(infoRows.map(r=>tr(r.map((text,i)=>
-  cell(text,metaWidth[i],{bold:i%2===0,size:i%2===0?125:142,color:i%2===0?"61596A":"20252F"})),{keep:true})),metaWidth);
+ const metaWidth=[1800,3450,1600,3520],meta=table(infoRows.map(r=>tr(r.map((text,i)=>
+  cell(text,metaWidth[i],{bold:i%2===0,size:240,color:i%2===0?"61596A":"20252F"})),{keep:true})),metaWidth);
  const sectionHeader=tr([
-  cell("Item Name",cols[0],{bold:true,size:155}),
-  cell("Qty",cols[1],{bold:true,size:155,align:"right"}),
-  cell("Remarks",cols[2],{bold:true,size:155})
+  cell("Item Name",cols[0],{bold:true,size:240}),
+  cell("Qty",cols[1],{bold:true,size:240,align:"right"}),
+  cell("Remarks",cols[2],{bold:true,size:240})
  ],{header:true,keep:true});
  const grid=[sectionHeader];
  let last=null;
  for(const item of items){
   if(item.category!==last){
    // Keep category on the same page as its first ingredient; no coloured shading.
-   grid.push(tr([cell(item.category.toUpperCase(),total,{bold:true,size:144,keepNext:true,color:"433275",span:3})],{keep:true}));
+   grid.push(tr([cell(item.category.toUpperCase(),total,{bold:true,size:240,keepNext:true,color:"433275",span:3})],{keep:true}));
    last=item.category;
   }
   const qty=String(item.quantity)+(item.unit?" "+item.unit:"");
   grid.push(tr([
-   cell(item.item,cols[0],{size:145}),
-   cell(qty,cols[1],{size:145,align:"right",bold:true}),
-   cell(item.remarks,cols[2],{size:140})
+   cell(item.item,cols[0],{size:240}),
+   cell(qty,cols[1],{size:240,align:"right",bold:true}),
+   cell(item.remarks,cols[2],{size:240})
   ],{keep:true}));
  }
  // A4 portrait and fixed dimensions; Word paginates lengthy category sections automatically.
@@ -122,12 +124,12 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   '<w:pgMar w:top="700" w:right="765" w:bottom="710" w:left="765" w:header="340" w:footer="340" w:gutter="0"/>'+
   '</w:sectPr>';
  const body=title+para(" ",{size:20,spacing:35})+meta+para(" ",{size:20,spacing:35})+
-  table(grid)+para("Purchase quantities are consolidated by ingredient. No meal-by-meal breakdown is included.",{size:125,color:"6E7080",spacing:25})+page;
+  table(grid)+para("Purchase quantities are consolidated by ingredient. No meal-by-meal breakdown is included.",{size:240,color:"6E7080",spacing:25})+page;
  const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>'+body+'</w:body></w:document>';
  const footer='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
-  para("RAGASAAN   |   "+number+"   |   Supplier: "+supplierName,{size:120,color:"7B7689"})+
+  para("RAGASAAN   |   "+number+(unit?"   |   Event No: "+delivery.eventNumber:"   |   Supplier: "+supplierName),{size:240,color:"7B7689"})+
   '</w:ftr>';
  const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+

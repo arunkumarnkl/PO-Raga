@@ -57,7 +57,7 @@ test("Venue/contact sync and supplier export inputs are wired without invalidati
   assert.ok(html.includes('id="'+id+'"'),"Missing "+id);
  assert.ok(ui.includes('options=await call("/api/po/options")'),"Opening PO must refresh master lists from live D1");
  assert.ok(ui.includes("populateMasterChoices()"));
- assert.ok(ui.includes('if(event.target?.closest?.("#po-word-export"))return;markUnsaved();'),
+ assert.ok(ui.includes('if(event.target?.closest?.("#po-word-export, .po-manual-entry"))return;markUnsaved();'),
   "Export-only delivery data must not hide Word controls");
  assert.ok(ui.includes("contactOnDayName:value"));
  assert.ok(ui.includes("contactOnDayPhone:value"));

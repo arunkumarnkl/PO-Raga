@@ -17,7 +17,7 @@
 <button type="submit">Change password</button><button type="button" id="cancel-password" class="secondary">Cancel</button></form></section>
 <section id="workspace" hidden><div class="workspace-head"><div><h1>Secure Ragasaan Workspace</h1><p id="who"></p></div>
 <div class="actions"><button id="open-admin-studio" class="secondary" hidden>⚙️ Admin Settings</button><button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button></div></div>
-<div class="grid"><div class="panel"><h2>Purchase Orders</h2><p>Calculate purchase requirements, save numbered drafts and preview/download a separate three-column Word purchase order for each supplier.</p><button type="button" id="open-po" class="secondary">Open calculation workspace</button></div>
+<div class="grid"><div class="panel"><h2>Purchase Orders</h2><p>Calculate purchase requirements, save numbered drafts and preview/download a separate three-column Word purchase order for each supplier.</p><button type="button" id="open-po" class="secondary">Open calculation workspace</button> <button type="button" id="po-history-open" class="secondary">Stored POs</button></div>
 <div class="panel"><h2>Recipe Book</h2><p>Browse the read-only recipe book from the protected master database.</p><button type="button" id="open-recipes" class="secondary">View protected Recipe Book</button></div></div>
 
 <section class="panel compact-wizard" id="po-workspace" hidden>
@@ -33,9 +33,10 @@
       <h3>Event and meal sessions</h3>
       <div class="po-grid po-event-grid">
         <label>Event name<input name="eventName" id="po-name" placeholder="Wedding / event" required maxlength="100"></label>
+        <label>Event No <small>(Warehouse PO)</small><input id="po-event-no" maxlength="60" placeholder="e.g. EVT-0248"></label>
         <label>Event date<input name="eventDate" type="date" id="po-date" required></label>
         <label>Venue<input name="venue" id="po-venue" list="po-venue-list" placeholder="Choose a saved venue or type a new one" required maxlength="150"><datalist id="po-venue-list"></datalist></label>
-        <label>Soft drinks<select id="po-soft"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
+        <label>Soft drinks<select id="po-soft"><option selected>Regular</option><option value="None">No soft drinks package</option><option>Glass</option><option>Canned</option></select></label>
         <label>Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
         <label>Alcohol Package<select id="po-alcohol-enabled"><option value="no">No</option><option value="yes">Yes</option></select></label>
       </div>
@@ -58,6 +59,7 @@
       </div>
       
       <h3>Guest and table counts</h3>
+      <label class="po-ratio">Guests per table<input id="po-guests-per-table" type="number" min="1" max="1000" value="10" title="Auto tables = guests divided by this number, rounded up"></label>
       <div class="po-sessions">
         <label>Breakfast guests<input id="po-b" type="number" min="0" max="100000" value="0"></label>
         <label>Breakfast tables<input id="po-bt" type="number" min="0" max="10000" placeholder="Auto"></label>
@@ -85,6 +87,21 @@
     </section>
     <section class="po-stage" data-po-panel="3" hidden>
       <h3>Single consolidated quantity table</h3>
+      <details class="po-manual-entry"><summary>Add a manual item</summary>
+        <div class="po-grid po-manual-grid">
+          <label>Item type<select id="po-manual-kind"><option value="catalog">Existing catalog item</option><option value="custom">New item for this PO only</option></select></label>
+          <label id="po-manual-catalog-wrap">Catalog item<select id="po-manual-catalog"></select></label>
+          <label data-po-custom hidden>Item name<input id="po-manual-name" maxlength="160"></label>
+          <label data-po-custom hidden>Category<select id="po-manual-category"></select></label>
+          <label data-po-custom hidden>Source<select id="po-manual-source"><option value="Unit">Warehouse (Unit)</option><option>Supplier</option><option>Majestics</option></select></label>
+          <label data-po-custom hidden>Unit<input id="po-manual-unit" maxlength="24" value="Unit"></label>
+          <label data-po-custom hidden>Net price per unit (£), if known<input id="po-manual-price" type="number" min="0" step="any"></label>
+          <label>Quantity (purchase units)<input id="po-manual-qty" type="number" min="0.001" step="any" value="1"></label>
+          <label>Remarks<input id="po-manual-remarks" maxlength="240"></label>
+        </div>
+        <button type="button" id="po-manual-add" class="secondary">Add to this PO</button>
+        <div id="po-manual-list" class="po-selected"></div>
+      </details>
       <p class="po-hint">Breakfast (B), Lunch (L), Dinner (D), Rec Drinks (Rec D) and Alcohol columns show rounded figures. The single <strong>Order Qty</strong> field shows the calculated order automatically and can be edited. Internally, fractional demand is added first and supplier packs are rounded only once.</p>
     </section>
     <section class="po-stage" data-po-panel="4" hidden>
@@ -92,13 +109,12 @@
       <p class="po-hint">Use the Supplier dropdown in the same table to review one supplier at a time. No duplicate supplier sections.</p>
       <div class="po-actions">
         <button type="button" id="po-save-draft">Save Draft · Unique PO Number</button>
-        <button type="button" class="secondary" id="po-history-open">Past Drafts</button>
       </div>
       <p id="po-save-status" aria-live="polite"></p>
 
       <section id="po-word-export" class="po-word-export" hidden>
         <h3><icon>📄</icon> Supplier-wise Word Purchase Orders</h3>
-        <p class="po-hint">Each supplier receives a separate A4 Word document. The item table contains <strong>Item Name · Qty · Remarks</strong> only, grouped by category. No session-wise breakdown and no estimated prices. Quantities come from the saved D1 order revision.</p>
+        <p class="po-hint">Suppliers and the company warehouse receive separate A4 Word documents. The item table contains <strong>Item Name · Qty · Remarks</strong> only, grouped by category. No session-wise breakdown and no estimated prices. Quantities come from the saved D1 order revision.</p>
         <div class="po-export-header-fields">
           <label>Delivery date<input id="po-export-date" type="date" required></label>
           <label>Delivery time<input id="po-export-time" type="time" required></label>
@@ -109,7 +125,7 @@
         <p id="po-export-message" class="po-hint" aria-live="polite"></p>
         <div id="po-word-preview" class="po-word-preview" hidden aria-label="Saved supplier purchase order preview"></div>
       </section>
-      <section id="po-history" hidden><h3>Saved purchase orders</h3><div class="tablewrap"><table><thead><tr><th>PO Number</th><th>Event</th><th>Date</th><th>Status</th><th>Revision</th><th>Open</th></tr></thead><tbody id="po-history-body"></tbody></table></div></section>
+
     </section>
   </form>
   <div id="po-output" hidden>
@@ -138,6 +154,11 @@
     <button type="button" id="po-next">Next: Drinks & Alcohol</button>
   </div>
 </section>
+<section id="po-history" class="panel" hidden>
+  <div class="workspace-head"><div><h2>Stored Purchase Orders</h2><p>Browse by year, month, event date and venue.</p></div><button type="button" class="secondary" id="po-history-close">Close</button></div>
+  <div id="po-history-body" class="po-archive"></div>
+  <button type="button" class="secondary" id="po-history-more" hidden>Load older orders</button>
+</section>
 <section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2>Recipe Book · Read-only</h2><p>Imported securely from the private repository. Recipes contain ingredient names and quantities, but no supplier prices.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><label>Filter recipes<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section>
 
 <section id="admin-studio" class="panel admin-studio" hidden>
@@ -148,7 +169,6 @@
     <button type="button" data-admin-tab="ingredients" class="secondary">🥫 Ingredients Master</button>
     <button type="button" data-admin-tab="recipes" class="secondary">📒 Recipe Management</button>
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
-    <button type="button" data-admin-tab="guide" class="secondary">📖 Calculation Guide</button>
     <button type="button" data-admin-tab="users" class="secondary">🔐 Users & Diagnostics</button>
   </nav>
   <section class="admin-pane" data-admin-pane="vendors" hidden>
@@ -169,7 +189,7 @@
     <details><summary>Recipe image references</summary><p>Manage existing image references here. Secure image uploads require a separate private media-storage endpoint and are not yet enabled.</p><div id="admin-image-editor"></div></details>
   </section>
   <section class="admin-pane" data-admin-pane="formulas" hidden>
-    <div class="admin-note"><strong>Formula Studio</strong> · <strong>Hybrid mode (Option C)</strong> · Only ingredients with an active meal formula, a defined alcohol guide or an active hybrid rule are listed. Pick a category and an item, choose a calculation method, compare 100–700 guest quantities, then save. Recipe-only items are managed in Recipe Management.</div>
+    <div class="admin-note"><strong>Editable calculations</strong> · Choose a meal, then a category and an item. Set a rate per guest, per table, a fixed quantity or guest-count bands. Check the preview before saving. Recipe ingredients are edited in Recipe Management.</div>
     <div class="admin-formula-toolbar">
       <label>Session<select id="admin-formula-meal"><option>Breakfast</option><option>Lunch</option><option selected>Dinner</option></select></label>
       <label>Soft drinks<select id="admin-formula-soft"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
@@ -210,7 +230,7 @@
       <h4>Before / After · estimated supplier packs</h4>
       <div id="admin-hybrid-preview" class="tablewrap"></div>
       <div class="admin-form-actions">
-        <button type="button" id="admin-hybrid-save">Save Hybrid Rule</button>
+        <button type="button" id="admin-hybrid-save">Save Calculation</button>
         <button type="button" id="admin-hybrid-disable" class="secondary" hidden>Use original formula</button>
         <span class="po-hint" id="admin-hybrid-save-note"></span>
       </div>
@@ -219,28 +239,16 @@
       <button type="button" class="secondary" data-admin-formula-edit="po_rules">Meal-service formulas</button>
       <button type="button" class="secondary" data-admin-formula-edit="po_alcohol_matrix">Alcohol guest-band matrix</button>
       <button type="button" class="secondary" data-admin-formula-edit="ingredients">Pack sizes & garnish yields</button>
-      <button type="button" class="secondary" data-admin-formula-edit="po_settings">General calculation settings</button>
+      <button type="button" class="secondary" data-admin-formula-edit="po_settings">VAT, default juices & other settings</button>
     </div>
     <div id="admin-formula-editor"></div>
-  </section>
-  <section class="admin-pane" data-admin-pane="guide" hidden>
-    <h3>Calculation Guide · How to use Formula Studio</h3>
-    <p class="po-hint">This guide explains the calculation in everyday terms. You do not need to write a formula unless you use Advanced Rules.</p>
-    <div class="admin-guide-grid">
-      <article><h4>1. Find the item</h4><p>Open <strong>Editable Formulas</strong>. Select Water, Juices, Beer or another category. The list shows only products with a defined rule. Unconfigured ingredients remain in Ingredients Master.</p></article>
-      <article><h4>2. Choose the calculation</h4><p><strong>Per Guest:</strong> items × guests. <strong>Per Table:</strong> items × tables. <strong>Fixed:</strong> same quantity for any booked session. <strong>Guest Band:</strong> set 100–700 guest quantities, interpolated between those points.</p></article>
-      <article><h4>3. Compare results</h4><p>Check Before / After for all seven guest counts. Each number is an estimated order quantity in packs, bottles or units. Look for unexpected changes before saving.</p></article>
-      <article><h4>4. Save safely</h4><p>Admin saves to private D1 with change history. A hybrid rule replaces the original meal rule for that ingredient/session; it does not add a duplicate demand. You can switch back to the original rule.</p></article>
-      <article><h4>Recipes and garnish yield</h4><p>Recipe ingredients come from selected drinks × servings. A garnish with Yield = 8 means one fruit/unit provides eight garnishes. Edit its yield in Ingredients Master; do not set a standalone guest rate unless you want a separate event requirement.</p></article>
-      <article><h4>Supplier order rounding</h4><p>Example: 46 individual bottles required, supplier case size 12 → <strong>4 cases</strong> ordered. Each session and drink contributes to 46 first; only then is the case quantity rounded up.</p></article>
-    </div>
-    <details><summary>Advanced calculation symbols (for administrators)</summary><p>GST = guests in selected meal, TBL = tables, PACK = case size, BOTTLE = bottle size, YIELD = portions per unit, B_GST / L_GST = Breakfast/Lunch guests. Original formulas use these safe symbols. Individual-basis rules return pieces/bottles; Purchase-basis rules return fractions of a supplier pack.</p></details>
-    <h4>Database and change history</h4><div id="admin-overview"></div>
-    <h4>Recent master changes</h4><div id="admin-audit"></div>
   </section>
   <section class="admin-pane" data-admin-pane="users" hidden>
     <h3>Users & Diagnostics</h3>
     <p>Keep using the secure Cloudflare user-management controls below. Accounts are stored separately from ingredient, formula and recipe masters.</p>
+    <h4>Database and change history</h4><div id="admin-overview"></div>
+    <h4>Recent master changes</h4><div id="admin-audit"></div>
+
   </section>
 </section>
 <section id="admin" class="panel" hidden><h2>Administrator · Users</h2><p>Only administrators can create accounts or change roles. New users must change their password at first login.</p><form id="new-user-form" class="horizontal">

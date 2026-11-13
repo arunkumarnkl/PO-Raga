@@ -21,7 +21,7 @@ test("All-master guest bands report exact meal rule consumption and only applica
  assert.deepEqual(grid.guestBands,[100,200,300,400,500,600,700]);
  const water=grid.rows.find(r=>r.id==="54"),juice=grid.rows.find(r=>r.id==="72");
  assert.equal(water.quantity[100],2);
- assert.equal(water.quantity[700],10);
+ assert.equal(water.quantity[700],12);
  assert.equal(juice.quantity[100],1);
  const vodka=grid.rows.find(r=>r.id==="705");
  assert.equal(vodka.mode,"Alcohol guide");
@@ -32,7 +32,8 @@ test("All-master guest bands report exact meal rule consumption and only applica
  const glass=grid.rows.find(r=>r.id==="201");
  assert.equal(glass,undefined,"Unconfigured glassware must be hidden");
  assert.ok(grid.rows.every(r=>["Meal rule","Alcohol guide","Hybrid"].includes(r.mode)));
- assert.equal(grid.tableRatio,12);
+ assert.equal(grid.tableRatio,10);
+ assert.equal(juice.quantity[200],2);
 });
 test("Row edits preserve ingredient IDs and forbid unsupported fields",()=>{
  const patched=applyMasterPatch("ingredients",ingredients,"patch",{index:1,changes:{"Yield":10,"case size":6}});
@@ -88,7 +89,7 @@ test("Admin tab taxonomy and Event step match approved Streamlit layout",()=>{
  const start=html.indexOf('data-po-panel="1"'),end=html.indexOf('data-po-panel="2"');
  assert.ok(start>=0&&end>start);
  for(const id of ["po-small-water","po-juice-Breakfast","po-juice-Lunch","po-juice-Dinner"])assert.ok(html.indexOf('id="'+id+'"')>start&&html.indexOf('id="'+id+'"')<end);
- for(const tab of ["vendors","ingredients","recipes","formulas","guide","users"])assert.ok(html.includes('data-admin-tab="'+tab+'"'));
+ for(const tab of ["vendors","ingredients","recipes","formulas","users"])assert.ok(html.includes('data-admin-tab="'+tab+'"'));
  for(const name of ["100","200","300","400","500","600","700"])assert.ok(html.includes("<th>"+name+"</th>")||html.includes("<th>"+name+"*</th>"));
  assert.ok(app.includes('profile.role!=="Admin"'));
  assert.ok(app.includes("mountAdminUI"));

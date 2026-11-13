@@ -1,6 +1,6 @@
 // Admin-only D1 master-data workspace. Never expose raw masters through public assets.
 // All edits are optimistic, recorded, validated and limited to the isolated staging D1.
-import {records,indexIngredients,mealDemand,packFactor,purchaseUnit,displayCategory,displayCategoryRank,interpolateGuide,evaluateFormula} from "./po-engine.mjs";
+import {records,indexIngredients,mealDemand,effectiveMealRules,DEFAULT_GUESTS_PER_TABLE,packFactor,purchaseUnit,displayCategory,displayCategoryRank,interpolateGuide,evaluateFormula} from "./po-engine.mjs";
 import {normalizeHybridGuide,HYBRID_METHODS,HYBRID_GUEST_BANDS,mergeHybridMealDetails} from "./hybrid-engine.mjs";
 const ALLOWED=new Set(["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices","vendor_data","venue","contacts","po_recipe_notes","po_recipe_images"]);
 const EDITABLE={
@@ -106,7 +106,7 @@ export function applyMasterPatch(dataset,matrix,operation,input){
 export function buildGuestGrid(data,{meal="Dinner",soft="Regular",mixer="Regular",service="Bar"}={}){
  if(!["Breakfast","Lunch","Dinner"].includes(meal))throw Error("INVALID_MEAL");
  if(!["Regular","Glass","Canned"].includes(soft)||!["Regular","Glass","Canned"].includes(mixer))throw Error("INVALID_PACK_OPTION");
- const masters=indexIngredients(records(data.ingredients)),rules=records(data.po_rules),matrix=records(data.po_alcohol_matrix),settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));
+ const masters=indexIngredients(records(data.ingredients)),rules=effectiveMealRules(records(data.po_rules)),matrix=records(data.po_alcohol_matrix),settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));
  const juiceId=String(settings[meal+"_Juice_ID"]||"");
  const hybrids=(data.hybridGuides||[]).filter(r=>r.meal===meal&&[true,1,"1"].includes(r.active));
  const activeRules=rules.filter(rule=>{
@@ -123,7 +123,7 @@ export function buildGuestGrid(data,{meal="Dinner",soft="Regular",mixer="Regular
  const demandByGuest={},issues=[];
  for(const guest of guestBands){
   const guests={Breakfast:0,Lunch:0,Dinner:0},tables={Breakfast:0,Lunch:0,Dinner:0};
-  guests[meal]=guest;tables[meal]=Math.ceil(guest/Number(settings.Tables_Per_Guests||12));
+  guests[meal]=guest;tables[meal]=Math.ceil(guest/DEFAULT_GUESTS_PER_TABLE);
   const base=mealDemand({rules,guests,tables,juiceIds:{[meal]:juiceId},smallWater:false,softPackage:soft,mixerPackage:mixer},masters);
   const merged=mergeHybridMealDetails(base.details,hybrids,masters,{guests,tables,alcoholPackage:true},packFactor,purchaseUnit);
   issues.push(...base.issues,...merged.issues);
@@ -145,12 +145,12 @@ export function buildGuestGrid(data,{meal="Dinner",soft="Regular",mixer="Regular
   for(const guest of guestBands){
    let raw=demandByGuest[guest][iid];
    if(raw===undefined&&!hybrid&&guide)raw=interpolateGuide(guide,guest)*Number(guide.bottles_per_guide_unit||0);
-   quantity[guest]=raw===undefined||factor<=0?null:Math.ceil(raw/factor-1e-10);
+   quantity[guest]=raw===undefined||factor<=0?null:Math.ceil(raw/factor);
   }
   rows.push({id:iid,category:displayCategory(m,m.Source),name:String(m.item||""),mode,formula,quantity,unit:purchaseUnit(m),source:String(m.Source||""),caseSize:Number(m["case size"]||0),bottleSize:Number(m["Bottle Size"]||0),yield:Number(m.Yield||0),rawCategory:String(m.category||""),guideCode:guide?.code||null,ruleIds:currentRules.map(r=>r.rule_id),hybridMethod:hybrid?.method||null,hybridRevision:hybrid?.revision||0});
  }
  rows.sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||a.name.localeCompare(b.name));
- return {rows,issues:[...new Set(issues)],guestBands,meal,soft,mixer,service,tableRatio:Number(settings.Tables_Per_Guests||12),defaultJuiceId:juiceId,notes:"Only ingredients with active meal formulas, explicit hybrid rules or an alcohol guide for this service are displayed. All values are standalone order-pack estimates. Recipe-only ingredients are excluded because drink servings are unknown. The 700-pax alcohol value is extrapolated unless an explicit matrix anchor exists."};
+ return {rows,issues:[...new Set(issues)],guestBands,meal,soft,mixer,service,tableRatio:DEFAULT_GUESTS_PER_TABLE,defaultJuiceId:juiceId,notes:"Only ingredients with active meal formulas, explicit hybrid rules or an alcohol guide for this service are displayed. All values are standalone order-pack estimates. Recipe-only ingredients are excluded because drink servings are unknown. The 700-pax alcohol value is extrapolated unless an explicit matrix anchor exists."};
 }
 async function snapshot(db,dataset){const r=await db.prepare("SELECT dataset,payload,row_count,imported_at,revision FROM po_master_snapshots WHERE dataset=?").bind(dataset).first();if(!r)throw Error("MASTER_NOT_IMPORTED");return {name:dataset,rows:JSON.parse(r.payload),revision:Number(r.revision||0),importedAt:r.imported_at};}
 async function safeBody(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const t=await request.text();if(t.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(t);}
@@ -201,7 +201,13 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   const dataset=path.slice(7);
   if(!ALLOWED.has(dataset))return fail("INVALID_DATASET",404);
   const current=await snapshot(env.DB,dataset);
-  if(method==="GET")return reply({ok:true,dataset,headers:current.rows[0]||[],rows:current.rows.slice(dataset==="recipe"?2:1),rowStart:dataset==="recipe"?2:1,revision:current.revision,importedAt:current.importedAt});
+  if(method==="GET"){
+   let ingredientNames;
+   if(dataset==="recipe"){
+    const ingredientMaster=await snapshot(env.DB,"ingredients");
+    ingredientNames=Object.fromEntries(Object.entries(indexIngredients(records(ingredientMaster.rows))).map(([id,item])=>[id,item.item]));
+   }
+   return reply({ok:true,dataset,headers:current.rows[0]||[],ingredientNames,ingredientLabels:dataset==="recipe"?current.rows[1]:undefined,rows:current.rows.slice(dataset==="recipe"?2:1),rowStart:dataset==="recipe"?2:1,revision:current.revision,importedAt:current.importedAt});}
   if(method!=="PATCH"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const body=await safeBody(request);
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision!==current.revision)return fail("REVISION_CONFLICT",409);

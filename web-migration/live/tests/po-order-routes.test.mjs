@@ -131,9 +131,42 @@ test("UI has server-backed Preview and Download buttons visible after successful
  const html=fs.readFileSync("live/public/index.html","utf8");
  const ui=fs.readFileSync("live/public/po-ui.mjs","utf8");
  assert.ok(html.includes('id="po-word-preview"'));
- assert.ok(ui.includes('previewSupplierWord(source,select,preview)'));
+ assert.ok(ui.includes('previewSupplierWord(source,select,preview,eventNo.value.trim())'));
  assert.ok(ui.includes('"/preview?source="'));
  assert.ok(ui.includes('"/docx"'));
  assert.ok(ui.includes('dirty=false'));
  assert.ok(ui.includes('target.hidden=false;target.scrollIntoView'));
+});
+
+test("Warehouse orders save contact and Event No, preview and export without a vendor",async()=>{
+ const db=mockD1();
+ const response=await route(db,"/api/po/orders","POST",{...plan,contactOnDayPhone:"",eventNumber:"EVT-404",
+  manualItems:[{key:"test-warehouse",name:"Extra labels",unit:"boxes",category:"Others",source:"Unit",quantity:1.4}]});
+ assert.equal(response.status,201);
+ const saved=(await response.json()).order;
+ const doc=await (await route(db,"/api/po/orders/"+saved.id)).json();
+ assert.equal(doc.plan.contactOnDayPhone,"07714133025");
+ assert.equal(doc.plan.eventNumber,"EVT-404");
+ const preview=await (await route(db,"/api/po/orders/"+saved.id+"/preview?source=Unit")).json();
+ assert.equal(preview.eventNumber,"EVT-404");
+ assert.equal(preview.items[0].quantity,2);
+ const download=await route(db,"/api/po/orders/"+saved.id+"/docx","POST",{
+  expectedRevision:1,source:"Unit",eventNumber:"EVT-404",deliveryDate:"2026-11-21",deliveryTime:"18:00",
+  deliveryAddress:"Sample Hall, 14 Sample Road, London W1A 1AA",deliveryContact:"Venue Host 07000 000000"
+ });
+ assert.equal(download.status,200);
+ assert.match(download.headers.get("Content-Disposition"),/_Warehouse_/);
+});
+
+test("Stored archive paginates and preserves owner scope",async()=>{
+ const rows=Array.from({length:101},(_,i)=>({id:String(i),event_date:"2026-11-21",venue:"Sample Hall"}));
+ const db={prepare(sql){
+  assert.match(sql,/WHERE created_by=\? ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET \?/);
+  return {bind(owner,offset){assert.equal(owner,session.id);return {all:async()=>({results:rows.slice(offset,offset+101)})};}};
+ }};
+ const first=await (await route(db,"/api/po/orders?offset=0")).json();
+ assert.equal(first.orders.length,100);assert.equal(first.nextOffset,100);
+ const second=await (await route(db,"/api/po/orders?offset=100")).json();
+ assert.equal(second.orders.length,1);assert.equal(second.nextOffset,null);
+ assert.equal((await route(db,"/api/po/orders?offset=-1")).status,422);
 });

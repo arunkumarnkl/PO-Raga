@@ -229,3 +229,18 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
 .po-word-preview .po-word-category td{font-weight:750;color:#44316b;background:#f6f2fc;border-bottom:1px solid #e1d5f0}
 #po-save-status:not(:empty){padding:7px 9px;border-left:3px solid #a28bca;margin:8px 0}
 #po-export-message.error{color:#ac352f;font-weight:650}
+
+.po-ratio{display:inline-grid;grid-template-columns:auto 4rem;align-items:center;gap:.5rem;margin-bottom:.5rem}
+.po-manual-entry{margin:.35rem 0 .65rem;border:1px solid #e5ddf1;border-radius:.5rem;padding:.5rem .65rem}
+.po-manual-grid{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));margin:.5rem 0}
+.po-archive details{margin:.35rem 0 .35rem .7rem;padding:.35rem .55rem;border-left:2px solid #ddd3ef}
+.po-archive summary{font-weight:650}
+.po-archive-row{display:flex;justify-content:space-between;gap:.5rem;align-items:center;padding:.3rem 0}
+.po-unified-table{min-width:870px}
+.po-unified-table td,.po-unified-table th{padding:.24rem .32rem!important}
+.po-unified-table td:nth-child(2){min-width:80px;width:95px}
+.po-unified-table td:nth-child(3){min-width:160px}
+.po-unified-table td input[type=number]{width:43px!important;min-width:43px;max-width:43px;min-height:25px}
+.po-unified-table tr.po-group-heading th{height:32px}
+.po-unified-table tr.po-breakdown-columns th{top:32px}
+#po-workspace label[hidden],#po-history-more[hidden]{display:none}

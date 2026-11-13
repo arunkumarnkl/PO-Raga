@@ -2,7 +2,7 @@
 // rules; the server validates and applies these without changing legacy rules.
 function mountHybridDesigner({call,$,status,refreshGrid}){
  const bands=[100,200,300,400,500,600,700];
- let row=null,meal="Dinner",revision=0,original=null,tableRatio=12;
+ let row=null,meal="Dinner",revision=0,original=null,tableRatio=10;
  const make=(tag,content="")=>{const node=document.createElement(tag);node.textContent=String(content);return node;};
  const numeric=(x,max)=>x!==""&&x!==null&&x!==undefined&&Number.isFinite(Number(x))&&Number(x)>=0&&Number(x)<=max;
  function formValue(){
@@ -116,7 +116,7 @@ export function mountAdminUI({call,say,$,getProfile}){
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_supplier_prices"]);
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","recipes","formulas","guide","users"];
+ const panes=["vendors","ingredients","recipes","formulas","users"];
  const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Ingredient",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
  let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null;
  const hybridDesigner=mountHybridDesigner({call,$,status:(text,error=false)=>status(text,error),refreshGrid:()=>refreshGrid()});
@@ -182,7 +182,7 @@ export function mountAdminUI({call,say,$,getProfile}){
   const renderList=query=>{
    results.replaceChildren();let displayed=0,total=0;
    for(let i=0;i<rows.length;i++){
-    const rec=rows[i];if(!Array.isArray(rec))continue;
+    const rec=rows[i];if(!Array.isArray(rec)||(currentEditor.dataset==="po_settings"&&rec[0]==="Tables_Per_Guests"))continue;
     const description=currentEditor.dataset==="recipe"?String(rec[0])+" "+String(rec[1]):String(rec.join(" "));
     if(!description.toLowerCase().includes(query.toLowerCase()))continue;
     total++;if(displayed++>=160)continue;
@@ -200,27 +200,28 @@ export function mountAdminUI({call,say,$,getProfile}){
  function showEditForm(index,isNew){
   const m=currentEditor;if(!m)return;
   const p=m.container.querySelector(".admin-edit-form");p.replaceChildren();
-  const row=isNew?m.headers.map(()=>""):m.rows[index];
+  const row=isNew?m.headers.map(()=>""):[...m.rows[index]];
   const absoluteIndex=index+m.rowStart;
   const heading=el("h4",(isNew?"Add":"Edit")+" "+(codeLabel[m.dataset]||m.dataset)+" · "+(isNew?"new":displayRow(m.dataset,row,index).description));
   const fields=el("div");fields.className="admin-fields";
   const inputs=new Map();
   let recipeAdded=null;
+  const productName=j=>m.ingredientNames?.[String(m.headers[j]).replace(/\.0+$/,"")]||m.ingredientLabels?.[j]||"Unnamed product";
   if(m.dataset==="recipe"&&!isNew){
    for(const [field,pos] of [["Category",0],["Drink name",1]]){
     const {label,input}=makeInput(field,row[pos]);inputs.set(String(pos),input);fields.append(label);
    }
    const ingredientRows=[...row.entries()].filter(([j,value])=>j>=2&&m.headers[j]&&Number(value)>0);
    for(const [j,value] of ingredientRows){
-    const name=m.headers[j]||String(j),field="Ingredient "+name+" (qty per drink)";
+    const field=productName(j)+" (qty per drink)";
     const {label,input}=makeInput(field,value,{type:"number"});
     inputs.set(String(j),input);fields.append(label);
    }
-   const listLabel=el("label","Add ingredient by ID");
+   const listLabel=el("label","Add ingredient");
    const sel=document.createElement("select");sel.id="admin-add-recipe-ingredient";
-   const empty=el("option","Choose ingredient ID");empty.value="";sel.append(empty);
-   for(let j=2;j<m.headers.length;j++)if(/^\d+$/.test(m.headers[j])&&(!row[j]||Number(row[j])===0)){
-    const opt=el("option",m.headers[j]);opt.value=String(j);sel.append(opt);
+   const empty=el("option","Choose a product");empty.value="";sel.append(empty);
+   for(let j=2;j<m.headers.length;j++)if(/^\d+(?:\.0+)?$/.test(m.headers[j])&&(!row[j]||Number(row[j])===0)){
+    const opt=el("option",productName(j));opt.value=String(j);sel.append(opt);
    }
    listLabel.append(sel);fields.append(listLabel);
    const q=makeInput("New ingredient quantity","",{type:"number"});q.input.id="admin-new-recipe-qty";fields.append(q.label);
@@ -230,7 +231,8 @@ export function mountAdminUI({call,say,$,getProfile}){
   }else{
    const editable=isNew?m.headers:editableFields(m.dataset,m.headers);
    for(const name of editable){
-    const value=isNew?"":row[m.headers.indexOf(name)]??"";
+    const raw=isNew?"":row[m.headers.indexOf(name)]??"";
+    const value=m.dataset==="contacts"&&name==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):raw;
     if(name==="700"&&m.headers.indexOf(name)<0){
      // Show extrapolation as an editable proposed anchor, but do not save unless changed.
      const p600=Number(row[m.headers.indexOf("600")]||0);const preview=(p600*700/600).toFixed(3);
@@ -341,7 +343,7 @@ export function mountAdminUI({call,say,$,getProfile}){
    else if(tab==="ingredients")await showDataset("ingredients",parentFor(tab));
    else if(tab==="recipes"){await showDataset("recipe",parentFor(tab));}
    else if(tab==="formulas"){await refreshGrid();hybridDesigner.close();}
-   else if(tab==="guide"||tab==="users")await loadOverview();
+   else if(tab==="users")await loadOverview();
   }catch(e){status(e.message,true);}
  }
  $("open-admin-studio").addEventListener("click",async()=>{
