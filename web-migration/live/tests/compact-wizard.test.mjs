@@ -58,16 +58,18 @@ test("Override inputs enforce ingredient IDs and allowed component names",()=>{
  assert.throws(()=>validatePlan({componentOverrides:{"54":{Alcohol:-1}}}));
  assert.throws(()=>validatePlan({componentOverrides:{"54":{Alcohol:"NaN"}}}));
 });
-test("Compact wizard has exactly one editable purchasing table and four distinct steps",()=>{
+test("Live Split keeps one editable purchasing table beside a collapsible input ribbon",()=>{
  const html=fs.readFileSync("live/public/index.html","utf8");
  const ui=fs.readFileSync("live/public/po-ui.mjs","utf8");
  assert.equal((html.match(/id="po-unified-body"/g)||[]).length,1);
- assert.equal((html.match(/data-po-step="/g)||[]).length,4);
- assert.equal((html.match(/data-po-panel="/g)||[]).length,4);
+ assert.doesNotMatch(html,/data-po-step=|data-po-panel=/);
+ for(const id of ["po-ribbon","po-toggle-ribbon","po-recipe-inputs","po-live-main","po-toggle-export","po-live-status"])assert.ok(html.includes('id="'+id+'"'),id);
+ assert.ok(html.indexOf('id="po-recipe-inputs"')<html.indexOf('id="po-live-main"'));
+ assert.ok(html.indexOf('id="po-live-main"')<html.indexOf('id="po-alcohol-panel"'));
  assert.equal(html.includes('id="po-meal-body"'),false);
  assert.equal(html.includes('id="po-order-body"'),false);
  assert.equal(html.includes('id="po-supplier-preview"'),false);
- for(const name of ["Rec Drinks","Alcohol","po-filter-supplier","po-filter-category","po-filter-search","po-save-draft"])assert.ok(html.includes(name),name);
+ for(const name of ["Recipe drinks","Alcohol","po-filter-supplier","po-filter-category","po-filter-search","po-save-draft"])assert.ok(html.includes(name),name);
  assert.ok(ui.includes("componentOverrides"));
  assert.ok(ui.includes("Math.ceil"));
  assert.ok(ui.includes("renderTable"));
@@ -125,7 +127,7 @@ test("Small water and Table Juices belong in Event & Sessions, with one editable
  const html=fs.readFileSync("live/public/index.html","utf8");
  const js=fs.readFileSync("live/public/po-ui.mjs","utf8");
  const css=fs.readFileSync("live/public/style.css","utf8");
- const tab1=html.indexOf('data-po-panel="1"'),tab2=html.indexOf('data-po-panel="2"');
+ const tab1=html.indexOf('id="po-event-inputs"'),tab2=html.indexOf('id="po-recipe-inputs"');
  const water=html.indexOf('id="po-small-water"');
  assert.ok(water>tab1&&water<tab2);
  for(const meal of ["Breakfast","Lunch","Dinner"]){
@@ -134,7 +136,7 @@ test("Small water and Table Juices belong in Event & Sessions, with one editable
  }
  assert.ok(html.includes('class="po-breakdown-heading"'));
  assert.ok(html.includes('colspan="5"'));
- assert.ok(html.includes('<th rowspan="2">ID</th><th rowspan="2">Category</th><th rowspan="2">Ingredient</th>'));
+ assert.ok(html.includes('<th rowspan="2" class="po-product-col">Product</th>'));
  assert.equal(html.includes('<th>Calculated</th>'),false);
  assert.equal((html.match(/>Order Qty<\/th>/g)||[]).length,1);
  assert.ok(js.includes("juiceIds:Object.fromEntries"));

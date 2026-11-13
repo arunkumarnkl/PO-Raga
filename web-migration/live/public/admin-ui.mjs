@@ -105,7 +105,7 @@ function mountHybridDesigner({call,$,status,refreshGrid}){
 }
 
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
-export function mountAdminUI({call,say,$,getProfile}){
+export function mountAdminUI({call,say,$,getProfile,showTool}){
  const EDITABLE={
   ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
   po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
@@ -348,11 +348,11 @@ export function mountAdminUI({call,say,$,getProfile}){
  }
  $("open-admin-studio").addEventListener("click",async()=>{
   if(getProfile()?.role!=="Admin")return say("Admin access required.");
-  $("admin-studio").hidden=false;$("admin").hidden=true;
+  showTool("admin-studio");$("admin").hidden=true;
   await showTab(activeTab);
-  $("admin-studio").scrollIntoView({behavior:"smooth",block:"start"});
+  if(!$("admin-studio").hidden)$("admin-studio").scrollIntoView({behavior:"smooth",block:"start"});
  });
- $("close-admin-studio").addEventListener("click",()=>{$("admin-studio").hidden=true;$("admin").hidden=true;});
+ $("close-admin-studio").addEventListener("click",()=>{showTool(null);$("open-admin-studio").focus();});
  for(const button of document.querySelectorAll("[data-admin-tab]"))button.addEventListener("click",()=>showTab(button.dataset.adminTab));
  $("admin-vendor-dataset").addEventListener("change",e=>showDataset(e.target.value,$("admin-vendor-editor")));
  for(const select of ["admin-formula-meal","admin-formula-soft","admin-formula-mixer","admin-formula-service"])$(select).addEventListener("change",refreshGrid);
