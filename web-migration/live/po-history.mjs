@@ -11,7 +11,7 @@ export function validMetadata(input){
  const eventName=String(input.eventName||"").trim(),eventDate=String(input.eventDate||"").trim(),venue=String(input.venue||"").trim();
  if(eventName.length<2||eventName.length>120||venue.length<2||venue.length>180||!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)||!Number.isFinite(Date.parse(eventDate+"T12:00:00")))throw Error("INVALID_EVENT_METADATA");
  const extra={};
- for(const [key,max] of [["eventNumber",60],["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
+ for(const [key,max] of [["eventNumber",60],["contactOnDayId",60],["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
   const value=String(input[key]??"").trim();
   if(value.length>max||/[\u0000-\u001f]/.test(value))throw Error("INVALID_EVENT_CONTACT");
   extra[key]=value;
@@ -38,7 +38,7 @@ const exportOptions=(record,snapshot,masters)=>{
  }
  const venue=masters.venues.find(v=>String(v.name||"").trim().toLowerCase()===String(record.venue||"").trim().toLowerCase());
  const saved=JSON.parse(record.plan_json||"{}");
- const contact=masterSelection(venue,masters.contacts,saved.contactOnDayName,saved.contactOnDayPhone);
+ const contact=masterSelection(masters.contacts,saved.contactOnDayName,saved.contactOnDayPhone,saved.contactOnDayId);
  const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
  return {ok:true,sources,vendors,defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
   deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
@@ -51,8 +51,8 @@ async function readJSON(request){if(!String(request.headers.get("Content-Type")|
 export async function calculateSnapshot(env,input){const plan=validatePlan(input);const meta=validMetadata(input);const data=await loadMasters(env.DB);
  const lookup=await loadLookupMasters(env.DB);
  const venue=lookup.venues.find(v=>v.name.trim().toLowerCase()===meta.venue.trim().toLowerCase());
- const contact=masterSelection(venue,lookup.contacts,meta.contactOnDayName,meta.contactOnDayPhone);
- Object.assign(meta,{contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
+ const contact=masterSelection(lookup.contacts,meta.contactOnDayName,meta.contactOnDayPhone,meta.contactOnDayId);
+ Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
 export async function historyRoute(request,env,session,csrfOkay){
  if(!session||session.must_reset||session.role==="Bartenders")return refuse("ROLE_FORBIDDEN",403);
  // The Worker routes /api/po/orders; remove only the leading api segment before matching.
@@ -61,13 +61,13 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===2&&method==="GET"){
   const offset=Number(url.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0)return refuse("INVALID_ARCHIVE_OFFSET",422);
-  const admin=session.role==="Admin";
-  const query="SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders "+(admin?"":"WHERE created_by=? ")+"ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET ?";
-  const rows=(await env.DB.prepare(query).bind(...(admin?[offset]:[session.id,offset])).all()).results||[];
+  const admin=session.role==="Admin",status=url.searchParams.get("deleted")==="1"?"Cancelled":"Draft";
+  const query="SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders "+(admin?"WHERE status=? ":"WHERE created_by=? AND status=? ")+"ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET ?";
+  const rows=(await env.DB.prepare(query).bind(...(admin?[status,offset]:[session.id,status,offset])).all()).results||[];
   return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null});
  }
  if(segments.length===2&&method==="POST"){
-  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(e.message==="CALCULATION_WARNINGS_MUST_BE_RESOLVED"?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   if(!calculated.snapshot.order.length)return refuse("EMPTY_PURCHASE_ORDER",422);
   const y=year(),increment=await env.DB.prepare("INSERT INTO po_number_counters(year,last_value) VALUES (?,1) ON CONFLICT(year) DO UPDATE SET last_value=last_value+1 RETURNING last_value").bind(y).first();
   const number="RAG-"+y+"-"+String(increment.last_value).padStart(5,"0"),id=crypto.randomUUID(),ts=clock(),p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot);
@@ -131,17 +131,21 @@ export async function historyRoute(request,env,session,csrfOkay){
  }
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
-  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(e.message==="CALCULATION_WARNINGS_MUST_BE_RESOLVED"?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   const next=record.revision+1,p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot),ts=clock();
   const updated=await env.DB.prepare("UPDATE po_orders SET event_name=?,event_date=?,venue=?,plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft'").bind(calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,next,ts,id,record.revision).run();
   if(!updated.meta?.changes)return refuse("REVISION_CONFLICT",409);
   await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED"});
  }
- if(segments.length===4&&segments[3]==="cancel"&&method==="POST"){
-  if(record.status!=="Draft")return refuse("NOT_A_DRAFT",409);
-  await env.DB.prepare("UPDATE po_orders SET status='Cancelled',updated_at=? WHERE id=?").bind(clock(),id).run();
-  return send({ok:true,message:"DRAFT_CANCELLED"});
+ if(segments.length===4&&["cancel","restore"].includes(segments[3])&&method==="POST"){
+  const deleting=segments[3]==="cancel",from=deleting?"Draft":"Cancelled",to=deleting?"Cancelled":"Draft";
+  let input;try{input=await readJSON(request);}catch{return refuse("INVALID_ARCHIVE_REQUEST",422);}
+  if(record.status!==from||input?.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
+  const changed=await env.DB.prepare("UPDATE po_orders SET status=?,updated_at=? WHERE id=? AND revision=? AND status=?")
+   .bind(to,clock(),id,record.revision,from).run();
+  if(!changed.meta?.changes)return refuse("REVISION_CONFLICT",409);
+  return send({ok:true,message:deleting?"DRAFT_DELETED":"DRAFT_RESTORED"});
  }
  return refuse("NOT_FOUND",404);
 }

@@ -29,7 +29,7 @@ function mockD1(){
    if(sql.includes("FROM po_master_snapshots")&&sql.includes("row_count,imported_at"))return {results:["vendor_data","venue","contacts"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset]),row_count:masters[dataset].length-1}))};
    if(sql.includes("FROM po_master_snapshots"))return {results:["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset])}))};
    if(sql.includes("FROM po_hybrid_guides"))return {results:[]};
-   if(sql.includes("FROM po_orders"))return {results:record?[record]:[]};
+   if(sql.includes("FROM po_orders"))return {results:record&&args.includes(record.status)?[record]:[]};
    if(sql.includes("FROM po_order_revisions"))return {results:[{revision:record?.revision||1}]};
    throw Error("Unknown ALL: "+sql);
   },
@@ -39,6 +39,10 @@ function mockD1(){
    throw Error("Unknown FIRST: "+sql);
   },
   async run(){
+   if(sql.startsWith("UPDATE po_orders SET status=")){
+    if(!record||record.id!==args[2]||record.revision!==args[3]||record.status!==args[4])return {meta:{changes:0}};
+    record.status=args[0];return {meta:{changes:1}};
+   }
    if(sql.startsWith("UPDATE po_orders SET")){
     if(!record||args[7]!==record.id||args[8]!==record.revision)return {meta:{changes:0}};
     Object.assign(record,{event_name:args[0],event_date:args[1],venue:args[2],plan_json:args[3],snapshot_json:args[4],revision:args[5],updated_at:args[6]});
@@ -161,12 +165,29 @@ test("Warehouse orders save contact and Event No, preview and export without a v
 test("Stored archive paginates and preserves owner scope",async()=>{
  const rows=Array.from({length:101},(_,i)=>({id:String(i),event_date:"2026-11-21",venue:"Sample Hall"}));
  const db={prepare(sql){
-  assert.match(sql,/WHERE created_by=\? ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET \?/);
-  return {bind(owner,offset){assert.equal(owner,session.id);return {all:async()=>({results:rows.slice(offset,offset+101)})};}};
+  assert.match(sql,/WHERE created_by=\? AND status=\? ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET \?/);
+  return {bind(owner,status,offset){assert.equal(owner,session.id);assert.equal(status,"Draft");return {all:async()=>({results:rows.slice(offset,offset+101)})};}};
  }};
  const first=await (await route(db,"/api/po/orders?offset=0")).json();
  assert.equal(first.orders.length,100);assert.equal(first.nextOffset,100);
  const second=await (await route(db,"/api/po/orders?offset=100")).json();
  assert.equal(second.orders.length,1);assert.equal(second.nextOffset,null);
  assert.equal((await route(db,"/api/po/orders?offset=-1")).status,422);
+});
+
+test("Owner or admin can delete and restore a PO without losing its snapshot",async()=>{
+ const db=mockD1();
+ const created=await (await route(db,"/api/po/orders","POST",plan)).json();
+ const item="/api/po/orders/"+created.order.id,body={expectedRevision:1};
+ assert.equal((await route(db,item+"/cancel","POST",body,{id:"other",role:"Standard user"})).status,403);
+ assert.equal((await historyRoute(req(item+"/cancel","POST",body),{DB:db},session,()=>false)).status,403);
+ assert.equal((await route(db,item+"/cancel","POST",{expectedRevision:2})).status,409);
+ const saved=db.record.snapshot_json;
+ assert.equal((await route(db,item+"/cancel","POST",body)).status,200);
+ assert.equal((await (await route(db,"/api/po/orders")).json()).orders.length,0);
+ assert.equal((await (await route(db,"/api/po/orders?deleted=1")).json()).orders[0].status,"Cancelled");
+ assert.equal((await route(db,item+"/preview?source=Supplier")).status,409);
+ assert.equal((await route(db,item+"/restore","POST",body,{id:"admin",role:"Admin"})).status,200);
+ assert.equal(db.record.snapshot_json,saved);
+ assert.equal((await (await route(db,"/api/po/orders")).json()).orders[0].status,"Draft");
 });

@@ -67,6 +67,12 @@ test("DOCX is a standards-compliant ZIP with category headings, three purchasing
  assert.ok(xml.includes("WATER")&&xml.includes("JUICES")&&xml.includes("SOFT DRINKS")&&xml.includes("MIXERS"));
  const itemTable=tables[2];
  assert.equal((itemTable.match(/<w:tc>/g)||[]).length,3+4+4*3);
+ const itemRows=itemTable.match(/<w:tr>[\s\S]*?<\/w:tr>/g);
+ for(const row of itemRows){
+  const bottoms=row.match(/<w:bottom w:val="single" w:sz="4" w:color="B7B2C2"\/>/g)||[];
+  assert.equal(bottoms.length,(row.match(/<w:tc>/g)||[]).length===3&&!row.includes("w:tblHeader")?3:0);
+ }
+ assert.equal((xml.match(/<w:tcBorders>/g)||[]).length,12);
  assert.ok(itemTable.includes('<w:t xml:space="preserve">Item Name</w:t>'));
  assert.ok(itemTable.includes('<w:t xml:space="preserve">Qty</w:t>'));
  assert.ok(itemTable.includes('<w:t xml:space="preserve">Remarks</w:t>'));

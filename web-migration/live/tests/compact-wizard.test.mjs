@@ -58,10 +58,10 @@ test("Override inputs enforce ingredient IDs and allowed component names",()=>{
  assert.throws(()=>validatePlan({componentOverrides:{"54":{Alcohol:-1}}}));
  assert.throws(()=>validatePlan({componentOverrides:{"54":{Alcohol:"NaN"}}}));
 });
-test("Live Split keeps one editable purchasing table beside a collapsible input ribbon",()=>{
+test("Live Split renders the supplier table template beside the input ribbon",()=>{
  const html=fs.readFileSync("live/public/index.html","utf8");
  const ui=fs.readFileSync("live/public/po-ui.mjs","utf8");
- assert.equal((html.match(/id="po-unified-body"/g)||[]).length,1);
+ assert.equal((html.match(/id="po-supplier-table-template"/g)||[]).length,1);
  assert.doesNotMatch(html,/data-po-step=|data-po-panel=/);
  for(const id of ["po-ribbon","po-toggle-ribbon","po-recipe-inputs","po-live-main","po-toggle-export","po-live-status"])assert.ok(html.includes('id="'+id+'"'),id);
  assert.ok(html.indexOf('id="po-recipe-inputs"')<html.indexOf('id="po-live-main"'));
@@ -134,9 +134,8 @@ test("Small water and Table Juices belong in Event & Sessions, with one editable
   const id='id="po-juice-'+meal+'"';
   assert.ok(html.indexOf(id)>tab1&&html.indexOf(id)<tab2,id);
  }
- assert.ok(html.includes('class="po-breakdown-heading"'));
- assert.ok(html.includes('colspan="5"'));
- assert.ok(html.includes('<th rowspan="2" class="po-product-col">Product</th>'));
+ for(const label of ["Breakfast","Lunch","Dinner","Recipe drinks","Alcohol guide"])assert.ok(html.includes('title="'+label+'"'));
+ assert.ok(html.includes('<th scope="col" class="po-product-col">Product</th>'));
  assert.equal(html.includes('<th>Calculated</th>'),false);
  assert.equal((html.match(/>Order Qty<\/th>/g)||[]).length,1);
  assert.ok(js.includes("juiceIds:Object.fromEntries"));

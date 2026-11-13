@@ -17,9 +17,10 @@ const para=(value,{bold=false,size=240,color="1D2838",align="left",keepNext=fals
   '<w:rFonts w:ascii="Aptos" w:hAnsi="Aptos"/></w:rPr>'+
   '<w:t xml:space="preserve">'+X(clamp(value,700))+'</w:t></w:r></w:p>';
 const cols=[5200,1620,3550],total=cols.reduce((a,b)=>a+b,0);
-const cell=(value,width,{bold=false,align="left",size=240,keepNext=false,color="1D2838",span=1,skipSplit=false}={})=>
+const cell=(value,width,{bold=false,align="left",size=240,keepNext=false,color="1D2838",span=1,itemBorder=false}={})=>
   '<w:tc><w:tcPr><w:tcW w:w="'+twip(width)+'" w:type="dxa"/>'+
   (span>1?'<w:gridSpan w:val="'+span+'"/>':"")+
+  (itemBorder?'<w:tcBorders><w:bottom w:val="single" w:sz="4" w:color="B7B2C2"/></w:tcBorders>':"")+
   '<w:tcMar><w:top w:w="35" w:type="dxa"/><w:bottom w:w="35" w:type="dxa"/>'+
   '<w:left w:w="44" w:type="dxa"/><w:right w:w="44" w:type="dxa"/></w:tcMar></w:tcPr>'+
   para(value,{bold,align,size,color,keepNext,spacing:6})+'</w:tc>';
@@ -113,9 +114,9 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   }
   const qty=String(item.quantity)+(item.unit?" "+item.unit:"");
   grid.push(tr([
-   cell(item.item,cols[0],{size:240}),
-   cell(qty,cols[1],{size:240,align:"right",bold:true}),
-   cell(item.remarks,cols[2],{size:240})
+   cell(item.item,cols[0],{size:240,itemBorder:true}),
+   cell(qty,cols[1],{size:240,align:"right",bold:true,itemBorder:true}),
+   cell(item.remarks,cols[2],{size:240,itemBorder:true})
   ],{keep:true}));
  }
  // A4 portrait and fixed dimensions; Word paginates lengthy category sections automatically.

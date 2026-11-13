@@ -75,7 +75,8 @@ jobs:
           p.write_text(s,encoding="utf-8")
           PY
           grep -q 'INTERNAL LIVE · SECURE PO' live/public/index.html
-          grep -q 'download supplier-specific Word orders' live/public/index.html
+          grep -q 'id="po-supplier-table-template"' live/public/index.html
+          ! grep -q 'Check quantities and delivery details before sending' live/public/index.html
           ! grep -q 'Continue using Streamlit' live/public/index.html
       - name: Confirm existing Admin, PO schema and master data before deploying
         run: |
@@ -129,7 +130,7 @@ jobs:
           grep -q 'id="login-form"' <<< "$html"
           appjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/app.mjs")
           grep -q 'D1_SCHEMA_MISSING' <<< "$appjs"
-          grep -q 'po-venue-list' <<< "$html"
+          grep -q 'id="po-venue"' <<< "$html"
           grep -q 'po-contact-name' <<< "$html"
           grep -q 'po-contact-phone' <<< "$html"
           grep -q 'admin-formula-grid-body' <<< "$html"

@@ -22,8 +22,8 @@ test("Incomplete legacy contact and address fields are not considered actual dat
  assert.equal(masterText(0),"");
  assert.equal(contactPhone(7714133025),"07714133025");
  assert.equal(contactPhone("32"),"");
- assert.deepEqual(masterSelection({contactName:"32",contactPhone:"32"},[],"",""),{name:"",phone:""});
- assert.deepEqual(masterSelection(null,[{name:"Events Manager",phone:"07714133025"}],"Events Manager",""),
+ assert.deepEqual(masterSelection([],"",""),{name:"",phone:""});
+ assert.deepEqual(masterSelection([{name:"Events Manager",phone:"07714133025"}],"Events Manager",""),
   {name:"Events Manager",phone:"07714133025"});
 });
 test("Live D1 lookup uses imported master snapshots and reports missing datasets explicitly",async()=>{
@@ -53,7 +53,7 @@ test("Contact and venue fields are validated and stored in draft metadata",()=>{
 test("Venue/contact sync and supplier export inputs are wired without invalidating saved draft",()=>{
  const html=fs.readFileSync("live/public/index.html","utf8");
  const ui=fs.readFileSync("live/public/po-ui.mjs","utf8");
- for(const id of ["po-venue-list","po-contact-list","po-contact-name","po-contact-phone","po-delivery-address","po-master-sync"])
+ for(const id of ["po-venue","po-contact-status","po-contact-name","po-contact-phone","po-delivery-address","po-master-sync"])
   assert.ok(html.includes('id="'+id+'"'),"Missing "+id);
  assert.ok(ui.includes('const data=await call("/api/po/options")'),"Opening PO must refresh master lists from live D1");
  assert.ok(ui.includes("populateMasterChoices()"));
@@ -64,4 +64,11 @@ test("Venue/contact sync and supplier export inputs are wired without invalidati
  assert.ok(ui.includes("deliveryAddress:value"));
  assert.ok(!ui.includes("Staging draft only."));
  assert.ok(!html.includes("Continue using Streamlit"));
+});
+
+test("D1 contact selection persists by ID and safely handles identical names",()=>{
+ const contacts=[{id:"1",name:"Duty Manager",phone:"07700000001"},{id:"2",name:"Duty Manager",phone:"07700000002"}];
+ assert.deepEqual(masterSelection(contacts,"Duty Manager","","2"),{name:"Duty Manager",phone:"07700000002"});
+ assert.deepEqual(masterSelection(contacts,"Duty Manager","",""),{name:"Duty Manager",phone:""});
+ assert.deepEqual(masterSelection([{id:"2",name:"Updated Name",phone:"07700000003"}],"Old Name","07700000002","2"),{name:"Updated Name",phone:"07700000003"});
 });

@@ -26,9 +26,13 @@ export function contactOptions(matrix){
   email:masterText(x.email,150)
  })).sort((a,b)=>a.name.localeCompare(b.name,"en",{sensitivity:"base"}));
 }
-export function masterSelection(venue,contacts,chosenName,chosenPhone){
- const venueName=masterText(venue?.contactName,130),name=masterText(chosenName,130)||venueName,phone=contactPhone(chosenPhone);
+// An event contact is chosen explicitly from the contact master, not inherited from the venue.
+export function masterSelection(contacts,chosenName,chosenPhone,chosenId){
+ const phone=contactPhone(chosenPhone);
  const normalize=v=>String(v||"").trim().replace(/\s+/g," ").toLowerCase();
- const contact=name&&contacts.find(x=>normalize(x.name)===normalize(name));
- return {name,phone:phone||contact?.phone||(!name||normalize(name)===normalize(venueName)?contactPhone(venue?.contactPhone):"")};
+ const linked=chosenId&&contacts.find(x=>String(x.id)===String(chosenId));
+ const name=linked?.name||masterText(chosenName,130);
+ const matches=name?contacts.filter(x=>normalize(x.name)===normalize(name)):[];
+ const contact=linked||(matches.length===1?matches[0]:null);
+ return {name,phone:linked?(linked.phone||phone):phone||contact?.phone||""};
 }
