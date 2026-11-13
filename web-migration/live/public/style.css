@@ -315,8 +315,8 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
 }
 
 /* Supplier sections use natural page height and keep meal columns beside the product. */
-.po-supplier-tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));align-items:start;gap:8px}
-.po-supplier-group{min-width:0;max-width:510px;border:1px solid #e4d9f2;border-radius:7px}
+.po-supplier-tables{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:10px}
+.po-supplier-group{width:100%;min-width:0;max-width:620px;border:1px solid #e4d9f2;border-radius:7px}
 .po-supplier-group h4{margin:0;padding:6px 8px;border-bottom:1px solid #e4d9f2;border-radius:7px 7px 0 0;background:#efe7fa;color:#4e3973;font-size:12px;display:flex;justify-content:space-between;gap:4px}
 .po-supplier-group[data-source="Majestics"] h4{background:#e8edf9;color:#30487b}
 .po-supplier-group[data-source="Unit"] h4{background:#e9f3ed;color:#315d4a}
@@ -359,4 +359,20 @@ button.secondary.po-delete{color:#842e31}
  #po-live-main .po-supplier-group .po-unified-table tbody td{width:auto!important;border:0}
  #po-live-main .po-supplier-group .po-unified-table tbody .po-product-col{grid-column:1/-1}
  #po-live-main .po-supplier-group .po-unified-table tbody .po-num::before{content:attr(data-label);display:block;color:#5d4d75;font-size:10px;text-align:center}
+}
+
+/* Room for four digits without restoring internal table scrollbars. */
+#po-live-main .po-supplier-group .po-unified-table :is(th,td).po-num{width:48px}
+#po-live-main .po-supplier-group .po-unified-table :is(th,td).po-order-qty{width:67px}
+#po-live-main .po-supplier-group .po-unified-table input[type=number]{font:inherit;font-size:12px;max-width:56px;padding:2px 4px!important;appearance:textfield}
+#po-live-main .po-supplier-group .po-unified-table input[type=number]::-webkit-inner-spin-button,
+#po-live-main .po-supplier-group .po-unified-table input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
+.po-alcohol-category-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:6px;margin:0 0 8px}
+.po-alcohol-category{min-width:0;margin:0;border:1px solid #e6dcf1;border-radius:7px;padding:4px 6px 6px}
+.po-alcohol-category legend{color:#553e76;font-size:11px;font-weight:700;padding:0 4px}
+.po-alcohol-slot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,85px);gap:4px;margin-top:3px}
+#po-live-main #po-alcohol-panel .po-alcohol-slot select{margin:0;min-height:28px;font-size:11px;padding:3px 21px 3px 5px!important}
+@media(max-width:540px){
+ #po-live-main .po-supplier-group .po-unified-table tbody tr{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(43px,1.15fr)}
+ #po-live-main .po-supplier-group .po-unified-table input[type=number]{font-size:11px;padding-inline:2px!important}
 }

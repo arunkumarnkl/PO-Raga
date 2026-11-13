@@ -41,7 +41,7 @@
         <label>Event date<input name="eventDate" type="date" id="po-date" required></label>
         <label class="po-event-full">Venue<input name="venue" id="po-venue" placeholder="Choose a saved venue or type a new one" required maxlength="150"></label>
         <label>Soft drinks<select id="po-soft"><option selected>Regular</option><option value="None">No soft drinks package</option><option>Glass</option><option>Canned</option></select></label>
-        <label>Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
+        <label id="po-mixers-field">Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
         <label class="po-event-full">Alcohol Package<select id="po-alcohol-enabled"><option value="no">No</option><option value="yes">Yes</option></select></label>
       </div>
       <div class="po-grid po-event-extras po-contact-fields">
@@ -53,7 +53,7 @@
         <label>Venue delivery address<input id="po-delivery-address" placeholder="Auto-fill from selected venue; editable" maxlength="350"></label>
       </details>
       <p id="po-master-sync" class="po-hint" role="status" aria-live="polite"></p>
-      <details class="po-extra-fields"><summary>Table juices &amp; small water</summary><div class="po-juice-preferences po-event-juice">
+      <details id="po-soft-options" class="po-extra-fields"><summary>Table juices &amp; small water</summary><div class="po-juice-preferences po-event-juice">
         <label class="po-check"><input id="po-small-water" type="checkbox"> Small water bottles required for Breakfast/Lunch</label>
         <fieldset class="po-juice-fieldset">
           <legend>Table Juices · choose separately for each meal</legend>
@@ -94,10 +94,13 @@
         <span data-po-summary="Dinner">Dinner · 0 guests · 0 tables</span>
       </div>
         <div id="po-alcohol-panel" hidden>
+          <p class="po-hint">Choose up to two starting products in each category, or add more below. Empty slots are not ordered.</p>
+          <div id="po-alcohol-category-slots" class="po-alcohol-category-slots"></div>
           <div class="po-inline po-alcohol-entry"><input id="po-alcohol-filter" type="search" placeholder="Search alcohol" aria-label="Find an alcohol item"><select id="po-alcohol-service" aria-label="Service"><option>Bar</option></select><input id="po-alcohol-manual" type="number" min="0" step="0.1" placeholder="Guide" aria-label="Manual guide quantity"><button type="button" id="po-add-alcohol" class="secondary" aria-label="Add alcohol item">+ Add</button></div>
           <div id="po-alcohol-selected" class="po-selected"></div>
         </div>
-      <p id="po-no-alcohol-note" class="po-hint">Alcohol package off. Cocktail mixers and garnishes still count.</p>
+      <p id="po-no-soft-note" class="po-hint" hidden>Soft drinks, juices, mixers and water are excluded while the soft drinks package is off.</p>
+      <p id="po-no-alcohol-note" class="po-hint">Alcohol package off. Alcoholic ingredients are excluded.</p>
       <details class="po-manual-entry"><summary>Add a manual item</summary>
         <div class="po-grid po-manual-grid">
           <label>Item type<select id="po-manual-kind"><option value="catalog">Existing catalog item</option><option value="custom">New item for this PO only</option></select></label>
