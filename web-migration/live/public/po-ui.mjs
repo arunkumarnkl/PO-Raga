@@ -219,7 +219,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   for(const row of visible){
    const tr=el("tr");
    if(row.warning)tr.className="po-row-warning";
-   const ingredient=el("td",row.ingredient);ingredient.className="po-product-col";
+   const ingredient=el("td");ingredient.className="po-product-col";ingredient.append(el("span",row.ingredient));
    if(row.manualQuantity){const note=el("small","Manual +"+row.manualQuantity);note.className="po-auto-note";ingredient.append(note);}
    if(row.warning){const note=el("small",row.warning);note.className="po-row-warning-text";ingredient.append(note);}
    const details=el("div");details.className="po-line-extra";
