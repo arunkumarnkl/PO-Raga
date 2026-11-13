@@ -136,6 +136,10 @@ jobs:
           grep -q 'admin-hybrid-designer' <<< "$html"
           grep -q 'po-save-draft' <<< "$html"
           grep -q 'id="po-event-no"' <<< "$html"
+          grep -q 'id="po-ribbon"' <<< "$html"
+          grep -q 'id="po-live-main"' <<< "$html"
+          grep -q 'id="po-session-summary"' <<< "$html"
+          ! grep -q 'data-po-step=' <<< "$html"
           grep -q 'id="po-manual-add"' <<< "$html"
           grep -q 'id="po-history-more"' <<< "$html"
           ! grep -q 'data-admin-tab="guide"' <<< "$html"
@@ -144,7 +148,7 @@ jobs:
           pojs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/po-ui.mjs")
           grep -q 'previewSupplierWord' <<< "$pojs"
           grep -q '/preview?source=' <<< "$pojs"
-          grep -q 'onPoFormChange' <<< "$pojs"
+          grep -q 'scheduleCalculation' <<< "$pojs"
           grep -q 'populateMasterChoices' <<< "$pojs"
           grep -q '"/docx"' <<< "$pojs"
           for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /style.css; do

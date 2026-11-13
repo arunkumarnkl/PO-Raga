@@ -5,6 +5,17 @@ const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
 let signedIn=null;
 let cachedRecipes=null;
+ const toolPanels=["po-workspace","po-history","recipe-catalogue","admin-studio"];
+ const toolButtons=["open-po","po-history-open","open-recipes","open-admin-studio"];
+ function showTool(active){
+  if(active!=="po-workspace")poUI.leave();
+  toolPanels.forEach((id,i)=>{
+   $(id).hidden=id!==active;
+   if(id===active)$(toolButtons[i]).setAttribute("aria-current","page");
+   else $(toolButtons[i]).removeAttribute("aria-current");
+  });
+  if(active!=="admin-studio")$("admin").hidden=true;
+ }
 function recipeResults(){const query=$("recipe-filter").value.trim().toLowerCase(),out=$("recipe-results");out.replaceChildren();const filtered=(cachedRecipes||[]).filter(r=>[r.name,r.category,...r.ingredients.map(x=>x.name)].join(" ").toLowerCase().includes(query));$("recipe-count").textContent=filtered.length+" matching recipes";for(const item of filtered.slice(0,150)){const card=document.createElement("details"),title=document.createElement("summary");title.textContent=item.name+" · "+item.category;card.append(title);const ul=document.createElement("ul");for(const ingredient of item.ingredients){const li=document.createElement("li");li.textContent=ingredient.name+" — "+ingredient.qty;ul.append(li);}card.append(ul);out.append(card);}}
 const errorText={
  LOGIN_REQUIRED:"Sign in to continue.",INVALID_CREDENTIALS:"Incorrect username or password.",
@@ -25,12 +36,12 @@ const errorText={
 };
 function say(message,success=false){const target=$("status");target.textContent=message;target.classList.toggle("success",success);}
 function show(id){for(const view of viewIds)$(view).hidden=view!==id;}
-async function call(path,method="GET",data=null,extra={}){
+async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
- const response=await fetch(path,{method,credentials:"same-origin",headers,body:data===null?undefined:JSON.stringify(data),cache:"no-store"});
+ const response=await fetch(path,{method,signal,credentials:"same-origin",headers,body:data===null?undefined:JSON.stringify(data),cache:"no-store"});
  let result;try{result=await response.json();}catch{throw Error("Invalid server response");}
- if(!response.ok)throw Error(errorText[result.error]||result.error||"Request failed");
+ if(!response.ok)throw Error(errorText[result.error]||(result.error==="INVALID_INPUT"&&result.message?result.message:result.error)||"Request failed");
  return result;
 }
 const fields=form=>Object.fromEntries(new FormData(form).entries());
@@ -103,17 +114,17 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  signedIn=null;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);poUI.reset();cachedRecipes=null;signedIn=null;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
 $("logout").addEventListener("click",async()=>{
- try{await call("/api/auth/logout","POST",{});signedIn=null;say("Signed out.",true);show("login");}
+ try{await call("/api/auth/logout","POST",{});showTool(null);poUI.reset();cachedRecipes=null;signedIn=null;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
-$("open-recipes").addEventListener("click",async()=>{try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}$("recipe-catalogue").hidden=false;recipeResults();$("recipe-catalogue").scrollIntoView({behavior:"smooth",block:"start"});}catch(e){say(e.message);}});
-$("close-recipes").addEventListener("click",()=>{$("recipe-catalogue").hidden=true;});
+$("open-recipes").addEventListener("click",async()=>{try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}showTool("recipe-catalogue");recipeResults();}catch(e){say(e.message);}});
+$("close-recipes").addEventListener("click",()=>{showTool(null);$("open-recipes").focus();});
 $("recipe-filter").addEventListener("input",recipeResults);
 $("new-user-form").addEventListener("submit",async(event)=>{
  event.preventDefault();const form=event.currentTarget,values=fields(form);buttonBusy(form,true);
@@ -121,6 +132,6 @@ $("new-user-form").addEventListener("submit",async(event)=>{
   form.reset();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
-mountPoUI({call,say,$,getProfile:()=>signedIn});
-mountAdminUI({call,say,$,getProfile:()=>signedIn});
+const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool});
+mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool});
 start();

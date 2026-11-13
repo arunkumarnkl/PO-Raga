@@ -11,7 +11,7 @@ on:
       - '.github/workflows/web-migration-tests.yml'
 jobs:
   calculate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: web-migration
@@ -28,3 +28,9 @@ jobs:
           node --check src/app.mjs
           node --check src/wizard-model.mjs
           node --check src/docx-export.mjs
+      - name: Install browser for the Live Split smoke test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/po-browser" --no-save --no-package-lock playwright@1.56.1
+          "$RUNNER_TEMP/po-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test the live PO workflow in Chromium with synthetic data
+        run: NODE_PATH="$RUNNER_TEMP/po-browser/node_modules" node live/tests/live-split-browser.cjs
