@@ -95,6 +95,15 @@ test("Each supplier DOCX excludes all other supplier items",()=>{
   }
  }
 });
+test("Saved hall-rounding suggestions are never printed in the Word PO",()=>{
+ const snapshot={order:[{...row(501,"Beers","Supplier",3,"Case","Please deliver chilled"),
+  computed:4,hallQuantities:[{hall:"Garden Hall",quantity:2},{hall:"Main Hall",quantity:2}],
+  hallRounding:{total:4,pooled:3,difference:1}}]};
+ const xml=unzipEntries(createSupplierDocx({order,snapshot,source:"Supplier",vendor,delivery}))["word/document.xml"];
+ assert.match(xml,/3 Case/);
+ assert.match(xml,/Please deliver chilled/);
+ assert.doesNotMatch(xml,/Suggested by hall|pooled|manually set|Garden Hall|Main Hall/);
+});
 test("Actual supplier, delivery time/address/contact are mandatory for issue-ready Word exports",()=>{
  assert.deepEqual(validExportFields({...delivery,source:"Supplier",vendorId:"2"}),{...delivery,source:"Supplier",vendorId:"2",eventNumber:""});
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:""}),/INVALID_SUPPLIER_SELECTION/);

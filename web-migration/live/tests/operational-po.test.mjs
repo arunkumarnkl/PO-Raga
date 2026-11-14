@@ -120,8 +120,7 @@ test("A half-case per hall is rounded independently, with pooled comparison and 
  const chosen=calculateOrder(fixture,{...separate,quantityOverrides:{"54":1}});
  assert.equal(row(chosen.order,"54").quantity,1);
  const itemRemark=supplierItems(chosen,item.source,indexIngredients(records(fixture.ingredients))).find(x=>x.id==="54").remarks;
- assert.match(itemRemark,/2 by hall vs 1 pooled \(\+1\)/);
- assert.match(itemRemark,/manually set to 1/);
+ assert.equal(itemRemark,"Hall Test","only the real item remark is sent to the supplier");
  const noSplit=calculateOrder(fixture,{...separate,drinks:[{name:"Hall Test",servings:24}]});
  assert.ok(noSplit.issues.some(x=>x.includes("Assign Hall Test servings")));
 });
@@ -146,4 +145,41 @@ test("An explicit alcohol product guide takes precedence over its category guide
  const result=calculateOrder(fixture,validatePlan({guests:{Dinner:100},softPackage:"None",alcoholPackage:true,alcohol:[{id:"705",service:"Bar"},{id:"700",service:"Bar"}]}));
  assert.equal(row(result.order,"705").quantity,4);
  assert.equal(row(result.order,"700").quantity,8);
+});
+
+test("Beer uses its existing total guide, splits raw demand 50:50 and rounds each distinct hall",()=>{
+ const base={guests:{Dinner:150},alcoholPackage:true,softPackage:"None",alcohol:[{id:"501",service:"Bar"}]};
+ const pooled=calculateOrder(data,validatePlan({...base,halls:{Default:"Main Hall",Reception:"main  hall"}}));
+ const pooledBeer=row(pooled.breakdownRows,"501");
+ assert.equal(pooledBeer.sessionQuantities.Reception,1.5);
+ assert.equal(pooledBeer.sessionQuantities.Dinner,1.5);
+ assert.equal(pooledBeer.beerService.splitHalls,false);
+ assert.equal(row(pooled.order,"501").quantity,3);
+ const split=calculateOrder(data,validatePlan({...base,halls:{Default:"Main Hall",Reception:"Garden Hall"}}));
+ const beer=row(split.breakdownRows,"501");
+ assert.deepEqual(beer.beerService,{splitHalls:true,receptionHall:"Garden Hall",dinnerHall:"Main Hall"});
+ assert.equal(beer.sessionEditable.Reception,true);
+ assert.equal(beer.sessionEditable.Dinner,true);
+ assert.deepEqual(beer.hallRounding,{allocations:[{hall:"Garden Hall",quantity:2},{hall:"Main Hall",quantity:2}],total:4,pooled:3,difference:1});
+ assert.equal(row(split.order,"501").quantity,4);
+ assert.equal(row(split.order,"501").rawDemand,72);
+ const manual=calculateOrder(data,validatePlan({...base,alcohol:[{id:"501",service:"Bar",override:1}],halls:{Default:"Main Hall",Reception:"Garden Hall"}}));
+ assert.equal(row(manual.breakdownRows,"501").sessionQuantities.Reception,.5);
+ assert.equal(row(manual.breakdownRows,"501").sessionQuantities.Dinner,.5);
+ assert.equal(row(manual.order,"501").quantity,2);
+});
+
+test("Sparkling Wine / Champagne products, including Prosecco, use the Reception Only guide",()=>{
+ const masters=indexIngredients(records(data.ingredients));
+ const champagne=Object.entries(masters).find(([,item])=>/champagne/i.test(item.category))?.[0];
+ assert.ok(champagne,"master contains a Champagne product");
+ for(const id of ["300",champagne]){
+  const plan=validatePlan({guests:{Dinner:100},halls:{Default:"Main Hall",Reception:"Garden Hall"},alcoholPackage:true,softPackage:"None",alcohol:[{id,service:"Whole Evening"}]});
+  const result=calculateOrder(data,plan),item=row(result.breakdownRows,id);
+  assert.equal(result.alcoholGuide.find(x=>x.id===id).code,"X1");
+  assert.equal(item.sessionQuantities.Reception,18);
+  assert.equal(item.sessionQuantities.Dinner,0);
+  assert.equal(row(result.order,id).quantity,18);
+  assert.equal(row(result.order,id).unit,"Bottle");
+ }
 });

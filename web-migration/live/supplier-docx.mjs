@@ -44,12 +44,7 @@ export function supplierItems(snapshot,source,ingredientsById={}){
   seen.add(id);
   const m=ingredientsById[id]||{};
   const category=id.startsWith("manual-")?(row.category||"Others"):displayCategory(m.category?m:{category:row.category||"Others",Source:row.source},source);
-  const rounding=row.hallRounding;
-  const hallNote=Array.isArray(row.hallQuantities)?
-   "Suggested by hall: "+row.hallQuantities.map(x=>x.hall+": "+x.quantity).join(" · ")+
-   (rounding?.difference>0?" · "+rounding.total+" by hall vs "+rounding.pooled+" pooled (+"+rounding.difference+")":"")+
-   (quantity!==row.computed?" · Order qty manually set to "+quantity:""):"";
-  return {id,category,item:clamp(row.ingredient.trim(),200),quantity,unit:clamp(row.unit||"Unit",25),remarks:clamp([hallNote,row.remarks].filter(Boolean).join(" · "),400)};
+  return {id,category,item:clamp(row.ingredient.trim(),200),quantity,unit:clamp(row.unit||"Unit",25),remarks:clamp(row.remarks,400)};
  });
  rows.sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||
   a.item.localeCompare(b.item,"en",{sensitivity:"base"})||Number(a.id)-Number(b.id));
