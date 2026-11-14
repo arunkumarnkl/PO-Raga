@@ -158,6 +158,10 @@ async function route(request,env){
  if(!session)return anonymous();
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
  if(path.startsWith("/api/catalog/")&&method==="GET")return getCatalog(request,env,session);
+ if(path==="/api/po/titles"&&method==="GET"){
+  const record=await env.DB.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='po_ui_titles'").first();
+  return json({ok:true,titles:record?Object.fromEntries(JSON.parse(record.payload).slice(1)):{}});
+ }
  if(path==="/api/po/options"&&method==="GET")return optionsRoute(env,session);
  if(path==="/api/po/calculate"&&method==="POST")return calculationRoute(request,env,session,csrfOkay);
  if((path==="/api/po/orders"||path.startsWith("/api/po/orders/"))&&["GET","POST","PATCH"].includes(method))return historyRoute(request,env,session,csrfOkay);

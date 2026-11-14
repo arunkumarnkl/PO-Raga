@@ -376,3 +376,22 @@ button.secondary.po-delete{color:#842e31}
  #po-live-main .po-supplier-group .po-unified-table tbody tr{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(43px,1.15fr)}
  #po-live-main .po-supplier-group .po-unified-table input[type=number]{font-size:11px;padding-inline:2px!important}
 }
+
+.topbar{flex-wrap:wrap}
+.topbar .po-workspace-nav{flex:1;margin:0}
+.topbar #who{white-space:nowrap}
+.po-halls{min-width:0;margin:7px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 6px;border:1px solid #e6dcf1;border-radius:7px}
+.po-halls legend{font-size:12px;color:#59457e;font-weight:700}
+.po-hall-default{grid-column:1/-1}
+.po-halls input,#po-drink-split input{padding:4px 6px;margin-top:3px;font-size:12px}
+.po-hall-note{display:block;color:#775420;font-size:11px;margin-top:3px}
+#po-drink-split{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
+@media(max-width:540px){
+ #po-live-main .po-supplier-group .po-unified-table tbody tr{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(44px,1.15fr)}
+}
+
+.admin-title-edit{padding:3px 6px!important;margin:2px 0 5px;font-size:10px!important}
+[data-formula-group][aria-pressed="true"]{background:#6245a6;color:#fff}
+.admin-formula-table input[data-guide-field]{width:100%;min-width:46px;padding:5px;font-size:11px}
+.admin-formula-table input[data-guide-field="guide_unit"]{min-width:75px}
+.admin-formula-table tr:has(.admin-hybrid-designer) td{white-space:normal}

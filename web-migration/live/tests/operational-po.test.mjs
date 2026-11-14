@@ -102,3 +102,48 @@ test("No soft drink package excludes all four groups from meal, hybrid, recipe, 
  for(const iid of ["54","70","100","manual-water"])assert.ok(on.order.some(x=>x.id===iid),iid);
  assert.ok(on.breakdownRows.some(x=>isSoftPackageProduct(masters[x.id])&&masters[x.id].category.includes("Mixers")));
 });
+
+test("A half-case per hall is rounded independently, with pooled comparison and manual final choice",()=>{
+ const fixture={...data,
+  recipe:[["Category","Drink","54"],["","","Still Hildon"],["Mocktails","Hall Test",500]],
+  po_rules:[data.po_rules[0]],hybridGuides:[]
+ };
+ const common={guests:{Dinner:100},softPackage:"Regular",drinks:[{name:"Hall Test",servings:12,session:"Reception"},{name:"Hall Test",servings:12,session:"Dinner"}]};
+ const pooled=calculateOrder(fixture,validatePlan({...common,halls:{Default:"Main Hall"}}));
+ assert.equal(row(pooled.order,"54").quantity,1);
+ const separate=validatePlan({...common,halls:{Default:"Main Hall",Reception:"Garden Hall"}});
+ const split=calculateOrder(fixture,separate),item=row(split.order,"54");
+ assert.equal(item.quantity,2);
+ assert.deepEqual(item.hallRounding,{allocations:[{hall:"Garden Hall",quantity:1},{hall:"Main Hall",quantity:1}],total:2,pooled:1,difference:1});
+ assert.equal(row(split.breakdownRows,"54").sessionQuantities.Reception,.5);
+ assert.equal(row(split.breakdownRows,"54").sessionQuantities.Dinner,.5);
+ const chosen=calculateOrder(fixture,{...separate,quantityOverrides:{"54":1}});
+ assert.equal(row(chosen.order,"54").quantity,1);
+ const itemRemark=supplierItems(chosen,item.source,indexIngredients(records(fixture.ingredients))).find(x=>x.id==="54").remarks;
+ assert.match(itemRemark,/2 by hall vs 1 pooled \(\+1\)/);
+ assert.match(itemRemark,/manually set to 1/);
+ const noSplit=calculateOrder(fixture,{...separate,drinks:[{name:"Hall Test",servings:24}]});
+ assert.ok(noSplit.issues.some(x=>x.includes("Assign Hall Test servings")));
+});
+
+test("Reception alcohol and dinner alcohol are assigned without double-counting",()=>{
+ const fixture={...data,po_rules:[data.po_rules[0]]};
+ const r=calculateOrder(fixture,validatePlan({guests:{Dinner:200},halls:{Default:"Main Hall",Reception:"Garden Hall"},softPackage:"None",alcoholPackage:true,
+  alcohol:[{id:"301",service:"Reception Only"},{id:"705",service:"Bar"}]}));
+ assert.deepEqual(r.issues,[]);
+ assert.ok(row(r.breakdownRows,"301").sessionQuantities.Reception>0);
+ assert.equal(row(r.breakdownRows,"301").sessionQuantities.Dinner,0);
+ assert.ok(row(r.breakdownRows,"705").sessionQuantities.Dinner>0);
+ assert.equal(row(r.breakdownRows,"705").sessionQuantities.Reception,0);
+});
+
+test("An explicit alcohol product guide takes precedence over its category guide",()=>{
+ const fixture={...data,po_rules:[data.po_rules[0]],po_alcohol_matrix:[
+  ["code","category","service","bottles_per_guide_unit","guide_unit","100","ingredient_id"],
+  ["V1","Vodka","Bar",1,"Bottles",8,""],
+  ["V-705","Vodka","Bar",1,"Bottles",4,"705"]
+ ]};
+ const result=calculateOrder(fixture,validatePlan({guests:{Dinner:100},softPackage:"None",alcoholPackage:true,alcohol:[{id:"705",service:"Bar"},{id:"700",service:"Bar"}]}));
+ assert.equal(row(result.order,"705").quantity,4);
+ assert.equal(row(result.order,"700").quantity,8);
+});

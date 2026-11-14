@@ -1,7 +1,7 @@
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
 import {loadMasters,validatePlan,loadLookupMasters} from "./po-api.mjs";
 import {masterText,masterSelection} from "./po-master-options.mjs";
-import {calculateOrder,records,indexIngredients} from "./po-engine.mjs";
+import {calculateOrder,records,indexIngredients,resolveHalls} from "./po-engine.mjs";
 import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers,supplierItems} from "./supplier-docx.mjs";
 const send=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
 const refuse=(code,status)=>send({ok:false,error:code},status);
@@ -42,7 +42,7 @@ const exportOptions=(record,snapshot,masters)=>{
  const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
  return {ok:true,sources,vendors,defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
   deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
-  eventNumber:saved.eventNumber||"",deliveryContact,contactName:contact.name,contactPhone:contact.phone,
+  halls:resolveHalls(saved.halls),eventNumber:saved.eventNumber||"",deliveryContact,contactName:contact.name,contactPhone:contact.phone,
   poNumber:record.po_number,revision:record.revision};
 };
 
@@ -98,7 +98,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   try{items=supplierItems(snapshot,source,masters.ingredients);}
   catch{return refuse("INVALID_SAVED_SNAPSHOT",422);}
   return send({ok:true,poNumber:record.po_number,revision:record.revision,eventName:record.event_name,
-   eventDate:record.event_date,eventNumber:JSON.parse(record.plan_json||"{}").eventNumber||"",venue:record.venue,source,items});
+   eventDate:record.event_date,halls:resolveHalls(JSON.parse(record.plan_json||"{}").halls),eventNumber:JSON.parse(record.plan_json||"{}").eventNumber||"",venue:record.venue,source,items});
  }
  if(segments.length===4&&segments[3]==="docx"&&method==="POST"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
@@ -114,7 +114,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   let bytes;
   const snapshot=JSON.parse(record.snapshot_json);
   try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,
-   delivery:fields,masters:masters.ingredients});}
+   delivery:{...fields,halls:resolveHalls(JSON.parse(record.plan_json||"{}").halls)},masters:masters.ingredients});}
   catch(e){return refuse(["SUPPLIER_HAS_NO_ITEMS","INVALID_SAVED_SNAPSHOT","INVALID_SNAPSHOT_ITEM","SUPPLIER_MASTER_INCOMPLETE","DOCUMENT_TOO_LARGE","INVALID_PO_METADATA"].includes(e.message)?e.message:"WORD_EXPORT_FAILED",422);}
   const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:fields.source==="Unit"?"Warehouse":vendor?.vendor_name,venue:record.venue});
   return new Response(bytes,{status:200,headers:{

@@ -69,7 +69,7 @@ test("Live Split renders the supplier table template beside the input ribbon",()
  assert.equal(html.includes('id="po-meal-body"'),false);
  assert.equal(html.includes('id="po-order-body"'),false);
  assert.equal(html.includes('id="po-supplier-preview"'),false);
- for(const name of ["Recipe drinks","Alcohol","po-filter-supplier","po-filter-category","po-filter-search","po-save-draft"])assert.ok(html.includes(name),name);
+ for(const name of ["Reception","Alcohol","po-filter-supplier","po-filter-category","po-filter-search","po-save-draft"])assert.ok(html.includes(name),name);
  assert.ok(ui.includes("componentOverrides"));
  assert.ok(ui.includes("Math.ceil"));
  assert.ok(ui.includes("renderTable"));
@@ -134,7 +134,7 @@ test("Small water and Table Juices belong in Event & Sessions, with one editable
   const id='id="po-juice-'+meal+'"';
   assert.ok(html.indexOf(id)>tab1&&html.indexOf(id)<tab2,id);
  }
- for(const label of ["Breakfast","Lunch","Dinner","Recipe drinks","Alcohol guide"])assert.ok(html.includes('title="'+label+'"'));
+ for(const label of ["Breakfast","Lunch","Reception","Dinner"])assert.ok(html.includes('title="'+label+'"'));
  assert.ok(html.includes('<th scope="col" class="po-product-col">Product</th>'));
  assert.equal(html.includes('<th>Calculated</th>'),false);
  assert.equal((html.match(/>Order Qty<\/th>/g)||[]).length,1);

@@ -5,6 +5,26 @@ const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
 let signedIn=null;
 let cachedRecipes=null;
+const titleNodes=[...document.querySelectorAll("[data-section-title]")];
+const defaultTitles=new Map(titleNodes.map(node=>[node.dataset.sectionTitle,node.textContent]));
+function showTitles(titles={}){
+ for(const node of titleNodes)node.textContent=titles[node.dataset.sectionTitle]||defaultTitles.get(node.dataset.sectionTitle);
+}
+function installTitleEditors(admin){
+ document.querySelectorAll(".admin-title-edit").forEach(node=>node.remove());
+ if(!admin)return;
+ for(const node of titleNodes){
+  const edit=document.createElement("button");edit.type="button";edit.className="secondary admin-title-edit";edit.textContent="Edit title";
+  edit.setAttribute("aria-label","Edit title for "+defaultTitles.get(node.dataset.sectionTitle));
+  edit.addEventListener("click",async()=>{
+   const title=window.prompt("Section title (up to 60 characters)",node.textContent);
+   if(title===null||!title.trim())return;
+   try{const result=await call("/api/admin/studio/titles","POST",{key:node.dataset.sectionTitle,title:title.trim()});showTitles(result.titles);say("Title saved. GitHub JSON publishes automatically.",true);}
+   catch(e){say(e.message);}
+  });
+  if(node.tagName==="LEGEND")node.parentElement.insertBefore(edit,node.nextSibling);else node.after(edit);
+ }
+}
  const toolPanels=["po-workspace","po-history","recipe-catalogue","admin-studio"];
  const toolButtons=["open-po","po-history-open","open-recipes","open-admin-studio"];
  function showTool(active){
@@ -32,12 +52,12 @@ const errorText={
  D1_NOT_CONFIGURED:"Secure database is not connected.",
  D1_SCHEMA_MISSING:"The purchase-order database is missing its tables. Apply the PO migrations to the correct D1 database.",
  PO_MASTER_NOT_READY:"The purchase-order master is missing or incomplete. Check the PO D1 binding and master import.",
- MANUAL_GUIDE_QUANTITY_REQUIRED:"Enter a manual Alc quantity on each red row before saving.",
+ MANUAL_GUIDE_QUANTITY_REQUIRED:"Enter a manual Reception or Dinner quantity on each red row before saving.",
  REVISION_CONFLICT:"This order has changed. Refresh Stored POs and try again.",
  SERVER_ERROR:"The server encountered an error. Check Cloudflare logs without sharing secrets."
 };
 function say(message,success=false){const target=$("status");target.textContent=message;target.classList.toggle("success",success);}
-function show(id){for(const view of viewIds)$(view).hidden=view!==id;}
+function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";}
 async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
@@ -68,6 +88,8 @@ async function showProfile(profile){
  $("open-admin-studio").hidden=profile.role!=="Admin";
  $("open-po").hidden=$("po-history-open").hidden=profile.role==="Bartenders";
  if(profile.role==="Bartenders"){$("po-workspace").hidden=true;$("po-history").hidden=true;}
+ installTitleEditors(profile.role==="Admin");
+ try{const result=await call("/api/po/titles");showTitles(result.titles);}catch{}
  if(profile.role==="Admin")await loadUsers();
 }
 async function loadUsers(){
@@ -116,13 +138,13 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  showTool(null);poUI.reset();cachedRecipes=null;signedIn=null;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
 $("logout").addEventListener("click",async()=>{
- try{await call("/api/auth/logout","POST",{});showTool(null);poUI.reset();cachedRecipes=null;signedIn=null;say("Signed out.",true);show("login");}
+ try{await call("/api/auth/logout","POST",{});showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
 $("open-recipes").addEventListener("click",async()=>{try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}showTool("recipe-catalogue");recipeResults();}catch(e){say(e.message);}});
