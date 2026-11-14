@@ -107,7 +107,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  function renderSelection(){
   for(const [id,entries,describe] of [
     ["po-drink-selected",drinks,x=>x.name+" · "+(x.session||"Shared")+" · "+x.servings+" servings"],
-    ["po-alcohol-selected",alcohol,x=>{const item=options?.alcohol.find(a=>a.id===x.id);return (item?.name||x.id)+" · "+x.service+(x.override!==null&&x.override!==undefined?" · override "+x.override:" · guide");}]
+    ["po-alcohol-selected",alcohol,x=>{const item=options?.alcohol.find(a=>a.id===x.id);return (item?.name||x.id)+" · "+(isBeer(item)?beerServiceLabel:isSparkling(item)?"Reception Only":x.service)+(x.override!==null&&x.override!==undefined?" · override "+x.override:" · guide");}]
   ]){
    const target=$(id);target.replaceChildren();
    if(!entries.length)target.append(el("p","Nothing selected"));
@@ -157,15 +157,19 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   populateMasterChoices();
  }
  function updateService(){
-  const selected=matchName(options?.alcohol,value("po-alcohol-filter")),services=selected?.services?.length?selected.services:["Bar"],target=$("po-alcohol-service");
+  const selected=matchName(options?.alcohol,value("po-alcohol-filter")),services=availableServices(selected),target=$("po-alcohol-service");
   target.replaceChildren();
   const labels={"Reception Only":"Reception","Whole Evening":"Whole eve","On Table":"Table","From Bar":"Bar","Bar":"Bar"};
-  for(const service of services){const opt=el("option",labels[service]||service);opt.value=service;opt.title=service;target.append(opt);}
+  for(const service of services){const opt=el("option",isBeer(selected)?"50:50":labels[service]||service);opt.value=service;opt.title=isBeer(selected)?beerServiceLabel:service;target.append(opt);}
+  target.disabled=isBeer(selected)||isSparkling(selected);
   target.title=selectServiceTooltip(target);
  }
  const selectServiceTooltip=select=>select.selectedOptions[0]?.title||select.value;
  const alcoholCategory=item=>item.categoryKey||cleanName(item.category)||"other alcohol";
- const availableServices=item=>item?.services?.length?item.services:["Bar"];
+ const isBeer=item=>/^beers?$/.test(cleanName(item?.categoryKey||item?.category||""));
+ const isSparkling=item=>/prosecco|sparkling|champagne/i.test(item?.categoryKey||item?.category||"");
+ const beerServiceLabel="50:50 · Reception (1.5 hrs) / Dinner";
+ const availableServices=item=>isSparkling(item)?["Reception Only"]:!isBeer(item)&&item?.services?.length?item.services:["Bar"];
  const softPackageOff=()=>value("po-soft")==="None";
  const availableCatalog=()=>options?.catalog?.filter(item=>!softPackageOff()||!item.softPackageProduct)||[];
  function clearAlcoholOverride(id){
@@ -209,9 +213,11 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
     for(const item of items){const choice=new Option(item.name,item.id);choice.disabled=selectedElsewhere.has(item.id);product.append(choice);}
     product.value=selectedItem?selectedId:"";
     service.setAttribute("aria-label",name+" service "+(index+1));
-    for(const choice of availableServices(selectedItem))service.append(new Option(choice,choice));
-    if(selection?.service&&!Array.from(service.options).some(o=>o.value===selection.service))service.append(new Option(selection.service,selection.service));
-    service.value=selection?.service||service.options[0].value;service.disabled=!selectedItem;
+    const beer=isBeer(selectedItem),sparkling=isSparkling(selectedItem),fixed=beer||sparkling;
+    for(const choice of availableServices(selectedItem))service.append(new Option(beer?"50:50":choice,choice));
+    if(!fixed&&selection?.service&&!Array.from(service.options).some(o=>o.value===selection.service))service.append(new Option(selection.service,selection.service));
+    service.value=fixed?service.options[0].value:selection?.service||service.options[0].value;service.disabled=!selectedItem||fixed;
+    if(beer){service.title=beerServiceLabel;service.setAttribute("aria-description",beerServiceLabel);}
     product.addEventListener("change",()=>{
      const next=items.find(item=>item.id===product.value),oldIndex=alcohol.findIndex(entry=>entry.id===selectedId);
      if(next&&alcohol.some(entry=>entry.id===next.id&&entry.id!==selectedId))return;
@@ -317,6 +323,15 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
     markUnsaved();scheduleCalculation();
    });
    cell.append(input);
+   if(row.beerService&&["Reception","Dinner"].includes(key)){
+    const hall=row.beerService.splitHalls?(key==="Reception"?row.beerService.receptionHall:row.beerService.dinnerHall)||"Main hall":"";
+    const exact=Number(Number(amount).toFixed(3));
+    if(hall||exact!==integer(amount)){
+     const info=el("small",[hall,exact!==integer(amount)?exact+" before rounding":""].filter(Boolean).join(" · "));
+     info.className="po-beer-hall";cell.append(info);
+     input.setAttribute("aria-description",info.textContent);
+    }
+   }
    if(key==="Order Qty"){const unit=el("small",row.unit);unit.className="po-order-unit";cell.classList.add("po-order-qty");cell.append(unit);}
    if(key==="Order Qty"&&hasOverride){const note=el("small","Auto "+row.computed);note.className="po-auto-note";cell.append(note);}
    return cell;
@@ -325,6 +340,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    const tr=el("tr");
    if(row.warning)tr.className="po-row-warning";
    const ingredient=el("td");ingredient.className="po-product-col";ingredient.append(el("span",row.ingredient));
+   if(row.beerService){const info=el("small",beerServiceLabel);info.className="po-beer-service";ingredient.append(info);}
    if(row.manualQuantity){const note=el("small","Manual +"+row.manualQuantity);note.className="po-auto-note";ingredient.append(note);}
    if(row.hallRounding?.difference>0){
     const h=row.hallRounding,notes=el("small","By hall: "+h.allocations.map(x=>x.hall+" "+x.quantity).join(" · ")+" = "+h.total+"; pooled: "+h.pooled+" (+"+h.difference+")."+(row.quantity!==h.total?" Ordered: "+row.quantity+" (manual).":""));

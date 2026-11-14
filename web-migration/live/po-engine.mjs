@@ -5,6 +5,8 @@ import {mergeHybridMealDetails} from "./hybrid-engine.mjs";
 export const MEALS=["Breakfast","Lunch","Dinner"];
 const SERVICE_SESSIONS=["Breakfast","Lunch","Reception","Dinner"];
 export const alcoholSession=service=>/^reception(?: only)?$/i.test(String(service||"").trim())?"Reception":"Dinner";
+const isBeer=category=>/^beers?$/i.test(String(category||"").trim());
+export const isSparkling=category=>/prosecco|sparkling|champagne/i.test(String(category||""));
 export const resolveHalls=(halls={})=>Object.fromEntries(SERVICE_SESSIONS.map(session=>[session,halls[session]||halls.Default||""]));
 const hallKey=hall=>String(hall||"").trim().replace(/\s+/g," ").toLowerCase();
 export function roundedHallOrders(parts,halls,extra,defaultHall,factor){
@@ -103,8 +105,8 @@ export function alcoholDemand(selected,matrix,masters,guests,shares=[0.7,0.3]){
   if(seen.has(iid)){issues.push(masters[iid].item+" selected more than once; first used");continue;}
   seen.add(iid);
   const cat=String(masters[iid].category||"").trim();
-  const normalized=cat.toLowerCase()==="prosecco"?"Sparkling Wine / Champagne":cat;
-  const service=String(entry.service||"Bar").trim();sessions[iid]=alcoholSession(service);const key=normalized.toLowerCase()+"|"+service.toLowerCase();
+  const sparkling=isSparkling(cat),normalized=sparkling?"Sparkling Wine / Champagne":cat;
+  const service=isBeer(cat)?"Bar":sparkling?"Reception Only":String(entry.service||"Bar").trim();sessions[iid]=alcoholSession(service);const key=normalized.toLowerCase()+"|"+service.toLowerCase();
   const items=groups.get(key)||[];items.push({entry,iid,normalized,service});groups.set(key,items);
  }
  for(const items of groups.values()){
@@ -179,7 +181,7 @@ for(const [iid,patch] of Object.entries(input.componentOverrides||{})){
 for(const iid of Object.keys(extras))componentRow(iid);
 const remarks={...c.names};
 for(const [iid,text] of Object.entries(manualRemarks))remarks[iid]=[remarks[iid],text].filter(Boolean).join(" · ");
-const sessionsByIngredient={},manualDelta={},mealKeys=new Set(merged.map(line=>line.id+"|"+line.meal));
+const sessionsByIngredient={},manualDelta={},beerIds=new Set(),mealKeys=new Set(merged.map(line=>line.id+"|"+line.meal));
 for(const [iid,parts] of Object.entries(components)){
  const sessions={Breakfast:parts.Breakfast,Lunch:parts.Lunch,Reception:cocktails.Reception.raw[iid]||0,Dinner:parts.Dinner+(cocktails.Dinner.raw[iid]||0)};
  const originalRecipe=(cocktails.Reception.raw[iid]||0)+(cocktails.Dinner.raw[iid]||0);
@@ -190,14 +192,19 @@ for(const [iid,parts] of Object.entries(components)){
    sessions.Dinner=parts.Dinner+parts.RecDrinks-reception;
   }else sessions.Dinner=parts.Dinner+parts.RecDrinks;
  }
- sessions[a.sessions[iid]||"Dinner"]+=parts.Alcohol;
- const editable=Object.fromEntries(SERVICE_SESSIONS.map(session=>[session,mealKeys.has(iid+"|"+session)||Object.hasOwn(cocktails[session]?.raw||{},iid)||a.sessions[iid]===session||(session==="Dinner"&&Object.hasOwn(c.raw,iid))]));
+ const beer=Object.hasOwn(a.raw,iid)&&isBeer(masters[iid].category);
+ if(beer){
+  beerIds.add(iid);
+  sessions.Reception+=parts.Alcohol/2;
+  sessions.Dinner+=parts.Alcohol/2;
+ }else sessions[a.sessions[iid]||"Dinner"]+=parts.Alcohol;
+ const editable=Object.fromEntries(SERVICE_SESSIONS.map(session=>[session,mealKeys.has(iid+"|"+session)||Object.hasOwn(cocktails[session]?.raw||{},iid)||a.sessions[iid]===session||(beer&&session==="Reception")||(session==="Dinner"&&Object.hasOwn(c.raw,iid))]));
  for(const session of SERVICE_SESSIONS){
   const override=input.mealColumnOverrides?.[iid]?.[session];
   if(editable[session]&&override!==undefined&&override!==null&&override!==""){
    const target=Math.max(0,n(override))*packFactor(masters[iid]);
    manualDelta[iid]=(manualDelta[iid]||0)+target-sessions[session];sessions[session]=target;
-   if(a.sessions[iid]===session)delete a.missingGuides[iid];
+   if(a.sessions[iid]===session||(beer&&session==="Reception"))delete a.missingGuides[iid];
   }
  }
  sessionsByIngredient[iid]={sessions,editable};
@@ -221,7 +228,7 @@ const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[i
  const item=ordered[iid];
  return {id:iid,ingredient:String(master.item),category:master.customUnit?master.category:displayCategory(master,source),source,unit:purchaseUnit(master,source),components:componentQuantities,
   sessionQuantities:Object.fromEntries(Object.entries(sessionsByIngredient[iid].sessions).map(([key,amount])=>[key,factor>0?amount/factor:0])),
-  sessionEditable:sessionsByIngredient[iid].editable,hallRounding:allocations.length>1?{allocations,total:computed,pooled:ceil(rawDemand/orderFactor),difference:computed-ceil(rawDemand/orderFactor)}:null,warningSession:a.missingGuides[iid]?a.sessions[iid]:undefined,editable:{
+  sessionEditable:sessionsByIngredient[iid].editable,beerService:beerIds.has(iid)?{splitHalls:mixedHalls,receptionHall:halls.Reception,dinnerHall:halls.Dinner}:null,hallRounding:allocations.length>1?{allocations,total:computed,pooled:ceil(rawDemand/orderFactor),difference:computed-ceil(rawDemand/orderFactor)}:null,warningSession:a.missingGuides[iid]?a.sessions[iid]:undefined,editable:{
   Breakfast:editableMeals[iid]?.has("Breakfast")||false,
   Lunch:editableMeals[iid]?.has("Lunch")||false,
   Dinner:editableMeals[iid]?.has("Dinner")||false,

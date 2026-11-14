@@ -1,4 +1,4 @@
-import {calculateOrder,records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,DISPLAY_CATEGORIES,DEFAULT_GUESTS_PER_TABLE} from "./po-engine.mjs";
+import {calculateOrder,records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,isSparkling,DISPLAY_CATEGORIES,DEFAULT_GUESTS_PER_TABLE} from "./po-engine.mjs";
 import {venueOptions,contactOptions} from "./po-master-options.mjs";
 const datasets=["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"];
 export const preparedNames=datasets;
@@ -72,8 +72,8 @@ export async function calculationRoute(request,env,session,csrfOkay){if(!session
 export async function optionsRoute(env,session){if(!session||session.must_reset||session.role==="Bartenders")return out({ok:false,error:"ROLE_FORBIDDEN"},403);const data=await loadMasters(env.DB),ingredients=indexIngredients(records(data.ingredients)),recipes=recipeMatrix(data.recipe,ingredients).recipes,matrix=records(data.po_alcohol_matrix),settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));const alcoholCats=new Set(matrix.map(row=>String(row.category).trim().toLowerCase()));
 const eligible=Object.entries(ingredients).filter(([,x])=>{
  const cat=String(x.category||"").trim().toLowerCase();
- return alcoholCats.has(cat)||cat==="prosecco"||["Wines","Beer","Spirits","Liqueur"].includes(categoryLabel(x))||cat==="beers";
+ return alcoholCats.has(cat)||isSparkling(cat)||["Wines","Beer","Spirits","Liqueur"].includes(categoryLabel(x))||cat==="beers";
 }).map(([iid,x])=>{
- const cat=String(x.category||"").trim().toLowerCase()==="prosecco"?"sparkling wine / champagne":String(x.category||"").trim().toLowerCase();
- return {id:iid,name:x.item,category:cat==="sparkling wine / champagne"?"Sparkling Wine / Champagne":x.category,categoryKey:cat,services:[...new Set(matrix.filter(y=>String(y.category).trim().toLowerCase()===cat&&(!String(y.ingredient_id||"").trim()||String(y.ingredient_id)===iid)).map(y=>y.service))]};
+ const sparkling=isSparkling(x.category),cat=sparkling?"sparkling wine / champagne":String(x.category||"").trim().toLowerCase();
+ return {id:iid,name:x.item,category:sparkling?"Sparkling Wine / Champagne":x.category,categoryKey:cat,services:sparkling?["Reception Only"]:[...new Set(matrix.filter(y=>String(y.category).trim().toLowerCase()===cat&&(!String(y.ingredient_id||"").trim()||String(y.ingredient_id)===iid)).map(y=>y.service))]};
 });const juices=Object.entries(ingredients).filter(([,x])=>String(x.category||"").trim().toLowerCase()==="juices").map(([id,x])=>({id,name:x.item}));const masterLookups=await loadLookupMasters(env.DB);return out({ok:true,recipes:recipes.map(x=>({name:x.name,category:x.category})),alcohol:eligible,juices,catalog:Object.entries(ingredients).map(([id,x])=>({id,name:x.item,source:x.Source,category:x.category,softPackageProduct:isSoftPackageProduct(x)})).sort((a,b)=>a.name.localeCompare(b.name)),venues:masterLookups.venues,contacts:masterLookups.contacts,masterSync:{...masterLookups.counts,ingredients:Object.keys(ingredients).length,recipes:recipes.length,mealRules:records(data.po_rules).length,alcoholGuides:matrix.length,missing:masterLookups.missing,checkedAt:new Date().toISOString()},defaults:{guestsPerTable:DEFAULT_GUESTS_PER_TABLE,vat:Number(settings.Default_VAT_Percent||20),juiceIds:{Breakfast:String(settings.Breakfast_Juice_ID||""),Lunch:String(settings.Lunch_Juice_ID||""),Dinner:String(settings.Dinner_Juice_ID||"")}}});}

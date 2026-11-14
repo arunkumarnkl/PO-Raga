@@ -9,7 +9,10 @@ const order={id:"22222222-2222-4222-8222-222222222222",number:"RAG-2026-00420",r
  eventName:"Sample reception",eventDate:"2026-11-21",venue:"Sample Hall"};
 const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road, London",contactName:"Duty Manager"}],
  contacts:[{id:"10",name:"Duty Manager",phone:"07700000002"},{id:"11",name:"Event Lead",phone:"07700000011"}],recipes:[{name:"Virgin Mojito",category:"Mocktails"}],
- alcohol:[{id:"705",name:"Example Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"706",name:"Second Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"999",name:"No Guide Gin",category:"Gin",categoryKey:"gin",services:[]}],juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
+ alcohol:[{id:"705",name:"Example Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"706",name:"Second Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"999",name:"No Guide Gin",category:"Gin",categoryKey:"gin",services:[]},
+  {id:"501",name:"Corona · 24 bottles per case",category:"Beers",categoryKey:"beers",services:["Bar"]},
+  {id:"300",name:"Prosecco 750 ml",category:"Sparkling Wine / Champagne",categoryKey:"sparkling wine / champagne",services:["Reception Only"]}],
+ juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
  catalog:[{id:"54",name:"Still Water",source:"Supplier",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
 const allMeals=["Breakfast","Lunch","Dinner"];
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false;
@@ -60,6 +63,15 @@ function snapshot(data){
  if(data.softPackage!=="None"&&(b||l||d))rows.push(make("54","Still Water",data.quantityOverrides?.["54"]??Math.ceil((b+l+d)/50),"Water","Supplier",{Breakfast:b,Lunch:l,Dinner:d}));
  if(data.softPackage!=="None"&&data.drinks.length)rows.push(make("72","Orange Juice",2,"Juices","Supplier",{RecDrinks:2}));
  if(data.alcoholPackage&&data.alcohol.some(x=>x.id==="705"))rows.push(make("705","Example Vodka",8,"Spirits","Majestics",{Alcohol:8},"Bottle"));
+ if(data.alcoholPackage&&data.alcohol.some(x=>x.id==="501")){
+  const receptionHall=data.halls.Reception||data.halls.Default||"",dinnerHall=data.halls.Dinner||data.halls.Default||"";
+  const splitHalls=receptionHall!==dinnerHall,total=splitHalls?4:3;
+  rows.push({...make("501","Corona · 24 bottles per case",total,"Beer","Supplier",{Alcohol:3}),
+   sessionQuantities:{Reception:1.5,Dinner:1.5},sessionEditable:{Reception:true,Dinner:true},
+   beerService:{splitHalls,receptionHall,dinnerHall},hallRounding:splitHalls?{allocations:[{hall:receptionHall,quantity:2},{hall:dinnerHall,quantity:2}],total,pooled:3,difference:1}:null});
+ }
+ if(data.alcoholPackage&&data.alcohol.some(x=>x.id==="300"))rows.push({...make("300","Prosecco 750 ml",24,"Sparkling Wine / Champagne","Majestics",{Alcohol:24},"Bottle"),
+  sessionQuantities:{Reception:24,Dinner:0},sessionEditable:{Reception:true,Dinner:false}});
  const unresolvedGuides=[];
  if(data.alcoholPackage&&data.alcohol.some(x=>x.id==="999")){
   const qty=data.mealColumnOverrides?.["999"]?.Dinner;
@@ -122,12 +134,33 @@ async function verify(){
   await $("#po-soft").selectOption("None");
   await $("#po-order-table").getByText("Still Water",{exact:true}).waitFor({state:"hidden"});
   assert.equal(await $("#po-soft-options").isVisible(),false);
-  await $("#po-soft").selectOption("Regular");
-  await $("#po-order-table").getByText("Still Water",{exact:true}).waitFor();
   await $("#po-alcohol-enabled").selectOption("yes");
   await $("#po-alcohol-category-slots").waitFor();
-  assert.equal(await $(".po-alcohol-category").count(),2);
-  assert.equal(await $(".po-alcohol-slot").count(),4);
+  assert.equal(await $(".po-alcohol-category").count(),4);
+  assert.equal(await $(".po-alcohol-slot").count(),8);
+  await page.getByLabel("Beers product 1",{exact:true}).selectOption("501");
+  const beerRow=$("#po-order-table tr").filter({hasText:"Corona"});
+  await beerRow.getByText("Garden hall · 1.5 before rounding",{exact:true}).waitFor();
+  await beerRow.getByText("Main hall · 1.5 before rounding",{exact:true}).waitFor();
+  assert.equal(await beerRow.getByLabel(/^Reception quantity/).inputValue(),"2");
+  assert.equal(await beerRow.getByLabel(/^Dinner quantity/).inputValue(),"2");
+  assert.equal(await beerRow.getByLabel(/^Order Qty quantity/).inputValue(),"4");
+  await beerRow.getByText(/pooled: 3 \(\+1\)/).waitFor();
+  assert.ok(await page.getByLabel("Beers service 1",{exact:true}).isDisabled());
+  await page.getByLabel("Sparkling Wine / Champagne product 1",{exact:true}).selectOption("300");
+  const sparklingRow=$("#po-order-table tr").filter({hasText:"Prosecco 750 ml"});
+  await sparklingRow.getByLabel(/^Reception quantity/).waitFor();
+  assert.equal(await sparklingRow.getByLabel(/^Reception quantity/).inputValue(),"24");
+  assert.equal(await sparklingRow.getByLabel(/^Dinner quantity/).count(),0);
+  assert.ok(await page.getByLabel("Sparkling Wine / Champagne service 1",{exact:true}).isDisabled());
+  await $("#po-hall-Reception").fill("");
+  await beerRow.locator(".po-hall-note").waitFor({state:"hidden"});
+  assert.equal(await beerRow.getByLabel(/^Order Qty quantity/).inputValue(),"3");
+  await $("#po-hall-Reception").fill("Garden hall");
+  await page.getByLabel("Beers product 1",{exact:true}).selectOption("");
+  await page.getByLabel("Sparkling Wine / Champagne product 1",{exact:true}).selectOption("");
+  await $("#po-soft").selectOption("Regular");
+  await $("#po-order-table").getByText("Still Water",{exact:true}).waitFor();
   assert.equal(await page.getByLabel("Vodka product 1",{exact:true}).inputValue(),"");
   await page.getByLabel("Vodka product 1",{exact:true}).selectOption("705");
   await $("#po-order-table").getByText("Example Vodka",{exact:true}).waitFor();
