@@ -110,11 +110,14 @@ async function verify(){
   await $("#po-hall-Default").fill("Main hall");
   await $("#po-hall-Reception").fill("Garden hall");
   await $("#po-drink-reception").waitFor();
-  await page.getByRole("button",{name:"Split servings"}).click();
+  await page.getByRole("button",{name:"Split servings"}).waitFor();
+  await $("#po-drink-filter").fill("Virgin Mojito");
   await $("#po-drink-reception").fill("15");
   await $("#po-drink-dinner").fill("35");
   await page.getByRole("button",{name:"Add cocktail or mocktail"}).click();
-  await $("#po-drink-selected").getByText(/Reception · 15 servings/).waitFor();
+  await $("#po-drink-selected").getByText(/Reception · 15 servings/).waitFor({timeout:7000}).catch(async e=>{
+   throw Error(e.message+" | "+await $("#po-drink-selected").innerText()+" | "+await $("#status").innerText());
+  });
   await $("#po-drink-selected").getByText(/Dinner · 35 servings/).waitFor();
   await $("#po-soft").selectOption("None");
   await $("#po-order-table").getByText("Still Water",{exact:true}).waitFor({state:"hidden"});

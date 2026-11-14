@@ -111,7 +111,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   ]){
    const target=$(id);target.replaceChildren();
    if(!entries.length)target.append(el("p","Nothing selected"));
-   entries.forEach((item,index)=>{const row=el("div",describe(item)),remove=el("button","Remove");
+   entries.forEach((item,index)=>{const row=el("div"),remove=el("button","Remove");row.append(el("span",describe(item)));
     row.className="selection";remove.type="button";remove.className="secondary";remove.addEventListener("click",()=>{entries.splice(index,1);
     if(entries===alcohol){for(const slots of alcoholSlots.values())for(let i=0;i<slots.length;i++)if(slots[i]===item.id)slots[i]="";clearAlcoholOverride(item.id);renderAlcoholSlots();}
     else for(const patch of Object.values(componentOverrides))delete patch.RecDrinks;
@@ -756,7 +756,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  const onPoFormChange=event=>{
   if(event.target?.closest?.("#po-word-export, .po-manual-entry"))return;
   const id=event.target?.id;
-  if(calculationInputs.has(id)){if(id.startsWith("po-hall-")){updateHallControls();renderSelection();}markUnsaved();scheduleCalculation();}
+  if(calculationInputs.has(id)){if(id.startsWith("po-hall-")&&event.type==="input"){updateHallControls();renderSelection();}markUnsaved();scheduleCalculation();}
   else if(metadataInputs.has(id)){markUnsaved();if(id==="po-date")$("po-export-date").value=value("po-date");}
  };
  $("po-form").addEventListener("input",onPoFormChange);
