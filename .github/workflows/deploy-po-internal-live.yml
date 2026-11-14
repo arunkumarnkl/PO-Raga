@@ -156,6 +156,8 @@ jobs:
           grep -q '/preview?source=' <<< "$pojs"
           grep -q 'scheduleCalculation' <<< "$pojs"
           grep -q 'populateMasterChoices' <<< "$pojs"
+          grep -qF '50:50 · Reception (1.5 hrs) / Dinner' <<< "$pojs"
+          grep -qF 'po-beer-hall' <<< "$pojs"
           grep -q '"/docx"' <<< "$pojs"
           for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /style.css; do
             code=$(curl --retry 8 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$asset")
