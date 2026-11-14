@@ -44,7 +44,12 @@ export function supplierItems(snapshot,source,ingredientsById={}){
   seen.add(id);
   const m=ingredientsById[id]||{};
   const category=id.startsWith("manual-")?(row.category||"Others"):displayCategory(m.category?m:{category:row.category||"Others",Source:row.source},source);
-  return {id,category,item:clamp(row.ingredient.trim(),200),quantity,unit:clamp(row.unit||"Unit",25),remarks:clamp(row.remarks||"",400)};
+  const rounding=row.hallRounding;
+  const hallNote=Array.isArray(row.hallQuantities)?
+   "Suggested by hall: "+row.hallQuantities.map(x=>x.hall+": "+x.quantity).join(" · ")+
+   (rounding?.difference>0?" · "+rounding.total+" by hall vs "+rounding.pooled+" pooled (+"+rounding.difference+")":"")+
+   (quantity!==row.computed?" · Order qty manually set to "+quantity:""):"";
+  return {id,category,item:clamp(row.ingredient.trim(),200),quantity,unit:clamp(row.unit||"Unit",25),remarks:clamp([hallNote,row.remarks].filter(Boolean).join(" · "),400)};
  });
  rows.sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||
   a.item.localeCompare(b.item,"en",{sensitivity:"base"})||Number(a.id)-Number(b.id));
@@ -97,7 +102,9 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   ["Delivery Address",delivery.deliveryAddress,"Delivery Date",delivery.deliveryDate],
   ["Delivery Contact",delivery.deliveryContact,"Delivery Time",delivery.deliveryTime]
  ];
- const metaWidth=[1800,3450,1600,3520],meta=table(infoRows.map(r=>tr(r.map((text,i)=>
+ const hallText=Object.entries(delivery.halls||{}).filter(([,hall])=>hall).map(([session,hall])=>session+": "+hall).join(" · ");
+ if(hallText)infoRows.push(["Session halls",hallText,"",""]);
+ const metaWidth=[1800,3450,1600,3520],meta=table(infoRows.map(r=>r[0]==="Session halls"?tr([cell(r[0],metaWidth[0],{bold:true}),cell(r[1],metaWidth.slice(1).reduce((a,b)=>a+b,0),{span:3})],{keep:true}):tr(r.map((text,i)=>
   cell(text,metaWidth[i],{bold:i%2===0,size:240,color:i%2===0?"61596A":"20252F"})),{keep:true})),metaWidth);
  const sectionHeader=tr([
   cell("Item Name",cols[0],{bold:true,size:240}),

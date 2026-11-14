@@ -3,6 +3,22 @@ import {mergeHybridMealDetails} from "./hybrid-engine.mjs";
 // po_v3_logic.py and po_v34_features.py. No hardcoded ingredient quantities.
 // Input datasets retain the GitHub matrix headings.
 export const MEALS=["Breakfast","Lunch","Dinner"];
+const SERVICE_SESSIONS=["Breakfast","Lunch","Reception","Dinner"];
+export const alcoholSession=service=>/^reception(?: only)?$/i.test(String(service||"").trim())?"Reception":"Dinner";
+export const resolveHalls=(halls={})=>Object.fromEntries(SERVICE_SESSIONS.map(session=>[session,halls[session]||halls.Default||""]));
+const hallKey=hall=>String(hall||"").trim().replace(/\s+/g," ").toLowerCase();
+export function roundedHallOrders(parts,halls,extra,defaultHall,factor){
+ const grouped=new Map();
+ const add=(hall,amount)=>{
+  if(!(amount>0))return;
+  const key=hallKey(hall),previous=grouped.get(key)||{hall:hall||"Main hall",raw:0};
+  previous.raw+=amount;grouped.set(key,previous);
+ };
+ for(const [session,amount] of Object.entries(parts||{}))add(halls[session],amount);
+ add(defaultHall,extra);
+ return [...grouped.values()].map(({hall,raw})=>({hall,quantity:ceil(raw/factor)}));
+}
+const sumParts=(left,right)=>Object.fromEntries([...new Set([...Object.keys(left),...Object.keys(right)])].map(iid=>[iid,(left[iid]||0)+(right[iid]||0)]));
 const n=(v,d=0)=>{const t=Number(String(v??"").replaceAll(",",""));return Number.isFinite(t)?t:d;};
 const id=v=>{const s=String(v??"").trim();return /^\d+(?:\.0+)?$/.test(s)?String(parseInt(s,10)):s;};
 const round=(v,d=5)=>Number(Number(v).toFixed(d));
@@ -71,7 +87,7 @@ const measured=new Set(["ml","millilitre","milliliter","g","gram","grams","kg","
 export function cocktailDemand(selected,recipes,masters,alcoholMatrix,enabled,softEnabled=true){const raw={},names={},issues=[],excluded=[];const byName=Object.fromEntries(recipes.map(r=>[r.name,r]));const alcoholCategories=new Set(alcoholMatrix.map(x=>String(x.category||"").trim().toLowerCase()));for(const entry of selected||[]){const name=String(entry.name||""),count=n(entry.servings);if(count<=0)continue;const rec=byName[name];if(!rec){issues.push("Missing drink "+name);continue;}for(const component of rec.ingredients){const iid=id(component.id),m=masters[iid];if(!m){issues.push(name+": missing ingredient "+iid);continue;}if(!softEnabled&&isSoftPackageProduct(m))continue;if(!enabled&&(alcoholCategories.has(String(m.category||"").toLowerCase())||String(m.category||"").toLowerCase()==="prosecco"||["Wines","Beer","Spirits","Liqueur"].includes(categoryLabel(m)))){excluded.push(String(m.item));continue;}const cat=String(m.category||"").toLowerCase(),unit=String(m.unit||"").toLowerCase();const divisor=cat==="glasses"?1:cat==="garnish"&&!measured.has(unit)?n(m.Yield):n(m["Bottle Size"]);if(divisor<=0){issues.push(name+" / "+m.item+": invalid bottle size or yield");continue;}raw[iid]=(raw[iid]||0)+n(component.qty)*count/divisor;(names[iid]??=new Set()).add(name);}}return {raw,names:Object.fromEntries(Object.entries(names).map(([k,v])=>[k,[...v].sort().join(", ")])),issues,excluded:[...new Set(excluded)]};}
 export function interpolateGuide(rule,guests){const points=Object.entries(rule).filter(([key])=>/^\d+$/.test(key)&&Number(key)>0).map(([k,v])=>[Number(k),n(v)]).sort((a,b)=>a[0]-b[0]);const g=Math.max(0,n(guests));if(!points.length||!g)return 0;if(g<points[0][0])return points[0][1]*g/points[0][0];const last=points.at(-1);if(g>=last[0])return last[1]*g/last[0];for(let j=0;j<points.length-1;j++){const [a,x]=points[j],[b,y]=points[j+1];if(g>=a&&g<=b)return x+(g-a)*(y-x)/(b-a);}return 0;}
 export function alcoholDemand(selected,matrix,masters,guests,shares=[0.7,0.3]){
- const raw={},display=[],issues=[],missingGuides={},groups=new Map(),seen=new Set();
+ const raw={},display=[],issues=[],missingGuides={},sessions={},groups=new Map(),seen=new Set();
  const manual=(entry,iid,service)=>{
   raw[iid]??=0;
   if(entry.override===undefined||entry.override===null||entry.override===""){
@@ -88,27 +104,42 @@ export function alcoholDemand(selected,matrix,masters,guests,shares=[0.7,0.3]){
   seen.add(iid);
   const cat=String(masters[iid].category||"").trim();
   const normalized=cat.toLowerCase()==="prosecco"?"Sparkling Wine / Champagne":cat;
-  const service=String(entry.service||"Bar").trim(),key=normalized.toLowerCase()+"|"+service.toLowerCase();
+  const service=String(entry.service||"Bar").trim();sessions[iid]=alcoholSession(service);const key=normalized.toLowerCase()+"|"+service.toLowerCase();
   const items=groups.get(key)||[];items.push({entry,iid,normalized,service});groups.set(key,items);
  }
  for(const items of groups.values()){
   const {normalized,service}=items[0];
   const matches=matrix.filter(r=>String(r.category).trim().toLowerCase()===normalized.toLowerCase()&&String(r.service).trim().toLowerCase()===service.toLowerCase());
-  if(matches.length&&items.length>2)issues.push(normalized+": more than two variants");
+  const shared=matches.filter(rule=>!id(rule.ingredient_id));
+  const itemRule=iid=>matches.find(rule=>id(rule.ingredient_id)===iid);
+  const sharedItems=items.filter(item=>!itemRule(item.iid));
+  if(shared.length&&sharedItems.length>2)issues.push(normalized+": more than two variants");
   for(const [j,{entry,iid}] of items.entries()){
-   const rule=matches[Math.min(j,matches.length-1)],multiplier=n(rule?.bottles_per_guide_unit);
+   const sharedIndex=sharedItems.findIndex(item=>item.iid===iid);
+   const rule=itemRule(iid)||shared[Math.min(sharedIndex,shared.length-1)],multiplier=n(rule?.bottles_per_guide_unit);
    const hasBands=rule&&Object.entries(rule).some(([key,value])=>/^\d+$/.test(key)&&Number(key)>0&&String(value??"").trim()!==""&&Number.isFinite(Number(value)));
    if(!hasBands||multiplier<=0){manual(entry,iid,service);continue;}
-   const base=interpolateGuide(rule,guests),share=items.length===2?n(shares[j]):1,target=base*share;
+   const base=interpolateGuide(rule,guests),share=sharedIndex>=0&&sharedItems.length===2?n(shares[sharedIndex]):1,target=base*share;
    const amount=entry.override===undefined||entry.override===null||entry.override===""?target:Math.max(0,n(entry.override));
    raw[iid]=(raw[iid]||0)+amount*multiplier;
    display.push({id:iid,ingredient:masters[iid].item,category:normalized,service,code:rule.code,guideQuantity:round(target,3),finalQuantity:round(amount,3),guideUnit:rule.guide_unit,bottles:round(amount*multiplier,3)});
   }
  }
- return {raw,display,issues,missingGuides};
+ return {raw,display,issues,missingGuides,sessions};
 }
-export function finalOrders(mealDetails,recipeRaw,alcoholRaw,masters,recipeNames={},sourceOverrides={},quantityOverrides={},priceRecords=[],extraDemand={}){const demand={};for(const d of mealDetails||[])demand[id(d.id)]=(demand[id(d.id)]||0)+n(d.baseUnits);for(const raw of [recipeRaw||{},alcoholRaw||{},extraDemand])for(const [iid,q] of Object.entries(raw))demand[id(iid)]=(demand[id(iid)]||0)+n(q);const prices=Object.fromEntries(priceRecords.map(r=>[String(r.Source).toLowerCase()+"|"+id(r.ingredient_id),r]));const out=[];for(const [iid,raw] of Object.entries(demand)){if(raw<=0)continue;const m=masters[iid];if(!m)continue;const source=sourceOf(m,sourceOverrides[iid]),factor=packFactor(m,source);if(factor<=0)continue;const computed=ceil(raw/factor),override=quantityOverrides[iid],quantity=override===null||override===undefined||override===""?computed:Math.max(0,ceil(n(override)));if(!quantity)continue;const originalFactor=packFactor(m);const initialPrice=n(m.unit_price),basis=String(m.price_basis||"Pack").toLowerCase();const perSingle=basis==="single"?initialPrice:initialPrice/originalFactor;const overridePrice=prices[source.toLowerCase()+"|"+iid];const price=overridePrice?(String(overridePrice.price_basis||"Pack").toLowerCase()==="single"?n(overridePrice.net_price)*factor:n(overridePrice.net_price)):perSingle*factor;out.push({id:iid,source,category:m.customUnit?m.category:categoryLabel(m),ingredient:m.item,quantity,computed,unit:purchaseUnit(m,source),net:round(quantity*price,2),priceMissing:!(price>0),remarks:String(recipeNames[iid]||"").slice(0,400),rawDemand:round(raw),caseSize:n(m["case size"]),packFactor:factor});}return out.sort((a,b)=>a.source.localeCompare(b.source)||a.ingredient.localeCompare(b.ingredient));}
-export function calculateOrder(data,input){const masters=indexIngredients(records(data.ingredients)),softEnabled=input.softPackage!=="None";const rules=effectiveMealRules(records(data.po_rules)),settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));const matrix=records(data.po_alcohol_matrix),prices=records(data.po_supplier_prices);const guests=Object.fromEntries(MEALS.map(x=>[x,Math.max(0,n(input.guests?.[x]))]));const tables=Object.fromEntries(MEALS.map(x=>[x,input.tables?.[x]===null||input.tables?.[x]===undefined?ceil(guests[x]/guestsPerTable(input.guestsPerTable)):Math.max(0,n(input.tables[x]))]));const juiceIds=Object.fromEntries(MEALS.map(x=>[x,id(input.juiceIds?.[x]||settings[x+"_Juice_ID"])]));const originalMeals=mealDemand({rules,guests,tables,juiceIds,smallWater:input.smallWater,softPackage:input.softPackage||"Regular",mixerPackage:input.mixerPackage||"Regular"},masters);const m=mergeHybridMealDetails(originalMeals.details,(data.hybridGuides||[]).filter(guide=>softEnabled||!isSoftPackageProduct(masters[id(guide.ingredient_id)])),masters,{...input,guests,tables},packFactor,purchaseUnit);m.issues.unshift(...originalMeals.issues);m.details.push(...packageGarnish({...input,guests},masters));const parsed=recipeMatrix(data.recipe,masters),c=cocktailDemand(input.drinks||[],parsed.recipes,masters,matrix,input.alcoholPackage===true,softEnabled);const a=input.alcoholPackage===true?alcoholDemand((input.alcohol||[]).filter(item=>softEnabled||!isSoftPackageProduct(masters[id(item.id)])),matrix,masters,guests.Dinner,[n(settings.Alcohol_First_Variant_Share,0.7),n(settings.Alcohol_Second_Variant_Share,0.3)]):{raw:{},display:[],issues:[],missingGuides:{}};const overrideMeals=input.mealOverrides||{};const appliedOverrides=new Set();
+export function finalOrders(mealDetails,recipeRaw,alcoholRaw,masters,recipeNames={},sourceOverrides={},quantityOverrides={},priceRecords=[],extraDemand={},hallPlan=null){const demand={};for(const d of mealDetails||[])demand[id(d.id)]=(demand[id(d.id)]||0)+n(d.baseUnits);for(const raw of [recipeRaw||{},alcoholRaw||{},extraDemand])for(const [iid,q] of Object.entries(raw))demand[id(iid)]=(demand[id(iid)]||0)+n(q);const prices=Object.fromEntries(priceRecords.map(r=>[String(r.Source).toLowerCase()+"|"+id(r.ingredient_id),r]));const out=[];for(const [iid,raw] of Object.entries(demand)){if(raw<=0)continue;const m=masters[iid];if(!m)continue;const source=sourceOf(m,sourceOverrides[iid]),factor=packFactor(m,source);if(factor<=0)continue;const allocations=hallPlan?roundedHallOrders(hallPlan.sessions[iid]?.sessions,hallPlan.halls,hallPlan.extras[iid],hallPlan.defaultHall,factor):[];const computed=allocations.length?allocations.reduce((sum,x)=>sum+x.quantity,0):ceil(raw/factor),override=quantityOverrides[iid],quantity=override===null||override===undefined||override===""?computed:Math.max(0,ceil(n(override)));if(!quantity)continue;const originalFactor=packFactor(m);const initialPrice=n(m.unit_price),basis=String(m.price_basis||"Pack").toLowerCase();const perSingle=basis==="single"?initialPrice:initialPrice/originalFactor;const overridePrice=prices[source.toLowerCase()+"|"+iid];const price=overridePrice?(String(overridePrice.price_basis||"Pack").toLowerCase()==="single"?n(overridePrice.net_price)*factor:n(overridePrice.net_price)):perSingle*factor;out.push({id:iid,source,category:m.customUnit?m.category:categoryLabel(m),ingredient:m.item,quantity,computed,unit:purchaseUnit(m,source),net:round(quantity*price,2),priceMissing:!(price>0),remarks:String(recipeNames[iid]||"").slice(0,400),rawDemand:round(raw),...(allocations.length>1?{hallQuantities:allocations,hallRounding:{allocations,total:computed,pooled:ceil(raw/factor),difference:computed-ceil(raw/factor)}}:{}),caseSize:n(m["case size"]),packFactor:factor});}return out.sort((a,b)=>a.source.localeCompare(b.source)||a.ingredient.localeCompare(b.ingredient));}
+export function calculateOrder(data,input){const masters=indexIngredients(records(data.ingredients)),softEnabled=input.softPackage!=="None";const rules=effectiveMealRules(records(data.po_rules)),settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));const matrix=records(data.po_alcohol_matrix),prices=records(data.po_supplier_prices);const guests=Object.fromEntries(MEALS.map(x=>[x,Math.max(0,n(input.guests?.[x]))]));const tables=Object.fromEntries(MEALS.map(x=>[x,input.tables?.[x]===null||input.tables?.[x]===undefined?ceil(guests[x]/guestsPerTable(input.guestsPerTable)):Math.max(0,n(input.tables[x]))]));const juiceIds=Object.fromEntries(MEALS.map(x=>[x,id(input.juiceIds?.[x]||settings[x+"_Juice_ID"])]));const originalMeals=mealDemand({rules,guests,tables,juiceIds,smallWater:input.smallWater,softPackage:input.softPackage||"Regular",mixerPackage:input.mixerPackage||"Regular"},masters);const m=mergeHybridMealDetails(originalMeals.details,(data.hybridGuides||[]).filter(guide=>softEnabled||!isSoftPackageProduct(masters[id(guide.ingredient_id)])),masters,{...input,guests,tables},packFactor,purchaseUnit);m.issues.unshift(...originalMeals.issues);m.details.push(...packageGarnish({...input,guests},masters));const parsed=recipeMatrix(data.recipe,masters),halls=resolveHalls(input.halls);
+const mixedHalls=!!(halls.Reception||halls.Dinner)&&hallKey(halls.Reception)!==hallKey(halls.Dinner);
+const groupedDrinks={Reception:[],Dinner:[]};
+for(const drink of input.drinks||[]){
+ if(mixedHalls&&!drink.session&&n(drink.servings)>0)m.issues.push("Assign "+drink.name+" servings to Reception or Dinner.");
+ groupedDrinks[drink.session==="Reception"?"Reception":"Dinner"].push(drink);
+}
+const cocktails=Object.fromEntries(["Reception","Dinner"].map(session=>[session,cocktailDemand(groupedDrinks[session],parsed.recipes,masters,matrix,input.alcoholPackage===true,softEnabled)]));
+const c={raw:sumParts(cocktails.Reception.raw,cocktails.Dinner.raw),names:{},issues:[...new Set([...cocktails.Reception.issues,...cocktails.Dinner.issues])],excluded:[...new Set([...cocktails.Reception.excluded,...cocktails.Dinner.excluded])]};
+for(const part of Object.values(cocktails))for(const [iid,names] of Object.entries(part.names))c.names[iid]=[...new Set([c.names[iid],names].filter(Boolean))].join(" · ");
+const a=input.alcoholPackage===true?alcoholDemand((input.alcohol||[]).filter(item=>softEnabled||!isSoftPackageProduct(masters[id(item.id)])),matrix,masters,guests.Dinner,[n(settings.Alcohol_First_Variant_Share,0.7),n(settings.Alcohol_Second_Variant_Share,0.3)]):{raw:{},display:[],issues:[],missingGuides:{},sessions:{}};
+const overrideMeals=input.mealOverrides||{};const appliedOverrides=new Set();
 const merged=m.details.map(x=>{
  const pack=packFactor(masters[x.id]),override=overrideMeals[x.id]?.[x.meal];
  if(override===null||override===undefined||override==="")return x;
@@ -148,26 +179,53 @@ for(const [iid,patch] of Object.entries(input.componentOverrides||{})){
 for(const iid of Object.keys(extras))componentRow(iid);
 const remarks={...c.names};
 for(const [iid,text] of Object.entries(manualRemarks))remarks[iid]=[remarks[iid],text].filter(Boolean).join(" · ");
-const order=finalOrders(merged,c.raw,a.raw,masters,remarks,input.sourceOverrides||{},input.quantityOverrides||{},prices,extras);
+const sessionsByIngredient={},manualDelta={},mealKeys=new Set(merged.map(line=>line.id+"|"+line.meal));
+for(const [iid,parts] of Object.entries(components)){
+ const sessions={Breakfast:parts.Breakfast,Lunch:parts.Lunch,Reception:cocktails.Reception.raw[iid]||0,Dinner:parts.Dinner+(cocktails.Dinner.raw[iid]||0)};
+ const originalRecipe=(cocktails.Reception.raw[iid]||0)+(cocktails.Dinner.raw[iid]||0);
+ if(parts.RecDrinks!==originalRecipe){
+  if(originalRecipe>0){
+   const reception=(cocktails.Reception.raw[iid]||0)/originalRecipe*parts.RecDrinks;
+   sessions.Reception=reception;
+   sessions.Dinner=parts.Dinner+parts.RecDrinks-reception;
+  }else sessions.Dinner=parts.Dinner+parts.RecDrinks;
+ }
+ sessions[a.sessions[iid]||"Dinner"]+=parts.Alcohol;
+ const editable=Object.fromEntries(SERVICE_SESSIONS.map(session=>[session,mealKeys.has(iid+"|"+session)||Object.hasOwn(cocktails[session]?.raw||{},iid)||a.sessions[iid]===session||(session==="Dinner"&&Object.hasOwn(c.raw,iid))]));
+ for(const session of SERVICE_SESSIONS){
+  const override=input.mealColumnOverrides?.[iid]?.[session];
+  if(editable[session]&&override!==undefined&&override!==null&&override!==""){
+   const target=Math.max(0,n(override))*packFactor(masters[iid]);
+   manualDelta[iid]=(manualDelta[iid]||0)+target-sessions[session];sessions[session]=target;
+   if(a.sessions[iid]===session)delete a.missingGuides[iid];
+  }
+ }
+ sessionsByIngredient[iid]={sessions,editable};
+}
+const finalExtras=sumParts(extras,manualDelta);
+const order=finalOrders(merged,c.raw,a.raw,masters,remarks,input.sourceOverrides||{},input.quantityOverrides||{},prices,finalExtras,{sessions:sessionsByIngredient,halls,extras,defaultHall:input.halls?.Default||""});
 const ordered=Object.fromEntries(order.map(r=>[r.id,r]));
 const editableMeals={};
 for(const detail of merged)(editableMeals[detail.id]??=new Set()).add(detail.meal);
 const editableRecipes=new Set(Object.keys(c.raw));
 const editableAlcohol=new Set(Object.keys(a.raw));
-const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[iid]&&(Object.values(columns).some(x=>x>0)||extras[iid]>0||a.missingGuides[iid]||input.componentOverrides?.[iid]||input.quantityOverrides?.[iid]!==undefined)).map(([iid,columns])=>{
+const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[iid]&&(Object.values(columns).some(x=>x>0)||extras[iid]>0||a.missingGuides[iid]||Object.hasOwn(a.raw,iid)||input.mealColumnOverrides?.[iid]||input.componentOverrides?.[iid]||input.quantityOverrides?.[iid]!==undefined)).map(([iid,columns])=>{
  const master=masters[iid],factor=packFactor(master),source=sourceOf(master,input.sourceOverrides?.[iid]);
  const orderFactor=packFactor(master,source);
- const rawDemand=Object.values(columns).reduce((sum,value)=>sum+value,extras[iid]||0);
- const computed=orderFactor>0?ceil(rawDemand/orderFactor):0;
+ const rawDemand=Math.max(0,Object.values(sessionsByIngredient[iid].sessions).reduce((sum,value)=>sum+value,extras[iid]||0));
+ const allocations=orderFactor>0?roundedHallOrders(sessionsByIngredient[iid].sessions,halls,extras[iid],input.halls?.Default||"",orderFactor):[];
+ const computed=allocations.length?allocations.reduce((sum,x)=>sum+x.quantity,0):0;
  const override=input.quantityOverrides?.[iid];
  const quantity=override===undefined||override===null||override===""?computed:Math.max(0,ceil(n(override)));
  const componentQuantities=Object.fromEntries(Object.entries(columns).map(([key,value])=>[key,factor>0?value/factor:0]));
  const item=ordered[iid];
- return {id:iid,ingredient:String(master.item),category:master.customUnit?master.category:displayCategory(master,source),source,unit:purchaseUnit(master,source),components:componentQuantities,editable:{
+ return {id:iid,ingredient:String(master.item),category:master.customUnit?master.category:displayCategory(master,source),source,unit:purchaseUnit(master,source),components:componentQuantities,
+  sessionQuantities:Object.fromEntries(Object.entries(sessionsByIngredient[iid].sessions).map(([key,amount])=>[key,factor>0?amount/factor:0])),
+  sessionEditable:sessionsByIngredient[iid].editable,hallRounding:allocations.length>1?{allocations,total:computed,pooled:ceil(rawDemand/orderFactor),difference:computed-ceil(rawDemand/orderFactor)}:null,warningSession:a.missingGuides[iid]?a.sessions[iid]:undefined,editable:{
   Breakfast:editableMeals[iid]?.has("Breakfast")||false,
   Lunch:editableMeals[iid]?.has("Lunch")||false,
   Dinner:editableMeals[iid]?.has("Dinner")||false,
   RecDrinks:editableRecipes.has(iid),Alcohol:editableAlcohol.has(iid)
- },warning:a.missingGuides[iid]?"No quantity guide. Enter a manual Alc quantity.":undefined,computed,quantity,rawDemand,manualQuantity:(extras[iid]||0)/factor,net:item?.net??0,priceMissing:item?.priceMissing??false,remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
+ },warning:a.missingGuides[iid]?("No quantity guide. Enter a manual "+(a.sessions[iid]||"Dinner")+" quantity."):undefined,computed,quantity,rawDemand,manualQuantity:(extras[iid]||0)/factor,net:item?.net??0,priceMissing:item?.priceMissing??false,remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
 }).sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||a.ingredient.localeCompare(b.ingredient)||a.id.localeCompare(b.id));
-return {order,breakdownRows,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,unresolvedGuides:Object.keys(a.missingGuides),issues:[...m.issues,...parsed.issues,...c.issues,...a.issues],meta:{guestCount:guests,tableCount:tables,guestsPerTable:guestsPerTable(input.guestsPerTable),vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{unpriced:order.filter(x=>x.priceMissing).length,net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}
+return {order,breakdownRows,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,unresolvedGuides:Object.keys(a.missingGuides),issues:[...m.issues,...parsed.issues,...c.issues,...a.issues],meta:{halls,guestCount:guests,tableCount:tables,guestsPerTable:guestsPerTable(input.guestsPerTable),vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{unpriced:order.filter(x=>x.priceMissing).length,net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}

@@ -1,6 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ragasaan PO · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
-<header class="topbar"><div class="logo">R</div><div><strong>RAGASAAN</strong><small>Purchase Order Studio · Secure Workspace</small></div><span class="environment">STAGING BUILD · SECURE PO</span></header>
+<header class="topbar"><div class="logo">R</div><div><strong>RAGASAAN</strong><small data-section-title="workspace">Purchase Order Studio · Secure Workspace</small></div><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
+ <button type="button" id="open-po" class="secondary">Build PO</button><button type="button" id="po-history-open" class="secondary">Stored POs</button>
+ <button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button>
+ <button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button><small id="who"></small>
+</nav><span class="environment">STAGING BUILD · SECURE PO</span></header>
 <main>
 <div id="status" aria-live="polite">Start the Worker and open its web address. This page cannot run by opening index.html directly.</div>
 <section id="setup" class="panel" hidden><h1>Set up the first Administrator</h1><p>Use the one-time setup key from the local launcher or your Cloudflare Worker secrets. No default credentials are supplied.</p>
@@ -15,13 +19,7 @@
 <label>New password (14–128 characters)<input name="newPassword" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label>
 <label>Confirm new password<input name="confirmation" type="password" autocomplete="new-password" required></label>
 <button type="submit">Change password</button><button type="button" id="cancel-password" class="secondary">Cancel</button></form></section>
-<section id="workspace" hidden><div class="workspace-head"><div><h1>Secure Ragasaan Workspace</h1><p id="who"></p></div>
-<div class="actions"><button id="open-admin-studio" class="secondary" hidden>⚙️ Admin Settings</button><button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button></div></div>
-<nav class="po-workspace-nav" aria-label="Ragasaan workspace">
-  <button type="button" id="open-po" class="secondary">Build PO</button>
-  <button type="button" id="po-history-open" class="secondary">Stored POs</button>
-  <button type="button" id="open-recipes" class="secondary">Recipe Book</button>
-</nav>
+<section id="workspace" hidden>
 <section class="panel po-live-workspace" id="po-workspace" hidden>
   <div class="po-live-head">
     <div><h2>Purchase Order Studio</h2><p class="po-hint">Build the order and review live quantities on one screen.</p></div>
@@ -34,7 +32,7 @@
   <form id="po-form" class="po-form po-live-split">
     <aside id="po-ribbon" class="po-ribbon" aria-label="Event and cocktail inputs">
       <section class="po-ribbon-block" id="po-event-inputs" aria-labelledby="po-event-heading">
-        <h3 id="po-event-heading">Event &amp; sessions</h3>
+        <h3 id="po-event-heading" data-section-title="event">Event &amp; sessions</h3>
       <div class="po-grid po-event-grid">
         <label>Event name<input name="eventName" id="po-name" placeholder="Wedding / event" required maxlength="100"></label>
         <label>Event No <small>(Warehouse PO)</small><input id="po-event-no" maxlength="60" placeholder="e.g. EVT-0248"></label>
@@ -49,11 +47,18 @@
         <label>Contact phone<input id="po-contact-phone" type="tel" placeholder="Phone number" maxlength="45" autocomplete="tel"></label>
       </div>
       <p id="po-contact-status" class="po-hint" aria-live="polite"></p>
-      <details class="po-extra-fields"><summary>Delivery address</summary>
+      <div class="po-extra-fields">
         <label>Venue delivery address<input id="po-delivery-address" placeholder="Auto-fill from selected venue; editable" maxlength="350"></label>
-      </details>
+      </div>
+      <fieldset class="po-halls"><legend data-section-title="halls">Halls by session</legend>
+       <label class="po-hall-default">Default hall<input id="po-hall-Default" maxlength="100" placeholder="Main hall"></label>
+       <label>Breakfast<input id="po-hall-Breakfast" maxlength="100" placeholder="Same as default"></label>
+       <label>Lunch<input id="po-hall-Lunch" maxlength="100" placeholder="Same as default"></label>
+       <label>Reception<input id="po-hall-Reception" maxlength="100" placeholder="Same as default"></label>
+       <label>Dinner<input id="po-hall-Dinner" maxlength="100" placeholder="Same as default"></label>
+      </fieldset>
       <p id="po-master-sync" class="po-hint" role="status" aria-live="polite"></p>
-      <details id="po-soft-options" class="po-extra-fields"><summary>Table juices &amp; small water</summary><div class="po-juice-preferences po-event-juice">
+      <div id="po-soft-options" class="po-extra-fields"><div class="po-juice-preferences po-event-juice">
         <label class="po-check"><input id="po-small-water" type="checkbox"> Small water bottles required for Breakfast/Lunch</label>
         <fieldset class="po-juice-fieldset">
           <legend>Table Juices · choose separately for each meal</legend>
@@ -65,7 +70,7 @@
         </fieldset>
       </div>
 
-      </details><h4>Guest and table counts</h4>
+      </div><h4>Guest and table counts</h4>
       <label class="po-ratio">Guests per table<input id="po-guests-per-table" type="number" min="1" max="1000" value="10" title="Auto tables = guests divided by this number, rounded up"></label>
       <div class="po-sessions">
         <label>Breakfast guests<input id="po-b" type="number" min="0" max="100000" value="0"></label>
@@ -78,14 +83,19 @@
 
       </section>
       <section class="po-ribbon-block" id="po-recipe-inputs" aria-labelledby="po-recipe-heading">
-        <h3 id="po-recipe-heading">Cocktails &amp; Mocktails</h3>
+        <h3 id="po-recipe-heading" data-section-title="cocktails">Cocktails &amp; Mocktails</h3>
           <div class="po-inline"><input id="po-drink-filter" type="search" placeholder="Search drink" aria-label="Find a cocktail or mocktail"><input id="po-drink-servings" type="number" min="1" max="100000" value="50" aria-label="Servings"><button type="button" id="po-add-drink" class="secondary" aria-label="Add cocktail or mocktail">+ Add</button></div>
+          <p id="po-drink-split-note" class="po-hint" hidden>Reception and Dinner use different halls. Enter servings separately for each.</p>
+          <div id="po-drink-split" class="po-grid" hidden>
+           <label>Reception servings<input id="po-drink-reception" type="number" min="0" max="100000" value="0"></label>
+           <label>Dinner servings<input id="po-drink-dinner" type="number" min="0" max="100000" value="0"></label>
+          </div>
           <div id="po-drink-selected" class="po-selected"></div>
       </section>
     </aside>
     <section id="po-live-main" class="po-live-main" aria-labelledby="po-live-heading">
       <div class="po-live-title">
-        <h3 id="po-live-heading">Drinks &amp; Alcohol</h3>
+        <h3 id="po-live-heading" data-section-title="drinks">Drinks &amp; Alcohol</h3>
         <span id="po-live-status" class="po-live-status" role="status" aria-live="polite">Ready to calculate</span>
       </div>
       <div id="po-session-summary" class="po-session-summary" aria-label="Guest and table totals">
@@ -129,8 +139,7 @@
     <template id="po-supplier-table-template"><table class="po-unified-table">
       <thead><tr>
         <th scope="col" class="po-product-col">Product</th>
-        <th scope="col" class="po-num" title="Breakfast">B</th><th scope="col" class="po-num" title="Lunch">L</th><th scope="col" class="po-num" title="Dinner">D</th>
-        <th scope="col" class="po-num" title="Recipe drinks">Rec</th><th scope="col" class="po-num" title="Alcohol guide">Alc</th>
+        <th scope="col" class="po-num" title="Breakfast">Bf</th><th scope="col" class="po-num" title="Lunch">L</th><th scope="col" class="po-num" title="Reception">Rec</th><th scope="col" class="po-num" title="Dinner">Dinner</th>
         <th scope="col" class="po-order-qty" title="Editable final purchase quantity">Order Qty</th>
       </tr></thead><tbody></tbody>
     </table></template>
@@ -164,15 +173,15 @@
   </form>
 </section>
 <section id="po-history" class="panel" hidden>
-  <div class="workspace-head"><div><h2>Stored Purchase Orders</h2><p>Browse by year, month, event date and venue.</p></div><button type="button" class="secondary" id="po-history-close">Close</button></div>
+  <div class="workspace-head"><div><h2 data-section-title="stored">Stored Purchase Orders</h2><p>Browse by year, month, event date and venue.</p></div><button type="button" class="secondary" id="po-history-close">Close</button></div>
   <div class="po-archive-switch"><button type="button" class="secondary" id="po-history-deleted" aria-pressed="false">Deleted POs</button></div>
   <div id="po-history-body" class="po-archive"></div>
   <button type="button" class="secondary" id="po-history-more" hidden>Load older orders</button>
 </section>
-<section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2>Recipe Book · Read-only</h2><p>Imported securely from the private repository. Recipes contain ingredient names and quantities, but no supplier prices.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><label>Filter recipes<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section>
+<section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2 data-section-title="recipes">Recipe Book · Read-only</h2><p>Imported securely from the private repository. Recipes contain ingredient names and quantities, but no supplier prices.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><label>Filter recipes<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section>
 
 <section id="admin-studio" class="panel admin-studio" hidden>
-  <div class="workspace-head"><div><h2>⚙️ Ragasaan Admin Settings</h2><p>Protected D1 masters · Changes have an audit trail · Existing PO drafts and users remain intact</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
+  <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Admin Settings</h2><p>Protected D1 masters · Changes have an audit trail · Existing PO drafts and users remain intact</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
   <div id="admin-status" role="status" aria-live="polite"></div>
   <nav class="admin-nav" aria-label="Administrator sections">
     <button type="button" data-admin-tab="vendors" class="secondary">📦 Vendors & Venues</button>
@@ -182,32 +191,40 @@
     <button type="button" data-admin-tab="users" class="secondary">🔐 Users & Diagnostics</button>
   </nav>
   <section class="admin-pane" data-admin-pane="vendors" hidden>
-    <h3>Vendors, Venues, Contacts & Supplier Prices</h3>
+    <h3 data-section-title="vendors">Vendors, Venues, Contacts & Supplier Prices</h3>
     <p>Master records are editable individually and saved to protected D1 with revision checks. Back up before editing.</p>
     <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Contacts</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
     <div id="admin-vendor-editor"></div>
   </section>
   <section class="admin-pane" data-admin-pane="ingredients" hidden>
-    <h3>Ingredients Master</h3>
+    <h3 data-section-title="ingredients">Ingredients Master</h3>
     <p>Manage ingredient ID, bottle or item unit, case factor, portion yield, source and prices. Changes affect subsequent calculations; saved PO snapshots are retained.</p>
     <div id="admin-ingredient-editor"></div>
   </section>
   <section class="admin-pane" data-admin-pane="recipes" hidden>
-    <h3>Recipe Management</h3>
+    <h3 data-section-title="recipeManagement">Recipe Management</h3>
     <p>Admin-only drinks and ingredient quantities from the original recipe matrix. All bartender views remain read-only.</p>
     <div id="admin-recipe-editor"></div>
     <details><summary>Recipe image references</summary><p>Manage existing image references here. Secure image uploads require a separate private media-storage endpoint and are not yet enabled.</p><div id="admin-image-editor"></div></details>
   </section>
   <section class="admin-pane" data-admin-pane="formulas" hidden>
-    <div class="admin-note"><strong>Editable calculations</strong> · Choose a meal, then a category and an item. Set a rate per guest, per table, a fixed quantity or guest-count bands. Check the preview before saving. Recipe ingredients are edited in Recipe Management.</div>
+    <nav class="admin-subnav" aria-label="Formula groups">
+      <button type="button" data-formula-group="alcohol" class="secondary" aria-pressed="true">Alcohol</button>
+      <button type="button" data-formula-group="mixers" class="secondary" aria-pressed="false">Soft Drinks &amp; Mixers</button>
+      <button type="button" data-formula-group="table" class="secondary" aria-pressed="false">Table Drinks</button>
+    </nav>
+    <div class="admin-note"><strong data-section-title="formulas">Editable calculations</strong> · Choose a meal, then a category and an item. Set a rate per guest, per table, a fixed quantity or guest-count bands. Check the preview before saving. Recipe ingredients are edited in Recipe Management.</div>
     <div class="admin-formula-toolbar">
       <label>Session<select id="admin-formula-meal"><option>Breakfast</option><option>Lunch</option><option selected>Dinner</option></select></label>
       <label>Soft drinks<select id="admin-formula-soft"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
       <label>Mixers<select id="admin-formula-mixer"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
-      <label>Alcohol service<select id="admin-formula-service"><option>Bar</option><option>On Table</option><option>Reception Only</option><option>Whole Evening</option></select></label>
+      <label>Alcohol service<select id="admin-formula-service"><option>Bar</option><option>On Table</option><option>From Bar</option><option>Reception Only</option><option>Whole Evening</option></select></label>
       <label>Category<select id="admin-formula-category"><option value="">All categories</option></select></label>
+      <label id="admin-alcohol-scope-field">Guide scope<select id="admin-alcohol-scope"><option value="category">Category guide</option><option value="item">Product guide</option></select></label>
       <label>Rule type<select id="admin-formula-type"><option value="">All types</option><option value="Meal rule">Meal formula</option><option value="Alcohol guide">Alcohol guide</option><option value="Hybrid">Hybrid override</option></select></label>
       <label>Find ingredient<input id="admin-formula-search" type="search" placeholder="ID / name / category"></label>
+      <button id="admin-batch-guide" type="button" class="secondary">Edit visible rows as batch</button>
+      <button id="admin-save-guide-batch" type="button" hidden>Save checked rows</button>
       <button id="admin-refresh-guide" type="button" class="secondary">Refresh 100–700 Guide</button>
     </div>
     <p id="admin-formula-note" class="po-hint"></p><p id="admin-formula-count" class="po-hint" aria-live="polite"></p>
@@ -215,7 +232,7 @@
       <thead><tr><th>ID</th><th>Category</th><th>Ingredient</th><th>Method</th><th>100</th><th>200</th><th>300</th><th>400</th><th>500</th><th>600</th><th>700*</th><th>Unit</th><th>Case</th><th>Bottle / Item</th><th>Yield</th><th>Source</th><th>Edit</th></tr></thead>
       <tbody id="admin-formula-grid-body"></tbody>
     </table></div>
-    <p class="po-hint">*For alcohol matrices without a 700-pax anchor, the 700 column is calculated by the existing extrapolation rule. Adding an explicit 700 anchor is a separate Admin edit.</p>
+    <p class="po-hint">Guest bands show the guide unit for alcohol and projected purchase quantities for other drinks.</p>
     <section id="admin-hybrid-designer" class="admin-hybrid-designer" hidden>
       <div class="admin-designer-head"><h3 id="admin-hybrid-title">Edit calculation</h3><button type="button" class="secondary" id="admin-hybrid-close">Close</button></div>
       <p id="admin-hybrid-summary" class="po-hint"></p>
@@ -254,7 +271,7 @@
     <div id="admin-formula-editor"></div>
   </section>
   <section class="admin-pane" data-admin-pane="users" hidden>
-    <h3>Users & Diagnostics</h3>
+    <h3 data-section-title="users">Users & Diagnostics</h3>
     <p>Keep using the secure Cloudflare user-management controls below. Accounts are stored separately from ingredient, formula and recipe masters.</p>
     <h4>Database and change history</h4><div id="admin-overview"></div>
     <h4>Recent master changes</h4><div id="admin-audit"></div>

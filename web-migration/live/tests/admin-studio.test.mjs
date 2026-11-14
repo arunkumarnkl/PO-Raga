@@ -94,3 +94,17 @@ test("Admin tabs are preserved and juice settings stay in the event ribbon",()=>
  assert.ok(app.includes('profile.role!=="Admin"'));
  assert.ok(app.includes("mountAdminUI"));
 });
+
+test("Ingredient creation allocates a category ID, and new alcohol guides accept a 700 band and product scope",()=>{
+ const input=[["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
+  [950,"Existing liqueur","Liqueur/Appretif",700,"ml","Supplier",700,1,12,"Single"],
+  [951,"Other category","Other",700,"ml","Supplier",700,1,12,"Single"],
+  [973,"Last liqueur","Liqueur/Appretif",700,"ml","Supplier",700,1,12,"Single"]];
+ const created=applyMasterPatch("ingredients",input,"add",{values:{item:"Sambuca",category:"Liqueur/Appretif","Bottle Size":700,unit:"ml",Source:"Supplier",Yield:700,"case size":1,unit_price:18,price_basis:"Single"}});
+ assert.equal(created.after[0],974);
+ const matrix=[["code","category","service","bottles_per_guide_unit","guide_unit","100"]];
+ const guide=applyMasterPatch("po_alcohol_matrix",matrix,"add",{values:{code:"T-900",category:"Tequila",ingredient_id:"900",service:"Bar",bottles_per_guide_unit:1,guide_unit:"Bottles",100:2,700:14}});
+ assert.equal(guide.rows[0].at(-1),"ingredient_id");
+ assert.equal(guide.after.at(-1),"900");
+ assert.equal(guide.after[guide.rows[0].indexOf("700")],14);
+});
