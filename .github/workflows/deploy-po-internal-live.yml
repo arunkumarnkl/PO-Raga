@@ -96,7 +96,19 @@ jobs:
       - name: Correct only matching legacy Unit garnish categories in live D1
         run: node live/scripts/apply-unit-ingredient-cleanup.mjs
       - name: Check image coverage for actual live recipes
-        run: node live/scripts/check-live-recipe-photos.mjs
+        run: |
+          node live/scripts/check-live-recipe-photos.mjs
+          result=$(mktemp)
+          trap 'rm -f "$result"' EXIT
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --json --command "SELECT json_extract(r.value, '\$[1]') AS recipe_name,r.value AS recipe_row,json_extract(s.payload,'\$[0]') AS recipe_header FROM po_master_snapshots AS s,json_each(s.payload) AS r WHERE s.dataset='recipe' AND lower(trim(json_extract(r.value,'\$[1]')))='lychee martini'" > "$result"
+          node --input-type=module - "$result" <<'JS'
+          import fs from "node:fs";
+          const row=JSON.parse(fs.readFileSync(process.argv[2],"utf8"))[0]?.results?.[0];
+          if(row){
+            const data=JSON.parse(row.recipe_row),header=JSON.parse(row.recipe_header);
+            console.log("Lychee recipe fingerprint:",data.flatMap((qty,i)=>i>1&&Number(qty)>0?[[header[i],qty]]:[]));
+          }
+          JS
       - name: Bundle approved public UI into the live Worker; route all assets through same Worker version
         run: |
           node live/scripts/embed-static.mjs
