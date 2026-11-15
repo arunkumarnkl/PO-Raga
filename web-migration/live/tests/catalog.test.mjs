@@ -59,3 +59,26 @@ test("Recipe Book separates garnish and glassware, and matches distinct photos o
  const uploaded=[PHOTO_FIELDS,["Rob Roy",photo,"","upload","","",digest]];
  assert.deepEqual(renderCatalog("recipes",recipes,"Bartenders",masters,uploaded).items.find(r=>r.name==="Rob Roy").photo,{path:photo,credit:"",reference:false});
 });
+
+test("An image upload is Admin-only, CSRF-protected and checks the current recipe fingerprint",async()=>{
+ const {adminStudioRoute}=await import("../admin-studio.mjs");
+ const photo="data:image/jpeg;base64,"+fs.readFileSync(new URL("../public/recipe-photos/rob-roy.jpg",import.meta.url)).toString("base64");
+ const request=(overrides={})=>new Request("https://po.example/api/admin/studio/recipe-image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"Example Cocktail",action:"upload",fingerprint:"100:25,700:50",data:photo,...overrides})});
+ let saved,auditRows=0;
+ const env={DB:{prepare(sql){return {bind(...args){return {
+  async first(){return {payload:JSON.stringify(args[0]==="recipe"?rows:[PHOTO_FIELDS]),revision:0};},
+  async run(){
+   if(sql.startsWith("UPDATE"))saved=JSON.parse(args[0]);
+   if(sql.includes("po_master_audit")){auditRows++;assert.ok(!JSON.stringify(args).includes("base64"));}
+   return {meta:{changes:1}};
+  }
+ };}};}}};
+ const admin={role:"Admin",id:"admin",must_reset:false};
+ assert.equal((await adminStudioRoute(request(),env,{role:"Bartenders"},()=>true)).status,403);
+ assert.equal((await adminStudioRoute(request(),env,admin,()=>false)).status,403);
+ assert.equal((await adminStudioRoute(request({fingerprint:"stale"}),env,admin,()=>true)).status,409);
+ assert.equal((await adminStudioRoute(request({data:"https://example.org/image.jpg"}),env,admin,()=>true)).status,422);
+ assert.equal((await adminStudioRoute(request(),env,admin,()=>true)).status,200);
+ assert.equal(saved[1][1],photo);
+ assert.equal(auditRows,1);
+});
