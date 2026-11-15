@@ -128,7 +128,11 @@ jobs:
           html=$(curl --retry 12 --retry-all-errors --retry-delay 3 -fsSL "$host/")
           grep -q 'INTERNAL LIVE · SECURE PO' <<< "$html"
           grep -q 'id="login-form"' <<< "$html"
-          appjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/app.mjs")
+          appjs=""
+          for attempt in {1..12}; do
+            if appjs=$(curl -fsSL "$host/app.mjs?revision=$GITHUB_SHA") && grep -q 'recipe-serving-line' <<< "$appjs"; then break; fi
+            sleep 3
+          done
           grep -q 'D1_SCHEMA_MISSING' <<< "$appjs"
           grep -q 'id="po-venue"' <<< "$html"
           grep -q 'po-contact-name' <<< "$html"
@@ -161,7 +165,7 @@ jobs:
           grep -qF '50:50 · Reception (1.5 hrs) / Dinner' <<< "$pojs"
           grep -qF 'po-beer-hall' <<< "$pojs"
           grep -q '"/docx"' <<< "$pojs"
-          grep -q 'recipe-serving-line' <<< "$appjs"
+          grep -q 'recipe-serving-line' <<< "$appjs" || { echo "Frontend rollout did not settle"; exit 1; }
           curl --retry 5 --retry-all-errors -fsSL "$host/recipe-photos/negroni.jpg" -o /tmp/po-reference.jpg
           file -b --mime-type /tmp/po-reference.jpg | grep -qx 'image/jpeg'
           for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /style.css; do
