@@ -26,5 +26,7 @@ export function recipePhoto(recipe,overrides){
  const stock=Object.hasOwn(curatedPhotos,key)?curatedPhotos[key]:null;
  if(stock?.print===print)return {path:stock.path,credit:stock.credit,reference:true};
  const generated=Object.hasOwn(generatedPhotos,key)?generatedPhotos[key]:null;
- // The live Lychee Martini uses 2 ml rose syrup vs 5 ml in the seed master.\n const equivalent=key==="lychee martini"&&print===generated?.print.replace("279:5","279:2");\n return (generated?.print===print||equivalent)?{path:"./recipe-photos/generated/"+generated.file,reference:false,illustration:true}:null;
+ // The live Lychee Martini uses 2 ml rose syrup vs 5 ml in the seed master.
+ const equivalent=key==="lychee martini"&&print===generated?.print.replace("279:5","279:2");
+ return (generated?.print===print||equivalent)?{path:"./recipe-photos/generated/"+generated.file,reference:false,illustration:true}:null;
 }
