@@ -89,7 +89,7 @@ async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
  try{
-  const page=await browser.newPage({viewport:{width:1100,height:900}}),errors=[];
+  const page=await browser.newPage({viewport:{width:1100,height:900}}),errors=[];page.setDefaultTimeout(8000);
   page.on("pageerror",e=>errors.push(String(e)));
   const $=s=>page.locator(s);
   const upToDate=()=>page.locator('#po-live-status[data-state="ready"]').waitFor({state:"attached"});
@@ -153,7 +153,7 @@ async function verify(){
   await $("#po-drink-selected").getByText(/Reception · 15 servings/).waitFor();
   await $("#po-drink-selected").getByText(/Dinner · 35 servings/).waitFor();
   const add=async(category,id)=>{
-   const choices=page.getByLabel(new RegExp("^"+category.replaceAll("/","\/")+" product \d+$"),{exact:false});
+   const choices=page.getByLabel(new RegExp("^"+category+" product [0-9]+$"));
    if(!await choices.count())await page.getByRole("button",{name:"Add product to "+category,exact:true}).click();
    await choices.first().selectOption(id);
   };
