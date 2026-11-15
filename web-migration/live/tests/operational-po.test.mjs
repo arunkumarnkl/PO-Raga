@@ -183,3 +183,39 @@ test("Sparkling Wine / Champagne products, including Prosecco, use the Reception
   assert.equal(row(result.order,id).unit,"Bottle");
  }
 });
+
+test("Corrected Unit ingredients keep recipe quantities and remain available with the soft-drinks package off",async()=>{
+ const {updateUnitIngredientCategories}=await import("../unit-ingredient-cleanup.mjs");
+ const {renderCatalog}=await import("../catalog.mjs");
+ const before=structuredClone(data.ingredients),headers=before[0],idx=headers.indexOf("id"),category=headers.indexOf("category"),source=headers.indexOf("Source");
+ const expected=["172","173","174","175","176","177","179","181","182","183","185"];
+ for(const row of before.slice(1))if(expected.includes(String(row[idx]).replace(/\.0+$/,"")))row[category]="Garnish";
+ const {rows,changed}=updateUnitIngredientCategories(before);
+ assert.deepEqual(changed.map(x=>x.id),expected);
+ assert.deepEqual(rows,data.ingredients,"the GitHub master and guarded D1 updater apply the same category edits");
+ assert.deepEqual(updateUnitIngredientCategories(rows).changed,[]);
+ for(const item of changed){
+  const prev=before.find(row=>String(row[idx]).replace(/\.0+$/,"")===item.id),next=rows[before.indexOf(prev)];
+  assert.equal(next[source],"Unit");
+  assert.deepEqual(next.filter((_,i)=>i!==category),prev.filter((_,i)=>i!==category));
+ }
+ const catalog=renderCatalog("recipes",data.recipe,"Bartenders",rows).items;
+ const plan=validatePlan({guests:{Dinner:100},softPackage:"None",alcoholPackage:true,drinks:catalog.filter(recipe=>
+  recipe.ingredients.some(i=>expected.includes(i.id))).map(recipe=>({name:recipe.name,servings:70}))});
+ const oldResult=calculateOrder({...data,ingredients:before},plan),newResult=calculateOrder(data,plan);
+ for(const id of expected.filter(id=>id!=="176")){
+  const was=row(oldResult.order,id),now=row(newResult.order,id);
+  assert.ok(now&&was,id);
+  assert.equal(now.source,"Unit",id);
+  assert.equal(now.quantity,was.quantity,id);
+  assert.equal(now.rawDemand,was.rawDemand,id);
+ }
+ const espresso=catalog.find(recipe=>recipe.name==="Espresso Martini");
+ assert.ok(espresso.ingredients.some(i=>i.id==="177"));
+ assert.ok(espresso.garnish.some(i=>i.id==="180"));
+ const mojito=catalog.find(recipe=>recipe.name==="Virgin Classic Mojito");
+ assert.ok(mojito.ingredients.some(i=>i.id==="172"));
+ assert.ok(mojito.garnish.some(i=>i.id==="151"));
+ const margarita=catalog.find(recipe=>recipe.name==="Margarita");
+ assert.ok(margarita.garnish.some(i=>i.id==="165"),"Tajín is a rim garnish in existing margaritas");
+});

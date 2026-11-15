@@ -18,7 +18,7 @@ export function safeRecipe(arr,masterRows=[],photoRows=[]){
    if(!Number.isFinite(q)||q<=0||!id)return;
    const name=String(master?.item||names[index+2]||"");
    const category=String(master?.category||"").trim();
-   const bucket=/^(glasses|glassware)$/i.test(category)||(!category&&/glass|tumbler/i.test(name))?"glassware":(/^garnish/i.test(category)&&!/\bcoffee powder\b/i.test(name))?"garnish":"ingredients";
+   const bucket=/^(glasses|glassware)$/i.test(category)||(!category&&/glass|tumbler/i.test(name))?"glassware":/^garnish/i.test(category)?"garnish":"ingredients";
    const item={id,qty:q,name};
    if(master?.unit)item.unit=String(master.unit);
    recipe[bucket].push(item);
