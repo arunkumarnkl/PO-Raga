@@ -877,6 +877,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  $("po-toggle-export").addEventListener("click",async()=>{
   const open=$("po-save-export").hidden;
   if(open)setTab("calc",false);setExportPanel(open);
+  if(!open)closeReview(false);
   if(open){
    if(!openReview($("po-toggle-export")))$("po-save-export").scrollIntoView({block:"nearest"});
    if(savedDraft&&!dirty&&$("po-word-export").hidden)try{await loadExportOptions();}catch(e){exportStatus("Word options: "+e.message,true);}

@@ -16,14 +16,20 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
  juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
  catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
 const allMeals=["Breakfast","Lunch","Dinner"];
-let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false;
+let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost"),p=url.pathname;
  const json=x=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify(x));};
  try{
   let data;
   if(req.method!=="GET"){const chunks=[];for await(const c of req)chunks.push(c);data=JSON.parse(Buffer.concat(chunks));}
-  if(p==="/api/auth/me")return json({role:"Standard user",username:"tester",csrf:"local"});
+  if(p==="/api/auth/me")return json({role:req.headers.cookie?.includes("test-admin=1")?"Admin":"Standard user",username:"tester",csrf:"local"});
+  if(p==="/api/admin/diagnostics")return json({});
+  if(p==="/api/admin/users")return json({users:[]});
+  if(p==="/api/admin/studio/titles")return json({titles:{}});
+  if(p==="/api/admin/studio/master/vendor_data")return json({headers:["id","vendor_name"],rows:[],revision:1,rowStart:1});
+  if(p==="/api/admin/studio/master/recipe")return json({headers:["Category","Drink","52"],ingredientNames:{"52":"Lime Juice"},rows:[["Mocktails","Virgin Mojito",12],["","",""]],revision:1,rowStart:2});
+  if(p==="/api/admin/studio/recipe-image"&&req.method==="POST"){photoSave=data;return json({ok:true});}
   if(p==="/api/po/options")return json(options);
   if(p==="/api/po/calculate"){
    calcCount++;
@@ -46,7 +52,7 @@ const server=http.createServer(async(req,res)=>{
    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.wordprocessingml.document");
    res.setHeader("Content-Disposition",'attachment; filename="warehouse.docx"');return res.end(bytes);
   }
-  if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[]}))});
+  if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
   if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/style.css"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
@@ -268,6 +274,29 @@ async function verify(){
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,"mobile table scrolls inside its container");
   assert.equal(await $("#po-live-main").isVisible(),true);
   assert.deepEqual(errors,[]);
+  const context=await browser.newContext({viewport:{width:1280,height:900}});
+  await context.addCookies([{name:"test-admin",value:"1",url:"http://127.0.0.1:"+server.address().port}]);
+  const adminPage=await context.newPage();adminPage.setDefaultTimeout(8000);
+  await adminPage.goto("http://127.0.0.1:"+server.address().port);
+  await adminPage.getByRole("button",{name:"Admin Settings"}).click();
+  await adminPage.locator('[data-admin-tab="recipes"]').click();
+  const lines=adminPage.locator("#admin-recipe-editor .admin-item-line");
+  await lines.first().waitFor();
+  assert.equal(await lines.count(),1);
+  await adminPage.getByRole("button",{name:"Image for Virgin Mojito",exact:true}).click();
+  await adminPage.getByLabel("Upload recipe photo (JPG, PNG or WebP)").setInputFiles(path.join(root,"recipe-photos/rob-roy.jpg"));
+  await adminPage.getByRole("button",{name:"Save image",exact:true}).click();
+  await adminPage.getByText("Recipe image updated.",{exact:true}).waitFor();
+  assert.equal(photoSave.fingerprint,"52:12");
+  assert.match(photoSave.data,/^data:image\/jpeg;base64,/);
+  await adminPage.getByRole("button",{name:"Recipe Book",exact:true}).click();
+  const card=adminPage.locator(".recipe-card").filter({hasText:"Virgin Mojito"});
+  await card.getByText("Glassware",{exact:true}).waitFor();
+  await card.getByText("Garnish",{exact:true}).waitFor();
+  assert.equal(await card.locator(".recipe-serving-line").count(),2);
+  assert.equal(await card.locator("img").count(),1);
+  assert.equal(await card.locator("a").count(),0);
+  await context.close();
   console.log("Live Split browser smoke test passed");
  }finally{await browser.close();}
 }

@@ -189,8 +189,9 @@ export default {async fetch(request,env){
  if(!path.startsWith("/api/")){
   const asset=path==="/"?"/index.html":path;
   if(Object.hasOwn(EMBEDDED_ASSETS,asset)){
-   const type=asset.endsWith(".css")?"text/css; charset=utf-8":asset.endsWith(".mjs")?"text/javascript; charset=utf-8":"text/html; charset=utf-8";
-   return new Response(EMBEDDED_ASSETS[asset],{status:200,headers:{
+   const jpeg=asset.startsWith("/recipe-photos/")&&asset.endsWith(".jpg");
+   const type=jpeg?"image/jpeg":asset.endsWith(".css")?"text/css; charset=utf-8":asset.endsWith(".mjs")?"text/javascript; charset=utf-8":"text/html; charset=utf-8";
+   return new Response(jpeg?Uint8Array.from(atob(EMBEDDED_ASSETS[asset]),letter=>letter.charCodeAt(0)):EMBEDDED_ASSETS[asset],{status:200,headers:{
     "Content-Type":type,"Cache-Control":"no-store, max-age=0","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY",
     "Referrer-Policy":"no-referrer",
     "Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
