@@ -83,14 +83,15 @@ test("Admin writes require CSRF and refuse stale revisions",async()=>{
  const stale=await adminStudioRoute(request, {DB:db},session,()=>true);
  assert.equal(stale.status,409);
 });
-test("Admin tabs are preserved and juice settings stay in the event ribbon",()=>{
+test("Admin tabs are preserved with three calculation views and juice settings on Calculation",()=>{
  const html=fs.readFileSync("live/public/index.html","utf8");
  const app=fs.readFileSync("live/public/app.mjs","utf8");
- const start=html.indexOf('id="po-event-inputs"'),end=html.indexOf('id="po-recipe-inputs"');
+ const start=html.indexOf('id="po-live-main"'),end=html.indexOf('id="po-recipe-inputs"');
  assert.ok(start>=0&&end>start);
  for(const id of ["po-small-water","po-juice-Breakfast","po-juice-Lunch","po-juice-Dinner"])assert.ok(html.indexOf('id="'+id+'"')>start&&html.indexOf('id="'+id+'"')<end);
  for(const tab of ["vendors","ingredients","recipes","formulas","users"])assert.ok(html.includes('data-admin-tab="'+tab+'"'));
- for(const name of ["100","200","300","400","500","600","700"])assert.ok(html.includes("<th>"+name+"</th>")||html.includes("<th>"+name+"*</th>"));
+ assert.ok(html.includes('id="admin-formula-columns"'));
+ for(const view of ["meal","category","alcohol"])assert.ok(html.includes('data-formula-group="'+view+'"'));
  assert.ok(app.includes('profile.role!=="Admin"'));
  assert.ok(app.includes("mountAdminUI"));
 });

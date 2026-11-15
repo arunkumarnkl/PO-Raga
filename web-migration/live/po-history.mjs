@@ -8,7 +8,8 @@ const refuse=(code,status)=>send({ok:false,error:code},status);
 const clock=()=>Math.floor(Date.now()/1000);
 const year=()=>Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric"}).format(new Date()));
 export function validMetadata(input){
- const eventName=String(input.eventName||"").trim(),eventDate=String(input.eventDate||"").trim(),venue=String(input.venue||"").trim();
+ const eventDate=String(input.eventDate||"").trim(),venue=String(input.venue||"").trim();
+ const eventName=String(input.eventName||"").trim()||venue.slice(0,120);
  if(eventName.length<2||eventName.length>120||venue.length<2||venue.length>180||!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)||!Number.isFinite(Date.parse(eventDate+"T12:00:00")))throw Error("INVALID_EVENT_METADATA");
  const extra={};
  for(const [key,max] of [["eventNumber",60],["contactOnDayId",60],["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
