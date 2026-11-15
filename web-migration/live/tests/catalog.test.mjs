@@ -38,7 +38,7 @@ test("Recipe Book separates garnish and glassware, and matches distinct photos o
  const load=name=>JSON.parse(fs.readFileSync(new URL(name+".json",dir))).rows;
  const recipes=load("recipe"),masters=load("ingredients");
  const view=renderCatalog("recipes",recipes,"Bartenders",masters);
- const photographed=view.items.filter(r=>r.photo);
+ const photographed=view.items.filter(r=>r.photo?.reference);
  assert.equal(photographed.length,4);
  assert.equal(new Set(photographed.map(r=>r.photo.path)).size,4);
  const rob=view.items.find(r=>r.name==="Rob Roy");
@@ -81,4 +81,23 @@ test("An image upload is Admin-only, CSRF-protected and checks the current recip
  assert.equal((await adminStudioRoute(request(),env,admin,()=>true)).status,200);
  assert.equal(saved[1][1],photo);
  assert.equal(auditRows,1);
+});
+
+
+test("Every current recipe has a distinct bundled photo or illustration",async()=>{
+ const dir=new URL("../../../database/",import.meta.url);
+ const load=name=>JSON.parse(fs.readFileSync(new URL(name+".json",dir))).rows;
+ const recipes=renderCatalog("recipes",load("recipe"),"Bartenders",load("ingredients")).items;
+ const {default:worker}=await import("../worker.mjs");
+ assert.ok(recipes.length>=100);
+ assert.equal(new Set(recipes.map(recipe=>recipe.photo?.path)).size,recipes.length);
+ for(const recipe of recipes){
+  assert.ok(recipe.photo?.path,recipe.name);
+  assert.doesNotMatch(recipe.photo.path,/^https?:/);
+  const image=await worker.fetch(new Request(new URL(recipe.photo.path,"https://po.test/")),{});
+  assert.equal(image.status,200,recipe.name);
+  assert.equal(image.headers.get("Content-Type"),"image/jpeg",recipe.name);
+  const bytes=new Uint8Array(await image.arrayBuffer());assert.ok(bytes.length>100,recipe.name);
+  assert.deepEqual([...bytes.slice(0,3)],[255,216,255],recipe.name);
+ }
 });

@@ -1,3 +1,9 @@
+import recipeAtlas0 from "./generated-recipe-assets-0.mjs";
+import recipeAtlas1 from "./generated-recipe-assets-1.mjs";
+import recipeAtlas2 from "./generated-recipe-assets-2.mjs";
+import recipeAtlas3 from "./generated-recipe-assets-3.mjs";
+import recipeAtlas4 from "./generated-recipe-assets-4.mjs";
+const recipeAtlases=[recipeAtlas0,recipeAtlas1,recipeAtlas2,recipeAtlas3,recipeAtlas4];
 import {EMBEDDED_ASSETS} from "./static-embedded.mjs";
 import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,verifyPassword,cookieValue,sameOrigin,secureSecretMatch,equalBytes} from "./auth.mjs";
 import {getCatalog} from "./catalog.mjs";
@@ -188,6 +194,12 @@ export default {async fetch(request,env){
  const path=new URL(request.url).pathname;
  if(!path.startsWith("/api/")){
   const asset=path==="/"?"/index.html":path;
+  const generated=asset.match(/^\/recipe-photos\/generated\/(drink-\d{3}\.jpg)$/);
+  const image=generated&&recipeAtlases[Math.floor(Number(generated[1].slice(6,9))/25)]?.[generated[1]];
+  if(image){
+   const bytes=Uint8Array.from(atob(image),c=>c.charCodeAt(0));
+   return new Response(bytes,{headers:{"Content-Type":"image/jpeg","Cache-Control":"public, max-age=86400","X-Content-Type-Options":"nosniff"}});
+  }
   if(Object.hasOwn(EMBEDDED_ASSETS,asset)){
    const jpeg=asset.startsWith("/recipe-photos/")&&asset.endsWith(".jpg");
    const type=jpeg?"image/jpeg":asset.endsWith(".css")?"text/css; charset=utf-8":asset.endsWith(".mjs")?"text/javascript; charset=utf-8":"text/html; charset=utf-8";

@@ -48,17 +48,21 @@ function recipeResults(){
   const card=node("article");card.className="recipe-card";
   const head=node("div");head.className="recipe-card-head";head.append(node("h3",item.name),node("small",item.category));
   if(item.photo?.path){
-   const img=node("img");img.src=item.photo.path;img.loading="lazy";img.decoding="async";img.alt=item.photo.reference?"Reference photo for "+item.name:item.name;
+   const img=node("img");img.src=item.photo.path;img.loading="lazy";img.decoding="async";img.alt=item.photo.reference?"Reference photo for "+item.name:item.photo.illustration?"AI illustration for "+item.name:item.name;
    head.prepend(img);card.append(head);
-   if(item.photo.reference){const hint=node("small","Reference photo"+(item.photo.credit?" · "+item.photo.credit:""));hint.className="recipe-photo-credit";card.append(hint);}
+   if(item.photo.reference||item.photo.illustration){const hint=node("small",item.photo.illustration?"AI serving illustration":"Reference photo"+(item.photo.credit?" · "+item.photo.credit:""));hint.className="recipe-photo-credit";card.append(hint);}
   }else card.append(head);
-  for(const [title,entries] of [["Glassware",item.glassware||[]],["Garnish",item.garnish||[]]]){
-   const row=node("div");row.className="recipe-serving-line";
-   row.append(node("strong",title),node("span",entries.map(item=>description(item)).join(" · ")||"Not specified"));card.append(row);
-  }
-  const details=node("details"),summary=node("summary","Ingredients ("+item.ingredients.length+")"),list=node("ul");
+  const details=node("details"),summary=node("summary","Hide ingredients"),list=node("ul");
+  details.open=true;
+  details.addEventListener("toggle",()=>{summary.textContent=details.open?"Hide ingredients":"Show ingredients ("+item.ingredients.length+")";});
   for(const ingredient of item.ingredients)list.append(node("li",description(ingredient,true)));
-  details.append(summary,list);card.append(details);out.append(card);
+  details.append(summary,list);card.append(details);
+  const footer=node("footer");footer.className="recipe-serving-footer";
+  for(const [title,entries] of [["Glassware",item.glassware||[]],["Garnish",item.garnish||[]]]){
+   const row=node("span");row.className="recipe-serving-line";
+   row.append(node("strong",title),node("span",entries.map(item=>description(item)).join(" · ")||"Not specified"));footer.append(row);
+  }
+  card.append(footer);out.append(card);
  }
 }
 const errorText={
