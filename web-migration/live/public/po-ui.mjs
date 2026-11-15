@@ -174,6 +174,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  const availableCatalog=()=>options?.catalog?.filter(item=>(!softPackageOff()||!item.softPackageProduct)&&(alcoholOn()||!alcoholItem(item.id)))||[];
  function liveCategory(category,fallback="Others"){
   const c=cleanName(category);
+  if(/^(cocktail juices|cocktail seasonings|coffee|tea|cream)$/.test(c))return "Unit List";
   if(c==="tequila"||c.includes("tequila"))return "Tequila";
   if(/sparkling|champagne|prosecco/.test(c))return "Sparkling Wine / Champagne";
   if(/beer/.test(c))return "Beer";

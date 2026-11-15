@@ -124,7 +124,7 @@ def recipe_demand(selected,recipes_by_name,ingredients):
             cat=str(m.get('category','')).casefold().strip()
             unit=str(m.get('unit','')).casefold().strip()
             if cat=='glasses':divisor=1 # Recipe expresses individual glasses, racks are applied on ordering
-            elif cat=='garnish' and unit not in MEASURED_UNITS:
+            elif cat in ('garnish','tea') and unit not in MEASURED_UNITS:
                 divisor=number(m.get('Yield')) # portions per fruit/pack
             else:
                 divisor=number(m.get('Bottle Size')) # ml/g used per recipe -> bottles/packs

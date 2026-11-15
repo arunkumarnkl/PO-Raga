@@ -91,8 +91,10 @@ jobs:
           if (row?.configured_admin !== 1 || row?.master_count !== 9 || row?.table_count !== 8) {
             throw Error('Configured D1 does not contain the existing PO admin, required masters and complete schema. No Worker deployment was made.');
           }
-          console.log('Existing PO administrator, required masters and schema confirmed. No D1 writes are needed for this release.');
+          console.log('Existing PO administrator, required masters and schema confirmed. Ready for the guarded ingredient category update.');
           JS
+      - name: Correct only matching legacy Unit garnish categories in live D1
+        run: node live/scripts/apply-unit-ingredient-cleanup.mjs
       - name: Bundle approved public UI into the live Worker; route all assets through same Worker version
         run: |
           node live/scripts/embed-static.mjs
