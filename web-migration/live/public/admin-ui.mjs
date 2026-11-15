@@ -117,7 +117,7 @@ function mountHybridDesigner({call,$,status,refreshGrid}){
 }
 
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
-export function mountAdminUI({call,say,$,getProfile,showTool}){
+export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()=>{}}){
  const EDITABLE={
   ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
   po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
@@ -165,6 +165,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
   status("Reading protected "+(codeLabel[dataset]||dataset)+" records...");
   try{
    const doc=await fetchMaster(dataset);currentEditor={...doc,dataset,container};
+   if(dataset==="recipe")container.classList.add("admin-compact-recipes");
    renderMaster(container);status("Loaded "+doc.rows.length+" records. D1 master revision "+doc.revision+".");
   }catch(e){status("Could not load "+dataset+": "+e.message,true);}
  }
@@ -179,7 +180,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
    const blob=new Blob([payload],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
    a.href=url;a.download="Ragasaan-"+m.dataset+"-backup.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
   });
-  const add=el("button","+ New item");add.type="button";add.className="secondary";add.hidden=!ALLOW_ADD.has(currentEditor.dataset);
+  const add=el("button",currentEditor.dataset==="recipe"?"+ New recipe":"+ New item");add.type="button";add.className="secondary";add.hidden=!ALLOW_ADD.has(currentEditor.dataset);
   add.addEventListener("click",()=>showEditForm(-1,true));
   const info=el("span",currentEditor.rows.length+" records · Revision "+currentEditor.revision);info.className="po-hint";
   toolbar.append(search.label,backup,add,info);
@@ -196,20 +197,71 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
   const renderList=query=>{
    results.replaceChildren();let displayed=0,total=0;
    for(let i=0;i<rows.length;i++){
-    const rec=rows[i];if(!Array.isArray(rec)||(currentEditor.dataset==="po_settings"&&rec[0]==="Tables_Per_Guests"))continue;
+    const rec=rows[i];if(!Array.isArray(rec)||(currentEditor.dataset==="recipe"&&!String(rec[1]||"").trim())||(currentEditor.dataset==="po_settings"&&rec[0]==="Tables_Per_Guests"))continue;
     const description=currentEditor.dataset==="recipe"?String(rec[0])+" "+String(rec[1]):String(rec.join(" "));
     if(!description.toLowerCase().includes(query.toLowerCase()))continue;
     total++;if(displayed++>=160)continue;
     const meta=displayRow(currentEditor.dataset,rec,i),line=el("div");line.className="admin-item-line";
-    line.append(el("span",shortText(meta.key,18)),el("strong",shortText(meta.description,65)),el("small",shortText(meta.detail,75)));
+    const title=el("strong",currentEditor.dataset==="recipe"?meta.description:shortText(meta.description,65));
+    if(currentEditor.dataset==="recipe")title.title=meta.description;
+    line.append(el("span",shortText(meta.key,18)),title,el("small",shortText(meta.detail,75)));
     const edit=el("button","Edit");edit.className="secondary";edit.type="button";edit.addEventListener("click",()=>showEditForm(i,false));
-    line.append(edit);results.append(line);
+    line.append(edit);
+    if(currentEditor.dataset==="recipe"){
+     const photo=el("button","Image");photo.className="secondary";photo.type="button";
+     photo.setAttribute("aria-label","Image for "+rec[1]);photo.addEventListener("click",()=>showRecipeImage(i));
+     line.append(photo);
+    }
+    results.append(line);
    }
    if(!total)results.append(el("p","No matching rows."));
    if(total>160)results.append(el("p","Showing 160 of "+total+" items. Narrow the search to edit others."));
   };
   search.value=searchText;search.addEventListener("input",()=>renderList(search.value));
   renderList(searchText);
+ }
+ async function uploadData(file){
+  if(!file||!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>8000000)throw Error("Choose a JPG, PNG or WebP image under 8 MB.");
+  const bitmap=await createImageBitmap(file),scale=Math.min(1,320/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  const context=canvas.getContext("2d");context.fillStyle="#ffffff";context.fillRect(0,0,canvas.width,canvas.height);
+  context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+  for(const quality of [.85,.7,.55,.4,.25]){
+   const result=canvas.toDataURL("image/jpeg",quality);
+   if(result.length<=52000)return result;
+  }
+  throw Error("This photo could not be made small enough. Try a smaller image.");
+ }
+ async function showRecipeImage(index){
+  const m=currentEditor,row=m?.rows[index];if(!row)return;
+  const panel=m.container.querySelector(".admin-edit-form");panel.replaceChildren(el("h4","Recipe image · "+row[1]));
+  const statusLine=el("p","Loading saved image…");statusLine.className="po-hint";panel.append(statusLine);
+  panel.scrollIntoView({block:"nearest"});
+  const digest=row.flatMap((qty,i)=>i>1&&m.headers[i]&&Number(qty)>0?[[String(m.headers[i]).replace(/\.0+$/,""),Number(qty)]]:[])
+   .sort((a,b)=>a[0].localeCompare(b[0])||a[1]-b[1]).map(x=>x.join(":")).join(",");
+  let photo;
+  try{const doc=await call("/api/catalog/recipes");photo=doc.items.find(x=>x.name===row[1])?.photo;}catch(e){statusLine.textContent=e.message;}
+  if(!statusLine.isConnected||currentEditor!==m)return;
+  statusLine.textContent=photo?(photo.reference?"Matched reference photo":"Your uploaded photo"):"No image assigned";
+  const img=el("img");img.className="admin-recipe-photo";img.alt="Recipe image preview";img.hidden=!photo;if(photo)img.src=photo.path;
+  const label=el("label","Upload recipe photo (JPG, PNG or WebP)"),file=el("input");file.type="file";file.accept="image/jpeg,image/png,image/webp";label.append(file);
+  const buttons=el("div");buttons.className="admin-form-actions";
+  const save=el("button","Save image"),hide=el("button","Hide image"),revert=el("button","Use matched photo"),close=el("button","Close");
+  for(const [button,action] of [[save,"upload"],[hide,"hide"],[revert,"reference"]]){
+   button.type="button";button.className=action==="upload"?"":"secondary";
+   button.addEventListener("click",async()=>{
+    button.disabled=true;
+    try{
+     const data=action==="upload"?await uploadData(file.files[0]):undefined;
+     await call("/api/admin/studio/recipe-image","POST",{name:String(row[1]),action,data,fingerprint:digest});
+     onRecipesChanged();status("Recipe image updated.");await showRecipeImage(index);
+    }catch(e){status("Could not save recipe image: "+e.message,true);}
+    finally{button.disabled=false;}
+   });buttons.append(button);
+  }
+  file.addEventListener("change",async()=>{try{img.src=await uploadData(file.files[0]);img.hidden=false;}catch(e){status(e.message,true);}});
+  close.type="button";close.className="secondary";close.addEventListener("click",()=>panel.replaceChildren());buttons.append(close);
+  panel.append(img,label,buttons);
  }
  function showEditForm(index,isNew){
   const m=currentEditor;if(!m)return;
@@ -290,6 +342,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
     const method=isNew?"POST":"PATCH";
     const find=m.container.querySelector(".admin-find input")?.value||"";
     await call(masterPath(m.dataset),method,body);
+    if(m.dataset==="recipe")onRecipesChanged();
     await showDataset(m.dataset,m.container);
     if(find&&m.container.querySelector(".admin-find input")){m.container.querySelector(".admin-find input").value=find;m.container.querySelector(".admin-find input").dispatchEvent(new Event("input"));}
     if(activeTab==="formulas")await refreshGrid();
@@ -302,7 +355,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
    const del=el("button","Delete item");del.type="button";del.className="secondary";
    del.addEventListener("click",async()=>{
     if(!window.confirm("Delete this row from the live master? This cannot be undone except from a backup."))return;
-    try{await call(masterPath(m.dataset),"POST",{operation:"delete",index:absoluteIndex,expectedRevision:m.revision});await showDataset(m.dataset,m.container);status("Deleted from live D1. GitHub JSON publishes automatically.");}
+    try{await call(masterPath(m.dataset),"POST",{operation:"delete",index:absoluteIndex,expectedRevision:m.revision});if(m.dataset==="recipe")onRecipesChanged();await showDataset(m.dataset,m.container);status("Deleted from live D1. GitHub JSON publishes automatically.");}
     catch(e){status("Delete failed: "+e.message,true);}
    });buttons.append(del);
   }

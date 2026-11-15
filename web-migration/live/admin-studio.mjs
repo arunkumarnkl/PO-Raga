@@ -1,3 +1,4 @@
+import {PHOTO_FIELDS,photoKey,fingerprint,validPhotoData} from "./recipe-photos.mjs";
 // Admin-only D1 master-data workspace. Never expose raw masters through public assets.
 // Edits use revision checks and write an audit record for automatic publishing.
 import {records,indexIngredients,mealDemand,effectiveMealRules,DEFAULT_GUESTS_PER_TABLE,packFactor,purchaseUnit,displayCategory,displayCategoryRank,interpolateGuide,evaluateFormula} from "./po-engine.mjs";
@@ -186,6 +187,29 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
  if(request.method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const url=new URL(request.url),path=url.pathname.substring("/api/admin/studio/".length),method=request.method;
  try{
+  if(path==="recipe-image"&&method==="POST"){
+   const body=await safeBody(request),key=photoKey(body.name);
+   if(typeof body.name!=="string"||!key||body.name.length>140||!["upload","hide","reference"].includes(body.action))return fail("INVALID_RECIPE_IMAGE",422);
+   if(body.action==="upload"&&!validPhotoData(body.data))return fail("INVALID_RECIPE_IMAGE",422);
+   const {rows:recipes}=await snapshot(env.DB,"recipe");
+   const recipe=recipes.slice(2).find(row=>photoKey(row[1])===key);
+   if(!recipe)return fail("RECIPE_NOT_FOUND",404);
+   const print=fingerprint(recipe.flatMap((qty,i)=>i>1&&recipes[0][i]&&Number(qty)>0?[{id:recipes[0][i],qty}]:[]));
+   if(body.fingerprint!==print)return fail("REVISION_CONFLICT",409);
+   await env.DB.prepare("INSERT OR IGNORE INTO po_master_snapshots(dataset,payload,row_count,revision,imported_at) VALUES ('po_recipe_images',?,0,0,CURRENT_TIMESTAMP)").bind(JSON.stringify([PHOTO_FIELDS])).run();
+   const current=await snapshot(env.DB,"po_recipe_images"),data=records(current.rows);
+   const before=data.find(row=>photoKey(row.recipe_name)===key)||null;
+   const next={recipe_name:recipe[1],image_url:body.action==="upload"?body.data:"",source:body.action==="hide"?"hidden":"upload",attribution:"",updated_at:new Date().toISOString(),recipe_fingerprint:print};
+   const rows=[PHOTO_FIELDS,...data.filter(row=>photoKey(row.recipe_name)!==key).map(row=>PHOTO_FIELDS.map(k=>row[k]||""))];
+   if(body.action!=="reference")rows.push(PHOTO_FIELDS.map(k=>next[k]||""));
+   const payload=JSON.stringify(rows);
+   if(payload.length>925000)return fail("RECIPE_PHOTO_STORAGE_FULL",422);
+   const changed=await env.DB.prepare("UPDATE po_master_snapshots SET payload=?,row_count=?,revision=revision+1,imported_at=CURRENT_TIMESTAMP WHERE dataset='po_recipe_images' AND revision=?").bind(payload,rows.length-1,current.revision).run();
+   if(!changed.meta?.changes)return fail("REVISION_CONFLICT",409);
+   await env.DB.prepare("INSERT INTO po_master_audit(audit_id,dataset,operation,record_key,actor_id,before_json,after_json,revision,changed_at) VALUES (?,?,?,?,?,?,?,?,?)")
+    .bind(crypto.randomUUID(),"po_recipe_images","publish:"+body.action,key,session.id,before?JSON.stringify({source:before.source,fingerprint:before.recipe_fingerprint}):null,JSON.stringify({source:body.action,fingerprint:print}),current.revision+1,Math.floor(Date.now()/1000)).run();
+   return reply({ok:true,revision:current.revision+1});
+  }
   if(path==="overview"&&method==="GET"){
    const q=await env.DB.prepare("SELECT dataset,row_count,imported_at,revision FROM po_master_snapshots ORDER BY dataset").all();
    return reply({ok:true,masters:q.results||[],guestBands});
@@ -262,7 +286,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
     if(!["add","patch"].includes(op?.operation))throw Error("INVALID_BATCH");
     if(ingredients&&op.operation==="add"&&trimmed(op.values?.ingredient_id)){
      const product=ingredients[id(op.values.ingredient_id)];
-     if(!product||trimmed(product.category).toLowerCase()!==trimmed(op.values.category).toLowerCase())throw Error("INVALID_ALCOHOL_GUIDE");
+     if(!product||((/prosecco|sparkling|champagne/i.test(product.category)?"sparkling wine / champagne":trimmed(product.category).toLowerCase())!==trimmed(op.values.category).toLowerCase()))throw Error("INVALID_ALCOHOL_GUIDE");
     }
     rows=applyMasterPatch(dataset,rows,op.operation,op).rows;
    }

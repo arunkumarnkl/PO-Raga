@@ -36,7 +36,31 @@ function installTitleEditors(admin){
   });
   if(active!=="admin-studio")$("admin").hidden=true;
  }
-function recipeResults(){const query=$("recipe-filter").value.trim().toLowerCase(),out=$("recipe-results");out.replaceChildren();const filtered=(cachedRecipes||[]).filter(r=>[r.name,r.category,...r.ingredients.map(x=>x.name)].join(" ").toLowerCase().includes(query));$("recipe-count").textContent=filtered.length+" matching recipes";for(const item of filtered.slice(0,150)){const card=document.createElement("details"),title=document.createElement("summary");title.textContent=item.name+" · "+item.category;card.append(title);const ul=document.createElement("ul");for(const ingredient of item.ingredients){const li=document.createElement("li");li.textContent=ingredient.name+" — "+ingredient.qty;ul.append(li);}card.append(ul);out.append(card);}}
+function recipeResults(){
+ const query=$("recipe-filter").value.trim().toLowerCase(),out=$("recipe-results");
+ out.replaceChildren();
+ const allItems=recipe=>[...recipe.ingredients,...(recipe.glassware||[]),...(recipe.garnish||[])];
+ const filtered=(cachedRecipes||[]).filter(recipe=>[recipe.name,recipe.category,...allItems(recipe).map(x=>x.name)].join(" ").toLowerCase().includes(query));
+ $("recipe-count").textContent=filtered.length+" matching recipes";
+ const node=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
+ const description=(item,showMeasure=false)=>item.qty+" "+(showMeasure&&item.unit&&/^(ml|g|kg|l)$/i.test(item.unit)?item.unit+" ":"")+item.name;
+ for(const item of filtered.slice(0,150)){
+  const card=node("article");card.className="recipe-card";
+  const head=node("div");head.className="recipe-card-head";head.append(node("h3",item.name),node("small",item.category));
+  if(item.photo?.path){
+   const img=node("img");img.src=item.photo.path;img.loading="lazy";img.decoding="async";img.alt=item.photo.reference?"Reference photo for "+item.name:item.name;
+   head.prepend(img);card.append(head);
+   if(item.photo.reference){const hint=node("small","Reference photo"+(item.photo.credit?" · "+item.photo.credit:""));hint.className="recipe-photo-credit";card.append(hint);}
+  }else card.append(head);
+  for(const [title,entries] of [["Glassware",item.glassware||[]],["Garnish",item.garnish||[]]]){
+   const row=node("div");row.className="recipe-serving-line";
+   row.append(node("strong",title),node("span",entries.map(item=>description(item)).join(" · ")||"Not specified"));card.append(row);
+  }
+  const details=node("details"),summary=node("summary","Ingredients ("+item.ingredients.length+")"),list=node("ul");
+  for(const ingredient of item.ingredients)list.append(node("li",description(ingredient,true)));
+  details.append(summary,list);card.append(details);out.append(card);
+ }
+}
 const errorText={
  LOGIN_REQUIRED:"Sign in to continue.",INVALID_CREDENTIALS:"Incorrect username or password.",
  TOO_MANY_ATTEMPTS:"Too many login attempts. Try again in 15 minutes.",
@@ -157,5 +181,5 @@ $("new-user-form").addEventListener("submit",async(event)=>{
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool});
-mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool});
+mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,onRecipesChanged:()=>{cachedRecipes=null;}});
 start();

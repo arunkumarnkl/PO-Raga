@@ -161,6 +161,9 @@ jobs:
           grep -qF '50:50 · Reception (1.5 hrs) / Dinner' <<< "$pojs"
           grep -qF 'po-beer-hall' <<< "$pojs"
           grep -q '"/docx"' <<< "$pojs"
+          grep -q 'recipe-serving-line' <<< "$appjs"
+          curl --retry 5 --retry-all-errors -fsSL "$host/recipe-photos/negroni.jpg" -o /tmp/po-reference.jpg
+          file -b --mime-type /tmp/po-reference.jpg | grep -qx 'image/jpeg'
           for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /style.css; do
             code=$(curl --retry 8 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$asset")
             test "$code" = 200 || { echo "ASSET_FAILED $asset HTTP $code"; exit 1; }

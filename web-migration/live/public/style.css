@@ -478,3 +478,16 @@ button.secondary.po-delete{color:#842e31}
 .admin-formula-table td small{color:#5a4b6c;font-weight:400}
 .admin-formula-table .admin-category-heading th{position:static;background:#eae1f9}
 .admin-subnav button[aria-pressed=true]{background:#6b4aa3;color:white}
+.recipe-card{min-width:0;border:1px solid #e3d9ef;border-radius:7px;padding:8px;background:#fcf9fe;overflow-wrap:anywhere}
+.recipe-card-head{display:flow-root}
+.recipe-card-head img,.admin-recipe-photo{width:2cm;height:2cm;object-fit:contain;background:#f2edf7;border-radius:4px}
+.recipe-card-head img{float:left;margin:0 8px 4px 0}
+.recipe-card-head h3{margin:2px 0;font-size:14px;color:#492d6c}
+.recipe-card-head small,.recipe-photo-credit{font-size:10px;color:#5f5071}
+.recipe-photo-credit{display:block;margin:0 0 4px}
+.recipe-serving-line{font-size:11px;display:grid;grid-template-columns:65px minmax(0,1fr);gap:4px;border-top:1px solid #eee7f4;padding:4px 0}
+#recipe-catalogue #recipe-results .recipe-card details{padding:4px 0 0;border:0;background:transparent}
+.admin-compact-recipes .admin-item-line{grid-template-columns:30px minmax(0,2.5fr) minmax(85px,1fr) auto auto;gap:5px;padding:2px 5px;min-height:29px}
+.admin-compact-recipes .admin-item-line button{font-size:11px;padding:3px 7px}
+.admin-recipe-photo{display:block;margin-bottom:5px}
+@media(max-width:520px){.admin-compact-recipes .admin-item-line{grid-template-columns:minmax(0,1fr) auto auto}.admin-compact-recipes .admin-item-line>span:first-child,.admin-compact-recipes .admin-item-line>small{display:none}}
