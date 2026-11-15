@@ -22,19 +22,22 @@
 <section id="workspace" hidden>
 <section class="panel po-live-workspace" id="po-workspace" hidden>
   <div class="po-live-head">
-    <div><h2>Purchase Order Studio</h2><p class="po-hint">Build the order and review live quantities on one screen.</p></div>
+    <div><h2>Purchase Order Studio</h2><p class="po-hint">Set up the event, then review live quantities.</p></div>
     <div class="po-live-actions">
-      <button type="button" id="po-toggle-ribbon" class="secondary" aria-expanded="true" aria-controls="po-ribbon">Hide input ribbon</button>
       <button type="button" id="po-toggle-export" aria-expanded="false" aria-controls="po-save-export">Preview &amp; Save</button>
       <button type="button" id="close-po" class="secondary">Close</button>
     </div>
   </div>
-  <form id="po-form" class="po-form po-live-split">
-    <aside id="po-ribbon" class="po-ribbon" aria-label="Event and cocktail inputs">
+  <form id="po-form" class="po-form po-tabbed">
+    <div class="po-build-tabs" role="tablist" aria-label="Build purchase order">
+      <button type="button" id="po-tab-event" role="tab" aria-controls="po-ribbon" aria-selected="true">1 · Event &amp; sessions</button>
+      <button type="button" id="po-tab-calc" role="tab" aria-controls="po-live-main" aria-selected="false" tabindex="-1">2 · Calculation</button>
+    </div>
+    <div id="po-review-banner" class="po-review-banner" hidden><div><strong id="po-review-summary" aria-live="polite"></strong><ul id="po-review-inline"></ul></div><button type="button" id="po-review-show" class="secondary">Review items</button></div>
+    <aside id="po-ribbon" role="tabpanel" aria-labelledby="po-tab-event">
       <section class="po-ribbon-block" id="po-event-inputs" aria-labelledby="po-event-heading">
         <h3 id="po-event-heading" data-section-title="event">Event &amp; sessions</h3>
       <div class="po-grid po-event-grid">
-        <label>Event name<input name="eventName" id="po-name" placeholder="Wedding / event" required maxlength="100"></label>
         <label>Event No <small>(Warehouse PO)</small><input id="po-event-no" maxlength="60" placeholder="e.g. EVT-0248"></label>
         <label>Event date<input name="eventDate" type="date" id="po-date" required></label>
         <label class="po-event-full">Venue<input name="venue" id="po-venue" placeholder="Choose a saved venue or type a new one" required maxlength="150"></label>
@@ -50,52 +53,57 @@
       <div class="po-extra-fields">
         <label>Venue delivery address<input id="po-delivery-address" placeholder="Auto-fill from selected venue; editable" maxlength="350"></label>
       </div>
-      <fieldset class="po-halls"><legend data-section-title="halls">Halls by session</legend>
-       <label class="po-hall-default">Default hall<input id="po-hall-Default" maxlength="100" placeholder="Main hall"></label>
-       <label>Breakfast<input id="po-hall-Breakfast" maxlength="100" placeholder="Same as default"></label>
-       <label>Lunch<input id="po-hall-Lunch" maxlength="100" placeholder="Same as default"></label>
-       <label>Reception<input id="po-hall-Reception" maxlength="100" placeholder="Same as default"></label>
-       <label>Dinner<input id="po-hall-Dinner" maxlength="100" placeholder="Same as default"></label>
-      </fieldset>
-      <p id="po-master-sync" class="po-hint" role="status" aria-live="polite"></p>
-      <div id="po-soft-options" class="po-extra-fields"><div class="po-juice-preferences po-event-juice">
-        <label class="po-check"><input id="po-small-water" type="checkbox"> Small water bottles required for Breakfast/Lunch</label>
-        <fieldset class="po-juice-fieldset">
-          <legend>Table Juices · choose separately for each meal</legend>
-          <div class="po-juice-grid">
-            <label>Breakfast table juice<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
-            <label>Lunch table juice<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
-            <label>Dinner table juice<select id="po-juice-Dinner" aria-label="Dinner table juice"></select></label>
-          </div>
-        </fieldset>
+      <p id="po-master-sync" class="po-hint" role="status"></p>
+      <div class="po-count-tools">
+        <h4>Guest and table counts</h4>
+        <label>Default hall<input id="po-hall-Default" maxlength="100" placeholder="Main hall"></label>
+        <label>Guests per table<input id="po-guests-per-table" type="number" min="1" max="1000" value="10"></label>
+        <button type="button" id="po-confirm-tables" class="secondary">Use auto counts</button>
       </div>
-
-      </div><h4>Guest and table counts</h4>
-      <label class="po-ratio">Guests per table<input id="po-guests-per-table" type="number" min="1" max="1000" value="10" title="Auto tables = guests divided by this number, rounded up"></label>
-      <div class="po-sessions">
-        <label>Breakfast guests<input id="po-b" type="number" min="0" max="100000" value="0"></label>
-        <label>Breakfast tables<input id="po-bt" type="number" min="0" max="10000" placeholder="Auto"></label>
-        <label>Lunch guests<input id="po-l" type="number" min="0" max="100000" value="0"></label>
-        <label>Lunch tables<input id="po-lt" type="number" min="0" max="10000" placeholder="Auto"></label>
-        <label>Dinner guests<input id="po-d" type="number" min="0" max="100000" value="0"></label>
-        <label>Dinner tables<input id="po-dt" type="number" min="0" max="10000" placeholder="Auto"></label>
+      <div class="po-session-counts">
+        <div class="po-session-line po-session-labels" aria-hidden="true"><span>Session</span><span>Guests</span><span>Hall</span><span>Tables</span></div>
+        <div class="po-session-line"><b>Breakfast</b><input id="po-b" type="number" min="0" max="100000" value="0" aria-label="Breakfast guests"><input id="po-hall-Breakfast" maxlength="100" placeholder="Same as default" aria-label="Breakfast hall"><input id="po-bt" type="number" min="0" max="10000" placeholder="Auto" aria-label="Breakfast tables"></div>
+        <div class="po-session-line"><b>Lunch</b><input id="po-l" type="number" min="0" max="100000" value="0" aria-label="Lunch guests"><input id="po-hall-Lunch" maxlength="100" placeholder="Same as default" aria-label="Lunch hall"><input id="po-lt" type="number" min="0" max="10000" placeholder="Auto" aria-label="Lunch tables"></div>
+        <div class="po-session-line"><b>Reception</b><span aria-label="No separate guest count">—</span><input id="po-hall-Reception" maxlength="100" placeholder="Same as default" aria-label="Reception hall"><span aria-label="No separate table count">—</span></div>
+        <div class="po-session-line"><b>Dinner</b><input id="po-d" type="number" min="0" max="100000" value="0" aria-label="Dinner guests"><input id="po-hall-Dinner" maxlength="100" placeholder="Same as default" aria-label="Dinner hall"><input id="po-dt" type="number" min="0" max="10000" placeholder="Auto" aria-label="Dinner tables"></div>
       </div>
-
-      </section>
-      <section class="po-ribbon-block" id="po-recipe-inputs" aria-labelledby="po-recipe-heading">
-        <h3 id="po-recipe-heading" data-section-title="cocktails">Cocktails &amp; Mocktails</h3>
-          <div class="po-inline"><input id="po-drink-filter" type="search" placeholder="Search drink" aria-label="Find a cocktail or mocktail"><input id="po-drink-servings" type="number" min="1" max="100000" value="50" aria-label="Servings"><button type="button" id="po-add-drink" class="secondary" aria-label="Add cocktail or mocktail">+ Add</button></div>
-          <p id="po-drink-split-note" class="po-hint" hidden>Reception and Dinner use different halls. Enter servings separately for each.</p>
-          <div id="po-drink-split" class="po-grid" hidden>
-           <label>Reception servings<input id="po-drink-reception" type="number" min="0" max="100000" value="0"></label>
-           <label>Dinner servings<input id="po-drink-dinner" type="number" min="0" max="100000" value="0"></label>
-          </div>
-          <div id="po-drink-selected" class="po-selected"></div>
+      <p class="po-hint" data-section-title="halls">Halls by session</p>
+      <p class="po-hint">Blank hall fields use the default. The venue address stays the same.</p>
+      <div class="po-event-next"><button type="button" id="po-go-calc">Go to Calculation →</button></div>
       </section>
     </aside>
-    <section id="po-live-main" class="po-live-main" aria-labelledby="po-live-heading">
+    <section id="po-live-main" class="po-live-main" role="tabpanel" aria-labelledby="po-tab-calc" hidden>
+      <div class="po-calc-inputs">
+        <div id="po-soft-options">
+          <fieldset class="po-review-card">
+            <legend>Small water bottles required for Breakfast/Lunch</legend>
+            <label><input type="radio" name="po-water-choice" id="po-small-water" value="yes"> Required</label>
+            <label><input type="radio" name="po-water-choice" id="po-no-small-water" value="no"> Not needed</label>
+          </fieldset>
+          <fieldset class="po-juice-fieldset po-review-card">
+            <legend>Table Juices · choose separately for each meal</legend>
+            <div class="po-juice-grid">
+              <label>Breakfast<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
+              <label>Lunch<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
+              <label>Dinner<select id="po-juice-Dinner" aria-label="Dinner table juice"></select></label>
+            </div>
+            <button type="button" class="secondary" id="po-confirm-juices">Confirm selections</button>
+          </fieldset>
+        </div>
+      <section class="po-ribbon-block" id="po-recipe-inputs" aria-labelledby="po-recipe-heading">
+        <h3 id="po-recipe-heading" data-section-title="cocktails">Cocktails &amp; Mocktails</h3>
+          <div class="po-inline"><input id="po-drink-filter" type="search" placeholder="Search drink" aria-label="Find a cocktail or mocktail"><input id="po-drink-servings" type="number" min="1" max="100000" placeholder="Servings" aria-label="Servings"><button type="button" id="po-add-drink" class="secondary" aria-label="Add cocktail or mocktail">+ Add</button></div>
+          <p id="po-drink-split-note" class="po-hint" hidden>Reception and Dinner use different halls. Enter servings separately for each.</p>
+          <div id="po-drink-split" class="po-grid" hidden>
+           <label>Reception servings<input id="po-drink-reception" type="number" min="0" max="100000" placeholder="0 if not served"></label>
+           <label>Dinner servings<input id="po-drink-dinner" type="number" min="0" max="100000" placeholder="0 if not served"></label>
+          </div>
+          <div id="po-drink-selected" class="po-selected"></div>
+          <button type="button" id="po-drinks-none" class="secondary" aria-pressed="false">None needed</button>
+      </section>
+      </div>
       <div class="po-live-title">
-        <h3 id="po-live-heading" data-section-title="drinks">Drinks &amp; Alcohol</h3>
+        <h3 id="po-live-heading" data-section-title="drinks">Live calculation</h3>
         <span id="po-live-status" class="po-live-status" role="status" aria-live="polite">Ready to calculate</span>
       </div>
       <div id="po-session-summary" class="po-session-summary" aria-label="Guest and table totals">
@@ -103,12 +111,6 @@
         <span data-po-summary="Lunch">Lunch · 0 guests · 0 tables</span>
         <span data-po-summary="Dinner">Dinner · 0 guests · 0 tables</span>
       </div>
-        <div id="po-alcohol-panel" hidden>
-          <p class="po-hint">Choose up to two starting products in each category, or add more below. Empty slots are not ordered.</p>
-          <div id="po-alcohol-category-slots" class="po-alcohol-category-slots"></div>
-          <div class="po-inline po-alcohol-entry"><input id="po-alcohol-filter" type="search" placeholder="Search alcohol" aria-label="Find an alcohol item"><select id="po-alcohol-service" aria-label="Service"><option>Bar</option></select><input id="po-alcohol-manual" type="number" min="0" step="0.1" placeholder="Guide" aria-label="Manual guide quantity"><button type="button" id="po-add-alcohol" class="secondary" aria-label="Add alcohol item">+ Add</button></div>
-          <div id="po-alcohol-selected" class="po-selected"></div>
-        </div>
       <p id="po-no-soft-note" class="po-hint" hidden>Soft drinks, juices, mixers and water are excluded while the soft drinks package is off.</p>
       <p id="po-no-alcohol-note" class="po-hint">Alcohol package off. Alcoholic ingredients are excluded.</p>
       <details class="po-manual-entry"><summary>Add a manual item</summary>
@@ -134,13 +136,15 @@
       <button type="button" class="secondary" id="po-line-details" aria-expanded="false" aria-controls="po-order-table">Line details</button>
       <button type="button" class="secondary" id="po-recalculate">Recalculate</button>
     </div>
+    <p class="po-hint">Choose up to two starting products per category or add more in the table.</p>
     <p id="po-row-count" class="po-hint" aria-live="polite"></p>
-    <div id="po-order-table" class="po-supplier-tables" aria-label="Live supplier quantities"></div>
+    <div id="po-order-table" class="po-supplier-tables" aria-label="Live purchase quantities by category"></div>
     <template id="po-supplier-table-template"><table class="po-unified-table">
       <thead><tr>
-        <th scope="col" class="po-product-col">Product</th>
+        <th scope="col" class="po-product-col">Category / product</th>
         <th scope="col" class="po-num" title="Breakfast">Bf</th><th scope="col" class="po-num" title="Lunch">L</th><th scope="col" class="po-num" title="Reception">Rec</th><th scope="col" class="po-num" title="Dinner">Dinner</th>
         <th scope="col" class="po-order-qty" title="Editable final purchase quantity">Order Qty</th>
+        <th scope="col" class="po-row-action">Action</th>
       </tr></thead><tbody></tbody>
     </table></template>
     <p id="po-total" class="po-summary"></p>
@@ -169,6 +173,12 @@
         <div id="po-word-preview" class="po-word-preview" hidden aria-label="Saved supplier purchase order preview"></div>
       </section>
       </section>
+    </section>
+    <section id="po-review-popout" class="po-review-popout" role="region" aria-labelledby="po-review-title" hidden>
+      <header><strong>Review reminder</strong><button type="button" id="po-review-close" class="secondary" aria-label="Dismiss reminder">×</button></header>
+      <h3 id="po-review-title" tabindex="-1">Some details still need a check</h3>
+      <ul id="po-review-list"></ul>
+      <footer><button type="button" id="po-review-now">Review now</button><button type="button" id="po-review-continue" class="secondary">Continue anyway</button></footer>
     </section>
   </form>
 </section>
@@ -208,20 +218,20 @@
     <details><summary>Recipe image references</summary><p>Manage existing image references here. Secure image uploads require a separate private media-storage endpoint and are not yet enabled.</p><div id="admin-image-editor"></div></details>
   </section>
   <section class="admin-pane" data-admin-pane="formulas" hidden>
-    <nav class="admin-subnav" aria-label="Formula groups">
-      <button type="button" data-formula-group="alcohol" class="secondary" aria-pressed="true">Alcohol</button>
-      <button type="button" data-formula-group="mixers" class="secondary" aria-pressed="false">Soft Drinks &amp; Mixers</button>
-      <button type="button" data-formula-group="table" class="secondary" aria-pressed="false">Table Drinks</button>
+    <nav class="admin-subnav" aria-label="Calculation views">
+      <button type="button" data-formula-group="alcohol" class="secondary" aria-pressed="false">Alcohol &amp; service</button>
+      <button type="button" data-formula-group="category" class="secondary" aria-pressed="false">By item category</button>
+      <button type="button" data-formula-group="meal" class="secondary" aria-pressed="true">By meal</button>
     </nav>
-    <div class="admin-note"><strong data-section-title="formulas">Editable calculations</strong> · Choose a meal, then a category and an item. Set a rate per guest, per table, a fixed quantity or guest-count bands. Check the preview before saving. Recipe ingredients are edited in Recipe Management.</div>
+    <div class="admin-note"><strong data-section-title="formulas">Editable calculations</strong> · Choose the view that matches the rule you want to edit. Recipe ingredients are still managed in Recipe Management.</div>
     <div class="admin-formula-toolbar">
       <label>Session<select id="admin-formula-meal"><option>Breakfast</option><option>Lunch</option><option selected>Dinner</option></select></label>
       <label>Soft drinks<select id="admin-formula-soft"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
       <label>Mixers<select id="admin-formula-mixer"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
-      <label>Alcohol service<select id="admin-formula-service"><option>Bar</option><option>On Table</option><option>From Bar</option><option>Reception Only</option><option>Whole Evening</option></select></label>
+      <label>Alcohol service<select id="admin-formula-service"><option value="">All services</option><option>Bar</option><option>On Table</option><option>From Bar</option><option>Reception Only</option><option>Whole Evening</option></select></label>
       <label>Category<select id="admin-formula-category"><option value="">All categories</option></select></label>
       <label id="admin-alcohol-scope-field">Guide scope<select id="admin-alcohol-scope"><option value="category">Category guide</option><option value="item">Product guide</option></select></label>
-      <label>Rule type<select id="admin-formula-type"><option value="">All types</option><option value="Meal rule">Meal formula</option><option value="Alcohol guide">Alcohol guide</option><option value="Hybrid">Hybrid override</option></select></label>
+      <label>Rule type<select id="admin-formula-type"><option value="">All types</option><option value="Meal rule">Meal formula</option><option value="No guide">Not configured</option><option value="Hybrid">Hybrid override</option></select></label>
       <label>Find ingredient<input id="admin-formula-search" type="search" placeholder="ID / name / category"></label>
       <button id="admin-batch-guide" type="button" class="secondary">Edit visible rows as batch</button>
       <button id="admin-save-guide-batch" type="button" hidden>Save checked rows</button>
@@ -229,10 +239,10 @@
     </div>
     <p id="admin-formula-note" class="po-hint"></p><p id="admin-formula-count" class="po-hint" aria-live="polite"></p>
     <div class="tablewrap admin-formula-wrap"><table class="admin-formula-table">
-      <thead><tr><th>ID</th><th>Category</th><th>Ingredient</th><th>Method</th><th>100</th><th>200</th><th>300</th><th>400</th><th>500</th><th>600</th><th>700*</th><th>Unit</th><th>Case</th><th>Bottle / Item</th><th>Yield</th><th>Source</th><th>Edit</th></tr></thead>
+      <thead><tr id="admin-formula-columns"></tr></thead>
       <tbody id="admin-formula-grid-body"></tbody>
     </table></div>
-    <p class="po-hint">Guest bands show the guide unit for alcohol and projected purchase quantities for other drinks.</p>
+    
     <section id="admin-hybrid-designer" class="admin-hybrid-designer" hidden>
       <div class="admin-designer-head"><h3 id="admin-hybrid-title">Edit calculation</h3><button type="button" class="secondary" id="admin-hybrid-close">Close</button></div>
       <p id="admin-hybrid-summary" class="po-hint"></p>
@@ -262,13 +272,13 @@
         <span class="po-hint" id="admin-hybrid-save-note"></span>
       </div>
     </section>
-    <div class="admin-subnav">
+    <details class="admin-advanced-formulas"><summary>Advanced settings and raw master data</summary><div class="admin-subnav">
       <button type="button" class="secondary" data-admin-formula-edit="po_rules">Meal-service formulas</button>
       <button type="button" class="secondary" data-admin-formula-edit="po_alcohol_matrix">Alcohol guest-band matrix</button>
       <button type="button" class="secondary" data-admin-formula-edit="ingredients">Pack sizes & garnish yields</button>
       <button type="button" class="secondary" data-admin-formula-edit="po_settings">VAT, default juices & other settings</button>
     </div>
-    <div id="admin-formula-editor"></div>
+    <div id="admin-formula-editor"></div></details>
   </section>
   <section class="admin-pane" data-admin-pane="users" hidden>
     <h3 data-section-title="users">Users & Diagnostics</h3>

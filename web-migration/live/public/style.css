@@ -397,3 +397,84 @@ button.secondary.po-delete{color:#842e31}
 .admin-formula-table input[data-guide-field]{width:100%;min-width:46px;padding:5px;font-size:11px}
 .admin-formula-table input[data-guide-field="guide_unit"]{min-width:75px}
 .admin-formula-table tr:has(.admin-hybrid-designer) td{white-space:normal}
+
+/* Build PO tabs, compact category rows and non-blocking review reminders. */
+.po-tabbed.po-form{display:block;max-width:none}
+.po-build-tabs{display:flex;gap:6px;margin:0 0 8px;border-bottom:1px solid #e4d9ef}
+.po-build-tabs button{background:#f7f3fb;color:#523777;border:0;border-radius:7px 7px 0 0;padding:7px 12px;font-size:13px}
+.po-build-tabs button[aria-selected=true]{background:#eae1f8;box-shadow:inset 0 -2px #6c48a5}
+.po-tabbed #po-ribbon .po-event-grid,.po-tabbed .po-event-extras{grid-template-columns:repeat(3,minmax(0,1fr))}
+.po-tabbed .po-event-grid .po-event-full,.po-tabbed .po-picker-field:has(>.po-event-full){grid-column:auto}
+.po-count-tools{display:flex;flex-wrap:wrap;gap:7px 12px;align-items:end;margin:7px 0}
+.po-count-tools h4{align-self:center;margin-right:6px;font-size:15px}
+.po-count-tools label{font-size:11px}
+.po-count-tools label input{padding:3px 6px;height:28px;margin-top:2px}
+.po-count-tools label:has(#po-guests-per-table){max-width:100px}
+.po-session-counts{max-width:690px}
+.po-session-line{display:grid;grid-template-columns:minmax(76px,1fr) minmax(46px,.7fr) minmax(86px,2fr) minmax(46px,.85fr);gap:5px;align-items:center;margin-bottom:4px;font-size:12px}
+.po-session-labels{font-weight:700;color:#5f4878}
+#po-workspace .po-session-line input{margin:0;padding:3px 6px;height:29px;min-width:0}
+.po-event-next{display:flex;justify-content:flex-end}
+.po-calc-inputs{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px;align-items:start;margin-bottom:7px}
+#po-soft-options{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);gap:7px;min-width:0}
+.po-review-card{border:1px solid #e3d8f0;border-radius:6px;min-width:0;margin:0;padding:5px 7px;background:#fbf8fd}
+.po-review-card legend{font-weight:700;font-size:12px;color:#47325e}
+.po-review-card label:has(input[type=radio]){display:inline-flex;align-items:center;gap:3px;margin:3px 8px 2px 0}
+.po-review-card input[type=radio]{width:auto;margin:0;accent-color:#6845a0}
+#po-confirm-juices,#po-drinks-none,#po-confirm-tables{padding:4px 7px;font-size:11px}
+#po-drinks-none[aria-pressed=true]{background:#e4f0e8;color:#225c47}
+#po-recipe-inputs .po-inline:has(#po-drink-servings[hidden]){grid-template-columns:minmax(0,1fr) auto}
+#po-recipe-inputs .po-grid input{padding:3px 5px;min-height:27px}
+.po-review-banner{display:flex;gap:8px;justify-content:space-between;align-items:start;background:#fff3db;border:1px solid #e5bd74;border-radius:7px;color:#714711;padding:7px 9px;margin:7px 0;font-size:12px}
+.po-review-banner ul{display:flex;flex-wrap:wrap;gap:0 12px;padding-left:15px;margin:3px 0 0}
+.po-review-banner button.secondary{padding:4px 7px;white-space:nowrap}
+#po-form .po-review-link{border:0;background:none;color:#724609;text-align:left;padding:3px 0;font-size:12px;text-decoration:underline;text-underline-offset:2px}
+#po-form .po-needs-review{border-color:#c58b2d;background-color:#fff8e9;outline:1px solid #ebc77f}
+.po-review-popout{position:fixed;z-index:50;right:16px;bottom:16px;width:min(360px,calc(100% - 26px));max-height:calc(100dvh - 35px);overflow:auto;background:#fff;border:1px solid #d9ad60;border-radius:9px;box-shadow:0 6px 26px #32203d38;padding:0 10px 10px;color:#382545}
+.po-review-popout header{background:#fbebcd;margin:0 -10px;padding:5px 9px;display:flex;align-items:center;justify-content:space-between;color:#714711}
+.po-review-popout ul{padding:0 0 0 18px;margin:4px 0 8px}
+.po-review-popout footer{display:flex;gap:6px;flex-wrap:wrap}
+.po-review-popout button.secondary{padding:4px 7px}
+#po-live-main .po-category-table{width:100%;max-width:850px}
+#po-live-main .po-category-table .po-unified-table :is(th,td){padding:2px 4px!important}
+#po-live-main .po-category-table .po-unified-table .po-num{width:50px}
+#po-live-main .po-category-table .po-unified-table .po-order-qty{width:65px}
+#po-live-main .po-category-table .po-unified-table .po-row-action{width:94px;text-align:right}
+#po-live-main .po-category-table .po-unified-table .po-product-col{font-size:12px!important;width:clamp(230px,32vw,355px)}
+#po-live-main .po-category-table .po-unified-table input[type=number]{min-height:23px;height:24px}
+#po-live-main .po-category-table .po-unified-table .po-category-header :is(th,td){background:#f0e9f8!important;border-bottom:1px solid #e6dcf0}
+#po-live-main .po-category-table .po-category-toggle{background:transparent;border:0;color:#503580;font-weight:750;padding:4px 3px;text-align:left;font-size:12px}
+#po-live-main .po-category-table .po-row-action button{font-size:11px;padding:3px 6px;white-space:nowrap}
+#po-live-main .po-product-picker-row select,#po-live-main .po-wine-service,#po-live-main .po-guide-override{width:min(240px,100%);min-width:0;min-height:24px;padding:2px 20px 2px 5px!important}
+#po-live-main .po-product-picker-row td{background:#fbf9fd}
+.po-product-picker-row small,.po-product-meta{color:#665779;font-size:10px}
+.po-product-picker-row small,.po-product-meta{margin-left:7px}
+.po-wine-service{display:inline-block!important;max-width:125px;margin:1px 0 1px 5px!important}
+.po-excluded-product{background:#f7f4fa}
+.po-excluded-product .po-product-col>span{text-decoration:line-through}
+#recipe-results{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-items:start}
+#recipe-catalogue #recipe-results details{min-width:0;border:1px solid #e3d9ef;border-radius:7px;padding:8px;background:#fcf9fe;overflow-wrap:anywhere}
+#recipe-results ul{padding-left:17px;margin:6px 0 0}
+@media(max-width:1100px){#recipe-results{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:850px){.po-calc-inputs{grid-template-columns:minmax(0,1fr)}#recipe-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){
+ .po-tabbed #po-ribbon .po-event-grid,.po-tabbed .po-event-extras{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #po-soft-options{grid-template-columns:minmax(0,1fr)}
+ #po-live-main .po-category-table .po-unified-table .po-product-col{width:auto}
+ #po-live-main .po-category-table .po-unified-table .po-row-action{width:auto}
+ #po-live-main .po-category-table .po-unified-table tbody tr{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #po-live-main .po-category-table .po-unified-table tbody .po-category-header{grid-template-columns:minmax(0,1fr) auto}
+ #po-live-main .po-category-table .po-unified-table tbody .po-product-picker-row td{grid-column:1/-1}
+ #po-live-main .po-category-table .po-unified-table .po-row-action button{font-size:10px;padding-inline:2px}
+ #recipe-results{grid-template-columns:minmax(0,1fr)}
+}
+/* Separate formula views share one compact table, with view-specific columns. */
+.admin-advanced-formulas{margin:8px 0;padding:8px 10px;border:1px solid #e8def2;border-radius:7px}
+.admin-advanced-formulas summary{font-weight:700;color:#513779;cursor:pointer}
+.admin-formula-table{min-width:720px}
+.admin-formula-table :is(th,td){padding:5px 6px}
+.admin-formula-table td:nth-child(3){min-width:0}
+.admin-formula-table td:first-child{min-width:150px;white-space:normal;font-weight:700}
+.admin-formula-table td small{color:#5a4b6c;font-weight:400}
+.admin-formula-table .admin-category-heading th{position:static;background:#eae1f9}
+.admin-subnav button[aria-pressed=true]{background:#6b4aa3;color:white}

@@ -191,3 +191,17 @@ test("Owner or admin can delete and restore a PO without losing its snapshot",as
  assert.equal(db.record.snapshot_json,saved);
  assert.equal((await (await route(db,"/api/po/orders")).json()).orders[0].status,"Draft");
 });
+
+test("A new PO saves without Event name and keeps the review choices on reopen",async()=>{
+ const db=mockD1(),{eventName,...details}=plan;
+ const review={water:"no",juices:{Breakfast:"100"},tables:{Lunch:"120:10"},drinksNone:true};
+ const result=await route(db,"/api/po/orders","POST",{...details,review});
+ assert.equal(result.status,201);
+ const saved=(await result.json()).order;
+ const doc=await (await route(db,"/api/po/orders/"+saved.id)).json();
+ assert.equal(doc.plan.eventName,plan.venue);
+ assert.deepEqual(doc.plan.review,review);
+ const titlePreserved=await route(db,"/api/po/orders/"+saved.id,"PATCH",{...details,eventName:"An older event name",expectedRevision:1});
+ assert.equal(titlePreserved.status,200);
+ assert.equal(db.record.event_name,"An older event name");
+});

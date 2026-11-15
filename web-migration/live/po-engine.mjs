@@ -106,6 +106,7 @@ export function alcoholDemand(selected,matrix,masters,guests,shares=[0.7,0.3]){
   seen.add(iid);
   const cat=String(masters[iid].category||"").trim();
   const sparkling=isSparkling(cat),normalized=sparkling?"Sparkling Wine / Champagne":cat;
+  if(!sparkling&&/wine/i.test(cat)&&entry.service==="")continue;
   const service=isBeer(cat)?"Bar":sparkling?"Reception Only":String(entry.service||"Bar").trim();sessions[iid]=alcoholSession(service);const key=normalized.toLowerCase()+"|"+service.toLowerCase();
   const items=groups.get(key)||[];items.push({entry,iid,normalized,service});groups.set(key,items);
  }

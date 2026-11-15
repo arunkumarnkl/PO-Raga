@@ -2,6 +2,18 @@
 // rules; the server validates and applies these without changing legacy rules.
 function mountHybridDesigner({call,$,status,refreshGrid}){
  const bands=[100,200,300,400,500,600,700];
+ const categorySort=["Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne","Beer","Wines","Spirits","Tequila","Liqueur","Puree & Syrups","Garnish","Glassware"];
+ const categoryPosition=category=>categorySort.includes(category)?categorySort.indexOf(category):categorySort.length;
+ const formulaCategory=row=>formulaGroup==="alcohol"?
+  (/prosecco|sparkling|champagne/i.test(row.rawCategory)?"Sparkling Wine / Champagne":row.rawCategory):
+  /tequila/i.test(row.rawCategory)?"Tequila":row.category;
+ const applyFormulaView=()=>{
+  const alcohol=formulaGroup==="alcohol";
+  $("admin-alcohol-scope-field").hidden=$("admin-formula-service").parentElement.hidden=!alcohol;
+  for(const id of ["admin-formula-meal","admin-formula-soft","admin-formula-mixer","admin-formula-type"])$(id).parentElement.hidden=alcohol;
+  $("admin-batch-guide").textContent=alcohol?"Edit guides as batch":"Apply rule to visible products";
+  $("admin-formula-search").placeholder=alcohol?"Product, category or guide":"ID, product or category";
+ };
  let row=null,meal="Dinner",revision=0,original=null,tableRatio=10;
  const make=(tag,content="")=>{const node=document.createElement(tag);node.textContent=String(content);return node;};
  const numeric=(x,max)=>x!==""&&x!==null&&x!==undefined&&Number.isFinite(Number(x))&&Number(x)>=0&&Number(x)<=max;
@@ -117,7 +129,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
  const panes=["vendors","ingredients","recipes","formulas","users"];
- let formulaGroup="alcohol",batchMode=false,formulaRevision=0,formulaRequest=0;
+ let formulaGroup="meal",batchMode=false,formulaRevision=0,formulaRequest=0;
  const syncMessage="Saved to live D1. GitHub JSON publishes automatically.";
  const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Ingredient",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
  let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null;
@@ -298,28 +310,40 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
  }
  async function refreshGrid(){
   const serial=++formulaRequest;
-  const params=new URLSearchParams({includeMissing:"1",meal:$("admin-formula-meal").value,soft:$("admin-formula-soft").value,mixer:$("admin-formula-mixer").value,service:$("admin-formula-service").value});
+  const params=new URLSearchParams({includeMissing:"1",meal:$("admin-formula-meal").value,soft:$("admin-formula-soft").value,mixer:$("admin-formula-mixer").value,service:$("admin-formula-service").value||"Bar"});
   try{
-   const [doc,matrix]=await Promise.all([call("/api/admin/studio/grid?"+params.toString()),fetchMaster("po_alcohol_matrix")]);
+   const [doc,matrix]=await Promise.all([call("/api/admin/studio/grid?"+params.toString()),formulaGroup==="alcohol"?fetchMaster("po_alcohol_matrix"):Promise.resolve(null)]);
    if(serial!==formulaRequest)return;
-   latestGuide=doc;formulaRevision=matrix.revision;latestGuide.matrix=matrix;
+   latestGuide=doc;formulaRevision=matrix?.revision||0;latestGuide.matrix=matrix;
    $("admin-hybrid-designer").hidden=true;
    const dropdown=$("admin-formula-category"),selected=dropdown.value;
-   const categories=[...new Set(doc.rows.filter(r=>r.group===formulaGroup).map(r=>formulaGroup==="alcohol"?r.rawCategory:r.category))];
+   const categories=[...new Set(doc.rows.filter(r=>formulaGroup==="alcohol"?r.group==="alcohol":r.group!=="alcohol"||r.ruleIds?.length||r.hybridMethod).map(r=>formulaCategory(r)))];
    dropdown.replaceChildren();
    const all=el("option","All categories");all.value="";dropdown.append(all);
    for(const category of categories){const opt=el("option",category);opt.value=category;dropdown.append(opt);}
    dropdown.value=categories.includes(selected)?selected:"";
    renderGuide();
-   $("admin-formula-note").textContent=formulaGroup==="alcohol"?"Edit a category’s service guide in the row. Blank guides still allow manual PO quantities.":"Choose a meal, then edit the product rule directly below its row.";
+   $("admin-formula-note").textContent=formulaGroup==="alcohol"?"Filter by service or category. To add a guide, select the specific service first. Bands use the stated guide unit.":formulaGroup==="category"?"Browse products grouped by category. The session filter tells you which meal’s rule you’re editing.":"Choose a meal to see its configured rules. Choose Not configured under Rule type to find products without a meal rule.";
    if(doc.issues.length)status("Projection warnings: "+doc.issues.slice(0,4).join("; "),true);
   }catch(e){status("Could not calculate 100–700 guide: "+e.message,true);}
  }
  const bands=[100,200,300,400,500,600,700];
- const normalizeCategory=name=>String(name||"").trim().toLowerCase()==="prosecco"?"sparkling wine / champagne":String(name||"").trim().toLowerCase();
+ const categorySort=["Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne","Beer","Wines","Spirits","Tequila","Liqueur","Puree & Syrups","Garnish","Glassware"];
+ const categoryPosition=category=>categorySort.includes(category)?categorySort.indexOf(category):categorySort.length;
+ const formulaCategory=row=>formulaGroup==="alcohol"?
+  (/prosecco|sparkling|champagne/i.test(row.rawCategory)?"Sparkling Wine / Champagne":row.rawCategory):
+  /tequila/i.test(row.rawCategory)?"Tequila":row.category;
+ const applyFormulaView=()=>{
+  const alcohol=formulaGroup==="alcohol";
+  $("admin-alcohol-scope-field").hidden=$("admin-formula-service").parentElement.hidden=!alcohol;
+  for(const id of ["admin-formula-meal","admin-formula-soft","admin-formula-mixer","admin-formula-type"])$(id).parentElement.hidden=alcohol;
+  $("admin-batch-guide").textContent=alcohol?"Edit guides as batch":"Apply rule to visible products";
+  $("admin-formula-search").placeholder=alcohol?"Product, category or guide":"ID, product or category";
+ };
+ const normalizeCategory=name=>/prosecco|sparkling|champagne/i.test(String(name||""))?"sparkling wine / champagne":String(name||"").trim().toLowerCase();
  const matrixMatches=(category,service,iid)=>latestGuide.matrix.rows.map((values,index)=>({
   index:index+latestGuide.matrix.rowStart,fields:Object.fromEntries(latestGuide.matrix.headers.map((key,i)=>[key,values[i]]))
- })).filter(x=>normalizeCategory(x.fields.category)===normalizeCategory(category)&&String(x.fields.service).toLowerCase()===service.toLowerCase()&&String(x.fields.ingredient_id||"")===iid);
+ })).filter(x=>normalizeCategory(x.fields.category)===normalizeCategory(category)&&(!service||String(x.fields.service).toLowerCase()===service.toLowerCase())&&String(x.fields.ingredient_id||"")===iid);
  async function commitGuideRows(trs){
   try{
    const operations=trs.map(tr=>{
@@ -331,7 +355,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
     }
     if(existing)return {operation:"patch",index:Number(existing),changes:values};
     if(!bands.every(g=>values[g]!==undefined&&values[g]!==""))throw Error("Enter every 100–700 guest quantity for a new guide.");
-    const category=tr.dataset.guideCategory,ingredient_id=tr.dataset.guideIngredient||"",service=$("admin-formula-service").value;
+    const category=tr.dataset.guideCategory,ingredient_id=tr.dataset.guideIngredient||"",service=tr.dataset.guideService;
     const code="G-"+category.toUpperCase().replace(/[^A-Z0-9]+/g,"-")+"-"+service.toUpperCase().replace(/[^A-Z0-9]+/g,"-")+(ingredient_id?"-"+ingredient_id:"");
     return {operation:"add",values:{...values,category,service,code,...(ingredient_id?{ingredient_id}:{})}};
    });
@@ -357,43 +381,59 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
   if(target.contains(designer)){designer.hidden=true;target.closest("table").parentElement.after(designer);}
   target.replaceChildren();if(!latestGuide)return;
   const search=$("admin-formula-search").value.trim().toLowerCase(),category=$("admin-formula-category").value,type=$("admin-formula-type").value;
-  const rows=latestGuide.rows.filter(row=>row.group===formulaGroup&&(!category||(formulaGroup==="alcohol"?row.rawCategory:row.category)===category)&&(!type||row.mode===type)&&[row.id,row.name,row.rawCategory,row.mode,row.formula].join(" ").toLowerCase().includes(search));
+  const alcohol=formulaGroup==="alcohol",byItem=$("admin-alcohol-scope").value==="item";
+  const headings=alcohol?[byItem?"Product":"Category","Service",...bands,"Guide unit","Items / guide unit","Edit"]:
+   ["Product","Category","Rule",...bands,"Order unit","Edit"];
+  $("admin-formula-columns").replaceChildren(...headings.map(label=>el("th",label)));
+  const rows=latestGuide.rows.filter(row=>(alcohol?row.group==="alcohol":row.group!=="alcohol"||row.ruleIds?.length||row.hybridMethod)&&
+   (!category||formulaCategory(row)===category)&&(alcohol||(type?row.mode===type:formulaGroup!=="meal"||row.mode!=="No guide"))&&
+   [row.id,row.name,row.rawCategory,row.mode,row.formula].join(" ").toLowerCase().includes(search));
+  rows.sort((a,b)=>categoryPosition(formulaCategory(a))-categoryPosition(formulaCategory(b))||formulaCategory(a).localeCompare(formulaCategory(b))||a.name.localeCompare(b.name));
+  let priorCategory="",count=0;
   if(formulaGroup==="alcohol"){
    const service=$("admin-formula-service").value;
-   const byItem=$("admin-alcohol-scope").value==="item";
    const entries=byItem?rows.map(row=>({category:row.rawCategory,id:row.id,name:row.name})):
     [...new Map(rows.map(row=>[normalizeCategory(row.rawCategory),row.rawCategory])).values()].map(category=>({category,id:"",name:""}));
    for(const item of entries){
-    const cat=!byItem&&normalizeCategory(item.category)==="sparkling wine / champagne"?"Sparkling Wine / Champagne":item.category;
+    const cat=normalizeCategory(item.category)==="sparkling wine / champagne"?"Sparkling Wine / Champagne":item.category;
     const matches=matrixMatches(cat,service,item.id);
-    for(const [index,record] of (matches.length?matches:[null]).entries()){
-     const fields=record?.fields,tr=el("tr");tr.dataset.guideCategory=cat;tr.dataset.guideIngredient=item.id;
+    const visibleMatches=matches.length?matches:service?[null]:[];
+    for(const [index,record] of visibleMatches.entries()){
+     const fields=record?.fields,tr=el("tr");tr.dataset.guideCategory=cat;tr.dataset.guideIngredient=item.id;tr.dataset.guideService=fields?.service||service;
      const select=el("input");select.type="checkbox";select.hidden=!batchMode;select.setAttribute("aria-label","Select "+cat+" "+(index+1));select.dataset.guideCheck="true";
-     const first=el("td");first.append(select);
-     tr.append(first,el("td",cat),el("td",item.name||(matches.length>1?"Variant "+(index+1):service)),el("td",record?"Alcohol guide":"No guide"));
+     const first=el("td");first.append(select,el("span",item.name||cat));
+     if(!item.name&&matches.filter(x=>x.fields.service===tr.dataset.guideService).length>1)first.append(el("small"," · "+(fields?.code||"Variant "+(index+1))));
+     tr.append(first,el("td",tr.dataset.guideService));
      for(const key of [...bands,"guide_unit","bottles_per_guide_unit"]){const cell=el("td",fields?.[key]??"—");cell.dataset.field=key;tr.append(cell);}
-     tr.append(el("td","—"),el("td","—"),el("td","—"));
      const action=el("td"),btn=el("button",record?"Edit":"Add guide");btn.type="button";btn.className="secondary";
      btn.addEventListener("click",()=>{if(tr.dataset.guideEditable==="true")commitGuideRows([tr]);else{enableGuideRow(tr,fields,record);btn.textContent="Save";}});
      select.addEventListener("change",()=>{if(select.checked)enableGuideRow(tr,fields,record);});
-     action.append(btn);tr.append(action);target.append(tr);
+     action.append(btn);tr.append(action);target.append(tr);count++;
     }
    }
   }else for(const row of rows){
-   const tr=el("tr");tr.dataset.ingredient=row.id;tr.dataset.formulaCategory=row.category;tr.append(el("td",row.id),el("td",row.category),el("td",row.name),el("td",row.mode));
+   const cat=formulaCategory(row);
+   if(formulaGroup==="category"&&cat!==priorCategory){
+    const group=el("tr"),heading=el("th",cat);heading.colSpan=headings.length;heading.scope="rowgroup";group.className="admin-category-heading";group.append(heading);target.append(group);priorCategory=cat;
+   }
+   const tr=el("tr");tr.dataset.ingredient=row.id;tr.dataset.formulaCategory=row.category;
+   const name=el("td",row.name),rule=el("td",row.mode);
+   name.append(el("small"," · "+row.id));
+   if(row.formula)rule.append(el("small"," · "+row.formula));
+   tr.append(name,el("td",cat),rule);
    for(const g of latestGuide.guestBands){const v=row.quantity[g];tr.append(el("td",v===null?"—":Math.round(v).toLocaleString("en-GB")));}
-   tr.append(el("td",row.unit),el("td",row.caseSize),el("td",row.bottleSize),el("td",row.yield),el("td",row.source));
+   tr.append(el("td",row.unit));
    const cell=el("td"),button=el("button",row.mode==="No guide"?"Add rule":"Edit");button.type="button";button.className="secondary";
    button.addEventListener("click",async()=>{
-    const expanded=el("tr"),slot=el("td");slot.colSpan=17;expanded.append(slot);tr.after(expanded);
+    const expanded=el("tr"),slot=el("td");slot.colSpan=headings.length;expanded.append(slot);tr.after(expanded);
     if(target.contains(designer)){const prior=designer.closest("tr");if(prior&&prior!==expanded)prior.remove();}
     slot.append(designer);
     try{await hybridDesigner.open(row,$("admin-formula-meal").value,latestGuide.tableRatio);}catch(e){status("Cannot open formula editor: "+e.message,true);}
    });
-   cell.append(button);tr.append(cell);target.append(tr);
+   cell.append(button);tr.append(cell);target.append(tr);count++;
   }
-  $("admin-formula-count").textContent=target.children.length+" rows in this view.";
-  if(!target.children.length){const tr=el("tr"),td=el("td","No products match these filters.");td.colSpan=17;tr.append(td);target.append(tr);}
+  $("admin-formula-count").textContent=count+" rows in this view.";
+  if(!target.children.length){const tr=el("tr"),td=el("td","No products match these filters.");td.colSpan=headings.length;tr.append(td);target.append(tr);}
  }
  async function loadOverview(){
   try{
@@ -415,7 +455,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
    if(tab==="vendors")await showDataset($("admin-vendor-dataset").value,parentFor(tab));
    else if(tab==="ingredients")await showDataset("ingredients",parentFor(tab));
    else if(tab==="recipes"){await showDataset("recipe",parentFor(tab));}
-   else if(tab==="formulas"){for(const id of ["admin-formula-meal","admin-formula-soft","admin-formula-mixer"])$(id).parentElement.hidden=formulaGroup==="alcohol";await refreshGrid();hybridDesigner.close();}
+   else if(tab==="formulas"){applyFormulaView();await refreshGrid();hybridDesigner.close();}
    else if(tab==="users")await loadOverview();
   }catch(e){status(e.message,true);}
  }
@@ -431,9 +471,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool}){
  for(const button of document.querySelectorAll("[data-formula-group]"))button.addEventListener("click",()=>{
   formulaGroup=button.dataset.formulaGroup;batchMode=false;
   for(const tab of document.querySelectorAll("[data-formula-group]"))tab.setAttribute("aria-pressed",String(tab===button));
-  $("admin-alcohol-scope-field").hidden=$("admin-formula-service").parentElement.hidden=formulaGroup!=="alcohol";
-  for(const id of ["admin-formula-meal","admin-formula-soft","admin-formula-mixer"])$(id).parentElement.hidden=formulaGroup==="alcohol";
-  $("admin-batch-guide").hidden=false;$("admin-batch-guide").textContent=formulaGroup==="alcohol"?"Edit guides as batch":"Apply rule to visible products";
+  $("admin-formula-type").value="";applyFormulaView();
   $("admin-save-guide-batch").hidden=true;
   refreshGrid();
  });
