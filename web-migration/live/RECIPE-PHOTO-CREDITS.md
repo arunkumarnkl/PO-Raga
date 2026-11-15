@@ -10,3 +10,5 @@ Downloaded Wikimedia Commons thumbnail copies. The app fits them without croppin
 | Espresso Martini | [Espresso Martini.jpg, Ali Waheed](https://commons.wikimedia.org/wiki/File:Espresso_Martini.jpg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 
 Recipe fingerprints cover the specific ingredient IDs and amounts in the reviewed recipe, including its glassware and garnish. This checks whether a previously matched recipe has changed. It does not infer that a new recipe is a photographic match.
+
+The rest of the current recipes use original AI serving illustrations, generated from the ingredients, glassware and garnish in the recipe matrix. They are not official serving instructions. Admin uploads and hide choices override bundled images.

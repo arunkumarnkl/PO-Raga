@@ -1,3 +1,4 @@
+import {generatedPhotos} from "./generated-recipe-photos.mjs";
 // Small, reviewed collection of licensed photos. Fingerprints prevent a photo
 // from being reused if a recipe's actual ingredients or quantities change.
 export const PHOTO_FIELDS=["recipe_name","image_url","drive_file_id","source","attribution","updated_at","recipe_fingerprint"];
@@ -23,5 +24,7 @@ export function recipePhoto(recipe,overrides){
   if(validPhotoData(custom.image_url))return {path:custom.image_url,credit:custom.attribution||"",reference:false};
  }
  const stock=Object.hasOwn(curatedPhotos,key)?curatedPhotos[key]:null;
- return stock?.print===print?{path:stock.path,credit:stock.credit,reference:true}:null;
+ if(stock?.print===print)return {path:stock.path,credit:stock.credit,reference:true};
+ const generated=Object.hasOwn(generatedPhotos,key)?generatedPhotos[key]:null;
+ return generated?.print===print?{path:"./recipe-photos/generated/"+generated.file,reference:false,illustration:true}:null;
 }

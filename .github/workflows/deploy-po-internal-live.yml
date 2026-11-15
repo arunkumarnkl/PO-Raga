@@ -95,6 +95,8 @@ jobs:
           JS
       - name: Correct only matching legacy Unit garnish categories in live D1
         run: node live/scripts/apply-unit-ingredient-cleanup.mjs
+      - name: Check image coverage for actual live recipes
+        run: node live/scripts/check-live-recipe-photos.mjs
       - name: Bundle approved public UI into the live Worker; route all assets through same Worker version
         run: |
           node live/scripts/embed-static.mjs
@@ -132,7 +134,7 @@ jobs:
           grep -q 'id="login-form"' <<< "$html"
           appjs=""
           for attempt in {1..12}; do
-            if appjs=$(curl -fsSL "$host/app.mjs?revision=$GITHUB_SHA") && grep -q 'recipe-serving-line' <<< "$appjs"; then break; fi
+            if appjs=$(curl -fsSL "$host/app.mjs?revision=$GITHUB_SHA") && grep -q 'AI serving illustration' <<< "$appjs"; then break; fi
             sleep 3
           done
           grep -q 'D1_SCHEMA_MISSING' <<< "$appjs"
@@ -167,9 +169,11 @@ jobs:
           grep -qF '50:50 · Reception (1.5 hrs) / Dinner' <<< "$pojs"
           grep -qF 'po-beer-hall' <<< "$pojs"
           grep -q '"/docx"' <<< "$pojs"
-          grep -q 'recipe-serving-line' <<< "$appjs" || { echo "Frontend rollout did not settle"; exit 1; }
+          grep -q 'AI serving illustration' <<< "$appjs" || { echo "Frontend rollout did not settle"; exit 1; }
           curl --retry 5 --retry-all-errors -fsSL "$host/recipe-photos/negroni.jpg" -o /tmp/po-reference.jpg
           file -b --mime-type /tmp/po-reference.jpg | grep -qx 'image/jpeg'
+          curl --retry 5 --retry-all-errors -fsSL "$host/recipe-photos/generated/drink-000.jpg" -o /tmp/po-illustration.jpg
+          file -b --mime-type /tmp/po-illustration.jpg | grep -qx 'image/jpeg'
           for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /style.css; do
             code=$(curl --retry 8 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$asset")
             test "$code" = 200 || { echo "ASSET_FAILED $asset HTTP $code"; exit 1; }

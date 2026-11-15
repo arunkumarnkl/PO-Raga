@@ -491,3 +491,7 @@ button.secondary.po-delete{color:#842e31}
 .admin-compact-recipes .admin-item-line button{font-size:11px;padding:3px 7px}
 .admin-recipe-photo{display:block;margin-bottom:5px}
 @media(max-width:520px){.admin-compact-recipes .admin-item-line{grid-template-columns:minmax(0,1fr) auto auto}.admin-compact-recipes .admin-item-line>span:first-child,.admin-compact-recipes .admin-item-line>small{display:none}}
+
+.recipe-serving-footer{display:flex;align-items:baseline;gap:3px 8px;flex-wrap:wrap;border-top:1px solid #eee7f4;margin-top:6px;padding-top:5px}
+.recipe-serving-footer .recipe-serving-line{display:inline-flex;flex-wrap:wrap;gap:0 3px;border:0;padding:0}
+.recipe-serving-footer .recipe-serving-line+ .recipe-serving-line::before{content:"·";color:#695c77;margin-right:3px}

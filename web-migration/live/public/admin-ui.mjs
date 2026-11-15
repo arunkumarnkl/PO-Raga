@@ -242,11 +242,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   let photo;
   try{const doc=await call("/api/catalog/recipes");photo=doc.items.find(x=>x.name===row[1])?.photo;}catch(e){statusLine.textContent=e.message;}
   if(!statusLine.isConnected||currentEditor!==m)return;
-  statusLine.textContent=photo?(photo.reference?"Matched reference photo":"Your uploaded photo"):"No image assigned";
+  statusLine.textContent=photo?(photo.reference?"Matched reference photo":photo.illustration?"AI serving illustration":"Your uploaded photo"):"No image assigned";
   const img=el("img");img.className="admin-recipe-photo";img.alt="Recipe image preview";img.hidden=!photo;if(photo)img.src=photo.path;
   const label=el("label","Upload recipe photo (JPG, PNG or WebP)"),file=el("input");file.type="file";file.accept="image/jpeg,image/png,image/webp";label.append(file);
   const buttons=el("div");buttons.className="admin-form-actions";
-  const save=el("button","Save image"),hide=el("button","Hide image"),revert=el("button","Use matched photo"),close=el("button","Close");
+  const save=el("button","Save image"),hide=el("button","Hide image"),revert=el("button","Use default image"),close=el("button","Close");
   for(const [button,action] of [[save,"upload"],[hide,"hide"],[revert,"reference"]]){
    button.type="button";button.className=action==="upload"?"":"secondary";
    button.addEventListener("click",async()=>{
