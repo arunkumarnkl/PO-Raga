@@ -203,11 +203,20 @@ async function verify(){
   assert.equal(await $("#po-drink-reception").inputValue(),"6");
   assert.equal(await $("#po-drink-dinner").inputValue(),"5");
   await $("#po-drink-filter").clear();await $("#po-drink-servings").clear();
-  const add=async(category,id)=>{
-   const choices=page.getByLabel(new RegExp("^"+category+" product [0-9]+$"));
-   if(!await choices.count())await page.getByRole("button",{name:"Add product to "+category,exact:true}).click();
-   await choices.first().selectOption(id);
-  };
+  const pickerFor=(category,group="Supplier")=>page.getByLabel(category+" product for "+group,{exact:true});
+  const add=async(category,id)=>pickerFor(category).selectOption(id);
+  const waterPicker=pickerFor("Water");
+  const header=waterPicker.locator("..");
+  assert.deepEqual(await header.evaluate(el=>[...el.children].map(x=>x.className)),["po-category-toggle","secondary po-category-add","po-category-picker"]);
+  assert.equal(await header.evaluate(el=>{
+   const [category,add,choose]=[...el.children].map(x=>x.getBoundingClientRect());
+   return category.right<=add.left&&add.right<=choose.left&&Math.max(category.top,add.top,choose.top)<Math.min(category.bottom,add.bottom,choose.bottom);
+  }),true,"category, Add and Choose item share the header row");
+  // The native popup differs in headless browsers. Focus must still land on the adjacent select.
+  await page.evaluate(()=>{HTMLSelectElement.prototype.showPicker=()=>{};});
+  await header.getByRole("button",{name:"Add product to Water",exact:true}).click();
+  assert.equal(await waterPicker.evaluate(el=>el===document.activeElement),true);
+  assert.equal(await $(".po-product-picker-row").count(),0,"no separate empty picker rows");
   await add("Beer","501");
   const beerRow=$("#po-order-table tr[data-product-id='501']");
   await beerRow.getByText("Garden hall · 1.5 before rounding",{exact:true}).waitFor();
@@ -250,9 +259,10 @@ async function verify(){
   assert.equal(await $("#po-juice-field-Lunch").isVisible(),true);
   await add("Spirits","705");
   await $("#po-order-table").getByText("Example Vodka",{exact:true}).waitFor();
-  assert.equal(await $("#po-order-table").getByLabel(/^Spirits product/).first().locator('option[value="705"]').count(),0);
-  await page.getByRole("button",{name:"Add product to Spirits",exact:true}).click();
-  assert.ok(await $("#po-order-table").getByLabel(/^Spirits product/).count()>=1);
+  const spiritsPicker=pickerFor("Spirits");
+  assert.equal(await spiritsPicker.locator('option[value="705"]').count(),0,"selected products are not offered again");
+  await spiritsPicker.locator("..").getByRole("button",{name:"Add product to Spirits",exact:true}).click();
+  assert.equal(await spiritsPicker.evaluate(el=>el===document.activeElement),true);
   await page.getByRole("button",{name:"Remove Example Vodka",exact:true}).click();
   await $("#po-order-table").getByText("Example Vodka",{exact:true}).waitFor({state:"hidden"});
   await add("Spirits","999");
@@ -274,6 +284,16 @@ async function verify(){
   const source=page.getByLabel("Source for Still Water",{exact:true});
   await source.waitFor({state:"visible"});
   const water=$("#po-order-table tr[data-product-id='54']");
+  const verifyProductRows=async()=>{
+   const productRows=await $("#po-order-table [data-product-id]").evaluateAll(rows=>rows.map(row=>{
+    const line=row.querySelector(".po-product-line"),source=line.firstElementChild,name=line.lastElementChild;
+    const a=source.getBoundingClientRect(),b=name.getBoundingClientRect();
+    return {sourceFirst:source.matches("select.po-row-source")&&name.matches(".po-product-name")&&a.right<=b.left,onSameLine:Math.max(a.top,b.top)<Math.min(a.bottom,b.bottom),sourceWidth:a.width};
+   }));
+   assert.ok(productRows.length>1);
+   assert.ok(productRows.every(row=>row.sourceFirst&&row.onSameLine&&row.sourceWidth===productRows[0].sourceWidth),"sources and names align uniformly");
+  };
+  await verifyProductRows();
   await source.selectOption("Unit");
   await $(".po-live-warehouse").getByText("Still Water",{exact:true}).waitFor();
   await source.selectOption("Majestics");
@@ -341,8 +361,11 @@ async function verify(){
   assert.equal(await $("#po-venue").inputValue(),"","Build PO starts a blank order");
   assert.equal(await $("#po-b").inputValue(),"0");
   assert.equal(await $("#po-soft-Lunch").inputValue(),"yes");
+  await $("#po-b").fill("120");
   await calc();
+  await $("#po-order-table tr[data-product-id='54']").waitFor();
   await page.setViewportSize({width:390,height:844});
+  assert.equal(await pickerFor("Water").locator("..").evaluate(el=>el.scrollWidth<=el.clientWidth),true,"mobile category controls fit on one line");
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,"mobile table scrolls inside its container");
   assert.equal(await $("#po-live-main").isVisible(),true);
   assert.deepEqual(errors,[]);
