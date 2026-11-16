@@ -152,7 +152,7 @@ jobs:
                grep -q 'id="po-tab-preview"' <<< "$html" &&
                grep -q 'id="admin-po-navigation"' <<< "$html" &&
                grep -q 'id="admin-price-file"' <<< "$html" &&
-               grep -q 'id="po-export-minute"' <<< "$html" &&
+               grep -q 'id="po-delivery-minute"' <<< "$html" &&
                grep -qF 'po-inline-calc-note' <<< "$pojs"; then
               current_revision=true
               break

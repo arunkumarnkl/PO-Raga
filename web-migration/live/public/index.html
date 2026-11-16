@@ -53,6 +53,10 @@
       <div class="po-grid po-event-grid">
         <label>Event No <small>(Warehouse PO)</small><input id="po-event-no" maxlength="60" placeholder="e.g. EVT-0248"></label>
         <label>Event date<input name="eventDate" type="date" id="po-date" required></label>
+        <fieldset class="po-delivery-time"><legend>Delivery time</legend>
+          <select id="po-delivery-hour" aria-label="Delivery hour" required><option value="">Hour</option><option value="00">00</option><option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option><option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option><option value="09">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option></select>
+          <select id="po-delivery-minute" aria-label="Delivery minutes" required><option value="00">00</option><option value="30">30</option></select>
+        </fieldset>
         <label class="po-event-full">Venue<input name="venue" id="po-venue" placeholder="Choose a saved venue or type a new one" required maxlength="150"></label>
       </div>
       <div class="po-grid po-event-extras po-contact-fields">
@@ -199,16 +203,16 @@
         <button type="button" id="po-save-draft">Save Draft · Unique PO Number</button>
       </div>
       <p id="po-save-status" aria-live="polite"></p>
+      <div class="po-delivery-summary">
+        <p id="po-delivery-time-summary" class="po-hint"></p>
+        <button type="button" id="po-edit-delivery-time" class="secondary">Edit delivery time</button>
+      </div>
 
       <section id="po-word-export" class="po-word-export" hidden>
         <h3><icon>📄</icon> Supplier-wise Word Purchase Orders</h3>
         <p class="po-hint">Suppliers and the company warehouse receive separate A4 Word documents. The item table is grouped by category. It shows <strong>Item Name · Qty · Remarks</strong> for one location, or separate quantity columns named for each location. No estimated prices. Quantities come from the saved D1 order revision.</p>
         <div class="po-export-header-fields">
           <label>Delivery date<input id="po-export-date" type="date" required></label>
-          <fieldset class="po-export-time"><legend>Delivery time</legend>
-            <select id="po-export-hour" aria-label="Delivery hour" required><option value="">Hour</option><option value="00">00</option><option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option><option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option><option value="09">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option></select>
-            <select id="po-export-minute" aria-label="Delivery minutes" required><option value="00">00</option><option value="30">30</option></select>
-          </fieldset>
           <label id="po-export-contact-field">Delivery contact <small>(supplier only)</small><input id="po-export-contact" placeholder="Contact name / telephone" maxlength="130"></label>
           <label id="po-export-address-field">Delivery address <small>(supplier only)</small><input id="po-export-address" placeholder="Full venue address" maxlength="350"></label>
         </div>

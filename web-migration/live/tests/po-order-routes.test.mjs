@@ -209,3 +209,22 @@ test("A new PO saves without Event name and keeps the review choices on reopen",
  assert.equal(titlePreserved.status,200);
  assert.equal(db.record.event_name,"An older event name");
 });
+
+test("The Event & Sessions delivery time is saved, validated and used in the Word export",async()=>{
+ const db=mockD1(),time="15:30";
+ const invalid=await route(db,"/api/po/orders","POST",{...plan,deliveryTime:"15:15"});
+ assert.equal(invalid.status,422);
+ assert.equal((await invalid.json()).error,"INVALID_DELIVERY_TIME");
+ const created=await route(db,"/api/po/orders","POST",{...plan,deliveryTime:time});
+ assert.equal(created.status,201);
+ const {order}=await created.json(),path="/api/po/orders/"+order.id;
+ assert.equal((await (await route(db,path)).json()).plan.deliveryTime,time);
+ assert.equal((await (await route(db,path+"/export-options")).json()).deliveryTime,time);
+ assert.equal((await (await route(db,path+"/preview?source=Supplier")).json()).deliveryTime,time);
+ const download=await route(db,path+"/docx","POST",{
+  expectedRevision:1,source:"Supplier",vendorId:"1",deliveryDate:plan.eventDate,
+  deliveryAddress:"Sample Hall, 14 Sample Road, London W1A 1AA",deliveryContact:"Venue Host 07000 000000"
+ });
+ assert.equal(download.status,200);
+ assert.match(new TextDecoder().decode(await download.arrayBuffer()),/>15:30</);
+});

@@ -200,12 +200,12 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
 /* Word Purchase Orders: compact delivery details, one real supplier per saved source. */
 .po-word-export{border:1px solid var(--po-dfd5f2, #dfd5f2);border-radius:10px;background:var(--po-fbfaff, #fbfaff);padding:13px;margin:14px 0}
 .po-word-export h3{margin:0 0 6px;color:var(--po-533b8e, #533b8e)}
-.po-export-header-fields{display:grid;grid-template-columns:160px 120px minmax(210px,1fr) minmax(270px,1.5fr);gap:9px;margin:12px 0}
+.po-export-header-fields{display:grid;grid-template-columns:160px minmax(210px,1fr) minmax(270px,1.5fr);gap:9px;margin:12px 0}
 .po-export-header-fields label{font-size:11px;font-weight:600;color:var(--po-625581, #625581)}
 .po-export-header-fields input{height:33px;min-height:33px;margin-top:5px;padding:6px 8px;font-size:11px}
-.po-export-header-fields .po-export-time{min-width:0;display:grid;grid-template-columns:1fr 1fr;align-items:end;gap:4px;border:0;margin:0;padding:0}
-.po-export-time legend{font-size:11px;font-weight:600;color:var(--po-625581,#625581);padding:0}
-#po-word-export .po-export-time select{min-width:0;height:33px;margin-top:5px;font-size:11px;padding:4px 16px 4px 5px!important;background-position:right 1px center;background-size:14px}
+.po-delivery-time{min-width:0;display:grid;grid-template-columns:1fr 1fr;align-items:end;gap:4px;border:0;margin:0;padding:0}
+.po-delivery-time legend{font-size:11px;font-weight:600;color:var(--po-625581,#625581);padding:0}
+#po-ribbon .po-delivery-time select{min-width:0;height:33px;margin-top:5px;font-size:11px;padding:4px 16px 4px 5px!important;background-position:right 1px center;background-size:14px}
 #po-export-contact-field[hidden],#po-export-address-field[hidden]{display:none}
 .po-export-suppliers{display:grid;gap:8px}
 .po-export-supplier{display:grid;grid-template-columns:minmax(135px,1fr) minmax(250px,1.8fr) auto;gap:12px;align-items:end;padding:10px;border:1px solid var(--po-e8e0f4, #e8e0f4);border-radius:8px;background:#fff}
@@ -683,3 +683,8 @@ button.secondary.po-delete{color:#842e31}
 #po-live-main #po-order-table .po-product-text:has(.po-inline-calc-note) .po-product-name{min-width:min(50%,36px)}
 .po-item-calculation-details{width:min(360px,calc(100vw - 30px));padding:12px;border:1px solid var(--po-e4d9ef,#e4d9ef);border-radius:8px;color:inherit;background:#fff}
 .po-item-calculation-details p{margin:6px 0;overflow-wrap:anywhere}
+
+.po-delivery-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:6px 0}
+.po-delivery-summary p{margin:0}
+.po-delivery-summary button{padding:4px 7px;font-size:11px}
+.po-delivery-summary button[hidden]{display:none}
