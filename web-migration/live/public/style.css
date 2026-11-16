@@ -223,9 +223,11 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
 .po-word-preview p{font-size:11px;margin:6px 0}
 .po-word-preview table{width:100%;border-collapse:collapse;table-layout:fixed}
 .po-word-preview th,.po-word-preview td{font-size:11px;padding:7px 8px;text-align:left;vertical-align:top;border-bottom:1px solid #e9e3ed;overflow-wrap:anywhere}
-.po-word-preview th:nth-child(1){width:48%}
-.po-word-preview th:nth-child(2){width:22%}
-.po-word-preview th:nth-child(3){width:30%}
+.po-word-preview table:not(.po-word-locations) th:nth-child(1){width:48%}
+.po-word-preview table:not(.po-word-locations) th:nth-child(2){width:22%}
+.po-word-preview table:not(.po-word-locations) th:nth-child(3){width:30%}
+.po-word-preview .po-word-locations th:first-child{width:34%}
+.po-word-preview .po-word-locations th:last-child{width:22%}
 .po-word-preview .po-word-category td{font-weight:750;color:#44316b;background:#f6f2fc;border-bottom:1px solid #e1d5f0}
 #po-save-status:not(:empty){padding:7px 9px;border-left:3px solid #a28bca;margin:8px 0}
 #po-export-message.error{color:#ac352f;font-weight:650}
@@ -274,7 +276,7 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
 .po-ribbon .po-juice-preferences>.po-check,.po-ribbon .po-juice-fieldset{min-width:0}
 .po-ribbon .po-juice-grid{grid-template-columns:minmax(0,1fr);gap:4px}
 .po-ribbon #po-master-sync{margin:3px 0;font-size:10px}
-#po-recipe-inputs .po-inline{display:grid;grid-template-columns:minmax(0,1fr) 53px auto}
+#po-recipe-inputs .po-inline{display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,.65fr) auto}
 #po-recipe-inputs .po-inline input{width:100%;min-width:0}
 .po-live-title{justify-content:space-between;margin-bottom:5px}
 .po-live-status{font-size:11px;font-weight:650;color:#594c75;overflow-wrap:anywhere}
@@ -423,7 +425,6 @@ button.secondary.po-delete{color:#842e31}
 .po-review-card input[type=radio]{width:auto;margin:0;accent-color:#6845a0}
 #po-confirm-juices,#po-drinks-none,#po-confirm-tables{padding:4px 7px;font-size:11px}
 #po-drinks-none[aria-pressed=true]{background:#e4f0e8;color:#225c47}
-#po-recipe-inputs .po-inline:has(#po-drink-servings[hidden]){grid-template-columns:minmax(0,1fr) auto}
 #po-recipe-inputs .po-grid input{padding:3px 5px;min-height:27px}
 .po-review-banner{display:flex;gap:8px;justify-content:space-between;align-items:start;background:#fff3db;border:1px solid #e5bd74;border-radius:7px;color:#714711;padding:7px 9px;margin:7px 0;font-size:12px}
 .po-review-banner ul{display:flex;flex-wrap:wrap;gap:0 12px;padding-left:15px;margin:3px 0 0}

@@ -20,3 +20,9 @@ for(const count of [8,124]){
  fs.writeFileSync(filename,content);
  console.log("DOCX fixture",filename,content.length,"bytes",count,"lines");
 }
+
+const halls={Breakfast:"Grand Ballroom",Reception:"Garden Terrace",Dinner:"Grand Ballroom"};
+const split=make(8);
+split.order=split.order.map((item,i)=>({...item,orderHallQuantities:i===0?
+ [{hall:halls.Reception,quantity:1}]:[{hall:halls.Reception,quantity:1},{hall:halls.Dinner,quantity:i}]}));
+fs.writeFileSync(path.join(dir,"split-locations.docx"),createSupplierDocx({order,snapshot:split,source:"Supplier",vendor,delivery:{...delivery,halls}}));

@@ -92,12 +92,13 @@
         </div>
       <section class="po-ribbon-block" id="po-recipe-inputs" aria-labelledby="po-recipe-heading">
         <h3 id="po-recipe-heading" data-section-title="cocktails">Cocktails &amp; Mocktails</h3>
-          <div class="po-inline"><input id="po-drink-filter" type="search" placeholder="Search drink" aria-label="Find a cocktail or mocktail"><input id="po-drink-servings" type="number" min="1" max="100000" placeholder="Servings" aria-label="Servings"><button type="button" id="po-add-drink" class="secondary" aria-label="Add cocktail or mocktail">+ Add</button></div>
-          <p id="po-drink-split-note" class="po-hint" hidden>Reception and Dinner use different halls. Enter servings separately for each.</p>
+          <div class="po-inline"><input id="po-drink-filter" type="search" placeholder="Search drink" aria-label="Find a cocktail or mocktail"><input id="po-drink-servings" type="number" min="1" max="100000" placeholder="Total servings" aria-label="Total servings"><button type="button" id="po-add-drink" class="secondary" aria-label="Add cocktail or mocktail">+ Add</button></div>
+          <p id="po-drink-split-note" class="po-hint" hidden>Different halls. Enter the total to start with a 50:50 split, then adjust either session if needed.</p>
           <div id="po-drink-split" class="po-grid" hidden>
            <label>Reception servings<input id="po-drink-reception" type="number" min="0" max="100000" placeholder="0 if not served"></label>
            <label>Dinner servings<input id="po-drink-dinner" type="number" min="0" max="100000" placeholder="0 if not served"></label>
           </div>
+          <button type="button" id="po-cancel-drink-edit" class="secondary" hidden>Cancel edit</button>
           <div id="po-drink-selected" class="po-selected"></div>
           <button type="button" id="po-drinks-none" class="secondary" aria-pressed="false">None needed</button>
       </section>
@@ -161,7 +162,7 @@
 
       <section id="po-word-export" class="po-word-export" hidden>
         <h3><icon>📄</icon> Supplier-wise Word Purchase Orders</h3>
-        <p class="po-hint">Suppliers and the company warehouse receive separate A4 Word documents. The item table contains <strong>Item Name · Qty · Remarks</strong> only, grouped by category. No session-wise breakdown and no estimated prices. Quantities come from the saved D1 order revision.</p>
+        <p class="po-hint">Suppliers and the company warehouse receive separate A4 Word documents. The item table is grouped by category. It shows <strong>Item Name · Qty · Remarks</strong> for one location, or separate quantity columns named for each location. No estimated prices. Quantities come from the saved D1 order revision.</p>
         <div class="po-export-header-fields">
           <label>Delivery date<input id="po-export-date" type="date" required></label>
           <label>Delivery time<input id="po-export-time" type="time" required></label>

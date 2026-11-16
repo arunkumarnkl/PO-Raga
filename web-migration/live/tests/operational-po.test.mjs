@@ -111,6 +111,10 @@ test("A half-case per hall is rounded independently, with pooled comparison and 
  const common={guests:{Dinner:100},softPackage:"Regular",drinks:[{name:"Hall Test",servings:12,session:"Reception"},{name:"Hall Test",servings:12,session:"Dinner"}]};
  const pooled=calculateOrder(fixture,validatePlan({...common,halls:{Default:"Main Hall"}}));
  assert.equal(row(pooled.order,"54").quantity,1);
+ assert.deepEqual(row(pooled.order,"54").orderHallQuantities,[{hall:"Main Hall",quantity:1}]);
+ assert.equal(row(pooled.breakdownRows,"54").sessionQuantities.Reception,1);
+ assert.equal(row(pooled.breakdownRows,"54").sessionQuantities.Dinner,0);
+ assert.equal(row(pooled.breakdownRows,"54").sessionEditable.Dinner,false);
  const separate=validatePlan({...common,halls:{Default:"Main Hall",Reception:"Garden Hall"}});
  const split=calculateOrder(fixture,separate),item=row(split.order,"54");
  assert.equal(item.quantity,2);
@@ -119,10 +123,16 @@ test("A half-case per hall is rounded independently, with pooled comparison and 
  assert.equal(row(split.breakdownRows,"54").sessionQuantities.Dinner,.5);
  const chosen=calculateOrder(fixture,{...separate,quantityOverrides:{"54":1}});
  assert.equal(row(chosen.order,"54").quantity,1);
+ assert.deepEqual(row(chosen.order,"54").orderHallQuantities,[{hall:"Garden Hall",quantity:1}]);
  const itemRemark=supplierItems(chosen,item.source,indexIngredients(records(fixture.ingredients))).find(x=>x.id==="54").remarks;
  assert.equal(itemRemark,"Hall Test","only the real item remark is sent to the supplier");
- const noSplit=calculateOrder(fixture,{...separate,drinks:[{name:"Hall Test",servings:24}]});
- assert.ok(noSplit.issues.some(x=>x.includes("Assign Hall Test servings")));
+ const auto=calculateOrder(fixture,{...separate,drinks:[{name:"Hall Test",servings:23}]});
+ assert.deepEqual(auto.issues,[]);
+ assert.equal(row(auto.breakdownRows,"54").sessionQuantities.Reception,12/24,"the odd serving goes to Reception");
+ assert.equal(row(auto.breakdownRows,"54").sessionQuantities.Dinner,11/24);
+ const combined=calculateOrder(fixture,validatePlan({...common,drinks:[{name:"Hall Test",servings:24}],halls:{Reception:"Main Hall",Dinner:"main  hall"}}));
+ assert.equal(row(combined.breakdownRows,"54").sessionQuantities.Reception,1);
+ assert.equal(row(combined.breakdownRows,"54").sessionQuantities.Dinner,0);
 });
 
 test("Reception alcohol and dinner alcohol are assigned without double-counting",()=>{
@@ -174,13 +184,15 @@ test("Sparkling Wine / Champagne products, including Prosecco, use the Reception
  const champagne=Object.entries(masters).find(([,item])=>/champagne/i.test(item.category))?.[0];
  assert.ok(champagne,"master contains a Champagne product");
  for(const id of ["300",champagne]){
-  const plan=validatePlan({guests:{Dinner:100},halls:{Default:"Main Hall",Reception:"Garden Hall"},alcoholPackage:true,softPackage:"None",alcohol:[{id,service:"Whole Evening"}]});
+  for(const Reception of ["Garden Hall","Main Hall"]){
+  const plan=validatePlan({guests:{Dinner:100},halls:{Default:"Main Hall",Reception},alcoholPackage:true,softPackage:"None",alcohol:[{id,service:"Whole Evening"}]});
   const result=calculateOrder(data,plan),item=row(result.breakdownRows,id);
   assert.equal(result.alcoholGuide.find(x=>x.id===id).code,"X1");
   assert.equal(item.sessionQuantities.Reception,18);
   assert.equal(item.sessionQuantities.Dinner,0);
   assert.equal(row(result.order,id).quantity,18);
   assert.equal(row(result.order,id).unit,"Bottle");
+  }
  }
 });
 

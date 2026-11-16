@@ -3,7 +3,7 @@ import {can} from "./public/permissions.mjs";
 import {loadMasters,validatePlan,loadLookupMasters} from "./po-api.mjs";
 import {masterText,masterSelection} from "./po-master-options.mjs";
 import {calculateOrder,records,indexIngredients,resolveHalls} from "./po-engine.mjs";
-import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers,supplierItems} from "./supplier-docx.mjs";
+import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers,supplierExportTable} from "./supplier-docx.mjs";
 const send=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
 const refuse=(code,status)=>send({ok:false,error:code},status);
 const clock=()=>Math.floor(Date.now()/1000);
@@ -100,11 +100,12 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(!["Supplier","Majestics","Unit"].includes(source))return refuse("INVALID_SUPPLIER_SOURCE",422);
   const snapshot=JSON.parse(record.snapshot_json);
   let masters;try{masters=await exportMasters(env.DB);}catch{return refuse("EXPORT_MASTERS_UNAVAILABLE",503);}
-  let items;
-  try{items=supplierItems(snapshot,source,masters.ingredients);}
+  const saved=JSON.parse(record.plan_json||"{}"),halls=resolveHalls(saved.halls);
+  let table;
+  try{table=supplierExportTable(snapshot,source,masters.ingredients,halls,saved.halls?.Default);}
   catch{return refuse("INVALID_SAVED_SNAPSHOT",422);}
   return send({ok:true,poNumber:record.po_number,revision:record.revision,eventName:record.event_name,
-   eventDate:record.event_date,halls:resolveHalls(JSON.parse(record.plan_json||"{}").halls),eventNumber:JSON.parse(record.plan_json||"{}").eventNumber||"",venue:record.venue,source,items});
+   eventDate:record.event_date,halls,eventNumber:saved.eventNumber||"",venue:record.venue,source,...table});
  }
  if(segments.length===4&&segments[3]==="docx"&&method==="POST"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
@@ -119,8 +120,9 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(fields.source!=="Unit"&&!vendor)return refuse("SUPPLIER_NOT_IN_MASTER",422);
   let bytes;
   const snapshot=JSON.parse(record.snapshot_json);
+  const saved=JSON.parse(record.plan_json||"{}");
   try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,
-   delivery:{...fields,halls:resolveHalls(JSON.parse(record.plan_json||"{}").halls)},masters:masters.ingredients});}
+   delivery:{...fields,halls:resolveHalls(saved.halls),defaultHall:saved.halls?.Default},masters:masters.ingredients});}
   catch(e){return refuse(["SUPPLIER_HAS_NO_ITEMS","INVALID_SAVED_SNAPSHOT","INVALID_SNAPSHOT_ITEM","SUPPLIER_MASTER_INCOMPLETE","DOCUMENT_TOO_LARGE","INVALID_PO_METADATA"].includes(e.message)?e.message:"WORD_EXPORT_FAILED",422);}
   const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:fields.source==="Unit"?"Warehouse":vendor?.vendor_name,venue:record.venue});
   return new Response(bytes,{status:200,headers:{

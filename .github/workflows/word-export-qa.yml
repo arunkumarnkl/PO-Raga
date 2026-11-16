@@ -52,7 +52,7 @@ jobs:
             sudo apt-get update -qq
             sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libreoffice-writer poppler-utils
           fi
-      - name: Render both single- and multi-page Word documents and verify no missing item lines
+      - name: Render single-page, multi-page and split-location Word documents
         run: |
           mkdir -p /tmp/ragasaan-pdf
           for doc in /tmp/ragasaan-qa/*.docx; do
@@ -66,6 +66,18 @@ jobs:
           grep -q 'Sample product 001' /tmp/ragasaan-pdf/multi-page.txt
           grep -q 'Sample product 124' /tmp/ragasaan-pdf/multi-page.txt
           grep -q 'PURCHASE ORDER' /tmp/ragasaan-pdf/multi-page.txt
+          pdfinfo /tmp/ragasaan-pdf/split-locations.pdf | grep -E '^Pages:[[:space:]]+1$'
+          pdftotext -layout /tmp/ragasaan-pdf/split-locations.pdf /tmp/ragasaan-pdf/split-locations.txt
+          python3 - <<'PYTEST'
+          from pathlib import Path
+          lines=Path('/tmp/ragasaan-pdf/split-locations.txt').read_text().splitlines()
+          i=next(i for i,line in enumerate(lines) if 'Item Name' in line and 'Remarks' in line)
+          header=lines[i:i+2]
+          assert 'Grand' in header[0] and 'Garden' in header[0]
+          assert ('Grand Ballroom' in header[0] or 'Ballroom' in header[1])
+          assert ('Garden Terrace' in header[0] or 'Terrace' in header[1])
+          PYTEST
+          grep -Eq 'Sample product 008.*7 Case.*1 Case' /tmp/ragasaan-pdf/split-locations.txt
           pdftoppm -f 1 -l 1 -scale-to 1100 -png -singlefile /tmp/ragasaan-pdf/multi-page.pdf /tmp/ragasaan-pdf/first-page
           echo "A4 single page and $pages multi-page document render successfully."
       - name: Attach synthetic QA previews (no actual supplier data)
