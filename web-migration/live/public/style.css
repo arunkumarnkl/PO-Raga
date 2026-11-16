@@ -203,7 +203,10 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
 .po-export-header-fields{display:grid;grid-template-columns:160px 120px minmax(210px,1fr) minmax(270px,1.5fr);gap:9px;margin:12px 0}
 .po-export-header-fields label{font-size:11px;font-weight:600;color:var(--po-625581, #625581)}
 .po-export-header-fields input{height:33px;min-height:33px;margin-top:5px;padding:6px 8px;font-size:11px}
-.po-export-header-fields input[type=time]{max-width:120px}
+.po-export-header-fields .po-export-time{min-width:0;display:grid;grid-template-columns:1fr 1fr;align-items:end;gap:4px;border:0;margin:0;padding:0}
+.po-export-time legend{font-size:11px;font-weight:600;color:var(--po-625581,#625581);padding:0}
+#po-word-export .po-export-time select{min-width:0;height:33px;margin-top:5px;font-size:11px;padding:4px 16px 4px 5px!important;background-position:right 1px center;background-size:14px}
+#po-export-contact-field[hidden],#po-export-address-field[hidden]{display:none}
 .po-export-suppliers{display:grid;gap:8px}
 .po-export-supplier{display:grid;grid-template-columns:minmax(135px,1fr) minmax(250px,1.8fr) auto;gap:12px;align-items:end;padding:10px;border:1px solid var(--po-e8e0f4, #e8e0f4);border-radius:8px;background:#fff}
 .po-export-supplier strong{font-size:12px;align-self:center}
@@ -387,8 +390,7 @@ button.secondary.po-delete{color:#842e31}
 .po-hall-default{grid-column:1/-1}
 .po-halls input,#po-drink-split input{padding:4px 6px;margin-top:3px;font-size:12px}
 .po-hall-note{display:block;color:#775420;font-size:11px;margin-top:3px}
-.po-beer-service,.po-beer-hall{display:block;color:var(--po-53436c, #53436c);font-size:10px;line-height:1.25;margin-top:3px;overflow-wrap:anywhere}
-.po-beer-hall{text-align:center}
+.po-beer-service{display:block;color:var(--po-53436c, #53436c);font-size:10px;line-height:1.25;margin-top:3px;overflow-wrap:anywhere}
 #po-drink-split{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
 @media(max-width:540px){
  #po-live-main .po-supplier-group .po-unified-table tbody tr{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(44px,1.15fr)}
@@ -674,3 +676,10 @@ button.secondary.po-delete{color:#842e31}
 .po-package-formats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 @media(max-width:905px){.po-event-settings-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:425px){.po-event-packages .po-package-card label{grid-template-columns:minmax(0,1fr)}}
+
+#po-live-main #po-order-table .po-product-text{display:flex;align-items:center;min-width:0;gap:4px}
+#po-live-main #po-order-table .po-product-name{flex:0 1 auto;min-width:0}
+#po-live-main #po-order-table .po-inline-calc-note{display:block;flex:0 1 auto;min-width:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;padding:1px 3px;border:1px solid var(--po-e4d9ef,#e4d9ef);border-radius:4px;background:var(--po-f8f4fb,#f8f4fb);color:#775420;font-size:10px;line-height:1.15;text-align:left;font-weight:650}
+#po-live-main #po-order-table .po-product-text:has(.po-inline-calc-note) .po-product-name{min-width:min(50%,36px)}
+.po-item-calculation-details{width:min(360px,calc(100vw - 30px));padding:12px;border:1px solid var(--po-e4d9ef,#e4d9ef);border-radius:8px;color:inherit;background:#fff}
+.po-item-calculation-details p{margin:6px 0;overflow-wrap:anywhere}

@@ -85,6 +85,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p.endsWith("/docx")){
    assert.equal(data.source,"Unit");assert.equal(data.eventNumber,"EVT-24");assert.equal(data.vendorId,"");
+   assert.equal(data.deliveryTime,"17:30");assert.equal(data.deliveryAddress,"");assert.equal(data.deliveryContact,"");
    const {createSupplierDocx}=await import("../supplier-docx.mjs");
    const bytes=createSupplierDocx({order:{po_number:order.number,event_name:order.eventName,venue:order.venue},
     snapshot:warehouse,source:"Unit",delivery:{...data,halls},companyLogo});
@@ -245,11 +246,17 @@ async function verify(){
   assert.equal(await $(".po-product-picker-row").count(),0,"no separate empty picker rows");
   await add("Beer","501");
   const beerRow=$("#po-order-table tr[data-product-id='501']");
-  await beerRow.getByText("Garden hall · 1.5 before rounding",{exact:true}).waitFor();
+  const calcNote=beerRow.locator(".po-product-text .po-inline-calc-note");
+  await calcNote.waitFor();
+  assert.match(await calcNote.getAttribute("title"),/Garden hall.*1.5 before rounding/);
+  assert.equal(await beerRow.locator(".po-num small").filter({hasText:"before rounding"}).count(),0);
+  assert.equal(await calcNote.evaluate(node=>getComputedStyle(node).whiteSpace),"nowrap");
   assert.equal(await beerRow.getByLabel(/^Reception quantity/).inputValue(),"2");
   assert.equal(await beerRow.getByLabel(/^Dinner quantity/).inputValue(),"2");
   assert.equal(await beerRow.getByLabel(/^Order Qty quantity/).inputValue(),"4");
-  await beerRow.getByText(/pooled: 3 \(\+1\)/).waitFor();
+  await calcNote.click();
+  await $("#po-item-calculation-details").getByText(/pooled: 3 \(\+1\)/).waitFor();
+  await $("#po-item-calculation-close").click();
   await add("Sparkling Wine / Champagne","300");
   const sparklingRow=$("#po-order-table tr[data-product-id='300']");
   await sparklingRow.getByLabel(/^Reception quantity/).waitFor();
@@ -312,7 +319,7 @@ async function verify(){
   const water=$("#po-order-table tr[data-product-id='54']");
   const verifyProductRows=async()=>{
    const productRows=await $("#po-order-table [data-product-id]").evaluateAll(rows=>rows.map(row=>{
-    const line=row.querySelector(".po-product-line"),source=line.firstElementChild,name=line.lastElementChild;
+    const line=row.querySelector(".po-product-line"),source=line.firstElementChild,name=line.querySelector(".po-product-name");
     const a=source.getBoundingClientRect(),b=name.getBoundingClientRect();
     return {sourceFirst:source.matches("select.po-row-source")&&name.matches(".po-product-name")&&a.right<=b.left,onSameLine:Math.max(a.top,b.top)<Math.min(a.bottom,b.bottom),sourceWidth:a.width};
    }));
@@ -359,11 +366,16 @@ async function verify(){
   assert.deepEqual(savedPlan.mealPackages,{Breakfast:"Full",Lunch:"TableOnly",Dinner:"Full"});
   assert.equal(savedPlan.eventName,undefined);assert.equal(savedPlan.review.water,"no");assert.equal(savedPlan.review.juices.Breakfast,"72");assert.equal(savedPlan.review.tables.Breakfast,"140:8");assert.equal(savedPlan.guestsPerTable,8);assert.equal(savedPlan.halls.Reception,"Garden hall");assert.deepEqual(savedPlan.drinks.map(x=>[x.session,x.servings]),[["Reception",15],["Dinner",35]]);assert.equal(savedPlan.contactOnDayId,"11");assert.equal(savedPlan.manualItems[0].quantity,1.4);
   assert.equal(await $("#po-export-sources select").count(),0);
-  await $("#po-export-time").fill("17:00");
+  assert.deepEqual(await $("#po-export-minute option").allTextContents(),["00","30"]);
+  await $("#po-export-hour").selectOption("17");
+  await $("#po-export-minute").selectOption("30");
+  assert.equal(await $("#po-export-contact").isVisible(),false);
+  assert.equal(await $("#po-export-address").isVisible(),false);
   await page.getByRole("button",{name:"Preview saved purchase order for Unit"}).click();
   await $("#po-word-preview .po-word-company-logo").waitFor();
   assert.equal(await $("#po-word-preview .po-word-company-logo").getAttribute("src"),companyLogo);
   await page.getByText("Event No: EVT-24",{exact:true}).waitFor();
+  assert.doesNotMatch(await $("#po-word-preview").innerText(),/RAG-2026-/);
   assert.deepEqual(await $("#po-word-preview th").allTextContents(),["Item Name","Garden hall","Main hall","Remarks"]);
   assert.deepEqual(await $("#po-word-preview tr").last().locator("td").allTextContents(),["Extra boxes","","2 boxes",""]);
   const filePromise=page.waitForEvent("download");

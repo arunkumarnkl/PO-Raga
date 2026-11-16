@@ -126,13 +126,13 @@ export function validExportFields(fields){
  const deliveryDate=String(fields.deliveryDate||"").trim(),deliveryTime=String(fields.deliveryTime||"").trim();
  const deliveryAddress=String(fields.deliveryAddress||"").trim(),deliveryContact=String(fields.deliveryContact||"").trim();
  if(!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)||!Number.isFinite(Date.parse(deliveryDate+"T12:00:00")))throw Error("DELIVERY_DATE_REQUIRED");
- if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(deliveryTime))throw Error("DELIVERY_TIME_REQUIRED");
- if(deliveryAddress.length<8||deliveryAddress.length>350)throw Error("DELIVERY_ADDRESS_REQUIRED");
- if(deliveryContact.length<2||deliveryContact.length>130)throw Error("DELIVERY_CONTACT_REQUIRED");
+ if(!/^([01]\d|2[0-3]):(?:00|30)$/.test(deliveryTime))throw Error("DELIVERY_TIME_REQUIRED");
+ if(source!=="Unit"&&(deliveryAddress.length<8||deliveryAddress.length>350))throw Error("DELIVERY_ADDRESS_REQUIRED");
+ if(source!=="Unit"&&(deliveryContact.length<2||deliveryContact.length>130))throw Error("DELIVERY_CONTACT_REQUIRED");
  if(Object.values(fields).some(v=>typeof v==="string"&&/[\u0000-\u0008\u000e-\u001f]/.test(v)))throw Error("INVALID_EXPORT_FIELDS");
  const eventNumber=String(fields.eventNumber??"").trim();
  if(source==="Unit"&&(!eventNumber||eventNumber.length>60||/[\u0000-\u001f]/.test(eventNumber)))throw Error("EVENT_NUMBER_REQUIRED");
- return {source,vendorId:source==="Unit"?"":vendorId,deliveryDate,deliveryTime,deliveryAddress,deliveryContact,eventNumber};
+ return {source,vendorId:source==="Unit"?"":vendorId,deliveryDate,deliveryTime,deliveryAddress:source==="Unit"?"":deliveryAddress,deliveryContact:source==="Unit"?"":deliveryContact,eventNumber};
 }
 function wordFilename(parts){
  return parts.map(x=>String(x||"").normalize("NFKD").replace(/[^\w -]/g,"").trim().replace(/\s+/g,"-").slice(0,55)).filter(Boolean).join("_").slice(0,190)+".docx";
@@ -155,8 +155,12 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
  const title=logo
   ?table([tr([cell("",3100,{image:logo,centerVertical:true}),cell(heading,7270,{bold:true,size:260,color:"233155",align:"center",centerVertical:true})],{keep:true})],[3100,7270])
   :table([tr([cell(heading,total,{bold:true,size:260,color:"233155",align:"center"})],{keep:true})],[total]);
- const infoRows=[
-  ["PO Number",number,unit?"Event No":"Supplier",unit?delivery.eventNumber:supplierName],
+ const infoRows=unit?[
+  ["Event No",delivery.eventNumber,"Venue",venue],
+  ["Delivery Date",delivery.deliveryDate,"Delivery Time",delivery.deliveryTime],
+  ...(eventName!==venue?[["Event",eventName,"",""]]:[])
+ ]:[
+  ["PO Number",number,"Supplier",supplierName],
   ["Event",eventName,"Venue",venue],
   ["Delivery Address",delivery.deliveryAddress,"Delivery Date",delivery.deliveryDate],
   ["Delivery Contact",delivery.deliveryContact,"Delivery Time",delivery.deliveryTime]
@@ -188,7 +192,7 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   grid.push(tr([
    cell(item.item,itemWidths[0],{size:240,itemBorder:true}),
    ...quantities.map((qty,i)=>cell(qty?String(qty)+(item.unit?" "+item.unit:""):"",itemWidths[i+1],{size:locations.length>3?200:240,align:"right",bold:true,itemBorder:true})),
-   cell(item.remarks,itemWidths.at(-1),{size:240,itemBorder:true})
+   cell("",itemWidths.at(-1),{size:240,itemBorder:true})
   ],{keep:true}));
  }
  // A4 portrait and fixed dimensions; Word paginates lengthy category sections automatically.
@@ -197,12 +201,12 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   '<w:pgMar w:top="700" w:right="765" w:bottom="710" w:left="765" w:header="340" w:footer="340" w:gutter="0"/>'+
   '</w:sectPr>';
  const body=title+para(" ",{size:20,spacing:35})+meta+para(" ",{size:20,spacing:35})+
-  table(grid,itemWidths)+para(locations.length?"Purchase quantities are shown by delivery location.":"Purchase quantities are consolidated by ingredient. No meal-by-meal breakdown is included.",{size:240,color:"6E7080",spacing:25})+page;
+  table(grid,itemWidths)+(locations.length?para("Purchase quantities are shown by delivery location.",{size:240,color:"6E7080",spacing:25}):"")+page;
  const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'+body+'</w:body></w:document>';
  const footer='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
-  para(number+(unit?"   |   Event No: "+delivery.eventNumber:"   |   Supplier: "+supplierName),{size:240,color:"7B7689"})+
+  para(unit?"Event No: "+delivery.eventNumber:number+"   |   Supplier: "+supplierName,{size:240,color:"7B7689"})+
   '</w:ftr>';
  const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+

@@ -27,7 +27,7 @@ const masters={
 };
 const order={po_number:"RAG-2026-00042",event_name:"Wedding Reception",venue:"Example Venue",revision:3};
 const vendor={id:2,vendor_name:"Timesaver Supplies",Address:"10 High Street, London W1"};
-const delivery={deliveryDate:"2026-11-18",deliveryTime:"17:45",deliveryAddress:"Example Venue, London SW1 1AA",deliveryContact:"Event Manager 07123 456789"};
+const delivery={deliveryDate:"2026-11-18",deliveryTime:"17:30",deliveryAddress:"Example Venue, London SW1 1AA",deliveryContact:"Event Manager 07123 456789"};
 const unzipEntries=(bytes)=>{
  const buffer=Buffer.from(bytes),out={};let pos=0;
  while(pos+30<buffer.length&&buffer.readUInt32LE(pos)===0x04034b50){
@@ -79,7 +79,8 @@ test("DOCX is a standards-compliant ZIP with category headings, three purchasing
  assert.ok(itemTable.includes('<w:t xml:space="preserve">Qty</w:t>'));
  assert.ok(itemTable.includes('<w:t xml:space="preserve">Remarks</w:t>'));
  assert.ok(itemTable.includes("Ginger &amp; &lt;Tonic&gt;"));
- assert.ok(itemTable.includes('A&amp;B &lt;Low&gt; &quot;Quote&quot;'));
+ assert.doesNotMatch(itemTable,/Guest tables|For mocktail bar|A&amp;B/);
+ assert.doesNotMatch(xml,/Purchase quantities are consolidated by ingredient|No meal-by-meal breakdown is included/);
  assert.ok(itemTable.includes("4 Case")&&itemTable.includes("2 Case")&&itemTable.includes("1 Case"));
  assert.ok(!itemTable.includes("Breakfast")&&!itemTable.includes("Lunch")&&!itemTable.includes("Rec Drinks"));
  assert.ok(!itemTable.includes("Estimated Net")&&!itemTable.includes("£"));
@@ -118,10 +119,10 @@ test("Saved final quantities print under named locations and never expose roundi
  const lines=table.match(/<w:tr>[\s\S]*?<\/w:tr>/g);
  assert.match(lines[0],/Item Name.*Main Hall.*Garden &amp; Terrace.*Remarks/);
  assert.equal((lines[0].match(/<w:tc>/g)||[]).length,4);
- const beer=lines.find(line=>line.includes("Please deliver chilled"));
- assert.match(beer,/1 Case.*2 Case.*Please deliver chilled/);
+ const beer=lines.find(line=>line.includes("Ingredient 501"));
+ assert.match(beer,/1 Case.*2 Case.*<w:t xml:space="preserve"><\/w:t>/);
  assert.equal((beer.match(/<w:bottom w:val="single"/g)||[]).length,4);
- assert.doesNotMatch(table,/Suggested by hall|pooled|manually set|>3 Case</);
+ assert.doesNotMatch(table,/Suggested by hall|pooled|manually set|>3 Case<|Please deliver chilled/);
 });
 test("A single named hall retains the three-column quantity layout",()=>{
  const halls={Reception:"Main Hall",Dinner:"main  hall"};
@@ -134,19 +135,22 @@ test("A single named hall retains the three-column quantity layout",()=>{
 test("Actual supplier, delivery time/address/contact are mandatory for issue-ready Word exports",()=>{
  assert.deepEqual(validExportFields({...delivery,source:"Supplier",vendorId:"2"}),{...delivery,source:"Supplier",vendorId:"2",eventNumber:""});
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:""}),/INVALID_SUPPLIER_SELECTION/);
- assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryTime:""}),/DELIVERY_TIME_REQUIRED/);
+ for(const deliveryTime of ["","17:15","24:30","17:45"])assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryTime}),/DELIVERY_TIME_REQUIRED/);
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryAddress:""}),/DELIVERY_ADDRESS_REQUIRED/);
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryContact:""}),/DELIVERY_CONTACT_REQUIRED/);
  assert.doesNotThrow(()=>createSupplierDocx({order,snapshot:saved,source:"Supplier",vendor:{...vendor,Address:""},delivery,masters}));
  assert.throws(()=>createSupplierDocx({order,snapshot:saved,source:"Supplier",vendor:{...vendor,vendor_name:""},delivery,masters}),/SUPPLIER_MASTER_INCOMPLETE/);
  assert.throws(()=>validExportFields({...delivery,source:"Unit"}),/EVENT_NUMBER_REQUIRED/);
- const unit=validExportFields({...delivery,source:"Unit",eventNumber:"EVT-145"});
+ const unit=validExportFields({...delivery,source:"Unit",eventNumber:"EVT-145",deliveryAddress:"",deliveryContact:""});
+ assert.equal(unit.deliveryTime,"17:30");
  const parts=unzipEntries(createSupplierDocx({order,snapshot:saved,source:"Unit",delivery:unit,masters}));
  for(const key of ["word/document.xml","word/footer1.xml"]){
   assert.match(parts[key],/EVT-145/);
-  assert.doesNotMatch(parts[key],/Supplier Address|Supplier:|Order Revision|>Supplier</);
+  assert.doesNotMatch(parts[key],/Supplier Address|Supplier:|Order Revision|>Supplier<|PO Number|RAG-2026-00042|Delivery Address|Delivery Contact|Venue Host|Lemon wedges/);
  }
  assert.match(parts["word/document.xml"],/WAREHOUSE PURCHASE ORDER/);
+ assert.match(parts["word/document.xml"],/Example Venue/);
+ assert.match(parts["word/document.xml"],/17:30/);
  assert.match(parts["word/document.xml"],/<w:sz w:val="24"\/>/);
  assert.equal(supplierDocxFilename({number:order.po_number,source:"Supplier",vendorName:vendor.vendor_name,venue:order.venue}).endsWith(".docx"),true);
 });

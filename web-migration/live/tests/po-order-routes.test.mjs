@@ -156,11 +156,14 @@ test("Warehouse orders save contact and Event No, preview and export without a v
  assert.equal(preview.eventNumber,"EVT-404");
  assert.equal(preview.items[0].quantity,2);
  const download=await route(db,"/api/po/orders/"+saved.id+"/docx","POST",{
-  expectedRevision:1,source:"Unit",eventNumber:"EVT-404",deliveryDate:"2026-11-21",deliveryTime:"18:00",
-  deliveryAddress:"Sample Hall, 14 Sample Road, London W1A 1AA",deliveryContact:"Venue Host 07000 000000"
+  expectedRevision:1,source:"Unit",eventNumber:"EVT-404",deliveryDate:"2026-11-21",deliveryTime:"18:30"
  });
  assert.equal(download.status,200);
  assert.match(download.headers.get("Content-Disposition"),/_Warehouse_/);
+ const xml=new TextDecoder().decode(await download.arrayBuffer());
+ assert.match(xml,/>Venue<.*?>Sample Hall</);
+ assert.match(xml,/>18:30</);
+ assert.doesNotMatch(xml,/PO Number|Delivery Address|Delivery Contact|07714133025/);
 });
 
 test("Stored archive paginates and preserves owner scope",async()=>{
