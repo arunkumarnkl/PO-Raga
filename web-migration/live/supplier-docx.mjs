@@ -1,8 +1,8 @@
 // Genuine, supplier-specific Word Purchase Order generated entirely from an authorised
-// saved D1 snapshot. A4 portrait, borderless, category-grouped, only THREE item columns.
+// saved D1 snapshot. A4 portrait, category-grouped, with named location columns for split orders.
 // Never recompute quantities at export time: the saved final PO is authoritative.
 import {zipStore,xmlEscape} from "./docx-zip.mjs";
-import {displayCategory,displayCategoryRank} from "./po-engine.mjs";
+import {allocateFinalHallQuantity,displayCategory,displayCategoryRank} from "./po-engine.mjs";
 
 const X=xmlEscape;
 const twip=(n)=>String(Math.round(n));
@@ -50,6 +50,55 @@ export function supplierItems(snapshot,source,ingredientsById={}){
   a.item.localeCompare(b.item,"en",{sensitivity:"base"})||Number(a.id)-Number(b.id));
  return rows;
 }
+const locationKey=name=>String(name||"").trim().replace(/\s+/g," ").toLowerCase();
+export function supplierExportTable(snapshot,source,masters={},halls=snapshot?.meta?.halls||{},defaultHall=""){
+ const items=supplierItems(snapshot,source,masters);
+ const labels=new Map();
+ const nameFor=hall=>clamp(String(hall||"").trim()||"Main hall",100);
+ const remember=hall=>{const name=nameFor(hall),key=locationKey(name);if(!labels.has(key))labels.set(key,name);return key;};
+ const namedReceptionOrDinner=halls.Reception||halls.Dinner;
+ for(const [session,hall] of Object.entries(halls)){
+  if(hall||(namedReceptionOrDinner&&["Reception","Dinner"].includes(session)))remember(hall);
+ }
+ const savedById=new Map(snapshot.order.map(row=>[String(row.id),row]));
+ const breakdown=new Map((snapshot.breakdownRows||[]).map(row=>[String(row.id),row]));
+ const assignments=items.map(item=>{
+  const saved=savedById.get(item.id);
+  let allocations=saved.orderHallQuantities;
+  if(!allocations?.length&&saved.hallQuantities?.length)allocations=allocateFinalHallQuantity(saved.hallQuantities,item.quantity);
+  if(!allocations?.length){
+   // Old snapshots only stored multi-hall assignments. Recover a single hall
+   // from the saved session footprint, without consulting current formulas.
+   const line=breakdown.get(item.id),possible=new Map();
+   for(const [session,qty] of Object.entries(line?.sessionQuantities||{})){
+    if(qty>0){const hall=nameFor(halls[session]);possible.set(locationKey(hall),hall);}
+   }
+   if(line?.manualQuantity>0){const hall=nameFor(defaultHall);possible.set(locationKey(hall),hall);}
+   if(possible.size===1)allocations=[{hall:[...possible.values()][0],quantity:item.quantity}];
+   else return null;
+  }
+  const assigned=new Map();
+  for(const line of allocations){
+   if(!Number.isSafeInteger(line.quantity)||line.quantity<=0)continue;
+   const key=remember(line.hall);
+   assigned.set(key,(assigned.get(key)||0)+line.quantity);
+  }
+  if([...assigned.values()].reduce((a,b)=>a+b,0)!==item.quantity)return null;
+  return assigned;
+ });
+ if(labels.size<2)return {items,locations:[]};
+ // Keep the configured location names visible, including a location with no
+ // demand from this particular supplier. A legacy row without enough saved
+ // allocation data keeps its exact total under Unallocated.
+ const locations=[...labels.values()];
+ const keys=[...labels.keys()];
+ const missing=assignments.some(entry=>!entry);
+ if(missing)locations.push(labels.has("unallocated")?"Not assigned to a hall":"Unallocated");
+ return {locations,items:items.map((item,index)=>{
+  const allocation=assignments[index];
+  return {...item,locationQuantities:[...keys.map(key=>allocation?.get(key)||0),...(missing?[allocation?0:item.quantity]:[])]};
+ })};
+}
 export function exportSuppliers(snapshot){
  if(!snapshot||!Array.isArray(snapshot.order))throw Error("INVALID_SAVED_SNAPSHOT");
  return [...new Set(snapshot.order.filter(x=>n(x.quantity)>0).map(x=>String(x.source)))].filter(x=>["Supplier","Majestics","Unit"].includes(x)).sort();
@@ -77,7 +126,7 @@ export function supplierDocxFilename({number,source,vendorName,venue}){
 }
 export function createSupplierDocx({order,snapshot,source,vendor,delivery,masters={}}){
  if(!order||!snapshot||(source!=="Unit"&&!vendor)||!delivery)throw Error("INVALID_EXPORT_CONTEXT");
- const items=supplierItems(snapshot,source,masters);
+ const {items,locations}=supplierExportTable(snapshot,source,masters,delivery.halls,delivery.defaultHall);
  if(!items.length)throw Error("SUPPLIER_HAS_NO_ITEMS");
  if(items.length>750)throw Error("DOCUMENT_TOO_LARGE");
  const unit=source==="Unit",supplierName=unit?"":String(vendor.vendor_name||"").trim();
@@ -101,24 +150,30 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
  if(hallText)infoRows.push(["Session halls",hallText,"",""]);
  const metaWidth=[1800,3450,1600,3520],meta=table(infoRows.map(r=>r[0]==="Session halls"?tr([cell(r[0],metaWidth[0],{bold:true}),cell(r[1],metaWidth.slice(1).reduce((a,b)=>a+b,0),{span:3})],{keep:true}):tr(r.map((text,i)=>
   cell(text,metaWidth[i],{bold:i%2===0,size:240,color:i%2===0?"61596A":"20252F"})),{keep:true})),metaWidth);
+ const locationWidths=locations.map((_,i)=>{
+  const budget=locations.length<=2?3600:locations.length===3?4300:locations.length===4?5200:6300;
+  return Math.floor(budget/locations.length)+(i===locations.length-1?budget%locations.length:0);
+ });
+ const itemWidths=locations.length?[total-locationWidths.reduce((a,b)=>a+b,0)-(locations.length>3?1680:2400),...locationWidths,locations.length>3?1680:2400]:cols;
+ const qtyHead=locations.length?locations:["Qty"];
  const sectionHeader=tr([
-  cell("Item Name",cols[0],{bold:true,size:240}),
-  cell("Qty",cols[1],{bold:true,size:240,align:"right"}),
-  cell("Remarks",cols[2],{bold:true,size:240})
+  cell("Item Name",itemWidths[0],{bold:true,size:240}),
+  ...qtyHead.map((label,i)=>cell(label,itemWidths[i+1],{bold:true,size:locations.length>3?190:220,align:locations.length?"center":"right"})),
+  cell("Remarks",itemWidths.at(-1),{bold:true,size:240})
  ],{header:true,keep:true});
  const grid=[sectionHeader];
  let last=null;
  for(const item of items){
   if(item.category!==last){
    // Keep category on the same page as its first ingredient; no coloured shading.
-   grid.push(tr([cell(item.category.toUpperCase(),total,{bold:true,size:240,keepNext:true,color:"433275",span:3})],{keep:true}));
+   grid.push(tr([cell(item.category.toUpperCase(),total,{bold:true,size:240,keepNext:true,color:"433275",span:itemWidths.length})],{keep:true}));
    last=item.category;
   }
-  const qty=String(item.quantity)+(item.unit?" "+item.unit:"");
+  const quantities=item.locationQuantities||[item.quantity];
   grid.push(tr([
-   cell(item.item,cols[0],{size:240,itemBorder:true}),
-   cell(qty,cols[1],{size:240,align:"right",bold:true,itemBorder:true}),
-   cell(item.remarks,cols[2],{size:240,itemBorder:true})
+   cell(item.item,itemWidths[0],{size:240,itemBorder:true}),
+   ...quantities.map((qty,i)=>cell(qty?String(qty)+(item.unit?" "+item.unit:""):"",itemWidths[i+1],{size:locations.length>3?200:240,align:"right",bold:true,itemBorder:true})),
+   cell(item.remarks,itemWidths.at(-1),{size:240,itemBorder:true})
   ],{keep:true}));
  }
  // A4 portrait and fixed dimensions; Word paginates lengthy category sections automatically.
@@ -127,7 +182,7 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   '<w:pgMar w:top="700" w:right="765" w:bottom="710" w:left="765" w:header="340" w:footer="340" w:gutter="0"/>'+
   '</w:sectPr>';
  const body=title+para(" ",{size:20,spacing:35})+meta+para(" ",{size:20,spacing:35})+
-  table(grid)+para("Purchase quantities are consolidated by ingredient. No meal-by-meal breakdown is included.",{size:240,color:"6E7080",spacing:25})+page;
+  table(grid,itemWidths)+para(locations.length?"Purchase quantities are shown by delivery location.":"Purchase quantities are consolidated by ingredient. No meal-by-meal breakdown is included.",{size:240,color:"6E7080",spacing:25})+page;
  const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>'+body+'</w:body></w:document>';
  const footer='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+

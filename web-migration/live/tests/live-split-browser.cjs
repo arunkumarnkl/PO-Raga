@@ -52,14 +52,18 @@ const server=http.createServer(async(req,res)=>{
   if(p.endsWith("/cancel")||p.endsWith("/restore")){assert.equal(data.expectedRevision,1);deleted=p.endsWith("/cancel");return json({ok:true});}
   if(p==="/api/po/orders/"+order.id)return json({order,plan:savedPlan,snapshot:savedSnapshot});
   if(p.endsWith("/export-options"))return json({sources:["Unit"],vendors:[],eventDate:order.eventDate,eventNumber:savedPlan.eventNumber});
-  if(p.endsWith("/preview"))return json({items:[{category:"Others",item:"Extra boxes",quantity:2,unit:"boxes"}],
-   revision:1,poNumber:order.number,eventName:order.eventName,venue:order.venue,eventNumber:savedPlan.eventNumber});
+  const halls={Reception:savedPlan?.halls?.Reception,Dinner:savedPlan?.halls?.Default};
+  const warehouse={order:[{id:"manual-extra",category:"Others",ingredient:"Extra boxes",quantity:2,unit:"boxes",source:"Unit",orderHallQuantities:[{hall:halls.Dinner,quantity:2}]}]};
+  if(p.endsWith("/preview")){
+   const {supplierExportTable}=await import("../supplier-docx.mjs");
+   return json({...supplierExportTable(warehouse,"Unit",{},halls),halls,
+    revision:1,poNumber:order.number,eventName:order.eventName,venue:order.venue,eventNumber:savedPlan.eventNumber});
+  }
   if(p.endsWith("/docx")){
    assert.equal(data.source,"Unit");assert.equal(data.eventNumber,"EVT-24");assert.equal(data.vendorId,"");
    const {createSupplierDocx}=await import("../supplier-docx.mjs");
    const bytes=createSupplierDocx({order:{po_number:order.number,event_name:order.eventName,venue:order.venue},
-    snapshot:{order:[{id:"manual-extra",category:"Others",ingredient:"Extra boxes",quantity:2,unit:"boxes",source:"Unit"}]},
-    source:"Unit",delivery:data});
+    snapshot:warehouse,source:"Unit",delivery:{...data,halls}});
    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.wordprocessingml.document");
    res.setHeader("Content-Disposition",'attachment; filename="warehouse.docx"');return res.end(bytes);
   }
@@ -79,7 +83,17 @@ function snapshot(data){
  });
  const {Breakfast:b,Lunch:l,Dinner:d}=data.guests,rows=[];
  if(data.softPackage!=="None"&&(b||l||d))rows.push(make("54","Still Water",data.quantityOverrides?.["54"]??Math.ceil((b+l+d)/50),"Water","Supplier",{Breakfast:b,Lunch:l,Dinner:d}));
- if(data.softPackage!=="None"&&data.drinks.length)rows.push(make("72","Orange Juice",2,"Juices","Supplier",{RecDrinks:2}));
+ if(data.softPackage!=="None"&&data.drinks.length){
+  const split=(data.halls.Reception||data.halls.Default||"")!==(data.halls.Dinner||data.halls.Default||"");
+  let Reception=0,Dinner=0;
+  for(const drink of data.drinks){
+   if(!split||drink.session==="Reception")Reception+=drink.servings;
+   else if(drink.session==="Dinner")Dinner+=drink.servings;
+   else{Reception+=Math.ceil(drink.servings/2);Dinner+=Math.floor(drink.servings/2);}
+  }
+  rows.push({...make("72","Orange Juice",2,"Juices","Supplier",{RecDrinks:2}),
+   sessionQuantities:{Reception,Dinner},sessionEditable:{Reception:Reception>0,Dinner:Dinner>0}});
+ }
  if(data.alcoholPackage&&data.alcohol.some(x=>x.id==="705"))rows.push(make("705","Example Vodka",8,"Spirits","Majestics",{Alcohol:8},"Bottle"));
  if(data.alcoholPackage&&data.alcohol.some(x=>x.id==="501")){
   const receptionHall=data.halls.Reception||data.halls.Default||"",dinnerHall=data.halls.Dinner||data.halls.Default||"";
@@ -152,7 +166,10 @@ async function verify(){
   await $("#po-review-inline").getByText("Enter servings for Virgin Mojito",{exact:true}).waitFor();
   await $("#po-drink-servings").fill("50");
   await page.getByRole("button",{name:"Add cocktail or mocktail"}).click();
-  await $("#po-order-table").getByText("Orange Juice",{exact:true}).waitFor();
+  const recipeRow=$("#po-order-table tr[data-product-id='72']");
+  await recipeRow.getByText("Orange Juice",{exact:true}).waitFor();
+  assert.equal(await recipeRow.getByLabel(/^Reception quantity/).inputValue(),"50");
+  assert.equal(await recipeRow.getByLabel(/^Dinner quantity/).count(),0);
   await event();
   await $("#po-guests-per-table").fill("8");
   await $("#po-confirm-tables").click();
@@ -162,13 +179,23 @@ async function verify(){
   await calc();
   await page.getByText("Breakfast · 140 guests · 18 tables",{exact:true}).waitFor();
   await $("#po-drink-reception").waitFor();
-  await page.getByRole("button",{name:"Split servings"}).waitFor();
-  await $("#po-drink-filter").fill("Virgin Mojito");
+  await recipeRow.getByLabel(/^Dinner quantity/).waitFor();
+  assert.equal(await recipeRow.getByLabel(/^Reception quantity/).inputValue(),"25");
+  assert.equal(await recipeRow.getByLabel(/^Dinner quantity/).inputValue(),"25");
+  await page.getByRole("button",{name:"Edit split for Virgin Mojito"}).click();
+  assert.equal(await $("#po-drink-reception").inputValue(),"25");
+  assert.equal(await $("#po-drink-dinner").inputValue(),"25");
   await $("#po-drink-reception").fill("15");
   await $("#po-drink-dinner").fill("35");
-  await page.getByRole("button",{name:"Add cocktail or mocktail"}).click();
-  await $("#po-drink-selected").getByText(/Reception · 15 servings/).waitFor();
-  await $("#po-drink-selected").getByText(/Dinner · 35 servings/).waitFor();
+  assert.equal(await $("#po-drink-servings").inputValue(),"50");
+  await page.getByRole("button",{name:"Update cocktail or mocktail"}).click();
+  await $("#po-drink-selected").getByText(/Reception · 15 servings.*Dinner · 35 servings/).waitFor();
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Dinner quantity for Orange Juice"]')?.value==="35");
+  await $("#po-drink-filter").fill("Virgin Mojito");
+  await $("#po-drink-servings").fill("11");
+  assert.equal(await $("#po-drink-reception").inputValue(),"6");
+  assert.equal(await $("#po-drink-dinner").inputValue(),"5");
+  await $("#po-drink-filter").clear();await $("#po-drink-servings").clear();
   const add=async(category,id)=>{
    const choices=page.getByLabel(new RegExp("^"+category+" product [0-9]+$"));
    if(!await choices.count())await page.getByRole("button",{name:"Add product to "+category,exact:true}).click();
@@ -249,6 +276,8 @@ async function verify(){
   await $("#po-export-time").fill("17:00");
   await page.getByRole("button",{name:"Preview saved purchase order for Unit"}).click();
   await page.getByText("Event No: EVT-24",{exact:true}).waitFor();
+  assert.deepEqual(await $("#po-word-preview th").allTextContents(),["Item Name","Garden hall","Main hall","Remarks"]);
+  assert.deepEqual(await $("#po-word-preview tr").last().locator("td").allTextContents(),["Extra boxes","","2 boxes",""]);
   const filePromise=page.waitForEvent("download");
   await page.getByRole("button",{name:"Download Word"}).click();
   assert.equal((await filePromise).suggestedFilename(),"warehouse.docx");

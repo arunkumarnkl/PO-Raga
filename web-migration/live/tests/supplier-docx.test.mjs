@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {supplierItems,exportSuppliers,validExportFields,createSupplierDocx,supplierDocxFilename} from "../supplier-docx.mjs";
+import {supplierItems,supplierExportTable,exportSuppliers,validExportFields,createSupplierDocx,supplierDocxFilename} from "../supplier-docx.mjs";
 import {historyRoute} from "../po-history.mjs";
 
 const row=(id,category,source,quantity,unit="Case",remarks="")=>({id:String(id),source,category,ingredient:"Ingredient "+id,quantity,unit,remarks});
@@ -95,14 +95,39 @@ test("Each supplier DOCX excludes all other supplier items",()=>{
   }
  }
 });
-test("Saved hall-rounding suggestions are never printed in the Word PO",()=>{
- const snapshot={order:[{...row(501,"Beers","Supplier",3,"Case","Please deliver chilled"),
-  computed:4,hallQuantities:[{hall:"Garden Hall",quantity:2},{hall:"Main Hall",quantity:2}],
-  hallRounding:{total:4,pooled:3,difference:1}}]};
- const xml=unzipEntries(createSupplierDocx({order,snapshot,source:"Supplier",vendor,delivery}))["word/document.xml"];
- assert.match(xml,/3 Case/);
- assert.match(xml,/Please deliver chilled/);
- assert.doesNotMatch(xml,/Suggested by hall|pooled|manually set|Garden Hall|Main Hall/);
+test("Saved final quantities print under named locations and never expose rounding suggestions",()=>{
+ const halls={Breakfast:"Main Hall",Reception:"Garden & Terrace",Dinner:"main hall"};
+ const snapshot={meta:{halls},order:[
+  {...row(501,"Beers","Supplier",3,"Case","Please deliver chilled"),
+   computed:4,hallQuantities:[{hall:"Garden & Terrace",quantity:2},{hall:"Main Hall",quantity:2}],
+   hallRounding:{total:4,pooled:3,difference:1}},
+  {...row(300,"Sparkling Wine / Champagne","Supplier",18,"Bottle"),
+   orderHallQuantities:[{hall:"Garden & Terrace",quantity:18}]},
+  row(700,"Vodka","Supplier",8,"Bottle")
+ ],breakdownRows:[{id:"700",sessionQuantities:{Dinner:8}}]};
+ const {locations,items}=supplierExportTable(snapshot,"Supplier");
+ assert.deepEqual(locations,["Main Hall","Garden & Terrace"]);
+ assert.deepEqual(items.find(x=>x.id==="501").locationQuantities,[1,2]);
+ assert.deepEqual(items.find(x=>x.id==="300").locationQuantities,[0,18]);
+ assert.deepEqual(items.find(x=>x.id==="700").locationQuantities,[8,0]);
+ for(const item of items)assert.equal(item.locationQuantities.reduce((a,b)=>a+b),item.quantity);
+ const xml=unzipEntries(createSupplierDocx({order,snapshot,source:"Supplier",vendor,delivery:{...delivery,halls}}))["word/document.xml"];
+ const table=(xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g)||[])[2];
+ const lines=table.match(/<w:tr>[\s\S]*?<\/w:tr>/g);
+ assert.match(lines[0],/Item Name.*Main Hall.*Garden &amp; Terrace.*Remarks/);
+ assert.equal((lines[0].match(/<w:tc>/g)||[]).length,4);
+ const beer=lines.find(line=>line.includes("Please deliver chilled"));
+ assert.match(beer,/1 Case.*2 Case.*Please deliver chilled/);
+ assert.equal((beer.match(/<w:bottom w:val="single"/g)||[]).length,4);
+ assert.doesNotMatch(table,/Suggested by hall|pooled|manually set|>3 Case</);
+});
+test("A single named hall retains the three-column quantity layout",()=>{
+ const halls={Reception:"Main Hall",Dinner:"main  hall"};
+ const snapshot={order:[{...row(501,"Beers","Supplier",3,"Case"),orderHallQuantities:[{hall:"Main Hall",quantity:3}]}]};
+ const xml=unzipEntries(createSupplierDocx({order,snapshot,source:"Supplier",vendor,delivery:{...delivery,halls}}))["word/document.xml"];
+ const table=(xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g)||[])[2];
+ assert.match(table,/>Item Name<.*>Qty<.*>Remarks<.*>3 Case</);
+ assert.doesNotMatch(table,/Main Hall/);
 });
 test("Actual supplier, delivery time/address/contact are mandatory for issue-ready Word exports",()=>{
  assert.deepEqual(validExportFields({...delivery,source:"Supplier",vendorId:"2"}),{...delivery,source:"Supplier",vendorId:"2",eventNumber:""});
