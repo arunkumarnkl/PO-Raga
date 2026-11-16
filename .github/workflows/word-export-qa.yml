@@ -40,6 +40,10 @@ jobs:
                       if name.endswith(('.xml','.rels')):
                           ET.fromstring(z.read(name))
                   root=ET.fromstring(z.read('word/document.xml'))
+                  if file.stem=='split-locations':
+                      assert 'word/media/company-logo.png' in names
+                      assert z.read('word/media/company-logo.png').startswith(b'\x89PNG')
+                      assert len(root.findall('.//w:drawing',ns))==1
                   tables=root.findall('.//w:tbl',ns)
                   assert len(tables)==3
                   rows=tables[-1].findall('w:tr',ns)
@@ -67,6 +71,7 @@ jobs:
           grep -q 'Sample product 124' /tmp/ragasaan-pdf/multi-page.txt
           grep -q 'PURCHASE ORDER' /tmp/ragasaan-pdf/multi-page.txt
           pdfinfo /tmp/ragasaan-pdf/split-locations.pdf | grep -E '^Pages:[[:space:]]+1$'
+          pdfimages -list /tmp/ragasaan-pdf/split-locations.pdf | awk 'NR>2 && $3=="image"{found=1} END{exit !found}'
           pdftotext -layout /tmp/ragasaan-pdf/split-locations.pdf /tmp/ragasaan-pdf/split-locations.txt
           python3 - <<'PYTEST'
           from pathlib import Path

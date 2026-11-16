@@ -2,6 +2,7 @@
 // saved D1 snapshot. A4 portrait, category-grouped, with named location columns for split orders.
 // Never recompute quantities at export time: the saved final PO is authoritative.
 import {zipStore,xmlEscape} from "./docx-zip.mjs";
+import {parseCompanyLogo} from "./company-logo.mjs";
 import {allocateFinalHallQuantity,displayCategory,displayCategoryRank} from "./po-engine.mjs";
 
 const X=xmlEscape;
@@ -17,13 +18,28 @@ const para=(value,{bold=false,size=240,color="1D2838",align="left",keepNext=fals
   '<w:rFonts w:ascii="Aptos" w:hAnsi="Aptos"/></w:rPr>'+
   '<w:t xml:space="preserve">'+X(clamp(value,700))+'</w:t></w:r></w:p>';
 const cols=[5200,1620,3550],total=cols.reduce((a,b)=>a+b,0);
-const cell=(value,width,{bold=false,align="left",size=240,keepNext=false,color="1D2838",span=1,itemBorder=false}={})=>
+const cell=(value,width,{bold=false,align="left",size=240,keepNext=false,color="1D2838",span=1,itemBorder=false,image=null,centerVertical=false}={})=>
   '<w:tc><w:tcPr><w:tcW w:w="'+twip(width)+'" w:type="dxa"/>'+
   (span>1?'<w:gridSpan w:val="'+span+'"/>':"")+
   (itemBorder?'<w:tcBorders><w:bottom w:val="single" w:sz="4" w:color="B7B2C2"/></w:tcBorders>':"")+
   '<w:tcMar><w:top w:w="35" w:type="dxa"/><w:bottom w:w="35" w:type="dxa"/>'+
-  '<w:left w:w="44" w:type="dxa"/><w:right w:w="44" w:type="dxa"/></w:tcMar></w:tcPr>'+
-  para(value,{bold,align,size,color,keepNext,spacing:6})+'</w:tc>';
+  '<w:left w:w="44" w:type="dxa"/><w:right w:w="44" w:type="dxa"/></w:tcMar>'+
+  (centerVertical?'<w:vAlign w:val="center"/>':"")+'</w:tcPr>'+
+  (image?logoDrawing(image):para(value,{bold,align,size,color,keepNext,spacing:6}))+'</w:tc>';
+function logoDrawing(image){
+ // Fit within the left header cell without changing the uploaded proportions.
+ const scale=Math.min(1554480/image.width,548640/image.height);
+ const cx=Math.max(1,Math.round(image.width*scale)),cy=Math.max(1,Math.round(image.height*scale));
+ return '<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'+
+  '<wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="1" name="Company logo" descr="Company logo"/>'+
+  '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'+
+  '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'+
+  '<pic:nvPicPr><pic:cNvPr id="0" name="Company logo"/><pic:cNvPicPr/></pic:nvPicPr>'+
+  '<pic:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'+
+  '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm>'+
+  '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'+
+  '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+}
 const tr=(cells,{header=false,keep=false}={})=>
  '<w:tr><w:trPr>'+(header?'<w:tblHeader w:val="true"/>':"")+(keep?'<w:cantSplit/>':"")+'</w:trPr>'+cells.join("")+'</w:tr>';
 const borderless='<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>';
@@ -124,7 +140,7 @@ function wordFilename(parts){
 export function supplierDocxFilename({number,source,vendorName,venue}){
  return wordFilename([number,vendorName||source,venue]);
 }
-export function createSupplierDocx({order,snapshot,source,vendor,delivery,masters={}}){
+export function createSupplierDocx({order,snapshot,source,vendor,delivery,masters={},companyLogo=null}){
  if(!order||!snapshot||(source!=="Unit"&&!vendor)||!delivery)throw Error("INVALID_EXPORT_CONTEXT");
  const {items,locations}=supplierExportTable(snapshot,source,masters,delivery.halls,delivery.defaultHall);
  if(!items.length)throw Error("SUPPLIER_HAS_NO_ITEMS");
@@ -134,12 +150,11 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
  if(unit&&!String(delivery.eventNumber||"").trim())throw Error("EVENT_NUMBER_REQUIRED");
  const eventName=String(order.event_name||""),venue=String(order.venue||""),number=String(order.po_number||"");
  if(!eventName||!venue||!number||!/^RAG-\d{4}-\d{5,}$/.test(number))throw Error("INVALID_PO_METADATA");
- // Inlined text wordmark is used until an approved private logo asset is linked.
- // The wordmark and title deliberately share one fixed row, as in the original Streamlit PO.
- const title=table([tr([
-  cell("RAGASAAN",3100,{bold:true,size:230,color:"53338C"}),
-  cell(unit?"WAREHOUSE PURCHASE ORDER":"PURCHASE ORDER",7270,{bold:true,size:260,color:"233155",align:"center"})
- ],{keep:true})],[3100,7270]);
+ const logo=companyLogo?parseCompanyLogo(companyLogo):null;
+ const heading=unit?"WAREHOUSE PURCHASE ORDER":"PURCHASE ORDER";
+ const title=logo
+  ?table([tr([cell("",3100,{image:logo,centerVertical:true}),cell(heading,7270,{bold:true,size:260,color:"233155",align:"center",centerVertical:true})],{keep:true})],[3100,7270])
+  :table([tr([cell(heading,total,{bold:true,size:260,color:"233155",align:"center"})],{keep:true})],[total]);
  const infoRows=[
   ["PO Number",number,unit?"Event No":"Supplier",unit?delivery.eventNumber:supplierName],
   ["Event",eventName,"Venue",venue],
@@ -184,18 +199,20 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
  const body=title+para(" ",{size:20,spacing:35})+meta+para(" ",{size:20,spacing:35})+
   table(grid,itemWidths)+para(locations.length?"Purchase quantities are shown by delivery location.":"Purchase quantities are consolidated by ingredient. No meal-by-meal breakdown is included.",{size:240,color:"6E7080",spacing:25})+page;
  const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
-  '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>'+body+'</w:body></w:document>';
+  '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'+body+'</w:body></w:document>';
  const footer='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
-  para("RAGASAAN   |   "+number+(unit?"   |   Event No: "+delivery.eventNumber:"   |   Supplier: "+supplierName),{size:240,color:"7B7689"})+
+  para(number+(unit?"   |   Event No: "+delivery.eventNumber:"   |   Supplier: "+supplierName),{size:240,color:"7B7689"})+
   '</w:ftr>';
  const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
-  '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>';
+  '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'+
+  (logo?'<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/company-logo.'+logo.extension+'"/>':"")+'</Relationships>';
  const types='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
   '<Default Extension="xml" ContentType="application/xml"/>'+
+  (logo?'<Default Extension="'+logo.extension+'" ContentType="'+logo.mime+'"/>':"")+
   '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+
   '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'+
   '</Types>';
@@ -204,6 +221,7 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   "_rels/.rels":'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
   "word/_rels/document.xml.rels":rels,
   "word/document.xml":xml,
-  "word/footer1.xml":footer
+  "word/footer1.xml":footer,
+  ...(logo?{["word/media/company-logo."+logo.extension]:logo.bytes}:{})
  });
 }

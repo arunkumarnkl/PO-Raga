@@ -106,3 +106,22 @@ test("Saved role permissions apply to current sessions, enforce individual actio
   assert.equal((await req(env,"/api/admin/users",bartender)).status,403);
  }finally{sql.close();}
 });
+
+test("Only an authenticated administrator can upload branding, and signed-in roles share the saved logo",async()=>{
+ const {sql,env}=fixture(),url="/api/po/company-logo";
+ try{
+  const h=await seed(sql),logo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
+  assert.equal((await req(env,url)).status,401);
+  assert.deepEqual(await (await req(env,url,h.get(staff))).json(),{ok:true,logo:null});
+  assert.equal((await req(env,url,h.get(staff),"POST",{logo})).status,403);
+  assert.equal((await req(env,url,{Cookie:h.get(admin).Cookie},"POST",{logo})).status,403);
+  for(const bad of ["https://example.test/logo.png","data:image/svg+xml;base64,PHN2Zz4=",logo.replace("image/png","image/jpeg"),"data:image/png;base64,AAAA"]){
+   assert.equal((await req(env,url,h.get(admin),"POST",{logo:bad})).status,422);
+  }
+  assert.equal((await req(env,url,h.get(admin),"POST",{logo:"a".repeat(525000)})).status,413);
+  assert.equal((await req(env,url,h.get(admin),"POST",{logo})).status,200);
+  assert.deepEqual(await (await req(env,url,h.get(staff))).json(),{ok:true,logo});
+  assert.equal(sql.prepare("SELECT updated_by FROM po_company_logo").get().updated_by,admin);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM auth_events WHERE action='po_company_logo_updated'").get().n,1);
+ }finally{sql.close();}
+});

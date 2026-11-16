@@ -4,7 +4,7 @@ import {mountAdminUI} from "./admin-ui.mjs";
 // Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
-let signedIn=null;
+let signedIn=null,companyLogo=null,logoVersion=0;
 let cachedRecipes=null;
 const titleNodes=[...document.querySelectorAll("[data-section-title]")];
 const defaultTitles=new Map(titleNodes.map(node=>[node.dataset.sectionTitle,node.textContent]));
@@ -80,6 +80,8 @@ const errorText={
  ROLE_FORBIDDEN:"This action isn’t allowed for your role.",
  VIEW_PERMISSION_REQUIRED:"Turn on View for this feature first.",
  INVALID_PERMISSIONS:"Those permissions could not be saved.",
+ INVALID_COMPANY_LOGO:"Choose a valid PNG or JPG no larger than 2,400 pixels in either direction.",
+ COMPANY_LOGO_TOO_LARGE:"Choose a company logo up to 384 KB.",
  CANNOT_DELETE_SELF:"You can’t delete the account you’re signed in with.",
  PROTECTED_ADMIN_ACCOUNT:"The original administrator account is protected.",
  USER_NOT_FOUND:"This user is no longer available. Refresh the user list.",
@@ -92,7 +94,14 @@ const errorText={
  SERVER_ERROR:"The server encountered an error. Check Cloudflare logs without sharing secrets."
 };
 function say(message,success=false){const target=$("status");target.textContent=message;target.classList.toggle("success",success);}
-function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";}
+function paintCompanyLogo(){
+ const image=$("po-company-header-logo");
+ const visible=companyLogo&&!$("workspace").hidden;
+ if(visible)image.src=companyLogo;else image.removeAttribute("src");
+ image.hidden=!visible;
+}
+function setCompanyLogo(value){logoVersion++;companyLogo=value||null;paintCompanyLogo();}
+function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";if(id!=="workspace")companyLogo=null;paintCompanyLogo();}
 async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
@@ -127,6 +136,8 @@ async function showProfile(profile){
  $("open-recipes").hidden=!can(profile,"recipeBook");
  if(!can(profile,"orders")){$("po-workspace").hidden=true;$("po-history").hidden=true;}
  installTitleEditors(profile.role==="Admin");
+ const requestedLogoVersion=logoVersion;
+ call("/api/po/company-logo").then(result=>{if(signedIn===profile&&requestedLogoVersion===logoVersion)setCompanyLogo(result.logo);}).catch(()=>{});
  try{const result=await call("/api/po/titles");showTitles(result.titles);}catch{}
  if(profile.role==="Admin")await loadUsers();
 }
@@ -211,5 +222,5 @@ newUserForm.addEventListener("submit",async(event)=>{
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool});
-mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,onRecipesChanged:()=>{cachedRecipes=null;}});
+mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,onCompanyLogo:setCompanyLogo,onRecipesChanged:()=>{cachedRecipes=null;}});
 start();

@@ -34,6 +34,7 @@ function mockD1(){
    throw Error("Unknown ALL: "+sql);
   },
   async first(){
+   if(sql.includes("FROM po_company_logo"))return null;
    if(sql.includes("po_number_counters"))return {last_value:++counter};
    if(sql.includes("FROM po_orders WHERE id=?"))return record?.id===args[0]?record:null;
    throw Error("Unknown FIRST: "+sql);
