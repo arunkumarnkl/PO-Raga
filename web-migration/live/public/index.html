@@ -205,15 +205,23 @@
         <p class="po-hint">Suppliers and the company warehouse receive separate A4 Word documents. The item table is grouped by category. It shows <strong>Item Name · Qty · Remarks</strong> for one location, or separate quantity columns named for each location. No estimated prices. Quantities come from the saved D1 order revision.</p>
         <div class="po-export-header-fields">
           <label>Delivery date<input id="po-export-date" type="date" required></label>
-          <label>Delivery time<input id="po-export-time" type="time" required></label>
-          <label>Delivery contact<input id="po-export-contact" placeholder="Contact name / telephone" maxlength="130" required></label>
-          <label>Delivery address<input id="po-export-address" placeholder="Full venue address" maxlength="350" required></label>
+          <fieldset class="po-export-time"><legend>Delivery time</legend>
+            <select id="po-export-hour" aria-label="Delivery hour" required><option value="">Hour</option><option value="00">00</option><option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option><option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option><option value="09">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option></select>
+            <select id="po-export-minute" aria-label="Delivery minutes" required><option value="00">00</option><option value="30">30</option></select>
+          </fieldset>
+          <label id="po-export-contact-field">Delivery contact <small>(supplier only)</small><input id="po-export-contact" placeholder="Contact name / telephone" maxlength="130"></label>
+          <label id="po-export-address-field">Delivery address <small>(supplier only)</small><input id="po-export-address" placeholder="Full venue address" maxlength="350"></label>
         </div>
         <div id="po-export-sources" class="po-export-suppliers"></div>
         <p id="po-export-message" class="po-hint" aria-live="polite"></p>
         <div id="po-word-preview" class="po-word-preview" hidden aria-label="Saved supplier purchase order preview"></div>
       </section>
     </section>
+    <div id="po-item-calculation-details" class="po-item-calculation-details" popover="auto" aria-labelledby="po-item-calculation-title">
+      <strong id="po-item-calculation-title">Item calculation</strong>
+      <p id="po-item-calculation-text"></p>
+      <button type="button" class="secondary" id="po-item-calculation-close">Close</button>
+    </div>
     <section id="po-review-popout" class="po-review-popout" role="region" aria-labelledby="po-review-title" hidden>
       <header><strong>Review reminder</strong><button type="button" id="po-review-close" class="secondary" aria-label="Dismiss reminder">×</button></header>
       <h3 id="po-review-title" tabindex="-1">Some details still need a check</h3>
