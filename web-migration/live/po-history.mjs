@@ -13,13 +13,15 @@ export function validMetadata(input){
  const eventDate=String(input.eventDate||"").trim(),venue=String(input.venue||"").trim();
  const eventName=String(input.eventName||"").trim()||venue.slice(0,120);
  if(eventName.length<2||eventName.length>120||venue.length<2||venue.length>180||!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)||!Number.isFinite(Date.parse(eventDate+"T12:00:00")))throw Error("INVALID_EVENT_METADATA");
+ const deliveryTime=String(input.deliveryTime??"").trim();
+ if(deliveryTime&&!/^([01]\d|2[0-3]):(?:00|30)$/.test(deliveryTime))throw Error("INVALID_DELIVERY_TIME");
  const extra={};
  for(const [key,max] of [["eventNumber",60],["contactOnDayId",60],["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
   const value=String(input[key]??"").trim();
   if(value.length>max||/[\u0000-\u001f]/.test(value))throw Error("INVALID_EVENT_CONTACT");
   extra[key]=value;
  }
- return {eventName,eventDate,venue,...extra};
+ return {eventName,eventDate,venue,deliveryTime,...extra};
 }
 const owns=(record,user)=>record.created_by===user.id||user.role==="Admin";
 async function exportMasters(db){
@@ -44,7 +46,7 @@ const exportOptions=(record,snapshot,masters)=>{
  const contact=masterSelection(masters.contacts,saved.contactOnDayName,saved.contactOnDayPhone,saved.contactOnDayId);
  const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
  return {ok:true,sources,vendors,defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
-  deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
+  deliveryTime:saved.deliveryTime||"",deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
   halls:resolveHalls(saved.halls),eventNumber:saved.eventNumber||"",deliveryContact,contactName:contact.name,contactPhone:contact.phone,
   poNumber:record.po_number,revision:record.revision};
 };
@@ -74,7 +76,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null});
  }
  if(segments.length===2&&method==="POST"){
-  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   if(!calculated.snapshot.order.length)return refuse("EMPTY_PURCHASE_ORDER",422);
   const y=year(),increment=await env.DB.prepare("INSERT INTO po_number_counters(year,last_value) VALUES (?,1) ON CONFLICT(year) DO UPDATE SET last_value=last_value+1 RETURNING last_value").bind(y).first();
   const number="RAG-"+y+"-"+String(increment.last_value).padStart(5,"0"),id=crypto.randomUUID(),ts=clock(),p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot);
@@ -106,22 +108,22 @@ export async function historyRoute(request,env,session,csrfOkay){
   try{table=supplierExportTable(snapshot,source,masters.ingredients,halls,saved.halls?.Default);}
   catch{return refuse("INVALID_SAVED_SNAPSHOT",422);}
   return send({ok:true,poNumber:record.po_number,revision:record.revision,eventName:record.event_name,
-   eventDate:record.event_date,halls,eventNumber:saved.eventNumber||"",venue:record.venue,source,...table});
+   eventDate:record.event_date,deliveryTime:saved.deliveryTime||"",halls,eventNumber:saved.eventNumber||"",venue:record.venue,source,...table});
  }
  if(segments.length===4&&segments[3]==="docx"&&method==="POST"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
+  const saved=JSON.parse(record.plan_json||"{}");
   let input,fields,masters;
   try{
    input=await readJSON(request);
    if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
-   fields=validExportFields(input);
+   fields=validExportFields({...input,deliveryTime:saved.deliveryTime||input.deliveryTime});
    masters=await exportMasters(env.DB);
   }catch(e){return refuse(["EXPORT_MASTER_NOT_IMPORTED"].includes(e.message)?"EXPORT_MASTERS_UNAVAILABLE":e.message||"INVALID_EXPORT",422);}
   const vendor=masters.vendors.find(v=>String(v.id)===fields.vendorId);
   if(fields.source!=="Unit"&&!vendor)return refuse("SUPPLIER_NOT_IN_MASTER",422);
   let bytes;
   const snapshot=JSON.parse(record.snapshot_json);
-  const saved=JSON.parse(record.plan_json||"{}");
   const companyLogo=await loadCompanyLogo(env.DB);
   try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,companyLogo,
    delivery:{...fields,halls:resolveHalls(saved.halls),defaultHall:saved.halls?.Default},masters:masters.ingredients});}
@@ -141,7 +143,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  }
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
-  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   const next=record.revision+1,p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot),ts=clock();
   const updated=await env.DB.prepare("UPDATE po_orders SET event_name=?,event_date=?,venue=?,plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft'").bind(calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,next,ts,id,record.revision).run();
   if(!updated.meta?.changes)return refuse("REVISION_CONFLICT",409);

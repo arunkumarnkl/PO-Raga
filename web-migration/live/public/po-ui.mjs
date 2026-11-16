@@ -18,7 +18,9 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  let calculationTimer=null,activeCalculation=null,editSerial=0,workspaceSerial=0,lookupSerial=0;
  const packageInputs=new Set(MEALS.flatMap(meal=>["po-soft-"+meal,"po-table-only-"+meal]));
  const calculationInputs=new Set([...packageInputs,...hallFields.map(x=>"po-hall-"+x),"po-b","po-l","po-d","po-bt","po-lt","po-dt","po-guests-per-table","po-soft","po-mixers","po-alcohol-enabled","po-small-water","po-no-small-water",...MEALS.map(meal=>"po-juice-"+meal)]);
- const metadataInputs=new Set(["po-event-no","po-date","po-venue","po-contact-name","po-contact-phone","po-delivery-address"]);
+ const timeFields=["po-delivery-hour","po-delivery-minute"];
+ let hasSavedDeliveryTime=false;
+ const metadataInputs=new Set([...timeFields,"po-event-no","po-date","po-venue","po-contact-name","po-contact-phone","po-delivery-address"]);
  const el=(tag,content="")=>{const node=document.createElement(tag);node.textContent=String(content);return node;};
  const value=id=>$(id).value;
  const number=id=>Math.max(0,Number(value(id)||0));
@@ -294,10 +296,19 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   const main=value("po-hall-Default").trim();
   for(const session of columns)$("po-hall-"+session).placeholder=main||"Same as default";
  }
+ function deliveryTime(){
+  const [hour,minute]=timeFields.map(value);
+  return /^([01][0-9]|2[0-3])$/.test(hour)&&["00","30"].includes(minute)?hour+":"+minute:"";
+ }
+ function setDeliveryTime(time){
+  const [hour,minute]=String(time||"").split(":");
+  $(timeFields[0]).value=hour||"";$(timeFields[1]).value=["00","30"].includes(minute)?minute:"00";
+ }
+ function canSetDeliveryTime(){return canSave()||!!(readOnlyOrder&&savedDraft&&permitted("word")&&!hasSavedDeliveryTime);}
  function plan(){
   const guests={Breakfast:number("po-b"),Lunch:number("po-l"),Dinner:number("po-d")},tables={};
   for(const [meal,id] of [["Breakfast","po-bt"],["Lunch","po-lt"],["Dinner","po-dt"]])if(value(id)!=="")tables[meal]=number(id);
-  return {...(priorEventName?{eventName:priorEventName}:{}),review:{drinksNone,juices:reviewedJuices,tables:reviewedTables,water:waterChoice()},eventNumber:value("po-event-no").trim(),guestsPerTable:number("po-guests-per-table"),manualItems,eventDate:value("po-date"),venue:value("po-venue").trim(),
+  return {...(priorEventName?{eventName:priorEventName}:{}),review:{drinksNone,juices:reviewedJuices,tables:reviewedTables,water:waterChoice()},eventNumber:value("po-event-no").trim(),guestsPerTable:number("po-guests-per-table"),manualItems,eventDate:value("po-date"),deliveryTime:deliveryTime(),venue:value("po-venue").trim(),
    contactOnDayId:contactId,contactOnDayName:value("po-contact-name").trim(),contactOnDayPhone:value("po-contact-phone").trim(),deliveryAddress:value("po-delivery-address").trim(),
    guests,tables,juiceIds:Object.fromEntries(MEALS.map(meal=>[meal,value("po-juice-"+meal)]).filter(([,id])=>id)),smallWater:$("po-small-water").checked,mealPackages:Object.fromEntries(MEALS.map(meal=>[meal,packageMode(meal)])),softPackage:value("po-soft"),
    mixerPackage:value("po-mixers"),alcoholPackage:value("po-alcohol-enabled")==="yes",
@@ -653,6 +664,9 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  function updateReview(){
   const venue=value("po-venue").trim()||"No venue selected",date=value("po-date");
   $("po-event-summary-main").textContent=date?venue+" · "+new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(date+"T00:00:00Z")):venue;
+  const time=deliveryTime();
+  $("po-delivery-time-summary").textContent=time?"Delivery time: "+time:"No delivery time set. Choose it in Event & Sessions before downloading Word.";
+  $("po-edit-delivery-time").textContent=time?"Edit delivery time":"Set delivery time";
   const checks=reviewChecks();
   const banner=$("po-review-banner");
   banner.hidden=readOnlyOrder||!checks.length;
@@ -732,10 +746,12 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   const write=canSave();
   for(const host of [$("po-ribbon"),$("po-live-main")])for(const field of host.querySelectorAll("input,select,textarea,button")){
    if(field.closest("#po-save-export, .po-table-tools")||["po-go-calc","po-toggle-export","po-back-event"].includes(field.id)||(field.classList.contains("po-category-toggle")||field.classList.contains("po-inline-calc-note")))continue;
-   if(!write){if(!field.disabled)field.dataset.permissionDisabled="1";field.disabled=true;}
+   const mayEdit=write||timeFields.includes(field.id)&&canSetDeliveryTime();
+   if(!mayEdit){if(!field.disabled)field.dataset.permissionDisabled="1";field.disabled=true;}
    else if(field.dataset.permissionDisabled){delete field.dataset.permissionDisabled;field.disabled=false;}
   }
   $("po-save-draft").hidden=!write;
+  $("po-edit-delivery-time").hidden=!canSetDeliveryTime();
   $("po-recalculate").disabled=!write;
   $("po-toggle-export").hidden=!canPreview();$("po-tab-preview").hidden=!canPreview();
   $("po-toggle-export").textContent=write?"Preview & Save":"Supplier Word orders";
@@ -810,6 +826,8 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    if(halls.length)target.append(el("p",halls.map(([session,hall])=>session+": "+hall).join(" · ")));
    const headerDetails=[...(source==="Unit"?[]:[data.poNumber]),data.eventName,data.venue,source==="Unit"?"Warehouse":source];
    target.append(el("p",[...new Set(headerDetails.filter(Boolean))].join(" · ")));
+   const time=data.deliveryTime||deliveryTime();
+   if(time)target.append(el("p","Delivery time: "+time));
    const selected=supplierSelector.selectedOptions[0];
    if(source==="Unit")target.append(el("p","Event No: "+(eventNumber||data.eventNumber||"Not entered")));
    else if(selected&&supplierSelector.value)target.append(el("p","Supplier: "+selected.textContent));
@@ -840,10 +858,10 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   if(!savedDraft||dirty)return exportStatus("Save the latest calculation first.",true);
   if(source==="Unit"&&!eventNumber)return exportStatus("Enter the Event No for the warehouse PO.",true);
   if(source!=="Unit"&&!vendorId)return exportStatus("Choose the actual supplier for "+source+".",true);
-  const deliveryDate=value("po-export-date"),hour=value("po-export-hour"),minute=value("po-export-minute"),warehouse=source==="Unit";
-  if(!deliveryDate||hour===""||!["00","30"].includes(minute))
-   return exportStatus("Choose the delivery date, hour and minutes.",true);
-  const deliveryTime=hour+":"+minute,deliveryContact=warehouse?"":value("po-export-contact").trim(),
+  const deliveryDate=value("po-export-date"),time=deliveryTime(),warehouse=source==="Unit";
+  if(!time)return exportStatus("Set the delivery time in Event & Sessions before downloading Word.",true);
+  if(!deliveryDate)return exportStatus("Choose the delivery date.",true);
+  const deliveryContact=warehouse?"":value("po-export-contact").trim(),
    deliveryAddress=warehouse?"":value("po-export-address").trim();
   if(!warehouse&&(deliveryAddress.length<8||deliveryContact.length<2))
    return exportStatus("A full delivery address and contact are required for supplier POs.",true);
@@ -852,7 +870,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    const response=await fetch("/api/po/orders/"+encodeURIComponent(savedDraft.id)+"/docx",{
     method:"POST",credentials:"same-origin",cache:"no-store",
     headers:{"Content-Type":"application/json","X-CSRF-Token":getProfile()?.csrf||""},
-    body:JSON.stringify({expectedRevision:savedDraft.revision,source,vendorId,eventNumber,deliveryDate,deliveryTime,deliveryAddress,deliveryContact})
+    body:JSON.stringify({expectedRevision:savedDraft.revision,source,vendorId,eventNumber,deliveryDate,deliveryTime:time,deliveryAddress,deliveryContact})
    });
    if(!response.ok){
     let message="Could not generate Word document.";
@@ -882,7 +900,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   try{
    const result=await call(savedDraft?"/api/po/orders/"+savedDraft.id:"/api/po/orders",savedDraft?"PATCH":"POST",{...info,...(savedDraft?{expectedRevision:savedDraft.revision}:{})});
    if(version!==workspaceSerial)return;
-   savedDraft=result.order;applyPOControls();
+   savedDraft=result.order;hasSavedDeliveryTime=!!info.deliveryTime;applyPOControls();
    if(atEdit!==editSerial){
     $("po-save-status").textContent="Saved draft "+savedDraft.number+". Newer edits are not saved yet.";
     return;
@@ -916,7 +934,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    $("po-contact-status").textContent=$("po-contact-name").value?"Contact loaded from the saved PO.":"Choose a saved contact or enter details manually.";
   }
   $("po-delivery-address").value=p.deliveryAddress||matchName(options?.venues,p.venue)?.address||"";
-  $("po-export-date").value=p.eventDate||"";$("po-export-hour").value="";$("po-export-minute").value="00";
+  $("po-export-date").value=p.eventDate||"";hasSavedDeliveryTime=!!p.deliveryTime;setDeliveryTime(p.deliveryTime);
   $("po-export-contact").value=contactText();
   $("po-export-address").value=$("po-delivery-address").value;
   for(const [meal,id] of [["Breakfast","po-b"],["Lunch","po-l"],["Dinner","po-d"]])$(id).value=p.guests?.[meal]||0;
@@ -1028,6 +1046,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  $("po-go-calc").addEventListener("click",event=>setTab("calc",true,event.currentTarget));
  $("po-back-event").addEventListener("click",event=>setTab("event",false,event.currentTarget));
  $("po-back-calc").addEventListener("click",event=>setTab("calc",false,event.currentTarget));
+ $("po-edit-delivery-time").addEventListener("click",()=>{setTab("event",false);$(timeFields[0]).scrollIntoView({block:"center"});$(timeFields[0]).focus({preventScroll:true});});
  $("po-edit-event").addEventListener("click",event=>{
   if(navigation==="workbench"&&workbenchEventOpen){workbenchEventOpen=false;presentNavigation();}
   else setTab("event",false,event.currentTarget);
@@ -1139,7 +1158,11 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    if(id==="po-alcohol-enabled")renderTable();
    markUnsaved();scheduleCalculation();
   }
-  else if(metadataInputs.has(id)){markUnsaved();if(id==="po-date")$("po-export-date").value=value("po-date");}
+  else if(metadataInputs.has(id)){
+   if(readOnlyOrder&&timeFields.includes(id)){updateReview();return;}
+   markUnsaved();
+   if(id==="po-date")$("po-export-date").value=value("po-date");
+  }
   else if(drinkInputIds.includes(id)){
    if(event.type==="input"){
     if(id==="po-drink-servings")setDrinkSplit(number(id));
@@ -1159,7 +1182,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  searchable("po-drink-filter",()=>options?.recipes,()=>updateReview());
  searchable("po-manual-catalog",()=>availableCatalog().map(x=>({...x,detail:sourceLabel(x.source)+" · "+x.id})),item=>{},{showMeta:true,searchMeta:true});
  function resetWorkspace(){
-   readOnlyOrder=false;
+   readOnlyOrder=false;hasSavedDeliveryTime=false;
    workspaceSerial++;lookupSerial++;cancelCalculation();
    options=last=savedDraft=autoContact=null;dirty=true;historyOrders=[];historyOffset=null;
    drinks=[];alcohol=[];expandedCategories.clear();collapsedCategories.clear();removedLines.clear();reviewedJuices={};reviewedTables={};drinksNone=false;priorEventName="";manualItems=[];mealOverrides={};mealColumnOverrides={};componentOverrides={};quantityOverrides={};sourceOverrides={};
