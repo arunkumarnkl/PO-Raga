@@ -214,6 +214,23 @@ async function route(request,env){
  if(path==="/api/auth/password"&&method==="POST")return changePassword(request,env.DB,session);
  if(!session)return anonymous();
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
+ if(path==="/api/po/workspace-settings"){
+  if(method==="GET"){
+   const settings=await env.DB.prepare("SELECT navigation,theme FROM po_workspace_settings WHERE singleton=1").first();
+   return json({ok:true,navigation:settings?.navigation||"tabs",theme:settings?.theme||"plum"});
+  }
+  if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
+  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  const {navigation,theme}=await body(request);
+  if(!["tabs","wizard","workbench"].includes(navigation)||!["plum","sage","gold"].includes(theme))return fault(422,"INVALID_WORKSPACE_SETTINGS");
+  const stamp=now();
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO po_workspace_settings (singleton,navigation,theme,updated_by,updated_at) VALUES (1,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET navigation=excluded.navigation,theme=excluded.theme,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(navigation,theme,session.id,stamp),
+   env.DB.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"po_workspace_settings_updated",stamp)
+  ]);
+  return json({ok:true,navigation,theme});
+ }
  if(path==="/api/po/company-logo"){
   if(method==="GET")return json({ok:true,logo:await loadCompanyLogo(env.DB)});
   if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");

@@ -1,3 +1,4 @@
+import {mountPriceImport} from "./price-import.mjs";
 import {ACTIONS,FEATURES,ROLE_DESCRIPTIONS,DATASET_FEATURE,defaults,can,canManage} from "./permissions.mjs";
 // Guided Option C editor. Converts simple business inputs to explicit individual-unit
 // rules; the server validates and applies these without changing legacy rules.
@@ -120,7 +121,7 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
 }
 
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
-export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()=>{},onCompanyLogo=()=>{}}){
+export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onWorkspaceAppearance=()=>{}}){
  const EDITABLE={
   ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
   po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
@@ -131,10 +132,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","recipes","formulas","users","permissions","logo"];
+ const panes=["vendors","ingredients","recipes","formulas","users","permissions","logo","appearance"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>tab==="logo"?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ const paneAllowed=tab=>["logo","appearance"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  function updateRoleMatrix(){
@@ -200,6 +201,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  const syncMessage="Saved to live D1. GitHub JSON publishes automatically.";
  const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Ingredient",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
  let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null;
+ const priceImport=mountPriceImport({call,$,allowed:action=>datasetAllowed("po_supplier_prices",action),
+  onSaved:async()=>{if(activeTab==="vendors"&&$("admin-vendor-dataset").value==="po_supplier_prices")await showDataset("po_supplier_prices",parentFor("vendors"),true);}});
+
  const hybridDesigner=mountHybridDesigner({call,$,status:(text,error=false)=>status(text,error),refreshGrid:()=>refreshGrid(),canWrite:action=>allowed("formulas",action)});
  const masterPath=name=>"/api/admin/studio/master/"+encodeURIComponent(name);
  const fieldType=name=>["Bottle Size","Yield","case size","unit_price","bottles_per_guide_unit","net_price","100","200","300","400","500","600","700"].includes(name)?"number":"text";
@@ -227,11 +231,20 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   if(input.type==="number"){input.step="any";input.min="0";}
   label.append(input);return {label,input};
  }
- async function showDataset(dataset,container){
+ async function showDataset(dataset,container,keepPriceFile=false){
   if(!container||!datasetAllowed(dataset))return;
+  if(container===$("admin-vendor-editor")){
+   $("admin-price-import").hidden=true;
+   if(!keepPriceFile)priceImport.clear();
+  }
   status("Reading protected "+(codeLabel[dataset]||dataset)+" records...");
   try{
    const doc=await fetchMaster(dataset);currentEditor={...doc,dataset,container};
+   if(dataset==="po_supplier_prices"&&container===$("admin-vendor-editor")){
+    const canImport=datasetAllowed(dataset,"add")||datasetAllowed(dataset,"edit");
+    $("admin-price-import").hidden=!canImport;
+    if(canImport)priceImport.setMaster(doc);
+   }
    if(dataset==="recipe")container.classList.add("admin-compact-recipes");
    renderMaster(container);status("Loaded "+doc.rows.length+" records. D1 master revision "+doc.revision+".");
   }catch(e){status("Could not load "+dataset+": "+e.message,true);}
@@ -612,6 +625,29 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   }catch(e){if(serial===logoSerial){logoStatus.textContent=e.message;logoSave.disabled=false;}}
   finally{logoFile.disabled=false;}
  });
+ const navChoice=$("admin-po-navigation"),appearanceSave=$("admin-po-save-appearance"),appearanceStatus=$("admin-po-appearance-status");
+ const navDescriptions={tabs:"Jump directly to any step. Tabs stay visible as you scroll.",wizard:"Follow three screens in order using Next and Back.",workbench:"Keep the calculation table visible with fold-away event details and an inline preview."};
+ const themes=[...document.querySelectorAll('input[name="po-admin-theme"]')];
+ const showNavDescription=()=>$("admin-po-nav-description").textContent=navDescriptions[navChoice.value]||"";
+ navChoice.addEventListener("change",showNavDescription);
+ function lockAppearance(locked){for(const field of [navChoice,...themes,appearanceSave])field.disabled=locked;}
+ async function showAppearanceSettings(){
+  lockAppearance(true);appearanceStatus.textContent="Loading workspace appearance…";
+  try{
+   const state=await call("/api/po/workspace-settings");
+   navChoice.value=state.navigation;
+   for(const input of themes)input.checked=input.value===state.theme;
+   showNavDescription();appearanceStatus.textContent="";lockAppearance(false);
+  }catch(e){appearanceStatus.textContent=e.message;}
+ }
+ appearanceSave.addEventListener("click",async()=>{
+  if(!paneAllowed("appearance"))return;
+  const request={navigation:navChoice.value,theme:themes.find(input=>input.checked)?.value};
+  lockAppearance(true);appearanceStatus.textContent="Saving appearance…";
+  try{onWorkspaceAppearance(await call("/api/po/workspace-settings","POST",request));appearanceStatus.textContent="Workspace appearance saved for everyone.";}
+  catch(e){appearanceStatus.textContent=e.message;}
+  finally{lockAppearance(false);}
+ });
  async function showTab(tab){
   if(!panes.includes(tab)||!paneAllowed(tab))return;
   activeTab=tab;
@@ -631,6 +667,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    else if(tab==="users")await loadOverview();
    else if(tab==="permissions")await loadRoleMatrix();
    else if(tab==="logo")await showLogoSettings();
+   else if(tab==="appearance")await showAppearanceSettings();
   }catch(e){status(e.message,true);}
  }
  $("open-admin-studio").addEventListener("click",async()=>{

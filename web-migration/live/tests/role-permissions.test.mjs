@@ -125,3 +125,42 @@ test("Only an authenticated administrator can upload branding, and signed-in rol
   assert.equal(sql.prepare("SELECT count(*) AS n FROM auth_events WHERE action='po_company_logo_updated'").get().n,1);
  }finally{sql.close();}
 });
+
+test("The app defaults to Top Tabs and Classic Plum; only admins may change shared appearance",async()=>{
+ const {sql,env}=fixture(),url="/api/po/workspace-settings";
+ try{
+  const h=await seed(sql),choice={navigation:"workbench",theme:"sage"};
+  assert.equal((await req(env,url)).status,401);
+  assert.deepEqual(await (await req(env,url,h.get(staff))).json(),{ok:true,navigation:"tabs",theme:"plum"});
+  assert.equal((await req(env,url,h.get(staff),"POST",choice)).status,403);
+  assert.equal((await req(env,url,{Cookie:h.get(admin).Cookie},"POST",choice)).status,403);
+  assert.equal((await req(env,url,h.get(admin),"POST",{navigation:"fake",theme:"sage"})).status,422);
+  assert.equal((await req(env,url,h.get(admin),"POST",choice)).status,200);
+  assert.deepEqual(await (await req(env,url,h.get(bart))).json(),{ok:true,...choice});
+  assert.equal(sql.prepare("SELECT updated_by FROM po_workspace_settings").get().updated_by,admin);
+ }finally{sql.close();}
+});
+
+test("A supplier price import is permissioned, revision-checked, audited and keyed by source and ingredient",async()=>{
+ const {sql,env}=fixture(),url="/api/admin/studio/master/po_supplier_prices";
+ try{
+  const h=await seed(sql),seedMaster=sql.prepare("INSERT INTO po_master_snapshots(dataset,payload,imported_at,row_count) VALUES(?,?,CURRENT_TIMESTAMP,?)");
+  seedMaster.run("ingredients",JSON.stringify([["id","item"],[54,"Still Water"]]),1);
+  seedMaster.run("po_supplier_prices",JSON.stringify([["Source","ingredient_id","net_price","price_basis","updated_at"],["Supplier",54,10,"Pack",""]]),1);
+  const master=await (await req(env,url,h.get(admin))).json();
+  assert.equal(master.ingredientNames["54"],"Still Water");
+  const purchase={ingredientId:"54",source:"Supplier",basis:"Pack",price:12.5},add={...purchase,source:"Unit",basis:"Single",price:1.25};
+  const post={operation:"price-import",expectedRevision:master.revision,rows:[purchase,add]};
+  assert.equal((await req(env,url,h.get(staff),"POST",post)).status,403);
+  assert.equal((await req(env,url,h.get(admin),"POST",{...post,rows:[purchase,purchase]})).status,422);
+  assert.equal((await req(env,url,h.get(admin),"POST",{...post,rows:[{...purchase,ingredientId:"99"}]})).status,422);
+  const result=await req(env,url,h.get(admin),"POST",post);
+  assert.equal(result.status,200);
+  assert.equal((await result.json()).updated,2);
+  assert.equal((await req(env,url,h.get(admin),"POST",post)).status,409);
+  const updated=await (await req(env,url,h.get(admin))).json();
+  assert.deepEqual(updated.rows.map(row=>row.slice(0,4)),[["Supplier","54",12.5,"Pack"],["Unit","54",1.25,"Single"]]);
+  assert.equal(sql.prepare("SELECT operation FROM po_master_audit WHERE dataset='po_supplier_prices'").get().operation,"publish:price-import");
+  assert.equal(sql.prepare("SELECT snapshot_json FROM po_orders WHERE id=?").get(order).snapshot_json,"{}");
+ }finally{sql.close();}
+});

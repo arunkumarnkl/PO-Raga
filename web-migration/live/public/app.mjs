@@ -122,10 +122,15 @@ async function start(){
  try{const status=await call("/api/setup/status");show(status.needsSetup?"setup":"login");}
  catch(e){say(e.message);}
 }
+function applyWorkspaceAppearance(settings){
+ document.documentElement.dataset.poTheme=["plum","sage","gold"].includes(settings?.theme)?settings.theme:"plum";
+ poUI.setNavigation(settings?.navigation);
+}
 async function showProfile(profile){
  signedIn=profile;const label=profile.username+" · "+profile.role;
  $("who").textContent=label;
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
+ try{applyWorkspaceAppearance(await call("/api/po/workspace-settings"));}catch{applyWorkspaceAppearance(null);}
  $("cancel-password").hidden=false;show("workspace");
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
@@ -222,5 +227,5 @@ newUserForm.addEventListener("submit",async(event)=>{
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool});
-mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,onCompanyLogo:setCompanyLogo,onRecipesChanged:()=>{cachedRecipes=null;}});
+mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onRecipesChanged:()=>{cachedRecipes=null;}});
 start();

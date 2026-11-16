@@ -10,7 +10,8 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  let last=null,savedDraft=null,requestSerial=0,dirty=true,historyOffset=null,historyOrders=[],autoContact=null,contactId="",showDeleted=false;
  const collapsedCategories=new Set(),expandedCategories=new Set(),removedLines=new Set();
  const reviewMealIds={Breakfast:["po-b","po-bt"],Lunch:["po-l","po-lt"],Dinner:["po-d","po-dt"]};
- let activeTab="event",reviewedJuices={},reviewedTables={},drinksNone=false,priorEventName="";
+ const steps=["event","calc","preview"],panels={event:"po-ribbon",calc:"po-live-main",preview:"po-save-export"};
+ let navigation="tabs",activeTab="event",workbenchEventOpen=true,reviewedJuices={},reviewedTables={},drinksNone=false,priorEventName="";
  let editingDrink=null,drinkSplitVisible=false;
  const drinkInputIds=["po-drink-filter","po-drink-servings","po-drink-reception","po-drink-dinner"];
  const categoryText=category=>({Wines:"Wine",Liqueur:"Liqueurs","Puree & Syrups":"Purées & Syrups",Garnish:"Garnishes",Glassware:"Glasses"}[category]||category);
@@ -626,6 +627,8 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   }
  }
  function updateReview(){
+  const venue=value("po-venue").trim()||"No venue selected",date=value("po-date");
+  $("po-event-summary-main").textContent=date?venue+" · "+new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(date+"T00:00:00Z")):venue;
   const checks=reviewChecks();
   const banner=$("po-review-banner");
   banner.hidden=readOnlyOrder||!checks.length;
@@ -655,32 +658,63 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   if(restore&&reviewReturn?.isConnected&&!reviewReturn.closest("[hidden]"))reviewReturn.focus({preventScroll:true});
   reviewReturn=null;
  }
- function setTab(tab,warn=true){
-  const changed=activeTab!==tab;
-  activeTab=tab;
-  for(const [name,section] of [["event","po-ribbon"],["calc","po-live-main"]]){
-   const selected=name===tab,btn=$("po-tab-"+name);
-   btn.setAttribute("aria-selected",String(selected));btn.tabIndex=selected?0:-1;$(section).hidden=!selected;
+ function presentNavigation(){
+  const tabs=navigation==="tabs",workbench=navigation==="workbench";
+  $("po-form").dataset.poNavigation=navigation;
+  $("po-build-tabs").hidden=!tabs;
+  $("po-wizard-progress").hidden=navigation!=="wizard";
+  $("po-event-summary").hidden=!workbench&&activeTab==="event";
+  const headings={event:"po-event-heading",calc:"po-live-heading",preview:"po-preview-heading"};
+  for(const [name,id] of Object.entries(panels)){
+   const selected=activeTab===name,pane=$(id),tab=$("po-tab-"+name);
+   tab.setAttribute("aria-selected",String(selected));tab.tabIndex=selected?0:-1;
+   pane.setAttribute("role",tabs?"tabpanel":"region");
+   pane.setAttribute("aria-labelledby",tabs?tab.id:headings[name]);
+   pane.hidden=workbench?(name==="event"?!workbenchEventOpen:name==="preview"&&!selected):!selected;
+   const wizardStep=$("po-wizard-progress").querySelector('[data-po-step-label="'+name+'"]');
+   wizardStep.hidden=name==="preview"&&!canPreview();
+   if(selected)wizardStep.setAttribute("aria-current","step");else wizardStep.removeAttribute("aria-current");
   }
+  const edit=$("po-edit-event");
+  edit.textContent=workbench&&workbenchEventOpen?"Hide event details":"Edit event";
+  if(workbench)edit.setAttribute("aria-expanded",String(workbenchEventOpen));else edit.removeAttribute("aria-expanded");
+ }
+ function canPreview(){return canSave()||!!(permitted("word")&&savedDraft);}
+ function setTab(tab,warn=true,origin=null){
+  if(!steps.includes(tab)||tab==="preview"&&!canPreview())return;
+  const changed=activeTab!==tab;activeTab=tab;
+  if(navigation==="workbench")workbenchEventOpen=tab==="event";
+  presentNavigation();
   if(tab==="calc")renderTable();
   applyPOControls();updateReview();
-  if(warn&&changed&&!readOnlyOrder)openReview($("po-tab-"+tab));
+  if(origin){
+   const workbench=navigation==="workbench",region=$(panels[tab]);
+   if(workbench)region.scrollIntoView({block:"start"});
+   else $("po-form").scrollIntoView({block:"start"});
+   if(navigation==="tabs")$("po-tab-"+tab).focus({preventScroll:true});
+   else region.querySelector("h3")?.focus({preventScroll:true});
+  }
+  if(warn&&changed&&tab!=="event"&&!readOnlyOrder)openReview(navigation==="tabs"?$("po-tab-"+tab):document.activeElement);
+  if(tab==="preview"&&savedDraft&&!dirty&&$("po-word-export").hidden)
+   loadExportOptions().catch(e=>exportStatus("Word options: "+e.message,true));
+ }
+ function setNavigation(style){
+  if(!["tabs","wizard","workbench"].includes(style))style="tabs";
+  if(style===navigation)return;
+  navigation=style;workbenchEventOpen=activeTab==="event";
+  presentNavigation();applyPOControls();updateReview();
  }
  function applyPOControls(){
   const write=canSave();
   for(const host of [$("po-ribbon"),$("po-live-main")])for(const field of host.querySelectorAll("input,select,textarea,button")){
-   if(field.closest("#po-save-export, .po-table-tools")||["po-go-calc","po-toggle-export"].includes(field.id)||field.classList.contains("po-category-toggle"))continue;
+   if(field.closest("#po-save-export, .po-table-tools")||["po-go-calc","po-toggle-export","po-back-event"].includes(field.id)||field.classList.contains("po-category-toggle"))continue;
    if(!write){if(!field.disabled)field.dataset.permissionDisabled="1";field.disabled=true;}
    else if(field.dataset.permissionDisabled){delete field.dataset.permissionDisabled;field.disabled=false;}
   }
   $("po-save-draft").hidden=!write;
   $("po-recalculate").disabled=!write;
-  $("po-toggle-export").hidden=!write&&!(permitted("word")&&savedDraft);
+  $("po-toggle-export").hidden=!canPreview();$("po-tab-preview").hidden=!canPreview();
   $("po-toggle-export").textContent=write?"Preview & Save":"Supplier Word orders";
- }
- function setExportPanel(open){
-  applyPOControls();
-  $("po-save-export").hidden=!open;$("po-toggle-export").setAttribute("aria-expanded",String(open));
  }
 
  function exportStatus(message,isError=false){
@@ -877,7 +911,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   drinks=p.drinks||[];alcohol=p.alcohol||[];manualItems=p.manualItems||[];expandedCategories.clear();collapsedCategories.clear();removedLines.clear();showAlcohol();showSoftPackage();renderManualItems();
   mealColumnOverrides=p.mealColumnOverrides||{};mealOverrides=p.mealOverrides||{};componentOverrides=p.componentOverrides||{};
   quantityOverrides=p.quantityOverrides||{};sourceOverrides=p.sourceOverrides||{};
-  renderSelection();showTool("po-workspace");closeReview(false);setTab("calc",false);setExportPanel(false);
+  renderSelection();showTool("po-workspace");closeReview(false);setTab("calc",false);
   $("po-save-status").textContent="Opened "+item.number+" · revision "+item.revision+(item.status!=="Draft"?" (new save will create a new draft)":"");
   renderResult(doc.snapshot);applyPOControls();
   liveStatus("Saved quantities shown","ready");
@@ -950,16 +984,24 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   }catch(e){say("Cannot open PO workspace: "+e.message);}
  });
   $("close-po").addEventListener("click",()=>{showTool(null);$("open-po").focus();});
- for(const name of ["event","calc"]){
+ for(const name of steps){
   const tab=$("po-tab-"+name);
-  tab.addEventListener("click",()=>setTab(name));
+  tab.addEventListener("click",()=>setTab(name,true,tab));
   tab.addEventListener("keydown",event=>{
    if(!["ArrowRight","ArrowLeft","Home","End"].includes(event.key))return;
-   event.preventDefault();const next=event.key==="Home"?"event":event.key==="End"?"calc":name==="event"?"calc":"event";
-   $("po-tab-"+next).focus();setTab(next);
+   event.preventDefault();
+   const available=steps.filter(step=>!$("po-tab-"+step).hidden),i=available.indexOf(name);
+   const next=event.key==="Home"?available[0]:event.key==="End"?available.at(-1):available[(i+(event.key==="ArrowRight"?1:available.length-1))%available.length];
+   setTab(next,true,tab);
   });
  }
- $("po-go-calc").addEventListener("click",()=>{if(!reviewChecks().length)$("po-tab-calc").focus();setTab("calc");});
+ $("po-go-calc").addEventListener("click",event=>setTab("calc",true,event.currentTarget));
+ $("po-back-event").addEventListener("click",event=>setTab("event",false,event.currentTarget));
+ $("po-back-calc").addEventListener("click",event=>setTab("calc",false,event.currentTarget));
+ $("po-edit-event").addEventListener("click",event=>{
+  if(navigation==="workbench"&&workbenchEventOpen){workbenchEventOpen=false;presentNavigation();}
+  else setTab("event",false,event.currentTarget);
+ });
  $("po-review-show").addEventListener("click",()=>openReview());
  $("po-review-close").addEventListener("click",()=>closeReview());
  $("po-review-continue").addEventListener("click",()=>closeReview());
@@ -979,15 +1021,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   if(drinksNone){endDrinkEdit();pickers.get("po-drink-filter")?.close();}
   renderSelection();markUnsaved();
  });
- $("po-toggle-export").addEventListener("click",async()=>{
-  const open=$("po-save-export").hidden;
-  if(open)setTab("calc",false);setExportPanel(open);
-  if(!open)closeReview(false);
-  if(open){
-   if(readOnlyOrder||!openReview($("po-toggle-export")))$("po-save-export").scrollIntoView({block:"nearest"});
-   if(savedDraft&&!dirty&&$("po-word-export").hidden)try{await loadExportOptions();}catch(e){exportStatus("Word options: "+e.message,true);}
-  }
- });
+ $("po-toggle-export").addEventListener("click",event=>setTab("preview",true,event.currentTarget));
  $("po-line-details").addEventListener("click",()=>{
   const expanded=$("po-order-table").classList.toggle("po-show-details");
   $("po-line-details").setAttribute("aria-expanded",String(expanded));
@@ -1098,7 +1132,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    workspaceSerial++;lookupSerial++;cancelCalculation();
    options=last=savedDraft=autoContact=null;dirty=true;historyOrders=[];historyOffset=null;
    drinks=[];alcohol=[];expandedCategories.clear();collapsedCategories.clear();removedLines.clear();reviewedJuices={};reviewedTables={};drinksNone=false;priorEventName="";manualItems=[];mealOverrides={};mealColumnOverrides={};componentOverrides={};quantityOverrides={};sourceOverrides={};
-   $("po-form").reset();endDrinkEdit();closeReview(false);setTab("event",false);setExportPanel(false);
+   $("po-form").reset();endDrinkEdit();closeReview(false);setTab("event",false);
    $("po-history-body").replaceChildren();$("po-order-table").replaceChildren();
    contactId="";showDeleted=false;
    $("po-history-deleted").setAttribute("aria-pressed","false");$("po-history-deleted").textContent="Deleted POs";
@@ -1112,5 +1146,5 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    liveStatus("Ready to calculate");showAlcohol();showSoftPackage();updateHallControls();
  }
  window.addEventListener("pageshow",event=>{if(event.persisted){resetWorkspace();showTool(null);}});
- return {reset:resetWorkspace,leave(){lookupSerial++;closeReview(false);cancelCalculation();for(const picker of pickers.values())picker.close();}};
+ return {reset:resetWorkspace,setNavigation,leave(){lookupSerial++;closeReview(false);cancelCalculation();for(const picker of pickers.values())picker.close();}};
 }
