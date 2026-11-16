@@ -231,3 +231,43 @@ test("Corrected Unit ingredients keep recipe quantities and remain available wit
  const margarita=catalog.find(recipe=>recipe.name==="Margarita");
  assert.ok(margarita.garnish.some(i=>i.id==="165"),"Tajín is a rim garnish in existing margaritas");
 });
+
+test("Full, Table Only and No package apply independently to each meal",()=>{
+ const plan=validatePlan({guests:{Breakfast:120,Lunch:140,Dinner:160},smallWater:true,
+  mealPackages:{Breakfast:"Full",Lunch:"TableOnly",Dinner:"None"},
+  drinks:[{name:"Package Mixer",servings:24}]});
+ const fixture={...data,recipe:[["Category","Drink","1"],["","","Mixer"],["Mocktails","Package Mixer",100]],
+  hybridGuides:[{ingredient_id:"100",meal:"Lunch",active:true,method:"Fixed units",fixed_units:3}]};
+ const result=calculateOrder(fixture,plan),water=row(result.mealRows,"54"),cola=row(result.mealRows,"100"),mixer=row(result.breakdownRows,"1");
+ assert.deepEqual(result.issues,[]);
+ assert.ok(water.Breakfast>0&&water.Lunch>0);
+ assert.equal(water.Dinner,0);
+ assert.ok(cola.Breakfast>0,"Breakfast uses the existing Lunch soft drink rates if no Breakfast rate is configured");
+ assert.equal(cola.Lunch,0);
+ assert.equal(cola.Dinner,0);
+ assert.ok(mixer.sessionQuantities.Reception>0,"an explicitly selected mocktail keeps its mixer");
+ assert.equal(mixer.sessionQuantities.Dinner,0);
+ assert.throws(()=>validatePlan({mealPackages:{Dinner:"Maybe"}}),/INVALID_MEAL_PACKAGES/);
+ assert.deepEqual(validatePlan({mealPackages:{}}).mealPackages,{Breakfast:"Full",Lunch:"Full",Dinner:"Full"});
+});
+
+test("Full dinner always adds mixers, mixed meal choices do not add bar juices to tables, and small water uses eligible guests",()=>{
+ for(const alcoholPackage of [false,true]){
+  const r=calculateOrder(data,validatePlan({guests:{Breakfast:100,Lunch:300,Dinner:180},alcoholPackage,smallWater:true,
+   mealPackages:{Breakfast:"TableOnly",Lunch:"None",Dinner:"Full"}}));
+  assert.ok(row(r.mealRows,"1").Dinner>0);
+  assert.ok(row(r.mealRows,"74").Dinner>0);
+  assert.equal(row(r.mealRows,"54").Lunch,0);
+  assert.equal(row(r.breakdownRows,"52").rawDemand,100);
+ }
+ const table=calculateOrder(data,validatePlan({guests:{Dinner:180},mealPackages:{Dinner:"TableOnly"}}));
+ assert.ok(row(table.mealRows,"54").Dinner>0);
+ assert.equal(row(table.mealRows,"1"),undefined);
+ assert.equal(row(table.mealRows,"74"),undefined);
+ assert.equal(row(table.mealRows,"160"),undefined);
+ const none=calculateOrder(data,validatePlan({guests:{Dinner:180},mealPackages:{Dinner:"None"},
+  manualItems:[{key:"manual-water",catalogId:"54",quantity:2}],sourceOverrides:{"54":"Unit"}}));
+ assert.equal(none.order.find(x=>x.id==="54").source,"Unit");
+ assert.equal(none.order.find(x=>x.id==="54").quantity,24,"the same amount moves to Warehouse in individual bottles");
+ assert.deepEqual(none.mealRows,[]);
+});
