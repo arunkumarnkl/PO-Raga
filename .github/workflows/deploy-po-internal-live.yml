@@ -133,10 +133,21 @@ jobs:
           host="https://ragasaan-po-live.arunkumarnkl.workers.dev"
           html=""
           appjs=""
-          for attempt in {1..12}; do
-            if appjs=$(curl -fsSL "$host/app.mjs?revision=$GITHUB_SHA") && grep -q 'Delete user' <<< "$appjs" && html=$(curl -fsSL "$host/?revision=$GITHUB_SHA") && grep -q 'id="role-permissions-body"' <<< "$html"; then break; fi
+          pojs=""
+          current_revision=false
+          for attempt in {1..15}; do
+            if appjs=$(curl --max-time 10 -fsSL "$host/app.mjs?revision=$GITHUB_SHA-$attempt") &&
+               grep -q 'Delete user' <<< "$appjs" &&
+               html=$(curl --max-time 10 -fsSL "$host/?revision=$GITHUB_SHA-$attempt") &&
+               grep -q 'id="po-table-only-Dinner"' <<< "$html" &&
+               pojs=$(curl --max-time 10 -fsSL "$host/po-ui.mjs?revision=$GITHUB_SHA-$attempt") &&
+               grep -q 'mealPackages' <<< "$pojs"; then
+              current_revision=true
+              break
+            fi
             sleep 3
           done
+          test "$current_revision" = true || { echo "Latest meal package assets did not reach the live endpoint"; exit 1; }
           grep -q 'INTERNAL LIVE · SECURE PO' <<< "$html"
           grep -q 'id="login-form"' <<< "$html"
           grep -q 'D1_SCHEMA_MISSING' <<< "$appjs"
@@ -163,7 +174,6 @@ jobs:
           ! grep -q 'data-admin-tab="guide"' <<< "$html"
           grep -q 'id="po-word-preview"' <<< "$html"
           grep -q 'id="po-export-sources"' <<< "$html"
-          pojs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/po-ui.mjs")
           grep -q 'previewSupplierWord' <<< "$pojs"
           grep -q '/preview?source=' <<< "$pojs"
           grep -q 'scheduleCalculation' <<< "$pojs"
