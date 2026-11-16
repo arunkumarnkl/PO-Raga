@@ -187,6 +187,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
   const found=matchPriceColumns(row);
   for(const [key,[label]] of Object.entries(PRICE_FIELDS)){
    const field=node("label",label+" column"),select=node("select");select.id="admin-price-map-"+key;
+   select.setAttribute("aria-label",label+" column");
    select.append(new Option("Not mapped","-1"));
    for(const [i,value] of row.entries())if(text(value))select.append(new Option(String(value).slice(0,120),String(i)));
    select.value=String(found[key]);select.addEventListener("change",invalidate);field.append(select);mapping.append(field);
