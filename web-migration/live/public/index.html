@@ -24,11 +24,10 @@
   <div class="po-live-head">
     <div><h2>Purchase Order Studio</h2><p class="po-hint">Set up the event, then review live quantities.</p></div>
     <div class="po-live-actions">
-      <button type="button" id="po-toggle-export" aria-expanded="false" aria-controls="po-save-export">Preview &amp; Save</button>
       <button type="button" id="close-po" class="secondary">Close</button>
     </div>
   </div>
-  <form id="po-form" class="po-form po-tabbed">
+  <form id="po-form" class="po-form po-tabbed" autocomplete="off">
     <div class="po-build-tabs" role="tablist" aria-label="Build purchase order">
       <button type="button" id="po-tab-event" role="tab" aria-controls="po-ribbon" aria-selected="true">1 · Event &amp; sessions</button>
       <button type="button" id="po-tab-calc" role="tab" aria-controls="po-live-main" aria-selected="false" tabindex="-1">2 · Calculation</button>
@@ -41,7 +40,7 @@
         <label>Event No <small>(Warehouse PO)</small><input id="po-event-no" maxlength="60" placeholder="e.g. EVT-0248"></label>
         <label>Event date<input name="eventDate" type="date" id="po-date" required></label>
         <label class="po-event-full">Venue<input name="venue" id="po-venue" placeholder="Choose a saved venue or type a new one" required maxlength="150"></label>
-        <label>Soft drinks<select id="po-soft"><option selected>Regular</option><option value="None">No soft drinks package</option><option>Glass</option><option>Canned</option></select></label>
+        <label id="po-soft-format">Soft drink format<select id="po-soft"><option selected>Regular</option><option>Glass</option><option>Canned</option></select></label>
         <label id="po-mixers-field">Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
         <label class="po-event-full">Alcohol Package<select id="po-alcohol-enabled"><option value="no">No</option><option value="yes">Yes</option></select></label>
       </div>
@@ -67,6 +66,26 @@
         <div class="po-session-line"><b>Reception</b><span aria-label="No separate guest count">—</span><input id="po-hall-Reception" maxlength="100" placeholder="Same as default" aria-label="Reception hall"><span aria-label="No separate table count">—</span></div>
         <div class="po-session-line"><b>Dinner</b><input id="po-d" type="number" min="0" max="100000" value="0" aria-label="Dinner guests"><input id="po-hall-Dinner" maxlength="100" placeholder="Same as default" aria-label="Dinner hall"><input id="po-dt" type="number" min="0" max="10000" placeholder="Auto" aria-label="Dinner tables"></div>
       </div>
+      <fieldset class="po-meal-packages"><legend>Drink packages by meal</legend>
+        <div class="po-package-grid">
+          <div class="po-package-card">
+            <strong>Breakfast</strong>
+            <label>Soft Drink Package<select id="po-soft-Breakfast" aria-label="Breakfast Soft Drink Package"><option value="yes" selected>Yes</option><option value="no">No</option></select></label>
+            <label id="po-table-package-field-Breakfast" hidden>Table Only Drink Package<select id="po-table-only-Breakfast" aria-label="Breakfast Table Only Drink Package"><option value="no" selected>No</option><option value="yes">Yes</option></select></label>
+          </div>
+          <div class="po-package-card">
+            <strong>Lunch</strong>
+            <label>Soft Drink Package<select id="po-soft-Lunch" aria-label="Lunch Soft Drink Package"><option value="yes" selected>Yes</option><option value="no">No</option></select></label>
+            <label id="po-table-package-field-Lunch" hidden>Table Only Drink Package<select id="po-table-only-Lunch" aria-label="Lunch Table Only Drink Package"><option value="no" selected>No</option><option value="yes">Yes</option></select></label>
+          </div>
+          <div class="po-package-card">
+            <strong>Dinner</strong>
+            <label>Soft Drink Package<select id="po-soft-Dinner" aria-label="Dinner Soft Drink Package"><option value="yes" selected>Yes</option><option value="no">No</option></select></label>
+            <label id="po-table-package-field-Dinner" hidden>Table Only Drink Package<select id="po-table-only-Dinner" aria-label="Dinner Table Only Drink Package"><option value="no" selected>No</option><option value="yes">Yes</option></select></label>
+          </div>
+        </div>
+        <p class="po-hint">Table Only adds water and table juice. Dinner’s full package also includes mixers.</p>
+      </fieldset>
       <p class="po-hint" data-section-title="halls">Halls by session</p>
       <p class="po-hint">Blank hall fields use the default. The venue address stays the same.</p>
       <div class="po-event-next"><button type="button" id="po-go-calc">Go to Calculation →</button></div>
@@ -75,7 +94,7 @@
     <section id="po-live-main" class="po-live-main" role="tabpanel" aria-labelledby="po-tab-calc" hidden>
       <div class="po-calc-inputs">
         <div id="po-soft-options">
-          <fieldset class="po-review-card">
+          <fieldset id="po-small-water-field" class="po-review-card">
             <legend>Small water bottles required for Breakfast/Lunch</legend>
             <label><input type="radio" name="po-water-choice" id="po-small-water" value="yes"> Required</label>
             <label><input type="radio" name="po-water-choice" id="po-no-small-water" value="no"> Not needed</label>
@@ -83,9 +102,9 @@
           <fieldset class="po-juice-fieldset po-review-card">
             <legend>Table Juices · choose separately for each meal</legend>
             <div class="po-juice-grid">
-              <label>Breakfast<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
-              <label>Lunch<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
-              <label>Dinner<select id="po-juice-Dinner" aria-label="Dinner table juice"></select></label>
+              <label id="po-juice-field-Breakfast">Breakfast<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
+              <label id="po-juice-field-Lunch">Lunch<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
+              <label id="po-juice-field-Dinner">Dinner<select id="po-juice-Dinner" aria-label="Dinner table juice"></select></label>
             </div>
             <button type="button" class="secondary" id="po-confirm-juices">Confirm selections</button>
           </fieldset>
@@ -112,7 +131,7 @@
         <span data-po-summary="Lunch">Lunch · 0 guests · 0 tables</span>
         <span data-po-summary="Dinner">Dinner · 0 guests · 0 tables</span>
       </div>
-      <p id="po-no-soft-note" class="po-hint" hidden>Soft drinks, juices, mixers and water are excluded while the soft drinks package is off.</p>
+      <p id="po-no-soft-note" class="po-hint" hidden>No meal drink packages selected. Selected recipes and manually added products are still included.</p>
       <p id="po-no-alcohol-note" class="po-hint">Alcohol package off. Alcoholic ingredients are excluded.</p>
       <details class="po-manual-entry"><summary>Add a manual item</summary>
         <div class="po-grid po-manual-grid">
@@ -152,6 +171,9 @@
     <p id="po-issues" class="po-hint" role="status" hidden></p>
     <div id="po-detail-actions" hidden><button type="button" class="secondary" id="po-reset-overrides">Reset All Edits</button></div>
   </div>
+      <div class="po-final-action">
+      <button type="button" id="po-toggle-export" aria-expanded="false" aria-controls="po-save-export">Preview &amp; Save</button>
+      </div>
       <section id="po-save-export" class="po-save-export" hidden aria-label="Save, preview or download the purchase order">
       <h3>Supplier preview & draft saving</h3>
       <p class="po-hint">Save the current quantities before previewing or downloading a supplier or warehouse order.</p>
