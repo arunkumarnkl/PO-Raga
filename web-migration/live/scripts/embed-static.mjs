@@ -14,9 +14,8 @@ for(const name of allowed){
  const contents=fs.readFileSync(file,name.endsWith(".jpg")?"base64":"utf8");
  map["/"+name]=internal&&name==="index.html"?contents.replace("STAGING BUILD · SECURE PO","INTERNAL · SECURE PO"):contents;
 }
-map["/"]=map["/index.html"];
-if(Object.keys(map).length!==allowed.length+1)throw Error("Embedded asset inventory mismatch");
+if(Object.keys(map).length!==allowed.length)throw Error("Embedded asset inventory mismatch");
 const encoded=JSON.stringify(map);
-if(encoded.length>460000)throw Error("Public assets exceed Worker embedding limit");
-fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\n",{mode:0o600});
+if(encoded.length>400000)throw Error("Public assets exceed Worker embedding limit");
+fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\nEMBEDDED_ASSETS[\"/\"]=EMBEDDED_ASSETS[\"/index.html\"];\n",{mode:0o600});
 console.log("Embedded "+allowed.length+" public UI files in Worker bundle; no data-master files included.");
