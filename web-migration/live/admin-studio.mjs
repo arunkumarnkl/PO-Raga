@@ -181,6 +181,34 @@ export function buildGuestGrid(data,{meal="Dinner",soft="Regular",mixer="Regular
  rows.sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||a.name.localeCompare(b.name));
  return {rows,issues:[...new Set(issues)],guestBands,meal,soft,mixer,service,tableRatio:DEFAULT_GUESTS_PER_TABLE,defaultJuiceId:juiceId,notes:"Only ingredients with active meal formulas, explicit hybrid rules or an alcohol guide for this service are displayed. All values are standalone order-pack estimates. Recipe-only ingredients are excluded because drink servings are unknown. The 700-pax alcohol value is extrapolated unless an explicit matrix anchor exists."};
 }
+export function applyPriceImport(matrix,uploaded,ingredients){
+ const rows=matrix.map(row=>[...row]),header=rows[0];
+ const cols=["Source","ingredient_id","net_price","price_basis","updated_at"].map(h=>header.indexOf(h));
+ if(cols.some(i=>i<0))throw Error("INVALID_PRICE_IMPORT");
+ const [si,ii,pi,bi,ti]=cols,existing=new Map(),repeated=new Set();
+ for(let i=1;i<rows.length;i++){
+  const key=trimmed(rows[i][si])+"|"+id(rows[i][ii]);
+  if(existing.has(key))repeated.add(key);existing.set(key,i);
+ }
+ const seen=new Set(),changes=[];
+ for(const row of uploaded){
+  if(!row||typeof row.ingredientId!=="string"||!/^\d{1,8}$/.test(row.ingredientId)||!Object.hasOwn(ingredients,row.ingredientId)||
+     !["Supplier","Majestics","Unit"].includes(row.source)||!["Single","Pack"].includes(row.basis)||
+     typeof row.price!=="number"||!Number.isFinite(row.price)||row.price<0||row.price>1000000||
+     Math.abs(Math.round(row.price*10000)-row.price*10000)>0.00001)throw Error("INVALID_PRICE_IMPORT");
+  const key=row.source+"|"+row.ingredientId;
+  if(seen.has(key))throw Error("INVALID_PRICE_IMPORT");seen.add(key);
+  if(repeated.has(key))throw Error("DUPLICATE_MASTER_PRICE");
+  const index=existing.get(key),before=index===undefined?null:rows[index];
+  if(before&&before[pi]!==""&&Number(before[pi])===row.price&&before[bi]===row.basis)continue;
+  const after=before?[...before]:header.map(()=>"");
+  after[si]=row.source;after[ii]=row.ingredientId;after[pi]=row.price;after[bi]=row.basis;after[ti]=new Date().toISOString();
+  if(index===undefined)rows.push(after);else rows[index]=after;
+  changes.push({before,after});
+ }
+ if(rows.length>5000)throw Error("MASTER_CAPACITY");
+ return {rows,changes};
+}
 async function snapshot(db,dataset){const r=await db.prepare("SELECT dataset,payload,row_count,imported_at,revision FROM po_master_snapshots WHERE dataset=?").bind(dataset).first();if(!r)throw Error("MASTER_NOT_IMPORTED");return {name:dataset,rows:JSON.parse(r.payload),revision:Number(r.revision||0),importedAt:r.imported_at};}
 async function safeBody(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const t=await request.text();if(t.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(t);}
 export async function adminStudioRoute(request,env,session,csrfOkay){
@@ -275,7 +303,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   const current=await snapshot(env.DB,dataset);
   if(method==="GET"){
    let ingredientNames;
-   if(dataset==="recipe"){
+   if(dataset==="recipe"||dataset==="po_supplier_prices"){
     const ingredientMaster=await snapshot(env.DB,"ingredients");
     ingredientNames=Object.fromEntries(Object.entries(indexIngredients(records(ingredientMaster.rows))).map(([id,item])=>[id,item.item]));
    }
@@ -284,6 +312,24 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   const body=await safeBody(request);
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision!==current.revision)return fail("REVISION_CONFLICT",409);
   const action=method==="PATCH"?"patch":body.operation;
+  if(action==="price-import"){
+   if(dataset!=="po_supplier_prices")return fail("INVALID_DATASET",422);
+   if(!Array.isArray(body.rows)||!body.rows.length||body.rows.length>200)return fail("INVALID_PRICE_IMPORT",422);
+   const ingredients=indexIngredients(records((await snapshot(env.DB,"ingredients")).rows));
+   const {rows,changes}=applyPriceImport(current.rows,body.rows,ingredients);
+   if(changes.some(change=>!can(session,"prices",change.before?"edit":"add")))return fail("ROLE_FORBIDDEN",403);
+   if(!changes.length)return reply({ok:true,revision:current.revision,updated:0});
+   const revision=current.revision+1,stamp=Math.floor(Date.now()/1000);
+   const [updated]=await env.DB.batch([
+    env.DB.prepare("UPDATE po_master_snapshots SET payload=?,row_count=?,revision=revision+1,imported_at=CURRENT_TIMESTAMP WHERE dataset='po_supplier_prices' AND revision=?")
+     .bind(JSON.stringify(rows),rows.length-1,current.revision),
+    env.DB.prepare("INSERT INTO po_master_audit(audit_id,dataset,operation,record_key,actor_id,before_json,after_json,revision,changed_at) SELECT ?,?,?,?,?,?,?,?,? WHERE changes()=1")
+     .bind(crypto.randomUUID(),dataset,"publish:price-import","price-import",session.id,
+      JSON.stringify(changes.map(c=>c.before)),JSON.stringify(changes.map(c=>c.after)),revision,stamp)
+   ]);
+   if(!updated.meta?.changes)return fail("REVISION_CONFLICT",409);
+   return reply({ok:true,revision,updated:changes.length});
+  }
   const allowed=op=>can(session,feature,({add:"add",patch:"edit",delete:"delete"})[op]||"edit");
   if(action!=="batch"&&!allowed(action))return fail("ROLE_FORBIDDEN",403);
   let changed;
@@ -310,6 +356,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
  }catch(e){
   const code=e?.message||"ADMIN_REQUEST_FAILED";
   if(code==="MASTER_NOT_IMPORTED")return fail(code,503);
+  if(["INVALID_PRICE_IMPORT","DUPLICATE_MASTER_PRICE"].includes(code))return fail(code,422);
   if(["INVALID_HYBRID_RULE","INVALID_HYBRID_INGREDIENT","INVALID_HYBRID_METHOD","INVALID_HYBRID_RATE","INVALID_HYBRID_BANDS","INCOMPLETE_HYBRID_BANDS","INVALID_HYBRID_REVISION"].includes(code))return fail(code,422);
   if(["INVALID_SECTION_TITLE","INVALID_BATCH","INVALID_INGREDIENT_CATEGORY","INGREDIENT_CATEGORY_IDS_FULL","DUPLICATE_ALCOHOL_GUIDE_CODE","INVALID_DATASET","INVALID_ROW_INDEX","INVALID_RULE","INVALID_RULE_FORMULA","INVALID_RULE_PACKAGE","INVALID_RULE_INGREDIENT","INVALID_INGREDIENT_MEASURES","INVALID_INGREDIENT_SOURCE_OR_PRICE","INVALID_ALCOHOL_GUIDE","INVALID_GUIDE_QUANTITY","INVALID_SETTING","INVALID_SETTING_VALUE","INVALID_SUPPLIER_PRICE","INVALID_RECIPE_COLUMN","INVALID_RECIPE_TEXT","INVALID_RECIPE_MEASURE","INVALID_EDIT","INVALID_EDIT_COUNT","INVALID_CELL_TEXT","FIELD_NOT_EDITABLE","FIELD_NOT_FOUND","INVALID_ROW_INDEX","MASTER_TOO_LARGE","ADD_NOT_SUPPORTED","DELETE_NOT_SUPPORTED","DUPLICATE_RULE_ID","DUPLICATE_RECIPE_NAME","DUPLICATE_INGREDIENT_ID","INVALID_RECIPE","MASTER_CAPACITY","INVALID_MEAL","INVALID_PACK_OPTION","BODY_TOO_LARGE","JSON_REQUIRED"].includes(code))return fail(code,422);
   console.error("admin_studio_error",String(e?.name||"Error"));

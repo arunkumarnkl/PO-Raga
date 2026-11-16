@@ -242,9 +242,7 @@ test("Full, Table Only and No package apply independently to each meal",()=>{
  assert.deepEqual(result.issues,[]);
  assert.ok(water.Breakfast>0&&water.Lunch>0);
  assert.equal(water.Dinner,0);
- assert.ok(cola.Breakfast>0,"Breakfast uses the existing Lunch soft drink rates if no Breakfast rate is configured");
- assert.equal(cola.Lunch,0);
- assert.equal(cola.Dinner,0);
+ assert.equal(cola,undefined,"Coke is not generated for Breakfast or for the disabled Lunch and Dinner packages");
  assert.ok(mixer.sessionQuantities.Reception>0,"an explicitly selected mocktail keeps its mixer");
  assert.equal(mixer.sessionQuantities.Dinner,0);
  assert.throws(()=>validatePlan({mealPackages:{Dinner:"Maybe"}}),/INVALID_MEAL_PACKAGES/);
@@ -270,4 +268,19 @@ test("Full dinner always adds mixers, mixed meal choices do not add bar juices t
  assert.equal(none.order.find(x=>x.id==="54").source,"Unit");
  assert.equal(none.order.find(x=>x.id==="54").quantity,24,"the same amount moves to Warehouse in individual bottles");
  assert.deepEqual(none.mealRows,[]);
+});
+
+test("Breakfast cola and lemonade never auto-order, but water, juice, Lunch, Dinner and manual entries remain",()=>{
+ const plan=validatePlan({guests:{Breakfast:120,Lunch:120,Dinner:120},mealPackages:{Breakfast:"Full",Lunch:"Full",Dinner:"Full"},
+  manualItems:[{key:"coke-breakfast-extra",catalogId:"100",quantity:1}]});
+ const result=calculateOrder(data,plan);
+ for(const item of ["100","101","102"]){
+  const display=row(result.mealRows,item);
+  assert.equal(display.Breakfast,0);
+  assert.ok(display.Lunch>0);
+  assert.ok(display.Dinner>0);
+ }
+ assert.ok(row(result.mealRows,"54").Breakfast>0);
+ assert.ok(result.mealRows.some(line=>line.Breakfast>0&&/juice/i.test(line.ingredient)));
+ assert.equal(row(result.breakdownRows,"100").manualQuantity,1);
 });

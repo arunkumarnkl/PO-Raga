@@ -69,6 +69,9 @@ export function categoryLabel(master){const c=String(master.category||"").toLowe
 export const isSoftPackageProduct=master=>String(master?.category||"").trim().toLowerCase()!=="cocktail juices"&&["Water","Juices","Soft Beverages","Mixers"].includes(categoryLabel({category:String(master?.category||"").trim()}));
 const softPackageGroup=group=>/^(?:water|small bottled water|juices|juice mixers|soft drinks|mixers)$/i.test(String(group||"").trim());
 function packageAllows(input,meal,group,master){
+ // Breakfast never auto-orders cola or lemonade. This excludes package
+ // rules and meal overrides from Formula Studio, not manual/recipe items.
+ if(meal==="Breakfast"&&/coke|coca[\s-]*cola|\blemonade\b/i.test(String(master?.item||"")))return false;
  if(!input.mealPackages)return input.softPackage!=="None"||!(softPackageGroup(group)||isSoftPackageProduct(master));
  const label=String(group||"").trim().toLowerCase();
  const category=categoryLabel(master||{});

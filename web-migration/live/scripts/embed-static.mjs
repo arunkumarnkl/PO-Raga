@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 const root=fileURLToPath(new URL("../public/",import.meta.url));
-const allowed=["index.html","app.mjs","admin-ui.mjs","hybrid-ui.mjs","po-ui.mjs","permissions.mjs","style.css",...["negroni","rob-roy","white-russian","espresso"].map(name=>"recipe-photos/"+name+".jpg")];
+const allowed=["index.html","app.mjs","admin-ui.mjs","price-import.mjs","hybrid-ui.mjs","po-ui.mjs","permissions.mjs","style.css",...["negroni","rob-roy","white-russian","espresso"].map(name=>"recipe-photos/"+name+".jpg")];
 const internal=process.argv.includes("--internal");
 const output=process.argv.slice(2).find(arg=>arg!=="--internal");
 const map={};
@@ -14,9 +14,8 @@ for(const name of allowed){
  const contents=fs.readFileSync(file,name.endsWith(".jpg")?"base64":"utf8");
  map["/"+name]=internal&&name==="index.html"?contents.replace("STAGING BUILD · SECURE PO","INTERNAL · SECURE PO"):contents;
 }
-map["/"]=map["/index.html"];
-if(Object.keys(map).length!==allowed.length+1)throw Error("Embedded asset inventory mismatch");
+if(Object.keys(map).length!==allowed.length)throw Error("Embedded asset inventory mismatch");
 const encoded=JSON.stringify(map);
 if(encoded.length>400000)throw Error("Public assets exceed Worker embedding limit");
-fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\n",{mode:0o600});
+fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\nEMBEDDED_ASSETS[\"/\"]=EMBEDDED_ASSETS[\"/index.html\"];\n",{mode:0o600});
 console.log("Embedded "+allowed.length+" public UI files in Worker bundle; no data-master files included.");

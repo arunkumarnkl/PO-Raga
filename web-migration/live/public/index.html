@@ -28,21 +28,32 @@
     </div>
   </div>
   <form id="po-form" class="po-form po-tabbed" autocomplete="off">
-    <div class="po-build-tabs" role="tablist" aria-label="Build purchase order">
+    <div id="po-build-tabs" class="po-build-tabs" role="tablist" aria-label="Build purchase order">
       <button type="button" id="po-tab-event" role="tab" aria-controls="po-ribbon" aria-selected="true">1 · Event &amp; sessions</button>
       <button type="button" id="po-tab-calc" role="tab" aria-controls="po-live-main" aria-selected="false" tabindex="-1">2 · Calculation</button>
+      <button type="button" id="po-tab-preview" role="tab" aria-controls="po-save-export" aria-selected="false" tabindex="-1">3 · Preview &amp; Save</button>
+    </div>
+    <ol id="po-wizard-progress" class="po-wizard-progress" aria-label="Purchase order progress" hidden>
+      <li data-po-step-label="event">1 · Event &amp; Sessions</li><li data-po-step-label="calc">2 · Calculation</li><li data-po-step-label="preview">3 · Preview &amp; Save</li>
+    </ol>
+    <div id="po-event-summary" class="po-event-summary" hidden>
+      <div class="po-event-summary-top"><strong id="po-event-summary-main">No venue selected</strong><button type="button" class="secondary" id="po-edit-event" aria-controls="po-ribbon">Edit event</button></div>
+      <div id="po-session-summary" class="po-session-summary" aria-label="Guest and table totals">
+        <span data-po-summary="Breakfast">Breakfast · 0 guests · 0 tables</span>
+        <span data-po-summary="Lunch">Lunch · 0 guests · 0 tables</span>
+        <span data-po-summary="Dinner">Dinner · 0 guests · 0 tables</span>
+      </div>
     </div>
     <div id="po-review-banner" class="po-review-banner" hidden><div><strong id="po-review-summary" aria-live="polite"></strong><ul id="po-review-inline"></ul></div><button type="button" id="po-review-show" class="secondary">Review items</button></div>
     <aside id="po-ribbon" role="tabpanel" aria-labelledby="po-tab-event">
       <section class="po-ribbon-block" id="po-event-inputs" aria-labelledby="po-event-heading">
-        <h3 id="po-event-heading" data-section-title="event">Event &amp; sessions</h3>
+        <h3 id="po-event-heading" tabindex="-1" data-section-title="event">Event &amp; sessions</h3>
+      <div class="po-event-settings-grid">
+      <div class="po-event-core">
       <div class="po-grid po-event-grid">
         <label>Event No <small>(Warehouse PO)</small><input id="po-event-no" maxlength="60" placeholder="e.g. EVT-0248"></label>
         <label>Event date<input name="eventDate" type="date" id="po-date" required></label>
         <label class="po-event-full">Venue<input name="venue" id="po-venue" placeholder="Choose a saved venue or type a new one" required maxlength="150"></label>
-        <label id="po-soft-format">Soft drink format<select id="po-soft"><option selected>Regular</option><option>Glass</option><option>Canned</option></select></label>
-        <label id="po-mixers-field">Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
-        <label class="po-event-full">Alcohol Package<select id="po-alcohol-enabled"><option value="no">No</option><option value="yes">Yes</option></select></label>
       </div>
       <div class="po-grid po-event-extras po-contact-fields">
         <label>Contact on the day<input id="po-contact-name" placeholder="Search saved contacts or type a name" maxlength="130" autocomplete="off"></label>
@@ -66,6 +77,10 @@
         <div class="po-session-line"><b>Reception</b><span aria-label="No separate guest count">—</span><input id="po-hall-Reception" maxlength="100" placeholder="Same as default" aria-label="Reception hall"><span aria-label="No separate table count">—</span></div>
         <div class="po-session-line"><b>Dinner</b><input id="po-d" type="number" min="0" max="100000" value="0" aria-label="Dinner guests"><input id="po-hall-Dinner" maxlength="100" placeholder="Same as default" aria-label="Dinner hall"><input id="po-dt" type="number" min="0" max="10000" placeholder="Auto" aria-label="Dinner tables"></div>
       </div>
+      <p class="po-hint" data-section-title="halls">Halls by session</p>
+      <p class="po-hint">Blank hall fields use the default. The venue address stays the same.</p>
+      </div>
+      <div class="po-event-packages">
       <fieldset class="po-meal-packages"><legend>Drink packages by meal</legend>
         <div class="po-package-grid">
           <div class="po-package-card">
@@ -84,10 +99,16 @@
             <label id="po-table-package-field-Dinner" hidden>Table Only Drink Package<select id="po-table-only-Dinner" aria-label="Dinner Table Only Drink Package"><option value="no" selected>No</option><option value="yes">Yes</option></select></label>
           </div>
         </div>
-        <p class="po-hint">Table Only adds water and table juice. Dinner’s full package also includes mixers.</p>
+        <p class="po-hint">Table Only adds water and table juice. Breakfast does not automatically add Coke, Coke Zero or lemonade. Dinner’s full package includes mixers.</p>
       </fieldset>
-      <p class="po-hint" data-section-title="halls">Halls by session</p>
-      <p class="po-hint">Blank hall fields use the default. The venue address stays the same.</p>
+
+      <div class="po-package-formats">
+        <label id="po-soft-format">Soft drink format<select id="po-soft"><option selected>Regular</option><option>Glass</option><option>Canned</option></select></label>
+        <label id="po-mixers-field">Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
+        <label class="po-event-full">Alcohol Package<select id="po-alcohol-enabled"><option value="no">No</option><option value="yes">Yes</option></select></label>
+      </div>
+      </div>
+      </div>
       <div class="po-event-next"><button type="button" id="po-go-calc">Go to Calculation →</button></div>
       </section>
     </aside>
@@ -123,13 +144,8 @@
       </section>
       </div>
       <div class="po-live-title">
-        <h3 id="po-live-heading" data-section-title="drinks">Live calculation</h3>
+        <h3 id="po-live-heading" tabindex="-1" data-section-title="drinks">Live calculation</h3>
         <span id="po-live-status" class="po-live-status" role="status" aria-live="polite">Ready to calculate</span>
-      </div>
-      <div id="po-session-summary" class="po-session-summary" aria-label="Guest and table totals">
-        <span data-po-summary="Breakfast">Breakfast · 0 guests · 0 tables</span>
-        <span data-po-summary="Lunch">Lunch · 0 guests · 0 tables</span>
-        <span data-po-summary="Dinner">Dinner · 0 guests · 0 tables</span>
       </div>
       <p id="po-no-soft-note" class="po-hint" hidden>No meal drink packages selected. Selected recipes and manually added products are still included.</p>
       <p id="po-no-alcohol-note" class="po-hint">Alcohol package off. Alcoholic ingredients are excluded.</p>
@@ -172,10 +188,12 @@
     <div id="po-detail-actions" hidden><button type="button" class="secondary" id="po-reset-overrides">Reset All Edits</button></div>
   </div>
       <div class="po-final-action">
-      <button type="button" id="po-toggle-export" aria-expanded="false" aria-controls="po-save-export">Preview &amp; Save</button>
+        <button type="button" class="secondary" id="po-back-event">Back to Event</button>
+        <button type="button" id="po-toggle-export" aria-controls="po-save-export">Preview &amp; Save</button>
       </div>
-      <section id="po-save-export" class="po-save-export" hidden aria-label="Save, preview or download the purchase order">
-      <h3>Supplier preview & draft saving</h3>
+    </section>
+    <section id="po-save-export" class="po-save-export" role="tabpanel" aria-labelledby="po-tab-preview" hidden>
+      <div class="po-preview-lead"><h3 id="po-preview-heading" tabindex="-1">Preview &amp; Save</h3><button type="button" class="secondary" id="po-back-calc">Back to Calculation</button></div>
       <p class="po-hint">Save the current quantities before previewing or downloading a supplier or warehouse order.</p>
       <div class="po-actions">
         <button type="button" id="po-save-draft">Save Draft · Unique PO Number</button>
@@ -194,7 +212,6 @@
         <div id="po-export-sources" class="po-export-suppliers"></div>
         <p id="po-export-message" class="po-hint" aria-live="polite"></p>
         <div id="po-word-preview" class="po-word-preview" hidden aria-label="Saved supplier purchase order preview"></div>
-      </section>
       </section>
     </section>
     <section id="po-review-popout" class="po-review-popout" role="region" aria-labelledby="po-review-title" hidden>
@@ -224,7 +241,29 @@
     <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts</button>
     <button type="button" data-admin-tab="permissions" class="secondary">Roles &amp; Permissions</button>
     <button type="button" data-admin-tab="logo" class="secondary" hidden>Company Logo</button>
+    <button type="button" data-admin-tab="appearance" class="secondary" hidden>Appearance</button>
   </nav>
+  <section class="admin-pane" data-admin-pane="appearance" hidden>
+    <h3>Appearance</h3>
+    <p>Choose the layout and colours for everyone using Ragasaan PO. These settings do not change purchase order data or Word files.</p>
+    <fieldset class="po-appearance-options">
+      <legend>Navigation style</legend>
+      <label>Workspace layout<select id="admin-po-navigation">
+        <option value="tabs">Top Tabs</option><option value="wizard">Guided Wizard</option><option value="workbench">Workbench</option>
+      </select></label>
+      <p id="admin-po-nav-description" class="po-hint"></p>
+    </fieldset>
+    <fieldset class="po-appearance-options">
+      <legend>Colour theme</legend>
+      <div class="po-theme-choices">
+        <label><input type="radio" name="po-admin-theme" value="plum" checked><span class="po-theme-chip po-theme-plum" aria-hidden="true"></span>Classic Plum</label>
+        <label><input type="radio" name="po-admin-theme" value="sage"><span class="po-theme-chip po-theme-sage" aria-hidden="true"></span>Sage Linen</label>
+        <label><input type="radio" name="po-admin-theme" value="gold"><span class="po-theme-chip po-theme-gold" aria-hidden="true"></span>Signature Gold</label>
+      </div>
+    </fieldset>
+    <button type="button" id="admin-po-save-appearance" disabled>Save appearance</button>
+    <p id="admin-po-appearance-status" role="status"></p>
+  </section>
   <section class="admin-pane" data-admin-pane="logo" hidden>
     <h3>Company Logo</h3>
     <p>Use the same logo in the app header and on Supplier and Warehouse Word purchase orders.</p>
@@ -240,6 +279,31 @@
     <h3 data-section-title="vendors">Vendors, Venues, Contacts & Supplier Prices</h3>
     <p>Master records are editable individually and saved to protected D1 with revision checks. Back up before editing.</p>
     <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Contacts</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
+    <details id="admin-price-import" class="po-price-import" hidden>
+      <summary>Upload supplier prices from Excel</summary>
+      <p>Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file. Column names and order can vary. Choose the sheet and header row, then confirm the matched fields before reviewing changes.</p>
+      <div class="po-price-format">
+        <div><strong>Ingredient ID or Item Name</strong><small>Use the Ragasaan ID where possible, such as 54. Otherwise use the exact catalog name. Supplier SKUs are not Ragasaan IDs.</small></div>
+        <div><strong>Net Price (£)</strong><small>Price excluding VAT in GBP, e.g. 12.50. Enter one price per row.</small></div>
+        <div><strong>Source</strong><small>Supplier, Majestics or Warehouse (Unit). If it’s the same for the whole file, choose it below.</small></div>
+        <div><strong>Price Basis</strong><small>Pack/Case or Single/Each. Match the price to its unit, or set one default for the file.</small></div>
+      </div>
+      <button type="button" id="admin-price-template" class="secondary">Download CSV template</button>
+      <div class="po-price-file">
+        <label>Choose Excel or CSV<input id="admin-price-file" type="file" accept=".xlsx,.csv"></label>
+        <label>Worksheet<select id="admin-price-sheet" disabled></select></label>
+        <label>Header row<input id="admin-price-header" type="number" min="1" max="3500" value="1" disabled></label>
+      </div>
+      <div id="admin-price-mapping" class="po-price-mapping"></div>
+      <div class="po-price-file">
+        <label>Default source<select id="admin-price-default-source"><option value="">Use source column</option><option>Supplier</option><option>Majestics</option><option value="Unit">Warehouse</option></select></label>
+        <label>Default price basis<select id="admin-price-default-basis"><option value="">Use price-basis column</option><option value="Pack">Pack / case</option><option value="Single">Single / each</option></select></label>
+      </div>
+      <button type="button" class="secondary" id="admin-price-review" disabled>Review price changes</button>
+      <p id="admin-price-import-status" role="status"></p>
+      <div id="admin-price-preview" class="tablewrap"></div>
+      <button type="button" id="admin-price-save" hidden>Apply selected prices</button>
+    </details>
     <div id="admin-vendor-editor"></div>
   </section>
   <section class="admin-pane" data-admin-pane="ingredients" hidden>

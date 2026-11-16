@@ -101,6 +101,8 @@ jobs:
         run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0006_auth_user_deletions.sql
       - name: Add company logo storage
         run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0007_po_company_logo.sql
+      - name: Add workspace appearance settings
+        run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0008_po_workspace_settings.sql
       - name: Bundle approved public UI into the live Worker; route all assets through same Worker version
         run: |
           node live/scripts/embed-static.mjs
@@ -146,7 +148,10 @@ jobs:
                grep -q 'mealPackages' <<< "$pojs" &&
                grep -q 'po-category-tools' <<< "$pojs" &&
                grep -q 'id="po-company-header-logo"' <<< "$html" &&
-               grep -q 'po-word-company-logo' <<< "$pojs"; then
+               grep -q 'po-word-company-logo' <<< "$pojs" &&
+               grep -q 'id="po-tab-preview"' <<< "$html" &&
+               grep -q 'id="admin-po-navigation"' <<< "$html" &&
+               grep -q 'id="admin-price-file"' <<< "$html"; then
               current_revision=true
               break
             fi
@@ -201,13 +206,13 @@ jobs:
           grep -q 'recipe-serving-footer' <<< "$appjs"
           grep -q 'Delete user' <<< "$appjs"
           grep -q 'id="role-permissions-body"' <<< "$html"
-          for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /permissions.mjs /style.css; do
+          for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /permissions.mjs /price-import.mjs /style.css; do
             code=$(curl --retry 8 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$asset")
             test "$code" = 200 || { echo "ASSET_FAILED $asset HTTP $code"; exit 1; }
           done
           adminjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/admin-ui.mjs?revision=$GITHUB_SHA")
           grep -q '/api/admin/roles' <<< "$adminjs"
-          for uri in /api/po/company-logo /api/admin/roles /api/admin/studio/hybrid /api/admin/studio/grid /api/po/options /api/po/orders /api/po/orders/11111111-1111-4111-8111-111111111111/preview?source=Supplier; do
+          for uri in /api/po/workspace-settings /api/po/company-logo /api/admin/roles /api/admin/studio/hybrid /api/admin/studio/grid /api/po/options /api/po/orders /api/po/orders/11111111-1111-4111-8111-111111111111/preview?source=Supplier; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$uri")
             test "$code" = 401 || { echo "AUTH_BOUNDARY_FAILED $uri HTTP $code"; exit 1; }
           done

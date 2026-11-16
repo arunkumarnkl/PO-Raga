@@ -1,6 +1,7 @@
 // Real browser smoke test using synthetic plans. No production credentials or writes.
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
+const {execFileSync}=require("node:child_process");
 const http=require("node:http");
 const path=require("node:path");
 const {chromium}=require("playwright");
@@ -17,6 +18,8 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
  catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
 let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
 const allMeals=["Breakfast","Lunch","Dinner"];
+let appearance={navigation:"tabs",theme:"plum"},priceRevision=1,priceRequest=null;
+let priceRows=[["Supplier","54",8,"Pack",""]];
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null,roleSave=null,removedUser=false;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost"),p=url.pathname;
@@ -25,6 +28,18 @@ const server=http.createServer(async(req,res)=>{
   let data;
   if(req.method!=="GET"){const chunks=[];for await(const c of req)chunks.push(c);data=chunks.length?JSON.parse(Buffer.concat(chunks)):null;}
   if(p==="/api/auth/me")return json({role:req.headers.cookie?.includes("test-admin=1")?"Admin":"Standard user",username:"tester",csrf:"local"});
+  if(p==="/api/po/workspace-settings"){
+   if(req.method==="POST"){assert.ok(req.headers.cookie?.includes("test-admin=1"));appearance=data;}
+   return json(appearance);
+  }
+  if(p==="/api/admin/studio/master/po_supplier_prices"){
+   if(req.method==="POST"){
+    assert.ok(req.headers.cookie?.includes("test-admin=1"));assert.equal(data.expectedRevision,priceRevision);priceRevision++;
+    priceRequest=data;priceRows=data.rows.map(x=>[x.source,x.ingredientId,x.price,x.basis,""]);
+    return json({updated:data.rows.length});
+   }
+   return json({headers:["Source","ingredient_id","net_price","price_basis","updated_at"],ingredientNames:{"54":"Still Water","72":"Orange Juice"},rows:priceRows,revision:priceRevision,rowStart:1});
+  }
   if(p==="/api/po/company-logo"){
    if(req.method==="POST"){
     assert.ok(req.headers.cookie?.includes("test-admin=1"));
@@ -78,7 +93,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/permissions.mjs","/style.css"].includes(p)){res.statusCode=404;return res.end();}
+  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
@@ -330,6 +345,13 @@ async function verify(){
   await $("#po-order-table").getByText("Extra boxes",{exact:false}).waitFor();
   assert.ok(await $("#po-order-table").evaluate(el=>!!(el.compareDocumentPosition(document.getElementById("po-toggle-export"))&Node.DOCUMENT_POSITION_FOLLOWING)));
   assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
+  assert.equal(await $("#po-build-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");
+  await $("#po-tab-preview").click();
+  await $("#po-save-export").waitFor();
+  assert.equal(await $("#po-live-main").isVisible(),false);
+  if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
+  await $("#po-back-calc").click();
+  await $("#po-order-table").getByText("Extra boxes",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Preview & Save"}).click();
   if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
   await $("#po-save-draft").click();
@@ -437,6 +459,67 @@ async function verify(){
   assert.equal(await card.locator("details").getAttribute("open"),"");
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
+  await adminPage.getByRole("button",{name:"Admin Settings"}).click();
+  await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
+  await adminPage.getByLabel("Workspace layout").selectOption("wizard");
+  await adminPage.getByLabel("Sage Linen").check();
+  await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
+  await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
+  assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
+  await adminPage.getByRole("button",{name:"Build PO"}).click();
+  await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
+  assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"sage");
+  assert.equal(await adminPage.locator("#po-build-tabs").isVisible(),false);
+  await adminPage.locator("#po-b").fill("25");
+  await adminPage.locator("#po-go-calc").click();
+  await adminPage.locator("#po-live-main").waitFor();
+  assert.equal(await adminPage.locator("#po-ribbon").isVisible(),false);
+  if(await adminPage.locator("#po-review-popout").isVisible())await adminPage.locator("#po-review-continue").click();
+  await adminPage.locator("#po-back-event").click();
+  assert.equal(await adminPage.locator("#po-b").inputValue(),"25");
+  await adminPage.getByRole("button",{name:"Admin Settings"}).click();
+  await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
+  await adminPage.getByLabel("Workspace layout").selectOption("workbench");
+  await adminPage.getByLabel("Signature Gold").check();
+  await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
+  await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
+  await adminPage.getByRole("button",{name:"Build PO"}).click();
+  await adminPage.locator("#po-ribbon").waitFor();
+  await adminPage.locator("#po-live-main").waitFor();
+  assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"gold");
+  await adminPage.locator("#po-b").fill("20");
+  await adminPage.getByRole("button",{name:"Hide event details",exact:true}).click();
+  assert.equal(await adminPage.locator("#po-ribbon").isVisible(),false);
+  assert.equal(await adminPage.locator("#po-live-main").isVisible(),true);
+  await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
+  assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
+  await adminPage.getByRole("button",{name:"Admin Settings"}).click();
+  await adminPage.locator('[data-admin-tab="vendors"]').click();
+  await adminPage.getByLabel("Data table").selectOption("po_supplier_prices");
+  await adminPage.locator("#admin-price-import summary").click();
+  const xlsx=execFileSync("python3",["-c",[
+    "import io,sys,zipfile",
+    "out=io.BytesIO()",
+    "files={",
+    "'xl/workbook.xml':'<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Price List\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>',",
+    "'xl/_rels/workbook.xml.rels':'<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/></Relationships>',",
+    "'xl/worksheets/sheet1.xml':'<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Catalog prices</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>Description</t></is></c><c r=\"B2\" t=\"inlineStr\"><is><t>Net Price</t></is></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>Still Water</t></is></c><c r=\"B3\"><v>9.25</v></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>No master item</t></is></c><c r=\"B4\"><v>7</v></c></row></sheetData></worksheet>'}",
+    "with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:",
+    " for name,content in files.items(): z.writestr(name,content)",
+    "sys.stdout.buffer.write(out.getvalue())"
+   ].join("\n")]);
+  await adminPage.getByLabel("Choose Excel or CSV",{exact:true}).setInputFiles({name:"Supplier Prices.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:xlsx});
+  await adminPage.getByText("Check the detected header row and column matches.",{exact:true}).waitFor();
+  assert.equal(await adminPage.getByLabel("Header row",{exact:true}).inputValue(),"2");
+  assert.equal(await adminPage.getByLabel("Item Name column",{exact:true}).inputValue(),"0");
+  await adminPage.getByLabel("Default source").selectOption("Supplier");
+  await adminPage.getByLabel("Default price basis").selectOption("Pack");
+  await adminPage.getByRole("button",{name:"Review price changes",exact:true}).click();
+  await adminPage.getByText("Update existing",{exact:true}).waitFor();
+  await adminPage.getByText(/Ingredient not matched/).waitFor();
+  await adminPage.getByRole("button",{name:"Apply 1 selected price",exact:true}).click();
+  await adminPage.getByText("1 supplier price saved. Existing PO snapshots are unchanged.",{exact:true}).waitFor();
+  assert.deepEqual(priceRequest.rows,[{ingredientId:"54",source:"Supplier",basis:"Pack",price:9.25}]);
   await context.close();
   console.log("Live Split browser smoke test passed");
  }finally{await browser.close();}
