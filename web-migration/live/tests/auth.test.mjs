@@ -28,7 +28,7 @@ test("random session tokens, cookie parser, origin check and secret comparisons"
  assert.equal((await sha256Hex("secret")).length,64);
 });
 class FakeD1 {
- constructor(){this.users=[],this.setup=null,this.sessions=[],this.attempts=new Map(),this.events=[];}
+ constructor(){this.users=[],this.setup=null,this.sessions=[],this.attempts=new Map(),this.events=[];this.roleMatrix=new Map();}
  prepare(statement){const db=this;let args=[];return {bind(...items){args=items;return this;},first(){return db.sql(statement,args,"first");},all(){return db.sql(statement,args,"all");},run(){return db.sql(statement,args,"run");}};}
  async batch(statements){const output=[];for(const s of statements)output.push(await s.run());return output;}
  async sql(q,a,op){
@@ -36,6 +36,7 @@ class FakeD1 {
   if(q.startsWith("INSERT INTO auth_users")){if(this.users.some(x=>x.username.toLowerCase()===a[1].toLowerCase()))throw Error("duplicate username");this.users.push({id:a[0],username:a[1],password_hash:a[2],role:a[3],must_reset:a[4],created_at:a[5]});return {success:true};}
   if(q.startsWith("INSERT INTO auth_setup")){if(this.setup)throw Error("duplicate setup");this.setup=a[0];return {success:true};}
   if(q.startsWith("INSERT INTO auth_events")){this.events.push(a);return {success:true};}
+  if(q.startsWith("SELECT permissions_json FROM auth_role_permissions"))return this.roleMatrix.get(a[0])||null;
   if(q.startsWith("SELECT failures,window_started FROM auth_login_attempts"))return this.attempts.get(a[0])||null;
   if(q.startsWith("INSERT INTO auth_login_attempts")){const old=this.attempts.get(a[0]);this.attempts.set(a[0],old?{failures:old.failures+1,window_started:old.window_started}:{failures:1,window_started:a[1]});return {success:true};}
   if(q.startsWith("DELETE FROM auth_login_attempts")){this.attempts.delete(a[0]);return {success:true};}

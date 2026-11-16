@@ -1,3 +1,4 @@
+import {can,DATASET_FEATURE} from "./public/permissions.mjs";
 import {recipePhoto,photoKey} from "./recipe-photos.mjs";
 const RECIPES = "recipe";
 export const IMPORTABLE_DATASETS=Object.freeze([
@@ -46,8 +47,8 @@ export async function getCatalog(request,env,session){
  const dataset=name==="recipes"?RECIPES:name;
  if(!IMPORTABLE_DATASETS.includes(dataset))return new Response('{"ok":false,"error":"CATALOG_NOT_FOUND"}',{status:404,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
  if(!session||session.must_reset)return new Response('{"ok":false,"error":"LOGIN_REQUIRED"}',{status:401,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
- if(session.role==="Bartenders"&&dataset!=="recipe")return new Response('{"ok":false,"error":"ROLE_FORBIDDEN"}',{status:403,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
- if(session.role==="Standard user"&&!["recipe","ingredients"].includes(dataset))return new Response('{"ok":false,"error":"ROLE_FORBIDDEN"}',{status:403,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+ const feature=name==="recipes"?(new URL(request.url).searchParams.get("management")==="1"?"recipes":"recipeBook"):DATASET_FEATURE[dataset];
+ if(!can(session,feature))return new Response('{"ok":false,"error":"ROLE_FORBIDDEN"}',{status:403,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
  const record=await env.DB.prepare("SELECT payload,imported_at,row_count FROM po_master_snapshots WHERE dataset=?").bind(dataset).first();
  if(!record)return new Response('{"ok":false,"error":"CATALOG_NOT_IMPORTED"}',{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
  const extra=async dataset=>{
@@ -55,7 +56,7 @@ export async function getCatalog(request,env,session){
   return master?JSON.parse(master.payload):[];
  };
  const [masters,photos]=name==="recipes"?await Promise.all([extra("ingredients"),extra("po_recipe_images")]):[[],[]];
- const doc=renderCatalog(name,JSON.parse(record.payload),session.role,masters,photos);
+ const doc=renderCatalog(name,JSON.parse(record.payload),"Admin",masters,photos);
  if(!doc)return new Response('{"ok":false,"error":"ROLE_FORBIDDEN"}',{status:403,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
  return new Response(JSON.stringify({ok:true,...doc,importedAt:record.imported_at}),{status:200,headers:{"Content-Type":"application/json","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY"}});
 }

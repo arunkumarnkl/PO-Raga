@@ -1,5 +1,9 @@
+import {can} from "./permissions.mjs";
 // Live Split purchase workspace. All purchasing decisions are calculated by the Worker.
 export function mountPoUI({call,say,$,getProfile,showTool}){
+ const permitted=(feature,action)=>can(getProfile(),feature,action);
+ const canSave=()=>!readOnlyOrder&&permitted("orders",savedDraft?"edit":"add");
+ let readOnlyOrder=false,openedArchive=false;
  const MEALS=["Breakfast","Lunch","Dinner"],columns=["Breakfast","Lunch","Reception","Dinner"],hallFields=["Default",...columns];
  const CATEGORY_SEQUENCE=["Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne","Beer","Wines","Spirits","Tequila","Liqueur","Puree & Syrups","Garnish","Glassware","Unit List","Others"];
  let options=null,drinks=[],alcohol=[],manualItems=[],mealOverrides={},componentOverrides={},quantityOverrides={},sourceOverrides={},mealColumnOverrides={};
@@ -451,6 +455,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   }
   if(!sections.size&&!table.querySelector(".po-category-header"))body.append(el("p","No products match these filters."));
   $("po-row-count").textContent=visible.length+" of "+rows.length+" product lines · empty product slots aren’t ordered.";
+  applyPOControls();
  }
  function renderResult(result){
   last=result;removedLines.clear();
@@ -474,7 +479,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  function cancelCalculation(){
   clearTimeout(calculationTimer);calculationTimer=null;requestSerial++;
   activeCalculation?.abort();activeCalculation=null;
-  $("po-recalculate").disabled=false;
+  $("po-recalculate").disabled=!canSave();
   $("po-output").removeAttribute("aria-busy");
  }
  function scheduleCalculation(){
@@ -485,7 +490,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   calculationTimer=setTimeout(()=>{calculationTimer=null;calculate();},325);
  }
  async function calculate(){
-  if(!getProfile()||getProfile().role==="Bartenders"||$("po-workspace").hidden)return;
+  if(!permitted("orders")||$("po-workspace").hidden||readOnlyOrder)return;
   cancelCalculation();
   const serial=requestSerial,controller=new AbortController();activeCalculation=controller;
   $("po-recalculate").disabled=true;$("po-output").setAttribute("aria-busy","true");
@@ -501,7 +506,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    if(serial===requestSerial)liveStatus((last?"Quantities not updated · ":"Calculation unavailable · ")+e.message,"error");
   }finally{
    if(serial===requestSerial){
-    activeCalculation=null;$("po-recalculate").disabled=false;$("po-output").removeAttribute("aria-busy");
+    activeCalculation=null;$("po-recalculate").disabled=!canSave();$("po-output").removeAttribute("aria-busy");
    }
   }
  }
@@ -555,7 +560,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  function updateReview(){
   const checks=reviewChecks();
   const banner=$("po-review-banner");
-  banner.hidden=!checks.length;
+  banner.hidden=readOnlyOrder||!checks.length;
   $("po-review-summary").textContent=checks.length+" "+(checks.length===1?"check":"checks")+" left";
   reviewList("po-review-inline",checks);
   for(const node of $("po-form").querySelectorAll(".po-needs-review:not([data-po-wine])"))node.classList.remove("po-needs-review");
@@ -590,10 +595,23 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    btn.setAttribute("aria-selected",String(selected));btn.tabIndex=selected?0:-1;$(section).hidden=!selected;
   }
   if(tab==="calc")renderTable();
-  updateReview();
-  if(warn&&changed)openReview($("po-tab-"+tab));
+  applyPOControls();updateReview();
+  if(warn&&changed&&!readOnlyOrder)openReview($("po-tab-"+tab));
+ }
+ function applyPOControls(){
+  const write=canSave();
+  for(const host of [$("po-ribbon"),$("po-live-main")])for(const field of host.querySelectorAll("input,select,textarea,button")){
+   if(field.closest("#po-save-export, .po-table-tools")||["po-go-calc"].includes(field.id)||field.classList.contains("po-category-toggle"))continue;
+   if(!write){if(!field.disabled)field.dataset.permissionDisabled="1";field.disabled=true;}
+   else if(field.dataset.permissionDisabled){delete field.dataset.permissionDisabled;field.disabled=false;}
+  }
+  $("po-save-draft").hidden=!write;
+  $("po-recalculate").disabled=!write;
+  $("po-toggle-export").hidden=!write&&!(permitted("word")&&savedDraft);
+  $("po-toggle-export").textContent=write?"Preview & Save":"Supplier Word orders";
  }
  function setExportPanel(open){
+  applyPOControls();
   $("po-save-export").hidden=!open;$("po-toggle-export").setAttribute("aria-expanded",String(open));
  }
 
@@ -607,7 +625,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   updateReview();
  }
  async function loadExportOptions(){
-  if(!savedDraft||dirty){$("po-word-export").hidden=true;return;}
+  if(!permitted("word")||!savedDraft||dirty){$("po-word-export").hidden=true;return;}
   const draft=savedDraft,version=workspaceSerial;
   const info=await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/export-options");
   if(savedDraft!==draft||dirty||version!==workspaceSerial)return;
@@ -715,6 +733,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   finally{button.disabled=false;}
  }
  async function saveDraft(){
+  if(!canSave())return;
   const info=plan();
   if(!info.eventDate||info.venue.length<2){say("Enter the event date and venue before saving.");openReview($("po-save-draft"));return;}
   const btn=$("po-save-draft");btn.disabled=true;
@@ -722,7 +741,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   try{
    const result=await call(savedDraft?"/api/po/orders/"+savedDraft.id:"/api/po/orders",savedDraft?"PATCH":"POST",{...info,...(savedDraft?{expectedRevision:savedDraft.revision}:{})});
    if(version!==workspaceSerial)return;
-   savedDraft=result.order;
+   savedDraft=result.order;openedArchive=false;applyPOControls();
    if(atEdit!==editSerial){
     $("po-save-status").textContent="Saved draft "+savedDraft.number+". Newer edits are not saved yet.";
     return;
@@ -742,6 +761,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   if(lookup!==lookupSerial||$("po-history").hidden)return;
   workspaceSerial++;cancelCalculation();
   savedDraft=doc.order.status==="Draft"?{id:doc.order.id,number:doc.order.number,revision:doc.order.revision}:null;
+  openedArchive=true;readOnlyOrder=savedDraft?!permitted("orders","edit"):!permitted("orders","add");
   dirty=false;
   priorEventName=p.eventName&&p.eventName!==p.venue?p.eventName:"";$("po-event-no").value=p.eventNumber||"";$("po-guests-per-table").value=p.guestsPerTable||10;$("po-date").value=p.eventDate;$("po-venue").value=p.venue;
   contactId=String(p.contactOnDayId||"");
@@ -776,7 +796,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   quantityOverrides=p.quantityOverrides||{};sourceOverrides=p.sourceOverrides||{};
   renderSelection();showTool("po-workspace");closeReview(false);setTab("calc",false);setExportPanel(false);
   $("po-save-status").textContent="Opened "+item.number+" · revision "+item.revision+(item.status!=="Draft"?" (new save will create a new draft)":"");
-  renderResult(doc.snapshot);
+  renderResult(doc.snapshot);applyPOControls();
   liveStatus("Saved quantities shown","ready");
  }
  function renderHistory(){
@@ -817,7 +837,8 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
      say(deleting?"PO moved to Deleted POs.":"PO restored to Stored POs.",true);
     }catch(e){say(e.message);archive.disabled=false;}
    });
-   const actions=el("div");actions.className="po-archive-actions";actions.append(showDeleted?archive:button);if(!showDeleted)actions.append(archive);
+   const actions=el("div");actions.className="po-archive-actions";actions.append(button);
+   if(permitted("orders","delete"))actions.append(archive);
    row.append(el("span",item.number+" · "+item.eventName),actions);parent.append(row);
   }
   if(!historyOrders.length)body.append(el("p",showDeleted?"No deleted purchase orders.":"No saved purchase orders."));
@@ -835,12 +856,13 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   finally{button.disabled=false;}
  }
  $("open-po").addEventListener("click",async()=>{
-  if(!getProfile()||getProfile().role==="Bartenders")return;
+  if(!permitted("orders","add"))return;
+  if((openedArchive&&readOnlyOrder)||(savedDraft&&!permitted("orders","edit")))resetWorkspace();
   const lookup=++lookupSerial;
   try{
    const data=await call("/api/po/options");
    if(lookup!==lookupSerial)return;
-   options=data;populateOptions();renderSelection();renderManualItems();showAlcohol();showSoftPackage();showTool("po-workspace");updateReview();
+   options=data;populateOptions();renderSelection();renderManualItems();showAlcohol();showSoftPackage();showTool("po-workspace");applyPOControls();updateReview();
    if(!savedDraft||dirty||!last)scheduleCalculation();
   }catch(e){say("Cannot open PO workspace: "+e.message);}
  });
@@ -880,7 +902,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   if(open)setTab("calc",false);setExportPanel(open);
   if(!open)closeReview(false);
   if(open){
-   if(!openReview($("po-toggle-export")))$("po-save-export").scrollIntoView({block:"nearest"});
+   if(readOnlyOrder||!openReview($("po-toggle-export")))$("po-save-export").scrollIntoView({block:"nearest"});
    if(savedDraft&&!dirty&&$("po-word-export").hidden)try{await loadExportOptions();}catch(e){exportStatus("Word options: "+e.message,true);}
   }
  });
@@ -931,7 +953,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  for(const id of ["po-filter-supplier","po-filter-category","po-filter-search"])$(id).addEventListener("input",renderTable);
  $("po-save-draft").addEventListener("click",saveDraft);
  $("po-history-open").addEventListener("click",async()=>{
-  if(!getProfile()||getProfile().role==="Bartenders")return;
+  if(!permitted("orders"))return;
   lookupSerial++;
   try{if(await loadHistory(true))showTool("po-history");}
   catch(e){say("Could not load stored orders: "+e.message);}
@@ -981,9 +1003,8 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  searchable("po-contact-name",()=>options?.contacts?.map(x=>({...x,detail:x.phone||"No phone saved"})),item=>{chooseContact(item);markUnsaved();},{showMeta:true,searchMeta:true});
  searchable("po-drink-filter",()=>options?.recipes,()=>updateReview());
  searchable("po-manual-catalog",()=>availableCatalog().map(x=>({...x,detail:sourceLabel(x.source)+" · "+x.id})),item=>{},{showMeta:true,searchMeta:true});
- return {
-  leave(){lookupSerial++;closeReview(false);cancelCalculation();for(const picker of pickers.values())picker.close();},
-  reset(){
+ function resetWorkspace(){
+   readOnlyOrder=false;openedArchive=false;
    workspaceSerial++;lookupSerial++;cancelCalculation();
    options=last=savedDraft=autoContact=null;dirty=true;historyOrders=[];historyOffset=null;
    drinks=[];alcohol=[];categorySlots.clear();expandedCategories.clear();collapsedCategories.clear();removedLines.clear();reviewedJuices={};reviewedTables={};drinksNone=false;priorEventName="";manualItems=[];mealOverrides={};mealColumnOverrides={};componentOverrides={};quantityOverrides={};sourceOverrides={};
@@ -999,6 +1020,6 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    for(const chip of $("po-session-summary").querySelectorAll("[data-po-summary]"))chip.textContent=chip.dataset.poSummary+" · 0 guests · 0 tables";
    for(const picker of pickers.values())picker.close();manualKind();
    liveStatus("Ready to calculate");showAlcohol();showSoftPackage();updateHallControls();
-  }
- };
+ }
+ return {reset:resetWorkspace,leave(){lookupSerial++;closeReview(false);cancelCalculation();for(const picker of pickers.values())picker.close();}};
 }
