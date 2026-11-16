@@ -63,7 +63,9 @@ test("DOCX is a standards-compliant ZIP with category headings, three purchasing
  assert.ok(xml.includes('w:tblLayout w:type="fixed"'));
  assert.ok(xml.includes('w:tblHeader w:val="true"'));
  assert.ok(xml.includes('w:pgSz w:w="11906" w:h="16838"'));
- assert.ok(xml.includes("RAGASAAN")&&xml.includes("PURCHASE ORDER"));
+ assert.ok(xml.includes("PURCHASE ORDER"));
+ assert.doesNotMatch(xml,/>RAGASAAN</);
+ assert.doesNotMatch(xml,/<w:drawing>/);
  assert.ok(xml.includes("WATER")&&xml.includes("JUICES")&&xml.includes("SOFT DRINKS")&&xml.includes("MIXERS"));
  const itemTable=tables[2];
  assert.equal((itemTable.match(/<w:tc>/g)||[]).length,3+4+4*3);
@@ -178,4 +180,19 @@ test("Word export UI only displays once a saved revision is available",()=>{
  assert.ok(ui.includes("expectedRevision:savedDraft.revision"));
  assert.ok(ui.includes("dirty=true"));
  assert.ok(ui.includes("getProfile()?.csrf"));
+});
+
+test("The saved company logo is a real, embedded image in supplier and warehouse Word headers",()=>{
+ const companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
+ for(const source of ["Supplier","Unit"]){
+  const parts=unzipEntries(createSupplierDocx({order,snapshot:saved,source,vendor,delivery:{...delivery,eventNumber:"EVT-25"},companyLogo,masters}));
+  const firstRow=parts["word/document.xml"].split("</w:tr>")[0];
+  assert.ok(firstRow.includes('<a:blip r:embed="rId3"/>'));
+  assert.ok(firstRow.includes('<wp:extent cx="1316736" cy="548640"/>'));
+  assert.ok(firstRow.includes(source==="Unit"?"WAREHOUSE PURCHASE ORDER":"PURCHASE ORDER"));
+  assert.doesNotMatch(firstRow,/>RAGASAAN</);
+  assert.match(parts["word/_rels/document.xml.rels"],/Target="media\/company-logo\.png"/);
+  assert.match(parts["[Content_Types].xml"],/Extension="png" ContentType="image\/png"/);
+  assert.ok(parts["word/media/company-logo.png"]);
+ }
 });

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {createSupplierDocx} from "../supplier-docx.mjs";
+const companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
 const dir=process.argv[2]||"/tmp/ragasaan-docx-fixtures";
 fs.mkdirSync(dir,{recursive:true});
 const order={po_number:"RAG-2026-00042",event_name:"Example Reception",venue:"Sample Hall",revision:2};
@@ -25,4 +26,4 @@ const halls={Breakfast:"Grand Ballroom",Reception:"Garden Terrace",Dinner:"Grand
 const split=make(8);
 split.order=split.order.map((item,i)=>({...item,orderHallQuantities:i===0?
  [{hall:halls.Reception,quantity:1}]:[{hall:halls.Reception,quantity:1},{hall:halls.Dinner,quantity:i}]}));
-fs.writeFileSync(path.join(dir,"split-locations.docx"),createSupplierDocx({order,snapshot:split,source:"Supplier",vendor,delivery:{...delivery,halls}}));
+fs.writeFileSync(path.join(dir,"split-locations.docx"),createSupplierDocx({order,snapshot:split,source:"Supplier",vendor,delivery:{...delivery,halls},companyLogo}));

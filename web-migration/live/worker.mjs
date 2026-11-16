@@ -10,6 +10,7 @@ import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,ver
 import {getCatalog} from "./catalog.mjs";
 import {calculationRoute,optionsRoute} from "./po-api.mjs";
 import {historyRoute} from "./po-history.mjs";
+import {loadCompanyLogo,readLogoUpload} from "./company-logo.mjs";
 import {adminStudioRoute} from "./admin-studio.mjs";
 const SESSION_SECONDS=8*60*60,WINDOW_SECONDS=15*60,MAX_FAILURES=6;
 const safeHeaders={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"};
@@ -213,6 +214,18 @@ async function route(request,env){
  if(path==="/api/auth/password"&&method==="POST")return changePassword(request,env.DB,session);
  if(!session)return anonymous();
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
+ if(path==="/api/po/company-logo"){
+  if(method==="GET")return json({ok:true,logo:await loadCompanyLogo(env.DB)});
+  if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
+  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  const logo=await readLogoUpload(request),stamp=now();
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO po_company_logo (singleton,data_url,updated_by,updated_at) VALUES (1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET data_url=excluded.data_url,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(logo,session.id,stamp),
+   env.DB.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"po_company_logo_updated",stamp)
+  ]);
+  return json({ok:true,logo});
+ }
  if(path.startsWith("/api/catalog/")&&method==="GET")return getCatalog(request,env,session);
  if(path==="/api/po/titles"&&method==="GET"){
   const record=await env.DB.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='po_ui_titles'").first();

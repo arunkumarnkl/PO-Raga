@@ -15,6 +15,7 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
   {id:"401",name:"Example Red Wine",category:"Red Wine",services:["From Bar","On Table"]},{id:"701",name:"Example Tequila",category:"Tequila",services:["Bar"]}],
  juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
  catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
+let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
 const allMeals=["Breakfast","Lunch","Dinner"];
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null,roleSave=null,removedUser=false;
 const server=http.createServer(async(req,res)=>{
@@ -24,6 +25,14 @@ const server=http.createServer(async(req,res)=>{
   let data;
   if(req.method!=="GET"){const chunks=[];for await(const c of req)chunks.push(c);data=chunks.length?JSON.parse(Buffer.concat(chunks)):null;}
   if(p==="/api/auth/me")return json({role:req.headers.cookie?.includes("test-admin=1")?"Admin":"Standard user",username:"tester",csrf:"local"});
+  if(p==="/api/po/company-logo"){
+   if(req.method==="POST"){
+    assert.ok(req.headers.cookie?.includes("test-admin=1"));
+    assert.equal(req.headers["x-csrf-token"],"local");
+    companyLogo=data.logo;
+   }
+   return json({logo:companyLogo});
+  }
   if(p==="/api/admin/diagnostics")return json({});
   if(p==="/api/admin/users")return json({users:[
    {id:"11111111-1111-4111-8111-111111111111",username:"tester",role:"Admin",protected:1,must_reset:0},
@@ -63,7 +72,7 @@ const server=http.createServer(async(req,res)=>{
    assert.equal(data.source,"Unit");assert.equal(data.eventNumber,"EVT-24");assert.equal(data.vendorId,"");
    const {createSupplierDocx}=await import("../supplier-docx.mjs");
    const bytes=createSupplierDocx({order:{po_number:order.number,event_name:order.eventName,venue:order.venue},
-    snapshot:warehouse,source:"Unit",delivery:{...data,halls}});
+    snapshot:warehouse,source:"Unit",delivery:{...data,halls},companyLogo});
    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.wordprocessingml.document");
    res.setHeader("Content-Disposition",'attachment; filename="warehouse.docx"');return res.end(bytes);
   }
@@ -127,6 +136,8 @@ async function verify(){
   const $=s=>page.locator(s);
   const upToDate=()=>page.locator('#po-live-status[data-state="ready"]').waitFor({state:"attached"});
   await page.goto("http://127.0.0.1:"+server.address().port);
+  await $("#po-company-header-logo").waitFor();
+  assert.equal(await $(".topbar .logo").count(),0);
   await page.getByRole("button",{name:"Build PO"}).click();
   await upToDate();
   assert.equal(await $(".po-table-scroller").count(),0,"no nested table scroller");
@@ -328,6 +339,8 @@ async function verify(){
   assert.equal(await $("#po-export-sources select").count(),0);
   await $("#po-export-time").fill("17:00");
   await page.getByRole("button",{name:"Preview saved purchase order for Unit"}).click();
+  await $("#po-word-preview .po-word-company-logo").waitFor();
+  assert.equal(await $("#po-word-preview .po-word-company-logo").getAttribute("src"),companyLogo);
   await page.getByText("Event No: EVT-24",{exact:true}).waitFor();
   assert.deepEqual(await $("#po-word-preview th").allTextContents(),["Item Name","Garden hall","Main hall","Remarks"]);
   assert.deepEqual(await $("#po-word-preview tr").last().locator("td").allTextContents(),["Extra boxes","","2 boxes",""]);
@@ -374,6 +387,14 @@ async function verify(){
   const adminPage=await context.newPage();adminPage.setDefaultTimeout(8000);
   await adminPage.goto("http://127.0.0.1:"+server.address().port);
   await adminPage.getByRole("button",{name:"Admin Settings"}).click();
+  await adminPage.getByRole("button",{name:"Company Logo",exact:true}).click();
+  await adminPage.locator("#admin-company-logo-preview").waitFor();
+  await adminPage.getByLabel("Choose logo").setInputFiles(path.join(root,"recipe-photos/rob-roy.jpg"));
+  await adminPage.getByText("Logo preview ready to save.",{exact:true}).waitFor();
+  await adminPage.getByRole("button",{name:"Save logo",exact:true}).click();
+  await adminPage.getByText("Company logo saved.",{exact:true}).waitFor();
+  assert.match(companyLogo,/^data:image\/jpeg;base64,/);
+  assert.equal(await adminPage.locator("#po-company-header-logo").getAttribute("src"),companyLogo);
   await adminPage.getByRole("button",{name:"Roles & Permissions",exact:true}).click();
   const deletePermission=adminPage.getByRole("checkbox",{name:"Purchase orders delete",exact:true});
   await deletePermission.waitFor();

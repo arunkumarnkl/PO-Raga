@@ -732,11 +732,17 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   const target=$("po-word-preview");
   button.disabled=true;exportStatus("Loading saved supplier quantities...");
   try{
-   const data=await call("/api/po/orders/"+encodeURIComponent(savedDraft.id)+"/preview?source="+encodeURIComponent(source));
+   const [data,branding]=await Promise.all([
+    call("/api/po/orders/"+encodeURIComponent(savedDraft.id)+"/preview?source="+encodeURIComponent(source)),
+    call("/api/po/company-logo")
+   ]);
    if(data.revision!==savedDraft.revision)throw Error("The saved order changed. Reopen the latest revision.");
    target.replaceChildren();
    const header=el("div");header.className="po-word-preview-heading";
-   const title=el("h4",source==="Unit"?"RAGASAAN · WAREHOUSE PURCHASE ORDER":"RAGASAAN · PURCHASE ORDER");
+   if(branding.logo){
+    const logo=el("img");logo.className="po-word-company-logo";logo.alt="Company logo";logo.src=branding.logo;header.append(logo);
+   }
+   const title=el("h4",source==="Unit"?"WAREHOUSE PURCHASE ORDER":"PURCHASE ORDER");
    const close=el("button","Close Preview");close.type="button";close.className="secondary";
    close.addEventListener("click",()=>{target.hidden=true;});
    header.append(title,close);target.append(header);

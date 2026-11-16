@@ -1,4 +1,5 @@
 import {can} from "./public/permissions.mjs";
+import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
 import {loadMasters,validatePlan,loadLookupMasters} from "./po-api.mjs";
 import {masterText,masterSelection} from "./po-master-options.mjs";
@@ -121,7 +122,8 @@ export async function historyRoute(request,env,session,csrfOkay){
   let bytes;
   const snapshot=JSON.parse(record.snapshot_json);
   const saved=JSON.parse(record.plan_json||"{}");
-  try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,
+  const companyLogo=await loadCompanyLogo(env.DB);
+  try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,companyLogo,
    delivery:{...fields,halls:resolveHalls(saved.halls),defaultHall:saved.halls?.Default},masters:masters.ingredients});}
   catch(e){return refuse(["SUPPLIER_HAS_NO_ITEMS","INVALID_SAVED_SNAPSHOT","INVALID_SNAPSHOT_ITEM","SUPPLIER_MASTER_INCOMPLETE","DOCUMENT_TOO_LARGE","INVALID_PO_METADATA"].includes(e.message)?e.message:"WORD_EXPORT_FAILED",422);}
   const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:fields.source==="Unit"?"Warehouse":vendor?.vendor_name,venue:record.venue});

@@ -120,7 +120,7 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
 }
 
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
-export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()=>{}}){
+export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()=>{},onCompanyLogo=()=>{}}){
  const EDITABLE={
   ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
   po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
@@ -131,10 +131,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","recipes","formulas","users","permissions"];
+ const panes=["vendors","ingredients","recipes","formulas","users","permissions","logo"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ const paneAllowed=tab=>tab==="logo"?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  function updateRoleMatrix(){
@@ -568,6 +568,50 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    for(const entry of audit.events.slice(0,25)){out.append(el("div",new Date(entry.changed_at*1000).toLocaleString()+" · "+entry.dataset+" · "+entry.operation+" · "+entry.record_key+" · rev "+entry.revision));}
   }catch(e){status("Could not load diagnostics: "+e.message,true);}
  }
+ let pendingLogo=null,savedLogo=null,logoSerial=0;
+ const logoFile=$("admin-company-logo-file"),logoSave=$("admin-company-logo-save"),logoStatus=$("admin-company-logo-status");
+ function displayLogo(value){
+  const image=$("admin-company-logo-preview");
+  if(value)image.src=value;else image.removeAttribute("src");
+  image.hidden=!value;$("admin-company-logo-empty").hidden=!!value;
+ }
+ async function showLogoSettings(){
+  const serial=++logoSerial;
+  pendingLogo=savedLogo=null;logoFile.value="";logoSave.disabled=true;logoStatus.textContent="Loading logo…";displayLogo(null);
+  try{
+   const result=await call("/api/po/company-logo");
+   if(serial!==logoSerial)return;
+   savedLogo=result.logo;displayLogo(savedLogo);logoStatus.textContent="";
+  }catch(e){if(serial===logoSerial)logoStatus.textContent=e.message;}
+ }
+ logoFile.addEventListener("change",async()=>{
+  const serial=++logoSerial,file=logoFile.files[0];
+  pendingLogo=null;logoSave.disabled=true;logoStatus.textContent="";displayLogo(savedLogo);
+  if(!file)return;
+  if(!["image/png","image/jpeg"].includes(file.type)||file.size>384*1024){
+   logoStatus.textContent="Choose a PNG or JPG up to 384 KB.";return;
+  }
+  try{
+   const value=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);
+   });
+   const image=new Image();image.src=value;await image.decode();
+   if(serial!==logoSerial)return;
+   if(!image.naturalWidth||!image.naturalHeight||Math.max(image.naturalWidth,image.naturalHeight)>2400)throw Error("Image size");
+   pendingLogo=value;displayLogo(value);logoSave.disabled=false;logoStatus.textContent="Logo preview ready to save.";
+  }catch{if(serial===logoSerial)logoStatus.textContent="Choose a readable PNG or JPG no larger than 2,400 pixels in either direction.";}
+ });
+ logoSave.addEventListener("click",async()=>{
+  if(!paneAllowed("logo")||!pendingLogo)return;
+  const serial=++logoSerial,value=pendingLogo;logoFile.disabled=logoSave.disabled=true;
+  logoStatus.textContent="Saving logo…";
+  try{
+   const result=await call("/api/po/company-logo","POST",{logo:value});
+   onCompanyLogo(result.logo);
+   if(serial===logoSerial){savedLogo=result.logo;pendingLogo=null;logoFile.value="";displayLogo(savedLogo);logoStatus.textContent="Company logo saved.";}
+  }catch(e){if(serial===logoSerial){logoStatus.textContent=e.message;logoSave.disabled=false;}}
+  finally{logoFile.disabled=false;}
+ });
  async function showTab(tab){
   if(!panes.includes(tab)||!paneAllowed(tab))return;
   activeTab=tab;
@@ -586,6 +630,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    else if(tab==="formulas"){applyFormulaView();await refreshGrid();hybridDesigner.close();}
    else if(tab==="users")await loadOverview();
    else if(tab==="permissions")await loadRoleMatrix();
+   else if(tab==="logo")await showLogoSettings();
   }catch(e){status(e.message,true);}
  }
  $("open-admin-studio").addEventListener("click",async()=>{

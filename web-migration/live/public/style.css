@@ -554,3 +554,13 @@ button.secondary.po-delete{color:#842e31}
  .po-package-card label{grid-template-columns:minmax(0,1fr) 66px}
  #po-live-main #po-order-table .po-unified-table :is(.po-row-action,.po-num,.po-order-qty){width:auto}
 }
+
+#po-company-header-logo{display:block;width:auto;height:auto;max-width:152px;max-height:44px;object-fit:contain;flex:none}
+#po-company-header-logo[hidden],#admin-company-logo-preview[hidden]{display:none}
+.po-brand-preview{display:grid;place-items:center;width:min(100%,235px);min-height:92px;margin:12px 0;border:1px solid #e2d8ee;border-radius:8px;background:#fff;color:#655676;padding:10px}
+#admin-company-logo-preview{display:block;width:auto;height:auto;max-width:100%;max-height:85px;object-fit:contain}
+.po-brand-controls{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.po-brand-controls label{width:min(100%,260px)}
+.po-word-company-logo{display:block;max-width:132px;max-height:56px;width:auto;height:auto;object-fit:contain}
+.po-word-preview-heading h4{flex:1;text-align:center}
+@media(max-width:520px){#po-company-header-logo{max-width:105px;max-height:36px}.po-word-company-logo{max-width:80px;max-height:42px}}
