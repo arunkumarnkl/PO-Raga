@@ -495,3 +495,18 @@ button.secondary.po-delete{color:#842e31}
 .recipe-serving-footer{display:flex;align-items:baseline;gap:3px 8px;flex-wrap:wrap;border-top:1px solid #eee7f4;margin-top:6px;padding-top:5px}
 .recipe-serving-footer .recipe-serving-line{display:inline-flex;flex-wrap:wrap;gap:0 3px;border:0;padding:0}
 .recipe-serving-footer .recipe-serving-line+ .recipe-serving-line::before{content:"·";color:#695c77;margin-right:3px}
+.role-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:12px 0}
+.role-card{display:grid;gap:6px;align-content:start;text-align:left;min-height:94px}
+.role-card strong{font-size:17px}
+.role-card span,.role-user-description{display:block;font-size:11px;color:#655272}
+.role-card[aria-pressed=true]{outline:2px solid #aa87cf;background:#f5eafd}
+.role-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+.role-toolbar div{flex:1 1 230px}
+.role-toolbar h4,.role-toolbar p{margin:4px 0}
+.role-matrix{width:100%;min-width:590px}
+.role-matrix td:nth-child(n+2):nth-child(-n+5),.role-matrix thead th:nth-child(n+2):nth-child(-n+5){text-align:center}
+.role-matrix tbody th{text-align:left}
+.role-matrix tbody th small{display:block;font-weight:400;margin-top:3px;color:#665775}
+.role-matrix input[type=checkbox]{width:auto;margin:0;accent-color:#694299}
+#users-body td:last-child{min-width:275px}
+#users-body td:last-child button{margin:2px 3px 2px 0}

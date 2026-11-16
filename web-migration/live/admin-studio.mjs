@@ -1,3 +1,4 @@
+import {can,DATASET_FEATURE} from "./public/permissions.mjs";
 import {PHOTO_FIELDS,photoKey,fingerprint,validPhotoData} from "./recipe-photos.mjs";
 // Admin-only D1 master-data workspace. Never expose raw masters through public assets.
 // Edits use revision checks and write an audit record for automatic publishing.
@@ -183,13 +184,18 @@ export function buildGuestGrid(data,{meal="Dinner",soft="Regular",mixer="Regular
 async function snapshot(db,dataset){const r=await db.prepare("SELECT dataset,payload,row_count,imported_at,revision FROM po_master_snapshots WHERE dataset=?").bind(dataset).first();if(!r)throw Error("MASTER_NOT_IMPORTED");return {name:dataset,rows:JSON.parse(r.payload),revision:Number(r.revision||0),importedAt:r.imported_at};}
 async function safeBody(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const t=await request.text();if(t.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(t);}
 export async function adminStudioRoute(request,env,session,csrfOkay){
- if(!session||session.role!=="Admin"||session.must_reset)return fail("ADMIN_REQUIRED",403);
+ if(!session||session.must_reset)return fail("ADMIN_REQUIRED",403);
  if(request.method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const url=new URL(request.url),path=url.pathname.substring("/api/admin/studio/".length),method=request.method;
+ const masterDataset=path.startsWith("master/")?path.slice(7):"";
+ const feature=masterDataset?DATASET_FEATURE[masterDataset]||"accounts":
+  path==="recipe-image"?"recipes":path==="grid"||path==="hybrid"?"formulas":"accounts";
+ if(!can(session,feature))return fail("ADMIN_REQUIRED",403);
  try{
   if(path==="recipe-image"&&method==="POST"){
    const body=await safeBody(request),key=photoKey(body.name);
    if(typeof body.name!=="string"||!key||body.name.length>140||!["upload","hide","reference"].includes(body.action))return fail("INVALID_RECIPE_IMAGE",422);
+   if(!can(session,"recipes",body.action==="hide"?"delete":"edit"))return fail("ROLE_FORBIDDEN",403);
    if(body.action==="upload"&&!validPhotoData(body.data))return fail("INVALID_RECIPE_IMAGE",422);
    const {rows:recipes}=await snapshot(env.DB,"recipe");
    const recipe=recipes.slice(2).find(row=>photoKey(row[1])===key);
@@ -248,6 +254,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
    const body=await safeBody(request);
    const master=await snapshot(env.DB,"ingredients"),ingredients=indexIngredients(records(master.rows));
    const rule=normalizeHybridGuide(body,ingredients),expected=Number(body.expectedRevision);
+   if(!can(session,"formulas",expected===0?"add":"edit"))return fail("ROLE_FORBIDDEN",403);
    if(!Number.isSafeInteger(expected)||expected<0)return fail("INVALID_HYBRID_REVISION",422);
    const current=await env.DB.prepare("SELECT * FROM po_hybrid_guides WHERE ingredient_id=? AND meal=?").bind(rule.ingredient_id,rule.meal).first();
    if(expected!==Number(current?.revision||0))return fail("REVISION_CONFLICT",409);
@@ -277,9 +284,12 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   const body=await safeBody(request);
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision!==current.revision)return fail("REVISION_CONFLICT",409);
   const action=method==="PATCH"?"patch":body.operation;
+  const allowed=op=>can(session,feature,({add:"add",patch:"edit",delete:"delete"})[op]||"edit");
+  if(action!=="batch"&&!allowed(action))return fail("ROLE_FORBIDDEN",403);
   let changed;
   if(action==="batch"){
    if(!["po_rules","po_alcohol_matrix"].includes(dataset)||!Array.isArray(body.operations)||!body.operations.length||body.operations.length>50)throw Error("INVALID_BATCH");
+   if(!body.operations.every(op=>allowed(op?.operation)))return fail("ROLE_FORBIDDEN",403);
    let rows=current.rows;
    const ingredients=dataset==="po_alcohol_matrix"?indexIngredients(records((await snapshot(env.DB,"ingredients")).rows)):null;
    for(const op of body.operations){

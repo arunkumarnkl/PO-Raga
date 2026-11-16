@@ -16,16 +16,27 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
  juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
  catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
 const allMeals=["Breakfast","Lunch","Dinner"];
-let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null;
+let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null,roleSave=null,removedUser=false;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost"),p=url.pathname;
  const json=x=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify(x));};
  try{
   let data;
-  if(req.method!=="GET"){const chunks=[];for await(const c of req)chunks.push(c);data=JSON.parse(Buffer.concat(chunks));}
+  if(req.method!=="GET"){const chunks=[];for await(const c of req)chunks.push(c);data=chunks.length?JSON.parse(Buffer.concat(chunks)):null;}
   if(p==="/api/auth/me")return json({role:req.headers.cookie?.includes("test-admin=1")?"Admin":"Standard user",username:"tester",csrf:"local"});
   if(p==="/api/admin/diagnostics")return json({});
-  if(p==="/api/admin/users")return json({users:[]});
+  if(p==="/api/admin/users")return json({users:[
+   {id:"11111111-1111-4111-8111-111111111111",username:"tester",role:"Admin",protected:1,must_reset:0},
+   ...(!removedUser?[{id:"22222222-2222-4222-8222-222222222222",username:"event.team",role:"Standard user",must_reset:0}]:[])
+  ]});
+  if(p==="/api/admin/users/22222222-2222-4222-8222-222222222222"&&req.method==="DELETE"){removedUser=true;return json({ok:true});}
+  if(p==="/api/admin/studio/overview")return json({masters:[]});
+  if(p==="/api/admin/studio/audit")return json({events:[]});
+  if(p==="/api/admin/roles"){
+   if(req.method==="POST"){roleSave=data;return json({...data,revision:data.expectedRevision+1});}
+   const {defaults}=await import("../public/permissions.mjs");
+   return json({roles:["Admin","Standard user","Bartenders"].map(role=>({role,permissions:defaults(role),revision:0}))});
+  }
   if(p==="/api/admin/studio/titles")return json({titles:{}});
   if(p==="/api/admin/studio/master/vendor_data")return json({headers:["id","vendor_name"],rows:[],revision:1,rowStart:1});
   if(p==="/api/admin/studio/master/recipe")return json({headers:["Category","Drink","52"],ingredientNames:{"52":"Lime Juice"},rows:[["Mocktails","Virgin Mojito",12],["","",""]],revision:1,rowStart:2});
@@ -54,7 +65,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/style.css"].includes(p)){res.statusCode=404;return res.end();}
+  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/permissions.mjs","/style.css"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
@@ -279,6 +290,26 @@ async function verify(){
   const adminPage=await context.newPage();adminPage.setDefaultTimeout(8000);
   await adminPage.goto("http://127.0.0.1:"+server.address().port);
   await adminPage.getByRole("button",{name:"Admin Settings"}).click();
+  await adminPage.getByRole("button",{name:"Roles & Permissions",exact:true}).click();
+  const deletePermission=adminPage.getByRole("checkbox",{name:"Purchase orders delete",exact:true});
+  await deletePermission.waitFor();
+  assert.equal(await deletePermission.isChecked(),true);
+  await deletePermission.click();
+  assert.equal(await deletePermission.isChecked(),false);
+  adminPage.once("dialog",d=>d.accept());
+  await adminPage.getByRole("button",{name:"Save permissions",exact:true}).click();
+  await adminPage.getByText("Permissions saved for Standard user.",{exact:true}).waitFor();
+  assert.equal(roleSave.role,"Standard user");
+  assert.ok(!roleSave.permissions.orders.includes("delete"));
+  await adminPage.getByRole("button",{name:"User Accounts"}).click();
+  assert.ok(await adminPage.getByRole("button",{name:"Delete user tester",exact:true}).isDisabled());
+  adminPage.once("dialog",d=>d.dismiss());
+  await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
+  assert.equal(removedUser,false);
+  adminPage.once("dialog",d=>d.accept());
+  await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
+  await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
+  assert.equal(removedUser,true);
   await adminPage.locator('[data-admin-tab="recipes"]').click();
   const lines=adminPage.locator("#admin-recipe-editor .admin-item-line");
   await lines.first().waitFor();

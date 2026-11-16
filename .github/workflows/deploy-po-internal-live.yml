@@ -97,6 +97,8 @@ jobs:
         run: node live/scripts/apply-unit-ingredient-cleanup.mjs
       - name: Check image coverage for actual live recipes
         run: node live/scripts/check-live-recipe-photos.mjs
+      - name: Add account deletion and role permission tables
+        run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0006_auth_user_deletions.sql
       - name: Bundle approved public UI into the live Worker; route all assets through same Worker version
         run: |
           node live/scripts/embed-static.mjs
@@ -129,14 +131,14 @@ jobs:
         run: |
           set -euo pipefail
           host="https://ragasaan-po-live.arunkumarnkl.workers.dev"
-          html=$(curl --retry 12 --retry-all-errors --retry-delay 3 -fsSL "$host/")
-          grep -q 'INTERNAL LIVE · SECURE PO' <<< "$html"
-          grep -q 'id="login-form"' <<< "$html"
+          html=""
           appjs=""
           for attempt in {1..12}; do
-            if appjs=$(curl -fsSL "$host/app.mjs?revision=$GITHUB_SHA") && grep -q 'AI serving illustration' <<< "$appjs"; then break; fi
+            if appjs=$(curl -fsSL "$host/app.mjs?revision=$GITHUB_SHA") && grep -q 'Delete user' <<< "$appjs" && html=$(curl -fsSL "$host/?revision=$GITHUB_SHA") && grep -q 'id="role-permissions-body"' <<< "$html"; then break; fi
             sleep 3
           done
+          grep -q 'INTERNAL LIVE · SECURE PO' <<< "$html"
+          grep -q 'id="login-form"' <<< "$html"
           grep -q 'D1_SCHEMA_MISSING' <<< "$appjs"
           grep -q 'id="po-venue"' <<< "$html"
           grep -q 'po-contact-name' <<< "$html"
@@ -175,14 +177,20 @@ jobs:
           curl --retry 5 --retry-all-errors -fsSL "$host/recipe-photos/generated/drink-000.jpg" -o /tmp/po-illustration.jpg
           file -b --mime-type /tmp/po-illustration.jpg | grep -qx 'image/jpeg'
           grep -q 'recipe-serving-footer' <<< "$appjs"
-          for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /style.css; do
+          grep -q 'Delete user' <<< "$appjs"
+          grep -q 'id="role-permissions-body"' <<< "$html"
+          for asset in /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /permissions.mjs /style.css; do
             code=$(curl --retry 8 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$asset")
             test "$code" = 200 || { echo "ASSET_FAILED $asset HTTP $code"; exit 1; }
           done
-          for uri in /api/admin/studio/hybrid /api/admin/studio/grid /api/po/options /api/po/orders /api/po/orders/11111111-1111-4111-8111-111111111111/preview?source=Supplier; do
+          adminjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/admin-ui.mjs?revision=$GITHUB_SHA")
+          grep -q '/api/admin/roles' <<< "$adminjs"
+          for uri in /api/admin/roles /api/admin/studio/hybrid /api/admin/studio/grid /api/po/options /api/po/orders /api/po/orders/11111111-1111-4111-8111-111111111111/preview?source=Supplier; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$uri")
             test "$code" = 401 || { echo "AUTH_BOUNDARY_FAILED $uri HTTP $code"; exit 1; }
           done
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --request DELETE -H "Origin: $host" "$host/api/admin/users/11111111-1111-4111-8111-111111111111")
+          test "$code" = 401 || { echo "ACCOUNT_DELETE_AUTH_BOUNDARY_FAILED HTTP $code"; exit 1; }
           setup=$(curl -fsSL "$host/api/setup/status")
           echo "$setup" | grep -q '"needsSetup":false' || { echo "Existing admin setup was not found"; exit 1; }
           echo "Internal live PO Save/Preview/DOCX assets and unauthenticated access checks passed. Supplier documents require final human review."

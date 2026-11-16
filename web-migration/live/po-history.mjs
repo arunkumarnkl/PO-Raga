@@ -1,3 +1,4 @@
+import {can} from "./public/permissions.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
 import {loadMasters,validatePlan,loadLookupMasters} from "./po-api.mjs";
 import {masterText,masterSelection} from "./po-master-options.mjs";
@@ -55,10 +56,14 @@ export async function calculateSnapshot(env,input){const plan=validatePlan(input
  const contact=masterSelection(lookup.contacts,meta.contactOnDayName,meta.contactOnDayPhone,meta.contactOnDayId);
  Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
 export async function historyRoute(request,env,session,csrfOkay){
- if(!session||session.must_reset||session.role==="Bartenders")return refuse("ROLE_FORBIDDEN",403);
+ if(!can(session,"orders"))return refuse("ROLE_FORBIDDEN",403);
  // The Worker routes /api/po/orders; remove only the leading api segment before matching.
  const method=request.method,url=new URL(request.url),segments=url.pathname.split("/").filter(Boolean).slice(1);
  if(method!=="GET"&&!csrfOkay(request,session))return refuse("CSRF_CHECK_FAILED",403);
+ if(segments.length===2&&method==="POST"&&!can(session,"orders","add"))return refuse("ROLE_FORBIDDEN",403);
+ if(segments.length===3&&method==="PATCH"&&!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+ if(segments.length===4&&["cancel","restore"].includes(segments[3])&&!can(session,"orders","delete"))return refuse("ROLE_FORBIDDEN",403);
+ if(segments.length===4&&["docx","preview","export-options"].includes(segments[3])&&!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===2&&method==="GET"){
   const offset=Number(url.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0)return refuse("INVALID_ARCHIVE_OFFSET",422);

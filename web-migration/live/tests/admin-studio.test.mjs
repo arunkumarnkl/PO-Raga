@@ -92,7 +92,7 @@ test("Admin tabs are preserved with three calculation views and juice settings o
  for(const tab of ["vendors","ingredients","recipes","formulas","users"])assert.ok(html.includes('data-admin-tab="'+tab+'"'));
  assert.ok(html.includes('id="admin-formula-columns"'));
  for(const view of ["meal","category","alcohol"])assert.ok(html.includes('data-formula-group="'+view+'"'));
- assert.ok(app.includes('profile.role!=="Admin"'));
+ assert.ok(app.includes('!canManage(profile)'));
  assert.ok(app.includes("mountAdminUI"));
 });
 

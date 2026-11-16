@@ -1,3 +1,4 @@
+import {can,canManage,ROLE_DESCRIPTIONS} from "./permissions.mjs";
 import {mountPoUI} from "./po-ui.mjs";
 import {mountAdminUI} from "./admin-ui.mjs";
 // Authentication and role-based workspace UI.
@@ -76,6 +77,12 @@ const errorText={
  PASSWORD_POLICY_FAILED:"Use a new password of 14–128 characters, without the username.",
  USE_USERNAME_3_TO_40_AND_PASSWORD_14_TO_128:"Username must be 3–40 letters/numbers/._- and password 14–128 characters.",
  USERNAME_ALREADY_EXISTS_OR_WRITE_FAILED:"Username already exists or account could not be created.",
+ ROLE_FORBIDDEN:"This action isn’t allowed for your role.",
+ VIEW_PERMISSION_REQUIRED:"Turn on View for this feature first.",
+ INVALID_PERMISSIONS:"Those permissions could not be saved.",
+ CANNOT_DELETE_SELF:"You can’t delete the account you’re signed in with.",
+ PROTECTED_ADMIN_ACCOUNT:"The original administrator account is protected.",
+ USER_NOT_FOUND:"This user is no longer available. Refresh the user list.",
  PASSWORD_CHANGE_REQUIRED:"You must change your password before continuing.",
  D1_NOT_CONFIGURED:"Secure database is not connected.",
  D1_SCHEMA_MISSING:"The purchase-order database is missing its tables. Apply the PO migrations to the correct D1 database.",
@@ -113,9 +120,12 @@ async function showProfile(profile){
  $("cancel-password").hidden=false;show("workspace");
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
- $("open-admin-studio").hidden=profile.role!=="Admin";
- $("open-po").hidden=$("po-history-open").hidden=profile.role==="Bartenders";
- if(profile.role==="Bartenders"){$("po-workspace").hidden=true;$("po-history").hidden=true;}
+ $("open-admin-studio").hidden=!canManage(profile);
+ $("open-admin-studio").textContent=profile.role==="Admin"?"Admin Settings":"Manage Records";
+ $("open-po").hidden=!can(profile,"orders","add");
+ $("po-history-open").hidden=!can(profile,"orders");
+ $("open-recipes").hidden=!can(profile,"recipeBook");
+ if(!can(profile,"orders")){$("po-workspace").hidden=true;$("po-history").hidden=true;}
  installTitleEditors(profile.role==="Admin");
  try{const result=await call("/api/po/titles");showTitles(result.titles);}catch{}
  if(profile.role==="Admin")await loadUsers();
@@ -131,7 +141,7 @@ async function loadUsers(){
    roleCell.append(select);
    const resetCell=document.createElement("td");resetCell.textContent=user.must_reset?"Required":"No";
    const actions=document.createElement("td"),change=document.createElement("button");change.textContent="Save role";
-   change.disabled=user.username===signedIn.username;change.addEventListener("click",async()=>{
+   change.disabled=user.username===signedIn.username||!!user.protected;change.addEventListener("click",async()=>{
     try{await call("/api/admin/users/"+encodeURIComponent(user.id),"PATCH",{role:select.value});say("Role updated",true);await loadUsers();}
     catch(e){say(e.message);}
    });
@@ -140,7 +150,20 @@ async function loadUsers(){
    reset.addEventListener("click",async()=>{try{await call("/api/admin/users/"+encodeURIComponent(user.id)+"/reset-password","POST",{newPassword:newPassword.value});
     newPassword.value="";say("Temporary password set; user must change it at next login.",true);await loadUsers();
    }catch(e){say(e.message);}});
-   actions.append(change,newPassword,reset);
+   const remove=document.createElement("button");remove.type="button";remove.className="secondary po-delete";remove.textContent="Delete user";
+   remove.setAttribute("aria-label","Delete user "+user.username);
+   remove.disabled=user.username===signedIn.username||!!user.protected;
+   if(remove.disabled)remove.title=user.protected?"Original administrator account is protected":"You cannot delete your own account";
+   remove.addEventListener("click",async()=>{
+    if(!window.confirm("Delete "+user.username+"? They will be signed out and lose access. Existing purchase orders and history will be kept."))return;
+    remove.disabled=true;
+    try{await call("/api/admin/users/"+encodeURIComponent(user.id),"DELETE");say("User deleted. Their purchase orders were kept.",true);await loadUsers();}
+    catch(e){say(e.message);remove.disabled=false;}
+   });
+   actions.append(change,newPassword,reset,remove);
+   const description=document.createElement("small");description.className="role-user-description";
+   const describe=()=>{description.textContent=ROLE_DESCRIPTIONS[select.value]||"";};
+   select.addEventListener("change",describe);describe();roleCell.append(description);
    row.append(name,roleCell,resetCell,actions);body.append(row);
   }
  }catch(e){say(e.message);}
@@ -175,13 +198,16 @@ $("logout").addEventListener("click",async()=>{
  try{await call("/api/auth/logout","POST",{});showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
-$("open-recipes").addEventListener("click",async()=>{try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}showTool("recipe-catalogue");recipeResults();}catch(e){say(e.message);}});
+$("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}showTool("recipe-catalogue");recipeResults();}catch(e){say(e.message);}});
 $("close-recipes").addEventListener("click",()=>{showTool(null);$("open-recipes").focus();});
 $("recipe-filter").addEventListener("input",recipeResults);
-$("new-user-form").addEventListener("submit",async(event)=>{
+const newUserForm=$("new-user-form");
+function showNewRoleDescription(){$("new-user-role-description").textContent=ROLE_DESCRIPTIONS[newUserForm.elements.role.value]||"";}
+newUserForm.elements.role.addEventListener("change",showNewRoleDescription);showNewRoleDescription();
+newUserForm.addEventListener("submit",async(event)=>{
  event.preventDefault();const form=event.currentTarget,values=fields(form);buttonBusy(form,true);
  try{await call("/api/admin/users","POST",{username:values.username,password:values.password,role:values.role});
-  form.reset();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
+  form.reset();showNewRoleDescription();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool});

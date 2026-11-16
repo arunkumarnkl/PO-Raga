@@ -198,7 +198,8 @@
     <button type="button" data-admin-tab="ingredients" class="secondary">🥫 Ingredients Master</button>
     <button type="button" data-admin-tab="recipes" class="secondary">📒 Recipe Management</button>
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
-    <button type="button" data-admin-tab="users" class="secondary">🔐 Users & Diagnostics</button>
+    <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts</button>
+    <button type="button" data-admin-tab="permissions" class="secondary">Roles &amp; Permissions</button>
   </nav>
   <section class="admin-pane" data-admin-pane="vendors" hidden>
     <h3 data-section-title="vendors">Vendors, Venues, Contacts & Supplier Prices</h3>
@@ -280,9 +281,21 @@
     </div>
     <div id="admin-formula-editor"></div></details>
   </section>
+  <section class="admin-pane" data-admin-pane="permissions" hidden>
+    <h3>Roles &amp; Permissions</h3>
+    <p>Select a role to review or change what its users can do.</p>
+    <div id="role-cards" class="role-cards" aria-label="Select a role"></div>
+    <div class="role-toolbar"><div><h4 id="role-selected"></h4><p id="role-scope"></p></div>
+      <button id="role-reset" type="button" class="secondary">Reset defaults</button><button id="role-save" type="button">Save permissions</button>
+    </div>
+    <div class="tablewrap"><table class="role-matrix"><thead><tr><th scope="col">Feature</th><th scope="col">View</th><th scope="col">Add</th><th scope="col">Edit</th><th scope="col">Delete</th><th scope="col">Scope</th></tr></thead>
+      <tbody id="role-permissions-body"></tbody></table></div>
+    <p class="po-hint">— means the action is not available for that feature.</p>
+    <p id="role-status" role="status"></p>
+  </section>
   <section class="admin-pane" data-admin-pane="users" hidden>
     <h3 data-section-title="users">Users & Diagnostics</h3>
-    <p>Keep using the secure Cloudflare user-management controls below. Accounts are stored separately from ingredient, formula and recipe masters.</p>
+    <p>Manage accounts below. Deleting a user signs them out and removes access. Their purchase orders and history are kept.</p>
     <h4>Database and change history</h4><div id="admin-overview"></div>
     <h4>Recent master changes</h4><div id="admin-audit"></div>
 
@@ -291,6 +304,7 @@
 <section id="admin" class="panel" hidden><h2>Administrator · Users</h2><p>Only administrators can create accounts or change roles. New users must change their password at first login.</p><form id="new-user-form" class="horizontal">
 <label>New username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._\-]+"></label>
 <label>Role<select name="role"><option>Standard user</option><option>Bartenders</option><option>Admin</option></select></label>
+<p id="new-user-role-description" class="po-hint"></p>
 <label>Temporary password<input name="password" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label><button type="submit">Add user</button></form>
 <div class="tablewrap"><table><thead><tr><th>Username</th><th>Role</th><th>First login reset</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div></section>
 </section>

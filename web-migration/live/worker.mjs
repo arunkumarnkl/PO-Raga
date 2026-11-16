@@ -1,3 +1,4 @@
+import {defaults,normalizePermissions} from "./public/permissions.mjs";
 import recipeAtlas0 from "./generated-recipe-assets-0.mjs";
 import recipeAtlas1 from "./generated-recipe-assets-1.mjs";
 import recipeAtlas2 from "./generated-recipe-assets-2.mjs";
@@ -31,8 +32,13 @@ async function sessionFor(request,db){
  const token=cookieValue(request.headers.get("Cookie"),"ragasaan_session");
  if(!/^[A-Za-z0-9_-]{40,90}$/.test(token))return null;
  const hash=await sha256Hex(token);
- const session=await db.prepare("SELECT s.token_hash,s.csrf_token,s.expires_at,u.id,u.username,u.role,u.must_reset FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?").bind(hash,now()).first();
- return session||null;
+ const session=await db.prepare("SELECT s.token_hash,s.csrf_token,s.expires_at,u.id,u.username,u.role,u.must_reset,p.permissions_json FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id LEFT JOIN auth_role_permissions p ON p.role=u.role WHERE s.token_hash=? AND s.expires_at>? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(hash,now()).first();
+ if(!session)return null;
+ if(session.role!=="Admin"&&session.permissions_json){
+  try{session.permissions=normalizePermissions(JSON.parse(session.permissions_json));}
+  catch{session.permissions=defaults("");}
+ }
+ return session;
 }
 function authorized(session,role){return !!session&&(!role||session.role===role)&&!session.must_reset;}
 function csrfOkay(request,session){
@@ -80,32 +86,35 @@ async function signIn(request,env){
  if(!usernameValid(username)||typeof password!=="string"||password.length>128)return fault(401,"INVALID_CREDENTIALS");
  const key=await rateKey(request,env,username);
  if(await rateStatus(env.DB,key))return fault(429,"TOO_MANY_ATTEMPTS");
- const user=await env.DB.prepare("SELECT id,username,password_hash,role,must_reset FROM auth_users WHERE username=? COLLATE NOCASE").bind(username).first();
+ const user=await env.DB.prepare("SELECT id,username,password_hash,role,must_reset FROM auth_users WHERE username=? COLLATE NOCASE AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(username).first();
  // Perform comparable PBKDF2 work for unknown users to reduce username enumeration.
  const dummy="pbkdf2_sha256$100000$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000";
  const valid=await verifyPassword(password,user?.password_hash||dummy);
  if(!user||!valid){await failLogin(env.DB,key);return fault(401,"INVALID_CREDENTIALS");}
  await env.DB.prepare("DELETE FROM auth_login_attempts WHERE rate_key=?").bind(key).run();
  const token=randomToken(),tokenHash=await sha256Hex(token),csrf=randomToken();
+ const policy=user.role!=="Admin"?await env.DB.prepare("SELECT permissions_json FROM auth_role_permissions WHERE role=?").bind(user.role).first():null;
+ let permissions=defaults(user.role);
+ if(policy)try{permissions=normalizePermissions(JSON.parse(policy.permissions_json));}catch{permissions=defaults("");}
  await env.DB.prepare("INSERT INTO auth_sessions (token_hash,user_id,csrf_token,expires_at,created_at) VALUES (?,?,?,?,?)").bind(tokenHash,user.id,csrf,now()+SESSION_SECONDS,now()).run();
- return json({ok:true,username:user.username,role:user.role,mustReset:!!user.must_reset,csrf},200, {"Set-Cookie":cookie(token)});
+ return json({ok:true,username:user.username,role:user.role,mustReset:!!user.must_reset,csrf,permissions},200, {"Set-Cookie":cookie(token)});
 }
 async function changePassword(request,db,session){
  if(!session)return anonymous();if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
  const info=await body(request),old=info.currentPassword,newValue=info.newPassword;
  if(typeof old!=="string"||!passwordValid(newValue,session.username))return fault(422,"PASSWORD_POLICY_FAILED");
- const record=await db.prepare("SELECT password_hash FROM auth_users WHERE id=?").bind(session.id).first();
+ const record=await db.prepare("SELECT password_hash FROM auth_users WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(session.id).first();
  if(!record||!await verifyPassword(old,record.password_hash))return fault(401,"INCORRECT_CURRENT_PASSWORD");
  if(old===newValue)return fault(422,"NEW_PASSWORD_REQUIRED");
  await db.batch([
-  db.prepare("UPDATE auth_users SET password_hash=?,must_reset=0 WHERE id=?").bind(await hashPassword(newValue),session.id),
+  db.prepare("UPDATE auth_users SET password_hash=?,must_reset=0 WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(await hashPassword(newValue),session.id),
   db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(session.id),
   db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"password_changed",now())
  ]);
  return json({ok:true,message:"PASSWORD_CHANGED_LOGIN_AGAIN"},200,{"Set-Cookie":expireCookie});
 }
 async function listUsers(db){
- const result=await db.prepare("SELECT id,username,role,must_reset,created_at FROM auth_users ORDER BY username COLLATE NOCASE").all();
+ const result=await db.prepare("SELECT id,username,role,must_reset,created_at,EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=auth_users.id) AS protected FROM auth_users WHERE NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id) ORDER BY username COLLATE NOCASE").all();
  return json({ok:true,users:result.results||[]});
 }
 async function createUser(request,db,session){
@@ -123,10 +132,11 @@ async function updateRole(request,db,session,userId){
  const info=await body(request),role=info.role;
  if(!ROLES.includes(role))return fault(422,"INVALID_ROLE");
  if(userId===session.id)return fault(403,"CANNOT_CHANGE_OWN_ROLE");
- const user=await db.prepare("SELECT id FROM auth_users WHERE id=?").bind(userId).first();
+ const user=await db.prepare("SELECT id FROM auth_users WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(userId).first();
+ if(role!=="Admin"&&(await installation(db))?.user_id===userId)return fault(403,"PROTECTED_ADMIN_ACCOUNT");
  if(!user)return fault(404,"USER_NOT_FOUND");
  await db.batch([
-  db.prepare("UPDATE auth_users SET role=? WHERE id=?").bind(role,userId),
+  db.prepare("UPDATE auth_users SET role=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(role,userId),
   db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(userId),
   db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_role_changed",now())
  ]);
@@ -134,27 +144,67 @@ async function updateRole(request,db,session,userId){
 }
 async function resetPassword(request,db,session,userId){
  if(userId===session.id)return fault(403,"USE_CHANGE_PASSWORD_FOR_SELF");
- const record=await db.prepare("SELECT username FROM auth_users WHERE id=?").bind(userId).first();
+ const record=await db.prepare("SELECT username FROM auth_users WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(userId).first();
  if(!record)return fault(404,"USER_NOT_FOUND");
  const info=await body(request);
  if(!passwordValid(info.newPassword,record.username))return fault(422,"PASSWORD_POLICY_FAILED");
  await db.batch([
-  db.prepare("UPDATE auth_users SET password_hash=?,must_reset=1 WHERE id=?").bind(await hashPassword(info.newPassword),userId),
+  db.prepare("UPDATE auth_users SET password_hash=?,must_reset=1 WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(await hashPassword(info.newPassword),userId),
   db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(userId),
   db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_password_reset",now())
  ]);
  return json({ok:true,mustReset:true});
 }
+async function deleteUser(db,session,userId){
+ if(userId===session.id)return fault(403,"CANNOT_DELETE_SELF");
+ if((await installation(db))?.user_id===userId)return fault(403,"PROTECTED_ADMIN_ACCOUNT");
+ const stamp=now();
+ // Scrub login details, keep foreign-key ownership, and revoke sessions together.
+ // changes() refers to the preceding write in this D1 transaction.
+ const results=await db.batch([
+  db.prepare("UPDATE auth_users SET username='~deleted~'||id,password_hash='!',must_reset=1 WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=auth_users.id) AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(userId),
+  db.prepare("INSERT INTO auth_user_deletions (user_id,deleted_by,deleted_at) SELECT ?,?,? WHERE changes()=1").bind(userId,session.id,stamp),
+  db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) SELECT ?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"user_deleted:"+userId,stamp),
+  db.prepare("DELETE FROM auth_sessions WHERE user_id=? AND EXISTS (SELECT 1 FROM auth_user_deletions WHERE user_id=?)").bind(userId,userId)
+ ]);
+ if(!results[0]?.meta?.changes)return fault(404,"USER_NOT_FOUND");
+ return json({ok:true});
+}
+const publicProfile=session=>({ok:true,username:session.username,role:session.role,mustReset:!!session.must_reset,csrf:session.csrf_token,permissions:session.permissions??defaults(session.role)});
+async function rolePermissions(request,db,session){
+ if(request.method==="GET"){
+  const rows=(await db.prepare("SELECT role,permissions_json,revision FROM auth_role_permissions").all()).results||[];
+  return json({ok:true,roles:ROLES.map(role=>{
+   const entry=rows.find(row=>row.role===role);
+   return {role,revision:entry?.revision??0,permissions:entry?normalizePermissions(JSON.parse(entry.permissions_json)):defaults(role)};
+  })});
+ }
+ if(request.method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
+ if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+ const info=await body(request);
+ if(!["Standard user","Bartenders"].includes(info.role)||!Number.isSafeInteger(info.expectedRevision)||info.expectedRevision<0)return fault(422,"INVALID_PERMISSIONS");
+ let permissions;try{permissions=normalizePermissions(info.permissions);}catch(e){return fault(422,e.message);}
+ const args=[JSON.stringify(permissions),session.id,now(),info.role,info.expectedRevision];
+ const stmt=info.expectedRevision===0?
+  db.prepare("INSERT OR IGNORE INTO auth_role_permissions(permissions_json,updated_by,updated_at,role,revision) VALUES (?,?,?,?,?+1)"):
+  db.prepare("UPDATE auth_role_permissions SET permissions_json=?,updated_by=?,updated_at=?,revision=revision+1 WHERE role=? AND revision=?");
+ const result=await db.batch([
+  stmt.bind(...args),
+  db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) SELECT ?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"role_permissions_updated:"+info.role,now())
+ ]);
+ if(!result[0]?.meta?.changes)return fault(409,"REVISION_CONFLICT");
+ return json({ok:true,role:info.role,revision:info.expectedRevision+1,permissions});
+}
 async function route(request,env){
  const u=new URL(request.url),path=u.pathname,method=request.method;
  if(!env.DB)return fault(503,"D1_NOT_CONFIGURED");
- if(!["GET","POST","PATCH"].includes(method))return fault(405,"METHOD_NOT_ALLOWED");
+ if(!["GET","POST","PATCH","DELETE"].includes(method))return fault(405,"METHOD_NOT_ALLOWED");
  if(method!=="GET"&&!sameOrigin(request))return fault(403,"ORIGIN_CHECK_FAILED");
  if(path==="/api/setup/status"&&method==="GET")return json({ok:true,needsSetup:!(await installation(env.DB))});
  if(path==="/api/setup/admin"&&method==="POST")return installAdmin(request,env);
  if(path==="/api/auth/login"&&method==="POST")return signIn(request,env);
  const session=await sessionFor(request,env.DB);
- if(path==="/api/auth/me"&&method==="GET")return session?json({ok:true,username:session.username,role:session.role,mustReset:!!session.must_reset,csrf:session.csrf_token}):anonymous();
+ if(path==="/api/auth/me"&&method==="GET")return session?json(publicProfile(session)):anonymous();
  if(path==="/api/auth/logout"&&method==="POST"){
   if(!session)return anonymous();if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   await env.DB.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(session.token_hash).run();
@@ -172,14 +222,19 @@ async function route(request,env){
  if(path==="/api/po/calculate"&&method==="POST")return calculationRoute(request,env,session,csrfOkay);
  if((path==="/api/po/orders"||path.startsWith("/api/po/orders/"))&&["GET","POST","PATCH"].includes(method))return historyRoute(request,env,session,csrfOkay);
  // Future recipe, PO and database endpoints MUST require explicit role checks here, never static-file authorization.
- if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
  if(path.startsWith("/api/admin/studio/"))return adminStudioRoute(request,env,session,csrfOkay);
+ if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+ if(path==="/api/admin/roles")return rolePermissions(request,env.DB,session);
  if(path==="/api/admin/users"&&method==="GET")return listUsers(env.DB);
  if(path==="/api/admin/users"&&method==="POST"){
   if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   return createUser(request,env.DB,session);
  }
  const match=/^\/api\/admin\/users\/([a-zA-Z0-9-]{16,64})(?:\/(reset-password))?$/.exec(path);
+ if(match&&method==="DELETE"&&!match[2]){
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  return deleteUser(env.DB,session,match[1]);
+ }
  if(match&&method==="PATCH"&&!match[2]){
   if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   return updateRole(request,env.DB,session,match[1]);
