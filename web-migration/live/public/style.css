@@ -707,3 +707,9 @@ button.secondary.po-delete{color:#842e31}
 .po-export-supplier .po-word-preview th,.po-export-supplier .po-word-preview td{padding:5px 6px}
 #po-save-status{font-weight:700}
 @media(max-width:700px){.po-export-suppliers{grid-template-columns:minmax(0,1fr)}}
+/* Give the checkbox and Remove button one shared line at narrow widths. */
+#po-live-main #po-order-table td.po-row-action{white-space:nowrap}
+#po-live-main #po-order-table td.po-row-action button{font-size:10px;padding-inline:3px}
+@media(max-width:560px){
+ #po-live-main #po-order-table .po-category-table .po-unified-table tbody tr:not(.po-category-header){grid-template-columns:repeat(5,minmax(0,1fr)) minmax(63px,1fr)}
+}

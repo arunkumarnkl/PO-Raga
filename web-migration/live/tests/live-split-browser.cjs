@@ -464,7 +464,9 @@ async function verify(){
   await $("#po-order-table tr[data-product-id='54']").waitFor();
   await page.setViewportSize({width:390,height:844});
   assert.equal(await pickerFor("Water").locator("..").evaluate(el=>el.scrollWidth<=el.clientWidth),true,"mobile category controls fit on one line");
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,"mobile table scrolls inside its container");
+  const mobileOverflow=await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth?[]:
+   [...document.querySelectorAll("#po-workspace *")].filter(el=>el.getBoundingClientRect().right>window.innerWidth+1).slice(0,12).map(el=>[el.id||el.className||el.tagName,Math.round(el.getBoundingClientRect().right)]));
+  assert.deepEqual(mobileOverflow,[],"mobile table scrolls inside its container");
   assert.equal(await $("#po-live-main").isVisible(),true);
   assert.deepEqual(errors,[]);
   const context=await browser.newContext({viewport:{width:1280,height:900}});
