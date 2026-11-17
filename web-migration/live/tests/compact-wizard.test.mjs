@@ -101,8 +101,8 @@ test("Table Juice selections independently route Breakfast Lunch Dinner into exi
 test("Requested category sequence separates sparkling wine, garnishes, Unit list and glassware",()=>{
  assert.deepEqual(DISPLAY_CATEGORIES.slice(0,13),[
   "Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne",
-  "Wines","Beer","Spirits","Liqueur","Puree & Syrups","Garnish",
-  "Unit List","Glassware"
+  "Beer","Wines","Spirits","Tequila","Liqueur","Puree & Syrups",
+  "Garnish","Glassware"
  ]);
  const checks=[
   [{category:"Water",Source:"Supplier"},"Water"],
@@ -117,7 +117,10 @@ test("Requested category sequence separates sparkling wine, garnishes, Unit list
   [{category:"Liqueur/Appretif",Source:"Supplier"},"Liqueur"],
   [{category:"Puree",Source:"Supplier"},"Puree & Syrups"],
   [{category:"Garnish",Source:"Unit"},"Garnish"],
-  [{category:"Whisky-Blended",Source:"Unit"},"Unit List"],
+  [{category:"Whisky-Blended",Source:"Unit"},"Spirits"],
+  [{category:"Tequila",Source:"Unit"},"Tequila"],
+  [{category:"Cocktail Juices",Source:"Unit"},"Juices"],
+  [{category:"Catering supplies",Source:"Unit"},"Unit List"],
   [{category:"Glasses",Source:"Unit"},"Glassware"]
  ];
  for(const [ingredient,expected] of checks)assert.equal(displayCategory(ingredient),expected);

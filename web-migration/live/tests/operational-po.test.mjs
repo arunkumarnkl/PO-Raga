@@ -266,10 +266,31 @@ test("Full dinner always adds mixers, mixed meal choices do not add bar juices t
  const none=calculateOrder(data,validatePlan({guests:{Dinner:180},mealPackages:{Dinner:"None"},
   manualItems:[{key:"manual-water",catalogId:"54",quantity:2}],sourceOverrides:{"54":"Unit"}}));
  assert.equal(none.order.find(x=>x.id==="54").source,"Unit");
- assert.equal(none.order.find(x=>x.id==="54").quantity,24,"the same amount moves to Warehouse in individual bottles");
+ assert.equal(none.order.find(x=>x.id==="54").quantity,2,"the same amount moves to Warehouse in cases");
+ assert.equal(none.order.find(x=>x.id==="54").unit,"Case");
  assert.deepEqual(none.mealRows,[]);
 });
 
+test("Warehouse case drinks preserve categories, hall rounding and saved export units",()=>{
+ const plan=validatePlan({guests:{Breakfast:120,Lunch:120,Dinner:120},mealPackages:{Breakfast:"Full",Lunch:"Full",Dinner:"Full"},
+  juiceIds:{Breakfast:"70",Lunch:"70",Dinner:"70"},halls:{Default:"Main Hall",Lunch:"Garden Hall"},
+  sourceOverrides:{"54":"Unit","70":"Unit","100":"Unit","1":"Unit"}});
+ const supplier=calculateOrder(data,{...plan,sourceOverrides:{}});
+ const warehouse=calculateOrder(data,plan);
+ const preview=supplierItems(warehouse,"Unit",indexIngredients(records(data.ingredients)));
+ for(const [id,category] of [["54","Water"],["70","Juices"],["100","Soft Drinks"],["1","Mixers"]]){
+  const original=row(supplier.order,id), moved=row(warehouse.order,id), table=row(warehouse.breakdownRows,id);
+  assert.equal(moved.unit,"Case");
+  assert.equal(moved.source,"Unit");
+  assert.equal(moved.category,category);
+  assert.equal(table.category,category);
+  assert.equal(moved.quantity,original.quantity);
+  assert.deepEqual(moved.orderHallQuantities,original.orderHallQuantities);
+  assert.equal(row(preview,id).category,category);
+  assert.equal(row(preview,id).unit,"Case");
+ }
+ assert.equal(row(warehouse.order,"152").category,"Garnish");
+});
 test("Breakfast cola and lemonade never auto-order, but water, juice, Lunch, Dinner and manual entries remain",()=>{
  const plan=validatePlan({guests:{Breakfast:120,Lunch:120,Dinner:120},mealPackages:{Breakfast:"Full",Lunch:"Full",Dinner:"Full"},
   manualItems:[{key:"coke-breakfast-extra",catalogId:"100",quantity:1}]});
