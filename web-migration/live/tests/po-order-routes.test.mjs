@@ -132,15 +132,16 @@ test("Supplier previews are protected by ownership, active draft and source allo
  response=await historyRoute(req("/api/po/orders/"+saved.id+"/preview?source=Supplier"),{DB:db},null,()=>false);
  assert.equal(response.status,403);
 });
-test("UI has server-backed Preview and Download buttons visible after successful save",()=>{
+test("UI loads server-backed supplier previews and downloads after one save",()=>{
  const html=fs.readFileSync("live/public/index.html","utf8");
  const ui=fs.readFileSync("live/public/po-ui.mjs","utf8");
  assert.ok(html.includes('id="po-word-preview"'));
- assert.ok(ui.includes('previewSupplierWord(source,select,preview,eventNo.value.trim())'));
+ assert.ok(ui.includes('renderSupplierPreview(preview,source,data,brand'));
+ assert.ok(ui.includes('const previews=[]'));
  assert.ok(ui.includes('"/preview?source="'));
  assert.ok(ui.includes('"/docx"'));
  assert.ok(ui.includes('dirty=false'));
- assert.ok(ui.includes('target.hidden=false;target.scrollIntoView'));
+ assert.ok(ui.includes('await showSavedPreviews()'));
 });
 
 test("Warehouse orders save contact and Event No, preview and export without a vendor",async()=>{
@@ -228,3 +229,4 @@ test("The Event & Sessions delivery time is saved, validated and used in the Wor
  assert.equal(download.status,200);
  assert.match(new TextDecoder().decode(await download.arrayBuffer()),/>15:30</);
 });
+
