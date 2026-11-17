@@ -20,6 +20,7 @@ let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+G
 const allMeals=["Breakfast","Lunch","Dinner"];
 let appearance={navigation:"tabs",theme:"plum"},priceRevision=1,priceRequest=null;
 let priceRows=[["Supplier","54",8,"Pack",""]];
+let creates=0,updates=0;
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null,roleSave=null,removedUser=false;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost"),p=url.pathname;
@@ -71,17 +72,22 @@ const server=http.createServer(async(req,res)=>{
    if(data.guests.Breakfast===120){slowStarted=true;await new Promise(r=>setTimeout(r,950));}
    return json(snapshot(data));
   }
-  if(p==="/api/po/orders"&&req.method==="POST"){savedPlan=data;savedSnapshot=snapshot(data);return json({order,snapshot:savedSnapshot});}
+  if(p==="/api/po/orders"&&req.method==="POST"){creates++;savedPlan=data;savedSnapshot=snapshot(data);return json({order,snapshot:savedSnapshot});}
   if(p==="/api/po/orders"&&req.method==="GET")return json({orders:savedPlan&&deleted===(url.searchParams.get("deleted")==="1")?[{...order,status:deleted?"Cancelled":"Draft"}]:[],nextOffset:null});
-  if(p.endsWith("/cancel")||p.endsWith("/restore")){assert.equal(data.expectedRevision,1);deleted=p.endsWith("/cancel");return json({ok:true});}
-  if(p==="/api/po/orders/"+order.id)return json({order,plan:savedPlan,snapshot:savedSnapshot});
-  if(p.endsWith("/export-options"))return json({sources:["Unit"],vendors:[],eventDate:order.eventDate,eventNumber:savedPlan.eventNumber});
+  if(p.endsWith("/cancel")||p.endsWith("/restore")){assert.equal(data.expectedRevision,order.revision);deleted=p.endsWith("/cancel");return json({ok:true});}
+  if(p==="/api/po/orders/"+order.id){
+   if(req.method==="PATCH"){assert.equal(data.expectedRevision,order.revision);updates++;order.revision++;savedPlan=data;savedSnapshot=snapshot(data);}
+   return json({order,plan:savedPlan,snapshot:savedSnapshot});
+  }
+  if(p.endsWith("/export-options"))return json({sources:["Majestics","Unit"],vendors:[{id:"19",name:"Example Drinks Ltd"}],defaultVendorIds:{Majestics:"19"},eventDate:order.eventDate,eventNumber:savedPlan.eventNumber});
   const halls={Reception:savedPlan?.halls?.Reception,Dinner:savedPlan?.halls?.Default};
   const warehouse={order:[{id:"manual-extra",category:"Others",ingredient:"Extra boxes",quantity:2,unit:"boxes",source:"Unit",orderHallQuantities:[{hall:halls.Dinner,quantity:2}]}]};
   if(p.endsWith("/preview")){
    const {supplierExportTable}=await import("../supplier-docx.mjs");
-   return json({...supplierExportTable(warehouse,"Unit",{},halls),halls,
-    revision:1,poNumber:order.number,eventName:order.eventName,venue:order.venue,eventNumber:savedPlan.eventNumber});
+   const source=url.searchParams.get("source");
+   const exportSnapshot=source==="Unit"?warehouse:{order:savedSnapshot.breakdownRows.filter(row=>row.source===source)};
+   return json({...supplierExportTable(exportSnapshot,source,{},halls),halls,deliveryTime:savedPlan.deliveryTime,
+    revision:order.revision,poNumber:order.number,eventName:order.eventName,venue:order.venue,eventNumber:savedPlan.eventNumber});
   }
   if(p.endsWith("/docx")){
    assert.equal(data.source,"Unit");assert.equal(data.eventNumber,"EVT-24");assert.equal(data.vendorId,"");
@@ -357,19 +363,43 @@ async function verify(){
   assert.ok(await $("#po-order-table").evaluate(el=>!!(el.compareDocumentPosition(document.getElementById("po-toggle-export"))&Node.DOCUMENT_POSITION_FOLLOWING)));
   assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
   assert.equal(await $("#po-build-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");
-  await $("#po-tab-preview").click();
+  const still=page.getByRole("checkbox",{name:"Select Still Water to move supplier",exact:true});
+  const juice=page.getByRole("checkbox",{name:"Select Orange Juice to move supplier",exact:true});
+  const beforeMove=await water.getByLabel("Order Qty quantity for Still Water").inputValue();
+  await still.check();
+  await $("#po-filter-search").fill("Orange");
+  await $("#po-select-products").click();
+  await $("#po-selected-count").getByText("2 selected",{exact:true}).waitFor();
+  assert.equal(await juice.isChecked(),true);
+  await $("#po-filter-search").fill("");
+  await $("#po-bulk-destination").selectOption("Majestics");
+  await $("#po-move-products").click();
+  const moved=$('[data-po-group="Majestics"]');
+  await moved.getByText("Still Water",{exact:true}).waitFor();
+  await moved.getByText("Orange Juice",{exact:true}).waitFor();
+  assert.equal(await moved.getByLabel("Order Qty quantity for Still Water").inputValue(),beforeMove);
+  await $("#po-selected-count").getByText("0 selected",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Preview & Save",exact:true}).click();
   await $("#po-save-export").waitFor();
+  if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
   assert.equal(await $("#po-live-main").isVisible(),false);
-  if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
-  await $("#po-back-calc").click();
-  await $("#po-order-table").getByText("Extra boxes",{exact:true}).waitFor();
-  await page.getByRole("button",{name:"Preview & Save"}).click();
-  if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
-  await $("#po-save-draft").click();
+  assert.equal(await $("#po-save-draft").isVisible(),false);
   await page.getByText("Warehouse PO",{exact:true}).waitFor();
   assert.deepEqual(savedPlan.mealPackages,{Breakfast:"Full",Lunch:"TableOnly",Dinner:"Full"});
   assert.equal(savedPlan.eventName,undefined);assert.equal(savedPlan.review.water,"no");assert.equal(savedPlan.review.juices.Breakfast,"72");assert.equal(savedPlan.review.tables.Breakfast,"140:8");assert.equal(savedPlan.guestsPerTable,8);assert.equal(savedPlan.halls.Reception,"Garden hall");assert.deepEqual(savedPlan.drinks.map(x=>[x.session,x.servings]),[["Reception",15],["Dinner",35]]);assert.equal(savedPlan.contactOnDayId,"11");assert.equal(savedPlan.manualItems[0].quantity,1.4);
-  assert.equal(await $("#po-export-sources select").count(),0);
+  assert.equal(creates,1);assert.equal(updates,0);
+  assert.equal(savedPlan.sourceOverrides["54"],"Majestics");assert.equal(savedPlan.sourceOverrides["72"],"Majestics");
+  await $("#po-save-status").getByText(order.number,{exact:false}).waitFor();
+  assert.equal(await $("#po-export-sources select").count(),1);
+  const supplier=$('[data-po-preview-source="Majestics"]'),warehouseCard=$('[data-po-preview-source="Unit"]');
+  await supplier.getByText("Still Water",{exact:true}).waitFor();
+  await supplier.getByText("Supplier: Example Drinks Ltd",{exact:true}).waitFor();
+  await warehouseCard.getByText("Extra boxes",{exact:true}).waitFor();
+  assert.equal(await $("#po-export-sources").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await $("#po-export-sources").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  await page.setViewportSize({width:1100,height:900});
   assert.equal(savedPlan.deliveryTime,"17:30");
   assert.equal(await $("#po-save-export #po-delivery-hour").count(),0);
   assert.equal(await $("#po-delivery-time-summary").innerText(),"Delivery time: 17:30");
@@ -378,19 +408,25 @@ async function verify(){
   assert.equal(await $("#po-delivery-minute").inputValue(),"30");
   await $("#po-tab-preview").click();
   if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
-  assert.equal(await $("#po-export-contact").isVisible(),false);
-  assert.equal(await $("#po-export-address").isVisible(),false);
-  await page.getByRole("button",{name:"Preview saved purchase order for Unit"}).click();
-  await $("#po-word-preview .po-word-company-logo").waitFor();
-  assert.equal(await $("#po-word-preview .po-word-company-logo").getAttribute("src"),companyLogo);
+  assert.equal(await $("#po-export-contact").isVisible(),true);
+  assert.equal(await $("#po-export-address").isVisible(),true);
+  assert.equal(creates,1);assert.equal(updates,0);
+  await warehouseCard.locator(".po-word-company-logo").waitFor();
+  assert.equal(await warehouseCard.locator(".po-word-company-logo").getAttribute("src"),companyLogo);
   await page.getByText("Event No: EVT-24",{exact:true}).waitFor();
-  await $("#po-word-preview").getByText("Delivery time: 17:30",{exact:true}).waitFor();
-  assert.doesNotMatch(await $("#po-word-preview").innerText(),/RAG-2026-/);
-  assert.deepEqual(await $("#po-word-preview th").allTextContents(),["Item Name","Garden hall","Main hall","Remarks"]);
-  assert.deepEqual(await $("#po-word-preview tr").last().locator("td").allTextContents(),["Extra boxes","","2 boxes",""]);
+  await warehouseCard.getByText("Delivery time: 17:30",{exact:true}).waitFor();
+  assert.doesNotMatch(await warehouseCard.innerText(),/RAG-2026-/);
+  assert.deepEqual(await warehouseCard.locator("th").allTextContents(),["Item Name","Garden hall","Main hall","Remarks"]);
+  assert.deepEqual(await warehouseCard.locator("tr").last().locator("td").allTextContents(),["Extra boxes","","2 boxes",""]);
   const filePromise=page.waitForEvent("download");
-  await page.getByRole("button",{name:"Download Word"}).click();
+  await warehouseCard.getByRole("button",{name:"Download Word"}).click();
   assert.equal((await filePromise).suggestedFilename(),"warehouse.docx");
+  await $("#po-edit-delivery-time").click();await $("#po-delivery-hour").selectOption("18");
+  await $("#po-tab-preview").click();
+  if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
+  await warehouseCard.getByText("Delivery time: 18:30",{exact:true}).waitFor();
+  assert.equal(creates,1);assert.equal(updates,1);
+  await $("#po-save-status").getByText(order.number,{exact:false}).waitFor();
   await page.getByRole("button",{name:"Stored POs"}).click();
   await $("#po-history").waitFor();
   await $("#po-workspace").waitFor({state:"hidden"});
@@ -407,7 +443,7 @@ async function verify(){
   await page.getByRole("button",{name:"Open",exact:true}).click();
   await $("#po-live-main").waitFor();
   await event();
-  assert.equal(await $("#po-delivery-hour").inputValue(),"17");
+  assert.equal(await $("#po-delivery-hour").inputValue(),"18");
   assert.equal(await $("#po-delivery-minute").inputValue(),"30");
   await calc();
   await $("#po-order-table").getByText("Extra boxes",{exact:false}).waitFor();
@@ -552,3 +588,4 @@ async function verify(){
  }finally{await browser.close();}
 }
 verify().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());
+
