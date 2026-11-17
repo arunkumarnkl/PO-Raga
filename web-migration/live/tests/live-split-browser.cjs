@@ -337,8 +337,11 @@ async function verify(){
    assert.ok(productRows.every(row=>row.sourceFirst&&row.onSameLine&&row.sourceWidth===productRows[0].sourceWidth),"sources and names align uniformly");
   };
   await verifyProductRows();
+  await $("#po-filter-supplier").selectOption("Supplier");
   await source.selectOption("Unit");
-  await $(".po-live-warehouse").getByText("Still Water",{exact:true}).waitFor();
+  assert.equal(await $("#po-filter-supplier").inputValue(),"");
+  await $(".po-live-warehouse tbody").filter({has:pickerFor("Water","Warehouse")}).getByText("Still Water",{exact:true}).waitFor();
+  assert.equal(await water.locator(".po-order-unit").innerText(),"Case");
   await source.selectOption("Majestics");
   await $('[data-po-group="Majestics"]').getByText("Still Water",{exact:true}).waitFor();
   await source.selectOption("Supplier");
@@ -375,8 +378,8 @@ async function verify(){
   await $("#po-bulk-destination").selectOption("Majestics");
   await $("#po-move-products").click();
   const moved=$('[data-po-group="Majestics"]');
-  await moved.getByText("Still Water",{exact:true}).waitFor();
-  await moved.getByText("Orange Juice",{exact:true}).waitFor();
+  await moved.locator("tbody").filter({has:pickerFor("Water","Majestics")}).getByText("Still Water",{exact:true}).waitFor();
+  await moved.locator("tbody").filter({has:pickerFor("Juices","Majestics")}).getByText("Orange Juice",{exact:true}).waitFor();
   assert.equal(await moved.getByLabel("Order Qty quantity for Still Water").inputValue(),beforeMove);
   await $("#po-selected-count").getByText("0 selected",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Preview & Save",exact:true}).click();

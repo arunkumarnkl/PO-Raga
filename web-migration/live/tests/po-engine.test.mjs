@@ -35,15 +35,17 @@ test("guest band guides convert beer 24-pack and vodka bottles, wine cases into 
  const orders=finalOrders([],{},r.raw,ingredients);
  assert.equal(orders.find(x=>x.id==="705").quantity,8);
  assert.equal(orders.find(x=>x.id==="900").quantity,2);
- assert.equal(orders.find(x=>x.id==="700").quantity,24);// Unit source means bottles
+ const warehouseBeer=finalOrders([],{},r.raw,ingredients,{},{"900":"Unit"}).find(x=>x.id==="900");
+ assert.deepEqual([warehouseBeer.quantity,warehouseBeer.unit,warehouseBeer.category],[2,"Case","Beer"]);
+ assert.equal(orders.find(x=>x.id==="700").quantity,24);// Wine remains ordered by bottle
 });
 test("consolidate individual demand before rounding supplier cases, allow override",()=>{
  const meal=[{id:"54",baseUnits:13}],cocktail={"54":6};
  let order=finalOrders(meal,cocktail,{},ingredients);
  assert.equal(order.find(x=>x.id==="54").quantity,2);
- order=finalOrders(meal,cocktail,{},ingredients,{},{"54":"Unit"},{"54":19});
- assert.equal(order.find(x=>x.id==="54").quantity,19);
- assert.equal(order.find(x=>x.id==="54").unit,"Bottle");
+ order=finalOrders(meal,cocktail,{},ingredients,{},{"54":"Unit"},{"54":3});
+ assert.equal(order.find(x=>x.id==="54").quantity,3);
+ assert.equal(order.find(x=>x.id==="54").unit,"Case");
 });
 test("server validation rejects negative counts, malicious sources and unknown inputs",()=>{
  assert.throws(()=>validatePlan({guests:{Breakfast:-1}}));
