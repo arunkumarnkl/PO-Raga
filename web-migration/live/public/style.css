@@ -689,6 +689,7 @@ button.secondary.po-delete{color:#842e31}
 .po-delivery-summary button{padding:4px 7px;font-size:11px}
 .po-delivery-summary button[hidden]{display:none}
 
+.po-venue-profile:not([hidden]){display:block;border:1px solid #9dbbe5;border-radius:.55rem;padding:.65rem .75rem;margin:.5rem 0;line-height:1.35}.po-venue-profile p{margin:.25rem 0}.po-venue-facilities{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.35rem}.po-venue-facility{padding:.19rem .42rem;border:1px solid #a7b9d0;border-radius:.38rem}.po-venue-facility.provided{border-color:#62a38d}.po-venue-warning{font-weight:700;border-left:.25rem solid #d99737;padding-left:.45rem}.po-venue-facility.arrange,.po-venue-facility.limited,.po-venue-facility.check{border-color:#d99737}
 
 /* Bulk actions sit above the existing compact supplier tables. */
 #po-bulk-supplier{align-items:center;padding:5px 8px;background:var(--po-f6f2fc,#f6f2fc);border:1px solid var(--po-e8e0f4,#e8e0f4);border-radius:8px}

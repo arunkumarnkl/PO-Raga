@@ -6,6 +6,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  let readOnlyOrder=false;
  const MEALS=["Breakfast","Lunch","Dinner"],columns=["Breakfast","Lunch","Reception","Dinner"],hallFields=["Default",...columns];
  const CATEGORY_SEQUENCE=["Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne","Beer","Wines","Spirits","Tequila","Liqueur","Puree & Syrups","Garnish","Glassware","Unit List","Others"];
+ let savedVenueProfile=null,savedVenueName="";
  let options=null,drinks=[],alcohol=[],manualItems=[],mealOverrides={},componentOverrides={},quantityOverrides={},sourceOverrides={},mealColumnOverrides={};
  let last=null,savedDraft=null,requestSerial=0,dirty=true,historyOffset=null,historyOrders=[],autoContact=null,contactId="",showDeleted=false;
  const selectedProducts=new Set();
@@ -92,16 +93,37 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   pickers.set(id,{close});
  }
  function populateMasterChoices(){
+  renderVenueProfile();
   const stats=options.masterSync||{},count=options.contacts?.length||0;
   $("po-master-sync").textContent=stats.missing?.length?"Missing D1 masters: "+stats.missing.join(", "):"";
   const selected=contactId&&(options.contacts||[]).find(item=>String(item.id)===contactId);
   if(selected)chooseContact(selected);
   else if(contactId){contactId="";$("po-contact-status").textContent="Saved contact is no longer in the contact list. Review the name and phone.";}
   else if(value("po-contact-name")&&!value("po-contact-phone"))useContact();
-  else if(!value("po-contact-name"))$("po-contact-status").textContent=count?"Choose from "+count+" saved contacts or enter details manually.":"No saved contacts are available. Enter details manually.";
+  else if(!value("po-contact-name"))$("po-contact-status").textContent=count?"Choose from "+count+" saved planners or enter details manually.":"No saved contacts are available. Enter details manually.";
+ }
+ function renderVenueProfile(){
+  const name=value("po-venue"),venue=matchName(options?.venues,name);
+  const profile=(savedVenueProfile&&cleanName(name)===cleanName(savedVenueName)?savedVenueProfile:null)||venue?.profile;
+  const statuses={provided:"Venue provides",arrange:"Ragasaan to arrange",limited:"Limited",check:"Check"};
+  for(const panel of [$("po-venue-profile"),$("po-venue-profile-preview")]){
+   panel.replaceChildren();panel.hidden=!profile;if(!profile)continue;
+   panel.append(el("strong","Venue facilities"+(profile.hireType?" · "+profile.hireType:"")));
+   if(profile.cclgToOrder||profile.hireType==="Limited Availability"){const warning=el("p",profile.cclgToOrder?"CCLG to order":"Check which facilities are available for this event");warning.className="po-venue-warning";panel.append(warning);}
+   const groups=el("div");groups.className="po-venue-facilities";
+   for(const x of profile.facilities||[]){
+    if(!statuses[x.status]||(x.id==="cclg"&&profile.cclgToOrder))continue;
+    const tag=el("span",x.label+" · "+statuses[x.status]+(x.detail&&x.status==="check"?" ("+x.detail+")":""));
+    tag.className="po-venue-facility "+x.status;groups.append(tag);
+   }
+   if(groups.childElementCount)panel.append(groups);
+   else if(!profile.cclgToOrder)panel.append(el("p","No facilities confirmed in this venue profile."));
+  }
  }
  function useVenue(){
+  if(cleanName(value("po-venue"))!==cleanName(savedVenueName)){savedVenueProfile=null;savedVenueName="";}
   const venue=matchName(options?.venues,value("po-venue"));
+  renderVenueProfile();
   if(!venue)return;
   $("po-delivery-address").value=venue.address||"";
   $("po-export-address").value=venue.address||"";
@@ -112,7 +134,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   $("po-contact-phone").value=contact.phone||"";
   autoContact={name:contact.name,phone:contact.phone||""};
   $("po-export-contact").value=contactText();
-  $("po-contact-status").textContent=contact.phone?"Synced from saved contacts.":"This saved contact has no phone number. Enter it if needed.";
+  $("po-contact-status").textContent=contact.phone?"Filled from the planners list.":"This saved contact has no phone number. Enter it if needed.";
  }
  function useContact(){
   const contact=(contactId&&(options?.contacts||[]).find(item=>String(item.id)===contactId&&cleanName(item.name)===cleanName(value("po-contact-name"))))||findContact(value("po-contact-name"));
@@ -997,6 +1019,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   readOnlyOrder=savedDraft?!permitted("orders","edit"):!permitted("orders","add");
   dirty=false;
   priorEventName=p.eventName&&p.eventName!==p.venue?p.eventName:"";$("po-event-no").value=p.eventNumber||"";$("po-guests-per-table").value=p.guestsPerTable||10;$("po-date").value=p.eventDate;$("po-venue").value=p.venue;
+  savedVenueProfile=p.venueProfile||null;savedVenueName=p.venue;renderVenueProfile();
   contactId=String(p.contactOnDayId||"");
   const linked=contactId&&(options?.contacts||[]).find(x=>String(x.id)===contactId);
   if(linked)chooseContact(linked);
@@ -1153,7 +1176,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   $("po-detail-actions").hidden=!expanded;renderTable();
  });
  $("po-venue").addEventListener("change",useVenue);
- $("po-venue").addEventListener("input",()=>{if(matchName(options?.venues,value("po-venue")))useVenue();});
+ $("po-venue").addEventListener("input",()=>{if(matchName(options?.venues,value("po-venue")))useVenue();else renderVenueProfile();});
  $("po-contact-name").addEventListener("change",useContact);
  $("po-contact-name").addEventListener("input",()=>{
   if(autoContact&&cleanName(value("po-contact-name"))!==cleanName(autoContact.name)){
@@ -1261,7 +1284,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    workspaceSerial++;lookupSerial++;cancelCalculation();
    options=last=savedDraft=autoContact=null;selectedProducts.clear();$("po-bulk-supplier").hidden=true;dirty=true;historyOrders=[];historyOffset=null;
    drinks=[];alcohol=[];expandedCategories.clear();collapsedCategories.clear();removedLines.clear();reviewedJuices={};reviewedTables={};drinksNone=false;priorEventName="";manualItems=[];mealOverrides={};mealColumnOverrides={};componentOverrides={};quantityOverrides={};sourceOverrides={};
-   $("po-form").reset();endDrinkEdit();closeReview(false);setTab("event",false);
+   savedVenueProfile=null;savedVenueName="";$("po-form").reset();renderVenueProfile();endDrinkEdit();closeReview(false);setTab("event",false);
    $("po-history-body").replaceChildren();$("po-order-table").replaceChildren();
    contactId="";showDeleted=false;
    $("po-history-deleted").setAttribute("aria-pressed","false");$("po-history-deleted").textContent="Deleted POs";
