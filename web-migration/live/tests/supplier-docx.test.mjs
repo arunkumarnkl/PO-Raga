@@ -181,7 +181,7 @@ test("Word export UI only displays once a saved revision is available",()=>{
  assert.ok(html.includes("Item Name · Qty · Remarks"));
  assert.ok(html.includes('id="po-export-sources"'));
  assert.ok(ui.includes('"/docx"'));
- assert.ok(ui.includes("expectedRevision:savedDraft.revision"));
+ assert.ok(ui.includes("expectedRevision:draft.revision"));
  assert.ok(ui.includes("dirty=true"));
  assert.ok(ui.includes("getProfile()?.csrf"));
 });

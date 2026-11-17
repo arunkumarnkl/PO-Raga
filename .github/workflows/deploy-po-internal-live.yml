@@ -155,6 +155,8 @@ jobs:
                grep -q 'id="po-delivery-minute"' <<< "$html" &&
                grep -q 'id="po-bulk-destination"' <<< "$html" &&
                grep -q 'renderSupplierPreview' <<< "$pojs" &&
+               grep -q 'id="po-history-venue"' <<< "$html" &&
+               grep -q 'selectArchiveOrder' <<< "$pojs" &&
                grep -qF 'const groups=CATEGORY_SEQUENCE.filter(name=>!category||name===category);' <<< "$pojs" &&
                grep -qF 'po-inline-calc-note' <<< "$pojs"; then
               current_revision=true

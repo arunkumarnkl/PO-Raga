@@ -73,11 +73,16 @@ const server=http.createServer(async(req,res)=>{
    return json(snapshot(data));
   }
   if(p==="/api/po/orders"&&req.method==="POST"){creates++;savedPlan=data;savedSnapshot=snapshot(data);return json({order,snapshot:savedSnapshot});}
-  if(p==="/api/po/orders"&&req.method==="GET")return json({orders:savedPlan&&deleted===(url.searchParams.get("deleted")==="1")?[{...order,status:deleted?"Cancelled":"Draft"}]:[],nextOffset:null});
+  if(p==="/api/po/orders"&&req.method==="GET"){
+   const venue=url.searchParams.get("venue"),inScope=savedPlan&&deleted===(url.searchParams.get("deleted")==="1");
+   return json({orders:inScope&&(!venue||venue===order.venue)?[{...order,status:deleted?"Cancelled":"Draft"}]:[],nextOffset:null,
+    ...(url.searchParams.get("facets")==="1"?{venues:inScope?[order.venue]:[]}:{})});
+  }
   if(p.endsWith("/cancel")||p.endsWith("/restore")){assert.equal(data.expectedRevision,order.revision);deleted=p.endsWith("/cancel");return json({ok:true});}
+  if(p.endsWith("/purge")){assert.ok(req.headers.cookie?.includes("test-admin=1"));assert.ok(deleted);assert.equal(data.expectedRevision,order.revision);savedPlan=null;return json({ok:true});}
   if(p==="/api/po/orders/"+order.id){
    if(req.method==="PATCH"){assert.equal(data.expectedRevision,order.revision);updates++;order.revision++;savedPlan=data;savedSnapshot=snapshot(data);}
-   return json({order,plan:savedPlan,snapshot:savedSnapshot});
+   return json({order:{...order,status:deleted?"Cancelled":"Draft"},plan:savedPlan,snapshot:savedSnapshot});
   }
   if(p.endsWith("/export-options"))return json({sources:["Majestics","Unit"],vendors:[{id:"19",name:"Example Drinks Ltd"}],defaultVendorIds:{Majestics:"19"},eventDate:order.eventDate,eventNumber:savedPlan.eventNumber});
   const halls={Reception:savedPlan?.halls?.Reception,Dinner:savedPlan?.halls?.Default};
@@ -91,7 +96,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p.endsWith("/docx")){
    assert.equal(data.source,"Unit");assert.equal(data.eventNumber,"EVT-24");assert.equal(data.vendorId,"");
-   assert.equal(data.deliveryTime,"17:30");assert.equal(data.deliveryAddress,"");assert.equal(data.deliveryContact,"");
+   assert.equal(data.deliveryTime,savedPlan.deliveryTime);assert.equal(data.deliveryAddress,"");assert.equal(data.deliveryContact,"");
    const {createSupplierDocx}=await import("../supplier-docx.mjs");
    const bytes=createSupplierDocx({order:{po_number:order.number,event_name:order.eventName,venue:order.venue},
     snapshot:warehouse,source:"Unit",delivery:{...data,halls},companyLogo});
@@ -433,17 +438,43 @@ async function verify(){
   await page.getByRole("button",{name:"Stored POs"}).click();
   await $("#po-history").waitFor();
   await $("#po-workspace").waitFor({state:"hidden"});
-  for(const label of ["2026","November","Sat, 21 Nov","Sample Hall"])await $("#po-history").getByText(label,{exact:true}).click();
+  assert.equal(await $(".po-history-workspace").evaluate(el=>{
+   const [left,right]=getComputedStyle(el).gridTemplateColumns.split(" ").map(parseFloat);
+   return Math.abs(left/(left+right)-0.3)<0.001;
+  }),true);
+  const filtered=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/po/orders"&&new URL(r.url()).searchParams.get("venue")==="Sample Hall");
+  await $("#po-history-venue").selectOption("Sample Hall");
+  await filtered;
+  assert.equal(await $("#po-history-venue").inputValue(),"Sample Hall");
+  const folders=target=>target.locator("#po-history-body summary");
+  const openFolders=async target=>{
+   for(const label of ["2026","November","Week of 16 Nov","Sat, 21 Nov","Sample Hall"]){
+    const folder=folders(target).filter({hasText:new RegExp("^"+label+"$")});
+    if(await folder.evaluate(node=>!node.parentElement.open))await folder.click();
+   }
+  };
+  await openFolders(page);
+  await page.getByRole("button",{name:order.number,exact:true}).click();
+  const historyPreview=$("#po-history-preview");
+  await historyPreview.getByText("Extra boxes",{exact:true}).waitFor();
+  await historyPreview.getByText("Delivery time: 18:30",{exact:true}).last().waitFor();
+  assert.equal(await $("#po-workspace").isVisible(),false);
+  const archiveFile=page.waitForEvent("download");
+  await historyPreview.getByRole("button",{name:"Download Warehouse Word"}).click();
+  assert.equal((await archiveFile).suggestedFilename(),"warehouse.docx");
+  assert.equal(creates,1);assert.equal(updates,1);
   page.once("dialog",dialog=>dialog.accept());
   await page.getByRole("button",{name:"Delete "+order.number}).click();
   await page.getByText("No saved purchase orders.",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Deleted POs",exact:true}).click();
-  for(const label of ["2026","November","Sat, 21 Nov","Sample Hall"])await $("#po-history").getByText(label,{exact:true}).click();
+  await openFolders(page);
+  assert.equal(await page.getByRole("button",{name:"Delete permanently "+order.number}).count(),0);
   await page.getByRole("button",{name:"Restore "+order.number}).click();
   await page.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Back to Stored POs",exact:true}).click();
-  for(const label of ["2026","November","Sat, 21 Nov","Sample Hall"])await $("#po-history").getByText(label,{exact:true}).click();
-  await page.getByRole("button",{name:"Open",exact:true}).click();
+  await openFolders(page);
+  await page.getByRole("button",{name:order.number,exact:true}).click();
+  await historyPreview.getByRole("button",{name:"Edit PO",exact:true}).click();
   await $("#po-live-main").waitFor();
   await event();
   assert.equal(await $("#po-delivery-hour").inputValue(),"18");
@@ -476,6 +507,19 @@ async function verify(){
   await context.addCookies([{name:"test-admin",value:"1",url:"http://127.0.0.1:"+server.address().port}]);
   const adminPage=await context.newPage();adminPage.setDefaultTimeout(8000);
   await adminPage.goto("http://127.0.0.1:"+server.address().port);
+  await adminPage.getByRole("button",{name:"Stored POs"}).click();
+  await openFolders(adminPage);
+  adminPage.once("dialog",dialog=>dialog.accept());
+  await adminPage.getByRole("button",{name:"Delete "+order.number}).click();
+  await adminPage.getByRole("button",{name:"Deleted POs",exact:true}).click();
+  await openFolders(adminPage);
+  const purge=adminPage.getByRole("button",{name:"Delete permanently "+order.number});
+  adminPage.once("dialog",dialog=>dialog.dismiss());
+  await purge.click();assert.ok(savedPlan);
+  adminPage.once("dialog",dialog=>dialog.accept());
+  await purge.click();
+  await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
+  assert.equal(savedPlan,null);
   await adminPage.getByRole("button",{name:"Admin Settings"}).click();
   await adminPage.getByRole("button",{name:"Company Logo",exact:true}).click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();

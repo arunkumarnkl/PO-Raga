@@ -238,10 +238,19 @@
   </form>
 </section>
 <section id="po-history" class="panel" hidden>
-  <div class="workspace-head"><div><h2 data-section-title="stored">Stored Purchase Orders</h2><p>Browse by year, month, event date and venue.</p></div><button type="button" class="secondary" id="po-history-close">Close</button></div>
-  <div class="po-archive-switch"><button type="button" class="secondary" id="po-history-deleted" aria-pressed="false">Deleted POs</button></div>
-  <div id="po-history-body" class="po-archive"></div>
-  <button type="button" class="secondary" id="po-history-more" hidden>Load older orders</button>
+  <div class="workspace-head"><div><h2 data-section-title="stored">Stored Purchase Orders</h2><p>Browse folders and select a PO to preview it.</p></div><button type="button" class="secondary" id="po-history-close">Close</button></div>
+  <div class="po-history-workspace">
+    <aside class="po-history-ribbon" aria-labelledby="po-history-folders">
+      <div class="po-history-nav"><h3 id="po-history-folders">PO folders</h3><button type="button" class="secondary" id="po-history-deleted" aria-pressed="false">Deleted POs</button></div>
+      <label>Filter by venue<select id="po-history-venue"><option value="">All venues</option></select></label>
+      <p class="po-hint">Year / Month / Week / Day / Venue</p>
+      <div id="po-history-body" class="po-archive"></div>
+      <button type="button" class="secondary" id="po-history-more" hidden>Load older orders</button>
+    </aside>
+    <section id="po-history-preview" class="po-history-preview" aria-label="Selected purchase order preview">
+      <h3>PO Preview</h3><p class="po-hint">Select a purchase order from the folder tree.</p>
+    </section>
+  </div>
 </section>
 <section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2 data-section-title="recipes">Recipe Book · Read-only</h2><p>Imported securely from the private repository. Recipes contain ingredient names and quantities, but no supplier prices.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><label>Filter recipes<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section>
 
