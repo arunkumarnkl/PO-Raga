@@ -177,7 +177,14 @@
       <button type="button" class="secondary" id="po-line-details" aria-expanded="false" aria-controls="po-order-table">Line details</button>
       <button type="button" class="secondary" id="po-recalculate">Recalculate</button>
     </div>
-    <p class="po-hint">Choose an item beside its category to add it to the order.</p>
+    <div id="po-bulk-supplier" class="po-table-tools po-bulk-supplier" hidden aria-label="Move selected products to another supplier">
+      <button type="button" id="po-select-products" class="secondary">Select shown</button>
+      <span id="po-selected-count" aria-live="polite">0 selected</span>
+      <button type="button" id="po-clear-products" class="secondary">Clear</button>
+      <label>Move to<select id="po-bulk-destination"><option value="">Choose supplier…</option><option value="Supplier">Supplier</option><option value="Majestics">Majestics</option><option value="Unit">Warehouse</option></select></label>
+      <button type="button" id="po-move-products" class="secondary">Move selected</button>
+    </div>
+    <p class="po-hint">Add products from their categories. Tick calculated lines to move them together.</p>
     <p id="po-row-count" class="po-hint" aria-live="polite"></p>
     <div id="po-order-table" class="po-supplier-tables" aria-label="Live purchase quantities by category"></div>
     <template id="po-supplier-table-template"><table class="po-unified-table">
@@ -200,10 +207,7 @@
     <section id="po-save-export" class="po-save-export" role="tabpanel" aria-labelledby="po-tab-preview" hidden>
       <div class="po-preview-lead"><h3 id="po-preview-heading" tabindex="-1">Preview &amp; Save</h3><button type="button" class="secondary" id="po-back-calc">Back to Calculation</button></div>
       <section id="po-venue-profile-preview" class="po-venue-profile" hidden></section>
-      <p class="po-hint">Save the current quantities before previewing or downloading a supplier or warehouse order.</p>
-      <div class="po-actions">
-        <button type="button" id="po-save-draft">Save Draft · Unique PO Number</button>
-      </div>
+      <button type="button" id="po-save-draft" hidden>Save &amp; load previews</button>
       <p id="po-save-status" aria-live="polite"></p>
       <div class="po-delivery-summary">
         <p id="po-delivery-time-summary" class="po-hint"></p>
@@ -218,9 +222,8 @@
           <label id="po-export-contact-field">Delivery contact <small>(supplier only)</small><input id="po-export-contact" placeholder="Contact name / telephone" maxlength="130"></label>
           <label id="po-export-address-field">Delivery address <small>(supplier only)</small><input id="po-export-address" placeholder="Full venue address" maxlength="350"></label>
         </div>
-        <div id="po-export-sources" class="po-export-suppliers"></div>
         <p id="po-export-message" class="po-hint" aria-live="polite"></p>
-        <div id="po-word-preview" class="po-word-preview" hidden aria-label="Saved supplier purchase order preview"></div>
+        <div id="po-word-preview" aria-label="Saved purchase order previews"><div id="po-export-sources" class="po-export-suppliers"></div></div>
       </section>
     </section>
     <div id="po-item-calculation-details" class="po-item-calculation-details" popover="auto" aria-labelledby="po-item-calculation-title">

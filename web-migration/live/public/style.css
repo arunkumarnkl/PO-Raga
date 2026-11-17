@@ -690,3 +690,27 @@ button.secondary.po-delete{color:#842e31}
 .po-delivery-summary button[hidden]{display:none}
 
 .po-venue-profile:not([hidden]){display:block;border:1px solid #9dbbe5;border-radius:.55rem;padding:.65rem .75rem;margin:.5rem 0;line-height:1.35}.po-venue-profile p{margin:.25rem 0}.po-venue-facilities{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.35rem}.po-venue-facility{padding:.19rem .42rem;border:1px solid #a7b9d0;border-radius:.38rem}.po-venue-facility.provided{border-color:#62a38d}.po-venue-warning{font-weight:700;border-left:.25rem solid #d99737;padding-left:.45rem}.po-venue-facility.arrange,.po-venue-facility.limited,.po-venue-facility.check{border-color:#d99737}
+
+/* Bulk actions sit above the existing compact supplier tables. */
+#po-bulk-supplier{align-items:center;padding:5px 8px;background:var(--po-f6f2fc,#f6f2fc);border:1px solid var(--po-e8e0f4,#e8e0f4);border-radius:8px}
+#po-bulk-supplier[hidden]{display:none}
+#po-bulk-supplier label{display:flex;align-items:center;gap:5px;min-width:0;max-width:none;flex-wrap:wrap}
+#po-bulk-supplier select{width:auto;max-width:100%;margin:0}
+#po-selected-count{font-size:11px;white-space:nowrap}
+#po-order-table .po-select-product{appearance:auto;vertical-align:middle;width:13px;min-width:13px;height:13px;min-height:0;margin:0 3px 0 0;padding:0}
+.po-export-suppliers{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px}
+.po-export-supplier{display:block;min-width:0;padding:8px}
+.po-export-toolbar{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.po-export-toolbar h4{margin:0;align-self:center;font-size:13px;color:var(--po-44316b,#44316b)}
+.po-export-toolbar label{flex:1;min-width:min(120px,100%)}
+.po-export-toolbar input{margin-top:5px;min-height:33px;font-size:11px;padding:5px 8px}
+.po-export-supplier .po-word-preview{margin:8px 0 0;padding:9px}
+.po-export-supplier .po-word-preview th,.po-export-supplier .po-word-preview td{padding:5px 6px}
+#po-save-status{font-weight:700}
+@media(max-width:700px){.po-export-suppliers{grid-template-columns:minmax(0,1fr)}}
+/* Give the checkbox and Remove button one shared line at narrow widths. */
+#po-live-main #po-order-table td.po-row-action{white-space:nowrap}
+#po-live-main #po-order-table td.po-row-action button{font-size:10px;padding-inline:3px}
+@media(max-width:560px){
+ #po-live-main #po-order-table .po-category-table .po-unified-table tbody tr:not(.po-category-header){grid-template-columns:repeat(5,minmax(0,1fr)) minmax(63px,1fr)}
+}
