@@ -8,7 +8,7 @@ const {chromium}=require("playwright");
 const root=path.join(__dirname,"../public");
 const order={id:"22222222-2222-4222-8222-222222222222",number:"RAG-2026-00420",revision:1,status:"Draft",
  eventName:"Sample reception",eventDate:"2026-11-21",venue:"Sample Hall"};
-const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road, London",contactName:"Duty Manager"}],
+const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road, London",contactName:"Duty Manager",profile:{hireType:"Dry Hire",cclgToOrder:true,facilities:[{id:"ice",label:"Ice",status:"provided"}]}}],
  contacts:[{id:"10",name:"Duty Manager",phone:"07700000002"},{id:"11",name:"Event Lead",phone:"07700000011"}],recipes:[{name:"Virgin Mojito",category:"Mocktails"}],
  alcohol:[{id:"705",name:"Example Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"706",name:"Second Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"999",name:"No Guide Gin",category:"Gin",categoryKey:"gin",services:[]},
   {id:"501",name:"Corona · 24 bottles per case",category:"Beers",categoryKey:"beers",services:["Bar"]},
@@ -145,7 +145,7 @@ function snapshot(data){
 }
 async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
- const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+ const browser=await chromium.launch({headless:true,args:["--no-sandbox"],...(process.env.PO_CHROMIUM_EXECUTABLE?{executablePath:process.env.PO_CHROMIUM_EXECUTABLE}:{})});
  try{
   const page=await browser.newPage({viewport:{width:1100,height:900}}),errors=[];page.setDefaultTimeout(8000);
   page.on("pageerror",e=>errors.push(String(e)));
@@ -174,6 +174,8 @@ async function verify(){
   assert.equal(await $("#po-date").evaluate(el=>document.activeElement===el),true);
   await $("#po-event-no").fill("EVT-24");
   await $("#po-venue").fill(order.venue);
+  await $("#po-venue-profile").getByText("CCLG to order",{exact:true}).waitFor();
+  await $("#po-venue-profile").getByText("Ice · Venue provides",{exact:true}).waitFor();
   await $("#po-date").fill(order.eventDate);
   assert.deepEqual(await $("#po-delivery-minute option").allTextContents(),["00","30"]);
   assert.equal(await $("#po-ribbon #po-delivery-hour").isVisible(),true);

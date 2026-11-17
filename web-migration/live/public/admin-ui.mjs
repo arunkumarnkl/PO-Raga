@@ -123,7 +123,7 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
 export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onWorkspaceAppearance=()=>{}}){
  const EDITABLE={
-  ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
+  ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","warehouse_pack"],
   po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
   po_settings:["Value"],
   po_alcohol_matrix:["category","service","bottles_per_guide_unit","guide_unit","100","200","300","400","500","600","700"],
@@ -199,7 +199,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  });
  let formulaGroup="meal",batchMode=false,formulaRevision=0,formulaRequest=0;
  const syncMessage="Saved to live D1. GitHub JSON publishes automatically.";
- const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Ingredient",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
+ const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Planner",ingredients:"Ingredient",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
  let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null;
  const priceImport=mountPriceImport({call,$,allowed:action=>datasetAllowed("po_supplier_prices",action),
   onSaved:async()=>{if(activeTab==="vendors"&&$("admin-vendor-dataset").value==="po_supplier_prices")await showDataset("po_supplier_prices",parentFor("vendors"),true);}});
@@ -213,7 +213,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  function previewCell(row){return row[1]||row[0]||"";}
  function editableFields(dataset,header){
   if(dataset==="recipe")return [];
-  const predefined=EDITABLE[dataset];if(predefined)return predefined;
+  const predefined=EDITABLE[dataset];if(predefined)return predefined.filter(k=>k!=="warehouse_pack"||header.includes(k));
   return header.filter(h=>h&&h!=="id"&&h!=="rule_id"&&h!=="code"&&h!=="Setting");
  }
  function displayRow(dataset,record,index){
@@ -264,6 +264,28 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   add.addEventListener("click",()=>showEditForm(-1,true));
   const info=el("span",currentEditor.rows.length+" records · Revision "+currentEditor.revision);info.className="po-hint";
   toolbar.append(search.label,backup,add,info);
+  const m=currentEditor;
+  if(getProfile()?.role==="Admin"&&m.dataset==="venue"){
+   const label=makeInput("New facility","",{maxLength:48}),button=el("button","Add facility field");
+   button.type="button";button.className="secondary";label.input.placeholder="e.g. Ramekins";
+   button.addEventListener("click",async()=>{
+    const name=label.input.value.trim();if(!name)return status("Enter the facility name.",true);
+    button.disabled=true;
+    try{await call(masterPath("venue"),"POST",{operation:"add-facility",label:name,expectedRevision:m.revision});await showDataset(m.dataset,m.container);status("Facility added. Open a venue to set its availability.");}
+    catch(e){status("Facility not added: "+e.message,true);}
+    finally{button.disabled=false;}
+   });toolbar.append(label.label,button);
+  }
+  if(getProfile()?.role==="Admin"&&m.dataset==="ingredients"){
+   const button=el("button","Add missing Blue Zone items");button.type="button";button.className="secondary";
+   button.addEventListener("click",async()=>{
+    if(!window.confirm("Add the verified missing Blue Zone products with Warehouse / Unit as their default? Existing products will not change."))return;
+    button.disabled=true;
+    try{const result=await call(masterPath("ingredients"),"POST",{operation:"warehouse-import",expectedRevision:m.revision});await showDataset(m.dataset,m.container);status(result.added?result.added+" warehouse products added.":"All verified warehouse products are already in the master.");}
+    catch(e){status("Warehouse items not added: "+e.message,true);}
+    finally{button.disabled=false;}
+   });toolbar.append(button);
+  }
   container.append(toolbar);
   return search.input;
  }
@@ -385,15 +407,22 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
      const f=makeInput("700 (projected)",preview,{type:"number"});f.input.dataset.column="700";f.input.dataset.auto700=preview;inputs.set(name,f.input);fields.append(f.label);
     }else{
      const f=makeInput(name,value);
+     const venueLabels={hire_type:"Hire type",cclg:"CCLG",ice:"Ice",linen:"Linen",cutlery:"Cutlery",crockery:"Crockery",glassware:"Glassware",cloakroom:"Cloakroom",furniture:"Furniture",chairs:"Chairs",tables:"Tables",hot_water:"Hot water"};
+     const venueField=m.dataset==="venue"&&(Object.hasOwn(venueLabels,name)||name.startsWith("facility:"));
+     if(venueField)f.label.firstChild.textContent=venueLabels[name]||name.slice("facility:".length);
+     if(name==="warehouse_pack")f.label.firstChild.textContent="Pack in whole cases at warehouse";
      const choices=(m.dataset==="ingredients"&&name==="category")?
       [...new Set(m.rows.map(record=>record[m.headers.indexOf("category")]).filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
       (["ingredients","po_supplier_prices"].includes(m.dataset)&&name==="price_basis")?["Single","Pack"]:
-      (m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:null;
+      (m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:
+      (m.dataset==="ingredients"&&name==="warehouse_pack")?["","Yes","No"]:
+      venueField?(name==="hire_type"?["","Dry Hire","Full Hire","Only Linen","Limited Availability"]:["","Provided","Limited","Not provided","Ragasaan to arrange","Unknown"]):null;
      if(choices){
       const select=el("select");
       if(name==="price_basis")f.label.firstChild.textContent="Price is per";
-      for(const choice of choices)select.append(new Option(name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):choice,choice));
-      select.value=choices.includes(value)?value:name==="price_basis"?"Pack":name==="Source"?"Supplier":choices[0]||"";
+      if(venueField&&!choices.includes(String(value)))choices.push(String(value));
+      for(const choice of choices)select.append(new Option(name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):name==="Source"&&choice==="Unit"?"Warehouse / Unit":choice===""?"Not set":choice,choice));
+      select.value=choices.includes(String(value))?String(value):name==="price_basis"?"Pack":name==="Source"?"Supplier":choices[0]||"";
       f.input.replaceWith(select);f.input=select;
      }
      inputs.set(name,f.input);fields.append(f.label);

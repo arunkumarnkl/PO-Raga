@@ -60,7 +60,7 @@
         <label class="po-event-full">Venue<input name="venue" id="po-venue" placeholder="Choose a saved venue or type a new one" required maxlength="150"></label>
       </div>
       <div class="po-grid po-event-extras po-contact-fields">
-        <label>Contact on the day<input id="po-contact-name" placeholder="Search saved contacts or type a name" maxlength="130" autocomplete="off"></label>
+        <label>Contact on the day<input id="po-contact-name" placeholder="Choose a planner or type a name" maxlength="130" autocomplete="off"></label>
         <label>Contact phone<input id="po-contact-phone" type="tel" placeholder="Phone number" maxlength="45" autocomplete="tel"></label>
       </div>
       <p id="po-contact-status" class="po-hint" aria-live="polite"></p>
@@ -68,6 +68,7 @@
         <label>Venue delivery address<input id="po-delivery-address" placeholder="Auto-fill from selected venue; editable" maxlength="350"></label>
       </div>
       <p id="po-master-sync" class="po-hint" role="status"></p>
+      <section id="po-venue-profile" class="po-venue-profile" role="status" aria-live="polite" hidden></section>
       <div class="po-count-tools">
         <h4>Guest and table counts</h4>
         <label>Default hall<input id="po-hall-Default" maxlength="100" placeholder="Main hall"></label>
@@ -198,6 +199,7 @@
     </section>
     <section id="po-save-export" class="po-save-export" role="tabpanel" aria-labelledby="po-tab-preview" hidden>
       <div class="po-preview-lead"><h3 id="po-preview-heading" tabindex="-1">Preview &amp; Save</h3><button type="button" class="secondary" id="po-back-calc">Back to Calculation</button></div>
+      <section id="po-venue-profile-preview" class="po-venue-profile" hidden></section>
       <p class="po-hint">Save the current quantities before previewing or downloading a supplier or warehouse order.</p>
       <div class="po-actions">
         <button type="button" id="po-save-draft">Save Draft · Unique PO Number</button>
@@ -288,9 +290,9 @@
     <p id="admin-company-logo-status" role="status"></p>
   </section>
   <section class="admin-pane" data-admin-pane="vendors" hidden>
-    <h3 data-section-title="vendors">Vendors, Venues, Contacts & Supplier Prices</h3>
+    <h3 data-section-title="vendors">Vendors, Venues, Planners & Supplier Prices</h3>
     <p>Master records are editable individually and saved to protected D1 with revision checks. Back up before editing.</p>
-    <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Contacts</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
+    <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Planners / day contacts</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
     <details id="admin-price-import" class="po-price-import" hidden>
       <summary>Upload supplier prices from Excel</summary>
       <p>Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file. Column names and order can vary. Choose the sheet and header row, then confirm the matched fields before reviewing changes.</p>
