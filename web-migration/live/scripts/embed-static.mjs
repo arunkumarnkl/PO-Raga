@@ -11,7 +11,11 @@ const map={};
 for(const name of allowed){
  const file=path.join(root,name);
  if(!fs.statSync(file).isFile())throw Error("Missing public asset "+name);
- const contents=fs.readFileSync(file,name.endsWith(".jpg")?"base64":"utf8");
+ let contents=fs.readFileSync(file,name.endsWith(".jpg")?"base64":"utf8");
+ // Trim markup indentation and standalone stylesheet comments. Preserve text,
+ // preformatted markup, JavaScript and image bytes as authored.
+ if(name==="index.html"&&!/<(?:pre|textarea)\b/i.test(contents))contents=contents.replace(/^[ \t]+(?=<)/gm,"");
+ if(name==="style.css")contents=contents.replace(/^[ \t]*\/\*[^\r\n]*\*\/[ \t]*\r?\n/gm,"");
  map["/"+name]=internal&&name==="index.html"?contents.replace("STAGING BUILD · SECURE PO","INTERNAL · SECURE PO"):contents;
 }
 if(Object.keys(map).length!==allowed.length)throw Error("Embedded asset inventory mismatch");

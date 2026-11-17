@@ -65,15 +65,23 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(method!=="GET"&&!csrfOkay(request,session))return refuse("CSRF_CHECK_FAILED",403);
  if(segments.length===2&&method==="POST"&&!can(session,"orders","add"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===3&&method==="PATCH"&&!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
- if(segments.length===4&&["cancel","restore"].includes(segments[3])&&!can(session,"orders","delete"))return refuse("ROLE_FORBIDDEN",403);
+ if(segments.length===4&&["cancel","restore","purge"].includes(segments[3])&&!can(session,"orders","delete"))return refuse("ROLE_FORBIDDEN",403);
+ if(segments.length===4&&segments[3]==="purge"&&session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===4&&["docx","preview","export-options"].includes(segments[3])&&!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===2&&method==="GET"){
   const offset=Number(url.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0)return refuse("INVALID_ARCHIVE_OFFSET",422);
   const admin=session.role==="Admin",status=url.searchParams.get("deleted")==="1"?"Cancelled":"Draft";
-  const query="SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders "+(admin?"WHERE status=? ":"WHERE created_by=? AND status=? ")+"ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET ?";
-  const rows=(await env.DB.prepare(query).bind(...(admin?[status,offset]:[session.id,status,offset])).all()).results||[];
-  return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null});
+  const venue=(url.searchParams.get("venue")||"").trim();
+  if(venue.length>180)return refuse("INVALID_ARCHIVE_VENUE",422);
+  const where=admin?"WHERE status=? ":"WHERE created_by=? AND status=? ",scope=admin?[status]:[session.id,status];
+  const query="SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders "+where+(venue?"AND venue COLLATE NOCASE = ? ":"")+"ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET ?";
+  const [page,facets]=await Promise.all([
+   env.DB.prepare(query).bind(...scope,...(venue?[venue]:[]),offset).all(),
+   url.searchParams.get("facets")==="1"?env.DB.prepare("SELECT DISTINCT venue COLLATE NOCASE AS venue FROM po_orders "+where+"ORDER BY venue COLLATE NOCASE").bind(...scope).all():null
+  ]);
+  const rows=page.results||[];
+  return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null,...(facets?{venues:(facets.results||[]).map(x=>x.venue)}:{})});
  }
  if(segments.length===2&&method==="POST"){
   let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
@@ -149,6 +157,18 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(!updated.meta?.changes)return refuse("REVISION_CONFLICT",409);
   await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED"});
+ }
+ if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
+  let input;try{input=await readJSON(request);}catch{return refuse("INVALID_ARCHIVE_REQUEST",422);}
+  if(record.status!=="Cancelled"||input?.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
+  // D1 batch is transactional. Both statements use the same cancelled revision guard.
+  const guard="id=? AND revision=? AND status='Cancelled'";
+  const [,deleted]=await env.DB.batch([
+   env.DB.prepare("DELETE FROM po_order_revisions WHERE order_id=? AND EXISTS (SELECT 1 FROM po_orders WHERE "+guard+")").bind(id,id,record.revision),
+   env.DB.prepare("DELETE FROM po_orders WHERE "+guard).bind(id,record.revision)
+  ]);
+  if(!deleted.meta?.changes)return refuse("REVISION_CONFLICT",409);
+  return send({ok:true,message:"DRAFT_PERMANENTLY_DELETED"});
  }
  if(segments.length===4&&["cancel","restore"].includes(segments[3])&&method==="POST"){
   const deleting=segments[3]==="cancel",from=deleting?"Draft":"Cancelled",to=deleting?"Cancelled":"Draft";

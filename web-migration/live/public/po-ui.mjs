@@ -8,6 +8,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  const CATEGORY_SEQUENCE=["Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne","Beer","Wines","Spirits","Tequila","Liqueur","Puree & Syrups","Garnish","Glassware","Unit List","Others"];
  let options=null,drinks=[],alcohol=[],manualItems=[],mealOverrides={},componentOverrides={},quantityOverrides={},sourceOverrides={},mealColumnOverrides={};
  let last=null,savedDraft=null,requestSerial=0,dirty=true,historyOffset=null,historyOrders=[],autoContact=null,contactId="",showDeleted=false;
+ let archiveItem=null,archiveListSerial=0,archivePreviewSerial=0;
  const selectedProducts=new Set();
  let syncBulk=()=>{},savingVersion=null,exportVersion=null;
  const collapsedCategories=new Set(),expandedCategories=new Set(),removedLines=new Set();
@@ -861,7 +862,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   exportStatus(info.sources.length?"Check the delivery details and suppliers before downloading.":"This saved purchase order has no supplier quantities.");
   await Promise.all(previews);
  }
- function renderSupplierPreview(target,source,data,branding,supplier,eventNumber){
+ function renderSupplierPreview(target,source,data,branding,supplier,eventNumber,fallbackTime=deliveryTime()){
    target.replaceChildren();
    const header=el("div");header.className="po-word-preview-heading";
    if(branding.logo){
@@ -873,7 +874,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    if(halls.length)target.append(el("p",halls.map(([session,hall])=>session+": "+hall).join(" · ")));
    const headerDetails=[...(source==="Unit"?[]:[data.poNumber]),data.eventName,data.venue,source==="Unit"?"Warehouse":source];
    target.append(el("p",[...new Set(headerDetails.filter(Boolean))].join(" · ")));
-   const time=data.deliveryTime||deliveryTime();
+   const time=data.deliveryTime||fallbackTime;
    if(time)target.append(el("p","Delivery time: "+time));
    if(source==="Unit")target.append(el("p","Event No: "+(eventNumber||"Not entered")));
    else if(supplier)target.append(el("p","Supplier: "+supplier));
@@ -897,23 +898,24 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    table.append(body);target.append(table);
 
  }
- async function downloadSupplierWord(source,vendorId,button,eventNumber){
-  if(!savedDraft||dirty)return exportStatus("Save the latest calculation first.",true);
-  if(source==="Unit"&&!eventNumber)return exportStatus("Enter the Event No for the warehouse PO.",true);
-  if(source!=="Unit"&&!vendorId)return exportStatus("Choose the actual supplier for "+source+".",true);
-  const deliveryDate=value("po-export-date"),time=deliveryTime(),warehouse=source==="Unit";
-  if(!time)return exportStatus("Set the delivery time in Event & Sessions before downloading Word.",true);
-  if(!deliveryDate)return exportStatus("Choose the delivery date.",true);
-  const deliveryContact=warehouse?"":value("po-export-contact").trim(),
-   deliveryAddress=warehouse?"":value("po-export-address").trim();
+ async function downloadSupplierWord(source,vendorId,button,eventNumber,archive){
+  const draft=archive?.draft||savedDraft,status=archive?.status||exportStatus;
+  if(!draft||!archive&&dirty)return status("Save the latest calculation first.",true);
+  if(source==="Unit"&&!eventNumber)return status("Enter the Event No for the warehouse PO.",true);
+  if(source!=="Unit"&&!vendorId)return status("Choose the actual supplier for "+source+".",true);
+  const deliveryDate=archive?.date??value("po-export-date"),time=archive?.time??deliveryTime(),warehouse=source==="Unit";
+  if(!/^([01]\d|2[0-3]):(?:00|30)$/.test(time))return status("Enter a delivery time on the hour or half hour before downloading.",true);
+  if(!deliveryDate)return status("Choose the delivery date.",true);
+  const deliveryContact=warehouse?"":(archive?.contact??value("po-export-contact")).trim(),
+   deliveryAddress=warehouse?"":(archive?.address??value("po-export-address")).trim();
   if(!warehouse&&(deliveryAddress.length<8||deliveryContact.length<2))
-   return exportStatus("A full delivery address and contact are required for supplier POs.",true);
-  button.disabled=true;exportStatus("Preparing supplier document from saved PO "+savedDraft.number+"...");
+   return status("A full delivery address and contact are required for supplier POs.",true);
+  button.disabled=true;status("Preparing supplier document from saved PO "+draft.number+"...");
   try{
-   const response=await fetch("/api/po/orders/"+encodeURIComponent(savedDraft.id)+"/docx",{
+   const response=await fetch("/api/po/orders/"+encodeURIComponent(draft.id)+"/docx",{
     method:"POST",credentials:"same-origin",cache:"no-store",
     headers:{"Content-Type":"application/json","X-CSRF-Token":getProfile()?.csrf||""},
-    body:JSON.stringify({expectedRevision:savedDraft.revision,source,vendorId,eventNumber,deliveryDate,deliveryTime:time,deliveryAddress,deliveryContact})
+    body:JSON.stringify({expectedRevision:draft.revision,source,vendorId,eventNumber,deliveryDate,deliveryTime:time,deliveryAddress,deliveryContact})
    });
    if(!response.ok){
     let message="Could not generate Word document.";
@@ -926,12 +928,12 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    if(blob.size<1200||blob.size>4000000)throw Error("Invalid document size");
    const disposition=String(response.headers.get("Content-Disposition")||"");
    const matched=/filename="([^"]+\.docx)"/.exec(disposition);
-   const filename=matched?.[1]||(savedDraft.number+"_"+source.replace(/[^\w-]/g,"")+"_"+value("po-venue").replace(/[^\w-]/g,"-")+".docx");
+   const filename=matched?.[1]||(draft.number+"_"+source.replace(/[^\w-]/g,"")+"_"+(archive?.draft.venue||value("po-venue")).replace(/[^\w-]/g,"-")+".docx");
    const objectURL=URL.createObjectURL(blob),a=document.createElement("a");
    a.href=objectURL;a.download=filename;document.body.append(a);a.click();a.remove();
    setTimeout(()=>URL.revokeObjectURL(objectURL),10000);
-   exportStatus("Downloaded "+filename+" — check final supplier and delivery details before issuing.");
-  }catch(e){exportStatus("Word export: "+e.message,true);}
+   status("Downloaded "+filename+" — check final supplier and delivery details before issuing.");
+  }catch(e){status("Word export: "+e.message,true);}
   finally{button.disabled=false;}
  }
  async function saveDraft(){
@@ -987,7 +989,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  async function openDraft(item){
   const lookup=++lookupSerial;
   const [doc,lookupOptions]=await Promise.all([call("/api/po/orders/"+encodeURIComponent(item.id)),options||call("/api/po/options")]),p=doc.plan;
-  if(lookup!==lookupSerial||$("po-history").hidden)return;
+  if(lookup!==lookupSerial||$("po-history").hidden||archiveItem?.id!==item.id)return;
   if(!options){options=lookupOptions;populateOptions();}
   workspaceSerial++;cancelCalculation();selectedProducts.clear();$("po-bulk-destination").value="";$("po-word-export").hidden=true;
   savedDraft=doc.order.status==="Draft"?{id:doc.order.id,number:doc.order.number,revision:doc.order.revision}:null;
@@ -1041,61 +1043,171 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   renderResult(doc.snapshot);applyPOControls();
   liveStatus("Saved quantities shown","ready");
  }
+ const archivePath=item=>"/api/po/orders/"+encodeURIComponent(item.id);
+ const archiveDate=(date,options)=>date.toLocaleDateString("en-GB",{timeZone:"UTC",...options});
+ const archiveButton=(label,handler,css="secondary")=>{
+  const b=el("button",label);b.type="button";b.className=css;b.addEventListener("click",handler);return b;
+ };
+ function clearArchivePreview(){
+  archiveItem=null;archivePreviewSerial++;lookupSerial++;
+  const hint=el("p","Select a purchase order from the folder tree.");hint.className="po-hint";
+  $("po-history-preview").replaceChildren(el("h3","PO Preview"),hint);
+ }
+ async function archiveChange(item,action,button){
+  const purge=action==="purge",cancel=action==="cancel",path=archivePath(item);
+  if(purge&&!window.confirm("Permanently delete "+item.number+" and its revision history? This cannot be undone."))return;
+  if(cancel&&!window.confirm("Move "+item.number+" to Deleted POs? You can restore it later."))return;
+  button.disabled=true;const lookup=lookupSerial;
+  try{
+   await call(path+"/"+action,"POST",{expectedRevision:item.revision});
+   if(lookup===lookupSerial&&!$("po-history").hidden){
+    if(archiveItem?.id===item.id)clearArchivePreview();
+    await loadHistory(true);
+   }
+   say(purge?"PO permanently deleted.":cancel?"PO moved to Deleted POs.":"PO restored to Stored POs.",true);
+  }catch(e){say(e.message);}
+  finally{button.disabled=false;}
+ }
+ async function selectArchiveOrder(item){
+  lookupSerial++;archiveItem=item;
+  const serial=++archivePreviewSerial,path=archivePath(item),host=$("po-history-preview");
+  const current=()=>serial===archivePreviewSerial&&!$("po-history").hidden;
+  for(const button of $("po-history-body").querySelectorAll(".po-archive-leaf"))
+   button.setAttribute("aria-pressed",String(button.dataset.orderId===item.id));
+  const heading=el("h3",item.number);heading.tabIndex=-1;
+  const notice=el("p","Loading saved purchase order…");notice.setAttribute("role","status");
+  host.replaceChildren(heading,notice);heading.focus({preventScroll:true});
+  if(matchMedia("(max-width:760px)").matches)host.scrollIntoView({block:"start"});
+  try{
+   const doc=await call(path);if(!current())return;
+   const {order:draft,plan,snapshot}=doc,active=draft.status==="Draft";
+   heading.textContent=draft.number;
+   const date=archiveDate(new Date(draft.eventDate+"T12:00:00Z"),{weekday:"short",day:"numeric",month:"long",year:"numeric"});
+   const meta=el("p",[draft.venue,date,"Revision "+draft.revision,active?"Saved draft":"Deleted"].join(" · "));meta.className="po-hint";
+   const fields=el("div");fields.className="po-export-header-fields";
+   const cards=el("div");cards.className="po-export-suppliers";
+   const footer=el("div");footer.className="po-history-footer";
+   const edit=active&&permitted("orders","edit")?archiveButton("Edit PO",async()=>{
+    edit.disabled=true;try{await openDraft(draft);}catch(e){status("Could not open PO: "+e.message,true);}
+    finally{edit.disabled=false;}
+   }):null;
+   const status=(message,error=false)=>{if(current()){notice.textContent=message;notice.classList.toggle("error",error);}};
+   if(edit)footer.append(edit);
+   host.replaceChildren(heading,meta,fields,cards,footer,notice);
+   const exportable=active&&permitted("word");
+   let info=null,brand={};
+   if(exportable){
+    try{[info,brand]=await Promise.all([call(path+"/export-options"),call("/api/po/company-logo").catch(()=>({}))]);}
+    catch(e){status("Word options unavailable: "+e.message,true);}
+    if(!current())return;
+   }
+   const field=(label,type,value,maxLength=350)=>{
+    const wrapper=el("label",label),input=el("input");input.type=type;input.value=value||"";
+    input.maxLength=maxLength;if(type==="time")input.step=1800;wrapper.append(input);fields.append(wrapper);return input;
+   };
+   const deliveryDate=info&&field("Delivery date","date",info.eventDate);
+   const savedTime=info?.deliveryTime||plan.deliveryTime||"";
+   const time=info&&!savedTime?field("Delivery time","time",""):null;
+   const hasSupplier=info?.sources.some(x=>x!=="Unit");
+   const address=hasSupplier?field("Delivery address","text",info.deliveryAddress):null;
+   const contact=hasSupplier?field("Delivery contact","text",info.deliveryContact,130):null;
+   const groups=new Map();
+   for(const row of snapshot.order||[]){
+    if(!groups.has(row.source))groups.set(row.source,[]);
+    groups.get(row.source).push({category:row.category||"Others",item:row.ingredient,quantity:row.quantity,unit:row.unit});
+   }
+   const sources=info?.sources||[...groups.keys()];
+   await Promise.all(sources.map(async source=>{
+    const unit=source==="Unit",card=el("article"),view=el("div"),title=sourceLabel(source);
+    card.className="po-export-supplier";card.dataset.poArchiveSource=source;view.className="po-word-preview";
+    card.append(el("h4",title+" PO"));
+    const select=el("select"),eventNo=el("input");
+    eventNo.value=plan.eventNumber||info?.eventNumber||"";eventNo.maxLength=60;
+    let download=null;
+    if(info){
+     const label=el("label",unit?"Event No":"Supplier");select.append(new Option("Select a supplier",""));
+     for(const vendor of info.vendors)select.append(new Option(vendor.name,vendor.id));
+     select.value=info.defaultVendorIds?.[source]||"";
+     label.append(unit?eventNo:select);card.append(label);
+     download=archiveButton("Download "+title+" Word",()=>downloadSupplierWord(source,select.value,download,eventNo.value.trim(),{
+      draft,status,date:deliveryDate.value,time:savedTime||time?.value||"",address:address?.value||"",contact:contact?.value||""
+     }));download.disabled=true;footer.insertBefore(download,edit);
+    }
+    card.append(view);cards.append(card);
+    const items=(groups.get(source)||[]).sort((a,b)=>(CATEGORY_SEQUENCE.indexOf(a.category)-CATEGORY_SEQUENCE.indexOf(b.category))||a.item.localeCompare(b.item));
+    let data={items,venue:draft.venue,eventName:draft.eventName,poNumber:draft.number,deliveryTime:savedTime};
+    const paint=()=>renderSupplierPreview(view,source,data,brand,select.value?select.selectedOptions[0]?.textContent:"",eventNo.value.trim(),savedTime||time?.value||"");
+    paint();
+    if(info){
+     try{
+      const preview=await call(path+"/preview?source="+encodeURIComponent(source));
+      if(!current())return;
+      if(preview.revision!==draft.revision)throw Error("The PO changed. Select it again to refresh.");
+      data=preview;paint();select.onchange=paint;eventNo.oninput=paint;if(time)time.addEventListener("input",paint);download.disabled=false;
+     }catch(e){if(current())view.append(el("p","Word preview unavailable: "+e.message));}
+    }
+   }));
+   if(current()&&notice.textContent==="Loading saved purchase order…")status(sources.length?"":"No saved line items.");
+  }catch(e){if(current())notice.textContent="Could not load PO: "+e.message;}
+ }
  function renderHistory(){
   const body=$("po-history-body"),open=new Set([...body.querySelectorAll("details[open]")].map(x=>x.dataset.folder));
   body.replaceChildren();
   const folders=new Map();
   for(const item of historyOrders){
-   const date=new Date(item.eventDate+"T12:00:00Z");
-   const year=item.eventDate.slice(0,4),monthKey=item.eventDate.slice(0,7);
-   const month=Number.isNaN(date.valueOf())?"Undated":date.toLocaleDateString("en-GB",{month:"long",timeZone:"UTC"});
-   const day=Number.isNaN(date.valueOf())?"Unknown date":date.toLocaleDateString("en-GB",{day:"numeric",month:"short",weekday:"short",timeZone:"UTC"});
+   const date=new Date(item.eventDate+"T12:00:00Z"),monday=new Date(date);
+   monday.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
+   const year=item.eventDate.slice(0,4),monthKey=item.eventDate.slice(0,7),valid=Number.isFinite(date.valueOf());
+   const month=valid?archiveDate(date,{month:"long"}):"Undated";
+   const weekKey=valid?monday.toISOString().slice(0,10):"undated";
+   const week=valid?"Week of "+archiveDate(monday,{day:"numeric",month:"short"}):"Unknown week";
+   const day=valid?archiveDate(date,{day:"numeric",month:"short",weekday:"short"}):"Unknown date";
    let parent=body,key="";
-   for(const [part,label] of [[year,year],[monthKey,month],[item.eventDate,day],[item.venue,item.venue]]){
+   for(const [part,label] of [[year,year],[monthKey,month],[weekKey,week],[item.eventDate,day],[cleanName(item.venue),item.venue]]){
     key+=JSON.stringify(part);
-    if(!folders.has(key)){const folder=el("details");folder.dataset.folder=key;folder.open=open.has(key);folder.append(el("summary",label));parent.append(folder);folders.set(key,folder);}
+    if(!folders.has(key)){
+     const folder=el("details"),branch=el("div");branch.className="po-archive-branch";folder.dataset.folder=key;folder.open=open.has(key);
+     folder.append(el("summary",label),branch);parent.append(folder);folders.set(key,branch);
+    }
     parent=folders.get(key);
    }
-   const row=el("div"),button=el("button","Open");row.className="po-archive-row";
-   button.type="button";button.className="secondary";
-   button.addEventListener("click",async()=>{
-    const lookup=++lookupSerial;
-    try{
-     const data=await call("/api/po/options");
-     if(lookup!==lookupSerial||$("po-history").hidden)return;
-     options=data;populateOptions();await openDraft(item);
-    }catch(e){say("Draft retrieval: "+e.message);}
-   });
-   const archive=el("button",showDeleted?"Restore":"Delete");archive.type="button";archive.className="secondary po-delete";
-   archive.setAttribute("aria-label",(showDeleted?"Restore ":"Delete ")+item.number);
-   archive.addEventListener("click",async()=>{
-    const deleting=!showDeleted;
-    if(deleting&&!window.confirm("Move "+item.number+" to Deleted POs? You can restore it later."))return;
-    archive.disabled=true;const lookup=lookupSerial;
-    try{
-     await call("/api/po/orders/"+encodeURIComponent(item.id)+(deleting?"/cancel":"/restore"),"POST",{expectedRevision:item.revision});
-     if(deleting&&savedDraft?.id===item.id){savedDraft=null;markUnsaved();$("po-save-status").textContent="This order was deleted. Saving will create a new draft.";}
-     if(lookup===lookupSerial)await loadHistory(true);
-     say(deleting?"PO moved to Deleted POs.":"PO restored to Stored POs.",true);
-    }catch(e){say(e.message);archive.disabled=false;}
-   });
-   const actions=el("div");actions.className="po-archive-actions";actions.append(button);
-   if(permitted("orders","delete"))actions.append(archive);
-   row.append(el("span",item.number+" · "+item.eventName),actions);parent.append(row);
+   const row=el("div");row.className="po-archive-row";
+   const button=archiveButton(item.number,()=>selectArchiveOrder(item),"secondary po-archive-leaf");
+   button.dataset.orderId=item.id;button.setAttribute("aria-pressed",String(archiveItem?.id===item.id));
+   if(item.eventName!==item.venue)button.title=item.eventName;
+   row.append(button);
+   if(permitted("orders","delete")){
+    const label=showDeleted?"Restore":"Delete";
+    const archive=archiveButton(label,()=>archiveChange(item,showDeleted?"restore":"cancel",archive));
+    archive.setAttribute("aria-label",label+" "+item.number);row.append(archive);
+    if(showDeleted&&getProfile()?.role==="Admin"){
+     const remove=archiveButton("Delete permanently",()=>archiveChange(item,"purge",remove),"secondary po-delete");
+     remove.setAttribute("aria-label","Delete permanently "+item.number);row.append(remove);
+    }
+   }
+   parent.append(row);
   }
-  if(!historyOrders.length)body.append(el("p",showDeleted?"No deleted purchase orders.":"No saved purchase orders."));
+  if(!historyOrders.length)body.append(el("p",value("po-history-venue")?"No purchase orders for this venue.":showDeleted?"No deleted purchase orders.":"No saved purchase orders."));
   $("po-history-more").hidden=historyOffset===null;
  }
  async function loadHistory(reset){
-  const button=$("po-history-more");button.disabled=true;
-  const lookup=lookupSerial;
+  const button=$("po-history-more"),serial=++archiveListSerial;
+  button.disabled=true;
+  const query=new URLSearchParams({offset:String(reset?0:historyOffset)});
+  const picker=$("po-history-venue"),venue=picker.value;
+  if(showDeleted)query.set("deleted","1");if(venue)query.set("venue",venue);if(reset)query.set("facets","1");
   try{
-   const result=await call("/api/po/orders?offset="+(reset?0:historyOffset)+(showDeleted?"&deleted=1":""));
-   if(lookup!==lookupSerial)return false;
+   const result=await call("/api/po/orders?"+query);
+   if(serial!==archiveListSerial)return false;
+   if(reset&&result.venues){
+    picker.replaceChildren(new Option("All venues",""),...result.venues.map(v=>new Option(v,v)));
+    picker.value=result.venues.includes(venue)?venue:"";
+    if(venue&&!picker.value)return loadHistory(true);
+   }
    historyOrders=reset?result.orders:[...historyOrders,...result.orders];historyOffset=result.nextOffset??null;renderHistory();
    return true;
   }
-  finally{button.disabled=false;}
+  finally{if(serial===archiveListSerial)button.disabled=false;}
  }
  $("open-po").addEventListener("click",async()=>{
   if(!permitted("orders","add"))return;
@@ -1197,15 +1309,19 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  $("po-save-draft").addEventListener("click",saveDraft);
  $("po-history-open").addEventListener("click",async()=>{
   if(!permitted("orders"))return;
-  lookupSerial++;
-  try{if(await loadHistory(true))showTool("po-history");}
+  clearArchivePreview();
+  const lookup=lookupSerial;
+  try{if(await loadHistory(true)&&lookup===lookupSerial)showTool("po-history");}
   catch(e){say("Could not load stored orders: "+e.message);}
  });
  $("po-history-deleted").addEventListener("click",async()=>{
-  showDeleted=!showDeleted;lookupSerial++;
+  showDeleted=!showDeleted;clearArchivePreview();$("po-history-venue").value="";$("po-history-body").replaceChildren();
   $("po-history-deleted").setAttribute("aria-pressed",String(showDeleted));
   $("po-history-deleted").textContent=showDeleted?"Back to Stored POs":"Deleted POs";
   try{await loadHistory(true);}catch(e){say("Could not load orders: "+e.message);}
+ });
+ $("po-history-venue").addEventListener("change",async()=>{
+  clearArchivePreview();try{await loadHistory(true);}catch(e){say("Could not filter by venue: "+e.message);}
  });
  $("po-history-close").addEventListener("click",()=>{showTool(null);$("po-history-open").focus();});
  $("po-history-more").addEventListener("click",async()=>{try{await loadHistory(false);}catch(e){say("Could not load older orders: "+e.message);}});
@@ -1266,6 +1382,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    options=last=savedDraft=autoContact=null;selectedProducts.clear();$("po-bulk-supplier").hidden=true;dirty=true;historyOrders=[];historyOffset=null;
    drinks=[];alcohol=[];expandedCategories.clear();collapsedCategories.clear();removedLines.clear();reviewedJuices={};reviewedTables={};drinksNone=false;priorEventName="";manualItems=[];mealOverrides={};mealColumnOverrides={};componentOverrides={};quantityOverrides={};sourceOverrides={};
    $("po-form").reset();endDrinkEdit();closeReview(false);setTab("event",false);
+   archiveListSerial++;clearArchivePreview();$("po-history-venue").replaceChildren(new Option("All venues",""));
    $("po-history-body").replaceChildren();$("po-order-table").replaceChildren();
    contactId="";showDeleted=false;
    $("po-history-deleted").setAttribute("aria-pressed","false");$("po-history-deleted").textContent="Deleted POs";

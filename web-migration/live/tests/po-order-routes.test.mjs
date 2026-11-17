@@ -56,6 +56,13 @@ function mockD1(){
  return {
   prepare(sql){return statement(sql);},
   async batch(items){
+   if(items[0].sql.startsWith("DELETE FROM po_order_revisions")){
+    assert.match(items[0].sql,/EXISTS .*status='Cancelled'/);assert.match(items[1].sql,/DELETE FROM po_orders.*status='Cancelled'/);
+    const [id,revision]=items[1].args;
+    if(record?.id!==id||record.revision!==revision||record.status!=="Cancelled")return [{meta:{changes:0}},{meta:{changes:0}}];
+    assert.deepEqual(items[0].args,[id,id,revision]);
+    record=null;revisionCalls=0;return [{meta:{changes:1}},{meta:{changes:1}}];
+   }
    for(const item of items){
     if(item.sql.startsWith("INSERT INTO po_orders(")){
      const a=item.args;
@@ -178,6 +185,36 @@ test("Stored archive paginates and preserves owner scope",async()=>{
  const second=await (await route(db,"/api/po/orders?offset=100")).json();
  assert.equal(second.orders.length,1);assert.equal(second.nextOffset,null);
  assert.equal((await route(db,"/api/po/orders?offset=-1")).status,422);
+});
+
+test("Venue filters and venue choices use the same owner and archive status constraints",async()=>{
+ const seen=[];
+ const db={prepare(sql){return {bind(...args){seen.push({sql,args});return {all:async()=>({results:sql.startsWith("SELECT DISTINCT")?
+  [{venue:"Old Hall"},{venue:"Sample Hall"}]:[{id:"1",event_date:"2026-11-21",venue:"Sample Hall"}]})};}};}};
+ const r=await (await route(db,"/api/po/orders?offset=100&deleted=1&venue=Sample%20Hall&facets=1")).json();
+ assert.deepEqual(r.venues,["Old Hall","Sample Hall"]);
+ assert.equal(r.orders[0].venue,"Sample Hall");
+ assert.match(seen[0].sql,/created_by=\? AND status=\? AND venue COLLATE NOCASE = \?/);
+ assert.deepEqual(seen[0].args,[session.id,"Cancelled","Sample Hall",100]);
+ assert.deepEqual(seen[1].args,[session.id,"Cancelled"]);
+ assert.equal((await route(db,"/api/po/orders?venue="+"a".repeat(181))).status,422);
+});
+
+test("Only an Admin can permanently delete a cancelled PO and its revisions",async()=>{
+ const db=mockD1(),admin={id:"admin",role:"Admin",must_reset:false};
+ const created=await (await route(db,"/api/po/orders","POST",plan)).json();
+ const item="/api/po/orders/"+created.order.id,body={expectedRevision:1};
+ assert.equal((await route(db,item+"/purge","POST",body,admin)).status,409);
+ assert.equal((await route(db,item+"/cancel","POST",body)).status,200);
+ assert.equal((await route(db,item+"/purge","POST",body)).status,403);
+ assert.equal((await historyRoute(req(item+"/purge","POST",body),{DB:db},admin,()=>false)).status,403);
+ assert.equal((await route(db,item+"/purge","POST",{expectedRevision:2},admin)).status,409);
+ assert.equal(db.revisionCalls,1);
+ assert.equal((await route(db,item+"/purge","POST",body,admin)).status,200);
+ assert.equal(db.revisionCalls,0);
+ assert.equal((await route(db,item,"GET",null,admin)).status,404);
+ const replacement=await (await route(db,"/api/po/orders","POST",plan)).json();
+ assert.notEqual(replacement.order.number,created.order.number);
 });
 
 test("Owner or admin can delete and restore a PO without losing its snapshot",async()=>{
