@@ -281,6 +281,7 @@ async function verifyPlanningHandoff(page,base){
  assert.deepEqual(planningState.events[0].waiterShifts[0],{label:"Floor-waiter shift",count:4,start:"20:00",end:"02:00",breakMinutes:30});
  assert.match(await agency.locator("#staff-calc-result").innerText(),/Calculation saved/);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
+ await page.reload();
  const staffSummary=await page.locator(".staff-calc-cell .staff-shifts").innerText();
  assert.match(staffSummary,/Shift 1 · 4 staff\s+20:00–02:00 \(0\.5 hrs break\)/);
  assert.equal(await page.locator('[data-op="staff-calc"].quiet').innerText(),"22 hrs");
