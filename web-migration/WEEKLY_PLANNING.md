@@ -24,9 +24,12 @@ schema has no planning data yet. No fake users, venues, orders or stock are seed
 2. Use the staffing, facility, linen, ice and CCLG cells to record what is required or
    assigned. The plan keeps the Friday staffing, Monday drinks and Tuesday Unit
    milestones visible. The in-app overdue labels do not send emails to suppliers.
-3. Choose **Drinks Pkg**, then **Save and build Drinks PO** to use the existing recipe,
-   alcohol, soft drink, quantity and Word export workflow. If an existing order needs
-   updated planning values, choose **Apply latest planning details** in the PO.
+3. Choose **Drinks Pkg**, set the package per session and select **Save packages & open
+   Build PO**. The builder opens with the event number, date, venue, halls, contact, meal
+   headcounts and package selections filled in. For a linked PO with updated planning
+   details, it loads those details for review without discarding PO items or quantity
+   overrides. **Open saved PO as-is** shows the saved draft. **Save packages only**
+   stays on the planning sheet. Nothing is written to the PO until **Preview & Save**.
 4. **Stock & orders** compiles quantities from saved POs and Unit extras. Missing stock
    counts are distinct from zero. Stock is committed once in event-date order by
    product and purchase unit. Route selected product lines or the whole PO using the

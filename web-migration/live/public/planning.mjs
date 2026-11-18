@@ -231,10 +231,12 @@ function staffing(e) {
     active.elements.manager.innerHTML=options([["","Choose manager"],...lookup(state.managers.filter(m=>!t||t.managers.includes(m.id)))],chosen);};
   active.elements.team.addEventListener("change",restrict);restrict();
 }
-function po(e){
+function po(e,{applyLatest=false}={}){
   if(!allowed("po:view"))return;
   if(e.po?.status==="Deleted"){say("This linked PO was deleted. Restore it in Stored POs before reopening it.");return;}
-  location.href="/?planningEvent="+encodeURIComponent(e.id);
+  const query=new URLSearchParams({planningEvent:e.id});
+  if(applyLatest)query.set("planningMode","apply");
+  location.href="/?"+query.toString();
 }
 function stockView() {
   const p=plan(), rows=E.weeklyAllocation(state,p), matches=E.stockMatch(state,p);
@@ -378,20 +380,21 @@ function drinkPackages(e) {
     show(title,text+table(["Session","Package","Alcohol"],slots.map(k=>`<tr>${td(html(k))}${td(html(selected(k).base))}${td(selected(k).alcohol?"Yes":"No")}</tr>`).join("")));
     return;
   }
-  const actions=e.po?.status==="Deleted"?'<p class="notice warning">Restore the linked draft in Stored POs before reopening it.</p>':`<div class="actions">${button(e.po?"Open saved Drinks PO":"Build Drinks PO","po",e.id,"primary")}${e.po?.status==="Draft"?button("Confirm current PO for Unit","unit-confirm",e.id):""}</div>`;
+  const deleted=e.po?.status==="Deleted";
+  const actions=deleted?'<p class="notice warning">Restore the linked draft in Stored POs before reopening it.</p>':e.po?`<div class="actions">${button("Open saved PO as-is","po",e.id)}${e.po.status==="Draft"?button("Confirm current PO for Unit","unit-confirm",e.id):""}</div>`:"";
   form(title,text+actions+
     table(["Session","Drinks package","Alcohol Package"],slots.map((k,i)=>`<tr>${td(html(k))}${td(k==="Reception"?"Choose recipes in Build PO":`<select name="pkg${i}" aria-label="${html(k)} drinks">${options(levels,selected(k).base)}</select>`)}
      ${td(`<input name="alc${i}" aria-label="${html(k)} alcohol" type="checkbox" ${selected(k).alcohol?"checked":""}>`)}</tr>`).join(""))+
     fields(select("supplier","Drinks supplier",[["","Unassigned"],...M.contactsFor(state,"DRINKS").map(x=>[x.name,x.name])],e.drinkSupplier)+
       select("order","Order status",E.ORDER_STATES,e.drinkOrder||"To order"))+
-    '<p class="muted">Breakfast and Lunch share the same package. Alcohol selections open the existing PO alcohol controls. Choose products and service options in Build PO to calculate quantities. Supplier and order status are planning records only.</p>',async(f,submitter)=>{
+    '<p class="muted">Choose the packages, then save and open Build PO with the event details and selections filled in. Breakfast and Lunch share a package. Choose individual drinks and service options in Build PO. Opening the builder does not save or send a PO. Supplier and order status are planning records only.</p>',async(f,submitter)=>{
       const order=val(f,"order"),supplier=val(f,"supplier");
       if(["Order sent","Confirmed"].includes(order)&&!supplier)throw Error("Choose a drinks supplier before marking the order sent or confirmed.");
       e.drinkPackages=Object.fromEntries(slots.map((k,i)=>[k,{base:k==="Reception"?"No drinks":val(f,"pkg"+i),alcohol:f.has("alc"+i)}]));
       e.drinkSupplier=supplier;e.drinkOrder=order;
       const saved=await store("Packages saved.");
-      if(saved&&submitter?.dataset.openPo==="1")po(event(e.id));
-    },{save:"Save packages",extra:e.po?.status==="Deleted"?"":`<button type="submit" data-open-po="1">${e.po?"Save and open Drinks PO":"Save and build Drinks PO"}</button>`});
+      if(saved&&!deleted&&submitter?.dataset.saveOnly!=="1")po(event(e.id),{applyLatest:true});
+    },{save:deleted?"Save packages":"Save packages & open Build PO",extra:deleted?"":'<button type="submit" data-save-only="1">Save packages only</button>'});
 }
 function importPanel(){
   if(!allowed("plan:manage"))return;

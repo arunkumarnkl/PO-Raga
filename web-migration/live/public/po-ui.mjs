@@ -995,7 +995,8 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  async function openDraft(item,fromPlanning=false){
   const lookup=++lookupSerial;
   const [doc,lookupOptions]=await Promise.all([call("/api/po/orders/"+encodeURIComponent(item.id)),options||call("/api/po/options")]),p=doc.plan;
-  if(lookup!==lookupSerial||!fromPlanning&&($("po-history").hidden||archiveItem?.id!==item.id))return;
+  if(lookup!==lookupSerial||!fromPlanning&&($("po-history").hidden||archiveItem?.id!==item.id))return false;
+  if(fromPlanning&&doc.order.status!=="Draft")throw Error("Restore the deleted linked PO in Stored POs first.");
   if(!fromPlanning){planningContext=null;renderPlanningContext();}
   if(!options){options=lookupOptions;populateOptions();}
   workspaceSerial++;cancelCalculation();selectedProducts.clear();$("po-bulk-destination").value="";$("po-word-export").hidden=true;
@@ -1049,6 +1050,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   $("po-save-status").textContent="Opened "+item.number+" · revision "+item.revision+(item.status!=="Draft"?" (new save will create a new draft)":"");
   renderResult(doc.snapshot);applyPOControls();
   liveStatus("Saved quantities shown","ready");
+  return true;
  }
  const archivePath=item=>"/api/po/orders/"+encodeURIComponent(item.id);
  const archiveDate=(date,options)=>date.toLocaleDateString("en-GB",{timeZone:"UTC",...options});
@@ -1226,23 +1228,37 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   const {venue,event}=planningContext;
   const link=el("a","Back to this planning period");link.href="/planning.html?plan="+encodeURIComponent(event.planId);
   panel.append(link,el("p","Planning event "+event.no+" · "+venue.name+(venue.hire?" · "+venue.hire:"")));
+  if(event.sessions.length)panel.append(el("p","Planning headcounts: "+event.sessions.map(s=>s.name+" · "+s.pax+" pax").join(" | ")));
   const facilities=Object.entries(venue.facilities||{}).filter(([,v])=>v.status&&v.status!=="Unknown");
   if(facilities.length)panel.append(el("p",facilities.map(([key,v])=>key+" — "+v.status+(v.amount!==null&&v.amount!==undefined&&v.amount!==""?" ("+v.amount+")":"")).join(" · ")));
   if(["Dry Hire","Only Linen"].includes(venue.hire)||venue.facilities?.CCLG?.status==="Not provided")panel.append(el("p","CCLG to order. Check the planning sheet for the assigned supplier."));
   if(planningContext.order?.stale&&!planningContext.apply){
    const button=el("button","Apply latest planning details");button.type="button";button.className="secondary";
-   button.addEventListener("click",()=>{
-    planningContext.apply=true;applyPlanningInputs(planningContext);markUnsaved();renderPlanningContext();
-   });
+   button.addEventListener("click",refreshPlanningDraft);
    panel.append(el("p","Planning details changed since this PO was linked. Saved quantities are unchanged until you apply the new details and save."),button);
   }
+  if(planningContext.order?.stale&&planningContext.apply)panel.append(el("p","Latest planning details and packages loaded for review. Existing PO items and manual overrides are retained. The saved PO is unchanged until you choose Preview & Save."));
+ }
+ function refreshPlanningDraft(){
+  planningContext.apply=true;
+  applyPlanningInputs(planningContext);
+  renderSelection();markUnsaved();renderPlanningContext();
+  setTab("event",false);
+  $("po-save-status").textContent="Review updated planning details before saving this PO.";
+  scheduleCalculation();
  }
  function applyPlanningInputs({event:e,venue:v}){
+  const savedAddress=planningContext?.order&&cleanName(value("po-venue"))===cleanName(v.name)?value("po-delivery-address"):"";
   priorEventName=e.title||"";$("po-event-no").value=e.no;$("po-date").value=e.date;$("po-venue").value=v.name;
   useVenue();
+  $("po-delivery-address").value=savedAddress||v.address||matchName(options?.venues,v.name)?.address||"";
+  $("po-export-date").value=e.date;
+  $("po-export-address").value=value("po-delivery-address");
   contactId=e.dayContactId||"";autoContact=null;
   $("po-contact-name").value=e.dayName||"";$("po-contact-phone").value=e.dayPhone||"";
   $("po-contact-status").textContent=e.dayName?"Contact prefilled from Planning.":"Select a planner/contact or enter the details manually.";
+  $("po-export-contact").value=contactText();
+  const packageKey=meal=>meal==="Breakfast"||meal==="Lunch"?"Breakfast + Lunch":meal;
   for(const meal of ["Default","Breakfast","Lunch","Reception","Dinner"]){
    const session=e.sessions.find(x=>x.name.toLowerCase()===meal.toLowerCase()),input=$("po-hall-"+meal);
    // The planning record may include separate halls and guest counts per meal.
@@ -1250,12 +1266,14 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    if(meal==="Default"||meal==="Reception")continue;
    const id={Breakfast:"po-b",Lunch:"po-l",Dinner:"po-d"}[meal];
    $(id).value=session?.pax||0;
-   const pkg=e.drinkPackages?.[meal==="Breakfast"||meal==="Lunch"?"Breakfast + Lunch":meal];
-   $("po-soft-"+meal).value=pkg?.base==="Soft Drink Package"?"yes":"no";
-   $("po-table-only-"+meal).value=pkg?.base==="Table Drink Package"?"yes":"no";
+   const pkg=e.drinkPackages?.[packageKey(meal)];
+   const mode=pkg?.base==="Soft Drink Package"?"Full":pkg?.base==="Table Drink Package"?"TableOnly":"None";
+   if(mode!==packageMode(meal))delete reviewedJuices[meal];
+   $("po-soft-"+meal).value=mode==="Full"?"yes":"no";
+   $("po-table-only-"+meal).value=mode==="TableOnly"?"yes":"no";
   }
-  $("po-alcohol-enabled").value=Object.values(e.drinkPackages||{}).some(x=>x.alcohol)?"yes":"no";
-  const alcPax=e.sessions.filter(x=>e.drinkPackages?.[["Breakfast","Lunch"].includes(x.name)?"Breakfast + Lunch":x.name]?.alcohol).map(x=>x.pax);
+  const alcPax=e.sessions.filter(x=>e.drinkPackages?.[packageKey(x.name)]?.alcohol).map(x=>x.pax);
+  $("po-alcohol-enabled").value=alcPax.length?"yes":"no";
   $("po-alcohol-guests").value=alcPax.length?Math.max(...alcPax):"";
   updateHallControls();showSoftPackage();showAlcohol();updateReview();
  }
@@ -1272,12 +1290,14 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    if(!savedDraft||dirty||!last)scheduleCalculation();
   }catch(e){say("Cannot open PO workspace: "+e.message);}
  }
- async function openPlanning(context){
+ async function openPlanning(context,{applyLatest=false}={}){
   if(!permitted("orders"))return;
   if(context.order?.status==="Cancelled")throw Error("Restore the deleted linked PO in Stored POs first.");
   if(context.order){
+   if(!await openDraft(context.order,true))return;
    planningContext={...context,apply:false};
-   await openDraft(context.order,true);renderPlanningContext();
+   if(applyLatest&&context.order.stale)refreshPlanningDraft();
+   else renderPlanningContext();
   }else await openNew(context);
  }
  $("open-po").addEventListener("click",()=>openNew());
