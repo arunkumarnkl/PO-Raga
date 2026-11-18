@@ -171,6 +171,8 @@ jobs:
                grep -qF 'Print alcohol inventory' <<< "$planjs" &&
                grep -qF 'Staffing agencies, contacts' <<< "$planjs" &&
                grep -qF 'Save grid defaults' <<< "$planjs" &&
+               grep -qF 'Break duration (minutes)' <<< "$planjs" &&
+               grep -qF 'staffShiftSummary' <<< "$planjs" &&
                grep -qF 'Staffing calculation matrix' <<< "$planjs" &&
                grep -qF 'data-admin-tab="warehouse"' <<< "$html" &&
                grep -qF 'id="po-save-return"' <<< "$html" &&
