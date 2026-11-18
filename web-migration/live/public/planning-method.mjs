@@ -1,6 +1,6 @@
 (function methodModule(root) {
 "use strict";
-const E = typeof module !== "undefined" && module.exports ? require("./engine.js") : root.WeeklyPlanning;
+const E = root.WeeklyPlanning;
 const norm = s => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
 const ROLES = ["Waiter","Porter","Manager","Supervisor","Butler","Wine waiter","Hostess","Bar Back","Bar staff","Mixologist","Flair Bartender","Cloakroom attendant"];
 const TYPES = ["CCLG","ICE","DRINKS","LINEN","Warehouse"];
@@ -257,5 +257,5 @@ function staffCalc(s,e){
   return {rows,missing,total,incomplete,tables,given,delta:given!==null&&!incomplete&&rows.length?given-total/60:null};
 }
 const api={norm,ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,duplicateCandidates,applyImport,staffCalc};
-if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WeeklyMethod=api;
+root.WeeklyMethod=api;
 })(globalThis);

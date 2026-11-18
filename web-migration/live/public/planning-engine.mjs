@@ -153,6 +153,5 @@
   const api = { STAFF, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
     itemList, venueFor, facilityProfile, drinkLines, weeklyAllocation, ccgCoversGlassware, stockMatch, taskTone, dueLabel };
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
-  else root.WeeklyPlanning = api;
+  root.WeeklyPlanning = api;
 })(globalThis);

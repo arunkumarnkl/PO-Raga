@@ -103,9 +103,6 @@ jobs:
         run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0007_po_company_logo.sql
       - name: Add workspace appearance settings
         run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0008_po_workspace_settings.sql
-      - name: Apply the additive weekly planning schema
-        working-directory: web-migration
-        run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0009_weekly_planning.sql
       - name: Bundle approved public UI into the live Worker; route all assets through same Worker version
         run: |
           node live/scripts/embed-static.mjs
@@ -118,6 +115,11 @@ jobs:
           PY
           node --check live/static-embedded.mjs
           grep -q 'run_worker_first = true' wrangler.live.toml
+      - name: Verify the actual Cloudflare Worker bundle before release
+        run: ../node_modules/.bin/wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/ragasaan-po-build" --config wrangler.live.toml
+      - name: Apply the additive weekly planning schema
+        working-directory: web-migration
+        run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0009_weekly_planning.sql
       - name: Deploy authenticated Worker with existing D1 and login secret
         shell: bash
         run: |
