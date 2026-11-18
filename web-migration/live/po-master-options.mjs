@@ -1,5 +1,6 @@
 // D1 master projections for the PO UI. Do not treat legacy "32"/0 placeholders
 // as actual phone numbers, venue addresses or on-the-day contacts.
+import {venueProfile} from "./venue-profile.mjs";
 import {records} from "./po-engine.mjs";
 const invalid=new Set(["","0","0.0","32","32.0","null","none","n/a","na","unknown","-","??"]);
 export function masterText(value,max=250){
@@ -16,7 +17,7 @@ export function venueOptions(matrix){
   id:String(x.id),name:masterText(x.name,150),
   address:masterText(x.address,350),
   contactName:masterText(x.contact_name,120),
-  contactPhone:contactPhone(x.contact_phone)||contactPhone(x.tel)
+  contactPhone:contactPhone(x.contact_phone)||contactPhone(x.tel),hireType:venueProfile(x).hireType
  })).sort((a,b)=>a.name.localeCompare(b.name,"en",{sensitivity:"base"}));
 }
 export function contactOptions(matrix){

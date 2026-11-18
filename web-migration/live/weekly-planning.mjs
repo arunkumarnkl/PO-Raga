@@ -1,4 +1,4 @@
-import {addMissingWarehouseItems} from "./warehouse-items.mjs";
+import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef} from "./warehouse-items.mjs";
 import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
@@ -20,9 +20,9 @@ const array=(x,max)=>Array.isArray(x??[])&&(x??[]).length<=max?(x??[]):bad("Too 
 const dict=x=>x==null?{}:typeof x==="object"&&!Array.isArray(x)?x:bad();
 const unique=(x,get=y=>y.id)=>new Set(x.map(get)).size===x.length?x:bad("Duplicate record ID.");
 const activeDay=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-const baseFields=[...Object.values(VENUE_FACILITIES),"Ramekins","Jugs","Bowls","Trays","Trolleys"];
+const baseFields=[...Object.values(VENUE_FACILITIES),"Ramekins","Jugs","Bowls","Trays","Trolleys","Thali","Katori"];
 const dispatchStates=["To prepare","Prepared","Printed","Needs review","Needs reprint"];
-const unitItems=[["ramekins","Ramekins"],["bowls","Bowls"],["glasses","Cocktail glasses"],["mocktail-glasses","Mocktail glasses"],["jugs","Water jugs"],["trays","Trays"],["trolleys","Trolleys"],["dinner-plates","Dinner plates"],["dessert-plates","Dessert plates"],["dinner-forks","Dinner forks"],["dinner-knives","Dinner knives"],["water-glasses","Water glasses"],["table-numbers","Table numbers"],["flasks","Tea / coffee flasks"],["hot-water-urn","Hot water urn"]].map(([id,name])=>({id:"unit-"+id,name,category:E.ACCESSORIES,unit:"each",pack:1}));
+const unitItems=[["thali","Thali"],["katori","Katori"],["ramekins","Ramekins"],["bowls","Bowls"],["glasses","Cocktail glasses"],["mocktail-glasses","Mocktail glasses"],["jugs","Water jugs"],["trays","Trays"],["trolleys","Trolleys"],["dinner-plates","Dinner plates"],["dessert-plates","Dessert plates"],["dinner-forks","Dinner forks"],["dinner-knives","Dinner knives"],["water-glasses","Water glasses"],["table-numbers","Table numbers"],["flasks","Tea / coffee flasks"],["hot-water-urn","Hot water urn"]].map(([id,name])=>({id:"unit-"+id,name,category:E.ACCESSORIES,unit:"each",pack:1}));
 const period=()=>[{id:"current",mode:"Auto",...E.autoRange(E.periodRange("Mon–Sun",activeDay()).start)}];
 const cleanDate=x=>E.parseDay(x)?x:bad("Enter a valid date.");
 const sessions=["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"];
@@ -49,8 +49,12 @@ function cleanEvent(raw,old,admin){
   venueId:key(x.venueId),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
   hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
-  staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),status:select(s.status,E.STAFF_STATES),
+  staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),status:select(s.status,E.STAFF_STATES),
    counts:Object.fromEntries(E.staffRoles(s).map(k=>[k,q(E.staffCount(s,k),1000)])),assignments:Object.fromEntries(E.staffRoles(s).flatMap(k=>E.staffAssignment(s,k)?[[k,key(E.staffAssignment(s,k))]]:[]))},
+  waiterShifts:array(x.waiterShifts,50).map(row=>{
+   const shift={label:txt(row.label,65)||"Floor-waiter shift",count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5),breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)};
+   M.actualShift(shift);return shift;
+  }),
   calc:Object.fromEntries(Object.entries(c).flatMap(([k,v])=>/^[a-zA-Z]{1,32}$/.test(k)&&["number","boolean","string"].includes(typeof v)?[[k,typeof v==="string"?txt(v,32):typeof v==="number"?dec(v):v]]:[]).slice(0,40)),
   bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:select(b[k]?.status,E.BOOKING_STATES),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true}])),
   drinkPackages:admin?newPackages:old?.drinkPackages||null,
@@ -82,11 +86,19 @@ function cleanState(raw,prior,masters,admin){
   facilities:Object.fromEntries(fields.flatMap(f=>r.facilities&&Object.hasOwn(r.facilities,f)?[[f,{status:select(r.facilities[f].status,E.FACILITY_STATES),amount:r.facilities[f].amount===""||r.facilities[f].amount==null?"":q(r.facilities[f].amount)}]]:[]))
  }])):prior.venueProfiles;
  const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
- const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.VALID_ROLES),rate:dec(r.rate,10000)}))):prior.staffRecords;
- const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),managers:array(r.managers,100).map(key),roles:[...new Set(array(r.roles,20).map(x=>select(x,E.STAFF)))]}))):prior.teams;
+ const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.VALID_ROLES),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)}))):prior.staffRecords;
+ const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),managers:array(r.managers,100).map(key),roles:[...new Set(array(r.roles,20).map(x=>select(x,M.ROLES)))]}))):prior.teams;
  const suppliers=admin?unique(array(x.suppliers,500).map(r=>({id:key(r.id),name:txt(r.name,150)||bad(),type:select(r.type,M.TYPES)}))):prior.suppliers;
  M.autoNumbers({events,venues:masters.venues});
- return {plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers};
+ const knownRefs=new Set(WAREHOUSE_ADDITIONS.map(x=>warehouseRef(x.item)));
+ const warehouseMatches=admin?Object.fromEntries(Object.entries(dict(x.warehouseMatches??prior.warehouseMatches)).map(([ref,id])=>{
+  if(!knownRefs.has(ref)||!Object.hasOwn(masters.ingredients,id))bad("Match a warehouse reference to an existing ingredient ID.");
+  return [ref,String(id)];
+ })):prior.warehouseMatches||{};
+ const gridRaw=dict(x.gridDefaults??prior.gridDefaults);
+ const gridDefaults=admin?{width:select(gridRaw.width,["Fit","Standard","Wide"],"Standard"),spacing:select(gridRaw.spacing,["Compact","Standard","Roomy"],"Standard")}:prior.gridDefaults;
+ const staffMatrix=admin?M.cleanStaffMatrix(x.staffMatrix??prior.staffMatrix):M.cleanStaffMatrix(prior.staffMatrix);
+ return {plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
 }
 async function masterData(db){
  const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
@@ -101,7 +113,7 @@ async function masterData(db){
   const name=String(v.vendor_name||"").trim(),cat=String(v.category||v.vendor_type||v.type||"");
   if(!name)return [];
   const found=/unit|warehouse/i.test(name+" "+cat)?"Warehouse":/linen/i.test(cat)?"LINEN":/glass|cutlery|crockery|cclg|equipment|hire/i.test(cat)?"CCLG":/\bice\b/i.test(cat)?"ICE":/drink|wine|alcohol|beverage/i.test(cat+" "+name)?"DRINKS":null;
-  return found?[{id:"vendor-"+v.id,name,type:found}]:[];
+  return [{id:"vendor-"+v.id,name,type:found||"",master:true}];
  });
  const ingredients=indexIngredients(raw.ingredients||[]);
  const items=Object.entries(ingredients).flatMap(([id,x])=>group(displayCategory(x,x.Source))===E.ACCESSORIES?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
@@ -128,7 +140,7 @@ function snapshotLines(row,ingredients={}){
    return {id,name:y.ingredient,category,unit,pack};
   };
   const directSource=plan.sourceAllocation?.[productId]?.directSource||(y.source==="Majestics"||master?.Source==="Majestics"?"Majestics":"Supplier");
-  return {item:stockItem({unit:y.unit,factor}),warehouseItem:stockItem(packs.Unit),productId,factor,packs,directSource,qty:y.quantity,source:y.source,toUnit:y.source==="Unit",halls:(y.orderHallQuantities||[]).map(h=>({hall:h.hall,qty:h.quantity})).filter(h=>h.hall&&h.qty)};
+  return {recipeGlass:y.recipeGlass===true,item:stockItem({unit:y.unit,factor}),warehouseItem:stockItem(packs.Unit),productId,factor,packs,directSource,qty:y.quantity,source:y.source,toUnit:y.source==="Unit",halls:(y.orderHallQuantities||[]).map(h=>({hall:h.hall,qty:h.quantity})).filter(h=>h.hall&&h.qty)};
  });
 }
 function batches(list,n=60){return Array.from({length:Math.ceil(list.length/n)},(_,i)=>list.slice(i*n,(i+1)*n));}
@@ -147,6 +159,9 @@ function pickVenue(v,data){
  const overlay=data.venueProfiles[v.id],venue={...v,...overlay};
  const base=venue.hire==="Dry Hire"?Object.fromEntries(data.fields.map(f=>[f,{status:"Not provided",amount:""}])):v.facilities;
  const facilities={...base,...overlay?.facilities};
+ if(facilities.CCLG?.status==="Not provided")for(const field of ["Linen","Cutlery","Crockery","Glassware"]){
+   if(!facilities[field]||facilities[field].status==="Unknown")facilities[field]={status:"Not provided",amount:""};
+ }
  return {...venue,facilities};
 }
 const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
@@ -164,11 +179,16 @@ async function projected(db,rec,access,masters){
   return {...e,dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
- const managers=d.staffRecords.filter(x=>M.roleFits("Event Manager",x.role)).map(({id,name})=>({id,name}));
+ const managers=d.staffRecords.filter(x=>M.roleFits("Event Manager",x.role)).map(({id,name,agency,agencyId,singleShiftRate,doubleShiftRate})=>({id,name,agency,agencyId,...(admin?{singleShiftRate,doubleShiftRate}:{})}));
  const users=admin?(await db.prepare("SELECT u.id,u.username,u.role,m.role AS planning_role FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions a WHERE a.user_id=u.id) ORDER BY u.username").all()).results||[]:[];
- const suppliers=[...d.suppliers,...masters.suppliers.filter(x=>!d.suppliers.some(y=>M.norm(y.name)===M.norm(x.name)&&y.type===x.type)),{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
- return {version:1,methodV2:true,live:true,plans:d.plans,fields:d.fields,events,venues,people:masters.people,teams:d.teams,managers,
-  staffRecords:admin?d.staffRecords:d.staffRecords.map(({rate,...x})=>x),suppliers,users,stock:admin?d.stock:{},
+ const masterSuppliers=masters.suppliers.map(x=>{
+  const exact=d.suppliers.find(y=>y.id===x.id),legacy=d.suppliers.filter(y=>y.id!==x.id&&M.norm(y.name)===M.norm(x.name));
+  const type=exact?.type||legacy[0]?.type||x.type;
+  return {...x,type,types:[...new Set([type,...legacy.map(y=>y.type)].filter(Boolean))]};
+ });
+ const suppliers=[...d.suppliers.filter(y=>!masters.suppliers.some(x=>x.id===y.id||M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
+ return {version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:d.teams,managers,
+  staffRecords:admin?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
 export async function getPlanningEvent(db,id){
@@ -203,9 +223,13 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   if(!admin)return fail("ROLE_FORBIDDEN",403);
   const current=await db.prepare("SELECT payload,revision FROM po_master_snapshots WHERE dataset='ingredients'").first();
   if(!current)return fail("PO_MASTER_NOT_READY",503);
-  const {rows,added}=addMissingWarehouseItems(JSON.parse(current.payload));
+  const rec=await stored(db),matrix=JSON.parse(current.payload),matches=rec.data.warehouseMatches||{};
+  const {rows,added}=addMissingWarehouseItems(matrix,matches);
   const preview=added.map(x=>({id:x.id,name:x.item,qtyPerCase:x["case size"],source:x.Source}));
-  if(method==="GET")return json({ok:true,revision:current.revision,items:preview});
+  if(method==="GET"){
+   const catalog=Object.entries(indexIngredients(records(matrix))).map(([id,x])=>({id,name:x.item,category:x.category,source:x.Source,pack:x["case size"],size:x["Bottle Size"],unit:x.unit}));
+   return json({ok:true,revision:current.revision,items:preview,catalog,references:WAREHOUSE_ADDITIONS.map(x=>({...x,key:warehouseRef(x.item),matchedId:matches[warehouseRef(x.item)]||""}))});
+  }
   const body=await request.json().catch(()=>({}));
   if(body.expectedRevision!==current.revision)return fail("REVISION_CONFLICT",409);
   if(!added.length)return json({ok:true,added:0});

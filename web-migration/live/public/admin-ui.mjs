@@ -132,10 +132,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","recipes","formulas","users","permissions","logo","appearance"];
+ const panes=["vendors","ingredients","recipes","formulas","users","logo","appearance","staffing","staffmatrix","warehouse"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>["logo","appearance"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ const paneAllowed=tab=>["logo","appearance","staffing","staffmatrix","warehouse"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  function updateRoleMatrix(){
@@ -375,7 +375,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   }else if(m.dataset==="recipe"&&isNew){
    for(const name of ["category","name"]){const f=makeInput(name,"");inputs.set(name,f.input);fields.append(f.label);}
   }else{
-   const editable=isNew?m.headers.filter(name=>!(m.dataset==="ingredients"&&name==="id")):editableFields(m.dataset,m.headers);
+   let editable=isNew?m.headers.filter(name=>!(m.dataset==="ingredients"&&name==="id")):editableFields(m.dataset,m.headers);
+   if(m.dataset==="venue"&&getProfile()?.role==="Admin")editable=editable.filter(name=>!["hire_type","hall_name","cclg","ice","linen","cutlery","crockery","glassware","cloakroom","furniture","chairs","tables","hot_water"].includes(name)&&!name.startsWith("facility:"));
    for(const name of editable){
     const raw=isNew?"":row[m.headers.indexOf(name)]??"";
     const value=m.dataset==="contacts"&&name==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):raw;
@@ -437,7 +438,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    const del=el("button","Delete item");del.type="button";del.className="secondary";
    del.addEventListener("click",async()=>{
     if(!window.confirm("Delete this row from the live master? This cannot be undone except from a backup."))return;
-    try{await call(masterPath(m.dataset),"POST",{operation:"delete",index:absoluteIndex,expectedRevision:m.revision});if(m.dataset==="recipe")onRecipesChanged();await showDataset(m.dataset,m.container);status("Deleted from live D1. GitHub JSON publishes automatically.");}
+    try{await call(masterPath(m.dataset),"POST",{operation:"delete",index:absoluteIndex,expectedRevision:m.revision});if(m.dataset==="recipe")onRecipesChanged();if(["venue","vendor_data"].includes(m.dataset))await showVendorDataset(m.dataset);else await showDataset(m.dataset,m.container);status("Deleted from live D1. GitHub JSON publishes automatically.");}
     catch(e){status("Delete failed: "+e.message,true);}
    });buttons.append(del);
   }
@@ -648,6 +649,23 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   catch(e){appearanceStatus.textContent=e.message;}
   finally{lockAppearance(false);}
  });
+ let opsNode,opsRoot,opsMount;
+ async function showOperations(section,target){
+  if(getProfile()?.role!=="Admin"||!target)return;
+  if(!opsNode){
+   opsNode=document.createElement("div");opsRoot=opsNode.attachShadow({mode:"open"});
+   opsRoot.innerHTML='<link rel="stylesheet" href="/planning.css"><div id="role-label" hidden></div><nav id="navigation" hidden></nav><p id="notice" class="notice" role="status" hidden></p><div id="screen"></div><dialog id="drawer"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><div id="print-area"></div>';
+  }
+  target.hidden=false;target.append(opsNode);
+  if(!opsMount)opsMount=import("./planning.mjs").then(module=>module.mountPlanning({host:opsRoot,section}));
+  else await (await opsMount)?.show(section);
+ }
+ async function showVendorDataset(dataset){
+  const target=$("admin-vendor-ops");
+  target.hidden=true;
+  if(dataset==="venue"||dataset==="vendor_data")await showOperations(dataset==="venue"?"venues":"vendors",target);
+  await showDataset(dataset,parentFor("vendors"));
+ }
  async function showTab(tab){
   if(!panes.includes(tab)||!paneAllowed(tab))return;
   activeTab=tab;
@@ -659,17 +677,23 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
     const select=$("admin-vendor-dataset");
     for(const item of select.options)item.hidden=item.disabled=!datasetAllowed(item.value);
     if(!datasetAllowed(select.value))select.value=[...select.options].find(item=>!item.disabled)?.value||"";
-    await showDataset(select.value,parentFor(tab));
+    await showVendorDataset(select.value);
    }
    else if(tab==="ingredients")await showDataset("ingredients",parentFor(tab));
    else if(tab==="recipes"){await showDataset("recipe",parentFor(tab));}
    else if(tab==="formulas"){applyFormulaView();await refreshGrid();hybridDesigner.close();}
-   else if(tab==="users")await loadOverview();
-   else if(tab==="permissions")await loadRoleMatrix();
+   else if(tab==="users"){
+    $("admin-user-controls").append($("admin"));
+    await Promise.all([loadOverview(),loadRoleMatrix(),showOperations("users",$("admin-users-ops"))]);
+   }
+   else if(tab==="staffing")await showOperations(tab,$("admin-staffing-ops"));
+   else if(tab==="staffmatrix")await showOperations(tab,$("admin-matrix-ops"));
+   else if(tab==="warehouse")await showOperations(tab,$("admin-warehouse-ops"));
    else if(tab==="logo")await showLogoSettings();
-   else if(tab==="appearance")await showAppearanceSettings();
+   else if(tab==="appearance")await Promise.all([showAppearanceSettings(),showOperations("grid",$("admin-grid-ops"))]);
   }catch(e){status(e.message,true);}
  }
+ $("admin-warehouse-match").addEventListener("click",()=>showTab("warehouse"));
  $("admin-warehouse-review").addEventListener("click",async()=>{
   const panel=$("admin-warehouse-preview");panel.replaceChildren();
   try{
@@ -690,17 +714,21 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   }catch(e){panel.textContent=e.message;}
  });
  $("open-admin-studio").addEventListener("click",async()=>{
-  $("admin-warehouse-import").hidden=getProfile()?.role!=="Admin";$("admin-planning-venues").hidden=getProfile()?.role!=="Admin";
+  $("admin-warehouse-import").hidden=getProfile()?.role!=="Admin";
   if(!canManage(getProfile()))return say("You do not have access to this section.");
   showTool("admin-studio");$("admin").hidden=true;
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);
   for(const button of document.querySelectorAll("[data-admin-formula-edit]"))button.hidden=!datasetAllowed(button.dataset.adminFormulaEdit);
+  const query=new URL(location.href).searchParams;const requested=query.get("section")||(query.get("workspace")==="venues"?"venues":null);
+  if(requested==="venues"||requested==="vendors"||requested==="contacts"){
+   activeTab="vendors";$("admin-vendor-dataset").value=({venues:"venue",vendors:"vendor_data",contacts:"contacts"})[requested];
+  }else if(panes.includes(requested)&&paneAllowed(requested))activeTab=requested;
   await showTab(paneAllowed(activeTab)?activeTab:panes.find(paneAllowed));
   if(!$("admin-studio").hidden)$("admin-studio").scrollIntoView({behavior:"smooth",block:"start"});
  });
  $("close-admin-studio").addEventListener("click",()=>{showTool(null);$("open-admin-studio").focus();});
  for(const button of document.querySelectorAll("[data-admin-tab]"))button.addEventListener("click",()=>showTab(button.dataset.adminTab));
- $("admin-vendor-dataset").addEventListener("change",e=>showDataset(e.target.value,$("admin-vendor-editor")));
+ $("admin-vendor-dataset").addEventListener("change",e=>showVendorDataset(e.target.value).catch(error=>status(error.message,true)));
  for(const button of document.querySelectorAll("[data-formula-group]"))button.addEventListener("click",()=>{
   formulaGroup=button.dataset.formulaGroup;batchMode=false;
   for(const tab of document.querySelectorAll("[data-formula-group]"))tab.setAttribute("aria-pressed",String(tab===button));

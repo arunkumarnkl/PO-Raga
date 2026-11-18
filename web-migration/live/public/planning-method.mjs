@@ -6,7 +6,7 @@ const ROLES = [...E.STAFF,...E.LEGACY_STAFF];
 const VALID_ROLES = [...new Set(ROLES.flatMap(E.roleKeys))];
 const TYPES = ["CCLG","ICE","DRINKS","LINEN","Warehouse"];
 const roleFits = (eventRole, recordRole) => E.roleKeys(eventRole).some(x=>norm(x)===norm(recordRole));
-const contactsFor = (s,t) => s.suppliers.filter(x=>x.type===t);
+const contactsFor = (s,t) => s.suppliers.filter(x=>x.type===t||x.types?.includes(t));
 function init(s) {
   s.suppliers ||= [];
   s.staffRecords ||= [];
@@ -212,58 +212,65 @@ function hm(s){
   const m=String(s||"").match(/^([01]\d|2[0-3]):([0-5]\d)$/);
   return m?Number(m[1])*60+Number(m[2]):null;
 }
-function staffCalc(s,e){
-  const opts=e.calc||{}, v=E.venueFor(s,e), band=v?.band||"";
-  const paxBy=k=>e.sessions.find(x=>norm(x.name)===norm(k))?.pax||0;
-  const dinner=paxBy("Dinner"), lunch=paxBy("Lunch"), bf=paxBy("Breakfast");
-  const missing=[], rows=[];let incomplete=false;
-  const tablePax=dinner||lunch||bf;
-  const ratio=Number(opts.guestsPerTable)===10?10:12;
-  const tables=opts.tables!==""&&opts.tables!=null?E.quantity(opts.tables):Math.ceil(tablePax/ratio);
-  if(opts.tableService&&tablePax>0){
-    if(!band){missing.push("Set Regular or Premium on the venue profile.");incomplete=true;}
-    if(!tables){missing.push("Enter a positive table count or a guest count.");incomplete=true;}
-    if(band&&tables){
-      const near=Math.floor(tables/2),far=tables-near,premium=band==="Premium";
-      const n=Math.ceil(premium?tables*2/3:near*2/4+far*2/3);
-      const setup=tables*(premium?40:30),clear=tables*(premium?20:15);
-      rows.push({name:"Table-service waiters",staff:n,minutes:n*360+setup+clear,formula:(premium?`${tables} × 2/3`:`${near} near × 2/4 + ${far} far × 2/3`)+`; ${n} × 6h service, ${setup}m setup, ${clear}m clear`});
-    }
-  }
-  if(lunch>0&&opts.lunchBuffet!==false&&!(opts.tableService&&!dinner)){
-    const n=Math.ceil(lunch/20);
-    rows.push({name:"Lunch buffet waiters",staff:n,minutes:n*(240+15),formula:`${n} × 4h service and closing + ${n} × 15m opening`});
-  }
-  if(bf>0){
-    const minutes=Number(opts.breakfastMinutes)||120;
-    const n=Math.ceil(bf/30);rows.push({name:"Breakfast waiters",staff:n,minutes:n*minutes,formula:`${n} × ${minutes}m including setup, service and close`});
-  }
-  if(opts.bar){
-    const max=opts.barPax!==""&&opts.barPax!=null?E.quantity(opts.barPax):Math.max(0,...e.sessions.map(x=>x.pax));
-    const n=Math.ceil(max/75),a=hm(opts.arrival),b=hm(opts.carriages);
-    if(!n){missing.push("Enter bar guests.");incomplete=true;}
-    if(a===null||b===null||a===b){missing.push("Enter separate guest arrival and carriages times for bar hours.");incomplete=true;}
-    if(opts.lunchSoft&&lunch&&!opts.lunchStart){missing.push("Enter the lunch start time for the extra soft-drink hour.");incomplete=true;}
-    if(n){
-      const prefix=tables*15,closing=tables*8;
-      let time=null, extra=0;
-      if(a!==null&&b!==null&&a!==b){
-        time=(b<a?b+1440:b)-a+15;
-        const t=hm(opts.lunchStart);
-        if(opts.lunchSoft&&lunch&&t!==null){
-          const start=a-15,end=start+time;
-          const overlap=Math.max(0,Math.min(t,end)-Math.max(t-60,start));
-          extra=60-overlap;
-        }
-      }
-      rows.push({name:"Bar staff",staff:n,minutes:time===null||opts.lunchSoft&&lunch&&!opts.lunchStart?null:n*(time+extra)+prefix+closing,formula:`${n} × bar service${extra?" plus "+extra+"m lunch cover":""}; ${prefix}m setup, ${closing}m close`});
-    }
-  }
-  if(!rows.length&&!incomplete)missing.push("Enter a supported service type and guest counts.");
-  const total=rows.reduce((a,b)=>a+(b.minutes||0),0);
-  const given=opts.givenHours===""||opts.givenHours==null?null:Number(opts.givenHours);
-  return {rows,missing,total,incomplete,tables,given,delta:given!==null&&!incomplete&&rows.length?given-total/60:null};
+const STAFF_MATRIX=Object.freeze({
+ breakfastGuests:30,breakfastMinutes:120,lunchGuests:20,lunchMinutes:255,
+ regularNearRatio:0.5,regularFarRatio:2/3,premiumRatio:2/3,
+ dinnerServiceMinutes:360,regularSetupMinutes:30,premiumSetupMinutes:40,regularClearMinutes:15,premiumClearMinutes:20
+});
+function cleanStaffMatrix(raw={}){
+ const ratios=new Set(["regularNearRatio","regularFarRatio","premiumRatio"]);
+ return Object.fromEntries(Object.entries(STAFF_MATRIX).map(([key,fallback])=>{
+  const n=raw[key]===undefined?fallback:Number(raw[key]);
+  const ratio=ratios.has(key),isGuests=key.endsWith("Guests");
+  if(!Number.isFinite(n)||n>(ratio?10:isGuests?10000:1440)||n<(ratio?0.01:isGuests?1:0)||(!ratio&&!Number.isInteger(n)))
+   throw Error("Enter a valid staffing matrix value for "+key+".");
+  return [key,n];
+ }));
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,duplicateCandidates,applyImport,staffCalc};
+function actualShift(row){
+ const start=hm(row.start),end=hm(row.end),count=row.count;
+ if(!Number.isSafeInteger(count)||count<0||count>1000||start===null||end===null||start===end)
+  throw Error("Enter a staff count and different start and end times for each shift.");
+ const length=(end-start+1440)%1440;
+ const a=hm(row.breakStart),b=hm(row.breakEnd);let pause=0;
+ if(row.breakStart||row.breakEnd){
+  if(a===null||b===null||a===b)throw Error("Enter both break times, or leave both blank.");
+  const offset=(a-start+1440)%1440;pause=(b-a+1440)%1440;
+  if(offset+pause>length)throw Error("Breaks must be within the shift.");
+ }
+ return {clockMinutes:length,breakMinutes:pause,minutes:(length-pause)*count};
+}
+function staffCalc(s,e){
+ const opts=e.calc||{},v=E.venueFor(s,e),band=v?.band||"",m=cleanStaffMatrix(s.staffMatrix);
+ const paxBy=k=>e.sessions.find(x=>norm(x.name)===norm(k))?.pax||0;
+ const dinner=paxBy("Dinner"),lunch=paxBy("Lunch"),bf=paxBy("Breakfast");
+ const rows=[],missing=[];
+ const tablePax=dinner||lunch||bf;
+ const ratio=Number(opts.guestsPerTable)===10?10:12;
+ const tables=opts.tables!==""&&opts.tables!=null?E.quantity(opts.tables):Math.ceil(tablePax/ratio);
+ if(opts.tableService&&tablePax>0){
+  if(!band)missing.push("Set Regular or Premium on the venue profile.");
+  else if(!tables)missing.push("Enter a positive table count or a guest count.");
+  else{
+   const near=Math.floor(tables/2),far=tables-near,premium=band==="Premium";
+   const staff=Math.ceil(premium?tables*m.premiumRatio:near*m.regularNearRatio+far*m.regularFarRatio);
+   const setup=tables*(premium?m.premiumSetupMinutes:m.regularSetupMinutes),clear=tables*(premium?m.premiumClearMinutes:m.regularClearMinutes);
+   rows.push({name:"Table service",staff,minutes:staff*m.dinnerServiceMinutes+setup+clear,formula:staff+" suggested floor waiters · includes setup and clearance"});
+  }
+ }
+ if(lunch>0&&opts.lunchBuffet!==false&&!(opts.tableService&&!dinner)){
+  const staff=Math.ceil(lunch/m.lunchGuests);rows.push({name:"Lunch buffet",staff,minutes:staff*m.lunchMinutes,formula:lunch+" guests ÷ "+m.lunchGuests});
+ }
+ if(bf>0){
+  const staff=Math.ceil(bf/m.breakfastGuests);rows.push({name:"Breakfast",staff,minutes:staff*m.breakfastMinutes,formula:bf+" guests ÷ "+m.breakfastGuests});
+ }
+ if(!rows.length&&!missing.length)missing.push("Enter a supported service type and guest counts.");
+ let actual=0,shifts=[];
+ for(const shift of e.waiterShifts||[]){
+  const result=actualShift(shift);shifts.push({...shift,...result});actual+=result.minutes;
+ }
+ return {rows,missing,total:rows.reduce((sum,x)=>sum+x.minutes,0),incomplete:missing.length>0,tables,actual,shifts};
+}
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,staffCalc};
 root.WeeklyMethod=api;
 })(globalThis);

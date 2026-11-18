@@ -187,14 +187,14 @@ test("agency roles, legacy staffing counts, calculator inputs and dry hire defau
   const a=await load(request);
   a.state.teams.push({id:"agency-a",name:"Test staff agency",roles:["Floor waiter","Bartender","Flairtender","Event Manager"],managers:[]});
   a.state.events.push({...event(a.state),staffing:{teamId:"agency-a",status:"Planned",counts:{"Floor staff":4,"Floor manager":1,"Bartender":2}},
-   calc:{bar:true,arrival:"16:30",carriages:"23:30",givenHours:"22.125"}});
+   calc:{tableService:false},waiterShifts:[{label:"Late shift",count:4,start:"20:00",end:"02:00",breakStart:"23:45",breakEnd:"00:15"}]});
   assert.equal((await save(request,a)).status,200);
   const state=(await load(request)).state,e=state.events[0],E=globalThis.WeeklyPlanning;
   assert.equal(state.teams[0].name,"Test staff agency");
   assert.deepEqual(state.teams[0].roles,["Floor waiter","Bartender","Flairtender","Event Manager"]);
   assert.equal(e.staffing.counts["Floor waiter"],4);assert.equal(e.staffing.counts["Event Manager"],1);
   const calc=globalThis.WeeklyMethod.staffCalc(state,e);
-  assert.equal(calc.given,22.125);assert.ok(calc.rows.some(x=>x.name==="Bar staff"&&x.minutes>0));
+  assert.equal(calc.actual,1320);assert.ok(calc.rows.every(x=>!/bar/i.test(x.name)));
   const profile=E.facilityProfile(state.venues[0],state.fields);
   assert.ok(profile.facilities.every(f=>f.status==="Not provided"));
  }finally{sql.close();}
@@ -259,4 +259,26 @@ test("warehouse matching reserves other events' stock, offers category alternati
  const mixed={totalBase:30,packs:{Unit:{factor:6},Supplier:{factor:12}},halls:new Map()};
  assert.equal(E.canRoute(mixed,1,"Supplier"),true);
  assert.equal(E.canRoute(mixed,2,"Supplier"),false);
+});
+
+test("Grid defaults, calculation matrix, agency managers and warehouse references persist without creating a duplicate SKU",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const a=await load(request);
+  a.state.gridDefaults={width:"Fit",spacing:"Compact"};
+  a.state.staffMatrix={...a.state.staffMatrix,breakfastGuests:25};
+  a.state.teams.push({id:"agency-1",name:"Agency",roles:["Floor waiter","Event Manager"],managers:["manager-1"]});
+  a.state.staffRecords.push({id:"manager-1",name:"Example Lead",role:"Event Manager",agencyId:"agency-1",singleShiftRate:115,doubleShiftRate:200});
+  a.state.warehouseMatches={coke1500ml:"54"};
+  assert.equal((await save(request,a)).status,200);
+  const loaded=(await load(request)).state;
+  assert.deepEqual(loaded.gridDefaults,{width:"Fit",spacing:"Compact"});
+  assert.equal(loaded.staffMatrix.breakfastGuests,25);
+  assert.deepEqual(loaded.managers[0],{id:"manager-1",name:"Example Lead",agency:"",agencyId:"agency-1",singleShiftRate:115,doubleShiftRate:200});
+  const catalog=await (await request("/api/planning/warehouse-catalog",ROOT)).json();
+  assert.equal(catalog.references.find(x=>x.key==="coke1500ml").matchedId,"54");
+  assert.ok(!catalog.items.some(x=>x.name==="Coke 1.5 L"));
+  const M=globalThis.WeeklyMethod;
+  assert.throws(()=>M.actualShift({count:2,start:"19:00",end:"22:00",breakStart:"22:00",breakEnd:"22:15"}),/within the shift/);
+ }finally{sql.close();}
 });

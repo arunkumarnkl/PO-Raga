@@ -116,3 +116,30 @@ nav button[aria-current=page],button.primary:hover:not(:disabled){background:var
 .stock-event-actions button{padding:4px 7px;font-size:11px}
 .allocation-grid input{max-width:90px}
 .stock-grid th{vertical-align:top}
+/* Personal grid settings affect screen only, never the packing-sheet print layout. */
+:host{display:block;--navy:var(--po-primary,#10294a);--text:#17263a;--muted:#506379;--blue:var(--po-primary,#1a53a5);--grid:#b9c9da;--pale:#e8f0f8;--line:#d6e0ea;--paper:#fff}
+:host button,:host input,:host textarea,:host select{max-width:100%}
+.venue-scroller{max-height:65dvh;overflow:auto}
+.venue-grid{min-width:0;width:100%}
+.venue-grid thead th{position:sticky;top:0;z-index:2;min-width:57px;white-space:normal;padding:5px;background:var(--pale)}
+.venue-grid thead th:first-child{z-index:3;min-width:112px}
+.venue-grid td{padding:5px}
+.venue-grid td:first-child{min-width:112px}
+.venue-grid select,.venue-grid input,.venue-cell input[type=number]{min-width:0;width:100%;padding:3px 4px;font-size:.86em}
+.venue-grid td:nth-child(2){min-width:105px}
+.venue-grid td:nth-child(3),.venue-grid td:nth-child(4){min-width:78px}
+.grid-view-options{margin:7px 0 10px;font-size:.91em}
+.grid-view-options summary{cursor:pointer;width:max-content;font-weight:650}
+.grid-view-options .tools{margin:7px 0;justify-content:flex-start}
+@media screen{
+  [data-grid-width="Fit"] .weekly{min-width:0;width:100%}
+  [data-grid-width="Fit"] .weekly th,[data-grid-width="Fit"] .weekly td{padding-inline:4px;overflow-wrap:anywhere;white-space:normal}
+  [data-grid-width="Wide"] .weekly{min-width:1280px}
+  [data-grid-width="Wide"] .weekly th,[data-grid-width="Wide"] .weekly td{padding-inline:13px}
+  [data-grid-spacing="Compact"] .weekly th,[data-grid-spacing="Compact"] .weekly td{padding-block:4px}
+  [data-grid-spacing="Compact"] .weekly button{padding-block:3px}
+  [data-grid-spacing="Roomy"] .weekly th,[data-grid-spacing="Roomy"] .weekly td{padding-block:14px}
+}
+.waiter-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px}
+.waiter-columns .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:730px){.waiter-columns{grid-template-columns:1fr}}

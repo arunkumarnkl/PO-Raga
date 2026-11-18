@@ -61,3 +61,15 @@ test("full calculation uses imported rules, recipes, settings and guide data",()
  assert.ok(r.order.find(x=>x.id==="151"));
  assert.equal(r.meta.vat,20);
 });
+
+test("Full Hire and Limited Availability warehouse defaults apply to recipe glassware only",()=>{
+ const fixture={
+  ingredients:[["id","item","category","Bottle Size","unit","Source","Yield","case size"],[940,"Cocktail coupe","Glasses",1,"Each","Supplier",1,1],[941,"Other glasses","Glasses",1,"Each","Supplier",1,1]],
+  recipe:[["category","ID No:","940","941"],["category","Names","Cocktail coupe","Other glasses"],["Mocktails","Virgin fizz",1,""]],
+  po_rules:[["rule_id"]],po_settings:[["Setting","Value"]],po_alcohol_matrix:[["code"]],po_supplier_prices:[["Source"]]
+ };
+ const input={guests:{Dinner:60},drinks:[{name:"Virgin fizz",servings:60}]};
+ assert.equal(calculateOrder(fixture,input).order.find(x=>x.id==="940")?.source,"Supplier");
+ const hired=calculateOrder(fixture,{...input,warehouseRecipeGlasses:true});
+ assert.deepEqual(hired.order.map(x=>[x.id,x.source,x.quantity,x.recipeGlass]),[["940","Unit",60,true]]);
+});
