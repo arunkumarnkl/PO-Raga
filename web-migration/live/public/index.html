@@ -2,7 +2,7 @@
 <title>Ragasaan · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
 <header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
  <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-po" class="secondary">Build PO</button><button type="button" id="po-history-open" class="secondary">Stored POs</button>
- <a class="secondary" href="/planning.html?section=stock" data-operations-link hidden>Stock &amp; orders</a><a class="secondary" href="/planning.html?section=dispatch" data-operations-link hidden>From Unit</a><a class="secondary" href="/planning.html?section=staffing" data-operations-link hidden>Staffing Agency</a><a class="secondary" href="/planning.html?section=venues" data-operations-link hidden>Venues</a>
+ <a class="secondary" href="/planning.html?section=stock" data-operations-link hidden>Stock &amp; orders</a><a class="secondary" href="/planning.html?section=dispatch" data-operations-link hidden>From Unit</a>
  <button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button>
  <button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button><small id="who"></small>
 </nav><span class="environment">STAGING BUILD · SECURE PO</span></header>
@@ -265,8 +265,10 @@
     <button type="button" data-admin-tab="ingredients" class="secondary">🥫 Ingredients Master</button>
     <button type="button" data-admin-tab="recipes" class="secondary">📒 Recipe Management</button>
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
-    <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts</button>
-    <button type="button" data-admin-tab="permissions" class="secondary">Roles &amp; Permissions</button>
+    <button type="button" data-admin-tab="staffing" class="secondary" hidden>Staffing agencies &amp; rates</button>
+    <button type="button" data-admin-tab="staffmatrix" class="secondary" hidden>Staffing calculation matrix</button>
+    <button type="button" data-admin-tab="warehouse" class="secondary" hidden>Warehouse Items</button>
+    <button type="button" data-admin-tab="users" class="secondary">🔐 Users, Roles &amp; Permissions</button>
     <button type="button" data-admin-tab="logo" class="secondary" hidden>Company Logo</button>
     <button type="button" data-admin-tab="appearance" class="secondary" hidden>Appearance</button>
   </nav>
@@ -289,7 +291,7 @@
       </div>
     </fieldset>
     <button type="button" id="admin-po-save-appearance" disabled>Save appearance</button>
-    <p id="admin-po-appearance-status" role="status"></p>
+    <p id="admin-po-appearance-status" role="status"></p><div id="admin-grid-ops"></div>
   </section>
   <section class="admin-pane" data-admin-pane="logo" hidden>
     <h3>Company Logo</h3>
@@ -305,7 +307,7 @@
   <section class="admin-pane" data-admin-pane="vendors" hidden>
     <h3 data-section-title="vendors">Vendors, Venues, Contacts & Supplier Prices</h3>
     <p>Master records are editable individually and saved to protected D1 with revision checks. Back up before editing.</p>
-    <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Contacts</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
+    <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Contacts &amp; Planners</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
     <details id="admin-price-import" class="po-price-import" hidden>
       <summary>Upload supplier prices from Excel</summary>
       <p>Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file. Column names and order can vary. Choose the sheet and header row, then confirm the matched fields before reviewing changes.</p>
@@ -331,12 +333,12 @@
       <div id="admin-price-preview" class="tablewrap"></div>
       <button type="button" id="admin-price-save" hidden>Apply selected prices</button>
     </details>
-    <p><a id="admin-planning-venues" href="/planning.html?section=venues" hidden>Venue hire types and facility profiles</a></p><div id="admin-vendor-editor"></div>
+    <div id="admin-vendor-ops" hidden></div><div id="admin-vendor-editor"></div>
   </section>
   <section class="admin-pane" data-admin-pane="ingredients" hidden>
     <h3 data-section-title="ingredients">Ingredients Master</h3>
     <p>Manage ingredient ID, bottle or item unit, case factor, portion yield, source and prices. Changes affect subsequent calculations; saved PO snapshots are retained.</p>
-    <div id="admin-warehouse-import" hidden><button type="button" id="admin-warehouse-review" class="secondary">Review missing Blue Zone items</button><div id="admin-warehouse-preview" aria-live="polite"></div></div><div id="admin-ingredient-editor"></div>
+    <div id="admin-warehouse-import" hidden><button type="button" id="admin-warehouse-match" class="secondary">Search &amp; match warehouse items</button> <button type="button" id="admin-warehouse-review" class="secondary">Review missing Blue Zone items</button><div id="admin-warehouse-preview" aria-live="polite"></div></div><div id="admin-ingredient-editor"></div>
   </section>
   <section class="admin-pane" data-admin-pane="recipes" hidden>
     <h3 data-section-title="recipeManagement">Recipe Management</h3>
@@ -407,7 +409,13 @@
     </div>
     <div id="admin-formula-editor"></div></details>
   </section>
-  <section class="admin-pane" data-admin-pane="permissions" hidden>
+  <section class="admin-pane" data-admin-pane="staffing" hidden><div id="admin-staffing-ops"></div></section>
+  <section class="admin-pane" data-admin-pane="staffmatrix" hidden><div id="admin-matrix-ops"></div></section>
+  <section class="admin-pane" data-admin-pane="warehouse" hidden><div id="admin-warehouse-ops"></div></section>
+  <section class="admin-pane" data-admin-pane="users" hidden>
+    <h3 data-section-title="users">User Accounts</h3>
+    <div id="admin-user-controls"></div><div id="admin-users-ops"></div>
+    <div class="admin-roles">
     <h3>Roles &amp; Permissions</h3>
     <p>Select a role to review or change what its users can do.</p>
     <div id="role-cards" class="role-cards" aria-label="Select a role"></div>
@@ -418,16 +426,14 @@
       <tbody id="role-permissions-body"></tbody></table></div>
     <p class="po-hint">— means the action is not available for that feature.</p>
     <p id="role-status" role="status"></p>
-  </section>
-  <section class="admin-pane" data-admin-pane="users" hidden>
-    <h3 data-section-title="users">Users & Diagnostics</h3>
-    <p>Manage accounts below. Deleting a user signs them out and removes access. Their purchase orders and history are kept.</p>
+    </div>
+    <p>Deleting a user signs them out and removes access. Their purchase orders and history are kept.</p>
     <h4>Database and change history</h4><div id="admin-overview"></div>
     <h4>Recent master changes</h4><div id="admin-audit"></div>
 
   </section>
 </section>
-<section id="admin" class="panel" hidden><h2>Administrator · Users</h2><p>Only administrators can create accounts or change roles. New users must change their password at first login.</p><form id="new-user-form" class="horizontal">
+<section id="admin" class="panel" hidden><h4>Accounts</h4><p>Only administrators can create accounts or change roles. New users must change their password at first login.</p><form id="new-user-form" class="horizontal">
 <label>New username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._\-]+"></label>
 <label>Role<select name="role"><option>Standard user</option><option>Bartenders</option><option>Admin</option></select></label>
 <p id="new-user-role-description" class="po-hint"></p>

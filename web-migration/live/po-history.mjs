@@ -2,7 +2,7 @@ import {getPlanningEvent} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
-import {loadMasters,validatePlan,loadLookupMasters,cleanSourceAllocation} from "./po-api.mjs";
+import {loadMasters,validatePlan,loadLookupMasters,cleanSourceAllocation,warehouseRecipeGlasses} from "./po-api.mjs";
 import {masterText,masterSelection} from "./po-master-options.mjs";
 import {calculateOrder,records,indexIngredients,resolveHalls} from "./po-engine.mjs";
 import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers,supplierExportTable} from "./supplier-docx.mjs";
@@ -58,6 +58,7 @@ export async function calculateSnapshot(env,input){const plan=validatePlan(input
  const lookup=await loadLookupMasters(env.DB);
  const venue=lookup.venues.find(v=>v.name.trim().toLowerCase()===meta.venue.trim().toLowerCase());
  const contact=masterSelection(lookup.contacts,meta.contactOnDayName,meta.contactOnDayPhone,meta.contactOnDayId);
+ if(await warehouseRecipeGlasses(env.DB,meta.venue,lookup))plan.warehouseRecipeGlasses=true;
  Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
 export async function historyRoute(request,env,session,csrfOkay){
  if(!can(session,"orders"))return refuse("ROLE_FORBIDDEN",403);
@@ -125,6 +126,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   try{
    updatedPlan=validatePlan({...saved,sourceAllocation:{...saved.sourceAllocation,...changes}});
    const data=await loadMasters(env.DB);
+   if(saved.warehouseRecipeGlasses===true)updatedPlan.warehouseRecipeGlasses=true;
    snapshot=calculateOrder(data,updatedPlan);
   }catch(e){return refuse(e?.status===503?e.message:"INVALID_SOURCE_ALLOCATION",e?.status===503?503:422);}
   if(snapshot.issues.length||snapshot.unresolvedGuides.length)

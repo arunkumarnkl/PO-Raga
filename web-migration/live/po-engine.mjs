@@ -335,16 +335,19 @@ for(const [iid,parts] of Object.entries(components)){
  sessionsByIngredient[iid]={sessions,editable};
 }
 const finalExtras=sumParts(extras,manualDelta);
-const baseOrder=finalOrders(merged,c.raw,a.raw,masters,remarks,input.sourceOverrides||{},input.quantityOverrides||{},prices,finalExtras,{sessions:sessionsByIngredient,halls,extras,defaultHall:input.halls?.Default||""});
+const autoRecipeGlass=new Set(input.warehouseRecipeGlasses?Object.keys(c.raw).filter(iid=>c.raw[iid]>0&&masters[iid]&&displayCategory(masters[iid])==="Glassware"):[]);
+const sources={...Object.fromEntries([...autoRecipeGlass].map(iid=>[iid,"Unit"])),...input.sourceOverrides};
+const baseOrder=finalOrders(merged,c.raw,a.raw,masters,remarks,sources,input.quantityOverrides||{},prices,finalExtras,{sessions:sessionsByIngredient,halls,extras,defaultHall:input.halls?.Default||""});
 const routeIssues=[],{routed:order,partsById}=input.sourceAllocation&&Object.keys(input.sourceAllocation).length?
  routeOrder(baseOrder,masters,prices,input.sourceAllocation,routeIssues):{routed:baseOrder,partsById:new Map()};
+for(const row of order)if(autoRecipeGlass.has(row.id))row.recipeGlass=true;
 const ordered=Object.fromEntries(baseOrder.map(r=>[r.id,r]));
 const editableMeals={};
 for(const detail of merged)(editableMeals[detail.id]??=new Set()).add(detail.meal);
 const editableRecipes=new Set(Object.keys(c.raw));
 const editableAlcohol=new Set(Object.keys(a.raw));
 const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[iid]&&(Object.values(columns).some(x=>x>0)||extras[iid]>0||a.missingGuides[iid]||Object.hasOwn(a.raw,iid)||input.mealColumnOverrides?.[iid]||input.componentOverrides?.[iid]||input.quantityOverrides?.[iid]!==undefined)).map(([iid,columns])=>{
- const master=masters[iid],factor=packFactor(master),source=sourceOf(master,input.sourceOverrides?.[iid]);
+ const master=masters[iid],factor=packFactor(master),source=sourceOf(master,sources[iid]);
  const orderFactor=packFactor(master,source);
  const rawDemand=Math.max(0,Object.values(sessionsByIngredient[iid].sessions).reduce((sum,value)=>sum+value,extras[iid]||0));
  const allocations=orderFactor>0?roundedHallOrders(sessionsByIngredient[iid].sessions,halls,extras[iid],input.halls?.Default||"",orderFactor):[];
@@ -353,7 +356,7 @@ const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[i
  const quantity=override===undefined||override===null||override===""?computed:Math.max(0,ceil(n(override)));
  const componentQuantities=Object.fromEntries(Object.entries(columns).map(([key,value])=>[key,factor>0?value/factor:0]));
  const item=ordered[iid];
- return {id:iid,ingredient:String(master.item),category:master.customUnit?master.category:displayCategory(master,source),source,autoSource:sourceOf(master),unit:purchaseUnit(master,source),components:componentQuantities,
+ return {id:iid,ingredient:String(master.item),category:master.customUnit?master.category:displayCategory(master,source),source,autoSource:sourceOf(master,autoRecipeGlass.has(iid)?"Unit":undefined),unit:purchaseUnit(master,source),components:componentQuantities,
   sessionQuantities:Object.fromEntries(Object.entries(sessionsByIngredient[iid].sessions).map(([key,amount])=>[key,factor>0?amount/factor:0])),
   sessionEditable:sessionsByIngredient[iid].editable,beerService:beerIds.has(iid)?{splitHalls:mixedHalls,receptionHall:halls.Reception,dinnerHall:halls.Dinner}:null,hallRounding:allocations.length>1?{allocations,total:computed,pooled:ceil(rawDemand/orderFactor),difference:computed-ceil(rawDemand/orderFactor)}:null,warningSession:a.missingGuides[iid]?a.sessions[iid]:undefined,editable:{
   Breakfast:editableMeals[iid]?.has("Breakfast")||false,

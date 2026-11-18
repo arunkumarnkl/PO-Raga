@@ -66,18 +66,22 @@ const server=http.createServer(async(req,res)=>{
    return json({roles:["Admin","Standard user","Bartenders"].map(role=>({role,permissions:defaults(role),revision:0}))});
   }
   if(p==="/api/admin/studio/titles")return json({titles:{}});
+  if(p==="/api/admin/studio/master/venue")return json({headers:["id","name"],rows:[["test-venue","Sample Hall"]],revision:1,rowStart:1});
   if(p==="/api/admin/studio/master/vendor_data")return json({headers:["id","vendor_name"],rows:[],revision:1,rowStart:1});
   if(p==="/api/admin/studio/master/recipe")return json({headers:["Category","Drink","52"],ingredientNames:{"52":"Lime Juice"},rows:[["Mocktails","Virgin Mojito",12],["","",""]],revision:1,rowStart:2});
   if(p==="/api/admin/studio/recipe-image"&&req.method==="POST"){photoSave=data;return json({ok:true});}
   if(p==="/api/po/options")return json(options);
   if(p==="/api/planning"){
    assert.ok(req.headers.cookie?.includes("test-admin=1"));
+   if(!planningState)return json({error:"TEST_NOT_SEEDED"});
    if(req.method==="POST"){
     assert.equal(data.revision,planningWrites);
     const next=data.state.events.find(e=>e.id===plannedEventId);
     planningWrites++;
     planningState.events[0]={...planningState.events[0],...next};
     planningState.teams=data.state.teams;
+    planningState.gridDefaults=data.state.gridDefaults||{};
+    planningState.staffMatrix=data.state.staffMatrix||{};
     planningState.stock=data.state.stock;
     planningState.venueProfiles=data.state.venueProfiles||{};
     planningState.venues=planningState.venues.map(v=>({...v,...planningState.venueProfiles[v.id],facilities:{...v.facilities,...planningState.venueProfiles[v.id]?.facilities}}));
@@ -201,7 +205,7 @@ async function verifyPlanningHandoff(page,base){
   sessions:[{name:"Breakfast",pax:75},{name:"Lunch",pax:90,hall:"Garden"},{name:"Reception",pax:110,hall:"Terrace"},{name:"Dinner",pax:130,hall:"Ballroom"}]};
  planningState={plans:[{id:"period-test",mode:"Mon–Sun",start:"2026-11-16",end:"2026-11-22"}],events:[event],
   venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{Ice:{status:"Provided"}}}],
-  fields:["Ice","Linen"],people:[],staffRecords:[],teams:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
+  fields:["Ice","Linen"],people:[],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
  const priorCreates=creates,priorUpdates=updates;
  const openPackages=async()=>{await page.goto(base+"/planning.html");await page.locator('[data-op="drinks-package"]').click();};
  const toBuilder=async()=>{
@@ -246,7 +250,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(creates,priorCreates);
  assert.equal(updates,priorUpdates);
 
- await page.getByRole("button",{name:"Staffing Agency",exact:true}).click();
+ await page.goto(base+"/?workspace=admin&section=staffing");
  await page.getByRole("button",{name:"+ Add agency",exact:true}).click();
  const agency=page.locator("#drawer");
  await agency.getByLabel("Name",{exact:true}).fill("Example Agency");
@@ -255,7 +259,7 @@ async function verifyPlanningHandoff(page,base){
  await page.getByText("Staffing agency saved.",{exact:true}).waitFor();
  assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender/s);
  assert.equal(await page.getByRole("button",{name:"Teams",exact:true}).count(),0);
- await page.getByRole("button",{name:"Planning Sheet",exact:true}).click();
+ await page.goto(base+"/planning.html");
  await page.locator('[data-op="staffing"]').click();
  await agency.locator('select[name="agency"]').selectOption({label:"Example Agency"});
  await agency.getByLabel("Bartender required",{exact:true}).fill("3");
@@ -264,14 +268,20 @@ async function verifyPlanningHandoff(page,base){
  assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender 3/s);
 
  await page.locator('[data-op="staff-calc"]').first().click();
- await agency.getByLabel(/Given Hrs/).fill("3.125");
+ await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();
+ await agency.getByLabel("Actual floor waiters",{exact:true}).fill("4");
+ await agency.getByLabel("Start",{exact:true}).fill("20:00");
+ await agency.getByLabel("End",{exact:true}).fill("02:00");
+ await agency.getByLabel("Break start",{exact:true}).fill("23:45");
+ await agency.getByLabel("Break end",{exact:true}).fill("00:15");
+ assert.equal(await agency.locator("#waiter-actual").innerText(),"22 hrs");
  await agency.getByRole("button",{name:"Calculate and save",exact:true}).click();
  await agency.getByText("Calculation saved.",{exact:true}).waitFor();
- assert.equal(planningState.events[0].calc.givenHours,"3.125");
- assert.match(await agency.locator("#staff-calc-result").innerText(),/Given hours/);
+ assert.equal(planningState.events[0].waiterShifts[0].count,4);
+ assert.match(await agency.locator("#staff-calc-result").innerText(),/Calculation saved/);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
 
- await page.getByRole("button",{name:"Venues",exact:true}).click();
+ await page.goto(base+"/?workspace=admin&section=venues");
  await page.getByLabel("Sample Hall hire type",{exact:true}).selectOption("Dry Hire");
  await page.getByText("Venue profile updated.",{exact:true}).waitFor();
  assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Not provided");
@@ -282,6 +292,23 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByRole("button",{name:"Apply column changes",exact:true}).click();
  await page.getByText("Updated 1 venue profiles.",{exact:true}).waitFor();
  assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Provided");
+
+ await page.getByRole("button",{name:"Appearance",exact:true}).click();
+ await page.getByLabel("Default column width",{exact:true}).selectOption("Wide");
+ await page.getByLabel("Default row spacing",{exact:true}).selectOption("Compact");
+ await page.getByRole("button",{name:"Save grid defaults",exact:true}).click();
+ await page.getByText("Planning grid defaults saved.",{exact:true}).waitFor();
+ await page.goto(base+"/planning.html");
+ await page.locator('#screen[data-grid-width="Wide"][data-grid-spacing="Compact"]').waitFor();
+ await page.locator(".grid-view-options summary").click();
+ await page.getByLabel("Column width",{exact:true}).selectOption("Fit");
+ await page.getByLabel("Row spacing",{exact:true}).selectOption("Roomy");
+ await page.locator('#screen[data-grid-width="Fit"][data-grid-spacing="Roomy"]').waitFor();
+ await page.reload();
+ await page.locator('#screen[data-grid-width="Fit"][data-grid-spacing="Roomy"]').waitFor();
+ await page.locator(".grid-view-options summary").click();
+ await page.getByRole("button",{name:"Use admin defaults",exact:true}).click();
+ await page.locator('#screen[data-grid-width="Wide"][data-grid-spacing="Compact"]').waitFor();
 
  const item={id:"stock-54-case-12",name:"Still Water",category:"Water",unit:"case",pack:12},mint={id:"stock-14-each-1",name:"Mint",category:"Garnishes",unit:"each",pack:1};
  planningState.events[0].po={...plannedOrder,status:"Draft",lines:[
@@ -308,7 +335,7 @@ async function verifyPlanningHandoff(page,base){
 }
 async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
- const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.PO_TEST_CHROMIUM||undefined,args:["--no-sandbox"]});
  try{
   const page=await browser.newPage({viewport:{width:1100,height:900}}),errors=[];page.setDefaultTimeout(8000);
   page.on("pageerror",e=>errors.push(String(e)));
@@ -681,7 +708,7 @@ async function verify(){
   await adminPage.getByText("Company logo saved.",{exact:true}).waitFor();
   assert.match(companyLogo,/^data:image\/jpeg;base64,/);
   assert.equal(await adminPage.locator("#po-company-header-logo").getAttribute("src"),companyLogo);
-  await adminPage.getByRole("button",{name:"Roles & Permissions",exact:true}).click();
+  await adminPage.getByRole("button",{name:/Users, Roles & Permissions/}).click();
   const deletePermission=adminPage.getByRole("checkbox",{name:"Purchase orders delete",exact:true});
   await deletePermission.waitFor();
   assert.equal(await deletePermission.isChecked(),true);

@@ -118,9 +118,10 @@
   function facilityProfile(venue, fields = FACILITIES) {
     if (!venue) return { hire: "", cclgToOrder: false, facilities: [] };
     const hire = venue.hire || "";
+    const noCCLG=venue.facilities?.CCLG?.status==="Not provided";
     const facilities = fields.map(name => {
       const value = venue.facilities?.[name] || {};
-      const status = value.status && value.status !== "Unknown" ? value.status : hire === "Dry Hire" ? "Not provided" : name === "Linen" && hire === "Only Linen" ? "Provided" : "Unknown";
+      const status = value.status && value.status !== "Unknown" ? value.status : hire === "Dry Hire" ? "Not provided" : noCCLG&&["Linen","Cutlery","Crockery","Glassware"].includes(name)?"Not provided":name === "Linen" && hire === "Only Linen" ? "Provided" : "Unknown";
       return { name, status, amount: value.amount ?? "", note: value.note || "" };
     });
     return { hire, cclgToOrder: ["Dry Hire", "Only Linen"].includes(hire) || facilities.some(x => x.name === "CCLG" && x.status === "Not provided"), facilities };
@@ -162,7 +163,7 @@
     for (const event of events) {
       if (!readyOnly || ["Ready", "Issued"].includes(event.po?.status)) {
         for (const line of drinkLines(state, event)) {
-          if(readyOnly&&line.toUnit&&ccgCoversGlassware(event)&&/\b(?:mocktail|cocktail)\b.*\bglass/i.test(line.item.name))continue;
+          if(readyOnly&&line.toUnit&&!line.recipeGlass&&ccgCoversGlassware(event)&&/\b(?:mocktail|cocktail)\b.*\bglass/i.test(line.item.name))continue;
           const item=line.warehouseItem||line.item;
           const ratio=(line.factor||line.item.pack||1)/(item.pack||1);
           const actual=qty=>({source:line.source||(line.toUnit?"Unit":"Supplier"),qty,unit:line.item.unit,pack:line.item.pack||1});
