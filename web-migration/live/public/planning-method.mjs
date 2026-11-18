@@ -6,7 +6,7 @@ const ROLES = [...E.STAFF,...E.LEGACY_STAFF];
 const VALID_ROLES = [...new Set(ROLES.flatMap(E.roleKeys))];
 const TYPES = ["CCLG","ICE","DRINKS","LINEN","Warehouse"];
 const roleFits = (eventRole, recordRole) => E.roleKeys(eventRole).some(x=>norm(x)===norm(recordRole));
-const contactsFor = (s,t) => s.suppliers.filter(x=>x.type===t);
+const contactsFor = (s,t) => s.suppliers.filter(x=>x.type===t||x.types?.includes(t));
 function init(s) {
   s.suppliers ||= [];
   s.staffRecords ||= [];

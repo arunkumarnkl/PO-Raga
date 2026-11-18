@@ -536,7 +536,7 @@ function planViewV2() {
    <label><input id="show-calc" type="checkbox" ${showCalc?"checked":""}> Staff calculation</label>
    ${PMode==="week"?`<label><input id="browse-days" type="checkbox" ${browse?"checked":""}> Browse by event date</label>`:""}
    <label><input id="attention" type="checkbox" ${attention?"checked":""}> Needs attention</label></div>
-  <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
+  <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width" aria-label="Column width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing" aria-label="Row spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
   ${PMode==="month"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
   ${table(["Date / day","Event No","Venue","Planner","Pax by session","Staffing",...(showCalc?["Staff calc"]:[]),"Actual waiter hrs","Drinks Pkg","CCLG PO","From Unit","Linen","Ice"],es.map(e=>{
     const s=statusRow(e,p),v=E.venueFor(state,e),other=e.planId!==p.id;
@@ -722,7 +722,7 @@ function register(kind){
     return `<div class="bar"><h1>Staffing agencies, contacts &amp; rates</h1><div class="tools">${button("+ Add agency","add-register","Agency","primary")}${button("+ Add staff contact","add-register","Staff")}${button("+ Add event manager","add-register","Manager")}</div></div>`+
       groups.map(x=>`<section class="panel"><div class="bar"><h3>${html(x?.name||"Independent / unassigned")}</h3>${x?button("Edit agency","edit-register","Agency|"+x.id):""}</div>${x?`<p class="muted">${html(x.roles?.join(", ")||"Roles not specified")}</p>`:""}${table(["Role","Contact","Hourly","Single shift","Double shift","Actions"],rowsFor(x)||empty("No contacts in this group.",6))}</section>`).join("");
   }
-  const data=state.suppliers,info=["Supplier routing",["Supplier","Planning type"],x=>[x.name,x.type||"Not assigned"]];
+  const data=state.suppliers,info=["Supplier routing",["Supplier","Planning type"],x=>[x.name,x.types?.join(" · ")||x.type||"Not assigned"]];
   return `<div class="bar"><h1>${info[0]}</h1>${""}</div>`+
     table([...info[1],"Actions"],data.map(x=>`<tr>${info[2](x).map(v=>td(html(v))).join("")}${td(x.id!=="warehouse-unit"?button("Set planning type","edit-register",kind+"|"+x.id):"Fixed source")}</tr>`).join("")||empty("No records.",info[1].length+1));
 }
@@ -774,7 +774,7 @@ function poList(){
 const widths=["Fit","Standard","Wide"], spacings=["Compact","Standard","Roomy"];
 const preferences=()=>({width:widths.includes(localView?.width)?localView.width:state.gridDefaults?.width||"Standard",spacing:spacings.includes(localView?.spacing)?localView.spacing:state.gridDefaults?.spacing||"Standard"});
 function gridSettings(){
-  return `<section class="panel"><h2>Planning Sheet grid</h2><p class="muted">Set the default width and row spacing. Staff can override these on their own screen.</p><form id="grid-settings" class="tools">${select("width","Default column width",widths,state.gridDefaults?.width)}${select("spacing","Default row spacing",spacings,state.gridDefaults?.spacing)}<button class="primary">Save grid defaults</button></form></section>`;
+  return `<section class="panel"><h2>Planning Sheet grid</h2><p class="muted">Set the default width and row spacing. Staff can override these on their own screen.</p><form id="grid-settings" class="tools">${select("width","Default column width",widths,state.gridDefaults?.width, 'aria-label="Default column width"')}${select("spacing","Default row spacing",spacings,state.gridDefaults?.spacing, 'aria-label="Default row spacing"')}<button class="primary">Save grid defaults</button></form></section>`;
 }
 function matrixSettings(){
   return `<h2>Staffing calculation matrix</h2><p class="muted">Floor-waiter suggestions only. Actual hours are based on entered shifts.</p><form id="matrix-settings">${table(["Rule","Value"],Object.entries(M.cleanStaffMatrix(state.staffMatrix)).map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="any" min="0" required>`)}</tr>`).join(""))}<div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;

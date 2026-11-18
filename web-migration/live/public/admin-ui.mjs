@@ -375,7 +375,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   }else if(m.dataset==="recipe"&&isNew){
    for(const name of ["category","name"]){const f=makeInput(name,"");inputs.set(name,f.input);fields.append(f.label);}
   }else{
-   const editable=isNew?m.headers.filter(name=>!(m.dataset==="ingredients"&&name==="id")):editableFields(m.dataset,m.headers);
+   let editable=isNew?m.headers.filter(name=>!(m.dataset==="ingredients"&&name==="id")):editableFields(m.dataset,m.headers);
+   if(m.dataset==="venue"&&getProfile()?.role==="Admin")editable=editable.filter(name=>!["hire_type","hall_name","cclg","ice","linen","cutlery","crockery","glassware","cloakroom","furniture","chairs","tables","hot_water"].includes(name)&&!name.startsWith("facility:"));
    for(const name of editable){
     const raw=isNew?"":row[m.headers.indexOf(name)]??"";
     const value=m.dataset==="contacts"&&name==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):raw;
@@ -437,7 +438,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    const del=el("button","Delete item");del.type="button";del.className="secondary";
    del.addEventListener("click",async()=>{
     if(!window.confirm("Delete this row from the live master? This cannot be undone except from a backup."))return;
-    try{await call(masterPath(m.dataset),"POST",{operation:"delete",index:absoluteIndex,expectedRevision:m.revision});if(m.dataset==="recipe")onRecipesChanged();await showDataset(m.dataset,m.container);status("Deleted from live D1. GitHub JSON publishes automatically.");}
+    try{await call(masterPath(m.dataset),"POST",{operation:"delete",index:absoluteIndex,expectedRevision:m.revision});if(m.dataset==="recipe")onRecipesChanged();if(["venue","vendor_data"].includes(m.dataset))await showVendorDataset(m.dataset);else await showDataset(m.dataset,m.container);status("Deleted from live D1. GitHub JSON publishes automatically.");}
     catch(e){status("Delete failed: "+e.message,true);}
    });buttons.append(del);
   }

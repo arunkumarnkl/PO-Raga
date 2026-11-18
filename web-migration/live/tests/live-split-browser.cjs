@@ -294,6 +294,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Provided");
 
  await page.getByRole("button",{name:"Appearance",exact:true}).click();
+ await page.locator("#admin-grid-ops #grid-settings").waitFor();
  await page.getByLabel("Default column width",{exact:true}).selectOption("Wide");
  await page.getByLabel("Default row spacing",{exact:true}).selectOption("Compact");
  await page.getByRole("button",{name:"Save grid defaults",exact:true}).click();
