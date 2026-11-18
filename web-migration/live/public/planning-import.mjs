@@ -121,5 +121,5 @@ async function load(file){
   return result;
 }
 const api={csv,zipEntries,rowCells,load};
-if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WeeklyImport=api;
+root.WeeklyImport=api;
 })(globalThis);
