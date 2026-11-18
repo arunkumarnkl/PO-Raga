@@ -183,6 +183,7 @@ function snapshot(data){
   meta:{guestCount:data.guests,tableCount:Object.fromEntries(allMeals.map(m=>[m,data.tables[m]??Math.ceil(data.guests[m]/data.guestsPerTable)]))}};
 }
 async function verifyPlanningHandoff(page,base){
+ page.on("pageerror",error=>console.error("Planning browser error:",error.message));
  await import("../public/planning-engine.mjs");
  const E=globalThis.WeeklyPlanning;
  const event={...E.blankEvent(plannedEventId,"period-test","2026-11-21"),no:"WP-21",title:"Planned reception",venueId:"test-venue",
@@ -246,7 +247,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await page.getByRole("button",{name:"Teams",exact:true}).count(),0);
  await page.getByRole("button",{name:"Planning Sheet",exact:true}).click();
  await page.locator('[data-op="staffing"]').click();
- await agency.getByLabel("Staffing agency",{exact:true}).selectOption({label:"Example Agency"});
+ await agency.locator('select[name="agency"]').selectOption({label:"Example Agency"});
  await agency.getByLabel("Bartender required",{exact:true}).fill("3");
  await agency.getByRole("button",{name:"Save staffing",exact:true}).click();
  await page.getByText("Staffing updated.",{exact:true}).waitFor();

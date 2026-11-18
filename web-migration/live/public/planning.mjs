@@ -265,7 +265,7 @@ function staffing(e) {
     return `<tr>${td(html(k))}${td(`<input aria-label="${html(k)} required" type="number" name="staff${i}" min="0" max="1000" step="1" value="${E.staffCount(s,k)}">`,"num compact")}
        ${td(`<select name="assignment${i}" aria-label="${html(k)} assigned">${options(values,assigned)}</select>`,"compact")}</tr>`;
   }).join("");
-  form("Staffing · "+eventLabel(e),fields(select("agency","Staffing agency",[["","Choose staffing agency"],...lookup(state.teams)],s.teamId)+select("manager","Event manager",[["","Choose manager"],...lookup(state.managers||[])],s.managerId)+
+  form("Staffing · "+eventLabel(e),fields(select("agency","Staffing agency",[["","Choose staffing agency"],...lookup(state.teams)],s.teamId,'aria-label="Staffing agency"')+select("manager","Event manager",[["","Choose manager"],...lookup(state.managers||[])],s.managerId)+
     select("status","Staffing status",E.STAFF_STATES,s.status))+table(["Role","No. required","Named assignment"],rows)+
     '<p class="muted">Add agencies and roles under Staffing Agency.</p>',f=>{
       s.teamId=val(f,"agency");s.managerId=val(f,"manager");s.status=val(f,"status");
@@ -378,7 +378,7 @@ function changeVenue(v,kind,value,key){
 }
 function batchVenue(){
   const columns=[["hire","Hire type"],["band","Staffing tier"],["halls","Halls"],...state.fields.map(f=>["status|"+f,f+" availability"]),...state.fields.map(f=>["amount|"+f,f+" quantity"])];
-  form("Batch edit a venue column",fields(select("column","Column",columns,"hire"))+
+  form("Batch edit a venue column",fields(select("column","Column",columns,"hire",'aria-label="Column"'))+
     '<div id="venue-batch-value"></div><label><input type="checkbox" id="venue-all"> Select all venues</label>'+
     state.venues.map(v=>`<label class="sub"><input type="checkbox" name="venue" value="${html(v.id)}"> ${html(v.name)}</label>`).join(""),f=>{
       const ids=new Set(f.getAll("venue"));
@@ -392,7 +392,7 @@ function batchVenue(){
   const update=()=>{
     const kind=active.elements.column.value.split("|")[0];
     $("venue-batch-value").innerHTML=kind==="hire"?select("value","New hire type",E.HIRE,""):kind==="band"?select("value","New staffing tier",["","Regular","Premium"],""):
-      kind==="status"?select("value","New availability",E.FACILITY_STATES,"Unknown"):kind==="halls"?field("value","Halls · separate by commas","","text",'maxlength="200"'):
+      kind==="status"?select("value","New availability",E.FACILITY_STATES,"Unknown",'aria-label="New availability"'):kind==="halls"?field("value","Halls · separate by commas","","text",'maxlength="200"'):
       field("value","New quantity · blank clears","","number",'min="0" max="1000000" step="1"');
   };
   active.elements.column.addEventListener("change",update);update();

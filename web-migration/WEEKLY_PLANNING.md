@@ -35,7 +35,7 @@ workspace. The PO builder, saved orders, recipes and Admin remain in the same ap
    headcounts and package selections filled in. For a linked PO with updated planning
    details, it loads those details for review without discarding PO items or quantity
    overrides. **Open saved PO as-is** shows the saved draft. **Save packages only**
-   stays on the planning sheet. Nothing is written to the PO until **Preview & Save**.
+   stays on the planning sheet. Opening the builder does not overwrite a saved PO.
    The linked planning status updates after saving. To return without opening the
    exports, use **Save & return to Planning**. Generating all listed Word documents
    returns to the planning period as well. Generation does not mark an order sent.
