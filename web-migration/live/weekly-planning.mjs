@@ -1,0 +1,222 @@
+import {addMissingWarehouseItems} from "./warehouse-items.mjs";
+import "./public/planning-engine.mjs";
+import "./public/planning-method.mjs";
+import {loadLookupMasters} from "./po-api.mjs";
+import {indexIngredients,records,displayCategory} from "./po-engine.mjs";
+import {venueProfile,VENUE_FACILITIES} from "./venue-profile.mjs";
+import {sha256Hex} from "./auth.mjs";
+const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
+const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
+const fail=(error,status=422)=>json({ok:false,error},status);
+const bad=(message="Invalid planning data.")=>{throw Error(message);};
+const idPattern=/^[a-z0-9][a-z0-9-]{0,63}$/i;
+const key=(v)=>typeof v==="string"&&idPattern.test(v)&&!["constructor","prototype","__proto__"].includes(v)?v:bad("Invalid record ID.");
+const optionalKey=v=>v?key(v):"";
+const txt=(x,max=120)=>x==null?"":typeof x==="string"&&x.length<=max&&!/[\u0000-\u001f]/.test(x)?x.trim():bad("Invalid text field.");
+const q=(n,max=1e6)=>Number.isSafeInteger(Number(n??0))&&Number(n??0)>=0&&Number(n??0)<=max?Number(n??0):bad("Invalid quantity.");
+const dec=(n,max=1e6)=>n===""||n==null?"":Number.isFinite(Number(n))&&Number(n)>=0&&Number(n)<=max?Number(n):bad("Invalid amount.");
+const select=(v,choices,fallback=choices[0])=>v==null?fallback:choices.includes(v)?v:bad("Invalid option.");
+const array=(x,max)=>Array.isArray(x??[])&&(x??[]).length<=max?(x??[]):bad("Too many or invalid records.");
+const dict=x=>x==null?{}:typeof x==="object"&&!Array.isArray(x)?x:bad();
+const unique=(x,get=y=>y.id)=>new Set(x.map(get)).size===x.length?x:bad("Duplicate record ID.");
+const activeDay=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const baseFields=[...Object.values(VENUE_FACILITIES),"Ramekins","Jugs","Bowls","Trays","Trolleys"];
+const dispatchStates=["To prepare","Prepared","Printed","Needs review","Needs reprint"];
+const unitItems=[["ramekins","Ramekins"],["bowls","Bowls"],["glasses","Cocktail glasses"],["mocktail-glasses","Mocktail glasses"],["jugs","Water jugs"],["trays","Trays"],["trolleys","Trolleys"],["dinner-plates","Dinner plates"],["dessert-plates","Dessert plates"],["dinner-forks","Dinner forks"],["dinner-knives","Dinner knives"],["water-glasses","Water glasses"],["table-numbers","Table numbers"],["flasks","Tea / coffee flasks"],["hot-water-urn","Hot water urn"]].map(([id,name])=>({id:"unit-"+id,name,category:E.ACCESSORIES,unit:"each",pack:1}));
+const period=()=>[{id:"current",mode:"Mon–Sun",...E.periodRange("Mon–Sun",activeDay())}];
+const cleanDate=x=>E.parseDay(x)?x:bad("Enter a valid date.");
+const sessions=["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"];
+function makeEmpty(){return {plans:period(),events:[],fields:baseFields,stock:{},venueProfiles:{},staffRecords:[],teams:[],suppliers:[]};}
+async function stored(db){
+ const row=await db.prepare("SELECT revision,payload FROM weekly_planning_state WHERE singleton=1").first();
+ return {revision:row?.revision||0,data:row?JSON.parse(row.payload):makeEmpty()};
+}
+export async function planningAccess(db,session){
+ if(session.role==="Admin")return {role:"OPM",exclusive:false};
+ if(session.role!=="Standard user")return {role:null,exclusive:false};
+ try{
+  const row=await db.prepare("SELECT role FROM weekly_planning_members WHERE user_id=?").bind(session.id).first();
+  return {role:row?.role||"Planner",exclusive:!!row};
+ }catch(e){if(/no such table: weekly_planning_members/i.test(e.message))return {role:"Planner",exclusive:false};throw e;}
+}
+function cleanEvent(raw,old,admin){
+ const x=dict(raw),s=dict(x.staffing),c=dict(x.calc),b=dict(x.bookings);
+ const extras=ys=>array(ys,120).map(y=>({itemId:key(y.itemId),qty:q(y.qty),hall:txt(y.hall,65)})).filter(y=>y.qty);
+ const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>[
+  select(k,["Breakfast + Lunch",...sessions]),{base:select(v.base,["No drinks","Soft Drink Package","Table Drink Package"]),alcohol:v.alcohol===true}
+ ]));
+ return {id:key(x.id),planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),importRef:txt(x.importRef,90),
+  venueId:key(x.venueId),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
+  hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
+  extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
+  staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),status:select(s.status,E.STAFF_STATES),
+   counts:Object.fromEntries(E.STAFF.map(k=>[k,q(s.counts?.[k],1000)])),assignments:Object.fromEntries(E.STAFF.flatMap(k=>s.assignments?.[k]?[[k,key(s.assignments[k])]]:[]))},
+  calc:Object.fromEntries(Object.entries(c).flatMap(([k,v])=>/^[a-zA-Z]{1,32}$/.test(k)&&["number","boolean","string"].includes(typeof v)?[[k,typeof v==="string"?txt(v,32):typeof v==="number"?dec(v):v]]:[]).slice(0,40)),
+  bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:select(b[k]?.status,E.BOOKING_STATES),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true}])),
+  drinkPackages:admin?newPackages:old?.drinkPackages||null,
+  drinkOrder:admin?select(x.drinkOrder,E.ORDER_STATES):old?.drinkOrder||"To order",drinkSupplier:admin?txt(x.drinkSupplier,160):old?.drinkSupplier||"",
+  dispatch:admin?select(x.dispatch,dispatchStates):old?.dispatch||"To prepare",readyRevision:admin?q(x.readyRevision):old?.readyRevision||0,
+  readyStamp:admin?txt(x.readyStamp,64):old?.readyStamp||"",printFingerprint:admin?txt(x.printFingerprint,64):old?.printFingerprint||""
+ };
+}
+function cleanState(raw,prior,masters,admin){
+ const x=dict(raw),before=new Map(prior.events.map(v=>[v.id,v]));
+ const plans=admin?unique(array(x.plans,270).map(p=>{
+  const start=cleanDate(p.start),end=cleanDate(p.end),mode=select(p.mode,["Mon–Sun","Wed–Tue","Fri–next Mon","Custom dates"]);
+  if(!E.periodLength(start,end)||E.periodLength(start,end)>60)bad("A planning period must be 1–60 days.");
+  return {id:key(p.id),mode,start,end};
+ })):prior.plans;
+ if(!plans.length)bad("Keep at least one planning period.");
+ const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(masters.venues.map(v=>v.id));
+ const events=unique(array(x.events,1300).map(y=>{
+  const old=before.get(y.id),ev=cleanEvent(y,old,admin);
+  if(!planIds.has(ev.planId)||!venueIds.has(ev.venueId)&&old?.venueId!==ev.venueId)bad("Choose an existing plan and venue.");
+  if(!admin&&old&&old.planId!==ev.planId)bad("Only the Operations Manager can move an existing event.");
+  return ev;
+ }));
+ if(!admin&&prior.events.some(e=>!events.some(n=>n.id===e.id)))bad("Only the Operations Manager can remove an event.");
+ unique(events.filter(e=>e.manualNo&&e.no),e=>e.date+"|"+e.no.toLowerCase());
+ const fields=admin?[...new Set([...baseFields,...array(x.fields,55).map(s=>txt(s,48)).filter(s=>s&&!["__proto__","prototype","constructor"].includes(s))])]:prior.fields;
+ const profiles=admin?Object.fromEntries(Object.entries(dict(x.venueProfiles)).filter(([k])=>venueIds.has(k)).map(([k,r])=>[k,{
+  hire:select(r.hire,E.HIRE),band:select(r.band,["","Regular","Premium"]),halls:array(r.halls,30).map(s=>txt(s,65)).filter(Boolean),
+  facilities:Object.fromEntries(fields.flatMap(f=>r.facilities&&Object.hasOwn(r.facilities,f)?[[f,{status:select(r.facilities[f].status,E.FACILITY_STATES),amount:r.facilities[f].amount===""||r.facilities[f].amount==null?"":q(r.facilities[f].amount)}]]:[]))
+ }])):prior.venueProfiles;
+ const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
+ const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.ROLES),rate:dec(r.rate,10000)}))):prior.staffRecords;
+ const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),managers:array(r.managers,100).map(key)}))):prior.teams;
+ const suppliers=admin?unique(array(x.suppliers,500).map(r=>({id:key(r.id),name:txt(r.name,150)||bad(),type:select(r.type,M.TYPES)}))):prior.suppliers;
+ M.autoNumbers({events,venues:masters.venues});
+ return {plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers};
+}
+async function masterData(db){
+ const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
+ const raw=Object.fromEntries((rows.results||[]).map(r=>[r.dataset,records(JSON.parse(r.payload))]));
+ const venueRecords=new Map((raw.venue||[]).map(v=>[String(v.id),v]));
+ const venues=l.venues.map(v=>{
+  const source=venueRecords.get(v.id)||{},p=venueProfile(source);
+  const map={provided:"Provided",limited:"Limited",arrange:"Not provided",check:"Limited"};
+  return {...v,hire:p.hireType,band:"",halls:String(source.hall_name||"").split(/[,;|]/).map(x=>x.trim()).filter(x=>x&&!/^(0|32|unknown)$/i.test(x)),facilities:Object.fromEntries(p.facilities.flatMap(f=>map[f.status]?[[f.label,{status:map[f.status],note:f.detail||""}]]:[]))};
+ });
+ const suppliers=l.vendors.flatMap(v=>{
+  const name=String(v.vendor_name||"").trim(),cat=String(v.category||v.vendor_type||v.type||"");
+  if(!name)return [];
+  const found=/unit|warehouse/i.test(name+" "+cat)?"Warehouse":/linen/i.test(cat)?"LINEN":/glass|cutlery|crockery|cclg|equipment|hire/i.test(cat)?"CCLG":/\bice\b/i.test(cat)?"ICE":/drink|wine|alcohol|beverage/i.test(cat+" "+name)?"DRINKS":null;
+  return found?[{id:"vendor-"+v.id,name,type:found}]:[];
+ });
+ const items=Object.entries(indexIngredients(raw.ingredients||[])).flatMap(([id,x])=>group(displayCategory(x,x.Source))===E.ACCESSORIES?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
+ return {venues,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items};
+}
+function group(raw){
+ if(/wine|beer|spirit|tequila|liqueur|champagne|alcohol/i.test(raw))return "Alcohol";
+ if(/glassware|accessor|utensil|equipment|crockery|cutlery/i.test(raw))return E.ACCESSORIES;
+ if(/garnish|fresh|fruit/i.test(raw))return "Garnishes";
+ return ({"juices":"Juice","soft drinks":"Fizzy drinks","water":"Water","mixers":"Mixers","puree & syrups":"Syrups and purées"})[String(raw).toLowerCase()]||"Other drinks";
+}
+function snapshotLines(row){
+ return (JSON.parse(row.snapshot_json).order||[]).filter(y=>Number(y.quantity)>0).map(y=>{
+  const unitText=String(y.unit||"each").toLowerCase(),unit=/case|pack/.test(unitText)?"case":/bottle/.test(unitText)?"bottle":/^(each|no|unit|pcs|piece)s?$/.test(unitText)?"each":unitText;
+  const pack=unit==="case"?Math.max(1,Number(y.packFactor)||Number(y.caseSize)||1):1;
+  const unitKey=unit.replace(/[^a-z0-9]+/g,"-");
+  const id=/^\d+$/.test(y.id)?"stock-"+y.id+"-"+unitKey+"-"+pack:"manual-"+y.ingredient.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,75)+"-"+unitKey+"-"+pack;
+  return {item:{id,name:y.ingredient,category:group(y.category),unit,pack},qty:y.quantity,source:y.source,toUnit:y.source==="Unit",halls:(y.orderHallQuantities||[]).map(h=>({hall:h.hall,qty:h.quantity})).filter(h=>h.hall&&h.qty)};
+ });
+}
+function batches(list,n=60){return Array.from({length:Math.ceil(list.length/n)},(_,i)=>list.slice(i*n,(i+1)*n));}
+async function links(db,events){
+ const merged=[];
+ for(const ids of batches(events.map(e=>e.id))){
+  const result=await db.prepare("SELECT l.event_id,l.input_stamp,o.id,o.po_number,o.status,o.revision,o.snapshot_json,o.plan_json FROM weekly_planning_po_links l JOIN po_orders o ON o.id=l.order_id WHERE l.event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
+  merged.push(...(result.results||[]));
+ }
+ return new Map(merged.map(x=>[x.event_id,x]));
+}
+export function inputStamp(e,v){
+ return sha256Hex(JSON.stringify([e.date,e.no,e.title,v?.id||e.venueId,v?.name||"",e.hall,e.sessions,e.dayContactId,e.dayName,e.dayPhone,e.drinkPackages]));
+}
+function pickVenue(v,data){return {...v,...(data.venueProfiles[v.id]||{}),facilities:{...v.facilities,...data.venueProfiles[v.id]?.facilities}};}
+const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
+async function projected(db,rec,access,masters){
+ const d=rec.data,admin=access.role==="OPM",linked=await links(db,d.events);
+ const venues=masters.venues.map(v=>pickVenue(v,d));
+ const events=await Promise.all(d.events.map(async e=>{
+  const po=linked.get(e.id),stamp=await inputStamp(e,venues.find(v=>v.id===e.venueId)),current=po?.input_stamp===stamp;
+  // Old revisions or changed planning inputs cannot silently remain ready.
+  const ready=po?.status==="Draft"&&current&&e.readyRevision===po.revision&&e.readyStamp===stamp;
+  const allLines=po?.status==="Draft"?snapshotLines(po):[],lines=admin?allLines:[];
+  const hasUnit=allLines.some(x=>x.toUnit&&x.qty)||[...e.extras,...e.ccgUnit].some(x=>x.qty);
+  const proof=await sha256Hex(JSON.stringify([ready?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall]));
+  const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
+  return {...e,dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
+   po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
+ }));
+ const managers=d.staffRecords.filter(x=>M.roleFits("Floor manager",x.role)).map(({id,name})=>({id,name}));
+ const users=admin?(await db.prepare("SELECT u.id,u.username,u.role,m.role AS planning_role FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions a WHERE a.user_id=u.id) ORDER BY u.username").all()).results||[]:[];
+ const suppliers=[...d.suppliers,...masters.suppliers.filter(x=>!d.suppliers.some(y=>M.norm(y.name)===M.norm(x.name)&&y.type===x.type)),{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
+ return {version:1,methodV2:true,live:true,plans:d.plans,fields:d.fields,events,venues,people:masters.people,teams:d.teams,managers,
+  staffRecords:admin?d.staffRecords:d.staffRecords.map(({rate,...x})=>x),suppliers,users,stock:admin?d.stock:{},
+  venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
+}
+export async function getPlanningEvent(db,id){
+ if(!idPattern.test(id))return null;
+ const rec=await stored(db),e=rec.data.events.find(x=>x.id===id);
+ if(!e)return null;
+ const master=await masterData(db),v=master.venues.find(x=>x.id===e.venueId);
+ if(!v)return null;
+ const venue=pickVenue(v,rec.data),p=(await links(db,[e])).get(id),stamp=await inputStamp(e,v);
+ return {event:e,venue,stamp,order:p?{id:p.id,number:p.po_number,status:p.status,revision:p.revision,stale:p.input_stamp!==stamp}:null};
+}
+export async function planningRoute(request,env,session,csrfOkay,access){
+ const u=new URL(request.url),db=env.DB,method=request.method;
+ if(!access.role)return fail("ROLE_FORBIDDEN",403);
+ if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
+ const admin=access.role==="OPM";
+ const eventPath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)$/i);
+ if(eventPath&&method==="GET"){
+  if(!admin)return fail("ROLE_FORBIDDEN",403);
+  const data=await getPlanningEvent(db,eventPath[1]);return data?json({ok:true,...data}):fail("PLANNING_EVENT_NOT_FOUND",404);
+ }
+ if(u.pathname==="/api/planning/access"&&method==="POST"){
+  if(!admin)return fail("ROLE_FORBIDDEN",403);
+  let input;try{input=await request.json();key(input.userId);select(input.role,["","GM","Planner"]);}catch{return fail("INVALID_PLANNING_ROLE");}
+  const user=await db.prepare("SELECT id FROM auth_users WHERE id=? AND role='Standard user' AND NOT EXISTS(SELECT 1 FROM auth_user_deletions WHERE user_id=?)").bind(input.userId,input.userId).first();
+  if(!user)return fail("STANDARD_ACCOUNT_REQUIRED");
+  if(!input.role)await db.prepare("DELETE FROM weekly_planning_members WHERE user_id=?").bind(user.id).run();
+  else await db.prepare("INSERT INTO weekly_planning_members(user_id,role) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role").bind(user.id,input.role).run();
+  return json({ok:true});
+ }
+ if(u.pathname==="/api/planning/warehouse-catalog"&&["GET","POST"].includes(method)){
+  if(!admin)return fail("ROLE_FORBIDDEN",403);
+  const current=await db.prepare("SELECT payload,revision FROM po_master_snapshots WHERE dataset='ingredients'").first();
+  if(!current)return fail("PO_MASTER_NOT_READY",503);
+  const {rows,added}=addMissingWarehouseItems(JSON.parse(current.payload));
+  const preview=added.map(x=>({id:x.id,name:x.item,qtyPerCase:x["case size"],source:x.Source}));
+  if(method==="GET")return json({ok:true,revision:current.revision,items:preview});
+  const body=await request.json().catch(()=>({}));
+  if(body.expectedRevision!==current.revision)return fail("REVISION_CONFLICT",409);
+  if(!added.length)return json({ok:true,added:0});
+  const [result]=await db.batch([
+   db.prepare("UPDATE po_master_snapshots SET payload=?,row_count=?,revision=revision+1,imported_at=CURRENT_TIMESTAMP WHERE dataset='ingredients' AND revision=?").bind(JSON.stringify(rows),rows.length-1,current.revision),
+   db.prepare("INSERT INTO po_master_audit(audit_id,dataset,operation,record_key,actor_id,before_json,after_json,revision,changed_at) SELECT ?,?,?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"ingredients","publish:warehouse-additions","blue-zone",session.id,null,JSON.stringify(added),current.revision+1,Math.floor(Date.now()/1000))
+  ]);
+  return result.meta?.changes?json({ok:true,added:added.length}):fail("REVISION_CONFLICT",409);
+ }
+ if(u.pathname!=="/api/planning")return fail("NOT_FOUND",404);
+ if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+ if(method==="POST"&&access.role==="Planner")return fail("ROLE_FORBIDDEN",403);
+ const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
+ if(method==="GET")return json({ok:true,role:access.role,revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters)});
+ let raw,data,payload;
+ try{
+  if(!String(request.headers.get("Content-Type")).includes("application/json"))return fail("JSON_REQUIRED",415);
+  const size=935000;
+  if(Number(request.headers.get("Content-Length"))>size)return fail("PLANNING_WORKBOOK_TOO_LARGE",413);
+  const text=await request.text();if(text.length>size)return fail("PLANNING_WORKBOOK_TOO_LARGE",413);
+  raw=JSON.parse(text);
+  if(!Number.isSafeInteger(raw.revision)||raw.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+  data=cleanState(raw.state,rec.data,masters,admin);payload=JSON.stringify(data);
+ }catch(e){return fail(e.message||"INVALID_PLANNING_DATA");}
+ const epoch=Math.floor(Date.now()/1000);
+ const result=await db.prepare("INSERT INTO weekly_planning_state(singleton,revision,payload,updated_by,updated_at) SELECT 1,?,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE weekly_planning_state.revision=?").bind(rec.revision+1,payload,session.id,epoch,rec.revision,rec.revision,rec.revision).run();
+ if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
+ return json({ok:true,role:access.role,revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+}

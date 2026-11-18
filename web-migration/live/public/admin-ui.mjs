@@ -670,7 +670,27 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    else if(tab==="appearance")await showAppearanceSettings();
   }catch(e){status(e.message,true);}
  }
+ $("admin-warehouse-review").addEventListener("click",async()=>{
+  const panel=$("admin-warehouse-preview");panel.replaceChildren();
+  try{
+   const data=await call("/api/planning/warehouse-catalog");
+   const info=document.createElement("p");
+   info.textContent=data.items.length?data.items.length+" items not found by name in the current ingredients master. Review for naming variations before adding. Existing items and prices will not be changed.":"No missing reference items found.";
+   panel.append(info);
+   if(!data.items.length)return;
+   const list=document.createElement("ul");
+   for(const item of data.items){const li=document.createElement("li");li.textContent=item.name+" · "+item.qtyPerCase+" per pack · Warehouse / Unit";list.append(li);}
+   const apply=document.createElement("button");apply.textContent="Add missing items to Ingredients";apply.type="button";apply.className="secondary";
+   apply.addEventListener("click",async()=>{
+    apply.disabled=true;
+    try{const result=await call("/api/planning/warehouse-catalog","POST",{expectedRevision:data.revision});panel.textContent=result.added+" items added. Reopen the Ingredients tab to refresh its list.";}
+    catch(e){panel.textContent=e.message;}
+   },{once:true});
+   panel.append(list,apply);
+  }catch(e){panel.textContent=e.message;}
+ });
  $("open-admin-studio").addEventListener("click",async()=>{
+  $("admin-warehouse-import").hidden=getProfile()?.role!=="Admin";$("admin-planning-venues").hidden=getProfile()?.role!=="Admin";
   if(!canManage(getProfile()))return say("You do not have access to this section.");
   showTool("admin-studio");$("admin").hidden=true;
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);

@@ -126,7 +126,9 @@ function applyWorkspaceAppearance(settings){
  document.documentElement.dataset.poTheme=["plum","sage","gold"].includes(settings?.theme)?settings.theme:"plum";
  poUI.setNavigation(settings?.navigation);
 }
+let openedWorkspace=false;
 async function showProfile(profile){
+ if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
  signedIn=profile;const label=profile.username+" · "+profile.role;
  $("who").textContent=label;
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
@@ -134,17 +136,29 @@ async function showProfile(profile){
  $("cancel-password").hidden=false;show("workspace");
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
- $("open-admin-studio").hidden=!canManage(profile);
+ $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
  $("open-admin-studio").textContent=profile.role==="Admin"?"Admin Settings":"Manage Records";
- $("open-po").hidden=!can(profile,"orders","add");
- $("po-history-open").hidden=!can(profile,"orders");
- $("open-recipes").hidden=!can(profile,"recipeBook");
+ $("open-planning").hidden=!["Admin","Standard user"].includes(profile.role);
+ $("open-po").hidden=profile.planningOnly||!can(profile,"orders","add");
+ $("po-history-open").hidden=profile.planningOnly||!can(profile,"orders");
+ $("open-recipes").hidden=profile.planningOnly||!can(profile,"recipeBook");
  if(!can(profile,"orders")){$("po-workspace").hidden=true;$("po-history").hidden=true;}
  installTitleEditors(profile.role==="Admin");
  const requestedLogoVersion=logoVersion;
  call("/api/po/company-logo").then(result=>{if(signedIn===profile&&requestedLogoVersion===logoVersion)setCompanyLogo(result.logo);}).catch(()=>{});
  try{const result=await call("/api/po/titles");showTitles(result.titles);}catch{}
  if(profile.role==="Admin")await loadUsers();
+ if(!openedWorkspace){
+  openedWorkspace=true;
+  const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
+  if(workspace==="planning"&&!$("open-planning").hidden){location.replace("/planning.html"+(query.has("plan")?"?plan="+encodeURIComponent(query.get("plan")):""));return;}
+  if(!profile.planningOnly&&profile.role==="Admin"&&planningEvent){
+   try{await poUI.openPlanning(await call("/api/planning/event/"+encodeURIComponent(planningEvent)));}
+   catch(e){say("Cannot open the linked PO: "+e.message);}
+  }else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();
+  else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
+  else if(workspace==="venues"&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
+ }
 }
 async function loadUsers(){
  try{const users=await call("/api/admin/users"),body=$("users-body");body.replaceChildren();
@@ -211,9 +225,10 @@ $("password-form").addEventListener("submit",async(event)=>{
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
 $("logout").addEventListener("click",async()=>{
- try{await call("/api/auth/logout","POST",{});showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;say("Signed out.",true);show("login");}
+ try{await call("/api/auth/logout","POST",{});showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
+$("open-planning").addEventListener("click",()=>{location.href="/planning.html";});
 $("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}showTool("recipe-catalogue");recipeResults();}catch(e){say(e.message);}});
 $("close-recipes").addEventListener("click",()=>{showTool(null);$("open-recipes").focus();});
 $("recipe-filter").addEventListener("input",recipeResults);

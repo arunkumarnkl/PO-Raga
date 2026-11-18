@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ragasaan PO · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
 <header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
- <button type="button" id="open-po" class="secondary">Build PO</button><button type="button" id="po-history-open" class="secondary">Stored POs</button>
+ <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-po" class="secondary">Build PO</button><button type="button" id="po-history-open" class="secondary">Stored POs</button>
  <button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button>
  <button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button><small id="who"></small>
 </nav><span class="environment">STAGING BUILD · SECURE PO</span></header>
@@ -110,6 +110,7 @@
         <label id="po-soft-format">Soft drink format<select id="po-soft"><option selected>Regular</option><option>Glass</option><option>Canned</option></select></label>
         <label id="po-mixers-field">Mixers<select id="po-mixers"><option>Regular</option><option>Glass</option><option>Canned</option></select></label>
         <label class="po-event-full">Alcohol Package<select id="po-alcohol-enabled"><option value="no">No</option><option value="yes">Yes</option></select></label>
+        <label class="po-event-full">Alcohol guide guest count <input id="po-alcohol-guests" type="number" min="0" max="100000" step="1" placeholder="Use dinner guest count"></label>
       </div>
       </div>
       </div>
@@ -328,12 +329,12 @@
       <div id="admin-price-preview" class="tablewrap"></div>
       <button type="button" id="admin-price-save" hidden>Apply selected prices</button>
     </details>
-    <div id="admin-vendor-editor"></div>
+    <p><a id="admin-planning-venues" href="/planning.html?section=venues" hidden>Venue hire types and facility profiles</a></p><div id="admin-vendor-editor"></div>
   </section>
   <section class="admin-pane" data-admin-pane="ingredients" hidden>
     <h3 data-section-title="ingredients">Ingredients Master</h3>
     <p>Manage ingredient ID, bottle or item unit, case factor, portion yield, source and prices. Changes affect subsequent calculations; saved PO snapshots are retained.</p>
-    <div id="admin-ingredient-editor"></div>
+    <div id="admin-warehouse-import" hidden><button type="button" id="admin-warehouse-review" class="secondary">Review missing Blue Zone items</button><div id="admin-warehouse-preview" aria-live="polite"></div></div><div id="admin-ingredient-editor"></div>
   </section>
   <section class="admin-pane" data-admin-pane="recipes" hidden>
     <h3 data-section-title="recipeManagement">Recipe Management</h3>
