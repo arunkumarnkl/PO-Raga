@@ -140,6 +140,63 @@ export function purchaseUnit(master,source){
  const unit=String(master.unit||"").toLowerCase();
  return ["ml","millilitre","milliliter","l","litre","liter"].includes(unit)?"Bottle":"Unit";
 }
+// Route a saved demand into warehouse and supplier packs without altering its quantity.
+export function routingPacks(master){
+ return Object.fromEntries(["Unit","Supplier","Majestics"].map(source=>[source,{factor:packFactor(master,source),unit:purchaseUnit(master,source)}]));
+}
+function routeOrder(order,masters,prices,routes,issues){
+ const partsById=new Map();
+ const priceByKey=new Map(prices.map(p=>[String(p.Source).toLowerCase()+"|"+id(p.ingredient_id),p]));
+ const routed=order.flatMap(row=>{
+  const route=routes?.[row.id];if(!route)return [row];
+  const master=masters[row.id];
+  if(displayCategory(master)==="Garnish"){
+   issues.push(row.ingredient+" is warehouse-only.");return [row];
+  }
+  const packs=routingPacks(master),unit=packs.Unit,direct=packs[route.directSource];
+  const total=row.quantity*row.packFactor,unitBase=route.warehouseQty*unit.factor,remaining=total-unitBase;
+  const halls=row.orderHallQuantities||[];
+  if(!direct||![total,unit.factor,direct.factor].every(Number.isSafeInteger)||unit.factor<1||direct.factor<1||
+   !Number.isSafeInteger(unitBase)||unitBase>total||remaining%direct.factor){
+   issues.push(row.ingredient+" does not divide into whole packs for the selected destinations. Adjust the warehouse quantity.");return [row];
+  }
+  const parts=[];
+  // Stock loading can be divided across halls without changing the saved hall totals.
+  // When pack sizes differ by destination, keep multi-hall dispatch within compatible whole packs.
+  let used=0;
+  const hallParts={Unit:[],[route.directSource]:[]};
+  for(const h of halls){
+   const hallBase=h.quantity*row.packFactor;
+   let assigned;
+   if(!remaining)assigned=hallBase;
+   else if(!unitBase)assigned=0;
+   else if(halls.length===1)assigned=unitBase;
+   else if(unit.factor===direct.factor)assigned=Math.min(unitBase-used,hallBase);
+   else{
+    issues.push(row.ingredient+" has different pack sizes across destinations and multiple halls. Allocate in Build PO or use one destination.");return [row];
+   }
+   if(assigned%unit.factor||(hallBase-assigned)%direct.factor){
+    issues.push(row.ingredient+" cannot be packed into whole destination packs for "+(h.hall||"the hall")+".");return [row];
+   }
+   if(assigned)hallParts.Unit.push({hall:h.hall,quantity:assigned/unit.factor});
+   if(hallBase-assigned)hallParts[route.directSource].push({hall:h.hall,quantity:(hallBase-assigned)/direct.factor});
+   used+=assigned;
+  }
+  for(const [source,amount] of [["Unit",unitBase],[route.directSource,remaining]]){
+   if(!amount)continue;
+   const {factor,unit}=packs[source],quantity=amount/factor;
+   const override=priceByKey.get(source.toLowerCase()+"|"+row.id);
+   const single=String(master.price_basis||"Pack").toLowerCase()==="single"?n(master.unit_price):n(master.unit_price)/packFactor(master);
+   const price=override?n(override.net_price)*(String(override.price_basis||"Pack").toLowerCase()==="single"?factor:1):single*factor;
+   const {hallQuantities,hallRounding,orderHallQuantities,...saved}=row;
+   parts.push({...saved,source,unit,quantity,packFactor:factor,computed:quantity,rawDemand:amount,net:round(quantity*price,2),priceMissing:!(price>0),
+    ...(hallParts[source].length?{orderHallQuantities:hallParts[source]}:{})});
+  }
+  partsById.set(row.id,parts);
+  return parts;
+ }).sort((a,b)=>a.source.localeCompare(b.source)||a.ingredient.localeCompare(b.ingredient));
+ return {routed,partsById};
+}
 function tokens(expr){const matches=String(expr).replace(/\bUNS\b/gi,"PACK").match(/\s*(?:\d*\.\d+|\d+\.?\d*|[A-Za-z_][\w]*|[()+*\/,-])\s*/g);if(!matches||matches.join("").replace(/\s/g,"")!==String(expr).replace(/\bUNS\b/gi,"PACK").replace(/\s/g,""))throw Error("Invalid formula characters");return matches.map(x=>x.trim());}
 export function evaluateFormula(formula,vars){const t=tokens(formula),ops={"+":1,"-":1,"*":2,"/":2};let p=0;const value=()=>{const x=t[p++];if(x==="+"||x==="-")return (x==="-"?-1:1)*value();if(x==="("){const v=expr(0);if(t[p++]!==")")throw Error("Unbalanced formula");return v;}if(x===undefined)throw Error("Incomplete formula");if(/^\d/.test(x))return Number(x);if(Object.hasOwn(vars,x))return n(vars[x]);if(["max","min","ceil","round"].includes(x)){if(t[p++]!=="(")throw Error("Function missing parenthesis");const args=[];if(t[p]!==")"){do{args.push(expr(0));if(t[p]!==",")break;p++;}while(true);}if(t[p++]!==")")throw Error("Function not closed");if(x==="max")return Math.max(...args);if(x==="min")return Math.min(...args);if(x==="ceil"){if(args.length!==1)throw Error("ceil needs one argument");return Math.ceil(args[0]);}if(x==="round"){if(args.length<1||args.length>2)throw Error("round arguments");const d=args.length===2?args[1]:0;const f=10**d;return Math.round(args[0]*f)/f;}}throw Error("Unknown formula variable "+x);};const expr=min=>{let left=value();while(p<t.length&&ops[t[p]]>=min&&ops[t[p]]!==undefined){const op=t[p++],right=expr(ops[op]+1);left=op==="+"?left+right:op==="-"?left-right:op==="*"?left*right:left/right;}return left;};const result=expr(0);if(p!==t.length||!Number.isFinite(result))throw Error("Invalid/nonfinite formula result");return Math.max(0,result);}
 export function mealDemand(input,masters){const rules=input.rules||[],guests=input.guests||{},tables=input.tables||{},details=[],issues=[];const small=!!input.smallWater;for(const rule of rules){let meal=String(rule.meal||"");if(!MEALS.includes(meal))continue;const rid=String(rule.rule_id||"");if(["false","0","no","off"].includes(String(rule.enabled??"TRUE").toLowerCase()))continue;if(rid!=="small-water"&&n(guests[meal])<=0)continue;const packChoice=String(rule.package||"Any");if(packChoice!=="Any"&&packChoice!==""){const group=String(rule.group||"").toLowerCase();if(packChoice!==(group.includes("soft")?input.softPackage:input.mixerPackage))continue;}let bGuests=n(guests.Breakfast),lGuests=n(guests.Lunch);if(rid==="small-water"){
@@ -278,8 +335,10 @@ for(const [iid,parts] of Object.entries(components)){
  sessionsByIngredient[iid]={sessions,editable};
 }
 const finalExtras=sumParts(extras,manualDelta);
-const order=finalOrders(merged,c.raw,a.raw,masters,remarks,input.sourceOverrides||{},input.quantityOverrides||{},prices,finalExtras,{sessions:sessionsByIngredient,halls,extras,defaultHall:input.halls?.Default||""});
-const ordered=Object.fromEntries(order.map(r=>[r.id,r]));
+const baseOrder=finalOrders(merged,c.raw,a.raw,masters,remarks,input.sourceOverrides||{},input.quantityOverrides||{},prices,finalExtras,{sessions:sessionsByIngredient,halls,extras,defaultHall:input.halls?.Default||""});
+const routeIssues=[],{routed:order,partsById}=input.sourceAllocation&&Object.keys(input.sourceAllocation).length?
+ routeOrder(baseOrder,masters,prices,input.sourceAllocation,routeIssues):{routed:baseOrder,partsById:new Map()};
+const ordered=Object.fromEntries(baseOrder.map(r=>[r.id,r]));
 const editableMeals={};
 for(const detail of merged)(editableMeals[detail.id]??=new Set()).add(detail.meal);
 const editableRecipes=new Set(Object.keys(c.raw));
@@ -301,6 +360,8 @@ const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[i
   Lunch:editableMeals[iid]?.has("Lunch")||false,
   Dinner:editableMeals[iid]?.has("Dinner")||false,
   RecDrinks:editableRecipes.has(iid),Alcohol:editableAlcohol.has(iid)
- },warning:a.missingGuides[iid]?("No quantity guide. Enter a manual "+(a.sessions[iid]||"Dinner")+" quantity."):undefined,computed,quantity,rawDemand,manualQuantity:(extras[iid]||0)/factor,net:item?.net??0,priceMissing:item?.priceMissing??false,remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
+ },warning:a.missingGuides[iid]?("No quantity guide. Enter a manual "+(a.sessions[iid]||"Dinner")+" quantity."):undefined,computed,quantity,rawDemand,manualQuantity:(extras[iid]||0)/factor,net:partsById.has(iid)?round(partsById.get(iid).reduce((sum,r)=>sum+r.net,0),2):item?.net??0,
+  priceMissing:partsById.has(iid)?partsById.get(iid).some(r=>r.priceMissing):item?.priceMissing??false,
+  ...(partsById.has(iid)?{routeParts:partsById.get(iid).map(({source,quantity,unit})=>({source,quantity,unit}))}:{}),remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
 }).sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||a.ingredient.localeCompare(b.ingredient)||a.id.localeCompare(b.id));
-return {order,breakdownRows,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,unresolvedGuides:Object.keys(a.missingGuides),issues:[...m.issues,...parsed.issues,...c.issues,...a.issues],meta:{halls,guestCount:guests,tableCount:tables,guestsPerTable:guestsPerTable(input.guestsPerTable),vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{unpriced:order.filter(x=>x.priceMissing).length,net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}
+return {order,breakdownRows,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,unresolvedGuides:Object.keys(a.missingGuides),issues:[...m.issues,...parsed.issues,...c.issues,...a.issues,...routeIssues],meta:{halls,guestCount:guests,tableCount:tables,guestsPerTable:guestsPerTable(input.guestsPerTable),vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{unpriced:order.filter(x=>x.priceMissing).length,net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}

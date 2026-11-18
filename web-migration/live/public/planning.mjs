@@ -24,7 +24,7 @@ const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner"};
 async function api(path="/api/planning",input){
   const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method:"POST",body:JSON.stringify(input)}:{})});
   const j=await r.json();
-  if(!r.ok)throw Error(({LOGIN_REQUIRED:"Sign in to the PO workspace to open planning.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
+  if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",LOGIN_REQUIRED:"Sign in to the PO workspace to open planning.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
   return j;
 }
 function load(j,selected) {
@@ -281,20 +281,105 @@ function po(e,{applyLatest=false}={}){
   if(applyLatest)query.set("planningMode","apply");
   location.href="/?"+query.toString();
 }
-function stockTable(p,rows,{editable=true,eventIds=null}={}){
-  const es=E.eventList(state,p).filter(e=>(!eventIds||eventIds.has(e.id))&&rows.some(r=>r.eventNeeds[e.id]));
-  const headers=["Item",...es.map(e=>eventLabel(e)+" · "+dateText(e.date)),"Week required","Warehouse stock","Order to unit / shortage","Direct to venues"];
-  return table(headers,rows.map(r=>`<tr>${td(`<b>${html(r.item.name)}</b><span class="sub">${html(units(r.item))}</span>`)}
-    ${es.map(e=>{const n=r.eventNeeds[e.id];return td(n?`<b>${n.qty}</b>${n.direct&&n.unit?`<span class="sub">${n.unit} Unit · ${n.direct} direct</span>`:n.direct?'<span class="sub">Direct</span>':""}`:"—","num");}).join("")}
-    ${td(r.required,"num")}${td(editable?`<input data-stock="${html(r.item.id)}" type="number" min="0" max="1000000" step="1" value="${r.stock??""}" placeholder="Not counted" aria-label="${html(r.item.name)} stock">`:r.stock??"Not counted","compact")}
-    ${td(r.unit&&r.stock===null?"Count stock":r.topup,"num")}${td(r.direct,"num")}</tr>`).join("")||empty("No required products in this plan.",headers.length),"wide stock-grid");
+const stockQty=n=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:3}).format(n);
+const sourceLabel=source=>source==="Unit"?"Warehouse":source;
+function stockTable(p,rows,{editable=true,eventIds=null,actions=false}={}){
+  const es=E.eventList(state,p).filter(e=>(!eventIds||eventIds.has(e.id))&&(actions||rows.some(r=>r.eventNeeds[e.id])));
+  const heads=["Item",...es.map(e=>{
+    const caption=`<strong>${html(eventLabel(e))}</strong><span class="sub">${html(dateText(e.date))}</span>`;
+    if(!actions)return caption;
+    if(!e.po||e.po.status==="Deleted")return caption+`<div class="stock-event-actions">${button(e.po?"Check saved PO":"Create PO","drinks-package",e.id)}</div>`;
+    return caption+`<span class="sub">${html(e.po.number)} · Rev ${e.po.revision}</span><div class="stock-event-actions">${e.po.status!=="Needs review"?button("Allocate","allocate-stock",e.id):""}${button("Open PO","po",e.id)}${button("Print PO","print-stock-po",e.id)}</div>`;
+  }),"Week required","Warehouse stock","Order to unit / shortage","Direct to venues"];
+  const categories=[...new Set(rows.map(r=>E.stockCategory(r.item.category)))];
+  const rowsHTML=categories.map(category=>`<tr class="section"><td colspan="${heads.length}">${html(category)}</td></tr>`+
+    rows.filter(r=>E.stockCategory(r.item.category)===category).map(r=>`<tr>${td(`<b>${html(r.item.name)}</b><span class="sub">${html(units(r.item))}</span>`)}
+    ${es.map(e=>{
+      const n=r.eventNeeds[e.id],source=Object.values(r.sourceNeeds?.[e.id]||{});
+      const detail=source.map(x=>`<span class="sub">${html(sourceLabel(x.source)+" · "+labelQty(x.qty,x))}</span>`).join("");
+      return td(n?`<b>${stockQty(n.qty)}</b>${detail}`:"—","num");
+    }).join("")}
+    ${td(stockQty(r.required),"num")}${td(editable?`<input data-stock="${html(r.item.id)}" type="number" min="0" max="1000000" step="1" value="${r.stock??""}" placeholder="Not counted" aria-label="${html(r.item.name)} stock">`:r.stock??"Not counted","compact")}
+    ${td(r.item.category==="Garnishes"?"—":r.unit&&r.stock===null?"Count stock":stockQty(r.topup),"num")}${td(stockQty(r.direct),"num")}</tr>`).join("")).join("");
+  return `<div class="grid"><table class="wide stock-grid"><thead><tr>${heads.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rowsHTML||empty("No saved PO items in this plan.",heads.length)}</tbody></table></div>`;
 }
 function stockView(){
-  const p=plan(),rows=E.weeklyAllocation(state,p),matches=E.stockMatch(state,p);
-  return `<div class="bar"><h1>Stock and order requirements</h1><div class="tools"><strong>${html(range(p))}</strong>${button("Alcohol inventory","alcohol-stock")}${button("Print order-to-Unit shortages","print-shortages")}</div></div>
-  <p class="notice">${matches.length?`Best single-event stock match · <strong>${html(eventLabel(matches[0].event))} · ${Math.round(matches[0].score*100)}%</strong>`:"Save event POs and enter warehouse counts to compare stock matches."}</p>
-  ${stockTable(p,rows)}
-  <p class="muted"><strong>Warehouse stock</strong> is the amount counted. The former <strong>From stock</strong> column showed how much of that count was already allocated to Unit demand. <strong>Order to unit / shortage</strong> is what is still needed after allocating counted stock. <strong>Direct to venues</strong> bypasses warehouse stock. A blank count is not zero.</p>`;
+  const p=plan(),rows=E.weeklyAllocation(state,p),events=E.eventList(state,p);
+  const pending=events.filter(e=>!e.po||e.po.status==="Deleted").length;
+  return `<div class="bar"><h1>Stock and order requirements</h1><div class="tools">
+    <label>Planning period <select id="active-plan">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select></label>
+    ${button("Find warehouse matches","stock-recommend","","primary")}${button("Alcohol inventory","alcohol-stock")}${button("Print order-to-Unit shortages","print-shortages")}</div></div>
+  <p class="notice">Saved PO quantities appear under each event. ${pending?pending+" event"+(pending===1?" has":"s have")+" no saved PO. ":""}Enter counted warehouse stock, then choose Find warehouse matches.</p>
+  ${stockTable(p,rows,{actions:true})}
+  <p class="muted">Weekly totals are in the warehouse units shown beside each item. Event details show the actual packs for each destination. Direct deliveries bypass warehouse stock. Blank stock means not counted. Garnishes stay on the Unit packing list but are excluded from shortages.</p>`;
+}
+function suggestStock(){
+ const matches=E.stockMatch(state,plan()),overall=matches.filter(m=>m.scope==="All drinks PO items"),groups=matches.filter(m=>m.scope!=="All drinks PO items");
+ const summary=rows=>table(["Event","Coverage","Stock checked","Review"],rows.map(m=>`<tr>${td(html(eventLabel(m.event)+(m.scope==="All drinks PO items"?"":" · "+m.scope)))}
+  ${td(Math.round(m.score*100)+"%","num")}${td(m.known+" of "+m.lines+" lines counted")}${td(button("Review suggested allocation","use-stock-match",m.event.id+"|"+m.scope))}</tr>`).join("")||empty("No eligible match. Count warehouse stock for the saved PO items first.",4));
+ show("Warehouse matches · "+range(plan()),`<p>Recommendations use counted stock left after reserving existing warehouse allocations for other events. Uncounted items do not increase coverage. Review the proposed quantities before saving.</p>
+ <h3>Best event matches</h3>${summary(overall.slice(0,5))}<h3>Best matches by category</h3>${summary(groups.slice(0,12))}`);
+}
+function allocateStock(e,preset={}){
+ if(!allowed("po:edit")||!e?.po?.id)return;
+ if(["Deleted","Needs review"].includes(e.po.status)){say("Open and review this event’s PO before changing allocations.");return;}
+ const rows=E.routeRows(e),week=new Map(E.weeklyAllocation(state,plan()).map(r=>[r.item.id,r]));
+ if(!rows.length){say("This PO has no lines that can be moved between destinations.");return;}
+ const body=table(["Category and item","Saved total","Warehouse stock free for this event","Warehouse quantity","Direct destination","Direct quantity"],rows.map((r,i)=>{
+  const unit=r.packs.Unit,allocation=week.get(r.item.id);
+  const free=allocation?.stock==null?null:Math.max(0,Math.floor(allocation.stock-Math.max(0,allocation.unit-(allocation.by[e.id]?.qty||0))));
+  return `<tr data-allocation-row="${i}">${td(`<b>${html(r.item.name)}</b><span class="sub">${html(r.group+" · "+units(r.item))}</span>`)}
+  ${td(stockQty(r.totalBase/unit.factor)+" "+html(r.item.unit),"num")}
+  ${td(free===null?"Not counted":free,"num")}
+  ${td(`<input aria-label="${html("Warehouse quantity for "+r.item.name)}" name="w${i}" type="number" min="0" max="${Math.floor(r.totalBase/unit.factor)}" step="1" required value="${preset[r.id]??r.warehouseQty}">`,"compact")}
+  ${td(`<select aria-label="${html("Direct destination for "+r.item.name)}" name="s${i}">${options(["Supplier","Majestics"],r.directSource)}</select>`,"compact")}
+  ${td(`<span data-direct="${i}"></span>`,"num")}</tr>`;
+ }).join(""),"wide allocation-grid");
+ const groups=["All items",...new Set(rows.map(r=>r.group))];
+ form("Allocate PO · "+eventLabel(e),`<p>Each line keeps its total quantity. Enter how many warehouse packs to send and pick a supplier for the remainder. Quantities over counted stock appear as shortages unless they are garnishes, which are warehouse-only and cannot be moved here.</p>
+ <div class="tools">${select("allocationGroup","Apply bulk change to",groups,"All items")}<button type="button" id="route-all-unit">Entire quantity from Warehouse</button><button type="button" id="route-all-direct">Entire quantity direct</button></div>
+ <p id="allocation-bulk-note" class="muted" aria-live="polite"></p>${body}`,async f=>{
+  const routingChanges={};
+  for(const [i,r] of rows.entries()){
+    const warehouseQty=Number(val(f,"w"+i)),directSource=val(f,"s"+i);
+    if(warehouseQty===r.warehouseQty&&directSource===r.directSource)continue;
+    if(!E.canRoute(r,warehouseQty,directSource))throw Error("Check whole destination packs for "+r.item.name+".");
+    routingChanges[r.id]={warehouseQty,directSource};
+  }
+  if(!Object.keys(routingChanges).length)throw Error("Change at least one quantity or destination.");
+  busy=true;document.body.setAttribute("aria-busy","true");
+  const selected=state.selected;
+  try{
+    const result=await api("/api/po/orders/"+encodeURIComponent(e.po.id)+"/routing",{eventId:e.id,expectedRevision:e.po.revision,changes:routingChanges});
+    changes?.postMessage("po-updated");
+    close();
+    try{load(await api(),selected);render();say("PO "+result.order.number+" updated to revision "+result.order.revision+".");}
+    catch{say("PO "+result.order.number+" saved. Reload Planning to see its latest quantities.");}
+  }catch(error){failure(error.message);}
+  finally{busy=false;document.body.removeAttribute("aria-busy");}
+ },{save:"Save allocation to PO"});
+ const frm=$("active-form");
+ function update(){
+   rows.forEach((r,i)=>{
+     const w=Number(frm.elements["w"+i].value),source=frm.elements["s"+i].value,d=r.packs[source],output=frm.querySelector('[data-direct="'+i+'"]');
+     output.textContent=E.canRoute(r,w,source)?((r.totalBase-w*r.packs.Unit.factor)/d.factor)+" × "+d.unit:"Check pack size";
+   });
+ }
+ const bulk=toUnit=>{
+   const group=frm.elements.allocationGroup.value;
+   let skipped=0;
+   rows.forEach((r,i)=>{
+    if(group!=="All items"&&r.group!==group)return;
+    const qty=toUnit?r.totalBase/r.packs.Unit.factor:0,source=frm.elements["s"+i].value;
+    if(E.canRoute(r,qty,source))frm.elements["w"+i].value=qty;
+    else skipped++;
+   });
+   $("allocation-bulk-note").textContent=skipped?skipped+" item"+(skipped===1?" was":"s were")+" left unchanged because of pack sizes.":"Quantities updated below. Save to update the PO.";
+   update();
+ };
+ frm.addEventListener("input",update);frm.addEventListener("change",update);
+ $("route-all-unit").addEventListener("click",()=>bulk(true));$("route-all-direct").addEventListener("click",()=>bulk(false));
+ update();
 }
 function alcoholStock(){
   const p=plan(),rows=E.weeklyAllocation(state,p).filter(r=>r.item.category==="Alcohol");
@@ -317,7 +402,7 @@ function matrix(es,rows,showTotal=true) {
     for(const r of included){
       const cells=es.map(e=>{
         const q=r.by[e.id];if(!q)return td("—","num");
-        const stock=q.topup===null?"Stock not counted":q.topup>0?labelQty(q.topup,r.item)+" still due in":"";
+        const stock=r.item.category==="Garnishes"?"":q.topup===null?"Stock not counted":q.topup>0?labelQty(q.topup,r.item)+" still due in":"";
         return td(`<b>${html(labelQty(q.qty,r.item))}</b>${q.halls.map(x=>`<span class="sub">${html(x.hall+" · "+x.qty)}</span>`).join("")}${stock?`<span class="sub">${html(stock)}</span>`:""}`,"num");
       });
       body.push(`<tr>${td(`<b>${html(r.item.name)}</b><span class="sub">${html(units(r.item))}</span>`)}${cells.join("")}${showTotal?td(html(labelQty(es.reduce((s,e)=>s+(r.by[e.id]?.qty||0),0),r.item)),"num"):""}</tr>`);
@@ -597,18 +682,21 @@ function registerEdit(kind,id){
 }
 function printShortages(){
   if(!allowed("unit:manage"))return;
-  const p=plan(), rows=E.weeklyAllocation(state,p).filter(r=>r.unit&&(r.stock===null||r.topup>0));
+  const p=plan(), rows=E.shortageRows(E.weeklyAllocation(state,p));
   if(!rows.length){say("No Unit shortages for this period.");return;}
   $("print-area").innerHTML=`<section class="print-page"><h2>Order to Unit · shortages</h2><p>${html(range(p))} · Ragasaan internal review. Counts not entered are not treated as zero.</p>${table(["Item","Warehouse needs","In stock","Quantity to order"],rows.map(r=>`<tr>${td(html(r.item.name))}${td(html(labelQty(r.unit,r.item)))}${td(r.stock===null?"Not counted":html(labelQty(r.stock,r.item)))}${td(r.stock===null?"Count stock before ordering":html(labelQty(r.topup,r.item)))}</tr>`).join(""))}</section>`;
   window.print();
 }
-function printWeeklyPO(){
+function printWeeklyPO(only=null){
   if(!allowed("unit:manage"))return;
-  const p=plan(), es=E.eventList(state,p).filter(e=>e.po?.lines?.length);
+  const p=plan(), es=E.eventList(state,p).filter(e=>(!only||e.id===only.id)&&e.po?.lines?.length);
   if(!es.length){say("No saved Drinks POs in the selected planning period.");return;}
   $("print-area").innerHTML=es.map(e=>{
     const lines=e.po.lines, by=Object.groupBy(lines,x=>x.source||"Supplier");
-    return `<section class="print-page"><h2>${html(eventLabel(e))}</h2><p>${html(dateText(e.date,true))} · ${html(e.po.number)} · Revision ${e.po.revision} · ${html(e.po.status)}</p><p>Weekly internal copy. Use the linked PO for supplier-ready documents.</p>${Object.entries(by).map(([source,rows])=>`<h3>${html(source==="Unit"?"Warehouse / Unit":source)}</h3>${table(["Category","Item","Qty","Unit"],rows.map(x=>`<tr>${td(html(x.item.category))}${td(html(x.item.name))}${td(html(x.qty),"num")}${td(html(units(x.item)))}</tr>`).join(""))}`).join("")}</section>`;
+    const printRows=rows=>Object.entries(Object.groupBy(rows,x=>E.stockCategory(x.item.category))).map(([group,items])=>
+      `<tr class="section"><td colspan="3">${html(group)}</td></tr>`+
+      items.map(x=>`<tr>${td(html(x.item.name))}${td(html(x.qty),"num")}${td(html(units(x.item)))}</tr>`).join("")).join("");
+    return `<section class="print-page"><h2>${html(eventLabel(e))}</h2><p>${html(dateText(e.date,true))} · ${html(e.po.number)} · Revision ${e.po.revision} · ${html(e.po.status)}</p><p>Weekly internal copy. Use the linked PO for supplier-ready documents.</p>${Object.entries(by).map(([source,rows])=>`<h3>${html(source==="Unit"?"Warehouse / Unit":source)}</h3>${table(["Item","Qty","Unit"],printRows(rows))}`).join("")}</section>`;
   }).join("");
   window.print();
 }
@@ -660,7 +748,7 @@ document.addEventListener("click",ev=>{
    case "prepare":{
     if(!allowed("unit:manage"))return;
     const rows=dispatchRows();
-    if(rows.some(r=>r.stock===null)){say("Enter missing warehouse counts before preparing the affected sheets.");return;}
+    if(rows.some(r=>r.item.category!=="Garnishes"&&r.stock===null)){say("Enter missing warehouse counts before preparing the affected sheets.");return;}
     for(const x of E.eventList(state,plan()))if(rows.some(r=>r.by[x.id])&&x.dispatch!=="Printed"){x.dispatch="Prepared";x.printFingerprint=x.dispatchFingerprint;}
     store(rows.length?"Unit sheets prepared. Review any shortages before loading.":"No ready items to prepare.");break;
    }
@@ -670,6 +758,10 @@ document.addEventListener("click",ev=>{
    case "print-shortages":printShortages();break;case "print-weekly-po":printWeeklyPO();break;
    case "print-matrix":print("matrix");break;case "print-all":print("all");break;case "print-event":if(e)print("event",e);break;
    case "batch-venue":if(allowed("venue:manage"))batchVenue();break;
+   case "stock-recommend":if(allowed("unit:manage"))suggestStock();break;
+   case "allocate-stock":if(e)allocateStock(e);break;
+   case "use-stock-match":if(e){const match=E.stockMatch(state,plan()).find(x=>x.event.id===e.id&&x.scope===sub);if(match)allocateStock(e,match.changes);}break;
+   case "print-stock-po":if(e)printWeeklyPO(e);break;
    case "alcohol-stock":if(allowed("unit:manage"))alcoholStock();break;
    case "print-alcohol-stock":if(allowed("unit:manage"))printAlcoholStock();break;
    case "new-facility":

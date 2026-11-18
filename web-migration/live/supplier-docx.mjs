@@ -76,7 +76,7 @@ export function supplierExportTable(snapshot,source,masters={},halls=snapshot?.m
  for(const [session,hall] of Object.entries(halls)){
   if(hall||(namedReceptionOrDinner&&["Reception","Dinner"].includes(session)))remember(hall);
  }
- const savedById=new Map(snapshot.order.map(row=>[String(row.id),row]));
+ const savedById=new Map(snapshot.order.filter(row=>String(row.source).trim()===source).map(row=>[String(row.id),row]));
  const breakdown=new Map((snapshot.breakdownRows||[]).map(row=>[String(row.id),row]));
  const assignments=items.map(item=>{
   const saved=savedById.get(item.id);

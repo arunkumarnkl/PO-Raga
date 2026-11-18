@@ -205,3 +205,58 @@ test("garnishes cannot be assigned to an external supplier",async()=>{
  assert.equal(sourceOf(item,"Majestics"),"Unit");
  assert.equal(finalOrders([],{"50":6},{},{"50":item},{},{"50":"Supplier"})[0].source,"Unit");
 });
+
+test("planning routing saves a new PO revision and preserves packs, hall totals, previews and Builder editing",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const a=await load(request);a.state.events.push(event(a.state));
+  assert.equal((await save(request,a)).status,200);
+  const planning=await (await request("/api/planning/event/event-example",ROOT)).json();
+  const input={eventName:"Test Event",eventDate:planning.event.date,venue:planning.venue.name,contactOnDayId:"2",planningEventId:planning.event.id,planningInputStamp:planning.stamp,
+   mealPackages:{Breakfast:"Full",Lunch:"None",Dinner:"None"},guests:{Breakfast:120},tables:{Breakfast:10},halls:{Breakfast:"Main Hall"},sourceOverrides:{54:"Supplier"}};
+  const created=await request("/api/po/orders",ROOT,input);assert.equal(created.status,201);
+  const {order}=await created.json(),path="/api/po/orders/"+order.id,route=path+"/routing";
+  const data={eventId:planning.event.id,expectedRevision:1,changes:{"54":{warehouseQty:1,directSource:"Supplier"}}};
+  assert.equal((await request(route,PLANNER,data)).status,403);
+  assert.equal((await request(route,ROOT,{...data,changes:{"54":{warehouseQty:99,directSource:"Supplier"}}})).status,422);
+  assert.equal((await request(route,ROOT,{...data,eventId:"not-linked"})).status,409);
+  const moved=await request(route,ROOT,data);
+  assert.equal(moved.status,200,JSON.stringify(moved.status===200?{}:await moved.clone().json()));
+  const saved=await moved.json();assert.equal(saved.order.revision,2);
+  assert.deepEqual(saved.snapshot.order.map(x=>[x.id,x.source,x.quantity,x.packFactor,x.orderHallQuantities]),[
+   ["54","Supplier",1,12,[{hall:"Main Hall",quantity:1}]],["54","Unit",1,12,[{hall:"Main Hall",quantity:1}]]
+  ]);
+  assert.equal((await request(route,ROOT,data)).status,409);
+  const state=(await load(request)).state,po=state.events[0].po;
+  assert.equal(po.lines.length,2);
+  assert.deepEqual(po.lines.map(x=>x.warehouseItem.id),["stock-54-case-12","stock-54-case-12"]);
+  for(const target of ["Supplier","Unit"]){
+   const preview=await (await request(path+"/preview?source="+target,ROOT)).json();
+   assert.equal(preview.items[0].quantity,1);
+  }
+  const builder=await (await request(path,ROOT)).json();
+  assert.equal(builder.plan.sourceAllocation["54"].warehouseQty,1);
+  assert.equal((await request(path,ROOT,{...builder.plan,expectedRevision:2,deliveryTime:"12:30"},"PATCH")).status,200);
+  assert.equal((await (await request(path,ROOT)).json()).snapshot.order.length,2);
+  const revs=await (await request(path+"/revisions",ROOT)).json();
+  assert.deepEqual(revs.revisions.map(x=>x.revision),[3,2,1]);
+ }finally{sql.close();}
+});
+
+test("warehouse matching reserves other events' stock, offers category alternatives and skips garnish shortages",()=>{
+ const E=globalThis.WeeklyPlanning,p={id:"week",mode:"Auto",start:"2026-11-16",end:"2026-11-22"};
+ const item=(id,name,category)=>({id,name,category,unit:"case",pack:12});
+ const water=item("water","Water","Water"),syrup=item("syrup","Syrup","Syrups and purées"),mint=item("mint","Mint","Garnishes");
+ const line=(item,id,qty,toUnit)=>({item,warehouseItem:item,productId:id,qty,toUnit,source:toUnit?"Unit":"Supplier",factor:12});
+ const event=(id,lines)=>({...E.blankEvent(id,p.id,"2026-11-18"),po:{status:"Draft",lines}});
+ const a=event("reserved",[line(water,"12",5,true),line(mint,"14",3,true)]);
+ const b=event("candidate",[line(water,"12",3,false),line(syrup,"13",2,false)]);
+ const state={events:[a,b],customItems:[],stock:{week:{water:6,syrup:2,mint:0}}};
+ const matches=E.stockMatch(state,p),waterMatch=matches.find(x=>x.event.id==="candidate"&&x.scope==="Drinks · water");
+ assert.deepEqual(waterMatch.changes,{"12":1});
+ assert.equal(matches[0].scope,"Purées & syrups");assert.equal(matches[0].score,1);
+ assert.equal(E.shortageRows(E.weeklyAllocation(state,p)).length,0);
+ const mixed={totalBase:30,packs:{Unit:{factor:6},Supplier:{factor:12}},halls:new Map()};
+ assert.equal(E.canRoute(mixed,1,"Supplier"),true);
+ assert.equal(E.canRoute(mixed,2,"Supplier"),false);
+});

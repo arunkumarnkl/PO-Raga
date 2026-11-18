@@ -2,7 +2,7 @@ import {addMissingWarehouseItems} from "./warehouse-items.mjs";
 import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
-import {indexIngredients,records,displayCategory} from "./po-engine.mjs";
+import {indexIngredients,records,displayCategory,routingPacks} from "./po-engine.mjs";
 import {venueProfile,VENUE_FACILITIES} from "./venue-profile.mjs";
 import {sha256Hex} from "./auth.mjs";
 const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
@@ -103,8 +103,9 @@ async function masterData(db){
   const found=/unit|warehouse/i.test(name+" "+cat)?"Warehouse":/linen/i.test(cat)?"LINEN":/glass|cutlery|crockery|cclg|equipment|hire/i.test(cat)?"CCLG":/\bice\b/i.test(cat)?"ICE":/drink|wine|alcohol|beverage/i.test(cat+" "+name)?"DRINKS":null;
   return found?[{id:"vendor-"+v.id,name,type:found}]:[];
  });
- const items=Object.entries(indexIngredients(raw.ingredients||[])).flatMap(([id,x])=>group(displayCategory(x,x.Source))===E.ACCESSORIES?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
- return {venues,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items};
+ const ingredients=indexIngredients(raw.ingredients||[]);
+ const items=Object.entries(ingredients).flatMap(([id,x])=>group(displayCategory(x,x.Source))===E.ACCESSORIES?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
+ return {venues,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items,ingredients};
 }
 function group(raw){
  if(/wine|beer|spirit|tequila|liqueur|champagne|alcohol/i.test(raw))return "Alcohol";
@@ -112,13 +113,22 @@ function group(raw){
  if(/garnish|fresh|fruit/i.test(raw))return "Garnishes";
  return ({"juices":"Juice","soft drinks":"Fizzy drinks","water":"Water","mixers":"Mixers","puree & syrups":"Syrups and purées"})[String(raw).toLowerCase()]||"Other drinks";
 }
-function snapshotLines(row){
+function snapshotLines(row,ingredients={}){
+ const plan=JSON.parse(row.plan_json||"{}");
  return (JSON.parse(row.snapshot_json).order||[]).filter(y=>Number(y.quantity)>0).map(y=>{
-  const unitText=String(y.unit||"each").toLowerCase(),unit=/case|pack/.test(unitText)?"case":/bottle/.test(unitText)?"bottle":/^(each|no|unit|pcs|piece)s?$/.test(unitText)?"each":unitText;
-  const pack=unit==="case"?Math.max(1,Number(y.packFactor)||Number(y.caseSize)||1):1;
-  const unitKey=unit.replace(/[^a-z0-9]+/g,"-");
-  const id=/^\d+$/.test(y.id)?"stock-"+y.id+"-"+unitKey+"-"+pack:"manual-"+y.ingredient.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,75)+"-"+unitKey+"-"+pack;
-  return {item:{id,name:y.ingredient,category:group(y.category),unit,pack},qty:y.quantity,source:y.source,toUnit:y.source==="Unit",halls:(y.orderHallQuantities||[]).map(h=>({hall:h.hall,qty:h.quantity})).filter(h=>h.hall&&h.qty)};
+  const productId=String(y.id),factor=Math.max(1,Number(y.packFactor)||Number(y.caseSize)||1);
+  const master=ingredients[productId],fallback={factor,unit:y.unit||"Each"};
+  const packs=master?routingPacks(master):{Unit:fallback,Supplier:fallback,Majestics:fallback};
+  const category=group(y.category);
+  const stockItem=(spec)=>{
+   const unitText=String(spec.unit||"each").toLowerCase(),unit=/case|pack/.test(unitText)?"case":/bottle/.test(unitText)?"bottle":/^(each|no|unit|pcs|piece)s?$/.test(unitText)?"each":unitText;
+   const pack=Math.max(1,Number(spec.factor)||1);
+   const unitKey=unit.replace(/[^a-z0-9]+/g,"-");
+   const id=/^\d+$/.test(productId)?"stock-"+productId+"-"+unitKey+"-"+pack:"manual-"+y.ingredient.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,75)+"-"+unitKey+"-"+pack;
+   return {id,name:y.ingredient,category,unit,pack};
+  };
+  const directSource=plan.sourceAllocation?.[productId]?.directSource||(y.source==="Majestics"||master?.Source==="Majestics"?"Majestics":"Supplier");
+  return {item:stockItem({unit:y.unit,factor}),warehouseItem:stockItem(packs.Unit),productId,factor,packs,directSource,qty:y.quantity,source:y.source,toUnit:y.source==="Unit",halls:(y.orderHallQuantities||[]).map(h=>({hall:h.hall,qty:h.quantity})).filter(h=>h.hall&&h.qty)};
  });
 }
 function batches(list,n=60){return Array.from({length:Math.ceil(list.length/n)},(_,i)=>list.slice(i*n,(i+1)*n));}
@@ -147,7 +157,7 @@ async function projected(db,rec,access,masters){
   const po=linked.get(e.id),stamp=await inputStamp(e,venues.find(v=>v.id===e.venueId)),current=po?.input_stamp===stamp;
   // Old revisions or changed planning inputs cannot silently remain ready.
   const ready=po?.status==="Draft"&&current&&e.readyRevision===po.revision&&e.readyStamp===stamp;
-  const allLines=po?.status==="Draft"?snapshotLines(po):[],lines=admin?allLines:[];
+  const allLines=po?.status==="Draft"?snapshotLines(po,masters.ingredients):[],lines=admin?allLines:[];
   const hasUnit=allLines.some(x=>x.toUnit&&x.qty)||[...e.extras,...e.ccgUnit].some(x=>x.qty);
   const proof=await sha256Hex(JSON.stringify([ready?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall]));
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;

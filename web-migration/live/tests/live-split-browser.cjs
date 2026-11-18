@@ -78,6 +78,7 @@ const server=http.createServer(async(req,res)=>{
     planningWrites++;
     planningState.events[0]={...planningState.events[0],...next};
     planningState.teams=data.state.teams;
+    planningState.stock=data.state.stock;
     planningState.venueProfiles=data.state.venueProfiles||{};
     planningState.venues=planningState.venues.map(v=>({...v,...planningState.venueProfiles[v.id],facilities:{...v.facilities,...planningState.venueProfiles[v.id]?.facilities}}));
    }
@@ -101,6 +102,15 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p.endsWith("/cancel")||p.endsWith("/restore")){assert.equal(data.expectedRevision,order.revision);deleted=p.endsWith("/cancel");return json({ok:true});}
   if(p.endsWith("/purge")){assert.ok(req.headers.cookie?.includes("test-admin=1"));assert.ok(deleted);assert.equal(data.expectedRevision,order.revision);savedPlan=null;return json({ok:true});}
+  if(p==="/api/po/orders/"+plannedOrder.id+"/routing"&&req.method==="POST"){
+   assert.equal(data.eventId,plannedEventId);
+   assert.equal(data.expectedRevision,2);
+   assert.deepEqual(data.changes,{"54":{warehouseQty:1,directSource:"Supplier"}});
+   const po=planningState.events[0].po,old=po.lines.find(x=>x.productId==="54");
+   po.lines=[{...old,qty:1},{...old,qty:1,source:"Unit",toUnit:true},...po.lines.filter(x=>x.productId!=="54")];
+   po.revision=3;
+   return json({ok:true,order:{id:po.id,number:po.number,revision:3}});
+  }
   if(p==="/api/po/orders/"+plannedOrder.id){
    assert.equal(req.method,"GET","Opening Build PO must not change the saved PO");
    const plan={eventName:"Old event",eventNumber:"Old-1",eventDate:"2026-11-20",venue:"Sample Hall",deliveryAddress:"Saved manual entrance",
@@ -272,6 +282,29 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByRole("button",{name:"Apply column changes",exact:true}).click();
  await page.getByText("Updated 1 venue profiles.",{exact:true}).waitFor();
  assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Provided");
+
+ const item={id:"stock-54-case-12",name:"Still Water",category:"Water",unit:"case",pack:12},mint={id:"stock-14-each-1",name:"Mint",category:"Garnishes",unit:"each",pack:1};
+ planningState.events[0].po={...plannedOrder,status:"Draft",lines:[
+  {productId:"54",item,warehouseItem:item,qty:2,toUnit:false,source:"Supplier",factor:12,directSource:"Supplier"},
+  {productId:"14",item:mint,warehouseItem:mint,qty:3,toUnit:true,source:"Unit",factor:1}
+ ]};
+ await page.goto(base+"/planning.html?section=stock");
+ await page.getByLabel("Still Water stock",{exact:true}).fill("1");
+ await page.getByLabel("Still Water stock",{exact:true}).press("Tab");
+ await page.getByText("Warehouse count updated.",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Find warehouse matches",exact:true}).click();
+ await agency.getByText("Best matches by category",{exact:true}).waitFor();
+ await agency.getByRole("button",{name:"Review suggested allocation",exact:true}).first().click();
+ assert.equal(await agency.getByLabel("Warehouse quantity for Still Water",{exact:true}).inputValue(),"1");
+ await agency.getByRole("button",{name:"Save allocation to PO",exact:true}).click();
+ await page.getByText("PO "+plannedOrder.number+" updated to revision 3.",{exact:true}).waitFor();
+ assert.match(await page.locator("#screen").innerText(),/Supplier · 1 case.*Warehouse · 1 case/s);
+ await page.evaluate(()=>{window.print=()=>{};});
+ await page.getByRole("button",{name:"Print PO",exact:true}).click();
+ const printed=await page.locator("#print-area").textContent();
+ assert.match(printed,/Revision 3/);assert.match(printed,/Warehouse \/ Unit/);
+ await page.getByRole("button",{name:"Print order-to-Unit shortages",exact:true}).click();
+ await page.getByText("No Unit shortages for this period.",{exact:true}).waitFor();
 }
 async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));

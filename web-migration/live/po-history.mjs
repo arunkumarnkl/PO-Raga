@@ -2,7 +2,7 @@ import {getPlanningEvent} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
-import {loadMasters,validatePlan,loadLookupMasters} from "./po-api.mjs";
+import {loadMasters,validatePlan,loadLookupMasters,cleanSourceAllocation} from "./po-api.mjs";
 import {masterText,masterSelection} from "./po-master-options.mjs";
 import {calculateOrder,records,indexIngredients,resolveHalls} from "./po-engine.mjs";
 import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers,supplierExportTable} from "./supplier-docx.mjs";
@@ -108,6 +108,65 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(!record)return refuse("NOT_FOUND",404);
  if(!owns(record,session))return refuse("ROLE_FORBIDDEN",403);
 
+ if(segments.length===4&&segments[3]==="routing"&&method==="POST"){
+  if(session.role!=="Admin"||!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+  if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
+  let input,changes;
+  try{input=await readJSON(request);changes=cleanSourceAllocation(input.changes);}
+  catch{return refuse("INVALID_SOURCE_ALLOCATION",422);}
+  if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
+  const linked=await getPlanningEvent(env.DB,String(input.eventId||""));
+  if(linked?.order?.id!==id)return refuse("PLANNING_EVENT_NOT_LINKED",409);
+  if(linked.order.stale)return refuse("APPLY_LATEST_PLANNING_DETAILS_FIRST",409);
+  const before=JSON.parse(record.snapshot_json),saved=JSON.parse(record.plan_json);
+  const oldRows=new Map(before.order.map(row=>[String(row.id),row]));
+  if(!Object.keys(changes).length||Object.keys(changes).some(key=>!oldRows.has(key)||/garnish/i.test(oldRows.get(key).category)))return refuse("INVALID_SOURCE_ALLOCATION",422);
+  let updatedPlan,snapshot;
+  try{
+   updatedPlan=validatePlan({...saved,sourceAllocation:{...saved.sourceAllocation,...changes}});
+   const data=await loadMasters(env.DB);
+   snapshot=calculateOrder(data,updatedPlan);
+  }catch(e){return refuse(e?.status===503?e.message:"INVALID_SOURCE_ALLOCATION",e?.status===503?503:422);}
+  if(snapshot.issues.length||snapshot.unresolvedGuides.length)
+   return send({ok:false,error:"ROUTING_REQUIRES_REVIEW",message:snapshot.issues[0]||"Open Build PO and check the existing quantities before allocating."},422);
+  const totals=rows=>{
+   const result=new Map();
+   for(const row of rows)result.set(String(row.id),(result.get(String(row.id))||0)+row.quantity*(row.packFactor||1));
+   return result;
+  };
+  const old=totals(before.order),fresh=totals(snapshot.order);
+  if(old.size!==fresh.size||[...old].some(([key,qty])=>fresh.get(key)!==qty))
+   return send({ok:false,error:"PO_CALCULATION_CHANGED",message:"Saved quantities differ from the current calculation. Review and save them in Build PO before reallocating."},409);
+  const hallTotals=(rows,key)=>{
+   const items=rows.filter(x=>String(x.id)===key);
+   if(!items.every(x=>x.orderHallQuantities?.length))return null;
+   const values=new Map();
+   for(const x of items)for(const h of x.orderHallQuantities)
+    values.set(h.hall,(values.get(h.hall)||0)+h.quantity*(x.packFactor||1));
+   return values;
+  };
+  for(const key of Object.keys(changes)){
+   const oldHalls=hallTotals(before.order,key),newHalls=hallTotals(snapshot.order,key);
+   if(oldHalls&&(!newHalls||newHalls.size!==oldHalls.size||[...oldHalls].some(([hall,qty])=>newHalls.get(hall)!==qty)))
+    return send({ok:false,error:"PO_HALL_ALLOCATION_CHANGED",message:"The latest hall allocation differs from the saved PO. Review and save it in Build PO before reallocating."},409);
+  }
+  // Routing changes only the selected destinations. Keep all other saved lines as they were.
+  snapshot.order=[...before.order.filter(row=>!Object.hasOwn(changes,String(row.id))),...snapshot.order.filter(row=>Object.hasOwn(changes,String(row.id)))].sort((a,b)=>a.source.localeCompare(b.source)||a.ingredient.localeCompare(b.ingredient));
+  const recalculated=new Map(snapshot.breakdownRows.map(row=>[String(row.id),row]));
+  snapshot.breakdownRows=(before.breakdownRows||[]).map(row=>Object.hasOwn(changes,String(row.id))?recalculated.get(String(row.id))||row:row);
+  snapshot.meta=before.meta||snapshot.meta;
+  const net=Math.round(snapshot.order.reduce((sum,row)=>sum+(Number(row.net)||0),0)*100)/100;
+  const vat=Math.round(net*(snapshot.meta.vat||0))/100;
+  snapshot.totals={net,vat,gross:Math.round((net+vat)*100)/100,unpriced:snapshot.order.filter(row=>row.priceMissing).length};
+  updatedPlan={...saved,sourceAllocation:updatedPlan.sourceAllocation};
+  const next=record.revision+1,ts=clock(),p=JSON.stringify(updatedPlan),s=JSON.stringify(snapshot);
+  const [changed]=await env.DB.batch([
+   env.DB.prepare("UPDATE po_orders SET plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft'").bind(p,s,next,ts,id,record.revision),
+   env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,next,session.id,p,s,ts)
+  ]);
+  if(!changed.meta?.changes)return refuse("REVISION_CONFLICT",409);
+  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot});
+ }
  if(segments.length===4&&segments[3]==="export-options"&&method==="GET"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
   const snapshot=JSON.parse(record.snapshot_json);
