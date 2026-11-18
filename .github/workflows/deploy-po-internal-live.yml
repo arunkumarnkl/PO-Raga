@@ -165,6 +165,9 @@ jobs:
                grep -qF 'Save packages & open Build PO' <<< "$planjs" &&
                grep -qF 'refreshPlanningDraft' <<< "$pojs" &&
                grep -qF 'Batch edit a column' <<< "$planjs" &&
+               grep -qF 'Find warehouse matches' <<< "$planjs" &&
+               grep -qF 'Save allocation to PO' <<< "$planjs" &&
+               grep -qF 'sourceAllocation' <<< "$pojs" &&
                grep -qF 'Print alcohol inventory' <<< "$planjs" &&
                grep -qF 'Staffing Agency' <<< "$planjs" &&
                grep -qF 'id="po-save-return"' <<< "$html" &&

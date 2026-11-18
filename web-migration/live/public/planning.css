@@ -111,3 +111,8 @@ nav button[aria-current=page],button.primary:hover:not(:disabled){background:var
 .stock-grid th{min-width:110px;white-space:normal}
 .subsection{margin-block:20px 9px}
 .workspace-link{color:var(--blue);font-weight:700}
+
+.stock-event-actions{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.stock-event-actions button{padding:4px 7px;font-size:11px}
+.allocation-grid input{max-width:90px}
+.stock-grid th{vertical-align:top}

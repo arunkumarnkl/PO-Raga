@@ -39,11 +39,19 @@ workspace. The PO builder, saved orders, recipes and Admin remain in the same ap
    The linked planning status updates after saving. To return without opening the
    exports, use **Save & return to Planning**. Generating all listed Word documents
    returns to the planning period as well. Generation does not mark an order sent.
-4. **Stock & orders** shows each venue event's quantities plus the weekly requirement,
-   warehouse count, shortage to order to the Unit and direct-to-venue quantities.
-   Direct deliveries do not draw down warehouse stock. Unknown stock is not counted
-   as zero. Garnishes are warehouse-only on new or revised POs. Print **Alcohol inventory**
-   separately from the shortage list.
+4. **Stock & orders** puts each linked, saved PO in its event column. Count the
+   warehouse stock in the listed units, then choose **Find warehouse matches** for
+   whole-event and category suggestions. Recommendations reserve stock already
+   allocated to other events. An uncounted item does not increase the suggested coverage.
+   Select **Allocate** under the event or review a suggested allocation. Enter the
+   whole warehouse packs and choose the direct destination for the remainder.
+   **Save allocation to PO** saves a new revision without changing its demand totals.
+   Incompatible pack or hall splits must be reviewed, so nothing is silently rounded.
+   Use **Create PO**, **Open PO** or **Print PO** from the event column. The quick
+   print uses the saved revision. Use Build PO for supplier-ready Word documents.
+   Garnishes stay on the Unit packing list, but not on **Order to Unit · shortages**.
+   Print **Alcohol inventory** separately.
+
 5. In the event's **Drinks Pkg** cell, confirm the saved PO revision for Unit dispatch.
    In **From Unit**, prepare and print the weekly matrix or event-by-event pages.
    Add CCLG from Unit or manual accessories on the event. Mark printed after confirming

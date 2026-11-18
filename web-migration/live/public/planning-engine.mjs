@@ -133,15 +133,20 @@
     const ensure = item => {
       if (!rows.has(item.id)) {
         const stock = own(counts, item.id) ? quantity(counts[item.id]) : null;
-        rows.set(item.id, { item, stock, remaining: stock, required: 0, unit: 0, direct: 0, picked: 0, topup: 0, by: {}, eventNeeds: {} });
+        rows.set(item.id, { item, stock, remaining: stock, required: 0, unit: 0, direct: 0, picked: 0, topup: 0, by: {}, eventNeeds: {}, sourceNeeds: {} });
       }
       return rows.get(item.id);
     };
-    const add = (item, event, amount, toUnit, hall = "") => {
+    const add = (item, event, amount, toUnit, hall = "", actual=null) => {
       if (!amount) return;
       const r = ensure(item);
       r.required += amount;
       const need=r.eventNeeds[event.id]||={qty:0,unit:0,direct:0};
+      if(actual){
+        const source=r.sourceNeeds[event.id]||={};
+        const key=actual.source+"|"+actual.pack+"|"+actual.unit;
+        (source[key]||={...actual,qty:0}).qty+=actual.qty;
+      }
       need.qty+=amount;
       if (!toUnit) { r.direct += amount;need.direct+=amount;return; }
       need.unit+=amount;
@@ -157,8 +162,13 @@
     for (const event of events) {
       if (!readyOnly || ["Ready", "Issued"].includes(event.po?.status)) {
         for (const line of drinkLines(state, event)) {
-          if(line.toUnit&&ccgCoversGlassware(event)&&/\b(?:mocktail|cocktail)\b.*\bglass/i.test(line.item.name))continue;
-          if(line.halls?.length && line.halls.reduce((sum,x)=>sum+x.qty,0)===line.qty){for(const h of line.halls)add(line.item,event,h.qty,line.toUnit,h.hall);}else add(line.item, event, line.qty, line.toUnit);
+          if(readyOnly&&line.toUnit&&ccgCoversGlassware(event)&&/\b(?:mocktail|cocktail)\b.*\bglass/i.test(line.item.name))continue;
+          const item=line.warehouseItem||line.item;
+          const ratio=(line.factor||line.item.pack||1)/(item.pack||1);
+          const actual=qty=>({source:line.source||(line.toUnit?"Unit":"Supplier"),qty,unit:line.item.unit,pack:line.item.pack||1});
+          if(line.halls?.length && line.halls.reduce((sum,x)=>sum+x.qty,0)===line.qty){
+            for(const h of line.halls)add(item,event,h.qty*ratio,line.toUnit,h.hall,actual(h.qty));
+          }else add(item,event,line.qty*ratio,line.toUnit,"",actual(line.qty));
         }
       }
       for (const x of [...event.extras,...(event.ccgUnit||[])]) {
@@ -172,16 +182,61 @@
     const b=e.bookings?.CCG;
     return !!b?.supplier&&["Supplier assigned","Order sent","Confirmed"].includes(b.status);
   }
-  function stockMatch(state, plan) {
-    const stock = state.stock[plan.id] || {};
-    return eventList(state, plan).flatMap(event => {
-      const by=new Map();
-      for(const x of drinkLines(state,event)){if(ccgCoversGlassware(event)&&/\b(?:mocktail|cocktail)\b.*\bglass/i.test(x.item.name))continue;by.set(x.item.id,(by.get(x.item.id)||0)+x.qty);}
-      const lines=[...by].map(([id,qty])=>({item:{id},qty}));
-      if (!lines.length || lines.some(x => !own(stock, x.item.id))) return [];
-      const score = lines.reduce((s, x) => s + Math.min(1, stock[x.item.id] / x.qty), 0) / lines.length;
-      return [{ event, score, lines: lines.length }];
-    }).sort((a, b) => b.score - a.score || a.event.date.localeCompare(b.event.date));
+  const shortageRows=rows=>rows.filter(r=>r.item.category!=="Garnishes"&&r.unit&&(r.stock===null||r.topup>0));
+  const stockCategory=category=>({
+    "Garnishes":"Garnishes","Syrups and purées":"Purées & syrups",
+    [ACCESSORIES]:"CCLG & equipment","Alcohol":"Drinks · alcohol"
+  })[category]||"Drinks · "+category.toLowerCase();
+  function routeRows(event){
+    const found=new Map();
+    for(const line of event.po?.lines||[]){
+      if(!line.productId||line.item.category==="Garnishes")continue;
+      const p=line.packs||{Unit:{factor:line.factor||1,unit:line.item.unit},Supplier:{factor:line.factor||1,unit:line.item.unit},Majestics:{factor:line.factor||1,unit:line.item.unit}};
+      if(!p.Unit.factor)continue;
+      const r=found.get(line.productId)||{id:line.productId,item:line.warehouseItem||line.item,group:stockCategory(line.item.category),packs:p,totalBase:0,warehouseQty:0,directSource:line.directSource||"Supplier",halls:new Map()};
+      r.totalBase+=line.qty*(line.factor||1);
+      if(line.toUnit)r.warehouseQty+=line.qty;
+      else r.directSource=line.source==="Majestics"?"Majestics":"Supplier";
+      for(const h of line.halls||[])r.halls.set(h.hall,(r.halls.get(h.hall)||0)+h.qty*(line.factor||1));
+      found.set(line.productId,r);
+    }
+    return [...found.values()].sort((a,b)=>a.group.localeCompare(b.group)||a.item.name.localeCompare(b.item.name));
+  }
+  function canRoute(r,warehouseQty,directSource){
+    const w=r.packs.Unit.factor,d=r.packs[directSource]?.factor,unit=warehouseQty*w,direct=r.totalBase-unit;
+    if(!Number.isSafeInteger(warehouseQty)||warehouseQty<0||!w||!d||direct<0||direct%d)return false;
+    if(r.halls.size<2)return true;
+    if(!unit)return [...r.halls.values()].every(n=>n%d===0);
+    if(!direct)return [...r.halls.values()].every(n=>n%w===0);
+    return w===d&&[...r.halls.values()].every(n=>n%w===0);
+  }
+  function stockMatch(state,plan){
+    const stock=state.stock[plan.id]||{},week=new Map(weeklyAllocation(state,plan).map(r=>[r.item.id,r]));
+    const matches=[];
+    for(const event of eventList(state,plan)){
+      if(!event.po||["Deleted","Needs review"].includes(event.po.status))continue;
+      const rows=routeRows(event);
+      const notes=rows.map(r=>{
+        const key=r.item.id,row=week.get(key),count=own(stock,key)?quantity(stock[key]):null;
+        const reserved=Math.max(0,(row?.unit||0)-(row?.by?.[event.id]?.qty||0));
+        const available=count===null?null:Math.max(0,Math.floor(count-reserved));
+        const factor=r.packs.Unit.factor,max=available===null?0:Math.min(available,Math.floor(r.totalBase/factor));
+        let suggested=0;
+        // The repeating pack compatibility period is at most the direct pack size.
+        const floor=Math.max(r.warehouseQty+1,max-(r.packs[r.directSource]?.factor||1));
+        for(let x=max;x>=floor;x--)if(canRoute(r,x,r.directSource)){suggested=x;break;}
+        if(!suggested&&max>=r.warehouseQty&&canRoute(r,r.warehouseQty,r.directSource))suggested=r.warehouseQty;
+        return {line:r,available,covered:Math.min(1,Math.max(suggested,Math.min(max,r.warehouseQty))*factor/r.totalBase),suggested,canMove:suggested>r.warehouseQty};
+      });
+      const groups=[["All drinks PO items",notes],...[...new Set(notes.map(n=>n.line.group))].map(g=>[g,notes.filter(n=>n.line.group===g)])];
+      for(const [scope,items] of groups){
+        if(!items.length||!items.some(i=>i.canMove))continue;
+        const score=items.reduce((s,n)=>s+n.covered,0)/items.length;
+        matches.push({event,scope,score,lines:items.length,known:items.filter(n=>n.available!==null).length,movable:items.filter(n=>n.canMove).length,
+          changes:Object.fromEntries(items.filter(n=>n.canMove).map(n=>[n.line.id,n.suggested]))});
+      }
+    }
+    return matches.sort((a,b)=>b.score-a.score||b.movable-a.movable||a.event.date.localeCompare(b.event.date));
   }
   function taskTone(label) {
     if (/overdue/i.test(label)) return "red";
@@ -199,6 +254,6 @@
   }
   const api = { STAFF, LEGACY_STAFF, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
-    itemList, venueFor, facilityProfile, drinkLines, weeklyAllocation, ccgCoversGlassware, stockMatch, taskTone, dueLabel };
+    itemList, venueFor, facilityProfile, drinkLines, weeklyAllocation, ccgCoversGlassware, shortageRows, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
   root.WeeklyPlanning = api;
 })(globalThis);
