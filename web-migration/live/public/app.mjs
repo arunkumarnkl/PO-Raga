@@ -153,7 +153,7 @@ async function showProfile(profile){
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
   if(workspace==="planning"&&!$("open-planning").hidden){location.replace("/planning.html"+(query.has("plan")?"?plan="+encodeURIComponent(query.get("plan")):""));return;}
   if(!profile.planningOnly&&profile.role==="Admin"&&planningEvent){
-   try{await poUI.openPlanning(await call("/api/planning/event/"+encodeURIComponent(planningEvent)));}
+   try{await poUI.openPlanning(await call("/api/planning/event/"+encodeURIComponent(planningEvent)),{applyLatest:query.get("planningMode")==="apply"});}
    catch(e){say("Cannot open the linked PO: "+e.message);}
   }else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();

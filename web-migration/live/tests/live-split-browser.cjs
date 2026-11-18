@@ -22,6 +22,9 @@ let appearance={navigation:"tabs",theme:"plum"},priceRevision=1,priceRequest=nul
 let priceRows=[["Supplier","54",8,"Pack",""]];
 let creates=0,updates=0;
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null,roleSave=null,removedUser=false;
+const plannedEventId="event-handoff";
+const plannedOrder={id:"33333333-3333-4333-8333-333333333333",number:"RAG-2026-00430",status:"Draft",revision:2,stale:true};
+let planningState=null,planningWrites=0,plannedCalculation=null;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost"),p=url.pathname;
  const json=x=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify(x));};
@@ -67,7 +70,22 @@ const server=http.createServer(async(req,res)=>{
   if(p==="/api/admin/studio/master/recipe")return json({headers:["Category","Drink","52"],ingredientNames:{"52":"Lime Juice"},rows:[["Mocktails","Virgin Mojito",12],["","",""]],revision:1,rowStart:2});
   if(p==="/api/admin/studio/recipe-image"&&req.method==="POST"){photoSave=data;return json({ok:true});}
   if(p==="/api/po/options")return json(options);
+  if(p==="/api/planning"){
+   assert.ok(req.headers.cookie?.includes("test-admin=1"));
+   if(req.method==="POST"){
+    assert.equal(data.revision,planningWrites);
+    const next=data.state.events.find(e=>e.id===plannedEventId);
+    planningWrites++;
+    planningState.events[0]={...planningState.events[0],...next};
+   }
+   return json({role:"OPM",csrf:"local",revision:planningWrites,state:planningState});
+  }
+  if(p==="/api/planning/event/"+plannedEventId)return json({
+   event:planningState.events[0],venue:planningState.venues[0],stamp:"current-test-stamp",
+   order:planningState.events[0].po?plannedOrder:null
+  });
   if(p==="/api/po/calculate"){
+   if(data.planningEventId===plannedEventId)plannedCalculation=data;
    calcCount++;
    if(data.guests.Breakfast===120){slowStarted=true;await new Promise(r=>setTimeout(r,950));}
    return json(snapshot(data));
@@ -80,6 +98,13 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p.endsWith("/cancel")||p.endsWith("/restore")){assert.equal(data.expectedRevision,order.revision);deleted=p.endsWith("/cancel");return json({ok:true});}
   if(p.endsWith("/purge")){assert.ok(req.headers.cookie?.includes("test-admin=1"));assert.ok(deleted);assert.equal(data.expectedRevision,order.revision);savedPlan=null;return json({ok:true});}
+  if(p==="/api/po/orders/"+plannedOrder.id){
+   assert.equal(req.method,"GET","Opening Build PO must not change the saved PO");
+   const plan={eventName:"Old event",eventNumber:"Old-1",eventDate:"2026-11-20",venue:"Sample Hall",deliveryAddress:"Saved manual entrance",
+    guests:{Breakfast:20,Lunch:30,Dinner:40},guestsPerTable:10,tables:{},mealPackages:{Breakfast:"None",Lunch:"None",Dinner:"Full"},
+    alcoholPackage:false,drinks:[],alcohol:[],halls:{},manualItems:[],quantityOverrides:{"54":22}};
+   return json({order:plannedOrder,plan,snapshot:snapshot(plan)});
+  }
   if(p==="/api/po/orders/"+order.id){
    if(req.method==="PATCH"){assert.equal(data.expectedRevision,order.revision);updates++;order.revision++;savedPlan=data;savedSnapshot=snapshot(data);}
    return json({order:{...order,status:deleted?"Cancelled":"Draft"},plan:savedPlan,snapshot:savedSnapshot});
@@ -105,7 +130,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css"].includes(p)){res.statusCode=404;return res.end();}
+  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
@@ -153,6 +178,59 @@ function snapshot(data){
  for(const row of rows){row.autoSource=row.source;row.source=data.sourceOverrides?.[row.id]||row.source;}
  return {breakdownRows:rows,totals:{net:0,vat:0,gross:0,unpriced:data.manualItems.length},issues:[],excludedAlcohol:[],unresolvedGuides,
   meta:{guestCount:data.guests,tableCount:Object.fromEntries(allMeals.map(m=>[m,data.tables[m]??Math.ceil(data.guests[m]/data.guestsPerTable)]))}};
+}
+async function verifyPlanningHandoff(page,base){
+ await import("../public/planning-engine.mjs");
+ const E=globalThis.WeeklyPlanning;
+ const event={...E.blankEvent(plannedEventId,"period-test","2026-11-21"),no:"WP-21",title:"Planned reception",venueId:"test-venue",
+  dayContactId:"11",dayName:"Event Lead",dayPhone:"07700000011",hall:"Main Hall",
+  sessions:[{name:"Breakfast",pax:75},{name:"Lunch",pax:90,hall:"Garden"},{name:"Reception",pax:110,hall:"Terrace"},{name:"Dinner",pax:130,hall:"Ballroom"}]};
+ planningState={plans:[{id:"period-test",mode:"Mon–Sun",start:"2026-11-16",end:"2026-11-22"}],events:[event],
+  venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,facilities:{}}],
+  fields:[],people:[],staffRecords:[],teams:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{}};
+ const priorCreates=creates,priorUpdates=updates;
+ const openPackages=async()=>{await page.goto(base+"/planning.html");await page.locator('[data-op="drinks-package"]').click();};
+ const toBuilder=async()=>{
+  const nextCalculation=page.waitForResponse(response=>response.url().endsWith("/api/po/calculate")&&response.request().postDataJSON()?.planningEventId===plannedEventId);
+  await Promise.all([page.waitForURL(/planningEvent=event-handoff&planningMode=apply/),page.getByRole("button",{name:"Save packages & open Build PO",exact:true}).click()]);
+  await page.locator("#po-ribbon").waitFor({state:"visible"});
+  await nextCalculation;
+ };
+ await openPackages();
+ await page.getByLabel("Breakfast + Lunch drinks",{exact:true}).selectOption("Soft Drink Package");
+ await page.getByLabel("Dinner drinks",{exact:true}).selectOption("Table Drink Package");
+ await page.getByLabel("Reception alcohol",{exact:true}).check();
+ await toBuilder();
+ assert.equal(planningWrites,1);
+ for(const [id,value] of Object.entries({"po-event-no":"WP-21","po-date":"2026-11-21","po-venue":"Sample Hall","po-contact-name":"Event Lead","po-contact-phone":"07700000011",
+  "po-b":"75","po-l":"90","po-d":"130","po-hall-Lunch":"Garden","po-hall-Reception":"Terrace","po-alcohol-enabled":"yes","po-alcohol-guests":"110","po-soft-Breakfast":"yes","po-soft-Lunch":"yes","po-table-only-Dinner":"yes"}))
+  assert.equal(await page.locator("#"+id).inputValue(),value,id);
+ assert.match(await page.locator("#po-planning-context").innerText(),/Reception · 110 pax/);
+ assert.deepEqual(plannedCalculation.mealPackages,{Breakfast:"Full",Lunch:"Full",Dinner:"TableOnly"});
+ assert.equal(plannedCalculation.planningInputStamp,"current-test-stamp");
+
+ planningState.events[0].po={...plannedOrder,status:"Needs review",lines:[]};
+ planningState.events[0].sessions[1].pax=95;
+ await openPackages();
+ await page.getByRole("button",{name:"Open saved PO as-is",exact:true}).click();
+ await page.getByRole("button",{name:"Apply latest planning details",exact:true}).waitFor();
+ assert.equal(await page.locator("#po-l").inputValue(),"30","Saved PO opens unchanged");
+
+ await openPackages();
+ await page.getByLabel("Dinner drinks",{exact:true}).selectOption("Soft Drink Package");
+ await toBuilder();
+ assert.equal(planningWrites,2);
+ assert.equal(await page.locator("#po-l").inputValue(),"95");
+ assert.equal(await page.locator("#po-soft-Dinner").inputValue(),"yes");
+ assert.equal(await page.locator("#po-delivery-address").inputValue(),"Saved manual entrance");
+ assert.equal(plannedCalculation.quantityOverrides["54"],22);
+ await openPackages();
+ await page.getByRole("button",{name:"Save packages only",exact:true}).click();
+ await page.getByText("Packages saved.",{exact:true}).waitFor();
+ assert.equal(planningWrites,3);
+ assert.ok(page.url().endsWith("/planning.html"));
+ assert.equal(creates,priorCreates);
+ assert.equal(updates,priorUpdates);
 }
 async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
@@ -632,6 +710,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Apply 1 selected price",exact:true}).click();
   await adminPage.getByText("1 supplier price saved. Existing PO snapshots are unchanged.",{exact:true}).waitFor();
   assert.deepEqual(priceRequest.rows,[{ingredientId:"54",source:"Supplier",basis:"Pack",price:9.25}]);
+  await verifyPlanningHandoff(adminPage,"http://127.0.0.1:"+server.address().port);
   await context.close();
   console.log("Live Split browser smoke test passed");
  }finally{await browser.close();}

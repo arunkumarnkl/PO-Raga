@@ -161,6 +161,9 @@ jobs:
                grep -q 'id="po-bulk-destination"' <<< "$html" &&
                grep -q 'renderSupplierPreview' <<< "$pojs" &&
                grep -q 'id="open-planning"' <<< "$html" &&
+               planjs=$(curl --max-time 10 -fsSL "$host/planning.mjs?revision=$GITHUB_SHA-$attempt") &&
+               grep -qF 'Save packages & open Build PO' <<< "$planjs" &&
+               grep -qF 'refreshPlanningDraft' <<< "$pojs" &&
                grep -q 'id="po-history-venue"' <<< "$html" &&
                grep -q 'selectArchiveOrder' <<< "$pojs" &&
                grep -qF 'const groups=CATEGORY_SEQUENCE.filter(name=>!category||name===category);' <<< "$pojs" &&
