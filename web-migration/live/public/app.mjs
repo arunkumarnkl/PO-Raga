@@ -139,6 +139,7 @@ async function showProfile(profile){
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
  $("open-admin-studio").textContent=profile.role==="Admin"?"Admin Settings":"Manage Records";
  $("open-planning").hidden=!["Admin","Standard user"].includes(profile.role);
+ for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
  $("open-po").hidden=profile.planningOnly||!can(profile,"orders","add");
  $("po-history-open").hidden=profile.planningOnly||!can(profile,"orders");
  $("open-recipes").hidden=profile.planningOnly||!can(profile,"recipeBook");
@@ -155,9 +156,10 @@ async function showProfile(profile){
   if(!profile.planningOnly&&profile.role==="Admin"&&planningEvent){
    try{await poUI.openPlanning(await call("/api/planning/event/"+encodeURIComponent(planningEvent)),{applyLatest:query.get("planningMode")==="apply"});}
    catch(e){say("Cannot open the linked PO: "+e.message);}
-  }else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();
+  }else if(workspace==="build"&&!$("open-po").hidden)$("open-po").click();
+  else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
-  else if(workspace==="venues"&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
+  else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
  }
 }
 async function loadUsers(){

@@ -118,7 +118,7 @@ export function displayCategoryRank(category){
  const index=DISPLAY_CATEGORIES.indexOf(category);
  return index<0?DISPLAY_CATEGORIES.length:index;
 }
-export function sourceOf(master,override){return String(override||master.Source||"Supplier").trim();}
+export function sourceOf(master,override){return displayCategory(master)==="Garnish"?"Unit":String(override||master.Source||"Supplier").trim();}
 // Warehouse drinks use stock case sizes just like suppliers. Wine and spirits
 // stay in bottles, and non-drink stock keeps its existing picking units.
 const WAREHOUSE_CASE_CATEGORIES=new Set(["Water","Juices","Soft Drinks","Mixers","Beer"]);

@@ -23,7 +23,7 @@ const activeDay=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",ye
 const baseFields=[...Object.values(VENUE_FACILITIES),"Ramekins","Jugs","Bowls","Trays","Trolleys"];
 const dispatchStates=["To prepare","Prepared","Printed","Needs review","Needs reprint"];
 const unitItems=[["ramekins","Ramekins"],["bowls","Bowls"],["glasses","Cocktail glasses"],["mocktail-glasses","Mocktail glasses"],["jugs","Water jugs"],["trays","Trays"],["trolleys","Trolleys"],["dinner-plates","Dinner plates"],["dessert-plates","Dessert plates"],["dinner-forks","Dinner forks"],["dinner-knives","Dinner knives"],["water-glasses","Water glasses"],["table-numbers","Table numbers"],["flasks","Tea / coffee flasks"],["hot-water-urn","Hot water urn"]].map(([id,name])=>({id:"unit-"+id,name,category:E.ACCESSORIES,unit:"each",pack:1}));
-const period=()=>[{id:"current",mode:"Mon–Sun",...E.periodRange("Mon–Sun",activeDay())}];
+const period=()=>[{id:"current",mode:"Auto",...E.autoRange(E.periodRange("Mon–Sun",activeDay()).start)}];
 const cleanDate=x=>E.parseDay(x)?x:bad("Enter a valid date.");
 const sessions=["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"];
 function makeEmpty(){return {plans:period(),events:[],fields:baseFields,stock:{},venueProfiles:{},staffRecords:[],teams:[],suppliers:[]};}
@@ -50,7 +50,7 @@ function cleanEvent(raw,old,admin){
   hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
   staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),status:select(s.status,E.STAFF_STATES),
-   counts:Object.fromEntries(E.STAFF.map(k=>[k,q(s.counts?.[k],1000)])),assignments:Object.fromEntries(E.STAFF.flatMap(k=>s.assignments?.[k]?[[k,key(s.assignments[k])]]:[]))},
+   counts:Object.fromEntries(E.staffRoles(s).map(k=>[k,q(E.staffCount(s,k),1000)])),assignments:Object.fromEntries(E.staffRoles(s).flatMap(k=>E.staffAssignment(s,k)?[[k,key(E.staffAssignment(s,k))]]:[]))},
   calc:Object.fromEntries(Object.entries(c).flatMap(([k,v])=>/^[a-zA-Z]{1,32}$/.test(k)&&["number","boolean","string"].includes(typeof v)?[[k,typeof v==="string"?txt(v,32):typeof v==="number"?dec(v):v]]:[]).slice(0,40)),
   bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:select(b[k]?.status,E.BOOKING_STATES),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true}])),
   drinkPackages:admin?newPackages:old?.drinkPackages||null,
@@ -62,9 +62,9 @@ function cleanEvent(raw,old,admin){
 function cleanState(raw,prior,masters,admin){
  const x=dict(raw),before=new Map(prior.events.map(v=>[v.id,v]));
  const plans=admin?unique(array(x.plans,270).map(p=>{
-  const start=cleanDate(p.start),end=cleanDate(p.end),mode=select(p.mode,["Mon–Sun","Wed–Tue","Fri–next Mon","Custom dates"]);
+  const start=cleanDate(p.start),end=cleanDate(p.end),mode=select(p.mode,["Auto","Mon–Sun","Mon–Mon","Wed–Tue","Fri–next Mon","Custom dates"]);
   if(!E.periodLength(start,end)||E.periodLength(start,end)>60)bad("A planning period must be 1–60 days.");
-  return {id:key(p.id),mode,start,end};
+  return {id:key(p.id),mode,start,end,...(p.fixed===true?{fixed:true}:{})};
  })):prior.plans;
  if(!plans.length)bad("Keep at least one planning period.");
  const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(masters.venues.map(v=>v.id));
@@ -82,8 +82,8 @@ function cleanState(raw,prior,masters,admin){
   facilities:Object.fromEntries(fields.flatMap(f=>r.facilities&&Object.hasOwn(r.facilities,f)?[[f,{status:select(r.facilities[f].status,E.FACILITY_STATES),amount:r.facilities[f].amount===""||r.facilities[f].amount==null?"":q(r.facilities[f].amount)}]]:[]))
  }])):prior.venueProfiles;
  const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
- const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.ROLES),rate:dec(r.rate,10000)}))):prior.staffRecords;
- const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),managers:array(r.managers,100).map(key)}))):prior.teams;
+ const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.VALID_ROLES),rate:dec(r.rate,10000)}))):prior.staffRecords;
+ const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),managers:array(r.managers,100).map(key),roles:[...new Set(array(r.roles,20).map(x=>select(x,E.STAFF)))]}))):prior.teams;
  const suppliers=admin?unique(array(x.suppliers,500).map(r=>({id:key(r.id),name:txt(r.name,150)||bad(),type:select(r.type,M.TYPES)}))):prior.suppliers;
  M.autoNumbers({events,venues:masters.venues});
  return {plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers};
@@ -133,7 +133,12 @@ async function links(db,events){
 export function inputStamp(e,v){
  return sha256Hex(JSON.stringify([e.date,e.no,e.title,v?.id||e.venueId,v?.name||"",e.hall,e.sessions,e.dayContactId,e.dayName,e.dayPhone,e.drinkPackages]));
 }
-function pickVenue(v,data){return {...v,...(data.venueProfiles[v.id]||{}),facilities:{...v.facilities,...data.venueProfiles[v.id]?.facilities}};}
+function pickVenue(v,data){
+ const overlay=data.venueProfiles[v.id],venue={...v,...overlay};
+ const base=venue.hire==="Dry Hire"?Object.fromEntries(data.fields.map(f=>[f,{status:"Not provided",amount:""}])):v.facilities;
+ const facilities={...base,...overlay?.facilities};
+ return {...venue,facilities};
+}
 const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
 async function projected(db,rec,access,masters){
  const d=rec.data,admin=access.role==="OPM",linked=await links(db,d.events);
@@ -149,7 +154,7 @@ async function projected(db,rec,access,masters){
   return {...e,dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
- const managers=d.staffRecords.filter(x=>M.roleFits("Floor manager",x.role)).map(({id,name})=>({id,name}));
+ const managers=d.staffRecords.filter(x=>M.roleFits("Event Manager",x.role)).map(({id,name})=>({id,name}));
  const users=admin?(await db.prepare("SELECT u.id,u.username,u.role,m.role AS planning_role FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions a WHERE a.user_id=u.id) ORDER BY u.username").all()).results||[]:[];
  const suppliers=[...d.suppliers,...masters.suppliers.filter(x=>!d.suppliers.some(y=>M.norm(y.name)===M.norm(x.name)&&y.type===x.type)),{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
  return {version:1,methodV2:true,live:true,plans:d.plans,fields:d.fields,events,venues,people:masters.people,teams:d.teams,managers,

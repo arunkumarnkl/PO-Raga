@@ -1,7 +1,13 @@
 (function (root) {
   "use strict";
 
-  const STAFF = ["Floor manager", "Floor staff", "Bar staff", "Mixologist", "Wine waiter", "Butler", "Hostess", "Cloakroom attendant"];
+  const STAFF = ["Floor waiter","Bar staff","Bartender","Flairtender","Hostess","Butler","Wine waiter","Mixologist","Event Manager"];
+  const LEGACY_STAFF = ["Cloakroom attendant"];
+  const ROLE_ALIASES = {"Floor waiter":["Floor staff","Waiter","Porter"],"Event Manager":["Floor manager","Manager","Supervisor"],"Bar staff":["Bar Back"],"Flairtender":["Flair Bartender"]};
+  const roleKeys = role => [role,...(Object.hasOwn(ROLE_ALIASES,role)?ROLE_ALIASES[role]:[])];
+  const staffCount = (staff,role) => Math.max(0,Number(roleKeys(role).map(k=>staff?.counts?.[k]).find(v=>v!==undefined)||0));
+  const staffAssignment = (staff,role) => roleKeys(role).map(k=>staff?.assignments?.[k]).find(Boolean)||"";
+  const staffRoles = staff => [...STAFF,...LEGACY_STAFF.filter(k=>staffCount(staff,k)||staffAssignment(staff,k))];
   const DRINKS = ["Water", "Juice", "Fizzy drinks", "Mixers", "Alcohol", "Garnishes", "Syrups and purées", "Other drinks"];
   const ACCESSORIES = "Accessories and equipment";
   const CATEGORIES = [...DRINKS, ACCESSORIES];
@@ -42,12 +48,50 @@
     const d = parseDay(start);
     if (!d) throw Error("Enter a valid starting date.");
     if (mode === "Custom dates") return { start };
+    if (mode === "Mon–Mon") {const first=addDays(start,-((d.getUTCDay()+6)%7));return {start:first,end:addDays(first,7)};}
     const rule = { "Mon–Sun": [1, 7], "Wed–Tue": [3, 7], "Fri–next Mon": [5, 4] }[mode];
     if (!rule) throw Error("Choose a planning period.");
     const first = addDays(start, -((d.getUTCDay() - rule[0] + 7) % 7));
     return { start: first, end: addDays(first, rule[1] - 1) };
   }
   const contains = (p, date) => date >= p.start && date <= p.end;
+  const planForDate=(plans,date)=>[...plans].filter(p=>contains(p,date)).sort((a,b)=>b.start.localeCompare(a.start))[0];
+  function autoRange(start, events=[]){
+    const d=parseDay(start);
+    if(!d)throw Error("Enter a valid starting date.");
+    const sunday=addDays(start,(7-d.getUTCDay())%7),monday=addDays(sunday,1);
+    return {start,end:events.some(e=>(typeof e==="string"?e:e.date)===monday)?monday:sunday};
+  }
+  function nextPeriod(plans,current,events){
+    const start=addDays(current.end,1);
+    const next=[...plans].filter(p=>p.id!==current.id&&p.start>current.start).sort((a,b)=>a.start.localeCompare(b.start))[0];
+    const range=autoRange(start,events);
+    return {next,...range};
+  }
+  function datePlan(state,date,dates,makeId){
+    const existing=planForDate(state.plans,date);
+    const previous=[...state.plans].filter(p=>p.end<date).sort((a,b)=>b.end.localeCompare(a.end))[0];
+    const isAuto=p=>p?.mode==="Auto"||(p?.id==="current"&&p.mode==="Mon–Sun"&&!p.fixed);
+    if(parseDay(date)?.getUTCDay()===1&&previous?.end===addDays(date,-1)&&isAuto(previous)&&(!existing||isAuto(existing)&&existing.start===date&&!state.plans.some(p=>p.start===addDays(date,1)))){
+      previous.end=date;previous.mode="Auto";
+      const after=addDays(date,1),following=[...state.plans].filter(p=>p.start>=after).sort((a,b)=>a.start.localeCompare(b.start))[0];
+      const range=autoRange(after,dates);
+      if(following&&range.end>=following.start)range.end=addDays(following.start,-1);
+      if(existing){
+        Object.assign(existing,range);
+        for(const e of state.events)if(e.planId===existing.id&&e.date===date)moveEvent(state,e.id,previous.id);
+      }else if(range.end>=range.start)state.plans.push({id:makeId("plan-"),mode:"Auto",...range});
+      return previous;
+    }
+    if(existing)return existing;
+    let start=periodRange("Mon–Sun",date).start;
+    if(previous&&previous.end>=start)start=addDays(previous.end,1);
+    let range=autoRange(start,dates);
+    const next=[...state.plans].filter(p=>p.start>date).sort((a,b)=>a.start.localeCompare(b.start))[0];
+    if(next&&range.end>=next.start)range.end=addDays(next.start,-1);
+    const plan={id:makeId("plan-"),mode:"Auto",...range};
+    state.plans.push(plan);return plan;
+  }
   const sortedEvents = list => [...list].sort((a, b) => a.date.localeCompare(b.date) || String(a.no||"").localeCompare(String(b.no||""), undefined, { numeric: true }));
   const eventList = (state, plan, browseDates = false) => sortedEvents(state.events.filter(e => browseDates ? contains(plan, e.date) : e.planId === plan.id));
   const blankPO = () => ({ status: "Draft", route: "", categories: [], lines: {}, orderStatus: "To order" });
@@ -75,8 +119,8 @@
     if (!venue) return { hire: "", cclgToOrder: false, facilities: [] };
     const hire = venue.hire || "";
     const facilities = fields.map(name => {
-      const value = venue.facilities[name] || {};
-      const status = value.status && value.status !== "Unknown" ? value.status : name === "Linen" && hire === "Only Linen" ? "Provided" : "Unknown";
+      const value = venue.facilities?.[name] || {};
+      const status = value.status && value.status !== "Unknown" ? value.status : hire === "Dry Hire" ? "Not provided" : name === "Linen" && hire === "Only Linen" ? "Provided" : "Unknown";
       return { name, status, amount: value.amount ?? "", note: value.note || "" };
     });
     return { hire, cclgToOrder: ["Dry Hire", "Only Linen"].includes(hire) || facilities.some(x => x.name === "CCLG" && x.status === "Not provided"), facilities };
@@ -89,7 +133,7 @@
     const ensure = item => {
       if (!rows.has(item.id)) {
         const stock = own(counts, item.id) ? quantity(counts[item.id]) : null;
-        rows.set(item.id, { item, stock, remaining: stock, required: 0, unit: 0, direct: 0, picked: 0, topup: 0, by: {} });
+        rows.set(item.id, { item, stock, remaining: stock, required: 0, unit: 0, direct: 0, picked: 0, topup: 0, by: {}, eventNeeds: {} });
       }
       return rows.get(item.id);
     };
@@ -97,7 +141,10 @@
       if (!amount) return;
       const r = ensure(item);
       r.required += amount;
-      if (!toUnit) { r.direct += amount; return; }
+      const need=r.eventNeeds[event.id]||={qty:0,unit:0,direct:0};
+      need.qty+=amount;
+      if (!toUnit) { r.direct += amount;need.direct+=amount;return; }
+      need.unit+=amount;
       const line = r.by[event.id] ||= { qty: 0, picked: 0, topup: r.stock === null ? null : 0, halls: [] };
       r.unit += amount;
       line.qty += amount;
@@ -150,7 +197,7 @@
     if (day && now > day && /^(To plan|To order|To prepare|Not printed)$/.test(status)) return status + " · Overdue";
     return status;
   }
-  const api = { STAFF, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
+  const api = { STAFF, LEGACY_STAFF, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
     itemList, venueFor, facilityProfile, drinkLines, weeklyAllocation, ccgCoversGlassware, stockMatch, taskTone, dueLabel };
   root.WeeklyPlanning = api;

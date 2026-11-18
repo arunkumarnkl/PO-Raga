@@ -23,7 +23,7 @@ for(const name of allowed){
 }
 if(Object.keys(map).length!==allowed.length)throw Error("Embedded asset inventory mismatch");
 const encoded=JSON.stringify(map);
-if(encoded.length>410000)throw Error("Public assets exceed Worker embedding limit");
+if(encoded.length>425000)throw Error("Public assets exceed Worker embedding limit");
 fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\nEMBEDDED_ASSETS[\"/\"]=EMBEDDED_ASSETS[\"/index.html\"];\n",{mode:0o600});
 if(!output)fs.writeFileSync(fileURLToPath(new URL("../planning-embedded.mjs",import.meta.url)),"// Public planning assets only.\nexport const PLANNING_ASSETS="+planningEncoded+";\n",{mode:0o600});
 console.log("Embedded "+allowed.length+" public UI files in Worker bundle; no data-master files included.");
