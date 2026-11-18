@@ -232,12 +232,16 @@ function actualShift(row){
  if(!Number.isSafeInteger(count)||count<0||count>1000||start===null||end===null||start===end)
   throw Error("Enter a staff count and different start and end times for each shift.");
  const length=(end-start+1440)%1440;
- const a=hm(row.breakStart),b=hm(row.breakEnd);let pause=0;
- if(row.breakStart||row.breakEnd){
-  if(a===null||b===null||a===b)throw Error("Enter both break times, or leave both blank.");
+ let pause=row.breakMinutes??0;
+ // Older saved shifts have a clock-time pair. Keep their exact break length.
+ if(row.breakMinutes==null&&(row.breakStart||row.breakEnd)){
+  const a=hm(row.breakStart),b=hm(row.breakEnd);
+  if(a===null||b===null||a===b)throw Error("Invalid saved break times.");
   const offset=(a-start+1440)%1440;pause=(b-a+1440)%1440;
   if(offset+pause>length)throw Error("Breaks must be within the shift.");
  }
+ if(!Number.isSafeInteger(pause)||pause<0)throw Error("Enter a break duration in whole minutes, or 0 for no break.");
+ if(pause>length)throw Error("Break duration cannot be longer than the shift.");
  return {clockMinutes:length,breakMinutes:pause,minutes:(length-pause)*count};
 }
 function staffCalc(s,e){

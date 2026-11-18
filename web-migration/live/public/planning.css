@@ -143,3 +143,8 @@ nav button[aria-current=page],button.primary:hover:not(:disabled){background:var
 .waiter-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px}
 .waiter-columns .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:730px){.waiter-columns{grid-template-columns:1fr}}
+
+.staff-shifts{list-style:none;padding:0;margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.35}
+.staff-shifts li{margin-top:5px}
+.staff-shifts li+li{border-top:1px solid var(--line);padding-top:5px}
+.staff-shifts span{white-space:nowrap}

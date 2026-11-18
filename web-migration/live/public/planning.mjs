@@ -520,6 +520,9 @@ function share(){
   show("Share this planning period",`<p><strong>${html(range(plan()))}</strong></p>${fields(field("share-url","Copy this link",url.href,"url","readonly"))}<p>Recipients sign in with their own accounts. This link does not give anyone additional access.</p>`);
   $("drawer-content").querySelector("input").select();
 }
+function staffShiftSummary(shifts){
+  return shifts.length?`<ol class="staff-shifts">${shifts.map((s,i)=>`<li title="${html(s.label)}"><strong>Shift ${i+1}</strong> · ${s.count} staff<br>${html(s.start)}–${html(s.end)} <span>(${hour(s.breakMinutes/60)} hrs break)</span></li>`).join("")}</ol>`:"";
+}
 function planViewV2() {
   const p=plan(), active=PMode==="month"?{...p,start:month+"-01",end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)}:p;
   const es=E.eventList(state,active,browse||PMode==="month").filter(e=>{
@@ -546,7 +549,7 @@ function planViewV2() {
       ${td(button(e.no,"event",e.id,"row-title"))}${td(button(v?.name||"Not set","event",e.id,"row-title")+(v?.hire?`<span class="sub">${html(v.hire)}</span>`:""))}
       ${td(html(nameOf(state.people,e.plannerId)))}${td(e.sessions.map(x=>`<div class="pax">${html(x.name)} <b>${x.pax}</b></div>`).join("")||"—")}
       ${td(flag(s.staff,"staffing",e.id)+(agencyName(e.staffing)?`<span class="sub"><strong>${html(agencyName(e.staffing))}</strong></span>`:"")+staffingCounts(e.staffing).map(x=>`<span class="sub">${html(x)}</span>`).join(""))}
-      ${showCalc?td(flag(calcLabel,"staff-calc",e.id)):""}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
+      ${showCalc?td(flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts),"staff-calc-cell"):""}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
       ${td(flag(s.po,"drinks-package",e.id)+(e.drinkPackages?`<span class="sub">${html(e.packageLabel)}</span>`:"")+(e.drinkSupplier?`<span class="sub">${html(e.drinkSupplier)}</span>`:"")+(s.ordering?`<span class="sub">${flag(s.ordering)}</span>`:""))}
       ${td(flag(s.bookings[0],"booking",e.id+"|CCG"))}${td(flag(s.unit,"event-dispatch",e.id))}
       ${td(flag(s.bookings[1],"booking",e.id+"|Linen"))}${td(flag(s.bookings[2],"booking",e.id+"|Ice"))}</tr>`;
@@ -572,15 +575,16 @@ function bookingV2(e,k) {
     });
 }
 function waiterShiftRow(shift={}){
+  const breakMinutes=shift.start&&shift.end?M.actualShift(shift).breakMinutes:0;
   return `<div class="entry panel shift-row">${fields(field("shiftLabel","Shift",shift.label||"Floor-waiter shift","text",'maxlength="65"')+
     field("shiftCount","Actual floor waiters",shift.count??"","number",'min="0" max="1000" step="1" required')+
     field("shiftStart","Start",shift.start||"","time","required")+field("shiftEnd","End",shift.end||"","time","required")+
-    field("shiftBreakStart","Break start",shift.breakStart||"","time")+field("shiftBreakEnd","Break end",shift.breakEnd||"","time"))}${button("Remove shift","remove-entry")}</div>`;
+    field("shiftBreakMinutes","Break duration (minutes)",breakMinutes,"number",'min="0" max="1439" step="1"'))}${button("Remove shift","remove-entry")}</div>`;
 }
 function waiterShifts(f){
   return f.getAll("shiftLabel").map((label,i)=>{
     const value=key=>String(f.getAll(key)[i]||"");
-    return {label:String(label).trim()||"Floor-waiter shift",count:value("shiftCount")===""?NaN:Number(value("shiftCount")),start:value("shiftStart"),end:value("shiftEnd"),breakStart:value("shiftBreakStart"),breakEnd:value("shiftBreakEnd")};
+    return {label:String(label).trim()||"Floor-waiter shift",count:value("shiftCount")===""?NaN:Number(value("shiftCount")),start:value("shiftStart"),end:value("shiftEnd"),breakMinutes:Number(value("shiftBreakMinutes")||0)};
   });
 }
 function staffCalcPanel(e){
@@ -591,7 +595,7 @@ function staffCalcPanel(e){
   const actual=`<p><strong>Actual floor-waiter hours</strong> <span id="waiter-actual" aria-live="polite">${res.shifts.length?hour(res.actual/60)+" hrs":"—"}</span></p>`;
   const heading=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>Venue tier</strong> ${html(p?.band||"Not set")} · <strong>Tables</strong> ${res.tables}</div>`;
   if(!allowed("plan:edit")){
-    show("Floor-waiter calc · "+eventLabel(e),heading+suggestion+actual+table(["Shift","Staff","Actual hours"],res.shifts.map(x=>`<tr>${td(html(x.label))}${td(x.count)}${td(hour(x.minutes/60))}</tr>`).join("")||empty("No actual shifts.",3)));return;
+    show("Floor-waiter calc · "+eventLabel(e),heading+suggestion+actual+table(["Shift","Staff","Shift times","Break (hrs)","Actual hours"],res.shifts.map(x=>`<tr>${td(html(x.label))}${td(x.count)}${td(html(x.start+"–"+x.end))}${td(hour(x.breakMinutes/60))}${td(hour(x.minutes/60))}</tr>`).join("")||empty("No actual shifts.",5)));return;
   }
   form("Floor-waiter calc · "+eventLabel(e),heading+
     `<div class="checks">${check("tableService","Table service",c.tableService)}${check("lunchBuffet","Lunch buffet",c.lunchBuffet!==false)}</div>`+
@@ -610,7 +614,7 @@ function staffCalcPanel(e){
 function refreshActualWaiters(frm){
   const rows=waiterShifts(new FormData(frm));
   let label="—";
-  try{if(rows.length)label=hour(rows.reduce((sum,row)=>sum+M.actualShift(row).minutes,0)/60)+" hrs";}catch{label="Complete the shift times";}
+  try{if(rows.length)label=hour(rows.reduce((sum,row)=>sum+M.actualShift(row).minutes,0)/60)+" hrs";}catch(e){label=e.message;}
   $("waiter-actual").textContent=label;
 }
 function drinkPackages(e) {

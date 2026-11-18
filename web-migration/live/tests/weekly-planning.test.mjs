@@ -193,6 +193,7 @@ test("agency roles, legacy staffing counts, calculator inputs and dry hire defau
   assert.equal(state.teams[0].name,"Test staff agency");
   assert.deepEqual(state.teams[0].roles,["Floor waiter","Bartender","Flairtender","Event Manager"]);
   assert.equal(e.staffing.counts["Floor waiter"],4);assert.equal(e.staffing.counts["Event Manager"],1);
+  assert.deepEqual(e.waiterShifts,[{label:"Late shift",count:4,start:"20:00",end:"02:00",breakMinutes:30}]);
   const calc=globalThis.WeeklyMethod.staffCalc(state,e);
   assert.equal(calc.actual,1320);assert.ok(calc.rows.every(x=>!/bar/i.test(x.name)));
   const profile=E.facilityProfile(state.venues[0],state.fields);
@@ -281,4 +282,14 @@ test("Grid defaults, calculation matrix, agency managers and warehouse reference
   const M=globalThis.WeeklyMethod;
   assert.throws(()=>M.actualShift({count:2,start:"19:00",end:"22:00",breakStart:"22:00",breakEnd:"22:15"}),/within the shift/);
  }finally{sql.close();}
+});
+
+test("Break duration is counted per floor waiter and accepts legacy and overnight shifts",()=>{
+ const {actualShift}=globalThis.WeeklyMethod,shift={count:4,start:"20:00",end:"02:00"};
+ assert.deepEqual(actualShift({...shift,breakMinutes:30}),{clockMinutes:360,breakMinutes:30,minutes:1320});
+ assert.equal(actualShift({...shift,breakStart:"23:45",breakEnd:"00:15"}).minutes,1320);
+ assert.equal(actualShift({...shift,breakMinutes:0}).minutes,1440);
+ assert.equal(actualShift(shift).minutes,1440);
+ assert.throws(()=>actualShift({...shift,breakMinutes:361}),/longer than the shift/);
+ for(const invalid of [-10,2.5,"30"])assert.throws(()=>actualShift({...shift,breakMinutes:invalid}),/whole minutes/);
 });
