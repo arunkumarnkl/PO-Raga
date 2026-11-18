@@ -4,6 +4,9 @@ Open **Planning Sheet** from the authenticated purchase-order workspace. The pla
 period is independent of the event date. Moving an event does not change its date or
 delete or recalculate a previously saved PO. The week starts empty where the D1
 schema has no planning data yet. No fake users, venues, orders or stock are seeded.
+Both views share one workspace, login and appearance setting. Planning, stock,
+dispatch, staffing agencies and venue facilities are linked directly from the PO
+workspace. The PO builder, saved orders, recipes and Admin remain in the same app.
 
 ## Roles
 
@@ -17,10 +20,13 @@ schema has no planning data yet. No fake users, venues, orders or stock are seed
 
 ## Process
 
-1. Choose or create a planning period. Enter events and session headcounts manually.
-   As an option, an Operations Manager can review a booking sheet import, match venues
-   and planners, then individually skip, add or merge its rows. New venues must first
-   be created in the existing PO venue master.
+1. Choose or create a planning period. Automatic cycles normally end on Sunday.
+   A following Monday with an event can be included, moving the next cycle's start
+   to Tuesday. Editing a range moves the next cycle's start to the following day.
+   Explicit dates and moving individual events are still supported.
+   Enter events manually or review an Excel import row by row. Rows default to Skip.
+   Approved rows can be assigned by event date, added or matched to existing events.
+   Correct missing information before approval. Manage new venues in the PO venue master.
 2. Use the staffing, facility, linen, ice and CCLG cells to record what is required or
    assigned. The plan keeps the Friday staffing, Monday drinks and Tuesday Unit
    milestones visible. The in-app overdue labels do not send emails to suppliers.
@@ -29,11 +35,15 @@ schema has no planning data yet. No fake users, venues, orders or stock are seed
    headcounts and package selections filled in. For a linked PO with updated planning
    details, it loads those details for review without discarding PO items or quantity
    overrides. **Open saved PO as-is** shows the saved draft. **Save packages only**
-   stays on the planning sheet. Nothing is written to the PO until **Preview & Save**.
-4. **Stock & orders** compiles quantities from saved POs and Unit extras. Missing stock
-   counts are distinct from zero. Stock is committed once in event-date order by
-   product and purchase unit. Route selected product lines or the whole PO using the
-   existing builder and save. The warehouse shortage list can be printed.
+   stays on the planning sheet. Opening the builder does not overwrite a saved PO.
+   The linked planning status updates after saving. To return without opening the
+   exports, use **Save & return to Planning**. Generating all listed Word documents
+   returns to the planning period as well. Generation does not mark an order sent.
+4. **Stock & orders** shows each venue event's quantities plus the weekly requirement,
+   warehouse count, shortage to order to the Unit and direct-to-venue quantities.
+   Direct deliveries do not draw down warehouse stock. Unknown stock is not counted
+   as zero. Garnishes are warehouse-only on new or revised POs. Print **Alcohol inventory**
+   separately from the shortage list.
 5. In the event's **Drinks Pkg** cell, confirm the saved PO revision for Unit dispatch.
    In **From Unit**, prepare and print the weekly matrix or event-by-event pages.
    Add CCLG from Unit or manual accessories on the event. Mark printed after confirming
@@ -41,7 +51,13 @@ schema has no planning data yet. No fake users, venues, orders or stock are seed
 6. **Build PO** also prints a weekly internal copy of saved Drinks POs. Existing **Stored
    POs** supports navigating by date and venue, including supplier Word downloads.
 
-Existing venue records can be linked to availability, hire type, hall and tier profiles.
+Manage staffing agencies, their roles, staff contacts and rates under **Staffing Agency**.
+The assigned agency and role counts show against each event. The staffing calculator
+keeps the calculation and saved inputs visible after saving.
+
+Existing venues can be edited inline in the facility grid, or by applying changes to
+a column across selected venues. Selecting Dry Hire defaults the facilities to
+Not provided. Add any confirmed exceptions afterwards.
 Find them from **Admin Settings → Vendors & Venues** or **Planning → Venues**.
 **Ingredients Master → Review missing Blue Zone items** previews names and pack sizes
 before adding reference products not already matched. Existing ingredients and prices

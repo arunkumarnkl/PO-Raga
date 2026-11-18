@@ -1,7 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ragasaan PO · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
+<title>Ragasaan · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
 <header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
  <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-po" class="secondary">Build PO</button><button type="button" id="po-history-open" class="secondary">Stored POs</button>
+ <a class="secondary" href="/planning.html?section=stock" data-operations-link hidden>Stock &amp; orders</a><a class="secondary" href="/planning.html?section=dispatch" data-operations-link hidden>From Unit</a><a class="secondary" href="/planning.html?section=staffing" data-operations-link hidden>Staffing Agency</a><a class="secondary" href="/planning.html?section=venues" data-operations-link hidden>Venues</a>
  <button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button>
  <button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button><small id="who"></small>
 </nav><span class="environment">STAGING BUILD · SECURE PO</span></header>
@@ -207,6 +208,7 @@
     <section id="po-save-export" class="po-save-export" role="tabpanel" aria-labelledby="po-tab-preview" hidden>
       <div class="po-preview-lead"><h3 id="po-preview-heading" tabindex="-1">Preview &amp; Save</h3><button type="button" class="secondary" id="po-back-calc">Back to Calculation</button></div>
       <button type="button" id="po-save-draft" hidden>Save &amp; load previews</button>
+      <button type="button" id="po-save-return" class="secondary" hidden>Save &amp; return to Planning</button>
       <p id="po-save-status" aria-live="polite"></p>
       <div class="po-delivery-summary">
         <p id="po-delivery-time-summary" class="po-hint"></p>

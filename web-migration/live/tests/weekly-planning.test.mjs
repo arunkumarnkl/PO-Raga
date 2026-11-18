@@ -143,3 +143,65 @@ test("Venue profiles use the existing D1 venue IDs and Blue Zone adds only missi
   assert.equal(sql.prepare("SELECT count(*) AS n FROM po_master_audit").get().n,1);
  }finally{sql.close();}
 });
+
+test("automatic cycles extend through an event Monday and start the next cycle on Tuesday",()=>{
+ const E=globalThis.WeeklyPlanning;
+ let i=0;const id=prefix=>prefix+(++i);
+ const state={plans:[{id:"current",mode:"Auto",start:"2024-01-01",end:"2024-01-07"}],events:[]};
+ assert.deepEqual(E.autoRange("2024-01-01"),{start:"2024-01-01",end:"2024-01-07"});
+ assert.equal(E.datePlan(state,"2024-01-08",["2024-01-08"],id).id,"current");
+ assert.equal(state.plans[0].end,"2024-01-08");
+ assert.deepEqual(state.plans[1],{id:"plan-1",mode:"Auto",start:"2024-01-09",end:"2024-01-14"});
+ const next=E.nextPeriod([],{id:"custom",start:"2024-01-01",end:"2024-01-09"},["2024-01-15"]);
+ assert.equal(next.start,"2024-01-10");assert.equal(next.end,"2024-01-15");
+ const fixed={plans:[{id:"current",mode:"Mon–Sun",fixed:true,start:"2024-01-01",end:"2024-01-07"}],events:[]};
+ assert.notEqual(E.datePlan(fixed,"2024-01-08",["2024-01-08"],id).id,"current");
+});
+test("booking review can fill missing Excel session counts and groups only approved rows by date",()=>{
+ const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
+ let i=0;const uid=prefix=>prefix+ ++i;
+ const state={plans:[{id:"current",mode:"Auto",start:"2024-01-01",end:"2024-01-07"}],events:[],venues:[{id:"v1",name:"Test venue"}],people:[]};
+ const rows=M.importRows(state,{rows:[["Event Date","Venue","Client Name"],["08/01/2024","Test venue","A"],["15/01/2024","Test venue","B"],["TBC","Test venue","Skip"]]});
+ assert.match(rows[0].notices.join(" "),/No session guest counts/);
+ assert.throws(()=>M.applyImport(state,[{...rows[0],action:"add"}],"auto",uid),/at least one guest count/);
+ const r=M.applyImport(state,[{...rows[0],action:"add",counts:{Dinner:50}},{...rows[1],action:"add",counts:{Lunch:75}},{...rows[2],action:"skip"}],"auto",uid);
+ assert.equal(r.created,2);
+ assert.equal(r.state.events[0].planId,"current");
+ assert.equal(E.planForDate(r.state.plans,"2024-01-15").start,"2024-01-09");
+ assert.equal(state.events.length,0,"preview does not mutate saved data");
+});
+test("stock breaks out event quantities without using warehouse stock for direct delivery",()=>{
+ const E=globalThis.WeeklyPlanning;
+ const wine={id:"wine-bottle",name:"Wine",category:"Alcohol",unit:"bottle",pack:1};
+ const p={id:"period",mode:"Auto",start:"2024-01-01",end:"2024-01-07"};
+ const a={...E.blankEvent("a",p.id,"2024-01-02"),po:{status:"Draft",lines:[{item:wine,qty:5,toUnit:false}]}};
+ const b={...E.blankEvent("b",p.id,"2024-01-03"),po:{status:"Ready",lines:[{item:wine,qty:8,toUnit:true}]}};
+ const [r]=E.weeklyAllocation({events:[a,b],stock:{period:{"wine-bottle":3}},customItems:[]},p);
+ assert.deepEqual([r.required,r.stock,r.picked,r.topup,r.direct],[13,3,3,5,5]);
+ assert.deepEqual(r.eventNeeds,{a:{qty:5,unit:0,direct:5},b:{qty:8,unit:8,direct:0}});
+ assert.equal(r.by.a,undefined,"direct stock must not appear in Unit packing");
+});
+test("agency roles, legacy staffing counts, calculator inputs and dry hire defaults round-trip",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const a=await load(request);
+  a.state.teams.push({id:"agency-a",name:"Test staff agency",roles:["Floor waiter","Bartender","Flairtender","Event Manager"],managers:[]});
+  a.state.events.push({...event(a.state),staffing:{teamId:"agency-a",status:"Planned",counts:{"Floor staff":4,"Floor manager":1,"Bartender":2}},
+   calc:{bar:true,arrival:"16:30",carriages:"23:30",givenHours:"22.125"}});
+  assert.equal((await save(request,a)).status,200);
+  const state=(await load(request)).state,e=state.events[0],E=globalThis.WeeklyPlanning;
+  assert.equal(state.teams[0].name,"Test staff agency");
+  assert.deepEqual(state.teams[0].roles,["Floor waiter","Bartender","Flairtender","Event Manager"]);
+  assert.equal(e.staffing.counts["Floor waiter"],4);assert.equal(e.staffing.counts["Event Manager"],1);
+  const calc=globalThis.WeeklyMethod.staffCalc(state,e);
+  assert.equal(calc.given,22.125);assert.ok(calc.rows.some(x=>x.name==="Bar staff"&&x.minutes>0));
+  const profile=E.facilityProfile(state.venues[0],state.fields);
+  assert.ok(profile.facilities.every(f=>f.status==="Not provided"));
+ }finally{sql.close();}
+});
+test("garnishes cannot be assigned to an external supplier",async()=>{
+ const {sourceOf,finalOrders}=await import("../po-engine.mjs");
+ const item={item:"Mint garnish",category:"Garnishes",Source:"Supplier",unit:"Each","Case Size":12};
+ assert.equal(sourceOf(item,"Majestics"),"Unit");
+ assert.equal(finalOrders([],{"50":6},{},{"50":item},{},{"50":"Supplier"})[0].source,"Unit");
+});

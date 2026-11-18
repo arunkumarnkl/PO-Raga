@@ -77,6 +77,9 @@ const server=http.createServer(async(req,res)=>{
     const next=data.state.events.find(e=>e.id===plannedEventId);
     planningWrites++;
     planningState.events[0]={...planningState.events[0],...next};
+    planningState.teams=data.state.teams;
+    planningState.venueProfiles=data.state.venueProfiles||{};
+    planningState.venues=planningState.venues.map(v=>({...v,...planningState.venueProfiles[v.id],facilities:{...v.facilities,...planningState.venueProfiles[v.id]?.facilities}}));
    }
    return json({role:"OPM",csrf:"local",revision:planningWrites,state:planningState});
   }
@@ -180,14 +183,15 @@ function snapshot(data){
   meta:{guestCount:data.guests,tableCount:Object.fromEntries(allMeals.map(m=>[m,data.tables[m]??Math.ceil(data.guests[m]/data.guestsPerTable)]))}};
 }
 async function verifyPlanningHandoff(page,base){
+ page.on("pageerror",error=>console.error("Planning browser error:",error.message));
  await import("../public/planning-engine.mjs");
  const E=globalThis.WeeklyPlanning;
  const event={...E.blankEvent(plannedEventId,"period-test","2026-11-21"),no:"WP-21",title:"Planned reception",venueId:"test-venue",
   dayContactId:"11",dayName:"Event Lead",dayPhone:"07700000011",hall:"Main Hall",
   sessions:[{name:"Breakfast",pax:75},{name:"Lunch",pax:90,hall:"Garden"},{name:"Reception",pax:110,hall:"Terrace"},{name:"Dinner",pax:130,hall:"Ballroom"}]};
  planningState={plans:[{id:"period-test",mode:"Mon–Sun",start:"2026-11-16",end:"2026-11-22"}],events:[event],
-  venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,facilities:{}}],
-  fields:[],people:[],staffRecords:[],teams:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{}};
+  venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{Ice:{status:"Provided"}}}],
+  fields:["Ice","Linen"],people:[],staffRecords:[],teams:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
  const priorCreates=creates,priorUpdates=updates;
  const openPackages=async()=>{await page.goto(base+"/planning.html");await page.locator('[data-op="drinks-package"]').click();};
  const toBuilder=async()=>{
@@ -231,6 +235,43 @@ async function verifyPlanningHandoff(page,base){
  assert.ok(page.url().endsWith("/planning.html"));
  assert.equal(creates,priorCreates);
  assert.equal(updates,priorUpdates);
+
+ await page.getByRole("button",{name:"Staffing Agency",exact:true}).click();
+ await page.getByRole("button",{name:"+ Add agency",exact:true}).click();
+ const agency=page.locator("#drawer");
+ await agency.getByLabel("Name",{exact:true}).fill("Example Agency");
+ await agency.getByLabel("Bartender",{exact:true}).check();
+ await agency.getByRole("button",{name:"Save",exact:true}).click();
+ await page.getByText("Staffing agency saved.",{exact:true}).waitFor();
+ assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender/s);
+ assert.equal(await page.getByRole("button",{name:"Teams",exact:true}).count(),0);
+ await page.getByRole("button",{name:"Planning Sheet",exact:true}).click();
+ await page.locator('[data-op="staffing"]').click();
+ await agency.locator('select[name="agency"]').selectOption({label:"Example Agency"});
+ await agency.getByLabel("Bartender required",{exact:true}).fill("3");
+ await agency.getByRole("button",{name:"Save staffing",exact:true}).click();
+ await page.getByText("Staffing updated.",{exact:true}).waitFor();
+ assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender 3/s);
+
+ await page.locator('[data-op="staff-calc"]').first().click();
+ await agency.getByLabel(/Given Hrs/).fill("3.125");
+ await agency.getByRole("button",{name:"Calculate and save",exact:true}).click();
+ await agency.getByText("Calculation saved.",{exact:true}).waitFor();
+ assert.equal(planningState.events[0].calc.givenHours,"3.125");
+ assert.match(await agency.locator("#staff-calc-result").innerText(),/Given hours/);
+ await agency.getByRole("button",{name:"Close",exact:true}).click();
+
+ await page.getByRole("button",{name:"Venues",exact:true}).click();
+ await page.getByLabel("Sample Hall hire type",{exact:true}).selectOption("Dry Hire");
+ await page.getByText("Venue profile updated.",{exact:true}).waitFor();
+ assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Not provided");
+ await page.getByRole("button",{name:"Batch edit a column",exact:true}).click();
+ await agency.getByLabel("Column",{exact:true}).selectOption("status|Ice");
+ await agency.getByLabel("New availability",{exact:true}).selectOption("Provided");
+ await agency.getByLabel("Select all venues",{exact:true}).check();
+ await agency.getByRole("button",{name:"Apply column changes",exact:true}).click();
+ await page.getByText("Updated 1 venue profiles.",{exact:true}).waitFor();
+ assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Provided");
 }
 async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));

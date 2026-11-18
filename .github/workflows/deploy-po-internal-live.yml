@@ -164,6 +164,10 @@ jobs:
                planjs=$(curl --max-time 10 -fsSL "$host/planning.mjs?revision=$GITHUB_SHA-$attempt") &&
                grep -qF 'Save packages & open Build PO' <<< "$planjs" &&
                grep -qF 'refreshPlanningDraft' <<< "$pojs" &&
+               grep -qF 'Batch edit a column' <<< "$planjs" &&
+               grep -qF 'Print alcohol inventory' <<< "$planjs" &&
+               grep -qF 'Staffing Agency' <<< "$planjs" &&
+               grep -qF 'id="po-save-return"' <<< "$html" &&
                grep -q 'id="po-history-venue"' <<< "$html" &&
                grep -q 'selectArchiveOrder' <<< "$pojs" &&
                grep -qF 'const groups=CATEGORY_SEQUENCE.filter(name=>!category||name===category);' <<< "$pojs" &&

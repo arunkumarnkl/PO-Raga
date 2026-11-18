@@ -275,7 +275,8 @@ main{width:calc(100% - 24px);max-width:1760px;padding:18px clamp(6px,1.2vw,22px)
 [hidden]{display:none!important}
 .po-workspace-nav,.po-live-actions,.po-live-title,.po-session-summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .po-workspace-nav{margin:0 0 8px}
-.po-workspace-nav button,.po-live-actions button{font-size:12px;padding:7px 11px}
+.po-workspace-nav button,.po-live-actions button,.po-workspace-nav [data-operations-link]{font-size:12px;padding:7px 11px}
+.po-workspace-nav [data-operations-link]{color:inherit;background:white;border:1px solid var(--po-e6e0f2,#e6e0f2);border-radius:7px;text-decoration:none;font-weight:650}
 .po-workspace-nav button[aria-current],#open-admin-studio[aria-current]{background:var(--po-6245a6, #6245a6);color:#fff;border-color:var(--po-6245a6, #6245a6)}
 #po-workspace.po-live-workspace{max-width:none;margin-top:0;padding:12px;background:var(--po-f6f3fb, #f6f3fb)}
 .po-live-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:1px 1px 9px}
