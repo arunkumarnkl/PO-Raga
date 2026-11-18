@@ -5,6 +5,9 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 const root=fileURLToPath(new URL("../public/",import.meta.url));
 const allowed=["index.html","app.mjs","admin-ui.mjs","price-import.mjs","hybrid-ui.mjs","po-ui.mjs","permissions.mjs","style.css",...["negroni","rob-roy","white-russian","espresso"].map(name=>"recipe-photos/"+name+".jpg")];
+const planning=["planning.html","planning.css","planning.mjs","planning-engine.mjs","planning-method.mjs","planning-import.mjs"];
+const planningEncoded=JSON.stringify(Object.fromEntries(planning.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])));
+if(planningEncoded.length>145000)throw Error("Public Planning assets exceed Worker embedding limit");
 const internal=process.argv.includes("--internal");
 const output=process.argv.slice(2).find(arg=>arg!=="--internal");
 const map={};
@@ -20,6 +23,7 @@ for(const name of allowed){
 }
 if(Object.keys(map).length!==allowed.length)throw Error("Embedded asset inventory mismatch");
 const encoded=JSON.stringify(map);
-if(encoded.length>400000)throw Error("Public assets exceed Worker embedding limit");
+if(encoded.length>410000)throw Error("Public assets exceed Worker embedding limit");
 fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\nEMBEDDED_ASSETS[\"/\"]=EMBEDDED_ASSETS[\"/index.html\"];\n",{mode:0o600});
+if(!output)fs.writeFileSync(fileURLToPath(new URL("../planning-embedded.mjs",import.meta.url)),"// Public planning assets only.\nexport const PLANNING_ASSETS="+planningEncoded+";\n",{mode:0o600});
 console.log("Embedded "+allowed.length+" public UI files in Worker bundle; no data-master files included.");

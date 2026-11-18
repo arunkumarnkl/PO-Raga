@@ -1,0 +1,261 @@
+(function methodModule(root) {
+"use strict";
+const E = typeof module !== "undefined" && module.exports ? require("./engine.js") : root.WeeklyPlanning;
+const norm = s => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+const ROLES = ["Waiter","Porter","Manager","Supervisor","Butler","Wine waiter","Hostess","Bar Back","Bar staff","Mixologist","Flair Bartender","Cloakroom attendant"];
+const TYPES = ["CCLG","ICE","DRINKS","LINEN","Warehouse"];
+const ROLE_MATCH = {"Floor manager":["Manager","Supervisor"],"Floor staff":["Waiter","Porter"],"Bar staff":["Bar staff","Bar Back","Flair Bartender"]};
+const roleFits = (eventRole, recordRole) => (ROLE_MATCH[eventRole] || [eventRole]).some(x=>norm(x)===norm(recordRole));
+const contactsFor = (s,t) => s.suppliers.filter(x=>x.type===t);
+function init(s) {
+  s.suppliers ||= [];
+  s.staffRecords ||= [];
+  s.users ||= [];
+  if (!s.methodV2) {
+    for(const ev of s.events){
+      if(ev.no&&!ev.importRef)ev.importRef=ev.no;
+      ev.manualNo=false;
+    }
+    autoNumbers(s);
+    s.methodV2=true;
+  }
+  return s;
+}
+function supplierType(k) { return ({CCG:"CCLG",Linen:"LINEN",Ice:"ICE",Drinks:"DRINKS"})[k]; }
+function bookingDefault(s,e,k) {
+  const v=E.venueFor(s,e),p=E.facilityProfile(v,s.fields);
+  if(k==="Linen"){const st=p.facilities.find(x=>x.name==="Linen")?.status;return st==="Provided"?"Not required":st==="Not provided"?"To assign":"Check availability";}
+  if(k==="CCG"){
+    if(p.cclgToOrder)return "To assign";
+    const relevant=p.facilities.filter(x=>["CCLG","Cutlery","Crockery","Glassware","Ramekins","Jugs"].includes(x.name));
+    if(v?.hire==="Limited Availability"||relevant.some(x=>["Limited","Not provided"].includes(x.status)))return "Check availability";
+    return (v?.hire==="Full Hire"||relevant.some(x=>x.name==="CCLG"&&x.status==="Provided"))?"Not required":"Check availability";
+  }
+  const ice=p.facilities.find(x=>x.name==="Ice")?.status;
+  return ice==="Provided"?"Not required":ice==="Not provided"?"To assign":"Check availability";
+}
+function autoNumbers(s) {
+  const grouped=new Map();
+  for(const event of s.events){if(!grouped.has(event.date))grouped.set(event.date,[]);grouped.get(event.date).push(event);}
+  for(const rows of grouped.values()){
+    const used=new Set(rows.filter(x=>x.manualNo&&x.no).map(x=>String(x.no).toLowerCase()));
+    rows.sort((a,b)=>(E.venueFor(s,a)?.name||"").localeCompare(E.venueFor(s,b)?.name||"","en-GB",{sensitivity:"base"})||
+      (a.hall||"").localeCompare(b.hall||"")||a.id.localeCompare(b.id));
+    let n=1;
+    for(const e of rows)if(!e.manualNo||!e.no){
+      while(used.has(String(n)))n++;
+      const next=String(n++);
+      if(e.no&&e.no!==next)E.markChange(e,false);
+      e.no=next;used.add(next);
+    }
+  }
+}
+const aliases={
+  venue:["venue","venue name","location","event venue"],
+  date:["event date","booking date","date of event","date"],
+  lunch:["heads lunch","lunch guest nos","lunch guests","lunch pax","pax lunch","lunch"],
+  dinner:["heads dinner","dinner guest nos","dinner guests","dinner pax","pax dinner","dinner"],
+  breakfast:["heads breakfast","breakfast guests","breakfast pax","breakfast"],
+  ref:["event reference","booking reference","reference","event ref","booking ref"],
+  planner:["planner","planner name","sold by","event planner","contact on the day"],
+  title:["client name","event name","event title","client"],
+  hall:["hall","hall name","room","function room"],
+  hire:["venue hire","hire type","venue hire type"]
+};
+function headerMatch(row) {
+  const normalized=row.map(norm);
+  return Object.fromEntries(Object.entries(aliases).flatMap(([key,choices])=>{
+    for(const choice of choices){const i=normalized.indexOf(choice);if(i>=0)return [[key,i]];}
+    return [];
+  }));
+}
+function importDate(raw, date1904=false){
+  const x=String(raw??"").trim();
+  if(!x)return "";
+  if(/^\d+(?:\.\d+)?$/.test(x)){
+    const serial=Math.floor(Number(x));if(serial<(date1904?0:1)||serial>90000||!date1904&&serial===60)return "";
+    return new Date(Date.UTC(date1904?1904:1899,date1904?0:11,date1904?1:31)+(serial-(!date1904&&serial>60?1:0))*86400000).toISOString().slice(0,10);
+  }
+  const iso=x.match(/^(\d{4}-\d\d-\d\d)(?:[T ].*)?$/);
+  if(iso)return E.parseDay(iso[1])?iso[1]:"";
+  const build=(y,m,d)=>{
+    if(String(y).length===2)y=2000+Number(y);
+    const s=[y,String(m).padStart(2,"0"),String(d).padStart(2,"0")].join("-");
+    return E.parseDay(s)?s:"";
+  };
+  const a=x.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})(?:\s.*)?$/);
+  if(a)return build(a[3],a[2],a[1]);
+  const b=x.match(/^(\d{1,2})[-\s]([a-z]{3,9})[-\s](\d{2}|\d{4})$/i);
+  if(b){const m=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(b[2].slice(0,3).toLowerCase())+1;return m?build(b[3],m,b[1]):"";}
+  return "";
+}
+function pax(raw) {
+  const s=String(raw??"").trim();
+  if(!s)return null;
+  const clean=s.replace(/\s+(?:pax|guests?|people)$/i,"").replace(/^(?=\d{1,3}(?:,\d{3})+(?:\.0+)?$)([\d,]+)/,x=>x.replace(/,/g,""));
+  return /^\d+(?:\.0+)?$/.test(clean)&&Number(clean)<=100000?Number(clean):NaN;
+}
+function distance(a,b) {
+  let d=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=0;i<a.length;i++){
+    const next=[i+1];
+    for(let j=0;j<b.length;j++)next.push(Math.min(d[j+1]+1,next[j]+1,d[j]+(a[i]!==b[j]?1:0)));
+    d=next;
+  }
+  return d.at(-1);
+}
+function suggest(list,value) {
+  const key=norm(value);if(!key)return {exact:null,near:[]};
+  const exact=list.filter(x=>norm(x.name)===key);
+  const near=list.map(x=>({x,d:distance(key,norm(x.name))})).filter(x=>x.d<=Math.max(1,Math.min(5,Math.floor(key.length*.32)))).sort((a,b)=>a.d-b.d).slice(0,4).map(x=>x.x);
+  return {exact:exact.length===1?exact[0]:null,near};
+}
+function importRows(s,sheet) {
+  let header=-1, map={};
+  for(let i=0;i<Math.min(sheet.rows.length,40);i++){
+    const m=headerMatch(sheet.rows[i]);
+    if(m.venue!==undefined&&m.date!==undefined&&(m.lunch!==undefined||m.dinner!==undefined)){header=i;map=m;break;}
+  }
+  if(header<0)throw Error("Could not identify the event headers. Include Event Date, Venue and HEADS LUNCH or HEADS DINNER.");
+  return sheet.rows.slice(header+1).flatMap((r,i)=>{
+    const get=k=>String(r[map[k]]??"").trim();
+    if(!Object.keys(map).some(k=>get(k)))return [];
+    const venueText=get("venue"), date=importDate(get("date"),sheet.date1904);
+    const vs=suggest(s.venues,venueText), ps=suggest(s.people,get("planner"));
+    const sessionRaw={Breakfast:get("breakfast"),Lunch:get("lunch"),Dinner:get("dinner")};
+    const notices=[];
+    if(!venueText)notices.push("Venue missing");
+    else if(!vs.exact)notices.push(vs.near.length?"Check venue spelling":"Venue not in database");
+    if(!date)notices.push("Correct the event date");
+    if(get("planner")&&!ps.exact)notices.push("Confirm planner");
+    const counts=Object.fromEntries(Object.entries(sessionRaw).map(([k,v])=>{
+      const n=pax(v);if(Number.isNaN(n))notices.push("Correct "+k+" guests");
+      return [k,Number.isNaN(n)?v:n];
+    }));
+    return [{row:i+header+2,venueText,venueId:vs.exact?.id||"",venueSuggestions:vs.near.map(x=>x.name),date,dateRaw:get("date"),
+      ref:get("ref"),plannerText:get("planner"),plannerId:ps.exact?.id||"",plannerSuggestions:ps.near.map(x=>x.name),title:get("title"),hall:get("hall"),hire:get("hire"),counts,notices}];
+  });
+}
+const guestSignature = sessions => JSON.stringify(["Breakfast","Lunch","Dinner"].map(k=>sessions.find(s=>norm(s.name)===norm(k))?.pax??null));
+const countSessions = counts => Object.entries(counts).filter(([,v])=>v!==null).map(([name,pax])=>({name,pax}));
+function duplicateCandidates(s,r) {
+  const ref=norm(r.ref), byRef=ref?s.events.filter(e=>norm(e.importRef)===ref):[];
+  if(byRef.length)return byRef.map(e=>({e,reason:"Same booking reference"}));
+  const exact=guestSignature(countSessions(r.counts));
+  return s.events.filter(e=>e.date===r.date&&(r.venueId?e.venueId===r.venueId:norm(E.venueFor(s,e)?.name)===norm(r.venueText)))
+    .map(e=>{
+      const overlap=guestSignature(e.sessions)===exact;
+      const hall=r.hall&&e.hall&&norm(r.hall)===norm(e.hall);
+      const conflict=r.hall&&e.hall&&!hall;
+      return {e,reason:overlap&&!conflict?"Same venue, date and guests"+(hall?", same hall":""):hall?"Same venue, date and hall":"Same venue and date · confirm whether separate"};
+    });
+}
+function applyImport(s,approved,planId,id) {
+  const work=E.clone(s);let changed=0,created=0,merged=0,venues=0;
+  const plan=work.plans.find(p=>p.id===planId);if(!plan)throw Error("Choose a valid planning period.");
+  for(const row of approved){
+    if(row.action==="skip"||!row.action)continue;
+    if(row.action!=="add"&&row.action!=="merge")throw Error("Choose Add, Merge or Skip.");
+    const failure=text=>{throw Error("Row "+row.row+" · "+text);};
+    if(!E.parseDay(row.date))failure("enter a valid date.");
+    if(!Object.values(row.counts).every(x=>x===null||Number.isInteger(x)&&x>=0&&x<=100000))failure("correct the guest count.");
+    if(!Object.values(row.counts).some(x=>x!==null))failure("enter at least one guest count.");
+    if(row.plannerId&&!work.people.some(x=>x.id===row.plannerId))failure("choose a saved planner or leave it unassigned.");
+    let v=work.venues.find(x=>x.id===row.venueId);
+    if(row.venueId==="__new__"){
+      if(!norm(row.venueText))failure("enter the new venue name.");
+      v=work.venues.find(x=>norm(x.name)===norm(row.venueText));
+      if(!v){
+        v={id:id("venue-"), name:row.venueText.trim(), halls:row.hall?[row.hall]:[], hire:E.HIRE.find(x=>norm(x)===norm(row.hire))||"", facilities:{}};
+        work.venues.push(v);venues++;
+      }
+    }
+    if(!v)failure("select a saved venue or explicitly create one.");
+    const resolved={...row,venueId:v.id},c=duplicateCandidates(work,resolved);
+    if(row.action==="add"&&c.length&&!row.separate)failure("review possible duplicates and confirm it is a separate event, or choose Merge.");
+    if(row.action==="add"&&row.ref&&c.some(x=>norm(x.e.importRef)===norm(row.ref)))failure("a booking reference already exists. Merge or skip.");
+    let e;
+    if(row.action==="merge"){
+      e=c.find(x=>x.e.id===row.target)?.e;
+      if(!e)failure("select a matching event for the merge.");
+      merged++;
+    } else {
+      e=E.blankEvent(id("event-"),planId,row.date);work.events.push(e);created++;
+    }
+    e.date=row.date;e.venueId=v.id;
+    if(row.title)e.title=row.title;
+    if(row.ref)e.importRef=row.ref;
+    if(row.hall)e.hall=row.hall;
+    if(row.plannerId){
+      e.plannerId=row.plannerId;
+      if(!e.dayName||e.dayContactId===row.plannerId){const p=work.people.find(x=>x.id===row.plannerId);e.dayContactId=p.id;e.dayName=p.name;e.dayPhone=p.phone;}
+    }
+    for(const {name,pax:p} of countSessions(row.counts)){
+      const old=e.sessions.find(x=>norm(x.name)===norm(name));
+      if(old)old.pax=p;
+      else e.sessions.push({name,pax:p,hall:"",pack:"No drinks"});
+    }
+    E.markChange(e,true);changed++;
+  }
+  autoNumbers(work);
+  return {state:work,changed,created,merged,venues};
+}
+function hm(s){
+  const m=String(s||"").match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  return m?Number(m[1])*60+Number(m[2]):null;
+}
+function staffCalc(s,e){
+  const opts=e.calc||{}, v=E.venueFor(s,e), band=v?.band||"";
+  const paxBy=k=>e.sessions.find(x=>norm(x.name)===norm(k))?.pax||0;
+  const dinner=paxBy("Dinner"), lunch=paxBy("Lunch"), bf=paxBy("Breakfast");
+  const missing=[], rows=[];let incomplete=false;
+  const tablePax=dinner||lunch||bf;
+  const ratio=Number(opts.guestsPerTable)===10?10:12;
+  const tables=opts.tables!==""&&opts.tables!=null?E.quantity(opts.tables):Math.ceil(tablePax/ratio);
+  if(opts.tableService&&tablePax>0){
+    if(!band){missing.push("Set Regular or Premium on the venue profile.");incomplete=true;}
+    if(!tables){missing.push("Enter a positive table count or a guest count.");incomplete=true;}
+    if(band&&tables){
+      const near=Math.floor(tables/2),far=tables-near,premium=band==="Premium";
+      const n=Math.ceil(premium?tables*2/3:near*2/4+far*2/3);
+      const setup=tables*(premium?40:30),clear=tables*(premium?20:15);
+      rows.push({name:"Table-service waiters",staff:n,minutes:n*360+setup+clear,formula:(premium?`${tables} × 2/3`:`${near} near × 2/4 + ${far} far × 2/3`)+`; ${n} × 6h service, ${setup}m setup, ${clear}m clear`});
+    }
+  }
+  if(lunch>0&&opts.lunchBuffet!==false&&!(opts.tableService&&!dinner)){
+    const n=Math.ceil(lunch/20);
+    rows.push({name:"Lunch buffet waiters",staff:n,minutes:n*(240+15),formula:`${n} × 4h service and closing + ${n} × 15m opening`});
+  }
+  if(bf>0){
+    const minutes=Number(opts.breakfastMinutes)||120;
+    const n=Math.ceil(bf/30);rows.push({name:"Breakfast waiters",staff:n,minutes:n*minutes,formula:`${n} × ${minutes}m including setup, service and close`});
+  }
+  if(opts.bar){
+    const max=opts.barPax!==""&&opts.barPax!=null?E.quantity(opts.barPax):Math.max(0,...e.sessions.map(x=>x.pax));
+    const n=Math.ceil(max/75),a=hm(opts.arrival),b=hm(opts.carriages);
+    if(!n){missing.push("Enter bar guests.");incomplete=true;}
+    if(a===null||b===null||a===b){missing.push("Enter separate guest arrival and carriages times for bar hours.");incomplete=true;}
+    if(opts.lunchSoft&&lunch&&!opts.lunchStart){missing.push("Enter the lunch start time for the extra soft-drink hour.");incomplete=true;}
+    if(n){
+      const prefix=tables*15,closing=tables*8;
+      let time=null, extra=0;
+      if(a!==null&&b!==null&&a!==b){
+        time=(b<a?b+1440:b)-a+15;
+        const t=hm(opts.lunchStart);
+        if(opts.lunchSoft&&lunch&&t!==null){
+          const start=a-15,end=start+time;
+          const overlap=Math.max(0,Math.min(t,end)-Math.max(t-60,start));
+          extra=60-overlap;
+        }
+      }
+      rows.push({name:"Bar staff",staff:n,minutes:time===null||opts.lunchSoft&&lunch&&!opts.lunchStart?null:n*(time+extra)+prefix+closing,formula:`${n} × bar service${extra?" plus "+extra+"m lunch cover":""}; ${prefix}m setup, ${closing}m close`});
+    }
+  }
+  if(!rows.length&&!incomplete)missing.push("Enter a supported service type and guest counts.");
+  const total=rows.reduce((a,b)=>a+(b.minutes||0),0);
+  const given=opts.givenHours===""||opts.givenHours==null?null:Number(opts.givenHours);
+  return {rows,missing,total,incomplete,tables,given,delta:given!==null&&!incomplete&&rows.length?given-total/60:null};
+}
+const api={norm,ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,duplicateCandidates,applyImport,staffCalc};
+if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WeeklyMethod=api;
+})(globalThis);

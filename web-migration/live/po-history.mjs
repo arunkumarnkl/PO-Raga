@@ -1,3 +1,4 @@
+import {getPlanningEvent} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
@@ -86,12 +87,20 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===2&&method==="POST"){
   let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   if(!calculated.snapshot.order.length)return refuse("EMPTY_PURCHASE_ORDER",422);
+  let link=null;
+  if(input.planningEventId){
+   if(session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
+   link=await getPlanningEvent(env.DB,String(input.planningEventId));
+   if(!link)return refuse("PLANNING_EVENT_NOT_FOUND",404);
+   if(link.order||input.planningInputStamp!==link.stamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
+  }
   const y=year(),increment=await env.DB.prepare("INSERT INTO po_number_counters(year,last_value) VALUES (?,1) ON CONFLICT(year) DO UPDATE SET last_value=last_value+1 RETURNING last_value").bind(y).first();
   const number="RAG-"+y+"-"+String(increment.last_value).padStart(5,"0"),id=crypto.randomUUID(),ts=clock(),p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot);
-  await env.DB.batch([
+  try{await env.DB.batch([
     env.DB.prepare("INSERT INTO po_orders(id,po_number,created_by,event_name,event_date,venue,status,plan_json,snapshot_json,revision,created_at,updated_at) VALUES (?,?,?,?,?,?, 'Draft',?,?,1,?,?)").bind(id,number,session.id,calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,ts,ts),
-    env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,1,?,?,?,?)").bind(id,session.id,p,s,ts)
-  ]);
+    env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,1,?,?,?,?)").bind(id,session.id,p,s,ts),
+    ...(link?[env.DB.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) VALUES (?,?,?)").bind(link.event.id,id,link.stamp)]:[])
+  ]);}catch(e){if(link&&String(e.message).includes("weekly_planning_po_links.event_id"))return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);throw e;}
   return send({ok:true,order:{id,number,revision:1,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_SAVED_NOT_ISSUED"},201);
  }
  const id=segments[2];if(!id||!/^[0-9a-f-]{36}$/i.test(id))return refuse("NOT_FOUND",404);
@@ -152,10 +161,26 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
   let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let linked=null;
+  if(input.planningEventId&&input.planningInputStamp){
+   if(session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
+   linked=await getPlanningEvent(env.DB,String(input.planningEventId));
+   if(linked?.order?.id!==id||linked.stamp!==input.planningInputStamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
+  }
   const next=record.revision+1,p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot),ts=clock();
-  const updated=await env.DB.prepare("UPDATE po_orders SET event_name=?,event_date=?,venue=?,plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft'").bind(calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,next,ts,id,record.revision).run();
-  if(!updated.meta?.changes)return refuse("REVISION_CONFLICT",409);
-  await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
+  const update=env.DB.prepare("UPDATE po_orders SET event_name=?,event_date=?,venue=?,plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft'").bind(calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,next,ts,id,record.revision);
+  if(linked){
+   const [updated]=await env.DB.batch([
+    update,
+    env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,next,session.id,p,s,ts),
+    env.DB.prepare("UPDATE weekly_planning_po_links SET input_stamp=? WHERE order_id=? AND changes()=1").bind(linked.stamp,id)
+   ]);
+   if(!updated.meta?.changes)return refuse("REVISION_CONFLICT",409);
+  }else{
+   const updated=await update.run();
+   if(!updated.meta?.changes)return refuse("REVISION_CONFLICT",409);
+   await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
+  }
   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED"});
  }
  if(segments.length===4&&segments[3]==="purge"&&method==="POST"){

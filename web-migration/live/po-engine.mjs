@@ -208,7 +208,7 @@ for(const drink of input.drinks||[]){
 const cocktails=Object.fromEntries(["Reception","Dinner"].map(session=>[session,cocktailDemand(groupedDrinks[session],parsed.recipes,masters,matrix,input.alcoholPackage===true,softEnabled)]));
 const c={raw:sumParts(cocktails.Reception.raw,cocktails.Dinner.raw),names:{},issues:[...new Set([...cocktails.Reception.issues,...cocktails.Dinner.issues])],excluded:[...new Set([...cocktails.Reception.excluded,...cocktails.Dinner.excluded])]};
 for(const part of Object.values(cocktails))for(const [iid,names] of Object.entries(part.names))c.names[iid]=[...new Set([c.names[iid],names].filter(Boolean))].join(" · ");
-const a=input.alcoholPackage===true?alcoholDemand((input.alcohol||[]).filter(item=>softEnabled||!isSoftPackageProduct(masters[id(item.id)])),matrix,masters,guests.Dinner,[n(settings.Alcohol_First_Variant_Share,0.7),n(settings.Alcohol_Second_Variant_Share,0.3)]):{raw:{},display:[],issues:[],missingGuides:{},sessions:{}};
+const a=input.alcoholPackage===true?alcoholDemand((input.alcohol||[]).filter(item=>softEnabled||!isSoftPackageProduct(masters[id(item.id)])),matrix,masters,input.alcoholGuests??guests.Dinner,[n(settings.Alcohol_First_Variant_Share,0.7),n(settings.Alcohol_Second_Variant_Share,0.3)]):{raw:{},display:[],issues:[],missingGuides:{},sessions:{}};
 const overrideMeals=input.mealOverrides||{};const appliedOverrides=new Set();
 const merged=m.details.map(x=>{
  const pack=packFactor(masters[x.id]),override=overrideMeals[x.id]?.[x.meal];

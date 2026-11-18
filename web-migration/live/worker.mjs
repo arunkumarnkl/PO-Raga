@@ -5,6 +5,8 @@ import recipeAtlas2 from "./generated-recipe-assets-2.mjs";
 import recipeAtlas3 from "./generated-recipe-assets-3.mjs";
 import recipeAtlas4 from "./generated-recipe-assets-4.mjs";
 const recipeAtlases=[recipeAtlas0,recipeAtlas1,recipeAtlas2,recipeAtlas3,recipeAtlas4];
+import {planningAccess,planningRoute} from "./weekly-planning.mjs";
+import {PLANNING_ASSETS} from "./planning-embedded.mjs";
 import {EMBEDDED_ASSETS} from "./static-embedded.mjs";
 import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,verifyPassword,cookieValue,sameOrigin,secureSecretMatch,equalBytes} from "./auth.mjs";
 import {getCatalog} from "./catalog.mjs";
@@ -205,7 +207,7 @@ async function route(request,env){
  if(path==="/api/setup/admin"&&method==="POST")return installAdmin(request,env);
  if(path==="/api/auth/login"&&method==="POST")return signIn(request,env);
  const session=await sessionFor(request,env.DB);
- if(path==="/api/auth/me"&&method==="GET")return session?json(publicProfile(session)):anonymous();
+ if(path==="/api/auth/me"&&method==="GET")return session?json({...publicProfile(session),planningOnly:(await planningAccess(env.DB,session)).exclusive}):anonymous();
  if(path==="/api/auth/logout"&&method==="POST"){
   if(!session)return anonymous();if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   await env.DB.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(session.token_hash).run();
@@ -214,6 +216,9 @@ async function route(request,env){
  if(path==="/api/auth/password"&&method==="POST")return changePassword(request,env.DB,session);
  if(!session)return anonymous();
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
+ const access=await planningAccess(env.DB,session);
+ if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
+ if(access.exclusive&&(method!=="GET"||!["/api/po/workspace-settings","/api/po/company-logo","/api/po/titles"].includes(path)))return fault(403,"ROLE_FORBIDDEN");
  if(path==="/api/po/workspace-settings"){
   if(method==="GET"){
    const settings=await env.DB.prepare("SELECT navigation,theme FROM po_workspace_settings WHERE singleton=1").first();
@@ -285,10 +290,11 @@ export default {async fetch(request,env){
    const bytes=Uint8Array.from(atob(image),c=>c.charCodeAt(0));
    return new Response(bytes,{headers:{"Content-Type":"image/jpeg","Cache-Control":"public, max-age=86400","X-Content-Type-Options":"nosniff"}});
   }
-  if(Object.hasOwn(EMBEDDED_ASSETS,asset)){
+  const assets=Object.hasOwn(PLANNING_ASSETS,asset)?PLANNING_ASSETS:EMBEDDED_ASSETS;
+  if(Object.hasOwn(assets,asset)){
    const jpeg=asset.startsWith("/recipe-photos/")&&asset.endsWith(".jpg");
    const type=jpeg?"image/jpeg":asset.endsWith(".css")?"text/css; charset=utf-8":asset.endsWith(".mjs")?"text/javascript; charset=utf-8":"text/html; charset=utf-8";
-   return new Response(jpeg?Uint8Array.from(atob(EMBEDDED_ASSETS[asset]),letter=>letter.charCodeAt(0)):EMBEDDED_ASSETS[asset],{status:200,headers:{
+   return new Response(jpeg?Uint8Array.from(atob(assets[asset]),letter=>letter.charCodeAt(0)):assets[asset],{status:200,headers:{
     "Content-Type":type,"Cache-Control":"no-store, max-age=0","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY",
     "Referrer-Policy":"no-referrer",
     "Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"

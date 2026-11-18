@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ragasaan weekly planning and Blue Zone dispatch">
+  <title>Weekly Planning Sheet · Ragasaan Operations</title>
+  <link rel="stylesheet" href="planning.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wordmark">RAGASAAN OPERATIONS</div>
+    <div class="tools">
+      <span id="role-label">Checking sign-in…</span>
+      <a href="/">PO workspace</a>
+    </div>
+  </header>
+  <main>
+    <nav id="navigation" aria-label="Workspace"></nav>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+    <div id="screen"><p>Loading shared planning sheet…</p></div>
+    <footer><span>Ragasaan internal operations · shared planning and dispatch</span></footer>
+  </main>
+  <dialog id="drawer" aria-labelledby="drawer-title">
+    <div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div>
+    <div id="drawer-content"></div>
+  </dialog>
+  <section id="print-area" aria-label="Print layout"></section>
+  <script type="module" src="/planning.mjs"></script>
+</body>
+</html>
