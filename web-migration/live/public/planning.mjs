@@ -481,7 +481,7 @@ function venueView(){
   }).join("");
   return `<div class="bar"><h1>Venue profiles</h1><div class="tools">${button("Batch edit a column","batch-venue","","primary")}${button("+ Add facility field","new-facility")}</div></div>
   <p class="notice">Y = provided · X = not provided · LTD = limited · N/A = unknown. CCLG set to X defaults linen, cutlery, crockery and glassware to X. Individual exceptions can still be edited.</p>`+
-    `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${i>=4?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...E.FACILITY_STATES.map(x=>[x,venueSymbol(x)])],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
+    `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${i>=5?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...E.FACILITY_STATES.map(x=>[x,venueSymbol(x)])],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
     <tbody>${body||empty("No venues match these filters.",heads.length)}</tbody></table></div>`;
 }
 function changeVenue(v,kind,value,key){
@@ -501,7 +501,7 @@ function changeVenue(v,kind,value,key){
   state.venueProfiles[v.id]=next;
 }
 function editHallProfile(v,hallName=""){
-  const stored=state.venueProfiles[v.id]||{},profiles=Array.isArray(stored.hallProfiles)?stored.hallProfiles:[],old=profiles.find(x=>E.norm(x.name)===E.norm(hallName));
+  const stored=state.venueProfiles[v.id]||{},profiles=Array.isArray(stored.hallProfiles)?stored.hallProfiles:[],old=profiles.find(x=>M.norm(x.name)===M.norm(hallName));
   const content=field("name","Hall name",old?.name||"","text",'required maxlength="65"')+
     select("hire","Hall hire type",[["","Use venue default"],...E.HIRE.filter(Boolean)],old?.hire||"")+
     select("band","Hall staffing tier",[["","Use venue default"],"Regular","Premium"],old?.band||"")+
@@ -509,7 +509,7 @@ function editHallProfile(v,hallName=""){
   form((old?"Edit ":"Add ")+v.name+" · Hall details",fields(content),f=>{
     const name=val(f,"name").trim();if(!name)throw Error("Enter a hall name.");
     const facilities=Object.fromEntries(state.fields.map(key=>[key,{status:val(f,"facility|"+key)||"Unknown"}]));
-    const next={...stored,halls:[...new Set([...(stored.halls||v.halls||[]),name])],hallProfiles:[...profiles.filter(x=>E.norm(x.name)!==E.norm(old?.name||"")),{name,hire:val(f,"hire"),band:val(f,"band"),facilities}]};
+    const next={...stored,halls:[...new Set([...(stored.halls||v.halls||[]),name])],hallProfiles:[...profiles.filter(x=>M.norm(x.name)!==M.norm(old?.name||"")),{name,hire:val(f,"hire"),band:val(f,"band"),facilities}]};
     state.venueProfiles[v.id]=next;store("Hall profile saved for "+v.name+".");
   });
 }
