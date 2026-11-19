@@ -308,6 +308,7 @@ function po(e,{applyLatest=false}={}){
   if(!allowed("po:view"))return;
   if(e.po?.status==="Deleted"){say("This linked PO was deleted. Restore it in Stored POs before reopening it.");return;}
   if(workspaceMode&&typeof cfg.onOpenPO==="function"){
+    close();
     Promise.resolve(cfg.onOpenPO(e,{applyLatest})).catch(error=>say("Cannot open the linked PO: "+error.message));
     return;
   }
