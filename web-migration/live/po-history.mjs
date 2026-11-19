@@ -149,7 +149,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},planningSync:publicSync,message:"PLANNING_SYNCED"});
  }
  if(segments.length===4&&segments[3]==="planning-link"&&method==="POST"){
-  if(session.role!=="Admin"||!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+  if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_LINK_REQUEST",422);}
   if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
