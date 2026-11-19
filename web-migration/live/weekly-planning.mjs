@@ -201,6 +201,140 @@ export async function getPlanningEvent(db,id){
  const venue=pickVenue(v,rec.data),p=(await links(db,[e])).get(id),stamp=await inputStamp(e,v);
  return {event:e,venue,stamp,order:p?{id:p.id,number:p.po_number,status:p.status,revision:p.revision,stale:p.input_stamp!==stamp}:null};
 }
+
+const matchText=x=>M.norm(x);
+function poSessionInputs(plan){
+ const guests=dict(plan.guests),halls=dict(plan.halls),packages=dict(plan.mealPackages);
+ const sessions=["Breakfast","Lunch","Dinner"].flatMap(name=>{
+  const pax=q(guests[name]??0,100000);if(!pax)return [];
+  const mode=select(packages[name],["Full","TableOnly","None"],"None");
+  const pack=mode==="Full"?"Full":mode==="TableOnly"?"Table drinks":"No drinks";
+  return [{name,pax,hall:txt(halls[name]||halls.Default,65),pack}];
+ });
+ const receptionPax=q(plan.alcoholGuests??0,100000);
+ if(receptionPax)sessions.push({name:"Reception",pax:receptionPax,hall:txt(halls.Reception||halls.Default,65),pack:plan.alcoholPackage===true?"Reception":"No drinks"});
+ return sessions;
+}
+function poPackageBase(mode){return mode==="Full"?"Soft Drink Package":mode==="TableOnly"?"Table Drink Package":"No drinks";}
+function sessionMatch(candidate,incoming){
+ const shared=incoming.filter(x=>candidate.sessions.some(s=>matchText(s.name)===matchText(x.name)));
+ if(!incoming.length)return {compatible:true,exact:true,shared:0};
+ if(!candidate.sessions.length)return {compatible:true,exact:false,shared:0};
+ if(!shared.length)return {compatible:false,exact:false,shared:0};
+ const compatible=shared.every(x=>{
+  const s=candidate.sessions.find(y=>matchText(y.name)===matchText(x.name));
+  return s&&s.pax===x.pax&&(!x.hall||!s.hall||matchText(s.hall)===matchText(x.hall));
+ });
+ const exact=compatible&&incoming.every(x=>{
+  const s=candidate.sessions.find(y=>matchText(y.name)===matchText(x.name));
+  return s&&s.pax===x.pax&&(!x.hall||!s.hall||matchText(s.hall)===matchText(x.hall));
+ });
+ return {compatible,exact,shared:shared.length};
+}
+function syncPOEvent(event,plan,venue,create=false){
+ const before=JSON.stringify(event);
+ const eventNo=txt(plan.eventNumber,48),title=txt(plan.eventName,100),halls=dict(plan.halls),incomingSessions=poSessionInputs(plan);
+ if(eventNo&&(!event.no||!event.manualNo)){event.no=eventNo;event.manualNo=true;}
+ if(title&&!event.title)event.title=title;
+ if(halls.Default&&!event.hall)event.hall=txt(halls.Default,65);
+ if(plan.contactOnDayId&&!event.dayContactId)event.dayContactId=optionalKey(plan.contactOnDayId);
+ if(plan.contactOnDayName&&!event.dayName)event.dayName=txt(plan.contactOnDayName,80);
+ if(plan.contactOnDayPhone&&!event.dayPhone)event.dayPhone=txt(plan.contactOnDayPhone,35);
+ for(const incoming of incomingSessions){
+  const current=event.sessions.find(s=>matchText(s.name)===matchText(incoming.name));
+  if(current){current.pax=incoming.pax;if(incoming.hall)current.hall=incoming.hall;current.pack=incoming.pack;}
+  else event.sessions.push({...incoming});
+ }
+ const modes=dict(plan.mealPackages),breakfast=modes.Breakfast,lunch=modes.Lunch;
+ const combined=breakfast&&lunch&&breakfast!==lunch&&Number(plan.guests?.Breakfast)>0&&Number(plan.guests?.Lunch)>0?null:breakfast||lunch;
+ event.drinkPackages=dict(event.drinkPackages);
+ if(combined!==null&&combined!==undefined){
+  event.drinkPackages["Breakfast + Lunch"]={base:poPackageBase(combined),alcohol:false};
+ }
+ if(modes.Dinner!==undefined){
+  event.drinkPackages.Dinner={base:poPackageBase(modes.Dinner),alcohol:plan.alcoholPackage===true};
+ }
+ if(plan.alcoholPackage===true){
+  if(event.sessions.some(s=>matchText(s.name)==="reception"))event.drinkPackages.Reception={base:event.drinkPackages.Reception?.base||"No drinks",alcohol:true};
+  else if(event.sessions.some(s=>matchText(s.name)==="dinner"))event.drinkPackages.Dinner={base:event.drinkPackages.Dinner?.base||"No drinks",alcohol:true};
+ }
+ if(plan.alcoholPackage===false){
+  for(const slot of ["Reception","Dinner"])if(event.drinkPackages[slot])event.drinkPackages[slot]={...event.drinkPackages[slot],alcohol:false};
+ }
+ if(!Object.keys(event.drinkPackages).length)event.drinkPackages=null;
+ return before!==JSON.stringify(event);
+}
+function poEventView(event){
+ const view={...event};for(const field of ["staffing","waiterShifts","staffNote","calc"])delete view[field];return view;
+}
+function candidateSummary(event,venue,linked){
+ return {eventId:event.id,planId:event.planId,date:event.date,eventNo:event.no||"",title:event.title||"",venue:venue.name,
+  sessions:event.sessions.map(s=>({name:s.name,pax:s.pax,hall:s.hall})),reason:linked?"Already has a linked PO":"Venue/date candidate",
+  existingPO:linked?{id:linked.id,number:linked.po_number,status:linked.status,revision:linked.revision}:null};
+}
+function stateWrite(db,rec,payload,actor){
+ const revision=rec.revision+1,stamp=Math.floor(Date.now()/1000);
+ return db.prepare("INSERT INTO weekly_planning_state(singleton,revision,payload,updated_by,updated_at) SELECT 1,?,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE weekly_planning_state.revision=?")
+  .bind(revision,payload,actor,stamp,rec.revision,rec.revision,rec.revision);
+}
+export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
+ let rec,masters;
+ try{rec=await stored(db);masters=await masterData(db);}
+ catch(error){if(/no such (table|column):/i.test(String(error?.message||"")))return {status:"unavailable",message:"Planning schema is not available."};throw error;}
+ const date=E.parseDay(plan.eventDate)?plan.eventDate:"",venueName=txt(plan.venue,150);
+ if(!date||!venueName)return {status:"unmatched",message:"The PO is missing a valid event date or venue."};
+ const venue=masters.venues.find(v=>matchText(v.name)===matchText(venueName));
+ if(!venue)return {status:"unmatched",message:"The venue is not matched to the existing venue master.",venueName};
+ const original=JSON.stringify(rec.data);
+ const candidates=rec.data.events.filter(e=>e.date===date&&e.venueId===venue.id);
+ let selected=null,matchMethod="";
+ if(eventId){
+  selected=candidates.find(e=>e.id===eventId)||null;
+  if(!selected)return {status:"unmatched",message:"The selected planning event does not match this PO's venue and date."};
+  matchMethod="user-selected";
+ }else if(candidates.length){
+  const eventNumber=matchText(plan.eventNumber||"");
+   const numbered=eventNumber?candidates.filter(e=>matchText(e.no)===eventNumber):[];
+   if(numbered.length===1){selected=numbered[0];matchMethod="event-number";}
+   else{
+    const incoming=poSessionInputs(plan);
+    const manualNumberConflict=eventNumber&&candidates.some(e=>e.manualNo&&e.no&&matchText(e.no)!==eventNumber);
+    const compatible=manualNumberConflict?[]:candidates.filter(e=>sessionMatch(e,incoming).compatible);
+    const exact=compatible.filter(e=>sessionMatch(e,incoming).exact);
+    if(exact.length===1){selected=exact[0];matchMethod="session-pax-hall";}
+    else if(compatible.length===1){selected=compatible[0];matchMethod=incoming.length?"session-compatible":"venue-date";}
+    else{
+     const candidateLinks=await links(db,candidates);
+     return {status:"review",message:"More than one planning event may match, or an Event No. differs. Select the correct event before linking.",candidates:candidates.map(e=>candidateSummary(e,venue,candidateLinks.get(e.id)))};
+    }
+   } }else{
+  const id=crypto.randomUUID(),planId=E.datePlan(rec.data,date,rec.data.events.map(e=>e.date),prefix=>prefix+crypto.randomUUID().slice(0,8)).id;
+  const created=E.blankEvent(id,planId,date);
+  created.venueId=venue.id;created.no=txt(plan.eventNumber,48);created.manualNo=!!created.no;created.title=txt(plan.eventName,100);
+  created.hall=txt(dict(plan.halls).Default,65);created.sessions=poSessionInputs(plan);
+  created.dayContactId=optionalKey(plan.contactOnDayId);created.dayName=txt(plan.contactOnDayName,80);created.dayPhone=txt(plan.contactOnDayPhone,35);
+  syncPOEvent(created,plan,venue,true);rec.data.events.push(created);M.autoNumbers({events:rec.data.events,venues:masters.venues});
+  selected=created;matchMethod="new-event";
+ }
+ const eventLinks=selected?await links(db,[selected]):new Map(),linked=eventLinks.get(selected?.id),alreadyLinked=linked?.id===orderId;
+ if(linked&&!alreadyLinked)return {status:"review",message:"This planning event already has a linked PO. Open the existing PO instead of creating another.",candidates:[candidateSummary(selected,venue,linked)]};
+ const target=rec.data.events.find(e=>e.id===selected.id);
+ const changed=syncPOEvent(target,plan,venue,false);
+ let data=rec.data;
+ if(changed){
+  data=cleanState(rec.data,rec.data,masters,true);
+  data.events.sort((a,b)=>a.date.localeCompare(b.date)||String(a.no||"").localeCompare(String(b.no||""),undefined,{numeric:true}));
+ }
+ const payload=JSON.stringify(data),stateChanged=payload!==original;
+ const event=data.events.find(e=>e.id===target.id)||target,v=masters.venues.find(x=>x.id===event.venueId),stamp=await inputStamp(event,v);
+ const expectedRevision=stateChanged?rec.revision+1:rec.revision;
+ const statements=[];
+ if(stateChanged)statements.push(stateWrite(db,rec,payload,actor));
+ if(alreadyLinked)statements.push(db.prepare("UPDATE weekly_planning_po_links SET input_stamp=? WHERE order_id=? AND event_id=? AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(stamp,orderId,event.id,expectedRevision));
+ else statements.push(db.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(event.id,orderId,stamp,expectedRevision));
+ return {status:matchMethod==="new-event"?"created":"linked",matchMethod:eventLinks.get(event.id)?.id===orderId?"existing-link":matchMethod,eventId:event.id,planId:event.planId,stamp,event:poEventView(event),venue:pickVenue(v,data),message:matchMethod==="new-event"?"Created a Planning event from the saved PO.":"Linked the saved PO to the matching Planning event.",statements,stateChanged,expectedRevision};
+}
+
 export async function planningRoute(request,env,session,csrfOkay,access){
  const u=new URL(request.url),db=env.DB,method=request.method;
  if(!access.role)return fail("ROLE_FORBIDDEN",403);
@@ -208,10 +342,15 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  const admin=access.role==="OPM";
  const eventPath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)$/i);
  if(eventPath&&method==="GET"){
-  if(!admin)return fail("ROLE_FORBIDDEN",403);
-  const data=await getPlanningEvent(db,eventPath[1]);return data?json({ok:true,...data}):fail("PLANNING_EVENT_NOT_FOUND",404);
- }
- if(u.pathname==="/api/planning/access"&&method==="POST"){
+   const data=await getPlanningEvent(db,eventPath[1]);if(!data)return fail("PLANNING_EVENT_NOT_FOUND",404);
+   if(admin)return json({ok:true,...data});
+   if(session.role!=="Standard user"||access.exclusive||!data.order)return fail("ROLE_FORBIDDEN",403);
+   const owner=await db.prepare("SELECT created_by FROM po_orders WHERE id=?").bind(data.order.id).first();
+   if(owner?.created_by!==session.id)return fail("ROLE_FORBIDDEN",403);
+   const event={...data.event};for(const field of ["staffing","waiterShifts","staffNote","calc"])delete event[field];
+   return json({ok:true,event,venue:data.venue,stamp:data.stamp,order:data.order});
+  }
+if(u.pathname==="/api/planning/access"&&method==="POST"){
   if(!admin)return fail("ROLE_FORBIDDEN",403);
   let input;try{input=await request.json();key(input.userId);select(input.role,["","GM","Planner"]);}catch{return fail("INVALID_PLANNING_ROLE");}
   const user=await db.prepare("SELECT id FROM auth_users WHERE id=? AND role='Standard user' AND NOT EXISTS(SELECT 1 FROM auth_user_deletions WHERE user_id=?)").bind(input.userId,input.userId).first();

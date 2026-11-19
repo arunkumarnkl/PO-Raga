@@ -1,4 +1,4 @@
-import {getPlanningEvent} from "./weekly-planning.mjs";
+import {getPlanningEvent,syncPlanningFromPO} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
@@ -88,27 +88,86 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===2&&method==="POST"){
   let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   if(!calculated.snapshot.order.length)return refuse("EMPTY_PURCHASE_ORDER",422);
-  let link=null;
+  const id=crypto.randomUUID();
+  let link=null,planningSync=null,planningStatements=[];
   if(input.planningEventId){
    if(session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
    link=await getPlanningEvent(env.DB,String(input.planningEventId));
    if(!link)return refuse("PLANNING_EVENT_NOT_FOUND",404);
    if(link.order||input.planningInputStamp!==link.stamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
+   planningSync={status:"linked",matchMethod:"planning-sheet",eventId:link.event.id,planId:link.event.planId,stamp:link.stamp,event:link.event,venue:link.venue,message:"PO linked to the selected Planning event."};
+   planningStatements=[env.DB.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) VALUES (?,?,?)").bind(link.event.id,id,link.stamp)];
+  }else{
+   planningSync=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id);
+   if(planningSync.status==="review"&&planningSync.candidates?.length===1&&planningSync.candidates[0].existingPO)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
+   if(["linked","created"].includes(planningSync.status))planningStatements=planningSync.statements||[];
   }
   const y=year(),increment=await env.DB.prepare("INSERT INTO po_number_counters(year,last_value) VALUES (?,1) ON CONFLICT(year) DO UPDATE SET last_value=last_value+1 RETURNING last_value").bind(y).first();
-  const number="RAG-"+y+"-"+String(increment.last_value).padStart(5,"0"),id=crypto.randomUUID(),ts=clock(),p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot);
-  try{await env.DB.batch([
+  const number="RAG-"+y+"-"+String(increment.last_value).padStart(5,"0"),ts=clock(),p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot);
+  try{
+   const batch=await env.DB.batch([
     env.DB.prepare("INSERT INTO po_orders(id,po_number,created_by,event_name,event_date,venue,status,plan_json,snapshot_json,revision,created_at,updated_at) VALUES (?,?,?,?,?,?, 'Draft',?,?,1,?,?)").bind(id,number,session.id,calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,ts,ts),
     env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,1,?,?,?,?)").bind(id,session.id,p,s,ts),
-    ...(link?[env.DB.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) VALUES (?,?,?)").bind(link.event.id,id,link.stamp)]:[])
-  ]);}catch(e){if(link&&String(e.message).includes("weekly_planning_po_links.event_id"))return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);throw e;}
-  return send({ok:true,order:{id,number,revision:1,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_SAVED_NOT_ISSUED"},201);
+    ...planningStatements
+   ]);
+   if(planningStatements.length&&!batch.at(-1)?.meta?.changes){
+    planningSync={status:"conflict",message:"The PO was saved, but Planning changed concurrently. Reload Planning and link the PO after review."};
+   }else if(["linked","created"].includes(planningSync?.status)){
+    calculated.plan.planningEventId=planningSync.eventId;calculated.plan.planningInputStamp=planningSync.stamp;
+    await env.DB.prepare("UPDATE po_orders SET plan_json=? WHERE id=? AND revision=1").bind(JSON.stringify(calculated.plan),id).run();
+   }
+  }catch(e){if(link&&String(e.message).includes("weekly_planning_po_links.event_id"))return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);throw e;}
+  const publicSync=planningSync?Object.fromEntries(Object.entries(planningSync).filter(([key])=>key!=="statements")):null;
+  return send({ok:true,order:{id,number,revision:1,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_SAVED_NOT_ISSUED",planningSync:publicSync},201);
  }
  const id=segments[2];if(!id||!/^[0-9a-f-]{36}$/i.test(id))return refuse("NOT_FOUND",404);
  const record=await env.DB.prepare("SELECT * FROM po_orders WHERE id=?").bind(id).first();
  if(!record)return refuse("NOT_FOUND",404);
  if(!owns(record,session))return refuse("ROLE_FORBIDDEN",403);
 
+ if(segments.length===4&&segments[3]==="planning-sync"&&method==="POST"){
+  if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+  if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
+  let input;try{input=await readJSON(request);}catch{return refuse("INVALID_LINK_REQUEST",422);}
+  if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
+  const savedPlan=JSON.parse(record.plan_json||"{}");
+  const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id);
+  if(!["linked","created"].includes(sync.status)){
+   const publicSync=Object.fromEntries(Object.entries(sync).filter(([key])=>key!=="statements"));
+   return send({ok:true,order:{id,number:record.po_number,revision:record.revision,status:"Draft"},planningSync:publicSync});
+  }
+  savedPlan.planningEventId=sync.eventId;savedPlan.planningInputStamp=sync.stamp;
+  const next=record.revision+1,ts=clock(),p=JSON.stringify(savedPlan);
+  const statements=[
+   ...(sync.statements||[]),
+   env.DB.prepare("UPDATE po_orders SET plan_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft' AND EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE order_id=? AND event_id=? AND input_stamp=?)").bind(p,next,ts,id,record.revision,id,sync.eventId,sync.stamp),
+   env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,next,session.id,p,record.snapshot_json,ts)
+  ];
+  const result=await env.DB.batch(statements),updated=result[(sync.statements||[]).length];
+  if(!updated?.meta?.changes)return refuse("REVISION_CONFLICT",409);
+  const publicSync=Object.fromEntries(Object.entries(sync).filter(([key])=>key!=="statements"));
+  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},planningSync:publicSync,message:"PLANNING_SYNCED"});
+ }
+ if(segments.length===4&&segments[3]==="planning-link"&&method==="POST"){
+  if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+  if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
+  let input;try{input=await readJSON(request);}catch{return refuse("INVALID_LINK_REQUEST",422);}
+  if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
+  const savedPlan=JSON.parse(record.plan_json||"{}");
+  const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id,{eventId:String(input.eventId||"")});
+  if(sync.status!=="linked")return send({ok:false,error:"PLANNING_LINK_REVIEW",message:sync.message||"The event could not be linked.",candidates:sync.candidates||[]},409);
+  savedPlan.planningEventId=sync.eventId;savedPlan.planningInputStamp=sync.stamp;
+  const next=record.revision+1,ts=clock(),p=JSON.stringify(savedPlan);
+  const statements=[
+   ...(sync.statements||[]),
+   env.DB.prepare("UPDATE po_orders SET plan_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft' AND EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE order_id=? AND event_id=?)").bind(p,next,ts,id,record.revision,id,sync.eventId),
+   env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,next,session.id,p,record.snapshot_json,ts)
+  ];
+  const result=await env.DB.batch(statements),updated=result[(sync.statements||[]).length];
+  if(!updated?.meta?.changes)return refuse("REVISION_CONFLICT",409);
+  const publicSync=Object.fromEntries(Object.entries(sync).filter(([key])=>key!=="statements"));
+  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},planningSync:publicSync,message:"PLANNING_LINKED"});
+ }
  if(segments.length===4&&segments[3]==="routing"&&method==="POST"){
   if(session.role!=="Admin"||!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
@@ -223,38 +282,43 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
   let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   let linked=null;
-  if(input.planningEventId&&input.planningInputStamp){
-   if(session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
-   linked=await getPlanningEvent(env.DB,String(input.planningEventId));
-   if(linked?.order?.id!==id||linked.stamp!==input.planningInputStamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
+   if(input.planningEventId&&input.planningInputStamp){
+    if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+    const current=await getPlanningEvent(env.DB,String(input.planningEventId));
+    if(current?.order?.id!==id||current.stamp!==input.planningInputStamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
+    linked=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id,{eventId:String(input.planningEventId)});
+    if(linked.status!=="linked")return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
+    calculated.plan.planningEventId=linked.eventId;calculated.plan.planningInputStamp=linked.stamp;
+   }
+   const next=record.revision+1,p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot),ts=clock();
+   const update=linked
+    ?env.DB.prepare("UPDATE po_orders SET event_name=?,event_date=?,venue=?,plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft' AND EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE order_id=? AND event_id=? AND input_stamp=?)").bind(calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,next,ts,id,record.revision,id,linked.eventId,linked.stamp)
+    :env.DB.prepare("UPDATE po_orders SET event_name=?,event_date=?,venue=?,plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft'").bind(calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,next,ts,id,record.revision);
+   const revisionStatement=env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,next,session.id,p,s,ts);
+   if(linked){
+    const batch=await env.DB.batch([...(linked.statements||[]),update,revisionStatement]);
+    const updated=batch[(linked.statements||[]).length];
+    if(!updated?.meta?.changes)return refuse("REVISION_CONFLICT",409);
+   }else{
+    const updated=await update.run();
+    if(!updated.meta?.changes)return refuse("REVISION_CONFLICT",409);
+    await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
+   }
+   const publicSync=linked?Object.fromEntries(Object.entries(linked).filter(([key])=>key!=="statements")):null;
+   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED",planningSync:publicSync});
   }
-  const next=record.revision+1,p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot),ts=clock();
-  const update=env.DB.prepare("UPDATE po_orders SET event_name=?,event_date=?,venue=?,plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft'").bind(calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,next,ts,id,record.revision);
-  if(linked){
-   const [updated]=await env.DB.batch([
-    update,
-    env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,next,session.id,p,s,ts),
-    env.DB.prepare("UPDATE weekly_planning_po_links SET input_stamp=? WHERE order_id=? AND changes()=1").bind(linked.stamp,id)
-   ]);
-   if(!updated.meta?.changes)return refuse("REVISION_CONFLICT",409);
-  }else{
-   const updated=await update.run();
-   if(!updated.meta?.changes)return refuse("REVISION_CONFLICT",409);
-   await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
-  }
-  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED"});
- }
- if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
+if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_ARCHIVE_REQUEST",422);}
   if(record.status!=="Cancelled"||input?.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
   // D1 batch is transactional. Both statements use the same cancelled revision guard.
   const guard="id=? AND revision=? AND status='Cancelled'";
-  const [,deleted]=await env.DB.batch([
-   env.DB.prepare("DELETE FROM po_order_revisions WHERE order_id=? AND EXISTS (SELECT 1 FROM po_orders WHERE "+guard+")").bind(id,id,record.revision),
-   env.DB.prepare("DELETE FROM po_orders WHERE "+guard).bind(id,record.revision)
-  ]);
-  if(!deleted.meta?.changes)return refuse("REVISION_CONFLICT",409);
-  return send({ok:true,message:"DRAFT_PERMANENTLY_DELETED"});
+  const [,linkDeleted,deleted]=await env.DB.batch([
+    env.DB.prepare("DELETE FROM po_order_revisions WHERE order_id=? AND EXISTS (SELECT 1 FROM po_orders WHERE "+guard+")").bind(id,id,record.revision),
+    env.DB.prepare("DELETE FROM weekly_planning_po_links WHERE order_id=? AND EXISTS (SELECT 1 FROM po_orders WHERE "+guard+")").bind(id,id,record.revision),
+    env.DB.prepare("DELETE FROM po_orders WHERE "+guard).bind(id,record.revision)
+   ]);
+   if(!deleted.meta?.changes)return refuse("REVISION_CONFLICT",409);
+   return send({ok:true,message:"DRAFT_PERMANENTLY_DELETED"});
  }
  if(segments.length===4&&["cancel","restore"].includes(segments[3])&&method==="POST"){
   const deleting=segments[3]==="cancel",from=deleting?"Draft":"Cancelled",to=deleting?"Cancelled":"Draft";
