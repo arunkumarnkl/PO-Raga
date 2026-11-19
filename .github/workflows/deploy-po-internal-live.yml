@@ -1,4 +1,4 @@
-name: Deploy Ragasaan PO INTERNAL LIVE (authenticated drafts)
+name: Deploy Ragasaan PO INTERNAL LIVE (Weekly Planning Integration)
 on:
   push:
     branches: [main]
