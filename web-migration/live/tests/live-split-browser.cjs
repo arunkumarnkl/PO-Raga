@@ -215,6 +215,8 @@ async function verifyPlanningHandoff(page,base){
   const nextCalculation=page.waitForResponse(response=>response.url().endsWith("/api/po/calculate")&&response.request().postDataJSON()?.planningEventId===plannedEventId);
   await page.getByRole("button",{name:"Save packages & open Build PO",exact:true}).click();
   await page.locator("#po-ribbon").waitFor({state:"visible"});
+  assert.equal(new URL(page.url()).searchParams.has("planningEvent"),false,"Planning opens the PO in-place without a route change");
+  assert.equal(await page.locator("#planning-workspace").isVisible(),false,"PO workspace replaces Planning in the same shell");
   await nextCalculation;
  };
  await openPackages();
