@@ -358,7 +358,7 @@ async function verify(){
   await page.goto("http://127.0.0.1:"+server.address().port);
   await $("#po-company-header-logo").waitFor();
   assert.equal(await $(".topbar .logo").count(),0);
-  await page.getByRole("button",{name:"Build PO"}).click();
+  await page.getByRole("button",{name:"Purchase Order Studio"}).click();
   await upToDate();
   assert.equal(await $(".po-table-scroller").count(),0,"no nested table scroller");
   assert.equal(await $("#po-name").count(),0);
@@ -681,7 +681,7 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
   assert.equal(await $("#po-workspace").isVisible(),false);
-  await page.getByRole("button",{name:"Build PO"}).click();
+  await page.getByRole("button",{name:"Purchase Order Studio"}).click();
   await $("#po-workspace").waitFor();
   assert.equal(await $("#po-venue").inputValue(),"","Build PO starts a blank order");
   assert.equal(await $("#po-b").inputValue(),"0");
@@ -771,7 +771,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
-  await adminPage.getByRole("button",{name:"Build PO"}).click();
+  await adminPage.getByRole("button",{name:"Purchase Order Studio"}).click();
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"sage");
   assert.equal(await adminPage.locator("#po-build-tabs").isVisible(),false);
@@ -788,7 +788,7 @@ async function verify(){
   await adminPage.getByLabel("Signature Gold").check();
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
-  await adminPage.getByRole("button",{name:"Build PO"}).click();
+  await adminPage.getByRole("button",{name:"Purchase Order Studio"}).click();
   await adminPage.locator("#po-ribbon").waitFor();
   await adminPage.locator("#po-live-main").waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"gold");
