@@ -132,10 +132,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","recipes","formulas","users","logo","appearance","staffing","staffmatrix","warehouse"];
+ const panes=["vendors","ingredients","recipes","formulas","users","logo","appearance","email","staffing","staffmatrix","warehouse"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>["logo","appearance","staffing","staffmatrix","warehouse"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ const paneAllowed=tab=>["logo","appearance","email","staffing","staffmatrix","warehouse"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  function updateRoleMatrix(){
@@ -649,6 +649,28 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   catch(e){appearanceStatus.textContent=e.message;}
   finally{lockAppearance(false);}
  });
+ const emailStaffing=$("admin-email-staffing"),emailPO=$("admin-email-po"),emailSave=$("admin-email-save"),emailStatus=$("admin-email-status");
+ function lockEmailRouting(locked){for(const field of [emailStaffing,emailPO,emailSave])field.disabled=locked;}
+ async function showEmailRouting(){
+  lockEmailRouting(true);emailStatus.textContent="Loading email routing…";
+  try{
+   const routing=await call("/api/po/email-routing");
+   emailStaffing.value=routing.staffingTo||"Kumar@ragasaan.com";
+   emailPO.value=routing.poTo||"eventsteam4@ragasaan.com";
+   emailStatus.textContent="";lockEmailRouting(false);
+  }catch(e){emailStatus.textContent=e.message;}
+ }
+ emailSave.addEventListener("click",async()=>{
+  if(!paneAllowed("email"))return;
+  const request={staffingTo:emailStaffing.value,poTo:emailPO.value};
+  lockEmailRouting(true);emailStatus.textContent="Saving email routing…";
+  try{
+   const saved=await call("/api/po/email-routing","POST",request);
+   emailStaffing.value=saved.staffingTo;emailPO.value=saved.poTo;
+   emailStatus.textContent="Email routing saved for the whole workspace.";
+  }catch(e){emailStatus.textContent=e.message;}
+  finally{lockEmailRouting(false);}
+ });
  let opsNode,opsRoot,opsMount;
  async function showOperations(section,target){
   if(getProfile()?.role!=="Admin"||!target)return;
@@ -691,6 +713,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    else if(tab==="warehouse")await showOperations(tab,$("admin-warehouse-ops"));
    else if(tab==="logo")await showLogoSettings();
    else if(tab==="appearance")await Promise.all([showAppearanceSettings(),showOperations("grid",$("admin-grid-ops"))]);
+   else if(tab==="email")await showEmailRouting();
   }catch(e){status(e.message,true);}
  }
  $("admin-warehouse-match").addEventListener("click",()=>showTab("warehouse"));
