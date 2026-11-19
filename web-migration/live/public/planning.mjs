@@ -529,6 +529,26 @@ function share(){
 function staffShiftSummary(shifts){
   return shifts.length?`<ol class="staff-shifts">${shifts.map((s,i)=>`<li title="${html(s.label)}"><strong>Shift ${i+1}</strong> · ${s.count} staff<br>${html(s.start)}–${html(s.end)} <span>(${hour(s.breakMinutes/60)} hrs break)</span></li>`).join("")}</ol>`:"";
 }
+async function emailStaffingPlan(){
+ if(!allowed("plan:edit"))return say("You do not have permission to email staffing.");
+ try{
+  const routing=await api("/api/po/email-routing"),recipients=String(routing.staffingTo||"").split(/[;,]/).map(x=>x.trim()).filter(Boolean).join(",");
+  if(!recipients)throw Error("Set a staffing email recipient in Admin Settings first.");
+  const p=plan(),active=PMode==="month"?{...p,start:month+"-01",end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)}:p;
+  const events=E.eventList(state,active,browse||PMode==="month");
+  const lines=events.map(e=>{
+   const venue=E.venueFor(state,e)?.name||"Venue not set",sessions=e.sessions.map(s=>s.name+" "+s.pax+" pax").join(", ")||"Pax not entered";
+   const roles=staffingCounts(e.staffing).join(", ")||"Staff numbers not entered";
+   return [dateText(e.date), "Event "+(e.no||"—"),venue,"Planner: "+nameOf(state.people,e.plannerId),sessions,
+    "Agency: "+(agencyName(e.staffing)||"Unassigned"),"Manager: "+nameOf(state.managers||[],e.staffing?.managerId),
+    roles,"Status: "+(e.staffing?.status||"To plan")].join(" | ");
+  });
+  const subject="Staffing plan · "+range(active);
+  const body="Hi,\n\nPlease review / confirm staffing for the following events in the "+range(active)+" planning cycle.\n\n"+lines.join("\n\n")+
+   "\n\nPlease confirm agency, manager and role allocation, then update the Planning Sheet status.\n\nRegards,\nRagasaan Events Team";
+  location.href="mailto:"+recipients+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
+ }catch(e){say("Unable to compose staffing email: "+e.message);}
+}
 function planViewV2() {
   const p=plan(), active=PMode==="month"?{...p,start:month+"-01",end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)}:p;
   const es=E.eventList(state,active,browse||PMode==="month").filter(e=>{
@@ -539,7 +559,7 @@ function planViewV2() {
     <select id="plan-mode" aria-label="Planning view">${options([["week","Weekly"],["month","Monthly"]],PMode)}</select>
     ${PMode==="month"?`<label>Month <input type="month" id="active-month" value="${html(month)}"></label>`:`<select id="active-plan" aria-label="Planning period">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select><span class="badge grey">${html(p.mode)}</span>`}
     ${allowed("plan:manage")?button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import"):""}
-    ${allowed("plan:edit")?button("+ Add event","add-event","","primary"):""}
+    ${allowed("plan:edit")?button("Email staffing plan","email-staffing")+button("+ Add event","add-event","","primary"):""}
   </div></div>
   <div class="milestones"><strong>Fri · Staffing</strong><strong>Mon · Drinks</strong><strong>Tue · Unit list</strong>
    <label><input id="show-calc" type="checkbox" ${showCalc?"checked":""}> Staff calculation</label>
@@ -838,6 +858,7 @@ host.addEventListener("click",ev=>{
    case "warehouse-match":matchWarehouse(id);break;
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
    case "share":share();break;case "add-event":editEvent();break;
+   case "email-staffing":emailStaffingPlan();break;
    case "event":if(e)eventDetails(e);break;
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
