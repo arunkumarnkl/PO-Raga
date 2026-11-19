@@ -88,21 +88,36 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===2&&method==="POST"){
   let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   if(!calculated.snapshot.order.length)return refuse("EMPTY_PURCHASE_ORDER",422);
-  let link=null;
+  const id=crypto.randomUUID();
+  let link=null,planningSync=null,planningStatements=[];
   if(input.planningEventId){
    if(session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
    link=await getPlanningEvent(env.DB,String(input.planningEventId));
    if(!link)return refuse("PLANNING_EVENT_NOT_FOUND",404);
    if(link.order||input.planningInputStamp!==link.stamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
+   planningSync={status:"linked",matchMethod:"planning-sheet",eventId:link.event.id,planId:link.event.planId,stamp:link.stamp,event:link.event,venue:link.venue,message:"PO linked to the selected Planning event."};
+   planningStatements=[env.DB.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) VALUES (?,?,?)").bind(link.event.id,id,link.stamp)];
+  }else{
+   planningSync=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id);
+   if(["linked","created"].includes(planningSync.status))planningStatements=planningSync.statements||[];
   }
   const y=year(),increment=await env.DB.prepare("INSERT INTO po_number_counters(year,last_value) VALUES (?,1) ON CONFLICT(year) DO UPDATE SET last_value=last_value+1 RETURNING last_value").bind(y).first();
-  const number="RAG-"+y+"-"+String(increment.last_value).padStart(5,"0"),id=crypto.randomUUID(),ts=clock(),p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot);
-  try{await env.DB.batch([
+  const number="RAG-"+y+"-"+String(increment.last_value).padStart(5,"0"),ts=clock(),p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot);
+  try{
+   const batch=await env.DB.batch([
     env.DB.prepare("INSERT INTO po_orders(id,po_number,created_by,event_name,event_date,venue,status,plan_json,snapshot_json,revision,created_at,updated_at) VALUES (?,?,?,?,?,?, 'Draft',?,?,1,?,?)").bind(id,number,session.id,calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,ts,ts),
     env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,1,?,?,?,?)").bind(id,session.id,p,s,ts),
-    ...(link?[env.DB.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) VALUES (?,?,?)").bind(link.event.id,id,link.stamp)]:[])
-  ]);}catch(e){if(link&&String(e.message).includes("weekly_planning_po_links.event_id"))return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);throw e;}
-  return send({ok:true,order:{id,number,revision:1,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_SAVED_NOT_ISSUED"},201);
+    ...planningStatements
+   ]);
+   if(planningStatements.length&&!batch.at(-1)?.meta?.changes){
+    planningSync={status:"conflict",message:"The PO was saved, but Planning changed concurrently. Reload Planning and link the PO after review."};
+   }else if(["linked","created"].includes(planningSync?.status)){
+    calculated.plan.planningEventId=planningSync.eventId;calculated.plan.planningInputStamp=planningSync.stamp;
+    await env.DB.prepare("UPDATE po_orders SET plan_json=? WHERE id=? AND revision=1").bind(JSON.stringify(calculated.plan),id).run();
+   }
+  }catch(e){if(link&&String(e.message).includes("weekly_planning_po_links.event_id"))return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);throw e;}
+  const publicSync=planningSync?Object.fromEntries(Object.entries(planningSync).filter(([key])=>key!=="statements")):null;
+  return send({ok:true,order:{id,number,revision:1,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_SAVED_NOT_ISSUED",planningSync:publicSync},201);
  }
  const id=segments[2];if(!id||!/^[0-9a-f-]{36}$/i.test(id))return refuse("NOT_FOUND",404);
  const record=await env.DB.prepare("SELECT * FROM po_orders WHERE id=?").bind(id).first();
