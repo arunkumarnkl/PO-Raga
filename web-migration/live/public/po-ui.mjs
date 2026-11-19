@@ -844,7 +844,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  async function loadExportOptions(){
   if(!permitted("word")||!savedDraft||dirty){$("po-word-export").hidden=true;return;}
   const draft=savedDraft,version=workspaceSerial;
-  const info=await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/export-options");
+  const [info,routing]=await Promise.all([
+   call("/api/po/orders/"+encodeURIComponent(draft.id)+"/export-options"),
+   call("/api/po/email-routing").catch(()=>({poTo:"eventsteam4@ragasaan.com"}))
+  ]);
   if(savedDraft!==draft||dirty||version!==workspaceSerial)return;
   const target=$("po-export-sources");target.replaceChildren();
   if(!value("po-export-date"))$("po-export-date").value=info.eventDate||"";
@@ -867,15 +870,31 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    const button=el("button","Download Word");
    button.type="button";button.className="secondary";button.disabled=true;
    button.addEventListener("click",()=>downloadSupplierWord(source,select.value,button,eventNo.value.trim()));
+   const emailButton=el("button","Compose email");
+   emailButton.type="button";emailButton.className="secondary";emailButton.disabled=!routing.poTo;
    const preview=el("div","Loading saved quantities…");preview.className="po-word-preview";
+   let previewData=null;
+   emailButton.addEventListener("click",()=>{
+    if(!routing.poTo||!previewData)return;
+    const recipients=String(routing.poTo).split(/[;,]/).map(x=>x.trim()).filter(Boolean).join(",");
+    const supplier=source==="Unit"?"Warehouse":select.selectedOptions[0]?.textContent||source;
+    const sourceLabel=source==="Unit"?"Warehouse PO":supplier+" PO";
+    const eventName=previewData.eventName||value("po-event-name")||"Event";
+    const venue=previewData.venue||value("po-venue")||"Venue";
+    const date=value("po-export-date")||previewData.eventDate||"";
+    const subject="PO "+draft.number+" · "+eventName+" · "+sourceLabel;
+    const body="Hi,\n\nPlease find the "+sourceLabel+" details for the following event.\n\nPO Number: "+draft.number+"\nEvent: "+eventName+"\nVenue: "+venue+"\nEvent date: "+date+"\n"+(source==="Unit"?"Event No: "+eventNo.value.trim()+"\n":"Supplier: "+supplier+"\n")+"\nPlease attach the downloaded Word PO before sending.\n\nRegards,\nRagasaan Events Team";
+    location.href="mailto:"+recipients+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
+   });
    const path="/api/po/orders/"+encodeURIComponent(draft.id)+"/preview?source="+encodeURIComponent(source);
    async function load(){
     try{
      const [data,brand]=await Promise.all([call(path),branding]);
      if(savedDraft!==draft||dirty||version!==workspaceSerial||!preview.isConnected)return;
      if(data.revision!==draft.revision)throw Error("The saved order changed. Reopen its latest revision.");
+     previewData=data;
      const paint=()=>renderSupplierPreview(preview,source,data,brand,select.selectedOptions[0]?.value?select.selectedOptions[0].textContent:"",eventNo.value.trim());
-     paint();select.onchange=paint;eventNo.oninput=paint;button.disabled=false;
+     paint();select.onchange=paint;eventNo.oninput=paint;button.disabled=false;emailButton.disabled=!routing.poTo;
     }catch(e){
      if(savedDraft!==draft||dirty||version!==workspaceSerial||!preview.isConnected)return;
      const retry=el("button","Retry preview");retry.type="button";retry.className="secondary";
@@ -883,7 +902,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
      preview.replaceChildren(el("p","Preview unavailable: "+e.message),retry);
     }
    }
-   label.append(unit?eventNo:select);toolbar.append(group,label,button);card.append(toolbar,preview);target.append(card);
+   label.append(unit?eventNo:select);toolbar.append(group,label,button,emailButton);card.append(toolbar,preview);target.append(card);
    previews.push(load());
   }
   $("po-word-export").hidden=false;
