@@ -262,7 +262,8 @@ export async function historyRoute(request,env,session,csrfOkay){
   let bytes;
   const snapshot=JSON.parse(record.snapshot_json);
   const companyLogo=await loadCompanyLogo(env.DB);
-  const companyProfile=await env.DB.prepare("SELECT company_name,address,phone,email,website,vat_number,registration_number,purchasing_contact,po_footer FROM po_company_profile WHERE singleton=1").first();
+  let companyProfile=null;
+  try{companyProfile=await env.DB.prepare("SELECT company_name,address,phone,email,website,vat_number,registration_number,purchasing_contact,po_footer FROM po_company_profile WHERE singleton=1").first();}catch{/* Older test/development databases may not have migration 0011 yet. */}
   try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,companyLogo,companyProfile,
    delivery:{...fields,halls:resolveHalls(saved.halls),defaultHall:saved.halls?.Default},masters:masters.ingredients});}
   catch(e){return refuse(["SUPPLIER_HAS_NO_ITEMS","INVALID_SAVED_SNAPSHOT","INVALID_SNAPSHOT_ITEM","SUPPLIER_MASTER_INCOMPLETE","DOCUMENT_TOO_LARGE","INVALID_PO_METADATA"].includes(e.message)?e.message:"WORD_EXPORT_FAILED",422);}
