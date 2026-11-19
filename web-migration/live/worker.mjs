@@ -14,6 +14,7 @@ import {calculationRoute,optionsRoute} from "./po-api.mjs";
 import {historyRoute} from "./po-history.mjs";
 import {loadCompanyLogo,readLogoUpload} from "./company-logo.mjs";
 import {adminStudioRoute} from "./admin-studio.mjs";
+import {EMAIL_ROUTING_DEFAULTS,normalizeEmailList} from "./email-routing.mjs";
 const SESSION_SECONDS=8*60*60,WINDOW_SECONDS=15*60,MAX_FAILURES=6;
 const safeHeaders={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"};
 function json(value,status=200,extra={}){return new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json; charset=utf-8",...safeHeaders,...extra}});}
@@ -234,6 +235,23 @@ async function route(request,env){
   if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
   if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   const info=await body(request),staffingTo=validEmailRecipients(info.staffingTo),poTo=validEmailRecipients(info.poTo);
+  if(!staffingTo||!poTo)return fault(422,"INVALID_EMAIL_RECIPIENTS");
+  const stamp=now();
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO po_email_routing (singleton,staffing_to,po_to,updated_by,updated_at) VALUES (1,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET staffing_to=excluded.staffing_to,po_to=excluded.po_to,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(staffingTo,poTo,session.id,stamp),
+   env.DB.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"po_email_routing_updated",stamp)
+  ]);
+  return json({ok:true,staffingTo,poTo});
+ }
+ if(path==="/api/po/email-routing"){
+  if(method==="GET"){
+   const settings=await env.DB.prepare("SELECT staffing_to,po_to FROM po_email_routing WHERE singleton=1").first();
+   return json({ok:true,staffingTo:settings?.staffing_to||EMAIL_ROUTING_DEFAULTS.staffingTo,poTo:settings?.po_to||EMAIL_ROUTING_DEFAULTS.poTo});
+  }
+  if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
+  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  const info=await body(request),staffingTo=normalizeEmailList(info.staffingTo),poTo=normalizeEmailList(info.poTo);
   if(!staffingTo||!poTo)return fault(422,"INVALID_EMAIL_RECIPIENTS");
   const stamp=now();
   await env.DB.batch([
