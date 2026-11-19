@@ -29,7 +29,7 @@ function mockD1(){
    if(sql.includes("FROM po_master_snapshots")&&sql.includes("row_count,imported_at"))return {results:["vendor_data","venue","contacts"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset]),row_count:masters[dataset].length-1}))};
    if(sql.includes("FROM po_master_snapshots"))return {results:["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset])}))};
    if(sql.includes("FROM po_hybrid_guides"))return {results:[]};
-    if(sql.includes("FROM weekly_planning_po_links"))return {results:planningLinks.filter(x=>args.includes(x.event_id))};
+    if(sql.includes("FROM weekly_planning_po_links"))return {results:planningLinks.filter(x=>args.includes(x.event_id)).map(x=>({...x,id:record?.id,po_number:record?.po_number,status:record?.status,revision:record?.revision}))};
    if(sql.includes("FROM po_orders"))return {results:record&&args.includes(record.status)?[record]:[]};
    if(sql.includes("FROM po_order_revisions"))return {results:[{revision:record?.revision||1}]};
    throw Error("Unknown ALL: "+sql);
