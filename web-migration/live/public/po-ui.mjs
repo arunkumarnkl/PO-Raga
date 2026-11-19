@@ -313,7 +313,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   $(timeFields[0]).value=hour||"";$(timeFields[1]).value=["00","30"].includes(minute)?minute:"00";
  }
  function canSetDeliveryTime(){return canSave()||!!(readOnlyOrder&&savedDraft&&permitted("word")&&!hasSavedDeliveryTime);}
- let planningContext=null, planningReview=null, planningSyncNotice=null, planningExports=null;
+ let planningContext=null, planningReview=null, planningSyncNotice=null, planningSyncRetry=false, planningExports=null;
  const planningUpdates=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
  function returnToPlanning(marker){
   if(!planningContext)return;
@@ -989,11 +989,11 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
      if(["linked","created"].includes(sync.status)&&sync.event&&sync.venue){
       planningContext={event:sync.event,venue:sync.venue,stamp:sync.stamp,order:{id:result.order.id,number:result.order.number,status:result.order.status,revision:result.order.revision,stale:false},apply:true,
        syncMessage:sync.status==="created"?"New event created and synced to Planning.":"PO linked and synced to Planning."};
-      planningReview=null;planningSyncNotice=null;
-     }else if(sync.status==="review"){
-      planningContext=null;planningReview={order:result.order,candidates:sync.candidates||[],message:sync.message};planningSyncNotice=null;
+      planningReview=null;planningSyncNotice=null;planningSyncRetry=false;
+      }else if(sync.status==="review"){
+      planningContext=null;planningReview={order:result.order,candidates:sync.candidates||[],message:sync.message};planningSyncNotice=null;planningSyncRetry=false;
      }else{
-      planningContext=null;planningReview=null;planningSyncNotice=sync.message||"PO saved, but it could not sync to Planning.";
+      planningContext=null;planningReview=null;planningSyncNotice=sync.message||"PO saved, but it could not sync to Planning.";planningSyncRetry=["unmatched","unavailable","conflict"].includes(sync.status);
      }
      renderPlanningContext();
     }
@@ -1034,7 +1034,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   if(lookup!==lookupSerial||!fromPlanning&&($("po-history").hidden||archiveItem?.id!==item.id))return false;
   if(fromPlanning&&doc.order.status!=="Draft")throw Error("Restore the deleted linked PO in Stored POs first.");
   if(!fromPlanning){
-    planningContext=null;planningReview=null;planningSyncNotice=null;
+    planningContext=null;planningReview=null;planningSyncNotice=null;planningSyncRetry=false;
     if(p.planningEventId){
      try{planningContext={...await call("/api/planning/event/"+encodeURIComponent(p.planningEventId)),apply:false};}
      catch{planningSyncNotice="This saved PO is linked to Planning, but event details are unavailable for this account.";}
@@ -1289,7 +1289,31 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
    panel.append(select,button);
    return;
   }
-  if(planningSyncNotice){panel.append(el("p",planningSyncNotice));return;}
+  if(planningSyncNotice){
+   panel.append(el("p",planningSyncNotice));
+   if(planningSyncRetry&&savedDraft){
+    const button=el("button","Retry Planning sync");button.type="button";button.className="secondary";
+    button.addEventListener("click",async()=>{
+     button.disabled=true;button.textContent="Syncing…";
+     try{
+      const result=await call("/api/po/orders/"+encodeURIComponent(savedDraft.id)+"/planning-sync","POST",{expectedRevision:savedDraft.revision});
+      savedDraft=result.order;const sync=result.planningSync;
+      if(["linked","created"].includes(sync.status)&&sync.event&&sync.venue){
+       planningContext={event:sync.event,venue:sync.venue,stamp:sync.stamp,order:{id:result.order.id,number:result.order.number,status:result.order.status,revision:result.order.revision,stale:false},apply:true,
+        syncMessage=sync.status==="created"?"New event created and synced to Planning.":"PO linked and synced to Planning."};
+       planningSyncNotice=null;planningSyncRetry=false;planningReview=null;
+      }else if(sync.status==="review"){
+       planningContext=null;planningReview={order:result.order,candidates:sync.candidates||[],message:sync.message};planningSyncNotice=null;planningSyncRetry=false;
+      }else{
+       planningContext=null;planningReview=null;planningSyncNotice=sync.message||"Planning sync could not be completed.";planningSyncRetry=["unmatched","unavailable","conflict"].includes(sync.status);
+      }
+      renderPlanningContext();$("po-save-status").textContent="Planning sync checked · "+result.order.number;
+     }catch(e){button.disabled=false;button.textContent="Retry Planning sync";say("Could not sync to Planning: "+e.message);}
+    });
+    panel.append(button);
+   }
+   return;
+  }
   if(!planningContext)return;
   const {venue,event}=planningContext;
   const link=el("a","Back to this planning period");link.href="/planning.html?plan="+encodeURIComponent(event.planId);
@@ -1525,7 +1549,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  searchable("po-drink-filter",()=>options?.recipes,()=>updateReview());
  searchable("po-manual-catalog",()=>availableCatalog().map(x=>({...x,detail:sourceLabel(x.source)+" · "+x.id})),item=>{},{showMeta:true,searchMeta:true});
  function resetWorkspace(){
-   planningContext=null;planningReview=null;planningSyncNotice=null;planningExports=null;renderPlanningContext();if($("po-venue-facilities"))$("po-venue-facilities").hidden=true;
+   planningContext=null;planningReview=null;planningSyncNotice=null;planningSyncRetry=false;planningExports=null;renderPlanningContext();if($("po-venue-facilities"))$("po-venue-facilities").hidden=true;
    readOnlyOrder=false;hasSavedDeliveryTime=false;
    workspaceSerial++;lookupSerial++;cancelCalculation();
    options=last=savedDraft=autoContact=null;selectedProducts.clear();$("po-bulk-supplier").hidden=true;dirty=true;historyOrders=[];historyOffset=null;
