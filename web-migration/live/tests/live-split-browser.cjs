@@ -714,7 +714,7 @@ async function verify(){
   await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   assert.equal(savedPlan,null);
   await adminPage.getByRole("button",{name:"Admin Settings"}).click();
-  await adminPage.getByRole("button",{name:"Company Logo",exact:true}).click();
+  await adminPage.getByRole("button",{name:/Company Profile/}).click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();
   await adminPage.getByLabel("Choose logo").setInputFiles(path.join(root,"recipe-photos/rob-roy.jpg"));
   await adminPage.getByText("Logo preview ready to save.",{exact:true}).waitFor();
@@ -722,7 +722,7 @@ async function verify(){
   await adminPage.getByText("Company logo saved.",{exact:true}).waitFor();
   assert.match(companyLogo,/^data:image\/jpeg;base64,/);
   assert.equal(await adminPage.locator("#po-company-header-logo").getAttribute("src"),companyLogo);
-  await adminPage.getByRole("button",{name:/Users, Roles & Permissions/}).click();
+  await adminPage.getByRole("button",{name:/User Accounts & Access/}).click();
   const deletePermission=adminPage.getByRole("checkbox",{name:"Purchase orders delete",exact:true});
   await deletePermission.waitFor();
   assert.equal(await deletePermission.isChecked(),true);
