@@ -4,13 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ragasaan · Workspace</title>
+  <script type="module" src="/planning-redirect.mjs"></script>
 </head>
 <body>
   <p>Opening the unified Ragasaan workspace…</p>
-  <script>
-    const query = new URLSearchParams(location.search);
-    query.set("workspace", "planning");
-    location.replace("/?" + query.toString());
-  </script>
+  <p><a href="/">Open workspace</a></p>
 </body>
 </html>
