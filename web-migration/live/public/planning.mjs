@@ -467,7 +467,7 @@ function print(kind,e) {
 }
 const venueSymbol=x=>({"Provided":"Y","Not provided":"X","Limited":"LTD","Unknown":"N/A"})[x]||"N/A";
 function venueView(){
-  const heads=["Venue","Hire type","Staffing tier","Halls",...state.fields];
+  const heads=["Venue","Hire type","Staffing tier","Halls","Hall profiles",...state.fields];
   const body=state.venues.filter(v=>E.facilityProfile(v,state.fields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
     const data=(op,key)=>`data-venue-id="${html(v.id)}" data-venue-edit="${op}"${key?` data-facility="${html(key)}"`:""}`;
     const selector=(choices,value,op,label,key)=>`<select ${data(op,key)} aria-label="${html(v.name+" "+label)}">${options(choices,value)}</select>`;
@@ -475,6 +475,7 @@ function venueView(){
     return `<tr>${td(`<strong>${html(v.name)}</strong>`)}${td(selector(E.HIRE,v.hire,"hire","hire type"))}
       ${td(selector(["","Regular","Premium"],v.band,"band","staffing tier"))}
       ${td(`<input ${data("halls")} aria-label="${html(v.name+" halls")}" maxlength="200" value="${html(v.halls.join(", "))}">`)}
+      ${td(`${(state.venueProfiles[v.id]?.hallProfiles||[]).map(h=>`<div>${html(h.name)} · ${html(h.hire||"Venue default")} · ${html(h.band||"Default")} ${button("Edit","edit-hall",v.id+"|"+encodeURIComponent(h.name))}</div>`).join("")}${button("+ Add hall details","add-hall",v.id)}`)}
       ${facets.map(f=>td(`<div class="venue-cell">${selector(E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]),f.status,"status",f.name,f.name)}
       <input type="number" min="0" max="1000000" step="1" ${data("amount",f.name)} aria-label="${html(v.name+" "+f.name+" quantity")}" placeholder="Qty" value="${html(f.amount)}"></div>`)).join("")}</tr>`;
   }).join("");
@@ -485,7 +486,7 @@ function venueView(){
 }
 function changeVenue(v,kind,value,key){
   const stored=state.venueProfiles[v.id]||{};
-  const next={hire:v.hire||"",band:v.band||"",halls:[...v.halls],facilities:{...stored.facilities}};
+  const next={hire:v.hire||"",band:v.band||"",halls:[...v.halls],facilities:{...stored.facilities},hallProfiles:Array.isArray(stored.hallProfiles)?stored.hallProfiles:[]};
   if(kind==="hire"){
     next.hire=value;
     if(value==="Dry Hire"&&v.hire!=="Dry Hire")next.facilities=Object.fromEntries(state.fields.map(f=>[f,{status:"Not provided",amount:""}]));
@@ -498,6 +499,19 @@ function changeVenue(v,kind,value,key){
     if(kind==="status"&&key==="CCLG"&&value==="Not provided")for(const f of ["Linen","Cutlery","Crockery","Glassware"])next.facilities[f]={status:value,amount:""};
   }
   state.venueProfiles[v.id]=next;
+}
+function editHallProfile(v,hallName=""){
+  const stored=state.venueProfiles[v.id]||{},profiles=Array.isArray(stored.hallProfiles)?stored.hallProfiles:[],old=profiles.find(x=>E.norm(x.name)===E.norm(hallName));
+  const content=field("name","Hall name",old?.name||"","text",'required maxlength="65"')+
+    select("hire","Hall hire type",[["","Use venue default"],...E.HIRE.filter(Boolean)],old?.hire||"")+
+    select("band","Hall staffing tier",[["","Use venue default"],"Regular","Premium"],old?.band||"")+
+    state.fields.map(name=>select("facility|"+name,name+" availability",E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]),old?.facilities?.[name]?.status||"Unknown")).join("");
+  form((old?"Edit ":"Add ")+v.name+" · Hall details",fields(content),f=>{
+    const name=val(f,"name").trim();if(!name)throw Error("Enter a hall name.");
+    const facilities=Object.fromEntries(state.fields.map(key=>[key,{status:val(f,"facility|"+key)||"Unknown"}]));
+    const next={...stored,halls:[...new Set([...(stored.halls||v.halls||[]),name])],hallProfiles:[...profiles.filter(x=>E.norm(x.name)!==E.norm(old?.name||"")),{name,hire:val(f,"hire"),band:val(f,"band"),facilities}]};
+    state.venueProfiles[v.id]=next;store("Hall profile saved for "+v.name+".");
+  });
 }
 function batchVenue(){
   const columns=[["hire","Hire type"],["band","Staffing tier"],["halls","Halls"],...state.fields.map(f=>["status|"+f,f+" availability"]),...state.fields.map(f=>["amount|"+f,f+" quantity"])];
@@ -894,6 +908,8 @@ host.addEventListener("click",ev=>{
    case "print-shortages":printShortages();break;case "print-weekly-po":printWeeklyPO();break;
    case "print-matrix":print("matrix");break;case "print-all":print("all");break;case "print-event":if(e)print("event",e);break;
    case "batch-venue":if(allowed("venue:manage"))batchVenue();break;
+    case "add-hall":{const v=state.venues.find(x=>x.id===id);if(v&&allowed("venue:manage"))editHallProfile(v);break;}
+    case "edit-hall":{const v=state.venues.find(x=>x.id===id);if(v&&allowed("venue:manage"))editHallProfile(v,decodeURIComponent(sub));break;}
    case "stock-recommend":if(allowed("unit:manage"))suggestStock();break;
    case "allocate-stock":if(e)allocateStock(e);break;
    case "use-stock-match":if(e){const match=E.stockMatch(state,plan()).find(x=>x.event.id===e.id&&x.scope===sub);if(match)allocateStock(e,match.changes);}break;
