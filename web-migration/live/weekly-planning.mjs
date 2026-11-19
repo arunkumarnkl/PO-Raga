@@ -334,10 +334,15 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  const admin=access.role==="OPM";
  const eventPath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)$/i);
  if(eventPath&&method==="GET"){
-  if(!admin)return fail("ROLE_FORBIDDEN",403);
-  const data=await getPlanningEvent(db,eventPath[1]);return data?json({ok:true,...data}):fail("PLANNING_EVENT_NOT_FOUND",404);
- }
- if(u.pathname==="/api/planning/access"&&method==="POST"){
+   const data=await getPlanningEvent(db,eventPath[1]);if(!data)return fail("PLANNING_EVENT_NOT_FOUND",404);
+   if(admin)return json({ok:true,...data});
+   if(session.role!=="Standard user"||access.exclusive||!data.order)return fail("ROLE_FORBIDDEN",403);
+   const owner=await db.prepare("SELECT created_by FROM po_orders WHERE id=?").bind(data.order.id).first();
+   if(owner?.created_by!==session.id)return fail("ROLE_FORBIDDEN",403);
+   const event={...data.event};for(const field of ["staffing","waiterShifts","staffNote","calc"])delete event[field];
+   return json({ok:true,event,venue:data.venue,stamp:data.stamp,order:data.order});
+  }
+if(u.pathname==="/api/planning/access"&&method==="POST"){
   if(!admin)return fail("ROLE_FORBIDDEN",403);
   let input;try{input=await request.json();key(input.userId);select(input.role,["","GM","Planner"]);}catch{return fail("INVALID_PLANNING_ROLE");}
   const user=await db.prepare("SELECT id FROM auth_users WHERE id=? AND role='Standard user' AND NOT EXISTS(SELECT 1 FROM auth_user_deletions WHERE user_id=?)").bind(input.userId,input.userId).first();
