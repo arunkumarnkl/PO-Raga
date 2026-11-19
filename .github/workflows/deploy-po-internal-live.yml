@@ -129,6 +129,9 @@ jobs:
       - name: Apply the additive email routing schema
         working-directory: web-migration
         run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0010_po_email_routing.sql
+      - name: Apply the additive company profile schema
+        working-directory: web-migration
+        run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0011_po_company_profile.sql
       - name: Deploy authenticated Worker with existing D1 and login secret
         shell: bash
         run: |
@@ -254,7 +257,7 @@ jobs:
           done
           adminjs=$(curl --retry 8 --retry-all-errors --retry-delay 2 -fsSL "$host/admin-ui.mjs?revision=$GITHUB_SHA")
           grep -q '/api/admin/roles' <<< "$adminjs"
-          for uri in /api/planning /api/planning/event/example /api/po/workspace-settings /api/po/company-logo /api/admin/roles /api/admin/studio/hybrid /api/admin/studio/grid /api/po/options /api/po/orders /api/po/orders/11111111-1111-4111-8111-111111111111/preview?source=Supplier; do
+          for uri in /api/planning /api/planning/event/example /api/po/workspace-settings /api/po/company-profile /api/po/company-logo /api/admin/roles /api/admin/studio/hybrid /api/admin/studio/grid /api/po/options /api/po/orders /api/po/orders/11111111-1111-4111-8111-111111111111/preview?source=Supplier; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$uri")
             test "$code" = 401 || { echo "AUTH_BOUNDARY_FAILED $uri HTTP $code"; exit 1; }
           done
