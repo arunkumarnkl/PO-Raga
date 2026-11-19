@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/deploy-po-internal-live.yml'
+      - 'web-migration/live/public/**'
+      - 'web-migration/live/migrations/**'
+      - 'web-migration/live/worker.mjs'
+      - 'web-migration/live/po-api.mjs'
+      - 'web-migration/live/po-history.mjs'
   workflow_dispatch:
     inputs:
       confirm_release:
@@ -49,7 +54,7 @@ jobs:
       - name: Run PO engine, auth and hybrid Formula Studio regression tests
         run: |
           npm test
-          for script in live/worker.mjs live/scripts/embed-static.mjs live/admin-studio.mjs live/hybrid-engine.mjs live/po-api.mjs live/po-engine.mjs live/po-history.mjs live/supplier-docx.mjs live/public/app.mjs live/public/admin-ui.mjs live/public/hybrid-ui.mjs live/public/po-ui.mjs; do
+          for script in live/worker.mjs live/scripts/embed-static.mjs live/admin-studio.mjs live/hybrid-engine.mjs live/po-api.mjs live/po-engine.mjs live/po-history.mjs live/supplier-docx.mjs live/public/app.mjs live/public/admin-ui.mjs live/public/hybrid-ui.mjs live/public/po-ui.mjs live/public/planning.mjs live/public/planning-engine.mjs live/public/planning-method.mjs live/public/planning-import.mjs; do
             node --check "$script"
           done
       - name: Compare calculations against original private Python PO engine
@@ -161,8 +166,13 @@ jobs:
                grep -q 'id="po-bulk-destination"' <<< "$html" &&
                grep -q 'renderSupplierPreview' <<< "$pojs" &&
                grep -q 'id="open-planning"' <<< "$html" &&
+               grep -q 'id="planning-workspace"' <<< "$html" &&
+               grep -q 'id="planning-host"' <<< "$html" &&
                planjs=$(curl --max-time 10 -fsSL "$host/planning.mjs?revision=$GITHUB_SHA-$attempt") &&
                grep -qF 'Save packages & open Build PO' <<< "$planjs" &&
+               grep -q 'workspaceMode' <<< "$planjs" &&
+               grep -q 'onReturnToPlanning' <<< "$pojs" &&
+               grep -q 'planning-host' <<< "$appjs" &&
                grep -qF 'refreshPlanningDraft' <<< "$pojs" &&
                grep -qF 'Batch edit a column' <<< "$planjs" &&
                grep -qF 'Find warehouse matches' <<< "$planjs" &&
