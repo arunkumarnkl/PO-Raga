@@ -54,7 +54,7 @@ jobs:
       - name: Run PO engine, auth and hybrid Formula Studio regression tests
         run: |
           npm test
-          for script in live/worker.mjs live/scripts/embed-static.mjs live/admin-studio.mjs live/hybrid-engine.mjs live/po-api.mjs live/po-engine.mjs live/po-history.mjs live/supplier-docx.mjs live/public/app.mjs live/public/admin-ui.mjs live/public/hybrid-ui.mjs live/public/po-ui.mjs live/public/planning.mjs live/public/planning-engine.mjs live/public/planning-method.mjs live/public/planning-import.mjs; do
+          for script in live/worker.mjs live/scripts/embed-static.mjs live/admin-studio.mjs live/hybrid-engine.mjs live/po-api.mjs live/po-engine.mjs live/po-history.mjs live/supplier-docx.mjs live/public/app.mjs live/public/admin-ui.mjs live/public/hybrid-ui.mjs live/public/po-ui.mjs live/public/planning.mjs live/public/planning-engine.mjs live/public/planning-method.mjs live/public/planning-import.mjs live/public/planning-redirect.mjs; do
             node --check "$script"
           done
       - name: Compare calculations against original private Python PO engine
@@ -244,7 +244,7 @@ jobs:
           grep -q 'recipe-serving-footer' <<< "$appjs"
           grep -q 'Delete user' <<< "$appjs"
           grep -q 'id="role-permissions-body"' <<< "$html"
-          for asset in /planning.html /planning.mjs /planning-engine.mjs /planning-method.mjs /planning-import.mjs /planning.css /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /permissions.mjs /price-import.mjs /style.css; do
+          for asset in /planning.html /planning-redirect.mjs /planning.mjs /planning-engine.mjs /planning-method.mjs /planning-import.mjs /planning.css /app.mjs /admin-ui.mjs /hybrid-ui.mjs /po-ui.mjs /permissions.mjs /price-import.mjs /style.css; do
             code=$(curl --retry 8 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$asset")
             test "$code" = 200 || { echo "ASSET_FAILED $asset HTTP $code"; exit 1; }
           done
