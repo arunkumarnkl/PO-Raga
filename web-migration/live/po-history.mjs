@@ -1,4 +1,4 @@
-import {normalizeEmailList,sendSavedPO,EMAIL_ROUTING_DEFAULTS} from "./email-routing.mjs";
+import {vendorMailGroup,warehouseMailGroup,sendSavedPO} from "./email-routing.mjs";
 import {getPlanningEvent,syncPlanningFromPO} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
@@ -38,7 +38,7 @@ async function exportMasters(db){
 }
 const exportOptions=(record,snapshot,masters)=>{
  const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>masterText(x.vendor_name)).map(x=>({
-  id:String(x.id),name:masterText(x.vendor_name),mailGroup:normalizeEmailList(x.mail_group)||""
+  id:String(x.id),name:masterText(x.vendor_name),mailGroup:vendorMailGroup(x)
  }));
  const defaults={};
  for(const source of sources){
@@ -49,7 +49,7 @@ const exportOptions=(record,snapshot,masters)=>{
  const saved=JSON.parse(record.plan_json||"{}");
  const contact=masterSelection(masters.contacts,saved.contactOnDayName,saved.contactOnDayPhone,saved.contactOnDayId);
  const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
- return {ok:true,sources,vendors,defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
+ return {ok:true,sources,vendors,warehouseMailGroup:warehouseMailGroup(masters.vendors),defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
   deliveryDate:saved.deliveryDate||record.event_date,deliveryTime:saved.deliveryTime||"",deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
   halls:resolveHalls(saved.halls),eventNumber:saved.eventNumber||"",deliveryContact,contactName:contact.name,contactPhone:contact.phone,
   poNumber:record.po_number,revision:record.revision};
@@ -273,8 +273,8 @@ export async function historyRoute(request,env,session,csrfOkay){
   const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:fields.source==="Unit"?"Warehouse":vendor?.vendor_name,venue:record.venue});
   if(segments[3]==="send-mail"){
    if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
-   const routing=await env.DB.prepare("SELECT po_to FROM po_email_routing WHERE singleton=1").first();
-   const to=normalizeEmailList(vendor?.mail_group)||normalizeEmailList(routing?.po_to)||EMAIL_ROUTING_DEFAULTS.poTo;
+   const to=fields.source==="Unit"?warehouseMailGroup(masters.vendors):vendorMailGroup(vendor);
+   if(!to)return refuse("MAIL_GROUP_REQUIRED",422);
    if(to!==input.recipients)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
    try{await sendSavedPO(env,{order:record,source:fields.source,vendorId:vendor?.id||"",sender:input.sender,to,filename:name,bytes,actor:session.id});}
    catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS",409);}

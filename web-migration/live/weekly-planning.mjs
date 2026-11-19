@@ -1,3 +1,5 @@
+import {normalizeEmailList} from "./email-routing.mjs";
+import {planningMailRoute} from "./planning-mail.mjs";
 import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef} from "./warehouse-items.mjs";
 import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
@@ -134,7 +136,7 @@ function cleanState(raw,prior,masters,admin){
  }])):prior.venueProfiles;
  const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
  const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.VALID_ROLES),phone:txt(r.phone,35),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)}))):prior.staffRecords;
- const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),managers:array(r.managers,100).map(key),roles:[...new Set(array(r.roles,20).map(x=>select(x,M.ROLES)))]}))):prior.teams;
+ const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),mailGroup:r.mailGroup?(normalizeEmailList(r.mailGroup)||bad("Enter valid email addresses for the staffing agency.")):"",managers:array(r.managers,100).map(key),roles:[...new Set(array(r.roles,20).map(x=>select(x,M.ROLES)))]}))):prior.teams;
  const suppliers=admin?unique(array(x.suppliers,500).map(r=>{const types=[...new Set(array(r.types, M.TYPES.length).map(v=>select(v,M.TYPES)))];const type=select(r.type,M.TYPES,types[0]||M.TYPES[0]);return {id:key(r.id),name:txt(r.name,150)||bad(),type,types:types.length?types:[type]};})):prior.suppliers;
  M.autoNumbers({events,venues:allVenues});
  const knownRefs=new Set(WAREHOUSE_ADDITIONS.map(x=>warehouseRef(x.item)));
@@ -237,7 +239,7 @@ async function projected(db,rec,access,masters){
   return {id:x.id,name:x.name,master:true,type:types[0]||"",types};
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
- return {workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:d.teams,managers,
+ return {workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:admin?d.teams:d.teams.map(({mailGroup,...agency})=>agency),managers,
   staffRecords:admin?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
@@ -396,6 +398,13 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  if(!access.role)return fail("ROLE_FORBIDDEN",403);
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const admin=access.role==="OPM";
+ if(u.pathname==="/api/planning/mail"){
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!E.can(access.role,"plan:edit"))return fail("ROLE_FORBIDDEN",403);
+  const [rec,lookup]=await Promise.all([stored(db),loadLookupMasters(db)]);
+  const venues=[...lookup.venues,...(rec.data.temporaryVenues||[])].map(v=>({...v,...rec.data.venueProfiles?.[v.id]}));
+  return planningMailRoute(request,env,session,rec.data,venues,lookup);
+ }
  const eventPath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)$/i);
  if(eventPath&&method==="GET"){
    const data=await getPlanningEvent(db,eventPath[1]);if(!data)return fail("PLANNING_EVENT_NOT_FOUND",404);

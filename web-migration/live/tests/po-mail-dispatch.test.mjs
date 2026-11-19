@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {sendSavedPO} from "../email-routing.mjs";
+import {sendSavedPO,sendRoutedMail} from "../email-routing.mjs";
 
 test("Saved PO mail attaches the rendered Word data and prevents repeat submissions",async t=>{
  const rows=new Map(),requests=[];
@@ -13,7 +13,7 @@ test("Saved PO mail attaches the rendered Word data and prevents repeat submissi
  }};
  t.mock.method(globalThis,"fetch",async(url,options)=>{
   if(url.includes("/oauth2/"))return Response.json({access_token:"test-token"});
-  requests.push(JSON.parse(options.body));
+  requests.push({url,...JSON.parse(options.body)});
   return new Response(null,{status:202});
  });
  const input={order:{id:"sample",revision:2,venue:"Example Hall",event_date:"2026-11-20",po_number:"PO123"},source:"Supplier",vendorId:"42",sender:"Kumar@ragasaan.com",to:"supplier@example.test",filename:"PO123.docx",bytes:new Uint8Array([80,75]),actor:"planner"};
@@ -22,8 +22,15 @@ test("Saved PO mail attaches the rendered Word data and prevents repeat submissi
  await sendSavedPO(env,input);
  await assert.rejects(sendSavedPO(env,input),/PO_ALREADY_SUBMITTED_OR_PENDING/);
  assert.equal(requests.length,1);
- const {message}=requests[0];
+ const {message,url}=requests[0];
+ assert.match(url,/users\/kumar%40ragasaan\.com\/sendMail$/);
+ assert.equal(message.ccRecipients,undefined);
  assert.equal(message.attachments[0].contentBytes,"UEs=");
  assert.equal(message.toRecipients[0].emailAddress.address,"supplier@example.test");
  assert.deepEqual([...rows.values()],["submitted"]);
+ await sendRoutedMail(env,{kind:"staffing",dispatchKey:"staffing-example",to:"agency@example.test",subject:"Staffing",body:"Fixture",actor:"planner"});
+ assert.match(requests[1].url,/users\/eventsteam%40ragasaan\.com\/sendMail$/);
+ assert.deepEqual(requests[1].message.ccRecipients,[{emailAddress:{address:"staffing@ragasaan.com"}}]);
+ assert.equal(requests[1].message.toRecipients[0].emailAddress.address,"agency@example.test");
+
 });

@@ -848,10 +848,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  async function loadExportOptions(){
   if(!permitted("word")||!savedDraft||dirty){$("po-word-export").hidden=true;return;}
   const draft=savedDraft,version=workspaceSerial;
-  const [info,routing,company]=await Promise.all([
+  const [info,routing]=await Promise.all([
    call("/api/po/orders/"+encodeURIComponent(draft.id)+"/export-options"),
-   call("/api/po/email-routing").catch(()=>({})),
-   call("/api/po/company-profile").catch(()=>({}))
+   call("/api/po/email-routing").catch(()=>({}))
   ]);
   if(savedDraft!==draft||dirty||version!==workspaceSerial)return;
   const target=$("po-export-sources");target.replaceChildren();
@@ -876,34 +875,29 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    const button=el("button","Download Word");
    button.type="button";button.className="secondary";button.disabled=true;
    button.addEventListener("click",()=>downloadSupplierWord(source,select.value,button,eventNo.value.trim()));
-   const emailButton=el("button","Compose email");
-   emailButton.type="button";emailButton.className="secondary";emailButton.disabled=true;
+   const send=el("button","Send attached PO");send.type="button";send.disabled=true;
+   send.hidden=!permitted("orders","edit");
    const emailNote=el("p");emailNote.className="po-hint";
-   const recipients=()=>{
-    const vendor=unit?null:info.vendors.find(v=>v.id===select.value);
-    if(!unit&&!vendor)return [];
-    return String(vendor?.mailGroup||routing.poTo||"").split(/[;,]/).map(x=>x.trim()).filter(Boolean);
-   };
-   const showMail=()=>{
-    const to=recipients();emailButton.disabled=!previewData||!to.length;
-    emailNote.textContent=to.length?"To: "+to.join(", ")+" · Attach the downloaded Word file in your email app.":
-      (unit||select.value?"No PO email recipient is configured.":"Choose the supplier to see its recipient group.");
-    if(company.profile?.email&&to.length)emailNote.textContent+=" Select "+company.profile.email+" as the sending account if it is configured in your mail app.";
-   };
+   const recipients=()=>unit?info.warehouseMailGroup||"":info.vendors.find(v=>v.id===select.value)?.mailGroup||"";
    const preview=el("div","Loading saved quantities…");preview.className="po-word-preview";
-   let previewData=null;
-   emailButton.addEventListener("click",()=>{
+   let previewData=null,sending=false,submittedFor=null;
+   const showMail=()=>{
     const to=recipients();
-    if(!to.length||!previewData)return;
-    const supplier=source==="Unit"?"Warehouse":select.selectedOptions[0]?.textContent||source;
-    const sourceLabel=source==="Unit"?"Warehouse PO":supplier+" PO";
-    if(source!=="Unit"&&!select.value){exportStatus("Choose the supplier before composing the email.",true);return;}
-    const eventName=previewData.eventName||"Event";
-    const venue=previewData.venue||"Venue";
-    const date=previewData.eventDate||value("po-date"),deliveryDate=value("po-export-date")||previewData.deliveryDate||date;
-    const subject="PO "+draft.number+" · "+eventName+" · "+sourceLabel;
-    const body="Hi,\n\nPlease find the "+sourceLabel+" details for the following event.\n\nPO Number: "+draft.number+"\nEvent: "+eventName+"\nVenue: "+venue+"\nEvent date: "+date+"\nDelivery: "+deliveryDate+" "+(previewData.deliveryTime||deliveryTime())+"\n"+(source==="Unit"?"Event No: "+eventNo.value.trim()+"\n":"Supplier: "+supplier+"\n")+"\nPlease attach the downloaded Word PO before sending.\n\nRegards,\nRagasaan Events Team";
-    location.href="mailto:"+to.map(x=>encodeURIComponent(x).replace("%40","@")).join(",")+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
+    send.disabled=!previewData||!to||!routing.directMail||sending||submittedFor===select.value;
+    emailNote.textContent=to?("From: "+(routing.poFrom||"—")+" · To: "+to+(routing.directMail?"":" · Microsoft 365 is not connected.")):
+      (unit||select.value?"Set the PO mail group on the recipient’s Vendors record. No default recipient will be used.":"Choose a supplier to see its recipient group.");
+   };
+   send.addEventListener("click",async()=>{
+    const to=recipients(),vendorId=unit?"":select.value;
+    if(!to||!previewData||!routing.directMail)return;
+    if(!window.confirm("Submit "+draft.number+" with its Word attachment from "+routing.poFrom+" to "+to+"?"))return;
+    sending=true;showMail();
+    try{await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/send-mail","POST",{expectedRevision:draft.revision,source,vendorId,eventNumber:eventNo.value.trim(),
+     deliveryDate:value("po-export-date"),deliveryTime:deliveryTime(),deliveryAddress:unit?"":value("po-export-address"),
+     deliveryContact:unit?"":value("po-export-contact"),recipients:to});
+     submittedFor=vendorId;exportStatus("Microsoft 365 accepted this PO for sending to "+to+".");
+    }catch(e){exportStatus(e.message,true);}
+    finally{sending=false;showMail();}
    });
    const path="/api/po/orders/"+encodeURIComponent(draft.id)+"/preview?source="+encodeURIComponent(source);
    async function load(){
@@ -921,22 +915,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
      preview.replaceChildren(el("p","Preview unavailable: "+e.message),retry);
     }
    }
-   label.append(unit?eventNo:select);toolbar.append(group,label,button,emailButton);if(routing.directMail&&permitted("orders","edit")){
-    const sender=el("select");sender.setAttribute("aria-label","Send PO from");
-    for(const address of routing.senders)sender.append(new Option(address,address));
-    const send=el("button","Send attached PO");send.type="button";
-    send.onclick=async()=>{
-     const recipients=info.vendors.find(v=>v.id===select.value)?.mailGroup||routing.poTo;
-     if(!previewData||(!unit&&!select.value))return exportStatus("Choose the supplier and wait for its preview.",true);
-     if(!confirm("Send "+draft.number+" with its Word attachment from "+sender.value+" to "+recipients+"?"))return;
-     send.disabled=true;
-     try{await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/send-mail","POST",{expectedRevision:draft.revision,source,vendorId:unit?"":select.value,eventNumber:eventNo.value.trim(),deliveryDate:value("po-export-date"),deliveryTime:deliveryTime(),deliveryAddress:unit?"":value("po-export-address"),deliveryContact:unit?"":value("po-export-contact"),sender:sender.value,recipients});
-      exportStatus("Microsoft 365 accepted the PO for sending to "+recipients+".");}
-     catch(e){exportStatus(e.message,true);send.disabled=false;}
-    };
-    toolbar.append(sender,send);
-   }
-   card.append(toolbar,emailNote,preview);target.append(card);
+   label.append(unit?eventNo:select);toolbar.append(group,label,button,send);
+   card.append(toolbar,emailNote,preview);target.append(card);showMail();
    previews.push(load());
   }
   $("po-word-export").hidden=false;

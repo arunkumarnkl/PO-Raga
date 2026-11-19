@@ -88,6 +88,14 @@ const server=http.createServer(async(req,res)=>{
   if(p==="/api/admin/studio/master/recipe")return json({headers:["Category","Drink","52"],ingredientNames:{"52":"Lime Juice"},rows:[["Mocktails","Virgin Mojito",12],["","",""]],revision:1,rowStart:2});
   if(p==="/api/admin/studio/recipe-image"&&req.method==="POST"){photoSave=data;return json({ok:true});}
   if(p==="/api/po/options")return json(options);
+  if(p==="/api/planning/mail"){
+   assert.equal(req.headers["x-csrf-token"],"local");
+   assert.equal(data.action,"review","Browser tests never send mail");
+   await import("../public/planning-engine.mjs");
+   await import("../public/planning-method.mjs");
+   const {buildPlanningMail}=await import("../planning-mail.mjs");
+   return json({ok:true,...await buildPlanningMail(data,planningState,planningState.venues,{vendors:[]}),directMail:false});
+  }
   if(p==="/api/planning"){
    assert.ok(req.headers.cookie?.includes("test-admin=1"));
    if(!planningState)return json({error:"TEST_NOT_SEEDED"});
@@ -282,6 +290,7 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"+ Add agency",exact:true}).click();
  const agency=page.locator("#drawer");
  await agency.getByLabel("Name",{exact:true}).fill("Example Agency");
+ await agency.getByLabel("Agency email group (To)",{exact:true}).fill("bookings@example.test");
  await agency.getByLabel("Bartender",{exact:true}).check();
  await agency.getByRole("button",{name:"Save",exact:true}).click();
  await page.getByText("Staffing agency saved.",{exact:true}).waitFor();
@@ -311,6 +320,13 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(planningState.events[0].staffing.countReview.bar.source,"formula");
  assert.equal(planningState.events[0].barShifts[0].end,"00:00");
  assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"2");
+ await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
+ await agency.getByText("Review staffing emails",{exact:true}).waitFor();
+ await agency.getByText("bookings@example.test",{exact:false}).first().waitFor();
+ assert.match(await agency.innerText(),/From eventsteam@ragasaan\.com/);
+ assert.match(await agency.innerText(),/CC staffing@ragasaan\.com/);
+ assert.equal(await agency.getByRole("button",{name:"Send this email",exact:true}).isDisabled(),true);
+ await agency.getByRole("button",{name:"Close",exact:true}).click();
 
  await page.locator('[data-op="staff-calc"]').first().click();
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();

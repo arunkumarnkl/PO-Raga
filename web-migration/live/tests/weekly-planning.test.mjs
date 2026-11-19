@@ -532,3 +532,58 @@ test("confirmed bar and floor formulas, manual override and bar shifts round-tri
   assert.equal(e.staffing.counts["Bar staff"],4);
  }finally{sql.close();}
 });
+
+test("staffing mail review groups saved events by agency, always CCs staffing and refuses an outdated review",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  await planners(request);
+  const doc=await load(request);
+  doc.state.teams=[
+   {id:"agency-1",name:"Agency One",mailGroup:"ops@agency-one.example; Staffing@ragasaan.com",managers:[],roles:[]},
+   {id:"agency-2",name:"Agency Two",mailGroup:"bookings@agency-two.example",managers:[],roles:[]},
+   {id:"agency-3",name:"Not Configured",managers:[],roles:[]}
+  ];
+  doc.state.events=doc.state.teams.map((team,i)=>({...event(doc.state),id:"event-"+i,no:"TEST-"+i,manualNo:true,title:"Example "+i,staffing:{teamId:team.id,status:"Planned",counts:{"Bar staff":i+1}}}));
+  assert.equal((await save(request,doc)).status,200);
+  const input={action:"review",kind:"staffing",eventIds:doc.state.events.map(e=>e.id)};
+  const response=await request("/api/planning/mail",ROOT,input);
+  assert.equal(response.status,200,await response.clone().text());
+  const opts=await response.json(),[one,two]=opts.drafts;
+  assert.equal(opts.directMail,false);
+  assert.equal(one.from,"eventsteam@ragasaan.com");
+  assert.equal(one.to,"ops@agency-one.example");
+  assert.equal(one.cc,"staffing@ragasaan.com");
+  assert.match(one.body,/TEST-0/);assert.doesNotMatch(one.body,/TEST-1/);
+  assert.match(two.body,/TEST-1/);assert.doesNotMatch(two.body,/TEST-0/);
+  assert.equal(two.to,"bookings@agency-two.example");
+  assert.match(opts.warnings.join(" "),/Not Configured/);
+  assert.equal((await request("/api/planning/mail",PLANNER,input)).status,403);
+  assert.equal((await request("/api/planning/mail",ROOT,input,"POST",false)).status,403);
+  assert.equal((await load(request,DIRECTOR)).state.teams[0].mailGroup,undefined);
+  const changed=await load(request);
+  changed.state.teams[0].mailGroup="new@agency-one.example";
+  assert.equal((await save(request,changed)).status,200);
+  assert.equal((await request("/api/planning/mail",ROOT,{...input,action:"send",recipientId:one.id,reviewKey:one.reviewKey})).status,409);
+ }finally{sql.close();}
+});
+
+test("CCLG email takes its To group from the saved supplier and needs a purchase order attachment",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const vendor=[["id","vendor_name","category","mail_group"],[9,"Test CCLG","CCLG","orders@cclg.example"]];
+  sql.prepare("UPDATE po_master_snapshots SET payload=? WHERE dataset='vendor_data'").run(JSON.stringify(vendor));
+  const d=await load(request),e={...event(d.state),bookings:{CCG:{status:"Supplier assigned",supplier:"Test CCLG",userSet:true}}};
+  d.state.events.push(e);assert.equal((await save(request,d)).status,200);
+  const input={action:"review",kind:"cclg",eventIds:[e.id]};
+  const r=await request("/api/planning/mail",ROOT,input);
+  assert.equal(r.status,200);
+  const [draft]=(await r.json()).drafts;
+  assert.equal(draft.to,"orders@cclg.example");
+  assert.equal(draft.from,"kumar@ragasaan.com");
+  assert.equal(draft.cc,"");
+  const send={...input,action:"send",recipientId:draft.id,reviewKey:draft.reviewKey};
+  assert.equal((await request("/api/planning/mail",ROOT,send)).status,422);
+  const noCredentials=await request("/api/planning/mail",ROOT,{...send,attachment:{filename:"PO.pdf",base64:btoa("%PDF-1.4")}} );
+  assert.equal((await noCredentials.json()).error,"MAILBOX_CONNECTION_REQUIRED");
+ }finally{sql.close();}
+});

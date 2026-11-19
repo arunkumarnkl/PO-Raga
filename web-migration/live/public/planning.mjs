@@ -566,11 +566,43 @@ let venueFilter="",plannerFilter="";
 function filteredPeriodEvents(active){
  return E.eventList(state,active,browse||PMode!=="week").filter(e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter));
 }
+async function reviewPlanningMail(kind,events){
+ if(!allowed("plan:edit"))return;
+ if(!events.length)return say("There are no events in the current view.");
+ const eventIds=events.map(e=>e.id),title=kind==="staffing"?"Review staffing emails":"Review CCLG purchase order email";
+ show(title,'<p id="planning-mail-review" aria-live="polite">Preparing email review…</p>');
+ const wait=$("planning-mail-review");
+ try{
+  const result=await api("/api/planning/mail",{kind,action:"review",eventIds});
+  if(!wait.isConnected)return;
+  const notice=(result.warnings||[]).map(x=>`<p class="notice warning">${html(x)}</p>`).join("");
+  const markup=result.drafts.map((draft,i)=>`<section class="panel" data-mail-draft="${i}"><h3>${html(draft.label)}</h3>
+   <p><strong>From</strong> ${html(draft.from)}<br><strong>To</strong> ${html(draft.to)}${draft.cc?"<br><strong>CC</strong> "+html(draft.cc):""}</p>
+   <p><strong>Subject</strong> ${html(draft.subject)}</p><div style="white-space:pre-wrap">${html(draft.body)}</div>
+   ${kind==="cclg"?field("po-file","Attach the CCLG PO (.docx or .pdf)","","file",'accept=".docx,.pdf"'):""}
+   <button type="button" data-send-mail="${i}" class="primary" ${result.directMail?"":"disabled"}>Send this email</button><p role="status"></p></section>`).join("");
+  show(title,notice+(!result.directMail?'<p class="notice warning">Microsoft 365 is not connected. Review is available, but nothing can be sent from this workspace.</p>':"")+markup+(markup?"":"<p>No emails are ready to send.</p>"));
+  for(const trigger of $("drawer-content").querySelectorAll("[data-send-mail]"))trigger.addEventListener("click",async()=>{
+   const draft=result.drafts[Number(trigger.dataset.sendMail)],group=trigger.closest("[data-mail-draft]"),note=group.querySelector('[role="status"]');
+   const file=group.querySelector('input[type="file"]')?.files?.[0];
+   if(kind==="cclg"&&(!file||file.size>1500000||!/\.(docx|pdf)$/i.test(file.name))){note.textContent="Attach the Word or PDF purchase order, up to 1.5 MB.";return;}
+   if(!window.confirm("Submit this email from "+draft.from+" to "+draft.to+(draft.cc?" and CC "+draft.cc:"")+"?"))return;
+   trigger.disabled=true;note.textContent="Submitting…";
+   try{
+    let attachment;
+    if(file){
+     const bytes=new Uint8Array(await file.arrayBuffer());let binary="";
+     for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+     attachment={filename:file.name,base64:btoa(binary)};
+    }
+    await api("/api/planning/mail",{kind,action:"send",eventIds,recipientId:draft.id,reviewKey:draft.reviewKey,attachment});
+    note.textContent="Microsoft 365 accepted this email for sending.";
+   }catch(e){note.textContent=e.message;trigger.disabled=false;}
+  });
+ }catch(e){if(wait.isConnected)wait.textContent=e.message;}
+}
 function emailStaffingPlan(){
- if(!cfg.onEmailStaffing)return say("Email compose is not available in this workspace.");
- const active=viewPeriod();
- const events=filteredPeriodEvents(active).map(e=>({date:dateText(e.date),no:e.no,venue:E.venueFor(state,e)?.name||"Venue not set",planner:nameOf(state.people,e.plannerId),sessions:e.sessions.map(s=>s.name+" "+s.pax+" pax").join(", "),agency:agencyName(e.staffing),manager:nameOf(state.managers||[],e.staffing?.managerId),roles:staffingCounts(e.staffing),status:e.staffing?.status||"To plan"}));
- cfg.onEmailStaffing({range:range(active),events});
+ return reviewPlanningMail("staffing",filteredPeriodEvents(viewPeriod()));
 }
 
 function planViewV2() {
@@ -632,7 +664,7 @@ function bookingV2(e,k) {
       Object.assign(b,{status,supplier:status==="Not required"?"":supplier,userSet:true});
       if(k==="CCG")e.ccgUnit=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim()}));
       E.markChange(e,false);store(`${k==="CCG"?"CCLG":k} booking saved.`);
-    });
+    }, {extra:k==="CCG"&&b.supplier?button("Email saved CCLG PO","email-cclg",e.id):""});
 }
 function staffShiftRow(shift={},kind="floor"){
   const isBar=kind==="bar",prefix=isBar?"barShift":"shift";
@@ -938,7 +970,7 @@ function register(kind){
       return matches;
     }).sort((a,b)=>a.role.localeCompare(b.role)||a.name.localeCompare(b.name)).map(x=>`<tr>${td(html(x.role))}${td(html(x.name))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
     return `<div class="bar"><h1>Staffing agencies, contacts &amp; rates</h1><div class="tools">${button("+ Add agency","add-register","Agency","primary")}${button("+ Add staff contact","add-register","Staff")}${button("+ Add event manager","add-register","Manager")}</div></div>`+
-      groups.map(x=>`<section class="panel"><div class="bar"><h3>${html(x?.name||"Independent / unassigned")}</h3>${x?button("Edit agency","edit-register","Agency|"+x.id):""}</div>${x?`<p class="muted">${html(x.roles?.join(", ")||"Roles not specified")}</p>`:""}${table(["Role","Contact","Hourly","Single shift","Double shift","Actions"],rowsFor(x)||empty("No contacts in this group.",6))}</section>`).join("");
+      groups.map(x=>`<section class="panel"><div class="bar"><h3>${html(x?.name||"Independent / unassigned")}</h3>${x?button("Edit agency","edit-register","Agency|"+x.id):""}</div>${x?`<p class="muted">${html(x.roles?.join(", ")||"Roles not specified")}</p><p class="muted">Email to ${html(x.mailGroup||"No recipient group")}</p>`:""}${table(["Role","Contact","Hourly","Single shift","Double shift","Actions"],rowsFor(x)||empty("No contacts in this group.",6))}</section>`).join("");
   }
   const data=state.suppliers,info=["Supplier routing",["Supplier","Planning types"],x=>[x.name,x.types?.join(" · ")||x.type||"Not assigned"]];
   return `<div class="bar"><h1>${info[0]}</h1>${""}</div>`+
@@ -956,11 +988,11 @@ function registerEdit(kind,id){
       select("role","Role",M.ROLES.includes(x.role)?M.ROLES:[...M.ROLES,x.role],x.role)+field("phone","Phone",x.phone||"","tel",'maxlength="35"')+field("rate","Hourly pay rate · £",x.rate,"number",'min="0" step=".01"')+
       field("single","Manager single shift rate · £",x.singleShiftRate,"number",'min="0" step=".01"')+field("double","Manager double shift rate · £",x.doubleShiftRate,"number",'min="0" step=".01"');
   }
-  else if(team)content+=`<fieldset><legend>Roles</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${x.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset><fieldset><legend>Assigned managers</legend>${state.managers.map(y=>`<label><input type="checkbox" name="managers" value="${html(y.id)}" ${x.managers.includes(y.id)?"checked":""}> ${html(y.name)}</label>`).join("")||'<p class="muted">Add a contact with the Event Manager role first.</p>'}</fieldset>`;
+  else if(team)content+=field("mailGroup","Agency email group (To)",x.mailGroup||"","text",'maxlength="2550" autocomplete="off" placeholder="bookings@example.com; ops@example.com"')+`<fieldset><legend>Roles</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${x.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset><fieldset><legend>Assigned managers</legend>${state.managers.map(y=>`<label><input type="checkbox" name="managers" value="${html(y.id)}" ${x.managers.includes(y.id)?"checked":""}> ${html(y.name)}</label>`).join("")||'<p class="muted">Add a contact with the Event Manager role first.</p>'}</fieldset>`;
   else content+=`<fieldset><legend>Supplier planning types</legend><p class="muted">Select every area this supplier can support. Existing assignments are retained.</p>${M.TYPES.map(t=>`<label><input type="checkbox" name="supplierType" value="${html(t)}" ${(x.types||[x.type]).includes(t)?"checked":""}> ${html(t==="Warehouse"?"Warehouse / Unit":t)}</label>`).join("")}</fieldset>`;
   form(title,fields(content),f=>{
     const name=val(f,"name");if(!name)throw Error("Enter a name.");
-    Object.assign(x,{name},staff?{agency:val(f,"agency")==="legacy"?x.agency:byId(state.teams,val(f,"agency"))?.name||"",agencyId:val(f,"agency")==="legacy"?"":val(f,"agency"),role:val(f,"role"),rate:val(f,"rate"),phone:val(f,"phone"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")}:team?{managers:f.getAll("managers"),roles:f.getAll("agencyRole")}:(()=>{const types=[...new Set(f.getAll("supplierType").filter(t=>M.TYPES.includes(t)))];if(!types.length)throw Error("Select at least one supplier planning type.");return {type:types[0],types};})());
+    Object.assign(x,{name},staff?{agency:val(f,"agency")==="legacy"?x.agency:byId(state.teams,val(f,"agency"))?.name||"",agencyId:val(f,"agency")==="legacy"?"":val(f,"agency"),role:val(f,"role"),rate:val(f,"rate"),phone:val(f,"phone"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")}:team?{managers:f.getAll("managers"),roles:f.getAll("agencyRole"),mailGroup:val(f,"mailGroup")}:(()=>{const types=[...new Set(f.getAll("supplierType").filter(t=>M.TYPES.includes(t)))];if(!types.length)throw Error("Select at least one supplier planning type.");return {type:types[0],types};})());
     if(!old)collection.push(x);store(title+" saved.");
   });
 }
@@ -1084,6 +1116,7 @@ host.addEventListener("click",ev=>{
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
    case "share":share();break;case "add-event":editEvent();break;
    case "email-staffing":emailStaffingPlan();break;
+   case "email-cclg":if(e)reviewPlanningMail("cclg",[e]);break;
    case "event":if(e)eventDetails(e);break;
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
