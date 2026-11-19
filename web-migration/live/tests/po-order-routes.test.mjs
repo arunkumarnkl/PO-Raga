@@ -60,13 +60,14 @@ function mockD1(){
   prepare(sql){return statement(sql);},
   async batch(items){
    if(items[0].sql.startsWith("DELETE FROM po_order_revisions")){
-    assert.match(items[0].sql,/EXISTS .*status='Cancelled'/);assert.match(items[1].sql,/DELETE FROM po_orders.*status='Cancelled'/);
-    const [id,revision]=items[1].args;
-    if(record?.id!==id||record.revision!==revision||record.status!=="Cancelled")return [{meta:{changes:0}},{meta:{changes:0}}];
-    assert.deepEqual(items[0].args,[id,id,revision]);
-    record=null;revisionCalls=0;return [{meta:{changes:1}},{meta:{changes:1}}];
-   }
-   const results=[];
+     assert.match(items[0].sql,/EXISTS .*status='Cancelled'/);assert.match(items[2].sql,/DELETE FROM po_orders.*status='Cancelled'/);
+     const [id,revision]=items[2].args;
+     if(record?.id!==id||record.revision!==revision||record.status!=="Cancelled")return [{meta:{changes:0}},{meta:{changes:0}},{meta:{changes:0}}];
+     assert.deepEqual(items[0].args,[id,id,revision]);assert.deepEqual(items[1].args,[id,id,revision]);
+     const linkCount=planningLinks.filter(x=>x.order_id===id).length;planningLinks.splice(0,planningLinks.length,...planningLinks.filter(x=>x.order_id!==id));
+     record=null;revisionCalls=0;return [{meta:{changes:1}},{meta:{changes:linkCount}},{meta:{changes:1}}];
+    }
+    const results=[];
    for(const item of items){
     if(item.sql.startsWith("INSERT INTO po_orders(")){
      const a=item.args;
