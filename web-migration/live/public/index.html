@@ -328,7 +328,8 @@
       <label>From<input id="admin-email-po" readonly></label>
       <p class="po-hint">Set each To group in Vendors. Use the RAGASAAN-UNIT vendor for internal Warehouse POs.</p>
     </fieldset>
-    <p class="po-hint">There is no default recipient. Review the correct group before sending.</p>
+    <p class="po-hint">Senders and staffing CC are fixed. Use the links below to edit To groups.</p>
+    <div class="po-live-actions"><button id="admin-edit-agency-recipients" type="button" class="secondary">Edit agency recipients</button><button id="admin-edit-supplier-recipients" type="button" class="secondary">Edit supplier recipients</button></div>
     <p id="admin-email-status" role="status" aria-live="polite"></p>
   </section>
   <section class="admin-pane" data-admin-pane="company" hidden>
@@ -452,8 +453,8 @@
   <section class="admin-pane" data-admin-pane="warehouse" hidden><div id="admin-warehouse-ops"></div></section>
   <section class="admin-pane" data-admin-pane="users" hidden>
     <h3 data-section-title="users">User Accounts, Planning Access &amp; Roles</h3>
-    <p class="po-hint">Manage account creation, role permissions and planning access in one workspace. Changes to permissions apply to the selected role; deleting an account revokes access but retains purchase order history.</p>
-    <div id="admin-self-account"></div><div id="admin-user-controls"></div><div id="admin-users-ops"></div><p><button type="button" class="secondary" id="admin-open-planning-access">Open Planning Access &amp; Admin</button></p>
+    <p class="po-hint">Manage login accounts and their permissions in one view.</p>
+    <div id="admin-self-account"></div><div class="admin-access-layout"><div id="admin-user-controls"></div>
     <div class="admin-roles">
     <h3>Roles &amp; Permissions</h3>
     <p>Select a role to review or change what its users can do.</p>
@@ -465,19 +466,21 @@
       <tbody id="role-permissions-body"></tbody></table></div>
     <p class="po-hint">— means the action is not available for that feature.</p>
     <p id="role-status" role="status"></p>
-    </div>
-    <p>Deleting a user signs them out and removes access. Their purchase orders and history are kept.</p>
+    </div></div>
+    <p>Deleting an account keeps its purchase order history.</p>
     <h4>Database and change history</h4><div id="admin-overview"></div>
     <h4>Recent master changes</h4><div id="admin-audit"></div>
 
   </section>
 </section>
-<section id="admin" class="panel" hidden><h4>Accounts</h4><p>Only administrators can create accounts or change roles. New users must change their password at first login.</p><form id="new-user-form" class="horizontal">
+<section id="admin" class="panel" hidden>
+<div class="role-toolbar"><div><h4>Login accounts</h4><small>Access changes sign the account out.</small></div><button id="reload-user-accounts" type="button" class="secondary">Refresh accounts</button></div>
+<details><summary>Add login account</summary><form id="new-user-form" class="horizontal">
 <label>New username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._\-]+"></label>
-<label>Role<select name="role"><option>Standard user</option><option>Bartenders</option><option>Admin</option></select></label>
-<p id="new-user-role-description" class="po-hint"></p>
-<label>Temporary password<input name="password" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label><button type="submit">Add user</button></form>
-<div class="tablewrap"><table><thead><tr><th>Username</th><th>Role</th><th>First login reset</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div></section>
+<label>Access level<select name="role"></select></label><p id="new-user-role-description" class="po-hint"></p>
+<label>Temporary password<input name="password" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label><button type="submit">Add user</button></form></details>
+<p id="user-accounts-status" role="status" aria-live="polite"></p>
+<div class="tablewrap"><table class="role-matrix"><thead><tr><th scope="col">Login</th><th scope="col">Access level</th><th scope="col">Password reset</th><th scope="col">Actions</th></tr></thead><tbody id="users-body"></tbody></table></div></section>
 </section>
 </main><script type="module" src="./app.mjs"></script></body></html>
 

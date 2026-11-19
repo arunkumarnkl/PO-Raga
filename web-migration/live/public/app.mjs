@@ -86,6 +86,9 @@ const errorText={
  CANNOT_DELETE_SELF:"You can’t delete the account you’re signed in with.",
  PROTECTED_ADMIN_ACCOUNT:"The original administrator account is protected.",
  USER_NOT_FOUND:"This user is no longer available. Refresh the user list.",
+  INVALID_USERNAME:"Enter a valid login name using 3–40 letters, numbers, dots, dashes or underscores.",
+  USERNAME_ALREADY_EXISTS:"Login name already in use.",
+  INVALID_EMAIL_RECIPIENTS:"Enter valid email addresses separated by commas or semicolons.",
  PASSWORD_CHANGE_REQUIRED:"You must change your password before continuing.",
  D1_NOT_CONFIGURED:"Secure database is not connected.",
  D1_SCHEMA_MISSING:"The purchase-order database is missing its tables. Apply the PO migrations to the correct D1 database.",
@@ -132,6 +135,7 @@ function applyWorkspaceAppearance(settings){
 }
 let planningUI=null,planningMountPromise=null,planningTab="Plan";
 async function openPlanningPanel(tab="Plan",planId=null,marker=null){
+ if(tab==="Admin"){if(signedIn?.role==="Admin")document.querySelector('[data-admin-tab="users"]').click();return;}
  try{
   showTool("planning-workspace");
   if(!planningUI){
@@ -202,6 +206,7 @@ async function showProfile(profile){
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
   if(workspace==="planning"&&!$("open-planning").hidden){
    const section=query.get("section")||"Plan",tab=({stock:"Stock",dispatch:"Dispatch",admin:"Admin",plan:"Plan"})[section.toLowerCase()]||"Plan";
+   if(profile.role==="Admin"&&(section==="users"||section==="admin")){document.querySelector('[data-admin-tab="users"]').click();return;}
    await openPlanningPanel(tab,query.get("plan")||null,query.get("returned")||null);
    if(["venues","staffing","vendors","users","staffmatrix","warehouse","grid"].includes(section))try{await planningUI?.show(section);}catch(e){say(e.message);}
    return;
@@ -215,44 +220,90 @@ async function showProfile(profile){
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
  }
 }
+// This selector combines the existing login and Planning access levels without changing stored policy defaults.
+const accountAccess={
+ "Planner + PO":{role:"Standard user",planningRole:"",description:"View Planning and manage your own POs."},
+ "Director":{role:"Standard user",planningRole:"GM",description:"View and edit Planning only."},
+ "Planner (view only)":{role:"Standard user",planningRole:"Planner",description:"View Planning only."},
+ "Bar Staff":{role:"Bartenders",planningRole:"",description:ROLE_DESCRIPTIONS.Bartenders},
+ "Operations Manager":{role:"Admin",planningRole:"",description:ROLE_DESCRIPTIONS.Admin}
+};
+function accountLevel(user){
+ const role=user.role,planningRole=role==="Standard user"?user.planning_role||"":"";
+ return Object.entries(accountAccess).find(([,p])=>p.role===role&&p.planningRole===planningRole)?.[0]||"";
+}
+function accountLevelOptions(select,chosen="Planner + PO"){
+ select.replaceChildren(...Object.keys(accountAccess).map(label=>new Option(label,label)));select.value=chosen;
+}
+function accountNode(tag,text=""){
+ const node=document.createElement(tag);node.textContent=text;return node;
+}
+let userLoadSerial=0;
 async function loadUsers(){
- try{const users=await call("/api/admin/users"),body=$("users-body");body.replaceChildren();
-  for(const user of users.users){
-   const row=document.createElement("tr"),name=document.createElement("td");name.textContent=user.username;
-   const roleCell=document.createElement("td"),select=document.createElement("select");select.setAttribute("aria-label","Role for "+user.username);
-   for(const role of ["Admin","Standard user","Bartenders"]){
-    const option=document.createElement("option");option.textContent=role;option.value=role;option.selected=role===user.role;select.append(option);
-   }
-   roleCell.append(select);
-   const resetCell=document.createElement("td");resetCell.textContent=user.must_reset?"Required":"No";
-   const actions=document.createElement("td"),change=document.createElement("button");change.textContent="Save role";
-   change.disabled=user.username===signedIn.username||!!user.protected;change.addEventListener("click",async()=>{
-    try{await call("/api/admin/users/"+encodeURIComponent(user.id),"PATCH",{role:select.value});say("Role updated",true);await loadUsers();}
-    catch(e){say(e.message);}
+ const serial=++userLoadSerial,body=$("users-body"),notice=$("user-accounts-status");
+ notice.textContent="Loading login accounts…";
+ const profile=signedIn;
+ try{
+  const {users}=await call("/api/admin/users");
+  if(signedIn!==profile||serial!==userLoadSerial)return;
+  if(!Array.isArray(users))throw Error("No account list returned.");
+  body.replaceChildren();notice.textContent=users.length+(users.length===1?" login account":" login accounts");
+  for(const user of users){
+   const row=body.insertRow(),canEdit=user.username!==profile.username,canRole=canEdit&&!user.protected;
+   row.insertCell().textContent=user.username;
+   row.insertCell().textContent=accountLevel(user)||user.role;
+   row.insertCell().textContent=user.must_reset?"Required":"—";
+   const actions=row.insertCell(),edit=accountNode("button","Edit"),remove=accountNode("button","Delete user");
+   edit.type=remove.type="button";edit.className="secondary";remove.className="secondary po-delete";
+   edit.setAttribute("aria-label","Edit account "+user.username);remove.setAttribute("aria-label","Delete user "+user.username);
+   edit.disabled=!canEdit;remove.disabled=!canRole;
+   if(remove.disabled)remove.title=user.protected?"Original Operations Manager account is protected":"You cannot delete your own account";
+   edit.addEventListener("click",()=>{
+    const open=body.querySelector("[data-account-editor]");
+    const already=open?.previousElementSibling===row;if(open)open.remove();if(already)return;
+    const editor=accountNode("tr");editor.dataset.accountEditor="";row.after(editor);
+    const td=editor.insertCell();td.colSpan=4;
+    const select=accountNode("select"),roleLabel=accountNode("label","Access level");
+    accountLevelOptions(select,accountLevel(user));roleLabel.append(select);
+    select.setAttribute("aria-label","Access level for "+user.username);
+    const details=accountNode("small",accountAccess[select.value]?.description||"");
+    const save=accountNode("button","Save access"),dismiss=accountNode("button","Cancel");
+    save.type=dismiss.type="button";dismiss.className="secondary";
+    const savedLevel=select.value,login=accountNode("input"),loginLabel=accountNode("label","Login username");
+    login.value=user.username;login.maxLength=40;login.minLength=3;login.autocomplete="off";login.disabled=!canRole;
+    loginLabel.append(login);select.disabled=!canRole;save.disabled=true;
+    const reflect=()=>{save.disabled=!canRole||(select.value===savedLevel&&login.value.trim()===user.username);details.textContent=accountAccess[select.value]?.description||"";};
+    select.addEventListener("change",reflect);login.addEventListener("input",reflect);
+    save.addEventListener("click",async()=>{
+     if(!canRole||!accountAccess[select.value])return;
+     if(!/^[A-Za-z0-9._-]{3,40}$/.test(login.value.trim())){notice.textContent=errorText.INVALID_USERNAME;return;}
+     if(!window.confirm("Save changes for "+user.username+"? This signs the user out."))return;
+     save.disabled=true;
+     try{await call("/api/admin/users/"+encodeURIComponent(user.id),"PATCH",{...accountAccess[select.value],...(login.value.trim()!==user.username?{username:login.value.trim()}:{})});say("Account access updated.",true);await loadUsers();}
+     catch(e){notice.textContent=e.message;save.disabled=false;}
+    });
+    const newPassword=accountNode("input"),passLabel=accountNode("label","Temporary password"),reset=accountNode("button","Reset password");
+    newPassword.type="password";newPassword.autocomplete="new-password";newPassword.maxLength=128;newPassword.setAttribute("aria-label","New temporary password for "+user.username);
+    passLabel.append(newPassword);reset.type="button";reset.className="secondary";
+    reset.addEventListener("click",async()=>{try{await call("/api/admin/users/"+encodeURIComponent(user.id)+"/reset-password","POST",{newPassword:newPassword.value});
+     newPassword.value="";say("Temporary password set; user must change it at next login.",true);loadUsers();}
+     catch(e){notice.textContent=e.message;}});
+    dismiss.addEventListener("click",()=>{editor.remove();edit.focus();});
+    const controls=accountNode("div");controls.className="po-live-actions";
+    controls.append(loginLabel,roleLabel,save,passLabel,reset,dismiss);td.append(controls,details);
+    (canRole?select:newPassword).focus();
    });
-   const newPassword=document.createElement("input");newPassword.type="password";newPassword.placeholder="New temp password";newPassword.autocomplete="new-password";newPassword.maxLength=128;newPassword.setAttribute("aria-label","New temporary password for "+user.username);
-   const reset=document.createElement("button");reset.textContent="Reset password";reset.disabled=user.username===signedIn.username;
-   reset.addEventListener("click",async()=>{try{await call("/api/admin/users/"+encodeURIComponent(user.id)+"/reset-password","POST",{newPassword:newPassword.value});
-    newPassword.value="";say("Temporary password set; user must change it at next login.",true);await loadUsers();
-   }catch(e){say(e.message);}});
-   const remove=document.createElement("button");remove.type="button";remove.className="secondary po-delete";remove.textContent="Delete user";
-   remove.setAttribute("aria-label","Delete user "+user.username);
-   remove.disabled=user.username===signedIn.username||!!user.protected;
-   if(remove.disabled)remove.title=user.protected?"Original administrator account is protected":"You cannot delete your own account";
    remove.addEventListener("click",async()=>{
     if(!window.confirm("Delete "+user.username+"? They will be signed out and lose access. Existing purchase orders and history will be kept."))return;
     remove.disabled=true;
     try{await call("/api/admin/users/"+encodeURIComponent(user.id),"DELETE");say("User deleted. Their purchase orders were kept.",true);await loadUsers();}
-    catch(e){say(e.message);remove.disabled=false;}
+    catch(e){notice.textContent=e.message;remove.disabled=false;}
    });
-   actions.append(change,newPassword,reset,remove);
-   const description=document.createElement("small");description.className="role-user-description";
-   const describe=()=>{description.textContent=ROLE_DESCRIPTIONS[select.value]||"";};
-   select.addEventListener("change",describe);describe();roleCell.append(description);
-   row.append(name,roleCell,resetCell,actions);body.append(row);
+   actions.className="role-account-actions";actions.append(edit," ",remove);
   }
- }catch(e){say(e.message);}
+ }catch(e){if(serial===userLoadSerial)notice.textContent="Could not load login accounts. "+e.message;}
 }
+$("reload-user-accounts").addEventListener("click",loadUsers);
 $("setup-form").addEventListener("submit",async(event)=>{
  event.preventDefault();const form=event.currentTarget,values=fields(form);
  if(values.password!==values.confirmation)return say("Passwords do not match.");
@@ -287,19 +338,20 @@ $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
 $("open-stock").addEventListener("click",()=>openPlanningPanel("Stock"));
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
 $("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin"));
-$("admin-open-planning-access")?.addEventListener("click",()=>openPlanningPanel("Admin"));
+
 $("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}showTool("recipe-catalogue");recipeResults();}catch(e){say(e.message);}});
 $("close-recipes").addEventListener("click",()=>{showTool(null);$("open-recipes").focus();});
 $("recipe-filter").addEventListener("input",recipeResults);
 const newUserForm=$("new-user-form");
-function showNewRoleDescription(){$("new-user-role-description").textContent=ROLE_DESCRIPTIONS[newUserForm.elements.role.value]||"";}
+accountLevelOptions(newUserForm.elements.role);
+function showNewRoleDescription(){$("new-user-role-description").textContent=accountAccess[newUserForm.elements.role.value]?.description||"";}
 newUserForm.elements.role.addEventListener("change",showNewRoleDescription);showNewRoleDescription();
 newUserForm.addEventListener("submit",async(event)=>{
  event.preventDefault();const form=event.currentTarget,values=fields(form);buttonBusy(form,true);
- try{await call("/api/admin/users","POST",{username:values.username,password:values.password,role:values.role});
+ try{await call("/api/admin/users","POST",{username:values.username,password:values.password,...accountAccess[values.role]});
   form.reset();showNewRoleDescription();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:(plan,marker)=>openPlanningPanel("Plan",plan,marker)});
-mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onRecipesChanged:()=>{cachedRecipes=null;}});
+mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onRecipesChanged:()=>{cachedRecipes=null;}});
 start();

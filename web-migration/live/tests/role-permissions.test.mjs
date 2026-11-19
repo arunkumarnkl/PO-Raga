@@ -164,3 +164,38 @@ test("A supplier price import is permissioned, revision-checked, audited and key
   assert.equal(sql.prepare("SELECT snapshot_json FROM po_orders WHERE id=?").get(order).snapshot_json,"{}");
  }finally{sql.close();}
 });
+
+test("login account list and edit use one server route for the stored login and Planning access",async()=>{
+ const {sql,env}=fixture();
+ try{
+  const h=await seed(sql),url="/api/admin/users/"+staff,headers=h.get(admin);
+  const changed=await req(env,url,headers,"PATCH",{username:"event.updated",role:"Standard user",planningRole:"GM"});
+  assert.equal(changed.status,200);
+  const account=(await (await req(env,"/api/admin/users",headers)).json()).users.find(x=>x.id===staff);
+  assert.equal(account.username,"event.updated");
+  assert.equal(account.role,"Standard user");
+  assert.equal(account.planning_role,"GM");
+  assert.equal(sql.prepare("SELECT created_by FROM po_orders WHERE id=?").get(order).created_by,staff);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM auth_sessions WHERE user_id=?").get(staff).n,0);
+  assert.equal((await req(env,url,headers,"PATCH",{role:"Bartenders",planningRole:"GM"})).status,422);
+  assert.equal((await req(env,url,headers,"PATCH",{role:"Standard user",planningRole:"",username:"owner"})).status,409);
+  assert.equal((await req(env,"/api/admin/users/"+root,headers,"PATCH",{role:"Admin",username:"new-owner"})).status,403);
+  assert.equal((await req(env,url,headers,"PATCH",{role:"Standard user",planningRole:""})).status,200);
+  assert.equal(sql.prepare("SELECT role FROM weekly_planning_members WHERE user_id=?").get(staff),undefined);
+ }finally{sql.close();}
+});
+
+test("bad stored policy does not prevent loading the other permission cards or grant access",async()=>{
+ const {sql,env}=fixture();
+ try{
+  const h=await seed(sql);
+  sql.prepare("INSERT INTO auth_role_permissions(role,permissions_json,revision,updated_by,updated_at) VALUES (?,?,?,?,?)")
+   .run("Standard user",JSON.stringify({accounts:["view"]}),1,admin,time());
+  const response=await req(env,"/api/admin/roles",h.get(admin));
+  assert.equal(response.status,200);
+  const {roles}=await response.json(),affected=roles.find(x=>x.role==="Standard user");
+  assert.equal(affected.needsRepair,true);
+  assert.deepEqual(affected.permissions,defaults(""));
+  assert.equal(roles.find(x=>x.role==="Bartenders").permissions.recipeBook[0],"view");
+ }finally{sql.close();}
+});

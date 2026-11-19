@@ -117,33 +117,46 @@ async function changePassword(request,db,session){
  ]);
  return json({ok:true,message:"PASSWORD_CHANGED_LOGIN_AGAIN"},200,{"Set-Cookie":expireCookie});
 }
+const planningRoleValid=(role,planningRole)=>planningRole===undefined||planningRole===""||role==="Standard user"&&["GM","Planner"].includes(planningRole);
+function planningAssignment(db,id,planningRole){
+ if(planningRole===undefined)return [];
+ return planningRole?[db.prepare("INSERT INTO weekly_planning_members(user_id,role) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role").bind(id,planningRole)]:
+ [db.prepare("DELETE FROM weekly_planning_members WHERE user_id=?").bind(id)];
+}
 async function listUsers(db){
- const result=await db.prepare("SELECT id,username,role,must_reset,created_at,EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=auth_users.id) AS protected FROM auth_users WHERE NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id) ORDER BY username COLLATE NOCASE").all();
+ const result=await db.prepare("SELECT u.id,u.username,u.role,u.must_reset,u.created_at,m.role AS planning_role,EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=u.id) AS protected FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id WHERE NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username COLLATE NOCASE").all();
  return json({ok:true,users:result.results||[]});
 }
 async function createUser(request,db,session){
  const info=await body(request),username=String(info.username||"").trim(),role=String(info.role||"Standard user"),password=info.password;
- if(!usernameValid(username)||!ROLES.includes(role)||!passwordValid(password,username))return fault(422,"INVALID_USER_DETAILS");
+ if(!usernameValid(username)||!ROLES.includes(role)||!passwordValid(password,username)||!planningRoleValid(role,info.planningRole))return fault(422,"INVALID_USER_DETAILS");
  try{
   const id=crypto.randomUUID();await db.batch([
    db.prepare("INSERT INTO auth_users (id,username,password_hash,role,must_reset,created_at) VALUES (?,?,?,?,?,?)").bind(id,username,await hashPassword(password),role,1,now()),
+   ...planningAssignment(db,id,info.planningRole||undefined),
    db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_created",now())
   ]);
-  return json({ok:true,id,username,role,mustReset:true},201);
+  return json({ok:true,id,username,role,planning_role:info.planningRole||null,mustReset:true},201);
  }catch{return fault(409,"USERNAME_ALREADY_EXISTS_OR_WRITE_FAILED");}
 }
 async function updateRole(request,db,session,userId){
- const info=await body(request),role=info.role;
- if(!ROLES.includes(role))return fault(422,"INVALID_ROLE");
+ const info=await body(request),role=info.role,username=typeof info.username==="string"?info.username.trim():undefined;
+ if(info.username!==undefined&&!usernameValid(username))return fault(422,"INVALID_USERNAME");
+ if(!ROLES.includes(role)||!planningRoleValid(role,info.planningRole))return fault(422,"INVALID_ROLE");
  if(userId===session.id)return fault(403,"CANNOT_CHANGE_OWN_ROLE");
  const user=await db.prepare("SELECT id FROM auth_users WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(userId).first();
- if(role!=="Admin"&&(await installation(db))?.user_id===userId)return fault(403,"PROTECTED_ADMIN_ACCOUNT");
+ if((role!=="Admin"||username!==undefined)&&(await installation(db))?.user_id===userId)return fault(403,"PROTECTED_ADMIN_ACCOUNT");
  if(!user)return fault(404,"USER_NOT_FOUND");
- await db.batch([
-  db.prepare("UPDATE auth_users SET role=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(role,userId),
-  db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(userId),
-  db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_role_changed",now())
- ]);
+ const change=username===undefined?
+  db.prepare("UPDATE auth_users SET role=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(role,userId):
+  db.prepare("UPDATE auth_users SET role=?,username=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(role,username,userId);
+ try{
+  await db.batch([
+   change,...planningAssignment(db,userId,info.planningRole),
+   db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(userId),
+   db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_role_changed",now())
+  ]);
+ }catch(e){if(/unique constraint/i.test(String(e.message)))return fault(409,"USERNAME_ALREADY_EXISTS");throw e;}
  return json({ok:true});
 }
 async function resetPassword(request,db,session,userId){
@@ -180,7 +193,10 @@ async function rolePermissions(request,db,session){
   const rows=(await db.prepare("SELECT role,permissions_json,revision FROM auth_role_permissions").all()).results||[];
   return json({ok:true,roles:ROLES.map(role=>{
    const entry=rows.find(row=>row.role===role);
-   return {role,revision:entry?.revision??0,permissions:entry?normalizePermissions(JSON.parse(entry.permissions_json)):defaults(role)};
+   if(!entry)return {role,revision:0,permissions:defaults(role)};
+   if(role==="Admin")return {role,revision:entry.revision,permissions:defaults(role)};
+   try{return {role,revision:entry.revision,permissions:normalizePermissions(JSON.parse(entry.permissions_json))};}
+   catch{return {role,revision:entry.revision,permissions:defaults(""),needsRepair:true};}
   })});
  }
  if(request.method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
