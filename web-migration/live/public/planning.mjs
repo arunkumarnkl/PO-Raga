@@ -109,7 +109,7 @@ async function store(message = "", finish = true) {
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
-  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,gridDefaults:state.gridDefaults,workflow:state.workflow,warehouseMatches:state.warehouseMatches};
+  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
     load(await api("/api/planning",{revision,state:clean}),selected);
     if(finish)close();await renderSelected();say(message);changes?.postMessage("planning-updated");return true;
@@ -222,7 +222,7 @@ function editEvent(existing) {
   if (!allowed("plan:edit")) return;
   const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
   const people=[["","Not set"],...lookup(state.people)];
-  const venueOptions=[["","Choose venue"],...lookup(state.venues)];
+  const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>!v.temporary||v.id===x.venueId))];
   const body=fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
    field("title","Event name",x.title,"text",'maxlength="100"')+select("venue","Venue",venueOptions,x.venueId,"required")+
    select("planner","Planner",people,x.plannerId)+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
@@ -479,13 +479,15 @@ function print(kind,e) {
 const venueSymbol=x=>({"Provided":"Y","Not provided":"X","Limited":"LTD","Unknown":"N/A"})[x]||"N/A";
 function venueView(){
   const heads=["Venue","Hire type","Staffing tier","Halls","Hall profiles",...state.fields];
-  const hallNames=[...new Set(state.venues.flatMap(v=>v.halls||[]))].sort((a,b)=>a.localeCompare(b,"en-GB"));
-  const filters={1:["hire",[["","All hire types"],...E.HIRE.filter(Boolean)]],2:["tier",[["","All staffing tiers"],"Regular","Premium"]],3:["hall",[["","All halls"],...hallNames]]};
+  const headerChoices = {
+    "Hire type": E.HIRE.filter(Boolean),
+    "Staffing tier": ["Regular","Premium"],
+    "Halls": [...new Set(state.venues.flatMap(v=>v.halls||[]))].sort()
+  };
   const body=state.venues.filter(v=>
-    (!venueFilters["@hire"]||v.hire===venueFilters["@hire"]||v.hallProfiles?.some(h=>h.hire===venueFilters["@hire"]))&&
-    (!venueFilters["@tier"]||v.band===venueFilters["@tier"]||v.hallProfiles?.some(h=>h.band===venueFilters["@tier"]))&&
-    (!venueFilters["@hall"]||v.halls.includes(venueFilters["@hall"]))&&
-    E.facilityProfile(v,state.fields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
+    (!venueFilters["Hire type"]||v.hire===venueFilters["Hire type"])&&
+    (!venueFilters["Staffing tier"]||v.band===venueFilters["Staffing tier"])&&
+    (!venueFilters.Halls||v.halls.includes(venueFilters.Halls))&&E.facilityProfile(v,state.fields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
     const data=(op,key)=>`data-venue-id="${html(v.id)}" data-venue-edit="${op}"${key?` data-facility="${html(key)}"`:""}`;
     const selector=(choices,value,op,label,key)=>`<select ${data(op,key)} aria-label="${html(v.name+" "+label)}">${options(choices,value)}</select>`;
     const facets=E.facilityProfile(v,state.fields).facilities;
@@ -498,7 +500,7 @@ function venueView(){
   }).join("");
   return `<div class="bar"><h1>Venue profiles</h1><div class="tools">${button("Batch edit a column","batch-venue","","primary")}${button("+ Add facility field","new-facility")}</div></div>
   <p class="notice">Y = provided · X = not provided · LTD = limited · N/A = unknown. CCLG set to X defaults linen, cutlery, crockery and glassware to X. Individual exceptions can still be edited.</p>`+
-    `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${filters[i]?`<select data-venue-filter="@${filters[i][0]}" aria-label="${html("Filter "+h)}">${options(filters[i][1],venueFilters["@"+filters[i][0]])}</select>`:i>=5?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...E.FACILITY_STATES.map(x=>[x,venueSymbol(x)])],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
+    `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${(i>=5||headerChoices[h])?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...(headerChoices[h]||E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]))],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
     <tbody>${body||empty("No venues match these filters.",heads.length)}</tbody></table></div>`;
 }
 function changeVenue(v,kind,value,key){
@@ -683,7 +685,7 @@ function drinkPackages(e) {
   form(title,text+actions+
     table(["Session","Drinks package","Alcohol Package"],slots.map((k,i)=>`<tr>${td(html(k))}${td(k==="Reception"?"Choose recipes in Build PO":`<select name="pkg${i}" aria-label="${html(k)} drinks">${options(levels,selected(k).base)}</select>`)}
      ${td(`<input name="alc${i}" aria-label="${html(k)} alcohol" type="checkbox" ${selected(k).alcohol?"checked":""}>`)}</tr>`).join(""))+
-    fields(select("supplier","Drinks supplier",[["","Unassigned"],...M.contactsFor(state,"DRINKS").map(x=>[x.name,x.name]),...(e.drinkSupplier&&!M.contactsFor(state,"DRINKS").some(x=>x.name===e.drinkSupplier)?[[e.drinkSupplier,e.drinkSupplier+" (saved)"]]:[])],e.drinkSupplier)+
+    fields(select("supplier","Drinks supplier",[["","Unassigned"],...M.contactsFor(state,"DRINKS").map(x=>[x.name,x.name])],e.drinkSupplier)+
       select("order","Order status",workflowOptions("order",e.drinkOrder||"To order"),e.drinkOrder||"To order"))+
     (allowed("unit:manage")?`<h3>Additional warehouse accessories</h3><p class="muted">Add thalis, katoris, ramekins, jugs and other items for the Blue Zone Unit list.</p><div id="extra-entries">${e.extras.map(extraRow).join("")}</div>${button("+ Add accessory","add-extra")}`:"")+
     '<p class="muted">Choose the packages, then save and open Build PO with the event details and selections filled in. Breakfast and Lunch share a package. Choose individual drinks and service options in Build PO. Opening the builder does not save or send a PO. Supplier and order status are planning records only.</p>',async(f,submitter)=>{
@@ -730,7 +732,7 @@ function renderImport(rows){
     ${r.venueSuggestions.length?`<p class="muted">Venue suggestions: ${html(r.venueSuggestions.join(", "))}</p>`:""}
     ${r.plannerText?`<p class="muted">Original planner: ${html(r.plannerText)}${r.plannerSuggestions.length?" · Suggested: "+html(r.plannerSuggestions.join(", ")):""}</p>`:""}
     ${fields(field("source-venue","Source venue",r.venueText)+
-     select("venue","Match venue",[["","Choose"],...lookup(state.venues)],r.venueId)+
+     select("venue","Match venue",[["","Choose"],...lookup(state.venues.filter(v=>!v.temporary)),["__new__","Add to venue master"],["__once__","One-time venue"]],r.venueId)+
      field("date","Event date · original "+r.dateRaw,r.date,"date")+field("hall","Hall",r.hall)+
      select("planner","Planner",[["","Unassigned"],...lookup(state.people)],r.plannerId)+
      field("title","Client / event name",r.title)+Object.entries(r.counts).map(([k,v])=>field(k,k+" guests",v===null?"":v)).join("")+
@@ -751,15 +753,32 @@ function renderImport(rows){
   };
   const boxes=[...node.querySelectorAll(".import-row")];
   boxes.forEach(box=>{reflect(box);box.addEventListener("change",ev=>{if(ev.target.name!=="target")reflect(box);});});
-  $("import-form").addEventListener("submit",ev=>{
+  $("import-form").addEventListener("submit",async ev=>{
     ev.preventDefault();
     if(busy)return;
     try{
       const requested=boxes.map(record);
       if(requested.some(x=>x.action!=="skip"&&!x.venueId))throw Error("Match a saved venue. Add a genuinely new venue in PO Admin Settings first.");
-      const r=M.applyImport(state,requested,new FormData(ev.currentTarget).get("import-plan"),uid);
+      const submit=ev.currentTarget.querySelector('button[type="submit"]');
+      if(submit.disabled)return;
+      submit.disabled=true;
+      try{
+      M.applyImport(state,requested,new FormData($("import-form")).get("import-plan"),uid);
+      if(requested.some(row=>row.action!=="skip"&&row.venueId==="__new__")){
+       const path="/api/admin/studio/master/venue";
+       let doc=await api(path);
+       for(const row of requested.filter(r=>r.action!=="skip"&&r.venueId==="__new__")){
+        const match=()=>doc.rows.find(v=>M.norm(v[doc.headers.indexOf("name")])===M.norm(row.venueText));
+        if(!match()){await api(path,{operation:"add",expectedRevision:doc.revision,values:{name:row.venueText,hall_name:row.hall||""}});doc=await api(path);}
+        const record=match();if(!record)throw Error("Could not verify the saved venue.");
+        row.venueId=String(record[doc.headers.indexOf("id")]);
+        if(!byId(state.venues,row.venueId))state.venues.push({id:row.venueId,name:row.venueText,halls:row.hall?[row.hall]:[],hire:"",facilities:{}});
+       }
+      }
+      const r=M.applyImport(state,requested,new FormData($("import-form")).get("import-plan"),uid);
       if(!r.changed)throw Error("No rows approved. Choose Add or Merge for the rows you want to apply.");
-      state=r.state;state.plans.sort((a,b)=>a.start.localeCompare(b.start));store(`Import applied · ${r.created} added, ${r.merged} merged.`);
+      state=r.state;state.plans.sort((a,b)=>a.start.localeCompare(b.start));await store(`Import applied · ${r.created} added, ${r.merged} merged.`);
+      }finally{submit.disabled=false;}
     }catch(err){const n=$("import-error");n.textContent=err.message;n.hidden=false;}
   });
 }

@@ -186,6 +186,8 @@ async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
  signedIn=profile;const label=profile.username+" · "+profile.role;
  $("who").textContent=label;
+ $("self-account").hidden=profile.role==="Admin";
+ $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
  try{applyWorkspaceAppearance(await call("/api/po/workspace-settings"));}catch{applyWorkspaceAppearance(null);}
  $("cancel-password").hidden=false;show("workspace");

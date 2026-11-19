@@ -90,9 +90,16 @@ function cleanState(raw,prior,masters,admin){
   return {id:key(p.id),mode,start,end,...(p.fixed===true?{fixed:true}:{})};
  })):prior.plans;
  if(!plans.length)bad("Keep at least one planning period.");
- const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(masters.venues.map(v=>v.id));
+ const previous=prior.temporaryVenues||[];
+ const temporaryVenues=admin?unique(array(x.temporaryVenues??previous,1300).map(v=>({
+  id:key(v.id),name:txt(v.name,150)||bad("Enter a venue name."),halls:array(v.halls,30).map(s=>txt(s,65)),
+  hire:select(v.hire,E.HIRE,""),temporary:true,facilities:{}
+ }))):previous;
+ if(temporaryVenues.some(v=>!v.id.startsWith("temp-")||masters.venues.some(m=>m.id===v.id)))bad("Invalid one-time venue.");
+ const allVenues=[...masters.venues,...temporaryVenues];
+ const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(allVenues.map(v=>v.id));
  const workflow=cleanWorkflow(admin?(x.workflow??prior.workflow):prior.workflow,prior.workflow);
- const statusMasters={...masters,fields:prior.fields,workflow,venues:masters.venues.map(v=>({...v,...prior.venueProfiles?.[v.id]}))};
+ const statusMasters={...masters,fields:prior.fields,workflow,venues:allVenues.map(v=>({...v,...prior.venueProfiles?.[v.id]}))};
  const events=unique(array(x.events,1300).map(y=>{
   const old=before.get(y.id),ev=cleanEvent(y,old,admin,workflow,statusMasters);
   if(!planIds.has(ev.planId)||!venueIds.has(ev.venueId)&&old?.venueId!==ev.venueId)bad("Choose an existing plan and venue.");
@@ -111,7 +118,7 @@ function cleanState(raw,prior,masters,admin){
  const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.VALID_ROLES),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)}))):prior.staffRecords;
  const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),managers:array(r.managers,100).map(key),roles:[...new Set(array(r.roles,20).map(x=>select(x,M.ROLES)))]}))):prior.teams;
  const suppliers=admin?unique(array(x.suppliers,500).map(r=>{const types=[...new Set(array(r.types, M.TYPES.length).map(v=>select(v,M.TYPES)))];const type=select(r.type,M.TYPES,types[0]||M.TYPES[0]);return {id:key(r.id),name:txt(r.name,150)||bad(),type,types:types.length?types:[type]};})):prior.suppliers;
- M.autoNumbers({events,venues:masters.venues});
+ M.autoNumbers({events,venues:allVenues});
  const knownRefs=new Set(WAREHOUSE_ADDITIONS.map(x=>warehouseRef(x.item)));
  const warehouseMatches=admin?Object.fromEntries(Object.entries(dict(x.warehouseMatches??prior.warehouseMatches)).map(([ref,id])=>{
   if(!knownRefs.has(ref)||!Object.hasOwn(masters.ingredients,id))bad("Match a warehouse reference to an existing ingredient ID.");
@@ -120,7 +127,7 @@ function cleanState(raw,prior,masters,admin){
  const gridRaw=dict(x.gridDefaults??prior.gridDefaults);
  const gridDefaults=admin?{width:select(gridRaw.width,["Fit","Standard","Wide"],"Standard"),spacing:select(gridRaw.spacing,["Compact","Standard","Roomy"],"Standard")}:prior.gridDefaults;
  const staffMatrix=admin?M.cleanStaffMatrix(x.staffMatrix??prior.staffMatrix):M.cleanStaffMatrix(prior.staffMatrix);
- return {workflow,plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
+ return {workflow,temporaryVenues:temporaryVenues.filter(v=>events.some(e=>e.venueId===v.id)),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
 }
 async function masterData(db){
  const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
@@ -135,9 +142,7 @@ async function masterData(db){
   const name=String(v.vendor_name||"").trim(),cat=String(v.category||v.vendor_type||v.type||"");
   if(!name)return [];
   const found=/unit|warehouse/i.test(name+" "+cat)?"Warehouse":/linen/i.test(cat)?"LINEN":/glass|cutlery|crockery|cclg|equipment|hire/i.test(cat)?"CCLG":/\bice\b/i.test(cat)?"ICE":/drink|wine|alcohol|beverage/i.test(cat+" "+name)?"DRINKS":null;
-  const recorded=String(v.planning_types||"").trim();
-  return [{id:"vendor-"+String(v.id).replace(/\.0+$/,""),name,type:found||"",master:true,
-   routing:recorded?recorded.split("|").filter(type=>M.TYPES.includes(type)):null}];
+  return [{id:"vendor-"+v.id,name,type:found||"",configuredTypes:v.planning_types?String(v.planning_types).split(","):null,master:true}];
  });
  const ingredients=indexIngredients(raw.ingredients||[]);
  const items=Object.entries(ingredients).flatMap(([id,x])=>group(displayCategory(x,x.Source))===E.ACCESSORIES?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
@@ -191,7 +196,7 @@ function pickVenue(v,data){
 const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
 async function projected(db,rec,access,masters){
  const d=rec.data,admin=access.role==="OPM",linked=await links(db,d.events);
- const venues=masters.venues.map(v=>pickVenue(v,d));
+ const venues=[...masters.venues,...(d.temporaryVenues||[])].map(v=>pickVenue(v,d));
  const events=await Promise.all(d.events.map(async e=>{
   const po=linked.get(e.id),stamp=await inputStamp(e,venues.find(v=>v.id===e.venueId)),current=po?.input_stamp===stamp;
   // Old revisions or changed planning inputs cannot silently remain ready.
@@ -207,10 +212,11 @@ async function projected(db,rec,access,masters){
  const users=admin?(await db.prepare("SELECT u.id,u.username,u.role,m.role AS planning_role FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions a WHERE a.user_id=u.id) ORDER BY u.username").all()).results||[]:[];
  const masterSuppliers=masters.suppliers.map(x=>{
   const exact=d.suppliers.find(y=>y.id===x.id),legacy=d.suppliers.filter(y=>y.id!==x.id&&M.norm(y.name)===M.norm(x.name));
-  const types=x.routing??[...new Set([...(exact?.types||[]),exact?.type,...legacy.flatMap(y=>y.types||[y.type]),x.type].filter(v=>M.TYPES.includes(v)))];
-  return {id:x.id,name:x.name,master:true,type:types[0]||"",types};
+  const types=x.configuredTypes||[...new Set([...(exact?.types||[]),exact?.type,...legacy.flatMap(y=>y.types||[y.type]),x.type].filter(v=>M.TYPES.includes(v)))];
+  const type=types[0]||x.type;
+  return {...x,type,types};
  });
- const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
+ const suppliers=[...d.suppliers.filter(y=>!masters.suppliers.some(x=>x.id===y.id||M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
  return {workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:d.teams,managers,
   staffRecords:admin?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
@@ -219,7 +225,7 @@ export async function getPlanningEvent(db,id){
  if(!idPattern.test(id))return null;
  const rec=await stored(db),e=rec.data.events.find(x=>x.id===id);
  if(!e)return null;
- const master=await masterData(db),v=master.venues.find(x=>x.id===e.venueId);
+ const master=await masterData(db),v=[...master.venues,...(rec.data.temporaryVenues||[])].find(x=>x.id===e.venueId);
  if(!v)return null;
  const venue=pickVenue(v,rec.data),p=(await links(db,[e])).get(id),stamp=await inputStamp(e,v);
  return {event:e,venue,stamp,order:p?{id:p.id,number:p.po_number,status:p.status,revision:p.revision,stale:p.input_stamp!==stamp}:null};
@@ -306,7 +312,10 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
  catch(error){if(/no such (table|column):/i.test(String(error?.message||"")))return {status:"unavailable",message:"Planning schema is not available."};throw error;}
  const date=E.parseDay(plan.eventDate)?plan.eventDate:"",venueName=txt(plan.venue,150);
  if(!date||!venueName)return {status:"unmatched",message:"The PO is missing a valid event date or venue."};
- const venue=masters.venues.find(v=>matchText(v.name)===matchText(venueName));
+ const datedIds=new Set(rec.data.events.filter(e=>e.date===date&&(!eventId||e.id===eventId)).map(e=>e.venueId));
+ const temp=(rec.data.temporaryVenues||[]).filter(v=>datedIds.has(v.id)&&matchText(v.name)===matchText(venueName));
+ const permanent=masters.venues.find(v=>matchText(v.name)===matchText(venueName));
+ const venue=eventId&&temp.length===1?temp[0]:permanent||(temp.length===1?temp[0]:null);
  if(!venue)return {status:"unmatched",message:"The venue is not matched to the existing venue master.",venueName};
  const original=JSON.stringify(rec.data);
  const candidates=rec.data.events.filter(e=>e.date===date&&e.venueId===venue.id);
@@ -349,7 +358,7 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
   data.events.sort((a,b)=>a.date.localeCompare(b.date)||String(a.no||"").localeCompare(String(b.no||""),undefined,{numeric:true}));
  }
  const payload=JSON.stringify(data),stateChanged=payload!==original;
- const event=data.events.find(e=>e.id===target.id)||target,v=masters.venues.find(x=>x.id===event.venueId),stamp=await inputStamp(event,v);
+ const event=data.events.find(e=>e.id===target.id)||target,v=venue,stamp=await inputStamp(event,v);
  const expectedRevision=stateChanged?rec.revision+1:rec.revision;
  const statements=[];
  if(stateChanged)statements.push(stateWrite(db,rec,payload,actor));

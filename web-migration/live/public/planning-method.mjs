@@ -124,7 +124,7 @@ function importRows(s,sheet) {
     const get=k=>String(r[map[k]]??"").trim();
     if(!Object.keys(map).some(k=>get(k)))return [];
     const venueText=get("venue"), date=importDate(get("date"),sheet.date1904);
-    const vs=suggest(s.venues,venueText), ps=suggest(s.people,get("planner"));
+    const vs=suggest(s.venues.filter(v=>!v.temporary),venueText), ps=suggest(s.people,get("planner"));
     const sessionRaw={Breakfast:get("breakfast"),Lunch:get("lunch"),Reception:get("reception"),Dinner:get("dinner")};
     const notices=[];
     if(get("pax")&&!Object.values(sessionRaw).some(Boolean))notices.push("General Pax: "+get("pax")+". Enter it in the correct session before approving.");
@@ -169,9 +169,15 @@ function applyImport(s,approved,planId,id) {
     if(!Object.values(row.counts).some(x=>x!==null))failure("enter at least one guest count.");
     if(row.plannerId&&!work.people.some(x=>x.id===row.plannerId))failure("choose a saved planner or leave it unassigned.");
     let v=work.venues.find(x=>x.id===row.venueId);
+    if(row.venueId==="__once__"){
+      if(!norm(row.venueText))failure("enter the one-time venue name.");
+      const matched=work.events.filter(e=>e.date===row.date).map(e=>E.venueFor(work,e)).filter(Boolean);
+      v=matched.find(v=>v.temporary&&norm(v.name)===norm(row.venueText));
+      if(!v){v={id:id("temp-"),name:row.venueText.trim(),halls:row.hall?[row.hall]:[],hire:"",temporary:true,facilities:{}};work.venues.push(v);}
+    }
     if(row.venueId==="__new__"){
       if(!norm(row.venueText))failure("enter the new venue name.");
-      v=work.venues.find(x=>norm(x.name)===norm(row.venueText));
+      v=work.venues.find(x=>!x.temporary&&norm(x.name)===norm(row.venueText));
       if(!v){
         v={id:id("venue-"), name:row.venueText.trim(), halls:row.hall?[row.hall]:[], hire:E.HIRE.find(x=>norm(x)===norm(row.hire))||"", facilities:{}};
         work.venues.push(v);venues++;

@@ -4,7 +4,7 @@
  <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-po" class="secondary">Purchase Order Studio</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
  <button type="button" id="open-stock" class="secondary" data-operations-link hidden>Stock &amp; Unit Control</button><button type="button" id="open-dispatch" class="secondary" hidden aria-hidden="true">From Unit</button>
  <button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button><button id="open-planning-admin" class="secondary" hidden>Planning Admin</button>
- <button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button><small id="who"></small>
+ <details id="self-account"><summary>My account</summary><button id="open-password" class="secondary">Change password</button></details><button id="logout" class="secondary">Sign out</button><small id="who"></small>
 </nav><span class="environment">STAGING BUILD · SECURE PO</span></header>
 <main>
 <div id="status" aria-live="polite">Start the Worker and open its web address. This page cannot run by opening index.html directly.</div>
@@ -451,7 +451,7 @@
   <section class="admin-pane" data-admin-pane="users" hidden>
     <h3 data-section-title="users">User Accounts, Planning Access &amp; Roles</h3>
     <p class="po-hint">Manage account creation, role permissions and planning access in one workspace. Changes to permissions apply to the selected role; deleting an account revokes access but retains purchase order history.</p>
-    <div id="admin-user-controls"></div><div id="admin-users-ops"></div><p><button type="button" class="secondary" id="admin-open-planning-access">Open Planning Access &amp; Admin</button></p>
+    <div id="admin-self-account"></div><div id="admin-user-controls"></div><div id="admin-users-ops"></div><p><button type="button" class="secondary" id="admin-open-planning-access">Open Planning Access &amp; Admin</button></p>
     <div class="admin-roles">
     <h3>Roles &amp; Permissions</h3>
     <p>Select a role to review or change what its users can do.</p>
