@@ -205,7 +205,7 @@ async function showProfile(profile){
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
   if(workspace==="planning"&&!$("open-planning").hidden){
    const section=query.get("section")||"Plan",tab=({stock:"Stock",dispatch:"Dispatch",admin:"Admin",plan:"Plan"})[section.toLowerCase()]||"Plan";
-   await openPlanningPanel(tab,query.get("plan")||null);
+   await openPlanningPanel(tab,query.get("plan")||null,query.get("returned")||null);
    if(["venues","staffing","vendors","users","staffmatrix","warehouse","grid"].includes(section))await planningUI?.show(section);
    return;
   }
