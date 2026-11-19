@@ -130,6 +130,12 @@ function applyWorkspaceAppearance(settings){
  if(planningHost)planningHost.dataset.poTheme=theme;
 }
 let planningUI=null,planningMountPromise=null,planningTab="Plan";
+function resetPlanningWorkspace(){
+ planningUI=null;planningMountPromise=null;planningTab="Plan";
+ const host=$("planning-host");
+ if(host?.shadowRoot)host.shadowRoot.replaceChildren();
+ host?.removeAttribute("data-po-theme");
+}
 async function openPlanningPanel(tab="Plan",planId=null,marker=null){
  try{
   showTool("planning-workspace");
@@ -158,6 +164,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
     })();
    }
    await planningMountPromise;
+   if(!planningUI){planningMountPromise=null;return;}
    if(tab!=="Plan"||planId||marker)await planningUI.openTab(tab,planId);
   }else await planningUI.openTab(tab,planId);
   if(marker)await planningUI.refresh(planId,marker);
@@ -270,13 +277,13 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);poUI.reset();resetPlanningWorkspace();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
 $("logout").addEventListener("click",async()=>{
- try{await call("/api/auth/logout","POST",{});showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;say("Signed out.",true);show("login");}
+ try{await call("/api/auth/logout","POST",{});showTool(null);poUI.reset();resetPlanningWorkspace();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
