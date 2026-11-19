@@ -129,9 +129,11 @@ jobs:
       - name: Apply the additive email routing schema
         working-directory: web-migration
         run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0010_po_email_routing.sql
-      - name: Apply the additive company profile schema
-        working-directory: web-migration
-        run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0011_po_company_profile.sql
+      - name: Apply and verify the additive company profile schema
+        run: |
+          set -euo pipefail
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0011_po_company_profile.sql
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT singleton,company_name,address,phone,email,website,vat_number,registration_number,purchasing_contact,po_footer FROM po_company_profile LIMIT 0"
       - name: Deploy authenticated Worker with existing D1 and login secret
         shell: bash
         run: |
@@ -205,6 +207,8 @@ jobs:
           test "$current_revision" = true || { echo "Latest PO assets did not reach the live endpoint"; exit 1; }
           grep -q 'INTERNAL LIVE · SECURE PO' <<< "$html"
           grep -q 'id="login-form"' <<< "$html"
+          grep -qF 'Purchase Order Studio' <<< "$html"
+          grep -qF 'Stock &amp; Unit Control' <<< "$html"
           grep -q 'D1_SCHEMA_MISSING' <<< "$appjs"
           grep -q 'id="po-venue"' <<< "$html"
           grep -q 'po-contact-name' <<< "$html"

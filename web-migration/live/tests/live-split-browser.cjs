@@ -16,6 +16,7 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
   {id:"401",name:"Example Red Wine",category:"Red Wine",services:["From Bar","On Table"]},{id:"701",name:"Example Tequila",category:"Tequila",services:["Bar"]}],
  juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
  catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
+let companyProfile={companyName:"Sample Company"}, directory={vendor_data:{rows:[["id","vendor_name"],[19,"Example Drinks Ltd"]],revision:1},contacts:{rows:[["id","name","phone","email"],[11,"Event Lead","07700000011","lead@example.test"]],revision:1}};
 let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
 const allMeals=["Breakfast","Lunch","Dinner"];
 let appearance={navigation:"tabs",theme:"plum"},priceRevision=1,priceRequest=null;
@@ -44,6 +45,10 @@ const server=http.createServer(async(req,res)=>{
    }
    return json({headers:["Source","ingredient_id","net_price","price_basis","updated_at"],ingredientNames:{"54":"Still Water","72":"Orange Juice"},rows:priceRows,revision:priceRevision,rowStart:1});
   }
+  if(p==="/api/po/company-profile"){
+   if(req.method==="POST"){assert.equal(req.headers["x-csrf-token"],"local");companyProfile=data;}
+   return json({profile:companyProfile});
+  }
   if(p==="/api/po/company-logo"){
    if(req.method==="POST"){
     assert.ok(req.headers.cookie?.includes("test-admin=1"));
@@ -67,7 +72,19 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/admin/studio/titles")return json({titles:{}});
   if(p==="/api/admin/studio/master/venue")return json({headers:["id","name"],rows:[["test-venue","Sample Hall"]],revision:1,rowStart:1});
-  if(p==="/api/admin/studio/master/vendor_data")return json({headers:["id","vendor_name"],rows:[],revision:1,rowStart:1});
+  const dataset=p.split("/").at(-1);
+  if(p.startsWith("/api/admin/studio/master/")&&Object.hasOwn(directory,dataset)){
+   const doc=directory[dataset];
+   if(req.method!=="GET"){
+    assert.ok(req.headers.cookie?.includes("test-admin=1"));
+    assert.equal(data.expectedRevision,doc.revision);
+    const {applyMasterPatch}=await import("../admin-studio.mjs");
+    doc.rows=applyMasterPatch(dataset,doc.rows,req.method==="PATCH"?"patch":data.operation,data).rows;
+    doc.revision++;
+    return json({ok:true,revision:doc.revision});
+   }
+   return json({headers:doc.rows[0],rows:doc.rows.slice(1),revision:doc.revision,rowStart:1});
+  }
   if(p==="/api/admin/studio/master/recipe")return json({headers:["Category","Drink","52"],ingredientNames:{"52":"Lime Juice"},rows:[["Mocktails","Virgin Mojito",12],["","",""]],revision:1,rowStart:2});
   if(p==="/api/admin/studio/recipe-image"&&req.method==="POST"){photoSave=data;return json({ok:true});}
   if(p==="/api/po/options")return json(options);
@@ -298,6 +315,10 @@ async function verifyPlanningHandoff(page,base){
  await page.getByLabel("Sample Hall hire type",{exact:true}).selectOption("Dry Hire");
  await page.getByText("Venue profile updated.",{exact:true}).waitFor();
  assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Not provided");
+ await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Full Hire");
+ await page.getByText("No venues match these filters.",{exact:true}).waitFor();
+ await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Dry Hire");
+ await page.getByLabel("Sample Hall hire type",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Batch edit a column",exact:true}).click();
  await agency.getByLabel("Column",{exact:true}).selectOption("status|Ice");
  await agency.getByLabel("New availability",{exact:true}).selectOption("Provided");
@@ -716,6 +737,10 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Admin Settings"}).click();
   await adminPage.getByRole("button",{name:/Company Profile/}).click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();
+  await adminPage.locator("#admin-company-name").fill("Ragasaan QA Company");
+  await adminPage.getByRole("button",{name:"Save company details",exact:true}).click();
+  await adminPage.locator("#admin-company-profile-status").getByText("Company details saved and will appear on new PO Word exports.",{exact:true}).waitFor();
+  assert.equal(companyProfile.companyName,"Ragasaan QA Company");
   await adminPage.getByLabel("Choose logo").setInputFiles(path.join(root,"recipe-photos/rob-roy.jpg"));
   await adminPage.getByText("Logo preview ready to save.",{exact:true}).waitFor();
   await adminPage.getByRole("button",{name:"Save logo",exact:true}).click();
@@ -742,6 +767,24 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
+  await adminPage.locator('[data-admin-tab="vendors"]').click();
+  await adminPage.locator("#admin-vendor-dataset").selectOption("vendor_data");
+  await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
+  const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
+  await vendorForm.getByRole("checkbox",{name:"ICE",exact:true}).check();
+  await vendorForm.getByRole("checkbox",{name:"DRINKS",exact:true}).check();
+  adminPage.once("dialog",d=>d.accept());
+  await vendorForm.getByRole("button",{name:"Save changes",exact:true}).click();
+  await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
+  assert.equal(directory.vendor_data.rows[1].at(-1),"ICE|DRINKS");
+  await adminPage.locator("#admin-vendor-dataset").selectOption("contacts");
+  await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
+  const teamForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
+  await teamForm.getByRole("combobox",{name:"Role",exact:true}).selectOption("Planner");
+  adminPage.once("dialog",d=>d.accept());
+  await teamForm.getByRole("button",{name:"Save changes",exact:true}).click();
+  await adminPage.getByRole("cell",{name:"Planner",exact:true}).waitFor();
+  assert.equal(directory.contacts.rows[1].at(-1),"Planner");
   await adminPage.locator('[data-admin-tab="recipes"]').click();
   const lines=adminPage.locator("#admin-recipe-editor .admin-item-line");
   await lines.first().waitFor();
