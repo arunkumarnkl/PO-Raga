@@ -940,7 +940,10 @@ await renderSelected();
 if(!embedded&&href.searchParams.get("returned")==="generated")say("Supplier documents generated. Order sent is still recorded separately.");
 if(!embedded&&href.searchParams.get("returned")==="saved")say("Purchase order saved. Planning statuses refreshed.");
 return {
- async show(section){close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();},
+ async show(section){
+  if(!allowed("unit:manage"))throw Error("Your role cannot open Planning administration.");
+  close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
+ },
  async openTab(next,selectedPlan){
   const allowedTabs=["Plan","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Warehouse","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
