@@ -272,6 +272,7 @@
     <button type="button" data-admin-tab="users" class="secondary">🔐 Users, Roles &amp; Permissions</button>
     <button type="button" data-admin-tab="logo" class="secondary" hidden>Company Logo</button>
     <button type="button" data-admin-tab="appearance" class="secondary" hidden>Appearance</button>
+    <button type="button" data-admin-tab="email" class="secondary" hidden>✉️ Email Routing</button>
   </nav>
   <section class="admin-pane" data-admin-pane="appearance" hidden>
     <h3>Appearance</h3>
@@ -293,6 +294,23 @@
     </fieldset>
     <button type="button" id="admin-po-save-appearance" disabled>Save appearance</button>
     <p id="admin-po-appearance-status" role="status"></p><div id="admin-grid-ops"></div>
+  </section>
+  <section class="admin-pane" data-admin-pane="email" hidden>
+    <h3>Email routing</h3>
+    <p>Default recipients for internal staffing and purchase-order emails. Recipients are shared across the workspace and editable by an Admin.</p>
+    <fieldset class="po-appearance-options">
+      <legend>Staffing emails</legend>
+      <label>Default recipient(s)<input id="admin-email-staffing" type="text" autocomplete="off" placeholder="name@ragasaan.com; another@ragasaan.com"></label>
+      <p class="po-hint">Used when composing weekly staffing plans from Planning Sheet.</p>
+    </fieldset>
+    <fieldset class="po-appearance-options">
+      <legend>Purchase Order emails</legend>
+      <label>Default recipient(s)<input id="admin-email-po" type="text" autocomplete="off" placeholder="name@ragasaan.com; another@ragasaan.com"></label>
+      <p class="po-hint">Used when composing an internal PO email from a saved PO. Download the Word PO and attach it manually.</p>
+    </fieldset>
+    <p class="po-hint">Outlook/default mail app compose only. This app does not send emails or attach files automatically.</p>
+    <button type="button" id="admin-email-save" disabled>Save email routing</button>
+    <p id="admin-email-status" role="status" aria-live="polite"></p>
   </section>
   <section class="admin-pane" data-admin-pane="logo" hidden>
     <h3>Company Logo</h3>
