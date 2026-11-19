@@ -254,6 +254,26 @@ async function route(request,env){
   ]);
   return json({ok:true,navigation,theme});
  }
+ if(path==="/api/po/company-profile"){
+  const fields=["companyName","address","phone","email","website","vatNumber","registrationNumber","purchasingContact","poFooter"];
+  if(method==="GET"){
+   const row=await env.DB.prepare("SELECT company_name,address,phone,email,website,vat_number,registration_number,purchasing_contact,po_footer FROM po_company_profile WHERE singleton=1").first();
+   return json({ok:true,profile:row?{companyName:row.company_name,address:row.address,phone:row.phone,email:row.email,website:row.website,vatNumber:row.vat_number,registrationNumber:row.registration_number,purchasingContact:row.purchasing_contact,poFooter:row.po_footer}:{companyName:"",address:"",phone:"",email:"",website:"",vatNumber:"",registrationNumber:"",purchasingContact:"",poFooter:""}});
+  }
+  if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
+  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  const info=await body(request),limits={companyName:180,address:500,phone:80,email:180,website:180,vatNumber:80,registrationNumber:80,purchasingContact:180,poFooter:500};
+  const profile={};for(const key of fields){const value=String(info[key]??"").trim();if(value.length>limits[key])return fault(422,"COMPANY_PROFILE_FIELD_TOO_LONG");profile[key]=value;}
+  if(profile.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email))return fault(422,"INVALID_COMPANY_EMAIL");
+  if(profile.website&&!/^https?:\/\//i.test(profile.website))return fault(422,"INVALID_COMPANY_WEBSITE");
+  const stamp=now();
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO po_company_profile (singleton,company_name,address,phone,email,website,vat_number,registration_number,purchasing_contact,po_footer,updated_by,updated_at) VALUES (1,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET company_name=excluded.company_name,address=excluded.address,phone=excluded.phone,email=excluded.email,website=excluded.website,vat_number=excluded.vat_number,registration_number=excluded.registration_number,purchasing_contact=excluded.purchasing_contact,po_footer=excluded.po_footer,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(profile.companyName,profile.address,profile.phone,profile.email,profile.website,profile.vatNumber,profile.registrationNumber,profile.purchasingContact,profile.poFooter,session.id,stamp),
+   env.DB.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"po_company_profile_updated",stamp)
+  ]);
+  return json({ok:true,profile});
+ }
  if(path==="/api/po/company-logo"){
   if(method==="GET")return json({ok:true,logo:await loadCompanyLogo(env.DB)});
   if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
