@@ -1300,7 +1300,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
       savedDraft=result.order;const sync=result.planningSync;
       if(["linked","created"].includes(sync.status)&&sync.event&&sync.venue){
        planningContext={event:sync.event,venue:sync.venue,stamp:sync.stamp,order:{id:result.order.id,number:result.order.number,status:result.order.status,revision:result.order.revision,stale:false},apply:true,
-        syncMessage=sync.status==="created"?"New event created and synced to Planning.":"PO linked and synced to Planning."};
+        syncMessage:sync.status==="created"?"New event created and synced to Planning.":"PO linked and synced to Planning."};
        planningSyncNotice=null;planningSyncRetry=false;planningReview=null;
       }else if(sync.status==="review"){
        planningContext=null;planningReview={order:result.order,candidates:sync.candidates||[],message:sync.message};planningSyncNotice=null;planningSyncRetry=false;
