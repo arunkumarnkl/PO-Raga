@@ -80,6 +80,7 @@ const errorText={
  ROLE_FORBIDDEN:"This action isn’t allowed for your role.",
  VIEW_PERMISSION_REQUIRED:"Turn on View for this feature first.",
  INVALID_PERMISSIONS:"Those permissions could not be saved.",
+ INVALID_EMAIL_RECIPIENTS:"Enter valid email addresses separated by commas or semicolons.",
  INVALID_COMPANY_LOGO:"Choose a valid PNG or JPG no larger than 2,400 pixels in either direction.",
  COMPANY_LOGO_TOO_LARGE:"Choose a company logo up to 384 KB.",
  CANNOT_DELETE_SELF:"You can’t delete the account you’re signed in with.",
