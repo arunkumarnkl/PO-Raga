@@ -147,7 +147,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css"].includes(p)){res.statusCode=404;return res.end();}
+  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
@@ -207,10 +207,13 @@ async function verifyPlanningHandoff(page,base){
   venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{Ice:{status:"Provided"}}}],
   fields:["Ice","Linen"],people:[],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
  const priorCreates=creates,priorUpdates=updates;
- const openPackages=async()=>{await page.goto(base+"/planning.html");await page.locator('[data-op="drinks-package"]').click();};
+ const openPackages=async()=>{
+  if(!await page.locator("#planning-workspace").isVisible())await page.getByRole("button",{name:"Planning Sheet",exact:true}).click();
+  await page.locator('[data-op="drinks-package"]').click();
+ };
  const toBuilder=async()=>{
   const nextCalculation=page.waitForResponse(response=>response.url().endsWith("/api/po/calculate")&&response.request().postDataJSON()?.planningEventId===plannedEventId);
-  await Promise.all([page.waitForURL(/planningEvent=event-handoff&planningMode=apply/),page.getByRole("button",{name:"Save packages & open Build PO",exact:true}).click()]);
+  await page.getByRole("button",{name:"Save packages & open Build PO",exact:true}).click();
   await page.locator("#po-ribbon").waitFor({state:"visible"});
   await nextCalculation;
  };
@@ -246,7 +249,7 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"Save packages only",exact:true}).click();
  await page.getByText("Packages saved.",{exact:true}).waitFor();
  assert.equal(planningWrites,3);
- assert.ok(page.url().endsWith("/planning.html"));
+ assert.equal(await page.locator("#planning-workspace").isVisible(),true,"Save packages only returns to Planning without navigation");
  assert.equal(creates,priorCreates);
  assert.equal(updates,priorUpdates);
 
