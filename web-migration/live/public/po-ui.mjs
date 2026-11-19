@@ -1,6 +1,6 @@
 import {can} from "./permissions.mjs";
 // Live Split purchase workspace. All purchasing decisions are calculated by the Worker.
-export function mountPoUI({call,say,$,getProfile,showTool}){
+export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  const permitted=(feature,action)=>can(getProfile(),feature,action);
  const canSave=()=>!readOnlyOrder&&permitted("orders",savedDraft?"edit":"add");
  let readOnlyOrder=false;
@@ -317,7 +317,13 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
  const planningUpdates=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
  function returnToPlanning(marker){
   if(!planningContext)return;
-  location.href="/planning.html?"+new URLSearchParams({plan:planningContext.event.planId,returned:marker}).toString();
+  const planId=planningContext.event.planId;
+  planningContext=null;planningReview=null;planningSyncNotice=null;planningSyncRetry=false;planningExports=null;
+  if(typeof onReturnToPlanning==="function"){
+   Promise.resolve(onReturnToPlanning(planId,marker)).catch(error=>say("Cannot return to Planning: "+error.message));
+   return;
+  }
+  location.href="/planning.html?"+new URLSearchParams({plan:planId,returned:marker}).toString();
  }
  function plan(){
   const guests={Breakfast:number("po-b"),Lunch:number("po-l"),Dinner:number("po-d")},tables={};
@@ -1391,7 +1397,7 @@ export function mountPoUI({call,say,$,getProfile,showTool}){
   }else await openNew(context);
  }
  $("open-po").addEventListener("click",()=>openNew());
-  $("close-po").addEventListener("click",()=>{showTool(null);$("open-po").focus();});
+  $("close-po").addEventListener("click",()=>{if(planningContext)returnToPlanning("closed");else{showTool(null);$("open-po").focus();}});
  for(const name of steps){
   const tab=$("po-tab-"+name);
   tab.addEventListener("click",()=>name==="preview"?enterPreview(tab):setTab(name,true,tab));

@@ -26,8 +26,8 @@ function installTitleEditors(admin){
   if(node.tagName==="LEGEND")node.parentElement.insertBefore(edit,node.nextSibling);else node.after(edit);
  }
 }
- const toolPanels=["po-workspace","po-history","recipe-catalogue","admin-studio"];
- const toolButtons=["open-po","po-history-open","open-recipes","open-admin-studio"];
+ const toolPanels=["planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio"];
+ const toolButtons=["open-planning","open-po","po-history-open","open-recipes","open-admin-studio"];
  function showTool(active){
   if(active!=="po-workspace")poUI.leave();
   toolPanels.forEach((id,i)=>{
@@ -123,8 +123,52 @@ async function start(){
  catch(e){say(e.message);}
 }
 function applyWorkspaceAppearance(settings){
- document.documentElement.dataset.poTheme=["plum","sage","gold"].includes(settings?.theme)?settings.theme:"plum";
+ const theme=["plum","sage","gold"].includes(settings?.theme)?settings.theme:"plum";
+ document.documentElement.dataset.poTheme=theme;
  poUI.setNavigation(settings?.navigation);
+ const planningHost=$("planning-host");
+ if(planningHost)planningHost.dataset.poTheme=theme;
+}
+let planningUI=null,planningMountPromise=null,planningTab="Plan";
+async function openPlanningPanel(tab="Plan",planId=null,marker=null){
+ try{
+  showTool("planning-workspace");
+  if(!planningUI){
+   if(!planningMountPromise){
+    planningMountPromise=(async()=>{
+     const host=$("planning-host"),shadow=host.shadowRoot||host.attachShadow({mode:"open"});
+     host.dataset.poTheme=document.documentElement.dataset.poTheme||"plum";
+     if(!shadow.querySelector("link[data-planning-style]")){
+      const link=document.createElement("link");link.rel="stylesheet";link.href="/planning.css";link.dataset.planningStyle="true";shadow.append(link);
+     }
+     if(!shadow.querySelector("#planning-shell")){
+      const shell=document.createElement("div");shell.id="planning-shell";
+      shell.innerHTML='<span id="role-label" hidden></span><nav id="navigation" aria-label="Planning view"></nav><div id="notice" role="status" aria-live="polite" hidden></div><div id="screen"><p>Loading weekly planning…</p></div><dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><section id="print-area" aria-label="Planning print layout"></section>';
+      shadow.append(shell);
+     }
+     const module=await import("./planning.mjs");
+     planningUI=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
+      onOpenPO:async(event,options={})=>{
+       const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
+       await poUI.openPlanning(context,options);
+      },
+      onReturnToPlanning:async(plan,returned)=>openPlanningPanel("Plan",plan,returned)
+     });
+     return planningUI;
+    })();
+   }
+   await planningMountPromise;
+   if(!planningUI){planningMountPromise=null;return;}
+   if(tab!=="Plan"||planId||marker)await planningUI.openTab(tab,planId);
+  }else await planningUI.openTab(tab,planId);
+  if(marker)await planningUI.refresh(planId,marker);
+  const activeButton=tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
+  for(const id of ["open-planning","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
+  $(activeButton)?.setAttribute("aria-current","page");
+ }catch(e){
+  planningMountPromise=null;
+  say("Planning workspace: "+e.message);
+ }
 }
 let openedWorkspace=false;
 async function showProfile(profile){
@@ -138,7 +182,8 @@ async function showProfile(profile){
  $("admin-studio").hidden=true;
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
  $("open-admin-studio").textContent=profile.role==="Admin"?"Admin Settings":"Manage Records";
- $("open-planning").hidden=!["Admin","Standard user"].includes(profile.role);
+ $("open-planning").hidden=!(profile.planningOnly||["Admin","Standard user"].includes(profile.role));
+ $("open-planning-admin").hidden=profile.role!=="Admin"||profile.planningOnly;
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
  $("open-po").hidden=profile.planningOnly||!can(profile,"orders","add");
  $("po-history-open").hidden=profile.planningOnly||!can(profile,"orders");
@@ -152,7 +197,12 @@ async function showProfile(profile){
  if(!openedWorkspace){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
-  if(workspace==="planning"&&!$("open-planning").hidden){location.replace("/planning.html"+(query.has("plan")?"?plan="+encodeURIComponent(query.get("plan")):""));return;}
+  if(workspace==="planning"&&!$("open-planning").hidden){
+   const section=query.get("section")||"Plan",tab=({stock:"Stock",dispatch:"Dispatch",admin:"Admin",plan:"Plan"})[section.toLowerCase()]||"Plan";
+   await openPlanningPanel(tab,query.get("plan")||null,query.get("returned")||null);
+   if(["venues","staffing","vendors","users","staffmatrix","warehouse","grid"].includes(section))try{await planningUI?.show(section);}catch(e){say(e.message);}
+   return;
+  }
   if(!profile.planningOnly&&profile.role==="Admin"&&planningEvent){
    try{await poUI.openPlanning(await call("/api/planning/event/"+encodeURIComponent(planningEvent)),{applyLatest:query.get("planningMode")==="apply"});}
    catch(e){say("Cannot open the linked PO: "+e.message);}
@@ -221,7 +271,7 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
@@ -230,7 +280,10 @@ $("logout").addEventListener("click",async()=>{
  try{await call("/api/auth/logout","POST",{});showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
-$("open-planning").addEventListener("click",()=>{location.href="/planning.html";});
+$("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
+$("open-stock").addEventListener("click",()=>openPlanningPanel("Stock"));
+$("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
+$("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin"));
 $("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}showTool("recipe-catalogue");recipeResults();}catch(e){say(e.message);}});
 $("close-recipes").addEventListener("click",()=>{showTool(null);$("open-recipes").focus();});
 $("recipe-filter").addEventListener("input",recipeResults);
@@ -243,6 +296,6 @@ newUserForm.addEventListener("submit",async(event)=>{
   form.reset();showNewRoleDescription();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
-const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool});
+const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:(plan,marker)=>openPlanningPanel("Plan",plan,marker)});
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onRecipesChanged:()=>{cachedRecipes=null;}});
 start();

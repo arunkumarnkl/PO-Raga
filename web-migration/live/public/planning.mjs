@@ -4,7 +4,7 @@ import "./planning-import.mjs";
 
 export async function mountPlanning(cfg={}) {
 const host=cfg.host||document;
-const embedded=Boolean(cfg.host);
+const embedded=Boolean(cfg.host),workspaceMode=cfg.workspace===true;
 "use strict";
 const E = globalThis.WeeklyPlanning, M=globalThis.WeeklyMethod;
 const $ = id => host.getElementById(id);
@@ -20,7 +20,7 @@ const field = (name, title, value = "", type = "text", attrs = "") => `<label>${
 const select = (name,title,list,selected,attrs="") => `<label>${html(title)}<select name="${html(name)}" ${attrs}>${options(list,selected)}</select></label>`;
 const byId = (list,id) => list.find(x => x.id === id);
 const lookup = list => list.map(x => [x.id,x.name]);
-let state, role, revision, csrf, stable, busy=false, tab = "Plan", attention = false, browse = false;
+let state, role, revision, csrf, stable, busy=false, tab = cfg.initialTab||"Plan", attention = false, browse = false;
 const href=new URL(location.href);
 const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"Users",staffmatrix:"Matrix",warehouse:"Warehouse",grid:"Grid"};
 const localKey="raga-planning-view";
@@ -40,13 +40,13 @@ function load(j,selected) {
   stable=E.clone(state);
 }
 try{
-  load(await api(),href.searchParams.get("plan"));
-  if(embedded&&role!=="OPM")throw Error("Operations Manager access is required.");
+  load(await api(),cfg.initialPlan||href.searchParams.get("plan"));
+  if(embedded&&role!=="OPM"&&!workspaceMode)throw Error("Operations Manager access is required.");
   const section=href.searchParams.get("section");
   if(!embedded&&role==="OPM"&&Object.hasOwn(adminPanels,section)){
     location.replace("/?"+new URLSearchParams({workspace:"admin",section}).toString());return;
   }
-  if(role==="OPM")tab=embedded?(adminPanels[cfg.section]||"Staff"):({stock:"Stock",dispatch:"Dispatch",build:"Build"})[section]||"Plan";
+  if(role==="OPM")tab=workspaceMode?(cfg.initialTab||"Plan"):embedded?(adminPanels[cfg.section]||"Staff"):({stock:"Stock",dispatch:"Dispatch",build:"Build"})[section]||"Plan";
   if(!embedded)api("/api/po/workspace-settings").then(settings=>{document.documentElement.dataset.poTheme=["plum","sage","gold"].includes(settings.theme)?settings.theme:"plum";}).catch(()=>{});
 }
 catch(e){
@@ -56,14 +56,15 @@ catch(e){
 $("role-label").textContent=labels[role];
 let refreshNeeded=false, refreshing=false;
 const changes=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
-async function refreshPlanning(){
-  if(document.hidden||busy||refreshing||$("drawer").open){refreshNeeded=true;return;}
+async function refreshPlanning(selectedPlan=state.selected){
+  const workspaceHidden=workspaceMode&&host.host?.closest("[hidden]");
+  if(document.hidden||workspaceHidden||busy||refreshing||$("drawer").open){refreshNeeded=true;return;}
   refreshNeeded=false;refreshing=true;
   const requested=revision;
   try{
     const data=await api();
     if(busy||$("drawer").open||revision!==requested){refreshNeeded=true;return;}
-    load(data,state.selected);await renderSelected();
+    load(data,selectedPlan||state.selected);await renderSelected();
   }catch{}finally{refreshing=false;}
 }
 changes?.addEventListener("message",()=>refreshPlanning());
@@ -306,6 +307,11 @@ function staffing(e) {
 function po(e,{applyLatest=false}={}){
   if(!allowed("po:view"))return;
   if(e.po?.status==="Deleted"){say("This linked PO was deleted. Restore it in Stored POs before reopening it.");return;}
+  if(workspaceMode&&typeof cfg.onOpenPO==="function"){
+    close();
+    Promise.resolve(cfg.onOpenPO(e,{applyLatest})).catch(error=>say("Cannot open the linked PO: "+error.message));
+    return;
+  }
   const query=new URLSearchParams({planningEvent:e.id});
   if(applyLatest)query.set("planningMode","apply");
   location.href="/?"+query.toString();
@@ -934,6 +940,22 @@ host.addEventListener("change",async ev=>{
 await renderSelected();
 if(!embedded&&href.searchParams.get("returned")==="generated")say("Supplier documents generated. Order sent is still recorded separately.");
 if(!embedded&&href.searchParams.get("returned")==="saved")say("Purchase order saved. Planning statuses refreshed.");
-return {async show(section){close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();}};
+return {
+ async show(section){
+  if(!allowed("unit:manage"))throw Error("Your role cannot open Planning administration.");
+  close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
+ },
+ async openTab(next,selectedPlan){
+  const allowedTabs=["Plan","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Warehouse","Grid"];
+  if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
+  if(next!=="Plan"&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
+  close();tab=next;await refreshPlanning(selectedPlan||state.selected);say();
+ },
+ async refresh(selectedPlan,returned){
+  close();await refreshPlanning(selectedPlan||state.selected);
+  if(returned==="saved")say("Purchase order saved. Planning statuses refreshed.");
+  else if(returned==="generated")say("Supplier documents generated. Order sent is still recorded separately.");
+ }
+};
 }
 if(location.pathname.endsWith("/planning.html"))mountPlanning();
