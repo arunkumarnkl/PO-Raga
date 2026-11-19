@@ -99,6 +99,7 @@ export async function historyRoute(request,env,session,csrfOkay){
    planningStatements=[env.DB.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) VALUES (?,?,?)").bind(link.event.id,id,link.stamp)];
   }else{
    planningSync=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id);
+   if(planningSync.status==="review"&&planningSync.candidates?.length===1&&planningSync.candidates[0].existingPO)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
    if(["linked","created"].includes(planningSync.status))planningStatements=planningSync.statements||[];
   }
   const y=year(),increment=await env.DB.prepare("INSERT INTO po_number_counters(year,last_value) VALUES (?,1) ON CONFLICT(year) DO UPDATE SET last_value=last_value+1 RETURNING last_value").bind(y).first();
