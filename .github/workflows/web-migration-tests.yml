@@ -31,6 +31,7 @@ jobs:
           node --check live/public/app.mjs
           node --check live/public/planning.mjs
           node --check live/public/po-ui.mjs
+          node --check live/public/planning-redirect.mjs
       - name: Install browser for the Live Split smoke test
         run: |
           npm install --prefix "$RUNNER_TEMP/po-browser" --no-save --no-package-lock playwright@1.56.1
