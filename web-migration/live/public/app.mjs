@@ -194,7 +194,7 @@ async function showProfile(profile){
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
  $("open-admin-studio").textContent=profile.role==="Admin"?"Admin Settings":"Manage Records";
  $("open-planning").hidden=!(profile.planningOnly||["Admin","Standard user"].includes(profile.role));
- $("open-planning-admin").hidden=profile.role!=="Admin"||profile.planningOnly;
+ $("open-planning-admin").hidden=true;
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
  $("open-po").hidden=profile.planningOnly||!can(profile,"orders","add");
  $("po-history-open").hidden=profile.planningOnly||!can(profile,"orders");
