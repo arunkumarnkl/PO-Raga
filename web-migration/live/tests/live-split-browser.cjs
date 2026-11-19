@@ -16,6 +16,7 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
   {id:"401",name:"Example Red Wine",category:"Red Wine",services:["From Bar","On Table"]},{id:"701",name:"Example Tequila",category:"Tequila",services:["Bar"]}],
  juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
  catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
+let accountPatch=null;
 let companyProfile={companyName:"Sample Company"}, directory={vendor_data:{rows:[["id","vendor_name"],[19,"Example Drinks Ltd"]],revision:1},contacts:{rows:[["id","name","phone","email"],[11,"Event Lead","07700000011","lead@example.test"]],revision:1}};
 let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
 const allMeals=["Breakfast","Lunch","Dinner"];
@@ -60,8 +61,9 @@ const server=http.createServer(async(req,res)=>{
   if(p==="/api/admin/diagnostics")return json({});
   if(p==="/api/admin/users")return json({users:[
    {id:"11111111-1111-4111-8111-111111111111",username:"tester",role:"Admin",protected:1,must_reset:0},
-   ...(!removedUser?[{id:"22222222-2222-4222-8222-222222222222",username:"event.team",role:"Standard user",must_reset:0}]:[])
+   ...(!removedUser?[{id:"22222222-2222-4222-8222-222222222222",username:accountPatch?.username||"event.team",role:"Standard user",planning_role:accountPatch?.planningRole||null,must_reset:0}]:[])
   ]});
+  if(p==="/api/admin/users/22222222-2222-4222-8222-222222222222"&&req.method==="PATCH"){accountPatch=data;return json({ok:true});}
   if(p==="/api/admin/users/22222222-2222-4222-8222-222222222222"&&req.method==="DELETE"){removedUser=true;return json({ok:true});}
   if(p==="/api/admin/studio/overview")return json({masters:[]});
   if(p==="/api/admin/studio/audit")return json({events:[]});
@@ -791,11 +793,20 @@ async function verify(){
   assert.equal(await deletePermission.isChecked(),false);
   adminPage.once("dialog",d=>d.accept());
   await adminPage.getByRole("button",{name:"Save permissions",exact:true}).click();
-  await adminPage.getByText("Permissions saved for Standard user.",{exact:true}).waitFor();
+  await adminPage.getByText("Permissions saved for Planner.",{exact:true}).waitFor();
   assert.equal(roleSave.role,"Standard user");
   assert.ok(!roleSave.permissions.orders.includes("delete"));
   await adminPage.locator('[data-admin-tab="users"]').click();
   assert.ok(await adminPage.getByRole("button",{name:"Delete user tester",exact:true}).isDisabled());
+  await adminPage.getByRole("button",{name:"Edit account event.team",exact:true}).click();
+  await adminPage.getByLabel("Access level for event.team",{exact:true}).selectOption("Director");
+  adminPage.once("dialog",d=>d.accept());
+  await adminPage.getByRole("button",{name:"Save access",exact:true}).click();
+  await adminPage.getByText("Account access updated.",{exact:true}).waitFor();
+  await adminPage.locator("#users-body").getByRole("cell",{name:"Director",exact:true}).waitFor();
+  assert.equal(accountPatch.role,"Standard user");
+  assert.equal(accountPatch.planningRole,"GM");
+
   adminPage.once("dialog",d=>d.dismiss());
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   assert.equal(removedUser,false);
@@ -803,16 +814,18 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
-  await adminPage.locator('[data-admin-tab="vendors"]').click();
-  await adminPage.locator("#admin-vendor-dataset").selectOption("vendor_data");
+  await adminPage.getByRole("button",{name:/Company Profile/}).click();
+  await adminPage.getByRole("button",{name:"Edit supplier recipients",exact:true}).click();
   await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
   const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
   await vendorForm.getByRole("checkbox",{name:"ICE",exact:true}).check();
   await vendorForm.getByRole("checkbox",{name:"DRINKS",exact:true}).check();
+  await vendorForm.getByRole("textbox",{name:"PO mail group",exact:true}).fill("orders@example.test");
   adminPage.once("dialog",d=>d.accept());
   await vendorForm.getByRole("button",{name:"Save changes",exact:true}).click();
   await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("planning_types")],"ICE|DRINKS");
+  assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("mail_group")],"orders@example.test");
   await adminPage.locator("#admin-vendor-dataset").selectOption("contacts");
   await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
   const teamForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");

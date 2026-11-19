@@ -6,7 +6,7 @@ export const ROLE_DESCRIPTIONS={
  Bartenders:"Default: browse the read-only Recipe Book."
 };
 export const FEATURES={
- orders:{label:"Purchase orders",description:"Create, open, edit, delete or restore drafts.",scope:"Own POs for non-Admins",actions:ACTIONS},
+ orders:{label:"Purchase orders",description:"Create, open, edit, delete or restore drafts.",scope:"Own POs for Planners, all for Finance and Operations",actions:ACTIONS},
  word:{label:"Supplier Word orders",description:"Preview and download Word files for saved POs.",scope:"Requires PO view access",actions:["view"]},
  recipeBook:{label:"Recipe Book",description:"Browse ingredients, serving details and images.",scope:"Read only",actions:["view"]},
  recipes:{label:"Recipe Management",description:"Manage the recipe master and recipe images.",scope:"Shared master records",actions:ACTIONS},
@@ -40,6 +40,7 @@ export function normalizePermissions(input){
 }
 export function can(profile,feature,action="view"){
  if(!profile||profile.mustReset||profile.must_reset||!Object.hasOwn(FEATURES,feature)||!FEATURES[feature].actions.includes(action))return false;
+ if(profile.finance)return action==="view"&&["orders","word"].includes(feature);
  if(profile.role==="Admin")return true;
  if(!["Standard user","Bartenders"].includes(profile.role)||FEATURES[feature].adminOnly)return false;
  const matrix=profile.permissions??defaults(profile.role);

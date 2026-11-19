@@ -35,11 +35,23 @@ async function stored(db){
 }
 export async function planningAccess(db,session){
  if(session.role==="Admin")return {role:"OPM",exclusive:false};
+ if(session.finance)return {role:"Finance",exclusive:false};
  if(session.role!=="Standard user")return {role:null,exclusive:false};
  try{
   const row=await db.prepare("SELECT role FROM weekly_planning_members WHERE user_id=?").bind(session.id).first();
   return {role:row?.role||"Planner",exclusive:!!row};
  }catch(e){if(/no such table: weekly_planning_members/i.test(e.message))return {role:"Planner",exclusive:false};throw e;}
+}
+// A named Planner assignment takes precedence over the creator.
+export async function plannerMayWriteLinkedPO(db,planner,orderId){
+ const link=await db.prepare("SELECT event_id FROM weekly_planning_po_links WHERE order_id=?").bind(orderId).first();
+ if(!link)return true;
+ const rec=await stored(db);
+ return plannerOwnsEvent(planner,rec.data.events.find(e=>e.id===link.event_id));
+}
+export function plannerOwnsEvent(session,e){
+ if(!e||!session)return false;
+ return e.plannerId?Boolean(session.planner_contact_id&&session.planner_contact_id===e.plannerId):Boolean(e.ownerAccountId&&e.ownerAccountId===session.id);
 }
 function cleanWorkflow(raw,prior) {
  return Object.fromEntries(Object.keys(E.workflows).map(group=>{
@@ -76,7 +88,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   const source=select(r.source,["manual","sheet","formula"]);
   return [[kind,source==="formula"?{source,basis:txt(r.basis,700)||bad("Confirm this staffing suggestion.")}:{source}]];
  }));
- const event={id:key(x.id),planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),importRef:txt(x.importRef,90),
+ const event={id:key(x.id),ownerAccountId:old?.ownerAccountId||"",planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),importRef:txt(x.importRef,90),
   venueId:key(x.venueId),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
   arrivalTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(x.arrivalTime||"")?x.arrivalTime:"",
   hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
@@ -218,7 +230,7 @@ function pickVenue(v,data){
 }
 const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
 async function projected(db,rec,access,masters){
- const d=rec.data,admin=access.role==="OPM",linked=await links(db,d.events);
+ const d=rec.data,admin=access.role==="OPM",finance=access.role==="Finance",linked=await links(db,d.events);
  const venues=[...masters.venues,...(d.temporaryVenues||[])].map(v=>pickVenue(v,d));
  const events=await Promise.all(d.events.map(async e=>{
   const po=linked.get(e.id),stamp=await inputStamp(e,venues.find(v=>v.id===e.venueId)),current=po?.input_stamp===stamp;
@@ -228,10 +240,11 @@ async function projected(db,rec,access,masters){
   const hasUnit=allLines.some(x=>x.toUnit&&x.qty)||[...e.extras,...e.ccgUnit].some(x=>x.qty);
   const proof=await sha256Hex(JSON.stringify([ready?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall]));
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
-  return {...e,dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
+  const {ownerAccountId,...event}=e;
+  return {...event,canEdit:admin||access.role==="GM"||access.role==="Planner"&&plannerOwnsEvent(access.session,e),dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
- const managers=d.staffRecords.filter(x=>M.roleFits("Event Manager",x.role)).map(({id,name,agency,agencyId,singleShiftRate,doubleShiftRate})=>({id,name,agency,agencyId,...(admin?{singleShiftRate,doubleShiftRate}:{})}));
+ const managers=d.staffRecords.filter(x=>M.roleFits("Event Manager",x.role)).map(({id,name,agency,agencyId,singleShiftRate,doubleShiftRate})=>({id,name,agency,agencyId,...(admin||finance?{singleShiftRate,doubleShiftRate}:{})}));
  const users=admin?(await db.prepare("SELECT u.id,u.username,u.role,m.role AS planning_role FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions a WHERE a.user_id=u.id) ORDER BY u.username").all()).results||[]:[];
  const masterSuppliers=masters.suppliers.map(x=>{
   const exact=d.suppliers.find(y=>y.id===x.id),legacy=d.suppliers.filter(y=>y.id!==x.id&&M.norm(y.name)===M.norm(x.name));
@@ -240,7 +253,7 @@ async function projected(db,rec,access,masters){
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
  return {workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:admin?d.teams:d.teams.map(({mailGroup,...agency})=>agency),managers,
-  staffRecords:admin?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},
+  staffRecords:admin||finance?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
 export async function getPlanningEvent(db,id){
@@ -254,7 +267,7 @@ export async function getPlanningEvent(db,id){
  if(!e.dayName&&assigned){e.dayName=assigned.name;e.dayPhone=assigned.phone||"";}
  e.firstArrival=(e.waiterShifts||[]).map(s=>s.start).filter(Boolean).sort()[0]||"";
  const venue=pickVenue(v,rec.data),p=(await links(db,[e])).get(id),stamp=savedStamp;
- return {event:e,venue,stamp,order:p?{id:p.id,number:p.po_number,status:p.status,revision:p.revision,stale:p.input_stamp!==stamp}:null};
+ return {event:e,venue,stamp,stateRevision:rec.revision,order:p?{id:p.id,number:p.po_number,status:p.status,revision:p.revision,stale:p.input_stamp!==stamp}:null};
 }
 
 const matchText=x=>M.norm(x);
@@ -320,7 +333,7 @@ function syncPOEvent(event,plan,venue,create=false){
  return before!==JSON.stringify(event);
 }
 function poEventView(event){
- const view={...event};for(const field of ["staffing","waiterShifts","barShifts","staffNote","calc"])delete view[field];return view;
+ const view={...event};for(const field of ["ownerAccountId","staffing","waiterShifts","barShifts","staffNote","calc"])delete view[field];return view;
 }
 function candidateSummary(event,venue,linked){
  return {eventId:event.id,planId:event.planId,date:event.date,eventNo:event.no||"",title:event.title||"",venue:venue.name,
@@ -332,7 +345,7 @@ function stateWrite(db,rec,payload,actor){
  return db.prepare("INSERT INTO weekly_planning_state(singleton,revision,payload,updated_by,updated_at) SELECT 1,?,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE weekly_planning_state.revision=?")
   .bind(revision,payload,actor,stamp,rec.revision,rec.revision,rec.revision);
 }
-export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
+export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",planner=null}={}){
  let rec,masters;
  try{rec=await stored(db);masters=await masterData(db);}
  catch(error){if(/no such (table|column):/i.test(String(error?.message||"")))return {status:"unavailable",message:"Planning schema is not available."};throw error;}
@@ -344,7 +357,9 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
  const venue=eventId&&temp.length===1?temp[0]:permanent||(temp.length===1?temp[0]:null);
  if(!venue)return {status:"unmatched",message:"The venue is not matched to the existing venue master.",venueName};
  const original=JSON.stringify(rec.data);
- const candidates=rec.data.events.filter(e=>e.date===date&&e.venueId===venue.id);
+ const sameSlot=rec.data.events.filter(e=>e.date===date&&e.venueId===venue.id);
+ const candidates=planner?sameSlot.filter(e=>plannerOwnsEvent(planner,e)):sameSlot;
+ if(planner&&sameSlot.length&&!candidates.length)return {status:"unmatched",message:"No matching event assigned to this Planner. Ask Operations to assign or link the event."};
  let selected=null,matchMethod="";
  if(eventId){
   selected=candidates.find(e=>e.id===eventId)||null;
@@ -368,19 +383,33 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
    } }else{
   const id=crypto.randomUUID(),planId=E.datePlan(rec.data,date,rec.data.events.map(e=>e.date),prefix=>prefix+crypto.randomUUID().slice(0,8)).id;
   const created=E.blankEvent(id,planId,date,rec.data.workflow);
+  created.ownerAccountId=actor;
+  if(planner?.planner_contact_id)created.plannerId=planner.planner_contact_id;
   created.venueId=venue.id;created.no=txt(plan.eventNumber,48);created.manualNo=!!created.no;created.title=txt(plan.eventName,100);
   created.hall=txt(dict(plan.halls).Default,65);created.sessions=poSessionInputs(plan);
   created.dayContactId=optionalKey(plan.contactOnDayId);created.dayName=txt(plan.contactOnDayName,80);created.dayPhone=txt(plan.contactOnDayPhone,35);
-  syncPOEvent(created,plan,venue,true);rec.data.events.push(created);M.autoNumbers({events:rec.data.events,venues:masters.venues});
+  syncPOEvent(created,plan,venue,true);rec.data.events.push(created);
+  if(planner){
+   const used=new Set(rec.data.events.filter(e=>e.id!==id&&e.date===date).map(e=>String(e.no).toLowerCase()));
+   if(!created.manualNo||used.has(created.no.toLowerCase())){
+    let next=1;while(used.has(String(next)))next++;created.no=String(next);created.manualNo=false;
+   }
+  }else M.autoNumbers({events:rec.data.events,venues:masters.venues});
   selected=created;matchMethod="new-event";
  }
  const eventLinks=selected?await links(db,[selected]):new Map(),linked=eventLinks.get(selected?.id),alreadyLinked=linked?.id===orderId;
  if(linked&&!alreadyLinked)return {status:"review",message:"This planning event already has a linked PO. Open the existing PO instead of creating another.",candidates:[candidateSummary(selected,venue,linked)]};
  const target=rec.data.events.find(e=>e.id===selected.id);
+ if(planner&&!plannerOwnsEvent(planner,target))return {status:"unmatched",message:"This event is not assigned to this Planner."};
  const changed=syncPOEvent(target,plan,venue,false);
  let data=rec.data;
  if(changed){
-  data=cleanState(rec.data,rec.data,masters,true);
+  if(planner){
+   const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
+   const venues=[...masters.venues,...(rec.data.temporaryVenues||[])].map(v=>pickVenue(v,rec.data));
+   const next=cleanEvent(target,target,true,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
+   data={...rec.data,events:rec.data.events.map(e=>e.id===target.id?next:e)};
+  }else data=cleanState(rec.data,rec.data,masters,true);
   data.events.sort((a,b)=>a.date.localeCompare(b.date)||String(a.no||"").localeCompare(String(b.no||""),undefined,{numeric:true}));
  }
  const payload=JSON.stringify(data),stateChanged=payload!==original;
@@ -398,6 +427,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  if(!access.role)return fail("ROLE_FORBIDDEN",403);
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const admin=access.role==="OPM";
+ access={...access,session};
  if(u.pathname==="/api/planning/mail"){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!E.can(access.role,"plan:edit"))return fail("ROLE_FORBIDDEN",403);
@@ -406,13 +436,36 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   return planningMailRoute(request,env,session,rec.data,venues,lookup);
  }
  const eventPath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)$/i);
+ if(eventPath&&method==="PATCH"){
+   if(access.role!=="Planner")return fail("ROLE_FORBIDDEN",403);
+   const rec=await stored(db),old=rec.data.events.find(e=>e.id===eventPath[1]);
+   if(!old||!plannerOwnsEvent(session,old))return fail("ROLE_FORBIDDEN",403);
+   let input;
+   try{const body=await request.text();if(body.length>64000)return fail("EVENT_TOO_LARGE",413);input=JSON.parse(body);}
+   catch{return fail("INVALID_EVENT");}
+   if(input?.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+   if(!input.event||input.event.id!==old.id||input.event.planId!==old.planId||input.event.plannerId!==old.plannerId)return fail("ROLE_FORBIDDEN",403);
+   try{
+    const masters=await masterData(db),workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
+    const venues=[...masters.venues,...(rec.data.temporaryVenues||[])].map(v=>pickVenue(v,rec.data));
+    const saved=cleanEvent(input.event,old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
+    if(!venues.some(v=>v.id===saved.venueId)&&saved.venueId!==old.venueId)bad("Choose an existing venue.");
+    if(saved.manualNo&&rec.data.events.some(e=>e.id!==old.id&&e.date===saved.date&&e.no.toLowerCase()===saved.no.toLowerCase()))bad("That event number already exists.");
+    if(!saved.manualNo)saved.no=old.no;
+    const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
+    const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
+    if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
+    return json({ok:true,role:access.role,revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+   }catch(e){return fail(e.message||"INVALID_EVENT");}
+ }
  if(eventPath&&method==="GET"){
    const data=await getPlanningEvent(db,eventPath[1]);if(!data)return fail("PLANNING_EVENT_NOT_FOUND",404);
    if(admin)return json({ok:true,...data});
-   if(session.role!=="Standard user"||access.exclusive||!data.order)return fail("ROLE_FORBIDDEN",403);
+   if(session.role!=="Standard user"||access.exclusive||!data.order&&!plannerOwnsEvent(session,data.event))return fail("ROLE_FORBIDDEN",403);
+   if(!data.order&&plannerOwnsEvent(session,data.event))return json({ok:true,event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:null});
    const owner=await db.prepare("SELECT created_by FROM po_orders WHERE id=?").bind(data.order.id).first();
    if(owner?.created_by!==session.id)return fail("ROLE_FORBIDDEN",403);
-   const event={...data.event};for(const field of ["staffing","waiterShifts","barShifts","staffNote","calc"])delete event[field];
+   const event={...data.event};for(const field of ["ownerAccountId","staffing","waiterShifts","barShifts","staffNote","calc"])delete event[field];
    return json({ok:true,event,venue:data.venue,stamp:data.stamp,order:data.order});
   }
 if(u.pathname==="/api/planning/access"&&method==="POST"){
@@ -446,7 +499,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  }
  if(u.pathname!=="/api/planning")return fail("NOT_FOUND",404);
  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
- if(method==="POST"&&access.role==="Planner")return fail("ROLE_FORBIDDEN",403);
+ if(method==="POST"&&!["OPM","GM"].includes(access.role))return fail("ROLE_FORBIDDEN",403);
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
  if(method==="GET")return json({ok:true,role:access.role,revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters)});
  let raw,data,payload;
@@ -457,7 +510,10 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   const text=await request.text();if(text.length>size)return fail("PLANNING_WORKBOOK_TOO_LARGE",413);
   raw=JSON.parse(text);
   if(!Number.isSafeInteger(raw.revision)||raw.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
-  data=cleanState(raw.state,rec.data,masters,admin);payload=JSON.stringify(data);
+  data=cleanState(raw.state,rec.data,masters,admin);
+  const previous=new Set(rec.data.events.map(e=>e.id));
+  for(const e of data.events)if(!previous.has(e.id))e.ownerAccountId=session.id;
+  payload=JSON.stringify(data);
  }catch(e){return fail(e.message||"INVALID_PLANNING_DATA");}
  const epoch=Math.floor(Date.now()/1000);
  const result=await db.prepare("INSERT INTO weekly_planning_state(singleton,revision,payload,updated_by,updated_at) SELECT 1,?,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE weekly_planning_state.revision=?").bind(rec.revision+1,payload,session.id,epoch,rec.revision,rec.revision,rec.revision).run();

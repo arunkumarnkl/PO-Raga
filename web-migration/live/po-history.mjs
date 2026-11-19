@@ -1,5 +1,5 @@
 import {vendorMailGroup,warehouseMailGroup,sendSavedPO} from "./email-routing.mjs";
-import {getPlanningEvent,syncPlanningFromPO} from "./weekly-planning.mjs";
+import {getPlanningEvent,syncPlanningFromPO,plannerOwnsEvent,plannerMayWriteLinkedPO} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
@@ -27,7 +27,7 @@ export function validMetadata(input){
  }
  return {eventName,eventDate,venue,deliveryDate,deliveryTime,...extra};
 }
-const owns=(record,user)=>record.created_by===user.id||user.role==="Admin";
+const owns=(record,user)=>record.created_by===user.id||user.role==="Admin"||user.finance;
 async function exportMasters(db){
  const query=await db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset='ingredients'").all();
  const source=(query.results||[])[0];
@@ -66,7 +66,8 @@ export async function calculateSnapshot(env,input){const plan=validatePlan(input
 export async function historyRoute(request,env,session,csrfOkay){
  if(!can(session,"orders"))return refuse("ROLE_FORBIDDEN",403);
  // The Worker routes /api/po/orders; remove only the leading api segment before matching.
- const method=request.method,url=new URL(request.url),segments=url.pathname.split("/").filter(Boolean).slice(1);
+ const method=request.method,planner=session.planningRole==="Planner"?session:null,url=new URL(request.url),segments=url.pathname.split("/").filter(Boolean).slice(1);
+ if(session.finance&&method!=="GET")return refuse("ROLE_FORBIDDEN",403);
  if(method!=="GET"&&!csrfOkay(request,session))return refuse("CSRF_CHECK_FAILED",403);
  if(segments.length===2&&method==="POST"&&!can(session,"orders","add"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===3&&method==="PATCH"&&!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
@@ -76,7 +77,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===2&&method==="GET"){
   const offset=Number(url.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0)return refuse("INVALID_ARCHIVE_OFFSET",422);
-  const admin=session.role==="Admin",status=url.searchParams.get("deleted")==="1"?"Cancelled":"Draft";
+  const admin=session.role==="Admin"||session.finance,status=url.searchParams.get("deleted")==="1"?"Cancelled":"Draft";
   const venue=(url.searchParams.get("venue")||"").trim();
   if(venue.length>180)return refuse("INVALID_ARCHIVE_VENUE",422);
   const where=admin?"WHERE status=? ":"WHERE created_by=? AND status=? ",scope=admin?[status]:[session.id,status];
@@ -94,14 +95,17 @@ export async function historyRoute(request,env,session,csrfOkay){
   const id=crypto.randomUUID();
   let link=null,planningSync=null,planningStatements=[];
   if(input.planningEventId){
-   if(session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
+   if(session.role!=="Admin"&&!planner)return refuse("ROLE_FORBIDDEN",403);
    link=await getPlanningEvent(env.DB,String(input.planningEventId));
    if(!link)return refuse("PLANNING_EVENT_NOT_FOUND",404);
+   if(planner&&!plannerOwnsEvent(planner,link.event))return refuse("ROLE_FORBIDDEN",403);
    if(link.order||input.planningInputStamp!==link.stamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
    planningSync={status:"linked",matchMethod:"planning-sheet",eventId:link.event.id,planId:link.event.planId,stamp:link.stamp,event:link.event,venue:link.venue,message:"PO linked to the selected Planning event."};
-   planningStatements=[env.DB.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) VALUES (?,?,?)").bind(link.event.id,id,link.stamp)];
+   planningStatements=planner?
+    [env.DB.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(link.event.id,id,link.stamp,link.stateRevision)]:
+    [env.DB.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) VALUES (?,?,?)").bind(link.event.id,id,link.stamp)];
   }else{
-   planningSync=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id);
+   planningSync=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id,{planner});
    if(planningSync.status==="review"&&planningSync.candidates?.length===1&&planningSync.candidates[0].existingPO)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
    if(["linked","created"].includes(planningSync.status))planningStatements=planningSync.statements||[];
   }
@@ -127,6 +131,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  const record=await env.DB.prepare("SELECT * FROM po_orders WHERE id=?").bind(id).first();
  if(!record)return refuse("NOT_FOUND",404);
  if(!owns(record,session))return refuse("ROLE_FORBIDDEN",403);
+ if(planner&&method!=="GET"&&segments[3]!=="docx"&&!await plannerMayWriteLinkedPO(env.DB,planner,id))return refuse("ROLE_FORBIDDEN",403);
 
  if(segments.length===4&&segments[3]==="planning-sync"&&method==="POST"){
   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
@@ -134,7 +139,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_LINK_REQUEST",422);}
   if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
   const savedPlan=JSON.parse(record.plan_json||"{}");
-  const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id);
+  const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id,{planner});
   if(!["linked","created"].includes(sync.status)){
    const publicSync=Object.fromEntries(Object.entries(sync).filter(([key])=>key!=="statements"));
    return send({ok:true,order:{id,number:record.po_number,revision:record.revision,status:"Draft"},planningSync:publicSync});
@@ -157,7 +162,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_LINK_REQUEST",422);}
   if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
   const savedPlan=JSON.parse(record.plan_json||"{}");
-  const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id,{eventId:String(input.eventId||"")});
+  const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id,{eventId:String(input.eventId||""),planner});
   if(sync.status!=="linked")return send({ok:false,error:"PLANNING_LINK_REVIEW",message:sync.message||"The event could not be linked.",candidates:sync.candidates||[]},409);
   savedPlan.planningEventId=sync.eventId;savedPlan.planningInputStamp=sync.stamp;
   const next=record.revision+1,ts=clock(),p=JSON.stringify(savedPlan);
@@ -300,7 +305,7 @@ export async function historyRoute(request,env,session,csrfOkay){
     if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
     const current=await getPlanningEvent(env.DB,String(input.planningEventId));
     if(current?.order?.id!==id||current.stamp!==input.planningInputStamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
-    linked=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id,{eventId:String(input.planningEventId)});
+    linked=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id,{eventId:String(input.planningEventId),planner});
     if(linked.status!=="linked")return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
     calculated.plan.planningEventId=linked.eventId;calculated.plan.planningInputStamp=linked.stamp;
    }

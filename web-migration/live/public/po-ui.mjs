@@ -1195,7 +1195,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    }
    const field=(label,type,value,maxLength=350)=>{
     const wrapper=el("label",label),input=el("input");input.type=type;input.value=value||"";
-    input.maxLength=maxLength;if(type==="time")input.step=1800;wrapper.append(input);fields.append(wrapper);return input;
+    input.maxLength=maxLength;input.readOnly=!!getProfile()?.finance;if(type==="time")input.step=1800;wrapper.append(input);fields.append(wrapper);return input;
    };
    const deliveryDate=info&&field("Delivery date","date",info.eventDate);
    const savedTime=info?.deliveryTime||plan.deliveryTime||"";
@@ -1221,9 +1221,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
      for(const vendor of info.vendors)select.append(new Option(vendor.name,vendor.id));
      select.value=info.defaultVendorIds?.[source]||"";
      label.append(unit?eventNo:select);card.append(label);
-     download=archiveButton("Download "+title+" Word",()=>downloadSupplierWord(source,select.value,download,eventNo.value.trim(),{
+     if(!getProfile()?.finance)download=archiveButton("Download "+title+" Word",()=>downloadSupplierWord(source,select.value,download,eventNo.value.trim(),{
       draft,status,date:deliveryDate.value,time:savedTime||time?.value||"",address:address?.value||"",contact:contact?.value||""
-     }));download.disabled=true;footer.insertBefore(download,edit);
+     }));if(download){download.disabled=true;footer.insertBefore(download,edit);}else select.disabled=eventNo.readOnly=true;
     }
     card.append(view);cards.append(card);
     const items=(groups.get(source)||[]).sort((a,b)=>(CATEGORY_SEQUENCE.indexOf(a.category)-CATEGORY_SEQUENCE.indexOf(b.category))||a.item.localeCompare(b.item));
@@ -1235,7 +1235,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
       const preview=await call(path+"/preview?source="+encodeURIComponent(source));
       if(!current())return;
       if(preview.revision!==draft.revision)throw Error("The PO changed. Select it again to refresh.");
-      data=preview;paint();select.onchange=paint;eventNo.oninput=paint;if(time)time.addEventListener("input",paint);download.disabled=false;
+      data=preview;paint();select.onchange=paint;eventNo.oninput=paint;if(time)time.addEventListener("input",paint);if(download)download.disabled=false;
      }catch(e){if(current())view.append(el("p","Word preview unavailable: "+e.message));}
     }
    }));
