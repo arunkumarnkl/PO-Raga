@@ -264,8 +264,8 @@ test("A new PO saves without Event name and keeps the review choices on reopen",
 });
 
 test("The Event & Sessions delivery time is saved, validated and used in the Word export",async()=>{
- const db=mockD1(),time="15:30";
- const invalid=await route(db,"/api/po/orders","POST",{...plan,deliveryTime:"15:15"});
+ const db=mockD1(),time="15:15";
+ const invalid=await route(db,"/api/po/orders","POST",{...plan,deliveryTime:"15:60"});
  assert.equal(invalid.status,422);
  assert.equal((await invalid.json()).error,"INVALID_DELIVERY_TIME");
  const created=await route(db,"/api/po/orders","POST",{...plan,deliveryTime:time});
@@ -281,4 +281,5 @@ test("The Event & Sessions delivery time is saved, validated and used in the Wor
  assert.equal(download.status,200);
  assert.match(new TextDecoder().decode(await download.arrayBuffer()),/>15:30</);
 });
+
 

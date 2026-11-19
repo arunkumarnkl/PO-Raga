@@ -142,7 +142,9 @@ async function masterData(db){
   const name=String(v.vendor_name||"").trim(),cat=String(v.category||v.vendor_type||v.type||"");
   if(!name)return [];
   const found=/unit|warehouse/i.test(name+" "+cat)?"Warehouse":/linen/i.test(cat)?"LINEN":/glass|cutlery|crockery|cclg|equipment|hire/i.test(cat)?"CCLG":/\bice\b/i.test(cat)?"ICE":/drink|wine|alcohol|beverage/i.test(cat+" "+name)?"DRINKS":null;
-  return [{id:"vendor-"+v.id,name,type:found||"",configuredTypes:v.planning_types?String(v.planning_types).split(","):null,master:true}];
+  const recorded=String(v.planning_types||"").trim();
+  return [{id:"vendor-"+String(v.id).replace(/\.0+$/,""),name,type:found||"",master:true,
+   routing:recorded?recorded.split("|").filter(type=>M.TYPES.includes(type)):null}];
  });
  const ingredients=indexIngredients(raw.ingredients||[]);
  const items=Object.entries(ingredients).flatMap(([id,x])=>group(displayCategory(x,x.Source))===E.ACCESSORIES?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
@@ -212,11 +214,10 @@ async function projected(db,rec,access,masters){
  const users=admin?(await db.prepare("SELECT u.id,u.username,u.role,m.role AS planning_role FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions a WHERE a.user_id=u.id) ORDER BY u.username").all()).results||[]:[];
  const masterSuppliers=masters.suppliers.map(x=>{
   const exact=d.suppliers.find(y=>y.id===x.id),legacy=d.suppliers.filter(y=>y.id!==x.id&&M.norm(y.name)===M.norm(x.name));
-  const types=x.configuredTypes||[...new Set([...(exact?.types||[]),exact?.type,...legacy.flatMap(y=>y.types||[y.type]),x.type].filter(v=>M.TYPES.includes(v)))];
-  const type=types[0]||x.type;
-  return {...x,type,types};
+  const types=x.routing??[...new Set([...(exact?.types||[]),exact?.type,...legacy.flatMap(y=>y.types||[y.type]),x.type].filter(v=>M.TYPES.includes(v)))];
+  return {id:x.id,name:x.name,master:true,type:types[0]||"",types};
  });
- const suppliers=[...d.suppliers.filter(y=>!masters.suppliers.some(x=>x.id===y.id||M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
+ const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
  return {workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:d.teams,managers,
   staffRecords:admin?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
@@ -227,7 +228,11 @@ export async function getPlanningEvent(db,id){
  if(!e)return null;
  const master=await masterData(db),v=[...master.venues,...(rec.data.temporaryVenues||[])].find(x=>x.id===e.venueId);
  if(!v)return null;
- const venue=pickVenue(v,rec.data),p=(await links(db,[e])).get(id),stamp=await inputStamp(e,v);
+ const savedStamp=await inputStamp(e,v);
+ const assigned=master.people.find(p=>p.id===e.plannerId)||rec.data.staffRecords.find(r=>r.id===e.staffing?.managerId);
+ if(!e.dayName&&assigned){e.dayName=assigned.name;e.dayPhone=assigned.phone||"";}
+ e.firstArrival=(e.waiterShifts||[]).map(s=>s.start).filter(Boolean).sort()[0]||"";
+ const venue=pickVenue(v,rec.data),p=(await links(db,[e])).get(id),stamp=savedStamp;
  return {event:e,venue,stamp,order:p?{id:p.id,number:p.po_number,status:p.status,revision:p.revision,stale:p.input_stamp!==stamp}:null};
 }
 
@@ -431,3 +436,4 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
  return json({ok:true,role:access.role,revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
+

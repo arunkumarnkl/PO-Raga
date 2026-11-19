@@ -260,7 +260,7 @@ function editEvent(existing) {
   const fill=()=>{const p=byId(state.people,current.elements.dayContact.value);if(p){current.elements.dayName.value=p.name; current.elements.dayPhone.value=p.phone;}};
   current.elements.venue.addEventListener("change",update);
   current.elements.dayContact.addEventListener("change",fill);
-  current.elements.planner.addEventListener("change",()=>{if(!current.elements.dayName.value){current.elements.dayContact.value=current.elements.planner.value;fill();}});
+  current.elements.planner.addEventListener("change",()=>{if(!current.elements.dayName.value||current.elements.dayContact.value===x.plannerId){current.elements.dayContact.value=current.elements.planner.value;fill();}});
   update();
 }
 function move(e) {
@@ -356,6 +356,7 @@ function stockView(){
     <label>Planning period <select id="active-plan">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select></label>
     ${button("Find warehouse matches","stock-recommend","","primary")}${button("Alcohol inventory","alcohol-stock")}${button("Print order-to-Unit shortages","print-shortages")}</div></div>
   <p class="notice">Saved PO quantities appear under each event. ${pending?pending+" event"+(pending===1?" has":"s have")+" no saved PO. ":""}Enter counted warehouse stock, then choose Find warehouse matches.</p>
+  ${table(["Event","Venue","Purchase order","Unit dispatch","Next action"],events.map(e=>`<tr>${td(html(e.no))}${td(html(E.venueFor(state,e)?.name))}${td(flag(e.po?.status||"Not created"))}${td(flag(e.dispatch||"To prepare"))}${td(!e.po?button("Create PO","drinks-package",e.id):button("Review PO","drinks-package",e.id)+" "+button("Open unit sheet","event-dispatch",e.id))}</tr>`).join("")||empty("No events this week.",5))}
   ${stockTable(p,rows,{actions:true})}
   <p class="muted">Weekly totals are in the warehouse units shown beside each item. Event details show the actual packs for each destination. Direct deliveries bypass warehouse stock. Blank stock means not counted. Garnishes stay on the Unit packing list but are excluded from shortages.</p>`;
 }
@@ -479,15 +480,13 @@ function print(kind,e) {
 const venueSymbol=x=>({"Provided":"Y","Not provided":"X","Limited":"LTD","Unknown":"N/A"})[x]||"N/A";
 function venueView(){
   const heads=["Venue","Hire type","Staffing tier","Halls","Hall profiles",...state.fields];
-  const headerChoices = {
-    "Hire type": E.HIRE.filter(Boolean),
-    "Staffing tier": ["Regular","Premium"],
-    "Halls": [...new Set(state.venues.flatMap(v=>v.halls||[]))].sort()
-  };
+  const hallNames=[...new Set(state.venues.flatMap(v=>v.halls||[]))].sort((a,b)=>a.localeCompare(b,"en-GB"));
+  const filters={1:["hire",[["","All hire types"],...E.HIRE.filter(Boolean)]],2:["tier",[["","All staffing tiers"],"Regular","Premium"]],3:["hall",[["","All halls"],...hallNames]]};
   const body=state.venues.filter(v=>
-    (!venueFilters["Hire type"]||v.hire===venueFilters["Hire type"])&&
-    (!venueFilters["Staffing tier"]||v.band===venueFilters["Staffing tier"])&&
-    (!venueFilters.Halls||v.halls.includes(venueFilters.Halls))&&E.facilityProfile(v,state.fields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
+    (!venueFilters["@hire"]||v.hire===venueFilters["@hire"]||v.hallProfiles?.some(h=>h.hire===venueFilters["@hire"]))&&
+    (!venueFilters["@tier"]||v.band===venueFilters["@tier"]||v.hallProfiles?.some(h=>h.band===venueFilters["@tier"]))&&
+    (!venueFilters["@hall"]||v.halls.includes(venueFilters["@hall"]))&&
+    E.facilityProfile(v,state.fields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
     const data=(op,key)=>`data-venue-id="${html(v.id)}" data-venue-edit="${op}"${key?` data-facility="${html(key)}"`:""}`;
     const selector=(choices,value,op,label,key)=>`<select ${data(op,key)} aria-label="${html(v.name+" "+label)}">${options(choices,value)}</select>`;
     const facets=E.facilityProfile(v,state.fields).facilities;
@@ -500,7 +499,7 @@ function venueView(){
   }).join("");
   return `<div class="bar"><h1>Venue profiles</h1><div class="tools">${button("Batch edit a column","batch-venue","","primary")}${button("+ Add facility field","new-facility")}</div></div>
   <p class="notice">Y = provided · X = not provided · LTD = limited · N/A = unknown. CCLG set to X defaults linen, cutlery, crockery and glassware to X. Individual exceptions can still be edited.</p>`+
-    `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${(i>=5||headerChoices[h])?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...(headerChoices[h]||E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]))],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
+    `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${filters[i]?`<select data-venue-filter="@${filters[i][0]}" aria-label="${html("Filter "+h)}">${options(filters[i][1],venueFilters["@"+filters[i][0]])}</select>`:i>=5?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...E.FACILITY_STATES.map(x=>[x,venueSymbol(x)])],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
     <tbody>${body||empty("No venues match these filters.",heads.length)}</tbody></table></div>`;
 }
 function changeVenue(v,kind,value,key){
@@ -685,7 +684,7 @@ function drinkPackages(e) {
   form(title,text+actions+
     table(["Session","Drinks package","Alcohol Package"],slots.map((k,i)=>`<tr>${td(html(k))}${td(k==="Reception"?"Choose recipes in Build PO":`<select name="pkg${i}" aria-label="${html(k)} drinks">${options(levels,selected(k).base)}</select>`)}
      ${td(`<input name="alc${i}" aria-label="${html(k)} alcohol" type="checkbox" ${selected(k).alcohol?"checked":""}>`)}</tr>`).join(""))+
-    fields(select("supplier","Drinks supplier",[["","Unassigned"],...M.contactsFor(state,"DRINKS").map(x=>[x.name,x.name])],e.drinkSupplier)+
+    fields(select("supplier","Drinks supplier",[["","Unassigned"],...M.contactsFor(state,"DRINKS").map(x=>[x.name,x.name]),...(e.drinkSupplier&&!M.contactsFor(state,"DRINKS").some(x=>x.name===e.drinkSupplier)?[[e.drinkSupplier,e.drinkSupplier+" (saved)"]]:[])],e.drinkSupplier)+
       select("order","Order status",workflowOptions("order",e.drinkOrder||"To order"),e.drinkOrder||"To order"))+
     (allowed("unit:manage")?`<h3>Additional warehouse accessories</h3><p class="muted">Add thalis, katoris, ramekins, jugs and other items for the Blue Zone Unit list.</p><div id="extra-entries">${e.extras.map(extraRow).join("")}</div>${button("+ Add accessory","add-extra")}`:"")+
     '<p class="muted">Choose the packages, then save and open Build PO with the event details and selections filled in. Breakfast and Lunch share a package. Choose individual drinks and service options in Build PO. Opening the builder does not save or send a PO. Supplier and order status are planning records only.</p>',async(f,submitter)=>{
@@ -1047,3 +1046,4 @@ return {
 };
 }
 if(location.pathname.endsWith("/planning.html"))mountPlanning();
+

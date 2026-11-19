@@ -1,3 +1,4 @@
+import {normalizeEmailList,sendSavedPO,EMAIL_ROUTING_DEFAULTS} from "./email-routing.mjs";
 import {getPlanningEvent,syncPlanningFromPO} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
@@ -15,7 +16,7 @@ export function validMetadata(input){
  const eventName=String(input.eventName||"").trim()||venue.slice(0,120);
  if(eventName.length<2||eventName.length>120||venue.length<2||venue.length>180||!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)||!Number.isFinite(Date.parse(eventDate+"T12:00:00")))throw Error("INVALID_EVENT_METADATA");
  const deliveryTime=String(input.deliveryTime??"").trim();
- if(deliveryTime&&!/^([01]\d|2[0-3]):(?:00|30)$/.test(deliveryTime))throw Error("INVALID_DELIVERY_TIME");
+ if(deliveryTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(deliveryTime))throw Error("INVALID_DELIVERY_TIME");
  const extra={};
  for(const [key,max] of [["eventNumber",60],["contactOnDayId",60],["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
   const value=String(input[key]??"").trim();
@@ -35,7 +36,7 @@ async function exportMasters(db){
 }
 const exportOptions=(record,snapshot,masters)=>{
  const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>masterText(x.vendor_name)).map(x=>({
-  id:String(x.id),name:masterText(x.vendor_name)
+  id:String(x.id),name:masterText(x.vendor_name),mailGroup:normalizeEmailList(x.mail_group)||""
  }));
  const defaults={};
  for(const source of sources){
@@ -69,7 +70,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===3&&method==="PATCH"&&!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===4&&["cancel","restore","purge"].includes(segments[3])&&!can(session,"orders","delete"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===4&&segments[3]==="purge"&&session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
- if(segments.length===4&&["docx","preview","export-options"].includes(segments[3])&&!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
+ if(segments.length===4&&["docx","send-mail","preview","export-options"].includes(segments[3])&&!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===2&&method==="GET"){
   const offset=Number(url.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0)return refuse("INVALID_ARCHIVE_OFFSET",422);
@@ -247,7 +248,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   return send({ok:true,poNumber:record.po_number,revision:record.revision,eventName:record.event_name,
    eventDate:record.event_date,deliveryTime:saved.deliveryTime||"",halls,eventNumber:saved.eventNumber||"",venue:record.venue,source,...table});
  }
- if(segments.length===4&&segments[3]==="docx"&&method==="POST"){
+ if(segments.length===4&&["docx","send-mail"].includes(segments[3])&&method==="POST"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
   const saved=JSON.parse(record.plan_json||"{}");
   let input,fields,masters;
@@ -268,6 +269,15 @@ export async function historyRoute(request,env,session,csrfOkay){
    delivery:{...fields,halls:resolveHalls(saved.halls),defaultHall:saved.halls?.Default},masters:masters.ingredients});}
   catch(e){return refuse(["SUPPLIER_HAS_NO_ITEMS","INVALID_SAVED_SNAPSHOT","INVALID_SNAPSHOT_ITEM","SUPPLIER_MASTER_INCOMPLETE","DOCUMENT_TOO_LARGE","INVALID_PO_METADATA"].includes(e.message)?e.message:"WORD_EXPORT_FAILED",422);}
   const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:fields.source==="Unit"?"Warehouse":vendor?.vendor_name,venue:record.venue});
+  if(segments[3]==="send-mail"){
+   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+   const routing=await env.DB.prepare("SELECT po_to FROM po_email_routing WHERE singleton=1").first();
+   const to=normalizeEmailList(vendor?.mail_group)||normalizeEmailList(routing?.po_to)||EMAIL_ROUTING_DEFAULTS.poTo;
+   if(to!==input.recipients)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
+   try{await sendSavedPO(env,{order:record,source:fields.source,vendorId:vendor?.id||"",sender:input.sender,to,filename:name,bytes,actor:session.id});}
+   catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS",409);}
+   return send({ok:true,submitted:true});
+  }
   return new Response(bytes,{status:200,headers:{
    "Content-Type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
    "Content-Disposition":'attachment; filename="'+name+'"',
@@ -333,3 +343,4 @@ if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
  }
  return refuse("NOT_FOUND",404);
 }
+

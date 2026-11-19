@@ -126,7 +126,7 @@ export function validExportFields(fields){
  const deliveryDate=String(fields.deliveryDate||"").trim(),deliveryTime=String(fields.deliveryTime||"").trim();
  const deliveryAddress=String(fields.deliveryAddress||"").trim(),deliveryContact=String(fields.deliveryContact||"").trim();
  if(!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)||!Number.isFinite(Date.parse(deliveryDate+"T12:00:00")))throw Error("DELIVERY_DATE_REQUIRED");
- if(!/^([01]\d|2[0-3]):(?:00|30)$/.test(deliveryTime))throw Error("DELIVERY_TIME_REQUIRED");
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(deliveryTime))throw Error("DELIVERY_TIME_REQUIRED");
  if(source!=="Unit"&&(deliveryAddress.length<8||deliveryAddress.length>350))throw Error("DELIVERY_ADDRESS_REQUIRED");
  if(source!=="Unit"&&(deliveryContact.length<2||deliveryContact.length>130))throw Error("DELIVERY_CONTACT_REQUIRED");
  if(Object.values(fields).some(v=>typeof v==="string"&&/[\u0000-\u0008\u000e-\u001f]/.test(v)))throw Error("INVALID_EXPORT_FIELDS");
@@ -232,3 +232,4 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   ...(logo?{["word/media/company-logo."+logo.extension]:logo.bytes}:{})
  });
 }
+

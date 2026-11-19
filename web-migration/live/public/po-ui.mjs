@@ -22,6 +22,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  const packageInputs=new Set(MEALS.flatMap(meal=>["po-soft-"+meal,"po-table-only-"+meal]));
  const calculationInputs=new Set([...packageInputs,...hallFields.map(x=>"po-hall-"+x),"po-b","po-l","po-d","po-bt","po-lt","po-dt","po-guests-per-table","po-soft","po-mixers","po-alcohol-enabled","po-alcohol-guests","po-small-water","po-no-small-water",...MEALS.map(meal=>"po-juice-"+meal)]);
  const timeFields=["po-delivery-hour","po-delivery-minute"];
+ const minuteOptions=Array.from({length:60},(_,i)=>String(i).padStart(2,"0"));
+ $(timeFields[1]).replaceChildren(...minuteOptions.map(m=>new Option(m,m)));
  let hasSavedDeliveryTime=false;
  const metadataInputs=new Set([...timeFields,"po-event-no","po-date","po-venue","po-contact-name","po-contact-phone","po-delivery-address"]);
  const el=(tag,content="")=>{const node=document.createElement(tag);node.textContent=String(content);return node;};
@@ -306,11 +308,11 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  }
  function deliveryTime(){
   const [hour,minute]=timeFields.map(value);
-  return /^([01][0-9]|2[0-3])$/.test(hour)&&["00","30"].includes(minute)?hour+":"+minute:"";
+  return /^([01][0-9]|2[0-3])$/.test(hour)&&minuteOptions.includes(minute)?hour+":"+minute:"";
  }
  function setDeliveryTime(time){
   const [hour,minute]=String(time||"").split(":");
-  $(timeFields[0]).value=hour||"";$(timeFields[1]).value=["00","30"].includes(minute)?minute:"00";
+  $(timeFields[0]).value=hour||"";$(timeFields[1]).value=minuteOptions.includes(minute)?minute:"00";
  }
  function canSetDeliveryTime(){return canSave()||!!(readOnlyOrder&&savedDraft&&permitted("word")&&!hasSavedDeliveryTime);}
  let planningContext=null, planningReview=null, planningSyncNotice=null, planningSyncRetry=false, planningExports=null;
@@ -876,7 +878,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    let previewData=null;
    emailButton.addEventListener("click",()=>{
     if(!routing.poTo||!previewData)return;
-    const recipients=String(routing.poTo).split(/[;,]/).map(x=>x.trim()).filter(Boolean).join(",");
+    const recipients=String(info.vendors.find(v=>v.id===select.value)?.mailGroup||routing.poTo).split(/[;,]/).map(x=>x.trim()).filter(Boolean).join(",");
     const supplier=source==="Unit"?"Warehouse":select.selectedOptions[0]?.textContent||source;
     const sourceLabel=source==="Unit"?"Warehouse PO":supplier+" PO";
     if(source!=="Unit"&&!select.value){exportStatus("Choose the supplier before composing the email.",true);return;}
@@ -903,7 +905,22 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
      preview.replaceChildren(el("p","Preview unavailable: "+e.message),retry);
     }
    }
-   label.append(unit?eventNo:select);toolbar.append(group,label,button,emailButton);card.append(toolbar,preview);target.append(card);
+   label.append(unit?eventNo:select);toolbar.append(group,label,button,emailButton);if(routing.directMail&&permitted("orders","edit")){
+    const sender=el("select");sender.setAttribute("aria-label","Send PO from");
+    for(const address of routing.senders)sender.append(new Option(address,address));
+    const send=el("button","Send attached PO");send.type="button";
+    send.onclick=async()=>{
+     const recipients=info.vendors.find(v=>v.id===select.value)?.mailGroup||routing.poTo;
+     if(!previewData||(!unit&&!select.value))return exportStatus("Choose the supplier and wait for its preview.",true);
+     if(!confirm("Send "+draft.number+" with its Word attachment from "+sender.value+" to "+recipients+"?"))return;
+     send.disabled=true;
+     try{await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/send-mail","POST",{expectedRevision:draft.revision,source,vendorId:unit?"":select.value,eventNumber:eventNo.value.trim(),deliveryDate:value("po-export-date"),deliveryTime:deliveryTime(),deliveryAddress:unit?"":value("po-export-address"),deliveryContact:unit?"":value("po-export-contact"),sender:sender.value,recipients});
+      exportStatus("Microsoft 365 accepted the PO for sending to "+recipients+".");}
+     catch(e){exportStatus(e.message,true);send.disabled=false;}
+    };
+    toolbar.append(sender,send);
+   }
+   card.append(toolbar,preview);target.append(card);
    previews.push(load());
   }
   $("po-word-export").hidden=false;
@@ -952,7 +969,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   if(source==="Unit"&&!eventNumber)return status("Enter the Event No for the warehouse PO.",true);
   if(source!=="Unit"&&!vendorId)return status("Choose the actual supplier for "+source+".",true);
   const deliveryDate=archive?.date??value("po-export-date"),time=archive?.time??deliveryTime(),warehouse=source==="Unit";
-  if(!/^([01]\d|2[0-3]):(?:00|30)$/.test(time))return status("Enter a delivery time on the hour or half hour before downloading.",true);
+  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return status("Enter a delivery time in hours and minutes before downloading.",true);
   if(!deliveryDate)return status("Choose the delivery date.",true);
   const deliveryContact=warehouse?"":(archive?.contact??value("po-export-contact")).trim(),
    deliveryAddress=warehouse?"":(archive?.address??value("po-export-address")).trim();
@@ -1369,6 +1386,13 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   useVenue();
   $("po-delivery-address").value=savedAddress||v.address||matchName(options?.venues,v.name)?.address||"";
   $("po-export-date").value=e.date;
+  const first=e.firstArrival||(e.waiterShifts||[]).map(s=>s.start).filter(s=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s)).sort()[0];
+  if(first&&!hasSavedDeliveryTime){
+   const when=new Date(e.date+"T"+first+":00Z");
+   when.setUTCMinutes(when.getUTCMinutes()-30);
+   setDeliveryTime(when.toISOString().slice(11,16));
+   $("po-export-date").value=when.toISOString().slice(0,10);
+  }
   $("po-export-address").value=value("po-delivery-address");
   contactId=e.dayContactId||"";autoContact=null;
   $("po-contact-name").value=e.dayName||"";$("po-contact-phone").value=e.dayPhone||"";
@@ -1505,6 +1529,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  for(const id of ["po-filter-supplier","po-filter-category","po-filter-search"])$(id).addEventListener("input",renderTable);
  $("po-save-draft").addEventListener("click",()=>saveDraft());
  $("po-save-return").addEventListener("click",()=>saveDraft({returnAfterSave:true}));
+ $("po-archive-shortcut").addEventListener("click",()=>$("po-history-open").click());
  $("po-history-open").addEventListener("click",async()=>{
   if(!permitted("orders"))return;
   clearArchivePreview();
@@ -1597,4 +1622,5 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  window.addEventListener("pageshow",event=>{if(event.persisted){resetWorkspace();showTool(null);}});
  return {reset:resetWorkspace,setNavigation,openPlanning,leave(){lookupSerial++;closeReview(false);cancelCalculation();for(const picker of pickers.values())picker.close();}};
 }
+
 

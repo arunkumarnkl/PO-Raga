@@ -14,7 +14,7 @@ import {calculationRoute,optionsRoute} from "./po-api.mjs";
 import {historyRoute} from "./po-history.mjs";
 import {loadCompanyLogo,readLogoUpload} from "./company-logo.mjs";
 import {adminStudioRoute} from "./admin-studio.mjs";
-import {EMAIL_ROUTING_DEFAULTS,normalizeEmailList} from "./email-routing.mjs";
+import {EMAIL_ROUTING_DEFAULTS,normalizeEmailList,PO_SENDERS,mailConfigured} from "./email-routing.mjs";
 const SESSION_SECONDS=8*60*60,WINDOW_SECONDS=15*60,MAX_FAILURES=6;
 const safeHeaders={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"};
 function json(value,status=200,extra={}){return new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json; charset=utf-8",...safeHeaders,...extra}});}
@@ -223,7 +223,7 @@ async function route(request,env){
  if(path==="/api/po/email-routing"){
   if(method==="GET"){
    const settings=await env.DB.prepare("SELECT staffing_to,po_to FROM po_email_routing WHERE singleton=1").first();
-   return json({ok:true,staffingTo:settings?.staffing_to||EMAIL_ROUTING_DEFAULTS.staffingTo,poTo:settings?.po_to||EMAIL_ROUTING_DEFAULTS.poTo});
+   return json({ok:true,senders:PO_SENDERS,directMail:mailConfigured(env),staffingTo:settings?.staffing_to||EMAIL_ROUTING_DEFAULTS.staffingTo,poTo:settings?.po_to||EMAIL_ROUTING_DEFAULTS.poTo});
   }
   if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
   if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
@@ -350,3 +350,4 @@ export default {async fetch(request,env){
   return fault(500,"SERVER_ERROR");
  }
 }};
+
