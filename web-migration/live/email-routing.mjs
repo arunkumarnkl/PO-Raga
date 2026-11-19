@@ -5,6 +5,6 @@ export const EMAIL_ROUTING_DEFAULTS=Object.freeze({
 export function normalizeEmailList(value){
  if(typeof value!=="string")return null;
  const list=value.split(/[;,]/).map(item=>item.trim()).filter(Boolean);
- if(!list.length||list.length>10||list.some(item=>item.length>254||!/^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(item)))return null;
+ if(!list.length||list.length>10||list.some(item=>item.length>254||!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(item)))return null;
  return [...new Set(list)].join(", ");
 }
