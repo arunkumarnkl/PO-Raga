@@ -616,7 +616,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   }catch{if(serial===logoSerial)logoStatus.textContent="Choose a readable PNG or JPG no larger than 2,400 pixels in either direction.";}
  });
  logoSave.addEventListener("click",async()=>{
-  if(!paneAllowed("logo")||!pendingLogo)return;
+  if(!paneAllowed("company")||!pendingLogo)return;
   const serial=++logoSerial,value=pendingLogo;logoFile.disabled=logoSave.disabled=true;
   logoStatus.textContent="Saving logo…";
   try{
@@ -649,6 +649,26 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   catch(e){appearanceStatus.textContent=e.message;}
   finally{lockAppearance(false);}
  });
+ const profileFields={companyName:"admin-company-name",address:"admin-company-address",phone:"admin-company-phone",email:"admin-company-email",website:"admin-company-website",vatNumber:"admin-company-vat",registrationNumber:"admin-company-registration",purchasingContact:"admin-company-purchasing-contact",poFooter:"admin-company-footer"};
+ const profileSave=$("admin-company-profile-save"),profileStatus=$("admin-company-profile-status");
+ function lockCompanyProfile(locked){for(const id of Object.values(profileFields))$(id).disabled=locked;profileSave.disabled=locked;}
+ async function showCompanyProfile(){
+  lockCompanyProfile(true);profileStatus.textContent="Loading company profile…";
+  try{const result=await call("/api/po/company-profile"),profile=result.profile||{};
+   for(const [key,id] of Object.entries(profileFields))$(id).value=profile[key]||"";
+   profileStatus.textContent="";lockCompanyProfile(false);
+  }catch(e){profileStatus.textContent=e.message;}
+ }
+ profileSave.addEventListener("click",async()=>{
+  if(!paneAllowed("company"))return;
+  const profile={};for(const [key,id] of Object.entries(profileFields))profile[key]=$(id).value;
+  lockCompanyProfile(true);profileStatus.textContent="Saving company profile…";
+  try{const saved=await call("/api/po/company-profile","POST",profile);
+   for(const [key,id] of Object.entries(profileFields))$(id).value=saved.profile[key]||"";
+   profileStatus.textContent="Company details saved and will appear on new PO Word exports.";
+  }catch(e){profileStatus.textContent=e.message;}
+  finally{lockCompanyProfile(false);}
+ });
  const emailStaffing=$("admin-email-staffing"),emailPO=$("admin-email-po"),emailSave=$("admin-email-save"),emailStatus=$("admin-email-status");
  function lockEmailRouting(locked){for(const field of [emailStaffing,emailPO,emailSave])field.disabled=locked;}
  async function showEmailRouting(){
@@ -661,7 +681,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   }catch(e){emailStatus.textContent=e.message;}
  }
  emailSave.addEventListener("click",async()=>{
-  if(!paneAllowed("email"))return;
+  if(!paneAllowed("company"))return;
   const request={staffingTo:emailStaffing.value,poTo:emailPO.value};
   lockEmailRouting(true);emailStatus.textContent="Saving email routing…";
   try{
@@ -711,7 +731,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    else if(tab==="staffing")await showOperations(tab,$("admin-staffing-ops"));
    else if(tab==="staffmatrix")await showOperations(tab,$("admin-matrix-ops"));
    else if(tab==="warehouse")await showOperations(tab,$("admin-warehouse-ops"));
-   else if(tab==="company")await Promise.all([showLogoSettings(),showEmailRouting()]);
+   else if(tab==="company")await Promise.all([showCompanyProfile(),showLogoSettings(),showEmailRouting()]);
    else if(tab==="appearance")await Promise.all([showAppearanceSettings(),showOperations("grid",$("admin-grid-ops"))]);
    
   }catch(e){status(e.message,true);}
