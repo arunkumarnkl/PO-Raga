@@ -529,26 +529,13 @@ function share(){
 function staffShiftSummary(shifts){
   return shifts.length?`<ol class="staff-shifts">${shifts.map((s,i)=>`<li title="${html(s.label)}"><strong>Shift ${i+1}</strong> · ${s.count} staff<br>${html(s.start)}–${html(s.end)} <span>(${hour(s.breakMinutes/60)} hrs break)</span></li>`).join("")}</ol>`:"";
 }
-async function emailStaffingPlan(){
- if(!allowed("plan:edit"))return say("You do not have permission to email staffing.");
- try{
-  const routing=await api("/api/po/email-routing"),recipients=String(routing.staffingTo||"").split(/[;,]/).map(x=>x.trim()).filter(Boolean).join(",");
-  if(!recipients)throw Error("Set a staffing email recipient in Admin Settings first.");
-  const p=plan(),active=PMode==="month"?{...p,start:month+"-01",end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)}:p;
-  const events=E.eventList(state,active,browse||PMode==="month");
-  const lines=events.map(e=>{
-   const venue=E.venueFor(state,e)?.name||"Venue not set",sessions=e.sessions.map(s=>s.name+" "+s.pax+" pax").join(", ")||"Pax not entered";
-   const roles=staffingCounts(e.staffing).join(", ")||"Staff numbers not entered";
-   return [dateText(e.date), "Event "+(e.no||"—"),venue,"Planner: "+nameOf(state.people,e.plannerId),sessions,
-    "Agency: "+(agencyName(e.staffing)||"Unassigned"),"Manager: "+nameOf(state.managers||[],e.staffing?.managerId),
-    roles,"Status: "+(e.staffing?.status||"To plan")].join(" | ");
-  });
-  const subject="Staffing plan · "+range(active);
-  const body="Hi,\n\nPlease review / confirm staffing for the following events in the "+range(active)+" planning cycle.\n\n"+lines.join("\n\n")+
-   "\n\nPlease confirm agency, manager and role allocation, then update the Planning Sheet status.\n\nRegards,\nRagasaan Events Team";
-  location.href="mailto:"+recipients+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
- }catch(e){say("Unable to compose staffing email: "+e.message);}
+function emailStaffingPlan(){
+ if(!cfg.onEmailStaffing)return say("Email compose is not available in this workspace.");
+ const p=plan(),active=PMode==="month"?{...p,start:month+"-01",end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)}:p;
+ const events=E.eventList(state,active,browse||PMode==="month").map(e=>({date:dateText(e.date),no:e.no,venue:E.venueFor(state,e)?.name||"Venue not set",planner:nameOf(state.people,e.plannerId),sessions:e.sessions.map(s=>s.name+" "+s.pax+" pax").join(", "),agency:agencyName(e.staffing),manager:nameOf(state.managers||[],e.staffing?.managerId),roles:staffingCounts(e.staffing),status:e.staffing?.status||"To plan"}));
+ cfg.onEmailStaffing({range:range(active),events});
 }
+
 function planViewV2() {
   const p=plan(), active=PMode==="month"?{...p,start:month+"-01",end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)}:p;
   const es=E.eventList(state,active,browse||PMode==="month").filter(e=>{
