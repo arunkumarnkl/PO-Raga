@@ -132,10 +132,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","recipes","formulas","users","logo","appearance","email","staffing","staffmatrix","warehouse"];
+ const panes=["vendors","ingredients","recipes","formulas","users","company","appearance","staffing","staffmatrix","warehouse"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>["logo","appearance","email","staffing","staffmatrix","warehouse"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ const paneAllowed=tab=>["company","appearance","staffing","staffmatrix","warehouse"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  function updateRoleMatrix(){
@@ -711,9 +711,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    else if(tab==="staffing")await showOperations(tab,$("admin-staffing-ops"));
    else if(tab==="staffmatrix")await showOperations(tab,$("admin-matrix-ops"));
    else if(tab==="warehouse")await showOperations(tab,$("admin-warehouse-ops"));
-   else if(tab==="logo")await showLogoSettings();
+   else if(tab==="company")await Promise.all([showLogoSettings(),showEmailRouting()]);
    else if(tab==="appearance")await Promise.all([showAppearanceSettings(),showOperations("grid",$("admin-grid-ops"))]);
-   else if(tab==="email")await showEmailRouting();
+   
   }catch(e){status(e.message,true);}
  }
  $("admin-warehouse-match").addEventListener("click",()=>showTab("warehouse"));
