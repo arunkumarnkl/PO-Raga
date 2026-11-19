@@ -271,9 +271,9 @@
     <button type="button" data-admin-tab="staffmatrix" class="secondary">Staffing Calculation Matrix</button>
     <button type="button" data-admin-tab="warehouse" class="secondary">Warehouse Items</button>
     <button type="button" data-admin-tab="users" class="secondary">🔐 Users, Roles &amp; Permissions</button>
-    <button type="button" data-admin-tab="logo" class="secondary">Company Profile · Logo</button>
+    <button type="button" data-admin-tab="company" class="secondary">🏢 Company Profile</button>
     <button type="button" data-admin-tab="appearance" class="secondary" hidden>Appearance</button>
-    <button type="button" data-admin-tab="email" class="secondary">Company Profile · Email</button>
+    
   </nav>
   <section class="admin-pane" data-admin-pane="appearance" hidden>
     <h3>Appearance</h3>
@@ -296,7 +296,7 @@
     <button type="button" id="admin-po-save-appearance" disabled>Save appearance</button>
     <p id="admin-po-appearance-status" role="status"></p><div id="admin-grid-ops"></div>
   </section>
-  <section class="admin-pane" data-admin-pane="email" hidden>
+  <section class="admin-pane" data-admin-pane="company" hidden>
     <h3>Email routing</h3>
     <p>Default recipients for internal staffing and purchase-order emails. Recipients are shared across the workspace and editable by an Admin.</p>
     <fieldset class="po-appearance-options">
@@ -313,7 +313,7 @@
     <button type="button" id="admin-email-save" disabled>Save email routing</button>
     <p id="admin-email-status" role="status" aria-live="polite"></p>
   </section>
-  <section class="admin-pane" data-admin-pane="logo" hidden>
+  <section class="admin-pane" data-admin-pane="company" hidden>
     <h3>Company Logo</h3>
     <p>Use the same logo in the app header and on Supplier and Warehouse Word purchase orders.</p>
     <div class="po-brand-preview"><img id="admin-company-logo-preview" alt="Company logo preview" hidden><span id="admin-company-logo-empty">No logo uploaded</span></div>
