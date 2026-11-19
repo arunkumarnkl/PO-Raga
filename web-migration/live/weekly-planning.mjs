@@ -295,7 +295,10 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
    const exact=compatible.filter(e=>sessionMatch(e,incoming).exact);
    if(exact.length===1){selected=exact[0];matchMethod="session-pax-hall";}
    else if(compatible.length===1){selected=compatible[0];matchMethod=incoming.length?"session-compatible":"venue-date";}
-   else return {status:"review",message:"More than one planning event may match. Select the correct event before linking.",candidates:candidates.map(e=>candidateSummary(e,venue,(linksForEvent=>linksForEvent)(null)))};
+   else{
+    const candidateLinks=await links(db,candidates);
+    return {status:"review",message:"More than one planning event may match. Select the correct event before linking.",candidates:candidates.map(e=>candidateSummary(e,venue,candidateLinks.get(e.id)))};
+   }
   }
  }else{
   const id=crypto.randomUUID(),planId=E.datePlan(rec.data,date,rec.data.events.map(e=>e.date),prefix=>prefix+crypto.randomUUID().slice(0,8)).id;
@@ -316,12 +319,12 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
   data.events.sort((a,b)=>a.date.localeCompare(b.date)||String(a.no||"").localeCompare(String(b.no||""),undefined,{numeric:true}));
  }
  const payload=JSON.stringify(data),stateChanged=payload!==original;
- const v=masters.venues.find(x=>x.id===target.venueId),stamp=await inputStamp(target,v);
+ const event=data.events.find(e=>e.id===target.id)||target,v=masters.venues.find(x=>x.id===event.venueId),stamp=await inputStamp(event,v);
  const expectedRevision=stateChanged?rec.revision+1:rec.revision;
  const statements=[];
  if(stateChanged)statements.push(stateWrite(db,rec,payload,actor));
- statements.push(db.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(target.id,orderId,stamp,expectedRevision));
- return {status:matchMethod==="new-event"?"created":"linked",matchMethod,eventId:target.id,planId:target.planId,stamp,event:target,venue:pickVenue(v,data),message:matchMethod==="new-event"?"Created a Planning event from the saved PO.":"Linked the saved PO to the matching Planning event.",statements,stateChanged,expectedRevision};
+ statements.push(db.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(event.id,orderId,stamp,expectedRevision));
+ return {status:matchMethod==="new-event"?"created":"linked",matchMethod,eventId:event.id,planId:event.planId,stamp,event,venue:pickVenue(v,data),message:matchMethod==="new-event"?"Created a Planning event from the saved PO.":"Linked the saved PO to the matching Planning event.",statements,stateChanged,expectedRevision};
 }
 
 export async function planningRoute(request,env,session,csrfOkay,access){
