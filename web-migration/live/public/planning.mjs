@@ -57,7 +57,8 @@ $("role-label").textContent=labels[role];
 let refreshNeeded=false, refreshing=false;
 const changes=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
 async function refreshPlanning(selectedPlan=state.selected){
-  if(document.hidden||busy||refreshing||$("drawer").open){refreshNeeded=true;return;}
+  const workspaceHidden=workspaceMode&&host.host?.closest("[hidden]");
+  if(document.hidden||workspaceHidden||busy||refreshing||$("drawer").open){refreshNeeded=true;return;}
   refreshNeeded=false;refreshing=true;
   const requested=revision;
   try{
