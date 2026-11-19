@@ -218,7 +218,7 @@ async function verifyPlanningHandoff(page,base){
  await import("../public/planning-engine.mjs");
  const E=globalThis.WeeklyPlanning;
  const event={...E.blankEvent(plannedEventId,"period-test","2026-11-21"),no:"WP-21",title:"Planned reception",venueId:"test-venue",
-  dayContactId:"11",dayName:"Event Lead",dayPhone:"07700000011",hall:"Main Hall",
+  plannerId:"11",arrivalTime:"00:20",hall:"Main Hall",
   sessions:[{name:"Breakfast",pax:75},{name:"Lunch",pax:90,hall:"Garden"},{name:"Reception",pax:110,hall:"Terrace"},{name:"Dinner",pax:130,hall:"Ballroom"}]};
  planningState={plans:[{id:"period-test",mode:"Mon–Sun",start:"2026-11-16",end:"2026-11-22"}],events:[event],
   venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{Ice:{status:"Provided"}}}],
@@ -234,10 +234,13 @@ async function verifyPlanningHandoff(page,base){
  const toBuilder=async()=>{
   const nextCalculation=page.waitForResponse(response=>response.url().endsWith("/api/po/calculate")&&response.request().postDataJSON()?.planningEventId===plannedEventId);
   await page.getByRole("button",{name:"Save packages & open Build PO",exact:true}).click();
+  await nextCalculation;
+  assert.equal(await page.locator("#po-delivery-date").inputValue(),"2026-11-20");
+  assert.equal(await page.locator("#po-delivery-hour").inputValue(),"23");
+  assert.equal(await page.locator("#po-delivery-minute").inputValue(),"50");
   await page.locator("#po-ribbon").waitFor({state:"visible"});
   assert.equal(new URL(page.url()).searchParams.has("planningEvent"),false,"Planning opens the PO in-place without a route change");
   assert.equal(await page.locator("#planning-workspace").isVisible(),false,"PO workspace replaces Planning in the same shell");
-  await nextCalculation;
  };
  await openPackages();
  await page.getByLabel("Breakfast + Lunch drinks",{exact:true}).selectOption("Soft Drink Package");
@@ -400,7 +403,7 @@ async function verify(){
   await $("#po-event-no").fill("EVT-24");
   await $("#po-venue").fill(order.venue);
   await $("#po-date").fill(order.eventDate);
-  assert.deepEqual(await $("#po-delivery-minute option").allTextContents(),["00","30"]);
+  assert.equal(await $("#po-delivery-minute option").count(),60);
   assert.equal(await $("#po-ribbon #po-delivery-hour").isVisible(),true);
   await $("#po-delivery-hour").selectOption("17");
   await $("#po-delivery-minute").selectOption("30");
@@ -776,7 +779,7 @@ async function verify(){
   adminPage.once("dialog",d=>d.accept());
   await vendorForm.getByRole("button",{name:"Save changes",exact:true}).click();
   await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
-  assert.equal(directory.vendor_data.rows[1].at(-1),"ICE|DRINKS");
+  assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("planning_types")],"ICE|DRINKS");
   await adminPage.locator("#admin-vendor-dataset").selectOption("contacts");
   await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
   const teamForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
@@ -784,7 +787,7 @@ async function verify(){
   adminPage.once("dialog",d=>d.accept());
   await teamForm.getByRole("button",{name:"Save changes",exact:true}).click();
   await adminPage.getByRole("cell",{name:"Planner",exact:true}).waitFor();
-  assert.equal(directory.contacts.rows[1].at(-1),"Planner");
+  assert.equal(directory.contacts.rows[1][directory.contacts.rows[0].indexOf("team_role")],"Planner");
   await adminPage.locator('[data-admin-tab="recipes"]').click();
   const lines=adminPage.locator("#admin-recipe-editor .admin-item-line");
   await lines.first().waitFor();

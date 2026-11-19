@@ -26,6 +26,7 @@
   <div class="po-live-head">
     <div><h2>Purchase Order Studio</h2><p class="po-hint">Set up the event, then review live quantities.</p></div>
     <div class="po-live-actions">
+      <button type="button" id="po-studio-history" class="secondary">Open saved POs</button>
       <button type="button" id="close-po" class="secondary">Close</button>
     </div>
   </div>
@@ -35,7 +36,6 @@
       <button type="button" id="po-tab-calc" role="tab" aria-controls="po-live-main" aria-selected="false" tabindex="-1">2 · Calculation</button>
       <button type="button" id="po-tab-preview" role="tab" aria-controls="po-save-export" aria-selected="false" tabindex="-1">3 · Preview &amp; Save</button>
     </div>
-    <button type="button" id="po-archive-shortcut" class="secondary">Open saved POs</button>
     <ol id="po-wizard-progress" class="po-wizard-progress" aria-label="Purchase order progress" hidden>
       <li data-po-step-label="event">1 · Event &amp; Sessions</li><li data-po-step-label="calc">2 · Calculation</li><li data-po-step-label="preview">3 · Preview &amp; Save</li>
     </ol>
@@ -56,10 +56,12 @@
       <div class="po-grid po-event-grid">
         <label>Event No <small>(Warehouse PO)</small><input id="po-event-no" maxlength="60" placeholder="e.g. EVT-0248"></label>
         <label>Event date<input name="eventDate" type="date" id="po-date" required></label>
+        <label>Delivery date<input id="po-delivery-date" type="date"></label>
         <fieldset class="po-delivery-time"><legend>Delivery time</legend>
           <select id="po-delivery-hour" aria-label="Delivery hour" required><option value="">Hour</option><option value="00">00</option><option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option><option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option><option value="09">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option></select>
           <select id="po-delivery-minute" aria-label="Delivery minutes" required><option value="00">00</option><option value="30">30</option></select>
         </fieldset>
+        <p id="po-delivery-suggestion" class="po-hint po-event-full" hidden></p>
         <label class="po-event-full">Venue<input name="venue" id="po-venue" placeholder="Choose a saved venue or type a new one" required maxlength="150"></label>
       </div>
       <div class="po-grid po-event-extras po-contact-fields">

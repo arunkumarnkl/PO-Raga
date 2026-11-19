@@ -224,7 +224,7 @@ function editEvent(existing) {
   const people=[["","Not set"],...lookup(state.people)];
   const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>!v.temporary||v.id===x.venueId))];
   const body=fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
-   field("title","Event name",x.title,"text",'maxlength="100"')+select("venue","Venue",venueOptions,x.venueId,"required")+
+   field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Event name",x.title,"text",'maxlength="100"')+select("venue","Venue",venueOptions,x.venueId,"required")+
    select("planner","Planner",people,x.plannerId)+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
    select("dayContact","Contact on the day · choose planner",people,x.dayContactId)+field("dayName","Day contact name",x.dayName,"text",'maxlength="80"')+
    field("dayPhone","Day contact phone",x.dayPhone,"tel",'maxlength="35"'))+
@@ -238,9 +238,9 @@ function editEvent(existing) {
     const sessions=f.getAll("sessionName").map((n,i)=>({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(x=>M.norm(x)===M.norm(n))||String(n).trim(),pax:E.quantity(read("sessionPax",i)),hall:read("sessionHall",i),pack:x.sessions.find(s=>M.norm(s.name)===M.norm(n))?.pack||"No drinks"}));
     if(sessions.some(s=>!s.name||!E.PACKAGES.includes(s.pack)))throw Error("Complete each session or remove the unused row.");
     const extras=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(read("extraQty",i)),hall:read("extraHall",i)}));
-    const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayName,x.dayPhone])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayName"),val(f,"dayPhone")]);
+    const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayContactId,x.dayName,x.dayPhone,x.plannerId,x.arrivalTime||""])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayContact"),val(f,"dayName"),val(f,"dayPhone"),val(f,"planner"),val(f,"arrivalTime")]);
     const extraChanged=JSON.stringify(x.extras)!==JSON.stringify(extras);
-    Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,title:val(f,"title"),plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
+    Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,arrivalTime:val(f,"arrivalTime"),title:val(f,"title"),plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
       dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),sessions,extras});
     if(!existing){
       const choice=val(f,"event-plan");
@@ -713,13 +713,21 @@ function importPanel(){
       if(!spot.isConnected)return;
       const ready=sheets.map((sheet,i)=>{try{return {i,sheet,rows:M.importRows(state,sheet)};}catch{return null;}}).filter(Boolean);
       if(!ready.length)throw Error("No worksheet has recognised Event Date and Venue headers.");
-      $("workbook-tabs").innerHTML=select("worksheet","Worksheet",ready.map(x=>[x.i,x.sheet.name]),ready[0].i);
-      $("workbook-tabs").querySelector("select").addEventListener("change",ev=>renderImport(ready.find(x=>String(x.i)===ev.target.value).rows));
-      renderImport(ready[0].rows);
+      const details=sheets.map((sheet,i)=>({sheet,i,rows:M.supplementalRows(sheet)})).filter(s=>s.rows.length);
+      const tabs=$("workbook-tabs");
+      tabs.innerHTML=select("worksheet","Bookings worksheet",ready.map(x=>[x.i,x.sheet.name]),ready[0].i)+select("details","Planner and supplier worksheet",[["","None"],...details.map(x=>[x.i,x.sheet.name])],"");
+      const primary=tabs.querySelector('[name="worksheet"]'),secondary=tabs.querySelector('[name="details"]');
+      const refresh=()=>{
+       for(const opt of secondary.options)opt.disabled=opt.value===primary.value;
+       if(secondary.selectedOptions[0]?.disabled)secondary.value="";
+       renderImport(M.reconcileImport(state,ready.find(x=>String(x.i)===primary.value).rows,details.find(x=>String(x.i)===secondary.value)?.rows));
+      };
+      tabs.addEventListener("change",refresh);refresh();
     }catch(err){if(spot.isConnected)spot.textContent=err.message;}
   });
 }
 function renderImport(rows){
+  const supplyFields=[["drinkSupplier","Drinks supplier","DRINKS"],["ccgSupplier","CCLG supplier","CCLG"],["iceSupplier","Ice supplier","ICE"],["linenSupplier","Linen supplier","LINEN"]];
   const node=$("import-preview");
   rows=[...rows].sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")||a.row-b.row);
   if(!rows.length){node.textContent="The worksheet contains no event rows.";return;}
@@ -734,14 +742,17 @@ function renderImport(rows){
      select("venue","Match venue",[["","Choose"],...lookup(state.venues.filter(v=>!v.temporary)),["__new__","Add to venue master"],["__once__","One-time venue"]],r.venueId)+
      field("date","Event date · original "+r.dateRaw,r.date,"date")+field("hall","Hall",r.hall)+
      select("planner","Planner",[["","Unassigned"],...lookup(state.people)],r.plannerId)+
-     field("title","Client / event name",r.title)+Object.entries(r.counts).map(([k,v])=>field(k,k+" guests",v===null?"":v)).join("")+
+     field("title","Client / event name",r.title)+field("arrivalTime","Event arrival time",r.arrivalTime,"time")+
+     select("drinkPackage","Dinner drinks package",[["","Unchanged"],...M.importPackages],r.drinkPackage)+
+     supplyFields.map(([key,label,type])=>select(key,label,[["","Unchanged"],...M.contactsFor(state,type).map(x=>[x.name,x.name])],r[key])).join("")+Object.entries(r.counts).map(([k,v])=>field(k,k+" guests",v===null?"":v)).join("")+
      select("action","Decision",[["skip","Skip"],["add","Add confirmed event"],["merge","Merge into existing event"]],"skip"))}
     <p class="import-cycle muted"></p><p class="import-candidates muted"></p><label class="form-field">Existing event to merge<select name="target"></select></label>
     <label><input type="checkbox" name="separate"> I confirmed this is a separate booking if a match appears</label></section>`).join("")}
    <p id="import-error" class="notice warning" role="alert" hidden></p><div class="actions"><button type="submit" class="primary">Apply approved rows</button>${button("Cancel","close")}</div></form>`;
   const get=(box,k)=>box.querySelector(`[name="${k}"]`)?.value.trim()||"";
   const record=(box)=>{const r=rows[Number(box.dataset.importRow)];return {...r,venueText:get(box,"source-venue"),venueId:get(box,"venue"),date:get(box,"date"),
-    hall:get(box,"hall"),plannerId:get(box,"planner"),title:get(box,"title"),counts:Object.fromEntries(Object.keys(r.counts).map(k=>[k,M.pax(get(box,k))])),
+    hall:get(box,"hall"),plannerId:get(box,"planner"),title:get(box,"title"),arrivalTime:get(box,"arrivalTime"),drinkPackage:get(box,"drinkPackage"),
+    ...Object.fromEntries(supplyFields.map(([key])=>[key,get(box,key)])),counts:Object.fromEntries(Object.keys(r.counts).map(k=>[k,M.pax(get(box,k))])),
     action:get(box,"action"),target:get(box,"target"),separate:box.querySelector('[name="separate"]').checked};};
   const reflect=box=>{
     const row=record(box),matches=M.duplicateCandidates(state,row);
@@ -757,7 +768,7 @@ function renderImport(rows){
     if(busy)return;
     try{
       const requested=boxes.map(record);
-      if(requested.some(x=>x.action!=="skip"&&!x.venueId))throw Error("Match a saved venue. Add a genuinely new venue in PO Admin Settings first.");
+      if(requested.some(x=>x.action!=="skip"&&!x.venueId))throw Error("Match a saved venue, choose Add to venue master, or choose One-time venue.");
       const submit=ev.currentTarget.querySelector('button[type="submit"]');
       if(submit.disabled)return;
       submit.disabled=true;

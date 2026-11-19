@@ -15,7 +15,9 @@ export function validMetadata(input){
  const eventDate=String(input.eventDate||"").trim(),venue=String(input.venue||"").trim();
  const eventName=String(input.eventName||"").trim()||venue.slice(0,120);
  if(eventName.length<2||eventName.length>120||venue.length<2||venue.length>180||!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)||!Number.isFinite(Date.parse(eventDate+"T12:00:00")))throw Error("INVALID_EVENT_METADATA");
- const deliveryTime=String(input.deliveryTime??"").trim();
+ const deliveryDate=String(input.deliveryDate??"").trim(),deliveryTime=String(input.deliveryTime??"").trim();
+ const canonicalDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T12:00:00Z"))&&new Date(value+"T12:00:00Z").toISOString().slice(0,10)===value;
+ if(deliveryDate&&!canonicalDate(deliveryDate))throw Error("INVALID_DELIVERY_DATE");
  if(deliveryTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(deliveryTime))throw Error("INVALID_DELIVERY_TIME");
  const extra={};
  for(const [key,max] of [["eventNumber",60],["contactOnDayId",60],["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
@@ -23,7 +25,7 @@ export function validMetadata(input){
   if(value.length>max||/[\u0000-\u001f]/.test(value))throw Error("INVALID_EVENT_CONTACT");
   extra[key]=value;
  }
- return {eventName,eventDate,venue,deliveryTime,...extra};
+ return {eventName,eventDate,venue,deliveryDate,deliveryTime,...extra};
 }
 const owns=(record,user)=>record.created_by===user.id||user.role==="Admin";
 async function exportMasters(db){
@@ -48,7 +50,7 @@ const exportOptions=(record,snapshot,masters)=>{
  const contact=masterSelection(masters.contacts,saved.contactOnDayName,saved.contactOnDayPhone,saved.contactOnDayId);
  const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
  return {ok:true,sources,vendors,defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
-  deliveryTime:saved.deliveryTime||"",deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
+  deliveryDate:saved.deliveryDate||record.event_date,deliveryTime:saved.deliveryTime||"",deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
   halls:resolveHalls(saved.halls),eventNumber:saved.eventNumber||"",deliveryContact,contactName:contact.name,contactPhone:contact.phone,
   poNumber:record.po_number,revision:record.revision};
 };
@@ -87,7 +89,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null,...(facets?{venues:(facets.results||[]).map(x=>x.venue)}:{})});
  }
  if(segments.length===2&&method==="POST"){
-  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   if(!calculated.snapshot.order.length)return refuse("EMPTY_PURCHASE_ORDER",422);
   const id=crypto.randomUUID();
   let link=null,planningSync=null,planningStatements=[];
@@ -246,7 +248,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   try{table=supplierExportTable(snapshot,source,masters.ingredients,halls,saved.halls?.Default);}
   catch{return refuse("INVALID_SAVED_SNAPSHOT",422);}
   return send({ok:true,poNumber:record.po_number,revision:record.revision,eventName:record.event_name,
-   eventDate:record.event_date,deliveryTime:saved.deliveryTime||"",halls,eventNumber:saved.eventNumber||"",venue:record.venue,source,...table});
+   eventDate:record.event_date,deliveryDate:saved.deliveryDate||record.event_date,deliveryTime:saved.deliveryTime||"",halls,eventNumber:saved.eventNumber||"",venue:record.venue,source,...table});
  }
  if(segments.length===4&&["docx","send-mail"].includes(segments[3])&&method==="POST"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
@@ -292,7 +294,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  }
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
-  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   let linked=null;
    if(input.planningEventId&&input.planningInputStamp){
     if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);

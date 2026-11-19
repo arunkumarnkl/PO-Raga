@@ -1,4 +1,5 @@
 import {can} from "./permissions.mjs";
+import "./planning-engine.mjs";
 // Live Split purchase workspace. All purchasing decisions are calculated by the Worker.
 export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  const permitted=(feature,action)=>can(getProfile(),feature,action);
@@ -22,10 +23,11 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  const packageInputs=new Set(MEALS.flatMap(meal=>["po-soft-"+meal,"po-table-only-"+meal]));
  const calculationInputs=new Set([...packageInputs,...hallFields.map(x=>"po-hall-"+x),"po-b","po-l","po-d","po-bt","po-lt","po-dt","po-guests-per-table","po-soft","po-mixers","po-alcohol-enabled","po-alcohol-guests","po-small-water","po-no-small-water",...MEALS.map(meal=>"po-juice-"+meal)]);
  const timeFields=["po-delivery-hour","po-delivery-minute"];
- const minuteOptions=Array.from({length:60},(_,i)=>String(i).padStart(2,"0"));
- $(timeFields[1]).replaceChildren(...minuteOptions.map(m=>new Option(m,m)));
  let hasSavedDeliveryTime=false;
- const metadataInputs=new Set([...timeFields,"po-event-no","po-date","po-venue","po-contact-name","po-contact-phone","po-delivery-address"]);
+ const metadataInputs=new Set([...timeFields,"po-event-no","po-date","po-venue","po-contact-name","po-contact-phone","po-delivery-address","po-delivery-date"]);
+ const validMinute=value=>/^[0-5]\d$/.test(value);
+ const minuteInput=$(timeFields[1]);
+ minuteInput.replaceChildren(...Array.from({length:60},(_,n)=>{const v=String(n).padStart(2,"0");return new Option(v,v);}));
  const el=(tag,content="")=>{const node=document.createElement(tag);node.textContent=String(content);return node;};
  const value=id=>$(id).value;
  const number=id=>Math.max(0,Number(value(id)||0));
@@ -308,11 +310,11 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  }
  function deliveryTime(){
   const [hour,minute]=timeFields.map(value);
-  return /^([01][0-9]|2[0-3])$/.test(hour)&&minuteOptions.includes(minute)?hour+":"+minute:"";
+  return /^([01][0-9]|2[0-3])$/.test(hour)&&validMinute(minute)?hour+":"+minute:"";
  }
  function setDeliveryTime(time){
   const [hour,minute]=String(time||"").split(":");
-  $(timeFields[0]).value=hour||"";$(timeFields[1]).value=minuteOptions.includes(minute)?minute:"00";
+  $(timeFields[0]).value=hour||"";$(timeFields[1]).value=validMinute(minute)?minute:"00";
  }
  function canSetDeliveryTime(){return canSave()||!!(readOnlyOrder&&savedDraft&&permitted("word")&&!hasSavedDeliveryTime);}
  let planningContext=null, planningReview=null, planningSyncNotice=null, planningSyncRetry=false, planningExports=null;
@@ -330,7 +332,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  function plan(){
   const guests={Breakfast:number("po-b"),Lunch:number("po-l"),Dinner:number("po-d")},tables={};
   for(const [meal,id] of [["Breakfast","po-bt"],["Lunch","po-lt"],["Dinner","po-dt"]])if(value(id)!=="")tables[meal]=number(id);
-  return {...(planningContext&&planningContext.event&&(!planningContext.order?.stale||planningContext.apply)?{planningEventId:planningContext.event.id,planningInputStamp:planningContext.stamp}:{}),...(priorEventName?{eventName:priorEventName}:{}),review:{drinksNone,juices:reviewedJuices,tables:reviewedTables,water:waterChoice()},eventNumber:value("po-event-no").trim(),guestsPerTable:number("po-guests-per-table"),manualItems,eventDate:value("po-date"),deliveryTime:deliveryTime(),venue:value("po-venue").trim(),
+  return {...(planningContext&&planningContext.event&&(!planningContext.order?.stale||planningContext.apply)?{planningEventId:planningContext.event.id,planningInputStamp:planningContext.stamp}:{}),...(priorEventName?{eventName:priorEventName}:{}),review:{drinksNone,juices:reviewedJuices,tables:reviewedTables,water:waterChoice()},eventNumber:value("po-event-no").trim(),guestsPerTable:number("po-guests-per-table"),manualItems,eventDate:value("po-date"),deliveryDate:value("po-delivery-date"),deliveryTime:deliveryTime(),venue:value("po-venue").trim(),
    contactOnDayId:contactId,contactOnDayName:value("po-contact-name").trim(),contactOnDayPhone:value("po-contact-phone").trim(),deliveryAddress:value("po-delivery-address").trim(),
    guests,tables,juiceIds:Object.fromEntries(MEALS.map(meal=>[meal,value("po-juice-"+meal)]).filter(([,id])=>id)),smallWater:$("po-small-water").checked,mealPackages:Object.fromEntries(MEALS.map(meal=>[meal,packageMode(meal)])),softPackage:value("po-soft"),
    mixerPackage:value("po-mixers"),...(value("po-alcohol-guests")!==""?{alcoholGuests:number("po-alcohol-guests")}:{}),alcoholPackage:value("po-alcohol-enabled")==="yes",
@@ -846,13 +848,14 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  async function loadExportOptions(){
   if(!permitted("word")||!savedDraft||dirty){$("po-word-export").hidden=true;return;}
   const draft=savedDraft,version=workspaceSerial;
-  const [info,routing]=await Promise.all([
+  const [info,routing,company]=await Promise.all([
    call("/api/po/orders/"+encodeURIComponent(draft.id)+"/export-options"),
-   call("/api/po/email-routing").catch(()=>({poTo:"eventsteam4@ragasaan.com"}))
+   call("/api/po/email-routing").catch(()=>({})),
+   call("/api/po/company-profile").catch(()=>({}))
   ]);
   if(savedDraft!==draft||dirty||version!==workspaceSerial)return;
   const target=$("po-export-sources");target.replaceChildren();
-  if(!value("po-export-date"))$("po-export-date").value=info.eventDate||"";
+  if(!value("po-export-date"))$("po-export-date").value=info.deliveryDate||info.eventDate||"";
   if(!value("po-export-address"))$("po-export-address").value=info.deliveryAddress||value("po-delivery-address")||"";
   if(!value("po-export-contact"))$("po-export-contact").value=info.deliveryContact||contactText();
   if(planningContext&&planningExports?.revision!==draft.revision)planningExports={revision:draft.revision,needed:new Set(info.sources),done:new Set()};
@@ -868,26 +871,39 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    const select=el("select");select.setAttribute("aria-label","Supplier for "+source);
    select.append(new Option("Select a supplier",""));
    for(const vendor of info.vendors)select.append(new Option(vendor.name,vendor.id));
-   select.value=info.defaultVendorIds?.[source]||"";
+   const assigned=source==="Supplier"&&planningContext?.event?.drinkSupplier?info.vendors.find(v=>cleanName(v.name)===cleanName(planningContext.event.drinkSupplier)):null;
+   select.value=assigned?.id||info.defaultVendorIds?.[source]||"";
    const button=el("button","Download Word");
    button.type="button";button.className="secondary";button.disabled=true;
    button.addEventListener("click",()=>downloadSupplierWord(source,select.value,button,eventNo.value.trim()));
    const emailButton=el("button","Compose email");
-   emailButton.type="button";emailButton.className="secondary";emailButton.disabled=!routing.poTo;
+   emailButton.type="button";emailButton.className="secondary";emailButton.disabled=true;
+   const emailNote=el("p");emailNote.className="po-hint";
+   const recipients=()=>{
+    const vendor=unit?null:info.vendors.find(v=>v.id===select.value);
+    if(!unit&&!vendor)return [];
+    return String(vendor?.mailGroup||routing.poTo||"").split(/[;,]/).map(x=>x.trim()).filter(Boolean);
+   };
+   const showMail=()=>{
+    const to=recipients();emailButton.disabled=!previewData||!to.length;
+    emailNote.textContent=to.length?"To: "+to.join(", ")+" · Attach the downloaded Word file in your email app.":
+      (unit||select.value?"No PO email recipient is configured.":"Choose the supplier to see its recipient group.");
+    if(company.profile?.email&&to.length)emailNote.textContent+=" Select "+company.profile.email+" as the sending account if it is configured in your mail app.";
+   };
    const preview=el("div","Loading saved quantities…");preview.className="po-word-preview";
    let previewData=null;
    emailButton.addEventListener("click",()=>{
-    if(!routing.poTo||!previewData)return;
-    const recipients=String(info.vendors.find(v=>v.id===select.value)?.mailGroup||routing.poTo).split(/[;,]/).map(x=>x.trim()).filter(Boolean).join(",");
+    const to=recipients();
+    if(!to.length||!previewData)return;
     const supplier=source==="Unit"?"Warehouse":select.selectedOptions[0]?.textContent||source;
     const sourceLabel=source==="Unit"?"Warehouse PO":supplier+" PO";
     if(source!=="Unit"&&!select.value){exportStatus("Choose the supplier before composing the email.",true);return;}
     const eventName=previewData.eventName||"Event";
     const venue=previewData.venue||"Venue";
-    const date=value("po-export-date")||previewData.eventDate||"";
+    const date=previewData.eventDate||value("po-date"),deliveryDate=value("po-export-date")||previewData.deliveryDate||date;
     const subject="PO "+draft.number+" · "+eventName+" · "+sourceLabel;
-    const body="Hi,\n\nPlease find the "+sourceLabel+" details for the following event.\n\nPO Number: "+draft.number+"\nEvent: "+eventName+"\nVenue: "+venue+"\nEvent date: "+date+"\n"+(source==="Unit"?"Event No: "+eventNo.value.trim()+"\n":"Supplier: "+supplier+"\n")+"\nPlease attach the downloaded Word PO before sending.\n\nRegards,\nRagasaan Events Team";
-    location.href="mailto:"+recipients+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
+    const body="Hi,\n\nPlease find the "+sourceLabel+" details for the following event.\n\nPO Number: "+draft.number+"\nEvent: "+eventName+"\nVenue: "+venue+"\nEvent date: "+date+"\nDelivery: "+deliveryDate+" "+(previewData.deliveryTime||deliveryTime())+"\n"+(source==="Unit"?"Event No: "+eventNo.value.trim()+"\n":"Supplier: "+supplier+"\n")+"\nPlease attach the downloaded Word PO before sending.\n\nRegards,\nRagasaan Events Team";
+    location.href="mailto:"+to.map(x=>encodeURIComponent(x).replace("%40","@")).join(",")+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
    });
    const path="/api/po/orders/"+encodeURIComponent(draft.id)+"/preview?source="+encodeURIComponent(source);
    async function load(){
@@ -897,7 +913,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
      if(data.revision!==draft.revision)throw Error("The saved order changed. Reopen its latest revision.");
      previewData=data;
      const paint=()=>renderSupplierPreview(preview,source,data,brand,select.selectedOptions[0]?.value?select.selectedOptions[0].textContent:"",eventNo.value.trim());
-     paint();select.onchange=()=>{paint();emailButton.disabled=!routing.poTo||(source!=="Unit"&&!select.value);};eventNo.oninput=paint;button.disabled=false;emailButton.disabled=!routing.poTo||(source!=="Unit"&&!select.value);
+     paint();select.onchange=()=>{paint();showMail();};eventNo.oninput=paint;button.disabled=false;showMail();
     }catch(e){
      if(savedDraft!==draft||dirty||version!==workspaceSerial||!preview.isConnected)return;
      const retry=el("button","Retry preview");retry.type="button";retry.className="secondary";
@@ -920,7 +936,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
     };
     toolbar.append(sender,send);
    }
-   card.append(toolbar,preview);target.append(card);
+   card.append(toolbar,emailNote,preview);target.append(card);
    previews.push(load());
   }
   $("po-word-export").hidden=false;
@@ -969,7 +985,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   if(source==="Unit"&&!eventNumber)return status("Enter the Event No for the warehouse PO.",true);
   if(source!=="Unit"&&!vendorId)return status("Choose the actual supplier for "+source+".",true);
   const deliveryDate=archive?.date??value("po-export-date"),time=archive?.time??deliveryTime(),warehouse=source==="Unit";
-  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return status("Enter a delivery time in hours and minutes before downloading.",true);
+  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return status("Choose a valid delivery time before downloading.",true);
   if(!deliveryDate)return status("Choose the delivery date.",true);
   const deliveryContact=warehouse?"":(archive?.contact??value("po-export-contact")).trim(),
    deliveryAddress=warehouse?"":(archive?.address??value("po-export-address")).trim();
@@ -1085,6 +1101,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
     renderPlanningContext();
    }
   if(!options){options=lookupOptions;populateOptions();}
+  $("po-delivery-suggestion").hidden=true;
   workspaceSerial++;cancelCalculation();selectedProducts.clear();$("po-bulk-destination").value="";$("po-word-export").hidden=true;
   savedDraft=doc.order.status==="Draft"?{id:doc.order.id,number:doc.order.number,revision:doc.order.revision}:null;
   readOnlyOrder=savedDraft?!permitted("orders","edit"):!permitted("orders","add");
@@ -1100,7 +1117,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    $("po-contact-status").textContent=$("po-contact-name").value?"Contact loaded from the saved PO.":"Choose a saved contact or enter details manually.";
   }
   $("po-delivery-address").value=p.deliveryAddress||matchName(options?.venues,p.venue)?.address||"";
-  $("po-export-date").value=p.eventDate||"";hasSavedDeliveryTime=!!p.deliveryTime;setDeliveryTime(p.deliveryTime);
+  $("po-delivery-date").value=p.deliveryDate||"";$("po-export-date").value=p.deliveryDate||p.eventDate||"";hasSavedDeliveryTime=!!p.deliveryTime;setDeliveryTime(p.deliveryTime);
   $("po-export-contact").value=contactText();
   $("po-export-address").value=$("po-delivery-address").value;
   for(const [meal,id] of [["Breakfast","po-b"],["Lunch","po-l"],["Dinner","po-d"]])$(id).value=p.guests?.[meal]||0;
@@ -1385,18 +1402,20 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   priorEventName=e.title||"";$("po-event-no").value=e.no;$("po-date").value=e.date;$("po-venue").value=v.name;
   useVenue();
   $("po-delivery-address").value=savedAddress||v.address||matchName(options?.venues,v.name)?.address||"";
-  $("po-export-date").value=e.date;
-  const first=e.firstArrival||(e.waiterShifts||[]).map(s=>s.start).filter(s=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s)).sort()[0];
-  if(first&&!hasSavedDeliveryTime){
-   const when=new Date(e.date+"T"+first+":00Z");
-   when.setUTCMinutes(when.getUTCMinutes()-30);
-   setDeliveryTime(when.toISOString().slice(11,16));
-   $("po-export-date").value=when.toISOString().slice(0,10);
+  const suggestion=globalThis.WeeklyPlanning?.deliveryBeforeArrival(e.date,e.arrivalTime||e.firstArrival);
+  const deliveryNote=$("po-delivery-suggestion");
+  deliveryNote.hidden=!suggestion;
+  if(suggestion){
+   deliveryNote.textContent="Suggested delivery: "+suggestion.date+" at "+suggestion.time+" (30 minutes before arrival).";
+   if(!deliveryTime()){setDeliveryTime(suggestion.time);$("po-delivery-date").value=suggestion.date;}
   }
+  $("po-export-date").value=value("po-delivery-date")||e.date;
   $("po-export-address").value=value("po-delivery-address");
-  contactId=e.dayContactId||"";autoContact=null;
-  $("po-contact-name").value=e.dayName||"";$("po-contact-phone").value=e.dayPhone||"";
-  $("po-contact-status").textContent=e.dayName?"Contact prefilled from Planning.":"Select a planner/contact or enter the details manually.";
+  const assignedContact=(options?.contacts||[]).find(x=>String(x.id)===(e.dayContactId||e.plannerId||""));
+  contactId=e.dayContactId||(!e.dayName?assignedContact?.id:"")||"";autoContact=null;
+  $("po-contact-name").value=e.dayName||assignedContact?.name||"";
+  $("po-contact-phone").value=e.dayPhone||(!e.dayName||e.dayContactId?assignedContact?.phone:"")||"";
+  $("po-contact-status").textContent=value("po-contact-name")?"Contact prefilled from Planning.":"Select a planner/contact or enter the details manually.";
   $("po-export-contact").value=contactText();
   const packageKey=meal=>meal==="Breakfast"||meal==="Lunch"?"Breakfast + Lunch":meal;
   for(const meal of ["Default","Breakfast","Lunch","Reception","Dinner"]){
@@ -1529,7 +1548,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  for(const id of ["po-filter-supplier","po-filter-category","po-filter-search"])$(id).addEventListener("input",renderTable);
  $("po-save-draft").addEventListener("click",()=>saveDraft());
  $("po-save-return").addEventListener("click",()=>saveDraft({returnAfterSave:true}));
- $("po-archive-shortcut").addEventListener("click",()=>$("po-history-open").click());
+ $("po-studio-history").addEventListener("click",()=>$("po-history-open").click());
  $("po-history-open").addEventListener("click",async()=>{
   if(!permitted("orders"))return;
   clearArchivePreview();
@@ -1579,7 +1598,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   else if(metadataInputs.has(id)){
    if(readOnlyOrder&&timeFields.includes(id)){updateReview();return;}
    markUnsaved();
-   if(id==="po-date")$("po-export-date").value=value("po-date");
+   if(id==="po-date"||id==="po-delivery-date")$("po-export-date").value=value("po-delivery-date")||value("po-date");
   }
   else if(drinkInputIds.includes(id)){
    if(event.type==="input"){
@@ -1598,14 +1617,14 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  searchable("po-venue",()=>options?.venues,item=>{useVenue();markUnsaved();});
  searchable("po-contact-name",()=>options?.contacts?.map(x=>({...x,detail:x.phone||"No phone saved"})),item=>{chooseContact(item);markUnsaved();},{showMeta:true,searchMeta:true});
  searchable("po-drink-filter",()=>options?.recipes,()=>updateReview());
- searchable("po-manual-catalog",()=>availableCatalog().map(x=>({...x,detail:sourceLabel(x.source)+" · "+x.id})),item=>{},{showMeta:true,searchMeta:true});
+ searchable("po-manual-catalog",()=>availableCatalog().map(x=>({...x,detail:sourceLabel(x.source)})),item=>{},{showMeta:true,searchMeta:true});
  function resetWorkspace(){
    planningContext=null;planningReview=null;planningSyncNotice=null;planningSyncRetry=false;planningExports=null;renderPlanningContext();if($("po-venue-facilities"))$("po-venue-facilities").hidden=true;
    readOnlyOrder=false;hasSavedDeliveryTime=false;
    workspaceSerial++;lookupSerial++;cancelCalculation();
    options=last=savedDraft=autoContact=null;selectedProducts.clear();$("po-bulk-supplier").hidden=true;dirty=true;historyOrders=[];historyOffset=null;
    drinks=[];alcohol=[];expandedCategories.clear();collapsedCategories.clear();removedLines.clear();reviewedJuices={};reviewedTables={};drinksNone=false;priorEventName="";manualItems=[];mealOverrides={};mealColumnOverrides={};componentOverrides={};quantityOverrides={};sourceOverrides={};sourceAllocation={};
-   $("po-form").reset();endDrinkEdit();closeReview(false);setTab("event",false);
+   $("po-form").reset();$("po-delivery-suggestion").hidden=true;endDrinkEdit();closeReview(false);setTab("event",false);
    archiveListSerial++;clearArchivePreview();$("po-history-venue").replaceChildren(new Option("All venues",""));
    $("po-history-body").replaceChildren();$("po-order-table").replaceChildren();
    contactId="";showDeleted=false;

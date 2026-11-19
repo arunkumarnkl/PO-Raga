@@ -264,14 +264,16 @@ test("A new PO saves without Event name and keeps the review choices on reopen",
 });
 
 test("The Event & Sessions delivery time is saved, validated and used in the Word export",async()=>{
- const db=mockD1(),time="15:15";
+ const db=mockD1(),time="15:15",deliveryDate="2026-11-20";
  const invalid=await route(db,"/api/po/orders","POST",{...plan,deliveryTime:"15:60"});
  assert.equal(invalid.status,422);
  assert.equal((await invalid.json()).error,"INVALID_DELIVERY_TIME");
- const created=await route(db,"/api/po/orders","POST",{...plan,deliveryTime:time});
+ const created=await route(db,"/api/po/orders","POST",{...plan,deliveryDate,deliveryTime:time});
  assert.equal(created.status,201);
  const {order}=await created.json(),path="/api/po/orders/"+order.id;
- assert.equal((await (await route(db,path)).json()).plan.deliveryTime,time);
+ const saved=(await (await route(db,path)).json()).plan;
+ assert.equal(saved.deliveryTime,time);
+ assert.equal(saved.deliveryDate,deliveryDate);
  assert.equal((await (await route(db,path+"/export-options")).json()).deliveryTime,time);
  assert.equal((await (await route(db,path+"/preview?source=Supplier")).json()).deliveryTime,time);
  const download=await route(db,path+"/docx","POST",{
@@ -279,7 +281,7 @@ test("The Event & Sessions delivery time is saved, validated and used in the Wor
   deliveryAddress:"Sample Hall, 14 Sample Road, London W1A 1AA",deliveryContact:"Venue Host 07000 000000"
  });
  assert.equal(download.status,200);
- assert.match(new TextDecoder().decode(await download.arrayBuffer()),/>15:30</);
+ assert.match(new TextDecoder().decode(await download.arrayBuffer()),/>15:15</);
 });
 
 

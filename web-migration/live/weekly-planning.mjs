@@ -65,6 +65,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
  ]));
  return {id:key(x.id),planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),importRef:txt(x.importRef,90),
   venueId:key(x.venueId),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
+  arrivalTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(x.arrivalTime||"")?x.arrivalTime:"",
   hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
   staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),status:status("staffing",s.status,old?.staffing?.status,"To plan"),
@@ -142,9 +143,8 @@ async function masterData(db){
   const name=String(v.vendor_name||"").trim(),cat=String(v.category||v.vendor_type||v.type||"");
   if(!name)return [];
   const found=/unit|warehouse/i.test(name+" "+cat)?"Warehouse":/linen/i.test(cat)?"LINEN":/glass|cutlery|crockery|cclg|equipment|hire/i.test(cat)?"CCLG":/\bice\b/i.test(cat)?"ICE":/drink|wine|alcohol|beverage/i.test(cat+" "+name)?"DRINKS":null;
-  const recorded=String(v.planning_types||"").trim();
-  return [{id:"vendor-"+String(v.id).replace(/\.0+$/,""),name,type:found||"",master:true,
-   routing:recorded?recorded.split("|").filter(type=>M.TYPES.includes(type)):null}];
+  const configured=String(v.planning_types||"").trim();
+  return [{id:"vendor-"+String(v.id).replace(/\.0+$/,""),name,type:found||"",routing:configured?configured.split(/[|,]/).filter(t=>M.TYPES.includes(t)):null,master:true}];
  });
  const ingredients=indexIngredients(raw.ingredients||[]);
  const items=Object.entries(ingredients).flatMap(([id,x])=>group(displayCategory(x,x.Source))===E.ACCESSORIES?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
@@ -184,7 +184,9 @@ async function links(db,events){
  return new Map(merged.map(x=>[x.event_id,x]));
 }
 export function inputStamp(e,v){
- return sha256Hex(JSON.stringify([e.date,e.no,e.title,v?.id||e.venueId,v?.name||"",e.hall,e.sessions,e.dayContactId,e.dayName,e.dayPhone,e.drinkPackages]));
+ const inputs=[e.date,e.no,e.title,v?.id||e.venueId,v?.name||"",e.hall,e.sessions,e.dayContactId,e.dayName,e.dayPhone,e.drinkPackages];
+ if(e.arrivalTime||(!e.dayContactId&&!e.dayName&&e.plannerId))inputs.push(e.arrivalTime||"",e.dayContactId||e.dayName?"":e.plannerId||"");
+ return sha256Hex(JSON.stringify(inputs));
 }
 function pickVenue(v,data){
  const overlay=data.venueProfiles[v.id],venue={...v,...overlay};

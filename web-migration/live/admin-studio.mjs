@@ -14,12 +14,11 @@ const EDITABLE={
  po_alcohol_matrix:["ingredient_id","category","service","bottles_per_guide_unit","guide_unit","100","200","300","400","500","600","700"],
  po_supplier_prices:["Source","ingredient_id","net_price","price_basis","updated_at"]
 };
-const extraMasterFields={vendor_data:"planning_types",contacts:"team_role"};
+const extraMasterFields={vendor_data:["planning_types","mail_group"],contacts:["team_role","team_status"],ingredients:["stock_location"]};
 const routingTypes=["CCLG","ICE","DRINKS","LINEN","Warehouse"];
 const teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
 function masterHeaders(dataset,header){
- const extra=extraMasterFields[dataset];
- return extra&&!header.includes(extra)?[...header,extra]:header;
+ return [...header,...(extraMasterFields[dataset]||[]).filter(name=>!header.includes(name))];
 }
 const guestBands=[100,200,300,400,500,600,700];
 const reply=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY"}});
@@ -60,10 +59,10 @@ function checkRow(dataset,row,header,all){
  }else if(dataset==="vendor_data"||dataset==="contacts"){
   if(!/^\d+$/.test(id(obj.id))||!trimmed(dataset==="contacts"?obj.name:obj.vendor_name))throw Error("INVALID_DIRECTORY_RECORD");
   if(dataset==="vendor_data"&&obj.mail_group&&!normalizeEmailList(obj.mail_group))throw Error("INVALID_EMAIL_RECIPIENTS");
-  if(dataset==="contacts"&&obj.team_status&&!["Active","Inactive"].includes(obj.team_status))throw Error("INVALID_TEAM_STATUS");
   if(dataset==="contacts"&&obj.team_role&&!teamRoles.includes(obj.team_role))throw Error("INVALID_TEAM_ROLE");
+  if(dataset==="contacts"&&obj.team_status&&!["Active","Inactive"].includes(obj.team_status))throw Error("INVALID_TEAM_STATUS");
   if(dataset==="vendor_data"&&obj.planning_types&&obj.planning_types!=="-"){
-   const types=String(obj.planning_types).split("|");
+   const types=String(obj.planning_types).split(/[|,]/);
    if(types.length!==new Set(types).size||types.some(type=>!routingTypes.includes(type)))throw Error("INVALID_SUPPLIER_ROUTING");
   }
  }else if(dataset==="po_supplier_prices"){
@@ -76,8 +75,6 @@ function extrapolate700(row,header){const map=Object.fromEntries(header.map((col
 export function applyMasterPatch(dataset,matrix,operation,input){
  if(!ALLOWED.has(dataset)||!Array.isArray(matrix)||!Array.isArray(matrix[0]))throw Error("INVALID_DATASET");
  const rows=matrix.map(r=>Array.isArray(r)?[...r]:[]),header=masterHeaders(dataset,rows[0].map(String));
- const extension={contacts:"team_status",vendor_data:"mail_group",ingredients:"stock_location"}[dataset];
- if(extension&&!header.includes(extension)&&Object.hasOwn(input.values||input.changes||{},extension))header.push(extension);
  if(header.length!==rows[0].length)rows[0]=[...header];
  const index=Number(input.index),newRow=operation==="add",remove=operation==="delete";
  if(operation!=="add"&&(!Number.isSafeInteger(index)||index<(dataset==="recipe"?2:1)||index>=rows.length))throw Error("INVALID_ROW_INDEX");
@@ -109,9 +106,10 @@ export function applyMasterPatch(dataset,matrix,operation,input){
    after[idIndex]=next;
   }
   if(["contacts","vendor_data","venue"].includes(dataset)){
+   if(!trimmed(after[header.indexOf(dataset==="vendor_data"?"vendor_name":"name")]))throw Error("INVALID_DIRECTORY_RECORD");
    const col=header.indexOf("id"),used=new Set(rows.slice(1).map(r=>id(r[col])));
    if(!trimmed(after[col])){
-    let next=Math.max(0,...[...used].map(Number).filter(Number.isSafeInteger))+1;
+    const next=Math.max(Date.now(),0,...[...used].map(Number).filter(Number.isSafeInteger))+1;
     after[col]=next;
    }
    if(used.has(id(after[col])))throw Error("DUPLICATE_DIRECTORY_ID");
@@ -386,7 +384,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   if(code==="MASTER_NOT_IMPORTED")return fail(code,503);
   if(["INVALID_PRICE_IMPORT","DUPLICATE_MASTER_PRICE"].includes(code))return fail(code,422);
   if(["INVALID_HYBRID_RULE","INVALID_HYBRID_INGREDIENT","INVALID_HYBRID_METHOD","INVALID_HYBRID_RATE","INVALID_HYBRID_BANDS","INCOMPLETE_HYBRID_BANDS","INVALID_HYBRID_REVISION"].includes(code))return fail(code,422);
-  if(["INVALID_SECTION_TITLE","INVALID_BATCH","INVALID_INGREDIENT_CATEGORY","INGREDIENT_CATEGORY_IDS_FULL","DUPLICATE_ALCOHOL_GUIDE_CODE","INVALID_DATASET","INVALID_ROW_INDEX","INVALID_RULE","INVALID_RULE_FORMULA","INVALID_RULE_PACKAGE","INVALID_RULE_INGREDIENT","INVALID_INGREDIENT_MEASURES","INVALID_INGREDIENT_SOURCE_OR_PRICE","INVALID_ALCOHOL_GUIDE","INVALID_GUIDE_QUANTITY","INVALID_SETTING","INVALID_SETTING_VALUE","INVALID_SUPPLIER_PRICE","INVALID_RECIPE_COLUMN","INVALID_RECIPE_TEXT","INVALID_RECIPE_MEASURE","INVALID_EDIT","INVALID_EDIT_COUNT","INVALID_CELL_TEXT","FIELD_NOT_EDITABLE","FIELD_NOT_FOUND","INVALID_ROW_INDEX","MASTER_TOO_LARGE","ADD_NOT_SUPPORTED","DELETE_NOT_SUPPORTED","DUPLICATE_RULE_ID","DUPLICATE_RECIPE_NAME","DUPLICATE_INGREDIENT_ID","INVALID_DIRECTORY_RECORD","DUPLICATE_DIRECTORY_ID","INVALID_TEAM_ROLE","INVALID_SUPPLIER_ROUTING","INVALID_RECIPE","MASTER_CAPACITY","INVALID_MEAL","INVALID_PACK_OPTION","BODY_TOO_LARGE","JSON_REQUIRED"].includes(code))return fail(code,422);
+  if(["INVALID_SECTION_TITLE","INVALID_BATCH","INVALID_INGREDIENT_CATEGORY","INGREDIENT_CATEGORY_IDS_FULL","DUPLICATE_ALCOHOL_GUIDE_CODE","INVALID_DATASET","INVALID_ROW_INDEX","INVALID_RULE","INVALID_RULE_FORMULA","INVALID_RULE_PACKAGE","INVALID_RULE_INGREDIENT","INVALID_INGREDIENT_MEASURES","INVALID_INGREDIENT_SOURCE_OR_PRICE","INVALID_ALCOHOL_GUIDE","INVALID_GUIDE_QUANTITY","INVALID_SETTING","INVALID_SETTING_VALUE","INVALID_SUPPLIER_PRICE","INVALID_RECIPE_COLUMN","INVALID_RECIPE_TEXT","INVALID_RECIPE_MEASURE","INVALID_EDIT","INVALID_EDIT_COUNT","INVALID_CELL_TEXT","FIELD_NOT_EDITABLE","FIELD_NOT_FOUND","INVALID_ROW_INDEX","MASTER_TOO_LARGE","ADD_NOT_SUPPORTED","DELETE_NOT_SUPPORTED","DUPLICATE_RULE_ID","DUPLICATE_RECIPE_NAME","DUPLICATE_INGREDIENT_ID","INVALID_DIRECTORY_RECORD","DUPLICATE_DIRECTORY_ID","INVALID_TEAM_ROLE","INVALID_TEAM_STATUS","INVALID_EMAIL_RECIPIENTS","INVALID_SUPPLIER_ROUTING","INVALID_RECIPE","MASTER_CAPACITY","INVALID_MEAL","INVALID_PACK_OPTION","BODY_TOO_LARGE","JSON_REQUIRED"].includes(code))return fail(code,422);
   console.error("admin_studio_error",String(e?.name||"Error"));
   return fail("ADMIN_REQUEST_FAILED",500);
  }

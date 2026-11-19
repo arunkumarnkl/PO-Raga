@@ -118,7 +118,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  };
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
  const directoryFields={vendor_data:["vendor_name","contact1_name","Address","planning_types","mail_group"],contacts:["name","phone","email","team_role","team_status"]};
- const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Planning types",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",mail_group:"PO mail group"};
+ const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Planning types",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group"};
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","Warehouse"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
@@ -232,10 +232,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    const [doc,planning]=await Promise.all([fetchMaster(dataset),dataset==="vendor_data"&&getProfile()?.role==="Admin"?call("/api/planning").catch(()=>null):null]);
    const routing=new Map((planning?.state?.suppliers||[]).filter(x=>x.master).map(x=>[x.id,x.types||[x.type]]));
    currentEditor={...doc,dataset,container,routing};
-   const extension={vendor_data:"mail_group",contacts:"team_status",ingredients:"stock_location"}[dataset];
-   if(extension&&!currentEditor.headers.includes(extension))currentEditor.headers=[...currentEditor.headers,extension];
    if(dataset==="vendor_data"&&!currentEditor.headers.includes("planning_types"))currentEditor.headers=[...currentEditor.headers,"planning_types"];
-   if(dataset==="contacts"&&!currentEditor.headers.includes("team_role"))currentEditor.headers=[...currentEditor.headers,"team_role"];
+   const extra=dataset==="vendor_data"?["mail_group"]:dataset==="contacts"?["team_role","team_status"]:dataset==="ingredients"?["stock_location"]:[];
+   currentEditor.headers=[...currentEditor.headers,...extra.filter(name=>!currentEditor.headers.includes(name))];
    if(dataset==="po_supplier_prices"&&container===$("admin-vendor-editor")){
     const canImport=datasetAllowed(dataset,"add")||datasetAllowed(dataset,"edit");
     $("admin-price-import").hidden=!canImport;
@@ -248,7 +247,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  function makeToolbar(container){
   const toolbar=el("div");toolbar.className="admin-edit-toolbar";
   const search=makeInput("Find item","","search");search.label.className="admin-find";
-  search.input.type="search";search.input.placeholder="Search by ID or name";
+  search.input.type="search";search.input.placeholder=currentEditor.dataset==="ingredients"?"Search by product or category":"Search by ID or name";
   const backup=el("button","Download JSON backup");backup.type="button";backup.className="secondary";
   backup.addEventListener("click",()=>{
    const m=currentEditor;if(!m)return;
@@ -267,9 +266,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  function directoryValue(m,row,key){
   const raw=row[m.headers.indexOf(key)]??"";
   if(key==="planning_types"){
-   if(raw)return String(raw).split("|").filter(t=>routingTypes.includes(t)).join(" · ");
+   if(raw)return String(raw).split(/[|,]/).filter(t=>routingTypes.includes(t)).join(" · ");
    return (m.routing.get("vendor-"+String(row[m.headers.indexOf("id")]).replace(/\.0+$/,""))||[]).filter(t=>routingTypes.includes(t)).join(" · ");
   }
+  if(key==="team_status")return raw||"Active";
   return key==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):raw;
  }
  function renderDirectory(container,searchText){
@@ -327,7 +327,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
     const meta=displayRow(currentEditor.dataset,rec,i),line=el("div");line.className="admin-item-line";
     const title=el("strong",currentEditor.dataset==="recipe"?meta.description:shortText(meta.description,65));
     if(currentEditor.dataset==="recipe")title.title=meta.description;
-    line.append(el("span",shortText(meta.key,18)),title,el("small",shortText(meta.detail,75)));
+    if(currentEditor.dataset==="ingredients"){
+     const location=rec[header.indexOf("stock_location")]||rec[header.indexOf("Source")]||"Not set";
+     line.append(el("span",shortText(meta.detail,32)),title,el("small","Stock: "+String(location).replace(/^Unit$/,"Warehouse")));
+    }else line.append(el("span",shortText(meta.key,18)),title,el("small",shortText(meta.detail,75)));
     const edit=el("button","Edit");edit.className="secondary";edit.type="button";edit.hidden=!datasetAllowed(currentEditor.dataset,"edit")&&!datasetAllowed(currentEditor.dataset,"delete");edit.addEventListener("click",()=>showEditForm(i,false));
     line.append(edit);
     if(currentEditor.dataset==="recipe"){
@@ -425,7 +428,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   }else if(m.dataset==="recipe"&&isNew){
    for(const name of ["category","name"]){const f=makeInput(name,"");inputs.set(name,f.input);fields.append(f.label);}
   }else{
-   let editable=isNew?m.headers.filter(name=>!(["ingredients","vendor_data","contacts"].includes(m.dataset)&&name==="id")):editableFields(m.dataset,m.headers);
+   let editable=isNew?m.headers.filter(name=>!(["ingredients","vendor_data","contacts","venue"].includes(m.dataset)&&name==="id")):editableFields(m.dataset,m.headers);
    if(m.dataset==="venue"&&getProfile()?.role==="Admin")editable=editable.filter(name=>!["hire_type","hall_name","cclg","ice","linen","cutlery","crockery","glassware","cloakroom","furniture","chairs","tables","hot_water"].includes(name)&&!name.startsWith("facility:"));
    for(const name of editable){
     if(m.dataset==="vendor_data"&&name==="planning_types"){
@@ -451,7 +454,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
      const p600=Number(row[m.headers.indexOf("600")]||0);const preview=(p600*700/600).toFixed(3);
      const f=makeInput("700 (projected)",preview,{type:"number"});f.input.dataset.column="700";f.input.dataset.auto700=preview;inputs.set(name,f.input);fields.append(f.label);
     }else{
-     const f=makeInput(name,value);
+     const f=makeInput(directoryLabels[name]||name,value);
      const choices=name==="team_status"?["Active","Inactive"]:(m.dataset==="ingredients"&&name==="category")?
       [...new Set(m.rows.map(record=>record[m.headers.indexOf("category")]).filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
       (["ingredients","po_supplier_prices"].includes(m.dataset)&&name==="price_basis")?["Single","Pack"]:
@@ -628,7 +631,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    name.append(el("small"," · "+row.id));
    if(row.formula)rule.append(el("small"," · "+row.formula));
    tr.append(name,el("td",cat),rule);
-   for(const g of latestGuide.guestBands){const v=row.quantity[g];tr.append(el("td",v===null?"—":Math.round(v).toLocaleString("en-GB")));}
+   for(const g of latestGuide.guestBands){const v=row.quantity[g];tr.append(el("td",v===null?"—":v.toLocaleString("en-GB",{maximumFractionDigits:2})));}
    tr.append(el("td",row.unit));
    const cell=el("td"),button=el("button",row.mode==="No guide"?"Add rule":"Edit");button.type="button";button.className="secondary";button.hidden=!allowed("formulas",row.hybridMethod?"edit":"add")&&!allowed("formulas","edit");
    button.addEventListener("click",async()=>{

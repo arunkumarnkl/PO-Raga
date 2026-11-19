@@ -112,6 +112,11 @@
     return { id, planId, date, no: "", manualNo:false, title: "", venueId: "", plannerId: "", dayContactId: "", dayName: "", dayPhone: "",
       hall: "", sessions: [], extras: [], ccgUnit:[], staffing: { teamId: "", managerId: "", status: statusDefault(config,"staffing","To plan"), counts: {}, assignments:{} }, bookings: Object.fromEntries(BOOKING_TYPES.map(k => [k, { status: "Not required", supplier: "" }])), po: null, drinkOrder:statusDefault(config,"order","To order"), dispatch: "To prepare" };
   }
+  function deliveryBeforeArrival(date,arrival) {
+    if(!parseDay(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(arrival||""))return null;
+    const minutes=Number(arrival.slice(0,2))*60+Number(arrival.slice(3))-30,t=(minutes+1440)%1440;
+    return {date:minutes<0?addDays(date,-1):date,time:[Math.floor(t/60),t%60].map(n=>String(n).padStart(2,"0")).join(":")};
+  }
   function markChange(event, affectsPO) {
     if (affectsPO && event.po && ["Ready", "Issued"].includes(event.po.status)) event.po.status = "Needs review";
     if (event.dispatch === "Printed") event.dispatch = "Needs reprint";
@@ -267,7 +272,7 @@
     return status;
   }
   const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
-    own, quantity, clone, can, parseDay, addDays, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
+    own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
     itemList, venueFor, facilityProfile, drinkLines, weeklyAllocation, ccgCoversGlassware, shortageRows, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
   root.WeeklyPlanning = api;
 })(globalThis);

@@ -259,7 +259,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
     ck.addEventListener("change",()=>syncCount(eligible,unchanged,skipped));choice.append(ck);
    }else if(description!=="No change")skipped++;
    row.append(choice,...[
-    String(record.line),record.name+(record.id?" · "+record.id:""),record.source==="Unit"?"Warehouse":record.source||"—",
+    String(record.line),record.name,record.source==="Unit"?"Warehouse":record.source||"—",
     before===undefined||before===""?"—":prices.format(Number(before))+(old.priceBasis?" / "+old.priceBasis:""),
     record.price===null?"—":prices.format(record.price),record.basis||"—",description
    ].map(value=>node("td",value)));tbody.append(row);
