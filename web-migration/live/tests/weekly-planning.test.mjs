@@ -588,28 +588,94 @@ test("CCLG email takes its To group from the saved supplier and needs a purchase
  }finally{sql.close();}
 });
 
-test("Planner event writes enforce the saved assignment and never edit the other event",async()=>{
+test("Planner reads and writes only assigned events, including direct links and temporary venues",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const init=await load(request);
+  init.state.temporaryVenues=[{id:"temp-private",name:"Private one-time venue",halls:[],hire:""}];
+  init.state.events=[
+   {...event(init.state),id:"event-own",plannerId:"2",title:"Assigned to me"},
+   {...event(init.state),id:"event-other",plannerId:"3",title:"Different planner",venueId:"temp-private"},
+   {...event(init.state),id:"event-unassigned",plannerId:"",title:"Unassigned Operations event"}
+  ];
+  assert.equal((await save(request,init)).status,200);
+  assert.deepEqual((await load(request,PLANNER)).state.events,[]);
+  sql.prepare("INSERT INTO auth_staff_access(user_id,planner_contact_id) VALUES (?,?)").run(PLANNER,"2");
+  let planner=await load(request,PLANNER),[first]=planner.state.events;
+  assert.deepEqual(planner.state.events.map(x=>x.id),["event-own"]);
+  assert.equal(first.canEdit,true);
+  assert.equal(first.ownerAccountId,undefined);
+  assert.ok(!JSON.stringify(planner.state).includes("Private one-time venue"));
+  assert.equal((await request("/api/planning/event/event-own",PLANNER)).status,200);
+  const otherView=await request("/api/planning/event/event-other",PLANNER);
+  assert.equal(otherView.status,404);
+  assert.equal((await otherView.json()).error,"PLANNING_EVENT_NOT_FOUND");
+  assert.equal((await request("/api/planning/event/event-unassigned",PLANNER)).status,404);
+  const patch=(e)=>request("/api/planning/event/"+e.id,PLANNER,{revision:planner.revision,event:e},"PATCH");
+  assert.equal((await patch({...first,id:"event-other",title:"Not allowed",canEdit:true})).status,403);
+  assert.equal((await patch({...first,plannerId:"3"})).status,403);
+  assert.equal((await patch({...first,planId:"other-plan"})).status,403);
+  assert.equal((await patch({...first,venueId:"temp-private"})).status,422);
+  assert.equal((await save(request,planner,PLANNER)).status,403);
+  const patched=await patch({...first,title:"My update"});
+  assert.equal(patched.status,200);
+  assert.deepEqual((await patched.json()).state.events.map(e=>e.id),["event-own"]);
+  planner=await load(request,PLANNER);
+  assert.deepEqual(planner.state.events.map(e=>e.title),["My update"]);
+  const unrestricted=await load(request,ROOT);
+  assert.equal(unrestricted.state.events.find(e=>e.id==="event-other").title,"Different planner");
+  assert.equal((await request("/api/planning/access",ROOT,{userId:DIRECTOR,role:"GM"})).status,200);
+  assert.equal((await load(request,DIRECTOR)).state.events.length,3);
+  assert.equal((await request("/api/planning/access",ROOT,{userId:PLANNER,role:"Planner"})).status,200);
+  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),["event-own"]);
+  assert.equal((await request("/api/po/orders",PLANNER)).status,403,"Planning-only account still cannot open PO history");
+ }finally{sql.close();}
+});
+
+test("PO ownership cannot expose an event or purchase order after a Planner assignment changes",async()=>{
  const {sql,request}=await fixture();
  try{
   const init=await load(request);
   init.state.events=[
-   {...event(init.state),id:"event-own",plannerId:"2",title:"Assigned to me"},
-   {...event(init.state),id:"event-other",plannerId:"3",title:"Different planner"}
+   {...event(init.state),id:"assigned-event",title:"Assigned event"},
+   {...event(init.state),id:"auto-owned-event",plannerId:"",title:"Own event from PO"},
+   {...event(init.state),id:"reassigned-event",plannerId:"3",title:"Reassigned event"}
   ];
   assert.equal((await save(request,init)).status,200);
+  const stored=JSON.parse(sql.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").get().payload);
+  for(const e of stored.events)if(e.id!=="assigned-event")e.ownerAccountId=PLANNER;
+  sql.prepare("UPDATE weekly_planning_state SET payload=? WHERE singleton=1").run(JSON.stringify(stored));
+  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),["auto-owned-event"]);
   sql.prepare("INSERT INTO auth_staff_access(user_id,planner_contact_id) VALUES (?,?)").run(PLANNER,"2");
-  let planner=await load(request,PLANNER),[first,other]=planner.state.events;
-  assert.equal(first.canEdit,true);assert.equal(other.canEdit,false);
-  assert.equal(first.ownerAccountId,undefined);
-  const patch=(e)=>request("/api/planning/event/"+e.id,PLANNER,{revision:planner.revision,event:e},"PATCH");
-  assert.equal((await patch({...other,title:"Not allowed",canEdit:true})).status,403);
-  assert.equal((await patch({...first,plannerId:"3"})).status,403);
-  assert.equal((await patch({...first,planId:"other-plan"})).status,403);
-  assert.equal((await save(request,planner,PLANNER)).status,403);
-  assert.equal((await patch({...first,title:"My update"})).status,200);
-  planner=await load(request,PLANNER);
-  assert.equal(planner.state.events.find(e=>e.id===first.id).title,"My update");
-  assert.equal(planner.state.events.find(e=>e.id===other.id).title,"Different planner");
+  const ids=["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222","33333333-3333-4333-8333-333333333333","44444444-4444-4444-8444-444444444444"];
+  const insert=sql.prepare("INSERT INTO po_orders(id,po_number,created_by,event_name,event_date,venue,status,plan_json,snapshot_json,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,'Draft','{}','{}',1,?,?)");
+  const linked=sql.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) VALUES (?,?,?)");
+  for (const [i,eventId,venue] of [[0,"assigned-event","Assigned Hall"],[1,"auto-owned-event","Auto-owned Hall"],[2,"reassigned-event","Private Hall"],[3,null,"Standalone Hall"]]){
+   insert.run(ids[i],"RAG-2026-01"+String(i),PLANNER,"Example event","2026-11-21",venue,now(),now());
+   if(eventId)linked.run(eventId,ids[i],"fixture-stamp");
+  }
+  const archive=await (await request("/api/po/orders?facets=1",PLANNER)).json();
+  assert.deepEqual(new Set(archive.orders.map(o=>o.id)),new Set([ids[0],ids[1],ids[3]]));
+  assert.deepEqual(archive.venues,["Assigned Hall","Auto-owned Hall","Standalone Hall"]);
+  assert.equal((await (await request("/api/po/orders?venue=Private%20Hall",PLANNER)).json()).orders.length,0);
+  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),["assigned-event","auto-owned-event"]);
+  for(const eventId of ["assigned-event","auto-owned-event"])
+   assert.equal((await request("/api/planning/event/"+eventId,PLANNER)).status,200);
+  assert.equal((await request("/api/planning/event/reassigned-event",PLANNER)).status,404);
+  for(const suffix of ["","/export-options","/preview?source=Unit"])
+   assert.equal((await request("/api/po/orders/"+ids[2]+suffix,PLANNER)).status,403);
+  assert.equal((await request("/api/po/orders/"+ids[2]+"/docx",PLANNER,{})).status,403);
+  assert.equal((await request("/api/po/orders/"+ids[0],PLANNER)).status,200);
+  assert.equal((await request("/api/po/orders/"+ids[3],PLANNER)).status,200);
+  assert.equal((await (await request("/api/po/orders?facets=1",ROOT)).json()).orders.length,4);
+  sql.prepare("INSERT INTO auth_staff_access(user_id,finance) VALUES (?,1)").run(BART);
+  assert.equal((await (await request("/api/po/orders?facets=1",BART)).json()).orders.length,4);
+  const changed=await load(request,ROOT);
+  changed.state.events.find(e=>e.id==="assigned-event").plannerId="3";
+  assert.equal((await save(request,changed)).status,200);
+  assert.equal((await request("/api/planning/event/assigned-event",PLANNER)).status,404);
+  assert.equal((await request("/api/po/orders/"+ids[0],PLANNER)).status,403);
+  assert.deepEqual(new Set((await (await request("/api/po/orders",PLANNER)).json()).orders.map(o=>o.id)),new Set([ids[1],ids[3]]));
  }finally{sql.close();}
 });
 

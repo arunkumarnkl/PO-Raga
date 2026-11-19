@@ -223,9 +223,9 @@ async function showProfile(profile){
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
 const accountAccess={
- "Planner":{role:"Standard user",planningRole:"",description:"Edit owned events and manage own POs."},
+ "Planner":{role:"Standard user",planningRole:"",description:"View and edit assigned events. Manage own POs within that scope."},
  "Director":{role:"Standard user",planningRole:"GM",description:"View and edit Planning only."},
- "Planner · Planning only":{role:"Standard user",planningRole:"Planner",description:"Edit owned events without PO access."},
+ "Planner · Planning only":{role:"Standard user",planningRole:"Planner",description:"View and edit assigned events without PO access."},
  "Finance":{role:"Bartenders",planningRole:"",finance:true,description:"View all staffing, rates and PO history."},
  "Bar Staff":{role:"Bartenders",planningRole:"",description:ROLE_DESCRIPTIONS.Bartenders},
  "Operations Manager":{role:"Admin",planningRole:"",description:ROLE_DESCRIPTIONS.Admin}
