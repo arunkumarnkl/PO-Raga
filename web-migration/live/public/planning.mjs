@@ -538,13 +538,14 @@ function viewPeriod(){
 function emailStaffingPlan(){
  if(!cfg.onEmailStaffing)return say("Email compose is not available in this workspace.");
  const active=viewPeriod();
- const events=E.eventList(state,active,browse||PMode==="month").map(e=>({date:dateText(e.date),no:e.no,venue:E.venueFor(state,e)?.name||"Venue not set",planner:nameOf(state.people,e.plannerId),sessions:e.sessions.map(s=>s.name+" "+s.pax+" pax").join(", "),agency:agencyName(e.staffing),manager:nameOf(state.managers||[],e.staffing?.managerId),roles:staffingCounts(e.staffing),status:e.staffing?.status||"To plan"}));
+ const events=E.eventList(state,active,browse||PMode!=="week").map(e=>({date:dateText(e.date),no:e.no,venue:E.venueFor(state,e)?.name||"Venue not set",planner:nameOf(state.people,e.plannerId),sessions:e.sessions.map(s=>s.name+" "+s.pax+" pax").join(", "),agency:agencyName(e.staffing),manager:nameOf(state.managers||[],e.staffing?.managerId),roles:staffingCounts(e.staffing),status:e.staffing?.status||"To plan"}));
  cfg.onEmailStaffing({range:range(active),events});
 }
 
 function planViewV2() {
   const p=plan(), active=viewPeriod();
-  const es=E.eventList(state,active,browse||PMode!=="week").filter(e=>{
+  const periodEvents=E.eventList(state,active,browse||PMode!=="week");
+  const es=periodEvents.filter(e=>{
     const s=statusRow(e,p),found=[s.staff,s.po,s.unit,s.ordering,...s.bookings].filter(Boolean);
     return !attention||found.some(x=>!["Confirmed","Ready","Issued","Printed","Supplier assigned","Not required"].includes(x));
   });
@@ -560,7 +561,7 @@ function planViewV2() {
    <label><input id="attention" type="checkbox" ${attention?"checked":""}> Needs attention</label></div>
   <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width" aria-label="Column width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing" aria-label="Row spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
   ${PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
-   ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),rows=es.filter(e=>e.date.startsWith(key)),pax=rows.reduce((n,e)=>n+e.sessions.reduce((a,x)=>a+Number(x.pax||0),0),0);return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${rows.length}</b><span>events</span><small>${hour(pax)} guests</small></div>`;}).join("")}</section>`:""}
+   ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),rows=periodEvents.filter(e=>e.date.startsWith(key)),pax=rows.reduce((n,e)=>n+e.sessions.reduce((a,x)=>a+Number(x.pax||0),0),0);return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${rows.length}</b><span>events</span><small>${hour(pax)} guests</small></div>`;}).join("")}</section>`:""}
   ${table(["Date / day","Event No","Venue","Planner","Pax by session","Staffing",...(showCalc?["Staff calc"]:[]),"Actual waiter hrs","Drinks Pkg","CCLG PO","From Unit","Linen","Ice"],es.map(e=>{
     const s=statusRow(e,p),v=E.venueFor(state,e),other=e.planId!==p.id;
     const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
