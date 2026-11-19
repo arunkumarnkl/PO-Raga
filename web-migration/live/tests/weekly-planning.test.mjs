@@ -474,3 +474,116 @@ test("event sheet merges approved fields into one saved event and exposes the up
   assert.deepEqual(po.event.sessions.map(s=>[s.name,s.pax]),[["Lunch",220],["Breakfast",120],["Reception",200],["Dinner",200]]);
  }finally{sql.close();}
 });
+
+test("bar recommendations use the largest evening session and require explicit review",()=>{
+ const M=globalThis.WeeklyMethod;
+ const e={sessions:[{name:"Lunch",pax:640},{name:"Reception",pax:200},{name:"Dinner",pax:250}],staffing:{counts:{}}};
+ const get=()=>M.staffingSuggestions({venues:[]},e).bar;
+ assert.equal(get().count,2);
+ assert.equal(M.staffingReviewState(e.staffing,get(),"bar"),"pending");
+ assert.deepEqual(e.staffing.counts,{});
+ e.sessions[2].pax=251;assert.equal(get().count,3);
+ e.sessions[2].pax=350;assert.equal(get().count,3);
+ e.sessions[2].pax=351;assert.equal(get().count,null);
+ assert.equal(M.staffingReviewState(e.staffing,get(),"bar"),"missing");
+ assert.equal(M.staffingSuggestions({venues:[],staffMatrix:{barFirstGuests:300,barFirstCount:4,barSecondGuests:400,barSecondCount:5}},e).bar.count,5);
+ assert.throws(()=>M.cleanStaffMatrix({barFirstGuests:350,barSecondGuests:250}),/increasing bar guest thresholds/);
+ e.staffing={counts:{"Bar staff":0},countReview:{bar:{source:"manual"}}};
+ assert.equal(M.staffingReviewState(e.staffing,get(),"bar"),"set");
+ e.sessions=[];
+ assert.equal(get().count,null);
+ assert.deepEqual(M.suggestedShift({arrivalTime:"00:05",calc:{barClose:"23:45",eventFinish:"00:00"}},"bar",2),{count:2,start:"23:50",end:"00:00"});
+});
+
+test("confirmed bar and floor formulas, manual override and bar shifts round-trip on one event",async()=>{
+ const {sql,request}=await fixture(),M=globalThis.WeeklyMethod;
+ try{
+  let doc=await load(request),e={...event(doc.state),sessions:[{name:"Lunch",pax:200},{name:"Dinner",pax:250}],staffing:{status:"To plan"}};
+  doc.state.events.push(e);
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);
+  e=doc.state.events[0];
+  const suggestions=M.staffingSuggestions(doc.state,e);
+  assert.equal(suggestions.floor.count,10);
+  assert.equal(suggestions.bar.count,2);
+  assert.equal(e.staffing.counts["Bar staff"],0);
+  e.staffing.counts["Bar staff"]=2;
+  e.staffing.countReview={bar:{source:"formula",basis:"incorrect"}};
+  assert.equal((await save(request,doc)).status,422);
+  e.staffing.countReview={bar:{source:"formula",basis:suggestions.bar.basis},floor:{source:"formula",basis:suggestions.floor.basis}};
+  e.staffing.counts["Floor waiter"]=suggestions.floor.count;
+  e.barShifts=[{label:"Bar staff shift",count:2,start:"14:00",end:"00:00",breakMinutes:30}];
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);e=doc.state.events[0];
+  assert.equal(e.staffing.status,"To plan");
+  assert.equal(e.waiterShifts.length,0);
+  assert.equal(M.actualShift(e.barShifts[0]).minutes,19*60);
+  assert.equal(M.staffingReviewState(e.staffing,M.staffingSuggestions(doc.state,e).bar,"bar"),"confirmed");
+  e.sessions[1].pax=260;
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);e=doc.state.events[0];
+  assert.equal(e.staffing.counts["Bar staff"],2,"changing pax does not overwrite staffing");
+  assert.equal(M.staffingReviewState(e.staffing,M.staffingSuggestions(doc.state,e).bar,"bar"),"stale");
+  e.staffing.counts["Bar staff"]=4;
+  e.staffing.countReview.bar={source:"manual"};
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);e=doc.state.events[0];
+  assert.equal(M.staffingReviewState(e.staffing,M.staffingSuggestions(doc.state,e).bar,"bar"),"set");
+  assert.equal(e.staffing.counts["Bar staff"],4);
+ }finally{sql.close();}
+});
+
+test("staffing mail review groups saved events by agency, always CCs staffing and refuses an outdated review",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  await planners(request);
+  const doc=await load(request);
+  doc.state.teams=[
+   {id:"agency-1",name:"Agency One",mailGroup:"ops@agency-one.example; Staffing@ragasaan.com",managers:[],roles:[]},
+   {id:"agency-2",name:"Agency Two",mailGroup:"bookings@agency-two.example",managers:[],roles:[]},
+   {id:"agency-3",name:"Not Configured",managers:[],roles:[]}
+  ];
+  doc.state.events=doc.state.teams.map((team,i)=>({...event(doc.state),id:"event-"+i,no:"TEST-"+i,manualNo:true,title:"Example "+i,staffing:{teamId:team.id,status:"Planned",counts:{"Bar staff":i+1}}}));
+  assert.equal((await save(request,doc)).status,200);
+  const input={action:"review",kind:"staffing",eventIds:doc.state.events.map(e=>e.id)};
+  const response=await request("/api/planning/mail",ROOT,input);
+  assert.equal(response.status,200,await response.clone().text());
+  const opts=await response.json(),[one,two]=opts.drafts;
+  assert.equal(opts.directMail,false);
+  assert.equal(one.from,"eventsteam@ragasaan.com");
+  assert.equal(one.to,"ops@agency-one.example");
+  assert.equal(one.cc,"staffing@ragasaan.com");
+  assert.match(one.body,/TEST-0/);assert.doesNotMatch(one.body,/TEST-1/);
+  assert.match(two.body,/TEST-1/);assert.doesNotMatch(two.body,/TEST-0/);
+  assert.equal(two.to,"bookings@agency-two.example");
+  assert.match(opts.warnings.join(" "),/Not Configured/);
+  assert.equal((await request("/api/planning/mail",PLANNER,input)).status,403);
+  assert.equal((await request("/api/planning/mail",ROOT,input,"POST",false)).status,403);
+  assert.equal((await load(request,DIRECTOR)).state.teams[0].mailGroup,undefined);
+  const changed=await load(request);
+  changed.state.teams[0].mailGroup="new@agency-one.example";
+  assert.equal((await save(request,changed)).status,200);
+  assert.equal((await request("/api/planning/mail",ROOT,{...input,action:"send",recipientId:one.id,reviewKey:one.reviewKey})).status,409);
+ }finally{sql.close();}
+});
+
+test("CCLG email takes its To group from the saved supplier and needs a purchase order attachment",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const vendor=[["id","vendor_name","category","mail_group"],[9,"Test CCLG","CCLG","orders@cclg.example"]];
+  sql.prepare("UPDATE po_master_snapshots SET payload=? WHERE dataset='vendor_data'").run(JSON.stringify(vendor));
+  const d=await load(request),e={...event(d.state),bookings:{CCG:{status:"Supplier assigned",supplier:"Test CCLG",userSet:true}}};
+  d.state.events.push(e);assert.equal((await save(request,d)).status,200);
+  const input={action:"review",kind:"cclg",eventIds:[e.id]};
+  const r=await request("/api/planning/mail",ROOT,input);
+  assert.equal(r.status,200);
+  const [draft]=(await r.json()).drafts;
+  assert.equal(draft.to,"orders@cclg.example");
+  assert.equal(draft.from,"kumar@ragasaan.com");
+  assert.equal(draft.cc,"");
+  const send={...input,action:"send",recipientId:draft.id,reviewKey:draft.reviewKey};
+  assert.equal((await request("/api/planning/mail",ROOT,send)).status,422);
+  const noCredentials=await request("/api/planning/mail",ROOT,{...send,attachment:{filename:"PO.pdf",base64:btoa("%PDF-1.4")}} );
+  assert.equal((await noCredentials.json()).error,"MAILBOX_CONNECTION_REQUIRED");
+ }finally{sql.close();}
+});

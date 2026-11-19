@@ -317,19 +317,18 @@
       <p id="admin-company-profile-status" role="status" aria-live="polite"></p>
     </fieldset>
     <h3>Email routing</h3>
-    <p>Default recipients for internal staffing and purchase-order emails. Recipients are shared across the workspace and editable by an Admin.</p>
     <fieldset class="po-appearance-options">
       <legend>Staffing emails</legend>
-      <label>Default recipient(s)<input id="admin-email-staffing" type="text" autocomplete="off" placeholder="name@ragasaan.com; another@ragasaan.com"></label>
-      <p class="po-hint">Used when composing weekly staffing plans from Planning Sheet.</p>
+      <label>From<input id="admin-email-staffing" readonly></label>
+      <label>Always CC<input id="admin-email-staffing-cc" readonly></label>
+      <p class="po-hint">Set each To group in Staffing Agencies &amp; Rates.</p>
     </fieldset>
     <fieldset class="po-appearance-options">
-      <legend>Purchase Order emails</legend>
-      <label>Default recipient(s)<input id="admin-email-po" type="text" autocomplete="off" placeholder="name@ragasaan.com; another@ragasaan.com"></label>
-      <p class="po-hint">Used when the supplier has no PO mail group.</p>
+      <legend>Drinks and CCLG purchase orders</legend>
+      <label>From<input id="admin-email-po" readonly></label>
+      <p class="po-hint">Set each To group in Vendors. Use the RAGASAAN-UNIT vendor for internal Warehouse POs.</p>
     </fieldset>
-    <p class="po-hint">Set supplier-specific PO recipients in the Vendors table.</p>
-    <button type="button" id="admin-email-save" disabled>Save email routing</button>
+    <p class="po-hint">There is no default recipient. Review the correct group before sending.</p>
     <p id="admin-email-status" role="status" aria-live="polite"></p>
   </section>
   <section class="admin-pane" data-admin-pane="company" hidden>

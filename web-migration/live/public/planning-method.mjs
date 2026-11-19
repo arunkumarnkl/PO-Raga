@@ -296,17 +296,20 @@ function hm(s){
 const STAFF_MATRIX=Object.freeze({
  breakfastGuests:30,breakfastMinutes:120,lunchGuests:20,lunchMinutes:255,
  regularNearRatio:0.5,regularFarRatio:2/3,premiumRatio:2/3,
- dinnerServiceMinutes:360,regularSetupMinutes:30,premiumSetupMinutes:40,regularClearMinutes:15,premiumClearMinutes:20
+ dinnerServiceMinutes:360,regularSetupMinutes:30,premiumSetupMinutes:40,regularClearMinutes:15,premiumClearMinutes:20,
+ barFirstGuests:250,barFirstCount:2,barSecondGuests:350,barSecondCount:3
 });
 function cleanStaffMatrix(raw={}){
  const ratios=new Set(["regularNearRatio","regularFarRatio","premiumRatio"]);
- return Object.fromEntries(Object.entries(STAFF_MATRIX).map(([key,fallback])=>{
+ const matrix=Object.fromEntries(Object.entries(STAFF_MATRIX).map(([key,fallback])=>{
   const n=raw[key]===undefined?fallback:Number(raw[key]);
   const ratio=ratios.has(key),isGuests=key.endsWith("Guests");
   if(!Number.isFinite(n)||n>(ratio?10:isGuests?10000:1440)||n<(ratio?0.01:isGuests?1:0)||(!ratio&&!Number.isInteger(n)))
    throw Error("Enter a valid staffing matrix value for "+key+".");
   return [key,Math.round(n*100)/100];
  }));
+ if(matrix.barSecondGuests<=matrix.barFirstGuests||matrix.barFirstCount<1||matrix.barSecondCount<matrix.barFirstCount||matrix.barSecondCount>1000)throw Error("Enter increasing bar guest thresholds and positive staffing counts up to 1,000.");
+ return matrix;
 }
 function actualShift(row){
  const start=hm(row.start),end=hm(row.end),count=row.count;
@@ -356,6 +359,31 @@ function staffCalc(s,e){
  }
  return {rows,missing,total:rows.reduce((sum,x)=>sum+x.minutes,0),incomplete:missing.length>0,tables,actual,shifts};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,staffCalc};
+const staffingRoles={floor:"Floor waiter",bar:"Bar staff"};
+function staffingSuggestions(s,e){
+ const matrix=cleanStaffMatrix(s.staffMatrix);
+ const result=staffCalc(s,{...e,waiterShifts:[]});
+ const sessions=(e.sessions||[]).map(x=>[norm(x.name),Number(x.pax)||0]);
+ const pax=Math.max(0,...sessions.filter(([name])=>["reception","dinner","evening","late night snack"].includes(name)).map(([,n])=>n));
+ const barCount=pax>0&&pax<=matrix.barFirstGuests?matrix.barFirstCount:pax>0&&pax<=matrix.barSecondGuests?matrix.barSecondCount:null;
+ const floorCount=result.rows.length&&!result.incomplete?Math.max(...result.rows.map(row=>row.staff)):null;
+ return {
+  floor:{count:floorCount,basis:floorCount==null?"":JSON.stringify([floorCount,result.tables,...result.rows.map(r=>[r.name,r.formula,r.minutes])]),rows:result.rows,missing:result.missing},
+  bar:{count:barCount,pax,basis:barCount==null?"":JSON.stringify([pax,matrix.barFirstGuests,matrix.barFirstCount,matrix.barSecondGuests,matrix.barSecondCount])}
+ };
+}
+function staffingReviewState(staff,recommendation,kind){
+ const review=staff?.countReview?.[kind],count=E.staffCount(staff,staffingRoles[kind]);
+ if(review?.source==="formula")return review.basis===recommendation.basis&&recommendation.count===count?"confirmed":"stale";
+ if(review?.source==="manual"||review?.source==="sheet"||count>0)return "set";
+ return recommendation.count==null?"missing":"pending";
+}
+function suggestedShift(e,kind,count){
+ const times=e.calc||{};
+ const finish=times.eventFinish||times.barClose||(kind==="floor"?times.dinnerFinish:"")||"";
+ const arrival=hm(e.arrivalTime);
+ return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
+}
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,suggestedShift};
 root.WeeklyMethod=api;
 })(globalThis);

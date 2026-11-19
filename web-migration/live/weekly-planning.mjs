@@ -1,3 +1,5 @@
+import {normalizeEmailList} from "./email-routing.mjs";
+import {planningMailRoute} from "./planning-mail.mjs";
 import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef} from "./warehouse-items.mjs";
 import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
@@ -63,18 +65,26 @@ function cleanEvent(raw,old,admin,workflow,masters){
  const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>[
   select(k,["Breakfast + Lunch",...sessions]),{base:select(v.base,["No drinks","Soft Drink Package","Table Drink Package"]),alcohol:v.alcohol===true}
  ]));
- return {id:key(x.id),planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),importRef:txt(x.importRef,90),
+ const cleanShifts=(rows,label)=>array(rows,50).map(row=>{
+   const shift={label:txt(row.label,65)||label,count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5)};
+   const input=row.breakMinutes==null?{...shift,breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:{...shift,breakMinutes:row.breakMinutes};
+   return {...shift,breakMinutes:M.actualShift(input).breakMinutes};
+ });
+ const countReview=Object.fromEntries(Object.keys(M.staffingRoles).flatMap(kind=>{
+  const r=dict((s.countReview??old?.staffing?.countReview)?.[kind]);
+  if(!r.source)return [];
+  const source=select(r.source,["manual","sheet","formula"]);
+  return [[kind,source==="formula"?{source,basis:txt(r.basis,700)||bad("Confirm this staffing suggestion.")}:{source}]];
+ }));
+ const event={id:key(x.id),planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),importRef:txt(x.importRef,90),
   venueId:key(x.venueId),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
   arrivalTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(x.arrivalTime||"")?x.arrivalTime:"",
   hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
   staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),status:status("staffing",s.status,old?.staffing?.status,"To plan"),
-   counts:Object.fromEntries(E.staffRoles(s).map(k=>[k,q(E.staffCount(s,k),1000)])),assignments:Object.fromEntries(E.staffRoles(s).flatMap(k=>E.staffAssignment(s,k)?[[k,key(E.staffAssignment(s,k))]]:[]))},
-  waiterShifts:array(x.waiterShifts,50).map(row=>{
-   const shift={label:txt(row.label,65)||"Floor-waiter shift",count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5)};
-   const input=row.breakMinutes==null?{...shift,breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:{...shift,breakMinutes:row.breakMinutes};
-   return {...shift,breakMinutes:M.actualShift(input).breakMinutes};
-  }),
+   counts:Object.fromEntries(E.staffRoles(s).map(k=>[k,q(E.staffCount(s,k),1000)])),assignments:Object.fromEntries(E.staffRoles(s).flatMap(k=>E.staffAssignment(s,k)?[[k,key(E.staffAssignment(s,k))]]:[])),countReview},
+  waiterShifts:cleanShifts(x.waiterShifts??old?.waiterShifts,"Floor-waiter shift"),
+  barShifts:cleanShifts(x.barShifts??old?.barShifts,"Bar staff shift"),
   calc:Object.fromEntries(Object.entries(c).flatMap(([k,v])=>/^[a-zA-Z]{1,32}$/.test(k)&&["number","boolean","string"].includes(typeof v)?[[k,typeof v==="string"?txt(v,32):typeof v==="number"?dec(v):v]]:[]).slice(0,40)),
   bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:(!b[k]?.userSet&&b[k]?.status==="Not required")?"Not required":status("booking",b[k]?.status,old?.bookings?.[k]?.userSet?old.bookings[k].status:M.bookingDefault(masters,x,k),"Not required"),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true}])),
   drinkPackages:admin?newPackages:old?.drinkPackages||null,
@@ -82,6 +92,14 @@ function cleanEvent(raw,old,admin,workflow,masters){
   dispatch:admin?select(x.dispatch,dispatchStates):old?.dispatch||"To prepare",readyRevision:admin?q(x.readyRevision):old?.readyRevision||0,
   readyStamp:admin?txt(x.readyStamp,64):old?.readyStamp||"",printFingerprint:admin?txt(x.printFingerprint,64):old?.printFingerprint||""
  };
+ for(const [kind,review] of Object.entries(countReview)){
+  if(review.source!=="formula")continue;
+  const role=M.staffingRoles[kind],previous=old?.staffing?.countReview?.[kind];
+  if(previous?.source==="formula"&&previous.basis===review.basis&&E.staffCount(old.staffing,role)===E.staffCount(event.staffing,role))continue;
+  const suggestion=M.staffingSuggestions(masters,event)[kind];
+  if(suggestion.basis!==review.basis||suggestion.count!==E.staffCount(event.staffing,role))bad("The staffing suggestion has changed. Review the current number and confirm it again.");
+ }
+ return event;
 }
 function cleanState(raw,prior,masters,admin){
  const x=dict(raw),before=new Map(prior.events.map(v=>[v.id,v]));
@@ -100,7 +118,8 @@ function cleanState(raw,prior,masters,admin){
  const allVenues=[...masters.venues,...temporaryVenues];
  const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(allVenues.map(v=>v.id));
  const workflow=cleanWorkflow(admin?(x.workflow??prior.workflow):prior.workflow,prior.workflow);
- const statusMasters={...masters,fields:prior.fields,workflow,venues:allVenues.map(v=>({...v,...prior.venueProfiles?.[v.id]}))};
+ const staffMatrix=admin?M.cleanStaffMatrix(x.staffMatrix??prior.staffMatrix):M.cleanStaffMatrix(prior.staffMatrix);
+ const statusMasters={...masters,fields:prior.fields,workflow,staffMatrix,venues:allVenues.map(v=>({...v,...prior.venueProfiles?.[v.id]}))};
  const events=unique(array(x.events,1300).map(y=>{
   const old=before.get(y.id),ev=cleanEvent(y,old,admin,workflow,statusMasters);
   if(!planIds.has(ev.planId)||!venueIds.has(ev.venueId)&&old?.venueId!==ev.venueId)bad("Choose an existing plan and venue.");
@@ -117,7 +136,7 @@ function cleanState(raw,prior,masters,admin){
  }])):prior.venueProfiles;
  const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
  const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.VALID_ROLES),phone:txt(r.phone,35),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)}))):prior.staffRecords;
- const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),managers:array(r.managers,100).map(key),roles:[...new Set(array(r.roles,20).map(x=>select(x,M.ROLES)))]}))):prior.teams;
+ const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),mailGroup:r.mailGroup?(normalizeEmailList(r.mailGroup)||bad("Enter valid email addresses for the staffing agency.")):"",managers:array(r.managers,100).map(key),roles:[...new Set(array(r.roles,20).map(x=>select(x,M.ROLES)))]}))):prior.teams;
  const suppliers=admin?unique(array(x.suppliers,500).map(r=>{const types=[...new Set(array(r.types, M.TYPES.length).map(v=>select(v,M.TYPES)))];const type=select(r.type,M.TYPES,types[0]||M.TYPES[0]);return {id:key(r.id),name:txt(r.name,150)||bad(),type,types:types.length?types:[type]};})):prior.suppliers;
  M.autoNumbers({events,venues:allVenues});
  const knownRefs=new Set(WAREHOUSE_ADDITIONS.map(x=>warehouseRef(x.item)));
@@ -127,7 +146,7 @@ function cleanState(raw,prior,masters,admin){
  })):prior.warehouseMatches||{};
  const gridRaw=dict(x.gridDefaults??prior.gridDefaults);
  const gridDefaults=admin?{width:select(gridRaw.width,["Fit","Standard","Wide"],"Standard"),spacing:select(gridRaw.spacing,["Compact","Standard","Roomy"],"Standard")}:prior.gridDefaults;
- const staffMatrix=admin?M.cleanStaffMatrix(x.staffMatrix??prior.staffMatrix):M.cleanStaffMatrix(prior.staffMatrix);
+
  return {workflow,temporaryVenues:temporaryVenues.filter(v=>events.some(e=>e.venueId===v.id)),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
 }
 async function masterData(db){
@@ -220,7 +239,7 @@ async function projected(db,rec,access,masters){
   return {id:x.id,name:x.name,master:true,type:types[0]||"",types};
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
- return {workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:d.teams,managers,
+ return {workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:admin?d.teams:d.teams.map(({mailGroup,...agency})=>agency),managers,
   staffRecords:admin?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
@@ -301,7 +320,7 @@ function syncPOEvent(event,plan,venue,create=false){
  return before!==JSON.stringify(event);
 }
 function poEventView(event){
- const view={...event};for(const field of ["staffing","waiterShifts","staffNote","calc"])delete view[field];return view;
+ const view={...event};for(const field of ["staffing","waiterShifts","barShifts","staffNote","calc"])delete view[field];return view;
 }
 function candidateSummary(event,venue,linked){
  return {eventId:event.id,planId:event.planId,date:event.date,eventNo:event.no||"",title:event.title||"",venue:venue.name,
@@ -379,6 +398,13 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  if(!access.role)return fail("ROLE_FORBIDDEN",403);
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const admin=access.role==="OPM";
+ if(u.pathname==="/api/planning/mail"){
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!E.can(access.role,"plan:edit"))return fail("ROLE_FORBIDDEN",403);
+  const [rec,lookup]=await Promise.all([stored(db),loadLookupMasters(db)]);
+  const venues=[...lookup.venues,...(rec.data.temporaryVenues||[])].map(v=>({...v,...rec.data.venueProfiles?.[v.id]}));
+  return planningMailRoute(request,env,session,rec.data,venues,lookup);
+ }
  const eventPath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)$/i);
  if(eventPath&&method==="GET"){
    const data=await getPlanningEvent(db,eventPath[1]);if(!data)return fail("PLANNING_EVENT_NOT_FOUND",404);
@@ -386,7 +412,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(session.role!=="Standard user"||access.exclusive||!data.order)return fail("ROLE_FORBIDDEN",403);
    const owner=await db.prepare("SELECT created_by FROM po_orders WHERE id=?").bind(data.order.id).first();
    if(owner?.created_by!==session.id)return fail("ROLE_FORBIDDEN",403);
-   const event={...data.event};for(const field of ["staffing","waiterShifts","staffNote","calc"])delete event[field];
+   const event={...data.event};for(const field of ["staffing","waiterShifts","barShifts","staffNote","calc"])delete event[field];
    return json({ok:true,event,venue:data.venue,stamp:data.stamp,order:data.order});
   }
 if(u.pathname==="/api/planning/access"&&method==="POST"){

@@ -270,7 +270,7 @@ function mergeEventSheet(event,sheet,approved){
       updated.waiterShifts=shifts;changed=true;continue;
     }
     if(value==="")throw Error("Enter "+field.label.toLowerCase()+" or clear its selection.");
-    if(String(value)===String(field.current))continue;
+    if(String(value)===String(field.current)&&!(field.id==="barCount"&&updated.staffing.countReview?.bar?.source==="formula"))continue;
     if(field.kind==="time"){
       if(!clock(value))throw Error("Check "+field.label.toLowerCase()+".");
       if(field.id==="arrivalTime"){updated.arrivalTime=value;affectsPO=true;}
@@ -281,6 +281,7 @@ function mergeEventSheet(event,sheet,approved){
     }else if(field.id==="barCount"){
       if(!/^\d+$/.test(value)||Number(value)>1000)throw Error("Enter a bar staff count from 0 to 1,000.");
       updated.staffing.counts={...updated.staffing.counts,"Bar staff":Number(value)};
+      updated.staffing.countReview={...updated.staffing.countReview,bar:{source:"sheet"}};
     }else{
       const [,name,part]=field.id.match(/^(Lunch|Reception|Dinner)(Pax|Hall)$/);
       let session=updated.sessions.find(s=>M.norm(s.name)===M.norm(name));

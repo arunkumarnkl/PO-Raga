@@ -88,6 +88,14 @@ const server=http.createServer(async(req,res)=>{
   if(p==="/api/admin/studio/master/recipe")return json({headers:["Category","Drink","52"],ingredientNames:{"52":"Lime Juice"},rows:[["Mocktails","Virgin Mojito",12],["","",""]],revision:1,rowStart:2});
   if(p==="/api/admin/studio/recipe-image"&&req.method==="POST"){photoSave=data;return json({ok:true});}
   if(p==="/api/po/options")return json(options);
+  if(p==="/api/planning/mail"){
+   assert.equal(req.headers["x-csrf-token"],"local");
+   assert.equal(data.action,"review","Browser tests never send mail");
+   await import("../public/planning-engine.mjs");
+   await import("../public/planning-method.mjs");
+   const {buildPlanningMail}=await import("../planning-mail.mjs");
+   return json({ok:true,...await buildPlanningMail(data,planningState,planningState.venues,{vendors:[]}),directMail:false});
+  }
   if(p==="/api/planning"){
    assert.ok(req.headers.cookie?.includes("test-admin=1"));
    if(!planningState)return json({error:"TEST_NOT_SEEDED"});
@@ -282,18 +290,43 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"+ Add agency",exact:true}).click();
  const agency=page.locator("#drawer");
  await agency.getByLabel("Name",{exact:true}).fill("Example Agency");
+ await agency.getByLabel("Agency email group (To)",{exact:true}).fill("bookings@example.test");
  await agency.getByLabel("Bartender",{exact:true}).check();
  await agency.getByRole("button",{name:"Save",exact:true}).click();
  await page.getByText("Staffing agency saved.",{exact:true}).waitFor();
  assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender/s);
  assert.equal(await page.getByRole("button",{name:"Teams",exact:true}).count(),0);
  await page.goto(base+"/planning.html");
+ await page.locator("#screen table.weekly thead th").filter({hasText:"Bar Staff"}).waitFor();
+ await page.getByRole("button",{name:"2 suggested",exact:true}).waitFor();
  await page.locator('[data-op="staffing"]').click();
+ assert.match(await page.locator("#drawer-title").innerText(),/Staffing Planner/);
+ await agency.getByText("Review and confirm before use.",{exact:false}).first().waitFor();
+ const barCount=agency.getByLabel("Bar Staff required",{exact:true});
+ assert.equal(await barCount.inputValue(),"");
+ await agency.getByRole("button",{name:"Use and confirm Bar Staff count",exact:true}).click();
+ assert.equal(await barCount.inputValue(),"2");
+ await agency.getByRole("button",{name:"+ Add bar shift",exact:true}).click();
+ assert.equal(await agency.getByLabel("Bar start",{exact:true}).inputValue(),"00:05");
+ await agency.getByLabel("Bar start",{exact:true}).fill("20:00");
+ await agency.getByLabel("Bar finish",{exact:true}).fill("00:00");
  await agency.locator('select[name="agency"]').selectOption({label:"Example Agency"});
+ await agency.getByText("Other staffing roles",{exact:true}).click();
  await agency.getByLabel("Bartender required",{exact:true}).fill("3");
  await agency.getByRole("button",{name:"Save staffing",exact:true}).click();
  await page.getByText("Staffing updated.",{exact:true}).waitFor();
  assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender 3/s);
+ assert.equal(planningState.events[0].staffing.status,"To plan");
+ assert.equal(planningState.events[0].staffing.countReview.bar.source,"formula");
+ assert.equal(planningState.events[0].barShifts[0].end,"00:00");
+ assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"2");
+ await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
+ await agency.getByText("Review staffing emails",{exact:true}).waitFor();
+ await agency.getByText("bookings@example.test",{exact:false}).first().waitFor();
+ assert.match(await agency.innerText(),/From eventsteam@ragasaan\.com/);
+ assert.match(await agency.innerText(),/CC staffing@ragasaan\.com/);
+ assert.equal(await agency.getByRole("button",{name:"Send this email",exact:true}).isDisabled(),true);
+ await agency.getByRole("button",{name:"Close",exact:true}).click();
 
  await page.locator('[data-op="staff-calc"]').first().click();
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();

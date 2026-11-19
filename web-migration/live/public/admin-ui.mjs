@@ -742,28 +742,17 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
   }catch(e){profileStatus.textContent=e.message;}
   finally{lockCompanyProfile(false);}
  });
- const emailStaffing=$("admin-email-staffing"),emailPO=$("admin-email-po"),emailSave=$("admin-email-save"),emailStatus=$("admin-email-status");
- function lockEmailRouting(locked){for(const field of [emailStaffing,emailPO,emailSave])field.disabled=locked;}
+ const emailStaffing=$("admin-email-staffing"),emailPO=$("admin-email-po"),emailStatus=$("admin-email-status");
  async function showEmailRouting(){
-  lockEmailRouting(true);emailStatus.textContent="Loading email routing…";
+  emailStatus.textContent="Loading email routing…";
   try{
    const routing=await call("/api/po/email-routing");
-   emailStaffing.value=routing.staffingTo||"Kumar@ragasaan.com";
-   emailPO.value=routing.poTo||"eventsteam4@ragasaan.com";
-   emailStatus.textContent=routing.directMail?"Direct PO email is connected. Set recipient groups in Vendors.":"Outlook compose is available. Direct sending requires a Microsoft 365 mailbox connection.";lockEmailRouting(false);
+   emailStaffing.value=routing.staffingFrom||"";
+   $("admin-email-staffing-cc").value=routing.staffingCc||"";
+   emailPO.value=routing.poFrom||"";
+   emailStatus.textContent=routing.directMail?"Microsoft 365 connection is configured.":"Direct sending requires a Microsoft 365 connection for the sender mailboxes.";
   }catch(e){emailStatus.textContent=e.message;}
  }
- emailSave.addEventListener("click",async()=>{
-  if(!paneAllowed("company"))return;
-  const request={staffingTo:emailStaffing.value,poTo:emailPO.value};
-  lockEmailRouting(true);emailStatus.textContent="Saving email routing…";
-  try{
-   const saved=await call("/api/po/email-routing","POST",request);
-   emailStaffing.value=saved.staffingTo;emailPO.value=saved.poTo;
-   emailStatus.textContent="Email routing saved for the whole workspace.";
-  }catch(e){emailStatus.textContent=e.message;}
-  finally{lockEmailRouting(false);}
- });
  let opsNode,opsRoot,opsMount;
  async function showOperations(section,target){
   if(getProfile()?.role!=="Admin"||!target)return;
