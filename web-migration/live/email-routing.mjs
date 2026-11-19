@@ -24,6 +24,20 @@ export function warehouseMailGroup(vendors){
 export function mailConfigured(env){
  return Boolean(env.MS_GRAPH_TENANT_ID&&env.MS_GRAPH_CLIENT_ID&&env.MS_GRAPH_CLIENT_SECRET);
 }
+export async function graphAccessToken(env){
+ if(!mailConfigured(env))throw Error("MAILBOX_CONNECTION_REQUIRED");
+ const response=await fetch("https://login.microsoftonline.com/"+encodeURIComponent(env.MS_GRAPH_TENANT_ID)+"/oauth2/v2.0/token",{method:"POST",body:new URLSearchParams({
+  client_id:env.MS_GRAPH_CLIENT_ID,client_secret:env.MS_GRAPH_CLIENT_SECRET,grant_type:"client_credentials",scope:"https://graph.microsoft.com/.default"
+ }),redirect:"error"});
+ if(!response.ok)throw Error("MAILBOX_AUTHORIZATION_FAILED");
+ const token=(await response.json()).access_token;
+ if(!token)throw Error("MAILBOX_AUTHORIZATION_FAILED");
+ return token;
+}
+export function postGraphMail(token,sender,message){
+ return fetch("https://graph.microsoft.com/v1.0/users/"+encodeURIComponent(sender)+"/sendMail",{method:"POST",
+  headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({message,saveToSentItems:true}),redirect:"error"});
+}
 const addresses=route=>route.split(",").map(address=>({emailAddress:{address:address.trim()}}));
 function attachmentBase64(bytes){
  let binary="";
@@ -39,15 +53,10 @@ export async function sendRoutedMail(env,{kind,dispatchKey,to,subject,body,attac
  if(cc)message.ccRecipients=addresses(cc);
  if(attachment)message.attachments=[{"@odata.type":"#microsoft.graph.fileAttachment",name:attachment.filename,
   contentType:attachment.contentType,contentBytes:attachmentBase64(attachment.bytes)}];
- const tokenResponse=await fetch("https://login.microsoftonline.com/"+encodeURIComponent(env.MS_GRAPH_TENANT_ID)+"/oauth2/v2.0/token",{method:"POST",body:new URLSearchParams({
-  client_id:env.MS_GRAPH_CLIENT_ID,client_secret:env.MS_GRAPH_CLIENT_SECRET,grant_type:"client_credentials",scope:"https://graph.microsoft.com/.default"
- })});
- if(!tokenResponse.ok)throw Error("MAILBOX_AUTHORIZATION_FAILED");
- const token=(await tokenResponse.json()).access_token;
- if(!token)throw Error("MAILBOX_AUTHORIZATION_FAILED");
+ const token=await graphAccessToken(env);
  const insert=await env.DB.prepare("INSERT OR IGNORE INTO po_mail_dispatch(dispatch_key,sender,recipients,actor,state) VALUES(?,?,?,?,'pending')").bind(dispatchKey,sender,to,actor).run();
  if(!insert.meta?.changes)throw Error("PO_ALREADY_SUBMITTED_OR_PENDING");
- const response=await fetch("https://graph.microsoft.com/v1.0/users/"+encodeURIComponent(sender)+"/sendMail",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({message,saveToSentItems:true})});
+ const response=await postGraphMail(token,sender,message);
  if(response.status!==202){
   if(response.status>=400&&response.status<500)await env.DB.prepare("DELETE FROM po_mail_dispatch WHERE dispatch_key=? AND state='pending'").bind(dispatchKey).run();
   throw Error("MAIL_SUBMISSION_FAILED_CHECK_SENT_ITEMS");

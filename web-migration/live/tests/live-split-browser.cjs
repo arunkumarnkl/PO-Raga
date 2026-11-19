@@ -18,6 +18,8 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
  catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
 let accountPatch=null;
 let companyProfile={companyName:"Sample Company"}, directory={vendor_data:{rows:[["id","vendor_name"],[19,"Example Drinks Ltd"]],revision:1},contacts:{rows:[["id","name","phone","email"],[11,"Event Lead","07700000011","lead@example.test"]],revision:1}};
+let emailSettings={revision:0,gmailAddress:"test.person@gmail.com",gmailSetup:false,gmailConnected:false,
+ outlookAddress:"kumar@ragasaan.com",outlookSetup:false,internalTo:""};
 let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
 const allMeals=["Breakfast","Lunch","Dinner"];
 let appearance={navigation:"tabs",theme:"plum"},priceRevision=1,priceRequest=null;
@@ -49,6 +51,15 @@ const server=http.createServer(async(req,res)=>{
   if(p==="/api/po/company-profile"){
    if(req.method==="POST"){assert.equal(req.headers["x-csrf-token"],"local");companyProfile=data;}
    return json({profile:companyProfile});
+  }
+  if(p==="/api/po/email-routing")return json({staffingFrom:"eventsteam@ragasaan.com",staffingCc:"staffing@ragasaan.com",poFrom:"kumar@ragasaan.com",directMail:false});
+  if(p==="/api/admin/email-config"){
+   assert.ok(req.headers.cookie?.includes("test-admin=1"));
+   if(req.method==="POST"){
+    assert.equal(data.revision,emailSettings.revision);
+    emailSettings={...emailSettings,...data,revision:data.revision+1};
+   }
+   return json(emailSettings);
   }
   if(p==="/api/po/company-logo"){
    if(req.method==="POST"){
@@ -174,7 +185,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css"].includes(p)){res.statusCode=404;return res.end();}
+  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
@@ -839,7 +850,16 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
-  await adminPage.getByRole("button",{name:/Company Profile/}).click();
+  await adminPage.getByRole("button",{name:"Email Configuration",exact:true}).click();
+  await adminPage.getByText("Google OAuth setup is required before connecting.",{exact:true}).waitFor();
+  assert.equal(await adminPage.getByLabel("Gmail sender",{exact:true}).inputValue(),"test.person@gmail.com");
+  assert.equal(await adminPage.getByRole("button",{name:"Send Gmail test",exact:true}).isDisabled(),true);
+  assert.equal(await adminPage.getByRole("button",{name:"Send Outlook test",exact:true}).isDisabled(),true);
+  await adminPage.getByLabel("Ragasaan test inbox",{exact:true}).fill("internal-test@ragasaan.com");
+  await adminPage.getByRole("button",{name:"Save email settings",exact:true}).click();
+  await adminPage.getByText("Email settings saved. Live routing hasn’t changed.",{exact:true}).waitFor();
+  assert.equal(emailSettings.internalTo,"internal-test@ragasaan.com");
+  assert.equal(await adminPage.locator("#admin-email-staffing").inputValue(),"eventsteam@ragasaan.com");
   await adminPage.getByRole("button",{name:"Edit supplier recipients",exact:true}).click();
   await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
   const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");

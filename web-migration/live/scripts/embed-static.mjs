@@ -27,4 +27,5 @@ const encoded=JSON.stringify(map);
 if(encoded.length>450000)throw Error("Public assets exceed Worker embedding limit");
 fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\nEMBEDDED_ASSETS[\"/\"]=EMBEDDED_ASSETS[\"/index.html\"];\n",{mode:0o600});
 if(!output)fs.writeFileSync(fileURLToPath(new URL("../planning-embedded.mjs",import.meta.url)),"// Public planning assets only.\nexport const PLANNING_ASSETS="+planningEncoded+";\n",{mode:0o600});
+if(!output)fs.writeFileSync(fileURLToPath(new URL("../email-assets-embedded.mjs",import.meta.url)),"// Public Email Configuration UI.\nexport const EMAIL_ASSETS="+JSON.stringify({"/email-config-ui.mjs":fs.readFileSync(path.join(root,"email-config-ui.mjs"),"utf8")})+";\n",{mode:0o600});
 console.log("Embedded "+allowed.length+" public UI files in Worker bundle; no data-master files included.");
