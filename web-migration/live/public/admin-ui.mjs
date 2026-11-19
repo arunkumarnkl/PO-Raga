@@ -128,13 +128,14 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const paneAllowed=tab=>["company","appearance","staffing","staffmatrix","warehouse"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
- const roleLabels={"Admin":"Operations Manager","Standard user":"Planner + PO","Bartenders":"Bar Staff"};
- const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner (view only)",description:"Planning only, with read access."}};
+ const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff"};
+ const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner · Planning only",description:"Edit owned events without PO access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
  function planningPolicy(role,key){
   if(!["planning","staffTiming"].includes(key))return [];
   if(role==="Admin")return key==="planning"?[...ACTIONS]:["view","edit"];
   if(role==="GM")return ["view","edit"];
-  return ["Planner","Standard user"].includes(role)?["view"]:[];
+  if(["Planner","Standard user"].includes(role))return ["view","edit"];
+  return role==="Finance"?["view"]:[];
  }
  const planningFeatures={planning:{label:"Weekly Planning",description:"Open and manage the Planning Sheet.",scope:"Based on the account’s Planning access",actions:ACTIONS},staffTiming:{label:"Staffing Planner",description:"View or edit staffing headcounts and shifts.",scope:"Based on the account’s Planning access",actions:["view","edit"]}};
  function updateRoleMatrix(){
@@ -152,7 +153,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    });cards.append(card);
   }
   $("role-selected").textContent=roleLabels[entry.role]||planningRoles[entry.role]?.name||entry.role;
-  $("role-scope").textContent=protectedRole?"Operations Manager access is protected.":planningOnly?"Planning-only access is shown below. Assign it on a login account row.":entry.needsRepair?"Unreadable policy. Access stays restricted until repaired.":"Changes apply to everyone with this role. PO ownership does not change.";
+  $("role-scope").textContent=protectedRole?"Operations Manager access is protected.":planningOnly?"This role’s fixed access is shown below.":entry.needsRepair?"Unreadable policy. Access stays restricted until repaired.":"Changes apply to everyone with this role. PO ownership does not change.";
   const body=$("role-permissions-body");body.replaceChildren();
   for(const [key,feature] of Object.entries({...planningFeatures,...FEATURES})){
    const row=el("tr"),heading=el("th");heading.scope="row";heading.append(el("strong",feature.label),el("small",feature.description));row.append(heading);
@@ -160,7 +161,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const cell=el("td");row.append(cell);
     if(!feature.actions.includes(action)||feature.adminOnly&&!protectedRole){cell.textContent="—";continue;}
     const fixedPlanning=Object.hasOwn(planningFeatures,key),checkbox=el("input");
-    checkbox.type="checkbox";checkbox.checked=(fixedPlanning?planningPolicy(entry.role,key):roleDraft[key]).includes(action);
+    checkbox.type="checkbox";checkbox.checked=(fixedPlanning?planningPolicy(entry.role,key):entry.role==="Finance"&&["orders","word"].includes(key)?["view"]:roleDraft[key]).includes(action);
     checkbox.disabled=protectedRole||planningOnly||fixedPlanning||key==="word"&&!roleDraft.orders.includes("view");
     checkbox.setAttribute("aria-label",feature.label+" "+action);
     checkbox.addEventListener("change",()=>{

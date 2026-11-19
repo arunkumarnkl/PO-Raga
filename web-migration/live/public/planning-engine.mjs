@@ -26,7 +26,7 @@
   const actions = {
     OPM: ["plan:view", "plan:edit", "plan:manage", "po:view", "po:create", "po:edit", "unit:manage", "venue:manage"],
     GM: ["plan:view", "plan:edit"],
-    Planner: ["plan:view"]
+    Planner: ["plan:view"], Finance:["plan:view"]
   };
   const can = (role, action) => (actions[role] || []).includes(action);
   function parseDay(value) {

@@ -153,6 +153,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      }
      const module=await import("./planning.mjs");
      planningUI=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
+      plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),
       onOpenPO:async(event,options={})=>{
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
        await poUI.openPlanning(context,options);
@@ -178,7 +179,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
 let openedWorkspace=false;
 async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
- signedIn=profile;const label=profile.username+" · "+profile.role;
+ signedIn=profile;const label=profile.username+" · "+(profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Planner");
  $("who").textContent=label;
  $("self-account").hidden=profile.role==="Admin";
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
@@ -189,7 +190,7 @@ async function showProfile(profile){
  $("admin-studio").hidden=true;
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
  $("open-admin-studio").textContent=profile.role==="Admin"?"Admin Settings":"Manage Records";
- $("open-planning").hidden=!(profile.planningOnly||["Admin","Standard user"].includes(profile.role));
+ $("open-planning").hidden=!(profile.finance||profile.planningOnly||["Admin","Standard user"].includes(profile.role));
  $("open-planning-admin").hidden=true;
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
  $("open-po").hidden=profile.planningOnly||!can(profile,"orders","add");
@@ -211,7 +212,7 @@ async function showProfile(profile){
    if(["venues","staffing","vendors","users","staffmatrix","warehouse","grid"].includes(section))try{await planningUI?.show(section);}catch(e){say(e.message);}
    return;
   }
-  if(!profile.planningOnly&&profile.role==="Admin"&&planningEvent){
+  if(!profile.planningOnly&&can(profile,"orders")&&planningEvent&&!profile.finance){
    try{await poUI.openPlanning(await call("/api/planning/event/"+encodeURIComponent(planningEvent)),{applyLatest:query.get("planningMode")==="apply"});}
    catch(e){say("Cannot open the linked PO: "+e.message);}
   }else if(workspace==="build"&&!$("open-po").hidden)$("open-po").click();
@@ -222,18 +223,23 @@ async function showProfile(profile){
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
 const accountAccess={
- "Planner + PO":{role:"Standard user",planningRole:"",description:"View Planning and manage your own POs."},
+ "Planner":{role:"Standard user",planningRole:"",description:"Edit owned events and manage own POs."},
  "Director":{role:"Standard user",planningRole:"GM",description:"View and edit Planning only."},
- "Planner (view only)":{role:"Standard user",planningRole:"Planner",description:"View Planning only."},
+ "Planner · Planning only":{role:"Standard user",planningRole:"Planner",description:"Edit owned events without PO access."},
+ "Finance":{role:"Bartenders",planningRole:"",finance:true,description:"View all staffing, rates and PO history."},
  "Bar Staff":{role:"Bartenders",planningRole:"",description:ROLE_DESCRIPTIONS.Bartenders},
  "Operations Manager":{role:"Admin",planningRole:"",description:ROLE_DESCRIPTIONS.Admin}
 };
 function accountLevel(user){
  const role=user.role,planningRole=role==="Standard user"?user.planning_role||"":"";
- return Object.entries(accountAccess).find(([,p])=>p.role===role&&p.planningRole===planningRole)?.[0]||"";
+ return Object.entries(accountAccess).find(([,p])=>p.role===role&&p.planningRole===planningRole&&!!p.finance===Boolean(user.finance))?.[0]||"";
 }
-function accountLevelOptions(select,chosen="Planner + PO"){
+function accountLevelOptions(select,chosen="Planner"){
  select.replaceChildren(...Object.keys(accountAccess).map(label=>new Option(label,label)));select.value=chosen;
+}
+let plannerContacts=[];
+function plannerOptions(select,value=""){
+ select.replaceChildren(new Option("Not linked",""),...plannerContacts.map(c=>new Option(c.name,String(c.id))));select.value=String(value||"");
 }
 function accountNode(tag,text=""){
  const node=document.createElement(tag);node.textContent=text;return node;
@@ -244,9 +250,10 @@ async function loadUsers(){
  notice.textContent="Loading login accounts…";
  const profile=signedIn;
  try{
-  const {users}=await call("/api/admin/users");
+  const {users,plannerContacts:contacts=[]}=await call("/api/admin/users");
   if(signedIn!==profile||serial!==userLoadSerial)return;
   if(!Array.isArray(users))throw Error("No account list returned.");
+  plannerContacts=contacts;plannerOptions($("new-user-form").elements.plannerContactId);
   body.replaceChildren();notice.textContent=users.length+(users.length===1?" login account":" login accounts");
   for(const user of users){
    const row=body.insertRow(),canEdit=user.username!==profile.username,canRole=canEdit&&!user.protected;
@@ -270,16 +277,22 @@ async function loadUsers(){
     const save=accountNode("button","Save access"),dismiss=accountNode("button","Cancel");
     save.type=dismiss.type="button";dismiss.className="secondary";
     const savedLevel=select.value,login=accountNode("input"),loginLabel=accountNode("label","Login username");
+    const contact=accountNode("select"),contactLabel=accountNode("label","Linked team contact");
+    plannerOptions(contact,user.planner_contact_id);contactLabel.append(contact);
     login.value=user.username;login.maxLength=40;login.minLength=3;login.autocomplete="off";login.disabled=!canRole;
     loginLabel.append(login);select.disabled=!canRole;save.disabled=true;
-    const reflect=()=>{save.disabled=!canRole||(select.value===savedLevel&&login.value.trim()===user.username);details.textContent=accountAccess[select.value]?.description||"";};
-    select.addEventListener("change",reflect);login.addEventListener("input",reflect);
+    const reflect=()=>{
+     contact.disabled=!canRole||!select.value.startsWith("Planner");contactLabel.hidden=contact.disabled;
+     save.disabled=!canRole||(select.value===savedLevel&&login.value.trim()===user.username&&(contact.disabled||contact.value===(user.planner_contact_id||"")));
+     details.textContent=accountAccess[select.value]?.description||"";
+    };
+    select.addEventListener("change",reflect);login.addEventListener("input",reflect);contact.addEventListener("change",reflect);reflect();
     save.addEventListener("click",async()=>{
      if(!canRole||!accountAccess[select.value])return;
      if(!/^[A-Za-z0-9._-]{3,40}$/.test(login.value.trim())){notice.textContent=errorText.INVALID_USERNAME;return;}
      if(!window.confirm("Save changes for "+user.username+"? This signs the user out."))return;
      save.disabled=true;
-     try{await call("/api/admin/users/"+encodeURIComponent(user.id),"PATCH",{...accountAccess[select.value],...(login.value.trim()!==user.username?{username:login.value.trim()}:{})});say("Account access updated.",true);await loadUsers();}
+     try{await call("/api/admin/users/"+encodeURIComponent(user.id),"PATCH",{...accountAccess[select.value],finance:!!accountAccess[select.value].finance,plannerContactId:contact.disabled?"":contact.value,...(login.value.trim()!==user.username?{username:login.value.trim()}:{})});say("Account access updated.",true);await loadUsers();}
      catch(e){notice.textContent=e.message;save.disabled=false;}
     });
     const newPassword=accountNode("input"),passLabel=accountNode("label","Temporary password"),reset=accountNode("button","Reset password");
@@ -290,7 +303,7 @@ async function loadUsers(){
      catch(e){notice.textContent=e.message;}});
     dismiss.addEventListener("click",()=>{editor.remove();edit.focus();});
     const controls=accountNode("div");controls.className="po-live-actions";
-    controls.append(loginLabel,roleLabel,save,passLabel,reset,dismiss);td.append(controls,details);
+    controls.append(loginLabel,roleLabel,contactLabel,save,passLabel,reset,dismiss);td.append(controls,details);
     (canRole?select:newPassword).focus();
    });
    remove.addEventListener("click",async()=>{
@@ -344,11 +357,15 @@ $("close-recipes").addEventListener("click",()=>{showTool(null);$("open-recipes"
 $("recipe-filter").addEventListener("input",recipeResults);
 const newUserForm=$("new-user-form");
 accountLevelOptions(newUserForm.elements.role);
-function showNewRoleDescription(){$("new-user-role-description").textContent=accountAccess[newUserForm.elements.role.value]?.description||"";}
+function showNewRoleDescription(){
+ const r=newUserForm.elements.role.value,c=newUserForm.elements.plannerContactId;
+ c.disabled=!r.startsWith("Planner");c.parentElement.hidden=c.disabled;
+ $("new-user-role-description").textContent=accountAccess[r]?.description||"";
+}
 newUserForm.elements.role.addEventListener("change",showNewRoleDescription);showNewRoleDescription();
 newUserForm.addEventListener("submit",async(event)=>{
  event.preventDefault();const form=event.currentTarget,values=fields(form);buttonBusy(form,true);
- try{await call("/api/admin/users","POST",{username:values.username,password:values.password,...accountAccess[values.role]});
+ try{await call("/api/admin/users","POST",{username:values.username,password:values.password,...accountAccess[values.role],plannerContactId:values.plannerContactId||""});
   form.reset();showNewRoleDescription();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });

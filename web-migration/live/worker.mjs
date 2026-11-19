@@ -10,7 +10,7 @@ import {PLANNING_ASSETS} from "./planning-embedded.mjs";
 import {EMBEDDED_ASSETS} from "./static-embedded.mjs";
 import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,verifyPassword,cookieValue,sameOrigin,secureSecretMatch,equalBytes} from "./auth.mjs";
 import {getCatalog} from "./catalog.mjs";
-import {calculationRoute,optionsRoute} from "./po-api.mjs";
+import {calculationRoute,optionsRoute,loadLookupMasters} from "./po-api.mjs";
 import {historyRoute} from "./po-history.mjs";
 import {loadCompanyLogo,readLogoUpload} from "./company-logo.mjs";
 import {adminStudioRoute} from "./admin-studio.mjs";
@@ -36,8 +36,9 @@ async function sessionFor(request,db){
  const token=cookieValue(request.headers.get("Cookie"),"ragasaan_session");
  if(!/^[A-Za-z0-9_-]{40,90}$/.test(token))return null;
  const hash=await sha256Hex(token);
- const session=await db.prepare("SELECT s.token_hash,s.csrf_token,s.expires_at,u.id,u.username,u.role,u.must_reset,p.permissions_json FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id LEFT JOIN auth_role_permissions p ON p.role=u.role WHERE s.token_hash=? AND s.expires_at>? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(hash,now()).first();
+ const session=await db.prepare("SELECT s.token_hash,s.csrf_token,s.expires_at,u.id,u.username,u.role,u.must_reset,p.permissions_json,a.finance,a.planner_contact_id FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id LEFT JOIN auth_role_permissions p ON p.role=u.role LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(hash,now()).first();
  if(!session)return null;
+ session.finance=session.role==="Bartenders"&&Number(session.finance)===1;
  if(session.role!=="Admin"&&session.permissions_json){
   try{session.permissions=normalizePermissions(JSON.parse(session.permissions_json));}
   catch{session.permissions=defaults("");}
@@ -123,21 +124,37 @@ function planningAssignment(db,id,planningRole){
  return planningRole?[db.prepare("INSERT INTO weekly_planning_members(user_id,role) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role").bind(id,planningRole)]:
  [db.prepare("DELETE FROM weekly_planning_members WHERE user_id=?").bind(id)];
 }
+async function accessAssignment(db,id,info,role){
+ const hasFinance=Object.hasOwn(info,"finance"),hasContact=Object.hasOwn(info,"plannerContactId");
+ if(!hasFinance&&!hasContact)return [];
+ if(hasFinance&&typeof info.finance!=="boolean")throw Error("INVALID_ROLE");
+ const finance=info.finance===true,contact=info.plannerContactId??"";
+ if(finance&&(role!=="Bartenders"||contact)||typeof contact!=="string"||contact.length>64||contact&&(role!=="Standard user"||info.planningRole==="GM"))throw Error("INVALID_ROLE");
+ if(contact&&!(await loadLookupMasters(db)).contacts.some(c=>String(c.id)===contact))throw Error("UNKNOWN_PLANNER_CONTACT");
+ if(!finance&&!contact)return [db.prepare("DELETE FROM auth_staff_access WHERE user_id=?").bind(id)];
+ return [db.prepare("INSERT INTO auth_staff_access(user_id,finance,planner_contact_id) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET finance=excluded.finance,planner_contact_id=excluded.planner_contact_id").bind(id,finance?1:0,contact)];
+}
 async function listUsers(db){
- const result=await db.prepare("SELECT u.id,u.username,u.role,u.must_reset,u.created_at,m.role AS planning_role,EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=u.id) AS protected FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id WHERE NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username COLLATE NOCASE").all();
- return json({ok:true,users:result.results||[]});
+ const result=await db.prepare("SELECT u.id,u.username,u.role,u.must_reset,u.created_at,m.role AS planning_role,a.finance,a.planner_contact_id,EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=u.id) AS protected FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username COLLATE NOCASE").all();
+ const lookup=await loadLookupMasters(db);
+ return json({ok:true,users:result.results||[],plannerContacts:lookup.contacts.map(({id,name})=>({id,name}))});
 }
 async function createUser(request,db,session){
  const info=await body(request),username=String(info.username||"").trim(),role=String(info.role||"Standard user"),password=info.password;
  if(!usernameValid(username)||!ROLES.includes(role)||!passwordValid(password,username)||!planningRoleValid(role,info.planningRole))return fault(422,"INVALID_USER_DETAILS");
  try{
-  const id=crypto.randomUUID();await db.batch([
+  const id=crypto.randomUUID(),assignment=await accessAssignment(db,id,info,role);
+  await db.batch([
    db.prepare("INSERT INTO auth_users (id,username,password_hash,role,must_reset,created_at) VALUES (?,?,?,?,?,?)").bind(id,username,await hashPassword(password),role,1,now()),
-   ...planningAssignment(db,id,info.planningRole||undefined),
+   ...planningAssignment(db,id,info.planningRole||undefined),...assignment,
    db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_created",now())
   ]);
   return json({ok:true,id,username,role,planning_role:info.planningRole||null,mustReset:true},201);
- }catch{return fault(409,"USERNAME_ALREADY_EXISTS_OR_WRITE_FAILED");}
+ }catch(e){
+  if(["INVALID_ROLE","UNKNOWN_PLANNER_CONTACT"].includes(e.message))return fault(422,e.message);
+  if(/auth_staff_access.planner_contact_id/i.test(e.message))return fault(409,"PLANNER_CONTACT_IN_USE");
+  return fault(409,"USERNAME_ALREADY_EXISTS_OR_WRITE_FAILED");
+ }
 }
 async function updateRole(request,db,session,userId){
  const info=await body(request),role=info.role,username=typeof info.username==="string"?info.username.trim():undefined;
@@ -151,12 +168,17 @@ async function updateRole(request,db,session,userId){
   db.prepare("UPDATE auth_users SET role=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(role,userId):
   db.prepare("UPDATE auth_users SET role=?,username=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(role,username,userId);
  try{
+  const assignment=await accessAssignment(db,userId,info,role);
   await db.batch([
-   change,...planningAssignment(db,userId,info.planningRole),
+   change,...planningAssignment(db,userId,info.planningRole),...assignment,
    db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(userId),
    db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_role_changed",now())
   ]);
- }catch(e){if(/unique constraint/i.test(String(e.message)))return fault(409,"USERNAME_ALREADY_EXISTS");throw e;}
+ }catch(e){
+  if(["INVALID_ROLE","UNKNOWN_PLANNER_CONTACT"].includes(e.message))return fault(422,e.message);
+  if(/auth_staff_access.planner_contact_id/i.test(e.message))return fault(409,"PLANNER_CONTACT_IN_USE");
+  if(/unique constraint/i.test(String(e.message)))return fault(409,"USERNAME_ALREADY_EXISTS");throw e;
+ }
  return json({ok:true});
 }
 async function resetPassword(request,db,session,userId){
@@ -182,12 +204,13 @@ async function deleteUser(db,session,userId){
   db.prepare("UPDATE auth_users SET username='~deleted~'||id,password_hash='!',must_reset=1 WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=auth_users.id) AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id)").bind(userId),
   db.prepare("INSERT INTO auth_user_deletions (user_id,deleted_by,deleted_at) SELECT ?,?,? WHERE changes()=1").bind(userId,session.id,stamp),
   db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) SELECT ?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"user_deleted:"+userId,stamp),
+  db.prepare("DELETE FROM auth_staff_access WHERE user_id=? AND EXISTS (SELECT 1 FROM auth_user_deletions WHERE user_id=?)").bind(userId,userId),
   db.prepare("DELETE FROM auth_sessions WHERE user_id=? AND EXISTS (SELECT 1 FROM auth_user_deletions WHERE user_id=?)").bind(userId,userId)
  ]);
  if(!results[0]?.meta?.changes)return fault(404,"USER_NOT_FOUND");
  return json({ok:true});
 }
-const publicProfile=session=>({ok:true,username:session.username,role:session.role,mustReset:!!session.must_reset,csrf:session.csrf_token,permissions:session.permissions??defaults(session.role)});
+const publicProfile=session=>({ok:true,username:session.username,role:session.role,finance:session.finance===true,mustReset:!!session.must_reset,csrf:session.csrf_token,permissions:session.permissions??defaults(session.role)});
 async function rolePermissions(request,db,session){
  if(request.method==="GET"){
   const rows=(await db.prepare("SELECT role,permissions_json,revision FROM auth_role_permissions").all()).results||[];
@@ -224,7 +247,11 @@ async function route(request,env){
  if(path==="/api/setup/admin"&&method==="POST")return installAdmin(request,env);
  if(path==="/api/auth/login"&&method==="POST")return signIn(request,env);
  const session=await sessionFor(request,env.DB);
- if(path==="/api/auth/me"&&method==="GET")return session?json({...publicProfile(session),planningOnly:(await planningAccess(env.DB,session)).exclusive}):anonymous();
+ if(path==="/api/auth/me"&&method==="GET"){
+  if(!session)return anonymous();
+  const access=await planningAccess(env.DB,session);
+  return json({...publicProfile(session),planningOnly:access.exclusive,planningRole:access.role});
+ }
  if(path==="/api/auth/logout"&&method==="POST"){
   if(!session)return anonymous();if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   await env.DB.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(session.token_hash).run();
@@ -234,6 +261,7 @@ async function route(request,env){
  if(!session)return anonymous();
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
  const access=await planningAccess(env.DB,session);
+ session.planningRole=access.role;
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
  if(access.exclusive&&(method!=="GET"||!["/api/po/workspace-settings","/api/po/email-routing","/api/po/company-logo","/api/po/titles"].includes(path)))return fault(403,"ROLE_FORBIDDEN");
  if(path==="/api/po/email-routing"){

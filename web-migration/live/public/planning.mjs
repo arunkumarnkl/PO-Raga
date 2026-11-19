@@ -26,9 +26,9 @@ const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"U
 const localKey="raga-planning-view";
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let venueFilters={};
-const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner"};
-async function api(path="/api/planning",input){
-  const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method:"POST",body:JSON.stringify(input)}:{})});
+const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
+async function api(path="/api/planning",input,method="POST"){
+  const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
   const j=await r.json();
   if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",LOGIN_REQUIRED:"Sign in to the PO workspace to open planning.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
   return j;
@@ -74,6 +74,8 @@ $("drawer").addEventListener("close",()=>{if(refreshNeeded)refreshPlanning();});
 let PMode="week",month=(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start.slice(0,7),year=month.slice(0,4),showCalc=true;
 const hour=x=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:2}).format(x);
 const allowed = action => E.can(role,action);
+const editOwn=e=>role==="Planner"&&e?.canEdit===true;
+const canEditEvent=e=>allowed("plan:edit")||editOwn(e);
 const plan = () => byId(state.plans,state.selected) || state.plans[0];
 const event = id => byId(state.events,id);
 const item = id => byId(E.itemList(state),id);
@@ -111,7 +113,16 @@ async function store(message = "", finish = true) {
   const selected=state.selected;
   const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
-    load(await api("/api/planning",{revision,state:clean}),selected);
+    if(role==="Planner"){
+     const changed=clean.events.filter(e=>{
+      const old=stable.events.find(x=>x.id===e.id);
+      if(!old)return true;
+      const {po,inputStamp,dispatchFingerprint,packageLabel,...data}=old;
+      return JSON.stringify(e)!==JSON.stringify(data);
+     });
+     if(changed.length!==1||!editOwn(event(changed[0].id)))throw Error("Save one event assigned to you at a time.");
+     load(await api("/api/planning/event/"+encodeURIComponent(changed[0].id),{revision,event:changed[0]},"PATCH"),selected);
+    }else load(await api("/api/planning",{revision,state:clean}),selected);
     if(finish)close();await renderSelected();say(message);changes?.postMessage("planning-updated");return true;
   }catch(e){
     state=E.clone(stable);
@@ -216,16 +227,16 @@ function eventDetails(e) {
   show(eventLabel(e),`<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <div class="actions">${allowed("plan:edit")?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id)+button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <div class="actions">${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id)+button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
-  if (!allowed("plan:edit")) return;
+  if (!canEditEvent(existing)) return;
   const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
   const people=[["","Not set"],...lookup(state.people)];
   const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>!v.temporary||v.id===x.venueId))];
   const body=fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
    field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Event name",x.title,"text",'maxlength="100"')+select("venue","Venue",venueOptions,x.venueId,"required")+
-   select("planner","Planner",people,x.plannerId)+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
+   select("planner","Planner",people,x.plannerId,role==="Planner"?"disabled":"")+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
    select("dayContact","Contact on the day · choose planner",people,x.dayContactId)+field("dayName","Day contact name",x.dayName,"text",'maxlength="80"')+
    field("dayPhone","Day contact phone",x.dayPhone,"tel",'maxlength="35"'))+
    '<datalist id="hall-options"></datalist><datalist id="session-options"><option>Breakfast</option><option>Lunch</option><option>Reception</option><option>Dinner</option><option>Hi Tea</option><option>Late Night Snack</option></datalist>'+
@@ -240,14 +251,14 @@ function editEvent(existing) {
     const extras=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(read("extraQty",i)),hall:read("extraHall",i)}));
     const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayContactId,x.dayName,x.dayPhone,x.plannerId,x.arrivalTime||""])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayContact"),val(f,"dayName"),val(f,"dayPhone"),val(f,"planner"),val(f,"arrivalTime")]);
     const extraChanged=JSON.stringify(x.extras)!==JSON.stringify(extras);
-    Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,arrivalTime:val(f,"arrivalTime"),title:val(f,"title"),plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
+    Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,arrivalTime:val(f,"arrivalTime"),title:val(f,"title"),plannerId:role==="Planner"?x.plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
       dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),sessions,extras});
     if(!existing){
       const choice=val(f,"event-plan");
       x.planId=choice==="auto"&&allowed("plan:manage")?E.datePlan(state,date,[...state.events.map(y=>y.date),date],uid).id:choice;
       state.events.push(x);
     }else if(poChanged||extraChanged)E.markChange(x,poChanged);
-    M.autoNumbers(state);
+    if(role!=="Planner")M.autoNumbers(state);
     const assigned=byId(state.plans,x.planId);
     store("Event saved."+(!E.contains(assigned,date)?" Its date falls outside the assigned plan’s date range.":""));
   });
@@ -308,7 +319,7 @@ function bindStaffingControls(frm){
   managers();
 }
 function po(e,{applyLatest=false}={}){
-  if(!allowed("po:view"))return;
+  if(!allowed("po:view")&&!(editOwn(e)&&cfg.plannerPO))return;
   if(e.po?.status==="Deleted"){say("This linked PO was deleted. Restore it in Stored POs before reopening it.");return;}
   if(workspaceMode&&typeof cfg.onOpenPO==="function"){
     close();
@@ -605,6 +616,11 @@ function emailStaffingPlan(){
  return reviewPlanningMail("staffing",filteredPeriodEvents(viewPeriod()));
 }
 
+function viewFinanceRates(){
+ if(role!=="Finance")return;
+ show("Staffing rates · read only",table(["Contact","Agency","Role","Hourly","Single shift","Double shift"],
+  state.staffRecords.map(x=>`<tr>${td(html(x.name))}${td(html(x.agency||byId(state.teams,x.agencyId)?.name||"—"))}${td(html(x.role))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}</tr>`).join("")||empty("No staffing rates saved.",6)));
+}
 function planViewV2() {
   const p=plan(), active=viewPeriod();
   const periodEvents=filteredPeriodEvents(active);
@@ -618,6 +634,7 @@ function planViewV2() {
     <select id="plan-mode" aria-label="Planning view">${options([["week","Weekly"],["month","Monthly"],["year","Yearly"]],PMode)}</select>
     ${PMode==="month"?`<label>Month <input type="month" id="active-month" value="${html(month)}"></label>`:PMode==="year"?`<label>Year <input type="number" id="active-year" min="2000" max="2100" step="1" value="${html(year)}"></label>`:`<select id="active-plan" aria-label="Planning period">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select><span class="badge grey">${html(p.mode)}</span>`}
     ${allowed("plan:manage")?button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import"):""}
+    ${role==="Finance"?button("View staffing rates","finance-rates"):""}
     ${allowed("plan:edit")?button("Upload event sheet","event-sheet")+button("Email staffing plan","email-staffing")+button("+ Add event","add-event","","primary"):""}
   </div></div>
   <div class="milestones"><strong>Fri · Staffing</strong><strong>Mon · Drinks</strong><strong>Tue · Unit list</strong>
@@ -655,7 +672,7 @@ function bookingV2(e,k) {
   const note=k==="Linen"?"Linen is tracked separately, including extra theme linen at Full Hire venues.":k==="Ice"?"Venue availability suggests the starting status. Confirm the requirement for this event.":"Use the venue profile to check what the venue supplies. Warehouse CCLG lines feed From Unit.";
   const choices=[["","No supplier"],...M.contactsFor(state,type).map(x=>[x.name,x.name])];
   if(b.supplier&&!choices.some(x=>x[0]===b.supplier))choices.push([b.supplier,b.supplier+" (saved)"]);
-  if(!allowed("plan:edit")){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}<p>${html(note)}</p>`);return;}
+  if(!canEditEvent(e)){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}<p>${html(note)}</p>`);return;}
   const unitBody=k==="CCG"&&allowed("unit:manage")?`<h3>CCLG items to send from Unit</h3><div id="ccg-entries">${(e.ccgUnit||[]).map(extraRow).join("")}</div>${button("+ Add Unit item","add-ccg-unit")}`:"";
   form(title,fields(select("status","Booking status",workflowOptions("booking",current),current)+select("supplier","Supplier · "+type,choices,b.supplier))+
     profile+`<p class="muted">${html(note)}</p>`+unitBody,f=>{
@@ -694,13 +711,16 @@ function staffCalcPanel(e,{legacy=false}={}){
       const stateLabel=staged[kind]?.source==="manual"||staged[kind]?.basis===r.basis?"Reviewed · save to apply":review==="confirmed"?"Formula count confirmed":review==="set"?"Saved count kept · confirm before replacing it":review==="stale"?"Previously confirmed formula changed · review required":"Review and confirm before use";
       const detail=r.count==null?(kind==="bar"?(r.pax?"Enter a manual Bar Staff count above the upper guest limit.":"Add an evening guest count or enter Bar Staff manually."):(r.missing||[]).join(" ")):r.count+" suggested · "+formula+". "+stateLabel+".";
       return `<p class="${review==="confirmed"||staged[kind]?.source==="manual"||staged[kind]?.basis===r.basis?"muted":"notice warning"}"><strong>${label} · ${r.count==null?"Needs input":"Formula suggestion"}</strong> ${html(detail)}
-      ${allowed("plan:edit")&&r.count!=null&&review!=="confirmed"?`<button type="button" data-confirm-count="${kind}">Use and confirm ${label} count</button>`:""}
-      ${allowed("plan:edit")&&review==="stale"?`<button type="button" data-manual-count="${kind}">Keep ${label} count as manual</button>`:""}</p>`;
+      ${canEditEvent(e)&&r.count!=null&&review!=="confirmed"?`<button type="button" data-confirm-count="${kind}">Use and confirm ${label} count</button>`:""}
+      ${canEditEvent(e)&&review==="stale"?`<button type="button" data-manual-count="${kind}">Keep ${label} count as manual</button>`:""}</p>`;
     }).join("");
   };
   const shiftTable=rows=>table(["Shift","Staff","Shift times","Break (mins)","Hours"],rows.map(x=>`<tr>${td(html(x.label))}${td(x.count)}${td(html(x.start+"–"+x.end))}${td(M.actualShift(x).breakMinutes)}${td(hour(M.actualShift(x).minutes/60))}</tr>`).join("")||empty("No shifts recorded.",5));
-  if(!allowed("plan:edit")){
-    show(title,header+timingSummary+`<p>${flag(s.status)} · ${html(agencyName(s)||"No staffing agency assigned")}</p>`+
+  if(!canEditEvent(e)){
+    const rates=role==="Finance"?table(["Agency contact","Role","Hourly rate","Single shift","Double shift"],
+     state.staffRecords.filter(x=>x.id===s.managerId||Object.values(s.assignments||{}).includes(x.id)||s.teamId&&(x.agencyId===s.teamId||x.agency&&M.norm(x.agency)===M.norm(agencyName(s))))
+      .map(x=>`<tr>${td(html(x.name))}${td(html(x.role))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}</tr>`).join("")||empty("No applicable rates are recorded.",5)):"";
+    show(title,header+timingSummary+rates+`<p>${flag(s.status)} · ${html(agencyName(s)||"No staffing agency assigned")}</p>`+
       table(["Role","Required","Assigned"],roles.filter(k=>E.staffCount(s,k)||E.staffAssignment(s,k)).map(k=>`<tr>${td(html(k))}${td(E.staffCount(s,k))}${td(html(nameOf(state.staffRecords,E.staffAssignment(s,k))))}</tr>`).join("")||empty("No staffing roles recorded for this event.",3))+
       suggestionMarkup(M.staffingSuggestions(state,e))+"<h3>Floor Staff shifts</h3>"+shiftTable(e.waiterShifts||[])+"<h3>Bar Staff shifts</h3>"+shiftTable(e.barShifts||[]));
     return;
@@ -796,7 +816,7 @@ function drinkPackages(e) {
     },{save:deleted?"Save packages":"Save packages & open Build PO",extra:deleted?"":'<button type="submit" data-save-only="1">Save packages only</button>'});
 }
 function eventSheetPanel(preferred) {
-  if(!allowed("plan:edit"))return;
+  if(!canEditEvent(preferred))return;
   const W=globalThis.WeeklyImport;
   show("Upload event sheet",'<p>Choose the planner’s Word event sheet to update an existing event.</p>'+
     fields(field("event-sheet-file","Word event sheet","","file",'id="event-sheet-file" accept=".docx"'))+
@@ -810,7 +830,7 @@ function eventSheetPanel(preferred) {
     try{
       const sheet=await W.loadEventSheet(selected);
       if(id!==request||!view.isConnected)return;
-      const matches=W.eventSheetMatches(state,sheet);
+      const matches=W.eventSheetMatches(state,sheet).filter(canEditEvent);
       const about='<p><strong>'+html(sheet.venue)+'</strong> · '+html(dateText(sheet.date,true))+
         (sheet.reference?' · Ref '+html(sheet.reference):'')+'</p>';
       if(!matches.length){
@@ -1116,13 +1136,14 @@ host.addEventListener("click",ev=>{
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
    case "share":share();break;case "add-event":editEvent();break;
    case "email-staffing":emailStaffingPlan();break;
+   case "finance-rates":viewFinanceRates();break;
    case "email-cclg":if(e)reviewPlanningMail("cclg",[e]);break;
    case "event":if(e)eventDetails(e);break;
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
    case "add-extra":$("extra-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
    case "add-staff-shift":{
-    if(!e||!allowed("plan:edit")||!Object.hasOwn(M.staffingRoles,sub))break;
+    if(!canEditEvent(e)||!Object.hasOwn(M.staffingRoles,sub))break;
     const frm=$("active-form"),count=frm?.querySelector('[data-role-count="'+sub+'"]')?.value;
     const target=sub==="bar"?"bar-shifts":"waiter-shifts";
     if($(target)?.children.length>=50){failure("This event can hold up to 50 shifts for each role.");break;}

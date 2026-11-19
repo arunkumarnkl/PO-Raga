@@ -477,7 +477,7 @@
 <div class="role-toolbar"><div><h4>Login accounts</h4><small>Access changes sign the account out.</small></div><button id="reload-user-accounts" type="button" class="secondary">Refresh accounts</button></div>
 <details><summary>Add login account</summary><form id="new-user-form" class="horizontal">
 <label>New username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._\-]+"></label>
-<label>Access level<select name="role"></select></label><p id="new-user-role-description" class="po-hint"></p>
+<label>Access level<select name="role"></select></label><label>Linked team contact<select name="plannerContactId"></select></label><p id="new-user-role-description" class="po-hint"></p>
 <label>Temporary password<input name="password" type="password" autocomplete="new-password" required minlength="14" maxlength="128"></label><button type="submit">Add user</button></form></details>
 <p id="user-accounts-status" role="status" aria-live="polite"></p>
 <div class="tablewrap"><table class="role-matrix"><thead><tr><th scope="col">Login</th><th scope="col">Access level</th><th scope="col">Password reset</th><th scope="col">Actions</th></tr></thead><tbody id="users-body"></tbody></table></div></section>

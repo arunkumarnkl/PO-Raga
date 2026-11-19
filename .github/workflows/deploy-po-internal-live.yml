@@ -134,6 +134,10 @@ jobs:
           set -euo pipefail
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0011_po_company_profile.sql
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT singleton,company_name,address,phone,email,website,vat_number,registration_number,purchasing_contact,po_footer FROM po_company_profile LIMIT 0"
+      - name: Apply and verify additive application access schema
+        run: |
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0012_application_access.sql
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT user_id,finance,planner_contact_id FROM auth_staff_access LIMIT 0"
       - name: Deploy authenticated Worker with existing D1 and login secret
         shell: bash
         run: |

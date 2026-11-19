@@ -587,3 +587,56 @@ test("CCLG email takes its To group from the saved supplier and needs a purchase
   assert.equal((await noCredentials.json()).error,"MAILBOX_CONNECTION_REQUIRED");
  }finally{sql.close();}
 });
+
+test("Planner event writes enforce the saved assignment and never edit the other event",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const init=await load(request);
+  init.state.events=[
+   {...event(init.state),id:"event-own",plannerId:"2",title:"Assigned to me"},
+   {...event(init.state),id:"event-other",plannerId:"3",title:"Different planner"}
+  ];
+  assert.equal((await save(request,init)).status,200);
+  sql.prepare("INSERT INTO auth_staff_access(user_id,planner_contact_id) VALUES (?,?)").run(PLANNER,"2");
+  let planner=await load(request,PLANNER),[first,other]=planner.state.events;
+  assert.equal(first.canEdit,true);assert.equal(other.canEdit,false);
+  assert.equal(first.ownerAccountId,undefined);
+  const patch=(e)=>request("/api/planning/event/"+e.id,PLANNER,{revision:planner.revision,event:e},"PATCH");
+  assert.equal((await patch({...other,title:"Not allowed",canEdit:true})).status,403);
+  assert.equal((await patch({...first,plannerId:"3"})).status,403);
+  assert.equal((await patch({...first,planId:"other-plan"})).status,403);
+  assert.equal((await save(request,planner,PLANNER)).status,403);
+  assert.equal((await patch({...first,title:"My update"})).status,200);
+  planner=await load(request,PLANNER);
+  assert.equal(planner.state.events.find(e=>e.id===first.id).title,"My update");
+  assert.equal(planner.state.events.find(e=>e.id===other.id).title,"Different planner");
+ }finally{sql.close();}
+});
+
+test("Finance reads staffing shifts, rates and all PO history without write access",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const init=await load(request),e=event(init.state);
+  e.waiterShifts=[{label:"Late shift",count:4,start:"20:00",end:"00:00",breakMinutes:15}];
+  init.state.events.push(e);
+  init.state.staffRecords=[{id:"finance-rate",name:"Example staff",role:"Floor waiter",rate:17.25}];
+  assert.equal((await save(request,init)).status,200);
+  sql.prepare("INSERT INTO auth_staff_access(user_id,finance) VALUES (?,1)").run(BART);
+  const id="88888888-8888-4888-8888-888888888888";
+  sql.prepare("INSERT INTO po_orders(id,po_number,created_by,event_name,event_date,venue,status,plan_json,snapshot_json,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,'Draft','{}','{}',1,?,?)")
+   .run(id,"RAG-2026-09888",ROOT,"Finance test","2026-11-21","Test venue",now(),now());
+  const finance=await load(request,BART);
+  assert.equal(finance.role,"Finance");
+  assert.equal(finance.state.staffRecords[0].rate,17.25);
+  assert.equal(finance.state.events[0].waiterShifts[0].count,4);
+  assert.equal(finance.state.events[0].canEdit,false);
+  assert.equal(finance.state.users.length,0);
+  const found=await (await request("/api/po/orders",BART)).json();
+  assert.equal(found.orders[0].id,id);
+  assert.equal((await request("/api/po/orders/"+id,BART)).status,200);
+  assert.equal((await request("/api/po/orders/"+id,BART,{expectedRevision:1},"PATCH")).status,403);
+  assert.equal((await request("/api/po/orders/"+id+"/send-mail",BART,{expectedRevision:1})).status,403);
+  assert.equal((await save(request,finance,BART)).status,403);
+  assert.equal((await request("/api/admin/users",BART)).status,403);
+ }finally{sql.close();}
+});
