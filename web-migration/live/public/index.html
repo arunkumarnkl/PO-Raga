@@ -275,6 +275,7 @@
     <button type="button" data-admin-tab="warehouse" class="secondary">Warehouse Items</button>
     <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts &amp; Access</button>
     <button type="button" data-admin-tab="company" class="secondary">🏢 Company Profile</button>
+    <button type="button" data-admin-tab="email" class="secondary">Email Configuration</button>
     <button type="button" data-admin-tab="appearance" class="secondary" hidden>Appearance</button>
     
   </nav>
@@ -316,7 +317,10 @@
       <button type="button" id="admin-company-profile-save" disabled>Save company details</button>
       <p id="admin-company-profile-status" role="status" aria-live="polite"></p>
     </fieldset>
-    <h3>Email routing</h3>
+  </section>
+  <section class="admin-pane" data-admin-pane="email" hidden>
+    <div id="admin-email-config"></div>
+    <h3>Live email routing</h3>
     <fieldset class="po-appearance-options">
       <legend>Staffing emails</legend>
       <label>From<input id="admin-email-staffing" readonly></label>

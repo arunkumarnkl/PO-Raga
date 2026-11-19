@@ -15,6 +15,8 @@ import {historyRoute} from "./po-history.mjs";
 import {loadCompanyLogo,readLogoUpload} from "./company-logo.mjs";
 import {adminStudioRoute} from "./admin-studio.mjs";
 import {MAIL_ROUTES,mailConfigured} from "./email-routing.mjs";
+import {emailAccountRoute,googleMailCallback} from "./email-accounts.mjs";
+import {EMAIL_ASSETS} from "./email-assets-embedded.mjs";
 const SESSION_SECONDS=8*60*60,WINDOW_SECONDS=15*60,MAX_FAILURES=6;
 const safeHeaders={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"};
 function json(value,status=200,extra={}){return new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json; charset=utf-8",...safeHeaders,...extra}});}
@@ -246,6 +248,7 @@ async function route(request,env){
  if(path==="/api/setup/status"&&method==="GET")return json({ok:true,needsSetup:!(await installation(env.DB))});
  if(path==="/api/setup/admin"&&method==="POST")return installAdmin(request,env);
  if(path==="/api/auth/login"&&method==="POST")return signIn(request,env);
+ if(path==="/api/admin/email-config/google/callback"&&method==="GET")return googleMailCallback(request,env);
  const session=await sessionFor(request,env.DB);
  if(path==="/api/auth/me"&&method==="GET"){
   if(!session)return anonymous();
@@ -260,6 +263,11 @@ async function route(request,env){
  if(path==="/api/auth/password"&&method==="POST")return changePassword(request,env.DB,session);
  if(!session)return anonymous();
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
+ if(path==="/api/admin/email-config"||path.startsWith("/api/admin/email-config/")){
+  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+  if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  return emailAccountRoute(request,env,session,{json,body,audit});
+ }
  const access=await planningAccess(env.DB,session);
  session.planningRole=access.role;
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
@@ -359,7 +367,7 @@ export default {async fetch(request,env){
    const bytes=Uint8Array.from(atob(image),c=>c.charCodeAt(0));
    return new Response(bytes,{headers:{"Content-Type":"image/jpeg","Cache-Control":"public, max-age=86400","X-Content-Type-Options":"nosniff"}});
   }
-  const assets=Object.hasOwn(PLANNING_ASSETS,asset)?PLANNING_ASSETS:EMBEDDED_ASSETS;
+  const assets=Object.hasOwn(EMAIL_ASSETS,asset)?EMAIL_ASSETS:Object.hasOwn(PLANNING_ASSETS,asset)?PLANNING_ASSETS:EMBEDDED_ASSETS;
   if(Object.hasOwn(assets,asset)){
    const jpeg=asset.startsWith("/recipe-photos/")&&asset.endsWith(".jpg");
    const type=jpeg?"image/jpeg":asset.endsWith(".css")?"text/css; charset=utf-8":asset.endsWith(".mjs")?"text/javascript; charset=utf-8":"text/html; charset=utf-8";
