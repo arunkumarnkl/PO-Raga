@@ -1,5 +1,5 @@
 import {vendorMailGroup,warehouseMailGroup,sendSavedPO} from "./email-routing.mjs";
-import {getPlanningEvent,syncPlanningFromPO,plannerOwnsEvent,plannerMayWriteLinkedPO} from "./weekly-planning.mjs";
+import {getPlanningEvent,syncPlanningFromPO,plannerOwnsEvent,plannerMayAccessLinkedPO,plannerOrderScopeSQL} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
@@ -80,7 +80,8 @@ export async function historyRoute(request,env,session,csrfOkay){
   const admin=session.role==="Admin"||session.finance,status=url.searchParams.get("deleted")==="1"?"Cancelled":"Draft";
   const venue=(url.searchParams.get("venue")||"").trim();
   if(venue.length>180)return refuse("INVALID_ARCHIVE_VENUE",422);
-  const where=admin?"WHERE status=? ":"WHERE created_by=? AND status=? ",scope=admin?[status]:[session.id,status];
+  const where=(admin?"WHERE status=? ":"WHERE created_by=? AND status=? ")+(planner?"AND "+plannerOrderScopeSQL+" ":"");
+  const scope=admin?[status]:[session.id,status,...(planner?[planner.id,planner.planner_contact_id||""]:[])];
   const query="SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders "+where+(venue?"AND venue COLLATE NOCASE = ? ":"")+"ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET ?";
   const [page,facets]=await Promise.all([
    env.DB.prepare(query).bind(...scope,...(venue?[venue]:[]),offset).all(),
@@ -131,7 +132,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  const record=await env.DB.prepare("SELECT * FROM po_orders WHERE id=?").bind(id).first();
  if(!record)return refuse("NOT_FOUND",404);
  if(!owns(record,session))return refuse("ROLE_FORBIDDEN",403);
- if(planner&&method!=="GET"&&segments[3]!=="docx"&&!await plannerMayWriteLinkedPO(env.DB,planner,id))return refuse("ROLE_FORBIDDEN",403);
+ if(planner&&!await plannerMayAccessLinkedPO(env.DB,planner,id))return refuse("ROLE_FORBIDDEN",403);
 
  if(segments.length===4&&segments[3]==="planning-sync"&&method==="POST"){
   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);

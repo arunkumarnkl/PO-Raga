@@ -641,7 +641,7 @@ function planViewV2() {
    <label><input id="show-calc" type="checkbox" ${showCalc?"checked":""}> Staff calculation</label>
    ${PMode==="week"?`<label><input id="browse-days" type="checkbox" ${browse?"checked":""}> Browse by event date</label>`:""}
    <label><input id="attention" type="checkbox" ${attention?"checked":""}> Needs attention</label></div>
-  <div class="tools">${select("venue-filter","Filter by venue",[["","All venues"],...lookup(state.venues)],venueFilter,'id="plan-venue-filter"')}${select("planner-filter","Filter by planner",[["","All planners"],...lookup(state.people)],plannerFilter,'id="plan-planner-filter"')}</div>
+  <div class="tools">${select("venue-filter","Filter by venue",[["","All venues"],...lookup(state.venues)],venueFilter,'id="plan-venue-filter"')}${role==="Planner"?"":select("planner-filter","Filter by planner",[["","All planners"],...lookup(state.people)],plannerFilter,'id="plan-planner-filter"')}</div>
   <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width" aria-label="Column width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing" aria-label="Row spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
   ${PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
    ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),rows=periodEvents.filter(e=>e.date.startsWith(key)),pax=rows.reduce((n,e)=>n+e.sessions.reduce((a,x)=>a+Number(x.pax||0),0),0);return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${rows.length}</b><span>events</span><small>${hour(pax)} guests</small></div>`;}).join("")}</section>`:""}
@@ -662,7 +662,7 @@ function planViewV2() {
       ${td(flag(s.po,"drinks-package",e.id)+(e.drinkPackages?`<span class="sub">${html(e.packageLabel)}</span>`:"")+(e.drinkSupplier?`<span class="sub">${html(e.drinkSupplier)}</span>`:"")+(s.ordering?`<span class="sub">${workflowFlag("order",s.ordering)}</span>`:""))}
       ${td(workflowFlag("booking",s.bookings[0],"booking",e.id+"|CCG"))}${td(flag(s.unit,"event-dispatch",e.id))}
       ${td(workflowFlag("booking",s.bookings[1],"booking",e.id+"|Linen"))}${td(workflowFlag("booking",s.bookings[2],"booking",e.id+"|Ice"))}</tr>`;
-  }).join("")||empty("No events match this view.",showCalc?14:13),"weekly")}
+  }).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",showCalc?14:13),"weekly")}
   <div class="legend" aria-label="Status key">${["Overdue","Needs review","Awaiting confirmation","Confirmed","Not required"].map(x=>flag(x)).join("")}</div>`;
 }
 function bookingV2(e,k) {

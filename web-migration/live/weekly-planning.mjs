@@ -43,7 +43,7 @@ export async function planningAccess(db,session){
  }catch(e){if(/no such table: weekly_planning_members/i.test(e.message))return {role:"Planner",exclusive:false};throw e;}
 }
 // A named Planner assignment takes precedence over the creator.
-export async function plannerMayWriteLinkedPO(db,planner,orderId){
+export async function plannerMayAccessLinkedPO(db,planner,orderId){
  const link=await db.prepare("SELECT event_id FROM weekly_planning_po_links WHERE order_id=?").bind(orderId).first();
  if(!link)return true;
  const rec=await stored(db);
@@ -53,6 +53,23 @@ export function plannerOwnsEvent(session,e){
  if(!e||!session)return false;
  return e.plannerId?Boolean(session.planner_contact_id&&session.planner_contact_id===e.plannerId):Boolean(e.ownerAccountId&&e.ownerAccountId===session.id);
 }
+const plannerEvents=(events,session)=>events.filter(e=>plannerOwnsEvent(session,e));
+function temporaryFor(temporary=[],events){
+ const visible=new Set(events.map(e=>e.venueId));
+ return temporary.filter(v=>visible.has(v.id));
+}
+// The archive must restrict rows and venue facets before paging. This is the
+// same assignment-first rule as plannerOwnsEvent, including owner fallback.
+export const plannerOrderScopeSQL=`NOT EXISTS (
+ SELECT 1 FROM weekly_planning_po_links scope_link
+ WHERE scope_link.order_id=po_orders.id AND scope_link.event_id NOT IN (
+  SELECT json_extract(scope_event.value,'$.id') FROM weekly_planning_state scope_state, json_each(scope_state.payload,'$.events') scope_event
+  WHERE scope_state.singleton=1 AND json_type(scope_event.value,'$.id')='text' AND
+   CASE WHEN COALESCE(json_extract(scope_event.value,'$.plannerId'),'')=''
+    THEN json_extract(scope_event.value,'$.ownerAccountId')=?
+    ELSE json_extract(scope_event.value,'$.plannerId')=? END
+ )
+)`;
 function cleanWorkflow(raw,prior) {
  return Object.fromEntries(Object.keys(E.workflows).map(group=>{
   const rows=unique(array(E.workflowRows(raw,group),50).map(r=>({
@@ -230,9 +247,11 @@ function pickVenue(v,data){
 }
 const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
 async function projected(db,rec,access,masters){
- const d=rec.data,admin=access.role==="OPM",finance=access.role==="Finance",linked=await links(db,d.events);
- const venues=[...masters.venues,...(d.temporaryVenues||[])].map(v=>pickVenue(v,d));
- const events=await Promise.all(d.events.map(async e=>{
+ const d=rec.data,admin=access.role==="OPM",finance=access.role==="Finance",planner=access.role==="Planner";
+ const visible=planner?plannerEvents(d.events,access.session):d.events,linked=await links(db,visible);
+ const temporary=planner?temporaryFor(d.temporaryVenues,visible):d.temporaryVenues||[];
+ const venues=[...masters.venues,...temporary].map(v=>pickVenue(v,d));
+ const events=await Promise.all(visible.map(async e=>{
   const po=linked.get(e.id),stamp=await inputStamp(e,venues.find(v=>v.id===e.venueId)),current=po?.input_stamp===stamp;
   // Old revisions or changed planning inputs cannot silently remain ready.
   const ready=po?.status==="Draft"&&current&&e.readyRevision===po.revision&&e.readyStamp===stamp;
@@ -241,7 +260,7 @@ async function projected(db,rec,access,masters){
   const proof=await sha256Hex(JSON.stringify([ready?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall]));
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
   const {ownerAccountId,...event}=e;
-  return {...event,canEdit:admin||access.role==="GM"||access.role==="Planner"&&plannerOwnsEvent(access.session,e),dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
+  return {...event,canEdit:admin||access.role==="GM"||planner,dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
  const managers=d.staffRecords.filter(x=>M.roleFits("Event Manager",x.role)).map(({id,name,agency,agencyId,singleShiftRate,doubleShiftRate})=>({id,name,agency,agencyId,...(admin||finance?{singleShiftRate,doubleShiftRate}:{})}));
@@ -351,7 +370,7 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",plann
  catch(error){if(/no such (table|column):/i.test(String(error?.message||"")))return {status:"unavailable",message:"Planning schema is not available."};throw error;}
  const date=E.parseDay(plan.eventDate)?plan.eventDate:"",venueName=txt(plan.venue,150);
  if(!date||!venueName)return {status:"unmatched",message:"The PO is missing a valid event date or venue."};
- const datedIds=new Set(rec.data.events.filter(e=>e.date===date&&(!eventId||e.id===eventId)).map(e=>e.venueId));
+ const datedIds=new Set(rec.data.events.filter(e=>e.date===date&&(!eventId||e.id===eventId)&&(!planner||plannerOwnsEvent(planner,e))).map(e=>e.venueId));
  const temp=(rec.data.temporaryVenues||[]).filter(v=>datedIds.has(v.id)&&matchText(v.name)===matchText(venueName));
  const permanent=masters.venues.find(v=>matchText(v.name)===matchText(venueName));
  const venue=eventId&&temp.length===1?temp[0]:permanent||(temp.length===1?temp[0]:null);
@@ -447,7 +466,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(!input.event||input.event.id!==old.id||input.event.planId!==old.planId||input.event.plannerId!==old.plannerId)return fail("ROLE_FORBIDDEN",403);
    try{
     const masters=await masterData(db),workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
-    const venues=[...masters.venues,...(rec.data.temporaryVenues||[])].map(v=>pickVenue(v,rec.data));
+    const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,plannerEvents(rec.data.events,session))].map(v=>pickVenue(v,rec.data));
     const saved=cleanEvent(input.event,old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     if(!venues.some(v=>v.id===saved.venueId)&&saved.venueId!==old.venueId)bad("Choose an existing venue.");
     if(saved.manualNo&&rec.data.events.some(e=>e.id!==old.id&&e.date===saved.date&&e.no.toLowerCase()===saved.no.toLowerCase()))bad("That event number already exists.");
@@ -461,12 +480,12 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  if(eventPath&&method==="GET"){
    const data=await getPlanningEvent(db,eventPath[1]);if(!data)return fail("PLANNING_EVENT_NOT_FOUND",404);
    if(admin)return json({ok:true,...data});
-   if(session.role!=="Standard user"||access.exclusive||!data.order&&!plannerOwnsEvent(session,data.event))return fail("ROLE_FORBIDDEN",403);
-   if(!data.order&&plannerOwnsEvent(session,data.event))return json({ok:true,event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:null});
+   if(access.role!=="Planner"||access.exclusive)return fail("ROLE_FORBIDDEN",403);
+   if(!plannerOwnsEvent(session,data.event))return fail("PLANNING_EVENT_NOT_FOUND",404);
+   if(!data.order)return json({ok:true,event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:null});
    const owner=await db.prepare("SELECT created_by FROM po_orders WHERE id=?").bind(data.order.id).first();
    if(owner?.created_by!==session.id)return fail("ROLE_FORBIDDEN",403);
-   const event={...data.event};for(const field of ["ownerAccountId","staffing","waiterShifts","barShifts","staffNote","calc"])delete event[field];
-   return json({ok:true,event,venue:data.venue,stamp:data.stamp,order:data.order});
+   return json({ok:true,event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:data.order});
   }
 if(u.pathname==="/api/planning/access"&&method==="POST"){
   if(!admin)return fail("ROLE_FORBIDDEN",403);
