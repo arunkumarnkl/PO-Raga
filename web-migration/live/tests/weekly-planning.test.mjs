@@ -79,6 +79,64 @@ test("Planning is private, permissions apply on the server, and Director cannot 
   assert.equal(revised.state.events[0].dispatch,"To prepare");assert.equal(revised.state.stock[a.state.plans[0].id]["unit-ramekins"],10);
  }finally{sql.close();}
 });
+test("Build PO directly creates and links a Planning event using the existing venue master",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const input={eventName:"Direct Build PO event",eventNumber:"EV-441",eventDate:"2026-11-21",venue:"Test venue",
+   contactOnDayId:"2",contactOnDayName:"Test planner",contactOnDayPhone:"07123456789",deliveryAddress:"Venue address",
+   guests:{Breakfast:120,Lunch:0,Dinner:0},tables:{Breakfast:10},halls:{Default:"Main Hall",Breakfast:"Main Hall"},
+   mealPackages:{Breakfast:"Full",Lunch:"None",Dinner:"None"},guestsPerTable:12,drinks:[],alcohol:[],alcoholPackage:false,
+   softPackage:"Regular",mixerPackage:"Regular",smallWater:false,sourceOverrides:{"54":"Unit"}};
+  const response=await request("/api/po/orders",ROOT,input);
+  assert.equal(response.status,201,JSON.stringify(await response.clone().json()));
+  const saved=await response.json();assert.equal(saved.planningSync.status,"created");
+  assert.equal(saved.planningSync.matchMethod,"new-event");
+  const doc=await (await request("/api/po/orders/"+saved.order.id,ROOT)).json();
+  assert.equal(doc.plan.planningEventId,saved.planningSync.eventId);
+  const planning=await load(request);
+  const event=planning.state.events.find(e=>e.id===saved.planningSync.eventId);
+  assert.ok(event);assert.equal(event.no,"EV-441");assert.equal(event.title,"Direct Build PO event");
+  assert.deepEqual(event.sessions.map(s=>[s.name,s.pax,s.hall]),[["Breakfast",120,"Main Hall"]]);
+  const linked=await (await request("/api/planning/event/"+event.id,ROOT)).json();
+  assert.equal(linked.order.id,saved.order.id);assert.equal(linked.order.stale,false);
+ }finally{sql.close();}
+});
+test("Build PO auto-links a unique venue/date/session match and updates Planning pax",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const doc=await load(request);const existing=event(doc.state);existing.date="2026-11-21";existing.sessions[0].hall="Main Hall";doc.state.events.push(existing);
+  assert.equal((await save(request,doc)).status,200);
+  const input={eventName:"Direct PO update",eventDate:"2026-11-21",venue:"Test venue",contactOnDayId:"2",deliveryAddress:"Venue address",
+   guests:{Breakfast:120,Lunch:0,Dinner:0},tables:{Breakfast:10},halls:{Default:"Main Hall",Breakfast:"Main Hall"},
+   mealPackages:{Breakfast:"Full",Lunch:"None",Dinner:"None"},guestsPerTable:12,drinks:[],alcohol:[],alcoholPackage:false,
+   softPackage:"Regular",mixerPackage:"Regular",smallWater:false,sourceOverrides:{"54":"Unit"}};
+  const response=await request("/api/po/orders",ROOT,input);assert.equal(response.status,201);
+  const saved=await response.json();assert.equal(saved.planningSync.status,"linked");assert.equal(saved.planningSync.matchMethod,"session-pax-hall");
+  const state=await load(request);assert.equal(state.state.events.length,1);
+  assert.equal(state.state.events[0].sessions[0].pax,120);assert.equal(state.state.events[0].po.id,saved.order.id);
+ }finally{sql.close();}
+});
+test("Ambiguous direct PO matches require event selection before Planning link",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const doc=await load(request),period=doc.state.plans[0];
+  const a={...event(doc.state),id:"event-a",date:"2026-11-21",sessions:[{name:"Breakfast",pax:100,hall:"Main Hall"}]};
+  const b={...event(doc.state),id:"event-b",date:"2026-11-21",sessions:[{name:"Breakfast",pax:200,hall:"Main Hall"}]};
+  doc.state.events.push(a,b);assert.equal((await save(request,doc)).status,200);
+  const input={eventName:"Direct PO",eventDate:"2026-11-21",venue:"Test venue",contactOnDayId:"2",deliveryAddress:"Venue address",
+   guests:{Breakfast:150,Lunch:0,Dinner:0},tables:{Breakfast:12},halls:{Default:"Main Hall",Breakfast:"Main Hall"},
+   mealPackages:{Breakfast:"Full",Lunch:"None",Dinner:"None"},guestsPerTable:12,drinks:[],alcohol:[],alcoholPackage:false,
+   softPackage:"Regular",mixerPackage:"Regular",smallWater:false,sourceOverrides:{"54":"Unit"}};
+  const response=await request("/api/po/orders",ROOT,input);assert.equal(response.status,201);
+  const saved=await response.json();assert.equal(saved.planningSync.status,"review");assert.equal(saved.planningSync.candidates.length,2);
+  let state=await load(request);assert.equal(state.state.events.length,2);assert.ok(state.state.events.every(e=>!e.po));
+  const linked=await request("/api/po/orders/"+saved.order.id+"/planning-link",ROOT,{eventId:"event-a",expectedRevision:1});
+  assert.equal(linked.status,200,JSON.stringify(linked.status===200?{}:await linked.clone().json()));
+  const result=await linked.json();assert.equal(result.order.revision,2);assert.equal(result.planningSync.event.id,"event-a");
+  state=await load(request);assert.equal(state.state.events.find(e=>e.id==="event-a").sessions[0].pax,150);
+  assert.equal(state.state.events.find(e=>e.id==="event-a").po.id,saved.order.id);
+ }finally{sql.close();}
+});
 test("A linked plan creates one real PO, preserves case and hall quantities, and invalidates confirmed dispatch on revision",async()=>{
  const {sql,request}=await fixture();
  try{
