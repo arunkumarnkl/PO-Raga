@@ -116,7 +116,7 @@ function cleanState(raw,prior,masters,admin){
   facilities:Object.fromEntries(fields.flatMap(f=>r.facilities&&Object.hasOwn(r.facilities,f)?[[f,{status:select(r.facilities[f].status,E.FACILITY_STATES),amount:r.facilities[f].amount===""||r.facilities[f].amount==null?"":q(r.facilities[f].amount)}]]:[]))
  }])):prior.venueProfiles;
  const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
- const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.VALID_ROLES),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)}))):prior.staffRecords;
+ const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.VALID_ROLES),phone:txt(r.phone,35),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)}))):prior.staffRecords;
  const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),managers:array(r.managers,100).map(key),roles:[...new Set(array(r.roles,20).map(x=>select(x,M.ROLES)))]}))):prior.teams;
  const suppliers=admin?unique(array(x.suppliers,500).map(r=>{const types=[...new Set(array(r.types, M.TYPES.length).map(v=>select(v,M.TYPES)))];const type=select(r.type,M.TYPES,types[0]||M.TYPES[0]);return {id:key(r.id),name:txt(r.name,150)||bad(),type,types:types.length?types:[type]};})):prior.suppliers;
  M.autoNumbers({events,venues:allVenues});
@@ -438,4 +438,5 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
  return json({ok:true,role:access.role,revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
+
 

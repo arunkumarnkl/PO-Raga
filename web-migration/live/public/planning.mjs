@@ -578,7 +578,7 @@ function planViewV2() {
   const p=plan(), active=viewPeriod();
   const periodEvents=E.eventList(state,active,browse||PMode!=="week");
   const es=periodEvents.filter(e=>{
-    const s=statusRow(e,p),found=[s.staff,s.po,s.unit,s.ordering,...s.bookings].filter(Boolean);
+    const s=statusRow(e,byId(state.plans,e.planId)||p),found=[s.staff,s.po,s.unit,s.ordering,...s.bookings].filter(Boolean);
     return !attention||found.some(x=>!["Confirmed","Ready","Issued","Printed","Supplier assigned","Not required"].includes(x));
   });
   return `<div class="bar"><h1>${PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
@@ -595,7 +595,7 @@ function planViewV2() {
   ${PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
    ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),rows=periodEvents.filter(e=>e.date.startsWith(key)),pax=rows.reduce((n,e)=>n+e.sessions.reduce((a,x)=>a+Number(x.pax||0),0),0);return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${rows.length}</b><span>events</span><small>${hour(pax)} guests</small></div>`;}).join("")}</section>`:""}
   ${table(["Date / day","Event No","Venue","Planner","Pax by session","Staffing",...(showCalc?["Staff calc"]:[]),"Actual waiter hrs","Drinks Pkg","CCLG PO","From Unit","Linen","Ice"],es.map(e=>{
-    const s=statusRow(e,p),v=E.venueFor(state,e),other=e.planId!==p.id;
+    const s=statusRow(e,byId(state.plans,e.planId)||p),v=E.venueFor(state,e),other=e.planId!==p.id;
     const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
     const actual=e.waiterShifts?.length?result.actual/60:null;
     return `<tr>${td(html(dateText(e.date))+(other?'<span class="sub">Other plan</span>':""))}
@@ -803,7 +803,7 @@ function register(kind){
       const matches=team?(x.agencyId===team.id||(!x.agencyId&&(M.norm(x.agency)===M.norm(team.name)||team.managers.includes(x.id)))):!seen.has(x.id);
       if(matches)seen.add(x.id);
       return matches;
-    }).sort((a,b)=>a.role.localeCompare(b.role)||a.name.localeCompare(b.name)).map(x=>`<tr>${td(html(x.role))}${td(html(x.name))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}${td(button("Edit","edit-register","Staff|"+x.id))}</tr>`).join("");
+    }).sort((a,b)=>a.role.localeCompare(b.role)||a.name.localeCompare(b.name)).map(x=>`<tr>${td(html(x.role))}${td(html(x.name))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
     return `<div class="bar"><h1>Staffing agencies, contacts &amp; rates</h1><div class="tools">${button("+ Add agency","add-register","Agency","primary")}${button("+ Add staff contact","add-register","Staff")}${button("+ Add event manager","add-register","Manager")}</div></div>`+
       groups.map(x=>`<section class="panel"><div class="bar"><h3>${html(x?.name||"Independent / unassigned")}</h3>${x?button("Edit agency","edit-register","Agency|"+x.id):""}</div>${x?`<p class="muted">${html(x.roles?.join(", ")||"Roles not specified")}</p>`:""}${table(["Role","Contact","Hourly","Single shift","Double shift","Actions"],rowsFor(x)||empty("No contacts in this group.",6))}</section>`).join("");
   }
@@ -820,14 +820,14 @@ function registerEdit(kind,id){
   if(staff){
     const linked=byId(state.teams,x.agencyId)||state.teams.find(y=>M.norm(y.name)===M.norm(x.agency));
     content+=select("agency","Agency",[["","Independent / unassigned"],...lookup(state.teams),...(!linked&&x.agency?[["legacy",x.agency+" (legacy)"]]:[])],linked?.id||(x.agency?"legacy":""))+
-      select("role","Role",M.ROLES.includes(x.role)?M.ROLES:[...M.ROLES,x.role],x.role)+field("rate","Hourly pay rate · £",x.rate,"number",'min="0" step=".01"')+
+      select("role","Role",M.ROLES.includes(x.role)?M.ROLES:[...M.ROLES,x.role],x.role)+field("phone","Phone",x.phone||"","tel",'maxlength="35"')+field("rate","Hourly pay rate · £",x.rate,"number",'min="0" step=".01"')+
       field("single","Manager single shift rate · £",x.singleShiftRate,"number",'min="0" step=".01"')+field("double","Manager double shift rate · £",x.doubleShiftRate,"number",'min="0" step=".01"');
   }
   else if(team)content+=`<fieldset><legend>Roles</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${x.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset><fieldset><legend>Assigned managers</legend>${state.managers.map(y=>`<label><input type="checkbox" name="managers" value="${html(y.id)}" ${x.managers.includes(y.id)?"checked":""}> ${html(y.name)}</label>`).join("")||'<p class="muted">Add a contact with the Event Manager role first.</p>'}</fieldset>`;
   else content+=`<fieldset><legend>Supplier planning types</legend><p class="muted">Select every area this supplier can support. Existing assignments are retained.</p>${M.TYPES.map(t=>`<label><input type="checkbox" name="supplierType" value="${html(t)}" ${(x.types||[x.type]).includes(t)?"checked":""}> ${html(t==="Warehouse"?"Warehouse / Unit":t)}</label>`).join("")}</fieldset>`;
   form(title,fields(content),f=>{
     const name=val(f,"name");if(!name)throw Error("Enter a name.");
-    Object.assign(x,{name},staff?{agency:val(f,"agency")==="legacy"?x.agency:byId(state.teams,val(f,"agency"))?.name||"",agencyId:val(f,"agency")==="legacy"?"":val(f,"agency"),role:val(f,"role"),rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")}:team?{managers:f.getAll("managers"),roles:f.getAll("agencyRole")}:(()=>{const types=[...new Set(f.getAll("supplierType").filter(t=>M.TYPES.includes(t)))];if(!types.length)throw Error("Select at least one supplier planning type.");return {type:types[0],types};})());
+    Object.assign(x,{name},staff?{agency:val(f,"agency")==="legacy"?x.agency:byId(state.teams,val(f,"agency"))?.name||"",agencyId:val(f,"agency")==="legacy"?"":val(f,"agency"),role:val(f,"role"),rate:val(f,"rate"),phone:val(f,"phone"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")}:team?{managers:f.getAll("managers"),roles:f.getAll("agencyRole")}:(()=>{const types=[...new Set(f.getAll("supplierType").filter(t=>M.TYPES.includes(t)))];if(!types.length)throw Error("Select at least one supplier planning type.");return {type:types[0],types};})());
     if(!old)collection.push(x);store(title+" saved.");
   });
 }
@@ -948,6 +948,15 @@ host.addEventListener("click",ev=>{
    case "drinks-package":if(e)drinkPackages(e);break;
    case "add-ccg-unit":$("ccg-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
    case "add-register":registerEdit(id);break;
+   case "remove-staff":{
+    if(!allowed("plan:manage"))break;
+    const person=byId(state.staffRecords,id);if(!person)break;
+    if(state.events.some(e=>e.staffing.managerId===id||Object.values(e.staffing.assignments||{}).includes(id))){say("Reassign this person’s events before removing the contact.");break;}
+    if(!confirm("Remove "+person.name+" from the staffing directory?"))break;
+    state.staffRecords=state.staffRecords.filter(r=>r.id!==id);
+    for(const team of state.teams)team.managers=team.managers.filter(v=>v!==id);
+    store("Staff contact removed.");break;
+   }
    case "edit-register":registerEdit(id,sub);break;
    case "po":if(e)po(e);break;
    case "unit-confirm":if(e&&allowed("unit:manage")&&e.po?.status==="Draft"){
@@ -1057,4 +1066,5 @@ return {
 };
 }
 if(location.pathname.endsWith("/planning.html"))mountPlanning();
+
 

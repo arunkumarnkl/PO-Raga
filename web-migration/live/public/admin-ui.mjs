@@ -330,7 +330,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
     if(currentEditor.dataset==="ingredients"){
      const location=rec[header.indexOf("stock_location")]||rec[header.indexOf("Source")]||"Not set";
      line.append(el("span",shortText(meta.detail,32)),title,el("small","Stock: "+String(location).replace(/^Unit$/,"Warehouse")));
-    }else line.append(el("span",shortText(meta.key,18)),title,el("small",shortText(meta.detail,75)));
+    }else line.append(el("span",currentEditor.dataset==="ingredients"?"":shortText(meta.key,18)),title,el("small",shortText(meta.detail,75)));
     const edit=el("button","Edit");edit.className="secondary";edit.type="button";edit.hidden=!datasetAllowed(currentEditor.dataset,"edit")&&!datasetAllowed(currentEditor.dataset,"delete");edit.addEventListener("click",()=>showEditForm(i,false));
     line.append(edit);
     if(currentEditor.dataset==="recipe"){
@@ -809,7 +809,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
    
   }catch(e){status(e.message,true);}
  }
- $("admin-warehouse-match").addEventListener("click",()=>showTab("warehouse"));
+ $("admin-warehouse-match").addEventListener("click",()=>showOperations("warehouse",$("admin-product-locations")));
+ $("admin-product-price-import").addEventListener("click",()=>{$("admin-vendor-dataset").value="po_supplier_prices";showTab("vendors").then(()=>{$("admin-price-import").open=true;});});
  $("admin-warehouse-review").addEventListener("click",async()=>{
   const panel=$("admin-warehouse-preview");panel.replaceChildren();
   try{
@@ -883,4 +884,5 @@ export function mountAdminUI({call,say,$,getProfile,showTool,onRecipesChanged=()
  $("admin-refresh-guide").addEventListener("click",refreshGrid);
  for(const button of document.querySelectorAll("[data-admin-formula-edit]"))button.addEventListener("click",async()=>{activeFormulaDataset=button.dataset.adminFormulaEdit;await showDataset(activeFormulaDataset,$("admin-formula-editor"));});
 }
+
 
