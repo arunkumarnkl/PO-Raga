@@ -879,8 +879,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
     const recipients=String(routing.poTo).split(/[;,]/).map(x=>x.trim()).filter(Boolean).join(",");
     const supplier=source==="Unit"?"Warehouse":select.selectedOptions[0]?.textContent||source;
     const sourceLabel=source==="Unit"?"Warehouse PO":supplier+" PO";
-    const eventName=previewData.eventName||value("po-event-name")||"Event";
-    const venue=previewData.venue||value("po-venue")||"Venue";
+    if(source!=="Unit"&&!select.value){exportStatus("Choose the supplier before composing the email.",true);return;}
+    const eventName=previewData.eventName||"Event";
+    const venue=previewData.venue||"Venue";
     const date=value("po-export-date")||previewData.eventDate||"";
     const subject="PO "+draft.number+" · "+eventName+" · "+sourceLabel;
     const body="Hi,\n\nPlease find the "+sourceLabel+" details for the following event.\n\nPO Number: "+draft.number+"\nEvent: "+eventName+"\nVenue: "+venue+"\nEvent date: "+date+"\n"+(source==="Unit"?"Event No: "+eventNo.value.trim()+"\n":"Supplier: "+supplier+"\n")+"\nPlease attach the downloaded Word PO before sending.\n\nRegards,\nRagasaan Events Team";
@@ -894,7 +895,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
      if(data.revision!==draft.revision)throw Error("The saved order changed. Reopen its latest revision.");
      previewData=data;
      const paint=()=>renderSupplierPreview(preview,source,data,brand,select.selectedOptions[0]?.value?select.selectedOptions[0].textContent:"",eventNo.value.trim());
-     paint();select.onchange=paint;eventNo.oninput=paint;button.disabled=false;emailButton.disabled=!routing.poTo;
+     paint();select.onchange=()=>{paint();emailButton.disabled=!routing.poTo||(source!=="Unit"&&!select.value);};eventNo.oninput=paint;button.disabled=false;emailButton.disabled=!routing.poTo||(source!=="Unit"&&!select.value);
     }catch(e){
      if(savedDraft!==draft||dirty||version!==workspaceSerial||!preview.isConnected)return;
      const retry=el("button","Retry preview");retry.type="button";retry.className="secondary";
