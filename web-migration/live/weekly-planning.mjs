@@ -205,12 +205,15 @@ export async function getPlanningEvent(db,id){
 const matchText=x=>M.norm(x);
 function poSessionInputs(plan){
  const guests=dict(plan.guests),halls=dict(plan.halls),packages=dict(plan.mealPackages);
- return ["Breakfast","Lunch","Dinner"].flatMap(name=>{
+ const sessions=["Breakfast","Lunch","Dinner"].flatMap(name=>{
   const pax=q(guests[name]??0,100000);if(!pax)return [];
   const mode=select(packages[name],["Full","TableOnly","None"],"None");
   const pack=mode==="Full"?"Full":mode==="TableOnly"?"Table drinks":"No drinks";
   return [{name,pax,hall:txt(halls[name]||halls.Default,65),pack}];
  });
+ const receptionPax=q(plan.alcoholGuests??0,100000);
+ if(receptionPax)sessions.push({name:"Reception",pax:receptionPax,hall:txt(halls.Reception||halls.Default,65),pack:plan.alcoholPackage===true?"Reception":"No drinks"});
+ return sessions;
 }
 function poPackageBase(mode){return mode==="Full"?"Soft Drink Package":mode==="TableOnly"?"Table Drink Package":"No drinks";}
 function sessionMatch(candidate,incoming){
@@ -231,7 +234,7 @@ function sessionMatch(candidate,incoming){
 function syncPOEvent(event,plan,venue,create=false){
  const before=JSON.stringify(event);
  const eventNo=txt(plan.eventNumber,48),title=txt(plan.eventName,100),halls=dict(plan.halls),incomingSessions=poSessionInputs(plan);
- if(eventNo&&!event.no){event.no=eventNo;event.manualNo=true;}
+ if(eventNo&&(!event.no||!event.manualNo)){event.no=eventNo;event.manualNo=true;}
  if(title&&!event.title)event.title=title;
  if(halls.Default&&!event.hall)event.hall=txt(halls.Default,65);
  if(plan.contactOnDayId&&!event.dayContactId)event.dayContactId=optionalKey(plan.contactOnDayId);
@@ -291,20 +294,20 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
   matchMethod="user-selected";
  }else if(candidates.length){
   const eventNumber=matchText(plan.eventNumber||"");
-  const numbered=eventNumber?candidates.filter(e=>matchText(e.no)===eventNumber):[];
-  if(numbered.length===1){selected=numbered[0];matchMethod="event-number";}
-  else{
-   const incoming=poSessionInputs(plan);
-   const compatible=candidates.filter(e=>sessionMatch(e,incoming).compatible);
-   const exact=compatible.filter(e=>sessionMatch(e,incoming).exact);
-   if(exact.length===1){selected=exact[0];matchMethod="session-pax-hall";}
-   else if(compatible.length===1){selected=compatible[0];matchMethod=incoming.length?"session-compatible":"venue-date";}
+   const numbered=eventNumber?candidates.filter(e=>matchText(e.no)===eventNumber):[];
+   if(numbered.length===1){selected=numbered[0];matchMethod="event-number";}
    else{
-    const candidateLinks=await links(db,candidates);
-    return {status:"review",message:"More than one planning event may match. Select the correct event before linking.",candidates:candidates.map(e=>candidateSummary(e,venue,candidateLinks.get(e.id)))};
-   }
-  }
- }else{
+    const incoming=poSessionInputs(plan);
+    const manualNumberConflict=eventNumber&&candidates.some(e=>e.manualNo&&e.no&&matchText(e.no)!==eventNumber);
+    const compatible=manualNumberConflict?[]:candidates.filter(e=>sessionMatch(e,incoming).compatible);
+    const exact=compatible.filter(e=>sessionMatch(e,incoming).exact);
+    if(exact.length===1){selected=exact[0];matchMethod="session-pax-hall";}
+    else if(compatible.length===1){selected=compatible[0];matchMethod=incoming.length?"session-compatible":"venue-date";}
+    else{
+     const candidateLinks=await links(db,candidates);
+     return {status:"review",message:"More than one planning event may match, or an Event No. differs. Select the correct event before linking.",candidates:candidates.map(e=>candidateSummary(e,venue,candidateLinks.get(e.id)))};
+    }
+   } }else{
   const id=crypto.randomUUID(),planId=E.datePlan(rec.data,date,rec.data.events.map(e=>e.date),prefix=>prefix+crypto.randomUUID().slice(0,8)).id;
   const created=E.blankEvent(id,planId,date);
   created.venueId=venue.id;created.no=txt(plan.eventNumber,48);created.manualNo=!!created.no;created.title=txt(plan.eventName,100);
