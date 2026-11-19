@@ -735,3 +735,10 @@ button.secondary.po-delete{color:#842e31}
 @media(max-width:560px){
  #po-live-main #po-order-table .po-category-table .po-unified-table tbody tr:not(.po-category-header){grid-template-columns:repeat(5,minmax(0,1fr)) minmax(63px,1fr)}
 }
+
+.admin-directory{overflow-x:auto}
+.admin-directory table{width:100%;border-collapse:collapse}
+.admin-directory th,.admin-directory td{text-align:left;padding:.55rem;border-bottom:1px solid var(--line,#ddd)}
+.admin-directory tr[hidden]{display:none}
+.admin-directory fieldset{display:flex;flex-wrap:wrap;gap:.6rem}
+.admin-directory fieldset label{display:flex;align-items:center;gap:.3rem}

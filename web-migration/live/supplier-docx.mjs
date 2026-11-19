@@ -126,7 +126,7 @@ export function validExportFields(fields){
  const deliveryDate=String(fields.deliveryDate||"").trim(),deliveryTime=String(fields.deliveryTime||"").trim();
  const deliveryAddress=String(fields.deliveryAddress||"").trim(),deliveryContact=String(fields.deliveryContact||"").trim();
  if(!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)||!Number.isFinite(Date.parse(deliveryDate+"T12:00:00")))throw Error("DELIVERY_DATE_REQUIRED");
- if(!/^([01]\d|2[0-3]):(?:00|30)$/.test(deliveryTime))throw Error("DELIVERY_TIME_REQUIRED");
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(deliveryTime))throw Error("DELIVERY_TIME_REQUIRED");
  if(source!=="Unit"&&(deliveryAddress.length<8||deliveryAddress.length>350))throw Error("DELIVERY_ADDRESS_REQUIRED");
  if(source!=="Unit"&&(deliveryContact.length<2||deliveryContact.length>130))throw Error("DELIVERY_CONTACT_REQUIRED");
  if(Object.values(fields).some(v=>typeof v==="string"&&/[\u0000-\u0008\u000e-\u001f]/.test(v)))throw Error("INVALID_EXPORT_FIELDS");
@@ -140,7 +140,7 @@ function wordFilename(parts){
 export function supplierDocxFilename({number,source,vendorName,venue}){
  return wordFilename([number,vendorName||source,venue]);
 }
-export function createSupplierDocx({order,snapshot,source,vendor,delivery,masters={},companyLogo=null}){
+export function createSupplierDocx({order,snapshot,source,vendor,delivery,masters={},companyLogo=null,companyProfile=null}){
  if(!order||!snapshot||(source!=="Unit"&&!vendor)||!delivery)throw Error("INVALID_EXPORT_CONTEXT");
  const {items,locations}=supplierExportTable(snapshot,source,masters,delivery.halls,delivery.defaultHall);
  if(!items.length)throw Error("SUPPLIER_HAS_NO_ITEMS");
@@ -200,13 +200,16 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   '<w:pgSz w:w="11906" w:h="16838"/>'+
   '<w:pgMar w:top="700" w:right="765" w:bottom="710" w:left="765" w:header="340" w:footer="340" w:gutter="0"/>'+
   '</w:sectPr>';
- const body=title+para(" ",{size:20,spacing:35})+meta+para(" ",{size:20,spacing:35})+
+ const profile=companyProfile||{};
+ const companyLines=[profile.company_name,profile.address, [profile.phone,profile.email,profile.website].filter(Boolean).join(" · "), [profile.vat_number?("VAT: "+profile.vat_number):"",profile.registration_number?("Company No: "+profile.registration_number):""].filter(Boolean).join(" · ")].filter(Boolean);
+ const companyHeader=companyLines.map(line=>para(line,{size:190,color:"5E6470",align:"center",spacing:8})).join("");
+ const body=title+companyHeader+para(" ",{size:20,spacing:35})+meta+para(" ",{size:20,spacing:35})+
   table(grid,itemWidths)+(locations.length?para("Purchase quantities are shown by delivery location.",{size:240,color:"6E7080",spacing:25}):"")+page;
  const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'+body+'</w:body></w:document>';
  const footer='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
-  para(unit?"Event No: "+delivery.eventNumber:number+"   |   Supplier: "+supplierName,{size:240,color:"7B7689"})+
+  para([profile.purchasing_contact,profile.po_footer,unit?"Event No: "+delivery.eventNumber:number+"   |   Supplier: "+supplierName].filter(Boolean).join("   |   "),{size:220,color:"7B7689"})+
   '</w:ftr>';
  const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
@@ -229,3 +232,4 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   ...(logo?{["word/media/company-logo."+logo.extension]:logo.bytes}:{})
  });
 }
+

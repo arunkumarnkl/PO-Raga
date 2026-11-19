@@ -1,3 +1,4 @@
+import {normalizeEmailList,sendSavedPO,EMAIL_ROUTING_DEFAULTS} from "./email-routing.mjs";
 import {getPlanningEvent,syncPlanningFromPO} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
@@ -14,15 +15,17 @@ export function validMetadata(input){
  const eventDate=String(input.eventDate||"").trim(),venue=String(input.venue||"").trim();
  const eventName=String(input.eventName||"").trim()||venue.slice(0,120);
  if(eventName.length<2||eventName.length>120||venue.length<2||venue.length>180||!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)||!Number.isFinite(Date.parse(eventDate+"T12:00:00")))throw Error("INVALID_EVENT_METADATA");
- const deliveryTime=String(input.deliveryTime??"").trim();
- if(deliveryTime&&!/^([01]\d|2[0-3]):(?:00|30)$/.test(deliveryTime))throw Error("INVALID_DELIVERY_TIME");
+ const deliveryDate=String(input.deliveryDate??"").trim(),deliveryTime=String(input.deliveryTime??"").trim();
+ const canonicalDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T12:00:00Z"))&&new Date(value+"T12:00:00Z").toISOString().slice(0,10)===value;
+ if(deliveryDate&&!canonicalDate(deliveryDate))throw Error("INVALID_DELIVERY_DATE");
+ if(deliveryTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(deliveryTime))throw Error("INVALID_DELIVERY_TIME");
  const extra={};
  for(const [key,max] of [["eventNumber",60],["contactOnDayId",60],["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
   const value=String(input[key]??"").trim();
   if(value.length>max||/[\u0000-\u001f]/.test(value))throw Error("INVALID_EVENT_CONTACT");
   extra[key]=value;
  }
- return {eventName,eventDate,venue,deliveryTime,...extra};
+ return {eventName,eventDate,venue,deliveryDate,deliveryTime,...extra};
 }
 const owns=(record,user)=>record.created_by===user.id||user.role==="Admin";
 async function exportMasters(db){
@@ -35,7 +38,7 @@ async function exportMasters(db){
 }
 const exportOptions=(record,snapshot,masters)=>{
  const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>masterText(x.vendor_name)).map(x=>({
-  id:String(x.id),name:masterText(x.vendor_name)
+  id:String(x.id),name:masterText(x.vendor_name),mailGroup:normalizeEmailList(x.mail_group)||""
  }));
  const defaults={};
  for(const source of sources){
@@ -47,7 +50,7 @@ const exportOptions=(record,snapshot,masters)=>{
  const contact=masterSelection(masters.contacts,saved.contactOnDayName,saved.contactOnDayPhone,saved.contactOnDayId);
  const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
  return {ok:true,sources,vendors,defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
-  deliveryTime:saved.deliveryTime||"",deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
+  deliveryDate:saved.deliveryDate||record.event_date,deliveryTime:saved.deliveryTime||"",deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
   halls:resolveHalls(saved.halls),eventNumber:saved.eventNumber||"",deliveryContact,contactName:contact.name,contactPhone:contact.phone,
   poNumber:record.po_number,revision:record.revision};
 };
@@ -69,7 +72,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===3&&method==="PATCH"&&!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===4&&["cancel","restore","purge"].includes(segments[3])&&!can(session,"orders","delete"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===4&&segments[3]==="purge"&&session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
- if(segments.length===4&&["docx","preview","export-options"].includes(segments[3])&&!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
+ if(segments.length===4&&["docx","send-mail","preview","export-options"].includes(segments[3])&&!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===2&&method==="GET"){
   const offset=Number(url.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0)return refuse("INVALID_ARCHIVE_OFFSET",422);
@@ -86,7 +89,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null,...(facets?{venues:(facets.results||[]).map(x=>x.venue)}:{})});
  }
  if(segments.length===2&&method==="POST"){
-  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   if(!calculated.snapshot.order.length)return refuse("EMPTY_PURCHASE_ORDER",422);
   const id=crypto.randomUUID();
   let link=null,planningSync=null,planningStatements=[];
@@ -245,9 +248,9 @@ export async function historyRoute(request,env,session,csrfOkay){
   try{table=supplierExportTable(snapshot,source,masters.ingredients,halls,saved.halls?.Default);}
   catch{return refuse("INVALID_SAVED_SNAPSHOT",422);}
   return send({ok:true,poNumber:record.po_number,revision:record.revision,eventName:record.event_name,
-   eventDate:record.event_date,deliveryTime:saved.deliveryTime||"",halls,eventNumber:saved.eventNumber||"",venue:record.venue,source,...table});
+   eventDate:record.event_date,deliveryDate:saved.deliveryDate||record.event_date,deliveryTime:saved.deliveryTime||"",halls,eventNumber:saved.eventNumber||"",venue:record.venue,source,...table});
  }
- if(segments.length===4&&segments[3]==="docx"&&method==="POST"){
+ if(segments.length===4&&["docx","send-mail"].includes(segments[3])&&method==="POST"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
   const saved=JSON.parse(record.plan_json||"{}");
   let input,fields,masters;
@@ -262,10 +265,21 @@ export async function historyRoute(request,env,session,csrfOkay){
   let bytes;
   const snapshot=JSON.parse(record.snapshot_json);
   const companyLogo=await loadCompanyLogo(env.DB);
-  try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,companyLogo,
+  let companyProfile=null;
+  try{companyProfile=await env.DB.prepare("SELECT company_name,address,phone,email,website,vat_number,registration_number,purchasing_contact,po_footer FROM po_company_profile WHERE singleton=1").first();}catch{/* Older test/development databases may not have migration 0011 yet. */}
+  try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,companyLogo,companyProfile,
    delivery:{...fields,halls:resolveHalls(saved.halls),defaultHall:saved.halls?.Default},masters:masters.ingredients});}
   catch(e){return refuse(["SUPPLIER_HAS_NO_ITEMS","INVALID_SAVED_SNAPSHOT","INVALID_SNAPSHOT_ITEM","SUPPLIER_MASTER_INCOMPLETE","DOCUMENT_TOO_LARGE","INVALID_PO_METADATA"].includes(e.message)?e.message:"WORD_EXPORT_FAILED",422);}
   const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:fields.source==="Unit"?"Warehouse":vendor?.vendor_name,venue:record.venue});
+  if(segments[3]==="send-mail"){
+   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+   const routing=await env.DB.prepare("SELECT po_to FROM po_email_routing WHERE singleton=1").first();
+   const to=normalizeEmailList(vendor?.mail_group)||normalizeEmailList(routing?.po_to)||EMAIL_ROUTING_DEFAULTS.poTo;
+   if(to!==input.recipients)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
+   try{await sendSavedPO(env,{order:record,source:fields.source,vendorId:vendor?.id||"",sender:input.sender,to,filename:name,bytes,actor:session.id});}
+   catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS",409);}
+   return send({ok:true,submitted:true});
+  }
   return new Response(bytes,{status:200,headers:{
    "Content-Type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
    "Content-Disposition":'attachment; filename="'+name+'"',
@@ -280,7 +294,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  }
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
-  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   let linked=null;
    if(input.planningEventId&&input.planningInputStamp){
     if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
@@ -331,3 +345,4 @@ if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
  }
  return refuse("NOT_FOUND",404);
 }
+

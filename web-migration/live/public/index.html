@@ -1,10 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ragasaan · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
 <header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
- <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-po" class="secondary">Build PO</button><button type="button" id="po-history-open" class="secondary">Stored POs</button>
- <button type="button" id="open-stock" class="secondary" data-operations-link hidden>Stock &amp; orders</button><button type="button" id="open-dispatch" class="secondary" data-operations-link hidden>From Unit</button>
- <button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button><button id="open-planning-admin" class="secondary" data-operations-link hidden>Planning Admin</button>
- <button id="open-password" class="secondary">Change password</button><button id="logout" class="secondary">Sign out</button><small id="who"></small>
+ <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-po" class="secondary">Purchase Order Studio</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
+ <button type="button" id="open-stock" class="secondary" data-operations-link hidden>Stock &amp; Unit Control</button><button type="button" id="open-dispatch" class="secondary" hidden aria-hidden="true">From Unit</button>
+ <button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button><button id="open-planning-admin" class="secondary" hidden>Planning Admin</button>
+ <details id="self-account"><summary>My account</summary><button id="open-password" class="secondary">Change password</button></details><button id="logout" class="secondary">Sign out</button><small id="who"></small>
 </nav><span class="environment">STAGING BUILD · SECURE PO</span></header>
 <main>
 <div id="status" aria-live="polite">Start the Worker and open its web address. This page cannot run by opening index.html directly.</div>
@@ -26,6 +26,7 @@
   <div class="po-live-head">
     <div><h2>Purchase Order Studio</h2><p class="po-hint">Set up the event, then review live quantities.</p></div>
     <div class="po-live-actions">
+      <button type="button" id="po-studio-history" class="secondary">Open saved POs</button>
       <button type="button" id="close-po" class="secondary">Close</button>
     </div>
   </div>
@@ -55,10 +56,12 @@
       <div class="po-grid po-event-grid">
         <label>Event No <small>(Warehouse PO)</small><input id="po-event-no" maxlength="60" placeholder="e.g. EVT-0248"></label>
         <label>Event date<input name="eventDate" type="date" id="po-date" required></label>
+        <label>Delivery date<input id="po-delivery-date" type="date"></label>
         <fieldset class="po-delivery-time"><legend>Delivery time</legend>
           <select id="po-delivery-hour" aria-label="Delivery hour" required><option value="">Hour</option><option value="00">00</option><option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option><option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option><option value="09">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option></select>
           <select id="po-delivery-minute" aria-label="Delivery minutes" required><option value="00">00</option><option value="30">30</option></select>
         </fieldset>
+        <p id="po-delivery-suggestion" class="po-hint po-event-full" hidden></p>
         <label class="po-event-full">Venue<input name="venue" id="po-venue" placeholder="Choose a saved venue or type a new one" required maxlength="150"></label>
       </div>
       <div class="po-grid po-event-extras po-contact-fields">
@@ -260,20 +263,20 @@
 <section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2 data-section-title="recipes">Recipe Book · Read-only</h2><p>Imported securely from the private repository. Recipes contain ingredient names and quantities, but no supplier prices.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><label>Filter recipes<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section>
 
 <section id="admin-studio" class="panel admin-studio" hidden>
-  <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Admin Settings</h2><p>Protected D1 masters · Changes have an audit trail · Existing PO drafts and users remain intact</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
+  <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Admin Settings</h2></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
   <div id="admin-status" role="status" aria-live="polite"></div>
   <nav class="admin-nav" aria-label="Administrator sections">
     <button type="button" data-admin-tab="vendors" class="secondary">📦 Vendors & Venues</button>
-    <button type="button" data-admin-tab="ingredients" class="secondary">🥫 Ingredients Master</button>
+    <button type="button" data-admin-tab="ingredients" class="secondary">📦 Products</button>
     <button type="button" data-admin-tab="recipes" class="secondary">📒 Recipe Management</button>
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
-    <button type="button" data-admin-tab="staffing" class="secondary" hidden>Staffing agencies &amp; rates</button>
-    <button type="button" data-admin-tab="staffmatrix" class="secondary" hidden>Staffing calculation matrix</button>
-    <button type="button" data-admin-tab="warehouse" class="secondary" hidden>Warehouse Items</button>
-    <button type="button" data-admin-tab="users" class="secondary">🔐 Users, Roles &amp; Permissions</button>
-    <button type="button" data-admin-tab="logo" class="secondary" hidden>Company Logo</button>
+    <button type="button" data-admin-tab="staffing" class="secondary">Agency Profile</button>
+    <button type="button" data-admin-tab="staffmatrix" class="secondary">Staffing Calculation Matrix</button>
+    <button type="button" data-admin-tab="warehouse" class="secondary">Warehouse Items</button>
+    <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts &amp; Access</button>
+    <button type="button" data-admin-tab="company" class="secondary">🏢 Company Profile</button>
     <button type="button" data-admin-tab="appearance" class="secondary" hidden>Appearance</button>
-    <button type="button" data-admin-tab="email" class="secondary" hidden>✉️ Email Routing</button>
+    
   </nav>
   <section class="admin-pane" data-admin-pane="appearance" hidden>
     <h3>Appearance</h3>
@@ -296,7 +299,23 @@
     <button type="button" id="admin-po-save-appearance" disabled>Save appearance</button>
     <p id="admin-po-appearance-status" role="status"></p><div id="admin-grid-ops"></div>
   </section>
-  <section class="admin-pane" data-admin-pane="email" hidden>
+  <section class="admin-pane" data-admin-pane="company" hidden>
+    <h3>Company Details</h3>
+    <p>These details appear on generated Supplier and Warehouse Word purchase orders. Only Admins can update them.</p>
+    <fieldset class="po-appearance-options">
+      <legend>Company profile</legend>
+      <label>Company name<input id="admin-company-name" maxlength="180" autocomplete="organization"></label>
+      <label>Address<textarea id="admin-company-address" rows="3" maxlength="500" autocomplete="street-address"></textarea></label>
+      <label>Telephone<input id="admin-company-phone" maxlength="80" autocomplete="tel"></label>
+      <label>Company email<input id="admin-company-email" type="email" maxlength="180" autocomplete="email"></label>
+      <label>Website<input id="admin-company-website" type="url" maxlength="180" placeholder="https://"></label>
+      <label>VAT number<input id="admin-company-vat" maxlength="80"></label>
+      <label>Company registration number<input id="admin-company-registration" maxlength="80"></label>
+      <label>Purchasing contact / signature<input id="admin-company-purchasing-contact" maxlength="180"></label>
+      <label>PO footer note<textarea id="admin-company-footer" rows="2" maxlength="500"></textarea></label>
+      <button type="button" id="admin-company-profile-save" disabled>Save company details</button>
+      <p id="admin-company-profile-status" role="status" aria-live="polite"></p>
+    </fieldset>
     <h3>Email routing</h3>
     <p>Default recipients for internal staffing and purchase-order emails. Recipients are shared across the workspace and editable by an Admin.</p>
     <fieldset class="po-appearance-options">
@@ -307,13 +326,13 @@
     <fieldset class="po-appearance-options">
       <legend>Purchase Order emails</legend>
       <label>Default recipient(s)<input id="admin-email-po" type="text" autocomplete="off" placeholder="name@ragasaan.com; another@ragasaan.com"></label>
-      <p class="po-hint">Used when composing an internal PO email from a saved PO. Download the Word PO and attach it manually.</p>
+      <p class="po-hint">Used when the supplier has no PO mail group.</p>
     </fieldset>
-    <p class="po-hint">Outlook/default mail app compose only. This app does not send emails or attach files automatically.</p>
+    <p class="po-hint">Set supplier-specific PO recipients in the Vendors table.</p>
     <button type="button" id="admin-email-save" disabled>Save email routing</button>
     <p id="admin-email-status" role="status" aria-live="polite"></p>
   </section>
-  <section class="admin-pane" data-admin-pane="logo" hidden>
+  <section class="admin-pane" data-admin-pane="company" hidden>
     <h3>Company Logo</h3>
     <p>Use the same logo in the app header and on Supplier and Warehouse Word purchase orders.</p>
     <div class="po-brand-preview"><img id="admin-company-logo-preview" alt="Company logo preview" hidden><span id="admin-company-logo-empty">No logo uploaded</span></div>
@@ -327,7 +346,7 @@
   <section class="admin-pane" data-admin-pane="vendors" hidden>
     <h3 data-section-title="vendors">Vendors, Venues, Contacts & Supplier Prices</h3>
     <p>Master records are editable individually and saved to protected D1 with revision checks. Back up before editing.</p>
-    <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Contacts &amp; Planners</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
+    <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Team</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
     <details id="admin-price-import" class="po-price-import" hidden>
       <summary>Upload supplier prices from Excel</summary>
       <p>Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file. Column names and order can vary. Choose the sheet and header row, then confirm the matched fields before reviewing changes.</p>
@@ -358,7 +377,7 @@
   <section class="admin-pane" data-admin-pane="ingredients" hidden>
     <h3 data-section-title="ingredients">Ingredients Master</h3>
     <p>Manage ingredient ID, bottle or item unit, case factor, portion yield, source and prices. Changes affect subsequent calculations; saved PO snapshots are retained.</p>
-    <div id="admin-warehouse-import" hidden><button type="button" id="admin-warehouse-match" class="secondary">Search &amp; match warehouse items</button> <button type="button" id="admin-warehouse-review" class="secondary">Review missing Blue Zone items</button><div id="admin-warehouse-preview" aria-live="polite"></div></div><div id="admin-ingredient-editor"></div>
+    <div id="admin-warehouse-import" hidden><button type="button" id="admin-warehouse-match" class="secondary">Search &amp; match warehouse items</button> <button type="button" id="admin-warehouse-review" class="secondary">Review missing Blue Zone items</button><div id="admin-warehouse-preview" aria-live="polite"></div></div><button type="button" id="admin-product-price-import" class="secondary">Review supplier price workbook</button><div id="admin-product-locations"></div><div id="admin-ingredient-editor"></div>
   </section>
   <section class="admin-pane" data-admin-pane="recipes" hidden>
     <h3 data-section-title="recipeManagement">Recipe Management</h3>
@@ -433,8 +452,9 @@
   <section class="admin-pane" data-admin-pane="staffmatrix" hidden><div id="admin-matrix-ops"></div></section>
   <section class="admin-pane" data-admin-pane="warehouse" hidden><div id="admin-warehouse-ops"></div></section>
   <section class="admin-pane" data-admin-pane="users" hidden>
-    <h3 data-section-title="users">User Accounts</h3>
-    <div id="admin-user-controls"></div><div id="admin-users-ops"></div>
+    <h3 data-section-title="users">User Accounts, Planning Access &amp; Roles</h3>
+    <p class="po-hint">Manage account creation, role permissions and planning access in one workspace. Changes to permissions apply to the selected role; deleting an account revokes access but retains purchase order history.</p>
+    <div id="admin-self-account"></div><div id="admin-user-controls"></div><div id="admin-users-ops"></div><p><button type="button" class="secondary" id="admin-open-planning-access">Open Planning Access &amp; Admin</button></p>
     <div class="admin-roles">
     <h3>Roles &amp; Permissions</h3>
     <p>Select a role to review or change what its users can do.</p>
@@ -461,3 +481,5 @@
 <div class="tablewrap"><table><thead><tr><th>Username</th><th>Role</th><th>First login reset</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div></section>
 </section>
 </main><script type="module" src="./app.mjs"></script></body></html>
+
+

@@ -136,7 +136,7 @@ function netPrice(value){
  if(!/^\d+(?:\.\d{1,4})?$/.test(s))return null;
  const n=Number(s);return n<=1000000?n:null;
 }
-export function planPriceImport(rows,header,map,defaults,ingredients){
+export function planPriceImport(rows,header,map,defaults,ingredients,approved=new Map()){
  const catalog=new Map(Object.entries(ingredients).map(([id,name])=>[String(Number(id)),name]));
  const names=new Map();
  for(const [id,name] of catalog){const key=norm(name),previous=names.get(key);names.set(key,previous===undefined?id:null);}
@@ -145,7 +145,7 @@ export function planPriceImport(rows,header,map,defaults,ingredients){
   const row=rows[index];if(!row?.some(cell=>text(cell)))continue;
   const cell=key=>text(row[map[key]]);
   const rawId=cell("id"),name=cell("name"),price=netPrice(cell("price"));
-  const byName=names.get(norm(name)),id=rawId?(/^\d{1,8}(?:\.0+)?$/.test(rawId)?String(Number(rawId)):null):byName;
+  const byName=names.get(norm(name)),id=approved.get(index+1)||(rawId?(/^\d{1,8}(?:\.0+)?$/.test(rawId)?String(Number(rawId)):null):byName);
   const source=sourceValue(cell("source")||defaults.source),basis=basisValue(cell("basis")||defaults.basis);
   let issue="";
   if(!id||!catalog.has(id))issue=name&&byName===null?"Item name is ambiguous. Use the Ragasaan ingredient ID.":"Ingredient not matched. Map a Ragasaan ID or exact item name.";
@@ -155,7 +155,7 @@ export function planPriceImport(rows,header,map,defaults,ingredients){
   else if(!basis)issue="Choose or map Pack/Case or Single/Each.";
   const key=source+"|"+id;
   if(!issue){if(seen.has(key))duplicates.add(key);seen.add(key);}
-  result.push({line:index+1,name:catalog.get(id)||name||rawId||"—",id,source,basis,price,key,issue});
+  result.push({inputName:name,line:index+1,name:catalog.get(id)||name||rawId||"—",id,source,basis,price,key,issue});
  }
  for(const row of result)if(!row.issue&&duplicates.has(row.key))row.issue="Duplicate ingredient and source in this file.";
  return result;
@@ -167,6 +167,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
   preview=$("admin-price-preview"),apply=$("admin-price-save"),source=$("admin-price-default-source"),basis=$("admin-price-default-basis");
  const node=(tag,value="")=>{const n=document.createElement(tag);n.textContent=value;return n;};
  let workbook=null,rows=[],master=null,version=0,working=false,checkedRows=[],previewRevision=null;
+ const approvedMatches=new Map();
  const setStatus=value=>{status.textContent=value;};
  function invalidate(){
   preview.replaceChildren();apply.hidden=true;checkedRows=[];previewRevision=null;
@@ -180,7 +181,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
   return Object.fromEntries(Object.keys(PRICE_FIELDS).map(k=>[k,Number($("admin-price-map-"+k)?.value??-1)]));
  }
  function renderMapping(){
-  mapping.replaceChildren();invalidate();
+  approvedMatches.clear();mapping.replaceChildren();invalidate();
   const row=rows[Number(header.value)-1];
   review.disabled=!row;
   if(!row)return;
@@ -190,7 +191,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
    select.setAttribute("aria-label",label+" column");
    select.append(new Option("Not mapped","-1"));
    for(const [i,value] of row.entries())if(text(value))select.append(new Option(String(value).slice(0,120),String(i)));
-   select.value=String(found[key]);select.addEventListener("change",invalidate);field.append(select);mapping.append(field);
+   select.value=String(found[key]);select.addEventListener("change",()=>{approvedMatches.clear();invalidate();});field.append(select);mapping.append(field);
   }
  }
  async function readSheet(){
@@ -224,7 +225,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
   const map=readMapping(),mapped=Object.values(map).filter(i=>i>=0),headerIndex=Number(header.value)-1;
   if(map.price<0||map.id<0&&map.name<0)return setStatus("Map Net Price and either Ingredient ID or Item Name.");
   if(new Set(mapped).size!==mapped.length)return setStatus("Choose a different Excel column for each mapped field.");
-  const result=planPriceImport(rows,headerIndex,map,{source:source.value,basis:basis.value},master.ingredientNames||{});
+  const result=planPriceImport(rows,headerIndex,map,{source:source.value,basis:basis.value},master.ingredientNames||{},approvedMatches);
   if(!result.length)return setStatus("No records were found below this header row.");
   const columns=master.headers,indices=["Source","ingredient_id","net_price","price_basis"].map(k=>columns.indexOf(k));
   const current=new Map(),duplicates=new Set();
@@ -259,10 +260,27 @@ export function mountPriceImport({call,$,allowed,onSaved}){
     ck.addEventListener("change",()=>syncCount(eligible,unchanged,skipped));choice.append(ck);
    }else if(description!=="No change")skipped++;
    row.append(choice,...[
-    String(record.line),record.name+(record.id?" · "+record.id:""),record.source==="Unit"?"Warehouse":record.source||"—",
+    String(record.line),record.name,record.source==="Unit"?"Warehouse":record.source||"—",
     before===undefined||before===""?"—":prices.format(Number(before))+(old.priceBasis?" / "+old.priceBasis:""),
     record.price===null?"—":prices.format(record.price),record.basis||"—",description
-   ].map(value=>node("td",value)));tbody.append(row);
+   ].map(value=>node("td",value)));
+   if(record.inputName&&(/not matched|ambiguous/i.test(record.issue)||approvedMatches.has(record.line))){
+    const name=norm(record.inputName),tokens=new Set(name.split(" ")),matches=Object.entries(master.ingredientNames||{}).map(([id,label])=>{
+     const key=norm(label),parts=key.split(" "),hits=parts.filter(t=>tokens.has(t)).length;
+     const pairs=v=>new Set(Array.from({length:Math.max(0,v.length-1)},(_,i)=>v.slice(i,i+2)));
+     const a=pairs(key),b=pairs(name),overlap=[...a].filter(x=>b.has(x)).length;
+     return {id,label,score:Math.max(2*hits/(tokens.size+parts.length),2*overlap/(a.size+b.size||1))};
+    }).filter(x=>x.score>=0.35).sort((a,b)=>b.score-a.score).slice(0,5);
+    if(matches.length){
+     const picker=node("select");picker.setAttribute("aria-label","Match "+record.inputName);
+     picker.append(new Option("Choose matching product",""));
+     for(const match of matches)picker.append(new Option(match.label,match.id));
+     picker.value=approvedMatches.get(record.line)||"";
+     picker.onchange=()=>{if(picker.value)approvedMatches.set(record.line,picker.value);else approvedMatches.delete(record.line);renderReview();};
+     row.cells[2].replaceChildren(node("span",record.inputName+" "),picker);
+    }
+   }
+   tbody.append(row);
   }
   previewRevision=master.revision;preview.append(table);syncCount(eligible,unchanged,skipped);
  }
@@ -295,3 +313,4 @@ export function mountPriceImport({call,$,allowed,onSaved}){
  });
  return {clear,setMaster(value){master=value;invalidate();}};
 }
+

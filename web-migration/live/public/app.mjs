@@ -186,6 +186,8 @@ async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
  signedIn=profile;const label=profile.username+" · "+profile.role;
  $("who").textContent=label;
+ $("self-account").hidden=profile.role==="Admin";
+ $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
  try{applyWorkspaceAppearance(await call("/api/po/workspace-settings"));}catch{applyWorkspaceAppearance(null);}
  $("cancel-password").hidden=false;show("workspace");
@@ -194,7 +196,7 @@ async function showProfile(profile){
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
  $("open-admin-studio").textContent=profile.role==="Admin"?"Admin Settings":"Manage Records";
  $("open-planning").hidden=!(profile.planningOnly||["Admin","Standard user"].includes(profile.role));
- $("open-planning-admin").hidden=profile.role!=="Admin"||profile.planningOnly;
+ $("open-planning-admin").hidden=true;
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
  $("open-po").hidden=profile.planningOnly||!can(profile,"orders","add");
  $("po-history-open").hidden=profile.planningOnly||!can(profile,"orders");
@@ -295,6 +297,7 @@ $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
 $("open-stock").addEventListener("click",()=>openPlanningPanel("Stock"));
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
 $("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin"));
+$("admin-open-planning-access")?.addEventListener("click",()=>openPlanningPanel("Admin"));
 $("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}showTool("recipe-catalogue");recipeResults();}catch(e){say(e.message);}});
 $("close-recipes").addEventListener("click",()=>{showTool(null);$("open-recipes").focus();});
 $("recipe-filter").addEventListener("input",recipeResults);

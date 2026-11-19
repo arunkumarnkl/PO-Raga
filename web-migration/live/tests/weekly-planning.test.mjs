@@ -386,3 +386,30 @@ test("Break duration is counted per floor waiter and accepts legacy and overnigh
  assert.throws(()=>actualShift({...shift,breakMinutes:361}),/longer than the shift/);
  for(const invalid of [-10,2.5,"30"])assert.throws(()=>actualShift({...shift,breakMinutes:invalid}),/whole minutes/);
 });
+
+test("Booking review matches the optional details sheet without overriding mismatches",()=>{
+ const {WeeklyPlanning:E,WeeklyMethod:M}=globalThis;
+ const state={plans:[{id:"this-week",start:"2026-11-16",end:"2026-11-22",mode:"Mon–Sun"}],events:[],
+  venues:[{id:"v1",name:"Test Venue"}],people:[{id:"p1",name:"Alice Planner",phone:"07700000000"},{id:"p2",name:"Betty Planner"}],
+  suppliers:[{name:"Local Drinks",types:["DRINKS"]},{name:"Ice At Noon",type:"ICE"}]};
+ const rows=M.importRows(state,{rows:[["Event Date","Venue","Booking Reference","Dinner Guests","Planner"],
+  ["21/11/2026","Test Venue","REF-30",120,"Alice Planner"]]});
+ const header=["Booking Reference","Planner","Arrival Time","Drinks Supplier","Drinks Package","Ice Supplier"];
+ const details=M.supplementalRows({rows:[header,["REF-30","Betty Planner","7:15 PM","Local Drinks","Table Drink Package","Ice At Noon"]]});
+ const verified=M.reconcileImport(state,rows,details)[0];
+ assert.equal(verified.plannerId,"p1");
+ assert.match(verified.notices.join(" "),/Planner mismatch/);
+ assert.equal(verified.arrivalTime,"19:15");
+ assert.equal(verified.drinkSupplier,"Local Drinks");
+ let count=0;const id=prefix=>prefix+(++count);
+ const applied=M.applyImport(state,[{...verified,action:"add",plannerId:"p2"}],"this-week",id).state.events[0];
+ assert.equal(applied.plannerId,"p2");
+ assert.equal(applied.drinkPackages.Dinner.base,"Table Drink Package");
+ assert.equal(applied.bookings.Ice.supplier,"Ice At Noon");
+ assert.deepEqual(E.deliveryBeforeArrival("2026-11-21","00:15"),{date:"2026-11-20",time:"23:45"});
+ assert.deepEqual(E.deliveryBeforeArrival(applied.date,applied.arrivalTime),{date:"2026-11-21",time:"18:45"});
+ assert.equal(E.deliveryBeforeArrival("2026-11-21","24:00"),null);
+ const ambiguous=M.reconcileImport(state,rows,[details[0],details[0]])[0];
+ assert.match(ambiguous.notices.join(" "),/More than one matching row/);
+ assert.equal(ambiguous.drinkSupplier,undefined);
+});

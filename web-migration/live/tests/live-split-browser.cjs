@@ -16,6 +16,7 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
   {id:"401",name:"Example Red Wine",category:"Red Wine",services:["From Bar","On Table"]},{id:"701",name:"Example Tequila",category:"Tequila",services:["Bar"]}],
  juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
  catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
+let companyProfile={companyName:"Sample Company"}, directory={vendor_data:{rows:[["id","vendor_name"],[19,"Example Drinks Ltd"]],revision:1},contacts:{rows:[["id","name","phone","email"],[11,"Event Lead","07700000011","lead@example.test"]],revision:1}};
 let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
 const allMeals=["Breakfast","Lunch","Dinner"];
 let appearance={navigation:"tabs",theme:"plum"},priceRevision=1,priceRequest=null;
@@ -44,6 +45,10 @@ const server=http.createServer(async(req,res)=>{
    }
    return json({headers:["Source","ingredient_id","net_price","price_basis","updated_at"],ingredientNames:{"54":"Still Water","72":"Orange Juice"},rows:priceRows,revision:priceRevision,rowStart:1});
   }
+  if(p==="/api/po/company-profile"){
+   if(req.method==="POST"){assert.equal(req.headers["x-csrf-token"],"local");companyProfile=data;}
+   return json({profile:companyProfile});
+  }
   if(p==="/api/po/company-logo"){
    if(req.method==="POST"){
     assert.ok(req.headers.cookie?.includes("test-admin=1"));
@@ -67,7 +72,19 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/admin/studio/titles")return json({titles:{}});
   if(p==="/api/admin/studio/master/venue")return json({headers:["id","name"],rows:[["test-venue","Sample Hall"]],revision:1,rowStart:1});
-  if(p==="/api/admin/studio/master/vendor_data")return json({headers:["id","vendor_name"],rows:[],revision:1,rowStart:1});
+  const dataset=p.split("/").at(-1);
+  if(p.startsWith("/api/admin/studio/master/")&&Object.hasOwn(directory,dataset)){
+   const doc=directory[dataset];
+   if(req.method!=="GET"){
+    assert.ok(req.headers.cookie?.includes("test-admin=1"));
+    assert.equal(data.expectedRevision,doc.revision);
+    const {applyMasterPatch}=await import("../admin-studio.mjs");
+    doc.rows=applyMasterPatch(dataset,doc.rows,req.method==="PATCH"?"patch":data.operation,data).rows;
+    doc.revision++;
+    return json({ok:true,revision:doc.revision});
+   }
+   return json({headers:doc.rows[0],rows:doc.rows.slice(1),revision:doc.revision,rowStart:1});
+  }
   if(p==="/api/admin/studio/master/recipe")return json({headers:["Category","Drink","52"],ingredientNames:{"52":"Lime Juice"},rows:[["Mocktails","Virgin Mojito",12],["","",""]],revision:1,rowStart:2});
   if(p==="/api/admin/studio/recipe-image"&&req.method==="POST"){photoSave=data;return json({ok:true});}
   if(p==="/api/po/options")return json(options);
@@ -201,7 +218,7 @@ async function verifyPlanningHandoff(page,base){
  await import("../public/planning-engine.mjs");
  const E=globalThis.WeeklyPlanning;
  const event={...E.blankEvent(plannedEventId,"period-test","2026-11-21"),no:"WP-21",title:"Planned reception",venueId:"test-venue",
-  dayContactId:"11",dayName:"Event Lead",dayPhone:"07700000011",hall:"Main Hall",
+  plannerId:"11",arrivalTime:"00:20",hall:"Main Hall",
   sessions:[{name:"Breakfast",pax:75},{name:"Lunch",pax:90,hall:"Garden"},{name:"Reception",pax:110,hall:"Terrace"},{name:"Dinner",pax:130,hall:"Ballroom"}]};
  planningState={plans:[{id:"period-test",mode:"Mon–Sun",start:"2026-11-16",end:"2026-11-22"}],events:[event],
   venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{Ice:{status:"Provided"}}}],
@@ -217,10 +234,13 @@ async function verifyPlanningHandoff(page,base){
  const toBuilder=async()=>{
   const nextCalculation=page.waitForResponse(response=>response.url().endsWith("/api/po/calculate")&&response.request().postDataJSON()?.planningEventId===plannedEventId);
   await page.getByRole("button",{name:"Save packages & open Build PO",exact:true}).click();
+  await nextCalculation;
+  assert.equal(await page.locator("#po-delivery-date").inputValue(),"2026-11-20");
+  assert.equal(await page.locator("#po-delivery-hour").inputValue(),"23");
+  assert.equal(await page.locator("#po-delivery-minute").inputValue(),"50");
   await page.locator("#po-ribbon").waitFor({state:"visible"});
   assert.equal(new URL(page.url()).searchParams.has("planningEvent"),false,"Planning opens the PO in-place without a route change");
   assert.equal(await page.locator("#planning-workspace").isVisible(),false,"PO workspace replaces Planning in the same shell");
-  await nextCalculation;
  };
  await openPackages();
  await page.getByLabel("Breakfast + Lunch drinks",{exact:true}).selectOption("Soft Drink Package");
@@ -298,6 +318,10 @@ async function verifyPlanningHandoff(page,base){
  await page.getByLabel("Sample Hall hire type",{exact:true}).selectOption("Dry Hire");
  await page.getByText("Venue profile updated.",{exact:true}).waitFor();
  assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Not provided");
+ await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Full Hire");
+ await page.getByText("No venues match these filters.",{exact:true}).waitFor();
+ await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Dry Hire");
+ await page.getByLabel("Sample Hall hire type",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Batch edit a column",exact:true}).click();
  await agency.getByLabel("Column",{exact:true}).selectOption("status|Ice");
  await agency.getByLabel("New availability",{exact:true}).selectOption("Provided");
@@ -358,7 +382,7 @@ async function verify(){
   await page.goto("http://127.0.0.1:"+server.address().port);
   await $("#po-company-header-logo").waitFor();
   assert.equal(await $(".topbar .logo").count(),0);
-  await page.getByRole("button",{name:"Build PO"}).click();
+  await page.getByRole("button",{name:"Purchase Order Studio"}).click();
   await upToDate();
   assert.equal(await $(".po-table-scroller").count(),0,"no nested table scroller");
   assert.equal(await $("#po-name").count(),0);
@@ -379,7 +403,7 @@ async function verify(){
   await $("#po-event-no").fill("EVT-24");
   await $("#po-venue").fill(order.venue);
   await $("#po-date").fill(order.eventDate);
-  assert.deepEqual(await $("#po-delivery-minute option").allTextContents(),["00","30"]);
+  assert.equal(await $("#po-delivery-minute option").count(),60);
   assert.equal(await $("#po-ribbon #po-delivery-hour").isVisible(),true);
   await $("#po-delivery-hour").selectOption("17");
   await $("#po-delivery-minute").selectOption("30");
@@ -628,7 +652,7 @@ async function verify(){
   await warehouseCard.getByText("Delivery time: 18:30",{exact:true}).waitFor();
   assert.equal(creates,1);assert.equal(updates,1);
   await $("#po-save-status").getByText(order.number,{exact:false}).waitFor();
-  await page.getByRole("button",{name:"Stored POs"}).click();
+  await page.getByRole("button",{name:"Saved PO & History"}).click();
   await $("#po-history").waitFor();
   await $("#po-workspace").waitFor({state:"hidden"});
   assert.equal(await $(".po-history-workspace").evaluate(el=>{
@@ -681,7 +705,7 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
   assert.equal(await $("#po-workspace").isVisible(),false);
-  await page.getByRole("button",{name:"Build PO"}).click();
+  await page.getByRole("button",{name:"Purchase Order Studio"}).click();
   await $("#po-workspace").waitFor();
   assert.equal(await $("#po-venue").inputValue(),"","Build PO starts a blank order");
   assert.equal(await $("#po-b").inputValue(),"0");
@@ -700,7 +724,7 @@ async function verify(){
   await context.addCookies([{name:"test-admin",value:"1",url:"http://127.0.0.1:"+server.address().port}]);
   const adminPage=await context.newPage();adminPage.setDefaultTimeout(8000);
   await adminPage.goto("http://127.0.0.1:"+server.address().port);
-  await adminPage.getByRole("button",{name:"Stored POs"}).click();
+  await adminPage.getByRole("button",{name:"Saved PO & History"}).click();
   await openFolders(adminPage);
   adminPage.once("dialog",dialog=>dialog.accept());
   await adminPage.getByRole("button",{name:"Delete "+order.number}).click();
@@ -714,15 +738,19 @@ async function verify(){
   await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   assert.equal(savedPlan,null);
   await adminPage.getByRole("button",{name:"Admin Settings"}).click();
-  await adminPage.getByRole("button",{name:"Company Logo",exact:true}).click();
+  await adminPage.getByRole("button",{name:/Company Profile/}).click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();
+  await adminPage.locator("#admin-company-name").fill("Ragasaan QA Company");
+  await adminPage.getByRole("button",{name:"Save company details",exact:true}).click();
+  await adminPage.locator("#admin-company-profile-status").getByText("Company details saved and will appear on new PO Word exports.",{exact:true}).waitFor();
+  assert.equal(companyProfile.companyName,"Ragasaan QA Company");
   await adminPage.getByLabel("Choose logo").setInputFiles(path.join(root,"recipe-photos/rob-roy.jpg"));
   await adminPage.getByText("Logo preview ready to save.",{exact:true}).waitFor();
   await adminPage.getByRole("button",{name:"Save logo",exact:true}).click();
   await adminPage.getByText("Company logo saved.",{exact:true}).waitFor();
   assert.match(companyLogo,/^data:image\/jpeg;base64,/);
   assert.equal(await adminPage.locator("#po-company-header-logo").getAttribute("src"),companyLogo);
-  await adminPage.getByRole("button",{name:/Users, Roles & Permissions/}).click();
+  await adminPage.getByRole("button",{name:/User Accounts & Access/}).click();
   const deletePermission=adminPage.getByRole("checkbox",{name:"Purchase orders delete",exact:true});
   await deletePermission.waitFor();
   assert.equal(await deletePermission.isChecked(),true);
@@ -733,7 +761,7 @@ async function verify(){
   await adminPage.getByText("Permissions saved for Standard user.",{exact:true}).waitFor();
   assert.equal(roleSave.role,"Standard user");
   assert.ok(!roleSave.permissions.orders.includes("delete"));
-  await adminPage.getByRole("button",{name:"User Accounts"}).click();
+  await adminPage.locator('[data-admin-tab="users"]').click();
   assert.ok(await adminPage.getByRole("button",{name:"Delete user tester",exact:true}).isDisabled());
   adminPage.once("dialog",d=>d.dismiss());
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
@@ -742,6 +770,24 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
+  await adminPage.locator('[data-admin-tab="vendors"]').click();
+  await adminPage.locator("#admin-vendor-dataset").selectOption("vendor_data");
+  await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
+  const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
+  await vendorForm.getByRole("checkbox",{name:"ICE",exact:true}).check();
+  await vendorForm.getByRole("checkbox",{name:"DRINKS",exact:true}).check();
+  adminPage.once("dialog",d=>d.accept());
+  await vendorForm.getByRole("button",{name:"Save changes",exact:true}).click();
+  await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
+  assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("planning_types")],"ICE|DRINKS");
+  await adminPage.locator("#admin-vendor-dataset").selectOption("contacts");
+  await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
+  const teamForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
+  await teamForm.getByRole("combobox",{name:"Role",exact:true}).selectOption("Planner");
+  adminPage.once("dialog",d=>d.accept());
+  await teamForm.getByRole("button",{name:"Save changes",exact:true}).click();
+  await adminPage.getByRole("cell",{name:"Planner",exact:true}).waitFor();
+  assert.equal(directory.contacts.rows[1][directory.contacts.rows[0].indexOf("team_role")],"Planner");
   await adminPage.locator('[data-admin-tab="recipes"]').click();
   const lines=adminPage.locator("#admin-recipe-editor .admin-item-line");
   await lines.first().waitFor();
@@ -771,7 +817,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
-  await adminPage.getByRole("button",{name:"Build PO"}).click();
+  await adminPage.getByRole("button",{name:"Purchase Order Studio"}).click();
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"sage");
   assert.equal(await adminPage.locator("#po-build-tabs").isVisible(),false);
@@ -788,7 +834,7 @@ async function verify(){
   await adminPage.getByLabel("Signature Gold").check();
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
-  await adminPage.getByRole("button",{name:"Build PO"}).click();
+  await adminPage.getByRole("button",{name:"Purchase Order Studio"}).click();
   await adminPage.locator("#po-ribbon").waitFor();
   await adminPage.locator("#po-live-main").waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"gold");

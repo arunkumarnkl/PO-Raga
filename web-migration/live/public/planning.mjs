@@ -71,13 +71,21 @@ changes?.addEventListener("message",()=>refreshPlanning());
 window.addEventListener("pageshow",e=>{if(e.persisted)refreshPlanning();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshPlanning();});
 $("drawer").addEventListener("close",()=>{if(refreshNeeded)refreshPlanning();});
-let PMode="week",month=(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start.slice(0,7),showCalc=true;
+let PMode="week",month=(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start.slice(0,7),year=month.slice(0,4),showCalc=true;
 const hour=x=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:2}).format(x);
 const allowed = action => E.can(role,action);
 const plan = () => byId(state.plans,state.selected) || state.plans[0];
 const event = id => byId(state.events,id);
 const item = id => byId(E.itemList(state),id);
 const nameOf = (list,id) => byId(list,id)?.name || "—";
+const workflowOptions=(group,current)=>E.availableStatuses(state.workflow,group,current).map(r=>[r.id,r.label]);
+function workflowFlag(group,status,op="",id=""){
+ const [key,...suffix]=status.split(" · ");
+ const row=E.workflowRows(state.workflow,group).find(r=>r.id===key);
+ if(!row)return flag(status,op,id);
+ const label=[row.label,...suffix].join(" · "),color=suffix.includes("Overdue")?"red":row.color;
+ return op?button(label,op,id,"badge button "+color):`<span class="badge ${html(color)}">${html(label)}</span>`;
+}
 const flag = (label, op = "", e = "") => op
   ? button(label,op,e,"badge button " + E.taskTone(label))
   : `<span class="badge ${E.taskTone(label)}">${html(label)}</span>`;
@@ -101,7 +109,7 @@ async function store(message = "", finish = true) {
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
-  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,gridDefaults:state.gridDefaults,warehouseMatches:state.warehouseMatches};
+  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
     load(await api("/api/planning",{revision,state:clean}),selected);
     if(finish)close();await renderSelected();say(message);changes?.postMessage("planning-updated");return true;
@@ -212,11 +220,11 @@ function eventDetails(e) {
 }
 function editEvent(existing) {
   if (!allowed("plan:edit")) return;
-  const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start);
+  const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
   const people=[["","Not set"],...lookup(state.people)];
-  const venueOptions=[["","Choose venue"],...lookup(state.venues)];
+  const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>!v.temporary||v.id===x.venueId))];
   const body=fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
-   field("title","Event name",x.title,"text",'maxlength="100"')+select("venue","Venue",venueOptions,x.venueId,"required")+
+   field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Event name",x.title,"text",'maxlength="100"')+select("venue","Venue",venueOptions,x.venueId,"required")+
    select("planner","Planner",people,x.plannerId)+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
    select("dayContact","Contact on the day · choose planner",people,x.dayContactId)+field("dayName","Day contact name",x.dayName,"text",'maxlength="80"')+
    field("dayPhone","Day contact phone",x.dayPhone,"tel",'maxlength="35"'))+
@@ -230,9 +238,9 @@ function editEvent(existing) {
     const sessions=f.getAll("sessionName").map((n,i)=>({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(x=>M.norm(x)===M.norm(n))||String(n).trim(),pax:E.quantity(read("sessionPax",i)),hall:read("sessionHall",i),pack:x.sessions.find(s=>M.norm(s.name)===M.norm(n))?.pack||"No drinks"}));
     if(sessions.some(s=>!s.name||!E.PACKAGES.includes(s.pack)))throw Error("Complete each session or remove the unused row.");
     const extras=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(read("extraQty",i)),hall:read("extraHall",i)}));
-    const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayName,x.dayPhone])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayName"),val(f,"dayPhone")]);
+    const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayContactId,x.dayName,x.dayPhone,x.plannerId,x.arrivalTime||""])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayContact"),val(f,"dayName"),val(f,"dayPhone"),val(f,"planner"),val(f,"arrivalTime")]);
     const extraChanged=JSON.stringify(x.extras)!==JSON.stringify(extras);
-    Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,title:val(f,"title"),plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
+    Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,arrivalTime:val(f,"arrivalTime"),title:val(f,"title"),plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
       dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),sessions,extras});
     if(!existing){
       const choice=val(f,"event-plan");
@@ -252,7 +260,7 @@ function editEvent(existing) {
   const fill=()=>{const p=byId(state.people,current.elements.dayContact.value);if(p){current.elements.dayName.value=p.name; current.elements.dayPhone.value=p.phone;}};
   current.elements.venue.addEventListener("change",update);
   current.elements.dayContact.addEventListener("change",fill);
-  current.elements.planner.addEventListener("change",()=>{if(!current.elements.dayName.value){current.elements.dayContact.value=current.elements.planner.value;fill();}});
+  current.elements.planner.addEventListener("change",()=>{if(!current.elements.dayName.value||current.elements.dayContact.value===x.plannerId){current.elements.dayContact.value=current.elements.planner.value;fill();}});
   update();
 }
 function move(e) {
@@ -280,7 +288,7 @@ function staffing(e) {
   }).join("");
   form("Staffing · "+eventLabel(e),fields(select("agency","Staffing agency",[["","Choose staffing agency"],...lookup(state.teams)],s.teamId,'aria-label="Staffing agency"')+select("manager","Event manager",[["","Choose manager"],...lookup(state.managers||[])],s.managerId,'aria-label="Event manager"')+
     select("managerShift","Manager shift",["Single","Double"],s.managerShift||"Single",'aria-label="Manager shift"')+
-    select("status","Staffing status",E.STAFF_STATES,s.status))+'<p id="manager-rate" class="muted" aria-live="polite"></p>'+table(["Role","No. required","Named assignment"],rows)+
+    select("status","Staffing status",workflowOptions("staffing",s.status),s.status))+'<p id="manager-rate" class="muted" aria-live="polite"></p>'+table(["Role","No. required","Named assignment"],rows)+
     '<p class="muted">Manage agencies, managers and shift rates in Admin Settings.</p>',f=>{
       s.teamId=val(f,"agency");s.managerId=val(f,"manager");s.managerShift=val(f,"managerShift");s.status=val(f,"status");
       s.counts=Object.fromEntries(roles.map((k,i)=>[k,E.quantity(val(f,"staff"+i))]));
@@ -338,6 +346,9 @@ function stockTable(p,rows,{editable=true,eventIds=null,actions=false}={}){
     ${td(r.item.category==="Garnishes"?"—":r.unit&&r.stock===null?"Count stock":stockQty(r.topup),"num")}${td(stockQty(r.direct),"num")}</tr>`).join("")).join("");
   return `<div class="grid"><table class="wide stock-grid"><thead><tr>${heads.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rowsHTML||empty("No saved PO items in this plan.",heads.length)}</tbody></table></div>`;
 }
+function stockNavigation(){
+  return '<nav class="tools" aria-label="Stock and unit control">'+button("Stock requirements","tab","Stock",tab==="Stock"?"primary":"")+button("Blue Zone dispatch","tab","Dispatch",tab==="Dispatch"?"primary":"")+'</nav>';
+}
 function stockView(){
   const p=plan(),rows=E.weeklyAllocation(state,p),events=E.eventList(state,p);
   const pending=events.filter(e=>!e.po||e.po.status==="Deleted").length;
@@ -345,6 +356,7 @@ function stockView(){
     <label>Planning period <select id="active-plan">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select></label>
     ${button("Find warehouse matches","stock-recommend","","primary")}${button("Alcohol inventory","alcohol-stock")}${button("Print order-to-Unit shortages","print-shortages")}</div></div>
   <p class="notice">Saved PO quantities appear under each event. ${pending?pending+" event"+(pending===1?" has":"s have")+" no saved PO. ":""}Enter counted warehouse stock, then choose Find warehouse matches.</p>
+  ${table(["Event","Venue","Purchase order","Unit dispatch","Next action"],events.map(e=>`<tr>${td(html(e.no))}${td(html(E.venueFor(state,e)?.name))}${td(flag(e.po?.status||"Not created"))}${td(flag(e.dispatch||"To prepare"))}${td(!e.po?button("Create PO","drinks-package",e.id):button("Review PO","drinks-package",e.id)+" "+button("Open unit sheet","event-dispatch",e.id))}</tr>`).join("")||empty("No events this week.",5))}
   ${stockTable(p,rows,{actions:true})}
   <p class="muted">Weekly totals are in the warehouse units shown beside each item. Event details show the actual packs for each destination. Direct deliveries bypass warehouse stock. Blank stock means not counted. Garnishes stay on the Unit packing list but are excluded from shortages.</p>`;
 }
@@ -467,25 +479,32 @@ function print(kind,e) {
 }
 const venueSymbol=x=>({"Provided":"Y","Not provided":"X","Limited":"LTD","Unknown":"N/A"})[x]||"N/A";
 function venueView(){
-  const heads=["Venue","Hire type","Staffing tier","Halls",...state.fields];
-  const body=state.venues.filter(v=>E.facilityProfile(v,state.fields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
+  const heads=["Venue","Hire type","Staffing tier","Halls","Hall profiles",...state.fields];
+  const hallNames=[...new Set(state.venues.flatMap(v=>v.halls||[]))].sort((a,b)=>a.localeCompare(b,"en-GB"));
+  const filters={1:["hire",[["","All hire types"],...E.HIRE.filter(Boolean)]],2:["tier",[["","All staffing tiers"],"Regular","Premium"]],3:["hall",[["","All halls"],...hallNames]]};
+  const body=state.venues.filter(v=>
+    (!venueFilters["@hire"]||v.hire===venueFilters["@hire"]||v.hallProfiles?.some(h=>h.hire===venueFilters["@hire"]))&&
+    (!venueFilters["@tier"]||v.band===venueFilters["@tier"]||v.hallProfiles?.some(h=>h.band===venueFilters["@tier"]))&&
+    (!venueFilters["@hall"]||v.halls.includes(venueFilters["@hall"]))&&
+    E.facilityProfile(v,state.fields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
     const data=(op,key)=>`data-venue-id="${html(v.id)}" data-venue-edit="${op}"${key?` data-facility="${html(key)}"`:""}`;
     const selector=(choices,value,op,label,key)=>`<select ${data(op,key)} aria-label="${html(v.name+" "+label)}">${options(choices,value)}</select>`;
     const facets=E.facilityProfile(v,state.fields).facilities;
     return `<tr>${td(`<strong>${html(v.name)}</strong>`)}${td(selector(E.HIRE,v.hire,"hire","hire type"))}
       ${td(selector(["","Regular","Premium"],v.band,"band","staffing tier"))}
       ${td(`<input ${data("halls")} aria-label="${html(v.name+" halls")}" maxlength="200" value="${html(v.halls.join(", "))}">`)}
+      ${td(`${(state.venueProfiles[v.id]?.hallProfiles||[]).map(h=>`<div>${html(h.name)} · ${html(h.hire||"Venue default")} · ${html(h.band||"Default")} ${button("Edit","edit-hall",v.id+"|"+encodeURIComponent(h.name))}</div>`).join("")}${button("+ Add hall details","add-hall",v.id)}`)}
       ${facets.map(f=>td(`<div class="venue-cell">${selector(E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]),f.status,"status",f.name,f.name)}
       <input type="number" min="0" max="1000000" step="1" ${data("amount",f.name)} aria-label="${html(v.name+" "+f.name+" quantity")}" placeholder="Qty" value="${html(f.amount)}"></div>`)).join("")}</tr>`;
   }).join("");
   return `<div class="bar"><h1>Venue profiles</h1><div class="tools">${button("Batch edit a column","batch-venue","","primary")}${button("+ Add facility field","new-facility")}</div></div>
   <p class="notice">Y = provided · X = not provided · LTD = limited · N/A = unknown. CCLG set to X defaults linen, cutlery, crockery and glassware to X. Individual exceptions can still be edited.</p>`+
-    `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${i>=4?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...E.FACILITY_STATES.map(x=>[x,venueSymbol(x)])],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
+    `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${filters[i]?`<select data-venue-filter="@${filters[i][0]}" aria-label="${html("Filter "+h)}">${options(filters[i][1],venueFilters["@"+filters[i][0]])}</select>`:i>=5?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...E.FACILITY_STATES.map(x=>[x,venueSymbol(x)])],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
     <tbody>${body||empty("No venues match these filters.",heads.length)}</tbody></table></div>`;
 }
 function changeVenue(v,kind,value,key){
   const stored=state.venueProfiles[v.id]||{};
-  const next={hire:v.hire||"",band:v.band||"",halls:[...v.halls],facilities:{...stored.facilities}};
+  const next={hire:v.hire||"",band:v.band||"",halls:[...v.halls],facilities:{...stored.facilities},hallProfiles:Array.isArray(stored.hallProfiles)?stored.hallProfiles:[]};
   if(kind==="hire"){
     next.hire=value;
     if(value==="Dry Hire"&&v.hire!=="Dry Hire")next.facilities=Object.fromEntries(state.fields.map(f=>[f,{status:"Not provided",amount:""}]));
@@ -498,6 +517,19 @@ function changeVenue(v,kind,value,key){
     if(kind==="status"&&key==="CCLG"&&value==="Not provided")for(const f of ["Linen","Cutlery","Crockery","Glassware"])next.facilities[f]={status:value,amount:""};
   }
   state.venueProfiles[v.id]=next;
+}
+function editHallProfile(v,hallName=""){
+  const stored=state.venueProfiles[v.id]||{},profiles=Array.isArray(stored.hallProfiles)?stored.hallProfiles:[],old=profiles.find(x=>M.norm(x.name)===M.norm(hallName));
+  const content=field("name","Hall name",old?.name||"","text",'required maxlength="65"')+
+    select("hire","Hall hire type",[["","Use venue default"],...E.HIRE.filter(Boolean)],old?.hire||"")+
+    select("band","Hall staffing tier",[["","Use venue default"],"Regular","Premium"],old?.band||"")+
+    state.fields.map(name=>select("facility|"+name,name+" availability",E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]),old?.facilities?.[name]?.status||"Unknown")).join("");
+  form((old?"Edit ":"Add ")+v.name+" · Hall details",fields(content),f=>{
+    const name=val(f,"name").trim();if(!name)throw Error("Enter a hall name.");
+    const facilities=Object.fromEntries(state.fields.map(key=>[key,{status:val(f,"facility|"+key)||"Unknown"}]));
+    const next={...stored,halls:[...new Set([...(stored.halls||v.halls||[]),name])],hallProfiles:[...profiles.filter(x=>M.norm(x.name)!==M.norm(old?.name||"")),{name,hire:val(f,"hire"),band:val(f,"band"),facilities}]};
+    state.venueProfiles[v.id]=next;store("Hall profile saved for "+v.name+".");
+  });
 }
 function batchVenue(){
   const columns=[["hire","Hire type"],["band","Staffing tier"],["halls","Halls"],...state.fields.map(f=>["status|"+f,f+" availability"]),...state.fields.map(f=>["amount|"+f,f+" quantity"])];
@@ -529,22 +561,33 @@ function share(){
 function staffShiftSummary(shifts){
   return shifts.length?`<ol class="staff-shifts">${shifts.map((s,i)=>`<li title="${html(s.label)}"><strong>Shift ${i+1}</strong> · ${s.count} staff<br>${html(s.start)}–${html(s.end)} <span>(${hour(s.breakMinutes/60)} hrs break)</span></li>`).join("")}</ol>`:"";
 }
+function viewPeriod(){
+ const p=plan();
+ if(PMode==="month"){const start=month+"-01";return {...p,start,end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)};}
+ if(PMode==="year")return {...p,start:year+"-01-01",end:year+"-12-31"};
+ return p;
+}
+let venueFilter="",plannerFilter="";
+function filteredPeriodEvents(active){
+ return E.eventList(state,active,browse||PMode!=="week").filter(e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter));
+}
 function emailStaffingPlan(){
  if(!cfg.onEmailStaffing)return say("Email compose is not available in this workspace.");
- const p=plan(),active=PMode==="month"?{...p,start:month+"-01",end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)}:p;
- const events=E.eventList(state,active,browse||PMode==="month").map(e=>({date:dateText(e.date),no:e.no,venue:E.venueFor(state,e)?.name||"Venue not set",planner:nameOf(state.people,e.plannerId),sessions:e.sessions.map(s=>s.name+" "+s.pax+" pax").join(", "),agency:agencyName(e.staffing),manager:nameOf(state.managers||[],e.staffing?.managerId),roles:staffingCounts(e.staffing),status:e.staffing?.status||"To plan"}));
+ const active=viewPeriod();
+ const events=filteredPeriodEvents(active).map(e=>({date:dateText(e.date),no:e.no,venue:E.venueFor(state,e)?.name||"Venue not set",planner:nameOf(state.people,e.plannerId),sessions:e.sessions.map(s=>s.name+" "+s.pax+" pax").join(", "),agency:agencyName(e.staffing),manager:nameOf(state.managers||[],e.staffing?.managerId),roles:staffingCounts(e.staffing),status:e.staffing?.status||"To plan"}));
  cfg.onEmailStaffing({range:range(active),events});
 }
 
 function planViewV2() {
-  const p=plan(), active=PMode==="month"?{...p,start:month+"-01",end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)}:p;
-  const es=E.eventList(state,active,browse||PMode==="month").filter(e=>{
-    const s=statusRow(e,p),found=[s.staff,s.po,s.unit,s.ordering,...s.bookings].filter(Boolean);
+  const p=plan(), active=viewPeriod();
+  const periodEvents=filteredPeriodEvents(active);
+  const es=periodEvents.filter(e=>{
+    const s=statusRow(e,byId(state.plans,e.planId)||p),found=[s.staff,s.po,s.unit,s.ordering,...s.bookings].filter(Boolean);
     return !attention||found.some(x=>!["Confirmed","Ready","Issued","Printed","Supplier assigned","Not required"].includes(x));
   });
-  return `<div class="bar"><h1>${PMode==="month"?"Monthly":"Weekly"} Planning Sheet</h1><div class="tools">
-    <select id="plan-mode" aria-label="Planning view">${options([["week","Weekly"],["month","Monthly"]],PMode)}</select>
-    ${PMode==="month"?`<label>Month <input type="month" id="active-month" value="${html(month)}"></label>`:`<select id="active-plan" aria-label="Planning period">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select><span class="badge grey">${html(p.mode)}</span>`}
+  return `<div class="bar"><h1>${PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
+    <select id="plan-mode" aria-label="Planning view">${options([["week","Weekly"],["month","Monthly"],["year","Yearly"]],PMode)}</select>
+    ${PMode==="month"?`<label>Month <input type="month" id="active-month" value="${html(month)}"></label>`:PMode==="year"?`<label>Year <input type="number" id="active-year" min="2000" max="2100" step="1" value="${html(year)}"></label>`:`<select id="active-plan" aria-label="Planning period">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select><span class="badge grey">${html(p.mode)}</span>`}
     ${allowed("plan:manage")?button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import"):""}
     ${allowed("plan:edit")?button("Email staffing plan","email-staffing")+button("+ Add event","add-event","","primary"):""}
   </div></div>
@@ -552,20 +595,22 @@ function planViewV2() {
    <label><input id="show-calc" type="checkbox" ${showCalc?"checked":""}> Staff calculation</label>
    ${PMode==="week"?`<label><input id="browse-days" type="checkbox" ${browse?"checked":""}> Browse by event date</label>`:""}
    <label><input id="attention" type="checkbox" ${attention?"checked":""}> Needs attention</label></div>
+  <div class="tools">${select("venue-filter","Filter by venue",[["","All venues"],...lookup(state.venues)],venueFilter,'id="plan-venue-filter"')}${select("planner-filter","Filter by planner",[["","All planners"],...lookup(state.people)],plannerFilter,'id="plan-planner-filter"')}</div>
   <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width" aria-label="Column width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing" aria-label="Row spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
-  ${PMode==="month"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
+  ${PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
+   ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),rows=periodEvents.filter(e=>e.date.startsWith(key)),pax=rows.reduce((n,e)=>n+e.sessions.reduce((a,x)=>a+Number(x.pax||0),0),0);return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${rows.length}</b><span>events</span><small>${hour(pax)} guests</small></div>`;}).join("")}</section>`:""}
   ${table(["Date / day","Event No","Venue","Planner","Pax by session","Staffing",...(showCalc?["Staff calc"]:[]),"Actual waiter hrs","Drinks Pkg","CCLG PO","From Unit","Linen","Ice"],es.map(e=>{
-    const s=statusRow(e,p),v=E.venueFor(state,e),other=e.planId!==p.id;
+    const s=statusRow(e,byId(state.plans,e.planId)||p),v=E.venueFor(state,e),other=e.planId!==p.id;
     const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
     const actual=e.waiterShifts?.length?result.actual/60:null;
     return `<tr>${td(html(dateText(e.date))+(other?'<span class="sub">Other plan</span>':""))}
       ${td(button(e.no,"event",e.id,"row-title"))}${td(button(v?.name||"Not set","event",e.id,"row-title")+(v?.hire?`<span class="sub">${html(v.hire)}</span>`:""))}
       ${td(html(nameOf(state.people,e.plannerId)))}${td(e.sessions.map(x=>`<div class="pax">${html(x.name)} <b>${x.pax}</b></div>`).join("")||"—")}
-      ${td(flag(s.staff,"staffing",e.id)+(agencyName(e.staffing)?`<span class="sub"><strong>${html(agencyName(e.staffing))}</strong></span>`:"")+staffingCounts(e.staffing).map(x=>`<span class="sub">${html(x)}</span>`).join(""))}
+      ${td(workflowFlag("staffing",s.staff,"staffing",e.id)+(agencyName(e.staffing)?`<span class="sub"><strong>${html(agencyName(e.staffing))}</strong></span>`:"")+staffingCounts(e.staffing).map(x=>`<span class="sub">${html(x)}</span>`).join(""))}
       ${showCalc?td(flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts),"staff-calc-cell"):""}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
-      ${td(flag(s.po,"drinks-package",e.id)+(e.drinkPackages?`<span class="sub">${html(e.packageLabel)}</span>`:"")+(e.drinkSupplier?`<span class="sub">${html(e.drinkSupplier)}</span>`:"")+(s.ordering?`<span class="sub">${flag(s.ordering)}</span>`:""))}
-      ${td(flag(s.bookings[0],"booking",e.id+"|CCG"))}${td(flag(s.unit,"event-dispatch",e.id))}
-      ${td(flag(s.bookings[1],"booking",e.id+"|Linen"))}${td(flag(s.bookings[2],"booking",e.id+"|Ice"))}</tr>`;
+      ${td(flag(s.po,"drinks-package",e.id)+(e.drinkPackages?`<span class="sub">${html(e.packageLabel)}</span>`:"")+(e.drinkSupplier?`<span class="sub">${html(e.drinkSupplier)}</span>`:"")+(s.ordering?`<span class="sub">${workflowFlag("order",s.ordering)}</span>`:""))}
+      ${td(workflowFlag("booking",s.bookings[0],"booking",e.id+"|CCG"))}${td(flag(s.unit,"event-dispatch",e.id))}
+      ${td(workflowFlag("booking",s.bookings[1],"booking",e.id+"|Linen"))}${td(workflowFlag("booking",s.bookings[2],"booking",e.id+"|Ice"))}</tr>`;
   }).join("")||empty("No events match this view.",showCalc?13:12),"weekly")}
   <div class="legend" aria-label="Status key">${["Overdue","Needs review","Awaiting confirmation","Confirmed","Not required"].map(x=>flag(x)).join("")}</div>`;
 }
@@ -578,7 +623,7 @@ function bookingV2(e,k) {
   if(b.supplier&&!choices.some(x=>x[0]===b.supplier))choices.push([b.supplier,b.supplier+" (saved)"]);
   if(!allowed("plan:edit")){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}<p>${html(note)}</p>`);return;}
   const unitBody=k==="CCG"&&allowed("unit:manage")?`<h3>CCLG items to send from Unit</h3><div id="ccg-entries">${(e.ccgUnit||[]).map(extraRow).join("")}</div>${button("+ Add Unit item","add-ccg-unit")}`:"";
-  form(title,fields(select("status","Booking status",E.BOOKING_STATES,current)+select("supplier","Supplier · "+type,choices,b.supplier))+
+  form(title,fields(select("status","Booking status",workflowOptions("booking",current),current)+select("supplier","Supplier · "+type,choices,b.supplier))+
     profile+`<p class="muted">${html(note)}</p>`+unitBody,f=>{
       const status=val(f,"status"),supplier=val(f,"supplier");
       if(["Supplier assigned","Order sent","Confirmed"].includes(status)&&!supplier)throw Error("Choose a supplier before marking it assigned, sent or confirmed.");
@@ -644,8 +689,8 @@ function drinkPackages(e) {
   form(title,text+actions+
     table(["Session","Drinks package","Alcohol Package"],slots.map((k,i)=>`<tr>${td(html(k))}${td(k==="Reception"?"Choose recipes in Build PO":`<select name="pkg${i}" aria-label="${html(k)} drinks">${options(levels,selected(k).base)}</select>`)}
      ${td(`<input name="alc${i}" aria-label="${html(k)} alcohol" type="checkbox" ${selected(k).alcohol?"checked":""}>`)}</tr>`).join(""))+
-    fields(select("supplier","Drinks supplier",[["","Unassigned"],...M.contactsFor(state,"DRINKS").map(x=>[x.name,x.name])],e.drinkSupplier)+
-      select("order","Order status",E.ORDER_STATES,e.drinkOrder||"To order"))+
+    fields(select("supplier","Drinks supplier",[["","Unassigned"],...M.contactsFor(state,"DRINKS").map(x=>[x.name,x.name]),...(e.drinkSupplier&&!M.contactsFor(state,"DRINKS").some(x=>x.name===e.drinkSupplier)?[[e.drinkSupplier,e.drinkSupplier+" (saved)"]]:[])],e.drinkSupplier)+
+      select("order","Order status",workflowOptions("order",e.drinkOrder||"To order"),e.drinkOrder||"To order"))+
     (allowed("unit:manage")?`<h3>Additional warehouse accessories</h3><p class="muted">Add thalis, katoris, ramekins, jugs and other items for the Blue Zone Unit list.</p><div id="extra-entries">${e.extras.map(extraRow).join("")}</div>${button("+ Add accessory","add-extra")}`:"")+
     '<p class="muted">Choose the packages, then save and open Build PO with the event details and selections filled in. Breakfast and Lunch share a package. Choose individual drinks and service options in Build PO. Opening the builder does not save or send a PO. Supplier and order status are planning records only.</p>',async(f,submitter)=>{
       const order=val(f,"order"),supplier=val(f,"supplier");
@@ -673,13 +718,21 @@ function importPanel(){
       if(!spot.isConnected)return;
       const ready=sheets.map((sheet,i)=>{try{return {i,sheet,rows:M.importRows(state,sheet)};}catch{return null;}}).filter(Boolean);
       if(!ready.length)throw Error("No worksheet has recognised Event Date and Venue headers.");
-      $("workbook-tabs").innerHTML=select("worksheet","Worksheet",ready.map(x=>[x.i,x.sheet.name]),ready[0].i);
-      $("workbook-tabs").querySelector("select").addEventListener("change",ev=>renderImport(ready.find(x=>String(x.i)===ev.target.value).rows));
-      renderImport(ready[0].rows);
+      const details=sheets.map((sheet,i)=>({sheet,i,rows:M.supplementalRows(sheet)})).filter(s=>s.rows.length);
+      const tabs=$("workbook-tabs");
+      tabs.innerHTML=select("worksheet","Bookings worksheet",ready.map(x=>[x.i,x.sheet.name]),ready[0].i)+select("details","Planner and supplier worksheet",[["","None"],...details.map(x=>[x.i,x.sheet.name])],"");
+      const primary=tabs.querySelector('[name="worksheet"]'),secondary=tabs.querySelector('[name="details"]');
+      const refresh=()=>{
+       for(const opt of secondary.options)opt.disabled=opt.value===primary.value;
+       if(secondary.selectedOptions[0]?.disabled)secondary.value="";
+       renderImport(M.reconcileImport(state,ready.find(x=>String(x.i)===primary.value).rows,details.find(x=>String(x.i)===secondary.value)?.rows));
+      };
+      tabs.addEventListener("change",refresh);refresh();
     }catch(err){if(spot.isConnected)spot.textContent=err.message;}
   });
 }
 function renderImport(rows){
+  const supplyFields=[["drinkSupplier","Drinks supplier","DRINKS"],["ccgSupplier","CCLG supplier","CCLG"],["iceSupplier","Ice supplier","ICE"],["linenSupplier","Linen supplier","LINEN"]];
   const node=$("import-preview");
   rows=[...rows].sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")||a.row-b.row);
   if(!rows.length){node.textContent="The worksheet contains no event rows.";return;}
@@ -691,17 +744,20 @@ function renderImport(rows){
     ${r.venueSuggestions.length?`<p class="muted">Venue suggestions: ${html(r.venueSuggestions.join(", "))}</p>`:""}
     ${r.plannerText?`<p class="muted">Original planner: ${html(r.plannerText)}${r.plannerSuggestions.length?" · Suggested: "+html(r.plannerSuggestions.join(", ")):""}</p>`:""}
     ${fields(field("source-venue","Source venue",r.venueText)+
-     select("venue","Match venue",[["","Choose"],...lookup(state.venues)],r.venueId)+
+     select("venue","Match venue",[["","Choose"],...lookup(state.venues.filter(v=>!v.temporary)),["__new__","Add to venue master"],["__once__","One-time venue"]],r.venueId)+
      field("date","Event date · original "+r.dateRaw,r.date,"date")+field("hall","Hall",r.hall)+
      select("planner","Planner",[["","Unassigned"],...lookup(state.people)],r.plannerId)+
-     field("title","Client / event name",r.title)+Object.entries(r.counts).map(([k,v])=>field(k,k+" guests",v===null?"":v)).join("")+
+     field("title","Client / event name",r.title)+field("arrivalTime","Event arrival time",r.arrivalTime,"time")+
+     select("drinkPackage","Dinner drinks package",[["","Unchanged"],...M.importPackages],r.drinkPackage)+
+     supplyFields.map(([key,label,type])=>select(key,label,[["","Unchanged"],...M.contactsFor(state,type).map(x=>[x.name,x.name])],r[key])).join("")+Object.entries(r.counts).map(([k,v])=>field(k,k+" guests",v===null?"":v)).join("")+
      select("action","Decision",[["skip","Skip"],["add","Add confirmed event"],["merge","Merge into existing event"]],"skip"))}
     <p class="import-cycle muted"></p><p class="import-candidates muted"></p><label class="form-field">Existing event to merge<select name="target"></select></label>
     <label><input type="checkbox" name="separate"> I confirmed this is a separate booking if a match appears</label></section>`).join("")}
    <p id="import-error" class="notice warning" role="alert" hidden></p><div class="actions"><button type="submit" class="primary">Apply approved rows</button>${button("Cancel","close")}</div></form>`;
   const get=(box,k)=>box.querySelector(`[name="${k}"]`)?.value.trim()||"";
   const record=(box)=>{const r=rows[Number(box.dataset.importRow)];return {...r,venueText:get(box,"source-venue"),venueId:get(box,"venue"),date:get(box,"date"),
-    hall:get(box,"hall"),plannerId:get(box,"planner"),title:get(box,"title"),counts:Object.fromEntries(Object.keys(r.counts).map(k=>[k,M.pax(get(box,k))])),
+    hall:get(box,"hall"),plannerId:get(box,"planner"),title:get(box,"title"),arrivalTime:get(box,"arrivalTime"),drinkPackage:get(box,"drinkPackage"),
+    ...Object.fromEntries(supplyFields.map(([key])=>[key,get(box,key)])),counts:Object.fromEntries(Object.keys(r.counts).map(k=>[k,M.pax(get(box,k))])),
     action:get(box,"action"),target:get(box,"target"),separate:box.querySelector('[name="separate"]').checked};};
   const reflect=box=>{
     const row=record(box),matches=M.duplicateCandidates(state,row);
@@ -712,15 +768,32 @@ function renderImport(rows){
   };
   const boxes=[...node.querySelectorAll(".import-row")];
   boxes.forEach(box=>{reflect(box);box.addEventListener("change",ev=>{if(ev.target.name!=="target")reflect(box);});});
-  $("import-form").addEventListener("submit",ev=>{
+  $("import-form").addEventListener("submit",async ev=>{
     ev.preventDefault();
     if(busy)return;
     try{
       const requested=boxes.map(record);
-      if(requested.some(x=>x.action!=="skip"&&!x.venueId))throw Error("Match a saved venue. Add a genuinely new venue in PO Admin Settings first.");
-      const r=M.applyImport(state,requested,new FormData(ev.currentTarget).get("import-plan"),uid);
+      if(requested.some(x=>x.action!=="skip"&&!x.venueId))throw Error("Match a saved venue, choose Add to venue master, or choose One-time venue.");
+      const submit=ev.currentTarget.querySelector('button[type="submit"]');
+      if(submit.disabled)return;
+      submit.disabled=true;
+      try{
+      M.applyImport(state,requested,new FormData($("import-form")).get("import-plan"),uid);
+      if(requested.some(row=>row.action!=="skip"&&row.venueId==="__new__")){
+       const path="/api/admin/studio/master/venue";
+       let doc=await api(path);
+       for(const row of requested.filter(r=>r.action!=="skip"&&r.venueId==="__new__")){
+        const match=()=>doc.rows.find(v=>M.norm(v[doc.headers.indexOf("name")])===M.norm(row.venueText));
+        if(!match()){await api(path,{operation:"add",expectedRevision:doc.revision,values:{name:row.venueText,hall_name:row.hall||""}});doc=await api(path);}
+        const record=match();if(!record)throw Error("Could not verify the saved venue.");
+        row.venueId=String(record[doc.headers.indexOf("id")]);
+        if(!byId(state.venues,row.venueId))state.venues.push({id:row.venueId,name:row.venueText,halls:row.hall?[row.hall]:[],hire:"",facilities:{}});
+       }
+      }
+      const r=M.applyImport(state,requested,new FormData($("import-form")).get("import-plan"),uid);
       if(!r.changed)throw Error("No rows approved. Choose Add or Merge for the rows you want to apply.");
-      state=r.state;state.plans.sort((a,b)=>a.start.localeCompare(b.start));store(`Import applied · ${r.created} added, ${r.merged} merged.`);
+      state=r.state;state.plans.sort((a,b)=>a.start.localeCompare(b.start));await store(`Import applied · ${r.created} added, ${r.merged} merged.`);
+      }finally{submit.disabled=false;}
     }catch(err){const n=$("import-error");n.textContent=err.message;n.hidden=false;}
   });
 }
@@ -735,11 +808,11 @@ function register(kind){
       const matches=team?(x.agencyId===team.id||(!x.agencyId&&(M.norm(x.agency)===M.norm(team.name)||team.managers.includes(x.id)))):!seen.has(x.id);
       if(matches)seen.add(x.id);
       return matches;
-    }).sort((a,b)=>a.role.localeCompare(b.role)||a.name.localeCompare(b.name)).map(x=>`<tr>${td(html(x.role))}${td(html(x.name))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}${td(button("Edit","edit-register","Staff|"+x.id))}</tr>`).join("");
+    }).sort((a,b)=>a.role.localeCompare(b.role)||a.name.localeCompare(b.name)).map(x=>`<tr>${td(html(x.role))}${td(html(x.name))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
     return `<div class="bar"><h1>Staffing agencies, contacts &amp; rates</h1><div class="tools">${button("+ Add agency","add-register","Agency","primary")}${button("+ Add staff contact","add-register","Staff")}${button("+ Add event manager","add-register","Manager")}</div></div>`+
       groups.map(x=>`<section class="panel"><div class="bar"><h3>${html(x?.name||"Independent / unassigned")}</h3>${x?button("Edit agency","edit-register","Agency|"+x.id):""}</div>${x?`<p class="muted">${html(x.roles?.join(", ")||"Roles not specified")}</p>`:""}${table(["Role","Contact","Hourly","Single shift","Double shift","Actions"],rowsFor(x)||empty("No contacts in this group.",6))}</section>`).join("");
   }
-  const data=state.suppliers,info=["Supplier routing",["Supplier","Planning type"],x=>[x.name,x.types?.join(" · ")||x.type||"Not assigned"]];
+  const data=state.suppliers,info=["Supplier routing",["Supplier","Planning types"],x=>[x.name,x.types?.join(" · ")||x.type||"Not assigned"]];
   return `<div class="bar"><h1>${info[0]}</h1>${""}</div>`+
     table([...info[1],"Actions"],data.map(x=>`<tr>${info[2](x).map(v=>td(html(v))).join("")}${td(x.id!=="warehouse-unit"?button("Set planning type","edit-register",kind+"|"+x.id):"Fixed source")}</tr>`).join("")||empty("No records.",info[1].length+1));
 }
@@ -752,14 +825,14 @@ function registerEdit(kind,id){
   if(staff){
     const linked=byId(state.teams,x.agencyId)||state.teams.find(y=>M.norm(y.name)===M.norm(x.agency));
     content+=select("agency","Agency",[["","Independent / unassigned"],...lookup(state.teams),...(!linked&&x.agency?[["legacy",x.agency+" (legacy)"]]:[])],linked?.id||(x.agency?"legacy":""))+
-      select("role","Role",M.ROLES.includes(x.role)?M.ROLES:[...M.ROLES,x.role],x.role)+field("rate","Hourly pay rate · £",x.rate,"number",'min="0" step=".01"')+
+      select("role","Role",M.ROLES.includes(x.role)?M.ROLES:[...M.ROLES,x.role],x.role)+field("phone","Phone",x.phone||"","tel",'maxlength="35"')+field("rate","Hourly pay rate · £",x.rate,"number",'min="0" step=".01"')+
       field("single","Manager single shift rate · £",x.singleShiftRate,"number",'min="0" step=".01"')+field("double","Manager double shift rate · £",x.doubleShiftRate,"number",'min="0" step=".01"');
   }
   else if(team)content+=`<fieldset><legend>Roles</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${x.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset><fieldset><legend>Assigned managers</legend>${state.managers.map(y=>`<label><input type="checkbox" name="managers" value="${html(y.id)}" ${x.managers.includes(y.id)?"checked":""}> ${html(y.name)}</label>`).join("")||'<p class="muted">Add a contact with the Event Manager role first.</p>'}</fieldset>`;
-  else content+=select("type","Supplier type",M.TYPES,x.type);
+  else content+=`<fieldset><legend>Supplier planning types</legend><p class="muted">Select every area this supplier can support. Existing assignments are retained.</p>${M.TYPES.map(t=>`<label><input type="checkbox" name="supplierType" value="${html(t)}" ${(x.types||[x.type]).includes(t)?"checked":""}> ${html(t==="Warehouse"?"Warehouse / Unit":t)}</label>`).join("")}</fieldset>`;
   form(title,fields(content),f=>{
     const name=val(f,"name");if(!name)throw Error("Enter a name.");
-    Object.assign(x,{name},staff?{agency:val(f,"agency")==="legacy"?x.agency:byId(state.teams,val(f,"agency"))?.name||"",agencyId:val(f,"agency")==="legacy"?"":val(f,"agency"),role:val(f,"role"),rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")}:team?{managers:f.getAll("managers"),roles:f.getAll("agencyRole")}:{type:val(f,"type")});
+    Object.assign(x,{name},staff?{agency:val(f,"agency")==="legacy"?x.agency:byId(state.teams,val(f,"agency"))?.name||"",agencyId:val(f,"agency")==="legacy"?"":val(f,"agency"),role:val(f,"role"),rate:val(f,"rate"),phone:val(f,"phone"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")}:team?{managers:f.getAll("managers"),roles:f.getAll("agencyRole")}:(()=>{const types=[...new Set(f.getAll("supplierType").filter(t=>M.TYPES.includes(t)))];if(!types.length)throw Error("Select at least one supplier planning type.");return {type:types[0],types};})());
     if(!old)collection.push(x);store(title+" saved.");
   });
 }
@@ -790,11 +863,29 @@ function poList(){
 }
 const widths=["Fit","Standard","Wide"], spacings=["Compact","Standard","Roomy"];
 const preferences=()=>({width:widths.includes(localView?.width)?localView.width:state.gridDefaults?.width||"Standard",spacing:spacings.includes(localView?.spacing)?localView.spacing:state.gridDefaults?.spacing||"Standard"});
+function statusSettings(){
+ return '<section class="panel"><h2>Workflow statuses</h2>'+Object.keys(E.workflows).map(group=>
+  '<h3>'+html(group[0].toUpperCase()+group.slice(1))+'</h3>'+table(["Status","Colour","Enabled","Default",""],E.workflowRows(state.workflow,group).map(r=>
+  '<tr>'+td(html(r.label))+td(html(r.color))+td(r.enabled?"Yes":"No")+td(r.initial?"Yes":"—")+td(button("Edit","edit-status",group+"|"+r.id))+'</tr>').join(""))+
+  button("Add status","edit-status",group)).join("")+'</section>';
+}
+function editStatus(group,id){
+ const rows=E.workflowRows(state.workflow,group),r=rows.find(x=>x.id===id)||{id:uid("status-"),label:"",color:"blue",enabled:true,next:[]};
+ form("Edit "+group+" status",fields(field("label","Status name",r.label,"text",'maxlength="60" required')+select("color","Badge colour",E.tones,r.color)+field("position","Display order",id?rows.indexOf(r)+1:rows.length+1,"number",'min="1" required'))+
+ `<label><input name="enabled" type="checkbox" ${r.enabled?"checked":""}> Enabled</label><label><input name="initial" type="checkbox" ${r.initial?"checked":""}> Default for new records</label><fieldset><legend>Allowed next statuses (empty allows all)</legend>${rows.filter(x=>x.id!==id).map(x=>`<label><input type="checkbox" name="next" value="${html(x.id)}" ${r.next.includes(x.id)?"checked":""}> ${html(x.label)}</label>`).join("")}</fieldset>`,f=>{
+  const entry={...r,label:val(f,"label"),color:val(f,"color"),enabled:f.has("enabled"),initial:f.has("initial"),next:f.getAll("next")};
+  if(entry.initial&&!entry.enabled)throw Error("Enable the default status.");
+  const list=rows.filter(x=>x.id!==r.id).map(x=>entry.initial?{...x,initial:false}:x);
+  list.splice(Math.max(0,Number(val(f,"position"))-1),0,entry);
+  if(!list.some(x=>x.enabled))throw Error("Keep at least one enabled status.");
+  state.workflow={...state.workflow,[group]:list};return store("Workflow status saved.");
+ });
+}
 function gridSettings(){
-  return `<section class="panel"><h2>Planning Sheet grid</h2><p class="muted">Set the default width and row spacing. Staff can override these on their own screen.</p><form id="grid-settings" class="tools">${select("width","Default column width",widths,state.gridDefaults?.width, 'aria-label="Default column width"')}${select("spacing","Default row spacing",spacings,state.gridDefaults?.spacing, 'aria-label="Default row spacing"')}<button class="primary">Save grid defaults</button></form></section>`;
+  return `<section class="panel"><h2>Planning Sheet grid</h2><p class="muted">Set the default width and row spacing. Staff can override these on their own screen.</p><form id="grid-settings" class="tools">${select("width","Default column width",widths,state.gridDefaults?.width, 'aria-label="Default column width"')}${select("spacing","Default row spacing",spacings,state.gridDefaults?.spacing, 'aria-label="Default row spacing"')}<button class="primary">Save grid defaults</button></form></section>`+statusSettings();
 }
 function matrixSettings(){
-  return `<h2>Staffing calculation matrix</h2><p class="muted">Floor-waiter suggestions only. Actual hours are based on entered shifts.</p><form id="matrix-settings">${table(["Rule","Value"],Object.entries(M.cleanStaffMatrix(state.staffMatrix)).map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="any" min="0" required>`)}</tr>`).join(""))}<div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
+  return `<h2>Staffing calculation matrix</h2><p class="muted">Floor-waiter suggestions only. Actual hours are based on entered shifts.</p><form id="matrix-settings">${table(["Rule","Value"],Object.entries(M.cleanStaffMatrix(state.staffMatrix)).map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="${key.endsWith("Ratio")?"0.01":"1"}" min="0" required>`)}</tr>`).join(""))}<div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
 }
 let warehouse=null, warehouseQuery="";
 function warehouseView(){
@@ -828,12 +919,30 @@ async function renderSelected(){
   if(tab==="Warehouse")try{warehouse=await api("/api/planning/warehouse-catalog");}catch{}
   render();
 }
+function resizePlanningColumns(){
+ const grid=$("screen").querySelector("table.weekly");if(!grid)return;
+ const sizes=localView.columns||{};
+ for(const th of grid.querySelectorAll("thead th")){
+  const label=th.textContent;
+  const setWidth=w=>{const size=Math.max(55,Math.min(500,Math.round(w)));th.style.minWidth=size+"px";return size;};
+  if(Number.isFinite(sizes[label]))setWidth(sizes[label]);
+  const grip=document.createElement("button");grip.type="button";grip.className="column-grip";grip.setAttribute("aria-label","Resize "+label);grip.title="Drag to resize or use left and right arrow keys";th.append(grip);
+  const saveSize=w=>{localView.columns={...localView.columns,[label]:setWidth(w)};try{localStorage.setItem(localKey,JSON.stringify(localView));}catch{}};
+  grip.onkeydown=ev=>{if(!["ArrowLeft","ArrowRight"].includes(ev.key))return;ev.preventDefault();saveSize(th.getBoundingClientRect().width+(ev.key==="ArrowLeft"?-12:12));};
+  grip.onpointerdown=ev=>{if(ev.button!==0)return;ev.preventDefault();const x=ev.clientX,w=th.getBoundingClientRect().width;grip.setPointerCapture(ev.pointerId);
+   grip.onpointermove=e=>setWidth(w+e.clientX-x);
+   grip.onpointerup=e=>{saveSize(w+e.clientX-x);grip.onpointermove=null;};
+   grip.onlostpointercapture=()=>{grip.onpointermove=null;};
+  };
+ }
+}
 function render() {
   const menus=[["Plan","Planning Sheet"],...(allowed("unit:manage")?[["Build","Build PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockView():tab==="Dispatch"?dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="Warehouse"?warehouseView():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="Warehouse"?warehouseView():register(tab);
+  if(tab==="Plan")resizePlanningColumns();
 }
 host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
@@ -841,6 +950,7 @@ host.addEventListener("click",ev=>{
   switch(op){
    case "tab":if(id!=="Plan"&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();break;
    case "close":close();break;
+   case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
    case "warehouse-match":matchWarehouse(id);break;
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
@@ -861,6 +971,15 @@ host.addEventListener("click",ev=>{
    case "drinks-package":if(e)drinkPackages(e);break;
    case "add-ccg-unit":$("ccg-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
    case "add-register":registerEdit(id);break;
+   case "remove-staff":{
+    if(!allowed("plan:manage"))break;
+    const person=byId(state.staffRecords,id);if(!person)break;
+    if(state.events.some(e=>e.staffing.managerId===id||Object.values(e.staffing.assignments||{}).includes(id))){say("Reassign this person’s events before removing the contact.");break;}
+    if(!confirm("Remove "+person.name+" from the staffing directory?"))break;
+    state.staffRecords=state.staffRecords.filter(r=>r.id!==id);
+    for(const team of state.teams)team.managers=team.managers.filter(v=>v!==id);
+    store("Staff contact removed.");break;
+   }
    case "edit-register":registerEdit(id,sub);break;
    case "po":if(e)po(e);break;
    case "unit-confirm":if(e&&allowed("unit:manage")&&e.po?.status==="Draft"){
@@ -886,6 +1005,8 @@ host.addEventListener("click",ev=>{
    case "print-shortages":printShortages();break;case "print-weekly-po":printWeeklyPO();break;
    case "print-matrix":print("matrix");break;case "print-all":print("all");break;case "print-event":if(e)print("event",e);break;
    case "batch-venue":if(allowed("venue:manage"))batchVenue();break;
+    case "add-hall":{const v=state.venues.find(x=>x.id===id);if(v&&allowed("venue:manage"))editHallProfile(v);break;}
+    case "edit-hall":{const v=state.venues.find(x=>x.id===id);if(v&&allowed("venue:manage"))editHallProfile(v,decodeURIComponent(sub));break;}
    case "stock-recommend":if(allowed("unit:manage"))suggestStock();break;
    case "allocate-stock":if(e)allocateStock(e);break;
    case "use-stock-match":if(e){const match=E.stockMatch(state,plan()).find(x=>x.event.id===e.id&&x.scope===sub);if(match)allocateStock(e,match.changes);}break;
@@ -919,8 +1040,11 @@ host.addEventListener("change",async ev=>{
     catch(e){render();say(e.message);}finally{busy=false;}
   }
   else if(t.id==="active-plan"&&byId(state.plans,t.value)){state.selected=t.value;stable.selected=t.value;render();}
+  else if(t.id==="plan-venue-filter"){venueFilter=t.value;render();}
+  else if(t.id==="plan-planner-filter"){plannerFilter=t.value;render();}
   else if(t.id==="plan-mode"){PMode=t.value;render();}
-  else if(t.id==="active-month"&&/^\d{4}-\d{2}$/.test(t.value)){month=t.value;render();}
+  else if(t.id==="active-month"&&/^\d{4}-\d{2}$/.test(t.value)){month=t.value;year=t.value.slice(0,4);render();}
+  else if(t.id==="active-year"&&/^\d{4}$/.test(t.value)&&Number(t.value)>=2000&&Number(t.value)<=2100){year=t.value;render();}
   else if(t.id==="grid-width"||t.id==="grid-spacing"){
     localView={...localView,[t.id==="grid-width"?"width":"spacing"]:t.value};
     try{localStorage.setItem(localKey,JSON.stringify(localView));}catch{}
@@ -967,3 +1091,5 @@ return {
 };
 }
 if(location.pathname.endsWith("/planning.html"))mountPlanning();
+
+

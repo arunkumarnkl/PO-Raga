@@ -135,7 +135,7 @@ test("A single named hall retains the three-column quantity layout",()=>{
 test("Actual supplier, delivery time/address/contact are mandatory for issue-ready Word exports",()=>{
  assert.deepEqual(validExportFields({...delivery,source:"Supplier",vendorId:"2"}),{...delivery,source:"Supplier",vendorId:"2",eventNumber:""});
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:""}),/INVALID_SUPPLIER_SELECTION/);
- for(const deliveryTime of ["","17:15","24:30","17:45"])assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryTime}),/DELIVERY_TIME_REQUIRED/);
+ for(const deliveryTime of ["","17:60","24:30","17:5"])assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryTime}),/DELIVERY_TIME_REQUIRED/);
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryAddress:""}),/DELIVERY_ADDRESS_REQUIRED/);
  assert.throws(()=>validExportFields({...delivery,source:"Supplier",vendorId:"2",deliveryContact:""}),/DELIVERY_CONTACT_REQUIRED/);
  assert.doesNotThrow(()=>createSupplierDocx({order,snapshot:saved,source:"Supplier",vendor:{...vendor,Address:""},delivery,masters}));
@@ -200,3 +200,4 @@ test("The saved company logo is a real, embedded image in supplier and warehouse
   assert.ok(parts["word/media/company-logo.png"]);
  }
 });
+
