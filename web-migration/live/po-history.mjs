@@ -1,4 +1,4 @@
-import {getPlanningEvent} from "./weekly-planning.mjs";
+import {getPlanningEvent,syncPlanningFromPO} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
