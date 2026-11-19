@@ -230,14 +230,14 @@ function sessionMatch(candidate,incoming){
 }
 function syncPOEvent(event,plan,venue,create=false){
  const before=JSON.stringify(event);
- const eventNo=txt(plan.eventNumber,48),title=txt(plan.eventName,100),halls=dict(plan.halls),incoming=poSessionInputs(plan);
+ const eventNo=txt(plan.eventNumber,48),title=txt(plan.eventName,100),halls=dict(plan.halls),incomingSessions=poSessionInputs(plan);
  if(eventNo&&!event.no){event.no=eventNo;event.manualNo=true;}
  if(title&&!event.title)event.title=title;
  if(halls.Default&&!event.hall)event.hall=txt(halls.Default,65);
  if(plan.contactOnDayId&&!event.dayContactId)event.dayContactId=optionalKey(plan.contactOnDayId);
  if(plan.contactOnDayName&&!event.dayName)event.dayName=txt(plan.contactOnDayName,80);
  if(plan.contactOnDayPhone&&!event.dayPhone)event.dayPhone=txt(plan.contactOnDayPhone,35);
- for(const incoming of incoming){
+ for(const incoming of incomingSessions){
   const current=event.sessions.find(s=>matchText(s.name)===matchText(incoming.name));
   if(current){current.pax=incoming.pax;if(incoming.hall)current.hall=incoming.hall;current.pack=incoming.pack;}
   else event.sessions.push({...incoming});
