@@ -98,7 +98,7 @@ const labelQty = (n, item) => item.unit === "each" ? String(n) : `${n} ${item.un
 const displayMoney=x=>x===""||x===undefined||x===null?"—":"£"+Number(x).toFixed(2);
 const units = item => item.unit === "case" ? `Case of ${item.pack}` : item.unit === "each"?"Each":item.unit;
 const fields = content => `<div class="field-grid">${content}</div>`;
-const table = (heads, body, cls="") => `<div class="grid"><table class="${cls}"><thead><tr>${heads.map(x=>`<th>${html(x)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+const table = (heads, body, cls="") => `<div class="grid"><table class="${cls}"><thead><tr>${heads.map(x=>`<th scope="col">${html(x)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 const empty = (text,cols) => `<tr><td colspan="${cols}" class="empty">${html(text)}</td></tr>`;
 const td = (v,cls="") => `<td class="${cls}">${v}</td>`;
 function say(message = "") {
@@ -659,10 +659,11 @@ function staffCalcPanel(e,{legacy=false}={}){
     return Object.entries(preview).map(([kind,r])=>{
       const label=kind==="bar"?"Bar Staff":"Floor Staff",review=M.staffingReviewState(s,r,kind);
       const formula=kind==="bar"?(r.pax?r.pax+" evening guests":"No evening guest count"):(r.rows||[]).map(row=>row.name+" "+row.staff).join(" · ");
-      const stateLabel=staged[kind]?.basis===r.basis?"Reviewed · save to apply":review==="confirmed"?"Formula count confirmed":review==="set"?"Saved count kept · confirm before replacing it":review==="stale"?"Previously confirmed formula changed · review required":"Review and confirm before use";
+      const stateLabel=staged[kind]?.source==="manual"||staged[kind]?.basis===r.basis?"Reviewed · save to apply":review==="confirmed"?"Formula count confirmed":review==="set"?"Saved count kept · confirm before replacing it":review==="stale"?"Previously confirmed formula changed · review required":"Review and confirm before use";
       const detail=r.count==null?(kind==="bar"?(r.pax?"Enter a manual Bar Staff count above the upper guest limit.":"Add an evening guest count or enter Bar Staff manually."):(r.missing||[]).join(" ")):r.count+" suggested · "+formula+". "+stateLabel+".";
-      return `<p class="${review==="confirmed"||staged[kind]?.basis===r.basis?"muted":"notice warning"}"><strong>${label} · ${r.count==null?"Needs input":"Formula suggestion"}</strong> ${html(detail)}
-      ${allowed("plan:edit")&&r.count!=null&&review!=="confirmed"?`<button type="button" data-confirm-count="${kind}">Use and confirm ${label} count</button>`:""}</p>`;
+      return `<p class="${review==="confirmed"||staged[kind]?.source==="manual"||staged[kind]?.basis===r.basis?"muted":"notice warning"}"><strong>${label} · ${r.count==null?"Needs input":"Formula suggestion"}</strong> ${html(detail)}
+      ${allowed("plan:edit")&&r.count!=null&&review!=="confirmed"?`<button type="button" data-confirm-count="${kind}">Use and confirm ${label} count</button>`:""}
+      ${allowed("plan:edit")&&review==="stale"?`<button type="button" data-manual-count="${kind}">Keep ${label} count as manual</button>`:""}</p>`;
     }).join("");
   };
   const shiftTable=rows=>table(["Shift","Staff","Shift times","Break (mins)","Hours"],rows.map(x=>`<tr>${td(html(x.label))}${td(x.count)}${td(html(x.start+"–"+x.end))}${td(M.actualShift(x).breakMinutes)}${td(hour(M.actualShift(x).minutes/60))}</tr>`).join("")||empty("No shifts recorded.",5));
@@ -693,7 +694,7 @@ function staffCalcPanel(e,{legacy=false}={}){
       for(const [kind,key] of Object.entries(M.staffingRoles)){
         const raw=val(f,"staff"+roles.indexOf(key));
         if(staged[kind]){
-          if(staged[kind].basis!==suggestions[kind].basis||counts[key]!==suggestions[kind].count)throw Error("A staffing suggestion has changed. Review the headcount again.");
+          if(staged[kind].source==="formula"&&(staged[kind].basis!==suggestions[kind].basis||counts[key]!==suggestions[kind].count))throw Error("A staffing suggestion has changed. Review the headcount again.");
           countReview[kind]=staged[kind];
         }else if(raw==="")delete countReview[kind];
         else if(counts[key]!==E.staffCount(s,key)||!countReview[kind]&&counts[key]===0)countReview[kind]={source:"manual"};
@@ -709,6 +710,10 @@ function staffCalcPanel(e,{legacy=false}={}){
   const current=()=>M.staffingSuggestions(state,{...e,calc:configFrom(new FormData(frm))});
   const refresh=()=>$("staff-suggestions").innerHTML=suggestionMarkup(current(),staged);
   frm.addEventListener("click",ev=>{
+    const override=ev.target.dataset.manualCount;
+    if(Object.hasOwn(M.staffingRoles,override)){
+      staged[override]={source:"manual"};refresh();frm.querySelector('[data-role-count="'+override+'"]').focus();return;
+    }
     const kind=ev.target.dataset.confirmCount;if(!Object.hasOwn(M.staffingRoles,kind))return;
     const r=current()[kind];if(r.count==null)return;
     frm.querySelector('[data-role-count="'+kind+'"]').value=r.count;

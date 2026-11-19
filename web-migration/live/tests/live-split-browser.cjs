@@ -288,7 +288,7 @@ async function verifyPlanningHandoff(page,base){
  assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender/s);
  assert.equal(await page.getByRole("button",{name:"Teams",exact:true}).count(),0);
  await page.goto(base+"/planning.html");
- await page.getByRole("columnheader",{name:"Bar Staff"}).waitFor();
+ await page.locator("#screen table.weekly thead th").filter({hasText:"Bar Staff"}).waitFor();
  await page.getByRole("button",{name:"2 suggested",exact:true}).waitFor();
  await page.locator('[data-op="staffing"]').click();
  assert.match(await page.locator("#drawer-title").innerText(),/Staffing Planner/);
