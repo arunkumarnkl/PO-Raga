@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/deploy-po-internal-live.yml'
       - 'web-migration/live/public/**'
+      - 'web-migration/live/scripts/embed-static.mjs'
       - 'web-migration/live/migrations/**'
       - 'web-migration/live/worker.mjs'
       - 'web-migration/live/po-api.mjs'
