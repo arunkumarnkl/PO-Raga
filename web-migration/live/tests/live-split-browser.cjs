@@ -628,7 +628,7 @@ async function verify(){
   await warehouseCard.getByText("Delivery time: 18:30",{exact:true}).waitFor();
   assert.equal(creates,1);assert.equal(updates,1);
   await $("#po-save-status").getByText(order.number,{exact:false}).waitFor();
-  await page.getByRole("button",{name:"Stored POs"}).click();
+  await page.getByRole("button",{name:"Saved PO & History"}).click();
   await $("#po-history").waitFor();
   await $("#po-workspace").waitFor({state:"hidden"});
   assert.equal(await $(".po-history-workspace").evaluate(el=>{
@@ -700,7 +700,7 @@ async function verify(){
   await context.addCookies([{name:"test-admin",value:"1",url:"http://127.0.0.1:"+server.address().port}]);
   const adminPage=await context.newPage();adminPage.setDefaultTimeout(8000);
   await adminPage.goto("http://127.0.0.1:"+server.address().port);
-  await adminPage.getByRole("button",{name:"Stored POs"}).click();
+  await adminPage.getByRole("button",{name:"Saved PO & History"}).click();
   await openFolders(adminPage);
   adminPage.once("dialog",dialog=>dialog.accept());
   await adminPage.getByRole("button",{name:"Delete "+order.number}).click();
