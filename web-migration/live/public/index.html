@@ -297,6 +297,22 @@
     <p id="admin-po-appearance-status" role="status"></p><div id="admin-grid-ops"></div>
   </section>
   <section class="admin-pane" data-admin-pane="company" hidden>
+    <h3>Company Details</h3>
+    <p>These details appear on generated Supplier and Warehouse Word purchase orders. Only Admins can update them.</p>
+    <fieldset class="po-appearance-options">
+      <legend>Company profile</legend>
+      <label>Company name<input id="admin-company-name" maxlength="180" autocomplete="organization"></label>
+      <label>Address<textarea id="admin-company-address" rows="3" maxlength="500" autocomplete="street-address"></textarea></label>
+      <label>Telephone<input id="admin-company-phone" maxlength="80" autocomplete="tel"></label>
+      <label>Company email<input id="admin-company-email" type="email" maxlength="180" autocomplete="email"></label>
+      <label>Website<input id="admin-company-website" type="url" maxlength="180" placeholder="https://"></label>
+      <label>VAT number<input id="admin-company-vat" maxlength="80"></label>
+      <label>Company registration number<input id="admin-company-registration" maxlength="80"></label>
+      <label>Purchasing contact / signature<input id="admin-company-purchasing-contact" maxlength="180"></label>
+      <label>PO footer note<textarea id="admin-company-footer" rows="2" maxlength="500"></textarea></label>
+      <button type="button" id="admin-company-profile-save" disabled>Save company details</button>
+      <p id="admin-company-profile-status" role="status" aria-live="polite"></p>
+    </fieldset>
     <h3>Email routing</h3>
     <p>Default recipients for internal staffing and purchase-order emails. Recipients are shared across the workspace and editable by an Admin.</p>
     <fieldset class="po-appearance-options">
