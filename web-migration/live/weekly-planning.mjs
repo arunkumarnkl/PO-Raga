@@ -39,7 +39,25 @@ export async function planningAccess(db,session){
   return {role:row?.role||"Planner",exclusive:!!row};
  }catch(e){if(/no such table: weekly_planning_members/i.test(e.message))return {role:"Planner",exclusive:false};throw e;}
 }
-function cleanEvent(raw,old,admin){
+function cleanWorkflow(raw,prior) {
+ return Object.fromEntries(Object.keys(E.workflows).map(group=>{
+  const rows=unique(array(E.workflowRows(raw,group),50).map(r=>({
+   id:txt(r.id,64)||bad(),label:txt(r.label,60)||bad(),color:select(r.color,E.tones),enabled:r.enabled===true,
+   initial:r.initial===true,next:[...new Set(array(r.next,50).map(id=>txt(id,64)))]
+  })));
+  const ids=new Set(rows.map(r=>r.id));
+  if(E.workflowRows(prior,group).some(r=>!ids.has(r.id))||rows.some(r=>r.next.some(id=>!ids.has(id))))
+   bad("Disable an existing status to keep its history.");
+  if(!rows.some(r=>r.enabled)||rows.filter(r=>r.initial).length>1||rows.some(r=>r.initial&&!r.enabled))
+   bad("Keep an enabled status and at most one enabled default per workflow.");
+  return [group,rows];
+ }));
+}
+function cleanEvent(raw,old,admin,workflow,masters){
+ const status=(group,value,from,fallback)=>{
+  const current=from||E.statusDefault(workflow,group,fallback);
+  return select(value,E.availableStatuses(workflow,group,current).map(r=>r.id),current);
+ };
  const x=dict(raw),s=dict(x.staffing),c=dict(x.calc),b=dict(x.bookings);
  const extras=ys=>array(ys,120).map(y=>({itemId:key(y.itemId),qty:q(y.qty),hall:txt(y.hall,65)})).filter(y=>y.qty);
  const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>[
@@ -49,7 +67,7 @@ function cleanEvent(raw,old,admin){
   venueId:key(x.venueId),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
   hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
-  staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),status:select(s.status,E.STAFF_STATES),
+  staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),status:status("staffing",s.status,old?.staffing?.status,"To plan"),
    counts:Object.fromEntries(E.staffRoles(s).map(k=>[k,q(E.staffCount(s,k),1000)])),assignments:Object.fromEntries(E.staffRoles(s).flatMap(k=>E.staffAssignment(s,k)?[[k,key(E.staffAssignment(s,k))]]:[]))},
   waiterShifts:array(x.waiterShifts,50).map(row=>{
    const shift={label:txt(row.label,65)||"Floor-waiter shift",count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5)};
@@ -57,9 +75,9 @@ function cleanEvent(raw,old,admin){
    return {...shift,breakMinutes:M.actualShift(input).breakMinutes};
   }),
   calc:Object.fromEntries(Object.entries(c).flatMap(([k,v])=>/^[a-zA-Z]{1,32}$/.test(k)&&["number","boolean","string"].includes(typeof v)?[[k,typeof v==="string"?txt(v,32):typeof v==="number"?dec(v):v]]:[]).slice(0,40)),
-  bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:select(b[k]?.status,E.BOOKING_STATES),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true}])),
+  bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:(!b[k]?.userSet&&b[k]?.status==="Not required")?"Not required":status("booking",b[k]?.status,old?.bookings?.[k]?.userSet?old.bookings[k].status:M.bookingDefault(masters,x,k),"Not required"),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true}])),
   drinkPackages:admin?newPackages:old?.drinkPackages||null,
-  drinkOrder:admin?select(x.drinkOrder,E.ORDER_STATES):old?.drinkOrder||"To order",drinkSupplier:admin?txt(x.drinkSupplier,160):old?.drinkSupplier||"",
+  drinkOrder:admin?status("order",x.drinkOrder,old?.drinkOrder,"To order"):old?.drinkOrder||"To order",drinkSupplier:admin?txt(x.drinkSupplier,160):old?.drinkSupplier||"",
   dispatch:admin?select(x.dispatch,dispatchStates):old?.dispatch||"To prepare",readyRevision:admin?q(x.readyRevision):old?.readyRevision||0,
   readyStamp:admin?txt(x.readyStamp,64):old?.readyStamp||"",printFingerprint:admin?txt(x.printFingerprint,64):old?.printFingerprint||""
  };
@@ -73,8 +91,10 @@ function cleanState(raw,prior,masters,admin){
  })):prior.plans;
  if(!plans.length)bad("Keep at least one planning period.");
  const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(masters.venues.map(v=>v.id));
+ const workflow=cleanWorkflow(admin?(x.workflow??prior.workflow):prior.workflow,prior.workflow);
+ const statusMasters={...masters,fields:prior.fields,workflow,venues:masters.venues.map(v=>({...v,...prior.venueProfiles?.[v.id]}))};
  const events=unique(array(x.events,1300).map(y=>{
-  const old=before.get(y.id),ev=cleanEvent(y,old,admin);
+  const old=before.get(y.id),ev=cleanEvent(y,old,admin,workflow,statusMasters);
   if(!planIds.has(ev.planId)||!venueIds.has(ev.venueId)&&old?.venueId!==ev.venueId)bad("Choose an existing plan and venue.");
   if(!admin&&old&&old.planId!==ev.planId)bad("Only the Operations Manager can move an existing event.");
   return ev;
@@ -100,7 +120,7 @@ function cleanState(raw,prior,masters,admin){
  const gridRaw=dict(x.gridDefaults??prior.gridDefaults);
  const gridDefaults=admin?{width:select(gridRaw.width,["Fit","Standard","Wide"],"Standard"),spacing:select(gridRaw.spacing,["Compact","Standard","Roomy"],"Standard")}:prior.gridDefaults;
  const staffMatrix=admin?M.cleanStaffMatrix(x.staffMatrix??prior.staffMatrix):M.cleanStaffMatrix(prior.staffMatrix);
- return {plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
+ return {workflow,plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
 }
 async function masterData(db){
  const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
@@ -190,7 +210,7 @@ async function projected(db,rec,access,masters){
   return {...x,type,types};
  });
  const suppliers=[...d.suppliers.filter(y=>!masters.suppliers.some(x=>x.id===y.id||M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
- return {version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:d.teams,managers,
+ return {workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:d.teams,managers,
   staffRecords:admin?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
@@ -311,7 +331,7 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
     }
    } }else{
   const id=crypto.randomUUID(),planId=E.datePlan(rec.data,date,rec.data.events.map(e=>e.date),prefix=>prefix+crypto.randomUUID().slice(0,8)).id;
-  const created=E.blankEvent(id,planId,date);
+  const created=E.blankEvent(id,planId,date,rec.data.workflow);
   created.venueId=venue.id;created.no=txt(plan.eventNumber,48);created.manualNo=!!created.no;created.title=txt(plan.eventName,100);
   created.hall=txt(dict(plan.halls).Default,65);created.sessions=poSessionInputs(plan);
   created.dayContactId=optionalKey(plan.contactOnDayId);created.dayName=txt(plan.contactOnDayName,80);created.dayPhone=txt(plan.contactOnDayPhone,35);

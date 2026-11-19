@@ -78,6 +78,14 @@ const plan = () => byId(state.plans,state.selected) || state.plans[0];
 const event = id => byId(state.events,id);
 const item = id => byId(E.itemList(state),id);
 const nameOf = (list,id) => byId(list,id)?.name || "—";
+const workflowOptions=(group,current)=>E.availableStatuses(state.workflow,group,current).map(r=>[r.id,r.label]);
+function workflowFlag(group,status,op="",id=""){
+ const [key,...suffix]=status.split(" · ");
+ const row=E.workflowRows(state.workflow,group).find(r=>r.id===key);
+ if(!row)return flag(status,op,id);
+ const label=[row.label,...suffix].join(" · "),color=suffix.includes("Overdue")?"red":row.color;
+ return op?button(label,op,id,"badge button "+color):`<span class="badge ${html(color)}">${html(label)}</span>`;
+}
 const flag = (label, op = "", e = "") => op
   ? button(label,op,e,"badge button " + E.taskTone(label))
   : `<span class="badge ${E.taskTone(label)}">${html(label)}</span>`;
@@ -101,7 +109,7 @@ async function store(message = "", finish = true) {
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
-  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,gridDefaults:state.gridDefaults,warehouseMatches:state.warehouseMatches};
+  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,gridDefaults:state.gridDefaults,workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
     load(await api("/api/planning",{revision,state:clean}),selected);
     if(finish)close();await renderSelected();say(message);changes?.postMessage("planning-updated");return true;
@@ -212,7 +220,7 @@ function eventDetails(e) {
 }
 function editEvent(existing) {
   if (!allowed("plan:edit")) return;
-  const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start);
+  const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
   const people=[["","Not set"],...lookup(state.people)];
   const venueOptions=[["","Choose venue"],...lookup(state.venues)];
   const body=fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
@@ -280,7 +288,7 @@ function staffing(e) {
   }).join("");
   form("Staffing · "+eventLabel(e),fields(select("agency","Staffing agency",[["","Choose staffing agency"],...lookup(state.teams)],s.teamId,'aria-label="Staffing agency"')+select("manager","Event manager",[["","Choose manager"],...lookup(state.managers||[])],s.managerId,'aria-label="Event manager"')+
     select("managerShift","Manager shift",["Single","Double"],s.managerShift||"Single",'aria-label="Manager shift"')+
-    select("status","Staffing status",E.STAFF_STATES,s.status))+'<p id="manager-rate" class="muted" aria-live="polite"></p>'+table(["Role","No. required","Named assignment"],rows)+
+    select("status","Staffing status",workflowOptions("staffing",s.status),s.status))+'<p id="manager-rate" class="muted" aria-live="polite"></p>'+table(["Role","No. required","Named assignment"],rows)+
     '<p class="muted">Manage agencies, managers and shift rates in Admin Settings.</p>',f=>{
       s.teamId=val(f,"agency");s.managerId=val(f,"manager");s.managerShift=val(f,"managerShift");s.status=val(f,"status");
       s.counts=Object.fromEntries(roles.map((k,i)=>[k,E.quantity(val(f,"staff"+i))]));
@@ -337,6 +345,9 @@ function stockTable(p,rows,{editable=true,eventIds=null,actions=false}={}){
     ${td(stockQty(r.required),"num")}${td(editable?`<input data-stock="${html(r.item.id)}" type="number" min="0" max="1000000" step="1" value="${r.stock??""}" placeholder="Not counted" aria-label="${html(r.item.name)} stock">`:r.stock??"Not counted","compact")}
     ${td(r.item.category==="Garnishes"?"—":r.unit&&r.stock===null?"Count stock":stockQty(r.topup),"num")}${td(stockQty(r.direct),"num")}</tr>`).join("")).join("");
   return `<div class="grid"><table class="wide stock-grid"><thead><tr>${heads.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rowsHTML||empty("No saved PO items in this plan.",heads.length)}</tbody></table></div>`;
+}
+function stockNavigation(){
+  return '<nav class="tools" aria-label="Stock and unit control">'+button("Stock requirements","tab","Stock",tab==="Stock"?"primary":"")+button("Blue Zone dispatch","tab","Dispatch",tab==="Dispatch"?"primary":"")+'</nav>';
 }
 function stockView(){
   const p=plan(),rows=E.weeklyAllocation(state,p),events=E.eventList(state,p);
@@ -468,7 +479,15 @@ function print(kind,e) {
 const venueSymbol=x=>({"Provided":"Y","Not provided":"X","Limited":"LTD","Unknown":"N/A"})[x]||"N/A";
 function venueView(){
   const heads=["Venue","Hire type","Staffing tier","Halls","Hall profiles",...state.fields];
-  const body=state.venues.filter(v=>E.facilityProfile(v,state.fields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
+  const headerChoices = {
+    "Hire type": E.HIRE.filter(Boolean),
+    "Staffing tier": ["Regular","Premium"],
+    "Halls": [...new Set(state.venues.flatMap(v=>v.halls||[]))].sort()
+  };
+  const body=state.venues.filter(v=>
+    (!venueFilters["Hire type"]||v.hire===venueFilters["Hire type"])&&
+    (!venueFilters["Staffing tier"]||v.band===venueFilters["Staffing tier"])&&
+    (!venueFilters.Halls||v.halls.includes(venueFilters.Halls))&&E.facilityProfile(v,state.fields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
     const data=(op,key)=>`data-venue-id="${html(v.id)}" data-venue-edit="${op}"${key?` data-facility="${html(key)}"`:""}`;
     const selector=(choices,value,op,label,key)=>`<select ${data(op,key)} aria-label="${html(v.name+" "+label)}">${options(choices,value)}</select>`;
     const facets=E.facilityProfile(v,state.fields).facilities;
@@ -481,7 +500,7 @@ function venueView(){
   }).join("");
   return `<div class="bar"><h1>Venue profiles</h1><div class="tools">${button("Batch edit a column","batch-venue","","primary")}${button("+ Add facility field","new-facility")}</div></div>
   <p class="notice">Y = provided · X = not provided · LTD = limited · N/A = unknown. CCLG set to X defaults linen, cutlery, crockery and glassware to X. Individual exceptions can still be edited.</p>`+
-    `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${i>=5?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...E.FACILITY_STATES.map(x=>[x,venueSymbol(x)])],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
+    `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${(i>=5||headerChoices[h])?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...(headerChoices[h]||E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]))],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
     <tbody>${body||empty("No venues match these filters.",heads.length)}</tbody></table></div>`;
 }
 function changeVenue(v,kind,value,key){
@@ -583,11 +602,11 @@ function planViewV2() {
     return `<tr>${td(html(dateText(e.date))+(other?'<span class="sub">Other plan</span>':""))}
       ${td(button(e.no,"event",e.id,"row-title"))}${td(button(v?.name||"Not set","event",e.id,"row-title")+(v?.hire?`<span class="sub">${html(v.hire)}</span>`:""))}
       ${td(html(nameOf(state.people,e.plannerId)))}${td(e.sessions.map(x=>`<div class="pax">${html(x.name)} <b>${x.pax}</b></div>`).join("")||"—")}
-      ${td(flag(s.staff,"staffing",e.id)+(agencyName(e.staffing)?`<span class="sub"><strong>${html(agencyName(e.staffing))}</strong></span>`:"")+staffingCounts(e.staffing).map(x=>`<span class="sub">${html(x)}</span>`).join(""))}
+      ${td(workflowFlag("staffing",s.staff,"staffing",e.id)+(agencyName(e.staffing)?`<span class="sub"><strong>${html(agencyName(e.staffing))}</strong></span>`:"")+staffingCounts(e.staffing).map(x=>`<span class="sub">${html(x)}</span>`).join(""))}
       ${showCalc?td(flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts),"staff-calc-cell"):""}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
-      ${td(flag(s.po,"drinks-package",e.id)+(e.drinkPackages?`<span class="sub">${html(e.packageLabel)}</span>`:"")+(e.drinkSupplier?`<span class="sub">${html(e.drinkSupplier)}</span>`:"")+(s.ordering?`<span class="sub">${flag(s.ordering)}</span>`:""))}
-      ${td(flag(s.bookings[0],"booking",e.id+"|CCG"))}${td(flag(s.unit,"event-dispatch",e.id))}
-      ${td(flag(s.bookings[1],"booking",e.id+"|Linen"))}${td(flag(s.bookings[2],"booking",e.id+"|Ice"))}</tr>`;
+      ${td(flag(s.po,"drinks-package",e.id)+(e.drinkPackages?`<span class="sub">${html(e.packageLabel)}</span>`:"")+(e.drinkSupplier?`<span class="sub">${html(e.drinkSupplier)}</span>`:"")+(s.ordering?`<span class="sub">${workflowFlag("order",s.ordering)}</span>`:""))}
+      ${td(workflowFlag("booking",s.bookings[0],"booking",e.id+"|CCG"))}${td(flag(s.unit,"event-dispatch",e.id))}
+      ${td(workflowFlag("booking",s.bookings[1],"booking",e.id+"|Linen"))}${td(workflowFlag("booking",s.bookings[2],"booking",e.id+"|Ice"))}</tr>`;
   }).join("")||empty("No events match this view.",showCalc?13:12),"weekly")}
   <div class="legend" aria-label="Status key">${["Overdue","Needs review","Awaiting confirmation","Confirmed","Not required"].map(x=>flag(x)).join("")}</div>`;
 }
@@ -600,7 +619,7 @@ function bookingV2(e,k) {
   if(b.supplier&&!choices.some(x=>x[0]===b.supplier))choices.push([b.supplier,b.supplier+" (saved)"]);
   if(!allowed("plan:edit")){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}<p>${html(note)}</p>`);return;}
   const unitBody=k==="CCG"&&allowed("unit:manage")?`<h3>CCLG items to send from Unit</h3><div id="ccg-entries">${(e.ccgUnit||[]).map(extraRow).join("")}</div>${button("+ Add Unit item","add-ccg-unit")}`:"";
-  form(title,fields(select("status","Booking status",E.BOOKING_STATES,current)+select("supplier","Supplier · "+type,choices,b.supplier))+
+  form(title,fields(select("status","Booking status",workflowOptions("booking",current),current)+select("supplier","Supplier · "+type,choices,b.supplier))+
     profile+`<p class="muted">${html(note)}</p>`+unitBody,f=>{
       const status=val(f,"status"),supplier=val(f,"supplier");
       if(["Supplier assigned","Order sent","Confirmed"].includes(status)&&!supplier)throw Error("Choose a supplier before marking it assigned, sent or confirmed.");
@@ -667,7 +686,7 @@ function drinkPackages(e) {
     table(["Session","Drinks package","Alcohol Package"],slots.map((k,i)=>`<tr>${td(html(k))}${td(k==="Reception"?"Choose recipes in Build PO":`<select name="pkg${i}" aria-label="${html(k)} drinks">${options(levels,selected(k).base)}</select>`)}
      ${td(`<input name="alc${i}" aria-label="${html(k)} alcohol" type="checkbox" ${selected(k).alcohol?"checked":""}>`)}</tr>`).join(""))+
     fields(select("supplier","Drinks supplier",[["","Unassigned"],...M.contactsFor(state,"DRINKS").map(x=>[x.name,x.name])],e.drinkSupplier)+
-      select("order","Order status",E.ORDER_STATES,e.drinkOrder||"To order"))+
+      select("order","Order status",workflowOptions("order",e.drinkOrder||"To order"),e.drinkOrder||"To order"))+
     (allowed("unit:manage")?`<h3>Additional warehouse accessories</h3><p class="muted">Add thalis, katoris, ramekins, jugs and other items for the Blue Zone Unit list.</p><div id="extra-entries">${e.extras.map(extraRow).join("")}</div>${button("+ Add accessory","add-extra")}`:"")+
     '<p class="muted">Choose the packages, then save and open Build PO with the event details and selections filled in. Breakfast and Lunch share a package. Choose individual drinks and service options in Build PO. Opening the builder does not save or send a PO. Supplier and order status are planning records only.</p>',async(f,submitter)=>{
       const order=val(f,"order"),supplier=val(f,"supplier");
@@ -812,11 +831,29 @@ function poList(){
 }
 const widths=["Fit","Standard","Wide"], spacings=["Compact","Standard","Roomy"];
 const preferences=()=>({width:widths.includes(localView?.width)?localView.width:state.gridDefaults?.width||"Standard",spacing:spacings.includes(localView?.spacing)?localView.spacing:state.gridDefaults?.spacing||"Standard"});
+function statusSettings(){
+ return '<section class="panel"><h2>Workflow statuses</h2>'+Object.keys(E.workflows).map(group=>
+  '<h3>'+html(group[0].toUpperCase()+group.slice(1))+'</h3>'+table(["Status","Colour","Enabled","Default",""],E.workflowRows(state.workflow,group).map(r=>
+  '<tr>'+td(html(r.label))+td(html(r.color))+td(r.enabled?"Yes":"No")+td(r.initial?"Yes":"—")+td(button("Edit","edit-status",group+"|"+r.id))+'</tr>').join(""))+
+  button("Add status","edit-status",group)).join("")+'</section>';
+}
+function editStatus(group,id){
+ const rows=E.workflowRows(state.workflow,group),r=rows.find(x=>x.id===id)||{id:uid("status-"),label:"",color:"blue",enabled:true,next:[]};
+ form("Edit "+group+" status",fields(field("label","Status name",r.label,"text",'maxlength="60" required')+select("color","Badge colour",E.tones,r.color)+field("position","Display order",id?rows.indexOf(r)+1:rows.length+1,"number",'min="1" required'))+
+ `<label><input name="enabled" type="checkbox" ${r.enabled?"checked":""}> Enabled</label><label><input name="initial" type="checkbox" ${r.initial?"checked":""}> Default for new records</label><fieldset><legend>Allowed next statuses (empty allows all)</legend>${rows.filter(x=>x.id!==id).map(x=>`<label><input type="checkbox" name="next" value="${html(x.id)}" ${r.next.includes(x.id)?"checked":""}> ${html(x.label)}</label>`).join("")}</fieldset>`,f=>{
+  const entry={...r,label:val(f,"label"),color:val(f,"color"),enabled:f.has("enabled"),initial:f.has("initial"),next:f.getAll("next")};
+  if(entry.initial&&!entry.enabled)throw Error("Enable the default status.");
+  const list=rows.filter(x=>x.id!==r.id).map(x=>entry.initial?{...x,initial:false}:x);
+  list.splice(Math.max(0,Number(val(f,"position"))-1),0,entry);
+  if(!list.some(x=>x.enabled))throw Error("Keep at least one enabled status.");
+  state.workflow={...state.workflow,[group]:list};return store("Workflow status saved.");
+ });
+}
 function gridSettings(){
-  return `<section class="panel"><h2>Planning Sheet grid</h2><p class="muted">Set the default width and row spacing. Staff can override these on their own screen.</p><form id="grid-settings" class="tools">${select("width","Default column width",widths,state.gridDefaults?.width, 'aria-label="Default column width"')}${select("spacing","Default row spacing",spacings,state.gridDefaults?.spacing, 'aria-label="Default row spacing"')}<button class="primary">Save grid defaults</button></form></section>`;
+  return `<section class="panel"><h2>Planning Sheet grid</h2><p class="muted">Set the default width and row spacing. Staff can override these on their own screen.</p><form id="grid-settings" class="tools">${select("width","Default column width",widths,state.gridDefaults?.width, 'aria-label="Default column width"')}${select("spacing","Default row spacing",spacings,state.gridDefaults?.spacing, 'aria-label="Default row spacing"')}<button class="primary">Save grid defaults</button></form></section>`+statusSettings();
 }
 function matrixSettings(){
-  return `<h2>Staffing calculation matrix</h2><p class="muted">Floor-waiter suggestions only. Actual hours are based on entered shifts.</p><form id="matrix-settings">${table(["Rule","Value"],Object.entries(M.cleanStaffMatrix(state.staffMatrix)).map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="any" min="0" required>`)}</tr>`).join(""))}<div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
+  return `<h2>Staffing calculation matrix</h2><p class="muted">Floor-waiter suggestions only. Actual hours are based on entered shifts.</p><form id="matrix-settings">${table(["Rule","Value"],Object.entries(M.cleanStaffMatrix(state.staffMatrix)).map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="${key.endsWith("Ratio")?"0.01":"1"}" min="0" required>`)}</tr>`).join(""))}<div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
 }
 let warehouse=null, warehouseQuery="";
 function warehouseView(){
@@ -855,7 +892,7 @@ function render() {
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockView():tab==="Dispatch"?dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="Warehouse"?warehouseView():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="Warehouse"?warehouseView():register(tab);
 }
 host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
@@ -863,6 +900,7 @@ host.addEventListener("click",ev=>{
   switch(op){
    case "tab":if(id!=="Plan"&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();break;
    case "close":close();break;
+   case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
    case "warehouse-match":matchWarehouse(id);break;
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;

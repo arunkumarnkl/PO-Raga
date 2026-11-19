@@ -95,9 +95,22 @@
   const sortedEvents = list => [...list].sort((a, b) => a.date.localeCompare(b.date) || String(a.no||"").localeCompare(String(b.no||""), undefined, { numeric: true }));
   const eventList = (state, plan, browseDates = false) => sortedEvents(state.events.filter(e => browseDates ? contains(plan, e.date) : e.planId === plan.id));
   const blankPO = () => ({ status: "Draft", route: "", categories: [], lines: {}, orderStatus: "To order" });
-  function blankEvent(id, planId, date) {
+  const workflows = { staffing: STAFF_STATES, booking: BOOKING_STATES, order: ORDER_STATES };
+  const tones = ["grey","blue","amber","green","red"];
+  function workflowRows(config, group) {
+    return config?.[group] || workflows[group].map(id=>({id,label:id,color:taskTone(id),enabled:true,next:[],initial:false}));
+  }
+  function statusDefault(config,group,fallback) {
+    const rows=workflowRows(config,group);
+    return (rows.find(r=>r.enabled&&r.initial)||rows.find(r=>r.enabled&&r.id===fallback)||rows.find(r=>r.enabled)).id;
+  }
+  function availableStatuses(config,group,current) {
+    const rows=workflowRows(config,group),from=rows.find(r=>r.id===current);
+    return rows.filter(r=>r.id===current||(r.enabled&&(!from?.next.length||from.next.includes(r.id))));
+  }
+  function blankEvent(id, planId, date, config) {
     return { id, planId, date, no: "", manualNo:false, title: "", venueId: "", plannerId: "", dayContactId: "", dayName: "", dayPhone: "",
-      hall: "", sessions: [], extras: [], ccgUnit:[], staffing: { teamId: "", managerId: "", status: "To plan", counts: {}, assignments:{} }, bookings: Object.fromEntries(BOOKING_TYPES.map(k => [k, { status: "Not required", supplier: "" }])), po: null, dispatch: "To prepare" };
+      hall: "", sessions: [], extras: [], ccgUnit:[], staffing: { teamId: "", managerId: "", status: statusDefault(config,"staffing","To plan"), counts: {}, assignments:{} }, bookings: Object.fromEntries(BOOKING_TYPES.map(k => [k, { status: "Not required", supplier: "" }])), po: null, drinkOrder:statusDefault(config,"order","To order"), dispatch: "To prepare" };
   }
   function markChange(event, affectsPO) {
     if (affectsPO && event.po && ["Ready", "Issued"].includes(event.po.status)) event.po.status = "Needs review";
@@ -253,7 +266,7 @@
     if (day && now > day && /^(To plan|To order|To prepare|Not printed)$/.test(status)) return status + " · Overdue";
     return status;
   }
-  const api = { STAFF, LEGACY_STAFF, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
+  const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
     itemList, venueFor, facilityProfile, drinkLines, weeklyAllocation, ccgCoversGlassware, shortageRows, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
   root.WeeklyPlanning = api;

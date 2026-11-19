@@ -22,7 +22,8 @@ function init(s) {
   return s;
 }
 function supplierType(k) { return ({CCG:"CCLG",Linen:"LINEN",Ice:"ICE",Drinks:"DRINKS"})[k]; }
-function bookingDefault(s,e,k) {
+function bookingDefault(s,e,k) {return E.statusDefault(s.workflow,"booking",venueBookingDefault(s,e,k));}
+function venueBookingDefault(s,e,k) {
   const v=E.venueFor(s,e),p=E.facilityProfile(v,s.fields);
   if(k==="Linen"){const st=p.facilities.find(x=>x.name==="Linen")?.status;return st==="Provided"?"Not required":st==="Not provided"?"To assign":"Check availability";}
   if(k==="CCG"){
@@ -187,7 +188,7 @@ function applyImport(s,approved,planId,id) {
       merged++;
     } else {
       const targetPlan=plan||E.datePlan(work,row.date,dates,id);
-      e=E.blankEvent(id("event-"),targetPlan.id,row.date);work.events.push(e);created++;
+      e=E.blankEvent(id("event-"),targetPlan.id,row.date,work.workflow);work.events.push(e);created++;
     }
     if(row.action==="merge"&&e.date!==row.date&&planId==="auto")E.moveEvent(work,e.id,E.datePlan(work,row.date,dates,id).id);
     e.date=row.date;e.venueId=v.id;
@@ -224,7 +225,7 @@ function cleanStaffMatrix(raw={}){
   const ratio=ratios.has(key),isGuests=key.endsWith("Guests");
   if(!Number.isFinite(n)||n>(ratio?10:isGuests?10000:1440)||n<(ratio?0.01:isGuests?1:0)||(!ratio&&!Number.isInteger(n)))
    throw Error("Enter a valid staffing matrix value for "+key+".");
-  return [key,n];
+  return [key,Math.round(n*100)/100];
  }));
 }
 function actualShift(row){
