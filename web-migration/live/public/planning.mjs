@@ -747,7 +747,7 @@ function register(kind){
     return `<div class="bar"><h1>Staffing agencies, contacts &amp; rates</h1><div class="tools">${button("+ Add agency","add-register","Agency","primary")}${button("+ Add staff contact","add-register","Staff")}${button("+ Add event manager","add-register","Manager")}</div></div>`+
       groups.map(x=>`<section class="panel"><div class="bar"><h3>${html(x?.name||"Independent / unassigned")}</h3>${x?button("Edit agency","edit-register","Agency|"+x.id):""}</div>${x?`<p class="muted">${html(x.roles?.join(", ")||"Roles not specified")}</p>`:""}${table(["Role","Contact","Hourly","Single shift","Double shift","Actions"],rowsFor(x)||empty("No contacts in this group.",6))}</section>`).join("");
   }
-  const data=state.suppliers,info=["Supplier routing",["Supplier","Planning type"],x=>[x.name,x.types?.join(" · ")||x.type||"Not assigned"]];
+  const data=state.suppliers,info=["Supplier routing",["Supplier","Planning types"],x=>[x.name,x.types?.join(" · ")||x.type||"Not assigned"]];
   return `<div class="bar"><h1>${info[0]}</h1>${""}</div>`+
     table([...info[1],"Actions"],data.map(x=>`<tr>${info[2](x).map(v=>td(html(v))).join("")}${td(x.id!=="warehouse-unit"?button("Set planning type","edit-register",kind+"|"+x.id):"Fixed source")}</tr>`).join("")||empty("No records.",info[1].length+1));
 }
@@ -764,10 +764,10 @@ function registerEdit(kind,id){
       field("single","Manager single shift rate · £",x.singleShiftRate,"number",'min="0" step=".01"')+field("double","Manager double shift rate · £",x.doubleShiftRate,"number",'min="0" step=".01"');
   }
   else if(team)content+=`<fieldset><legend>Roles</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${x.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset><fieldset><legend>Assigned managers</legend>${state.managers.map(y=>`<label><input type="checkbox" name="managers" value="${html(y.id)}" ${x.managers.includes(y.id)?"checked":""}> ${html(y.name)}</label>`).join("")||'<p class="muted">Add a contact with the Event Manager role first.</p>'}</fieldset>`;
-  else content+=select("type","Supplier type",M.TYPES,x.type);
+  else content+=`<fieldset><legend>Supplier planning types</legend><p class="muted">Select every area this supplier can support. Existing assignments are retained.</p>${M.TYPES.map(t=>`<label><input type="checkbox" name="supplierType" value="${html(t)}" ${(x.types||[x.type]).includes(t)?"checked":""}> ${html(t==="Warehouse"?"Warehouse / Unit":t)}</label>`).join("")}</fieldset>`;
   form(title,fields(content),f=>{
     const name=val(f,"name");if(!name)throw Error("Enter a name.");
-    Object.assign(x,{name},staff?{agency:val(f,"agency")==="legacy"?x.agency:byId(state.teams,val(f,"agency"))?.name||"",agencyId:val(f,"agency")==="legacy"?"":val(f,"agency"),role:val(f,"role"),rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")}:team?{managers:f.getAll("managers"),roles:f.getAll("agencyRole")}:{type:val(f,"type")});
+    Object.assign(x,{name},staff?{agency:val(f,"agency")==="legacy"?x.agency:byId(state.teams,val(f,"agency"))?.name||"",agencyId:val(f,"agency")==="legacy"?"":val(f,"agency"),role:val(f,"role"),rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")}:team?{managers:f.getAll("managers"),roles:f.getAll("agencyRole")}:(()=>{const types=[...new Set(f.getAll("supplierType").filter(t=>M.TYPES.includes(t)))];if(!types.length)throw Error("Select at least one supplier planning type.");return {type:types[0],types};})());
     if(!old)collection.push(x);store(title+" saved.");
   });
 }
