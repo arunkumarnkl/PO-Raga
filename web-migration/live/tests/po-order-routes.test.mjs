@@ -22,19 +22,21 @@ const plan={eventName:"Sample Reception",eventDate:"2026-11-21",venue:"Sample Ha
  guests:{Breakfast:120,Lunch:0,Dinner:0},tables:{Breakfast:10},alcoholPackage:false,
  drinks:[],alcohol:[],smallWater:false,softPackage:"Regular",mixerPackage:"Regular"};
 function mockD1(){
- let record=null,revisionCalls=0,counter=0;
+ let record=null,revisionCalls=0,counter=0,planningState=null;const planningLinks=[];
  const statement=(sql,args=[])=>({
   sql,args,bind(...values){return statement(sql,values);},
   async all(){
    if(sql.includes("FROM po_master_snapshots")&&sql.includes("row_count,imported_at"))return {results:["vendor_data","venue","contacts"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset]),row_count:masters[dataset].length-1}))};
    if(sql.includes("FROM po_master_snapshots"))return {results:["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"].map(dataset=>({dataset,payload:JSON.stringify(masters[dataset])}))};
    if(sql.includes("FROM po_hybrid_guides"))return {results:[]};
+    if(sql.includes("FROM weekly_planning_po_links"))return {results:planningLinks.filter(x=>args.includes(x.event_id))};
    if(sql.includes("FROM po_orders"))return {results:record&&args.includes(record.status)?[record]:[]};
    if(sql.includes("FROM po_order_revisions"))return {results:[{revision:record?.revision||1}]};
    throw Error("Unknown ALL: "+sql);
   },
   async first(){
-   if(sql.includes("FROM po_company_logo")||sql.includes("FROM weekly_planning_state"))return null;
+   if(sql.includes("FROM po_company_logo"))return null;
+    if(sql.includes("FROM weekly_planning_state"))return planningState;
    if(sql.includes("po_number_counters"))return {last_value:++counter};
    if(sql.includes("FROM po_orders WHERE id=?"))return record?.id===args[0]?record:null;
    throw Error("Unknown FIRST: "+sql);
@@ -49,7 +51,8 @@ function mockD1(){
     Object.assign(record,{event_name:args[0],event_date:args[1],venue:args[2],plan_json:args[3],snapshot_json:args[4],revision:args[5],updated_at:args[6]});
     return {meta:{changes:1}};
    }
-   if(sql.startsWith("INSERT INTO po_order_revisions")){revisionCalls++;return {meta:{changes:1}};}
+   if(sql.startsWith("UPDATE po_orders SET plan_json=?")){if(!record||record.id!==args[1]||record.revision!==1)return {meta:{changes:0}};record.plan_json=args[0];return {meta:{changes:1}};}
+    if(sql.startsWith("INSERT INTO po_order_revisions")){revisionCalls++;return {meta:{changes:1}};}
    throw Error("Unknown RUN: "+sql);
   }
  });
@@ -63,14 +66,25 @@ function mockD1(){
     assert.deepEqual(items[0].args,[id,id,revision]);
     record=null;revisionCalls=0;return [{meta:{changes:1}},{meta:{changes:1}}];
    }
+   const results=[];
    for(const item of items){
     if(item.sql.startsWith("INSERT INTO po_orders(")){
      const a=item.args;
      record={id:a[0],po_number:a[1],created_by:a[2],event_name:a[3],event_date:a[4],venue:a[5],
       status:"Draft",plan_json:a[6],snapshot_json:a[7],revision:1,created_at:a[8],updated_at:a[9]};
-    }else if(item.sql.startsWith("INSERT INTO po_order_revisions"))revisionCalls++;
-    else throw Error("Unknown BATCH: "+item.sql);
+     results.push({meta:{changes:1}});
+    }else if(item.sql.startsWith("INSERT INTO po_order_revisions")){revisionCalls++;results.push({meta:{changes:1}});
+    }else if(item.sql.startsWith("INSERT INTO weekly_planning_state")){
+     const a=item.args,expected=a[4];
+     if((!planningState&&expected===0)||(planningState&&planningState.revision===expected)){planningState={revision:a[0],payload:a[1]};results.push({meta:{changes:1}});}
+     else results.push({meta:{changes:0}});
+    }else if(item.sql.startsWith("INSERT INTO weekly_planning_po_links")){
+     const a=item.args,exists=planningLinks.some(x=>x.event_id===a[0]||x.order_id===a[1]);
+     if(planningState?.revision===a[3]&&!exists){planningLinks.push({event_id:a[0],order_id:a[1],input_stamp:a[2]});results.push({meta:{changes:1}});}
+     else results.push({meta:{changes:0}});
+    }else throw Error("Unknown BATCH: "+item.sql);
    }
+   return results;
   },
   get record(){return record;},
   get revisionCalls(){return revisionCalls;}
