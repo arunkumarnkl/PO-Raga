@@ -286,12 +286,13 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(record.status!=="Cancelled"||input?.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
   // D1 batch is transactional. Both statements use the same cancelled revision guard.
   const guard="id=? AND revision=? AND status='Cancelled'";
-  const [,deleted]=await env.DB.batch([
-   env.DB.prepare("DELETE FROM po_order_revisions WHERE order_id=? AND EXISTS (SELECT 1 FROM po_orders WHERE "+guard+")").bind(id,id,record.revision),
-   env.DB.prepare("DELETE FROM po_orders WHERE "+guard).bind(id,record.revision)
-  ]);
-  if(!deleted.meta?.changes)return refuse("REVISION_CONFLICT",409);
-  return send({ok:true,message:"DRAFT_PERMANENTLY_DELETED"});
+  const [,linkDeleted,deleted]=await env.DB.batch([
+    env.DB.prepare("DELETE FROM po_order_revisions WHERE order_id=? AND EXISTS (SELECT 1 FROM po_orders WHERE "+guard+")").bind(id,id,record.revision),
+    env.DB.prepare("DELETE FROM weekly_planning_po_links WHERE order_id=? AND EXISTS (SELECT 1 FROM po_orders WHERE "+guard+")").bind(id,id,record.revision),
+    env.DB.prepare("DELETE FROM po_orders WHERE "+guard).bind(id,record.revision)
+   ]);
+   if(!deleted.meta?.changes)return refuse("REVISION_CONFLICT",409);
+   return send({ok:true,message:"DRAFT_PERMANENTLY_DELETED"});
  }
  if(segments.length===4&&["cancel","restore"].includes(segments[3])&&method==="POST"){
   const deleting=segments[3]==="cancel",from=deleting?"Draft":"Cancelled",to=deleting?"Cancelled":"Draft";
