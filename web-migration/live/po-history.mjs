@@ -260,7 +260,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   let linked=null;
   if(input.planningEventId&&input.planningInputStamp){
-   if(session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
+    if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
    linked=await getPlanningEvent(env.DB,String(input.planningEventId));
    if(linked?.order?.id!==id||linked.stamp!==input.planningInputStamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
   }
