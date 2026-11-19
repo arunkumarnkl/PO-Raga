@@ -30,46 +30,47 @@ function csv(text){
 }
 const dec=new TextDecoder();
 const MAX=12*1024*1024;
-function zipEntries(buffer){
+function zipEntries(buffer,word=false){
+  const kind=word?"Word event sheet":"Excel workbook", part=word?"Word event sheet":"Excel worksheet";
   const u=new Uint8Array(buffer),dv=new DataView(buffer);
   let end=-1;
   for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--)if(dv.getUint32(i,true)===0x06054b50&&i+22+dv.getUint16(i+20,true)===u.length){end=i;break;}
-  if(end<0)throw Error("This file is not a supported Excel .xlsx workbook.");
+  if(end<0)throw Error("This file is not a supported "+(word?".docx event sheet.":"Excel .xlsx workbook."));
   const count=dv.getUint16(end+10,true), data=new Map(); let pos=dv.getUint32(end+16,true);
-  if(!count||count>3000||dv.getUint16(end+4,true)!==0||dv.getUint16(end+6,true)!==0||pos>=end)throw Error("Unsupported Excel ZIP format.");
+  if(!count||count>3000||dv.getUint16(end+4,true)!==0||dv.getUint16(end+6,true)!==0||pos>=end)throw Error("Unsupported ZIP format in the "+kind+".");
   for(let i=0;i<count;i++){
-    if(pos+46>end||dv.getUint32(pos,true)!==0x02014b50)throw Error("Excel ZIP directory is invalid.");
+    if(pos+46>end||dv.getUint32(pos,true)!==0x02014b50)throw Error("The ZIP directory in the "+kind+" is invalid.");
     const flags=dv.getUint16(pos+8,true),type=dv.getUint16(pos+10,true),size=dv.getUint32(pos+20,true),len=dv.getUint32(pos+24,true),
       n=dv.getUint16(pos+28,true),extra=dv.getUint16(pos+30,true),comment=dv.getUint16(pos+32,true),loc=dv.getUint32(pos+42,true);
-    if(pos+46+n+extra+comment>end)throw Error("Excel ZIP directory could not be read.");
+    if(pos+46+n+extra+comment>end)throw Error("The ZIP directory in the "+kind+" could not be read.");
     const name=dec.decode(u.subarray(pos+46,pos+46+n));pos+=46+n+extra+comment;
     data.set(name,{flags,type,size,len,loc});
   }
   return async name=>{
     const x=data.get(name); if(!x)return "";
-    if(x.flags&1||x.len>MAX||x.loc+30>u.length||dv.getUint32(x.loc,true)!==0x04034b50)throw Error("An Excel worksheet is locked, damaged, or too large.");
+    if(x.flags&1||x.len>MAX||x.loc+30>u.length||dv.getUint32(x.loc,true)!==0x04034b50)throw Error("The "+part+" is locked, damaged, or too large.");
     const from=x.loc+30+dv.getUint16(x.loc+26,true)+dv.getUint16(x.loc+28,true);
-    if(from+x.size>u.length)throw Error("An Excel worksheet is incomplete.");
+    if(from+x.size>u.length)throw Error("The "+part+" is incomplete.");
     const content=u.subarray(from,from+x.size);
-    if(x.type===0){if(content.length!==x.len)throw Error("An Excel worksheet has an invalid length.");return dec.decode(content);}
-    if(x.type!==8||typeof DecompressionStream!=="function")throw Error("This browser cannot unpack .xlsx. Try Edge/Chrome or export the booking sheet as CSV.");
+    if(x.type===0){if(content.length!==x.len)throw Error("The "+part+" has an invalid length.");return dec.decode(content);}
+    if(x.type!==8||typeof DecompressionStream!=="function")throw Error(word?"This browser cannot unpack Word files. Try Edge or Chrome.":"This browser cannot unpack .xlsx. Try Edge/Chrome or export the booking sheet as CSV.");
     let ds;
-    try{ds=new DecompressionStream("deflate-raw");}catch{throw Error("This browser cannot unpack .xlsx. Try Edge/Chrome or use CSV.");}
+    try{ds=new DecompressionStream("deflate-raw");}catch{throw Error(word?"This browser cannot unpack Word files. Try Edge or Chrome.":"This browser cannot unpack .xlsx. Try Edge/Chrome or use CSV.");}
     const reader=new Blob([content]).stream().pipeThrough(ds).getReader(),out=new Uint8Array(x.len);let filled=0;
     for(;;){
       const {done,value}=await reader.read();if(done)break;
-      if(filled+value.length>out.length){await reader.cancel();throw Error("An Excel worksheet exceeds its stated size.");}
+      if(filled+value.length>out.length){await reader.cancel();throw Error("The "+part+" exceeds its stated size.");}
       out.set(value,filled);filled+=value.length;
     }
-    if(filled!==out.length)throw Error("An Excel worksheet has an invalid length.");
+    if(filled!==out.length)throw Error("The "+part+" has an invalid length.");
     return dec.decode(out);
   };
 }
 const all=(el,tag)=>[...el.getElementsByTagNameNS("*",tag)];
-function parse(s) {
-  if(/<!DOCTYPE|<!ENTITY/i.test(s))throw Error("Unexpected markup in Excel workbook.");
+function parse(s,kind="Excel workbook") {
+  if(/<!DOCTYPE|<!ENTITY/i.test(s))throw Error("Unexpected markup in the "+kind+".");
   const d=new DOMParser().parseFromString(s,"application/xml");
-  if(d.getElementsByTagName("parsererror").length)throw Error("A worksheet has invalid XML.");
+  if(d.getElementsByTagName("parsererror").length)throw Error("Invalid XML in the "+kind+".");
   return d;
 }
 const textOf=(el,tag)=>all(el,tag).map(x=>x.textContent).join("");
@@ -120,6 +121,181 @@ async function load(file){
   if(!result.length)throw Error("No supported worksheets were found.");
   return result;
 }
-const api={csv,zipEntries,rowCells,load};
+const eventTimes={arrivalTime:"Guest arrival",lunchStart:"Lunch starts",lunchEnd:"Lunch finishes",
+  receptionStart:"Reception starts",dinnerStart:"Dinner main course starts",dinnerFinish:"Dinner finishes",
+  barLastOrders:"Bar last orders",barClose:"Bar service finishes",eventFinish:"Final carriages"};
+const tidy=value=>String(value??"").replace(/\s+/g," ").trim();
+const clock=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+function wordTimes(text){
+  return [...String(text).matchAll(/\b(\d{1,2})[:.](\d{2})\s*([ap]\.?m\.?)?\b/gi)].flatMap(([,h,m,period])=>{
+    let hours=Number(h);
+    if(Number(m)>59||hours>23||period&&hours>12)return [];
+    if(period)hours=hours%12+(period.toLowerCase().startsWith("p")?12:0);
+    return [String(hours).padStart(2,"0")+":"+m];
+  });
+}
+function extractEventSheet(tables){
+  const M=root.WeeklyMethod;
+  const sheet={date:"",venue:"",reference:"",sessions:{},times:{},service:{},barCount:null,shifts:[]};
+  const schedule=[];
+  const take=(key,value)=>{if(value&&!sheet[key])sheet[key]=value;};
+  for(const rows of tables){
+    let scheduleTable=false;
+    for(const row of rows){
+      const [first="",activity="",location=""]=row;
+      const label=tidy(first);
+      if(/^time$/i.test(label)&&/^activity$/i.test(tidy(activity)))scheduleTable=true;
+      for(let i=0;i<row.length;i++){
+        const cell=row[i];
+        const tagged=cell.match(/^\s*(date of event|event date|venue(?: name)?|event (?:number|no\.?|ref(?:erence)?)|booking (?:ref(?:erence)?|number))\s*[:\n]\s*([^\n]*)/i);
+        if(!tagged)continue;
+        const field=tagged[1].toLowerCase(),value=tidy(tagged[2]||row[i+1]);
+        if(field.includes("date"))take("date",M.importDate(value.replace(/^[a-z]+,?\s+(?=\d)/i,"").replace(/(\d)(st|nd|rd|th)\b/gi,"$1")));
+        else if(field.startsWith("venue"))take("venue",value.split(/\s+address\s*:/i)[0].slice(0,150));
+        else take("reference",value.slice(0,90));
+      }
+      const time=wordTimes(first);
+      if(scheduleTable&&time.length&&activity)schedule.push({time,activity,location});
+      const bar=row.join("\n").match(/\bbar staff\s*(?:by\s*)?(?:[:=]\s*|x\s+|\(\s*)(\d{1,3})\b/i);
+      if(bar&&sheet.barCount===null)sheet.barCount=Number(bar[1]);
+      const team=label.match(/^(?:team\s+[a-z0-9]+|floor staff|floor waiters?)(?:\s*\(number of staff\))?\s*[:=x]?\s*(\d{1,3})$/i);
+      const start=wordTimes(activity)[0],end=wordTimes(location)[0],pause=tidy(row[3]);
+      if(team&&start&&end&&start!==end&&/^\d+\s*(?:min(?:ute)?s?)?$/i.test(pause)){
+        const shift={label:"Floor Staff",count:Number(team[1]),start,end,breakMinutes:parseInt(pause,10)};
+        try{M.actualShift(shift);sheet.shifts.push(shift);}catch{/* Review incomplete or inconsistent shifts in the event. */}
+      }
+    }
+  }
+  const set=(key,value)=>{if(value&&(!sheet.times[key]||key==="eventFinish"))sheet.times[key]=value;};
+  const count=(line)=>{const x=line.match(/\b(\d[\d,]*)\s*(?:heads?|pax|guests?)\b/i);return x?M.pax(x[1]):null;};
+  for(const {time,activity,location} of schedule){
+    const [start,end]=time, lines=activity.split("\n").map(tidy).filter(Boolean),name=lines[0]||"";
+    if(/\bguest arrival\b/i.test(name))set("arrivalTime",start);
+    if(/^lunch\s+(?:buffet|service)\b/i.test(name)){
+      const pax=count(name);
+      if(Number.isInteger(pax))sheet.sessions.Lunch={pax,hall:tidy(location.split("\n")[0]).slice(0,65)};
+      set("lunchStart",start);set("lunchEnd",end);
+      if(/^lunch buffet\b/i.test(name))sheet.service.lunchBuffet=true;
+    }
+    if(/^(?:evening\s+)?reception\b/i.test(name)){
+      const pax=count(name);
+      if(Number.isInteger(pax))sheet.sessions.Reception={pax,hall:tidy(location.split("\n")[0]).slice(0,65)};
+      set("receptionStart",start);
+    }
+    if(/^dinner\b/i.test(name)){
+      const pax=count(name);
+      if(Number.isInteger(pax))sheet.sessions.Dinner={pax,hall:tidy(location.split("\n")[0]).slice(0,65)};
+    }
+    if(/^(?:main course served|dinner (?:service|starts?))\b/i.test(name))set("dinnerStart",start);
+    if(/^main course served to tables?\b/i.test(name))sheet.service.tableService=true;
+    if(/^(?:dinner (?:finish(?:es)?|ends?)|end of dinner)\b/i.test(name))set("dinnerFinish",start);
+    if(/^last (?:orders|call)\b.*\bbar\b/i.test(name))set("barLastOrders",start);
+    if(/^bar (?:closed|closes|closing|finish(?:es)?)\b/i.test(name))set("barClose",start);
+    if(/^carriages\b/i.test(name))set("eventFinish",start);
+  }
+  if(!sheet.date||!sheet.venue)throw Error("The Word sheet needs a recognised event date and venue.");
+  return sheet;
+}
+async function loadEventSheet(file){
+  if(!/\.docx$/i.test(file.name))throw Error("Choose the planner’s Word .docx event sheet.");
+  if(file.size>MAX)throw Error("Please use a Word file smaller than 12 MB.");
+  const read=zipEntries(await file.arrayBuffer(),true),xml=await read("word/document.xml");
+  if(!xml)throw Error("The selected file has no Word document body.");
+  const document=parse(xml,"Word event sheet");
+  const ns=document.documentElement.namespaceURI;
+  if(!["http://schemas.openxmlformats.org/wordprocessingml/2006/main","http://purl.oclc.org/ooxml/wordprocessingml/main"].includes(ns))
+    throw Error("This file has no supported Word document body.");
+  const children=(el,name)=>[...el.children].filter(n=>n.localName===name&&n.namespaceURI===ns);
+  const tables=all(document,"tbl").filter(node=>node.namespaceURI===ns);
+  const paragraphs=all(document,"body").flatMap(body=>children(body,"p"));
+  const cellText=cell=>children(cell,"p").map(p=>[...p.getElementsByTagNameNS(ns,"*")]
+    .filter(n=>["t","br","tab"].includes(n.localName)).map(n=>n.localName==="t"?n.textContent:n.localName==="br"?"\n":" ").join(""))
+    .filter(x=>x.trim()).join("\n");
+  const data=tables.map(table=>children(table,"tr").map(row=>children(row,"tc").map(cellText)));
+  if(paragraphs.length)data.unshift(paragraphs.map(p=>[textOf(p,"t")]));
+  return extractEventSheet(data);
+}
+function eventSheetMatches(state,sheet){
+  const M=root.WeeklyMethod,E=root.WeeklyPlanning,venue=M.norm(sheet.venue),ref=M.norm(sheet.reference);
+  const sameDate=state.events.filter(e=>e.date===sheet.date);
+  const named=sameDate.filter(e=>M.norm(E.venueFor(state,e)?.name)===venue);
+  const venueMatches=named.length?named:sameDate.filter(e=>{
+    const name=M.norm(E.venueFor(state,e)?.name);
+    return venue.split(" ").length>=2&&(name.startsWith(venue+" ")||venue.startsWith(name+" ")&&name.split(" ").length>=2);
+  });
+  if(!ref)return venueMatches;
+  return venueMatches.filter(e=>[e.no,e.importRef].some(value=>M.norm(value)===ref));
+}
+function eventSheetFields(event,sheet){
+  const M=root.WeeklyMethod,E=root.WeeklyPlanning,fields=[];
+  const add=(id,label,kind,current,value)=>{
+    if(value!==undefined&&value!==null&&value!=="")fields.push({id,label,kind,current:current??"",value});
+  };
+  for(const [key,label] of Object.entries(eventTimes)){
+    const current=key==="arrivalTime"?event.arrivalTime:event.calc?.[key];
+    if(key==="dinnerFinish"&&!sheet.times[key]&&sheet.times.dinnerStart)
+      fields.push({id:key,label,kind:"time",current:current??"",value:""});
+    else add(key,label,"time",current,sheet.times[key]);
+  }
+  for(const [name,session] of Object.entries(sheet.sessions)){
+    const current=event.sessions.find(s=>M.norm(s.name)===M.norm(name));
+    add(name+"Pax",name+" guests","number",current?.pax||"",session.pax);
+    add(name+"Hall",name+" hall","text",current?.hall,session.hall);
+  }
+  if(sheet.times.dinnerStart&&!sheet.sessions.Dinner&&sheet.sessions.Reception&&!event.sessions.some(s=>M.norm(s.name)==="dinner"&&s.pax)){
+    fields.push({id:"DinnerPax",label:"Dinner guests (check reception count)",kind:"number",current:"",value:sheet.sessions.Reception.pax,review:true});
+  }
+  for(const [key,label] of [["tableService","Dinner table service"],["lunchBuffet","Lunch buffet"]])
+    if(sheet.service?.[key])add(key,label,"choice",event.calc?.[key]===undefined?"":event.calc[key]?"Yes":"No","Yes");
+  add("barCount","Bar staff required","number",E.staffCount(event.staffing,"Bar staff")||"",sheet.barCount);
+  if(sheet.shifts.length){
+    const existing=event.waiterShifts||[];
+    const signature=s=>JSON.stringify([s.count,s.start,s.end,M.actualShift(s).breakMinutes]);
+    const known=new Set(existing.map(signature)),unique=new Map(sheet.shifts.map(s=>[signature(s),s]));
+    const added=[...unique].filter(([key])=>!known.has(key)).map(([,s])=>s);
+    if(added.length)fields.push({id:"floorShifts",label:"Floor Staff shifts to add",kind:"shifts",current:existing.length||"",value:added,review:existing.length>0});
+  }
+  return fields;
+}
+function mergeEventSheet(event,sheet,approved){
+  const M=root.WeeklyMethod,E=root.WeeklyPlanning;
+  const updated=E.clone(event);
+  let affectsPO=false,changed=false;
+  for(const field of eventSheetFields(event,sheet)){
+    if(!Object.hasOwn(approved,field.id))continue;
+    const value=approved[field.id];
+    if(field.id==="floorShifts"){
+      const shifts=[...(event.waiterShifts||[]),...field.value];
+      if(shifts.length>50)throw Error("The event can hold up to 50 Floor Staff shifts.");
+      updated.waiterShifts=shifts;changed=true;continue;
+    }
+    if(value==="")throw Error("Enter "+field.label.toLowerCase()+" or clear its selection.");
+    if(String(value)===String(field.current))continue;
+    if(field.kind==="time"){
+      if(!clock(value))throw Error("Check "+field.label.toLowerCase()+".");
+      if(field.id==="arrivalTime"){updated.arrivalTime=value;affectsPO=true;}
+      else updated.calc={...updated.calc,[field.id]:value};
+    }else if(field.kind==="choice"){
+      if(value!=="Yes"&&value!=="No")throw Error("Choose Yes or No for "+field.label.toLowerCase()+".");
+      updated.calc={...updated.calc,[field.id]:value==="Yes"};
+    }else if(field.id==="barCount"){
+      if(!/^\d+$/.test(value)||Number(value)>1000)throw Error("Enter a bar staff count from 0 to 1,000.");
+      updated.staffing.counts={...updated.staffing.counts,"Bar staff":Number(value)};
+    }else{
+      const [,name,part]=field.id.match(/^(Lunch|Reception|Dinner)(Pax|Hall)$/);
+      let session=updated.sessions.find(s=>M.norm(s.name)===M.norm(name));
+      if(!session){session={name,pax:0,hall:"",pack:"No drinks"};updated.sessions.push(session);}
+      if(part==="Pax"){
+        if(!/^\d+$/.test(value)||Number(value)>100000)throw Error("Check the guest count for "+name+".");
+        session.pax=Number(value);
+      }else session.hall=tidy(value).slice(0,65);
+      affectsPO=true;
+    }
+    changed=true;
+  }
+  if(affectsPO)E.markChange(updated,true);
+  return {event:updated,changed};
+}
+const api={csv,zipEntries,rowCells,load,loadEventSheet,extractEventSheet,eventSheetMatches,eventSheetFields,mergeEventSheet,eventTimes};
 root.WeeklyImport=api;
 })(globalThis);
