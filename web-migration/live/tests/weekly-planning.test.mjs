@@ -474,3 +474,61 @@ test("event sheet merges approved fields into one saved event and exposes the up
   assert.deepEqual(po.event.sessions.map(s=>[s.name,s.pax]),[["Lunch",220],["Breakfast",120],["Reception",200],["Dinner",200]]);
  }finally{sql.close();}
 });
+
+test("bar recommendations use the largest evening session and require explicit review",()=>{
+ const M=globalThis.WeeklyMethod;
+ const e={sessions:[{name:"Lunch",pax:640},{name:"Reception",pax:200},{name:"Dinner",pax:250}],staffing:{counts:{}}};
+ const get=()=>M.staffingSuggestions({venues:[]},e).bar;
+ assert.equal(get().count,2);
+ assert.equal(M.staffingReviewState(e.staffing,get(),"bar"),"pending");
+ assert.deepEqual(e.staffing.counts,{});
+ e.sessions[2].pax=251;assert.equal(get().count,3);
+ e.sessions[2].pax=350;assert.equal(get().count,3);
+ e.sessions[2].pax=351;assert.equal(get().count,null);
+ assert.equal(M.staffingReviewState(e.staffing,get(),"bar"),"missing");
+ assert.equal(M.staffingSuggestions({venues:[],staffMatrix:{barFirstGuests:300,barFirstCount:4,barSecondGuests:400,barSecondCount:5}},e).bar.count,5);
+ assert.throws(()=>M.cleanStaffMatrix({barFirstGuests:350,barSecondGuests:250}),/increasing bar guest thresholds/);
+ e.staffing={counts:{"Bar staff":0},countReview:{bar:{source:"manual"}}};
+ assert.equal(M.staffingReviewState(e.staffing,get(),"bar"),"set");
+ e.sessions=[];
+ assert.equal(get().count,null);
+ assert.deepEqual(M.suggestedShift({arrivalTime:"00:05",calc:{barClose:"23:45",eventFinish:"00:00"}},"bar",2),{count:2,start:"23:50",end:"00:00"});
+});
+
+test("confirmed bar and floor formulas, manual override and bar shifts round-trip on one event",async()=>{
+ const {sql,request}=await fixture(),M=globalThis.WeeklyMethod;
+ try{
+  let doc=await load(request),e={...event(doc.state),sessions:[{name:"Lunch",pax:200},{name:"Dinner",pax:250}],staffing:{status:"To plan"}};
+  doc.state.events.push(e);
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);
+  e=doc.state.events[0];
+  const suggestions=M.staffingSuggestions(doc.state,e);
+  assert.equal(suggestions.floor.count,10);
+  assert.equal(suggestions.bar.count,2);
+  assert.equal(e.staffing.counts["Bar staff"],0);
+  e.staffing.counts["Bar staff"]=2;
+  e.staffing.countReview={bar:{source:"formula",basis:"incorrect"}};
+  assert.equal((await save(request,doc)).status,422);
+  e.staffing.countReview={bar:{source:"formula",basis:suggestions.bar.basis},floor:{source:"formula",basis:suggestions.floor.basis}};
+  e.staffing.counts["Floor waiter"]=suggestions.floor.count;
+  e.barShifts=[{label:"Bar staff shift",count:2,start:"14:00",end:"00:00",breakMinutes:30}];
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);e=doc.state.events[0];
+  assert.equal(e.staffing.status,"To plan");
+  assert.equal(e.waiterShifts.length,0);
+  assert.equal(M.actualShift(e.barShifts[0]).minutes,19*60);
+  assert.equal(M.staffingReviewState(e.staffing,M.staffingSuggestions(doc.state,e).bar,"bar"),"confirmed");
+  e.sessions[1].pax=260;
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);e=doc.state.events[0];
+  assert.equal(e.staffing.counts["Bar staff"],2,"changing pax does not overwrite staffing");
+  assert.equal(M.staffingReviewState(e.staffing,M.staffingSuggestions(doc.state,e).bar,"bar"),"stale");
+  e.staffing.counts["Bar staff"]=4;
+  e.staffing.countReview.bar={source:"manual"};
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);e=doc.state.events[0];
+  assert.equal(M.staffingReviewState(e.staffing,M.staffingSuggestions(doc.state,e).bar,"bar"),"set");
+  assert.equal(e.staffing.counts["Bar staff"],4);
+ }finally{sql.close();}
+});

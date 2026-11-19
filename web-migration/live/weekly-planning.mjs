@@ -63,18 +63,26 @@ function cleanEvent(raw,old,admin,workflow,masters){
  const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>[
   select(k,["Breakfast + Lunch",...sessions]),{base:select(v.base,["No drinks","Soft Drink Package","Table Drink Package"]),alcohol:v.alcohol===true}
  ]));
- return {id:key(x.id),planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),importRef:txt(x.importRef,90),
+ const cleanShifts=(rows,label)=>array(rows,50).map(row=>{
+   const shift={label:txt(row.label,65)||label,count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5)};
+   const input=row.breakMinutes==null?{...shift,breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:{...shift,breakMinutes:row.breakMinutes};
+   return {...shift,breakMinutes:M.actualShift(input).breakMinutes};
+ });
+ const countReview=Object.fromEntries(Object.keys(M.staffingRoles).flatMap(kind=>{
+  const r=dict((s.countReview??old?.staffing?.countReview)?.[kind]);
+  if(!r.source)return [];
+  const source=select(r.source,["manual","sheet","formula"]);
+  return [[kind,source==="formula"?{source,basis:txt(r.basis,700)||bad("Confirm this staffing suggestion.")}:{source}]];
+ }));
+ const event={id:key(x.id),planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),importRef:txt(x.importRef,90),
   venueId:key(x.venueId),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
   arrivalTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(x.arrivalTime||"")?x.arrivalTime:"",
   hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
   staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),status:status("staffing",s.status,old?.staffing?.status,"To plan"),
-   counts:Object.fromEntries(E.staffRoles(s).map(k=>[k,q(E.staffCount(s,k),1000)])),assignments:Object.fromEntries(E.staffRoles(s).flatMap(k=>E.staffAssignment(s,k)?[[k,key(E.staffAssignment(s,k))]]:[]))},
-  waiterShifts:array(x.waiterShifts,50).map(row=>{
-   const shift={label:txt(row.label,65)||"Floor-waiter shift",count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5)};
-   const input=row.breakMinutes==null?{...shift,breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:{...shift,breakMinutes:row.breakMinutes};
-   return {...shift,breakMinutes:M.actualShift(input).breakMinutes};
-  }),
+   counts:Object.fromEntries(E.staffRoles(s).map(k=>[k,q(E.staffCount(s,k),1000)])),assignments:Object.fromEntries(E.staffRoles(s).flatMap(k=>E.staffAssignment(s,k)?[[k,key(E.staffAssignment(s,k))]]:[])),countReview},
+  waiterShifts:cleanShifts(x.waiterShifts??old?.waiterShifts,"Floor-waiter shift"),
+  barShifts:cleanShifts(x.barShifts??old?.barShifts,"Bar staff shift"),
   calc:Object.fromEntries(Object.entries(c).flatMap(([k,v])=>/^[a-zA-Z]{1,32}$/.test(k)&&["number","boolean","string"].includes(typeof v)?[[k,typeof v==="string"?txt(v,32):typeof v==="number"?dec(v):v]]:[]).slice(0,40)),
   bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:(!b[k]?.userSet&&b[k]?.status==="Not required")?"Not required":status("booking",b[k]?.status,old?.bookings?.[k]?.userSet?old.bookings[k].status:M.bookingDefault(masters,x,k),"Not required"),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true}])),
   drinkPackages:admin?newPackages:old?.drinkPackages||null,
@@ -82,6 +90,14 @@ function cleanEvent(raw,old,admin,workflow,masters){
   dispatch:admin?select(x.dispatch,dispatchStates):old?.dispatch||"To prepare",readyRevision:admin?q(x.readyRevision):old?.readyRevision||0,
   readyStamp:admin?txt(x.readyStamp,64):old?.readyStamp||"",printFingerprint:admin?txt(x.printFingerprint,64):old?.printFingerprint||""
  };
+ for(const [kind,review] of Object.entries(countReview)){
+  if(review.source!=="formula")continue;
+  const role=M.staffingRoles[kind],previous=old?.staffing?.countReview?.[kind];
+  if(previous?.source==="formula"&&previous.basis===review.basis&&E.staffCount(old.staffing,role)===E.staffCount(event.staffing,role))continue;
+  const suggestion=M.staffingSuggestions(masters,event)[kind];
+  if(suggestion.basis!==review.basis||suggestion.count!==E.staffCount(event.staffing,role))bad("The staffing suggestion has changed. Review the current number and confirm it again.");
+ }
+ return event;
 }
 function cleanState(raw,prior,masters,admin){
  const x=dict(raw),before=new Map(prior.events.map(v=>[v.id,v]));
@@ -100,7 +116,8 @@ function cleanState(raw,prior,masters,admin){
  const allVenues=[...masters.venues,...temporaryVenues];
  const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(allVenues.map(v=>v.id));
  const workflow=cleanWorkflow(admin?(x.workflow??prior.workflow):prior.workflow,prior.workflow);
- const statusMasters={...masters,fields:prior.fields,workflow,venues:allVenues.map(v=>({...v,...prior.venueProfiles?.[v.id]}))};
+ const staffMatrix=admin?M.cleanStaffMatrix(x.staffMatrix??prior.staffMatrix):M.cleanStaffMatrix(prior.staffMatrix);
+ const statusMasters={...masters,fields:prior.fields,workflow,staffMatrix,venues:allVenues.map(v=>({...v,...prior.venueProfiles?.[v.id]}))};
  const events=unique(array(x.events,1300).map(y=>{
   const old=before.get(y.id),ev=cleanEvent(y,old,admin,workflow,statusMasters);
   if(!planIds.has(ev.planId)||!venueIds.has(ev.venueId)&&old?.venueId!==ev.venueId)bad("Choose an existing plan and venue.");
@@ -127,7 +144,7 @@ function cleanState(raw,prior,masters,admin){
  })):prior.warehouseMatches||{};
  const gridRaw=dict(x.gridDefaults??prior.gridDefaults);
  const gridDefaults=admin?{width:select(gridRaw.width,["Fit","Standard","Wide"],"Standard"),spacing:select(gridRaw.spacing,["Compact","Standard","Roomy"],"Standard")}:prior.gridDefaults;
- const staffMatrix=admin?M.cleanStaffMatrix(x.staffMatrix??prior.staffMatrix):M.cleanStaffMatrix(prior.staffMatrix);
+
  return {workflow,temporaryVenues:temporaryVenues.filter(v=>events.some(e=>e.venueId===v.id)),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
 }
 async function masterData(db){
@@ -301,7 +318,7 @@ function syncPOEvent(event,plan,venue,create=false){
  return before!==JSON.stringify(event);
 }
 function poEventView(event){
- const view={...event};for(const field of ["staffing","waiterShifts","staffNote","calc"])delete view[field];return view;
+ const view={...event};for(const field of ["staffing","waiterShifts","barShifts","staffNote","calc"])delete view[field];return view;
 }
 function candidateSummary(event,venue,linked){
  return {eventId:event.id,planId:event.planId,date:event.date,eventNo:event.no||"",title:event.title||"",venue:venue.name,
@@ -386,7 +403,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(session.role!=="Standard user"||access.exclusive||!data.order)return fail("ROLE_FORBIDDEN",403);
    const owner=await db.prepare("SELECT created_by FROM po_orders WHERE id=?").bind(data.order.id).first();
    if(owner?.created_by!==session.id)return fail("ROLE_FORBIDDEN",403);
-   const event={...data.event};for(const field of ["staffing","waiterShifts","staffNote","calc"])delete event[field];
+   const event={...data.event};for(const field of ["staffing","waiterShifts","barShifts","staffNote","calc"])delete event[field];
    return json({ok:true,event,venue:data.venue,stamp:data.stamp,order:data.order});
   }
 if(u.pathname==="/api/planning/access"&&method==="POST"){
