@@ -124,6 +124,26 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(!record)return refuse("NOT_FOUND",404);
  if(!owns(record,session))return refuse("ROLE_FORBIDDEN",403);
 
+ if(segments.length===4&&segments[3]==="planning-link"&&method==="POST"){
+  if(session.role!=="Admin"||!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+  if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
+  let input;try{input=await readJSON(request);}catch{return refuse("INVALID_LINK_REQUEST",422);}
+  if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
+  const savedPlan=JSON.parse(record.plan_json||"{}");
+  const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id,{eventId:String(input.eventId||"")});
+  if(sync.status!=="linked")return send({ok:false,error:"PLANNING_LINK_REVIEW",message:sync.message||"The event could not be linked.",candidates:sync.candidates||[]},409);
+  savedPlan.planningEventId=sync.eventId;savedPlan.planningInputStamp=sync.stamp;
+  const next=record.revision+1,ts=clock(),p=JSON.stringify(savedPlan);
+  const statements=[
+   ...(sync.statements||[]),
+   env.DB.prepare("UPDATE po_orders SET plan_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft' AND EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE order_id=? AND event_id=?)").bind(p,next,ts,id,record.revision,id,sync.eventId),
+   env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,next,session.id,p,record.snapshot_json,ts)
+  ];
+  const result=await env.DB.batch(statements),updated=result[(sync.statements||[]).length];
+  if(!updated?.meta?.changes)return refuse("REVISION_CONFLICT",409);
+  const publicSync=Object.fromEntries(Object.entries(sync).filter(([key])=>key!=="statements"));
+  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},planningSync:publicSync,message:"PLANNING_LINKED"});
+ }
  if(segments.length===4&&segments[3]==="routing"&&method==="POST"){
   if(session.role!=="Admin"||!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
@@ -243,7 +263,8 @@ export async function historyRoute(request,env,session,csrfOkay){
    linked=await getPlanningEvent(env.DB,String(input.planningEventId));
    if(linked?.order?.id!==id||linked.stamp!==input.planningInputStamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
   }
-  const next=record.revision+1,p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot),ts=clock();
+   if(linked){calculated.plan.planningEventId=linked.event.id;calculated.plan.planningInputStamp=linked.stamp;}
+   const next=record.revision+1,p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot),ts=clock();
   const update=env.DB.prepare("UPDATE po_orders SET event_name=?,event_date=?,venue=?,plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft'").bind(calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,next,ts,id,record.revision);
   if(linked){
    const [updated]=await env.DB.batch([
