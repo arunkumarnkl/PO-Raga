@@ -208,7 +208,10 @@ async function verifyPlanningHandoff(page,base){
   fields:["Ice","Linen"],people:[],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
  const priorCreates=creates,priorUpdates=updates;
  const openPackages=async()=>{
-  if(!await page.locator("#planning-workspace").isVisible())await page.getByRole("button",{name:"Planning Sheet",exact:true}).click();
+  if(!await page.locator("#planning-workspace").isVisible()){
+   if(await page.locator("#po-workspace").isVisible())await page.locator("#close-po").click();
+   else await page.goto(base+"/?workspace=planning");
+  }
   await page.locator('[data-op="drinks-package"]').click();
  };
  const toBuilder=async()=>{
