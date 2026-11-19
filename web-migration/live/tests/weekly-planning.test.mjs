@@ -4,6 +4,7 @@ import fs from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import {sha256Hex} from "../auth.mjs";
 import worker from "../worker.mjs";
+import "../public/planning-import.mjs";
 const ROOT="admin-test",DIRECTOR="director-test",PLANNER="planner-test",BART="bar-test";
 const now=()=>Math.floor(Date.now()/1000), host="https://ragasaan.example";
 const templates={
@@ -412,4 +413,64 @@ test("Booking review matches the optional details sheet without overriding misma
  const ambiguous=M.reconcileImport(state,rows,[details[0],details[0]])[0];
  assert.match(ambiguous.notices.join(" "),/More than one matching row/);
  assert.equal(ambiguous.drinkSupplier,undefined);
+});
+
+const sheetTables=(venue,date)=>[
+ [["VENUE:\n"+venue+"\nADDRESS: local"],["DATE OF EVENT: "+date]],
+ [["TIME","ACTIVITY","LOCATION"],["09:00 AM","GUEST ARRIVAL"],
+  ["09:00 AM - 09:30 AM","Tea and coffee only\nNo breakfast x 100 heads"],
+  ["12:45 PM - 1:45 PM\n2:00 PM - 2:30 PM","LUNCH BUFFET X 220 HEADS\nFAMILY LUNCH - 12 HEADS","Main Hall"],
+  ["2:30 PM","CARRIAGES"],["6:00 PM","EVENING RECEPTION X 200 HEADS"],
+  ["8:00 PM","SPEECHES","BAR CLOSE"],["8:30 PM - 9:30 PM","MAIN COURSE SERVED TO TABLE"],
+  ["9:45 PM","DESSERT PRE-PLATED SERVED"],["11:15 PM","LAST ORDERS AT BAR"],
+  ["11:45 PM","BAR CLOSED"],["00:00 AM","CARRIAGES"]],
+ [["BAR","BAR STAFF BY X 2"]],
+ [["STAFFING REQUEST"],["","START TIME","FINISH TIME","BREAK"],["TEAM A (NUMBER OF STAFF)"],["TEAM B: 4","18:00","01:00","30 minutes"]]
+];
+test("Word event sheet extraction keeps sessions, closes and shared Floor Staff shifts distinct",()=>{
+ const W=globalThis.WeeklyImport,sheet=W.extractEventSheet(sheetTables("Test venue","FRIDAY 16TH OCTOBER 2026"));
+ assert.equal(sheet.date,"2026-10-16");
+ assert.equal(sheet.venue,"Test venue");
+ assert.deepEqual(sheet.sessions,{Lunch:{pax:220,hall:"Main Hall"},Reception:{pax:200,hall:""}});
+ assert.deepEqual(sheet.times,{arrivalTime:"09:00",lunchStart:"12:45",lunchEnd:"13:45",eventFinish:"00:00",
+   receptionStart:"18:00",dinnerStart:"20:30",barLastOrders:"23:15",barClose:"23:45"});
+ assert.deepEqual(sheet.service,{lunchBuffet:true,tableService:true});
+ assert.equal(sheet.barCount,2);
+ assert.deepEqual(sheet.shifts,[{label:"Floor Staff",count:4,start:"18:00",end:"01:00",breakMinutes:30}]);
+});
+test("event sheet merges approved fields into one saved event and exposes the updated sessions to Build PO",async()=>{
+ const {sql,request}=await fixture();
+ const W=globalThis.WeeklyImport;
+ try{
+  const first=await load(request),source={...event(first.state),no:"EV-402",manualNo:true,
+    sessions:[{name:"Lunch",pax:215,hall:"Main Hall",pack:"Full"},{name:"Breakfast",pax:120,hall:"Main Hall"}],
+    staffing:{teamId:"",status:"Planned",counts:{"Bar staff":3}}};
+  first.state.events.push(source,{...source,id:"different-date",date:"2025-11-15"});
+  first.state.events[1].no="EV-403";
+  assert.equal((await save(request,first)).status,200);
+  const doc=await load(request),saved=doc.state.events.find(e=>e.id===source.id);
+  const iso=source.date;
+  const sheet=W.extractEventSheet(sheetTables("Test venue",iso));
+  assert.deepEqual(W.eventSheetMatches(doc.state,sheet).map(e=>e.id),[source.id]);
+  assert.deepEqual(W.eventSheetMatches(doc.state,{...sheet,reference:"EV-403"}),[]);
+  const ambiguous={...doc.state,events:[...doc.state.events,{...saved,id:"also-same-venue",no:"EV-404"}]};
+  assert.equal(W.eventSheetMatches(ambiguous,sheet).length,2);
+  assert.deepEqual(W.eventSheetMatches(ambiguous,{...sheet,reference:"EV-402"}).map(e=>e.id),[source.id]);
+  assert.equal(W.eventSheetFields(saved,sheet).find(p=>p.id==="DinnerPax").review,true);
+  assert.equal(W.eventSheetFields(saved,sheet).find(p=>p.id==="dinnerFinish").value,"");
+  const merge=W.mergeEventSheet(saved,sheet,{LunchPax:"220",ReceptionPax:"200",DinnerPax:"200",tableService:"Yes",arrivalTime:"09:00",
+    barClose:"23:45",eventFinish:"00:00",dinnerFinish:"22:30",floorShifts:""});
+  assert.equal(saved.sessions[0].pax,215,"Preview and merge do not mutate the source before save");
+  assert.equal(merge.event.staffing.counts["Bar staff"],3);
+  assert.equal(merge.event.sessions[0].pack,"Full");
+  doc.state.events[doc.state.events.indexOf(saved)]=merge.event;
+  assert.equal((await save(request,doc)).status,200);
+  const after=(await load(request)).state,e=after.events.find(x=>x.id===source.id);
+  assert.equal(after.events.length,2);assert.equal(e.planId,source.planId);assert.equal(e.no,"EV-402");
+  assert.equal(e.calc.dinnerFinish,"22:30");assert.equal(e.calc.barClose,"23:45");assert.equal(e.calc.eventFinish,"00:00");
+  assert.equal(e.waiterShifts[0].label,"Floor Staff");
+  assert.equal(W.eventSheetFields(e,sheet).some(p=>p.id==="floorShifts"),false,"Reimport does not duplicate a floor shift");
+  const po=await (await request("/api/planning/event/"+e.id,ROOT)).json();
+  assert.deepEqual(po.event.sessions.map(s=>[s.name,s.pax]),[["Lunch",220],["Breakfast",120],["Reception",200],["Dinner",200]]);
+ }finally{sql.close();}
 });

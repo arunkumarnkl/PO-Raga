@@ -216,7 +216,7 @@ function eventDetails(e) {
   show(eventLabel(e),`<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <div class="actions">${allowed("plan:edit")?button("Edit event","edit-event",e.id,"primary"):""}${allowed("plan:manage")?button("Move to another plan","move",e.id)+button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <div class="actions">${allowed("plan:edit")?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id)+button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
   if (!allowed("plan:edit")) return;
@@ -589,7 +589,7 @@ function planViewV2() {
     <select id="plan-mode" aria-label="Planning view">${options([["week","Weekly"],["month","Monthly"],["year","Yearly"]],PMode)}</select>
     ${PMode==="month"?`<label>Month <input type="month" id="active-month" value="${html(month)}"></label>`:PMode==="year"?`<label>Year <input type="number" id="active-year" min="2000" max="2100" step="1" value="${html(year)}"></label>`:`<select id="active-plan" aria-label="Planning period">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select><span class="badge grey">${html(p.mode)}</span>`}
     ${allowed("plan:manage")?button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import"):""}
-    ${allowed("plan:edit")?button("Email staffing plan","email-staffing")+button("+ Add event","add-event","","primary"):""}
+    ${allowed("plan:edit")?button("Upload event sheet","event-sheet")+button("Email staffing plan","email-staffing")+button("+ Add event","add-event","","primary"):""}
   </div></div>
   <div class="milestones"><strong>Fri · Staffing</strong><strong>Mon · Drinks</strong><strong>Tue · Unit list</strong>
    <label><input id="show-calc" type="checkbox" ${showCalc?"checked":""}> Staff calculation</label>
@@ -646,26 +646,34 @@ function waiterShifts(f){
   });
 }
 function staffCalcPanel(e){
-  const c=e.calc||{},res=M.staffCalc(state,e),p=E.venueFor(state,e);
+  const c=e.calc||{},res=M.staffCalc(state,e),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
   const suggestion=table(["Suggested floor waiters","Heads","Labour hours"],res.rows.map(x=>`<tr>${td(`${html(x.name)}<span class="sub">${html(x.formula)}</span>`)}${td(x.staff,"num")}${td(hour(x.minutes/60),"num")}</tr>`).join("")||empty("No floor-waiter suggestion yet.",3))+
     res.missing.map(x=>`<p class="muted">${html(x)}</p>`).join("");
   const actual=`<p><strong>Actual floor-waiter hours</strong> <span id="waiter-actual" aria-live="polite">${res.shifts.length?hour(res.actual/60)+" hrs":"—"}</span></p>`;
   const heading=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>Venue tier</strong> ${html(p?.band||"Not set")} · <strong>Tables</strong> ${res.tables}</div>`;
+  const timingFields=Object.entries(eventTimes);
+  const sources=timingFields.flatMap(([key,label])=>{
+    const value=key==="arrivalTime"?e.arrivalTime:c[key];
+    return value?[`<span><strong>${html(label)}</strong> ${html(value==="00:00"&&key==="eventFinish"?"00:00 next day":value)}</span>`]:[];
+  });
+  const timings=sources.length?`<div class="legend">${sources.join("")}</div>`:"";
   if(!allowed("plan:edit")){
-    show("Floor-waiter calc · "+eventLabel(e),heading+suggestion+actual+table(["Shift","Staff","Shift times","Break (hrs)","Actual hours"],res.shifts.map(x=>`<tr>${td(html(x.label))}${td(x.count)}${td(html(x.start+"–"+x.end))}${td(hour(x.breakMinutes/60))}${td(hour(x.minutes/60))}</tr>`).join("")||empty("No actual shifts.",5)));return;
+    show("Floor-waiter calc · "+eventLabel(e),heading+timings+suggestion+actual+table(["Shift","Staff","Shift times","Break (hrs)","Actual hours"],res.shifts.map(x=>`<tr>${td(html(x.label))}${td(x.count)}${td(html(x.start+"–"+x.end))}${td(hour(x.breakMinutes/60))}${td(hour(x.minutes/60))}</tr>`).join("")||empty("No actual shifts.",5)));return;
   }
-  form("Floor-waiter calc · "+eventLabel(e),heading+
+  form("Floor-waiter calc · "+eventLabel(e),heading+timings+
+    '<details><summary>Event sheet timings</summary>'+fields(timingFields.filter(([k])=>k!=="arrivalTime")
+      .map(([key,label])=>field(key,label,c[key]||"","time")).join(""))+'</details>'+
     `<div class="checks">${check("tableService","Table service",c.tableService)}${check("lunchBuffet","Lunch buffet",c.lunchBuffet!==false)}</div>`+
     fields(select("guestsPerTable","Guests per table",[12,10],c.guestsPerTable||12)+field("tables","Actual tables · optional",c.tables??"","number",'min="1" step="1"'))+
     `<div class="waiter-columns"><section><h3>Suggested</h3>${suggestion}<p>Suggested labour hours · ${hour(res.total/60)}</p></section><section><h3>Actual shifts · editable</h3>${actual}<div id="waiter-shifts">${(e.waiterShifts||[]).map(waiterShiftRow).join("")}</div>${button("+ Add shift","add-waiter-shift")}</section></div>`+
     '<p class="muted">Suggestions do not change headcounts. Actual labour is (shift time minus break) × floor waiters. Overnight shifts are allowed.</p>',async f=>{
       const shifts=waiterShifts(f);shifts.forEach(M.actualShift);
-      e.calc={...c,tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")};e.waiterShifts=shifts;
+      e.calc={...c,...Object.fromEntries(timingFields.filter(([key])=>key!=="arrivalTime").map(([key])=>[key,val(f,key)])),tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")};e.waiterShifts=shifts;
       $("staff-calc-result").textContent="Calculating and saving…";
       const ok=await store("Staffing calculation saved.",false);
       if(ok){staffCalcPanel(event(e.id));const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
-    },{save:"Calculate and save"});
+    },{save:"Calculate and save",extra:button("Upload event sheet","event-sheet",e.id)});
   const frm=$("active-form");
   frm.addEventListener("input",()=>refreshActualWaiters(frm));
 }
@@ -704,6 +712,76 @@ function drinkPackages(e) {
       const saved=await store("Packages saved.");
       if(saved&&!deleted&&submitter?.dataset.saveOnly!=="1")po(event(e.id),{applyLatest:true});
     },{save:deleted?"Save packages":"Save packages & open Build PO",extra:deleted?"":'<button type="submit" data-save-only="1">Save packages only</button>'});
+}
+function eventSheetPanel(preferred) {
+  if(!allowed("plan:edit"))return;
+  const W=globalThis.WeeklyImport;
+  show("Upload event sheet",'<p>Choose the planner’s Word event sheet to update an existing event.</p>'+
+    fields(field("event-sheet-file","Word event sheet","","file",'id="event-sheet-file" accept=".docx"'))+
+    '<div id="event-sheet-review" aria-live="polite"></div>');
+  const file=$("event-sheet-file"),view=$("event-sheet-review");
+  let request=0;
+  file.addEventListener("change",async()=>{
+    const id=++request, selected=file.files[0];
+    view.textContent=selected?"Reading the event sheet…":"";
+    if(!selected)return;
+    try{
+      const sheet=await W.loadEventSheet(selected);
+      if(id!==request||!view.isConnected)return;
+      const matches=W.eventSheetMatches(state,sheet);
+      const about='<p><strong>'+html(sheet.venue)+'</strong> · '+html(dateText(sheet.date,true))+
+        (sheet.reference?' · Ref '+html(sheet.reference):'')+'</p>';
+      if(!matches.length){
+        view.innerHTML=about+'<p class="notice warning">No existing entry matches this venue, date and event reference if supplied. Check the event details in Weekly Planning and upload the sheet again.</p>';
+        return;
+      }
+      const matchingChoice=matches.find(e=>e.id===preferred?.id)?.id||(!preferred&&matches.length===1?matches[0].id:"");
+      view.innerHTML=about+fields(select("sheet-event","Existing event to update",[["","Choose the event"],...matches.map(e=>[e.id,eventLabel(e)+(e.title?" · "+e.title:"")])],matchingChoice,'id="event-sheet-target"'))+
+        '<div id="event-sheet-changes"></div>';
+      const target=$("event-sheet-target"),changes=$("event-sheet-changes");
+      const update=()=>{
+        const chosen=event(target.value);
+        if(!chosen){changes.textContent="Choose the existing event to review the suggested changes.";return;}
+        const proposals=W.eventSheetFields(chosen,sheet);
+        if(!proposals.length){changes.textContent="This sheet has no staffing or session details to apply.";return;}
+        const rows=proposals.map(p=>{
+          const same=String(p.current)===String(p.value);
+          const fill=p.kind==="shifts"
+            ?html(p.value.map(s=>s.count+" staff · "+s.start+"–"+s.end+" · "+s.breakMinutes+" min break").join(" / "))
+            :p.kind==="choice"?`<select name="${html(p.id)}" aria-label="${html(p.label)}">${options(["Yes","No"],p.value)}</select>`
+            :`<input name="${html(p.id)}" aria-label="${html(p.label)}" type="${p.kind}" value="${html(p.value)}" ${p.kind==="number"?'min="0" step="1"':p.kind==="text"?'maxlength="65"':""}>`;
+          return `<tr>${td(`<input type="checkbox" name="apply" value="${html(p.id)}" aria-label="Apply ${html(p.label)}" ${p.current===""&&p.value!==""&&!p.review&&!same?"checked":""}>`)}
+            ${td(html(p.label))}${td(html(p.current===""?"—":p.current))}${td(fill)}</tr>`;
+        }).join("");
+        changes.innerHTML='<form id="event-sheet-merge"><p>Review the extracted values. Select any saved value you want to replace.</p>'+
+          table(["Apply","Field","Current","From event sheet"],rows)+
+          '<p id="event-sheet-error" class="notice warning" role="alert" hidden></p>'+
+          '<div class="actions"><button type="submit" class="primary">Apply to this event</button>'+button("Cancel","close")+'</div></form>';
+        const form=$("event-sheet-merge");
+        form.addEventListener("submit",async ev=>{
+          ev.preventDefault();
+          if(busy)return;
+          const error=$("event-sheet-error");
+          error.hidden=true;
+          try{
+            const current=event(target.value);
+            if(!current||!W.eventSheetMatches(state,sheet).some(e=>e.id===current.id))
+              throw Error("Choose the matching event again.");
+            const formData=new FormData(form),approved=Object.fromEntries(formData.getAll("apply").map(k=>[k,val(formData,k)]));
+            const merged=W.mergeEventSheet(current,sheet,approved);
+            if(!merged.changed)throw Error("Select at least one change to apply.");
+            state.events[state.events.indexOf(current)]=merged.event;
+            state.selected=merged.event.planId;
+            if(await store("Event sheet merged into "+eventLabel(merged.event)+".")){
+              staffCalcPanel(event(merged.event.id));
+            }
+          }catch(err){error.textContent=err.message;error.hidden=false;}
+        });
+      };
+      target.addEventListener("change",update);
+      update();
+    }catch(error){if(id===request&&view.isConnected)view.textContent=error.message;}
+  });
 }
 function importPanel(){
   if(!allowed("plan:manage"))return;
@@ -967,6 +1045,7 @@ host.addEventListener("click",ev=>{
    case "staffing":if(e)staffing(e);break;
    case "booking":if(e)bookingV2(e,sub);break;
    case "import":importPanel();break;
+   case "event-sheet":eventSheetPanel(e);break;
    case "staff-calc":if(e)staffCalcPanel(e);break;
    case "drinks-package":if(e)drinkPackages(e);break;
    case "add-ccg-unit":$("ccg-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
