@@ -288,6 +288,31 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(creates,priorCreates);
  assert.equal(updates,priorUpdates);
 
+ const {zipStore,xmlEscape}=await import("../docx-zip.mjs");
+ const wordRows=[
+  [["VENUE DETAILS","Sample Hall","Sample address"]],
+  [["DATE OF EVENT: 21ST NOVEMBER 2026"]],
+  [["HEADS:","DINNER: 630-700"]],
+  [["TIME"],["ACTIVITY"],["OWNERSHIP"]],
+  [["10:30 PM"],["MAIN COURSE FOLLOWED BY DESSERT"],["Staff"]],
+  [["01:00 AM"],["CARRIAGES"]],
+  [["BAR"],["DRINKS RECEPTION TIME 06:00 PM","440 NUMBER OF HEADS"]]
+ ];
+ const wordTable=wordRows.map(row=>"<w:tr>"+row.map(cell=>"<w:tc>"+cell.map(line=>
+  "<w:p><w:r><w:t>"+xmlEscape(line)+"</w:t></w:r></w:p>").join("")+"</w:tc>").join("")+"</w:tr>").join("");
+ const documentXml='<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>'+wordTable+'</w:tbl></w:body></w:document>';
+ await page.locator('#screen [data-op="event-sheet"]').click();
+ await page.locator("#event-sheet-file").setInputFiles({name:"event-sheet.docx",
+  mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  buffer:Buffer.from(zipStore({"word/document.xml":documentXml}))});
+ const wordReview=page.locator("#event-sheet-review");
+ const dinnerField=wordReview.getByLabel("Dinner guests (confirm exact count from 630–700)",{exact:true});
+ assert.equal(await dinnerField.inputValue(),"");
+ assert.equal(await wordReview.getByLabel("Apply Dinner guests (confirm exact count from 630–700)",{exact:true}).isChecked(),false);
+ assert.equal(await wordReview.getByLabel("Reception guests",{exact:true}).inputValue(),"440");
+ assert.equal(await wordReview.getByLabel("Final carriages",{exact:true}).inputValue(),"01:00");
+ assert.equal(planningWrites,3,"Reviewing the Word sheet does not change saved events");
+
  await page.goto(base+"/?workspace=admin&section=staffing");
  await page.getByRole("button",{name:"+ Add agency",exact:true}).click();
  const agency=page.locator("#drawer");

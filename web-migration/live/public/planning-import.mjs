@@ -134,20 +134,40 @@ function wordTimes(text){
     return [String(hours).padStart(2,"0")+":"+m];
   });
 }
+function guestCount(value,requireUnit=false){
+  const count=tidy(value);
+  const match=requireUnit
+    ?count.match(/\b(\d[\d,]*)(?:\s*(?:[-–—]|to)\s*(\d[\d,]*))?\s*(?:heads?|pax|guests?)\b/i)
+    :count.match(/^(\d[\d,]*)(?:\s*(?:[-–—]|to)\s*(\d[\d,]*))?\s*(?:heads?|pax|guests?)?$/i);
+  if(!match)return {};
+  const min=root.WeeklyMethod.pax(match[1]),max=root.WeeklyMethod.pax(match[2]);
+  if(!Number.isInteger(min))return {};
+  if(!match[2]||max===min)return {pax:min};
+  return Number.isInteger(max)&&max>min?{range:[min,max]}:{};
+}
 function extractEventSheet(tables){
   const M=root.WeeklyMethod;
   const sheet={date:"",venue:"",reference:"",sessions:{},times:{},service:{},barCount:null,shifts:[]};
   const schedule=[];
   const take=(key,value)=>{if(value&&!sheet[key])sheet[key]=value;};
+  const session=(name,count,hall="")=>{
+    const current=sheet.sessions[name]??{};
+    if(count.range||count.pax!==undefined||hall)
+      sheet.sessions[name]={...(count.range||!current.range&&count.pax!==undefined?count:current),hall:hall||current.hall||""};
+  };
+  const set=(key,value)=>{if(value&&(!sheet.times[key]||key==="eventFinish"))sheet.times[key]=value;};
   for(const rows of tables){
-    let scheduleTable=false;
+    let scheduleTable=false,locationColumn=-1;
     for(const row of rows){
       const [first="",activity="",location=""]=row;
       const label=tidy(first);
-      if(/^time$/i.test(label)&&/^activity$/i.test(tidy(activity)))scheduleTable=true;
+      if(/^time$/i.test(label)&&/^activity$/i.test(tidy(activity))){
+        scheduleTable=true;
+        locationColumn=row.findIndex(value=>/^(?:location|venue|hall|room)$/i.test(tidy(value)));
+      }
       for(let i=0;i<row.length;i++){
         const cell=row[i];
-        const tagged=cell.match(/^\s*(date of event|event date|venue(?: name)?|event (?:number|no\.?|ref(?:erence)?)|booking (?:ref(?:erence)?|number))\s*[:\n]\s*([^\n]*)/i);
+        const tagged=cell.match(/^\s*(date of event|event date|venue(?: name| details)?|event (?:number|no\.?|ref(?:erence)?)|booking (?:ref(?:erence)?|number))[ \t]*(?:[:\n]\s*([^\n]*)|$)/i);
         if(!tagged)continue;
         const field=tagged[1].toLowerCase(),value=tidy(tagged[2]||row[i+1]);
         if(field.includes("date"))take("date",M.importDate(value.replace(/^[a-z]+,?\s+(?=\d)/i,"").replace(/(\d)(st|nd|rd|th)\b/gi,"$1")));
@@ -155,7 +175,19 @@ function extractEventSheet(tables){
         else take("reference",value.slice(0,90));
       }
       const time=wordTimes(first);
-      if(scheduleTable&&time.length&&activity)schedule.push({time,activity,location});
+      if(scheduleTable&&time.length&&activity)schedule.push({time,activity,location:row[locationColumn]||""});
+      const heads=first.match(/^\s*(?:heads|pax|guests)\s*[:\n]\s*([\s\S]*)$/i);
+      if(heads)for(const line of heads[1].split("\n")){
+        const meal=line.match(/^\s*(Lunch|Reception|Dinner)\s*:\s*(.*)$/i);
+        if(meal)session(meal[1][0].toUpperCase()+meal[1].slice(1).toLowerCase(),guestCount(meal[2]));
+      }
+      if(/^bar(?: setup| set-up)?$/i.test(label)){
+        const reception=row.join("\n").match(/(?:^|\n)[ \t]*drinks reception time[ \t]*:?[ \t]*(\d{1,2}[:.]\d{2}(?:[ \t]*[ap]\.?m\.?)?)[ \t]*(?:\n[ \t]*)?(\d[\d,]*(?:[ \t]*(?:[-–—]|to)[ \t]*\d[\d,]*)?)[ \t]+(?:number of heads|heads?|pax|guests?)\b/i);
+        if(reception){
+          set("receptionStart",wordTimes(reception[1])[0]);
+          session("Reception",guestCount(reception[2]));
+        }
+      }
       const bar=row.join("\n").match(/\bbar staff\s*(?:by\s*)?(?:[:=]\s*|x\s+|\(\s*)(\d{1,3})\b/i);
       if(bar&&sheet.barCount===null)sheet.barCount=Number(bar[1]);
       const team=label.match(/^(?:team\s+[a-z0-9]+|floor staff|floor waiters?)(?:\s*\(number of staff\))?\s*[:=x]?\s*(\d{1,3})$/i);
@@ -166,34 +198,30 @@ function extractEventSheet(tables){
       }
     }
   }
-  const set=(key,value)=>{if(value&&(!sheet.times[key]||key==="eventFinish"))sheet.times[key]=value;};
-  const count=(line)=>{const x=line.match(/\b(\d[\d,]*)\s*(?:heads?|pax|guests?)\b/i);return x?M.pax(x[1]):null;};
   for(const {time,activity,location} of schedule){
     const [start,end]=time, lines=activity.split("\n").map(tidy).filter(Boolean),name=lines[0]||"";
+    const hall=tidy(location.split("\n")[0]).slice(0,65);
     if(/\bguest arrival\b/i.test(name))set("arrivalTime",start);
     if(/^lunch\s+(?:buffet|service)\b/i.test(name)){
-      const pax=count(name);
-      if(Number.isInteger(pax))sheet.sessions.Lunch={pax,hall:tidy(location.split("\n")[0]).slice(0,65)};
+      session("Lunch",guestCount(name,true),hall);
       set("lunchStart",start);set("lunchEnd",end);
       if(/^lunch buffet\b/i.test(name))sheet.service.lunchBuffet=true;
     }
-    if(/^(?:evening\s+)?reception\b/i.test(name)){
-      const pax=count(name);
-      if(Number.isInteger(pax))sheet.sessions.Reception={pax,hall:tidy(location.split("\n")[0]).slice(0,65)};
+    if(/^(?:(?:evening|drinks)\s+)?reception\b/i.test(name)){
+      session("Reception",guestCount(name,true),hall);
       set("receptionStart",start);
     }
     if(/^dinner\b/i.test(name)){
-      const pax=count(name);
-      if(Number.isInteger(pax))sheet.sessions.Dinner={pax,hall:tidy(location.split("\n")[0]).slice(0,65)};
+      session("Dinner",guestCount(name,true),hall);
     }
-    if(/^(?:main course served|dinner (?:service|starts?))\b/i.test(name))set("dinnerStart",start);
+    if(/^(?:main course\s+(?:served|followed by dessert)|dinner (?:service|starts?))\b/i.test(name))set("dinnerStart",start);
     if(/^main course served to tables?\b/i.test(name))sheet.service.tableService=true;
     if(/^(?:dinner (?:finish(?:es)?|ends?)|end of dinner)\b/i.test(name))set("dinnerFinish",start);
     if(/^last (?:orders|call)\b.*\bbar\b/i.test(name))set("barLastOrders",start);
     if(/^bar (?:closed|closes|closing|finish(?:es)?)\b/i.test(name))set("barClose",start);
     if(/^carriages\b/i.test(name))set("eventFinish",start);
   }
-  if(!sheet.date||!sheet.venue)throw Error("The Word sheet needs a recognised event date and venue.");
+  if(!sheet.date||!sheet.venue)throw Error("The Word sheet needs "+(!sheet.date&&!sheet.venue?"an event date and venue":!sheet.date?"an event date":"a venue name")+". Use “Event Date: DD/MM/YYYY” and “Venue: [name from Weekly Planning]”.");
   return sheet;
 }
 async function loadEventSheet(file){
@@ -208,18 +236,22 @@ async function loadEventSheet(file){
   const children=(el,name)=>[...el.children].filter(n=>n.localName===name&&n.namespaceURI===ns);
   const tables=all(document,"tbl").filter(node=>node.namespaceURI===ns);
   const paragraphs=all(document,"body").flatMap(body=>children(body,"p"));
-  const cellText=cell=>children(cell,"p").map(p=>[...p.getElementsByTagNameNS(ns,"*")]
-    .filter(n=>["t","br","tab"].includes(n.localName)).map(n=>n.localName==="t"?n.textContent:n.localName==="br"?"\n":" ").join(""))
+  const paragraphText=p=>[...p.getElementsByTagNameNS(ns,"*")]
+    .filter(n=>["t","br","tab"].includes(n.localName)).map(n=>n.localName==="t"?n.textContent:n.localName==="br"?"\n":" ").join("");
+  const cellText=cell=>children(cell,"p").map(paragraphText)
     .filter(x=>x.trim()).join("\n");
   const data=tables.map(table=>children(table,"tr").map(row=>children(row,"tc").map(cellText)));
-  if(paragraphs.length)data.unshift(paragraphs.map(p=>[textOf(p,"t")]));
+  if(paragraphs.length)data.unshift(paragraphs.map(p=>[paragraphText(p)]));
   return extractEventSheet(data);
 }
 function eventSheetMatches(state,sheet){
   const M=root.WeeklyMethod,E=root.WeeklyPlanning,venue=M.norm(sheet.venue),ref=M.norm(sheet.reference);
   const sameDate=state.events.filter(e=>e.date===sheet.date);
   const named=sameDate.filter(e=>M.norm(E.venueFor(state,e)?.name)===venue);
-  const venueMatches=named.length?named:sameDate.filter(e=>{
+  // Explicit alternate names are an exact match, never a nearby-venue or date guess.
+  const sofitel=new Set(["sofitel london heathrow","sofitel terminal 5"]);
+  const alternate=sofitel.has(venue)?sameDate.filter(e=>sofitel.has(M.norm(E.venueFor(state,e)?.name))):[];
+  const venueMatches=alternate.length?alternate:named.length?named:sameDate.filter(e=>{
     const name=M.norm(E.venueFor(state,e)?.name);
     return venue.split(" ").length>=2&&(name.startsWith(venue+" ")||venue.startsWith(name+" ")&&name.split(" ").length>=2);
   });
@@ -239,10 +271,12 @@ function eventSheetFields(event,sheet){
   }
   for(const [name,session] of Object.entries(sheet.sessions)){
     const current=event.sessions.find(s=>M.norm(s.name)===M.norm(name));
-    add(name+"Pax",name+" guests","number",current?.pax||"",session.pax);
+    if(session.range)fields.push({id:name+"Pax",label:name+" guests (confirm exact count from "+session.range.join("–")+")",
+      kind:"number",current:current?.pax||"",value:"",review:true});
+    else add(name+"Pax",name+" guests","number",current?.pax||"",session.pax);
     add(name+"Hall",name+" hall","text",current?.hall,session.hall);
   }
-  if(sheet.times.dinnerStart&&!sheet.sessions.Dinner&&sheet.sessions.Reception&&!event.sessions.some(s=>M.norm(s.name)==="dinner"&&s.pax)){
+  if(sheet.times.dinnerStart&&!sheet.sessions.Dinner&&Number.isInteger(sheet.sessions.Reception?.pax)&&!event.sessions.some(s=>M.norm(s.name)==="dinner"&&s.pax)){
     fields.push({id:"DinnerPax",label:"Dinner guests (check reception count)",kind:"number",current:"",value:sheet.sessions.Reception.pax,review:true});
   }
   for(const [key,label] of [["tableService","Dinner table service"],["lunchBuffet","Lunch buffet"]])

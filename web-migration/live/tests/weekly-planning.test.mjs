@@ -438,6 +438,50 @@ test("Word event sheet extraction keeps sessions, closes and shared Floor Staff 
  assert.equal(sheet.barCount,2);
  assert.deepEqual(sheet.shifts,[{label:"Floor Staff",count:4,start:"18:00",end:"01:00",breakMinutes:30}]);
 });
+test("Word venue-details layout matches a saved venue alias and preserves an unconfirmed dinner range",()=>{
+  const W=globalThis.WeeklyImport;
+  const sheet=W.extractEventSheet([
+    [["VENUE DETAILS\nSOFITEL LONDON HEATHROW\nAIRPORT ADDRESS"],["Extra details"]],
+    [["DATE OF EVENT: 5TH NOVEMBER 2026"],[""],[""]],
+    [["HEADS:\nDINNER: 630-700"]],
+    [["TIME","ACTIVITY","OWNERSHIP"],["06:00 PM","GUEST ARRIVAL","Ops"],
+      ["08:00 PM","DINNER RECEPTION","Ragasaan"],["10:30 PM","MAIN COURSE FOLLOWED BY DESSERT"],
+      ["01:00 AM","CARRIAGES"]],
+    [["BAR","BAR SET-UP\nDRINKS RECEPTION TIME NUMBER OF HEADS\nDRINKS RECEPTION TIME 06:00 PM\n440 NUMBER OF HEADS"]],
+    [["MIS-EN-PLACE LIST\nDINNER-700"],["750"]]
+  ]);
+  assert.equal(sheet.date,"2026-11-05");
+  assert.equal(sheet.venue,"SOFITEL LONDON HEATHROW");
+  assert.deepEqual(sheet.sessions,{Dinner:{range:[630,700],hall:""},Reception:{pax:440,hall:""}});
+  assert.deepEqual(sheet.times,{receptionStart:"18:00",arrivalTime:"18:00",dinnerStart:"22:30",eventFinish:"01:00"});
+  assert.equal(sheet.barCount,null);
+
+  const e={id:"right",date:sheet.date,venueId:"venue",no:"EV-123",sessions:[{name:"Dinner",pax:650,hall:"Ballroom"}],
+    calc:{},staffing:{counts:{}}};
+  const state={venues:[{id:"venue",name:"Sofitel Terminal 5"},{id:"alias",name:"Sofitel London Heathrow"},
+    {id:"near",name:"Other Heathrow Terminal 5 Hotel"}],
+    events:[e,{...e,id:"other-date",date:"2026-11-06"},{...e,id:"nearby",venueId:"near"}]};
+  assert.deepEqual(W.eventSheetMatches(state,sheet).map(x=>x.id),["right"]);
+  state.events.push({...e,id:"also",venueId:"alias",no:"EV-456"});
+  assert.deepEqual(W.eventSheetMatches(state,sheet).map(x=>x.id),["right","also"]);
+  assert.deepEqual(W.eventSheetMatches(state,{...sheet,reference:"EV-123"}).map(x=>x.id),["right"]);
+
+  const proposal=W.eventSheetFields(e,sheet).find(x=>x.id==="DinnerPax");
+  assert.equal(proposal.value,"");
+  assert.equal(proposal.current,650);
+  assert.equal(proposal.review,true);
+  assert.match(proposal.label,/630–700/);
+  assert.equal(W.mergeEventSheet(e,sheet,{arrivalTime:"18:00"}).event.sessions[0].pax,650);
+  assert.equal(W.mergeEventSheet(e,sheet,{DinnerPax:"675"}).event.sessions[0].pax,675);
+});
+test("Word event sheet accepts a minimal dated venue header and explains only the missing field",()=>{
+  const W=globalThis.WeeklyImport;
+  const sheet=W.extractEventSheet([[["Event Date: 05/11/2026"],["Venue: Test venue"]]]);
+  assert.equal(sheet.date,"2026-11-05");
+  assert.equal(sheet.venue,"Test venue");
+  assert.throws(()=>W.extractEventSheet([[["Event Date: 05/11/2026"]]]),/needs a venue name/);
+  assert.throws(()=>W.extractEventSheet([[["Venue: Test venue"]]]),/needs an event date/);
+});
 test("event sheet merges approved fields into one saved event and exposes the updated sessions to Build PO",async()=>{
  const {sql,request}=await fixture();
  const W=globalThis.WeeklyImport;
