@@ -131,39 +131,43 @@ function applyWorkspaceAppearance(settings){
 }
 let planningUI=null,planningMountPromise=null,planningTab="Plan";
 async function openPlanningPanel(tab="Plan",planId=null,marker=null){
- showTool("planning-workspace");
- planningTab=tab;
- if(!planningUI){
-  if(!planningMountPromise){
-   planningMountPromise=(async()=>{
-    const host=$("planning-host"),shadow=host.shadowRoot||host.attachShadow({mode:"open"});
-    host.dataset.poTheme=document.documentElement.dataset.poTheme||"plum";
-    if(!shadow.querySelector("link[data-planning-style]")){
-     const link=document.createElement("link");link.rel="stylesheet";link.href="/planning.css";link.dataset.planningStyle="true";shadow.append(link);
-    }
-    if(!shadow.querySelector("#planning-shell")){
-     const shell=document.createElement("div");shell.id="planning-shell";
-     shell.innerHTML='<span id="role-label" hidden></span><nav id="navigation" aria-label="Planning view"></nav><div id="notice" role="status" aria-live="polite" hidden></div><div id="screen"><p>Loading weekly planning…</p></div><dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><section id="print-area" aria-label="Planning print layout"></section>';
-     shadow.append(shell);
-    }
-    const module=await import("./planning.mjs");
-    planningUI=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,
-     onOpenPO:async(event,options={})=>{
-      const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
-      await poUI.openPlanning(context,options);
-     },
-     onReturnToPlanning:async(plan,returned)=>openPlanningPanel("Plan",plan,returned)
-    });
-    return planningUI;
-   })();
-  }
-  await planningMountPromise;
-  if(tab!=="Plan"||planId||marker)await planningUI.openTab(tab,planId);
- }else await planningUI.openTab(tab,planId);
- if(marker)await planningUI.refresh(planId,marker);
- const activeButton=tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
- for(const id of ["open-planning","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
- $(activeButton)?.setAttribute("aria-current","page");
+ try{
+  showTool("planning-workspace");
+  if(!planningUI){
+   if(!planningMountPromise){
+    planningMountPromise=(async()=>{
+     const host=$("planning-host"),shadow=host.shadowRoot||host.attachShadow({mode:"open"});
+     host.dataset.poTheme=document.documentElement.dataset.poTheme||"plum";
+     if(!shadow.querySelector("link[data-planning-style]")){
+      const link=document.createElement("link");link.rel="stylesheet";link.href="/planning.css";link.dataset.planningStyle="true";shadow.append(link);
+     }
+     if(!shadow.querySelector("#planning-shell")){
+      const shell=document.createElement("div");shell.id="planning-shell";
+      shell.innerHTML='<span id="role-label" hidden></span><nav id="navigation" aria-label="Planning view"></nav><div id="notice" role="status" aria-live="polite" hidden></div><div id="screen"><p>Loading weekly planning…</p></div><dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><section id="print-area" aria-label="Planning print layout"></section>';
+      shadow.append(shell);
+     }
+     const module=await import("./planning.mjs");
+     planningUI=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
+      onOpenPO:async(event,options={})=>{
+       const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
+       await poUI.openPlanning(context,options);
+      },
+      onReturnToPlanning:async(plan,returned)=>openPlanningPanel("Plan",plan,returned)
+     });
+     return planningUI;
+    })();
+   }
+   await planningMountPromise;
+   if(tab!=="Plan"||planId||marker)await planningUI.openTab(tab,planId);
+  }else await planningUI.openTab(tab,planId);
+  if(marker)await planningUI.refresh(planId,marker);
+  const activeButton=tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
+  for(const id of ["open-planning","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
+  $(activeButton)?.setAttribute("aria-current","page");
+ }catch(e){
+  planningMountPromise=null;
+  say("Planning workspace: "+e.message);
+ }
 }
 let openedWorkspace=false;
 async function showProfile(profile){
