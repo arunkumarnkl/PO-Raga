@@ -316,8 +316,8 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
   syncPOEvent(created,plan,venue,true);rec.data.events.push(created);M.autoNumbers({events:rec.data.events,venues:masters.venues});
   selected=created;matchMethod="new-event";
  }
- const eventLinks=selected?await links(db,[selected]):new Map(),linked=eventLinks.get(selected?.id);
- if(linked)return {status:"review",message:"This planning event already has a linked PO. Open the existing PO instead of creating another.",candidates:[candidateSummary(selected,venue,linked)]};
+ const eventLinks=selected?await links(db,[selected]):new Map(),linked=eventLinks.get(selected?.id),alreadyLinked=linked?.id===orderId;
+ if(linked&&!alreadyLinked)return {status:"review",message:"This planning event already has a linked PO. Open the existing PO instead of creating another.",candidates:[candidateSummary(selected,venue,linked)]};
  const target=rec.data.events.find(e=>e.id===selected.id);
  const changed=syncPOEvent(target,plan,venue,false);
  let data=rec.data;
@@ -330,8 +330,9 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId=""}={}){
  const expectedRevision=stateChanged?rec.revision+1:rec.revision;
  const statements=[];
  if(stateChanged)statements.push(stateWrite(db,rec,payload,actor));
- statements.push(db.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(event.id,orderId,stamp,expectedRevision));
- return {status:matchMethod==="new-event"?"created":"linked",matchMethod,eventId:event.id,planId:event.planId,stamp,event:poEventView(event),venue:pickVenue(v,data),message:matchMethod==="new-event"?"Created a Planning event from the saved PO.":"Linked the saved PO to the matching Planning event.",statements,stateChanged,expectedRevision};
+ if(alreadyLinked)statements.push(db.prepare("UPDATE weekly_planning_po_links SET input_stamp=? WHERE order_id=? AND event_id=? AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(stamp,orderId,event.id,expectedRevision));
+ else statements.push(db.prepare("INSERT INTO weekly_planning_po_links(event_id,order_id,input_stamp) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(event.id,orderId,stamp,expectedRevision));
+ return {status:matchMethod==="new-event"?"created":"linked",matchMethod:eventLinks.get(event.id)?.id===orderId?"existing-link":matchMethod,eventId:event.id,planId:event.planId,stamp,event:poEventView(event),venue:pickVenue(v,data),message:matchMethod==="new-event"?"Created a Planning event from the saved PO.":"Linked the saved PO to the matching Planning event.",statements,stateChanged,expectedRevision};
 }
 
 export async function planningRoute(request,env,session,csrfOkay,access){
