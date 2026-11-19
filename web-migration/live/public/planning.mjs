@@ -529,6 +529,13 @@ function share(){
 function staffShiftSummary(shifts){
   return shifts.length?`<ol class="staff-shifts">${shifts.map((s,i)=>`<li title="${html(s.label)}"><strong>Shift ${i+1}</strong> · ${s.count} staff<br>${html(s.start)}–${html(s.end)} <span>(${hour(s.breakMinutes/60)} hrs break)</span></li>`).join("")}</ol>`:"";
 }
+function emailStaffingPlan(){
+ if(!cfg.onEmailStaffing)return say("Email compose is not available in this workspace.");
+ const p=plan(),active=PMode==="month"?{...p,start:month+"-01",end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)}:p;
+ const events=E.eventList(state,active,browse||PMode==="month").map(e=>({date:dateText(e.date),no:e.no,venue:E.venueFor(state,e)?.name||"Venue not set",planner:nameOf(state.people,e.plannerId),sessions:e.sessions.map(s=>s.name+" "+s.pax+" pax").join(", "),agency:agencyName(e.staffing),manager:nameOf(state.managers||[],e.staffing?.managerId),roles:staffingCounts(e.staffing),status:e.staffing?.status||"To plan"}));
+ cfg.onEmailStaffing({range:range(active),events});
+}
+
 function planViewV2() {
   const p=plan(), active=PMode==="month"?{...p,start:month+"-01",end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)}:p;
   const es=E.eventList(state,active,browse||PMode==="month").filter(e=>{
@@ -539,7 +546,7 @@ function planViewV2() {
     <select id="plan-mode" aria-label="Planning view">${options([["week","Weekly"],["month","Monthly"]],PMode)}</select>
     ${PMode==="month"?`<label>Month <input type="month" id="active-month" value="${html(month)}"></label>`:`<select id="active-plan" aria-label="Planning period">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select><span class="badge grey">${html(p.mode)}</span>`}
     ${allowed("plan:manage")?button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import"):""}
-    ${allowed("plan:edit")?button("+ Add event","add-event","","primary"):""}
+    ${allowed("plan:edit")?button("Email staffing plan","email-staffing")+button("+ Add event","add-event","","primary"):""}
   </div></div>
   <div class="milestones"><strong>Fri · Staffing</strong><strong>Mon · Drinks</strong><strong>Tue · Unit list</strong>
    <label><input id="show-calc" type="checkbox" ${showCalc?"checked":""}> Staff calculation</label>
@@ -838,6 +845,7 @@ host.addEventListener("click",ev=>{
    case "warehouse-match":matchWarehouse(id);break;
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
    case "share":share();break;case "add-event":editEvent();break;
+   case "email-staffing":emailStaffingPlan();break;
    case "event":if(e)eventDetails(e);break;
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;

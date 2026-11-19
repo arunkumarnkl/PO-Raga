@@ -126,6 +126,9 @@ jobs:
       - name: Apply the additive weekly planning schema
         working-directory: web-migration
         run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0009_weekly_planning.sql
+      - name: Apply the additive email routing schema
+        working-directory: web-migration
+        run: ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0010_po_email_routing.sql
       - name: Deploy authenticated Worker with existing D1 and login secret
         shell: bash
         run: |

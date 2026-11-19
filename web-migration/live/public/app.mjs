@@ -80,6 +80,7 @@ const errorText={
  ROLE_FORBIDDEN:"This action isn’t allowed for your role.",
  VIEW_PERMISSION_REQUIRED:"Turn on View for this feature first.",
  INVALID_PERMISSIONS:"Those permissions could not be saved.",
+ INVALID_EMAIL_RECIPIENTS:"Enter valid email addresses separated by commas or semicolons.",
  INVALID_COMPANY_LOGO:"Choose a valid PNG or JPG no larger than 2,400 pixels in either direction.",
  COMPANY_LOGO_TOO_LARGE:"Choose a company logo up to 384 KB.",
  CANNOT_DELETE_SELF:"You can’t delete the account you’re signed in with.",
@@ -152,7 +153,17 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
        await poUI.openPlanning(context,options);
       },
-      onReturnToPlanning:async(plan,returned)=>openPlanningPanel("Plan",plan,returned)
+      onReturnToPlanning:async(plan,returned)=>openPlanningPanel("Plan",plan,returned),
+      onEmailStaffing:async({range,events})=>{
+       try{
+        const routing=await call("/api/po/email-routing"),recipients=String(routing.staffingTo||"").split(/[;,]/).map(x=>x.trim()).filter(Boolean).join(",");
+        if(!recipients)throw Error("No staffing email recipient is configured.");
+        const body="Hi,\n\nPlease review / confirm staffing for the following events in the "+range+" planning cycle.\n\n"+
+         events.map(e=>[e.date,"Event "+(e.no||"—"),e.venue,"Planner: "+e.planner,e.sessions,"Agency: "+(e.agency||"Unassigned"),"Manager: "+(e.manager||"Unassigned"),e.roles.join(", ")||"Staff numbers not entered","Status: "+e.status].join(" | ")).join("\n\n")+
+         "\n\nPlease confirm agency, manager and role allocation, then update the Planning Sheet status.\n\nRegards,\nRagasaan Events Team";
+        location.href="mailto:"+recipients+"?subject="+encodeURIComponent("Staffing plan · "+range)+"&body="+encodeURIComponent(body);
+       }catch(e){say("Unable to compose staffing email: "+e.message);}
+      }
      });
      return planningUI;
     })();

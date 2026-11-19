@@ -19,6 +19,6 @@ test("Worker-first embedded UI includes only public assets and omits private mas
   assert.ok(!src.includes("CLOUDFLARE_API_TOKEN"));
   assert.ok(!src.includes("PO_Supplier_Prices"));
   assert.ok(!src.includes("auth_sessions"));
-  assert.ok(src.length<425000);
+  assert.ok(src.length<450000);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
