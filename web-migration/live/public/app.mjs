@@ -295,6 +295,7 @@ $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
 $("open-stock").addEventListener("click",()=>openPlanningPanel("Stock"));
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
 $("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin"));
+$("admin-open-planning-access")?.addEventListener("click",()=>openPlanningPanel("Admin"));
 $("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}showTool("recipe-catalogue");recipeResults();}catch(e){say(e.message);}});
 $("close-recipes").addEventListener("click",()=>{showTool(null);$("open-recipes").focus();});
 $("recipe-filter").addEventListener("input",recipeResults);
