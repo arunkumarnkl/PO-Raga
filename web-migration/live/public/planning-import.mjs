@@ -121,8 +121,8 @@ async function load(file){
   if(!result.length)throw Error("No supported worksheets were found.");
   return result;
 }
-const eventTimes={arrivalTime:"Guest arrival",lunchStart:"Lunch starts",lunchEnd:"Lunch finishes",
-  receptionStart:"Reception starts",dinnerStart:"Dinner main course starts",dinnerFinish:"Dinner finishes",
+const eventTimes={arrivalTime:"Guest arrival",breakfastStart:"Breakfast starts",breakfastEnd:"Breakfast finishes",lunchStart:"Lunch starts",lunchEnd:"Lunch finishes",
+  receptionStart:"Reception starts",canapeStart:"Canapé service starts",dinnerStart:"Dinner main course starts",dessertEnd:"Dessert finishes",dinnerFinish:"Dinner finishes",
   barLastOrders:"Bar last orders",barClose:"Bar service finishes",eventFinish:"Final carriages"};
 const tidy=value=>String(value??"").replace(/\s+/g," ").trim();
 const clock=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
