@@ -319,19 +319,19 @@
   </section>
   <section class="admin-pane" data-admin-pane="email" hidden>
     <div id="admin-email-config"></div>
-    <h3>Live email routing</h3>
+    <h3>Live email routing · Gmail sender</h3>
     <fieldset class="po-appearance-options">
-      <legend>Staffing emails</legend>
+      <legend>Staffing emails · connected Gmail sends</legend>
       <label>From<input id="admin-email-staffing" type="email"></label>
       <label>Always CC<input id="admin-email-staffing-cc" type="email"></label>
       <p class="po-hint">Set each To group in Staffing Agencies &amp; Rates.</p>
     </fieldset>
     <fieldset class="po-appearance-options">
-      <legend>Drinks and CCLG purchase orders</legend>
+      <legend>Drinks and CCLG purchase orders · connected Gmail sends</legend>
       <label>From<input id="admin-email-po" type="email"></label>
       <p class="po-hint">Set each To group in Vendors. Use the RAGASAAN-UNIT vendor for internal Warehouse POs.</p>
     </fieldset>
-    <button id="admin-email-routing-save" type="button">Save live email routing</button><p class="po-hint">Changing sender addresses requires the corresponding Microsoft 365 Send As permission before live dispatch. Your Gmail connection remains separate.</p>
+    <button id="admin-email-routing-save" type="button">Save live email routing</button><p class="po-hint">Live staffing and PO dispatch use the connected Gmail account. The Ragasaan addresses below are saved for future Microsoft 365 routing; they are not the current sending identities.</p>
     <div class="po-live-actions"><button id="admin-edit-agency-recipients" type="button" class="secondary">Edit agency recipients</button><button id="admin-edit-supplier-recipients" type="button" class="secondary">Edit supplier recipients</button></div>
     <p id="admin-email-status" role="status" aria-live="polite"></p>
   </section>
