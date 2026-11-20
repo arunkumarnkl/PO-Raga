@@ -1,3 +1,4 @@
+import {warehouseSource} from "./warehouse-items.mjs";
 import {mergeHybridMealDetails} from "./hybrid-engine.mjs";
 // Ragasaan purchasing engine — port of po_logic.py, po_v2_logic.py,
 // po_v3_logic.py and po_v34_features.py. No hardcoded ingredient quantities.
@@ -125,12 +126,12 @@ const WAREHOUSE_CASE_CATEGORIES=new Set(["Water","Juices","Soft Drinks","Mixers"
 const warehouseCase=master=>WAREHOUSE_CASE_CATEGORIES.has(displayCategory(master,"Unit"));
 export function packFactor(master,source){
  const pack=n(master["case size"]??master["Case Size"]);
- if(sourceOf(master,source).toLowerCase()==="unit"&&!warehouseCase(master)&&String(master.category||"").trim().toLowerCase()!=="glasses")return 1;
+ if(warehouseSource(sourceOf(master,source))&&!warehouseCase(master)&&String(master.category||"").trim().toLowerCase()!=="glasses")return 1;
  return pack>0?pack:0;
 }
 export function purchaseUnit(master,source){
  if(master.customUnit)return master.customUnit;
- const isUnit=sourceOf(master,source).toLowerCase()==="unit";
+ const isUnit=warehouseSource(sourceOf(master,source));
  const pack=packFactor(master,source);
  if(String(master.category||"").trim().toLowerCase()==="glasses"){
   if(pack>1)return isUnit?String(master.unit||"Pack").trim().replace(/^./,x=>x.toUpperCase()):"Case";

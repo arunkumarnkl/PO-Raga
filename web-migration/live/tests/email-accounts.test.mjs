@@ -142,7 +142,7 @@ test("Gmail verification checks browser, session, consent and account, then send
   assert.doesNotMatch(decoded,/not-authorized|Untrusted/);
   assert.equal((await (await request("/api/po/email-routing",{user:"planner"})).json()).gmailSender,gmail);
   const db=await request("/api/planning/cclg",{data:{title:"Example Dinner",venue:"Example Hall",date:"2026-11-28",sessions:[{name:"Dinner",pax:50}],
-   cclg:{deliveries:[{id:"C102",name:"Dinner plates",hall:"Main Hall",source:"Fixture Supplier",qty:50,order:50,pack:1}]}}});
+   cclg:{lines:{C102:{source:"Fixture Supplier",autoRoute:true}},deliveries:[{id:"C102",name:"Dinner plates",hall:"Main Hall",source:"Fixture Supplier",qty:50,order:50,pack:1}]}}});
   assert.equal(db.status,201);
   const {id}=await db.json();
   sql.prepare("INSERT INTO po_master_snapshots(dataset,payload,row_count,imported_at) VALUES('vendor_data',?,1,'2026-11-20')").run(JSON.stringify([
