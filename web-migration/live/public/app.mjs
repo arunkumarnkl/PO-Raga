@@ -259,6 +259,9 @@ async function showProfile(profile){
   else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
+  // Planning is the default landing page after sign-in for every authorised role.
+  // Preserve explicit deep links to POs, saved orders, recipes and Admin Settings.
+  else if(!$("open-planning").hidden)await openPlanningPanel("Plan",query.get("plan")||null);
  }
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
