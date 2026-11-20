@@ -281,7 +281,7 @@ jobs:
           grep -q 'recipe-serving-footer' <<< "$appjs"
           grep -q 'Delete user' <<< "$appjs"
           grep -q 'id="role-permissions-body"' <<< "$html"
-          for asset in /planning.html /planning-redirect.mjs /planning.mjs /planning-engine.mjs /planning-method.mjs /planning-import.mjs /planning.css /app.mjs /admin-ui.mjs /email-config-ui.mjs /products-ui.mjs /hybrid-ui.mjs /po-ui.mjs /permissions.mjs /price-import.mjs /style.css; do
+          for asset in /cclg-engine.mjs /cclg-rules.mjs /cclg-ui.mjs /planning.html /planning-redirect.mjs /planning.mjs /planning-engine.mjs /planning-method.mjs /planning-import.mjs /planning.css /app.mjs /admin-ui.mjs /email-config-ui.mjs /products-ui.mjs /hybrid-ui.mjs /po-ui.mjs /permissions.mjs /price-import.mjs /style.css; do
             code=$(curl --retry 8 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' "$host$asset")
             test "$code" = 200 || { echo "ASSET_FAILED $asset HTTP $code"; exit 1; }
           done

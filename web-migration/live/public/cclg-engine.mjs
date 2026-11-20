@@ -82,3 +82,11 @@ export function deliveryRows(cells,pack,reuse){
  for(const {hall,qty} of cells)halls.set(hall,reuse?Math.max(qty,halls.get(hall)||0):(halls.get(hall)||0)+qty);
  return [...halls].filter(([,qty])=>qty>0).map(([hall,qty])=>({hall,qty,order:pack>0?Math.ceil(qty/pack):null}));
 }
+
+
+export function glassCrateSize(product){
+ const pack=Number(product["case size"]);
+ if(!Number.isSafeInteger(pack)||pack<1)return 0;
+ if(pack===1&&!/crate/i.test(product.unit||""))return 0;
+ return pack;
+}

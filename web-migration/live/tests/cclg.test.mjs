@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {deliveryRows,suggestion,items,cleanOrder} from "../public/cclg-engine.mjs";
+import {deliveryRows,suggestion,items,cleanOrder,glassCrateSize} from "../public/cclg-engine.mjs";
 test("Crates round upward per hall, including same-hall reuse and exact multiples",()=>{
  const cells=[{hall:"East",qty:25},{hall:"East",qty:23},{hall:"Grand",qty:1}];
  assert.deepEqual(deliveryRows(cells,24,false).map(d=>d.order),[2,1]);
@@ -17,4 +17,11 @@ test("Dinner bins by service and Gurudwara session plates",()=>{
  }
  assert.equal(Object.keys(items).some(id=>id.toUpperCase()==="LN14"),false);
  assert.throws(()=>cleanOrder({sessions:{Lunch:{style:"Buffet",qty:{C103:-1}}}}));
+});
+
+
+test("A legacy single glass needs its crate size before ordering",()=>{
+ assert.equal(glassCrateSize({unit:"Each","case size":1}),0);
+ assert.equal(glassCrateSize({unit:"Each","case size":24}),24);
+ assert.equal(glassCrateSize({unit:"Crate","case size":1}),1);
 });
