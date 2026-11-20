@@ -54,16 +54,26 @@ export async function buildPlanningMail(input,data,venues,masters){
   }
  }else if(input.kind==="cclg"){
   if(events.length!==1)invalid("Choose one CCLG event.");
-  const e=events[0],saved=e.bookings?.CCG?.supplier;
-  if(!saved||e.bookings.CCG.status==="Not required")invalid("Save a CCLG supplier on this event before emailing its purchase order.");
-  const norm=globalThis.WeeklyMethod.norm;
-  const matches=masters.vendors.filter(v=>norm(v.vendor_name)===norm(saved));
-  if(matches.length!==1)invalid("Match the saved CCLG supplier to one vendor in Admin Settings.");
-  const vendor=matches[0],to=vendorMailGroup(vendor);
-  if(!to)invalid("Set this supplier’s PO mail group in Admin Settings → Vendors.");
-  drafts.push({kind:"cclg",id:String(vendor.id),label:vendor.vendor_name,from:MAIL_ROUTES.poFrom,to,cc:"",
-   eventIds:[e.id],subject:"Ragasaan CCLG purchase order · "+shortEvent(e,venue(e)),
-   body:"Hi,\n\nPlease find the CCLG purchase order attached for "+shortEvent(e,venue(e))+".\n\nRegards,\nRagasaan Events Team"});
+  const e=events[0],saved=e.bookings?.CCG?.supplier,norm=globalThis.WeeklyMethod.norm;
+  const order=e.cclg,updates=order?.routingUpdates||[],delivery=order?.deliveries||[];
+  const internal=name=>["warehouse","warehouseunit","warehousealc","ragasaanunit","venueprovided","unassigned"].includes(String(name).toLowerCase().replace(/[^a-z]/g,""));
+  const locations=updates.length?[...new Set(updates.flatMap(x=>[...x.from,...x.to]))]:
+    delivery.length?[...new Set(delivery.map(d=>d.source))]:saved&&e.bookings.CCG.status!=="Not required"?[saved]:[];
+  const external=locations.filter(x=>!internal(x));
+  if(!external.length)invalid("No external CCLG supplier is in the saved order.");
+  for(const location of external){
+   const matches=masters.vendors.filter(v=>norm(v.vendor_name)===norm(location));
+   if(matches.length!==1){warnings.push("Match "+location+" to one vendor in Admin Settings.");continue;}
+   const vendor=matches[0],to=vendorMailGroup(vendor);
+   if(!to){warnings.push("Set the PO email group for "+location+" in Vendors.");continue;}
+   const revised=updates.length>0,active=!revised||delivery.some(d=>norm(d.source)===norm(location));
+   const changes=updates.filter(x=>[...x.from,...x.to].some(n=>norm(n)===norm(location)));
+   const detail=changes.map(x=>x.name+(x.to.some(n=>norm(n)===norm(location))?" — see revised order":" — remove from your previous order")).join("\n");
+   drafts.push({kind:"cclg",id:String(vendor.id),label:vendor.vendor_name,from:MAIL_ROUTES.poFrom,to,cc:"",
+    needsAttachment:active,orderStamp:revised?await digest(delivery):"",eventIds:[e.id],
+    subject:(revised?"Revised Ragasaan CCLG order":"Ragasaan CCLG purchase order")+" · "+shortEvent(e,venue(e)),
+    body:"Hi,\n\n"+(active?(revised?"Please replace your previous CCLG order with the attached revision for ":"Please find the CCLG purchase order attached for "):"Please cancel the items listed below from your previous CCLG order for ")+shortEvent(e,venue(e))+"."+ (detail?"\n\n"+detail:"")+"\n\nRegards,\nRagasaan Events Team"});
+  }
  }else invalid("Choose staffing or CCLG email.");
  return {drafts:await Promise.all(drafts.map(async d=>({...d,reviewKey:await digest(d)}))),warnings};
 }
@@ -88,8 +98,8 @@ export async function planningMailRoute(request,env,session,data,venues,masters)
   if(input.action==="review")return replies({ok:true,...reviewed,directMail:mailConfigured(env)});
   const route=reviewed.drafts.find(d=>d.id===input.recipientId&&d.reviewKey===input.reviewKey);
   if(!route)return replies({ok:false,error:"MAIL_RECIPIENTS_CHANGED_REFRESH",message:"The recipient group or event changed. Review the email again."},409);
-  const attachment=route.kind==="cclg"?readAttachment(input.attachment):null;
-  const dispatchKey=route.kind==="cclg"?"cclg:"+await digest([route.eventIds,route.id,await sha256Hex(attachment.base64)]):"staffing:"+route.reviewKey;
+  const attachment=route.kind==="cclg"&&route.needsAttachment?readAttachment(input.attachment):null;
+  const dispatchKey=route.kind==="cclg"?"cclg:"+await digest([route.eventIds,route.id,attachment?await sha256Hex(attachment.base64):route.reviewKey]):"staffing:"+route.reviewKey;
   try{await sendRoutedMail(env,{...route,to:route.to,dispatchKey,attachment,actor:session.id});}
   catch(e){return replies({ok:false,error:/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS"},409);}
   return replies({ok:true,submitted:true});

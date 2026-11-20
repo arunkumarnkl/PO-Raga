@@ -147,6 +147,8 @@
   function drinkLines(state, event) {
     return event.po?.lines || [];
   }
+  const cclgWarehouse=source=>["warehouse","warehouseunit","warehousealc","ragasaanunit"].includes(String(source||"").toLowerCase().replace(/[^a-z]/g,""));
+  const cclgUnitLines=event=>(event.cclg?.deliveries||[]).filter(d=>cclgWarehouse(d.source)&&d.order>0);
   function weeklyAllocation(state, plan, { readyOnly = false } = {}) {
     const events = eventList(state, plan), counts = state.stock[plan.id] || {}, rows = new Map(), items = itemList(state);
     const ensure = item => {
@@ -181,6 +183,7 @@
     for (const event of events) {
       if (!readyOnly || ["Ready", "Issued"].includes(event.po?.status)) {
         for (const line of drinkLines(state, event)) {
+          if(line.recipeGlass&&line.toUnit&&event.cclg?.linkedGlassSkus?.includes(String(line.productId)))continue;
           if(readyOnly&&line.toUnit&&!line.recipeGlass&&ccgCoversGlassware(event)&&/\b(?:mocktail|cocktail)\b.*\bglass/i.test(line.item.name))continue;
           const item=line.warehouseItem||line.item;
           const ratio=(line.factor||line.item.pack||1)/(item.pack||1);
@@ -190,7 +193,13 @@
           }else add(item,event,line.qty*ratio,line.toUnit,"",actual(line.qty));
         }
       }
-      for (const x of [...event.extras,...(event.ccgUnit||[])]) {
+      for(const d of cclgUnitLines(event)){
+        const alc=/alc/i.test(d.source),sku=event.cclg.lines?.[d.id]?.sku||d.id;
+        const unit=d.pack>1?"crate":"each";
+        const item={id:"cclg-"+sku+"-"+unit+"-"+d.pack+(alc?"-alc":""),category:ACCESSORIES,unit,pack:d.pack,name:d.name+(alc?" · Warehouse-ALC":"")};
+        add(item,event,d.order,true,d.hall);
+      }
+      for (const x of [...event.extras,...(event.cclg?.finalised||event.cclg?.deliveries?.length?[]:event.ccgUnit||[])]) {
         const item = items.find(i => i.id === x.itemId && i.category === ACCESSORIES);
         if (item) add(item, event, quantity(x.qty), true, x.hall);
       }
@@ -209,7 +218,7 @@
   function routeRows(event){
     const found=new Map();
     for(const line of event.po?.lines||[]){
-      if(!line.productId||line.item.category==="Garnishes")continue;
+      if(!line.productId||line.item.category==="Garnishes"||event.po.lines.some(x=>x.productId===line.productId&&(x.source==="warehouse-alc"||String(x.source).startsWith("vendor:"))))continue;
       const p=line.packs||{Unit:{factor:line.factor||1,unit:line.item.unit},Supplier:{factor:line.factor||1,unit:line.item.unit},Majestics:{factor:line.factor||1,unit:line.item.unit}};
       if(!p.Unit.factor)continue;
       const r=found.get(line.productId)||{id:line.productId,item:line.warehouseItem||line.item,group:stockCategory(line.item.category),packs:p,totalBase:0,warehouseQty:0,directSource:line.directSource||"Supplier",halls:new Map()};
@@ -273,6 +282,6 @@
   }
   const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
-    itemList, venueFor, facilityProfile, drinkLines, weeklyAllocation, ccgCoversGlassware, shortageRows, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
+    itemList, venueFor, facilityProfile, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, shortageRows, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
   root.WeeklyPlanning = api;
 })(globalThis);

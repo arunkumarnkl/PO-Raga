@@ -33,7 +33,8 @@ export function cleanOrder(raw){
  }));
  const deliveries=(raw.deliveries??[]).map(d=>({id:cleanText(d.id,20),hall:cleanText(d.hall,120),name:cleanText(d.name,200),variety:cleanText(d.variety),source:cleanText(d.source,160),qty:number(d.qty),pack:number(d.pack),order:number(d.order)}));
  if(deliveries.length>2000)throw Error("Too many CCLG deliveries.");
- return {sessions,lines,deliveries,reuseService:raw.reuseService!==false};
+ const linkedGlassSkus=Array.isArray(raw.linkedGlassSkus)?[...new Set(raw.linkedGlassSkus.filter(x=>typeof x==="string"&&/^\d{1,24}$/.test(x)))].slice(0,100):[];
+ return {sessions,lines,deliveries,reuseService:raw.reuseService!==false,...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
 }
 export const unitRoute="Warehouse / Unit",venueRoute="Venue provided";
 const coreFacilities=["Cutlery","Crockery","Linen","Glassware"];

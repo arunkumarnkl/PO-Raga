@@ -1,3 +1,4 @@
+import {validPOSource,warehouseSource,namedVendorId} from "./warehouse-items.mjs";
 // Genuine, supplier-specific Word Purchase Order generated entirely from an authorised
 // saved D1 snapshot. A4 portrait, category-grouped, with named location columns for split orders.
 // Never recompute quantities at export time: the saved final PO is authoritative.
@@ -50,7 +51,7 @@ const table=(rows,widths=cols)=>
 
 export function supplierItems(snapshot,source,ingredientsById={}){
  if(!snapshot||!Array.isArray(snapshot.order))throw Error("INVALID_SAVED_SNAPSHOT");
- if(typeof source!=="string"||!["Supplier","Majestics","Unit"].includes(source))throw Error("INVALID_SUPPLIER_SOURCE");
+ if(!validPOSource(source))throw Error("INVALID_SUPPLIER_SOURCE");
  const filtered=snapshot.order.filter(row=>row.source===source&&n(row.quantity)>0);
  const seen=new Set();
  const rows=filtered.map(row=>{
@@ -117,22 +118,22 @@ export function supplierExportTable(snapshot,source,masters={},halls=snapshot?.m
 }
 export function exportSuppliers(snapshot){
  if(!snapshot||!Array.isArray(snapshot.order))throw Error("INVALID_SAVED_SNAPSHOT");
- return [...new Set(snapshot.order.filter(x=>n(x.quantity)>0).map(x=>String(x.source)))].filter(x=>["Supplier","Majestics","Unit"].includes(x)).sort();
+ return [...new Set(snapshot.order.filter(x=>n(x.quantity)>0).map(x=>String(x.source)))].filter(validPOSource).sort();
 }
 export function validExportFields(fields){
  if(!fields||typeof fields!=="object"||Array.isArray(fields))throw Error("INVALID_EXPORT_FIELDS");
  const source=String(fields.source||"").trim(),vendorId=String(fields.vendorId||"").trim();
- if(!["Supplier","Majestics","Unit"].includes(source)||(source!=="Unit"&&!/^\d{1,6}$/.test(vendorId)))throw Error("INVALID_SUPPLIER_SELECTION");
+ if(!validPOSource(source)||(!warehouseSource(source)&&!/^\d{1,24}$/.test(vendorId))||(namedVendorId(source)&&vendorId!==namedVendorId(source)))throw Error("INVALID_SUPPLIER_SELECTION");
  const deliveryDate=String(fields.deliveryDate||"").trim(),deliveryTime=String(fields.deliveryTime||"").trim();
  const deliveryAddress=String(fields.deliveryAddress||"").trim(),deliveryContact=String(fields.deliveryContact||"").trim();
  if(!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)||!Number.isFinite(Date.parse(deliveryDate+"T12:00:00")))throw Error("DELIVERY_DATE_REQUIRED");
  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(deliveryTime))throw Error("DELIVERY_TIME_REQUIRED");
- if(source!=="Unit"&&(deliveryAddress.length<8||deliveryAddress.length>350))throw Error("DELIVERY_ADDRESS_REQUIRED");
- if(source!=="Unit"&&(deliveryContact.length<2||deliveryContact.length>130))throw Error("DELIVERY_CONTACT_REQUIRED");
+ if(!warehouseSource(source)&&(deliveryAddress.length<8||deliveryAddress.length>350))throw Error("DELIVERY_ADDRESS_REQUIRED");
+ if(!warehouseSource(source)&&(deliveryContact.length<2||deliveryContact.length>130))throw Error("DELIVERY_CONTACT_REQUIRED");
  if(Object.values(fields).some(v=>typeof v==="string"&&/[\u0000-\u0008\u000e-\u001f]/.test(v)))throw Error("INVALID_EXPORT_FIELDS");
  const eventNumber=String(fields.eventNumber??"").trim();
- if(source==="Unit"&&(!eventNumber||eventNumber.length>60||/[\u0000-\u001f]/.test(eventNumber)))throw Error("EVENT_NUMBER_REQUIRED");
- return {source,vendorId:source==="Unit"?"":vendorId,deliveryDate,deliveryTime,deliveryAddress:source==="Unit"?"":deliveryAddress,deliveryContact:source==="Unit"?"":deliveryContact,eventNumber};
+ if(warehouseSource(source)&&(!eventNumber||eventNumber.length>60||/[\u0000-\u001f]/.test(eventNumber)))throw Error("EVENT_NUMBER_REQUIRED");
+ return {source,vendorId:warehouseSource(source)?"":vendorId,deliveryDate,deliveryTime,deliveryAddress:warehouseSource(source)?"":deliveryAddress,deliveryContact:warehouseSource(source)?"":deliveryContact,eventNumber};
 }
 function wordFilename(parts){
  return parts.map(x=>String(x||"").normalize("NFKD").replace(/[^\w -]/g,"").trim().replace(/\s+/g,"-").slice(0,55)).filter(Boolean).join("_").slice(0,190)+".docx";
@@ -141,17 +142,17 @@ export function supplierDocxFilename({number,source,vendorName,venue}){
  return wordFilename([number,vendorName||source,venue]);
 }
 export function createSupplierDocx({order,snapshot,source,vendor,delivery,masters={},companyLogo=null,companyProfile=null}){
- if(!order||!snapshot||(source!=="Unit"&&!vendor)||!delivery)throw Error("INVALID_EXPORT_CONTEXT");
+ if(!order||!snapshot||(!warehouseSource(source)&&!vendor)||!delivery)throw Error("INVALID_EXPORT_CONTEXT");
  const {items,locations}=supplierExportTable(snapshot,source,masters,delivery.halls,delivery.defaultHall);
  if(!items.length)throw Error("SUPPLIER_HAS_NO_ITEMS");
  if(items.length>750)throw Error("DOCUMENT_TOO_LARGE");
- const unit=source==="Unit",supplierName=unit?"":String(vendor.vendor_name||"").trim();
+ const unit=warehouseSource(source),supplierName=unit?"":String(vendor.vendor_name||"").trim();
  if(!unit&&!supplierName)throw Error("SUPPLIER_MASTER_INCOMPLETE");
  if(unit&&!String(delivery.eventNumber||"").trim())throw Error("EVENT_NUMBER_REQUIRED");
  const eventName=String(order.event_name||""),venue=String(order.venue||""),number=String(order.po_number||"");
  if(!eventName||!venue||!number||!/^RAG-\d{4}-\d{5,}$/.test(number))throw Error("INVALID_PO_METADATA");
  const logo=companyLogo?parseCompanyLogo(companyLogo):null;
- const heading=unit?"WAREHOUSE PURCHASE ORDER":"PURCHASE ORDER";
+ const heading=source==="warehouse-alc"?"WAREHOUSE-ALC PURCHASE ORDER":unit?"WAREHOUSE PURCHASE ORDER":"PURCHASE ORDER";
  const title=logo
   ?table([tr([cell("",3100,{image:logo,centerVertical:true}),cell(heading,7270,{bold:true,size:260,color:"233155",align:"center",centerVertical:true})],{keep:true})],[3100,7270])
   :table([tr([cell(heading,total,{bold:true,size:260,color:"233155",align:"center"})],{keep:true})],[total]);
