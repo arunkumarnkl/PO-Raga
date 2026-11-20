@@ -72,7 +72,8 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
  setRoute("SG11","Event Hire");
  assert.match(html,/value="Event Hire" selected/);
  await click(["data-step"],{step:"3"});
- assert.match(html,/Event Hire · House/);
+ assert.match(html,/Supplier \/ dispatch source:<\/strong> Event Hire/);
+ assert.match(html,/<td>House<\/td>/);
  assert.match(html,/Venue-provided items/);
  await click(["data-save"]);
  assert.equal(saved.lines.SG11.source,"Event Hire");
@@ -132,10 +133,10 @@ test("Unknown glass crate size silently uses individual units rather than blocki
 });
 test("CCLG and Linen supplier-ready documents include address, contact, delivery and collection",async()=>{
  const {renderCCLGPrintDocument,cleanOrder}=await import("../public/cclg-engine.mjs");
- const order=cleanOrder({sessions:{},lines:{LN01:{source:"UKLinen"}},logistics:{
+ const order=cleanOrder({sessions:{},lines:{LN10:{source:"UKLinen"}},logistics:{
   deliveryDate:"2026-11-19",deliveryTime:"09:30",pickupDate:"2026-11-20",pickupTime:"01:00",
   deliveryAddress:"Venue access, Example Rd",contactName:"Operations Contact",contactPhone:"07123 000000",
- },deliveries:[{id:"LN01",hall:"Ballroom",name:"Napkins",variety:"White",source:"UKLinen",qty:400,pack:1,order:400}]},"Linen");
+ },deliveries:[{id:"LN10",hall:"Ballroom",name:"Napkins",variety:"White",source:"UKLinen",qty:400,pack:1,order:400}]},"Linen");
  const html=renderCCLGPrintDocument({kind:"Linen",event:{no:"12",date:"2026-11-19"},venue:{name:"Addington Palace"},order});
  for(const term of ["Addington Palace","Venue access, Example Rd","Operations Contact","07123 000000","09:30","01:00","20/11/2026","Napkins","UKLinen"])
   assert.ok(html.includes(term),"Missing PO document field "+term);
