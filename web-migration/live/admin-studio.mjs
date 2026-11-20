@@ -16,7 +16,7 @@ const EDITABLE={
  po_alcohol_matrix:["ingredient_id","category","service","bottles_per_guide_unit","guide_unit","100","200","300","400","500","600","700"],
  po_supplier_prices:["Source","ingredient_id","net_price","price_basis","updated_at"]
 };
-const extraMasterFields={vendor_data:["planning_types","mail_group"],contacts:["team_role","team_status"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD,"sku"]};
+const extraMasterFields={vendor_data:["planning_types","mail_group"],contacts:["team_role","team_status"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD]};
 const routingTypes=["CCLG","ICE","DRINKS","LINEN","Warehouse"];
 const teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
 function masterHeaders(dataset,header){
@@ -165,7 +165,7 @@ export function applyMasterPatch(dataset,matrix,operation,input){
   if(dataset!=="recipe")checkRow(dataset,after,header,true);
   rows[index]=after;
  }
- if(dataset==="ingredients"&&after)after[header.indexOf("sku")]=productSKU(after[header.indexOf("category")],after[header.indexOf("id")]);
+ if(dataset==="ingredients"&&after&&header.includes("sku"))after[header.indexOf("sku")]=productSKU(after[header.indexOf("category")],after[header.indexOf("id")]);
  if(dataset==="recipe"&&operation!=="delete"&&rows.length>2&&!trimmed(after?.[1]))throw Error("INVALID_RECIPE");
  if(rows.length<1||JSON.stringify(rows).length>1300000)throw Error("MASTER_TOO_LARGE");
  return {rows,before,after:after??null,recordKey:dataset==="recipe"?String(index):newRow?String(rows.length-1):String(index)};

@@ -135,3 +135,8 @@ export function showProductMatch(m,ref,existing,save){
  search.addEventListener("input",draw);select.addEventListener("change",()=>{submit.disabled=!select.value;});
  panel.append(searchLabel,label,tools);draw();panel.scrollIntoView({block:"nearest"});search.focus();
 }
+
+export function productPreset(seed){
+  const ref=seed.ref,preset=seed.glass?{category:"Glasses","Bottle Size":1,Yield:1,unit:"Crate",price_basis:"Pack"}:ref?{item:ref.item,category:ref.category,"Bottle Size":ref.size,unit:ref.unit,Yield:ref.size,"case size":ref.pack,price_basis:ref.pack>1?"Pack":"Single"}:{};
+ return preset;
+}

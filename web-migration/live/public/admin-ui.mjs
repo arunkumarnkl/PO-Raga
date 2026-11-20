@@ -419,7 +419,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const close=()=>{p.replaceChildren();if(inline)p.closest("tr").hidden=true;};
   p.replaceChildren();
   const row=isNew?m.headers.map(()=>""):[...m.rows[index]];
-  const ref=seed.ref,preset=seed.glass?{category:"Glasses","Bottle Size":1,Yield:1,unit:"Crate",price_basis:"Pack"}:ref?{item:ref.item,category:ref.category,"Bottle Size":ref.size,unit:ref.unit,Yield:ref.size,"case size":ref.pack,price_basis:ref.pack>1?"Pack":"Single"}:{};
+  const ref=seed.ref,preset=m.dataset==="ingredients"?productsUI.productPreset(seed):{};
   const absoluteIndex=index+m.rowStart;
   const heading=el("h4",(isNew?"Add":"Edit")+" "+(codeLabel[m.dataset]||m.dataset)+" · "+(isNew?"new":displayRow(m.dataset,row,index).description));
   const fields=el("div");fields.className="admin-fields";
