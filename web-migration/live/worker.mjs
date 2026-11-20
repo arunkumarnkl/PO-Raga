@@ -14,7 +14,7 @@ import {calculationRoute,optionsRoute,loadLookupMasters} from "./po-api.mjs";
 import {historyRoute} from "./po-history.mjs";
 import {loadCompanyLogo,readLogoUpload} from "./company-logo.mjs";
 import {adminStudioRoute} from "./admin-studio.mjs";
-import {MAIL_ROUTES,mailConfigured} from "./email-routing.mjs";
+import {mailConfigured,normalizeStaffingSender,readMailRoutes} from "./email-routing.mjs";
 import {emailAccountRoute,googleMailCallback} from "./email-accounts.mjs";
 import {ADMIN_MODULE_ASSETS} from "./email-assets-embedded.mjs";
 const SESSION_SECONDS=8*60*60,WINDOW_SECONDS=15*60,MAX_FAILURES=6;
@@ -273,8 +273,18 @@ async function route(request,env){
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
  if(access.exclusive&&(method!=="GET"||!["/api/po/workspace-settings","/api/po/email-routing","/api/po/company-logo","/api/po/titles"].includes(path)))return fault(403,"ROLE_FORBIDDEN");
  if(path==="/api/po/email-routing"){
-  if(method!=="GET")return fault(405,"METHOD_NOT_ALLOWED");
-  return json({ok:true,...MAIL_ROUTES,directMail:mailConfigured(env)});
+  if(method==="GET")return json({ok:true,...await readMailRoutes(env.DB),directMail:mailConfigured(env)});
+  if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
+  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  const staffingFrom=normalizeStaffingSender((await body(request))?.staffingFrom);
+  if(!staffingFrom)return fault(422,"INVALID_STAFFING_SENDER");
+  const stamp=now();
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO po_live_mail_settings (singleton,staffing_from,updated_by,updated_at) VALUES (1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET staffing_from=excluded.staffing_from,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(staffingFrom,session.id,stamp),
+   env.DB.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"staffing_sender_updated",stamp)
+  ]);
+  return json({ok:true,...await readMailRoutes(env.DB),directMail:mailConfigured(env)});
  }
  if(path==="/api/po/workspace-settings"){
   if(method==="GET"){

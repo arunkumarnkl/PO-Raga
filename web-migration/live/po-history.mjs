@@ -81,7 +81,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   const venue=(url.searchParams.get("venue")||"").trim();
   if(venue.length>180)return refuse("INVALID_ARCHIVE_VENUE",422);
   const where=(admin?"WHERE status=? ":"WHERE created_by=? AND status=? ")+(planner?"AND "+plannerOrderScopeSQL+" ":"");
-  const scope=admin?[status]:[session.id,status,...(planner?[planner.id,planner.planner_contact_id||""]:[])];
+  const scope=admin?[status]:[session.id,status,...(planner?[planner.planner_contact_id||""]:[])];
   const query="SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders "+where+(venue?"AND venue COLLATE NOCASE = ? ":"")+"ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET ?";
   const [page,facets]=await Promise.all([
    env.DB.prepare(query).bind(...scope,...(venue?[venue]:[]),offset).all(),
@@ -98,8 +98,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(input.planningEventId){
    if(session.role!=="Admin"&&!planner)return refuse("ROLE_FORBIDDEN",403);
    link=await getPlanningEvent(env.DB,String(input.planningEventId));
-   if(!link)return refuse("PLANNING_EVENT_NOT_FOUND",404);
-   if(planner&&!plannerOwnsEvent(planner,link.event))return refuse("ROLE_FORBIDDEN",403);
+   if(!link||(planner&&!plannerOwnsEvent(planner,link.event)))return refuse("PLANNING_EVENT_NOT_FOUND",404);
    if(link.order||input.planningInputStamp!==link.stamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
    planningSync={status:"linked",matchMethod:"planning-sheet",eventId:link.event.id,planId:link.event.planId,stamp:link.stamp,event:link.event,venue:link.venue,message:"PO linked to the selected Planning event."};
    planningStatements=planner?

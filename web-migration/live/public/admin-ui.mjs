@@ -779,17 +779,34 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }catch(e){profileStatus.textContent=e.message;}
   finally{lockCompanyProfile(false);}
  });
- const emailStaffing=$("admin-email-staffing"),emailPO=$("admin-email-po"),emailStatus=$("admin-email-status");
+ const emailStaffing=$("admin-email-staffing"),emailPO=$("admin-email-po"),emailStatus=$("admin-email-status"),emailSave=$("admin-email-staffing-save");
+ function lockStaffingSender(locked){emailStaffing.disabled=locked;emailSave.disabled=locked;}
+ function renderEmailRouting(routing){
+  emailStaffing.value=routing.staffingFrom||"";
+  $("admin-email-staffing-cc").value=routing.staffingCc||"";
+  emailPO.value=routing.poFrom||"";
+ }
  async function showEmailRouting(){
+  lockStaffingSender(true);
   emailStatus.textContent="Loading email routing…";
   try{
    const routing=await call("/api/po/email-routing");
-   emailStaffing.value=routing.staffingFrom||"";
-   $("admin-email-staffing-cc").value=routing.staffingCc||"";
-   emailPO.value=routing.poFrom||"";
+   renderEmailRouting(routing);
    emailStatus.textContent=routing.directMail?"Microsoft 365 connection is configured.":"Direct sending requires a Microsoft 365 connection for the sender mailboxes.";
+   lockStaffingSender(false);
   }catch(e){emailStatus.textContent=e.message;}
  }
+ emailSave.addEventListener("click",async()=>{
+  if(!paneAllowed("email")||!emailStaffing.reportValidity())return;
+  const staffingFrom=emailStaffing.value.trim();
+  lockStaffingSender(true);
+  emailStatus.textContent="Saving staffing sender…";
+  try{
+   renderEmailRouting(await call("/api/po/email-routing","POST",{staffingFrom}));
+   emailStatus.textContent="Staffing sender saved. No email was sent.";
+  }catch(e){emailStatus.textContent=e.message==="INVALID_STAFFING_SENDER"?"Enter one @ragasaan.com email address.":e.message;}
+  finally{lockStaffingSender(false);}
+ });
  let opsNode,opsRoot,opsMount;
  async function showOperations(section,target){
   if(getProfile()?.role!=="Admin"||!target)return;

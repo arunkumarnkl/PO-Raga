@@ -28,13 +28,15 @@ function installTitleEditors(admin){
 }
  const toolPanels=["planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio"];
  const toolButtons=["open-planning","open-po","po-history-open","open-recipes","open-admin-studio"];
- function showTool(active){
+ function showTool(active,planningButton="open-planning"){
   if(active!=="po-workspace")poUI.leave();
   toolPanels.forEach((id,i)=>{
    $(id).hidden=id!==active;
-   if(id===active)$(toolButtons[i]).setAttribute("aria-current","page");
-   else $(toolButtons[i]).removeAttribute("aria-current");
+   $(toolButtons[i]).removeAttribute("aria-current");
   });
+  for(const id of ["open-stock","open-dispatch","open-planning-admin"])$(id).removeAttribute("aria-current");
+  const index=toolPanels.indexOf(active);
+  if(index>=0)$(active==="planning-workspace"?planningButton:toolButtons[index]).setAttribute("aria-current","page");
   if(active!=="admin-studio")$("admin").hidden=true;
  }
 function recipeResults(){
@@ -133,11 +135,20 @@ function applyWorkspaceAppearance(settings){
  const planningHost=$("planning-host");
  if(planningHost)planningHost.dataset.poTheme=theme;
 }
-let planningUI=null,planningMountPromise=null,planningTab="Plan";
+let planningUI=null,planningMountPromise=null,planningSession=new AbortController();
+function resetPlanning(){
+ planningSession.abort();
+ planningUI=null;planningMountPromise=null;planningSession=new AbortController();
+ const host=$("planning-host");
+ host.replaceWith(host.cloneNode(false));
+}
 async function openPlanningPanel(tab="Plan",planId=null,marker=null){
  if(tab==="Admin"){if(signedIn?.role==="Admin")document.querySelector('[data-admin-tab="users"]').click();return;}
+ if(!signedIn||$("open-planning").hidden)return;
+ if(tab!=="Plan"&&signedIn.role!=="Admin")tab="Plan";
+ const {signal}=planningSession;
  try{
-  showTool("planning-workspace");
+  showTool("planning-workspace",tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":"open-planning");
   if(!planningUI){
    if(!planningMountPromise){
     planningMountPromise=(async()=>{
@@ -152,7 +163,8 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
       shadow.append(shell);
      }
      const module=await import("./planning.mjs");
-     planningUI=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
+     if(signal.aborted)return;
+     const panel=await module.mountPlanning({host:shadow,signal,workspace:true,initialTab:tab,initialPlan:planId,
       plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),
       onOpenPO:async(event,options={})=>{
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
@@ -160,18 +172,18 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
       },
       onReturnToPlanning:async(plan,returned)=>openPlanningPanel("Plan",plan,returned)
      });
-     return planningUI;
+     return panel;
     })();
    }
-   await planningMountPromise;
+   const panel=await planningMountPromise;
+   if(signal.aborted)return;
+   planningUI=panel;
    if(!planningUI){planningMountPromise=null;return;}
-   if(tab!=="Plan"||planId||marker)await planningUI.openTab(tab,planId);
+   await planningUI.openTab(tab,planId,{refresh:false});
   }else await planningUI.openTab(tab,planId);
   if(marker)await planningUI.refresh(planId,marker);
-  const activeButton=tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
-  for(const id of ["open-planning","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
-  $(activeButton)?.setAttribute("aria-current","page");
  }catch(e){
+  if(signal.aborted)return;
   planningMountPromise=null;
   say("Planning workspace: "+e.message);
  }
@@ -200,8 +212,8 @@ async function showProfile(profile){
  installTitleEditors(profile.role==="Admin");
  const requestedLogoVersion=logoVersion;
  call("/api/po/company-logo").then(result=>{if(signedIn===profile&&requestedLogoVersion===logoVersion)setCompanyLogo(result.logo);}).catch(()=>{});
- try{const result=await call("/api/po/titles");showTitles(result.titles);}catch{}
- if(profile.role==="Admin")await loadUsers();
+ call("/api/po/titles").then(result=>{if(signedIn===profile)showTitles(result.titles);}).catch(()=>{});
+ if(profile.role==="Admin")void loadUsers();
  if(!openedWorkspace){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
@@ -220,6 +232,7 @@ async function showProfile(profile){
   else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
+  else if(!$("open-planning").hidden)await openPlanningPanel();
  }
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
@@ -339,13 +352,13 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);resetPlanning();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
 $("logout").addEventListener("click",async()=>{
- try{await call("/api/auth/logout","POST",{});showTool(null);poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;say("Signed out.",true);show("login");}
+ try{await call("/api/auth/logout","POST",{});showTool(null);resetPlanning();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
@@ -372,4 +385,9 @@ newUserForm.addEventListener("submit",async(event)=>{
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:(plan,marker)=>openPlanningPanel("Plan",plan,marker)});
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onRecipesChanged:()=>{cachedRecipes=null;}});
+window.addEventListener("pageshow",event=>{
+ if(!event.persisted)return;
+ resetPlanning();signedIn=null;openedWorkspace=false;cachedRecipes=null;show("login");
+ void start();
+});
 start();

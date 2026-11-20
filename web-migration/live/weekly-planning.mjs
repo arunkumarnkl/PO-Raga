@@ -43,7 +43,7 @@ export async function planningAccess(db,session){
   return {role:row?.role||"Planner",exclusive:!!row};
  }catch(e){if(/no such table: weekly_planning_members/i.test(e.message))return {role:"Planner",exclusive:false};throw e;}
 }
-// A named Planner assignment takes precedence over the creator.
+// Only an explicit Ragasaan Team planner assignment grants event access.
 export async function plannerMayAccessLinkedPO(db,planner,orderId){
  const link=await db.prepare("SELECT event_id FROM weekly_planning_po_links WHERE order_id=?").bind(orderId).first();
  if(!link)return true;
@@ -52,7 +52,7 @@ export async function plannerMayAccessLinkedPO(db,planner,orderId){
 }
 export function plannerOwnsEvent(session,e){
  if(!e||!session)return false;
- return e.plannerId?Boolean(session.planner_contact_id&&session.planner_contact_id===e.plannerId):Boolean(e.ownerAccountId&&e.ownerAccountId===session.id);
+ return Boolean(e.plannerId&&session.planner_contact_id===e.plannerId);
 }
 const plannerEvents=(events,session)=>events.filter(e=>plannerOwnsEvent(session,e));
 function temporaryFor(temporary=[],events){
@@ -60,15 +60,13 @@ function temporaryFor(temporary=[],events){
  return temporary.filter(v=>visible.has(v.id));
 }
 // The archive must restrict rows and venue facets before paging. This is the
-// same assignment-first rule as plannerOwnsEvent, including owner fallback.
+// same explicit assignment rule as plannerOwnsEvent.
 export const plannerOrderScopeSQL=`NOT EXISTS (
  SELECT 1 FROM weekly_planning_po_links scope_link
  WHERE scope_link.order_id=po_orders.id AND scope_link.event_id NOT IN (
   SELECT json_extract(scope_event.value,'$.id') FROM weekly_planning_state scope_state, json_each(scope_state.payload,'$.events') scope_event
   WHERE scope_state.singleton=1 AND json_type(scope_event.value,'$.id')='text' AND
-   CASE WHEN COALESCE(json_extract(scope_event.value,'$.plannerId'),'')=''
-    THEN json_extract(scope_event.value,'$.ownerAccountId')=?
-    ELSE json_extract(scope_event.value,'$.plannerId')=? END
+   NULLIF(json_extract(scope_event.value,'$.plannerId'),'')=?
  )
 )`;
 function cleanWorkflow(raw,prior) {
@@ -385,9 +383,8 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",plann
  const venue=eventId&&temp.length===1?temp[0]:permanent||(temp.length===1?temp[0]:null);
  if(!venue)return {status:"unmatched",message:"The venue is not matched to the existing venue master.",venueName};
  const original=JSON.stringify(rec.data);
- const sameSlot=rec.data.events.filter(e=>e.date===date&&e.venueId===venue.id);
- const candidates=planner?sameSlot.filter(e=>plannerOwnsEvent(planner,e)):sameSlot;
- if(planner&&sameSlot.length&&!candidates.length)return {status:"unmatched",message:"No matching event assigned to this Planner. Ask Operations to assign or link the event."};
+ const candidates=rec.data.events.filter(e=>e.date===date&&e.venueId===venue.id&&(!planner||plannerOwnsEvent(planner,e)));
+ if(planner&&!candidates.length)return {status:"unmatched",message:"No matching event assigned to this Planner. Ask Operations to assign or link the event."};
  let selected=null,matchMethod="";
  if(eventId){
   selected=candidates.find(e=>e.id===eventId)||null;
@@ -412,17 +409,11 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",plann
   const id=crypto.randomUUID(),planId=E.datePlan(rec.data,date,rec.data.events.map(e=>e.date),prefix=>prefix+crypto.randomUUID().slice(0,8)).id;
   const created=E.blankEvent(id,planId,date,rec.data.workflow);
   created.ownerAccountId=actor;
-  if(planner?.planner_contact_id)created.plannerId=planner.planner_contact_id;
   created.venueId=venue.id;created.no=txt(plan.eventNumber,48);created.manualNo=!!created.no;created.title=txt(plan.eventName,100);
   created.hall=txt(dict(plan.halls).Default,65);created.sessions=poSessionInputs(plan);
   created.dayContactId=optionalKey(plan.contactOnDayId);created.dayName=txt(plan.contactOnDayName,80);created.dayPhone=txt(plan.contactOnDayPhone,35);
   syncPOEvent(created,plan,venue,true);rec.data.events.push(created);
-  if(planner){
-   const used=new Set(rec.data.events.filter(e=>e.id!==id&&e.date===date).map(e=>String(e.no).toLowerCase()));
-   if(!created.manualNo||used.has(created.no.toLowerCase())){
-    let next=1;while(used.has(String(next)))next++;created.no=String(next);created.manualNo=false;
-   }
-  }else M.autoNumbers({events:rec.data.events,venues:masters.venues});
+  M.autoNumbers({events:rec.data.events,venues:masters.venues});
   selected=created;matchMethod="new-event";
  }
  const eventLinks=selected?await links(db,[selected]):new Map(),linked=eventLinks.get(selected?.id),alreadyLinked=linked?.id===orderId;

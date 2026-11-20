@@ -1,6 +1,6 @@
 // Resolve routes from saved event assignments. Review tokens bind a send to the exact draft.
 import {sha256Hex} from "./auth.mjs";
-import {DOCX_MIME,MAIL_ROUTES,mailConfigured,externalMailGroup,sendRoutedMail,vendorMailGroup} from "./email-routing.mjs";
+import {DOCX_MIME,MAIL_ROUTES,mailConfigured,externalMailGroup,readMailRoutes,sendRoutedMail,vendorMailGroup} from "./email-routing.mjs";
 
 const MAX_EVENTS=100, MAX_ATTACHMENT=1500000;
 const invalid=(message)=>{throw Error(message);};
@@ -27,7 +27,7 @@ function staffEventText(ev,data,venue){
  });
  return [shortEvent(ev,venue),sessions,roles.join(", ")||"Staff numbers not entered",...shifts,manager?"Manager: "+manager:""].filter(Boolean).join("\n");
 }
-export async function buildPlanningMail(input,data,venues,masters){
+export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_ROUTES){
  const ids=input.eventIds;
  if(!Array.isArray(ids)||!ids.length||ids.length>MAX_EVENTS||ids.some(x=>!knownId(x)))invalid("Choose 1–100 saved events. Narrow the planning date or filters to email a smaller group.");
  const events=[...new Set(ids)].map(id=>data.events.find(e=>e.id===id));
@@ -44,10 +44,10 @@ export async function buildPlanningMail(input,data,venues,masters){
   }
   for(const {agency,events} of groups.values()){
    const sorted=[...events].sort((a,b)=>(a.date+"|"+a.id).localeCompare(b.date+"|"+b.id));
-   const to=externalMailGroup(agency.mailGroup),cc=MAIL_ROUTES.staffingCc;
+   const to=externalMailGroup(agency.mailGroup,routes),cc=routes.staffingCc;
    if(!to){warnings.push(agency.name+" has no valid recipient group in Staffing Agencies.");continue;}
    const range=dateLabel(sorted[0].date)+(sorted.at(-1).date!==sorted[0].date?" to "+dateLabel(sorted.at(-1).date):"");
-   drafts.push({kind:"staffing",id:agency.id,label:agency.name,from:MAIL_ROUTES.staffingFrom,to,cc,
+   drafts.push({kind:"staffing",id:agency.id,label:agency.name,from:routes.staffingFrom,to,cc,
     eventIds:sorted.map(e=>e.id),subject:"Ragasaan staffing plan · "+agency.name+" · "+range,
     body:"Hi,\n\nPlease review and confirm staffing for these events.\n\n"+
     sorted.map(ev=>staffEventText(ev,staffingState,venue(ev))).join("\n\n")+"\n\nRegards,\nRagasaan Events Team"});
@@ -84,13 +84,17 @@ export async function planningMailRoute(request,env,session,data,venues,masters)
   if(body.length>2040000)return replies({ok:false,error:"MAIL_REQUEST_TOO_LARGE"},413);
   input=JSON.parse(body);
   if(!input||!["review","send"].includes(input.action))invalid("Choose Review or Send.");
-  const reviewed=await buildPlanningMail(input,data,venues,masters);
+  const routes=input.kind==="staffing"?await readMailRoutes(env.DB):MAIL_ROUTES;
+  const reviewed=await buildPlanningMail(input,data,venues,masters,routes);
   if(input.action==="review")return replies({ok:true,...reviewed,directMail:mailConfigured(env)});
   const route=reviewed.drafts.find(d=>d.id===input.recipientId&&d.reviewKey===input.reviewKey);
-  if(!route)return replies({ok:false,error:"MAIL_RECIPIENTS_CHANGED_REFRESH",message:"The recipient group or event changed. Review the email again."},409);
+  if(!route)return replies({ok:false,error:"MAIL_RECIPIENTS_CHANGED_REFRESH",message:"The sender, recipient group or event changed. Review the email again."},409);
   const attachment=route.kind==="cclg"?readAttachment(input.attachment):null;
-  const dispatchKey=route.kind==="cclg"?"cclg:"+await digest([route.eventIds,route.id,await sha256Hex(attachment.base64)]):"staffing:"+route.reviewKey;
-  try{await sendRoutedMail(env,{...route,to:route.to,dispatchKey,attachment,actor:session.id});}
+  // Changing the sender must require a fresh review, but must not allow a duplicate send.
+  const {reviewKey,...draft}=route;
+  const dispatchKey=route.kind==="cclg"?"cclg:"+await digest([route.eventIds,route.id,await sha256Hex(attachment.base64)])
+   :"staffing:"+await digest({...draft,from:MAIL_ROUTES.staffingFrom});
+  try{await sendRoutedMail(env,{...route,to:route.to,dispatchKey,attachment,actor:session.id},routes);}
   catch(e){return replies({ok:false,error:/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS"},409);}
   return replies({ok:true,submitted:true});
  }catch(e){return replies({ok:false,error:"INVALID_PLANNING_MAIL",message:e instanceof SyntaxError?"Invalid email request.":e.message},422);}
