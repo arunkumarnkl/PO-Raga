@@ -984,11 +984,16 @@ function register(kind){
       table(["Account","Existing role","Planning access"],state.users.map(x=>`<tr>${td(html(x.username))}${td(html(x.role))}${td(x.role==="Standard user"?`<select aria-label="Planning role for ${html(x.username)}" data-member="${html(x.id)}">${options([["","Existing PO access + view planning"],["GM","Director · planning only"],["Planner","Planner · planning only"]],x.planning_role)}</select>`:x.role==="Admin"?"Operations Manager":"No planning access")}</tr>`).join(""));
   }
   if(kind==="Staff"){
-    const agencies=state.teams.map(x=>`<tr>${td(html(x.name))}${td("Agency")}${td(html(x.mailGroup||"Not set"))}${td(html(x.roles?.join(", ")||"Any role"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
-    const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(html(x.name))}${td("Independent")}${td(html(x.phone||"Not set"))}${td(html(x.role))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
+    const agencies=state.teams.map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.mailGroup||"Email not set")}</div>`)}${td(html(x.roles?.join(", ")||"All roles"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
+    const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.phone||"Phone not set")}</div>`)}${td(html(x.role))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
     return `<div class="bar"><h1>Staffing Contacts</h1><div class="tools">${button("+ Add contact","add-register","Contact","primary")}</div></div>
-      <p class="muted">One directory for agencies and independent staff. Agency staff are planned by role and headcount only; no agency worker names are collected.</p>`+
-      table(["Name","Contact type","Email / phone","Roles","Actions"],agencies+independent||empty("No contacts yet.",5));
+      <p class="muted">Agency contacts only; no agency worker names are collected.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px;align-items:start">
+        <section class="panel" style="min-width:0;padding:12px"><h3 style="margin:0 0 8px">Staffing agencies <small>(${state.teams.length})</small></h3>
+          <div style="overflow-x:auto">${table(["Agency / email","Roles",""],agencies||empty("No agencies yet.",3))}</div></section>
+        <section class="panel" style="min-width:0;padding:12px"><h3 style="margin:0 0 8px">Independent / unassigned <small>(${state.staffRecords.filter(x=>!x.agencyId&&!x.agency).length})</small></h3>
+          <div style="overflow-x:auto">${table(["Name / phone","Role",""],independent||empty("No independent contacts yet.",3))}</div></section>
+      </div>`;
   }
   const data=state.suppliers,info=["Supplier routing",["Supplier","Planning types"],x=>[x.name,x.types?.join(" · ")||x.type||"Not assigned"]];
   return `<div class="bar"><h1>${info[0]}</h1>${""}</div>`+
