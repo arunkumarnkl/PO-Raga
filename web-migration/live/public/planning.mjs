@@ -22,7 +22,7 @@ const byId = (list,id) => list.find(x => x.id === id);
 const lookup = list => list.map(x => [x.id,x.name]);
 let state, role, revision, csrf, stable, busy=false, tab = cfg.initialTab||"Plan", attention = false, browse = false;
 const href=new URL(location.href);
-const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"Users",staffmatrix:"Matrix",warehouse:"Warehouse",grid:"Grid"};
+const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"Users",staffmatrix:"Matrix",grid:"Grid"};
 const localKey="raga-planning-view";
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let venueFilters={};
@@ -1067,38 +1067,7 @@ function gridSettings(){
 function matrixSettings(){
   return `<h2>Staffing calculation matrix</h2><p class="muted">Formula suggestions must be confirmed for each event. Above the upper bar guest limit, enter a bar count manually.</p><form id="matrix-settings">${table(["Rule","Value"],Object.entries(M.cleanStaffMatrix(state.staffMatrix)).map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="${key.endsWith("Ratio")?"0.01":"1"}" min="0" required>`)}</tr>`).join(""))}<div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
 }
-let warehouse=null, warehouseQuery="";
-function warehouseView(){
-  if(!warehouse)return '<p class="muted">Warehouse catalog unavailable. Reopen this tab to retry.</p>';
-  const find=warehouseQuery.toLowerCase().trim();
-  const reference=(warehouse.references||[]).filter(x=>!find||[x.item,x.key,x.matchedId].some(v=>String(v||"").toLowerCase().includes(find)));
-  const catalog=(warehouse.catalog||[]).filter(x=>/warehouse|^unit$/i.test(x.source)).filter(x=>!find||[x.name,x.id,x.category].some(v=>String(v||"").toLowerCase().includes(find)));
-  const label=x=>x?x.id+" · "+x.name+" · "+(x.pack>1?x.pack+" per pack":x.unit||"each"):"—";
-  return `<h2>Warehouse items</h2><form id="warehouse-filter" class="tools">${field("query","Search warehouse items",warehouseQuery,"search")}<button>Filter</button></form><p class="muted">A match links a warehouse reference to an existing ingredient without changing its name or pack size.</p>`+
-    table(["Warehouse reference","Matched ingredient","Actions"],reference.map(x=>`<tr>${td(html(x.item+" · "+(x.qtyPerCase||x.pack||1)+" per pack"))}${td(html(label((warehouse.catalog||[]).find(y=>String(y.id)===String(state.warehouseMatches?.[x.key]??x.matchedId)))))}${td(button("Find match","warehouse-match",x.key))}</tr>`).join("")||empty("No matching references.",3))+
-    '<h3>Ingredients sourced from the warehouse</h3>'+table(["SKU / Item / Pack","Category"],catalog.map(x=>`<tr>${td(html(label(x)))}${td(html(x.category))}</tr>`).join("")||empty("No matching items.",2));
-}
-function matchWarehouse(key){
-  const ref=warehouse?.references?.find(x=>x.key===key);if(!ref)return;
-  form("Match warehouse reference",`<p><strong>${html(ref.item)}</strong> · ${html(ref.qtyPerCase||ref.pack||1)} per pack</p>${field("search","Search by SKU or ingredient name","","search")}<div id="match-candidates"></div><p class="muted">Verify the bottle and pack sizes. Only match references representing the same stock.</p>`,f=>{
-    const id=val(f,"ingredient"),target=warehouse.catalog.find(x=>String(x.id)===id);
-    if(!target)throw Error("Choose an existing ingredient to match.");
-    state.warehouseMatches={...state.warehouseMatches,[key]:id};store("Warehouse reference matched to SKU "+id+".");
-  },{save:"Save match"});
-  const frm=$("active-form");
-  const update=()=>{
-    const q=frm.elements.search.value.trim().toLowerCase();
-    const list=q?warehouse.catalog.filter(x=>String(x.id)===q||String(x.name).toLowerCase().includes(q)).slice(0,30):[];
-    const selected=state.warehouseMatches?.[key],current=warehouse.catalog.find(x=>String(x.id)===String(selected));
-    if(current&&!list.includes(current))list.unshift(current);
-    $("match-candidates").innerHTML=select("ingredient","Matched ingredient",[["","Choose"],...list.map(x=>[String(x.id),x.id+" · "+x.name+" · "+(x.size||"")+" · "+(x.pack||1)+" per pack"])],selected,"required");
-  };
-  frm.elements.search.addEventListener("input",update);update();
-}
-async function renderSelected(){
-  if(tab==="Warehouse")try{warehouse=await api("/api/planning/warehouse-catalog");}catch{}
-  render();
-}
+async function renderSelected(){render();}
 function resizePlanningColumns(){
  const grid=$("screen").querySelector("table.weekly");if(!grid)return;
  const sizes=localView.columns||{};
@@ -1121,7 +1090,7 @@ function render() {
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="Warehouse"?warehouseView():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
 }
 host.addEventListener("click",ev=>{
@@ -1132,7 +1101,6 @@ host.addEventListener("click",ev=>{
    case "close":close();break;
    case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
-   case "warehouse-match":matchWarehouse(id);break;
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
    case "share":share();break;case "add-event":editEvent();break;
    case "email-staffing":emailStaffingPlan();break;
@@ -1214,10 +1182,9 @@ host.addEventListener("click",ev=>{
 });
 host.addEventListener("submit",ev=>{
   const f=ev.target;
-  if(!["matrix-settings","grid-settings","warehouse-filter"].includes(f.id))return;
+  if(!["matrix-settings","grid-settings"].includes(f.id))return;
   ev.preventDefault();if(busy)return;
   const data=new FormData(f);
-  if(f.id==="warehouse-filter"){warehouseQuery=val(data,"query");render();return;}
   if(!allowed("plan:manage"))return;
   if(f.id==="matrix-settings"){state.staffMatrix=M.cleanStaffMatrix(Object.fromEntries(data));store("Calculation matrix saved.");}
   else{state.gridDefaults={width:val(data,"width"),spacing:val(data,"spacing")};store("Planning grid defaults saved.");}
@@ -1268,7 +1235,7 @@ return {
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
  async openTab(next,selectedPlan){
-  const allowedTabs=["Plan","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Warehouse","Grid"];
+  const allowedTabs=["Plan","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
   if(next!=="Plan"&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
   close();tab=next;await refreshPlanning(selectedPlan||state.selected);say();

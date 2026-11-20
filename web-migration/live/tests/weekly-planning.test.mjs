@@ -54,6 +54,36 @@ const event=(state)=>({
  staffing:{status:"Planned"},
 });
 const save=async(request,doc,id=ROOT)=>request("/api/planning",id,{revision:doc.revision,state:{...doc.state,suppliers:doc.state.supplierProfiles}});
+test("Products combine named availability and warehouse aliases without changing PO or stock mappings",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const path="/api/admin/studio/master/ingredients",match="/api/planning/warehouse-catalog";
+  const loadProducts=async()=>await (await request(path+"?locations=1",ROOT)).json();
+  const init=await load(request);init.state.stock[init.state.plans[0].id]={"stock-54-case-12":4};
+  assert.equal((await save(request,init)).status,200);
+  let doc=await loadProducts();
+  assert.deepEqual(doc.productAvailability.columns.slice(0,3).map(c=>c.name),["Warehouse","Warehouse-ALC","Test Drinks"]);
+  assert.equal(doc.productAvailability.availability["54"].needsSupplier,true);
+  assert.equal((await request(path+"?locations=1",PLANNER)).status,403);
+  assert.equal((await request(path,ROOT,{index:1,changes:{available_locations:'["vendor:919"]'},expectedRevision:doc.revision},"PATCH")).status,422);
+  const value='["warehouse-alc","vendor:1"]';
+  const saved=await request(path,ROOT,{index:1,changes:{available_locations:value},expectedRevision:doc.revision},"PATCH");
+  assert.equal(saved.status,200);
+  doc=await loadProducts();
+  assert.deepEqual(doc.productAvailability.availability["54"].selected,["vendor:1","warehouse-alc"]);
+  assert.equal(doc.rows[0][doc.headers.indexOf("Source")],"Supplier");
+  const input={reference:"thali",productId:"54",expectedRevision:doc.productAvailability.planningRevision};
+  assert.equal((await request(match,PLANNER,input,"PATCH")).status,403);
+  assert.equal((await request(match,ROOT,{...input,productId:"9999"},"PATCH")).status,422);
+  assert.equal((await request(match,ROOT,input,"PATCH")).status,200);
+  assert.equal((await request(match,ROOT,input,"PATCH")).status,409);
+  doc=await loadProducts();
+  assert.equal(doc.productAvailability.references["54"][0].item,"Thali");
+  assert.deepEqual(doc.productAvailability.availability["54"].selected,["vendor:1","warehouse-alc"]);
+  assert.deepEqual((await load(request)).state.stock,init.state.stock);
+  assert.equal(doc.rows.length,2,"Matching never adds duplicate products");
+ }finally{sql.close();}
+});
 test("Planning is private, permissions apply on the server, and Director cannot change stock or POs",async()=>{
  const {sql,request}=await fixture();
  try{
