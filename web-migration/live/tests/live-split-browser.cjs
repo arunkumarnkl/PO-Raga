@@ -375,11 +375,11 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Bartender required",{exact:true}).fill("3");
  await agency.getByRole("button",{name:"Save staffing",exact:true}).click();
  await page.getByText("Staffing updated.",{exact:true}).waitFor();
- assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender 3/s);
+ assert.equal(planningState.events[0].staffing.counts.Bartender,3,"Specific bartender count remains saved");
  assert.equal(planningState.events[0].staffing.status,"To plan");
  assert.equal(planningState.events[0].staffing.countReview.bar.source,"formula");
  assert.equal(planningState.events[0].barShifts[0].end,"00:00");
- assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"2");
+ assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"5","Two generic bar staff plus three bartenders");
  await page.evaluate(()=>{window.print=()=>{
   const area=document.querySelector("#planning-host").shadowRoot.getElementById("print-area");
   window.planningSheetPrinted=document.body.classList.contains("printing-planning")&&area.textContent.includes("Planning Sheet")&&!!area.querySelector("table.weekly");
