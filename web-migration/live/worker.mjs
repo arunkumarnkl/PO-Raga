@@ -23,9 +23,9 @@ const safeHeaders={"Cache-Control":"no-store, private","X-Content-Type-Options":
 function json(value,status=200,extra={}){return new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json; charset=utf-8",...safeHeaders,...extra}});}
 function fault(status,code){return json({ok:false,error:code},status);}
 function now(){return Math.floor(Date.now()/1000);}
-async function body(request){
+async function body(request,maxLength=8192){
  if(!String(request.headers.get("Content-Type")||"").toLowerCase().startsWith("application/json"))throw Object.assign(new Error("JSON_REQUIRED"),{status:415});
- const text=await request.text();if(text.length>8192)throw Object.assign(new Error("BODY_TOO_LARGE"),{status:413});
+ const text=await request.text();if(text.length>maxLength)throw Object.assign(new Error("BODY_TOO_LARGE"),{status:413});
  let parsed;try{parsed=JSON.parse(text);}catch{throw Object.assign(new Error("INVALID_JSON"),{status:400});}
  if(!parsed||Array.isArray(parsed)||typeof parsed!=="object")throw Object.assign(new Error("INVALID_BODY"),{status:400});
  return parsed;
@@ -291,7 +291,8 @@ async function route(request,env){
   if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
   if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   let templates;
-  try{templates=validateTemplates(await body(request));}catch{return fault(422,"INVALID_MAIL_TEMPLATE");}
+  const input=await body(request,24576);
+  try{templates=validateTemplates(input);}catch{return fault(422,"INVALID_MAIL_TEMPLATE");}
   await env.DB.prepare("INSERT INTO po_email_templates(singleton,templates,updated_by,updated_at) VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET templates=excluded.templates,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(templates),session.id,now()).run();
   return json({ok:true,templates});
  }

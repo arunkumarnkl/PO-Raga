@@ -752,3 +752,7 @@ button.secondary.po-delete{color:#842e31}
   display:block;max-width:none;width:auto;margin:0;padding:0;border:0;box-shadow:none;background:white
  }
 }
+
+.po-mail-review{width:min(680px,calc(100% - 2rem));max-height:85vh;overflow:auto;padding:1.25rem;border:1px solid var(--line,#bbb);border-radius:12px}
+.po-mail-review::backdrop{background:rgba(33,22,30,.48)}
+.po-mail-body{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:1rem}

@@ -30,7 +30,7 @@ const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"
 async function api(path="/api/planning",input,method="POST"){
   const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
   const j=await r.json();
-  if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",LOGIN_REQUIRED:"Sign in to the PO workspace to open planning.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
+  if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",MAILBOX_CONNECTION_REQUIRED:"Connect Gmail in Email Configuration before sending.",GMAIL_RECONNECT_REQUIRED:"Reconnect Gmail in Email Configuration before sending.",PO_ALREADY_SUBMITTED_OR_PENDING:"This email was already submitted or is pending. Check Gmail Sent.",LOGIN_REQUIRED:"Sign in to the PO workspace to open planning.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
   return j;
 }
 function load(j,selected) {
@@ -593,7 +593,7 @@ async function reviewPlanningMail(kind,events,standalone=false){
   const notice=(result.warnings||[]).map(x=>`<p class="notice warning">${html(x)}</p>`).join("");
   const markup=result.drafts.map((draft,i)=>`<section class="panel" data-mail-draft="${i}"><h3>${html(draft.label)}</h3>
    <p><strong>From</strong> ${html(draft.from||"Gmail not connected")}<br><strong>To</strong> ${html(draft.to)}${draft.cc?"<br><strong>CC</strong> "+html(draft.cc):""}${draft.replyTo?"<br><strong>Reply to</strong> "+html(draft.replyTo):""}</p>
-   <p><strong>Subject</strong> ${html(draft.subject)}</p><div style="white-space:pre-wrap">${html(draft.body)}</div>
+   <p><strong>Subject</strong> ${html(draft.subject)}</p><div class="mail-body">${html(draft.body)}</div>
    <button type="button" data-send-mail="${i}" class="primary" ${result.directMail?"":"disabled"}>Send this email</button><p role="status"></p></section>`).join("");
   show(title,notice+(!result.directMail?'<p class="notice warning">Gmail is not connected. You can review the email, but sending is disabled.</p>':"")+markup+(markup?"":"<p>No emails are ready to send.</p>"));
   for(const trigger of $("drawer-content").querySelectorAll("[data-send-mail]"))trigger.addEventListener("click",async()=>{

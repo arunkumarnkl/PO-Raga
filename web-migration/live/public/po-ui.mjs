@@ -899,9 +899,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
      const review=await call(path,"POST",{...input,action:"review"});
      if(savedDraft!==draft||dirty||version!==workspaceSerial)return;
      const message=review.draft,dialog=el("dialog"),heading=el("h2","Review PO email"),metadata=el("p");
-     dialog.setAttribute("aria-label","Review PO email");
+     dialog.setAttribute("aria-label","Review PO email");dialog.className="po-mail-review";
      metadata.textContent="From: "+(message.from||"Gmail not connected")+" · To: "+message.to+" · Reply to: "+message.replyTo;
-     const body=el("div",message.body);body.style.whiteSpace="pre-wrap";
+     const body=el("div",message.body);body.className="po-mail-body";
      const controls=el("div");controls.className="po-live-actions";
      const close=el("button","Close");close.type="button";close.onclick=()=>dialog.close();
      const submit=el("button","Send email");submit.type="button";submit.disabled=!review.directMail;

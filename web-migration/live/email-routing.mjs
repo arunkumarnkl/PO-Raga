@@ -10,7 +10,6 @@ export async function getMailRoutes(env){
  catch(e){if(!/no such table: po_email_sender_settings/i.test(e.message))throw e;}
  return {staffingFrom:row?.staffing_from||MAIL_ROUTES.staffingFrom,staffingCc:row?.staffing_cc||MAIL_ROUTES.staffingCc,poFrom:row?.po_from||MAIL_ROUTES.poFrom};
 }
-export const DOCX_MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export function normalizeEmailList(value){
  if(typeof value!=="string"||/[\r\n]/.test(value))return null;
  const list=value.split(/[;,]/).map(item=>item.trim()).filter(Boolean);

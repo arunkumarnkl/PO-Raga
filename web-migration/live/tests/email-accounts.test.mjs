@@ -194,3 +194,24 @@ test("Microsoft 365 internal test uses the staged account and approved inbox, wi
   assert.equal(live.staffingFrom,"eventsteam4@ragasaan.com");
  }finally{sql.close();}
 });
+
+
+test("Only Admins can edit live Gmail reply routing and email templates",async()=>{
+ const {request,sql}=await fixture(),path="/api/po/email-templates",routing="/api/po/email-routing";
+ try{
+  assert.equal((await request(path,{user:""})).status,401);
+  assert.equal((await request(path,{user:"planner"})).status,403);
+  const {templates}=await (await request(path)).json();
+  assert.equal((await request(path,{data:{...templates,poBody:"No order details"}})).status,422);
+  const data={...templates,poBody:"Review requested\n\n{{details}}"};
+  assert.equal((await request(path,{data,headers:{"X-CSRF-Token":"invalid"}})).status,403);
+  assert.equal((await request(path,{user:"planner",data})).status,403);
+  assert.equal((await request(path,{data})).status,200);
+  assert.deepEqual((await (await request(path)).json()).templates,data);
+  const changes={poFrom:"purchasing@ragasaan.com",staffingFrom:"eventsteam4@ragasaan.com",staffingCc:"staffing@ragasaan.com"};
+  assert.equal((await request(routing,{user:"planner",data:changes})).status,403);
+  assert.equal((await request(routing,{data:{...changes,poFrom:"outsider@example.test"}})).status,422);
+  assert.equal((await request(routing,{data:changes})).status,200);
+  assert.equal((await (await request(routing,{user:"planner"})).json()).poFrom,changes.poFrom);
+ }finally{sql.close();}
+});

@@ -170,3 +170,4 @@ dialog:has(#cclg-work){width:min(1480px,98vw)}
 #cclg-work .grid thead th{position:sticky;top:0;background:var(--pale)}
 
 .planning-report{width:100%;table-layout:fixed}.planning-report td{white-space:normal;overflow-wrap:anywhere}
+.mail-body{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:1rem}
