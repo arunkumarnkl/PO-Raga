@@ -322,16 +322,16 @@
     <h3>Live email routing</h3>
     <fieldset class="po-appearance-options">
       <legend>Staffing emails</legend>
-      <label>From<input id="admin-email-staffing" readonly></label>
-      <label>Always CC<input id="admin-email-staffing-cc" readonly></label>
+      <label>From<input id="admin-email-staffing" type="email"></label>
+      <label>Always CC<input id="admin-email-staffing-cc" type="email"></label>
       <p class="po-hint">Set each To group in Staffing Agencies &amp; Rates.</p>
     </fieldset>
     <fieldset class="po-appearance-options">
       <legend>Drinks and CCLG purchase orders</legend>
-      <label>From<input id="admin-email-po" readonly></label>
+      <label>From<input id="admin-email-po" type="email"></label>
       <p class="po-hint">Set each To group in Vendors. Use the RAGASAAN-UNIT vendor for internal Warehouse POs.</p>
     </fieldset>
-    <p class="po-hint">Senders and staffing CC are fixed. Use the links below to edit To groups.</p>
+    <button id="admin-email-routing-save" type="button">Save live email routing</button><p class="po-hint">Changing sender addresses requires the corresponding Microsoft 365 Send As permission before live dispatch. Your Gmail connection remains separate.</p>
     <div class="po-live-actions"><button id="admin-edit-agency-recipients" type="button" class="secondary">Edit agency recipients</button><button id="admin-edit-supplier-recipients" type="button" class="secondary">Edit supplier recipients</button></div>
     <p id="admin-email-status" role="status" aria-live="polite"></p>
   </section>
