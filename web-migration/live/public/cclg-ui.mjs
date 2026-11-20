@@ -1,4 +1,4 @@
-import {cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute} from "./cclg-engine.mjs";
+import {cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,defaultCCLGLogistics,renderCCLGPrintDocument} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(values,current)=>values.map(([value,label])=>`<option value="${esc(value)}"${value===current?" selected":""}>${esc(label)}</option>`).join("");
 const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/champagne|flute/i,/lassi/i,/coupe/i,/rock/i,/mule/i,/hurricane/i,/sling/i,/martini/i,/whisk/i,/shot/i,/pint/i];
@@ -9,6 +9,7 @@ const auto="__venue_profile__";
 export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,locations,formulaRules={},show,host,save,close,standalone=false,kind="CCLG"}){
  const linen=kind==="Linen",title="Build "+kind+" PO";
  const order=cleanOrder(event.cclg,kind)||{sessions:{},lines:{},reuseService:true};
+ order.logistics=defaultCCLGLogistics(event,venue,order.logistics);
  const sessions=event.sessions,glassInputs=linen?{}:event.cclgInputs||{};
  if(!sessions.length){
   show(title,'<p class="notice warning">Add a meal session to this event in Weekly Planning before building its CCLG order.</p>');
@@ -30,7 +31,15 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   if(line.autoRoute===undefined&&!line.source)line.autoRoute=true;
  }
  let receiptId="",filter="",preview="",problems=[],deliverySnapshot=[],venueSnapshot=[],step=0,sessionIndex=0,busy=false;
- const printed=lines=>[...new Set(lines.map(d=>d.source+" · "+d.hall))].map(group=>"<h3>"+esc(group)+"</h3>"+table(["Item","Variety","Required","Order"],lines.filter(d=>d.source+" · "+d.hall===group).map(d=>"<tr><td>"+esc(d.name)+"</td><td>"+esc(d.variety)+"</td><td>"+d.qty+"</td><td>"+d.order+(items[d.id]?.[0]==="Glass Ware"?" crate(s) × "+d.pack:"")+"</td></tr>").join(""))).join("");
+ const logisticsField=(name,label,type="text",hint="")=>`<label>${esc(label)}<input data-logistics="${name}" type="${type}" value="${esc(order.logistics[name]||"")}" ${type==="text"?'maxlength="'+(name==="deliveryAddress"||name==="instructions"?350:name==="contactName"?100:40)+'"':""} ${hint?'placeholder="'+esc(hint)+'"':""}></label>`;
+ const logisticsEditor=()=>`<section class="cclg-logistics"><h4>Delivery & pickup details</h4><div class="cclg-logistics-grid">
+ ${logisticsField("deliveryDate","Delivery date","date")}${logisticsField("deliveryTime","Delivery time","time")}
+ ${logisticsField("pickupDate","Pickup date","date")}${logisticsField("pickupTime","Pickup time · closing / carriages","time")}
+ ${logisticsField("deliveryAddress","Venue delivery address","text","Venue address or delivery entrance")}
+ ${logisticsField("contactName","Contact on the day")}${logisticsField("contactPhone","Contact telephone","tel")}
+ ${logisticsField("instructions","Delivery / pickup instructions","text","Access, loading, collection notes")}
+ </div><p class="muted">Editable. Pickup is suggested from Final Carriages or Bar Close when recorded; check actual collection arrangements with the venue and supplier.</p></section>`;
+ const supplierDocument=lines=>renderCCLGPrintDocument({kind,event,venue,order:{...order,deliveries:lines}});
 
  const col=(s)=>order.sessions[s.name];
  const hall=s=>col(s).hall||s.hall||event.hall||venue?.name||"";
@@ -118,7 +127,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const f=venueFacility(venue,k);
    return `<span class="cclg-facility" title="${esc(f.note||"")}"><strong>${esc(k)}</strong> ${esc(f.status==="Unknown"?"Not recorded":f.status)}${f.amount?" · "+esc(f.amount):""}</span>`;
   }).join("")}</div></section>`;
-  const eventSetup=table(["Session","Delivery hall","Guests","Tables"],sessions.map(row=>`<tr><th scope="row">${esc(row.name)}</th><td>${esc(hall(row)||"Not set")}</td><td class="num">${esc(row.pax)}</td><td class="num">${esc(col(row).tables)}</td></tr>`).join(""));
+  const eventSetup=logisticsEditor()+table(["Session","Delivery hall","Guests","Tables"],sessions.map(row=>`<tr><th scope="row">${esc(row.name)}</th><td>${esc(hall(row)||"Not set")}</td><td class="num">${esc(row.pax)}</td><td class="num">${esc(col(row).tables)}</td></tr>`).join(""));
   const services=facilities+switcher+`<div class="cclg-form"><label>Service style<select data-i="${i}" data-p="style">${options(Object.keys(rules).map(k=>[k,k]),c.style)}</select></label><label>Tables${field(i,"tables",c.tables)}</label><label>Delivery hall${field(i,"hall",hall(s),"text")}</label></div><div class="cclg-toggles">${check(i,"coffee","Tea & coffee",c.coffee)}${check(i,"dessert","Dessert crockery & cutlery",c.dessert)}${check(i,"lassi","Lassi",c.lassi)}${c.style==="Table service"?check(i,"buffetDessert","Buffet dessert",c.buffetDessert):""}${c.style==="Buffet"&&/lunch|dinner/i.test(s.name)?check(i,"thali","Steel thali",c.thali)+(c.thali?"<label>Katori per thali"+field(i,"katori",c.katori||0)+"</label>":""):""}${c.style==="Bowl food"?"<label>White bowls"+field(i,"white",c.white||0)+"</label><label>Coloured bowls"+field(i,"colour",c.colour||0)+"</label>":""}</div><div class="cclg-reuse-settings"><label><input type="checkbox" data-reuse-service ${order.reuseService?"checked":""}> Service equipment re-used for all sessions</label><p class="muted">For approved items such as water jugs, trays and tubs in the same hall. Different halls are ordered separately.</p></div>`;
   const quantities=step===2?calculate():null;
   if(!quantities)calculate(false);
@@ -130,8 +139,11 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    }
   }
   const reroute=(event.cclg?.routingUpdates||[]).map(x=>esc(x.name)+" · "+esc(x.from.join(", "))+" → "+esc(x.to.join(", "))).join("<br>");
+  const pendingLogistics=Object.entries({deliveryTime:"Delivery time",pickupTime:"Pickup time",deliveryAddress:"Delivery address",contactName:"Contact on the day"}).filter(([key])=>!order.logistics[key]).map(([,name])=>name);
   const body=[eventSetup,services,step===2?switcher+`<div class="cclg-tools"><label>Category <select data-filter>${options([["","Active items"],["*","All items"],...categories.filter(c=>!linen||c==="Linen").map(k=>[k,categoryName[k]||k])],filter)}</select></label><span>Routes apply to all sessions for each item. Alternate locations come from Products availability.</span></div><p class="muted">${standalone?"Enter glassware quantities by session. ":glassInputs.drinksReady?"Linked Drinks PO glass counts included. ":"No current Drinks PO. Enter any cocktail or mocktail glassware you need. "}Blank = suggested quantity. Crates round up for each hall.</p>`+receipt()+quantities:"",
-   (reroute?'<p class="notice warning">Routing changed after save. Notify Operations to replace affected lists and review revised supplier emails.<br>'+reroute+'</p>':"")+`<div class="cclg-preview">${preview||"<p>No warehouse or supplier quantities to order.</p>"}${venueSnapshot.length?`<details><summary>Venue-provided items · ${venueSnapshot.length} lines (excluded from PO)</summary>${table(["Item","Hall","Required"],venueSnapshot.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.hall)}</td><td class="num">${d.qty}</td></tr>`).join(""))}</details>`:""}</div>${low.length?"<p>Below three-course allowance: "+esc(low.join(", "))+"</p>":""}${problems.length?`<ul class="cclg-problems">${problems.map(p=>"<li>"+esc(p)+"</li>").join("")}</ul>`:""}`][step];
+   (reroute?'<p class="notice warning">Routing changed after save. Notify Operations to replace affected lists and review revised supplier emails.<br>'+reroute+'</p>':"")+
+   (pendingLogistics.length?'<p class="notice warning">Confirm before sending to supplier: '+esc(pendingLogistics.join(", "))+'. Return to Event setup to complete these details.</p>':"")+
+   `<div class="cclg-preview">${supplierDocument(deliverySnapshot)}`${venueSnapshot.length?`<details><summary>Venue-provided items · ${venueSnapshot.length} lines (excluded from PO)</summary>${table(["Item","Hall","Required"],venueSnapshot.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.hall)}</td><td class="num">${d.qty}</td></tr>`).join(""))}</details>`:""}</div>${low.length?"<p>Below three-course allowance: "+esc(low.join(", "))+"</p>":""}${problems.length?`<ul class="cclg-problems">${problems.map(p=>"<li>"+esc(p)+"</li>").join("")}</ul>`:""}`][step];
   const nav=stages.map((label,j)=>`<button type="button" data-step="${j}" ${j===step?'aria-current="step"':""}><span>0${j+1}</span> ${label}</button>`).join("");
   const printRoutes=[...new Set((order.deliveries||[]).map(x=>x.source))];
   const printChoice=printRoutes.length>1?`<label>Print location <select data-print-route>${options([["","All locations (internal copy)"],...printRoutes.map(x=>[x,x])],"")}</select></label>`:"";
@@ -140,7 +152,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   const root=host("cclg-work");
   const status=root.querySelector('[role="status"]');
   const update=t=>{
-   if(t.hasAttribute("data-filter"))filter=t.value;
+   if(t.hasAttribute("data-logistics"))order.logistics[t.dataset.logistics]=t.value;
+   else if(t.hasAttribute("data-filter"))filter=t.value;
    else if(t.hasAttribute("data-reuse-service"))order.reuseService=t.checked;
    else if(t.dataset.line){
     const line=order.lines[t.dataset.id];
@@ -184,7 +197,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    if(t.hasAttribute("data-saved-print")){
     const route=root.querySelector("[data-print-route]")?.value||"";
     const saved=route?order.deliveries.filter(x=>x.source===route):order.deliveries;
-    host("print-area").innerHTML='<section class="print-page"><h2>Saved '+esc(kind)+' PO · '+esc(event.no)+'</h2><p>'+esc(venue?.name)+" · "+esc(event.date)+'</p>'+printed(saved)+"</section>";
+    host("print-area").innerHTML=supplierDocument(saved);
     window.print();return;
    }
    if(!t.matches("[data-save],[data-final]"))return;
