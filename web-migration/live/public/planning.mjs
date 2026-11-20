@@ -898,13 +898,14 @@ function staffCalcPanel(e,{legacy=false}={}){
   const shifts=(kind,rows)=>`<section><h3>${kind==="bar"?"Bar Staff":"Floor Staff"} shifts</h3><p>Planned labour <strong id="${kind==="bar"?"bar-actual":"waiter-actual"}">—</strong></p>
     <div id="${kind==="bar"?"bar-shifts":"waiter-shifts"}">${rows.map(row=>staffShiftRow(row,kind)).join("")}</div>
     ${button(kind==="bar"?"+ Add bar shift":"+ Add shift","add-staff-shift",e.id+"|"+kind)}</section>`;
-  form(title,header+timingSummary+staffingControls(e)+
-    '<details><summary>Event timings and calculation settings</summary>'+fields(timingFields.filter(([key])=>key!=="arrivalTime")
+  form(title,header+timingSummary+'<div class="staff-planner-columns"><section class="staff-planner-suggested"><h3>Calculation inputs & suggestions</h3>'+
+    '<details open><summary>Event timings and calculation settings</summary>'+fields(timingFields.filter(([key])=>key!=="arrivalTime")
       .map(([key,label])=>field(key,label,c[key]||"","time")).join(""))+
     `<div class="checks">${check("tableService","Table service",c.tableService)}${check("lunchBuffet","Lunch buffet",c.lunchBuffet!==false)}</div>`+
     fields(select("guestsPerTable","Guests per table",[12,10],c.guestsPerTable||12)+field("tables","Actual tables · optional",c.tables??"","number",'min="1" step="1"'))+
     '</details><div id="staff-suggestions" aria-live="polite">'+suggestionMarkup(M.staffingSuggestions(state,e))+'</div>'+
-    `<div class="waiter-columns">${shifts("floor",e.waiterShifts||[])}${shifts("bar",e.barShifts||[])}</div>`+
+     '<h3>Specialist timing suggestions</h3><div id="specialist-suggestions">'+table(["Role","Staff","Suggested time"],specialistSuggestion(e),"compact-matrix")+'</div></section><section class="staff-planner-actual"><h3>Actual staffing and shift updates</h3>'+staffingControls(e)+
+    `<div class="waiter-columns">${shifts("floor",e.waiterShifts||[])}${shifts("bar",e.barShifts||[])}</div><h3>Specialist working times · editable</h3><div class="specialist-shift-list">${M.specialistRoles.map(role=>specialistRow(e,role)).join("")}</div></section></div>`+
     '<p class="muted">Formula counts are suggestions until confirmed. Add another shift only for staff working different hours. Breaks are entered as minutes. Overnight shifts are supported.</p>',async f=>{
       const floor=staffShifts(f),bar=staffShifts(f,"bar");[...floor,...bar].forEach(M.actualShift);
       const calc=configFrom(f),suggestions=M.staffingSuggestions(state,{...e,calc});
