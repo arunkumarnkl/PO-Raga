@@ -142,7 +142,7 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
     }
    }
   }
-  if(!rows.length){const cell=body.insertRow().insertCell();cell.colSpan=locationCols.length+5;cell.textContent="No matching products or references.";}
+  if(!rows.length){const cell=body.insertRow().insertCell();cell.colSpan=locationCols.length+5+(mayEdit?1:0);cell.textContent="No matching products or references.";}
   footer.firstElementChild.disabled=page.index===0;footer.lastElementChild.disabled=page.index===last;
   footer.hidden=rows.length<=pageSize;result.textContent=(start+1)+"–"+Math.min(start+pageSize,rows.length)+" of "+rows.length;
  }
