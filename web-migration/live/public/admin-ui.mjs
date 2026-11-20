@@ -423,7 +423,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const absoluteIndex=index+m.rowStart;
   const heading=el("h4",(isNew?"Add":"Edit")+" "+(codeLabel[m.dataset]||m.dataset)+" · "+(isNew?"new":displayRow(m.dataset,row,index).description));
   const fields=el("div");fields.className="admin-fields";
-  if(seed.glass)fields.append(el("p","Enter glasses per crate in Case size. Use a separate product for each supplier or variety with a different crate size."));
+  if(seed.glass)fields.append(el("p",productsUI.crateHint));
   const inputs=new Map();
   let recipeAdded=null,routingInput=null,locations=null;
   const productName=j=>m.ingredientNames?.[String(m.headers[j]).replace(/\.0+$/,"")]||m.ingredientLabels?.[j]||"Unnamed product";
