@@ -695,9 +695,70 @@ function visiblePlanEvents(periodEvents){
   });
 }
 let reportKind="overview",reportGroup="",reportService="";
+
+function managerShiftReport(events){
+ const groups=new Map();
+ for(const e of events){
+  const people=[...(e.staffing?.managerId?[{managerId:e.staffing.managerId,managerShift:e.staffing.managerShift||"Single"}]:[]),...(e.staffing?.managerAssignments||[])];
+  for(const entry of people){
+   const m=byId(state.managers||[],entry.managerId);
+   if(!m)continue;
+   const record=groups.get(m.id)||{manager:m,events:new Set(),single:0,double:0};
+   record.events.add(e.id);
+   if(entry.managerShift==="Double")record.double++;else record.single++;
+   groups.set(m.id,record);
+  }
+ }
+ const amount=x=>Number.isFinite(Number(x))?Number(x):0;
+ const cost=role==="OPM"||role==="Finance";
+ const heads=["Event Manager","Agency","Events","Single shifts","Double shifts","Total shifts",...(cost?["Shift cost"] :[])];
+ const rows=[...groups.values()].sort((a,b)=>a.manager.name.localeCompare(b.manager.name)).map(x=>{
+  const manager=x.manager,agency=nameOf(state.teams,manager.agencyId)||manager.agency||"Independent";
+  const total=x.single+x.double,estimated=x.single*amount(manager.singleShiftRate)+x.double*amount(manager.doubleShiftRate);
+  return "<tr>"+[manager.name,agency,x.events.size,x.single,x.double,total,...(cost?[displayMoney(estimated)]:[])].map(v=>td(html(v))).join("")+"</tr>";
+ }).join("");
+ return table(heads,rows||empty("No Event Manager shifts in these events.",heads.length),"planning-report compact-matrix")+
+  '<p class="muted">Each Single or Double is one assigned manager-event shift. Costs use saved manager rates where permitted.</p>';
+}
+function agencyStaffReport(events){
+ const groups=new Map();
+ const put=(teamId,e,category,hours,count)=>{
+  const key=teamId||"independent",agency=byId(state.teams,teamId)?.name||"Independent / unassigned";
+  const r=groups.get(key)||{agency,events:new Set(),floor:0,bar:0,other:0,staff:0,managers:0};
+  r.events.add(e.id);r[category]+=hours;r.staff+=count;groups.set(key,r);
+  return r;
+ };
+ const hours=rows=>(rows||[]).reduce((t,x)=>{try{return t+M.actualShift(x).minutes/60;}catch{return t;}},0);
+ for(const e of events){
+  const st=e.staffing||{},team=st.teamId,shifts=e.specialShifts||[];
+  const floor=E.staffCount(st,"Floor waiter"),bar=M.barStaffTotal(st);
+  if(team||floor||bar||e.waiterShifts?.length||e.barShifts?.length){
+   put(team,e,"floor",hours(e.waiterShifts),floor);
+   put(team,e,"bar",hours(e.barShifts),bar);
+  }
+  for(const x of shifts){
+   const record=byId(state.staffRecords||[],E.staffAssignment(st,x.role));
+   const target=record?.agencyId||team;
+   // Flairtenders already count under Bar staff; add their hours but not headcount twice.
+   put(target,e,"other",hours([x]),x.role==="Flairtender"?0:Number(x.count)||0);
+  }
+  for(const entry of [...(st.managerId?[{managerId:st.managerId}]:[]),...(st.managerAssignments||[])]){
+   const manager=byId(state.managers||[],entry.managerId);
+   if(manager){const r=put(manager.agencyId||team,e,"other",0,1);r.managers++;}
+  }
+ }
+ const heads=["Agency","Events","Staff Nos","Floor hrs","Bar hrs","Other hrs","Total hrs","Manager shifts"];
+ const rows=[...groups.values()].sort((a,b)=>a.agency.localeCompare(b.agency)).map(r=>{
+  const values=[r.agency,r.events.size,r.staff,hour(r.floor),hour(r.bar),hour(r.other),hour(r.floor+r.bar+r.other),r.managers];
+  return "<tr>"+values.map(v=>td(html(v))).join("")+"</tr>";
+ }).join("");
+ return table(heads,rows||empty("No agency hours recorded in these events.",heads.length),"planning-report compact-matrix")+
+  '<p class="muted">Staff Nos totals role assignments per event; a person working multiple events is counted in each event. Hours include saved floor, bar and specialist shifts; manager Single/Double shifts are counted separately because hourly durations are not recorded.</p>';
+}
+
 function reportData(){
  const active=viewPeriod(),events=visiblePlanEvents(filteredPeriodEvents(active));
- const groups=reportKind==="overview"?[]:groupPlanningEvents(events,reportKind,{people:state.people,venues:state.venues,teams:state.teams,service:reportService,supplierDirectory:state.suppliers});
+ const groups=["overview","managers","agency-labour"].includes(reportKind)?[]:groupPlanningEvents(events,reportKind,{people:state.people,venues:state.venues,teams:state.teams,service:reportService,supplierDirectory:state.suppliers});
  if(!groups.some(g=>g.id===reportGroup))reportGroup="";
  return {active,events,groups};
 }
@@ -725,6 +786,8 @@ function reportBody({active,events,groups}=reportData(),print=false){
  }).join("")||empty("No events match this view.",heads.length),"planning-report");
  const scope=`<p><strong>${html(range(active))}</strong>${filterText?" · "+html(filterText):""}</p>`;
  if(reportKind==="overview")return scope+renderRows(events);
+  if(reportKind==="managers")return scope+managerShiftReport(events);
+  if(reportKind==="agency-labour")return scope+agencyStaffReport(events);
  const displayed=groups.filter(g=>!reportGroup||g.id===reportGroup),count=new Set(displayed.flatMap(g=>g.rows.map(r=>r.event.id))).size;
  const kind=REPORT_VIEWS.find(([value])=>value===reportKind)?.[1]||"Report";
  return scope+'<p><strong>'+html(kind)+'</strong> · '+count+' unique '+(count===1?"event":"events")+'</p>'+displayed.map(g=>`<section class="report-group"><h2>${html(g.label)} <small>${g.rows.length} events</small></h2>${renderRows(g.rows.map(r=>r.event))}</section>`).join("");
@@ -743,7 +806,7 @@ function viewFilters(compact=false){
 function reportView(){
  const data=reportData();
  const services=reportKind==="suppliers"?select("report-service","Supplier service",[["","All services"],...SUPPLIER_SERVICES],reportService,'id="report-service" aria-label="Supplier service"'):"";
- const groups=reportKind!=="overview"?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
+ const groups=!["overview","managers","agency-labour"].includes(reportKind)?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
  return `<div class="bar"><h1>Planning Report</h1><div class="tools">${button("Back to Planning Sheet","tab","Plan")}${printButton("Print planning report","print-planning")}</div></div>
   <div class="tools report-controls">${dateControls("Report period")}${select("report-kind","Group by",REPORT_VIEWS,reportKind,'id="report-kind" aria-label="Group by"')}${services}${groups}${viewFilters(true)}
    ${PMode==="week"?`<label><input id="browse-days" type="checkbox" ${browse?"checked":""}> By date</label>`:""}
