@@ -527,7 +527,7 @@ function matrix(es,rows,showTotal=true,compact=false) {
     for(const r of included){
       const cells=es.map(e=>{
         const q=r.by[e.id];if(!q)return td("—","num");
-        const stock=r.item.category==="Garnishes"?"":q.topup===null?"Stock not counted":q.topup>0?labelQty(q.topup,r.item)+" still due in":"";
+        const stock=!E.countsStock(r.item)?"":q.topup===null?"Stock not counted":q.topup>0?labelQty(q.topup,r.item)+" still due in":"";
         return td(`<b>${html(labelQty(q.qty,r.item))}</b>${q.halls.map(x=>`<span class="sub">${html(x.hall+" · "+x.qty)}</span>`).join("")}${stock?`<span class="sub">${html(stock)}</span>`:""}`,"num");
       });
       body.push(`<tr>${td(`<b>${html(r.item.name)}</b><span class="sub">${html(units(r.item))}</span>`)}${cells.join("")}${showTotal?td(html(labelQty(es.reduce((s,e)=>s+(r.by[e.id]?.qty||0),0),r.item)),"num"):""}</tr>`);
@@ -536,10 +536,17 @@ function matrix(es,rows,showTotal=true,compact=false) {
   return table(["Item",...es.map(e=>compact?`${venueCode(E.venueFor(state,e)?.name)} · ${e.no} · ${dateText(e.date)}`:`${eventLabel(e)} · ${dateText(e.date)}`),...(showTotal?["Total to load"]:[])],body.join("")||empty("Nothing is ready to leave the unit.",es.length+(showTotal?2:1)),"matrix");
 }
 const dispatchRows = (p=plan()) => E.weeklyAllocation(state,p,{readyOnly:true}).filter(r=>r.unit);
+function unitEquipmentShortageNotice(p,limitEvents=null){
+ const alerts=E.unitInventoryAlerts(state,p).filter(x=>!limitEvents||Object.keys(x.byEvent).some(id=>limitEvents.has(id)));
+ if(!alerts.length)return "";
+ const lines=alerts.map(x=>`<li><strong>${html(x.name)}</strong> · required ${html(x.required)} pcs · Unit inventory ${html(x.available)} pcs · <strong>short ${html(x.shortage)} pcs</strong></li>`).join("");
+ return `<div class="notice warning unit-inventory-shortages" role="alert"><strong>Unit equipment shortage · weekly total</strong><ul>${lines}</ul><small>Only products with an inventory quantity entered in Products are checked.</small></div>`;
+}
 function dispatchView() {
   const p=plan(),rows=dispatchRows(p),es=E.eventList(state,p).filter(e=>rows.some(r=>r.by[e.id]));
   return `<div class="bar"><div><h1>Blue Zone Dispatch</h1><strong>${html(range(p))}</strong></div><div class="tools">${button("Prepare unit sheets","prepare","","primary")}${printButton("Print weekly matrix","print-matrix")}${printButton("Print all event sheets","print-all")}</div></div>
    <p class="notice">Ready Drinks PO unit lines, CCLG unit items and recorded extras. Supplier-assigned CCLG suppresses cocktail and mocktail glassware sourced from Drinks PO.</p>
+   ${unitEquipmentShortageNotice(p)}
    ${matrix(es,rows)}
    ${es.map(e=>`<div class="bar panel"><div>${html(eventLabel(e))} · ${flag(e.dispatch)}</div><div class="tools">${button("Open event sheet","event-dispatch",e.id)}${button("Mark printed","printed",e.id)}</div></div>`).join("")}`;
 }
@@ -552,7 +559,7 @@ function print(kind,e) {
   const title=tag=>`<h2>${html(tag)}</h2><p>Ragasaan Operations · ${html(range(p))}</p>`;
   const chunks=[];
   for(let i=0;i<selected.length;i+=6)chunks.push(selected.slice(i,i+6));
-  $("print-area").innerHTML=kind==="matrix"?chunks.map((g,i)=>`<section class="print-page">${title("Blue Zone weekly packing matrix"+(chunks.length>1?" · "+(i+1)+"/"+chunks.length:""))}${matrix(g,rows,true,true)}<p class="stock-legend">${g.map(e=>html(venueCode(E.venueFor(state,e)?.name)+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join(""):selected.map(x=>`<section class="print-page">${title("Blue Zone · "+eventLabel(x))}${matrix([x],rows,false)}</section>`).join("");
+  $("print-area").innerHTML=kind==="matrix"?chunks.map((g,i)=>`<section class="print-page">${title("Blue Zone weekly packing matrix"+(chunks.length>1?" · "+(i+1)+"/"+chunks.length:""))}${unitEquipmentShortageNotice(p,new Set(g.map(e=>e.id)))}${matrix(g,rows,true,true)}<p class="stock-legend">${g.map(e=>html(venueCode(E.venueFor(state,e)?.name)+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join(""):selected.map(x=>`<section class="print-page">${title("Blue Zone · "+eventLabel(x))}${unitEquipmentShortageNotice(p,new Set([x.id]))}${matrix([x],rows,false)}</section>`).join("");
   window.print();
 }
 const venueSymbol=x=>({"Provided":"Y","Not provided":"X","Limited":"LTD","Unknown":"N/A"})[x]||"N/A";
