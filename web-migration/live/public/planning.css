@@ -327,3 +327,15 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 #agency-manager-rows{grid-column:1/-1}
 .contact-compact h4{font-size:13px;margin:8px 0 3px}
 @media(max-width:600px){.agency-manager-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Explicit type choice when adding generic Thali or Katori to Unit dispatch. */
+.unit-extra-row{padding:7px 9px;margin:4px 0}
+.unit-extra-row .field-grid{grid-template-columns:minmax(180px,1.6fr) minmax(75px,.5fr) minmax(130px,1fr);gap:5px;align-items:end}
+.unit-extra-row .field-grid :is(input,select){min-height:29px;height:29px;padding:3px 6px;font-size:12px}
+.unit-extra-type{display:grid;grid-template-columns:minmax(180px,1fr) minmax(160px,1fr);gap:7px;margin:6px 0}
+.unit-extra-type label{font-size:12px;min-width:0}
+.unit-extra-type :is(select,input){height:29px;padding:3px 6px;width:100%;font-size:12px}
+.unit-inventory-shortages{margin:5px 0 8px}
+.unit-inventory-shortages ul{margin:4px 0 3px;padding-left:20px}
+.unit-inventory-shortages li{font-size:12px;line-height:1.35}
+@media(max-width:680px){.unit-extra-row .field-grid,.unit-extra-type{grid-template-columns:1fr}}
