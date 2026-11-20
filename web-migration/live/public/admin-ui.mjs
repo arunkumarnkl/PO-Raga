@@ -110,7 +110,7 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
 export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onWorkspaceAppearance=()=>{}}){
  const EDITABLE={
-  ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
+  ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","unit_inventory_qty"],
   po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
   po_settings:["Value"],
   po_alcohol_matrix:["category","service","bottles_per_guide_unit","guide_unit","100","200","300","400","500","600","700"],
@@ -443,7 +443,12 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    for(const name of ["category","name"]){const f=makeInput(name,"");inputs.set(name,f.input);fields.append(f.label);}
   }else{
    let editable=isNew?m.headers.filter(name=>!(["ingredients","vendor_data","contacts","venue"].includes(m.dataset)&&name==="id")):editableFields(m.dataset,m.headers);
-   if(m.dataset==="ingredients")editable=editable.filter(name=>EDITABLE.ingredients.includes(name));
+   if(m.dataset==="ingredients"){
+     const candidate={item:seed.equipment||row[m.headers.indexOf("item")]||"",category:seed.equipment!==undefined?"Unit List":row[m.headers.indexOf("category")]||""};
+     const eligible=seed.warehouse||/unit list|accessor|equipment|glass|crockery|cutlery|utensil|tableware/i.test(String(candidate.category))||
+       /thali|katori|ramekin|remiken|bowls?|glasses|plates?|tubs?|trays?|jugs?|flasks?|urns?|trolleys/i.test(String(candidate.item));
+     editable=editable.filter(name=>EDITABLE.ingredients.includes(name)&&(name!=="unit_inventory_qty"||eligible));
+    }
    if(m.dataset==="venue"&&getProfile()?.role==="Admin")editable=editable.filter(name=>!["hire_type","hall_name","cclg","ice","linen","cutlery","crockery","glassware","cloakroom","furniture","chairs","tables","hot_water"].includes(name)&&!name.startsWith("facility:"));
    for(const name of editable){
     if(m.dataset==="vendor_data"&&name==="planning_types"){
@@ -469,7 +474,16 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      const p600=Number(row[m.headers.indexOf("600")]||0);const preview=(p600*700/600).toFixed(3);
      const f=makeInput("700 (projected)",preview,{type:"number"});f.input.dataset.column="700";f.input.dataset.auto700=preview;inputs.set(name,f.input);fields.append(f.label);
     }else{
-     const f=makeInput(m.dataset==="ingredients"&&name==="Source"?"PO source (separate)":m.dataset==="ingredients"&&name==="item"?"Product name":m.dataset==="ingredients"&&name==="case size"?"Units per pack / glasses per crate":directoryLabels[name]||name,value);
+     const f=makeInput(m.dataset==="ingredients"&&name==="unit_inventory_qty"?"Unit inventory (pieces · optional)":
+      m.dataset==="ingredients"&&name==="Source"?"PO source (separate)":m.dataset==="ingredients"&&name==="item"?"Product / variety name":m.dataset==="ingredients"&&name==="case size"?"Units per pack / glasses per crate":directoryLabels[name]||name,value,
+      name==="unit_inventory_qty"?{type:"number"}:{}); 
+      if(name==="unit_inventory_qty"){
+       f.input.min="0";f.input.step="1";f.input.max="1000000";f.input.placeholder="Blank = no shortage check";
+       f.label.append(el("small","Leave blank to suppress equipment shortages. 0 = none available."));
+      }
+      if(m.dataset==="ingredients"&&name==="item"&&seed.equipment!==undefined){
+       f.input.placeholder=seed.equipment==="Thali"?"e.g. Stainless steel Thali — large":seed.equipment==="Katori"?"e.g. Silver Katori — small":"Enter the equipment type / model / colour";
+      }
      if(name==="mail_group"){
       f.input.maxLength=2000;f.input.placeholder="orders@example.com; ops@example.com";f.input.setAttribute("aria-label","PO mail group");
       f.label.append(el("small","Separate To addresses with commas or semicolons."));
