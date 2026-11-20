@@ -379,6 +379,12 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(planningState.events[0].staffing.countReview.bar.source,"formula");
  assert.equal(planningState.events[0].barShifts[0].end,"00:00");
  assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"2");
+ await page.evaluate(()=>{window.print=()=>{
+  const area=document.querySelector("#planning-host").shadowRoot.getElementById("print-area");
+  window.planningSheetPrinted=document.body.classList.contains("printing-planning")&&area.textContent.includes("Planning Sheet")&&!!area.querySelector("table.weekly");
+ };});
+ await page.getByRole("button",{name:"Print planning sheet",exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.planningSheetPrinted),true);
  await page.getByRole("button",{name:"View report",exact:true}).click();
  await page.getByRole("heading",{name:"Planning Report",exact:true}).waitFor();
  assert.match(await page.locator(".planning-report").innerText(),/Example/);

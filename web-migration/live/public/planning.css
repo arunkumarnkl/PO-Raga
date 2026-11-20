@@ -171,3 +171,8 @@ dialog:has(#cclg-work){width:min(1480px,98vw)}
 
 .planning-report{width:100%;table-layout:fixed}.planning-report td{white-space:normal;overflow-wrap:anywhere}
 .mail-body{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:1rem}
+
+@media print{
+ #print-area table.weekly{width:100%;table-layout:fixed}
+ #print-area table.weekly td,#print-area table.weekly th{overflow-wrap:anywhere;line-height:1.2;padding:3px}
+}

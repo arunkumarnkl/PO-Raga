@@ -645,7 +645,15 @@ function reportView(){
  return `<div class="bar"><h1>Planning Report</h1><div class="tools">${button("Back to Planning Sheet","tab","Plan")}${button("Print planning report","print-planning","","primary")}</div></div>`+reportBody();
 }
 function printPlanning(){
- $("print-area").innerHTML='<section class="print-page"><h2>Ragasaan · Planning Report</h2>'+reportBody()+"</section>";
+ const area=$("print-area");
+ if(tab==="Plan"){
+  const grid=$("screen").querySelector("table.weekly")?.cloneNode(true);
+  if(!grid)return;
+  for(const button of grid.querySelectorAll("button"))button.replaceWith(document.createTextNode(button.textContent));
+  for(const head of grid.querySelectorAll("th"))head.style.removeProperty("min-width");
+  area.innerHTML='<section class="print-page"><h2>Ragasaan · Planning Sheet</h2><p>'+html(range(viewPeriod()))+'</p></section>';
+  area.firstElementChild.append(grid);
+ }else area.innerHTML='<section class="print-page"><h2>Ragasaan · Planning Report</h2>'+reportBody()+"</section>";
  if(workspaceMode)document.body.classList.add("printing-planning");
  try{window.print();}finally{document.body.classList.remove("printing-planning");}
 }
