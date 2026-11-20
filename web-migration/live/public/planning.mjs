@@ -159,6 +159,7 @@ function failure(message) {
 }
 function form(title, body, onSubmit, { save = "Save", extra = "" } = {}) {
   show(title, `<form id="active-form">${body}<p id="form-error" class="notice warning" role="alert" hidden></p><div class="actions"><button type="submit" class="primary">${html(save)}</button>${extra}${button("Cancel","close")}</div></form>`);
+  for(const extra of $("active-form").querySelectorAll(".unit-extra-row"))syncExtraType(extra);
   $("active-form").addEventListener("submit", e => {
     e.preventDefault();
     if(busy)return;
@@ -262,6 +263,7 @@ function syncExtraType(row,changedItem=false){
  holder.hidden=!kind;
  choice.required=!!kind;
  custom.hidden=!kind||choice.value!=="__other__";
+ if(custom.closest("label"))custom.closest("label").hidden=custom.hidden;
  custom.required=!!kind&&choice.value==="__other__";
  custom.placeholder=kind?"Specify "+kind+" size, colour or material":"";
 }
