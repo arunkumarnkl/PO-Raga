@@ -15,7 +15,8 @@ test("Only beverage categories request stock; garnishes and all CCLG service equ
  const plan={id:"week",start:"2026-11-23",end:"2026-11-29"};
  const event={id:"e1",planId:plan.id,date:plan.start,po:{status:"Ready",lines:[line(water,5),line(garnish,12)]},
   cclg:{lines:{SG1:{sku:"SG1"}},deliveries:[{id:"SG1",name:"Ramekins",source:"Warehouse / Unit",pack:1,order:24,hall:"Main Hall"}]},
-  extras:[{itemId:"thali",qty:60,hall:"Main Hall"}]};
+  extras:[{itemId:"thali",qty:60,hall:"Main Hall"}],
+  bookings:{Ice:{status:"Supplier assigned",supplier:"Warehouse / Unit",unitQty:3}}};
  const state={events:[event],customItems:[water,garnish,thali],stock:{week:{water:3,garnish:50,thali:100}}};
  const rows=E.weeklyAllocation(state,plan),find=id=>rows.find(x=>x.item.id===id);
  assert.equal(find("water").stock,3);
@@ -26,6 +27,8 @@ test("Only beverage categories request stock; garnishes and all CCLG service equ
  assert.equal(find("thali").unit,60);
  assert.equal(find("thali").topup,0);
  assert.equal(rows.find(x=>x.item.name==="Ramekins").stock,null);
+ assert.equal(rows.find(x=>x.item.name==="Ice (bags)").unit,3);
+ assert.equal(rows.find(x=>x.item.name==="Ice (bags)").stock,null);
  assert.deepEqual(E.shortageRows(rows).map(x=>x.item.id),["water"]);
  assert.equal(E.countsStock("Mixers"),true);
  assert.equal(E.countsStock("Syrups and purées"),true);
