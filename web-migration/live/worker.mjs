@@ -14,7 +14,7 @@ import {calculationRoute,optionsRoute,loadLookupMasters} from "./po-api.mjs";
 import {historyRoute} from "./po-history.mjs";
 import {loadCompanyLogo,readLogoUpload} from "./company-logo.mjs";
 import {adminStudioRoute} from "./admin-studio.mjs";
-import {MAIL_ROUTES,mailConfigured} from "./email-routing.mjs";
+import {MAIL_ROUTES,getMailRoutes,normalizeEmailList,mailConfigured} from "./email-routing.mjs";
 import {emailAccountRoute,googleMailCallback} from "./email-accounts.mjs";
 import {ADMIN_MODULE_ASSETS} from "./email-assets-embedded.mjs";
 const SESSION_SECONDS=8*60*60,WINDOW_SECONDS=15*60,MAX_FAILURES=6;
@@ -273,8 +273,16 @@ async function route(request,env){
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
  if(access.exclusive&&(method!=="GET"||!["/api/po/workspace-settings","/api/po/email-routing","/api/po/company-logo","/api/po/titles"].includes(path)))return fault(403,"ROLE_FORBIDDEN");
  if(path==="/api/po/email-routing"){
-  if(method!=="GET")return fault(405,"METHOD_NOT_ALLOWED");
-  return json({ok:true,...MAIL_ROUTES,directMail:mailConfigured(env)});
+  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+  if(method==="GET")return json({ok:true,...await getMailRoutes(env),directMail:mailConfigured(env)});
+  if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  const submitted=await body(request);
+  const fields=["staffingFrom","staffingCc","poFrom"];
+  const values=fields.map(k=>normalizeEmailList(submitted[k]));
+  if(values.some(v=>!v||v.includes(","))||values.some(v=>!v.toLowerCase().endsWith("@ragasaan.com")))return fault(422,"INVALID_MAIL_ROUTE");
+  await env.DB.prepare("INSERT INTO po_email_sender_settings(singleton,staffing_from,staffing_cc,po_from) VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET staffing_from=excluded.staffing_from,staffing_cc=excluded.staffing_cc,po_from=excluded.po_from").bind(...values).run();
+  return json({ok:true,...await getMailRoutes(env),directMail:mailConfigured(env)});
  }
  if(path==="/api/po/workspace-settings"){
   if(method==="GET"){
