@@ -360,6 +360,22 @@ function staffCalc(s,e){
  return {rows,missing,total:rows.reduce((sum,x)=>sum+x.minutes,0),incomplete:missing.length>0,tables,actual,shifts};
 }
 const staffingRoles={floor:"Floor waiter",bar:"Bar staff"};
+const specialistRoles=["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant"];
+const barStaffTotal=staff=>["Bar staff","Bartender","Mixologist","Flairtender"].reduce((sum,role)=>sum+E.staffCount(staff,role),0);
+function specialistShift(e,role){
+ if(!specialistRoles.includes(role))return null;
+ const timings=e.calc||{},startRaw=timings.receptionStart||timings.canapeStart||"";
+ const reception=hm(startRaw);
+ const count=E.staffCount(e.staffing,role);
+ if(reception===null)return {role,count,start:"",end:"",reason:"Add Reception/Canapé start to calculate this shift."};
+ const start=(reception-30+1440)%1440,cloak=role==="Cloakroom attendant";
+ const endRaw=cloak?(timings.barClose||timings.eventFinish):(timings.dessertEnd||timings.dinnerFinish);
+ const finish=hm(endRaw),duration=finish===null?(cloak?null:360):(finish-start+1440)%1440;
+ if(duration===null)return {role,count,start:[Math.floor(start/60),start%60].map(n=>String(n).padStart(2,"0")).join(":"),end:"",reason:"Enter Bar Close or End of Event."};
+ const minutes=cloak?duration:Math.min(360,duration),end=(start+minutes)%1440;
+ const clock=n=>[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,"0")).join(":");
+ return {role,count,start:clock(start),end:clock(end),minutes,reason:cloak?"Until bar close/end of event":"Through dessert service; maximum 6 hours"};
+}
 function staffingSuggestions(s,e){
  const matrix=cleanStaffMatrix(s.staffMatrix);
  const result=staffCalc(s,{...e,waiterShifts:[]});
@@ -384,6 +400,6 @@ function suggestedShift(e,kind,count){
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,suggestedShift};
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);
