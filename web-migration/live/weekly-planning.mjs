@@ -1,3 +1,4 @@
+import {cleanOrder} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
 import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef} from "./warehouse-items.mjs";
@@ -109,6 +110,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   venueId:key(x.venueId),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
   arrivalTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(x.arrivalTime||"")?x.arrivalTime:"",
   hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
+  ...(x.cclg||old?.cclg?{cclg:cleanOrder(x.cclg??old.cclg)}:{}),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
   staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),status:status("staffing",s.status,old?.staffing?.status,"To plan"),
    counts:Object.fromEntries(E.staffRoles(s).map(k=>[k,q(E.staffCount(s,k),1000)])),assignments:Object.fromEntries(E.staffRoles(s).flatMap(k=>E.staffAssignment(s,k)?[[k,key(E.staffAssignment(s,k))]]:[])),countReview},
@@ -152,6 +154,7 @@ function cleanState(raw,prior,masters,admin){
  const events=unique(array(x.events,1300).map(y=>{
   const old=before.get(y.id),ev=cleanEvent(y,old,admin,workflow,statusMasters);
   if(!planIds.has(ev.planId)||!venueIds.has(ev.venueId)&&old?.venueId!==ev.venueId)bad("Choose an existing plan and venue.");
+  if(!admin){if(old?.cclg)ev.cclg=old.cclg;else delete ev.cclg;}
   if(!admin&&old&&old.planId!==ev.planId)bad("Only the Operations Manager can move an existing event.");
   return ev;
  }));
@@ -259,8 +262,14 @@ async function projected(db,rec,access,masters){
   const hasUnit=allLines.some(x=>x.toUnit&&x.qty)||[...e.extras,...e.ccgUnit].some(x=>x.qty);
   const proof=await sha256Hex(JSON.stringify([ready?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall]));
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
+  const snapshot=po?.status==="Draft"&&current?JSON.parse(po.snapshot_json):null;
+  const glassIds=new Set((snapshot?.order||[]).filter(row=>row.recipeGlass).map(row=>String(row.id)));
+  const glassDemand=(snapshot?.breakdownRows||[]).filter(row=>glassIds.has(String(row.id))).map(row=>{
+   const factor=Number(masters.ingredients[row.id]?.["case size"])||1;
+   return {id:String(row.id),sessions:Object.fromEntries(Object.entries(row.sessionQuantities||{}).map(([k,v])=>[k,Math.ceil(v*factor-1e-8)]))};
+  });
   const {ownerAccountId,...event}=e;
-  return {...event,canEdit:admin||access.role==="GM"||planner,dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
+  return {...event,...(admin||planner?{cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:snapshot?.meta?.tableCount||{}}}:{}),canEdit:admin||access.role==="GM"||planner,dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
  const managers=d.staffRecords.filter(x=>M.roleFits("Event Manager",x.role)).map(({id,name,agency,agencyId,singleShiftRate,doubleShiftRate})=>({id,name,agency,agencyId,...(admin||finance?{singleShiftRate,doubleShiftRate}:{})}));
@@ -271,7 +280,7 @@ async function projected(db,rec,access,masters){
   return {id:x.id,name:x.name,master:true,type:types[0]||"",types};
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
- return {workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:admin?d.teams:d.teams.map(({mailGroup,...agency})=>agency),managers,
+ return {glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:Number(p["case size"])||0})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,venues,people:masters.people,teams:admin?d.teams:d.teams.map(({mailGroup,...agency})=>agency),managers,
   staffRecords:admin||finance?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
@@ -468,6 +477,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const masters=await masterData(db),workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,plannerEvents(rec.data.events,session))].map(v=>pickVenue(v,rec.data));
     const saved=cleanEvent(input.event,old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
+    if(access.exclusive){if(old.cclg)saved.cclg=old.cclg;else delete saved.cclg;}
     if(!venues.some(v=>v.id===saved.venueId)&&saved.venueId!==old.venueId)bad("Choose an existing venue.");
     if(saved.manualNo&&rec.data.events.some(e=>e.id!==old.id&&e.date===saved.date&&e.no.toLowerCase()===saved.no.toLowerCase()))bad("That event number already exists.");
     if(!saved.manualNo)saved.no=old.no;
@@ -550,5 +560,3 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
  return json({ok:true,role:access.role,revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
-
-

@@ -145,6 +145,19 @@ jobs:
           set -euo pipefail
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0013_email_accounts.sql
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT singleton,gmail_address,outlook_address,internal_to FROM po_email_accounts LIMIT 0"
+      - name: Populate product SKUs and missing CCLG equipment
+        run: |
+          set -euo pipefail
+          master=$(mktemp)
+          patch=$(mktemp)
+          trap 'rm -f "$master" "$patch"' EXIT
+          for attempt in 1 2 3; do
+            ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --json --command "SELECT payload,revision,(SELECT json_extract(payload,'$.warehouseMatches') FROM weekly_planning_state WHERE singleton=1) AS matches FROM po_master_snapshots WHERE dataset='ingredients'" > "$master"
+            node live/scripts/product-catalog.mjs "$master" "$patch"
+            if [[ ! -s "$patch" ]]; then exit 0; fi
+            ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file "$patch" > /dev/null
+          done
+          exit 1
       - name: Deploy authenticated Worker with existing D1 and login secret
         shell: bash
         run: |
@@ -283,4 +296,3 @@ jobs:
           setup=$(curl -fsSL "$host/api/setup/status")
           echo "$setup" | grep -q '"needsSetup":false' || { echo "Existing admin setup was not found"; exit 1; }
           echo "Internal live PO Save/Preview/DOCX assets and unauthenticated access checks passed. Supplier documents require final human review."
-

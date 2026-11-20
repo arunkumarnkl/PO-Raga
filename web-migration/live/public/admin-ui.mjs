@@ -327,6 +327,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const m=currentEditor;
   if(m.dataset==="ingredients")return productsUI.renderProductCatalog({m,container,query:searchText,toolbar:makeToolbar,
    mayAdd:datasetAllowed(m.dataset,"add"),mayEdit:datasetAllowed(m.dataset,"edit"),mayMatch:getProfile()?.role==="Admin",
+   batch:async operations=>{await call(masterPath("ingredients"),"POST",{operation:"batch",expectedRevision:m.revision,operations});await showDataset("ingredients",container);status("Updated "+operations.length+" products.");},
    edit:i=>showEditForm(i,false),add:seed=>showEditForm(-1,true,seed),match:(ref,id)=>productsUI.showProductMatch(m,ref,id,async(reference,productId)=>{
     try{await call("/api/planning/warehouse-catalog","PATCH",{expectedRevision:m.productAvailability.planningRevision,reference,productId});
      await showDataset("ingredients",container);status("Warehouse reference matched. PO routing is unchanged.");}
@@ -418,10 +419,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const close=()=>{p.replaceChildren();if(inline)p.closest("tr").hidden=true;};
   p.replaceChildren();
   const row=isNew?m.headers.map(()=>""):[...m.rows[index]];
-  const ref=seed.ref,preset=ref?{item:ref.item,category:ref.category,"Bottle Size":ref.size,unit:ref.unit,Yield:ref.size,"case size":ref.pack,price_basis:ref.pack>1?"Pack":"Single"}:{};
+  const ref=seed.ref,preset=m.dataset==="ingredients"?productsUI.productPreset(seed):{};
   const absoluteIndex=index+m.rowStart;
   const heading=el("h4",(isNew?"Add":"Edit")+" "+(codeLabel[m.dataset]||m.dataset)+" · "+(isNew?"new":displayRow(m.dataset,row,index).description));
   const fields=el("div");fields.className="admin-fields";
+  if(seed.glass)fields.append(el("p","Enter glasses per crate in Case size. Use a separate product for each supplier or variety with a different crate size."));
   const inputs=new Map();
   let recipeAdded=null,routingInput=null,locations=null;
   const productName=j=>m.ingredientNames?.[String(m.headers[j]).replace(/\.0+$/,"")]||m.ingredientLabels?.[j]||"Unnamed product";
@@ -474,7 +476,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      const p600=Number(row[m.headers.indexOf("600")]||0);const preview=(p600*700/600).toFixed(3);
      const f=makeInput("700 (projected)",preview,{type:"number"});f.input.dataset.column="700";f.input.dataset.auto700=preview;inputs.set(name,f.input);fields.append(f.label);
     }else{
-     const f=makeInput(m.dataset==="ingredients"&&name==="Source"?"PO source (separate)":directoryLabels[name]||name,value);
+     const f=makeInput(m.dataset==="ingredients"&&name==="Source"?"PO source (separate)":m.dataset==="ingredients"&&name==="item"?"Product name":m.dataset==="ingredients"&&name==="case size"?"Units per pack / glasses per crate":directoryLabels[name]||name,value);
      if(name==="mail_group"){
       f.input.maxLength=2000;f.input.placeholder="orders@example.com; ops@example.com";f.input.setAttribute("aria-label","PO mail group");
       f.label.append(el("small","Separate To addresses with commas or semicolons."));
@@ -898,5 +900,3 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  $("admin-refresh-guide").addEventListener("click",refreshGrid);
  for(const button of document.querySelectorAll("[data-admin-formula-edit]"))button.addEventListener("click",async()=>{activeFormulaDataset=button.dataset.adminFormulaEdit;await showDataset(activeFormulaDataset,$("admin-formula-editor"));});
 }
-
-

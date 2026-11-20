@@ -76,6 +76,7 @@ const hour=x=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:2}).format(x)
 const allowed = action => E.can(role,action);
 const editOwn=e=>role==="Planner"&&e?.canEdit===true;
 const canEditEvent=e=>allowed("plan:edit")||editOwn(e);
+const canCCLG=e=>role==="OPM"||(cfg.plannerPO&&editOwn(e));
 const plan = () => byId(state.plans,state.selected) || state.plans[0];
 const event = id => byId(state.events,id);
 const item = id => byId(E.itemList(state),id);
@@ -227,7 +228,7 @@ function eventDetails(e) {
   show(eventLabel(e),`<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <div class="actions">${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id)+button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <div class="actions">${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id)+button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
   if (!canEditEvent(existing)) return;
@@ -681,7 +682,7 @@ function bookingV2(e,k) {
       Object.assign(b,{status,supplier:status==="Not required"?"":supplier,userSet:true});
       if(k==="CCG")e.ccgUnit=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim()}));
       E.markChange(e,false);store(`${k==="CCG"?"CCLG":k} booking saved.`);
-    }, {extra:k==="CCG"&&b.supplier?button("Email saved CCLG PO","email-cclg",e.id):""});
+    }, {extra:(k==="CCG"&&canCCLG(e)?button("Build CCLG PO","cclg",e.id):"")+(k==="CCG"&&b.supplier?button("Email saved CCLG PO","email-cclg",e.id):"")});
 }
 function staffShiftRow(shift={},kind="floor"){
   const isBar=kind==="bar",prefix=isBar?"barShift":"shift";
@@ -1039,7 +1040,7 @@ function printWeeklyPO(only=null){
 function poList(){
   const p=plan(),list=E.eventList(state,p);
   return `<div class="bar"><h1>Build Drinks PO</h1><div class="tools"><a class="workspace-link" href="/?workspace=build">New PO without a planning event</a>${button("Print all saved weekly POs","print-weekly-po")}</div></div><p>${html(range(p))} · All calculations, overrides and supplier exports use the existing PO builder.</p>`+
-    table(["Date","Event","Status","Open"],list.map(e=>`<tr>${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}${td(flag(e.po?.status||"Not created"))}${td(button("Review packages","drinks-package",e.id))}</tr>`).join("")||empty("No events in this period.",4));
+    table(["Date","Event","Status","Open"],list.map(e=>`<tr>${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}${td(flag(e.po?.status||"Not created"))}${td(button("Review packages","drinks-package",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id):""))}</tr>`).join("")||empty("No events in this period.",4));
 }
 const widths=["Fit","Standard","Wide"], spacings=["Compact","Standard","Roomy"];
 const preferences=()=>({width:widths.includes(localView?.width)?localView.width:state.gridDefaults?.width||"Standard",spacing:spacings.includes(localView?.spacing)?localView.spacing:state.gridDefaults?.spacing||"Standard"});
@@ -1106,6 +1107,7 @@ host.addEventListener("click",ev=>{
    case "email-staffing":emailStaffingPlan();break;
    case "finance-rates":viewFinanceRates();break;
    case "email-cclg":if(e)reviewPlanningMail("cclg",[e]);break;
+   case "cclg":if(e&&canCCLG(e))import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({event:e,venue:E.venueFor(state,e),products:state.glassProducts||[],suppliers:state.suppliers,show,host:$,save:async order=>{e.cclg=order;return store("CCLG PO saved for "+eventLabel(e));},close})).catch(err=>failure(err.message));break;
    case "event":if(e)eventDetails(e);break;
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
