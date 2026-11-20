@@ -210,7 +210,11 @@
       }
       for (const x of [...event.extras,...(event.cclg?.finalised||event.cclg?.deliveries?.length?[]:event.ccgUnit||[])]) {
         const item = items.find(i => i.id === x.itemId && i.category === ACCESSORIES);
-        if (item) add(item, event, quantity(x.qty), true, x.hall);
+        if (item) {
+          const variant=String(x.variant||"").trim();
+          const named=variant?{...item,id:item.id+"-variant-"+variant.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,55),name:item.name+" · "+variant}:item;
+          add(named,event,quantity(x.qty),true,x.hall);
+         }
       }
     }
     return [...rows.values()].sort((a, b) => CATEGORIES.indexOf(a.item.category) - CATEGORIES.indexOf(b.item.category) || a.item.name.localeCompare(b.item.name));
@@ -220,6 +224,35 @@
     return !!b?.supplier&&["Supplier assigned","Order sent","Confirmed"].includes(b.status);
   }
   const shortageRows=rows=>rows.filter(r=>countsStock(r.item)&&r.unit&&(r.stock===null||r.topup>0));
+  // Compare unit equipment only where an Admin entered an inventory quantity.
+  // Inventory is in individual pieces: a crate of 24 glasses consumes 24.
+  // No product inventory record means no alert, not zero stock.
+  function unitInventoryAlerts(state,plan,{readyOnly=true}={}){
+   const inventory=state?.unitInventory||{},entries=Object.entries(inventory).filter(([,x])=>Number.isSafeInteger(x?.qty)&&x.qty>=0);
+   if(!entries.length)return [];
+   const clean=name=>String(name||"").toLowerCase().replace(/\\s*·\\s*warehouse-alc$/i,"").replace(/[^a-z0-9]+/g," ").trim();
+   const byName=new Map();
+   for(const [id,x] of entries){
+    const key=clean(x.name),list=byName.get(key)||[];list.push(id);byName.set(key,list);
+   }
+   const totals=new Map();
+   for(const r of weeklyAllocation(state,plan,{readyOnly})){
+    if(r.item.category!==ACCESSORIES||!r.unit)continue;
+    const matched=/^(?:stock|cclg)-(\\d+)-(?:each|crate|case|bottle|unit)-/.exec(String(r.item.id));
+    let id=matched?.[1]||"";
+    if(!Object.hasOwn(inventory,id)){
+     const candidates=byName.get(clean(r.item.name))||[];
+     id=candidates.length===1?candidates[0]:"";
+    }
+    if(!id||!Object.hasOwn(inventory,id))continue;
+    const product=inventory[id],needed=r.unit*Math.max(1,Number(r.item.pack)||1);
+    const current=totals.get(id)||{id,name:product.name,available:product.qty,required:0,byEvent:{}};
+    current.required+=needed;
+    for(const [eventId,line] of Object.entries(r.by||{}))current.byEvent[eventId]=(current.byEvent[eventId]||0)+line.qty*Math.max(1,Number(r.item.pack)||1);
+    totals.set(id,current);
+   }
+   return [...totals.values()].filter(x=>x.required>x.available).map(x=>({...x,shortage:x.required-x.available})).sort((a,b)=>a.name.localeCompare(b.name));
+  }
   const stockCategory=category=>({
     "Garnishes":"Garnishes","Syrups and purées":"Purées & syrups",
     [ACCESSORIES]:"CCLG & equipment","Alcohol":"Drinks · alcohol"
@@ -291,6 +324,6 @@
   }
   const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
-    itemList, venueFor, facilityProfile, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
+    itemList, venueFor, facilityProfile, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
   root.WeeklyPlanning = api;
 })(globalThis);
