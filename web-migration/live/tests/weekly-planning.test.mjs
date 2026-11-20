@@ -881,3 +881,30 @@ test("saved CCLG rerouting flags Operations and prepares separate revised and re
   assert.deepEqual(line.by[e.id].halls,[{hall:"Main Hall",qty:4}]);
  }finally{sql.close();}
 });
+
+test("Linen orders are separate, restricted to linen items, and carry a saved contact",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const {items}=await import("../public/cclg-engine.mjs");
+  const linen=Object.keys(items).find(id=>items[id][0]==="Linen");
+  const input={kind:"Linen",title:"Linen draft",date:"2026-11-28",venue:"Test venue",contactId:"2",
+   sessions:[{name:"Dinner",pax:60,hall:"Main Hall"}],cclg:{sessions:{Dinner:{style:"Buffet",qty:{[linen]:5}}}}};
+  const route="/api/planning/cclg";
+  assert.equal((await request(route,ROOT,{...input,cclg:{lines:{C103:{}}}})).status,422);
+  const created=await request(route,ROOT,input);assert.equal(created.status,201,await created.clone().text());
+  const {id}=await created.json();
+  const loaded=(await (await request(route+"/"+id,ROOT)).json()).order;
+  assert.equal(loaded.kind,"Linen");assert.equal(loaded.contactId,"2");assert.equal(loaded.dayName,"Test planner");
+  assert.equal((await request(route+"/"+id,ROOT,{...input,kind:"CCLG",expectedRevision:1},"PATCH")).status,422);
+  const list=(await (await request(route,ROOT)).json()).orders;
+  assert.equal(list[0].kind,"Linen");
+ }finally{sql.close();}
+});
+
+test("approved bride and groom names are carried through event-sheet review only when selected",()=>{
+ const {extractEventSheet,mergeEventSheet}=globalThis.WeeklyImport;
+ const sheet=extractEventSheet([[["Event date","21/11/2026"],["Venue","Test venue"],["Bride name","Example Bride"],["Groom name","Example Groom"]]]);
+ const e={staffing:{counts:{}},sessions:[],waiterShifts:[],calc:{}};
+ const result=mergeEventSheet(e,sheet,{brideName:"Example Bride"});
+ assert.equal(result.event.brideName,"Example Bride");assert.equal(result.event.groomName,undefined);
+});

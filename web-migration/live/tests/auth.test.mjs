@@ -36,6 +36,7 @@ class FakeD1 {
   if(q.startsWith("INSERT INTO auth_users")){if(this.users.some(x=>x.username.toLowerCase()===a[1].toLowerCase()))throw Error("duplicate username");this.users.push({id:a[0],username:a[1],password_hash:a[2],role:a[3],must_reset:a[4],created_at:a[5]});return {success:true};}
   if(q.startsWith("INSERT INTO auth_setup")){if(this.setup)throw Error("duplicate setup");this.setup=a[0];return {success:true};}
   if(q.startsWith("INSERT INTO auth_events")){this.events.push(a);return {success:true};}
+  if(q.startsWith("SELECT permissions_json FROM po_role_policies")||q.startsWith("SELECT role FROM weekly_planning_members"))return null;
   if(q.startsWith("SELECT permissions_json FROM auth_role_permissions"))return this.roleMatrix.get(a[0])||null;
   if(q.startsWith("SELECT failures,window_started FROM auth_login_attempts"))return this.attempts.get(a[0])||null;
   if(q.startsWith("INSERT INTO auth_login_attempts")){const old=this.attempts.get(a[0]);this.attempts.set(a[0],old?{failures:old.failures+1,window_started:old.window_started}:{failures:1,window_started:a[1]});return {success:true};}

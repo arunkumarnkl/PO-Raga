@@ -229,3 +229,45 @@ dialog:has(#cclg-work){width:min(1200px,98vw)}
 .report-controls{margin-bottom:14px;padding:10px;background:var(--pale);border:1px solid var(--line)}
 .report-group{margin:16px 0}.report-group h2 small{margin-left:7px;font-weight:500}
 @media print{.report-group h2{break-after:avoid}.report-group .grid{border:0}}
+.compact-plan-filters,.report-controls{display:flex;align-items:center;gap:4px 7px;flex-wrap:wrap;padding:4px 6px;margin-bottom:7px}
+:is(.compact-plan-filters,.report-controls) label{display:inline-flex;align-items:center;gap:3px;margin:0;font-size:12px}
+:is(.compact-plan-filters,.report-controls) :is(select,input:not([type="checkbox"])){width:auto;max-width:184px;padding:3px 5px;margin:0;min-height:27px;font-size:12px}
+.report-controls select[id="active-plan"]{max-width:205px}
+.plan-actions>summary{padding:3px 6px;cursor:pointer}
+.plan-actions[open]>.tools{padding:4px;background:var(--paper);border:1px solid var(--grid);border-radius:4px}
+.icon-action{display:inline-grid;place-items:center;min-width:32px;min-height:29px;padding:3px}
+.planning-report :is(th,td){vertical-align:top;white-space:normal;padding:4px 5px;line-height:1.23}
+.matrix-settings-grid,.contact-compact [data-contact-kind]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:start}
+.contact-compact>label{margin-bottom:6px}
+.contact-compact fieldset,.contact-compact p{grid-column:1/-1}
+.contact-compact :is(input,select){margin-top:2px;padding:4px 6px}
+.compact-matrix :is(th,td){padding:3px 5px}
+.compact-matrix input{width:76px;padding:3px 5px;margin:0}
+@media(max-width:480px){.matrix-settings-grid,.contact-compact [data-contact-kind]{grid-template-columns:1fr}}
+@media print{
+ #print-area .print-weekly-clean,#print-area .planning-report,#print-area .matrix{table-layout:fixed;width:100%;min-width:0}
+ #print-area :is(.print-weekly-clean,.planning-report,.matrix) :is(th,td){vertical-align:top;white-space:normal;overflow-wrap:anywhere;padding:3px;font-size:9px;line-height:1.19}
+ #print-area :is(.print-weekly-clean,.planning-report,.matrix) :is(.pax,.sub,.badge,.staff-shifts){white-space:normal;overflow-wrap:anywhere;font-size:inherit;line-height:inherit}
+ #print-area .staff-shifts{padding-left:0;list-style:none}
+ #print-area .matrix th:first-child{width:23%}
+ #print-area .stock-legend{font-size:9px}
+}
+.formula-rules .grid{max-height:420px;overflow:auto}
+.formula-fields{gap:4px 7px;margin:7px 0}
+.formula-fields label{display:flex;align-items:center;gap:4px}
+.formula-fields input{width:82px}.formula-fields :is(input,select){padding:3px 5px;margin:0}
+.compact-matrix small{display:block}
+.cclg-receipt{padding:6px;margin:6px 0;background:var(--pale);border:1px solid var(--line);border-radius:5px}
+
+:root[data-po-theme="grey"],:host([data-po-theme="grey"]){--navy:#354253;--blue:#465978;--pale:#e9edf1;--grid:#ccd4df;--line:#dbe1e8;background:#f4f6f8}
+:root[data-po-theme="dark"],:host([data-po-theme="dark"]){color-scheme:dark;--text:#edf2f9;--navy:#a5c6ee;--blue:#395879;--pale:#303b49;--grid:#4c5f73;--line:#425262;--paper:#202832;--muted:#b7c8dc;background:#181f28;color:var(--text)}
+:host([data-po-theme="dark"]) :is(button,input,select,textarea,dialog,.panel,.section td){background-color:#283340;color:#edf2f9;border-color:#4c5f73}
+:host([data-po-theme="dark"]) :is(.notice,#notice,.drawer-header){background:#263b52;color:#edf2f9}
+@media print{#print-area{color:#111;background:#fff}#print-area :is(th,.section td){color:#111;background:#eef0f3}#print-area .sub{color:#333}}
+
+@media print{
+ #print-area .stock-print table{width:100%;table-layout:fixed;min-width:0}
+ #print-area .stock-print :is(th,td){padding:2px 3px;vertical-align:top;font-size:9px;white-space:normal;overflow-wrap:anywhere}
+ #print-area .stock-print th:first-child{width:20%}
+ #print-area .stock-print .sub{font-size:inherit;line-height:1.15}
+}

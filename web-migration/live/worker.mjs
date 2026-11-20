@@ -1,4 +1,4 @@
-import {defaults,normalizePermissions} from "./public/permissions.mjs";
+import {POLICY_ROLES,defaults,normalizePermissions} from "./public/permissions.mjs";
 import recipeAtlas0 from "./generated-recipe-assets-0.mjs";
 import recipeAtlas1 from "./generated-recipe-assets-1.mjs";
 import recipeAtlas2 from "./generated-recipe-assets-2.mjs";
@@ -42,10 +42,15 @@ async function sessionFor(request,db){
  const session=await db.prepare("SELECT s.token_hash,s.csrf_token,s.expires_at,u.id,u.username,u.role,u.must_reset,p.permissions_json,a.finance,a.planner_contact_id FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id LEFT JOIN auth_role_permissions p ON p.role=u.role LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(hash,now()).first();
  if(!session)return null;
  session.finance=session.role==="Bartenders"&&Number(session.finance)===1;
- if(session.role!=="Admin"&&session.permissions_json){
-  try{session.permissions=normalizePermissions(JSON.parse(session.permissions_json));}
-  catch{session.permissions=defaults("");}
- }
+ const member=session.role==="Standard user"?await db.prepare("SELECT role FROM weekly_planning_members WHERE user_id=?").bind(session.id).first():null;
+ session.policyRole=session.finance?"Finance":member?.role||session.role;
+ let configured=null;
+ if(["Admin","Finance","GM","Planner"].includes(session.policyRole)){
+  try{configured=(await db.prepare("SELECT permissions_json FROM po_role_policies WHERE role=?").bind(session.policyRole).first())?.permissions_json;}
+  catch(e){if(!/no such table/i.test(e.message))throw e;}
+ }else configured=session.permissions_json;
+ try{session.permissions=configured?normalizePermissions(JSON.parse(configured),session.policyRole):defaults(session.policyRole);}
+ catch{session.permissions=session.role==="Admin"?defaults("Admin"):defaults("");}
  return session;
 }
 function authorized(session,role){return !!session&&(!role||session.role===role)&&!session.must_reset;}
@@ -213,27 +218,29 @@ async function deleteUser(db,session,userId){
  if(!results[0]?.meta?.changes)return fault(404,"USER_NOT_FOUND");
  return json({ok:true});
 }
-const publicProfile=session=>({ok:true,username:session.username,role:session.role,finance:session.finance===true,mustReset:!!session.must_reset,csrf:session.csrf_token,permissions:session.permissions??defaults(session.role)});
+const publicProfile=session=>({ok:true,username:session.username,role:session.role,finance:session.finance===true,policyRole:session.policyRole,mustReset:!!session.must_reset,csrf:session.csrf_token,permissions:session.permissions??defaults(session.policyRole||session.role)});
 async function rolePermissions(request,db,session){
  if(request.method==="GET"){
   const rows=(await db.prepare("SELECT role,permissions_json,revision FROM auth_role_permissions").all()).results||[];
-  return json({ok:true,roles:ROLES.map(role=>{
+  try{rows.push(...((await db.prepare("SELECT role,permissions_json,revision FROM po_role_policies").all()).results||[]));}catch(e){if(!/no such table/i.test(e.message))throw e;}
+  return json({ok:true,roles:POLICY_ROLES.map(role=>{
    const entry=rows.find(row=>row.role===role);
    if(!entry)return {role,revision:0,permissions:defaults(role)};
-   if(role==="Admin")return {role,revision:entry.revision,permissions:defaults(role)};
-   try{return {role,revision:entry.revision,permissions:normalizePermissions(JSON.parse(entry.permissions_json))};}
+
+   try{return {role,revision:entry.revision,permissions:normalizePermissions(JSON.parse(entry.permissions_json),role)};}
    catch{return {role,revision:entry.revision,permissions:defaults(""),needsRepair:true};}
   })});
  }
  if(request.method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
  const info=await body(request);
- if(!["Standard user","Bartenders"].includes(info.role)||!Number.isSafeInteger(info.expectedRevision)||info.expectedRevision<0)return fault(422,"INVALID_PERMISSIONS");
- let permissions;try{permissions=normalizePermissions(info.permissions);}catch(e){return fault(422,e.message);}
+ if(!POLICY_ROLES.includes(info.role)||!Number.isSafeInteger(info.expectedRevision)||info.expectedRevision<0)return fault(422,"INVALID_PERMISSIONS");
+ let permissions;try{permissions=normalizePermissions(info.permissions,info.role);}catch(e){return fault(422,e.message);}
  const args=[JSON.stringify(permissions),session.id,now(),info.role,info.expectedRevision];
+ const roleTable=["Standard user","Bartenders"].includes(info.role)?"auth_role_permissions":"po_role_policies";
  const stmt=info.expectedRevision===0?
-  db.prepare("INSERT OR IGNORE INTO auth_role_permissions(permissions_json,updated_by,updated_at,role,revision) VALUES (?,?,?,?,?+1)"):
-  db.prepare("UPDATE auth_role_permissions SET permissions_json=?,updated_by=?,updated_at=?,revision=revision+1 WHERE role=? AND revision=?");
+  db.prepare("INSERT OR IGNORE INTO "+roleTable+"(permissions_json,updated_by,updated_at,role,revision) VALUES (?,?,?,?,?+1)"):
+  db.prepare("UPDATE "+roleTable+" SET permissions_json=?,updated_by=?,updated_at=?,revision=revision+1 WHERE role=? AND revision=?");
  const result=await db.batch([
   stmt.bind(...args),
   db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) SELECT ?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"role_permissions_updated:"+info.role,now())
@@ -297,21 +304,28 @@ async function route(request,env){
   return json({ok:true,templates});
  }
  if(path==="/api/po/workspace-settings"){
-  if(method==="GET"){
-   const settings=await env.DB.prepare("SELECT navigation,theme FROM po_workspace_settings WHERE singleton=1").first();
-   return json({ok:true,navigation:settings?.navigation||"tabs",theme:settings?.theme||"plum"});
-  }
+  const scopes=["workspace","planning","drinks","cclg","linen","staffing"],themes=["plum","sage","gold","grey","dark"];
+  const preferences=async()=>{
+   const legacy=await env.DB.prepare("SELECT navigation,theme FROM po_workspace_settings WHERE singleton=1").first();
+   let rows=[];try{rows=(await env.DB.prepare("SELECT scope,theme FROM po_workspace_appearance").all()).results||[];}
+   catch(e){if(!/no such table/i.test(e.message))throw e;}
+   const sectionThemes=Object.fromEntries(rows.filter(r=>scopes.includes(r.scope)&&themes.includes(r.theme)).map(r=>[r.scope,r.theme]));
+   return {ok:true,navigation:legacy?.navigation||"tabs",theme:sectionThemes.workspace||legacy?.theme||"plum",...(rows.some(r=>r.scope!=="workspace")?{sectionThemes:Object.fromEntries(Object.entries(sectionThemes).filter(([key])=>key!=="workspace"))}:{})};
+  };
+  if(method==="GET")return json(await preferences());
   if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
   if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
   if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
-  const {navigation,theme}=await body(request);
-  if(!["tabs","wizard","workbench"].includes(navigation)||!["plum","sage","gold"].includes(theme))return fault(422,"INVALID_WORKSPACE_SETTINGS");
-  const stamp=now();
+  const {navigation,theme,scope="workspace"}=await body(request);
+  if(!["tabs","wizard","workbench"].includes(navigation)||!scopes.includes(scope)||!(themes.includes(theme)||scope!=="workspace"&&theme==="inherit"))return fault(422,"INVALID_WORKSPACE_SETTINGS");
+  const stamp=now(),legacyTheme=["plum","sage","gold"].includes(theme)?theme:"plum";
+  const appearance=theme==="inherit"?env.DB.prepare("DELETE FROM po_workspace_appearance WHERE scope=?").bind(scope):
+   env.DB.prepare("INSERT INTO po_workspace_appearance(scope,theme) VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET theme=excluded.theme").bind(scope,theme);
   await env.DB.batch([
-   env.DB.prepare("INSERT INTO po_workspace_settings (singleton,navigation,theme,updated_by,updated_at) VALUES (1,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET navigation=excluded.navigation,theme=excluded.theme,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(navigation,theme,session.id,stamp),
-   env.DB.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"po_workspace_settings_updated",stamp)
+   ...(scope==="workspace"?[env.DB.prepare("INSERT INTO po_workspace_settings (singleton,navigation,theme,updated_by,updated_at) VALUES (1,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET navigation=excluded.navigation,theme=excluded.theme,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(navigation,legacyTheme,session.id,stamp)]:[]),
+   appearance,env.DB.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"po_workspace_settings_updated:"+scope,stamp)
   ]);
-  return json({ok:true,navigation,theme});
+  return json(await preferences());
  }
  if(path==="/api/po/company-profile"){
   const fields=["companyName","address","phone","email","website","vatNumber","registrationNumber","purchasingContact","poFooter"];

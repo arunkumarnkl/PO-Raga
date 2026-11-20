@@ -159,6 +159,8 @@ jobs:
         run: |
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0015_po_email_templates.sql
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0016_cclg_orders.sql
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0017_po_workspace_appearance.sql
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0018_po_role_policies.sql
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT singleton,templates FROM po_email_templates LIMIT 0"
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT id,revision FROM cclg_orders LIMIT 0"
       - name: Populate product SKUs and missing CCLG equipment

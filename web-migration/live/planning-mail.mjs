@@ -54,7 +54,9 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
   }
  }else if(input.kind==="cclg"){
   if(events.length!==1)invalid("Choose one CCLG event.");
-  const e=events[0],deliveries=e.cclg?.deliveries||[],updates=e.cclg?.routingUpdates||[],eventVenue=venue(e)?.name||"";
+  const e=events[0],kind=e.kind==="Linen"||input.orderType==="Linen"?"Linen":"CCLG";
+  const order=e.kind==="Linen"||kind==="CCLG"?e.cclg:e.linen;
+  const deliveries=order?.deliveries||[],updates=order?.routingUpdates||[],eventVenue=venue(e)?.name||"";
   if(!deliveries.length&&!updates.length)invalid("Open the CCLG builder and use Preview & save PO before emailing.");
   const norm=globalThis.WeeklyMethod.norm;
   const sources=updates.length?updates.flatMap(d=>[...d.from,...d.to]):deliveries.map(d=>d.source);
@@ -67,9 +69,9 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
     " · "+d.hall+" · "+(d.pack>1?d.order+" crate(s) × "+d.pack+" ("+d.qty+" required)":d.order+" units"));
    const removed=updates.filter(d=>d.from.some(x=>norm(x)===norm(source))&&!d.to.some(x=>norm(x)===norm(source))).map(d=>d.name);
    if(updates.length)lines.unshift(...removed.map(name=>"Please remove from the previous order: "+name));
-   const type=updates.length?"revised CCLG":"CCLG",label=warehouse?source:vendor.vendor_name,reference=e.no||e.id;
+   const type=updates.length?"revised "+kind:kind,label=warehouse?source:vendor.vendor_name,reference=e.no||e.id;
    const details=[type+" purchase order "+reference,"Event: "+shortEvent(e,venue(e)),e.deliveryAddress?"Delivery address: "+e.deliveryAddress:"",
-    "Supplier: "+label,"",...lines].filter((v,i)=>v||i===4).join("\n");
+    e.dayName?"Contact: "+[e.dayName,e.dayPhone].filter(Boolean).join(" · "):"","Supplier: "+label,"",...lines].filter((v,i)=>v||i===4).join("\n");
    drafts.push({kind:"cclg",id:warehouse?(source==="Warehouse-ALC"?"warehouse-alc":"warehouse"):String(vendor.id),label,from:routes.gmailSender||"",replyTo:routes.poFrom,to,cc:"",
     eventIds:[e.id],orderKey:await digest([reference,e.date,eventVenue,e.deliveryAddress||"",lines]),
     ...renderMail(templates,"po",{type,reference,venue:eventVenue,date:dateLabel(e.date),recipient:label,details})});

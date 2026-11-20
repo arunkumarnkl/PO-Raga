@@ -18,12 +18,12 @@ function packages(event){
  }
  return rows.length?rows:fallback("packages");
 }
-function suppliers(event,service){
+function suppliers(event,service,directory){
  const bookings=event.bookings||{};
  const pairs=[
-  ["Drinks",event.drinkSupplier],["CCLG",bookings.CCG?.supplier],
+  ["Drinks",event.drinkSupplier],...(event.reportDrinkRoutes||[]).map(src=>["Drinks",src==="Unit"?"Warehouse / Unit":src==="warehouse-alc"?"Warehouse-ALC":src==="Supplier"?"Champers":src.startsWith("vendor:")?directory.get("vendor-"+src.slice(7)):src]),["CCLG",bookings.CCG?.supplier],
   ["Linen",bookings.Linen?.supplier],["Ice",bookings.Ice?.supplier],
-  ...(event.cclg?.deliveries||[]).map(line=>["CCLG",line.source])
+  ...(event.cclg?.deliveries||[]).map(line=>["CCLG",line.source]),...(event.linen?.deliveries||[]).map(line=>["Linen",line.source])
  ];
  const selected=pairs.filter(([kind,name])=>label(name)&&!["venue provided","unassigned"].includes(key(name))&&(!service||service===kind))
   .map(([kind,name])=>group(["warehouse","warehouse / unit"].includes(key(name))?"Warehouse / Unit":name,kind));
@@ -35,12 +35,12 @@ function assigned(kind,id,lookup){
   planners:"Planner not in directory",venues:"Venue not in directory",staffing:"Agency not in directory"
  })[kind]}];
 }
-export function groupPlanningEvents(events,kind,{people=[],venues=[],teams=[],service=""}={}){
+export function groupPlanningEvents(events,kind,{people=[],venues=[],teams=[],service="",supplierDirectory=[]}={}){
  // Work only with events already projected for the current account.
  const mapById=rows=>new Map(rows.map(row=>[String(row.id),row.name]));
- const plannerNames=mapById(people),venueNames=mapById(venues),teamNames=mapById(teams),groups=new Map();
+ const plannerNames=mapById(people),venueNames=mapById(venues),teamNames=mapById(teams),groups=new Map(),supplierNames=mapById(supplierDirectory);
  for(const event of events){
-  const entries=kind==="packages"?packages(event):kind==="suppliers"?suppliers(event,service):
+  const entries=kind==="packages"?packages(event):kind==="suppliers"?suppliers(event,service,supplierNames):
    kind==="planners"?assigned(kind,event.plannerId,plannerNames):kind==="venues"?assigned(kind,event.venueId,venueNames):
    kind==="staffing"?assigned(kind,event.staffing?.teamId,teamNames):[];
   for(const {id,label,detail} of entries){

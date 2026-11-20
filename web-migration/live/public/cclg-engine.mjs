@@ -14,7 +14,7 @@ function entries(value,limit){
  if(list.length>limit||list.some(([k])=>["__proto__","constructor","prototype"].includes(k)))throw Error("Invalid CCLG entries.");
  return list;
 }
-export function cleanOrder(raw){
+export function cleanOrder(raw,kind="CCLG"){
  if(!raw)return null;
  const sessions=Object.fromEntries(entries(raw.sessions,20).map(([k,s])=>{
   const out={style:cleanText(s.style),hall:cleanText(s.hall,65)};
@@ -31,6 +31,7 @@ export function cleanOrder(raw){
   if(!Object.hasOwn(items,id))throw Error("Unknown CCLG item.");
   return [id,{source:cleanText(l.source,160),variety:cleanText(l.variety),sku:cleanText(l.sku,64),reuse:l.reuse===true,...(typeof l.autoRoute==="boolean"?{autoRoute:l.autoRoute}:{})}];
  }));
+ if(kind==="Linen"&&[...Object.keys(lines),...Object.values(sessions).flatMap(s=>Object.keys(s.qty)),...(raw.deliveries||[]).map(d=>d.id)].some(id=>items[id]?.[0]!=="Linen"))throw Error("Linen orders can only contain linen items.");
  const deliveries=(raw.deliveries??[]).map(d=>({id:cleanText(d.id,20),hall:cleanText(d.hall,120),name:cleanText(d.name,200),variety:cleanText(d.variety),source:cleanText(d.source,160),qty:number(d.qty),pack:number(d.pack),order:number(d.order)}));
  if(deliveries.length>2000)throw Error("Too many CCLG deliveries.");
  const linkedGlassSkus=Array.isArray(raw.linkedGlassSkus)?[...new Set(raw.linkedGlassSkus.filter(x=>typeof x==="string"&&/^\d{1,24}$/.test(x)))].slice(0,100):[];
@@ -117,4 +118,53 @@ export function glassCrateSize(product){
  if(!Number.isSafeInteger(pack)||pack<1)return 0;
  if(pack===1&&!/crate/i.test(product.unit||""))return 0;
  return pack;
+}
+
+export const ruleSessions=["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"];
+export const ruleCourses=["Starter","Main","Dessert"];
+export const ruleBases=["guests","tables","fixed"];
+export const cclgRuleKey=(style,session,course,id)=>[style,session,course,id].join("|");
+export function cleanCCLGRules(raw){
+ const output={};
+ for(const [key,entry] of entries(raw,3000)){
+  const [style,session,course,id,...rest]=key.split("|");
+  if(rest.length||!Object.hasOwn(rules,style)||!ruleSessions.includes(session)||!Object.hasOwn(items,id)||
+   !(course===""||style==="Table service"&&session!=="Reception"&&ruleCourses.includes(course))||
+   !entry||!ruleBases.includes(entry.base)||typeof entry.factor!=="number"||!Number.isFinite(entry.factor)||entry.factor<0||entry.factor>10000)
+   throw Error("Invalid CCLG formula rule.");
+  output[key]={base:entry.base,factor:entry.factor,min:number(entry.min??0)};
+ }
+ return output;
+}
+export function evaluateCCLGRule(entry,guests,tables){
+ if(!guests)return 0;
+ const basis=entry.base==="guests"?guests:entry.base==="tables"?tables:1;
+ return Math.max(entry.min||0,Math.ceil(basis*entry.factor-1e-8));
+}
+export function explainCCLGRule(entry){
+ if(!entry)return "Built-in rule";
+ const base=entry.base==="fixed"?String(entry.factor):(entry.base==="guests"?"Guests":"Tables")+" × "+entry.factor;
+ return entry.min?base+" · min "+entry.min:base;
+}
+export function cclgQuantity(id,session,settings,overrides={},course=null){
+ const style=settings.style,name=session.name;
+ const activeRule=c=>overrides[cclgRuleKey(style,name,c,id)];
+ const evaluate=r=>evaluateCCLGRule(r,session.pax,settings.tables||0);
+ const plated=style==="Table service"&&name!=="Reception";
+ const builtinPart=c=>{
+  const expr=rules[style]?.[c]?.[id];
+  return expr?.includes("GET INPUT")&&["C104","C116s","C112s"].includes(id)&&!settings.dessert?0:formula(expr,session.pax,settings.tables||0);
+ };
+ if(course){
+  const override=activeRule(course);
+  return {quantity:override?evaluate(override):builtinPart(course),basis:override?explainCCLGRule(override):rules[style]?.[course]?.[id]||"Built-in rule · no course quantity"};
+ }
+ if(activeRule(""))return {quantity:evaluate(activeRule("")),basis:explainCCLGRule(activeRule(""))};
+ if(plated&&ruleCourses.some(c=>activeRule(c))){
+  const parts=ruleCourses.map(c=>({course:c,...cclgQuantity(id,session,settings,overrides,c)}));
+  return {quantity:parts.reduce((n,p)=>n+p.quantity,0),basis:parts.map(p=>p.course+": "+p.quantity).join(" · ")};
+ }
+ const meal=Object.keys(rules.Buffet).find(k=>k.toLowerCase()===name.toLowerCase())||(name==="Reception"?"Drinks":"");
+ const basis=plated?ruleCourses.map(c=>rules[style]?.[c]?.[id]).filter(Boolean).join(" + "):rules[style]?.[meal]?.[id];
+ return {quantity:suggestion(id,session,settings),basis:basis?("Built-in · "+basis):"Built-in service rules"};
 }
