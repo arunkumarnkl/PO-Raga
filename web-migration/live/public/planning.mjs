@@ -637,7 +637,7 @@ function reportBody(){
    return "<tr>"+td(lines([dateText(e.date),e.no&&"Event "+e.no,e.title]))+
     td(lines([venue?.name,nameOf(state.people,e.plannerId)]))+
     td(lines(e.sessions.map(x=>x.name+" · "+x.pax+(x.hall?" · "+x.hall:""))))+
-    td(lines([s.staff,...staffing,...shifts]))+
+    td(lines([s.staff,byId(state.teams,e.staffing.teamId)?.name,...staffing,...shifts]))+
     td(lines(["Drinks · "+s.po,s.ordering,"CCLG · "+cc,"Unit · "+s.unit,"Linen · "+s.bookings[1],"Ice · "+s.bookings[2]]))+"</tr>";
   }).join("")||empty("No events match this view.",5),"planning-report");
 }

@@ -23,7 +23,7 @@ let emailSettings={revision:0,gmailAddress:"test.person@gmail.com",gmailSetup:fa
 let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
 const allMeals=["Breakfast","Lunch","Dinner"];
 let appearance={navigation:"tabs",theme:"plum"},priceRevision=1,priceRequest=null;
-let priceRows=[["Supplier","54",8,"Pack",""]];
+let priceRows=[["Champers","54",8,"Pack",""]];
 let productRevision=1,lastProductEdit=null;
 let productRows=[["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","available_locations"],
  [54,"Still Water","Water",1000,"ml","Supplier",1000,12,8,"Pack",""]];
@@ -387,7 +387,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await page.evaluate(()=>window.planningSheetPrinted),true);
  await page.getByRole("button",{name:"View report",exact:true}).click();
  await page.getByRole("heading",{name:"Planning Report",exact:true}).waitFor();
- assert.match(await page.locator(".planning-report").innerText(),/Example/);
+ assert.match(await page.locator("#screen .planning-report").innerText(),/WP-21.*Example Agency/s);
  await page.evaluate(()=>{window.print=()=>{window.planningPrinted=document.body.classList.contains("printing-planning")&&document.querySelector("#planning-host").shadowRoot.getElementById("print-area").textContent.includes("Planning Report");};});
  await page.getByRole("button",{name:"Print planning report",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.planningPrinted),true);
