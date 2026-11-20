@@ -230,7 +230,7 @@
   function unitInventoryAlerts(state,plan,{readyOnly=true}={}){
    const inventory=state?.unitInventory||{},entries=Object.entries(inventory).filter(([,x])=>Number.isSafeInteger(x?.qty)&&x.qty>=0);
    if(!entries.length)return [];
-   const clean=name=>String(name||"").toLowerCase().replace(/\\s*·\\s*warehouse-alc$/i,"").replace(/[^a-z0-9]+/g," ").trim();
+   const clean=name=>String(name||"").toLowerCase().replace(/\s*·\s*warehouse-alc$/i,"").replace(/[^a-z0-9]+/g," ").trim();
    const byName=new Map();
    for(const [id,x] of entries){
     const key=clean(x.name),list=byName.get(key)||[];list.push(id);byName.set(key,list);
@@ -238,7 +238,7 @@
    const totals=new Map();
    for(const r of weeklyAllocation(state,plan,{readyOnly})){
     if(r.item.category!==ACCESSORIES||!r.unit)continue;
-    const matched=/^(?:stock|cclg)-(\\d+)-(?:each|crate|case|bottle|unit)-/.exec(String(r.item.id));
+    const matched=/^(?:stock|cclg)-(\d+)-(?:each|crate|case|bottle|unit)-/.exec(String(r.item.id));
     let id=matched?.[1]||"";
     if(!Object.hasOwn(inventory,id)){
      const candidates=byName.get(clean(r.item.name))||[];
