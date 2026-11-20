@@ -1,13 +1,13 @@
 (function (root) {
   "use strict";
 
-  const STAFF = ["Floor waiter","Bar staff","Bartender","Flairtender","Hostess","Butler","Wine waiter","Mixologist","Event Manager"];
+  const STAFF = ["Floor waiter","Bar staff","Bartender","Flairtender","Hostess","Butler","Wine waiter","Mixologist","Event Manager","Cloakroom attendant"];
   const LEGACY_STAFF = ["Cloakroom attendant"];
   const ROLE_ALIASES = {"Floor waiter":["Floor staff","Waiter","Porter"],"Event Manager":["Floor manager","Manager","Supervisor"],"Bar staff":["Bar Back"],"Flairtender":["Flair Bartender"]};
   const roleKeys = role => [role,...(Object.hasOwn(ROLE_ALIASES,role)?ROLE_ALIASES[role]:[])];
   const staffCount = (staff,role) => Math.max(0,Number(roleKeys(role).map(k=>staff?.counts?.[k]).find(v=>v!==undefined)||0));
   const staffAssignment = (staff,role) => roleKeys(role).map(k=>staff?.assignments?.[k]).find(Boolean)||"";
-  const staffRoles = staff => [...STAFF,...LEGACY_STAFF.filter(k=>staffCount(staff,k)||staffAssignment(staff,k))];
+  const staffRoles = staff => [...new Set([...STAFF,...LEGACY_STAFF.filter(k=>staffCount(staff,k)||staffAssignment(staff,k))])];
   const DRINKS = ["Water", "Juice", "Fizzy drinks", "Mixers", "Alcohol", "Garnishes", "Syrups and purées", "Other drinks"];
   const ACCESSORIES = "Accessories and equipment";
   // Reusable service equipment, ice and garnishes are dispatched from Unit without stock counts.
