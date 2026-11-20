@@ -790,6 +790,22 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    emailStatus.textContent=routing.directMail?"Microsoft 365 connection is configured.":"Direct sending requires a Microsoft 365 connection for the sender mailboxes.";
   }catch(e){emailStatus.textContent=e.message;}
  }
+ $("admin-email-routing-save").addEventListener("click",async()=>{
+  const btn=$("admin-email-routing-save");btn.disabled=true;
+  emailStatus.textContent="Saving email routing…";
+  try{
+   const routing=await call("/api/po/email-routing","POST",{
+    staffingFrom:emailStaffing.value.trim(),
+    staffingCc:$("admin-email-staffing-cc").value.trim(),
+    poFrom:emailPO.value.trim()
+   });
+   emailStaffing.value=routing.staffingFrom;
+   $("admin-email-staffing-cc").value=routing.staffingCc;
+   emailPO.value=routing.poFrom;
+   emailStatus.textContent="Email routing saved. Confirm Microsoft 365 Send As permissions before dispatch.";
+  }catch(e){emailStatus.textContent=e.message;}
+  finally{btn.disabled=false;}
+ });
  let opsNode,opsRoot,opsMount;
  async function showOperations(section,target){
   if(getProfile()?.role!=="Admin"||!target)return;
