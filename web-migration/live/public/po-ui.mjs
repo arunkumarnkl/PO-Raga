@@ -1055,8 +1055,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   const version=workspaceSerial;
   if(!canPreview()||savingVersion===version||exportVersion===version)return;
   if(savedDraft&&!dirty){
-   if(result.routingAlert)say(result.routingAlert);
-   if(returnAfterSave&&planningContext&&!result.routingAlert)returnToPlanning("saved");
+   if(returnAfterSave&&planningContext)returnToPlanning("saved");
    else if($("po-word-export").hidden)await showSavedPreviews();
    return;
   }
