@@ -732,10 +732,13 @@ function agencyStaffReport(events){
  for(const e of events){
   const st=e.staffing||{},team=st.teamId,shifts=e.specialShifts||[];
   const floor=E.staffCount(st,"Floor waiter"),bar=M.barStaffTotal(st);
-  if(team||floor||bar||e.waiterShifts?.length||e.barShifts?.length){
-   put(team,e,"floor",hours(e.waiterShifts),floor);
-   put(team,e,"bar",hours(e.barShifts),bar);
-  }
+  // Each shift can come from its own agency; leave the main agency as the default.
+  if(e.waiterShifts?.length)for(const shift of e.waiterShifts)
+   put(shift.agencyId||team,e,"floor",hours([shift]),Number(shift.count)||0);
+  else if(floor)put(team,e,"floor",0,floor);
+  if(e.barShifts?.length)for(const shift of e.barShifts)
+   put(shift.agencyId||team,e,"bar",hours([shift]),Number(shift.count)||0);
+  else if(bar)put(team,e,"bar",0,bar);
   for(const x of shifts){
    const record=byId(state.staffRecords||[],E.staffAssignment(st,x.role));
    const target=record?.agencyId||team;
@@ -753,7 +756,7 @@ function agencyStaffReport(events){
   return "<tr>"+values.map(v=>td(html(v))).join("")+"</tr>";
  }).join("");
  return table(heads,rows||empty("No agency hours recorded in these events.",heads.length),"planning-report compact-matrix")+
-  '<p class="muted">Staff Nos totals role assignments per event; a person working multiple events is counted in each event. Hours include saved floor, bar and specialist shifts; manager Single/Double shifts are counted separately because hourly durations are not recorded.</p>';
+  '<p class="muted">Staff Nos totals role assignments per event; a person working multiple events is counted in each event. Hours are allocated to the agency selected on each shift; Staff Nos counts recorded shift assignments. Specialist hours are included where recorded. Manager Single/Double shifts are counted separately because their hours are not recorded.</p>';
 }
 
 function reportData(){
