@@ -42,7 +42,7 @@ const exportOptions=(record,snapshot,masters)=>{
  }));
  const defaults={};
  for(const source of sources){
-  const matching=masters.vendors.find(v=>String(v.vendor_name||"").trim().toLowerCase()===(source==="Majestics"?"majestic":source).toLowerCase());
+  const matching=masters.vendors.find(v=>String(v.vendor_name||"").trim().toLowerCase()===(source==="Majestics"?"majestic":source==="Supplier"?"champers":source).toLowerCase());
   if(matching&&source!=="Unit")defaults[source]=String(matching.id);
  }
  const venue=masters.venues.find(v=>String(v.name||"").trim().toLowerCase()===String(record.venue||"").trim().toLowerCase());
@@ -351,4 +351,3 @@ if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
  }
  return refuse("NOT_FOUND",404);
 }
-

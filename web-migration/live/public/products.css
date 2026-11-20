@@ -1,0 +1,8 @@
+.product-editor-strip{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .55rem;padding:.4rem .65rem;border-bottom:1px solid #ddd}
+.product-editor-strip h4{margin:0;min-width:6rem}
+.product-editor-strip label{display:inline-flex;align-items:center;gap:.3rem;margin:0}
+.product-editor-strip button,.product-editor-strip select,.product-editor-strip input{margin:0;min-height:1.85rem;width:auto}
+#admin-ingredient-editor .admin-edit-form:empty{display:none}
+#admin-ingredient-editor [data-product-editor] td{padding:.35rem .6rem}
+#admin-ingredient-editor [data-product-editor] .admin-fields{display:flex;flex-wrap:wrap;align-items:end;gap:.4rem}
+#admin-ingredient-editor [data-product-editor] fieldset{display:flex;flex-wrap:wrap;gap:.5rem}

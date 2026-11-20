@@ -40,7 +40,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   const matches=(options?.contacts||[]).filter(item=>cleanName(item.name)===cleanName(name));
   return matches.length===1?matches[0]:null;
  };
- const sourceLabel=source=>source==="Unit"?"Warehouse":source;
+ const sourceLabel=source=>source==="Unit"?"Warehouse":source==="Supplier"?"Champers":source;
  const pickers=new Map();
  function searchable(id,items,chosen,{showMeta=false,searchMeta=false}={}){
   const field=$(id),wrap=el("div"),toggle=el("button",""),list=el("div");
@@ -341,7 +341,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  function fillSelect(id,values,allLabel){
   const select=$(id),previous=select.value;select.replaceChildren();
   const first=el("option",allLabel);first.value="";select.append(first);
-  for(const entry of values){const o=el("option",id==="po-filter-supplier"&&entry==="Unit"?"Warehouse":id==="po-filter-category"?categoryText(entry):entry);o.value=entry;select.append(o);}
+  for(const entry of values){const o=el("option",id==="po-filter-supplier"?sourceLabel(entry):id==="po-filter-category"?categoryText(entry):entry);o.value=entry;select.append(o);}
   select.value=values.includes(previous)?previous:"";
  }
  function renderTable(){
@@ -864,7 +864,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   const previews=[];
   for(const source of info.sources){
    const card=el("article");card.className="po-export-supplier";card.dataset.poPreviewSource=source;
-   const unit=source==="Unit",group=el("h4",unit?"Warehouse PO":source+" PO"),label=el("label",unit?"Event No":"Supplier");
+   const unit=source==="Unit",group=el("h4",unit?"Warehouse PO":sourceLabel(source)+" PO"),label=el("label",unit?"Event No":"Supplier");
    const toolbar=el("div");toolbar.className="po-export-toolbar";
    const eventNo=el("input");eventNo.maxLength=60;eventNo.value=info.eventNumber||value("po-event-no");eventNo.placeholder="Required for warehouse PO";
    const select=el("select");select.setAttribute("aria-label","Supplier for "+source);

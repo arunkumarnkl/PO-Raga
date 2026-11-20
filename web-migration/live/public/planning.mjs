@@ -386,7 +386,7 @@ function allocateStock(e,preset={}){
   ${td(stockQty(r.totalBase/unit.factor)+" "+html(r.item.unit),"num")}
   ${td(free===null?"Not counted":free,"num")}
   ${td(`<input aria-label="${html("Warehouse quantity for "+r.item.name)}" name="w${i}" type="number" min="0" max="${Math.floor(r.totalBase/unit.factor)}" step="1" required value="${preset[r.id]??r.warehouseQty}">`,"compact")}
-  ${td(`<select aria-label="${html("Direct destination for "+r.item.name)}" name="s${i}">${options(["Supplier","Majestics"],r.directSource)}</select>`,"compact")}
+  ${td(`<select aria-label="${html("Direct destination for "+r.item.name)}" name="s${i}">${options([["Supplier","Champers"],["Majestics","Majestics"]],r.directSource)}</select>`,"compact")}
   ${td(`<span data-direct="${i}"></span>`,"num")}</tr>`;
  }).join(""),"wide allocation-grid");
  const groups=["All items",...new Set(rows.map(r=>r.group))];
@@ -1033,7 +1033,7 @@ function printWeeklyPO(only=null){
     const printRows=rows=>Object.entries(Object.groupBy(rows,x=>E.stockCategory(x.item.category))).map(([group,items])=>
       `<tr class="section"><td colspan="3">${html(group)}</td></tr>`+
       items.map(x=>`<tr>${td(html(x.item.name))}${td(html(x.qty),"num")}${td(html(units(x.item)))}</tr>`).join("")).join("");
-    return `<section class="print-page"><h2>${html(eventLabel(e))}</h2><p>${html(dateText(e.date,true))} · ${html(e.po.number)} · Revision ${e.po.revision} · ${html(e.po.status)}</p><p>Weekly internal copy. Use the linked PO for supplier-ready documents.</p>${Object.entries(by).map(([source,rows])=>`<h3>${html(source==="Unit"?"Warehouse / Unit":source)}</h3>${table(["Item","Qty","Unit"],printRows(rows))}`).join("")}</section>`;
+    return `<section class="print-page"><h2>${html(eventLabel(e))}</h2><p>${html(dateText(e.date,true))} · ${html(e.po.number)} · Revision ${e.po.revision} · ${html(e.po.status)}</p><p>Weekly internal copy. Use the linked PO for supplier-ready documents.</p>${Object.entries(by).map(([source,rows])=>`<h3>${html(source==="Unit"?"Warehouse / Unit":source==="Supplier"?"Champers":source)}</h3>${table(["Item","Qty","Unit"],printRows(rows))}`).join("")}</section>`;
   }).join("");
   window.print();
 }

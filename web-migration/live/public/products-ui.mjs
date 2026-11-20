@@ -22,13 +22,22 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  const search=toolbar(container);
  search.placeholder="Search SKU, product, category or location";
  const tools=search.closest(".admin-edit-toolbar");
- if(mayAdd)tools.append(action("+ Add warehouse item",()=>add({warehouse:true})),action("+ Add glass crate",()=>add({glass:true})));
+ const section=title=>{const group=element("section");group.className="product-editor-strip";group.append(element("h4",title));return group;};
+ if(!document.querySelector('link[href="/products.css"]')){
+  const css=document.createElement("link");css.rel="stylesheet";css.href="/products.css";document.head.append(css);
+ }
+ const productTools=section("Product edit"),filters=section("Filters");
+ const searchLabel=search.closest("label")||search;
+ filters.append(searchLabel);for(const node of [...tools.children])productTools.append(node);tools.remove();
+ container.append(productTools,filters);
+ const startNew=seed=>{resetInline();productTools.after(panel);add(seed);};
+ if(mayAdd)productTools.append(action("+ Add warehouse item",()=>startNew({warehouse:true})),action("+ Add glass crate",()=>startNew({glass:true})));
  const filter=element("select"),label=element("label","Availability ");
  filter.append(new Option("All products and references",""),...columns(m).map(c=>new Option(c.name,c.key)),
   new Option("Supplier to assign","needs-supplier"),new Option("Unmatched warehouse references","unmatched"));
- label.append(filter);tools.append(label);
+ label.append(filter);filters.append(label);
  const panel=element("div");panel.className="admin-edit-form";panel.id="admin-current-edit";
- container.append(panel);
+ productTools.after(panel);
  const wrap=element("div"),table=element("table"),head=table.createTHead().insertRow(),body=table.createTBody();
  wrap.className="admin-directory";wrap.append(table);container.append(wrap);
  const locationCols=columns(m);
@@ -42,23 +51,38 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  const pending=m.productAvailability?.unmatched||[];
  const categories=[...new Set(records.map(r=>r.p.category).filter(Boolean))].sort();
  const category=element("select"),categoryLabel=element("label","Category ");
- category.append(new Option("All categories",""),...categories.map(v=>new Option(v,v)));categoryLabel.append(category);tools.append(categoryLabel);
+ category.append(new Option("All categories",""),...categories.map(v=>new Option(v,v)));categoryLabel.append(category);filters.append(categoryLabel);
  const chosen=new Set(),count=element("span"),visible=[];
  if(mayEdit){
-  const field=element("select"),value=element("input"),report=element("span");
-  for(const [key,title] of [["category","Category"],["case size","Units per pack / glasses per crate"],["unit","Unit"],["Source","PO source"]])field.append(new Option(title,key));
-  field.setAttribute("aria-label","Batch field");value.placeholder="New value";value.setAttribute("aria-label","Batch value");
-  const apply=action("Apply to selected",async()=>{
-   if(!chosen.size||chosen.size>50){report.textContent="Select 1–50 products.";return;}
-   const v=value.value.trim();
-   if(!v||field.value==="case size"&&(!Number.isSafeInteger(Number(v))||Number(v)<1)||field.value==="category"&&!categories.includes(v)||field.value==="Source"&&!["Supplier","Majestics","Unit"].includes(v)){report.textContent="Enter a valid value for the selected field.";return;}
+  const mode=element("select"),location=element("select"),report=element("span");
+  mode.setAttribute("aria-label","Location change");location.setAttribute("aria-label","Batch location");
+  mode.append(new Option("Add location","add"),new Option("Remove location","remove"),new Option("Set as only location","replace"));
+  location.append(new Option("Choose location",""),...locationCols.filter(c=>normal(c.name)!=="supplier").map(c=>new Option(c.name,c.key)));
+  const apply=action("Apply locations",async()=>{
+   if(!chosen.size||chosen.size>50||!location.value){report.textContent="Select 1–50 products and choose a location.";return;}
+   const operations=[];
+   for(const index of chosen){
+    const prev=loc(m,product(m,m.rows[index]).id).selected;
+    const next=new Set(mode.value==="replace"?[]:prev);
+    if(mode.value==="remove")next.delete(location.value);else next.add(location.value);
+    const value=JSON.stringify([...next].sort());
+    if(value!==JSON.stringify([...prev].sort()))operations.push({operation:"patch",index:index+m.rowStart,changes:{available_locations:value}});
+   }
+   if(!operations.length){report.textContent="Selected products already have this availability.";return;}
    apply.disabled=true;
-   try{await batch([...chosen].map(index=>({operation:"patch",index:index+m.rowStart,changes:{[field.value]:v}})));}catch(e){report.textContent=e.message;}finally{apply.disabled=false;}
+   try{await batch(operations);}catch(e){report.textContent=e.message;}finally{apply.disabled=false;}
   });
-  const group=element("fieldset");group.append(element("legend","Batch edit products"),action("Select page",()=>{visible.forEach(i=>chosen.add(i));render();}),action("Clear selection",()=>{chosen.clear();render();}),count,field,value,apply,report);container.insertBefore(group,wrap);
+  const group=section("Batch edit");group.append(action("Select page",()=>{visible.forEach(i=>chosen.add(i));render();}),action("Clear",()=>{chosen.clear();render();}),count,mode,location,apply,report);container.insertBefore(group,wrap);
+
  }
  category.addEventListener("change",()=>{page.index=0;chosen.clear();render();});
+ function resetInline(){
+  const old=wrap.querySelector("[data-product-editor]");
+  if(old){panel.replaceChildren();productTools.after(panel);old.remove();}
+ }
+ productTools.addEventListener("click",event=>{if(event.target.closest("button"))resetInline();},true);
  function render(){
+  resetInline();
   body.replaceChildren();visible.length=0;count.textContent=chosen.size+" selected";
   const q=normal(search.value),f=filter.value;
   const searchMatch=(...values)=>!q||values.some(v=>normal(v).includes(q));
@@ -95,7 +119,10 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
     refCell.textContent=refs.map(r=>r.item).join(", ")||"—";
     if(info.needsSupplier)refCell.append(element("small"," · Supplier to assign"));
     if(mayEdit){
-     const btn=action("Edit",()=>edit(index));btn.setAttribute("aria-label","Edit "+p.item);buttons.append(btn);
+     const btn=action("Edit",()=>{
+      resetInline();const editor=body.insertRow(tr.sectionRowIndex+1);editor.dataset.productEditor="";
+      const cell=editor.insertCell();cell.colSpan=head.cells.length;cell.append(panel);edit(index);
+     });btn.setAttribute("aria-label","Edit "+p.item);buttons.append(btn);
     }
     if(mayMatch)for(const r of refs){
      const btn=action("Match",()=>match(r,sku(p.id)));btn.setAttribute("aria-label","Match warehouse reference "+r.item);buttons.append(btn);
@@ -129,7 +156,7 @@ export function showProductMatch(m,ref,existing,save){
    products.filter(p=>sku(p.id)===old||normal(p.item).includes(normal(ref.item)))).slice(0,50);
   const current=products.find(p=>sku(p.id)===old);
   if(current&&!items.includes(current))items.unshift(current);
-  select.replaceChildren(new Option("Choose the matching SKU",""),...items.map(p=>new Option(sku(p.id)+" · "+p.item+" · "+typeLabel(p),sku(p.id))));
+  select.replaceChildren(new Option("Choose the matching SKU",""),...items.map(p=>new Option((p.sku||sku(p.id))+" · "+p.item+" · "+typeLabel(p),sku(p.id))));
   select.value=old;submit.disabled=!select.value;
  };
  search.addEventListener("input",draw);select.addEventListener("change",()=>{submit.disabled=!select.value;});

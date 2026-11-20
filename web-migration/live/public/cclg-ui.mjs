@@ -5,7 +5,7 @@ const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/cham
 export function openCCLG({event,venue,products,suppliers,show,host,save,close}){
  const order=cleanOrder(event.cclg)||{sessions:{},lines:{}};
  const sessions=event.sessions,glassInputs=event.cclgInputs||{};
- const unit="Warehouse / Unit",sourceList=[unit,...new Set(suppliers.map(v=>v.name).filter(v=>v&&v!==unit))];
+ const unit="Warehouse / Unit",sourceList=[unit,...new Set(suppliers.map(v=>v.name).filter(v=>v&&v!==unit&&!/^suppliers?$/i.test(v.trim())))];
  const norm=s=>String(s||"").toLowerCase().trim();
  for(const s of sessions){
   const settings=order.sessions[s.name]||={style:"Buffet",hall:"",qty:{}};

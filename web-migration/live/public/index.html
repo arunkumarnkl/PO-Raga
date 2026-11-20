@@ -165,7 +165,7 @@
           <label id="po-manual-catalog-wrap">Catalog item<input id="po-manual-catalog" type="search" placeholder="Search by product name or ID" autocomplete="off"></label>
           <label data-po-custom hidden>Item name<input id="po-manual-name" maxlength="160"></label>
           <label data-po-custom hidden>Category<select id="po-manual-category"></select></label>
-          <label data-po-custom hidden>Source<select id="po-manual-source"><option value="Unit">Warehouse (Unit)</option><option>Supplier</option><option>Majestics</option></select></label>
+          <label data-po-custom hidden>Source<select id="po-manual-source"><option value="Unit">Warehouse (Unit)</option><option value="Supplier">Champers</option><option>Majestics</option></select></label>
           <label data-po-custom hidden>Unit<input id="po-manual-unit" maxlength="24" value="Unit"></label>
           <label data-po-custom hidden>Net price per unit (£), if known<input id="po-manual-price" type="number" min="0" step="any"></label>
           <label>Quantity (purchase units)<input id="po-manual-qty" type="number" min="0.001" step="any" value="1"></label>
@@ -186,7 +186,7 @@
       <button type="button" id="po-select-products" class="secondary">Select shown</button>
       <span id="po-selected-count" aria-live="polite">0 selected</span>
       <button type="button" id="po-clear-products" class="secondary">Clear</button>
-      <label>Move to<select id="po-bulk-destination"><option value="">Choose supplier…</option><option value="Supplier">Supplier</option><option value="Majestics">Majestics</option><option value="Unit">Warehouse</option></select></label>
+      <label>Move to<select id="po-bulk-destination"><option value="">Choose supplier…</option><option value="Supplier">Champers</option><option value="Majestics">Majestics</option><option value="Unit">Warehouse</option></select></label>
       <button type="button" id="po-move-products" class="secondary">Move selected</button>
     </div>
     <p class="po-hint">Add products from their categories. Tick calculated lines to move them together.</p>
@@ -354,9 +354,9 @@
       <summary>Upload supplier prices from Excel</summary>
       <p>Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file. Column names and order can vary. Choose the sheet and header row, then confirm the matched fields before reviewing changes.</p>
       <div class="po-price-format">
-        <div><strong>Ingredient ID or Item Name</strong><small>Use the Ragasaan ID where possible, such as 54. Otherwise use the exact catalog name. Supplier SKUs are not Ragasaan IDs.</small></div>
+        <div><strong>Ingredient ID or Item Name</strong><small>Use the numeric product SKU or the existing Ragasaan ingredient ID. Otherwise use the exact catalog name. Supplier SKUs are not Ragasaan IDs.</small></div>
         <div><strong>Net Price (£)</strong><small>Price excluding VAT in GBP, e.g. 12.50. Enter one price per row.</small></div>
-        <div><strong>Source</strong><small>Supplier, Majestics or Warehouse (Unit). If it’s the same for the whole file, choose it below.</small></div>
+        <div><strong>Source</strong><small>Champers, Majestics or Warehouse (Unit). If it’s the same for the whole file, choose it below.</small></div>
         <div><strong>Price Basis</strong><small>Pack/Case or Single/Each. Match the price to its unit, or set one default for the file.</small></div>
       </div>
       <button type="button" id="admin-price-template" class="secondary">Download CSV template</button>
@@ -367,7 +367,7 @@
       </div>
       <div id="admin-price-mapping" class="po-price-mapping"></div>
       <div class="po-price-file">
-        <label>Default source<select id="admin-price-default-source"><option value="">Use source column</option><option>Supplier</option><option>Majestics</option><option value="Unit">Warehouse</option></select></label>
+        <label>Default source<select id="admin-price-default-source"><option value="">Use source column</option><option>Champers</option><option>Majestics</option><option value="Unit">Warehouse</option></select></label>
         <label>Default price basis<select id="admin-price-default-basis"><option value="">Use price-basis column</option><option value="Pack">Pack / case</option><option value="Single">Single / each</option></select></label>
       </div>
       <button type="button" class="secondary" id="admin-price-review" disabled>Review price changes</button>
