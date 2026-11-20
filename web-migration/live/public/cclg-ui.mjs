@@ -81,7 +81,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const qty=col(sessions[sessionIndex]).qty[id],s=sessions[sessionIndex];
    const skuOptions=glass?`<select aria-label="Glass product and crate size" data-id="${id}" data-line="sku">${options([["","Choose glass SKU"],...products.map(p=>[p.id,p.name+" · "+(p.pack?p.pack+"/crate":"set crate size in Products")])],line.sku)}</select>`:"";
    const routeOptions=[[auto,"Auto · "+(suggestedRoute(id,event,venue,line)||"choose supplier")],["","Choose supplier"],...choices.map(v=>[v,v])];
-   const typedChoices=typed?equipmentProducts.filter(p=>new RegExp("\\b"+(id==="THALI"?"thali":"katori")+"\\b","i").test(p.name)&&!/^\\s*(thali|katori)\\s*$/i.test(p.name)):[];
+   const typedChoices=typed?equipmentProducts.filter(p=>new RegExp("\\b"+(id==="THALI"?"thali":"katori")+"\\b","i").test(p.name)&&!/^\s*(thali|katori)\s*$/i.test(p.name)):[];
    const typedSelector=typed?`<select data-id="${id}" data-line="sku" aria-label="${esc(name+" type")}">${options([["","Specify type below or select Product SKU"],...typedChoices.map(p=>[p.id,p.name])],line.sku)}</select>`:"";
    const detail=glass?skuOptions:typed?
     typedSelector+`<input aria-label="${esc(name+" other type")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Other type / colour / size">`:
