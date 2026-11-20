@@ -321,7 +321,7 @@ function staffingCounts(staff){return E.staffRoles(staff).flatMap(role=>E.staffC
 function additionalManagerRow(entry={}){
  const people=state.managers||[];
  return `<div class="entry panel additional-manager-row">
- ${select("additionalManagerId","Agency / independent Event Manager",[["","Choose manager"],...people.map(m=>[m.id,m.name+" · "+(nameOf(state.teams,m.agencyId)||m.agency||"Independent")])],entry.managerId||"")}
+ ${select("additionalManagerId","Agency / independent Event Manager",[["","Choose manager"],...people.map(m=>[m.id,m.name+" · "+(byId(state.teams,m.agencyId)?.name||m.agency||"Independent")])],entry.managerId||"")}
  ${select("additionalManagerShift","Manager shift",["Single","Double"],entry.managerShift||"Single")}
  ${button("Remove","remove-entry")}</div>`;
 }
@@ -713,7 +713,7 @@ function managerShiftReport(events){
  const cost=role==="OPM"||role==="Finance";
  const heads=["Event Manager","Agency","Events","Single shifts","Double shifts","Total shifts",...(cost?["Shift cost"] :[])];
  const rows=[...groups.values()].sort((a,b)=>a.manager.name.localeCompare(b.manager.name)).map(x=>{
-  const manager=x.manager,agency=nameOf(state.teams,manager.agencyId)||manager.agency||"Independent";
+  const manager=x.manager,agency=byId(state.teams,manager.agencyId)?.name||manager.agency||"Independent";
   const total=x.single+x.double,estimated=x.single*amount(manager.singleShiftRate)+x.double*amount(manager.doubleShiftRate);
   return "<tr>"+[manager.name,agency,x.events.size,x.single,x.double,total,...(cost?[displayMoney(estimated)]:[])].map(v=>td(html(v))).join("")+"</tr>";
  }).join("");
@@ -771,7 +771,7 @@ function reportBody({active,events,groups}=reportData(),print=false){
  const renderRows=rows=>table(heads,rows.map(e=>{
   const status=statusRow(e,byId(state.plans,e.planId)||plan()),venue=E.venueFor(state,e);
   const title=[e.no&&"Event "+e.no,e.title].filter(Boolean).join(" · ");
-  const staffing=E.staffRoles(e.staffing).filter(r=>!["Floor waiter","Bar staff"].includes(r)).flatMap(r=>E.staffCount(e.staffing,r)?[r+" "+E.staffCount(e.staffing,r)]:[]);
+  const staffing=E.staffRoles(e.staffing).filter(r=>!["Floor waiter","Bar staff","Bartender","Mixologist","Flairtender"].includes(r)).flatMap(r=>E.staffCount(e.staffing,r)?[r+" "+E.staffCount(e.staffing,r)]:[]);
   const drinks=(e.reportDrinkRoutes||[]).filter(Boolean).map(sourceLabel);
   const cc=e.cclg?.deliveries?.length?"PO saved":status.bookings[0];
   const namedDeliveries=(e.cclg?.deliveries||[]).map(x=>x.source).filter(Boolean);
