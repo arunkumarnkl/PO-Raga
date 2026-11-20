@@ -149,6 +149,7 @@ async function store(message = "", finish = true) {
 }
 function show(title, content) {
   $("drawer-title").textContent = title;
+  $("drawer").classList.toggle("staff-planner-wide",title.startsWith("Staffing Planner"));
   $("drawer-content").innerHTML = content;
   if (!$("drawer").open) $("drawer").showModal();
 }
@@ -316,6 +317,31 @@ function move(e) {
 }
 function agencyName(staff){return byId(state.teams,staff.teamId)?.name||"";}
 function staffingCounts(staff){return E.staffRoles(staff).flatMap(role=>E.staffCount(staff,role)?[role+" "+E.staffCount(staff,role)]:[]);}
+
+function additionalManagerRow(entry={}){
+ const people=state.managers||[];
+ return `<div class="entry panel additional-manager-row">
+ ${select("additionalManagerId","Agency / independent Event Manager",[["","Choose manager"],...people.map(m=>[m.id,m.name+" · "+(nameOf(state.teams,m.agencyId)||m.agency||"Independent")])],entry.managerId||"")}
+ ${select("additionalManagerShift","Manager shift",["Single","Double"],entry.managerShift||"Single")}
+ ${button("Remove","remove-entry")}</div>`;
+}
+function specialistRow(e,role){
+ const previous=(e.specialShifts||[]).find(x=>x.role===role),suggest=M.specialistShift(e,role)||{},count=E.staffCount(e.staffing,role);
+ return `<div class="specialist-shift-row">
+ <strong>${html(role)}</strong><span class="sub">${html(count)} assigned</span>
+ <input type="hidden" name="specialRole" value="${html(role)}">
+ ${field("specialStart","Start",previous?.start||suggest.start||"","time")}
+ ${field("specialEnd","Finish",previous?.end||suggest.end||"","time")}
+ ${field("specialBreak","Break (mins)",previous?.breakMinutes||0,"number",'min="0" max="1439" step="1"')}
+ </div>`;
+}
+function specialistSuggestion(e){
+ return M.specialistRoles.map(role=>{
+ const x=M.specialistShift(e,role),window=x?.start&&x?.end?x.start+"–"+x.end:x?.reason||"Set Reception/Canapé start";
+ return `<tr>${td(html(role))}${td(html(String(x?.count||0)),"num")}${td(html(window))}</tr>`;
+ }).join("");
+}
+
 function staffingControls(e) {
   if(rights.staffEdit===false)return eventDetails(e);
   const s=e.staffing,roles=E.staffRoles(s);
@@ -333,12 +359,13 @@ function staffingControls(e) {
     select("managerShift","Manager shift",["Single","Double"],s.managerShift||"Single",'aria-label="Manager shift"')+
     select("status","Staffing status",workflowOptions("staffing",s.status),s.status))+'<p id="manager-rate" class="muted" aria-live="polite"></p>'+
     table(["Role","Required","Named assignment"],rows.slice(0,2).join(""))+'<details><summary>Other staffing roles</summary>'+
-    table(["Role","Required","Named assignment"],rows.slice(2).join(""))+'</details>';
+    table(["Role","Required","Named assignment"],rows.slice(2).join(""))+'</details>'+
+    '<h3>Additional Event Managers</h3><div id="additional-event-managers">'+(s.managerAssignments||[]).map(additionalManagerRow).join("")+"</div>"+button("+ Add Event Manager","add-event-manager",e.id);
 }
 function bindStaffingControls(frm){
   function managers(){
     const ag=byId(state.teams,frm.elements.agency.value),stored=frm.elements.manager.value;
-    const choices=(state.managers||[]).filter(m=>!ag||m.id===stored||(!m.agencyId&&!m.agency)||m.agencyId===ag.id||M.norm(m.agency)===M.norm(ag.name)||ag.managers?.includes(m.id));
+    const choices=(state.managers||[]).filter(m=>ag&&(m.agencyId===ag.id||M.norm(m.agency)===M.norm(ag.name)||ag.managers?.includes(m.id))||m.id===stored);
     frm.elements.manager.innerHTML=options([["","Choose manager"],...choices.map(m=>[m.id,m.name+(m.agencyId||m.agency?"":" · Independent")])],stored);
     showRate();
   }
@@ -1434,7 +1461,8 @@ host.addEventListener("click",ev=>{
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
    case "add-extra":$("extra-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
-   case "add-staff-shift":{
+   case "add-event-manager":if(e&&canEditEvent(e))$("additional-event-managers")?.insertAdjacentHTML("beforeend",additionalManagerRow());break;
+    case "add-staff-shift":{
     if(!canEditEvent(e)||!Object.hasOwn(M.staffingRoles,sub))break;
     const frm=$("active-form"),count=frm?.querySelector('[data-role-count="'+sub+'"]')?.value;
     const target=sub==="bar"?"bar-shifts":"waiter-shifts";
