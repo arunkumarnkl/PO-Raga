@@ -195,11 +195,12 @@ dialog:has(#cclg-work){width:min(1200px,98vw)}
 #cclg-work td strong{font-weight:650}
 #cclg-work th[scope="row"]{white-space:normal}
 .cclg-items table{min-width:560px;table-layout:fixed}
-.cclg-items thead th:nth-child(1){width:38%}
-.cclg-items thead th:nth-child(2){width:31%}
-.cclg-items thead th:nth-child(3){width:13%}
+.cclg-items thead th:nth-child(1){width:26%}
+.cclg-items thead th:nth-child(2){width:21%}
+.cclg-items thead th:nth-child(3){width:24%}
 .cclg-items thead th:nth-child(4){width:12%}
-.cclg-items thead th:nth-child(5){width:6%}
+.cclg-items thead th:nth-child(5){width:11%}
+.cclg-items thead th:nth-child(6){width:6%}
 .cclg-items thead th{position:sticky;top:0;background:var(--paper);z-index:1;white-space:normal}
 .cclg-items tbody .cclg-category th{color:var(--navy);background:var(--pale);font-weight:750;padding-block:3px;border-top:1px solid var(--grid)}
 .cclg-inline-detail{display:flex;gap:4px;align-items:center;margin-top:3px}
@@ -386,3 +387,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  #print-area .po-document .po-doc-category{break-after:avoid-page}
  #print-area .po-document .po-doc-lines tr{break-inside:avoid-page}
 }
+
+/* Product / variety is a plain, independently editable finish description. */
+.cclg-items input[data-line="variety"]{display:block;width:100%;min-width:0;min-height:28px;height:28px;font-size:12px;padding:3px 6px}
