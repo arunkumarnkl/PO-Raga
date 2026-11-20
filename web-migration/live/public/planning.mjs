@@ -383,8 +383,8 @@ function stockTable(p,rows,{editable=true,eventIds=null,actions=false,compact=fa
       const detail=source.map(x=>`<span class="sub">${html(sourceLabel(x.source)+" · "+labelQty(x.qty,x))}</span>`).join("");
       return td(n?`<b>${stockQty(n.qty)}</b>${detail}`:"—","num");
     }).join("")}
-    ${td(stockQty(r.required),"num")}${td(editable?`<input data-stock="${html(r.item.id)}" type="number" min="0" max="1000000" step="1" value="${r.stock??""}" placeholder="Not counted" aria-label="${html(r.item.name)} stock">`:r.stock??"Not counted","compact")}
-    ${td(r.item.category==="Garnishes"?"—":r.unit&&r.stock===null?"Count stock":stockQty(r.topup),"num")}${td(stockQty(r.direct),"num")}</tr>`).join("")).join("");
+    ${td(stockQty(r.required),"num")}${td(!E.countsStock(r.item)?'<span class="sub">Unit dispatch · no stock count</span>':editable?`<input data-stock="${html(r.item.id)}" type="number" min="0" max="1000000" step="1" value="${r.stock??""}" placeholder="Not counted" aria-label="${html(r.item.name)} stock">`:r.stock??"Not counted","compact")}
+    ${td(!E.countsStock(r.item)?"—":r.unit&&r.stock===null?"Count stock":stockQty(r.topup),"num")}${td(stockQty(r.direct),"num")}</tr>`).join("")).join("");
   return `<div class="grid"><table class="wide stock-grid"><thead><tr>${heads.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rowsHTML||empty("No saved PO items in this plan.",heads.length)}</tbody></table></div>`;
 }
 function stockNavigation(){
@@ -396,10 +396,10 @@ function stockView(){
   return `<div class="bar"><h1>Stock and order requirements</h1><div class="tools">
     <label>Planning period <select id="active-plan">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select></label>
     ${button("Find warehouse matches","stock-recommend","","primary")}${button("Alcohol inventory","alcohol-stock")}${printButton("Print stock and order requirements","print-stock-requirements")+printButton("Print order-to-Unit shortages","print-shortages")}</div></div>
-  <p class="notice">Saved PO quantities appear under each event. ${pending?pending+" event"+(pending===1?" has":"s have")+" no saved PO. ":""}Enter counted warehouse stock, then choose Find warehouse matches.</p>
+  <p class="notice">Saved PO quantities appear under each event. ${pending?pending+" event"+(pending===1?" has":"s have")+" no saved PO. ":""}Count only water, juices, soft drinks and mixers, alcohol, syrups and purées, then choose Find warehouse matches. Ice, garnishes and service equipment are dispatched without stock counts.</p>
   ${table(["Event","Venue","Purchase order","Unit dispatch","Next action"],events.map(e=>`<tr>${td(html(e.no))}${td(html(E.venueFor(state,e)?.name))}${td(flag(e.po?.status||"Not created"))}${td(flag(e.dispatch||"To prepare"))}${td(!e.po?button("Create PO","drinks-package",e.id):button("Review PO","drinks-package",e.id)+" "+button("Open unit sheet","event-dispatch",e.id))}</tr>`).join("")||empty("No events this week.",5))}
   ${stockTable(p,rows,{actions:true})}
-  <p class="muted">Weekly totals are in the warehouse units shown beside each item. Event details show the actual packs for each destination. Direct deliveries bypass warehouse stock. Blank stock means not counted. Garnishes stay on the Unit packing list but are excluded from shortages.</p>`;
+  <p class="muted">Weekly totals are in the warehouse units shown beside each item. Event details show the actual packs for each destination. Direct deliveries bypass warehouse stock. Blank stock means not counted for drinks only. Garnishes, ice, thali, katori, bowls, ramekins, glasses, tubs and other reusable service equipment stay on the Unit dispatch list without stock-level requests or shortages.</p>`;
 }
 function suggestStock(){
  const matches=E.stockMatch(state,plan()),overall=matches.filter(m=>m.scope==="All drinks PO items"),groups=matches.filter(m=>m.scope!=="All drinks PO items");
