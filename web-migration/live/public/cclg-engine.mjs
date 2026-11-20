@@ -112,11 +112,26 @@ export function cleanOrder(raw,kind="CCLG"){
   if(!Object.hasOwn(items,id))throw Error("Unknown CCLG item.");
   return [id,{source:cleanText(l.source,160),variety:cleanText(l.variety),sku:cleanText(l.sku,64),reuse:l.reuse===true,...(typeof l.autoRoute==="boolean"?{autoRoute:l.autoRoute}:{})}];
  }));
- if(kind==="Linen"&&[...Object.keys(lines),...Object.values(sessions).flatMap(s=>Object.keys(s.qty)),...(raw.deliveries||[]).map(d=>d.id)].some(id=>items[id]?.[0]!=="Linen"))throw Error("Linen orders can only contain linen items.");
- const deliveries=(raw.deliveries??[]).map(d=>({id:cleanText(d.id,20),hall:cleanText(d.hall,120),name:cleanText(d.name,200),variety:cleanText(d.variety),source:cleanText(d.source,160),qty:number(d.qty),pack:number(d.pack),order:number(d.order)}));
+ const extraLines=(Array.isArray(raw.extraLines)?raw.extraLines:[]).map(x=>{
+  if(!x||typeof x!=="object"||Array.isArray(x))throw Error("Invalid additional PO line.");
+  const key=cleanText(x.key,12),category=cleanText(x.category,40),baseId=cleanText(x.baseId,20);
+  if(!/^v[1-9][0-9]{0,4}$/.test(key)||!Object.values(items).some(i=>i[0]===category))throw Error("Invalid additional PO line.");
+  if(baseId&&(!Object.hasOwn(items,baseId)||items[baseId][0]!==category))throw Error("Additional item does not belong to the selected category.");
+  const qty=Object.fromEntries(entries(x.qty,20).map(([session,q])=>[cleanText(session,48),number(q)]));
+  if(!baseId&&Object.values(qty).some(q=>q>0))throw Error("Choose an item for each additional variety.");
+  return {key,category,baseId,variety:cleanText(x.variety),source:cleanText(x.source,160),sku:cleanText(x.sku,64),
+   reuse:x.reuse===true,autoRoute:x.autoRoute!==false,qty};
+ });
+ if(extraLines.length>100||new Set(extraLines.map(x=>x.key)).size!==extraLines.length)throw Error("Too many or duplicate additional PO lines.");
+ if(kind==="Linen"&&[...Object.keys(lines),...Object.values(sessions).flatMap(s=>Object.keys(s.qty)),...(raw.deliveries||[]).map(d=>d.id),...extraLines.map(x=>x.baseId)].filter(Boolean).some(id=>items[id]?.[0]!=="Linen"))throw Error("Linen orders can only contain linen items.");
+ const deliveries=(raw.deliveries??[]).map(d=>{
+  const id=cleanText(d.id,20),lineKey=cleanText(d.lineKey,12);
+  if(lineKey&&!extraLines.some(x=>x.key===lineKey&&x.baseId===id))throw Error("Unknown additional PO delivery.");
+  return {id,...(lineKey?{lineKey}:{}),hall:cleanText(d.hall,120),name:cleanText(d.name,200),variety:cleanText(d.variety),source:cleanText(d.source,160),qty:number(d.qty),pack:number(d.pack),order:number(d.order)};
+ });
  if(deliveries.length>2000)throw Error("Too many CCLG deliveries.");
  const linkedGlassSkus=Array.isArray(raw.linkedGlassSkus)?[...new Set(raw.linkedGlassSkus.filter(x=>typeof x==="string"&&/^\d{1,24}$/.test(x)))].slice(0,100):[];
- return {sessions,lines,deliveries,reuseService:raw.reuseService!==false,logistics:cleanCCLGLogistics(raw.logistics),...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
+ return {sessions,lines,extraLines,deliveries,reuseService:raw.reuseService!==false,logistics:cleanCCLGLogistics(raw.logistics),...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
 }
 export const unitRoute="Warehouse / Unit",venueRoute="Venue provided";
 const coreFacilities=["Cutlery","Crockery","Linen","Glassware"];
