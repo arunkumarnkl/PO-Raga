@@ -1403,7 +1403,7 @@ function openEventOrder(e,kind="CCLG"){
  const key=kind==="Linen"?"linen":"cclg";
  const other=kind==="Linen"?e.cclg:e.linen,lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]==="Linen");
  if(lettered&&!window.confirm("This event already has linen on its "+(kind==="Linen"?"CCLG":"Linen")+" PO. Continue and review quantities to avoid ordering twice?"))return;
- import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({kind,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,show,host:$,save:async order=>{
+ import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({kind,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,show,host:$,save:async order=>{
   const before=JSON.stringify(e[key]?.routingUpdates||[]);e[key]=order;
   const ok=await store(kind+" PO saved for "+eventLabel(e));
   if(ok&&before!==JSON.stringify(event(e.id)?.[key]?.routingUpdates||[]))say(kind+" routing changed after save. Tell Operations to replace affected lists and review supplier updates.");
@@ -1413,7 +1413,7 @@ function openEventOrder(e,kind="CCLG"){
 function openStandalone(existing=null,kind=tab==="Linen"?"Linen":"CCLG"){
  const make=async(event,venue)=>{
   const {openCCLG}=await import("./cclg-ui.mjs");
-  openCCLG({kind,event,venue,products:state.glassProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,standalone:true,show,host:$,close,
+  openCCLG({kind,event,venue,products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,standalone:true,show,host:$,close,
    save:async order=>{
     const id=existing?.id;
     const saved=await api("/api/planning/cclg"+(id?"/"+encodeURIComponent(id):""),{kind,expectedRevision:existing?.revision,
