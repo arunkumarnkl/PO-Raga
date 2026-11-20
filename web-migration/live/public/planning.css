@@ -271,3 +271,26 @@ dialog:has(#cclg-work){width:min(1200px,98vw)}
  #print-area .stock-print th:first-child{width:20%}
  #print-area .stock-print .sub{font-size:inherit;line-height:1.15}
 }
+
+/* Selected compact Weekly Planning views share one event record and one print layout. */
+.planning-view-switch{display:flex;gap:5px;flex-wrap:wrap;margin:3px 0 7px}
+.planning-view-switch button{font-size:12px;padding:4px 9px;min-height:28px}
+.compact-weekly{width:100%;min-width:0;table-layout:fixed;font-size:12px}
+.compact-weekly :is(th,td){padding:4px 6px;vertical-align:top;line-height:1.22;overflow-wrap:anywhere}
+.compact-weekly .row-title{display:block;font-size:12px;max-width:100%;overflow-wrap:anywhere}
+.compact-weekly .sub{margin-top:2px;font-size:11px}
+.compact-weekly .quiet{border:0;padding:2px 1px;text-align:left;white-space:normal}
+.compact-weekly .session-line{display:grid;grid-template-columns:20px auto;column-gap:4px;align-items:baseline;line-height:1.37;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.compact-weekly .session-line b{font-size:11px;color:var(--muted)}
+.compact-weekly .po-status-cell{display:flex;align-items:flex-start;flex-direction:column;gap:2px}
+.compact-weekly .po-status-cell small{font-size:10px;color:var(--muted);white-space:nowrap}
+.compact-weekly.overview-view tr>:is(:nth-child(2),:nth-child(4),:nth-child(8),:nth-child(9),:nth-child(12)){display:none}
+.compact-weekly.staffing-view tr>:is(:nth-child(2),:nth-child(4),:nth-child(10),:nth-child(11),:nth-child(12),:nth-child(13),:nth-child(14)){display:none}
+.compact-weekly.orders-view tr>:is(:nth-child(2),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)){display:none}
+@media(max-width:1050px){.compact-weekly{min-width:850px!important}.compact-weekly :is(th,td){padding-inline:4px}}
+@media print{
+ #print-area .compact-weekly{min-width:0!important;width:100%;table-layout:fixed}
+ #print-area .compact-weekly .session-line{font-size:8px;grid-template-columns:11px auto;white-space:nowrap}
+ #print-area .compact-weekly .po-status-cell small{font-size:7px}
+ #print-area .compact-weekly :is(th,td){font-size:8px;vertical-align:top}
+}
