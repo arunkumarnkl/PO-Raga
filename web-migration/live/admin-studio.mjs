@@ -1,3 +1,4 @@
+import {productSKU} from "./warehouse-items.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {PRODUCT_LOCATION_FIELD,buildProductAvailability,checkProductLocations,readProductLocations,sameWarehouseSku} from "./warehouse-items.mjs";
 import {can,DATASET_FEATURE} from "./public/permissions.mjs";
@@ -15,7 +16,7 @@ const EDITABLE={
  po_alcohol_matrix:["ingredient_id","category","service","bottles_per_guide_unit","guide_unit","100","200","300","400","500","600","700"],
  po_supplier_prices:["Source","ingredient_id","net_price","price_basis","updated_at"]
 };
-const extraMasterFields={vendor_data:["planning_types","mail_group"],contacts:["team_role","team_status"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD]};
+const extraMasterFields={vendor_data:["planning_types","mail_group"],contacts:["team_role","team_status"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD,"sku"]};
 const routingTypes=["CCLG","ICE","DRINKS","LINEN","Warehouse"];
 const teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
 function masterHeaders(dataset,header){
@@ -38,6 +39,7 @@ function checkRow(dataset,row,header,all){
  }else if(dataset==="ingredients"){
   if(!/^\d+$/.test(id(obj.id))||!trimmed(obj.item)||!positive(obj["case size"])||!positive(obj["Bottle Size"])||!positive(obj.Yield))throw Error("INVALID_INGREDIENT_MEASURES");
   if(!positive(obj.unit_price,true)||!["Supplier","Majestics","Unit"].includes(trimmed(obj.Source))||!["Pack","Single"].includes(trimmed(obj.price_basis)))throw Error("INVALID_INGREDIENT_SOURCE_OR_PRICE");
+  if(/glasses|glassware/i.test(obj.category)&&!Number.isSafeInteger(Number(obj["case size"])))throw Error("INVALID_INGREDIENT_MEASURES");
   readProductLocations(obj[PRODUCT_LOCATION_FIELD]);
  }else if(dataset==="po_rules"){
   if(!trimmed(obj.rule_id)||!["Breakfast","Lunch","Dinner"].includes(obj.meal)||!["Individual","Purchase"].includes(trimmed(obj.quantity_basis)))throw Error("INVALID_RULE");
@@ -163,6 +165,7 @@ export function applyMasterPatch(dataset,matrix,operation,input){
   if(dataset!=="recipe")checkRow(dataset,after,header,true);
   rows[index]=after;
  }
+ if(dataset==="ingredients"&&after)after[header.indexOf("sku")]=productSKU(after[header.indexOf("category")],after[header.indexOf("id")]);
  if(dataset==="recipe"&&operation!=="delete"&&rows.length>2&&!trimmed(after?.[1]))throw Error("INVALID_RECIPE");
  if(rows.length<1||JSON.stringify(rows).length>1300000)throw Error("MASTER_TOO_LARGE");
  return {rows,before,after:after??null,recordKey:dataset==="recipe"?String(index):newRow?String(rows.length-1):String(index)};
@@ -385,8 +388,9 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
    locations[PRODUCT_LOCATION_FIELD]=checkProductLocations(locations[PRODUCT_LOCATION_FIELD],await vendorRowsForProducts(env.DB));
   let changed;
   if(action==="batch"){
-   if(!["po_rules","po_alcohol_matrix"].includes(dataset)||!Array.isArray(body.operations)||!body.operations.length||body.operations.length>50)throw Error("INVALID_BATCH");
+   if(!["po_rules","po_alcohol_matrix","ingredients"].includes(dataset)||!Array.isArray(body.operations)||!body.operations.length||body.operations.length>50)throw Error("INVALID_BATCH");
    if(!body.operations.every(op=>allowed(op?.operation)))return fail("ROLE_FORBIDDEN",403);
+   if(dataset==="ingredients"&&body.operations.some(op=>op.operation!=="patch"||!Number.isSafeInteger(op.index)||Object.keys(op.changes||{}).some(k=>!["category","unit","case size","Source"].includes(k))))throw Error("INVALID_BATCH");
    let rows=current.rows;
    const ingredients=dataset==="po_alcohol_matrix"?indexIngredients(records((await snapshot(env.DB,"ingredients")).rows)):null;
    for(const op of body.operations){
@@ -415,4 +419,3 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   return fail("ADMIN_REQUEST_FAILED",500);
  }
 }
-

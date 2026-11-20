@@ -162,3 +162,9 @@ nav button[aria-current=page],button.primary:hover:not(:disabled){background:var
 .weekly thead th{position:relative;padding-right:12px}
 .weekly thead th .column-grip{position:absolute;right:0;top:0;bottom:0;width:9px;min-width:9px;padding:0;border:0;border-right:2px solid currentColor;border-radius:0;background:transparent;opacity:.35;cursor:col-resize;touch-action:none}
 .weekly thead th .column-grip:focus-visible{opacity:1}
+
+dialog:has(#cclg-work){width:min(1480px,98vw)}
+#cclg-work fieldset{display:inline-block;vertical-align:top;margin:0 .5rem .5rem 0;max-width:100%;border:1px solid var(--grid)}
+#cclg-work td input[type=number]{min-width:4rem;width:5.5rem}
+#cclg-work td input:not([type=checkbox]),#cclg-work td select{max-width:16rem}
+#cclg-work .grid thead th{position:sticky;top:0;background:var(--pale)}
