@@ -21,7 +21,7 @@ export function productLocationColumns(vendorRows){
  const vendors=new Map();
  for(const {id,vendor_name} of rowsAsRecords(vendorRows)){
   const key="vendor:"+sku(id),name=String(vendor_name??"").trim();
-  if(!/^vendor:\d{1,24}$/.test(key)||!name||["ragasaanunit","warehouseunit","warehouse","warehousealc"].includes(normalized(name)))continue;
+  if(!/^vendor:\d{1,24}$/.test(key)||!name||["ragasaanunit","warehouseunit","warehouse","warehousealc","supplier","suppliers"].includes(normalized(name)))continue;
   vendors.set(key,{key,name});
  }
  return [...stores,...[...vendors.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.key.localeCompare(b.key))];
@@ -77,6 +77,8 @@ export function buildProductAvailability(ingredientRows,vendorRows,matches={},pl
    }
    if(references[id]||(source==="unit"||source==="warehouse")&&!locations.has("warehouse-alc"))locations.add("warehouse");
   }
+  const champers=named.get("champers");
+  if(!explicit&&source==="supplier"&&champers&&!locations.size&&/water|soft.?drink|juice|mixer|wine|beer|champagne|sparkling|prosecco|vodka|whisk|liqueur|tequila|brandy|cognac|syrup|puree|bourbon|^rum$|^gin$/i.test(product.category||""))locations.add(champers);
   const selected=[...locations];
   availability[id]={selected,needsSupplier:["supplier","majestics"].includes(source)&&!selected.some(x=>x.startsWith("vendor:"))};
  }
@@ -100,7 +102,29 @@ export function addMissingWarehouseItems(matrix,matches={}){
  return {rows,added};
 }
 
-export function productSKU(category,id){
- const prefix=String(category||"Product").normalize("NFKD").toUpperCase().replace(/[^A-Z0-9]+/g,"-").replace(/^-|-$/g,"")||"PRODUCT";
- return prefix+"-"+sku(id).padStart(4,"0");
+// Each category owns a block of 10,000 numbers. Existing numeric SKUs reserve
+// their block and sequence even when the master is sorted or a product is added.
+export function numberProductRows(header,rows){
+ const cat=header.indexOf("category"),id=header.indexOf("id"),sku=header.indexOf("sku");
+ const categories=new Map(),blocks=new Set(),used=new Set();
+ for(const row of rows){
+  const category=String(row[cat]||"Other").trim().toLowerCase();
+  if(!categories.has(category))categories.set(category,{block:null,pending:[]});
+  const group=categories.get(category),n=Number(row[sku]);
+  if(!Number.isSafeInteger(n)||n<100001||n%10000===0){group.pending.push(row);continue;}
+  const block=Math.floor(n/10000);
+  if(used.has(n)||(group.block!==null&&group.block!==block)||(group.block===null&&blocks.has(block)))throw Error("Conflicting numeric product SKUs");
+  group.block=block;blocks.add(block);used.add(n);
+ }
+ let free=10;
+ for(const key of [...categories.keys()].sort()){
+  const group=categories.get(key);
+  if(group.block===null){while(blocks.has(free))free++;group.block=free;blocks.add(free);}
+  let sequence=1;
+  for(const row of group.pending.sort((a,b)=>Number(a[id])-Number(b[id]))){
+   while(used.has(group.block*10000+sequence))sequence++;
+   if(sequence>=10000)throw Error("Product category SKU range is full");
+   const n=group.block*10000+sequence++;row[sku]=String(n);used.add(n);
+  }
+ }
 }

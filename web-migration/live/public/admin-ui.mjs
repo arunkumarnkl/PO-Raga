@@ -484,16 +484,16 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      const choices=name==="team_status"?["Active","Inactive"]:(m.dataset==="ingredients"&&name==="category")?
       [...new Set([...m.rows.map(record=>record[m.headers.indexOf("category")]),...(seed.warehouse?[ref?.category||"Unit List"]:[])].filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
       (["ingredients","po_supplier_prices"].includes(m.dataset)&&name==="price_basis")?["Single","Pack"]:
-      (m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:null;
+      name==="Source"&&m.dataset==="po_supplier_prices"?["Champers","Majestics","Unit"]:(m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:null;
      if(choices){
       const select=el("select");
       if(m.dataset==="ingredients"&&name==="Source")select.setAttribute("aria-label","PO source (separate)");
       if(name==="price_basis")f.label.firstChild.textContent="Price is per";
-      for(const choice of choices)select.append(new Option(name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):choice,choice));
+      for(const choice of choices)select.append(new Option(name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):name==="Source"&&choice==="Supplier"?"Champers":choice,choice));
       if(m.dataset==="ingredients"&&(name==="category"&&ref&&!choices.includes(value)||name==="Source"&&isNew&&seed.warehouse)){
        select.prepend(new Option(name==="Source"?"Choose current PO source":"Choose a product category",""));select.required=true;
       }
-      select.value=choices.includes(value)?value:select.required?"":name==="price_basis"?"Pack":name==="Source"?"Supplier":choices[0]||"";
+      select.value=choices.includes(value)?value:select.required?"":name==="price_basis"?"Pack":name==="Source"?(m.dataset==="po_supplier_prices"?"Champers":"Supplier"):choices[0]||"";
       f.input.replaceWith(select);f.input=select;
      }
      inputs.set(name,f.input);fields.append(f.label);

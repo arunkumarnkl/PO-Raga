@@ -549,7 +549,7 @@ async function verify(){
   assert.equal(await $("#po-drink-reception").inputValue(),"6");
   assert.equal(await $("#po-drink-dinner").inputValue(),"5");
   await $("#po-drink-filter").clear();await $("#po-drink-servings").clear();
-  const pickerFor=(category,group="Supplier")=>page.getByLabel(category+" product for "+group,{exact:true});
+  const pickerFor=(category,group="Champers")=>page.getByLabel(category+" product for "+group,{exact:true});
   const add=async(category,id)=>pickerFor(category).selectOption(id);
   const waterPicker=pickerFor("Water");
   const header=waterPicker.locator("..");
@@ -987,18 +987,17 @@ async function verify(){
   await adminPage.getByText("Check the detected header row and column matches.",{exact:true}).waitFor();
   assert.equal(await adminPage.getByLabel("Header row",{exact:true}).inputValue(),"2");
   assert.equal(await adminPage.getByLabel("Item Name column",{exact:true}).inputValue(),"0");
-  await adminPage.getByLabel("Default source").selectOption("Supplier");
+  await adminPage.getByLabel("Default source").selectOption("Champers");
   await adminPage.getByLabel("Default price basis").selectOption("Pack");
   await adminPage.getByRole("button",{name:"Review price changes",exact:true}).click();
   await adminPage.getByText("Update existing",{exact:true}).waitFor();
   await adminPage.getByText(/Ingredient not matched/).waitFor();
   await adminPage.getByRole("button",{name:"Apply 1 selected price",exact:true}).click();
   await adminPage.getByText("1 supplier price saved. Existing PO snapshots are unchanged.",{exact:true}).waitFor();
-  assert.deepEqual(priceRequest.rows,[{ingredientId:"54",source:"Supplier",basis:"Pack",price:9.25}]);
+  assert.deepEqual(priceRequest.rows,[{ingredientId:"54",source:"Champers",basis:"Pack",price:9.25}]);
   await verifyPlanningHandoff(adminPage,"http://127.0.0.1:"+server.address().port);
   await context.close();
   console.log("Live Split browser smoke test passed");
  }finally{await browser.close();}
 }
 verify().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());
-

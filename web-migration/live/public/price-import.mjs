@@ -127,7 +127,7 @@ export function guessPriceHeader(rows){
  return index;
 }
 const lookup=(record,key)=>Object.hasOwn(record,key)?record[key]:undefined;
-const sourceValue=s=>lookup({supplier:"Supplier",suppliers:"Supplier",majestic:"Majestics",majestics:"Majestics",unit:"Unit",warehouse:"Unit",internal:"Unit"},norm(s));
+const sourceValue=s=>lookup({champers:"Champers",supplier:"Supplier",suppliers:"Supplier",majestic:"Majestics",majestics:"Majestics",unit:"Unit",warehouse:"Unit",internal:"Unit"},norm(s));
 const basisValue=s=>lookup({"pack":"Pack","case":"Pack","pack case":"Pack","per pack":"Pack","per case":"Pack","box":"Pack","single":"Single","unit":"Single","bottle":"Single","each":"Single","item":"Single","per bottle":"Single","per unit":"Single","per item":"Single","piece":"Single"},norm(s));
 function netPrice(value){
  let s=text(value).replace(/^(?:£|GBP)\s*/i,"").replace(/\s*(?:GBP)$/i,"").replace(/\s/g,"");
@@ -136,7 +136,7 @@ function netPrice(value){
  if(!/^\d+(?:\.\d{1,4})?$/.test(s))return null;
  const n=Number(s);return n<=1000000?n:null;
 }
-export function planPriceImport(rows,header,map,defaults,ingredients,approved=new Map()){
+export function planPriceImport(rows,header,map,defaults,ingredients,approved=new Map(),skus={}){
  const catalog=new Map(Object.entries(ingredients).map(([id,name])=>[String(Number(id)),name]));
  const names=new Map();
  for(const [id,name] of catalog){const key=norm(name),previous=names.get(key);names.set(key,previous===undefined?id:null);}
@@ -145,13 +145,13 @@ export function planPriceImport(rows,header,map,defaults,ingredients,approved=ne
   const row=rows[index];if(!row?.some(cell=>text(cell)))continue;
   const cell=key=>text(row[map[key]]);
   const rawId=cell("id"),name=cell("name"),price=netPrice(cell("price"));
-  const byName=names.get(norm(name)),id=approved.get(index+1)||(rawId?(/^\d{1,8}(?:\.0+)?$/.test(rawId)?String(Number(rawId)):null):byName);
+  const byName=names.get(norm(name)),id=approved.get(index+1)||(rawId?(/^\d{1,8}(?:\.0+)?$/.test(rawId)?(lookup(skus,String(Number(rawId)))||String(Number(rawId))):null):byName);
   const source=sourceValue(cell("source")||defaults.source),basis=basisValue(cell("basis")||defaults.basis);
   let issue="";
   if(!id||!catalog.has(id))issue=name&&byName===null?"Item name is ambiguous. Use the Ragasaan ingredient ID.":"Ingredient not matched. Map a Ragasaan ID or exact item name.";
   else if(rawId&&byName&&id!==byName)issue="Ingredient ID and item name refer to different items.";
   else if(price===null)issue="Enter a net GBP amount from £0 to £1,000,000 (up to four decimal places).";
-  else if(!source)issue="Choose or map Supplier, Majestics or Warehouse.";
+  else if(!source)issue="Choose Champers, Majestics or Warehouse.";
   else if(!basis)issue="Choose or map Pack/Case or Single/Each.";
   const key=source+"|"+id;
   if(!issue){if(seen.has(key))duplicates.add(key);seen.add(key);}
@@ -225,7 +225,8 @@ export function mountPriceImport({call,$,allowed,onSaved}){
   const map=readMapping(),mapped=Object.values(map).filter(i=>i>=0),headerIndex=Number(header.value)-1;
   if(map.price<0||map.id<0&&map.name<0)return setStatus("Map Net Price and either Ingredient ID or Item Name.");
   if(new Set(mapped).size!==mapped.length)return setStatus("Choose a different Excel column for each mapped field.");
-  const result=planPriceImport(rows,headerIndex,map,{source:source.value,basis:basis.value},master.ingredientNames||{},approvedMatches);
+  const result=planPriceImport(rows,headerIndex,map,{source:source.value,basis:basis.value},master.ingredientNames||{},approvedMatches,master.ingredientSKUs||{});
+  for(const record of result)if(record.source==="Supplier"){record.source="Champers";record.key="Champers|"+record.id;}
   if(!result.length)return setStatus("No records were found below this header row.");
   const columns=master.headers,indices=["Source","ingredient_id","net_price","price_basis"].map(k=>columns.indexOf(k));
   const current=new Map(),duplicates=new Set();
@@ -260,7 +261,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
     ck.addEventListener("change",()=>syncCount(eligible,unchanged,skipped));choice.append(ck);
    }else if(description!=="No change")skipped++;
    row.append(choice,...[
-    String(record.line),record.name,record.source==="Unit"?"Warehouse":record.source||"—",
+    String(record.line),record.name,record.source==="Unit"?"Warehouse":record.source==="Supplier"?"Champers":record.source||"—",
     before===undefined||before===""?"—":prices.format(Number(before))+(old.priceBasis?" / "+old.priceBasis:""),
     record.price===null?"—":prices.format(record.price),record.basis||"—",description
    ].map(value=>node("td",value)));
