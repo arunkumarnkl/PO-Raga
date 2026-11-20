@@ -25,24 +25,24 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  for(const [id,[cat,,varieties,reusable]] of rows){
   if(order.lines[id])continue;
   const isGlass=cat==="Glass Ware",matchPattern=patterns[Number(id.slice(1))-100],matches=isGlass?products.filter(p=>matchPattern?.test(p.name)):[];
-  order.lines[id]={source:"",autoRoute:true,variety:varieties.split(",")[0],sku:matches[0]?.id||"",reuse:reusable};
+  order.lines[id]={source:"",autoRoute:true,variety:"",sku:matches.length===1?matches[0].id:"",reuse:reusable};
  }
- const assignedGlassSkus=new Set(),linkedGlassSkus=new Set((glassInputs.glassDemand||[]).map(d=>d.id));
+ const assignedGlassSkus=new Set();
  for(const [id,[category]] of rows){
   const line=order.lines[id];
   if(line.autoRoute===undefined&&!line.source)line.autoRoute=true;
-  // This formerly required an exposed Product/variety field. Match the appropriate
-  // Products SKU internally so crate size and linked Drinks counts still work.
   if(category==="Glass Ware"){
+   // Variety is free text (Gold, Silver, Black...), never a SKU selector.
+   // Preserve a compatible saved SKU; use a new SKU only if the matching
+   // catalogue entry is unambiguous. Do not guess or substitute other glass types.
    const matchPattern=patterns[Number(id.slice(1))-100];
    const candidates=products.filter(p=>matchPattern?.test(p.name));
-   const current=products.find(p=>p.id===line.sku);
-   const keepCurrent=current&&(!candidates.length||matchPattern?.test(current.name))&&!assignedGlassSkus.has(current.id);
-   const match=(keepCurrent?current:null)||
-    candidates.find(p=>linkedGlassSkus.has(p.id)&&!assignedGlassSkus.has(p.id))||
-    candidates.find(p=>!assignedGlassSkus.has(p.id));
-   line.sku=match?.id||"";
-   if(line.sku)assignedGlassSkus.add(line.sku);
+   const saved=products.find(p=>p.id===line.sku);
+   const compatible=saved&&matchPattern?.test(saved.name)&&!assignedGlassSkus.has(saved.id);
+   const single=candidates.length===1&&!assignedGlassSkus.has(candidates[0].id)?candidates[0]:null;
+   const chosen=compatible?saved:single;
+   line.sku=chosen?.id||"";
+   if(chosen)assignedGlassSkus.add(chosen.id);
   }
  }
  let receiptId="",filter=linen?"*":"",preview="",problems=[],deliverySnapshot=[],venueSnapshot=[],step=0,sessionIndex=0,busy=false;
@@ -110,19 +110,16 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    // Show the complete supplier list. Do not offer unavailable mapped locations
    // for an item when Product availability has specified the allowed sources.
    const routeOptions=supplierChoices.map(v=>[v,v,available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
-   const typedChoices=typed?equipmentProducts.filter(p=>new RegExp("\\b"+(id==="THALI"?"thali":"katori")+"\\b","i").test(p.name)&&!/^\s*(thali|katori)\s*$/i.test(p.name)):[];
-   const typedSelector=typed?`<select data-id="${id}" data-line="sku" aria-label="${esc(name+" type")}">${options([["","Specify type below or select Product SKU"],...typedChoices.map(p=>[p.id,p.name])],line.sku)}</select>`:"";
-   const detail=typed?typedSelector+`<input aria-label="${esc(name+" other type")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Other type / colour / size">`:
-    linen?`<input aria-label="${esc(name+" style or colour")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Style / colour (optional)">`:"";
+   const detail=`<input aria-label="${esc(name+" product or variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="${typed?"Enter Thali / Katori type":linen?"e.g. White, Damask":"e.g. Gold, Silver, Black"}">`;
    if(!candidateRows.has(category))candidateRows.set(category,[]);
-   candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button>${detail?`<div class="cclg-inline-detail">${detail}</div>`:""}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,route)}</select></td><td class="num"><input aria-label="${esc(name+" "+s.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${sessionIndex}" data-qty="${id}" placeholder="${recommended(id,s)}" value="${qty??""}"></td><td class="num" data-summary="${id}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
+   candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td>${detail}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,route)}</select></td><td class="num"><input aria-label="${esc(name+" "+s.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${sessionIndex}" data-qty="${id}" placeholder="${recommended(id,s)}" value="${qty??""}"></td><td class="num" data-summary="${id}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
   }
   preview=[...groups].map(([loc,lines])=>"<section><h3>"+esc(loc)+"</h3>"+table(["Item","Variety","Required","Order"],lines.map(l=>"<tr>"+l.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join(""))+"</section>").join("");
   problems=[...issues];
   if(!includeRows)return summaries;
-  const head=["Item","Route","Session qty","Order total","Reuse"];
-  for(const [category,list] of candidateRows)output.push(`<tbody><tr class="cclg-category"><th scope="rowgroup" colspan="5">${esc(categoryName[category]||category)}</th></tr>${list.join("")}</tbody>`);
-  return `<div class="grid cclg-items"><table><thead><tr>${head.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead>${output.join("")||'<tbody><tr><td colspan="5">No active quantities. Select a category to add an item.</td></tr></tbody>'}</table></div>`;
+  const head=["Item","Product / variety","Route","Session qty","Order total","Reuse"];
+  for(const [category,list] of candidateRows)output.push(`<tbody><tr class="cclg-category"><th scope="rowgroup" colspan="6">${esc(categoryName[category]||category)}</th></tr>${list.join("")}</tbody>`);
+  return `<div class="grid cclg-items"><table><thead><tr>${head.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead>${output.join("")||'<tbody><tr><td colspan="6">No active quantities. Select a category to add an item.</td></tr></tbody>'}</table></div>`;
  }
 
  function receipt(){
