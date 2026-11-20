@@ -27,18 +27,22 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   const isGlass=cat==="Glass Ware",matchPattern=patterns[Number(id.slice(1))-100],matches=isGlass?products.filter(p=>matchPattern?.test(p.name)):[];
   order.lines[id]={source:"",autoRoute:true,variety:varieties.split(",")[0],sku:matches[0]?.id||"",reuse:reusable};
  }
+ const assignedGlassSkus=new Set(),linkedGlassSkus=new Set((glassInputs.glassDemand||[]).map(d=>d.id));
  for(const [id,[category]] of rows){
   const line=order.lines[id];
   if(line.autoRoute===undefined&&!line.source)line.autoRoute=true;
-  // Product/SKU choice is internal: use the first matching glass model and its
-  // configured crate size, while preserving valid saved mappings.
+  // This formerly required an exposed Product/variety field. Match the appropriate
+  // Products SKU internally so crate size and linked Drinks counts still work.
   if(category==="Glass Ware"){
    const matchPattern=patterns[Number(id.slice(1))-100];
    const candidates=products.filter(p=>matchPattern?.test(p.name));
    const current=products.find(p=>p.id===line.sku);
-   if(!current||!matchPattern?.test(current.name)){
-    line.sku=candidates[0]?.id||"";
-   }
+   const keepCurrent=current&&(!candidates.length||matchPattern?.test(current.name))&&!assignedGlassSkus.has(current.id);
+   const match=(keepCurrent?current:null)||
+    candidates.find(p=>linkedGlassSkus.has(p.id)&&!assignedGlassSkus.has(p.id))||
+    candidates.find(p=>!assignedGlassSkus.has(p.id));
+   line.sku=match?.id||"";
+   if(line.sku)assignedGlassSkus.add(line.sku);
   }
  }
  let receiptId="",filter=linen?"*":"",preview="",problems=[],deliverySnapshot=[],venueSnapshot=[],step=0,sessionIndex=0,busy=false;
@@ -71,7 +75,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  }
  const total=(id,s)=>col(s).qty[id]??recommended(id,s);
  function calculate(includeRows=true){
-  const output=[],groups=new Map(),issues=new Set(),chosen=new Set();
+  const output=[],groups=new Map(),issues=new Set();
   const summaries=new Map(),candidateRows=new Map();
   deliverySnapshot=[];venueSnapshot=[];
   for(const d of glassInputs.glassDemand||[])if(!Object.values(order.lines).some(l=>l.sku===d.id))issues.add("Match Drinks PO glass "+(products.find(p=>p.id===d.id)?.name||d.id)+" to a glass row.");
@@ -83,8 +87,6 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const pack=glass&&Number.isSafeInteger(product?.pack)&&product.pack>1?product.pack:1;
    const counts=sessions.map(s=>({qty:total(id,s),hall:hall(s)}));
    const active=counts.some(c=>c.qty>0);
-   if(active&&product&&chosen.has(product.id))issues.add("Select the glass product "+product.name+" on one row only.");
-   if(active&&product)chosen.add(product.id);
    const route=effective(id,line),provided=route===venueRoute;
    const deliveries=deliveryRows(counts,provided?1:pack,reuseWithinHall(id,line,order));
    const source=route||unitRoute;
@@ -104,7 +106,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    if(!includeRows||(filter&&filter!=="*"&&filter!==category)||(filter===""&&!active&&!linen))continue;
    const available=locations?(glass?product?.locations||[]:typed&&product?.locations?.length?product.locations:locations[id]||[]):sourceList;
    const qty=col(sessions[sessionIndex]).qty[id],s=sessions[sessionIndex];
-   const supplierChoices=[...new Set([unitRoute,...supplierNames,...(route===venueRoute?[venueRoute]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])];
+   const supplierChoices=[...new Set([unitRoute,...supplierNames,...(route===venueRoute?[venueRoute]:[]),...(route&&!sourceList.includes(route)?[route]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])];
    // Show the complete supplier list. Do not offer unavailable mapped locations
    // for an item when Product availability has specified the allowed sources.
    const routeOptions=supplierChoices.map(v=>[v,v,available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
