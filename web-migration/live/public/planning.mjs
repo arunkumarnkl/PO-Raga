@@ -917,13 +917,14 @@ function staffShiftRow(shift={},kind="floor"){
   return `<div class="entry panel shift-row">${fields(field(prefix+"Label",isBar?"Bar shift":"Shift",shift.label||(isBar?"Bar staff shift":"Floor-waiter shift"),"text",'maxlength="65"')+
     field(prefix+"Count",isBar?"Actual bar staff":"Actual floor waiters",shift.count??"","number",'min="0" max="1000" step="1" required')+
     field(prefix+"Start",isBar?"Bar start":"Start",shift.start||"","time","required")+field(prefix+"End",isBar?"Bar finish":"End",shift.end||"","time","required")+
-    field(prefix+"BreakMinutes",isBar?"Bar break duration (minutes)":"Break duration (minutes)",breakMinutes,"number",'min="0" max="1439" step="1"'))}${button("Remove shift","remove-entry")}</div>`;
+    field(prefix+"BreakMinutes",isBar?"Bar break duration (minutes)":"Break duration (minutes)",breakMinutes,"number",'min="0" max="1439" step="1"')+
+     select(prefix+"Agency","Agency for this shift",[["","Primary agency"],...lookup(state.teams)],shift.agencyId||""))}${button("Remove shift","remove-entry")}</div>`;
 }
 function staffShifts(f,kind="floor"){
   const prefix=kind==="bar"?"barShift":"shift";
   return f.getAll(prefix+"Label").map((label,i)=>{
     const value=key=>String(f.getAll(prefix+key)[i]||"");
-    return {label:String(label).trim()||(kind==="bar"?"Bar staff shift":"Floor-waiter shift"),count:value("Count")===""?NaN:Number(value("Count")),start:value("Start"),end:value("End"),breakMinutes:Number(value("BreakMinutes")||0)};
+    return {label:String(label).trim()||(kind==="bar"?"Bar staff shift":"Floor-waiter shift"),count:value("Count")===""?NaN:Number(value("Count")),start:value("Start"),end:value("End"),breakMinutes:Number(value("BreakMinutes")||0),agencyId:value("Agency")};
   });
 }
 function staffCalcPanel(e,{legacy=false}={}){
