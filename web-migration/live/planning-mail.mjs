@@ -2,6 +2,7 @@
 import {sha256Hex} from "./auth.mjs";
 import {MAIL_ROUTES,getLiveMailSettings,externalMailGroup,sendRoutedMail,vendorMailGroup,warehouseMailGroup} from "./email-routing.mjs";
 import {DEFAULT_TEMPLATES,getMailTemplates,renderMail} from "./mail-templates.mjs";
+import {defaultCCLGLogistics} from "./public/cclg-engine.mjs";
 
 const MAX_EVENTS=100;
 const invalid=(message)=>{throw Error(message);};
@@ -57,6 +58,9 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
   const e=events[0],kind=e.kind==="Linen"||input.orderType==="Linen"?"Linen":"CCLG";
   const order=e.kind==="Linen"||kind==="CCLG"?e.cclg:e.linen;
   const deliveries=order?.deliveries||[],updates=order?.routingUpdates||[],eventVenue=venue(e)?.name||"";
+  const logistics=defaultCCLGLogistics(e,venue(e)||{},order?.logistics);
+  const deliveryDate=logistics.deliveryDate?dateLabel(logistics.deliveryDate):"To confirm";
+  const pickupDate=logistics.pickupDate?dateLabel(logistics.pickupDate):"To confirm";
   if(!deliveries.length&&!updates.length)invalid("Open the CCLG builder and use Preview & save PO before emailing.");
   const norm=globalThis.WeeklyMethod.norm;
   const sources=updates.length?updates.flatMap(d=>[...d.from,...d.to]):deliveries.map(d=>d.source);
@@ -70,10 +74,19 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
    const removed=updates.filter(d=>d.from.some(x=>norm(x)===norm(source))&&!d.to.some(x=>norm(x)===norm(source))).map(d=>d.name);
    if(updates.length)lines.unshift(...removed.map(name=>"Please remove from the previous order: "+name));
    const type=updates.length?"revised "+kind:kind,label=warehouse?source:vendor.vendor_name,reference=e.no||e.id;
-   const details=[type+" purchase order "+reference,"Event: "+shortEvent(e,venue(e)),e.deliveryAddress?"Delivery address: "+e.deliveryAddress:"",
-    e.dayName?"Contact: "+[e.dayName,e.dayPhone].filter(Boolean).join(" · "):"","Supplier: "+label,"",...lines].filter((v,i)=>v||i===4).join("\n");
+   const details=[
+    type+" purchase order "+reference,
+    "Event: "+shortEvent(e,venue(e)),
+    "Venue: "+(eventVenue||e.venue||"To confirm"),
+    "Delivery address: "+(logistics.deliveryAddress||"To confirm"),
+    "Contact on the day: "+([logistics.contactName,logistics.contactPhone].filter(Boolean).join(" · ")||"To confirm"),
+    "Delivery date: "+deliveryDate,"Delivery time: "+(logistics.deliveryTime||"To confirm"),
+    "Pickup date: "+pickupDate,"Pickup time (closing / carriages): "+(logistics.pickupTime||"To confirm"),
+    "Supplier: "+label,
+    ...(logistics.instructions?["Delivery / pickup instructions: "+logistics.instructions]:[]),
+    "", "Item · Variety · Hall · Order quantity",...lines].join("\n");
    drafts.push({kind:"cclg",id:warehouse?(source==="Warehouse-ALC"?"warehouse-alc":"warehouse"):String(vendor.id),label,from:routes.gmailSender||"",replyTo:routes.poFrom,to,cc:"",
-    eventIds:[e.id],orderKey:await digest([reference,e.date,eventVenue,e.deliveryAddress||"",lines]),
+    eventIds:[e.id],orderKey:await digest([reference,e.date,eventVenue,logistics,lines]),
     ...renderMail(templates,"po",{type,reference,venue:eventVenue,date:dateLabel(e.date),recipient:label,details})});
   }
  }else invalid("Choose staffing or CCLG email.");
