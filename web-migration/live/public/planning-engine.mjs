@@ -200,7 +200,8 @@
       for(const d of cclgUnitLines(event)){
         const alc=/alc/i.test(d.source),sku=event.cclg?.lines?.[d.id]?.sku||d.id;
         const unit=d.pack>1?"crate":"each";
-        const item={id:"cclg-"+sku+"-"+unit+"-"+d.pack+(alc?"-alc":""),category:ACCESSORIES,unit,pack:d.pack,name:d.name+(alc?" · Warehouse-ALC":"")};
+        const typed=String(d.variety||"").trim()&&["THALI","KATORI"].includes(d.id)&&!/^\d+$/.test(String(sku));
+        const item={id:"cclg-"+sku+"-"+unit+"-"+d.pack+(alc?"-alc":""),category:ACCESSORIES,unit,pack:d.pack,name:d.name+(typed?" · "+d.variety:"")+(alc?" · Warehouse-ALC":"")};
         add(item,event,d.order,true,d.hall);
       }
       const ice=event.bookings?.Ice;
