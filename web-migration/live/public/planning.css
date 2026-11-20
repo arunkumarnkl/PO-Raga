@@ -163,12 +163,61 @@ nav button[aria-current=page],button.primary:hover:not(:disabled){background:var
 .weekly thead th .column-grip{position:absolute;right:0;top:0;bottom:0;width:9px;min-width:9px;padding:0;border:0;border-right:2px solid currentColor;border-radius:0;background:transparent;opacity:.35;cursor:col-resize;touch-action:none}
 .weekly thead th .column-grip:focus-visible{opacity:1}
 
-dialog:has(#cclg-work){width:min(1480px,98vw)}
-#cclg-work fieldset{display:inline-block;vertical-align:top;margin:0 .5rem .5rem 0;max-width:100%;border:1px solid var(--grid)}
-#cclg-work td input[type=number]{min-width:4rem;width:5.5rem}
-#cclg-work td input:not([type=checkbox]),#cclg-work td select{max-width:16rem}
-#cclg-work .grid thead th{position:sticky;top:0;background:var(--pale)}
-
+dialog:has(#cclg-work){width:min(1200px,98vw)}
+#cclg-work{font-size:13px}
+#cclg-work h3,#cclg-work h4{margin:0 0 6px}
+#cclg-work p{margin:4px 0 8px}
+.cclg-event{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--pale);border:1px solid var(--grid);border-radius:7px;padding:8px 11px;margin-bottom:9px}
+.cclg-event p,.cclg-event h3{margin:0!important}
+.cclg-layout{display:grid;grid-template-columns:153px minmax(0,1fr);gap:10px}
+.cclg-layout>nav{display:grid;align-content:start;gap:4px;margin:0}
+#cclg-work button{padding:4px 8px;min-height:30px}
+.cclg-layout>nav button{text-align:left}
+.cclg-layout>nav button span{font-size:11px;color:inherit;opacity:.8;margin-right:5px}
+.cclg-layout>nav button[aria-current="step"],.cclg-session-tabs button[aria-pressed="true"]{background:var(--blue);color:white;border-color:var(--blue)}
+.cclg-panel{background:var(--paper);border:1px solid var(--grid);border-radius:7px;padding:9px;min-width:0}
+.cclg-form,.cclg-toggles,.cclg-session-tabs,.cclg-tools,.cclg-actions,.cclg-facilities>div{display:flex;align-items:center;gap:5px 9px;flex-wrap:wrap}
+.cclg-session-tabs,.cclg-tools,.cclg-form,.cclg-toggles,.cclg-facilities{margin-bottom:7px}
+.cclg-session-tabs span,.cclg-tools span{color:var(--muted);font-size:12px}
+#cclg-work label{display:inline-flex;align-items:center;gap:5px;margin:0;min-width:0}
+#cclg-work input,#cclg-work select{box-sizing:border-box;min-width:0;padding:3px 5px;margin:0;max-width:100%;font-size:12px}
+#cclg-work input[type="number"]{width:64px;text-align:right}
+#cclg-work input[type="checkbox"]{width:15px;height:15px;flex:none;accent-color:var(--blue)}
+#cclg-work label input[type="text"]{width:135px}
+.cclg-facilities{padding:6px 8px;background:var(--pale);border-radius:5px}
+.cclg-facility{padding:2px 5px;background:var(--paper);border:1px solid var(--line);border-radius:4px;font-size:12px}
+.cclg-reuse-settings{border-top:1px solid var(--line);padding-top:6px;margin-top:8px}
+.cclg-reuse-settings label{font-weight:650}
+.cclg-reuse-settings p{font-size:12px}
+#cclg-work .grid{border-radius:5px}
+#cclg-work table{font-size:12px}
+#cclg-work td,#cclg-work th{padding:4px 6px;border-right:0}
+#cclg-work td strong{font-weight:650}
+#cclg-work th[scope="row"]{white-space:normal}
+.cclg-items table{min-width:560px;table-layout:fixed}
+.cclg-items thead th:nth-child(1){width:24%}
+.cclg-items thead th:nth-child(2){width:25%}
+.cclg-items thead th:nth-child(3){width:22%}
+.cclg-items thead th:nth-child(4){width:12%}
+.cclg-items thead th:nth-child(5){width:11%}
+.cclg-items thead th:nth-child(6){width:6%}
+.cclg-items thead th{position:sticky;top:0;background:var(--paper);z-index:1;white-space:normal}
+.cclg-items tbody .cclg-category th{color:var(--navy);background:var(--pale);font-weight:750;padding-block:3px;border-top:1px solid var(--grid)}
+.cclg-item-fields{display:flex;gap:3px;align-items:center}
+.cclg-item-fields>*{flex:1;width:0}
+.cclg-item-fields select{flex:1.6}
+.cclg-items td select[data-line="source"]{width:100%}
+.cclg-reuse{text-align:center}
+.cclg-actions{justify-content:flex-end;margin-top:8px}
+.cclg-actions [data-save]{margin-right:auto}
+.cclg-status:empty{display:none}
+.cclg-status,.cclg-problems{color:#854212}
+.cclg-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.cclg-preview details{grid-column:1/-1}
+@media(max-width:760px){
+ .cclg-layout,.cclg-preview{grid-template-columns:minmax(0,1fr)}
+ .cclg-layout>nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .planning-report{width:100%;table-layout:fixed}.planning-report td{white-space:normal;overflow-wrap:anywhere}
 .mail-body{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:1rem}
 

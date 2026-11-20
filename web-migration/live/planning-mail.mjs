@@ -54,20 +54,23 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
   }
  }else if(input.kind==="cclg"){
   if(events.length!==1)invalid("Choose one CCLG event.");
-  const e=events[0],deliveries=e.cclg?.deliveries||[],eventVenue=venue(e)?.name||"";
-  if(!deliveries.length)invalid("Open the CCLG builder and use Preview & save PO before emailing.");
+  const e=events[0],deliveries=e.cclg?.deliveries||[],updates=e.cclg?.routingUpdates||[],eventVenue=venue(e)?.name||"";
+  if(!deliveries.length&&!updates.length)invalid("Open the CCLG builder and use Preview & save PO before emailing.");
   const norm=globalThis.WeeklyMethod.norm;
-  for(const source of new Set(deliveries.map(d=>d.source))){
-   const warehouse=source==="Warehouse / Unit",matches=masters.vendors.filter(v=>norm(v.vendor_name)===norm(source));
+  const sources=updates.length?updates.flatMap(d=>[...d.from,...d.to]):deliveries.map(d=>d.source);
+  for(const source of new Set(sources.filter(s=>s!=="Venue provided"&&s!=="Unassigned"))){
+   const warehouse=["Warehouse / Unit","Warehouse","Warehouse-ALC"].includes(source),matches=masters.vendors.filter(v=>norm(v.vendor_name)===norm(source));
    const vendor=matches.length===1?matches[0]:null;
    const to=warehouse?warehouseMailGroup(masters.vendors,routes):vendorMailGroup(vendor,routes);
    if(!to){warnings.push(source+" needs a valid PO mail group in Vendors.");continue;}
-   const lines=deliveries.filter(d=>d.source===source).map(d=>d.name+(d.variety?" ("+d.variety+")":"")+
+   const lines=deliveries.filter(d=>norm(d.source)===norm(source)).map(d=>d.name+(d.variety?" ("+d.variety+")":"")+
     " · "+d.hall+" · "+(d.pack>1?d.order+" crate(s) × "+d.pack+" ("+d.qty+" required)":d.order+" units"));
-   const type="CCLG",label=warehouse?"Warehouse / Unit":vendor.vendor_name,reference=e.no||e.id;
+   const removed=updates.filter(d=>d.from.some(x=>norm(x)===norm(source))&&!d.to.some(x=>norm(x)===norm(source))).map(d=>d.name);
+   if(updates.length)lines.unshift(...removed.map(name=>"Please remove from the previous order: "+name));
+   const type=updates.length?"revised CCLG":"CCLG",label=warehouse?source:vendor.vendor_name,reference=e.no||e.id;
    const details=[type+" purchase order "+reference,"Event: "+shortEvent(e,venue(e)),e.deliveryAddress?"Delivery address: "+e.deliveryAddress:"",
     "Supplier: "+label,"",...lines].filter((v,i)=>v||i===4).join("\n");
-   drafts.push({kind:"cclg",id:warehouse?"warehouse":String(vendor.id),label,from:routes.gmailSender||"",replyTo:routes.poFrom,to,cc:"",
+   drafts.push({kind:"cclg",id:warehouse?(source==="Warehouse-ALC"?"warehouse-alc":"warehouse"):String(vendor.id),label,from:routes.gmailSender||"",replyTo:routes.poFrom,to,cc:"",
     eventIds:[e.id],orderKey:await digest([reference,e.date,eventVenue,e.deliveryAddress||"",lines]),
     ...renderMail(templates,"po",{type,reference,venue:eventVenue,date:dateLabel(e.date),recipient:label,details})});
   }
