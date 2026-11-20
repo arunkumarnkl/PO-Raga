@@ -62,7 +62,9 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
 
   for(const [id,[category,name,varieties,reusable]] of rows){
    const line=order.lines[id],glass=category==="Glass Ware",typed=id==="THALI"||id==="KATORI",product=(glass?products:typed?equipmentProducts:[]).find(p=>p.id===line.sku);
-   const pack=glass&&Number.isSafeInteger(product?.pack)&&product.pack>0?product.pack:glass?0:1;
+   // Known glass SKUs order in their crate size; unknown/loose sizes order by each.
+   // Never interrupt PO creation or display a crate-size warning.
+   const pack=glass&&Number.isSafeInteger(product?.pack)&&product.pack>1?product.pack:1;
    const counts=sessions.map(s=>({qty:total(id,s),hall:hall(s)}));
    const active=counts.some(c=>c.qty>0);
    if(active&&product&&chosen.has(product.id))issues.add("Select the glass product "+product.name+" on one row only.");
@@ -71,7 +73,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const deliveries=deliveryRows(counts,provided?1:pack,reuseWithinHall(id,line,order));
    const source=route||"Choose supplier";
    if(active&&!route)issues.add("Choose a route for "+name+".");
-   if(active&&!provided&&glass&&!pack)issues.add("Choose a Products SKU with a whole glasses-per-crate size for "+name+".");
+
    if(active&&typed&&!line.sku&&!String(line.variety||"").trim())issues.add("Choose or specify the "+(id==="THALI"?"Thali plate":"Katori")+" type before ordering.");
    for(const d of deliveries){
     if(!d.hall)issues.add("Enter the delivery hall.");
@@ -79,16 +81,16 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     if(route&&d.order!==null)deliverySnapshot.push({id,hall:d.hall,name:product?.name||name,variety:line.variety,source,qty:d.qty,pack,order:d.order});
     const loc=source+" · "+d.hall;
     if(!groups.has(loc))groups.set(loc,[]);
-    groups.get(loc).push([product?.name||name,line.variety,d.qty,glass?(pack?d.order+" crate(s) × "+pack:"Set crate size"):d.order]);
+    groups.get(loc).push([product?.name||name,line.variety,d.qty,glass?(pack>1?d.order+" crate(s) × "+pack:d.order+" each"):d.order]);
    }
-   const summary=provided?(active?"Venue provided":"—"):active&&glass&&!pack?"Set crate size":deliveries.reduce((sum,d)=>sum+(d.order||0),0)+(glass?" crates":"");
+   const summary=provided?(active?"Venue provided":"—"):deliveries.reduce((sum,d)=>sum+(d.order||0),0)+(glass?(pack>1?" crates":" each"):"");
    summaries.set(id,summary);
    if(!includeRows||(filter&&filter!=="*"&&filter!==category)||(filter===""&&!active))continue;
    const available=locations?(glass?product?.locations||[]:typed&&product?.locations?.length?product.locations:locations[id]||[]):sourceList;
    const choices=[...new Set([...(line.autoRoute?[]:[line.source]),...available,
     ...(suggestedRoute(id,event,venue,line)===venueRoute?[venueRoute]:[])])].filter(Boolean);
    const qty=col(sessions[sessionIndex]).qty[id],s=sessions[sessionIndex];
-   const skuOptions=glass?`<select aria-label="Glass product and crate size" data-id="${id}" data-line="sku">${options([["","Choose glass SKU"],...products.map(p=>[p.id,p.name+" · "+(p.pack?p.pack+"/crate":"set crate size in Products")])],line.sku)}</select>`:"";
+   const skuOptions=glass?`<select aria-label="Glass product and crate size" data-id="${id}" data-line="sku">${options([["","Choose glass SKU"],...products.map(p=>[p.id,p.name+" · "+(p.pack>1?p.pack+"/crate":"each")])],line.sku)}</select>`:"";
    const routeOptions=[[auto,"Auto · "+(suggestedRoute(id,event,venue,line)||"choose supplier")],["","Choose supplier"],...choices.map(v=>[v,v])];
    const typedChoices=typed?equipmentProducts.filter(p=>new RegExp("\\b"+(id==="THALI"?"thali":"katori")+"\\b","i").test(p.name)&&!/^\s*(thali|katori)\s*$/i.test(p.name)):[];
    const typedSelector=typed?`<select data-id="${id}" data-line="sku" aria-label="${esc(name+" type")}">${options([["","Specify type below or select Product SKU"],...typedChoices.map(p=>[p.id,p.name])],line.sku)}</select>`:"";
@@ -109,7 +111,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  function receipt(){
   if(!receiptId)return "";
   const id=receiptId,line=order.lines[id],route=effective(id,line);
-  const pack=items[id][0]==="Glass Ware"&&route!==venueRoute?products.find(p=>p.id===line.sku)?.pack||0:1;
+  const savedPack=products.find(p=>p.id===line.sku)?.pack;
+  const pack=items[id][0]==="Glass Ware"&&route!==venueRoute&&Number.isSafeInteger(savedPack)&&savedPack>1?savedPack:1;
   const reuse=reuseWithinHall(id,line,order);
   const breakdown=sessions.map(s=>{
    const c=col(s),rule=cclgQuantity(id,s,c,formulaRules),extra=recommended(id,s)-rule.quantity;
@@ -117,7 +120,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   }).join("");
   const packed=deliveryRows(sessions.map(s=>({hall:hall(s),qty:total(id,s)})),pack,reuse);
   return `<section class="cclg-receipt" id="active-cclg-receipt"><h4>Why this quantity? · ${esc(items[id][1])}</h4>${table(["Session / hall","Inputs","Rule applied","Item qty"],breakdown)}
-   <p>${reuse?"Reuse uses the highest requirement in each hall. ":"Session quantities are added within each hall. "}${pack>1?esc("Crates of "+pack+" round up separately by hall. "):""}${esc(packed.map(d=>d.hall+": "+(d.order??"Set crate size")+(pack>1?" crate(s)":"")).join(" · "))}</p></section>`;
+   <p>${reuse?"Reuse uses the highest requirement in each hall. ":"Session quantities are added within each hall. "}${pack>1?esc("Crates of "+pack+" round up separately by hall. "):""}${esc(packed.map(d=>d.hall+": "+d.order+(pack>1?" crate(s)":" each")).join(" · "))}</p></section>`;
  }
  function render(focus){
   const s=sessions[sessionIndex],c=col(s),i=sessionIndex;
