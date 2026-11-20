@@ -698,8 +698,9 @@ function reportBody({active,events,groups}=reportData(),print=false){
  }).join("")||empty("No events match this view.",heads.length),"planning-report");
  const scope=`<p><strong>${html(range(active))}</strong>${filterText?" · "+html(filterText):""}</p>`;
  if(reportKind==="overview")return scope+renderRows(events);
- const displayed=groups.filter(g=>!reportGroup||g.id===reportGroup);
- return scope+displayed.map(g=>`<section class="report-group"><h2>${html(g.label)} <small>${g.rows.length} events</small></h2>${renderRows(g.rows.map(r=>r.event))}</section>`).join("");
+ const displayed=groups.filter(g=>!reportGroup||g.id===reportGroup),count=new Set(displayed.flatMap(g=>g.rows.map(r=>r.event.id))).size;
+ const kind=REPORT_VIEWS.find(([value])=>value===reportKind)?.[1]||"Report";
+ return scope+'<p><strong>'+html(kind)+'</strong> · '+count+' unique '+(count===1?"event":"events")+'</p>'+displayed.map(g=>`<section class="report-group"><h2>${html(g.label)} <small>${g.rows.length} events</small></h2>${renderRows(g.rows.map(r=>r.event))}</section>`).join("");
 }
 function dateControls(label){
  const p=plan();

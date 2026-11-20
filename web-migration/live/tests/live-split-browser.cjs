@@ -41,7 +41,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method!=="GET"){const chunks=[];for await(const c of req)chunks.push(c);data=chunks.length?JSON.parse(Buffer.concat(chunks)):null;}
   if(p==="/api/auth/me")return json({role:req.headers.cookie?.includes("test-admin=1")?"Admin":"Standard user",username:"tester",csrf:"local"});
   if(p==="/api/po/workspace-settings"){
-   if(req.method==="POST"){assert.ok(req.headers.cookie?.includes("test-admin=1"));appearance=data;}
+   if(req.method==="POST"){assert.ok(req.headers.cookie?.includes("test-admin=1"));appearance={navigation:data.navigation,theme:data.theme};}
    return json(appearance);
   }
   if(p==="/api/admin/studio/master/po_supplier_prices"){
@@ -416,9 +416,9 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"Back to Planning Sheet",exact:true}).click();
  await page.getByRole("button",{name:"CCLG PO",exact:true}).click();
  await page.getByRole("heading",{name:"Standalone CCLG orders",exact:true}).waitFor();
- await page.getByRole("button",{name:"New standalone CCLG PO",exact:true}).click();
+ await page.getByRole("button",{name:"New CCLG PO",exact:true}).click();
  await agency.getByLabel("Event name",{exact:true}).fill("Standalone browser order");
- await agency.getByLabel("Venue",{exact:true}).fill("Example Hall");
+ await agency.getByLabel("Other venue",{exact:true}).fill("Example Hall");
  await agency.getByLabel("Event date",{exact:true}).fill("2026-11-28");
  await agency.getByLabel("Dinner guests",{exact:true}).fill("80");
  await agency.getByRole("button",{name:"Continue to calculation",exact:true}).click();
@@ -429,8 +429,10 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByRole("button",{name:"Continue",exact:true}).click();
  await agency.getByRole("heading",{name:"Edit quantities",exact:true}).waitFor();
  assert.ok(await agency.locator(".cclg-category").count()>0,"CCLG quantities are grouped by category");
+ await agency.getByRole("button",{name:/Why this quantity for/}).first().click();
+ await agency.getByRole("heading",{name:/Why this quantity/}).waitFor();
  await agency.getByRole("button",{name:"Close",exact:true}).first().click();
- await page.getByRole("button",{name:"Open weekly planning",exact:true}).click();
+ await page.getByRole("button",{name:"Open Weekly Planning",exact:true}).click();
  await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
  await agency.getByText("Review staffing emails",{exact:true}).waitFor();
  await agency.getByText("bookings@example.test",{exact:false}).first().waitFor();
@@ -997,10 +999,10 @@ async function verify(){
   assert.equal(await card.locator("a").count(),0);
   await adminPage.getByRole("button",{name:"Admin Settings"}).click();
   await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
-  await adminPage.getByLabel("Workspace layout").selectOption("wizard");
-  await adminPage.getByLabel("Sage Linen").check();
+  await adminPage.getByLabel("Navigation",{exact:true}).selectOption("wizard");
+  await adminPage.getByLabel("Colour theme",{exact:true}).selectOption("sage");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
-  await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
+  await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
   await adminPage.getByRole("button",{name:"Drinks PO"}).click();
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
@@ -1015,10 +1017,10 @@ async function verify(){
   assert.equal(await adminPage.locator("#po-b").inputValue(),"25");
   await adminPage.getByRole("button",{name:"Admin Settings"}).click();
   await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
-  await adminPage.getByLabel("Workspace layout").selectOption("workbench");
-  await adminPage.getByLabel("Signature Gold").check();
+  await adminPage.getByLabel("Navigation",{exact:true}).selectOption("workbench");
+  await adminPage.getByLabel("Colour theme",{exact:true}).selectOption("gold");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
-  await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
+  await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
   await adminPage.getByRole("button",{name:"Drinks PO"}).click();
   await adminPage.locator("#po-ribbon").waitFor();
   await adminPage.locator("#po-live-main").waitFor();
