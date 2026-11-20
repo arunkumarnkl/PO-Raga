@@ -195,17 +195,17 @@ dialog:has(#cclg-work){width:min(1200px,98vw)}
 #cclg-work td strong{font-weight:650}
 #cclg-work th[scope="row"]{white-space:normal}
 .cclg-items table{min-width:560px;table-layout:fixed}
-.cclg-items thead th:nth-child(1){width:24%}
-.cclg-items thead th:nth-child(2){width:25%}
-.cclg-items thead th:nth-child(3){width:22%}
+.cclg-items thead th:nth-child(1){width:38%}
+.cclg-items thead th:nth-child(2){width:31%}
+.cclg-items thead th:nth-child(3){width:13%}
 .cclg-items thead th:nth-child(4){width:12%}
-.cclg-items thead th:nth-child(5){width:11%}
-.cclg-items thead th:nth-child(6){width:6%}
+.cclg-items thead th:nth-child(5){width:6%}
 .cclg-items thead th{position:sticky;top:0;background:var(--paper);z-index:1;white-space:normal}
 .cclg-items tbody .cclg-category th{color:var(--navy);background:var(--pale);font-weight:750;padding-block:3px;border-top:1px solid var(--grid)}
-.cclg-item-fields{display:flex;gap:3px;align-items:center}
-.cclg-item-fields>*{flex:1;width:0}
-.cclg-item-fields select{flex:1.6}
+.cclg-inline-detail{display:flex;gap:4px;align-items:center;margin-top:3px}
+.cclg-inline-detail>*{flex:1 1 auto;min-width:0;height:27px;font-size:11px}
+.cclg-inline-detail select{flex:1.3 1 50%;width:50%}
+.cclg-inline-detail input{flex:1 1 45%;width:45%}
 .cclg-items td select[data-line="source"]{width:100%}
 .cclg-reuse{text-align:center}
 .cclg-actions{justify-content:flex-end;margin-top:8px}
