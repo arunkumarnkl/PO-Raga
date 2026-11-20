@@ -1,4 +1,4 @@
-export const REPORT_VIEWS=[["overview","Overview"],["packages","Drinks packages"],["suppliers","Suppliers"],["planners","Planners"],["venues","Venues"],["staffing","Staffing agencies"]];
+export const REPORT_VIEWS=[["overview","Overview"],["packages","Drinks packages"],["suppliers","Suppliers"],["planners","Planners"],["venues","Venues"],["staffing","Staffing agencies"],["managers","Event Manager shifts"],["agency-labour","Agency staffing hours"]];
 export const SUPPLIER_SERVICES=["Drinks","CCLG","Linen","Ice"];
 const order=new Intl.Collator("en-GB",{numeric:true,sensitivity:"base"});
 const label=value=>String(value??"").trim().replace(/\s+/g," ");
