@@ -418,7 +418,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const fields=el("div");fields.className="admin-fields";
   if(seed.glass)fields.append(el("p",productsUI.crateHint));
   const inputs=new Map();
-  let recipeAdded=null,routingInput=null,locations=null;
+  let recipeAdded=null,routingInput=null,locations=null,categoryNewInput=null;
   const productName=j=>m.ingredientNames?.[String(m.headers[j]).replace(/\.0+$/,"")]||m.ingredientLabels?.[j]||"Unnamed product";
   if(m.dataset==="recipe"&&!isNew){
    for(const [field,pos] of [["Category",0],["Drink name",1]]){
@@ -487,7 +487,18 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
        select.prepend(new Option(name==="Source"?"Choose current PO source":"Choose a product category",""));select.required=true;
       }
       select.value=choices.includes(value)?value:select.required?"":name==="price_basis"?"Pack":name==="Source"?(m.dataset==="po_supplier_prices"?"Champers":"Supplier"):choices[0]||"";
-      f.input.replaceWith(select);f.input=select;
+      if(m.dataset==="ingredients"&&name==="category"){
+        select.append(new Option("+ Add new category…","__new__"));
+        categoryNewInput=el("input");categoryNewInput.type="text";categoryNewInput.maxLength=80;
+        categoryNewInput.placeholder="New category name";categoryNewInput.hidden=true;
+        select.addEventListener("change",()=>{
+         const adding=select.value==="__new__";
+         categoryNewInput.hidden=!adding;categoryNewInput.required=adding;
+         if(adding)categoryNewInput.focus();
+        });
+        f.label.append(categoryNewInput);
+       }
+       f.input.replaceWith(select);f.input=select;
      }
      inputs.set(name,f.input);fields.append(f.label);
     }
@@ -509,7 +520,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const original=!isNew&&m.dataset==="recipe"?row[Number(name)]:
       !isNew?row[m.headers.indexOf(name)]:undefined;
     if(!isNew&&name==="700"&&input.dataset.auto700===input.value)continue;
-    if(isNew||String(original??"")!==input.value)changes[name]=input.value;
+    const entered=m.dataset==="ingredients"&&name==="category"&&input.value==="__new__"?categoryNewInput?.value.trim()||"":input.value;
+     if(m.dataset==="ingredients"&&name==="category"&&!entered)throw Error("Choose or enter a product category.");
+     if(isNew||String(original??"")!==entered)changes[name]=entered;
    }
    if(recipeAdded?.sel.value&&recipeAdded.qty.value!=="")changes[recipeAdded.sel.value]=recipeAdded.qty.value;
    if(routingInput){
