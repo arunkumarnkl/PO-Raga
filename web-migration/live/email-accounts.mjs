@@ -157,3 +157,36 @@ export async function emailAccountRoute(request,env,session,{json,body,audit}){
  await audit(db,session.id,"mail_internal_test_submitted:"+provider);
  return json({ok:true,submitted:true,sender,to});
 }
+
+export async function sendConnectedGmail(env,{to,cc,subject,body,attachment}){
+ const row=await config(env.DB);
+ if(!row?.gmail_address||!row.gmail_refresh_sealed||!setup(env))throw error("MAILBOX_CONNECTION_REQUIRED",409);
+ const refresh_token=await unseal(env,row.gmail_address,row.gmail_refresh_sealed);
+ const token=await googleToken(env,{grant_type:"refresh_token",refresh_token});
+ const sender=row.gmail_address;
+ const recipients=normalizeEmailList(to);
+ const copies=cc?normalizeEmailList(cc):"";
+ if(!recipients||(cc&&!copies))throw error("INVALID_MAIL_ROUTE");
+ const header=["From: "+sender,"To: "+recipients,...(copies?["Cc: "+copies]:[]),
+  "Subject: "+subject.replace(/[\r\n]/g," "),"MIME-Version: 1.0"];
+ let mime;
+ if(attachment){
+  const boundary="ragasaan_"+crypto.randomUUID().replace(/-/g,"");
+  const safeName=String(attachment.filename||"attachment.docx").replace(/[^a-zA-Z0-9._-]/g,"_");
+  const bytes=attachment.bytes;
+  let binary="";
+  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  const encoded=btoa(binary).match(/.{1,76}/g).join("\r\n");
+  mime=[...header,'Content-Type: multipart/mixed; boundary="'+boundary+'"',"",
+   "--"+boundary,"Content-Type: text/plain; charset=UTF-8","",body,
+   "--"+boundary,'Content-Type: '+attachment.contentType,
+   'Content-Disposition: attachment; filename="'+safeName+'"',"Content-Transfer-Encoding: base64","",encoded,
+   "--"+boundary+"--",""].join("\r\n");
+ }else mime=[...header,"Content-Type: text/plain; charset=UTF-8","",body,""].join("\r\n");
+ const raw=b64(text.encode(mime));
+ const response=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{
+  method:"POST",redirect:"error",headers:{Authorization:"Bearer "+token.access_token,"Content-Type":"application/json"},
+  body:JSON.stringify({raw})});
+ if(!response.ok)throw error("GMAIL_SEND_REJECTED_CHECK_SENT_ITEMS",409);
+ return sender;
+}

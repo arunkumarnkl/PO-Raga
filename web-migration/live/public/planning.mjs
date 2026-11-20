@@ -984,14 +984,16 @@ function register(kind){
       table(["Account","Existing role","Planning access"],state.users.map(x=>`<tr>${td(html(x.username))}${td(html(x.role))}${td(x.role==="Standard user"?`<select aria-label="Planning role for ${html(x.username)}" data-member="${html(x.id)}">${options([["","Existing PO access + view planning"],["GM","Director · planning only"],["Planner","Planner · planning only"]],x.planning_role)}</select>`:x.role==="Admin"?"Operations Manager":"No planning access")}</tr>`).join(""));
   }
   if(kind==="Staff"){
-    const groups=[...state.teams,null], seen=new Set();
-    const rowsFor=team=>state.staffRecords.filter(x=>{
-      const matches=team?(x.agencyId===team.id||(!x.agencyId&&(M.norm(x.agency)===M.norm(team.name)||team.managers.includes(x.id)))):!seen.has(x.id);
-      if(matches)seen.add(x.id);
-      return matches;
-    }).sort((a,b)=>a.role.localeCompare(b.role)||a.name.localeCompare(b.name)).map(x=>`<tr>${td(html(x.role))}${td(html(x.name))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
-    return `<div class="bar"><h1>Staffing agencies, contacts &amp; rates</h1><div class="tools">${button("+ Add agency","add-register","Agency","primary")}${button("+ Add staff contact","add-register","Staff")}${button("+ Add event manager","add-register","Manager")}</div></div>`+
-      groups.map(x=>`<section class="panel"><div class="bar"><h3>${html(x?.name||"Independent / unassigned")}</h3>${x?button("Edit agency","edit-register","Agency|"+x.id):""}</div>${x?`<p class="muted">${html(x.roles?.join(", ")||"Roles not specified")}</p><p class="muted">Email to ${html(x.mailGroup||"No recipient group")}</p>`:""}${table(["Role","Contact","Hourly","Single shift","Double shift","Actions"],rowsFor(x)||empty("No contacts in this group.",6))}</section>`).join("");
+    const agencies=state.teams.map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.mailGroup||"Email not set")}</div>`)}${td(html(x.roles?.join(", ")||"All roles"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
+    const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.phone||"Phone not set")}</div>`)}${td(html(x.role))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
+    return `<div class="bar"><h1>Staffing Contacts</h1><div class="tools">${button("+ Add contact","add-register","Contact","primary")}</div></div>
+      <p class="muted">Agency contacts only; no agency worker names are collected.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px;align-items:start">
+        <section class="panel" style="min-width:0;padding:12px"><h3 style="margin:0 0 8px">Staffing agencies <small>(${state.teams.length})</small></h3>
+          <div style="overflow-x:auto">${table(["Agency / email","Roles",""],agencies||empty("No agencies yet.",3))}</div></section>
+        <section class="panel" style="min-width:0;padding:12px"><h3 style="margin:0 0 8px">Independent / unassigned <small>(${state.staffRecords.filter(x=>!x.agencyId&&!x.agency).length})</small></h3>
+          <div style="overflow-x:auto">${table(["Name / phone","Role",""],independent||empty("No independent contacts yet.",3))}</div></section>
+      </div>`;
   }
   const data=state.suppliers,info=["Supplier routing",["Supplier","Planning types"],x=>[x.name,x.types?.join(" · ")||x.type||"Not assigned"]];
   return `<div class="bar"><h1>${info[0]}</h1>${""}</div>`+
@@ -999,23 +1001,64 @@ function register(kind){
 }
 function registerEdit(kind,id){
   if(!allowed("plan:manage"))return;
-  const staff=kind==="Staff"||kind==="Manager",team=kind==="Agency",collection=staff?state.staffRecords:team?state.teams:state.supplierProfiles;
-  const master=!staff&&!team?byId(state.suppliers,id):null,old=byId(collection,id),x=old||(master?{id:master.id,name:master.name,type:master.type||"DRINKS"}:null)||{id:uid("record-"),name:"",agency:"",role:kind==="Manager"?"Event Manager":"Floor waiter",rate:"",type:"DRINKS",managers:[],roles:[]};
-  const title=staff?"Staff contact":team?"Staffing agency":"Planning supplier";
-  let content=field("name","Name",master?.name||x.name,"text",'required maxlength="90"'+(master?.master?" readonly":""));
-  if(staff){
-    const linked=byId(state.teams,x.agencyId)||state.teams.find(y=>M.norm(y.name)===M.norm(x.agency));
-    content+=select("agency","Agency",[["","Independent / unassigned"],...lookup(state.teams),...(!linked&&x.agency?[["legacy",x.agency+" (legacy)"]]:[])],linked?.id||(x.agency?"legacy":""))+
-      select("role","Role",M.ROLES.includes(x.role)?M.ROLES:[...M.ROLES,x.role],x.role)+field("phone","Phone",x.phone||"","tel",'maxlength="35"')+field("rate","Hourly pay rate · £",x.rate,"number",'min="0" step=".01"')+
-      field("single","Manager single shift rate · £",x.singleShiftRate,"number",'min="0" step=".01"')+field("double","Manager double shift rate · £",x.doubleShiftRate,"number",'min="0" step=".01"');
+  const isNew=kind==="Contact";
+  const oldTeam=kind==="Agency"?byId(state.teams,id):null;
+  const oldPerson=(kind==="Staff"||kind==="Manager")?byId(state.staffRecords,id):null;
+  if(!isNew&&!oldTeam&&!oldPerson){
+    // Preserve the existing supplier routing editor.
+    const master=byId(state.suppliers,id),x=byId(state.supplierProfiles,id)||{id:master?.id||uid("record-"),name:master?.name||"",type:master?.type||"DRINKS"};
+    form("Planning supplier",fields(field("name","Name",x.name,"text",'required maxlength="90"')+
+      `<fieldset><legend>Supplier planning types</legend>${M.TYPES.map(t=>`<label><input type="checkbox" name="supplierType" value="${html(t)}" ${(x.types||[x.type]).includes(t)?"checked":""}> ${html(t)}</label>`).join("")}</fieldset>`),f=>{
+      const types=[...new Set(f.getAll("supplierType").filter(t=>M.TYPES.includes(t)))];
+      if(!types.length)throw Error("Select at least one supplier planning type.");
+      Object.assign(x,{name:val(f,"name"),type:types[0],types});
+      if(!byId(state.supplierProfiles,x.id))state.supplierProfiles.push(x);
+      store("Planning supplier saved.");
+    });return;
   }
-  else if(team)content+=field("mailGroup","Agency email group (To)",x.mailGroup||"","text",'maxlength="2550" autocomplete="off" placeholder="bookings@example.com; ops@example.com"')+`<fieldset><legend>Roles</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${x.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset><fieldset><legend>Assigned managers</legend>${state.managers.map(y=>`<label><input type="checkbox" name="managers" value="${html(y.id)}" ${x.managers.includes(y.id)?"checked":""}> ${html(y.name)}</label>`).join("")||'<p class="muted">Add a contact with the Event Manager role first.</p>'}</fieldset>`;
-  else content+=`<fieldset><legend>Supplier planning types</legend><p class="muted">Select every area this supplier can support. Existing assignments are retained.</p>${M.TYPES.map(t=>`<label><input type="checkbox" name="supplierType" value="${html(t)}" ${(x.types||[x.type]).includes(t)?"checked":""}> ${html(t==="Warehouse"?"Warehouse / Unit":t)}</label>`).join("")}</fieldset>`;
-  form(title,fields(content),f=>{
-    const name=val(f,"name");if(!name)throw Error("Enter a name.");
-    Object.assign(x,{name},staff?{agency:val(f,"agency")==="legacy"?x.agency:byId(state.teams,val(f,"agency"))?.name||"",agencyId:val(f,"agency")==="legacy"?"":val(f,"agency"),role:val(f,"role"),rate:val(f,"rate"),phone:val(f,"phone"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")}:team?{managers:f.getAll("managers"),roles:f.getAll("agencyRole"),mailGroup:val(f,"mailGroup")}:(()=>{const types=[...new Set(f.getAll("supplierType").filter(t=>M.TYPES.includes(t)))];if(!types.length)throw Error("Select at least one supplier planning type.");return {type:types[0],types};})());
-    if(!old)collection.push(x);store(title+" saved.");
+  const initial=oldTeam?"Agency":oldPerson?"Independent":"Agency";
+  const person=oldPerson||{id:uid("record-"),name:"",role:kind==="Manager"?"Event Manager":"Floor waiter",phone:"",rate:"",singleShiftRate:"",doubleShiftRate:""};
+  const team=oldTeam||{id:uid("record-"),name:"",mailGroup:"",roles:[],managers:[]};
+  const typeSelect=isNew?select("contactType","Contact type",[["Agency","Staffing agency"],["Independent","Independent staff"]],initial):
+    `<input type="hidden" name="contactType" value="${initial}">`;
+  const content=typeSelect+
+    `<div data-contact-kind="Agency">`+
+    field("agencyName","Agency name",team.name,"text",'maxlength="90"')+
+    field("mailGroup","Agency email group (To)",team.mailGroup||"","text",'maxlength="2550" placeholder="bookings@example.com"')+
+    `<fieldset><legend>Roles supplied</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${team.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset>`+
+    `<p class="muted">Record agency details only. Do not enter names of agency workers.</p></div>`+
+    `<div data-contact-kind="Independent">`+
+    field("staffName","Staff name",person.name,"text",'maxlength="90"')+
+    select("role","Role",M.ROLES.includes(person.role)?M.ROLES:[...M.ROLES,person.role],person.role)+
+    field("phone","Phone",person.phone||"","tel",'maxlength="35"')+
+    field("rate","Hourly pay rate · £",person.rate,"number",'min="0" step=".01"')+
+    field("single","Manager single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
+    field("double","Manager double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
+    `</div>`;
+  form(isNew?"Add staffing contact":"Edit staffing contact",fields(content),f=>{
+    const type=val(f,"contactType");
+    if(type==="Agency"){
+      const name=val(f,"agencyName");if(!name)throw Error("Enter an agency name.");
+      Object.assign(team,{name,mailGroup:val(f,"mailGroup"),roles:f.getAll("agencyRole")});
+      if(!oldTeam)state.teams.push(team);
+    }else{
+      const name=val(f,"staffName");if(!name)throw Error("Enter a staff name.");
+      Object.assign(person,{name,agency:"",agencyId:"",role:val(f,"role"),phone:val(f,"phone"),
+        rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")});
+      if(!oldPerson)state.staffRecords.push(person);
+    }
+    store("Staffing contact saved.");
   });
+  const selector=$("active-form").elements.namedItem("contactType");
+  const toggle=()=>{
+    const type=selector.value;
+    for(const group of $("active-form").querySelectorAll("[data-contact-kind]")){
+      const visible=group.dataset.contactKind===type;
+      group.hidden=!visible;
+      for(const control of group.querySelectorAll("input,select"))control.disabled=!visible;
+    }
+  };
+  selector.addEventListener("change",toggle);toggle();
 }
 function printShortages(){
   if(!allowed("unit:manage"))return;
@@ -1040,7 +1083,17 @@ function printWeeklyPO(only=null){
 function poList(){
   const p=plan(),list=E.eventList(state,p);
   return `<div class="bar"><h1>Build Drinks PO</h1><div class="tools"><a class="workspace-link" href="/?workspace=build">New PO without a planning event</a>${button("Print all saved weekly POs","print-weekly-po")}</div></div><p>${html(range(p))} · All calculations, overrides and supplier exports use the existing PO builder.</p>`+
-    table(["Date","Event","Status","Open"],list.map(e=>`<tr>${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}${td(flag(e.po?.status||"Not created"))}${td(button("Review packages","drinks-package",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id):""))}</tr>`).join("")||empty("No events in this period.",4));
+    table(["Date","Event","Status","Open"],list.map(e=>`<tr>${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}${td(flag(e.po?.status||"Not created"))}${td(button("Review packages","drinks-package",e.id))}</tr>`).join("")||empty("No events in this period.",4));
+}
+function cclgList(){
+ const p=plan(),list=E.eventList(state,p);
+ return `<div class="bar"><h1>Build CCLG PO</h1><div class="tools">${button("Open weekly planning","tab","Plan")}</div></div>
+ <p class="muted">Cutlery · Crockery · Linen · Glassware. Separate from Drinks PO, using shared event and venue details. Select an event to create or edit its CCLG order.</p>`+
+ table(["Date","Event / venue","CCLG status","Actions"],list.map(e=>`<tr>
+ ${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}
+ ${td(flag(e.cclg?"Saved":"Not created"))}
+ ${td(canCCLG(e)?button(e.cclg?"Edit CCLG PO":"Build CCLG PO","cclg",e.id):"Not permitted")}
+ </tr>`).join("")||empty("No events in this period. Add an event in Weekly Planning first.",4));
 }
 const widths=["Fit","Standard","Wide"], spacings=["Compact","Standard","Roomy"];
 const preferences=()=>({width:widths.includes(localView?.width)?localView.width:state.gridDefaults?.width||"Standard",spacing:spacings.includes(localView?.spacing)?localView.spacing:state.gridDefaults?.spacing||"Standard"});
@@ -1087,11 +1140,11 @@ function resizePlanningColumns(){
  }
 }
 function render() {
-  const menus=[["Plan","Planning Sheet"],...(allowed("unit:manage")?[["Build","Build PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
+  const menus=[["Plan","Planning Sheet"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="CCLG"?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
 }
 host.addEventListener("click",ev=>{
@@ -1237,7 +1290,7 @@ return {
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
  async openTab(next,selectedPlan){
-  const allowedTabs=["Plan","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
+  const allowedTabs=["Plan","Build","CCLG","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
   if(next!=="Plan"&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
   close();tab=next;await refreshPlanning(selectedPlan||state.selected);say();
