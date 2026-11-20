@@ -237,8 +237,43 @@ function sessionRow(s={name:"",pax:0,hall:"",pack:"Full"}) {
   ${field("sessionPax","Guests",s.pax,"number",'min="0" max="100000" step="1" required')}${field("sessionHall","Hall override",s.hall,"text",'list="hall-options" maxlength="65"')}
   ${""}</div>${button("Remove session","remove-entry","","quiet danger")}</div>`;
 }
-function extraRow(e={itemId:"",qty:1,hall:""}) {
-  return `<div class="panel entry">${fields(select("extraItem","Accessory",lookup(E.itemList(state).filter(x=>x.category===E.ACCESSORIES)),e.itemId)+field("extraQty","Quantity",e.qty,"number",'min="1" step="1" required')+field("extraHall","Hall",e.hall,"text",'list="hall-options" maxlength="65"'))}${button("Remove item","remove-entry","","quiet danger")}</div>`;
+const genericPlateType=itemId=>{
+ const name=E.itemList(state).find(x=>x.id===itemId)?.name||"";
+ return /^(thali|katori)$/i.test(name.trim())?name.trim().toLowerCase():"";
+};
+const availablePlateTypes=kind=>E.itemList(state).filter(x=>x.category===E.ACCESSORIES&&
+ new RegExp("\\b"+kind+"\\b","i").test(x.name)&&!/^\\s*(thali|katori)\\s*$/i.test(x.name));
+const plateTypeChoices=kind=>[["","Choose "+kind+" type"],...availablePlateTypes(kind).map(x=>[x.id,x.name]),["__other__","Other type (enter below)"]];
+function extraRow(e={itemId:"",qty:1,hall:"",variant:""}) {
+ const kind=genericPlateType(e.itemId),other=!!e.variant;
+ return `<div class="panel entry unit-extra-row">${fields(select("extraItem","Accessory",lookup(E.itemList(state).filter(x=>x.category===E.ACCESSORIES)),e.itemId)+
+ field("extraQty","Quantity",e.qty,"number",'min="1" step="1" required')+field("extraHall","Hall",e.hall,"text",'list="hall-options" maxlength="65"'))}
+ <div class="unit-extra-type" ${kind?"":"hidden"}>
+ ${select("extraTypeSku","Thali / Katori type",kind?plateTypeChoices(kind):[["","Choose type"]],kind&&other?"__other__":"")}
+ ${field("extraTypeText","Specify other type",e.variant||"","text",'maxlength="60" placeholder="Material / size / colour"')}
+ </div>${button("Remove item","remove-entry","","quiet danger")}</div>`;
+}
+function syncExtraType(row,changedItem=false){
+ if(!row)return;
+ const kind=genericPlateType(row.querySelector('[name="extraItem"]')?.value||"");
+ const holder=row.querySelector(".unit-extra-type"),choice=row.querySelector('[name="extraTypeSku"]'),custom=row.querySelector('[name="extraTypeText"]');
+ if(!holder||!choice||!custom)return;
+ if(changedItem){choice.innerHTML=options(kind?plateTypeChoices(kind):[["","Choose type"]],"");custom.value="";}
+ holder.hidden=!kind;
+ choice.required=!!kind;
+ custom.hidden=!kind||choice.value!=="__other__";
+ custom.required=!!kind&&choice.value==="__other__";
+ custom.placeholder=kind?"Specify "+kind+" size, colour or material":"";
+}
+function readExtraRows(f){
+ const ids=f.getAll("extraItem"),types=f.getAll("extraTypeSku"),other=f.getAll("extraTypeText");
+ return ids.map((id,i)=>{
+  const itemId=String(id),kind=genericPlateType(itemId),selection=String(types[i]||"");
+  if(kind&&!selection)throw Error("Choose the "+kind+" type before adding it to Unit dispatch.");
+  if(kind&&selection==="__other__"&&!String(other[i]||"").trim())throw Error("Specify the "+kind+" type / material / size.");
+  if(kind&&selection!=="__other__"&&!availablePlateTypes(kind).some(x=>x.id===selection))throw Error("Choose a valid "+kind+" product type.");
+  return {itemId:kind&&selection!=="__other__"?selection:itemId,qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim(),variant:kind&&selection==="__other__"?String(other[i]).trim():""};
+ }).filter(x=>x.itemId&&x.qty);
 }
 const menuStudioOrigin="https://menustudio.arunkumarnkl.workers.dev";
 function sendEventToMenuStudio(e){
@@ -260,7 +295,7 @@ function eventDetails(e) {
   const venue=E.venueFor(state,e);
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
-  <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
+  <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
   <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
@@ -282,7 +317,7 @@ function editEvent(existing) {
     const read=(key,i)=>String(f.getAll(key)[i]??"").trim();
     const sessions=f.getAll("sessionName").map((n,i)=>({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(x=>M.norm(x)===M.norm(n))||String(n).trim(),pax:E.quantity(read("sessionPax",i)),hall:read("sessionHall",i),pack:x.sessions.find(s=>M.norm(s.name)===M.norm(n))?.pack||"No drinks"}));
     if(sessions.some(s=>!s.name||!E.PACKAGES.includes(s.pack)))throw Error("Complete each session or remove the unused row.");
-    const extras=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(read("extraQty",i)),hall:read("extraHall",i)}));
+    const extras=readExtraRows(f);
     const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayContactId,x.dayName,x.dayPhone,x.plannerId,x.arrivalTime||""])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayContact"),val(f,"dayName"),val(f,"dayPhone"),val(f,"planner"),val(f,"arrivalTime")]);
     const extraChanged=JSON.stringify(x.extras)!==JSON.stringify(extras);
     Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,arrivalTime:val(f,"arrivalTime"),title:val(f,"title"),brideName:val(f,"brideName"),groomName:val(f,"groomName"),plannerId:role==="Planner"?x.plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
@@ -919,7 +954,7 @@ function bookingV2(e,k) {
       if(["Supplier assigned","Order sent","Confirmed"].includes(status)&&!supplier)throw Error("Choose a supplier before marking it assigned, sent or confirmed.");
       Object.assign(b,{status,supplier:status==="Not required"?"":supplier,userSet:true,...(k==="Ice"?{unitQty:status==="Not required"||supplier!=="Warehouse / Unit"?0:iceQty}:{}),...(k==="Linen"?{supplierOverridden:entered!=="__inherit__"}:{})});
        if(k==="CCG"&&e.bookings.Linen&&!e.bookings.Linen.supplierOverridden&&e.bookings.Linen.status!=="Not required")e.bookings.Linen.supplier=b.supplier;
-      if(k==="CCG"&&!e.cclg?.finalised&&!e.cclg?.deliveries?.length)e.ccgUnit=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim()}));
+      if(k==="CCG"&&!e.cclg?.finalised&&!e.cclg?.deliveries?.length)e.ccgUnit=readExtraRows(f);
       E.markChange(e,false);store(`${k==="CCG"?"CCLG":k} booking saved.`);
     }, {extra:(k==="CCG"&&canCCLG(e)?button("Build CCLG PO","cclg",e.id):"")+(k==="CCG"&&canCCLG(e)&&e.cclg?.deliveries?.length?button("Review CCLG email","email-cclg",e.id):"")});
 }
@@ -1064,7 +1099,7 @@ function drinkPackages(e) {
       e.drinkPackages=Object.fromEntries(slots.map((k,i)=>[k,{base:k==="Reception"?"No drinks":val(f,"pkg"+i),alcohol:f.has("alc"+i)}]));
       e.drinkSupplier=supplier;e.drinkOrder=order;
       if(allowed("unit:manage")){
-        const extras=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim()})).filter(x=>x.itemId&&x.qty);
+        const extras=readExtraRows(f);
         if(JSON.stringify(extras)!==JSON.stringify(e.extras)){e.extras=extras;E.markChange(e,false);}
       }
       const saved=await store("Packages saved.");
@@ -1642,6 +1677,7 @@ host.addEventListener("click",ev=>{
 });
 host.addEventListener("input",ev=>{if(ev.target.closest("#cclg-formula-settings"))compareFormula();});
 host.addEventListener("change",ev=>{
+  if(["extraItem","extraTypeSku"].includes(ev.target?.name))syncExtraType(ev.target.closest(".unit-extra-row"),ev.target.name==="extraItem");
  if(ev.target.name==="samplePack")compareFormula();
  const type=ev.target.dataset.formulaScope;if(!type)return;
  formulaScope[type]=ev.target.value;
