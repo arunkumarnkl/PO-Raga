@@ -106,8 +106,12 @@ export function applyMasterPatch(dataset,matrix,operation,input){
    const warehouse=locations?.some(x=>x==="warehouse"||x==="warehouse-alc");
    let next;
    if(warehouse&&category){next=10001;while(occupied.has(next))next++;}
-   else{
-    if(!same.length)throw Error("INVALID_INGREDIENT_CATEGORY");
+   else if(!same.length){
+    // New category: choose an unused 50-ID block without altering existing product identities.
+    const blocks=new Set([...occupied].filter(v=>Number.isSafeInteger(v)&&v>0&&v<10000).map(v=>Math.floor(v/50)));
+    next=50;while(next<10000&&blocks.has(next/50))next+=50;
+    if(next>=10000)throw Error("INGREDIENT_CATEGORY_IDS_FULL");
+   }else{
     const start=Math.min(...same),end=Math.floor(start/50)*50+49;
     next=Math.max(...same)+1;while(next<=end&&occupied.has(next))next++;
     if(next>end){next=start+1;while(next<=end&&occupied.has(next))next++;}
