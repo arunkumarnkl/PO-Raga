@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {applyMasterPatch} from "../admin-studio.mjs";
-import {buildProductAvailability,checkProductLocations,warehouseRef} from "../warehouse-items.mjs";
+import {buildProductAvailability,checkProductLocations,warehouseRef,readUnitInventoryQty,unitInventoryCatalog} from "../warehouse-items.mjs";
 
 const header=["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","stock_location","available_locations"];
 const vendors=[["id","vendor_name"],[5.0,"First Drinks"],[6,"Majestic"],[7,"RAGASAAN-UNIT"]];
@@ -42,7 +42,7 @@ test("Availability updates validate known location IDs and never rewrite stock, 
   assert.throws(()=>checkProductLocations(bad,vendors),/INVALID_PRODUCT_LOCATIONS/);
  const {rows}=applyMasterPatch("ingredients",before,"patch",{index:1,changes:{available_locations:field}});
  assert.deepEqual(rows[1].slice(0,-1),before[1].slice(0,-1));
- assert.equal(rows[1].at(-1),field);
+ assert.equal(rows[1][rows[0].indexOf("available_locations")],field);
 });
 
 test("Adding a warehouse SKU supports stock-only categories but asks to match an identical existing pack",()=>{
@@ -54,4 +54,20 @@ test("Adding a warehouse SKU supports stock-only categories but asks to match an
   "case size":1,price_basis:"Single",Source:"Supplier"}});
  assert.equal(addition.rows[2][0],10001);
  assert.equal(addition.rows[2][5],"Supplier","Warehouse availability does not assign the Warehouse PO route");
+});
+
+test("Unit equipment inventory is optional, zero is tracked and values are validated per product",()=>{
+ assert.equal(readUnitInventoryQty(""),null);
+ assert.equal(readUnitInventoryQty("0"),0);
+ assert.equal(readUnitInventoryQty("150"),150);
+ for(const invalid of ["-1","1.5","abc","1000001","01"])assert.throws(()=>readUnitInventoryQty(invalid),/INVALID_UNIT_INVENTORY/);
+ const matrix=[header,[310,"Stainless Steel Thali – Large","Unit List",1,"Each","Unit",1,1,0,"Single","","[\"warehouse\"]"]];
+ const saved=applyMasterPatch("ingredients",matrix,"patch",{index:1,changes:{unit_inventory_qty:"0"}});
+ const idx=saved.rows[0].indexOf("unit_inventory_qty");
+ assert.equal(saved.rows[1][idx],"0");
+ assert.equal(unitInventoryCatalog(saved.rows)[310].qty,0);
+ const disabled=applyMasterPatch("ingredients",saved.rows,"patch",{index:1,changes:{unit_inventory_qty:""}});
+ assert.equal(unitInventoryCatalog(disabled.rows)[310],undefined,"Blank quantity disables equipment alerts");
+ for(const bad of ["-1","1.5","1000001"])assert.throws(()=>applyMasterPatch("ingredients",matrix,"patch",{index:1,changes:{unit_inventory_qty:bad}}),/INVALID_UNIT_INVENTORY/);
+ assert.throws(()=>applyMasterPatch("ingredients",[header,record(101,"Water","Unit")],"patch",{index:1,changes:{unit_inventory_qty:"5"}}),/INVALID_UNIT_INVENTORY/);
 });
