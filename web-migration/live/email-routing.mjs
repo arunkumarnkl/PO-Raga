@@ -1,8 +1,12 @@
 export const MAIL_ROUTES=Object.freeze({
- staffingFrom:"eventsteam@ragasaan.com",
+ staffingFrom:"eventsteam4@ragasaan.com",
  staffingCc:"staffing@ragasaan.com",
  poFrom:"kumar@ragasaan.com"
 });
+export async function getMailRoutes(env){
+ const row=await env.DB.prepare("SELECT staffing_from,staffing_cc,po_from FROM po_email_sender_settings WHERE singleton=1").first();
+ return {staffingFrom:row?.staffing_from||MAIL_ROUTES.staffingFrom,staffingCc:row?.staffing_cc||MAIL_ROUTES.staffingCc,poFrom:row?.po_from||MAIL_ROUTES.poFrom};
+}
 export const DOCX_MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export function normalizeEmailList(value){
  if(typeof value!=="string"||/[\r\n]/.test(value))return null;
@@ -47,8 +51,9 @@ function attachmentBase64(bytes){
 export async function sendRoutedMail(env,{kind,dispatchKey,to,subject,body,attachment,actor}){
  if(!mailConfigured(env))throw Error("MAILBOX_CONNECTION_REQUIRED");
  if(!["staffing","drinks","cclg"].includes(kind)||!normalizeEmailList(to))throw Error("INVALID_MAIL_ROUTE");
- const sender=kind==="staffing"?MAIL_ROUTES.staffingFrom:MAIL_ROUTES.poFrom;
- const cc=kind==="staffing"?MAIL_ROUTES.staffingCc:"";
+ const routes=await getMailRoutes(env);
+ const sender=kind==="staffing"?routes.staffingFrom:routes.poFrom;
+ const cc=kind==="staffing"?routes.staffingCc:"";
  const message={subject,body:{contentType:"Text",content:body},toRecipients:addresses(to)};
  if(cc)message.ccRecipients=addresses(cc);
  if(attachment)message.attachments=[{"@odata.type":"#microsoft.graph.fileAttachment",name:attachment.filename,
@@ -64,7 +69,7 @@ export async function sendRoutedMail(env,{kind,dispatchKey,to,subject,body,attac
  await env.DB.prepare("UPDATE po_mail_dispatch SET state='submitted' WHERE dispatch_key=?").bind(dispatchKey).run();
 }
 export async function sendSavedPO(env,{order,source,vendorId,sender,to,filename,bytes,actor}){
- if(sender&&String(sender).toLowerCase()!==MAIL_ROUTES.poFrom)throw Error("INVALID_MAIL_ROUTE");
+ if(sender&&String(sender).toLowerCase()!==(await getMailRoutes(env)).poFrom.toLowerCase())throw Error("INVALID_MAIL_ROUTE");
  return sendRoutedMail(env,{kind:"drinks",dispatchKey:JSON.stringify([order.id,order.revision,source,vendorId]),to,
   subject:"Purchase order "+order.po_number+" · "+order.venue,
   body:"Please find the purchase order attached for "+order.venue+" on "+order.event_date+".",
