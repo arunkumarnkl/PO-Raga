@@ -18,14 +18,14 @@ export const UNIT_INVENTORY_FIELD="unit_inventory_qty";
 // means none available; a blank means no inventory tracking or shortage alert.
 export function isUnitEquipmentProduct(product){
  const category=String(product?.category??"").toLowerCase(),name=String(product?.item??"").toLowerCase();
- if(/(?:^|\\b)(?:water|soft.?drink|juice|beer|wine|spirit|alcohol|syrup|pur[ée]e|garnish|mixer)(?:\\b|$)/i.test(category))return false;
+ if(/(?:^|\b)(?:water|soft.?drink|juice|beer|wine|spirit|alcohol|syrup|pur[ée]e|garnish|mixer)(?:\b|$)/i.test(category))return false;
  return /unit list|accessor|equipment|glass|crockery|cutlery|tableware|serving ware|linen|utensil|warehouse item/i.test(category)||
   /thali|katori|ramekin|remiken|bowls?|glasses|plates?|cutlery|crockery|tubs?|trays?|jugs?|flasks?|urns?|trolleys|table numbers/i.test(name);
 }
 export function readUnitInventoryQty(raw){
  if(raw===""||raw===null||raw===undefined)return null;
  const str=String(raw);
- if(!/^(?:0|[1-9]\\d*)$/.test(str))throw Error("INVALID_UNIT_INVENTORY");
+ if(!/^(?:0|[1-9]\d*)$/.test(str))throw Error("INVALID_UNIT_INVENTORY");
  const count=Number(str);
  if(!Number.isSafeInteger(count)||count>1000000)throw Error("INVALID_UNIT_INVENTORY");
  return count;
@@ -33,7 +33,7 @@ export function readUnitInventoryQty(raw){
 export function unitInventoryCatalog(productRows){
  const result=Object.create(null);
  for(const p of rowsAsRecords(productRows)){
-  if(!/^\\d+$/.test(sku(p.id))||!isUnitEquipmentProduct(p))continue;
+  if(!/^\d+$/.test(sku(p.id))||!isUnitEquipmentProduct(p))continue;
   let qty;try{qty=readUnitInventoryQty(p[UNIT_INVENTORY_FIELD]);}catch{continue;}
   if(qty!==null)result[sku(p.id)]={qty,name:String(p.item||""),pack:Math.max(1,Number(p["case size"])||1)};
  }
