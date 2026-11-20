@@ -14,6 +14,87 @@ function entries(value,limit){
  if(list.length>limit||list.some(([k])=>["__proto__","constructor","prototype"].includes(k)))throw Error("Invalid CCLG entries.");
  return list;
 }
+
+const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||"")&&!Number.isNaN(Date.parse(value+"T12:00:00Z"));
+const validTime=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(value||"");
+export function cleanCCLGLogistics(raw={}){
+ const x=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{};
+ const deliveryDate=cleanText(x.deliveryDate,10),pickupDate=cleanText(x.pickupDate,10);
+ const deliveryTime=cleanText(x.deliveryTime,5),pickupTime=cleanText(x.pickupTime,5);
+ for(const d of [deliveryDate,pickupDate])if(d&&!validDate(d))throw Error("Enter a valid delivery or pickup date.");
+ for(const t of [deliveryTime,pickupTime])if(t&&!validTime(t))throw Error("Enter delivery and pickup times in HH:MM format.");
+ return {
+  deliveryDate,deliveryTime,pickupDate,pickupTime,
+  deliveryAddress:cleanText(x.deliveryAddress,350),
+  contactName:cleanText(x.contactName,100),
+  contactPhone:cleanText(x.contactPhone,40),
+  instructions:cleanText(x.instructions,350)
+ };
+}
+export function defaultCCLGLogistics(event={},venue={},stored={}){
+ // The saved order always wins. Defaults are suggestions, never invented times.
+ const existing=cleanCCLGLogistics(stored);
+ const day=validDate(event.date)?event.date:"";
+ const finish=validTime(event.calc?.eventFinish)?event.calc.eventFinish:validTime(event.calc?.barClose)?event.calc.barClose:"";
+ let pickupDate=day;
+ if(finish&&validTime(event.arrivalTime)&&finish<=event.arrivalTime&&day){
+  const next=new Date(day+"T12:00:00Z");next.setUTCDate(next.getUTCDate()+1);
+  pickupDate=next.toISOString().slice(0,10);
+ }
+ return {
+  deliveryDate:existing.deliveryDate||day,
+  deliveryTime:existing.deliveryTime|| (validTime(event.deliveryTime)?event.deliveryTime:""),
+  pickupDate:existing.pickupDate||pickupDate,
+  pickupTime:existing.pickupTime||finish,
+  deliveryAddress:existing.deliveryAddress||event.deliveryAddress||venue.address||"",
+  contactName:existing.contactName||event.dayName||event.contactName||"",
+  contactPhone:existing.contactPhone||event.dayPhone||event.contactPhone||"",
+  instructions:existing.instructions
+ };
+}
+const escapeDoc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dateGB=value=>validDate(value)?value.slice(8,10)+"/"+value.slice(5,7)+"/"+value.slice(0,4):"To confirm";
+const viewValue=value=>escapeDoc(value||"To confirm");
+export function renderCCLGPrintDocument({kind="CCLG",event={},venue={},order={},source=""}={}){
+ const logistic=defaultCCLGLogistics(event,venue,order.logistics);
+ const selected=(order.deliveries||[]).filter(x=>x.source!=="Venue provided"&&(!source||x.source===source));
+ const sources=[...new Set(selected.map(x=>x.source))];
+ const no=event.no||event.reference||"—",venueName=venue.name||event.venue||"Venue";
+ const fields=[
+  ["Event date",dateGB(event.date)],["Delivery date",dateGB(logistic.deliveryDate)],
+  ["Delivery time",logistic.deliveryTime||"To confirm"],
+  ["Pickup date",dateGB(logistic.pickupDate)],
+  ["Pickup time (closing / carriages)",logistic.pickupTime||"To confirm"],
+  ["Contact on the day",[logistic.contactName,logistic.contactPhone].filter(Boolean).join(" · ")||"To confirm"]
+ ];
+ return sources.map(supplier=>{
+  const lines=selected.filter(x=>x.source===supplier);
+  const grouped=new Map();
+  for(const d of lines){
+   const category=items[d.id]?.[0]||"Other items";
+   if(!grouped.has(category))grouped.set(category,[]);
+   grouped.get(category).push(d);
+  }
+  const rows=[...grouped].map(([category,ds])=>
+   '<tr class="po-doc-category"><th scope="rowgroup" colspan="6">'+escapeDoc(category)+'</th></tr>'+
+   ds.map(d=>'<tr><td>'+escapeDoc(d.name)+'</td><td>'+escapeDoc(d.variety||"—")+'</td><td>'+escapeDoc(d.hall||"—")+
+   '</td><td class="po-doc-num">'+escapeDoc(d.qty)+'</td><td class="po-doc-num">'+escapeDoc(d.order)+
+   '</td><td>'+escapeDoc(d.pack>1?"Crate × "+d.pack:"Each")+'</td></tr>').join("")
+  ).join("");
+  return '<section class="po-document print-page" aria-label="'+escapeDoc(kind+' PO for '+supplier)+'">'+
+   '<div class="po-doc-brand"><strong>RAGASAAN</strong><span>PURCHASE ORDER · '+escapeDoc(kind.toUpperCase())+'</span></div>'+
+   '<div class="po-doc-top"><div><h2>'+escapeDoc(venueName)+'</h2><p class="po-doc-address">'+viewValue(logistic.deliveryAddress)+'</p></div>'+
+   '<div class="po-doc-reference"><strong>Event '+escapeDoc(no)+'</strong><span>'+dateGB(event.date)+'</span></div></div>'+
+   '<div class="po-doc-destination"><strong>Supplier / dispatch source:</strong> '+escapeDoc(supplier)+'</div>'+
+   '<div class="po-doc-details">'+fields.map(([key,value])=>'<div><strong>'+escapeDoc(key)+'</strong><span>'+escapeDoc(value)+'</span></div>').join("")+'</div>'+
+   '<h3>Items to supply</h3><table class="po-doc-lines"><thead><tr>'+
+   ["Item","Variety","Hall / location","Required","Order qty","Unit"].map(x=>'<th scope="col">'+x+'</th>').join("")+
+   '</tr></thead><tbody>'+rows+'</tbody></table>'+
+   (logistic.instructions?'<div class="po-doc-instructions"><strong>Delivery / pickup instructions:</strong> '+escapeDoc(logistic.instructions)+'</div>':"")+
+   '<p class="po-doc-footer">Check the item quantities, delivery and collection timings before dispatch.</p></section>';
+ }).join("")||'<section class="po-document print-page"><h2>No supplier items to print</h2></section>';
+}
+
 export function cleanOrder(raw,kind="CCLG"){
  if(!raw)return null;
  const sessions=Object.fromEntries(entries(raw.sessions,20).map(([k,s])=>{
@@ -35,7 +116,7 @@ export function cleanOrder(raw,kind="CCLG"){
  const deliveries=(raw.deliveries??[]).map(d=>({id:cleanText(d.id,20),hall:cleanText(d.hall,120),name:cleanText(d.name,200),variety:cleanText(d.variety),source:cleanText(d.source,160),qty:number(d.qty),pack:number(d.pack),order:number(d.order)}));
  if(deliveries.length>2000)throw Error("Too many CCLG deliveries.");
  const linkedGlassSkus=Array.isArray(raw.linkedGlassSkus)?[...new Set(raw.linkedGlassSkus.filter(x=>typeof x==="string"&&/^\d{1,24}$/.test(x)))].slice(0,100):[];
- return {sessions,lines,deliveries,reuseService:raw.reuseService!==false,...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
+ return {sessions,lines,deliveries,reuseService:raw.reuseService!==false,logistics:cleanCCLGLogistics(raw.logistics),...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
 }
 export const unitRoute="Warehouse / Unit",venueRoute="Venue provided";
 const coreFacilities=["Cutlery","Crockery","Linen","Glassware"];
