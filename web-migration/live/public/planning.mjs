@@ -904,11 +904,13 @@ function bookingV2(e,k) {
   if(b.supplier&&!choices.some(x=>x[0]===b.supplier))choices.push([b.supplier,b.supplier+" (saved)"]);
   if(!canEditEvent(e)){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}<p>${html(note)}</p>`);return;}
   const unitBody=k==="CCG"&&allowed("unit:manage")&&(e.cclg?.finalised||e.cclg?.deliveries?.length)?'<p class="notice">This event’s Unit items come from its saved CCLG PO. Edit the CCLG PO to update the dispatch list.</p>':k==="CCG"&&allowed("unit:manage")?`<h3>CCLG items to send from Unit</h3><div id="ccg-entries">${(e.ccgUnit||[]).map(extraRow).join("")}</div>${button("+ Add Unit item","add-ccg-unit")}`:"";
-  form(title,fields(select("status","Booking status",workflowOptions("booking",current),current)+select("supplier","Supplier · "+type,choices,k==="Linen"&&!b.supplierOverridden?"__inherit__":b.supplier))+
+  form(title,fields(select("status","Booking status",workflowOptions("booking",current),current)+select("supplier","Supplier · "+type,choices,k==="Linen"&&!b.supplierOverridden?"__inherit__":b.supplier)+(k==="Ice"?field("iceQty","Ice bags to dispatch from Unit",b.unitQty||"","number",'min="0" max="100000" step="1"'):""))+
     profile+`<p class="muted">${html(note)}</p>`+unitBody,f=>{
       const status=val(f,"status"),entered=val(f,"supplier"),supplier=k==="Linen"&&entered==="__inherit__"?e.bookings.CCG?.supplier||"":entered;
+       const iceQty=k==="Ice"?E.quantity(f.get("iceQty")):0;
+       if(k==="Ice"&&supplier==="Warehouse / Unit"&&status!=="Not required"&&!iceQty)throw Error("Enter the quantity of ice bags to send from Unit.");
       if(["Supplier assigned","Order sent","Confirmed"].includes(status)&&!supplier)throw Error("Choose a supplier before marking it assigned, sent or confirmed.");
-      Object.assign(b,{status,supplier:status==="Not required"?"":supplier,userSet:true,...(k==="Linen"?{supplierOverridden:entered!=="__inherit__"}:{})});
+      Object.assign(b,{status,supplier:status==="Not required"?"":supplier,userSet:true,...(k==="Ice"?{unitQty:status==="Not required"||supplier!=="Warehouse / Unit"?0:iceQty}:{}),...(k==="Linen"?{supplierOverridden:entered!=="__inherit__"}:{})});
        if(k==="CCG"&&e.bookings.Linen&&!e.bookings.Linen.supplierOverridden&&e.bookings.Linen.status!=="Not required")e.bookings.Linen.supplier=b.supplier;
       if(k==="CCG"&&!e.cclg?.finalised&&!e.cclg?.deliveries?.length)e.ccgUnit=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim()}));
       E.markChange(e,false);store(`${k==="CCG"?"CCLG":k} booking saved.`);
