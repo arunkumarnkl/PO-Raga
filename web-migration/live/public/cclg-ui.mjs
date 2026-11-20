@@ -215,7 +215,20 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   const root=host("cclg-work");
   const status=root.querySelector('[role="status"]');
   const update=t=>{
-   if(t.hasAttribute("data-logistics"))order.logistics[t.dataset.logistics]=t.value;
+   if(t.hasAttribute("data-extra-base")){
+    const extra=extraLine(t.dataset.extraBase),id=t.value;
+    if(!extra||id&&items[id]?.[0]!==extra.category)return;
+    extra.baseId=id;extra.qty={};extra.sku=id?order.lines[id]?.sku||"":"";extra.source="";extra.autoRoute=true;
+    extra.reuse=id?items[id][3]||items[id][0]==="Glass Ware":false;
+   }else if(t.hasAttribute("data-extra-qty")){
+    const extra=extraLine(t.dataset.extraKey),session=sessions[sessionIndex]?.name;
+    if(!extra||!session)return;
+    if(t.value==="")delete extra.qty[session];else extra.qty[session]=Number(t.value);
+   }else if(t.dataset.extraLine){
+    const extra=extraLine(t.dataset.extraKey);if(!extra)return;
+    if(t.dataset.extraLine==="source"){extra.source=t.value;extra.autoRoute=false;}
+    else extra[t.dataset.extraLine]=t.type==="checkbox"?t.checked:t.value;
+   }else if(t.hasAttribute("data-logistics"))order.logistics[t.dataset.logistics]=t.value;
    else if(t.hasAttribute("data-filter"))filter=t.value;
    else if(t.hasAttribute("data-reuse-service"))order.reuseService=t.checked;
    else if(t.dataset.line){
@@ -239,8 +252,13 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   root.oninput=({target:t})=>{
    if(!isText(t)||!t.checkValidity())return;
    update(t);
-   if(t.dataset.qty){
+   if(t.dataset.qty||t.hasAttribute("data-extra-qty")){
     const summaries=calculate(false);
+    if(t.hasAttribute("data-extra-qty")){
+     const cell=root.querySelector('[data-extra-summary="'+t.dataset.extraKey+'"]');
+     if(cell)cell.textContent=summaries.get(t.dataset.extraKey);
+     return;
+    }
     const cell=root.querySelector('[data-summary="'+t.dataset.qty+'"]');
     if(cell)cell.textContent=summaries.get(t.dataset.qty);
     const explanation=root.querySelector("#active-cclg-receipt");if(explanation&&receiptId===t.dataset.qty)explanation.outerHTML=receipt();
@@ -249,11 +267,26 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   root.onchange=({target:t})=>{
    if(busy||isText(t)||t.hasAttribute("data-print-route")||!valid())return;
    update(t);
-   render(t.dataset.id?'[data-id="'+t.dataset.id+'"][data-line="'+t.dataset.line+'"]':t.dataset.p?'[data-p="'+t.dataset.p+'"]':t.hasAttribute("data-filter")?"[data-filter]":"[data-reuse-service]");
+   render(t.hasAttribute("data-extra-base")?'[data-extra-base="'+t.dataset.extraBase+'"]':
+    t.dataset.extraLine?'[data-extra-key="'+t.dataset.extraKey+'"][data-extra-line="'+t.dataset.extraLine+'"]':
+    t.dataset.id?'[data-id="'+t.dataset.id+'"][data-line="'+t.dataset.line+'"]':
+    t.dataset.p?'[data-p="'+t.dataset.p+'"]':t.hasAttribute("data-filter")?"[data-filter]":"[data-reuse-service]");
   };
   root.onclick=async ev=>{
    const t=ev.target.closest("button");
    if(!t||busy||!valid())return;
+   if(t.hasAttribute("data-add-category")){
+    const category=t.dataset.addCategory;
+    if(!categories.includes(category)||linen&&category!=="Linen")return;
+    if(order.extraLines.length>=100){status.textContent="Maximum 100 additional variety rows.";return;}
+    const key=extraNextKey();
+    order.extraLines.push({key,category,baseId:"",variety:"",source:"",sku:"",autoRoute:true,reuse:false,qty:{}});
+    filter=category;step=2;render('[data-extra-base="'+key+'"]');return;
+   }
+   if(t.hasAttribute("data-remove-extra")){
+    order.extraLines=order.extraLines.filter(x=>x.key!==t.dataset.removeExtra);
+    render();return;
+   }
    if(t.hasAttribute("data-receipt")){receiptId=receiptId===t.dataset.receipt?"":t.dataset.receipt;render('[data-receipt="'+t.dataset.receipt+'"]');return;}
    if(t.hasAttribute("data-session")){sessionIndex=Number(t.dataset.session);render('[data-session="'+sessionIndex+'"]');return;}
    if(t.hasAttribute("data-step")){step=Number(t.dataset.step);render('[aria-current="step"]');return;}
@@ -268,10 +301,16 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    if(!t.hasAttribute("data-save")&&(problems.length||!deliverySnapshot.length&&!venueSnapshot.length)){status.textContent=problems[0]||"No warehouse or supplier quantities to order.";return;}
    busy=true;t.disabled=true;
    try{
-    const payload=cleanOrder({...order,lines:Object.fromEntries(Object.entries(order.lines).map(([id,line])=>[id,{...line,source:effective(id,line)||""}]))},kind);
+    const payload=cleanOrder({...order,
+     lines:Object.fromEntries(Object.entries(order.lines).map(([id,line])=>[id,{...line,source:effective(id,line)||""}])),
+     extraLines:order.extraLines.map(x=>({...x,source:x.baseId?effective(x.baseId,x)||"":""}))
+    },kind);
     if(t.hasAttribute("data-final")){
      payload.deliveries=deliverySnapshot;payload.finalised=true;
-     payload.linkedGlassSkus=(glassInputs.glassDemand||[]).map(d=>d.id).filter(sku=>deliverySnapshot.some(d=>payload.lines[d.id]?.sku===sku));
+     payload.linkedGlassSkus=(glassInputs.glassDemand||[]).map(d=>d.id).filter(sku=>deliverySnapshot.some(d=>{
+      const line=d.lineKey?payload.extraLines.find(x=>x.key===d.lineKey):payload.lines[d.id];
+      return line?.sku===sku;
+     }));
     }
     if(await save(cleanOrder(payload,kind))===false)status.textContent="Unable to save. Reopen the order and try again.";
     else {order.deliveries=payload.deliveries;order.finalised=payload.finalised;order.linkedGlassSkus=payload.linkedGlassSkus;}
