@@ -1,6 +1,6 @@
 import {numberProductRows} from "./warehouse-items.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
-import {PRODUCT_LOCATION_FIELD,buildProductAvailability,checkProductLocations,readProductLocations,sameWarehouseSku} from "./warehouse-items.mjs";
+import {PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD,buildProductAvailability,checkProductLocations,readProductLocations,sameWarehouseSku,isUnitEquipmentProduct,readUnitInventoryQty} from "./warehouse-items.mjs";
 import {can,DATASET_FEATURE} from "./public/permissions.mjs";
 import {PHOTO_FIELDS,photoKey,fingerprint,validPhotoData} from "./recipe-photos.mjs";
 // Admin-only D1 master-data workspace. Never expose raw masters through public assets.
@@ -10,13 +10,13 @@ import {normalizeHybridGuide,HYBRID_METHODS,HYBRID_GUEST_BANDS,mergeHybridMealDe
 export const SECTION_TITLES=["workspace","event","cocktails","drinks","halls","stored","recipes","admin","formulas","ingredients","recipeManagement","vendors","users"];
 const ALLOWED=new Set(["po_ui_titles","ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices","vendor_data","venue","contacts","po_recipe_notes","po_recipe_images"]);
 const EDITABLE={
- ingredients:["stock_location",PRODUCT_LOCATION_FIELD,"item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
+ ingredients:["stock_location",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD,"item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
  po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
  po_settings:["Value"],
  po_alcohol_matrix:["ingredient_id","category","service","bottles_per_guide_unit","guide_unit","100","200","300","400","500","600","700"],
  po_supplier_prices:["Source","ingredient_id","net_price","price_basis","updated_at"]
 };
-const extraMasterFields={vendor_data:["planning_types","mail_group"],contacts:["team_role","team_status"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD]};
+const extraMasterFields={vendor_data:["planning_types","mail_group"],contacts:["team_role","team_status"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD]};
 const routingTypes=["CCLG","ICE","DRINKS","LINEN","Warehouse"];
 const teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
 function masterHeaders(dataset,header){
@@ -41,6 +41,10 @@ function checkRow(dataset,row,header,all){
   if(!positive(obj.unit_price,true)||!["Supplier","Majestics","Unit"].includes(trimmed(obj.Source))||!["Pack","Single"].includes(trimmed(obj.price_basis)))throw Error("INVALID_INGREDIENT_SOURCE_OR_PRICE");
   if(/glasses|glassware/i.test(obj.category)&&!Number.isSafeInteger(Number(obj["case size"])))throw Error("INVALID_INGREDIENT_MEASURES");
   readProductLocations(obj[PRODUCT_LOCATION_FIELD]);
+  if(obj[UNIT_INVENTORY_FIELD]!==""&&obj[UNIT_INVENTORY_FIELD]!==null&&obj[UNIT_INVENTORY_FIELD]!==undefined){
+   if(!isUnitEquipmentProduct(obj))throw Error("INVALID_UNIT_INVENTORY");
+   readUnitInventoryQty(obj[UNIT_INVENTORY_FIELD]);
+  }
  }else if(dataset==="po_rules"){
   if(!trimmed(obj.rule_id)||!["Breakfast","Lunch","Dinner"].includes(obj.meal)||!["Individual","Purchase"].includes(trimmed(obj.quantity_basis)))throw Error("INVALID_RULE");
   if(!["Any","Regular","Glass","Canned"].includes(trimmed(obj.package))||!["TRUE","FALSE"].includes(trimmed(obj.enabled).toUpperCase()))throw Error("INVALID_RULE_PACKAGE");
@@ -406,7 +410,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   if(action==="batch"){
    if(!["po_rules","po_alcohol_matrix","ingredients"].includes(dataset)||!Array.isArray(body.operations)||!body.operations.length||body.operations.length>50)throw Error("INVALID_BATCH");
    if(!body.operations.every(op=>allowed(op?.operation)))return fail("ROLE_FORBIDDEN",403);
-   if(dataset==="ingredients"&&body.operations.some(op=>op.operation!=="patch"||!Number.isSafeInteger(op.index)||Object.keys(op.changes||{}).some(k=>!["category","unit","case size","Source",PRODUCT_LOCATION_FIELD].includes(k))))throw Error("INVALID_BATCH");
+   if(dataset==="ingredients"&&body.operations.some(op=>op.operation!=="patch"||!Number.isSafeInteger(op.index)||Object.keys(op.changes||{}).some(k=>!["category","unit","case size","Source",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD].includes(k))))throw Error("INVALID_BATCH");
    if(dataset==="ingredients"&&body.operations.some(op=>Object.hasOwn(op.changes||{},PRODUCT_LOCATION_FIELD))){
     const vendors=await vendorRowsForProducts(env.DB);
     for(const op of body.operations)if(Object.hasOwn(op.changes,PRODUCT_LOCATION_FIELD)){
@@ -433,7 +437,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
  }catch(e){
   const code=e?.message||"ADMIN_REQUEST_FAILED";
   if(code==="MASTER_NOT_IMPORTED")return fail(code,503);
-  if(["INVALID_PRODUCT_LOCATIONS","DUPLICATE_WAREHOUSE_PRODUCT"].includes(code))return fail(code,422);
+  if(["INVALID_PRODUCT_LOCATIONS","DUPLICATE_WAREHOUSE_PRODUCT","INVALID_UNIT_INVENTORY"].includes(code))return fail(code,422);
   if(["INVALID_PRICE_IMPORT","DUPLICATE_MASTER_PRICE"].includes(code))return fail(code,422);
   if(["INVALID_HYBRID_RULE","INVALID_HYBRID_INGREDIENT","INVALID_HYBRID_METHOD","INVALID_HYBRID_RATE","INVALID_HYBRID_BANDS","INCOMPLETE_HYBRID_BANDS","INVALID_HYBRID_REVISION"].includes(code))return fail(code,422);
   if(["INVALID_SECTION_TITLE","INVALID_BATCH","INVALID_INGREDIENT_CATEGORY","INGREDIENT_CATEGORY_IDS_FULL","DUPLICATE_ALCOHOL_GUIDE_CODE","INVALID_DATASET","INVALID_ROW_INDEX","INVALID_RULE","INVALID_RULE_FORMULA","INVALID_RULE_PACKAGE","INVALID_RULE_INGREDIENT","INVALID_INGREDIENT_MEASURES","INVALID_INGREDIENT_SOURCE_OR_PRICE","INVALID_ALCOHOL_GUIDE","INVALID_GUIDE_QUANTITY","INVALID_SETTING","INVALID_SETTING_VALUE","INVALID_SUPPLIER_PRICE","INVALID_RECIPE_COLUMN","INVALID_RECIPE_TEXT","INVALID_RECIPE_MEASURE","INVALID_EDIT","INVALID_EDIT_COUNT","INVALID_CELL_TEXT","FIELD_NOT_EDITABLE","FIELD_NOT_FOUND","INVALID_ROW_INDEX","MASTER_TOO_LARGE","ADD_NOT_SUPPORTED","DELETE_NOT_SUPPORTED","DUPLICATE_RULE_ID","DUPLICATE_RECIPE_NAME","DUPLICATE_INGREDIENT_ID","INVALID_DIRECTORY_RECORD","DUPLICATE_DIRECTORY_ID","INVALID_TEAM_ROLE","INVALID_TEAM_STATUS","INVALID_EMAIL_RECIPIENTS","INVALID_SUPPLIER_ROUTING","INVALID_RECIPE","MASTER_CAPACITY","INVALID_MEAL","INVALID_PACK_OPTION","BODY_TOO_LARGE","JSON_REQUIRED"].includes(code))return fail(code,422);
