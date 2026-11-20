@@ -367,9 +367,9 @@ function specialistRow(e,role){
  return `<div class="specialist-shift-row">
  <strong>${html(role)}</strong><span class="sub">${html(count)} assigned</span>
  <input type="hidden" name="specialRole" value="${html(role)}">
- ${field("specialStart","Start",previous?.start||suggest.start||"","time")}
- ${field("specialEnd","Finish",previous?.end||suggest.end||"","time")}
- ${field("specialBreak","Break (mins)",previous?.breakMinutes||0,"number",'min="0" max="1439" step="1"')}
+ ${field("specialStart","Specialist start",previous?.start||suggest.start||"","time")}
+ ${field("specialEnd","Specialist finish",previous?.end||suggest.end||"","time")}
+ ${field("specialBreak","Specialist break (mins)",previous?.breakMinutes||0,"number",'min="0" max="1439" step="1"')}
  </div>`;
 }
 function specialistSuggestion(e){
