@@ -13,7 +13,7 @@ const masters={
  po_settings:[["Setting","Value"],["Tables_Per_Guests",12],["Default_VAT_Percent",20],["Breakfast_Juice_ID",100],["Lunch_Juice_ID",100],["Dinner_Juice_ID",100]],
  po_alcohol_matrix:[["code","category","service","bottles_per_guide_unit","guide_unit","100","200"]],
  po_supplier_prices:[["Source","ingredient_id","net_price","price_basis"]],
- vendor_data:[["id","vendor_name","contact1_name","Address","contact1_email"],[1,"Supplier","Supply Contact","123 Vendor Street, London W1A 1AA","supplier@example.org"]],
+ vendor_data:[["id","vendor_name","contact1_name","Address","contact1_email","mail_group"],[1,"Supplier","Supply Contact","123 Vendor Street, London W1A 1AA","supplier@example.org","orders@supplier.example"]],
  venue:[["id","name","hall_name","address","contact_name","contact_phone"],[1,"Sample Hall","Main","14 Sample Road, London W1A 1AA","32","32"]],
  contacts:[["id","name","phone","email"],[2,"Events Manager",7714133025,"events@example.org"]]
 };
@@ -35,7 +35,7 @@ function mockD1(){
    throw Error("Unknown ALL: "+sql);
   },
   async first(){
-   if(sql.includes("FROM po_company_logo"))return null;
+   if(/FROM (?:po_company_logo|po_email_sender_settings|po_email_templates)/.test(sql))return null;
     if(sql.includes("FROM weekly_planning_state"))return planningState;
    if(sql.includes("po_number_counters"))return {last_value:++counter};
    if(sql.includes("FROM po_orders WHERE id=?"))return record?.id===args[0]?record:null;
@@ -131,6 +131,15 @@ test("Actual /api/po/orders routes create, list, open, supplier-preview and expo
  assert.equal(preview.revision,1);
  const delivery={expectedRevision:1,source:"Supplier",vendorId:"1",deliveryDate:"2026-11-21",deliveryTime:"18:00",
   deliveryAddress:"Sample Hall, 14 Sample Road, London W1A 1AA",deliveryContact:"Venue Host 07000 000000"};
+ const emailPath="/api/po/orders/"+saved.id+"/send-mail";
+ const review=await (await route(db,emailPath,"POST",{...delivery,action:"review"})).json();
+ assert.equal(review.draft.to,"orders@supplier.example");
+ assert.equal(review.directMail,false);
+ assert.match(review.draft.body,/Hildon Water 1L · 2 /);
+ assert.match(review.draft.body,/2026-11-21 18:00/);
+ assert.doesNotMatch(review.draft.body,/attachment/i);
+ assert.equal((await (await route(db,emailPath,"POST",{...delivery,action:"send",reviewKey:"stale"})).json()).error,"MAIL_RECIPIENTS_CHANGED_REFRESH");
+ assert.equal((await (await route(db,emailPath,"POST",{...delivery,action:"send",reviewKey:review.reviewKey})).json()).error,"MAILBOX_CONNECTION_REQUIRED");
  response=await route(db,"/api/po/orders/"+saved.id+"/docx","POST",delivery);
  assert.equal(response.status,200);
  assert.match(response.headers.get("Content-Type"),/wordprocessingml\.document/);

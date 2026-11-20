@@ -55,7 +55,12 @@ const server=http.createServer(async(req,res)=>{
    if(req.method==="POST"){assert.equal(req.headers["x-csrf-token"],"local");companyProfile=data;}
    return json({profile:companyProfile});
   }
-  if(p==="/api/po/email-routing")return json({staffingFrom:"eventsteam@ragasaan.com",staffingCc:"staffing@ragasaan.com",poFrom:"kumar@ragasaan.com",directMail:false});
+  if(p==="/api/po/email-routing")return json({staffingFrom:"eventsteam4@ragasaan.com",staffingCc:"staffing@ragasaan.com",poFrom:"kumar@ragasaan.com",directMail:false});
+  if(p==="/api/po/email-templates"){
+   const {DEFAULT_TEMPLATES}=await import("../mail-templates.mjs");
+   return json({templates:data||DEFAULT_TEMPLATES});
+  }
+  if(p==="/api/planning/cclg")return json({orders:[]});
   if(p==="/api/admin/email-config"){
    assert.ok(req.headers.cookie?.includes("test-admin=1"));
    if(req.method==="POST"){
@@ -374,10 +379,28 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(planningState.events[0].staffing.countReview.bar.source,"formula");
  assert.equal(planningState.events[0].barShifts[0].end,"00:00");
  assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"2");
+ await page.getByRole("button",{name:"View report",exact:true}).click();
+ await page.getByRole("heading",{name:"Planning Report",exact:true}).waitFor();
+ assert.match(await page.locator(".planning-report").innerText(),/Example/);
+ await page.evaluate(()=>{window.print=()=>{window.planningPrinted=document.body.classList.contains("printing-planning")&&document.querySelector("#planning-host").shadowRoot.getElementById("print-area").textContent.includes("Planning Report");};});
+ await page.getByRole("button",{name:"Print planning report",exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.planningPrinted),true);
+ await page.getByRole("button",{name:"Back to Planning Sheet",exact:true}).click();
+ await page.getByRole("button",{name:"CCLG PO",exact:true}).click();
+ await page.getByRole("heading",{name:"Standalone CCLG orders",exact:true}).waitFor();
+ await page.getByRole("button",{name:"New standalone CCLG PO",exact:true}).click();
+ await agency.getByLabel("Event name",{exact:true}).fill("Standalone browser order");
+ await agency.getByLabel("Venue",{exact:true}).fill("Example Hall");
+ await agency.getByLabel("Event date",{exact:true}).fill("2026-11-28");
+ await agency.getByLabel("Dinner guests",{exact:true}).fill("80");
+ await agency.getByRole("button",{name:"Continue to calculation",exact:true}).click();
+ await agency.getByText("Standalone order · Standalone browser order",{exact:false}).waitFor();
+ await agency.getByRole("button",{name:"Close",exact:true}).first().click();
+ await page.getByRole("button",{name:"Open weekly planning",exact:true}).click();
  await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
  await agency.getByText("Review staffing emails",{exact:true}).waitFor();
  await agency.getByText("bookings@example.test",{exact:false}).first().waitFor();
- assert.match(await agency.innerText(),/From eventsteam@ragasaan\.com/);
+ assert.match(await agency.innerText(),/Reply to eventsteam4@ragasaan\.com/);
  assert.match(await agency.innerText(),/CC staffing@ragasaan\.com/);
  assert.equal(await agency.getByRole("button",{name:"Send this email",exact:true}).isDisabled(),true);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
@@ -469,7 +492,7 @@ async function verify(){
   await page.goto("http://127.0.0.1:"+server.address().port);
   await $("#po-company-header-logo").waitFor();
   assert.equal(await $(".topbar .logo").count(),0);
-  await page.getByRole("button",{name:"Purchase Order Studio"}).click();
+  await page.getByRole("button",{name:"Drinks PO"}).click();
   await upToDate();
   assert.equal(await $(".po-table-scroller").count(),0,"no nested table scroller");
   assert.equal(await $("#po-name").count(),0);
@@ -792,7 +815,7 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
   assert.equal(await $("#po-workspace").isVisible(),false);
-  await page.getByRole("button",{name:"Purchase Order Studio"}).click();
+  await page.getByRole("button",{name:"Drinks PO"}).click();
   await $("#po-workspace").waitFor();
   assert.equal(await $("#po-venue").inputValue(),"","Build PO starts a blank order");
   assert.equal(await $("#po-b").inputValue(),"0");
@@ -890,9 +913,13 @@ async function verify(){
   assert.equal(await adminPage.getByRole("button",{name:"Send Outlook test",exact:true}).isDisabled(),true);
   await adminPage.getByLabel("Ragasaan test inbox",{exact:true}).fill("internal-test@ragasaan.com");
   await adminPage.getByRole("button",{name:"Save email settings",exact:true}).click();
-  await adminPage.getByText("Email settings saved. Live routing hasn’t changed.",{exact:true}).waitFor();
+  await adminPage.getByText("Email settings saved.",{exact:true}).waitFor();
   assert.equal(emailSettings.internalTo,"internal-test@ragasaan.com");
-  assert.equal(await adminPage.locator("#admin-email-staffing").inputValue(),"eventsteam@ragasaan.com");
+  assert.equal(await adminPage.locator("#admin-email-staffing").inputValue(),"eventsteam4@ragasaan.com");
+  await adminPage.getByRole("button",{name:"Preview templates",exact:true}).click();
+  await adminPage.getByText("Still water · 3 cases",{exact:false}).waitFor();
+  await adminPage.getByRole("button",{name:"Save email templates",exact:true}).click();
+  await adminPage.getByText("Templates saved. New email reviews will use these templates.",{exact:true}).waitFor();
   await adminPage.getByRole("button",{name:"Edit supplier recipients",exact:true}).click();
   await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
   const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
@@ -941,7 +968,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
-  await adminPage.getByRole("button",{name:"Purchase Order Studio"}).click();
+  await adminPage.getByRole("button",{name:"Drinks PO"}).click();
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"sage");
   assert.equal(await adminPage.locator("#po-build-tabs").isVisible(),false);
@@ -958,7 +985,7 @@ async function verify(){
   await adminPage.getByLabel("Signature Gold").check();
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
-  await adminPage.getByRole("button",{name:"Purchase Order Studio"}).click();
+  await adminPage.getByRole("button",{name:"Drinks PO"}).click();
   await adminPage.locator("#po-ribbon").waitFor();
   await adminPage.locator("#po-live-main").waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"gold");

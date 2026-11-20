@@ -1,6 +1,7 @@
 import {cleanOrder,glassCrateSize} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
+import {can} from "./public/permissions.mjs";
 import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef} from "./warehouse-items.mjs";
 import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
@@ -450,18 +451,59 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",plann
  return {status:matchMethod==="new-event"?"created":"linked",matchMethod:eventLinks.get(event.id)?.id===orderId?"existing-link":matchMethod,eventId:event.id,planId:event.planId,stamp,event:poEventView(event),venue:pickVenue(v,data),message:matchMethod==="new-event"?"Created a Planning event from the saved PO.":"Linked the saved PO to the matching Planning event.",statements,stateChanged,expectedRevision};
 }
 
+async function standaloneCCLG(request,env,session,access,path){
+ const db=env.DB,method=request.method,id=path[1],mail=!!path[2],admin=access.role==="OPM";
+ if(access.exclusive||!can(session,"orders")||session.finance)return fail("ROLE_FORBIDDEN",403);
+ if(!id&&method==="GET"){
+  const rows=await db.prepare("SELECT id,title,venue,event_date,revision FROM cclg_orders WHERE (?=1 OR created_by=?) ORDER BY updated_at DESC,id LIMIT 150").bind(admin?1:0,session.id).all();
+  return json({ok:true,orders:rows.results||[]});
+ }
+ const row=id?await db.prepare("SELECT id,title,venue,event_date,revision,payload FROM cclg_orders WHERE id=? AND (?=1 OR created_by=?)").bind(id,admin?1:0,session.id).first():null;
+ if(id&&!row)return fail("CCLG_ORDER_NOT_FOUND",404);
+ if(mail&&method==="POST"){
+  if(!can(session,"orders","edit"))return fail("ROLE_FORBIDDEN",403);
+  const metadata=JSON.parse(row.payload),venue={id:row.id,name:row.venue},lookup=await loadLookupMasters(db);
+  const event={...metadata,id:row.id,venueId:row.id,date:row.event_date,title:row.title,no:"CCLG-"+row.id.slice(0,8).toUpperCase()};
+  return planningMailRoute(request,env,session,{events:[event]},[venue],lookup,{onlyKind:"cclg"});
+ }
+ if(!mail&&id&&method==="GET")return json({ok:true,order:{...row,...JSON.parse(row.payload),payload:undefined}});
+ if(mail||!((!id&&method==="POST")||(id&&method==="PATCH")))return fail("METHOD_NOT_ALLOWED",405);
+ if(!can(session,"orders",id?"edit":"add"))return fail("ROLE_FORBIDDEN",403);
+ try{
+  const body=await request.text();
+  if(body.length>320000)return fail("CCLG_ORDER_TOO_LARGE",413);
+  const input=JSON.parse(body),title=txt(input.title,100)||bad(),venue=txt(input.venue,150)||bad(),eventDate=cleanDate(input.date);
+  const sessions=unique(array(input.sessions,6).map(s=>({name:select(s.name,["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"]),pax:q(s.pax,100000),hall:txt(s.hall,65)})),s=>s.name);
+  if(!sessions.length)return fail("CCLG_SESSION_REQUIRED");
+  const cclg=cleanOrder(input.cclg);
+  if(!cclg||Object.keys(cclg.sessions).some(name=>!sessions.some(s=>s.name===name)))return fail("INVALID_CCLG_ORDER");
+  const payload=JSON.stringify({sessions,cclg,deliveryAddress:txt(input.deliveryAddress,350)});
+  if(!id){
+   const created=crypto.randomUUID();
+   await db.prepare("INSERT INTO cclg_orders(id,created_by,title,venue,event_date,revision,payload) VALUES(?,?,?,?,?,1,?)").bind(created,session.id,title,venue,eventDate,payload).run();
+   return json({ok:true,id:created,revision:1},201);
+  }
+  if(input.expectedRevision!==row.revision)return fail("REVISION_CONFLICT",409);
+  const saved=await db.prepare("UPDATE cclg_orders SET title=?,venue=?,event_date=?,payload=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND revision=? AND (?=1 OR created_by=?)").bind(title,venue,eventDate,payload,id,row.revision,admin?1:0,session.id).run();
+  return saved.meta?.changes?json({ok:true,id,revision:row.revision+1}):fail("REVISION_CONFLICT",409);
+ }catch(e){return fail("INVALID_CCLG_ORDER");}
+}
+
 export async function planningRoute(request,env,session,csrfOkay,access){
  const u=new URL(request.url),db=env.DB,method=request.method;
  if(!access.role)return fail("ROLE_FORBIDDEN",403);
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const admin=access.role==="OPM";
  access={...access,session};
+ const cclgPath=u.pathname.match(/^\/api\/planning\/cclg(?:\/([a-z0-9-]{1,64})(\/mail)?)?$/i);
+ if(cclgPath)return standaloneCCLG(request,env,session,access,cclgPath);
  if(u.pathname==="/api/planning/mail"){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
-  if(!E.can(access.role,"plan:edit"))return fail("ROLE_FORBIDDEN",403);
+  if(!E.can(access.role,"plan:edit")&&(access.role!=="Planner"||access.exclusive||!can(session,"orders","edit")))return fail("ROLE_FORBIDDEN",403);
   const [rec,lookup]=await Promise.all([stored(db),loadLookupMasters(db)]);
-  const venues=[...lookup.venues,...(rec.data.temporaryVenues||[])].map(v=>({...v,...rec.data.venueProfiles?.[v.id]}));
-  return planningMailRoute(request,env,session,rec.data,venues,lookup);
+  const data=access.role==="Planner"?{...rec.data,events:plannerEvents(rec.data.events,session)}:rec.data;
+  const venues=[...lookup.venues,...(data.temporaryVenues||[])].map(v=>({...v,...data.venueProfiles?.[v.id]}));
+  return planningMailRoute(request,env,session,data,venues,lookup,access.role==="Planner"?{onlyKind:"cclg"}:{});
  }
  const eventPath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)$/i);
  if(eventPath&&method==="PATCH"){

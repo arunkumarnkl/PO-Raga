@@ -23,7 +23,7 @@ const views=new WeakMap();
 function create(host,call){
  host.innerHTML=`
   <h3>Email Configuration</h3>
-  <p>Connect and test each account separately. Tests go only to the saved Ragasaan inbox. Live agency and supplier routing below doesn’t change.</p>
+  <p>Connect Gmail to send staffing and purchase order emails. Connection tests go only to the saved Ragasaan inbox. Outlook is available for internal tests only.</p>
   <form>
    <fieldset class="po-appearance-options">
     <legend>Personal Gmail</legend>
@@ -83,9 +83,10 @@ function create(host,call){
   event.preventDefault();
   if(!data)return;
   request(async()=>{
+   const changedMailbox=input("gmail").value.trim().toLowerCase()!==data.gmailAddress;
    render(await call(endpoint,"POST",{revision:data.revision,gmailAddress:input("gmail").value,
     outlookAddress:input("outlook").value,internalTo:input("recipient").value}));
-   node("notice").textContent="Email settings saved. Live routing hasn’t changed.";
+   node("notice").textContent=changedMailbox?"Email settings saved. Connect the new Gmail address before sending.":"Email settings saved.";
   });
  });
  for(const action of ["connect","disconnect","gmail","outlook"])button(action).addEventListener("click",()=>{

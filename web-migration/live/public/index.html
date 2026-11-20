@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ragasaan · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
 <header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
- <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-po" class="secondary">Purchase Order Studio</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
+ <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-planning-report" class="secondary" hidden>Report</button><button type="button" id="open-po" class="secondary">Drinks PO</button><button type="button" id="open-cclg" class="secondary" hidden>CCLG PO</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
  <button type="button" id="open-stock" class="secondary" data-operations-link hidden>Stock &amp; Unit Control</button><button type="button" id="open-dispatch" class="secondary" hidden aria-hidden="true">From Unit</button>
  <button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button><button id="open-planning-admin" class="secondary" hidden>Planning Admin</button>
  <details id="self-account"><summary>My account</summary><button id="open-password" class="secondary">Change password</button></details><button id="logout" class="secondary">Sign out</button><small id="who"></small>
@@ -321,19 +321,38 @@
     <div id="admin-email-config"></div>
     <h3>Live email routing · Gmail sender</h3>
     <fieldset class="po-appearance-options">
-      <legend>Staffing emails · connected Gmail sends</legend>
-      <label>From<input id="admin-email-staffing" type="email"></label>
+      <legend>Staffing emails</legend>
+      <label>Reply to<input id="admin-email-staffing" type="email"></label>
       <label>Always CC<input id="admin-email-staffing-cc" type="email"></label>
       <p class="po-hint">Set each To group in Staffing Agencies &amp; Rates.</p>
     </fieldset>
     <fieldset class="po-appearance-options">
-      <legend>Drinks and CCLG purchase orders · connected Gmail sends</legend>
-      <label>From<input id="admin-email-po" type="email"></label>
+      <legend>Drinks and CCLG purchase orders</legend>
+      <label>Reply to<input id="admin-email-po" type="email"></label>
       <p class="po-hint">Set each To group in Vendors. Use the RAGASAAN-UNIT vendor for internal Warehouse POs.</p>
     </fieldset>
-    <button id="admin-email-routing-save" type="button">Save live email routing</button><p class="po-hint">Live staffing and PO dispatch use the connected Gmail account. The Ragasaan addresses below are saved for future Microsoft 365 routing; they are not the current sending identities.</p>
+    <button id="admin-email-routing-save" type="button">Save live email routing</button><p class="po-hint">Live staffing and PO dispatch use the connected Gmail account. The Ragasaan addresses above receive replies.</p>
     <div class="po-live-actions"><button id="admin-edit-agency-recipients" type="button" class="secondary">Edit agency recipients</button><button id="admin-edit-supplier-recipients" type="button" class="secondary">Edit supplier recipients</button></div>
     <p id="admin-email-status" role="status" aria-live="polite"></p>
+    <h3>Email templates</h3>
+    <p>Use the placeholders shown for each template. Keep <code>{{details}}</code> in each body so the email includes the order lines or staffing plan.</p>
+    <form id="admin-email-templates">
+      <fieldset class="po-appearance-options">
+        <legend>Purchase orders · Drinks and CCLG</legend>
+        <p class="po-hint"><code>{{type}} {{reference}} {{venue}} {{date}} {{recipient}}</code></p>
+        <label>PO subject<input name="poSubject" maxlength="180" required></label>
+        <label>PO body<textarea name="poBody" rows="7" maxlength="5000" required></textarea></label>
+      </fieldset>
+      <fieldset class="po-appearance-options">
+        <legend>Staffing</legend>
+        <p class="po-hint"><code>{{recipient}} {{date}}</code></p>
+        <label>Staffing subject<input name="staffingSubject" maxlength="180" required></label>
+        <label>Staffing body<textarea name="staffingBody" rows="7" maxlength="5000" required></textarea></label>
+      </fieldset>
+      <div class="po-live-actions"><button type="submit" disabled>Save email templates</button><button type="button" id="admin-email-template-preview" class="secondary" disabled>Preview templates</button></div>
+      <p id="admin-email-template-status" role="status" aria-live="polite"></p>
+      <div id="admin-email-template-samples" hidden></div>
+    </form>
   </section>
   <section class="admin-pane" data-admin-pane="company" hidden>
     <h3>Company Logo</h3>

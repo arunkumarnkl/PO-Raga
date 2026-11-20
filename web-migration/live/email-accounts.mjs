@@ -7,7 +7,12 @@ const alphabet=/^[a-zA-Z0-9_-]{43}$/;
 const cookiePrefix=cookieName+"=";
 const googleCookie=(value,ttl)=>cookiePrefix+value+"; Path="+callbackPath+"; HttpOnly; Secure; SameSite=Lax; Max-Age="+ttl;
 const text=new TextEncoder(),decode=new TextDecoder();
-const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const base64=bytes=>{
+ let binary="";
+ for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ return btoa(binary);
+};
+const b64=bytes=>base64(bytes).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=value=>Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
 const unix=()=>Math.floor(Date.now()/1000);
 const setup=env=>Boolean(env.GMAIL_OAUTH_CLIENT_ID&&env.GMAIL_OAUTH_CLIENT_SECRET&&String(env.GMAIL_TOKEN_KEY||"").length>=32);
@@ -158,32 +163,36 @@ export async function emailAccountRoute(request,env,session,{json,body,audit}){
  return json({ok:true,submitted:true,sender,to});
 }
 
-export async function sendConnectedGmail(env,{to,cc,subject,body,attachment}){
+async function connectedAccount(env){
+ if(!env.DB||!setup(env))return null;
  const row=await config(env.DB);
- if(!row?.gmail_address||!row.gmail_refresh_sealed||!setup(env))throw error("MAILBOX_CONNECTION_REQUIRED",409);
- const refresh_token=await unseal(env,row.gmail_address,row.gmail_refresh_sealed);
- const token=await googleToken(env,{grant_type:"refresh_token",refresh_token});
+ return row?.gmail_refresh_sealed&&address(row.gmail_address,"gmail.com")?row:null;
+}
+export async function connectedGmailSender(env){
+ return (await connectedAccount(env))?.gmail_address||"";
+}
+function encodedSubject(subject){
+ const parts=[];let chunk="";
+ for(const ch of subject.replace(/[\r\n]/g," ")){
+  if(text.encode(chunk+ch).length>42){parts.push(chunk);chunk="";}
+  chunk+=ch;
+ }
+ if(chunk)parts.push(chunk);
+ return parts.map(part=>"=?UTF-8?B?"+base64(text.encode(part))+"?=").join("\r\n ");
+}
+export async function sendConnectedGmail(env,{to,cc,replyTo,subject,body,expectedSender}){
+ const row=await connectedAccount(env);
+ if(!row)throw error("MAILBOX_CONNECTION_REQUIRED",409);
  const sender=row.gmail_address;
- const recipients=normalizeEmailList(to);
- const copies=cc?normalizeEmailList(cc):"";
- if(!recipients||(cc&&!copies))throw error("INVALID_MAIL_ROUTE");
- const header=["From: "+sender,"To: "+recipients,...(copies?["Cc: "+copies]:[]),
-  "Subject: "+subject.replace(/[\r\n]/g," "),"MIME-Version: 1.0"];
- let mime;
- if(attachment){
-  const boundary="ragasaan_"+crypto.randomUUID().replace(/-/g,"");
-  const safeName=String(attachment.filename||"attachment.docx").replace(/[^a-zA-Z0-9._-]/g,"_");
-  const bytes=attachment.bytes;
-  let binary="";
-  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-  const encoded=btoa(binary).match(/.{1,76}/g).join("\r\n");
-  mime=[...header,'Content-Type: multipart/mixed; boundary="'+boundary+'"',"",
-   "--"+boundary,"Content-Type: text/plain; charset=UTF-8","",body,
-   "--"+boundary,'Content-Type: '+attachment.contentType,
-   'Content-Disposition: attachment; filename="'+safeName+'"',"Content-Transfer-Encoding: base64","",encoded,
-   "--"+boundary+"--",""].join("\r\n");
- }else mime=[...header,"Content-Type: text/plain; charset=UTF-8","",body,""].join("\r\n");
- const raw=b64(text.encode(mime));
+ if(expectedSender&&sender!==expectedSender)throw error("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
+ const recipients=normalizeEmailList(to),copies=cc?normalizeEmailList(cc):"",reply=replyTo?normalizeEmailList(replyTo):"";
+ if(!recipients||(cc&&!copies)||(replyTo&&!reply))throw error("INVALID_MAIL_ROUTE");
+ const refresh_token=await unseal(env,sender,row.gmail_refresh_sealed);
+ const token=await googleToken(env,{grant_type:"refresh_token",refresh_token});
+ const header=["From: "+sender,"To: "+recipients,...(copies?["Cc: "+copies]:[]),...(reply?["Reply-To: "+reply]:[]),
+  "Subject: "+encodedSubject(subject),"MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64"];
+ const encoded=base64(text.encode(body.replace(/\r?\n/g,"\r\n"))).match(/.{1,76}/g)?.join("\r\n")||"";
+ const raw=b64(text.encode([...header,"",encoded,""].join("\r\n")));
  const response=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{
   method:"POST",redirect:"error",headers:{Authorization:"Bearer "+token.access_token,"Content-Type":"application/json"},
   body:JSON.stringify({raw})});

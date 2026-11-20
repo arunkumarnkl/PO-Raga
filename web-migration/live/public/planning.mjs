@@ -25,7 +25,7 @@ const href=new URL(location.href);
 const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"Users",staffmatrix:"Matrix",grid:"Grid"};
 const localKey="raga-planning-view";
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
-let venueFilters={};
+let venueFilters={},standaloneOrders=null,standaloneError="";
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
 async function api(path="/api/planning",input,method="POST"){
   const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
@@ -46,7 +46,8 @@ try{
   if(!embedded&&role==="OPM"&&Object.hasOwn(adminPanels,section)){
     location.replace("/?"+new URLSearchParams({workspace:"admin",section}).toString());return;
   }
-  if(role==="OPM")tab=workspaceMode?(cfg.initialTab||"Plan"):embedded?(adminPanels[cfg.section]||"Staff"):({stock:"Stock",dispatch:"Dispatch",build:"Build"})[section]||"Plan";
+  if(role==="OPM")tab=workspaceMode?(cfg.initialTab||"Plan"):embedded?(adminPanels[cfg.section]||"Staff"):({report:"Report",stock:"Stock",dispatch:"Dispatch",build:"Build"})[section]||"Plan";
+  if(workspaceMode&&(cfg.initialTab==="Report"||cfg.initialTab==="CCLG"&&cfg.standaloneCCLG))tab=cfg.initialTab;
   if(!embedded)api("/api/po/workspace-settings").then(settings=>{document.documentElement.dataset.poTheme=["plum","sage","gold"].includes(settings.theme)?settings.theme:"plum";}).catch(()=>{});
 }
 catch(e){
@@ -76,7 +77,8 @@ const hour=x=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:2}).format(x)
 const allowed = action => E.can(role,action);
 const editOwn=e=>role==="Planner"&&e?.canEdit===true;
 const canEditEvent=e=>allowed("plan:edit")||editOwn(e);
-const canCCLG=e=>role==="OPM"||(cfg.plannerPO&&editOwn(e));
+const canCCLG=e=>role==="OPM"||(cfg.editCCLG&&editOwn(e));
+const allowCCLGTab=()=>role==="OPM"||cfg.standaloneCCLG===true;
 const plan = () => byId(state.plans,state.selected) || state.plans[0];
 const event = id => byId(state.events,id);
 const item = id => byId(E.itemList(state),id);
@@ -578,37 +580,29 @@ let venueFilter="",plannerFilter="";
 function filteredPeriodEvents(active){
  return E.eventList(state,active,browse||PMode!=="week").filter(e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter));
 }
-async function reviewPlanningMail(kind,events){
- if(!allowed("plan:edit"))return;
+async function reviewPlanningMail(kind,events,standalone=false){
+ if(kind==="staffing"?!allowed("plan:edit"):!standalone&&!canCCLG(events[0]))return;
  if(!events.length)return say("There are no events in the current view.");
+ const path=standalone?"/api/planning/cclg/"+encodeURIComponent(events[0].id)+"/mail":"/api/planning/mail";
  const eventIds=events.map(e=>e.id),title=kind==="staffing"?"Review staffing emails":"Review CCLG purchase order email";
  show(title,'<p id="planning-mail-review" aria-live="polite">Preparing email review…</p>');
  const wait=$("planning-mail-review");
  try{
-  const result=await api("/api/planning/mail",{kind,action:"review",eventIds});
+  const result=await api(path,{kind,action:"review",eventIds});
   if(!wait.isConnected)return;
   const notice=(result.warnings||[]).map(x=>`<p class="notice warning">${html(x)}</p>`).join("");
   const markup=result.drafts.map((draft,i)=>`<section class="panel" data-mail-draft="${i}"><h3>${html(draft.label)}</h3>
-   <p><strong>From</strong> ${html(draft.from)}<br><strong>To</strong> ${html(draft.to)}${draft.cc?"<br><strong>CC</strong> "+html(draft.cc):""}</p>
+   <p><strong>From</strong> ${html(draft.from||"Gmail not connected")}<br><strong>To</strong> ${html(draft.to)}${draft.cc?"<br><strong>CC</strong> "+html(draft.cc):""}${draft.replyTo?"<br><strong>Reply to</strong> "+html(draft.replyTo):""}</p>
    <p><strong>Subject</strong> ${html(draft.subject)}</p><div style="white-space:pre-wrap">${html(draft.body)}</div>
-   ${kind==="cclg"?field("po-file","Attach the CCLG PO (.docx or .pdf)","","file",'accept=".docx,.pdf"'):""}
    <button type="button" data-send-mail="${i}" class="primary" ${result.directMail?"":"disabled"}>Send this email</button><p role="status"></p></section>`).join("");
-  show(title,notice+(!result.directMail?'<p class="notice warning">Microsoft 365 is not connected. Review is available, but nothing can be sent from this workspace.</p>':"")+markup+(markup?"":"<p>No emails are ready to send.</p>"));
+  show(title,notice+(!result.directMail?'<p class="notice warning">Gmail is not connected. You can review the email, but sending is disabled.</p>':"")+markup+(markup?"":"<p>No emails are ready to send.</p>"));
   for(const trigger of $("drawer-content").querySelectorAll("[data-send-mail]"))trigger.addEventListener("click",async()=>{
    const draft=result.drafts[Number(trigger.dataset.sendMail)],group=trigger.closest("[data-mail-draft]"),note=group.querySelector('[role="status"]');
-   const file=group.querySelector('input[type="file"]')?.files?.[0];
-   if(kind==="cclg"&&(!file||file.size>1500000||!/\.(docx|pdf)$/i.test(file.name))){note.textContent="Attach the Word or PDF purchase order, up to 1.5 MB.";return;}
    if(!window.confirm("Submit this email from "+draft.from+" to "+draft.to+(draft.cc?" and CC "+draft.cc:"")+"?"))return;
    trigger.disabled=true;note.textContent="Submitting…";
    try{
-    let attachment;
-    if(file){
-     const bytes=new Uint8Array(await file.arrayBuffer());let binary="";
-     for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-     attachment={filename:file.name,base64:btoa(binary)};
-    }
-    await api("/api/planning/mail",{kind,action:"send",eventIds,recipientId:draft.id,reviewKey:draft.reviewKey,attachment});
-    note.textContent="Microsoft 365 accepted this email for sending.";
+    await api(path,{kind,action:"send",eventIds,recipientId:draft.id,reviewKey:draft.reviewKey});
+    note.textContent="Gmail accepted this email for sending.";
    }catch(e){note.textContent=e.message;trigger.disabled=false;}
   });
  }catch(e){if(wait.isConnected)wait.textContent=e.message;}
@@ -622,19 +616,46 @@ function viewFinanceRates(){
  show("Staffing rates · read only",table(["Contact","Agency","Role","Hourly","Single shift","Double shift"],
   state.staffRecords.map(x=>`<tr>${td(html(x.name))}${td(html(x.agency||byId(state.teams,x.agencyId)?.name||"—"))}${td(html(x.role))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}</tr>`).join("")||empty("No staffing rates saved.",6)));
 }
-function planViewV2() {
-  const p=plan(), active=viewPeriod();
-  const periodEvents=filteredPeriodEvents(active);
-  const es=periodEvents.filter(e=>{
-    const s=statusRow(e,byId(state.plans,e.planId)||p),found=[s.staff,s.po,s.unit,s.ordering,...s.bookings].filter(Boolean);
+function visiblePlanEvents(periodEvents){
+  return periodEvents.filter(e=>{
+    const s=statusRow(e,byId(state.plans,e.planId)||plan()),found=[s.staff,s.po,s.unit,s.ordering,...s.bookings].filter(Boolean);
     const counts=attention?M.staffingSuggestions(state,e):{};
     if(attention&&s.staff!=="Not required"&&Object.entries(counts).some(([kind,count])=>["pending","stale","missing"].includes(M.staffingReviewState(e.staffing,count,kind))))return true;
     return !attention||found.some(x=>!["Confirmed","Ready","Issued","Printed","Supplier assigned","Not required"].includes(x));
   });
+}
+function reportBody(){
+ const active=viewPeriod(),events=visiblePlanEvents(filteredPeriodEvents(active));
+ const filterText=[venueFilter&&nameOf(state.venues,venueFilter),plannerFilter&&nameOf(state.people,plannerFilter),attention&&"Needs attention only"].filter(Boolean).join(" · ");
+ const pax=events.reduce((total,e)=>total+e.sessions.reduce((sum,s)=>sum+s.pax,0),0);
+ const lines=values=>values.filter(Boolean).map(v=>`<div>${html(v)}</div>`).join("")||"—";
+ return `<p><strong>${html(range(active))}</strong>${filterText?" · "+html(filterText):""}</p><p>${events.length} ${events.length===1?"event":"events"} · ${hour(pax)} guests across all sessions</p>`+
+  table(["Date / event","Venue / planner","Sessions","Staffing / shifts","Orders and bookings"],events.map(e=>{
+   const s=statusRow(e,byId(state.plans,e.planId)||plan()),venue=E.venueFor(state,e),cc=e.cclg?.deliveries?.length?"Ready":e.cclg?"Draft":s.bookings[0];
+   const staffing=E.staffRoles(e.staffing).flatMap(label=>E.staffCount(e.staffing,label)?[label+" "+E.staffCount(e.staffing,label)]:[]);
+   const shifts=[...(e.waiterShifts||[]).map(x=>["Floor",x]),...(e.barShifts||[]).map(x=>["Bar",x])].map(([type,x])=>type+" "+x.count+" · "+x.start+"–"+x.end);
+   return "<tr>"+td(lines([dateText(e.date),e.no&&"Event "+e.no,e.title]))+
+    td(lines([venue?.name,nameOf(state.people,e.plannerId)]))+
+    td(lines(e.sessions.map(x=>x.name+" · "+x.pax+(x.hall?" · "+x.hall:""))))+
+    td(lines([s.staff,...staffing,...shifts]))+
+    td(lines(["Drinks · "+s.po,s.ordering,"CCLG · "+cc,"Unit · "+s.unit,"Linen · "+s.bookings[1],"Ice · "+s.bookings[2]]))+"</tr>";
+  }).join("")||empty("No events match this view.",5),"planning-report");
+}
+function reportView(){
+ return `<div class="bar"><h1>Planning Report</h1><div class="tools">${button("Back to Planning Sheet","tab","Plan")}${button("Print planning report","print-planning","","primary")}</div></div>`+reportBody();
+}
+function printPlanning(){
+ $("print-area").innerHTML='<section class="print-page"><h2>Ragasaan · Planning Report</h2>'+reportBody()+"</section>";
+ if(workspaceMode)document.body.classList.add("printing-planning");
+ try{window.print();}finally{document.body.classList.remove("printing-planning");}
+}
+function planViewV2() {
+  const p=plan(),active=viewPeriod(),periodEvents=filteredPeriodEvents(active),es=visiblePlanEvents(periodEvents);
   return `<div class="bar"><h1>${PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
     <select id="plan-mode" aria-label="Planning view">${options([["week","Weekly"],["month","Monthly"],["year","Yearly"]],PMode)}</select>
     ${PMode==="month"?`<label>Month <input type="month" id="active-month" value="${html(month)}"></label>`:PMode==="year"?`<label>Year <input type="number" id="active-year" min="2000" max="2100" step="1" value="${html(year)}"></label>`:`<select id="active-plan" aria-label="Planning period">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select><span class="badge grey">${html(p.mode)}</span>`}
     ${allowed("plan:manage")?button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import"):""}
+    ${button("View report","tab","Report")}${button("Print planning sheet","print-planning")}
     ${role==="Finance"?button("View staffing rates","finance-rates"):""}
     ${allowed("plan:edit")?button("Upload event sheet","event-sheet")+button("Email staffing plan","email-staffing")+button("+ Add event","add-event","","primary"):""}
   </div></div>
@@ -682,7 +703,7 @@ function bookingV2(e,k) {
       Object.assign(b,{status,supplier:status==="Not required"?"":supplier,userSet:true});
       if(k==="CCG")e.ccgUnit=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim()}));
       E.markChange(e,false);store(`${k==="CCG"?"CCLG":k} booking saved.`);
-    }, {extra:(k==="CCG"&&canCCLG(e)?button("Build CCLG PO","cclg",e.id):"")+(k==="CCG"&&b.supplier?button("Email saved CCLG PO","email-cclg",e.id):"")});
+    }, {extra:(k==="CCG"&&canCCLG(e)?button("Build CCLG PO","cclg",e.id):"")+(k==="CCG"&&canCCLG(e)&&e.cclg?.deliveries?.length?button("Review CCLG email","email-cclg",e.id):"")});
 }
 function staffShiftRow(shift={},kind="floor"){
   const isBar=kind==="bar",prefix=isBar?"barShift":"shift";
@@ -1085,15 +1106,56 @@ function poList(){
   return `<div class="bar"><h1>Build Drinks PO</h1><div class="tools"><a class="workspace-link" href="/?workspace=build">New PO without a planning event</a>${button("Print all saved weekly POs","print-weekly-po")}</div></div><p>${html(range(p))} · All calculations, overrides and supplier exports use the existing PO builder.</p>`+
     table(["Date","Event","Status","Open"],list.map(e=>`<tr>${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}${td(flag(e.po?.status||"Not created"))}${td(button("Review packages","drinks-package",e.id))}</tr>`).join("")||empty("No events in this period.",4));
 }
+async function loadStandalone(){
+ if(!cfg.standaloneCCLG)return;
+ try{standaloneOrders=(await api("/api/planning/cclg")).orders;standaloneError="";}
+ catch(e){standaloneOrders=[];standaloneError=e.message;}
+ if(tab==="CCLG")render();
+}
+function openStandalone(existing=null){
+ const make=async(event,venue)=>{
+  const {openCCLG}=await import("./cclg-ui.mjs");
+  openCCLG({event,venue,products:state.glassProducts||[],suppliers:state.suppliers,standalone:true,show,host:$,close,
+   save:async order=>{
+    const id=existing?.id;
+    await api("/api/planning/cclg"+(id?"/"+encodeURIComponent(id):""),{expectedRevision:existing?.revision,
+     title:event.title,venue:venue.name,date:event.date,deliveryAddress:event.deliveryAddress,sessions:event.sessions,cclg:order},id?"PATCH":"POST");
+    close();await loadStandalone();say("Standalone CCLG order saved.");
+   }});
+ };
+ if(existing){
+  if(!cfg.editCCLG)return;
+  return make({...existing,date:existing.event_date,no:"CCLG-"+existing.id.slice(0,8).toUpperCase()},{name:existing.venue});
+ }
+ if(!cfg.createCCLG)return;
+ const meals=["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"];
+ form("New standalone CCLG PO",fields(field("title","Event name","","text",'required maxlength="100"')+
+  field("venue","Venue","","text",'required maxlength="150"')+field("date","Event date","","date","required")+
+  field("address","Delivery address","","text",'maxlength="350"'))+
+  "<h3>Sessions</h3><p>Leave guest counts blank for sessions you do not need.</p>"+fields(meals.map((name,i)=>
+   field("pax"+i,name+" guests","","number",'min="0" max="100000" step="1"')+
+   field("hall"+i,name+" hall","","text",'maxlength="65"')).join("")),async f=>{
+    const sessions=meals.flatMap((name,i)=>val(f,"pax"+i)===""?[]:[{name,pax:Number(val(f,"pax"+i)),hall:val(f,"hall"+i)}]);
+    if(!sessions.length)throw Error("Enter a guest count for at least one session.");
+    await make({title:val(f,"title"),date:val(f,"date"),deliveryAddress:val(f,"address"),no:"New",sessions},{name:val(f,"venue")});
+   },{save:"Continue to calculation"});
+}
 function cclgList(){
  const p=plan(),list=E.eventList(state,p);
+ const independent=cfg.standaloneCCLG?'<section class="panel"><h2>Standalone CCLG orders</h2><p>These orders are saved independently and do not create a Weekly Planning event.</p>'+
+  (cfg.createCCLG?button("New standalone CCLG PO","new-cclg","","primary"):"")+
+  (standaloneError?'<p class="notice warning">'+html(standaloneError)+'</p>':"")+
+  table(["Date","Event","Venue","Actions"],(standaloneOrders||[]).map(o=>"<tr>"+td(html(dateText(o.event_date)))+
+   td(html(o.title))+td(html(o.venue))+td(cfg.editCCLG?button("Edit order","open-standalone-cclg",o.id)+button("Review email","email-standalone-cclg",o.id):"View only")+"</tr>").join("")||
+   empty(standaloneOrders?"No standalone CCLG orders yet.":"Loading standalone orders…",4))+"</section>":"";
  return `<div class="bar"><h1>Build CCLG PO</h1><div class="tools">${button("Open weekly planning","tab","Plan")}</div></div>
- <p class="muted">Cutlery · Crockery · Linen · Glassware. Separate from Drinks PO, using shared event and venue details. Select an event to create or edit its CCLG order.</p>`+
+ <p class="muted">Cutlery · Crockery · Linen · Glassware. Build a standalone order or select an event from Weekly Planning.</p>`+independent+
+ `<section class="panel"><h2>Linked Weekly Planning orders</h2><p>${html(range(p))}</p>`+
  table(["Date","Event / venue","CCLG status","Actions"],list.map(e=>`<tr>
  ${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}
- ${td(flag(e.cclg?"Saved":"Not created"))}
- ${td(canCCLG(e)?button(e.cclg?"Edit CCLG PO":"Build CCLG PO","cclg",e.id):"Not permitted")}
- </tr>`).join("")||empty("No events in this period. Add an event in Weekly Planning first.",4));
+ ${td(flag(e.cclg?.deliveries?.length?"Ready":e.cclg?"Draft":"Not created"))}
+ ${td(canCCLG(e)?button(e.cclg?"Edit CCLG PO":"Build CCLG PO","cclg",e.id)+(e.cclg?.deliveries?.length?button("Review email","email-cclg",e.id):""):"Not permitted")}
+ </tr>`).join("")||empty("No events in this period. Open Weekly Planning to choose another week or add an event.",4))+"</section>";
 }
 const widths=["Fit","Standard","Wide"], spacings=["Compact","Standard","Roomy"];
 const preferences=()=>({width:widths.includes(localView?.width)?localView.width:state.gridDefaults?.width||"Standard",spacing:spacings.includes(localView?.spacing)?localView.spacing:state.gridDefaults?.spacing||"Standard"});
@@ -1140,18 +1202,18 @@ function resizePlanningColumns(){
  }
 }
 function render() {
-  const menus=[["Plan","Planning Sheet"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
+  const menus=[["Plan","Planning Sheet"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="CCLG"?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="CCLG"?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
 }
 host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
   const op=b.dataset.op, [id,sub]=String(b.dataset.id||"").split("|"), e=event(id);
   switch(op){
-   case "tab":if(id!=="Plan"&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();break;
+   case "tab":if(!["Plan","Report"].includes(id)&&!(id==="CCLG"&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(id==="CCLG")loadStandalone();break;
    case "close":close();break;
    case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
@@ -1159,6 +1221,9 @@ host.addEventListener("click",ev=>{
    case "share":share();break;case "add-event":editEvent();break;
    case "email-staffing":emailStaffingPlan();break;
    case "finance-rates":viewFinanceRates();break;
+   case "new-cclg":openStandalone();break;
+   case "open-standalone-cclg":if(cfg.editCCLG)api("/api/planning/cclg/"+encodeURIComponent(id)).then(({order})=>openStandalone(order)).catch(err=>failure(err.message));break;
+   case "email-standalone-cclg":if(cfg.editCCLG)reviewPlanningMail("cclg",[{id}],true);break;
    case "email-cclg":if(e)reviewPlanningMail("cclg",[e]);break;
    case "cclg":if(e&&canCCLG(e))import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({event:e,venue:E.venueFor(state,e),products:state.glassProducts||[],suppliers:state.suppliers,show,host:$,save:async order=>{e.cclg=order;return store("CCLG PO saved for "+eventLabel(e));},close})).catch(err=>failure(err.message));break;
    case "event":if(e)eventDetails(e);break;
@@ -1215,6 +1280,7 @@ host.addEventListener("click",ev=>{
    case "printed":if(e&&allowed("unit:manage")){
     if(!["Prepared","Printed"].includes(e.dispatch)){say("Prepare this unit sheet first.");return;}
     e.dispatch="Printed";store("Event marked printed.");}break;
+   case "print-planning":printPlanning();break;
    case "print-shortages":printShortages();break;case "print-weekly-po":printWeeklyPO();break;
    case "print-matrix":print("matrix");break;case "print-all":print("all");break;case "print-event":if(e)print("event",e);break;
    case "batch-venue":if(allowed("venue:manage"))batchVenue();break;
@@ -1282,6 +1348,7 @@ host.addEventListener("change",async ev=>{
   }
 });
 await renderSelected();
+if(tab==="CCLG")await loadStandalone();
 if(!embedded&&href.searchParams.get("returned")==="generated")say("Supplier documents generated. Order sent is still recorded separately.");
 if(!embedded&&href.searchParams.get("returned")==="saved")say("Purchase order saved. Planning statuses refreshed.");
 return {
@@ -1290,10 +1357,10 @@ return {
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
  async openTab(next,selectedPlan){
-  const allowedTabs=["Plan","Build","CCLG","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
+  const allowedTabs=["Plan","Report","Build","CCLG","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
-  if(next!=="Plan"&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
-  close();tab=next;await refreshPlanning(selectedPlan||state.selected);say();
+  if(!["Plan","Report"].includes(next)&&!(next==="CCLG"&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
+  close();tab=next;await refreshPlanning(selectedPlan||state.selected);if(next==="CCLG")await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
   close();await refreshPlanning(selectedPlan||state.selected);

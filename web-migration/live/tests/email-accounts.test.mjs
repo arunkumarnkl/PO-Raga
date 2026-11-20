@@ -64,7 +64,7 @@ test("Email Configuration is Admin-only, rejects external test recipients and do
   for(const provider of ["gmail","outlook"])
    assert.equal(await errorOf(await request(root+"/test",{data:{revision:1,provider}})),"MAILBOX_CONNECTION_REQUIRED");
   assert.deepEqual(await (await request("/api/po/email-routing")).json(),{
-   ok:true,staffingFrom:"eventsteam@ragasaan.com",staffingCc:"staffing@ragasaan.com",poFrom:"kumar@ragasaan.com",directMail:false
+   ok:true,staffingFrom:"eventsteam4@ragasaan.com",staffingCc:"staffing@ragasaan.com",poFrom:"kumar@ragasaan.com",gmailSender:"",directMail:false
   });
  }finally{sql.close();}
 });
@@ -140,12 +140,37 @@ test("Gmail verification checks browser, session, consent and account, then send
   const decoded=Buffer.from(JSON.parse(outgoing[0].opts.body).raw,"base64url").toString("utf8");
   assert.match(decoded,/^From: personal\.fixture@gmail\.com\r\nTo: mail-test@ragasaan\.com\r\nSubject: Ragasaan Planning email connection test/);
   assert.doesNotMatch(decoded,/not-authorized|Untrusted/);
+  assert.equal((await (await request("/api/po/email-routing",{user:"planner"})).json()).gmailSender,gmail);
+  const db=await request("/api/planning/cclg",{data:{title:"Example Dinner",venue:"Example Hall",date:"2026-11-28",sessions:[{name:"Dinner",pax:50}],
+   cclg:{deliveries:[{id:"C102",name:"Dinner plates",hall:"Main Hall",source:"Fixture Supplier",qty:50,order:50,pack:1}]}}});
+  assert.equal(db.status,201);
+  const {id}=await db.json();
+  sql.prepare("INSERT INTO po_master_snapshots(dataset,payload,row_count,imported_at) VALUES('vendor_data',?,1,'2026-11-20')").run(JSON.stringify([
+   ["id","vendor_name","mail_group"],[1,"Fixture Supplier","supplier@example.test"]
+  ]));
+  const mailPath="/api/planning/cclg/"+id+"/mail",reviewInput={kind:"cclg",action:"review",eventIds:[id]};
+  const reviewed=await (await request(mailPath,{data:reviewInput})).json();
+  assert.equal(reviewed.directMail,true);
+  const [po]=reviewed.drafts;
+  assert.equal(po.from,gmail);
+  assert.equal(po.replyTo,"kumar@ragasaan.com");
+  assert.match(po.body,/Dinner plates · Main Hall · 50 units/);
+  const sendInput={...reviewInput,action:"send",recipientId:po.id,reviewKey:po.reviewKey};
+  assert.deepEqual(await (await request(mailPath,{data:sendInput})).json(),{ok:true,submitted:true});
+  assert.equal(await errorOf(await request(mailPath,{data:sendInput})),"PO_ALREADY_SUBMITTED_OR_PENDING");
+  const messages=calls.filter(x=>x.url.endsWith("/messages/send"));
+  assert.equal(messages.length,2);
+  const raw=Buffer.from(JSON.parse(messages[1].opts.body).raw,"base64url").toString("utf8");
+  assert.match(raw,/From: personal\.fixture@gmail\.com\r\nTo: supplier@example\.test\r\nReply-To: kumar@ragasaan\.com/);
+  assert.doesNotMatch(raw,/attachment|multipart/i);
+  const [,mimeBody]=raw.split("\r\n\r\n");
+  assert.match(Buffer.from(mimeBody,"base64").toString("utf8"),/Dinner plates · Main Hall · 50 units/);
   assert.equal((await (await request(root+"/google/disconnect",{data:{revision:2}})).json()).gmailConnected,false);
   assert.equal(sql.prepare("SELECT gmail_refresh_sealed FROM po_email_accounts").get().gmail_refresh_sealed,null);
  }finally{sql.close();}
 });
 
-test("Microsoft 365 internal test uses the staged account and approved inbox, leaving live From fields unchanged",async t=>{
+test("Microsoft 365 internal test uses the staged account and approved inbox, without enabling live sending",async t=>{
  const {request,sql}=await fixture(graph);const submissions=[];
  t.mock.method(globalThis,"fetch",async(url,opts)=>{
   if(url.startsWith("https://login.microsoftonline.com/")){
@@ -163,8 +188,9 @@ test("Microsoft 365 internal test uses the staged account and approved inbox, le
   assert.equal(submissions[0].message.ccRecipients,undefined);
   assert.equal(submissions.length,1);
   const live=await (await request("/api/po/email-routing")).json();
-  assert.equal(live.directMail,true);
+  assert.equal(live.directMail,false);
+  assert.equal(live.gmailSender,"");
   assert.equal(live.poFrom,"kumar@ragasaan.com");
-  assert.equal(live.staffingFrom,"eventsteam@ragasaan.com");
+  assert.equal(live.staffingFrom,"eventsteam4@ragasaan.com");
  }finally{sql.close();}
 });
