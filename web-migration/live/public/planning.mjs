@@ -243,7 +243,7 @@ const genericPlateType=itemId=>{
  return /^(thali|katori)$/i.test(name.trim())?name.trim().toLowerCase():"";
 };
 const availablePlateTypes=kind=>E.itemList(state).filter(x=>x.category===E.ACCESSORIES&&
- new RegExp("\\b"+kind+"\\b","i").test(x.name)&&!/^\\s*(thali|katori)\\s*$/i.test(x.name));
+ new RegExp("\\b"+kind+"\\b","i").test(x.name)&&!/^\s*(thali|katori)\s*$/i.test(x.name));
 const plateTypeChoices=kind=>[["","Choose "+kind+" type"],...availablePlateTypes(kind).map(x=>[x.id,x.name]),["__other__","Other type (enter below)"]];
 function extraRow(e={itemId:"",qty:1,hall:"",variant:""}) {
  const kind=genericPlateType(e.itemId),other=!!e.variant;
@@ -879,7 +879,7 @@ const sessionPax=e=>[["B","Breakfast"],["L","Lunch"],["H","Hi Tea"],["D","Dinner
  const row=(e.sessions||[]).find(x=>M.norm(x.name)===M.norm(name));
  return `<div class="session-line"><b>${c}</b> <span>${row?html(row.pax):"—"}</span></div>`;
 }).join("");
-const minute=t=>/^([01]\\d|2[0-3]):[0-5]\\d$/.test(t||"")?Number(t.slice(0,2))*60+Number(t.slice(3)):null;
+const minute=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t||"")?Number(t.slice(0,2))*60+Number(t.slice(3)):null;
 function floorAt(e,session){
  const c=e.calc||{},pair={B:[c.breakfastStart,c.breakfastEnd],L:[c.lunchStart,c.lunchEnd],D:[c.dinnerStart,c.dinnerFinish||c.dessertEnd]}[session];
  const a=minute(pair?.[0]),b=minute(pair?.[1]);if(a==null||b==null||a===b||!e.waiterShifts?.length)return "—";
