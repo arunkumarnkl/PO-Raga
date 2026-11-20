@@ -1,6 +1,6 @@
 import {cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,defaultCCLGLogistics,renderCCLGPrintDocument} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
-const options=(values,current)=>values.map(([value,label])=>`<option value="${esc(value)}"${value===current?" selected":""}>${esc(label)}</option>`).join("");
+const options=(values,current)=>values.map(([value,label,disabled])=>`<option value="${esc(value)}"${value===current?" selected":""}${disabled?" disabled":""}>${esc(label)}</option>`).join("");
 const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/champagne|flute/i,/lassi/i,/coupe/i,/rock/i,/mule/i,/hurricane/i,/sling/i,/martini/i,/whisk/i,/shot/i,/pint/i];
 const stages=["Event setup","Service choices","Edit quantities","Review & save"];
 const categories=["Cutlery","Crockery","Linen","Glass Ware","Service Gears","Coffee/Tea","Furniture","Warehouse"];
@@ -15,7 +15,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   show(title,'<p class="notice warning">Add a meal session to this event in Weekly Planning before building its CCLG order.</p>');
   return;
  }
- const sourceList=[venueRoute,unitRoute,...new Set(suppliers.map(v=>v.name).filter(v=>v&&v!==unitRoute&&v!==venueRoute&&!/^suppliers?$/i.test(v.trim())))];
+ const supplierNames=[...new Set((suppliers||[]).map(v=>String(v.name||"").trim()).filter(v=>v&&v!==unitRoute&&v!==venueRoute&&!/^suppliers?$/i.test(v)))];
+ const sourceList=[unitRoute,...supplierNames,venueRoute];
  for(const s of sessions){
   const settings=order.sessions[s.name]||={style:"Buffet",hall:"",qty:{}};
   if(settings.tables==null)settings.tables=glassInputs.tables?.[s.name]??(Number(event.calc?.tables)||Math.ceil(s.pax/(Number(event.calc?.guestsPerTable)||12)));
@@ -23,14 +24,24 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const rows=categories.filter(c=>!linen||c==="Linen").flatMap(category=>Object.entries(items).filter(([,row])=>row[0]===category));
  for(const [id,[cat,,varieties,reusable]] of rows){
   if(order.lines[id])continue;
-  const isGlass=cat==="Glass Ware",matches=isGlass?products.filter(p=>patterns[Number(id.slice(1))-100]?.test(p.name)):[];
-  order.lines[id]={source:"",autoRoute:true,variety:varieties.split(",")[0],sku:matches.length===1?matches[0].id:"",reuse:reusable};
+  const isGlass=cat==="Glass Ware",matchPattern=patterns[Number(id.slice(1))-100],matches=isGlass?products.filter(p=>matchPattern?.test(p.name)):[];
+  order.lines[id]={source:"",autoRoute:true,variety:varieties.split(",")[0],sku:matches[0]?.id||"",reuse:reusable};
  }
- for(const [id] of rows){
+ for(const [id,[category]] of rows){
   const line=order.lines[id];
   if(line.autoRoute===undefined&&!line.source)line.autoRoute=true;
+  // Product/SKU choice is internal: use the first matching glass model and its
+  // configured crate size, while preserving valid saved mappings.
+  if(category==="Glass Ware"){
+   const matchPattern=patterns[Number(id.slice(1))-100];
+   const candidates=products.filter(p=>matchPattern?.test(p.name));
+   const current=products.find(p=>p.id===line.sku);
+   if(!current||!matchPattern?.test(current.name)){
+    line.sku=candidates[0]?.id||"";
+   }
+  }
  }
- let receiptId="",filter="",preview="",problems=[],deliverySnapshot=[],venueSnapshot=[],step=0,sessionIndex=0,busy=false;
+ let receiptId="",filter=linen?"*":"",preview="",problems=[],deliverySnapshot=[],venueSnapshot=[],step=0,sessionIndex=0,busy=false;
  const logisticsField=(name,label,type="text",hint="")=>`<label>${esc(label)}<input data-logistics="${name}" type="${type}" value="${esc(order.logistics[name]||"")}" ${type==="text"?'maxlength="'+(name==="deliveryAddress"||name==="instructions"?350:name==="contactName"?100:40)+'"':""} ${hint?'placeholder="'+esc(hint)+'"':""}></label>`;
  const logisticsEditor=()=>`<section class="cclg-logistics"><h4>Delivery & pickup details</h4><div class="cclg-logistics-grid">
  ${logisticsField("deliveryDate","Delivery date","date")}${logisticsField("deliveryTime","Delivery time","time")}
@@ -46,7 +57,12 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const table=(heads,body)=>`<div class="grid"><table><thead><tr>${heads.map(h=>"<th>"+esc(h)+"</th>").join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
  const field=(i,p,v,type="number")=>`<input aria-label="${esc(p)}" data-i="${i}" data-p="${p}" type="${type}" ${type==="number"?'min="0" max="1000000" step="1"':'maxlength="65"'} value="${esc(v)}">`;
  const check=(i,p,label,v)=>`<label><input type="checkbox" data-i="${i}" data-p="${p}" ${v?"checked":""}>${esc(label)}</label>`;
- const effective=(id,line)=>line.autoRoute?suggestedRoute(id,event,venue,line):line.source;
+ const effective=(id,line)=>{
+  if(!line.autoRoute)return line.source;
+  const candidate=suggestedRoute(id,event,venue,line);
+  const assigned=linen?(event.bookings?.Linen?.supplier||event.bookings?.CCG?.supplier):event.bookings?.CCG?.supplier;
+  return candidate||assigned||unitRoute;
+ };
  function recommended(id,s){
   const c=col(s);
   const line=order.lines[id];
@@ -71,7 +87,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    if(active&&product)chosen.add(product.id);
    const route=effective(id,line),provided=route===venueRoute;
    const deliveries=deliveryRows(counts,provided?1:pack,reuseWithinHall(id,line,order));
-   const source=route||"Choose supplier";
+   const source=route||unitRoute;
    if(active&&!route)issues.add("Choose a route for "+name+".");
 
    if(active&&typed&&!line.sku&&!String(line.variety||"").trim())issues.add("Choose or specify the "+(id==="THALI"?"Thali plate":"Katori")+" type before ordering.");
@@ -85,27 +101,26 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    }
    const summary=provided?(active?"Venue provided":"—"):deliveries.reduce((sum,d)=>sum+(d.order||0),0)+(glass?(pack>1?" crates":" each"):"");
    summaries.set(id,summary);
-   if(!includeRows||(filter&&filter!=="*"&&filter!==category)||(filter===""&&!active))continue;
+   if(!includeRows||(filter&&filter!=="*"&&filter!==category)||(filter===""&&!active&&!linen))continue;
    const available=locations?(glass?product?.locations||[]:typed&&product?.locations?.length?product.locations:locations[id]||[]):sourceList;
-   const choices=[...new Set([...(line.autoRoute?[]:[line.source]),...available,
-    ...(suggestedRoute(id,event,venue,line)===venueRoute?[venueRoute]:[])])].filter(Boolean);
    const qty=col(sessions[sessionIndex]).qty[id],s=sessions[sessionIndex];
-   const skuOptions=glass?`<select aria-label="Glass product and crate size" data-id="${id}" data-line="sku">${options([["","Choose glass SKU"],...products.map(p=>[p.id,p.name+" · "+(p.pack>1?p.pack+"/crate":"each")])],line.sku)}</select>`:"";
-   const routeOptions=[[auto,"Auto · "+(suggestedRoute(id,event,venue,line)||"choose supplier")],["","Choose supplier"],...choices.map(v=>[v,v])];
+   const supplierChoices=[...new Set([unitRoute,...supplierNames,...(route===venueRoute?[venueRoute]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])];
+   // Show the complete supplier list. Do not offer unavailable mapped locations
+   // for an item when Product availability has specified the allowed sources.
+   const routeOptions=supplierChoices.map(v=>[v,v,available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
    const typedChoices=typed?equipmentProducts.filter(p=>new RegExp("\\b"+(id==="THALI"?"thali":"katori")+"\\b","i").test(p.name)&&!/^\s*(thali|katori)\s*$/i.test(p.name)):[];
    const typedSelector=typed?`<select data-id="${id}" data-line="sku" aria-label="${esc(name+" type")}">${options([["","Specify type below or select Product SKU"],...typedChoices.map(p=>[p.id,p.name])],line.sku)}</select>`:"";
-   const detail=glass?skuOptions:typed?
-    typedSelector+`<input aria-label="${esc(name+" other type")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Other type / colour / size">`:
-    `<input aria-label="${esc(name+" variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Variety">`;
+   const detail=typed?typedSelector+`<input aria-label="${esc(name+" other type")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Other type / colour / size">`:
+    linen?`<input aria-label="${esc(name+" style or colour")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Style / colour (optional)">`:"";
    if(!candidateRows.has(category))candidateRows.set(category,[]);
-   candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td><div class="cclg-item-fields">${detail}${glass?`<input aria-label="${esc(name+" variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Variety">`:""}</div></td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,line.autoRoute?auto:line.source)}</select></td><td class="num"><input aria-label="${esc(name+" "+s.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${sessionIndex}" data-qty="${id}" placeholder="${recommended(id,s)}" value="${qty??""}"></td><td class="num" data-summary="${id}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
+   candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button>${detail?`<div class="cclg-inline-detail">${detail}</div>`:""}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,route)}</select></td><td class="num"><input aria-label="${esc(name+" "+s.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${sessionIndex}" data-qty="${id}" placeholder="${recommended(id,s)}" value="${qty??""}"></td><td class="num" data-summary="${id}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
   }
   preview=[...groups].map(([loc,lines])=>"<section><h3>"+esc(loc)+"</h3>"+table(["Item","Variety","Required","Order"],lines.map(l=>"<tr>"+l.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join(""))+"</section>").join("");
   problems=[...issues];
   if(!includeRows)return summaries;
-  const head=["Item","Product / variety","Route","Session qty","Order total","Reuse"];
-  for(const [category,list] of candidateRows)output.push(`<tbody><tr class="cclg-category"><th scope="rowgroup" colspan="6">${esc(categoryName[category]||category)}</th></tr>${list.join("")}</tbody>`);
-  return `<div class="grid cclg-items"><table><thead><tr>${head.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead>${output.join("")||'<tbody><tr><td colspan="6">No active quantities. Select a category to add an item.</td></tr></tbody>'}</table></div>`;
+  const head=["Item","Route","Session qty","Order total","Reuse"];
+  for(const [category,list] of candidateRows)output.push(`<tbody><tr class="cclg-category"><th scope="rowgroup" colspan="5">${esc(categoryName[category]||category)}</th></tr>${list.join("")}</tbody>`);
+  return `<div class="grid cclg-items"><table><thead><tr>${head.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead>${output.join("")||'<tbody><tr><td colspan="5">No active quantities. Select a category to add an item.</td></tr></tbody>'}</table></div>`;
  }
 
  function receipt(){
