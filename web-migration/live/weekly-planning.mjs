@@ -156,16 +156,24 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
  const order=event[key],prev=old?.[key];
  if(!order)return;
  const options=cclgRouteOptions(masters,locations);
- for(const [id,line] of Object.entries(order.lines)){
-  const prior=prev?.lines?.[id];
+ const findLine=(source,d)=>d.lineKey?source?.extraLines?.find(x=>x.key===d.lineKey&&x.baseId===d.id):source?.lines?.[d.id];
+ const allLines=[
+  ...Object.entries(order.lines).map(([id,line])=>({id,line,prior:prev?.lines?.[id]})),
+  ...(order.extraLines||[]).filter(x=>x.baseId).map(x=>({id:x.baseId,line:x,prior:prev?.extraLines?.find(p=>p.key===x.key&&p.baseId===x.baseId)}))
+ ];
+ for(const {id,line,prior} of allLines){
   if(line.autoRoute!==false||!line.source||(prior?.source===line.source&&prior?.sku===line.sku))continue;
-  const valid= cclgItems[id][0]==="Glass Ware"?(locations[line.sku]||[]).map(x=>x.source==="Unit"?unitRoute:x.name):options[id];
+  const valid=cclgItems[id][0]==="Glass Ware"?
+   (locations[line.sku]||[]).map(x=>x.source==="Unit"?unitRoute:x.name):options[id];
   if(!valid.includes(line.source)&&line.source!==venueRoute)bad("Product unavailable at "+line.source+" for "+cclgItems[id][1]+". Update Products availability first.");
  }
  const replacing=JSON.stringify(order.deliveries)!==JSON.stringify(prev?.deliveries||[])||!!order.finalised!==!!prev?.finalised;
- if(replacing&&order.deliveries.some(d=>order.lines[d.id]?.source!==d.source||d.source===venueRoute))bad("Review the CCLG delivery routes before saving.");
- const oldRoutes=prev?.deliveries?.length?prev.deliveries:order.deliveries.flatMap(d=>prev?.lines?.[d.id]?.source?[{...d,source:prev.lines[d.id].source}]:[]);
- const venueSupplied=oldRoutes.filter(d=>order.lines[d.id]?.source===venueRoute).map(d=>({...d,source:venueRoute}));
+ if(replacing&&order.deliveries.some(d=>findLine(order,d)?.source!==d.source||d.source===venueRoute))
+  bad("Review the CCLG delivery routes before saving.");
+ const oldRoutes=prev?.deliveries?.length?prev.deliveries:order.deliveries.flatMap(d=>{
+  const source=findLine(prev,d)?.source;return source?[{...d,source}]:[];
+ });
+ const venueSupplied=oldRoutes.filter(d=>findLine(order,d)?.source===venueRoute).map(d=>({...d,source:venueRoute}));
  const changes=replacing?routingChanges(oldRoutes,[...order.deliveries,...venueSupplied]):[];
  order.routingUpdates=changes.length?changes:prev?.routingUpdates||[];
  if(changes.length&&["Printed","Prepared"].includes(event.dispatch))event.dispatch=event.dispatch==="Printed"?"Needs reprint":"Needs review";
