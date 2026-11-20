@@ -684,10 +684,10 @@ function viewFilters(){
 }
 function reportView(){
  const data=reportData();
- const services=reportKind==="suppliers"?select("report-service","Supplier service",[["","All services"],...SUPPLIER_SERVICES],reportService,'id="report-service"'):"";
- const groups=reportKind!=="overview"?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group"'):"";
+ const services=reportKind==="suppliers"?select("report-service","Supplier service",[["","All services"],...SUPPLIER_SERVICES],reportService,'id="report-service" aria-label="Supplier service"'):"";
+ const groups=reportKind!=="overview"?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
  return `<div class="bar"><h1>Planning Report</h1><div class="tools">${button("Back to Planning Sheet","tab","Plan")}${button("Print planning report","print-planning","","primary")}</div></div>
-  <div class="tools report-controls">${dateControls("Report period")}${select("report-kind","Group by",REPORT_VIEWS,reportKind,'id="report-kind"')}${services}${groups}${viewFilters()}
+  <div class="tools report-controls">${dateControls("Report period")}${select("report-kind","Group by",REPORT_VIEWS,reportKind,'id="report-kind" aria-label="Group by"')}${services}${groups}${viewFilters()}
    ${PMode==="week"?`<label><input id="browse-days" type="checkbox" ${browse?"checked":""}> Browse by event date</label>`:""}
    <label><input id="attention" type="checkbox" ${attention?"checked":""}> Needs attention</label></div>`+reportBody(data);
 }
