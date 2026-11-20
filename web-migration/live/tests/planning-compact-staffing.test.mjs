@@ -61,6 +61,6 @@ test("Adding a product under a new category allocates a free category ID and num
  const headers=result.rows[0],newProduct=result.rows[result.rows.length-1];
  assert.equal(newProduct[headers.indexOf("category")],"New serviceware");
  assert.ok(Number(newProduct[headers.indexOf("id")])>0);
- assert.match(String(newProduct[headers.indexOf("sku")]),/^\\d{6,}$/);
+ assert.match(String(newProduct[headers.indexOf("sku")]),/^\d{6,}$/);
  assert.notEqual(Number(newProduct[headers.indexOf("id")]),100);
 });
