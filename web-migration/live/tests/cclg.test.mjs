@@ -103,9 +103,9 @@ test("Glass quantities auto-round by catalogue crate size separately for each de
  const allZero=()=>Object.fromEntries(Object.keys(items).map(id=>[id,0]));
  const event={no:"GL-32",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:120},{name:"Dinner",hall:"Terrace",pax:45}],
   cclg:{sessions:{
-   Reception:{style:"Buffet",qty:{...allZero(),G101:49}},
-   Dinner:{style:"Buffet",qty:{...allZero(),G101:1}}
-  },lines:{G101:{sku:"709",source:"Event Hire",autoRoute:false,reuse:false,variety:"Clear"}}}};
+   Reception:{style:"Buffet",qty:{...allZero(),G100:49}},
+   Dinner:{style:"Buffet",qty:{...allZero(),G100:1}}
+  },lines:{G100:{sku:"709",source:"Event Hire",autoRoute:false,reuse:false,variety:"Clear"}}}};
  const clicks=attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  openCCLG({event,venue:{name:"Addington Palace",address:"Example Street"},products:[{id:"709",name:"Highball Glass",pack:24,locations:["Event Hire"]}],
   suppliers:[{name:"Event Hire"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
@@ -114,22 +114,22 @@ test("Glass quantities auto-round by catalogue crate size separately for each de
  await clicks({step:"3"});
  assert.match(markup,/Crate × 24/);
  await clicks({final:true});
- assert.deepEqual(saved.deliveries.filter(x=>x.id==="G101").map(x=>[x.hall,x.qty,x.order,x.pack]),[
+ assert.deepEqual(saved.deliveries.filter(x=>x.id==="G100").map(x=>[x.hall,x.qty,x.order,x.pack]),[
   ["Main",49,3,24],["Terrace",1,1,24]
  ]);
 });
 test("Unknown glass crate size silently uses individual units rather than blocking a PO",async()=>{
  let markup="",saved;
  const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
- const qty=Object.fromEntries(Object.keys(items).map(id=>[id,0]));qty.G101=17;
+ const qty=Object.fromEntries(Object.keys(items).map(id=>[id,0]));qty.G100=17;
  const event={no:"GL-33",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:20}],
-  cclg:{sessions:{Reception:{style:"Buffet",qty}},lines:{G101:{sku:"710",source:"Event Hire",autoRoute:false,variety:"Clear"}}}};
+  cclg:{sessions:{Reception:{style:"Buffet",qty}},lines:{G100:{sku:"710",source:"Event Hire",autoRoute:false,variety:"Clear"}}}};
  openCCLG({event,venue:{name:"Addington Palace"},products:[{id:"710",name:"Highball Glass",pack:0,locations:["Event Hire"]}],
   suppliers:[{name:"Event Hire"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  await click({step:"3"});assert.doesNotMatch(markup,/Set crate size|Choose a Products SKU with a whole glasses-per-crate size/);
  await click({final:true});
- assert.deepEqual(saved.deliveries.filter(x=>x.id==="G101").map(x=>[x.qty,x.order,x.pack]),[[17,17,1]]);
+ assert.deepEqual(saved.deliveries.filter(x=>x.id==="G100").map(x=>[x.qty,x.order,x.pack]),[[17,17,1]]);
 });
 test("CCLG and Linen supplier-ready documents include address, contact, delivery and collection",async()=>{
  const {renderCCLGPrintDocument,cleanOrder}=await import("../public/cclg-engine.mjs");
@@ -171,7 +171,7 @@ test("CCLG glass selection is mapped internally to the correct SKU and routes li
   {id:"wrong",name:"JaggerBomb Glass",pack:50,locations:["Celebration"]},
   {id:"slim",name:"SlimJim Glass",pack:40,locations:["Celebration"]}
  ];
- openCCLG({event,venue:{name:"Sample Venue"},products,suppliers:[{name:"Celebration"},{name:"Second Hire"}],
+ openCCLG({event,venue:{name:"Sample Venue"},products,locations:{},suppliers:[{name:"Celebration"},{name:"Second Hire"}],
   show:(_title,body)=>{html=body;},host:()=>root,save:async o=>{saved=o;}});
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:k=>k==="data-step"&&attrs.step!==undefined||k==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  await click({step:"2"});
