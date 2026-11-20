@@ -1,3 +1,4 @@
+import {sendConnectedGmail} from "./email-accounts.mjs";
 export const MAIL_ROUTES=Object.freeze({
  staffingFrom:"eventsteam4@ragasaan.com",
  staffingCc:"staffing@ragasaan.com",
@@ -49,27 +50,24 @@ function attachmentBase64(bytes){
  return btoa(binary);
 }
 export async function sendRoutedMail(env,{kind,dispatchKey,to,subject,body,attachment,actor}){
- if(!mailConfigured(env))throw Error("MAILBOX_CONNECTION_REQUIRED");
  if(!["staffing","drinks","cclg"].includes(kind)||!normalizeEmailList(to))throw Error("INVALID_MAIL_ROUTE");
  const routes=await getMailRoutes(env);
- const sender=kind==="staffing"?routes.staffingFrom:routes.poFrom;
  const cc=kind==="staffing"?routes.staffingCc:"";
- const message={subject,body:{contentType:"Text",content:body},toRecipients:addresses(to)};
- if(cc)message.ccRecipients=addresses(cc);
- if(attachment)message.attachments=[{"@odata.type":"#microsoft.graph.fileAttachment",name:attachment.filename,
-  contentType:attachment.contentType,contentBytes:attachmentBase64(attachment.bytes)}];
- const token=await graphAccessToken(env);
- const insert=await env.DB.prepare("INSERT OR IGNORE INTO po_mail_dispatch(dispatch_key,sender,recipients,actor,state) VALUES(?,?,?,?,'pending')").bind(dispatchKey,sender,to,actor).run();
- if(!insert.meta?.changes)throw Error("PO_ALREADY_SUBMITTED_OR_PENDING");
- const response=await postGraphMail(token,sender,message);
- if(response.status!==202){
-  if(response.status>=400&&response.status<500)await env.DB.prepare("DELETE FROM po_mail_dispatch WHERE dispatch_key=? AND state='pending'").bind(dispatchKey).run();
-  throw Error("MAIL_SUBMISSION_FAILED_CHECK_SENT_ITEMS");
+ const dispatch=await env.DB.prepare("INSERT OR IGNORE INTO po_mail_dispatch(dispatch_key,sender,recipients,actor,state) VALUES(?,?,?,?,'pending')")
+  .bind(dispatchKey,"gmail",to,actor).run();
+ if(!dispatch.meta?.changes)throw Error("PO_ALREADY_SUBMITTED_OR_PENDING");
+ try{
+  const sender=await sendConnectedGmail(env,{to,cc,subject,body,attachment});
+  await env.DB.prepare("UPDATE po_mail_dispatch SET state='submitted',sender=? WHERE dispatch_key=?").bind(sender,dispatchKey).run();
+ }catch(e){
+  // Preserve pending state on uncertain provider failures to prevent duplicate delivery.
+  if(["MAILBOX_CONNECTION_REQUIRED","GMAIL_RECONNECT_REQUIRED","INVALID_MAIL_ROUTE"].includes(e.message))
+   await env.DB.prepare("DELETE FROM po_mail_dispatch WHERE dispatch_key=? AND state='pending'").bind(dispatchKey).run();
+  throw e;
  }
- await env.DB.prepare("UPDATE po_mail_dispatch SET state='submitted' WHERE dispatch_key=?").bind(dispatchKey).run();
 }
 export async function sendSavedPO(env,{order,source,vendorId,sender,to,filename,bytes,actor}){
- if(sender&&String(sender).toLowerCase()!==(await getMailRoutes(env)).poFrom.toLowerCase())throw Error("INVALID_MAIL_ROUTE");
+ // The connected Gmail mailbox is the actual sender; the legacy PO sender argument is ignored.
  return sendRoutedMail(env,{kind:"drinks",dispatchKey:JSON.stringify([order.id,order.revision,source,vendorId]),to,
   subject:"Purchase order "+order.po_number+" · "+order.venue,
   body:"Please find the purchase order attached for "+order.venue+" on "+order.event_date+".",
