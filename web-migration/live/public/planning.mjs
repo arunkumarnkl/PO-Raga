@@ -1241,6 +1241,16 @@ function register(kind){
   return `<div class="bar"><h1>${info[0]}</h1>${""}</div>`+
     table([...info[1],"Actions"],data.map(x=>`<tr>${info[2](x).map(v=>td(html(v))).join("")}${td(x.id!=="warehouse-unit"?button("Set planning type","edit-register",kind+"|"+x.id):"Fixed source")}</tr>`).join("")||empty("No records.",info[1].length+1));
 }
+
+function agencyManagerRow(person={}){
+ return `<div class="entry panel agency-manager-row">
+ <input type="hidden" name="agencyManagerId" value="${html(person.id||uid("record-"))}">
+ ${field("agencyManagerName","Event Manager name",person.name||"","text",'maxlength="90"')}
+ ${field("agencyManagerSingle","Single shift (£)",person.singleShiftRate??"","number",'min="0" step=".01"')}
+ ${field("agencyManagerDouble","Double shift (£)",person.doubleShiftRate??"","number",'min="0" step=".01"')}
+ ${button("Remove","remove-entry")}</div>`;
+}
+
 function registerEdit(kind,id){
   if(!allowed("plan:manage"))return;
   const isNew=kind==="Contact";
@@ -1260,7 +1270,7 @@ function registerEdit(kind,id){
   }
   const initial=oldTeam?"Agency":oldPerson?"Independent":"Agency";
   const person=oldPerson||{id:uid("record-"),name:"",role:kind==="Manager"?"Event Manager":"Floor waiter",phone:"",email:"",rate:"",singleShiftRate:"",doubleShiftRate:""};
-  const team=oldTeam||{id:uid("record-"),name:"",mailGroup:"",roles:[],managers:[]};
+  const team=oldTeam||{id:uid("record-"),name:"",mailGroup:"",roles:[],managers:[],managerProfiles:[]};
   const typeSelect=isNew?select("contactType","Contact type",[["Agency","Staffing agency"],["Independent","Independent staff"]],initial):
     `<input type="hidden" name="contactType" value="${initial}">`;
   const content=typeSelect+
@@ -1268,7 +1278,7 @@ function registerEdit(kind,id){
     field("agencyName","Agency name",team.name,"text",'maxlength="90"')+
     field("mailGroup","Agency email group (To)",team.mailGroup||"","text",'maxlength="2550" placeholder="bookings@example.com"')+
     `<fieldset><legend>Roles supplied</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${team.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset>`+
-    `<p class="muted">Record agency details only. Do not enter names of agency workers.</p></div>`+
+    `<h4>Named agency Event Managers</h4><div id="agency-manager-rows">${(team.managerProfiles||[]).map(agencyManagerRow).join("")}</div>${button("+ Add agency Event Manager","add-agency-manager")}<p class="muted">Only named Event Managers are recorded here. Do not create individual records for other agency workers.</p></div>`+
     `<div data-contact-kind="Independent">`+
     field("staffName","Staff name",person.name,"text",'maxlength="90"')+
     select("role","Role",M.ROLES.includes(person.role)?M.ROLES:[...M.ROLES,person.role],person.role)+
@@ -1281,7 +1291,12 @@ function registerEdit(kind,id){
     const type=val(f,"contactType");
     if(type==="Agency"){
       const name=val(f,"agencyName");if(!name)throw Error("Enter an agency name.");
-      Object.assign(team,{name,mailGroup:val(f,"mailGroup"),roles:f.getAll("agencyRole")});
+      const profiles=f.getAll("agencyManagerId").map((id,i)=>({
+         id:String(id),name:String(f.getAll("agencyManagerName")[i]||"").trim(),
+         singleShiftRate:Number(f.getAll("agencyManagerSingle")[i]||0),doubleShiftRate:Number(f.getAll("agencyManagerDouble")[i]||0)
+       })).filter(m=>m.name);
+       if(new Set(profiles.map(m=>M.norm(m.name))).size!==profiles.length)throw Error("Use distinct Event Manager names for this agency.");
+       Object.assign(team,{name,mailGroup:val(f,"mailGroup"),roles:[...new Set([...f.getAll("agencyRole"),...(profiles.length?["Event Manager"]:[])])],managerProfiles:profiles});
       if(!oldTeam)state.teams.push(team);
     }else{
       const name=val(f,"staffName");if(!name)throw Error("Enter a staff name.");
@@ -1538,7 +1553,8 @@ host.addEventListener("click",ev=>{
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
    case "add-extra":$("extra-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
-   case "add-event-manager":if(e&&canEditEvent(e))$("additional-event-managers")?.insertAdjacentHTML("beforeend",additionalManagerRow());break;
+   case "add-agency-manager":$("agency-manager-rows")?.insertAdjacentHTML("beforeend",agencyManagerRow());break;
+    case "add-event-manager":if(e&&canEditEvent(e))$("additional-event-managers")?.insertAdjacentHTML("beforeend",additionalManagerRow());break;
     case "add-staff-shift":{
     if(!canEditEvent(e)||!Object.hasOwn(M.staffingRoles,sub))break;
     const frm=$("active-form"),count=frm?.querySelector('[data-role-count="'+sub+'"]')?.value;
