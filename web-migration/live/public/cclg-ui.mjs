@@ -6,7 +6,7 @@ const stages=["Event setup","Service choices","Edit quantities","Review & save"]
 const categories=["Cutlery","Crockery","Linen","Glass Ware","Service Gears","Coffee/Tea","Furniture","Warehouse"];
 const categoryName={ "Glass Ware":"Glassware","Service Gears":"Service equipment","Coffee/Tea":"Tea & coffee" };
 const auto="__venue_profile__";
-export function openCCLG({event,venue,products,suppliers,locations,formulaRules={},show,host,save,close,standalone=false,kind="CCLG"}){
+export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,locations,formulaRules={},show,host,save,close,standalone=false,kind="CCLG"}){
  const linen=kind==="Linen",title="Build "+kind+" PO";
  const order=cleanOrder(event.cclg,kind)||{sessions:{},lines:{},reuseService:true};
  const sessions=event.sessions,glassInputs=linen?{}:event.cclgInputs||{};
@@ -52,7 +52,7 @@ export function openCCLG({event,venue,products,suppliers,locations,formulaRules=
   for(const d of glassInputs.glassDemand||[])if(!Object.values(order.lines).some(l=>l.sku===d.id))issues.add("Match Drinks PO glass "+(products.find(p=>p.id===d.id)?.name||d.id)+" to a glass row.");
 
   for(const [id,[category,name,varieties,reusable]] of rows){
-   const line=order.lines[id],glass=category==="Glass Ware",product=products.find(p=>p.id===line.sku);
+   const line=order.lines[id],glass=category==="Glass Ware",typed=id==="THALI"||id==="KATORI",product=(glass?products:typed?equipmentProducts:[]).find(p=>p.id===line.sku);
    const pack=glass&&Number.isSafeInteger(product?.pack)&&product.pack>0?product.pack:glass?0:1;
    const counts=sessions.map(s=>({qty:total(id,s),hall:hall(s)}));
    const active=counts.some(c=>c.qty>0);
@@ -63,6 +63,7 @@ export function openCCLG({event,venue,products,suppliers,locations,formulaRules=
    const source=route||"Choose supplier";
    if(active&&!route)issues.add("Choose a route for "+name+".");
    if(active&&!provided&&glass&&!pack)issues.add("Choose a Products SKU with a whole glasses-per-crate size for "+name+".");
+   if(active&&typed&&!line.sku&&!String(line.variety||"").trim())issues.add("Choose or specify the "+(id==="THALI"?"Thali plate":"Katori")+" type before ordering.");
    for(const d of deliveries){
     if(!d.hall)issues.add("Enter the delivery hall.");
     if(provided){venueSnapshot.push({hall:d.hall,name:product?.name||name,qty:d.qty});continue;}
@@ -74,13 +75,17 @@ export function openCCLG({event,venue,products,suppliers,locations,formulaRules=
    const summary=provided?(active?"Venue provided":"—"):active&&glass&&!pack?"Set crate size":deliveries.reduce((sum,d)=>sum+(d.order||0),0)+(glass?" crates":"");
    summaries.set(id,summary);
    if(!includeRows||(filter&&filter!=="*"&&filter!==category)||(filter===""&&!active))continue;
-   const available=locations?(glass?product?.locations||[]:locations[id]||[]):sourceList;
+   const available=locations?(glass?product?.locations||[]:typed&&product?.locations?.length?product.locations:locations[id]||[]):sourceList;
    const choices=[...new Set([...(line.autoRoute?[]:[line.source]),...available,
     ...(suggestedRoute(id,event,venue,line)===venueRoute?[venueRoute]:[])])].filter(Boolean);
    const qty=col(sessions[sessionIndex]).qty[id],s=sessions[sessionIndex];
    const skuOptions=glass?`<select aria-label="Glass product and crate size" data-id="${id}" data-line="sku">${options([["","Choose glass SKU"],...products.map(p=>[p.id,p.name+" · "+(p.pack?p.pack+"/crate":"set crate size in Products")])],line.sku)}</select>`:"";
    const routeOptions=[[auto,"Auto · "+(suggestedRoute(id,event,venue,line)||"choose supplier")],["","Choose supplier"],...choices.map(v=>[v,v])];
-   const detail=glass?skuOptions:`<input aria-label="${esc(name+" variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Variety">`;
+   const typedChoices=typed?equipmentProducts.filter(p=>new RegExp("\\b"+(id==="THALI"?"thali":"katori")+"\\b","i").test(p.name)&&!/^\\s*(thali|katori)\\s*$/i.test(p.name)):[];
+   const typedSelector=typed?`<select data-id="${id}" data-line="sku" aria-label="${esc(name+" type")}">${options([["","Specify type below or select Product SKU"],...typedChoices.map(p=>[p.id,p.name])],line.sku)}</select>`:"";
+   const detail=glass?skuOptions:typed?
+    typedSelector+`<input aria-label="${esc(name+" other type")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Other type / colour / size">`:
+    `<input aria-label="${esc(name+" variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Variety">`;
    if(!candidateRows.has(category))candidateRows.set(category,[]);
    candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td><div class="cclg-item-fields">${detail}${glass?`<input aria-label="${esc(name+" variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="Variety">`:""}</div></td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,line.autoRoute?auto:line.source)}</select></td><td class="num"><input aria-label="${esc(name+" "+s.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${sessionIndex}" data-qty="${id}" placeholder="${recommended(id,s)}" value="${qty??""}"></td><td class="num" data-summary="${id}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
   }
