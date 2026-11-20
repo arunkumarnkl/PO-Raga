@@ -485,6 +485,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
       (m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:null;
      if(choices){
       const select=el("select");
+      if(m.dataset==="ingredients"&&name==="Source")select.setAttribute("aria-label","PO source (separate)");
       if(name==="price_basis")f.label.firstChild.textContent="Price is per";
       for(const choice of choices)select.append(new Option(name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):choice,choice));
       if(m.dataset==="ingredients"&&(name==="category"&&ref&&!choices.includes(value)||name==="Source"&&isNew&&seed.warehouse)){
