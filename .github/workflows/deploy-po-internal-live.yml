@@ -6,6 +6,8 @@ on:
       - '.github/workflows/deploy-po-internal-live.yml'
       - 'web-migration/live/public/**'
       - 'web-migration/live/scripts/embed-static.mjs'
+      - 'web-migration/live/scripts/champers-prices.mjs'
+      - 'web-migration/live/scripts/product-catalog.mjs'
       - 'web-migration/live/migrations/**'
       - 'web-migration/live/worker.mjs'
       - 'web-migration/live/po-api.mjs'

@@ -48,12 +48,12 @@ function run(){
  const db=(...args)=>{
   const r=spawnSync("../node_modules/.bin/wrangler",["d1","execute","DB","--remote","--config","wrangler.live.toml","--json",...args],{encoding:"utf8",maxBuffer:12e6});
   if(r.status!==0)throw Error("Champers migration D1 command failed: "+r.stderr.slice(-300));
-  return JSON.parse(r.stdout);
+  return args.includes("--file")?null:JSON.parse(r.stdout);
  };
- const done=()=>db("--command","SELECT count(*) AS n FROM po_master_audit WHERE audit_id='"+stamp+"'")[0].results[0].n;
+ const done=()=>db("--command","SELECT json_extract(after_json,'$.products') AS products FROM po_master_audit WHERE audit_id='"+stamp+"'")[0].results[0];
  try{
   for(let attempt=0;attempt<3;attempt++){
-   if(done())return;
+   const prior=done();if(prior){console.log("Verified completed Champers migration for "+prior.products+" priced drinks.");return;}
    const rows=db("--command","SELECT dataset,payload,revision FROM po_master_snapshots WHERE dataset IN ('vendor_data','ingredients','po_supplier_prices')")[0].results;
    const docs=Object.fromEntries(rows.map(r=>[r.dataset,r]));
    const result=consolidate(...["ingredients","po_supplier_prices","vendor_data"].map(k=>JSON.parse(docs[k].payload)));
