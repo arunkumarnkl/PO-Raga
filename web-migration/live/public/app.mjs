@@ -35,6 +35,7 @@ function installTitleEditors(admin){
    if(id===active)$(toolButtons[i]).setAttribute("aria-current","page");
    else $(toolButtons[i]).removeAttribute("aria-current");
   });
+  for(const id of ["open-cclg","open-planning-report"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
  }
 function recipeResults(){
@@ -78,6 +79,12 @@ const errorText={
  USE_USERNAME_3_TO_40_AND_PASSWORD_14_TO_128:"Username must be 3–40 letters/numbers/._- and password 14–128 characters.",
  USERNAME_ALREADY_EXISTS_OR_WRITE_FAILED:"Username already exists or account could not be created.",
  ROLE_FORBIDDEN:"This action isn’t allowed for your role.",
+ MAILBOX_CONNECTION_REQUIRED:"Connect Gmail under Admin Settings → Email Configuration before sending.",
+ GMAIL_RECONNECT_REQUIRED:"Reconnect Gmail under Admin Settings → Email Configuration before sending.",
+ MAIL_RECIPIENTS_CHANGED_REFRESH:"The recipient, template or order changed. Review the email again.",
+ PO_ALREADY_SUBMITTED_OR_PENDING:"This email was already submitted or is pending. Check Gmail Sent before retrying.",
+ INVALID_MAIL_ROUTE:"Use one @ragasaan.com address per reply or CC field.",
+ INVALID_MAIL_TEMPLATE:"Check the template placeholders. Each email body must contain {{details}} exactly once.",
  VIEW_PERMISSION_REQUIRED:"Turn on View for this feature first.",
  INVALID_PERMISSIONS:"Those permissions could not be saved.",
  INVALID_EMAIL_RECIPIENTS:"Enter valid email addresses separated by commas or semicolons.",
@@ -154,6 +161,9 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      const module=await import("./planning.mjs");
      planningUI=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
       plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),
+      standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
+      createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
+      onPlanningTab:(next)=>{for(const id of ["open-planning","open-cclg","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
       onOpenPO:async(event,options={})=>{
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
        await poUI.openPlanning(context,options);
@@ -168,8 +178,8 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
    if(tab!=="Plan"||planId||marker)await planningUI.openTab(tab,planId);
   }else await planningUI.openTab(tab,planId);
   if(marker)await planningUI.refresh(planId,marker);
-  const activeButton=tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
-  for(const id of ["open-planning","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
+  const activeButton=tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
+  for(const id of ["open-planning","open-cclg","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
   $(activeButton)?.setAttribute("aria-current","page");
  }catch(e){
   planningMountPromise=null;
@@ -191,8 +201,10 @@ async function showProfile(profile){
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
  $("open-admin-studio").textContent=profile.role==="Admin"?"Admin Settings":"Manage Records";
  $("open-planning").hidden=!(profile.finance||profile.planningOnly||["Admin","Standard user"].includes(profile.role));
+ $("open-planning-report").hidden=$("open-planning").hidden;
  $("open-planning-admin").hidden=true;
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
+ $("open-cclg").hidden=profile.planningOnly||profile.finance||!can(profile,"orders");
  $("open-po").hidden=profile.planningOnly||!can(profile,"orders","add");
  $("po-history-open").hidden=profile.planningOnly||!can(profile,"orders");
  $("open-recipes").hidden=profile.planningOnly||!can(profile,"recipeBook");
@@ -205,8 +217,9 @@ async function showProfile(profile){
  if(!openedWorkspace){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
+  if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
   if(workspace==="planning"&&!$("open-planning").hidden){
-   const section=query.get("section")||"Plan",tab=({stock:"Stock",dispatch:"Dispatch",admin:"Admin",plan:"Plan"})[section.toLowerCase()]||"Plan";
+   const section=query.get("section")||"Plan",tab=({report:"Report",cclg:"CCLG",stock:"Stock",dispatch:"Dispatch",admin:"Admin",plan:"Plan"})[section.toLowerCase()]||"Plan";
    if(section==="warehouse"&&!$("open-admin-studio").hidden&&can(profile,"ingredients")){$("open-admin-studio").click();return;}
    if(profile.role==="Admin"&&(section==="users"||section==="admin")){document.querySelector('[data-admin-tab="users"]').click();return;}
    await openPlanningPanel(tab,query.get("plan")||null,query.get("returned")||null);
@@ -349,6 +362,8 @@ $("logout").addEventListener("click",async()=>{
  catch(e){say(e.message);}
 });
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
+$("open-cclg").addEventListener("click",()=>openPlanningPanel("CCLG"));
+$("open-planning-report").addEventListener("click",()=>openPlanningPanel("Report"));
 $("open-stock").addEventListener("click",()=>openPlanningPanel("Stock"));
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
 $("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin"));

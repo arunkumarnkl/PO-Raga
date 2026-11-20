@@ -23,7 +23,7 @@ let emailSettings={revision:0,gmailAddress:"test.person@gmail.com",gmailSetup:fa
 let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
 const allMeals=["Breakfast","Lunch","Dinner"];
 let appearance={navigation:"tabs",theme:"plum"},priceRevision=1,priceRequest=null;
-let priceRows=[["Supplier","54",8,"Pack",""]];
+let priceRows=[["Champers","54",8,"Pack",""]];
 let productRevision=1,lastProductEdit=null;
 let productRows=[["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","available_locations"],
  [54,"Still Water","Water",1000,"ml","Supplier",1000,12,8,"Pack",""]];
@@ -55,7 +55,12 @@ const server=http.createServer(async(req,res)=>{
    if(req.method==="POST"){assert.equal(req.headers["x-csrf-token"],"local");companyProfile=data;}
    return json({profile:companyProfile});
   }
-  if(p==="/api/po/email-routing")return json({staffingFrom:"eventsteam@ragasaan.com",staffingCc:"staffing@ragasaan.com",poFrom:"kumar@ragasaan.com",directMail:false});
+  if(p==="/api/po/email-routing")return json({staffingFrom:"eventsteam4@ragasaan.com",staffingCc:"staffing@ragasaan.com",poFrom:"kumar@ragasaan.com",directMail:false});
+  if(p==="/api/po/email-templates"){
+   const {DEFAULT_TEMPLATES}=await import("../mail-templates.mjs");
+   return json({templates:data||DEFAULT_TEMPLATES});
+  }
+  if(p==="/api/planning/cclg")return json({orders:[]});
   if(p==="/api/admin/email-config"){
    assert.ok(req.headers.cookie?.includes("test-admin=1"));
    if(req.method==="POST"){
@@ -201,7 +206,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/products-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css"].includes(p)){res.statusCode=404;return res.end();}
+  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/products-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css","/cclg-ui.mjs","/cclg-engine.mjs","/cclg-rules.mjs"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
@@ -341,13 +346,13 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(planningWrites,3,"Reviewing the Word sheet does not change saved events");
 
  await page.goto(base+"/?workspace=admin&section=staffing");
- await page.getByRole("button",{name:"+ Add agency",exact:true}).click();
+ await page.getByRole("button",{name:"+ Add contact",exact:true}).click();
  const agency=page.locator("#drawer");
- await agency.getByLabel("Name",{exact:true}).fill("Example Agency");
+ await agency.getByLabel("Agency name",{exact:true}).fill("Example Agency");
  await agency.getByLabel("Agency email group (To)",{exact:true}).fill("bookings@example.test");
  await agency.getByLabel("Bartender",{exact:true}).check();
  await agency.getByRole("button",{name:"Save",exact:true}).click();
- await page.getByText("Staffing agency saved.",{exact:true}).waitFor();
+ await page.getByText("Staffing contact saved.",{exact:true}).waitFor();
  assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender/s);
  assert.equal(await page.getByRole("button",{name:"Teams",exact:true}).count(),0);
  await page.goto(base+"/planning.html");
@@ -374,10 +379,34 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(planningState.events[0].staffing.countReview.bar.source,"formula");
  assert.equal(planningState.events[0].barShifts[0].end,"00:00");
  assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"2");
+ await page.evaluate(()=>{window.print=()=>{
+  const area=document.querySelector("#planning-host").shadowRoot.getElementById("print-area");
+  window.planningSheetPrinted=document.body.classList.contains("printing-planning")&&area.textContent.includes("Planning Sheet")&&!!area.querySelector("table.weekly");
+ };});
+ await page.getByRole("button",{name:"Print planning sheet",exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.planningSheetPrinted),true);
+ await page.getByRole("button",{name:"View report",exact:true}).click();
+ await page.getByRole("heading",{name:"Planning Report",exact:true}).waitFor();
+ assert.match(await page.locator("#screen .planning-report").innerText(),/WP-21.*Example Agency/s);
+ await page.evaluate(()=>{window.print=()=>{window.planningPrinted=document.body.classList.contains("printing-planning")&&document.querySelector("#planning-host").shadowRoot.getElementById("print-area").textContent.includes("Planning Report");};});
+ await page.getByRole("button",{name:"Print planning report",exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.planningPrinted),true);
+ await page.getByRole("button",{name:"Back to Planning Sheet",exact:true}).click();
+ await page.getByRole("button",{name:"CCLG PO",exact:true}).click();
+ await page.getByRole("heading",{name:"Standalone CCLG orders",exact:true}).waitFor();
+ await page.getByRole("button",{name:"New standalone CCLG PO",exact:true}).click();
+ await agency.getByLabel("Event name",{exact:true}).fill("Standalone browser order");
+ await agency.getByLabel("Venue",{exact:true}).fill("Example Hall");
+ await agency.getByLabel("Event date",{exact:true}).fill("2026-11-28");
+ await agency.getByLabel("Dinner guests",{exact:true}).fill("80");
+ await agency.getByRole("button",{name:"Continue to calculation",exact:true}).click();
+ await agency.getByText("Standalone order · Standalone browser order",{exact:false}).waitFor();
+ await agency.getByRole("button",{name:"Close",exact:true}).first().click();
+ await page.getByRole("button",{name:"Open weekly planning",exact:true}).click();
  await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
  await agency.getByText("Review staffing emails",{exact:true}).waitFor();
  await agency.getByText("bookings@example.test",{exact:false}).first().waitFor();
- assert.match(await agency.innerText(),/From eventsteam@ragasaan\.com/);
+ assert.match(await agency.innerText(),/Reply to eventsteam4@ragasaan\.com/);
  assert.match(await agency.innerText(),/CC staffing@ragasaan\.com/);
  assert.equal(await agency.getByRole("button",{name:"Send this email",exact:true}).isDisabled(),true);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
@@ -469,7 +498,7 @@ async function verify(){
   await page.goto("http://127.0.0.1:"+server.address().port);
   await $("#po-company-header-logo").waitFor();
   assert.equal(await $(".topbar .logo").count(),0);
-  await page.getByRole("button",{name:"Purchase Order Studio"}).click();
+  await page.getByRole("button",{name:"Drinks PO"}).click();
   await upToDate();
   assert.equal(await $(".po-table-scroller").count(),0,"no nested table scroller");
   assert.equal(await $("#po-name").count(),0);
@@ -792,7 +821,7 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
   assert.equal(await $("#po-workspace").isVisible(),false);
-  await page.getByRole("button",{name:"Purchase Order Studio"}).click();
+  await page.getByRole("button",{name:"Drinks PO"}).click();
   await $("#po-workspace").waitFor();
   assert.equal(await $("#po-venue").inputValue(),"","Build PO starts a blank order");
   assert.equal(await $("#po-b").inputValue(),"0");
@@ -890,9 +919,13 @@ async function verify(){
   assert.equal(await adminPage.getByRole("button",{name:"Send Outlook test",exact:true}).isDisabled(),true);
   await adminPage.getByLabel("Ragasaan test inbox",{exact:true}).fill("internal-test@ragasaan.com");
   await adminPage.getByRole("button",{name:"Save email settings",exact:true}).click();
-  await adminPage.getByText("Email settings saved. Live routing hasn’t changed.",{exact:true}).waitFor();
+  await adminPage.getByText("Email settings saved.",{exact:true}).waitFor();
   assert.equal(emailSettings.internalTo,"internal-test@ragasaan.com");
-  assert.equal(await adminPage.locator("#admin-email-staffing").inputValue(),"eventsteam@ragasaan.com");
+  assert.equal(await adminPage.locator("#admin-email-staffing").inputValue(),"eventsteam4@ragasaan.com");
+  await adminPage.getByRole("button",{name:"Preview templates",exact:true}).click();
+  await adminPage.getByText("Still water · 3 cases",{exact:false}).waitFor();
+  await adminPage.getByRole("button",{name:"Save email templates",exact:true}).click();
+  await adminPage.getByText("Templates saved. New email reviews will use these templates.",{exact:true}).waitFor();
   await adminPage.getByRole("button",{name:"Edit supplier recipients",exact:true}).click();
   await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
   const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
@@ -941,7 +974,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
-  await adminPage.getByRole("button",{name:"Purchase Order Studio"}).click();
+  await adminPage.getByRole("button",{name:"Drinks PO"}).click();
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"sage");
   assert.equal(await adminPage.locator("#po-build-tabs").isVisible(),false);
@@ -958,7 +991,7 @@ async function verify(){
   await adminPage.getByLabel("Signature Gold").check();
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Workspace appearance saved for everyone.",{exact:true}).waitFor();
-  await adminPage.getByRole("button",{name:"Purchase Order Studio"}).click();
+  await adminPage.getByRole("button",{name:"Drinks PO"}).click();
   await adminPage.locator("#po-ribbon").waitFor();
   await adminPage.locator("#po-live-main").waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"gold");

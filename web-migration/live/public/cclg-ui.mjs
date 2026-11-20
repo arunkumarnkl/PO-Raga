@@ -2,7 +2,7 @@ import {cleanOrder,deliveryRows,items,rules,suggestion} from "./cclg-engine.mjs"
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(values,current)=>values.map(([value,label])=>`<option value="${esc(value)}"${value===current?" selected":""}>${esc(label)}</option>`).join("");
 const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/champagne|flute/i,/lassi/i,/coupe/i,/rock/i,/mule/i,/hurricane/i,/sling/i,/martini/i,/whisk/i,/shot/i,/pint/i];
-export function openCCLG({event,venue,products,suppliers,show,host,save,close}){
+export function openCCLG({event,venue,products,suppliers,show,host,save,close,standalone=false}){
  const order=cleanOrder(event.cclg)||{sessions:{},lines:{}};
  const sessions=event.sessions,glassInputs=event.cclgInputs||{};
  const unit="Warehouse / Unit",sourceList=[unit,...new Set(suppliers.map(v=>v.name).filter(v=>v&&v!==unit&&!/^suppliers?$/i.test(v.trim())))];
@@ -78,7 +78,7 @@ export function openCCLG({event,venue,products,suppliers,show,host,save,close}){
     if(total(id,s)<Math.ceil(s.pax*ratio-1e-8))low.push(s.name+" · "+items[id][1]);
    }
   }
-  show("Build CCLG PO",`<div id="cclg-work"><h3>${esc(venue?.name)} · ${esc(event.date)} · Event ${esc(event.no)}</h3><p>From Weekly Planning · ${esc(event.title)} ${esc(event.dayName)}</p>${controls}<p>${glassInputs.drinksReady?"Linked Drinks PO · check cocktail glass SKU matches.":"Drinks PO unavailable or needs review. Enter cocktail and mocktail glass quantities by session."}</p><h3>Calculate & review</h3><label>Category <select data-filter>${options([["","All items"],...[...new Set(rows.map(([,r])=>r[0]))].map(k=>[k,k])],filter)}</select></label><p>Suggested quantities appear in empty fields. Clear an override to restore the suggestion. Glassware orders round up by delivery hall.</p>${body}${low.length?"<p>Below three-course allowance: "+esc(low.join(", "))+"</p>":""}<h3>Order preview</h3>${preview||"<p>No quantities entered.</p>"}<p role="status">${esc(problems.join(" "))}</p><div class="actions"><button type="button" data-save>Save draft</button><button type="button" data-final>Preview & save PO</button><button type="button" data-print>Print PO</button>${order.deliveries?.length?'<button type="button" data-saved-print>Print last saved PO</button>':""}<button type="button" data-close>Close</button></div></div>`);
+  show("Build CCLG PO",`<div id="cclg-work"><h3>${esc(venue?.name)} · ${esc(event.date)} · Event ${esc(event.no)}</h3><p>${standalone?"Standalone order":"From Weekly Planning"} · ${esc(event.title)} ${esc(event.dayName)}</p>${controls}<p>${standalone?"Enter glassware quantities by session.":glassInputs.drinksReady?"Linked Drinks PO · check cocktail glass SKU matches.":"Drinks PO unavailable or needs review. Enter cocktail and mocktail glass quantities by session."}</p><h3>Calculate & review</h3><label>Category <select data-filter>${options([["","All items"],...[...new Set(rows.map(([,r])=>r[0]))].map(k=>[k,k])],filter)}</select></label><p>Suggested quantities appear in empty fields. Clear an override to restore the suggestion. Glassware orders round up by delivery hall.</p>${body}${low.length?"<p>Below three-course allowance: "+esc(low.join(", "))+"</p>":""}<h3>Order preview</h3>${preview||"<p>No quantities entered.</p>"}<p role="status">${esc(problems.join(" "))}</p><div class="actions"><button type="button" data-save>Save draft</button><button type="button" data-final>Preview & save PO</button><button type="button" data-print>Print PO</button>${order.deliveries?.length?'<button type="button" data-saved-print>Print last saved PO</button>':""}<button type="button" data-close>Close</button></div></div>`);
   const root=host("cclg-work");
   root.onchange=({target:t})=>{
    if(!t.checkValidity()){t.reportValidity();return;}
@@ -104,7 +104,11 @@ export function openCCLG({event,venue,products,suppliers,show,host,save,close}){
     window.print();return;
    }
    if(t.hasAttribute("data-final"))order.deliveries=deliverySnapshot;
-   await save(cleanOrder(order));
+   const controls=[...root.querySelectorAll("[data-save],[data-final]")];
+   controls.forEach(b=>b.disabled=true);
+   try{await save(cleanOrder(order));}
+   catch(e){root.querySelector('[role="status"]').textContent=e.message;}
+   finally{controls.forEach(b=>b.disabled=false);}
   };
   drawing=false;
  }

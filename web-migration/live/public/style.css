@@ -744,3 +744,15 @@ button.secondary.po-delete{color:#842e31}
 .admin-directory fieldset label{display:flex;align-items:center;gap:.3rem}
 
 .admin-access-layout{display:grid;gap:1rem}.role-account-actions{white-space:nowrap}@media(min-width:1500px){.admin-access-layout{grid-template-columns:minmax(25rem,1fr) minmax(0,2fr)}}
+
+@media print {
+ body.printing-planning{display:block;min-height:0;background:white;color:black}
+ body.printing-planning .topbar,body.printing-planning #status{display:none!important}
+ body.printing-planning main,body.printing-planning #workspace,body.printing-planning #planning-workspace{
+  display:block;max-width:none;width:auto;margin:0;padding:0;border:0;box-shadow:none;background:white
+ }
+}
+
+.po-mail-review{width:min(680px,calc(100% - 2rem));max-height:85vh;overflow:auto;padding:1.25rem;border:1px solid var(--line,#bbb);border-radius:12px}
+.po-mail-review::backdrop{background:rgba(33,22,30,.48)}
+.po-mail-body{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:1rem}

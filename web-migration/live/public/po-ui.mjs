@@ -875,7 +875,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    const button=el("button","Download Word");
    button.type="button";button.className="secondary";button.disabled=true;
    button.addEventListener("click",()=>downloadSupplierWord(source,select.value,button,eventNo.value.trim()));
-   const send=el("button","Send attached PO");send.type="button";send.disabled=true;
+   const send=el("button","Review PO email");send.type="button";send.disabled=true;
    send.hidden=!permitted("orders","edit");
    const emailNote=el("p");emailNote.className="po-hint";
    const recipients=()=>unit?info.warehouseMailGroup||"":info.vendors.find(v=>v.id===select.value)?.mailGroup||"";
@@ -883,19 +883,40 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    let previewData=null,sending=false,submittedFor=null;
    const showMail=()=>{
     const to=recipients();
-    send.disabled=!previewData||!to||!routing.directMail||sending||submittedFor===select.value;
-    emailNote.textContent=to?("From: "+(routing.poFrom||"—")+" · To: "+to+(routing.directMail?"":" · Microsoft 365 is not connected.")):
+    send.disabled=!previewData||!to||sending||submittedFor===select.value;
+    emailNote.textContent=to?("From: "+(routing.gmailSender||"Not connected")+" · To: "+to+(routing.directMail?"":" · Connect Gmail to send.")):
       (unit||select.value?"Set the PO mail group on the recipient’s Vendors record. No default recipient will be used.":"Choose a supplier to see its recipient group.");
    };
    send.addEventListener("click",async()=>{
     const to=recipients(),vendorId=unit?"":select.value;
-    if(!to||!previewData||!routing.directMail)return;
-    if(!window.confirm("Submit "+draft.number+" with its Word attachment from "+routing.poFrom+" to "+to+"?"))return;
-    sending=true;showMail();
-    try{await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/send-mail","POST",{expectedRevision:draft.revision,source,vendorId,eventNumber:eventNo.value.trim(),
+    if(!to||!previewData||sending)return;
+    const path="/api/po/orders/"+encodeURIComponent(draft.id)+"/send-mail";
+    const input={expectedRevision:draft.revision,source,vendorId,eventNumber:eventNo.value.trim(),
      deliveryDate:value("po-export-date"),deliveryTime:deliveryTime(),deliveryAddress:unit?"":value("po-export-address"),
-     deliveryContact:unit?"":value("po-export-contact"),recipients:to});
-     submittedFor=vendorId;exportStatus("Microsoft 365 accepted this PO for sending to "+to+".");
+     deliveryContact:unit?"":value("po-export-contact")};
+    sending=true;showMail();
+    try{
+     const review=await call(path,"POST",{...input,action:"review"});
+     if(savedDraft!==draft||dirty||version!==workspaceSerial)return;
+     const message=review.draft,dialog=el("dialog"),heading=el("h2","Review PO email"),metadata=el("p");
+     dialog.setAttribute("aria-label","Review PO email");dialog.className="po-mail-review";
+     metadata.textContent="From: "+(message.from||"Gmail not connected")+" · To: "+message.to+" · Reply to: "+message.replyTo;
+     const body=el("div",message.body);body.className="po-mail-body";
+     const controls=el("div");controls.className="po-live-actions";
+     const close=el("button","Close");close.type="button";close.onclick=()=>dialog.close();
+     const submit=el("button","Send email");submit.type="button";submit.disabled=!review.directMail;
+     const note=el("p",review.directMail?"The order is in the email body. No file will be attached.":"Connect Gmail in Email settings to send.");note.setAttribute("role","status");
+     submit.onclick=async()=>{
+      submit.disabled=true;note.textContent="Submitting…";
+      try{
+       await call(path,"POST",{...input,action:"send",reviewKey:review.reviewKey});
+       submittedFor=vendorId;note.textContent="Gmail accepted this PO for sending to "+message.to+".";
+      }catch(e){note.textContent=e.message;submit.disabled=false;}
+     };
+     controls.append(close,submit);
+     dialog.append(heading,metadata,el("h3",message.subject),body,note,controls);
+     const closed=new Promise(resolve=>dialog.addEventListener("close",()=>{dialog.remove();resolve();},{once:true}));
+     document.body.append(dialog);dialog.showModal();await closed;
     }catch(e){exportStatus(e.message,true);}
     finally{sending=false;showMail();}
    });

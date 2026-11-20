@@ -1,4 +1,6 @@
-import {vendorMailGroup,warehouseMailGroup,sendSavedPO} from "./email-routing.mjs";
+import {vendorMailGroup,warehouseMailGroup,sendSavedPO,getLiveMailSettings} from "./email-routing.mjs";
+import {getMailTemplates,renderMail} from "./mail-templates.mjs";
+import {sha256Hex} from "./auth.mjs";
 import {getPlanningEvent,syncPlanningFromPO,plannerOwnsEvent,plannerMayAccessLinkedPO,plannerOrderScopeSQL} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
@@ -36,9 +38,9 @@ async function exportMasters(db){
  // Venue/contact masters are optional for export: users can enter delivery details manually.
  return {ingredients:indexIngredients(records(JSON.parse(source.payload))),vendors:lookup.vendors,venues:lookup.venues,contacts:lookup.contacts};
 }
-const exportOptions=(record,snapshot,masters)=>{
+const exportOptions=(record,snapshot,masters,routes)=>{
  const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>masterText(x.vendor_name)).map(x=>({
-  id:String(x.id),name:masterText(x.vendor_name),mailGroup:vendorMailGroup(x)
+  id:String(x.id),name:masterText(x.vendor_name),mailGroup:vendorMailGroup(x,routes)
  }));
  const defaults={};
  for(const source of sources){
@@ -49,7 +51,7 @@ const exportOptions=(record,snapshot,masters)=>{
  const saved=JSON.parse(record.plan_json||"{}");
  const contact=masterSelection(masters.contacts,saved.contactOnDayName,saved.contactOnDayPhone,saved.contactOnDayId);
  const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
- return {ok:true,sources,vendors,warehouseMailGroup:warehouseMailGroup(masters.vendors),defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
+ return {ok:true,sources,vendors,warehouseMailGroup:warehouseMailGroup(masters.vendors,routes),defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
   deliveryDate:saved.deliveryDate||record.event_date,deliveryTime:saved.deliveryTime||"",deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
   halls:resolveHalls(saved.halls),eventNumber:saved.eventNumber||"",deliveryContact,contactName:contact.name,contactPhone:contact.phone,
   poNumber:record.po_number,revision:record.revision};
@@ -241,7 +243,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
   const snapshot=JSON.parse(record.snapshot_json);
   let masters;try{masters=await exportMasters(env.DB);}catch{return refuse("EXPORT_MASTERS_UNAVAILABLE",503);}
-  return send(exportOptions(record,snapshot,masters));
+  return send(exportOptions(record,snapshot,masters,await getLiveMailSettings(env)));
  }
  if(segments.length===4&&segments[3]==="preview"&&method==="GET"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
@@ -270,6 +272,36 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(fields.source!=="Unit"&&!vendor)return refuse("SUPPLIER_NOT_IN_MASTER",422);
   let bytes;
   const snapshot=JSON.parse(record.snapshot_json);
+  if(segments[3]==="send-mail"){
+   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+   if(!["review","send"].includes(input.action))return refuse("MAIL_REVIEW_REQUIRED",422);
+   const [routes,templates]=await Promise.all([getLiveMailSettings(env),getMailTemplates(env)]);
+   const unit=fields.source==="Unit",label=unit?"Warehouse / Unit":masterText(vendor.vendor_name);
+   const to=unit?warehouseMailGroup(masters.vendors,routes):vendorMailGroup(vendor,routes);
+   if(!to)return refuse("MAIL_GROUP_REQUIRED",422);
+   const halls=resolveHalls(saved.halls);
+   let table;
+   try{table=supplierExportTable(snapshot,fields.source,masters.ingredients,halls,saved.halls?.Default);}
+   catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"INVALID_SAVED_SNAPSHOT",422);}
+   if(!table.items.length)return refuse("SUPPLIER_HAS_NO_ITEMS",422);
+   const items=table.items.map(item=>{
+    const locations=table.locations.map((hall,i)=>item.locationQuantities?.[i]?hall+" "+item.locationQuantities[i]:"").filter(Boolean);
+    return item.item+" · "+item.quantity+" "+item.unit+(locations.length?" · "+locations.join(", "):"")+(item.remarks?" · "+item.remarks:"");
+   });
+   const details=[
+    "Drinks purchase order "+record.po_number,"Supplier: "+label,"Event: "+record.event_name+" · "+record.event_date,
+    fields.eventNumber&&"Event number: "+fields.eventNumber,"Venue: "+record.venue,
+    "Delivery: "+[fields.deliveryDate||record.event_date,fields.deliveryTime].filter(Boolean).join(" "),
+    fields.deliveryAddress&&"Delivery address: "+fields.deliveryAddress,fields.deliveryContact&&"Contact on the day: "+fields.deliveryContact
+   ].filter(Boolean).join("\n")+"\n\n"+items.join("\n");
+   const draft={from:routes.gmailSender,replyTo:routes.poFrom,to,...renderMail(templates,"po",{type:"Drinks",reference:record.po_number,venue:record.venue,date:record.event_date,recipient:label,details})};
+   const reviewKey=await sha256Hex(JSON.stringify([record.id,record.revision,fields.source,fields.vendorId,draft]));
+   if(input.action==="review")return send({ok:true,draft,reviewKey,directMail:routes.directMail});
+   if(input.reviewKey!==reviewKey)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
+   try{await sendSavedPO(env,{order:record,source:fields.source,vendorId:fields.vendorId,...draft,actor:session.id});}
+   catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS",409);}
+   return send({ok:true,submitted:true});
+  }
   const companyLogo=await loadCompanyLogo(env.DB);
   let companyProfile=null;
   try{companyProfile=await env.DB.prepare("SELECT company_name,address,phone,email,website,vat_number,registration_number,purchasing_contact,po_footer FROM po_company_profile WHERE singleton=1").first();}catch{/* Older test/development databases may not have migration 0011 yet. */}
@@ -277,15 +309,6 @@ export async function historyRoute(request,env,session,csrfOkay){
    delivery:{...fields,halls:resolveHalls(saved.halls),defaultHall:saved.halls?.Default},masters:masters.ingredients});}
   catch(e){return refuse(["SUPPLIER_HAS_NO_ITEMS","INVALID_SAVED_SNAPSHOT","INVALID_SNAPSHOT_ITEM","SUPPLIER_MASTER_INCOMPLETE","DOCUMENT_TOO_LARGE","INVALID_PO_METADATA"].includes(e.message)?e.message:"WORD_EXPORT_FAILED",422);}
   const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:fields.source==="Unit"?"Warehouse":vendor?.vendor_name,venue:record.venue});
-  if(segments[3]==="send-mail"){
-   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
-   const to=fields.source==="Unit"?warehouseMailGroup(masters.vendors):vendorMailGroup(vendor);
-   if(!to)return refuse("MAIL_GROUP_REQUIRED",422);
-   if(to!==input.recipients)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
-   try{await sendSavedPO(env,{order:record,source:fields.source,vendorId:vendor?.id||"",sender:input.sender,to,filename:name,bytes,actor:session.id});}
-   catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS",409);}
-   return send({ok:true,submitted:true});
-  }
   return new Response(bytes,{status:200,headers:{
    "Content-Type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
    "Content-Disposition":'attachment; filename="'+name+'"',

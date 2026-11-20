@@ -787,7 +787,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    emailStaffing.value=routing.staffingFrom||"";
    $("admin-email-staffing-cc").value=routing.staffingCc||"";
    emailPO.value=routing.poFrom||"";
-   emailStatus.textContent=routing.directMail?"Microsoft 365 connection is configured.":"Direct sending requires a Microsoft 365 connection for the sender mailboxes.";
+   emailStatus.textContent=routing.directMail?"Gmail sender: "+routing.gmailSender:"Connect Gmail above to send live staffing and PO emails.";
   }catch(e){emailStatus.textContent=e.message;}
  }
  $("admin-email-routing-save").addEventListener("click",async()=>{
@@ -802,9 +802,41 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    emailStaffing.value=routing.staffingFrom;
    $("admin-email-staffing-cc").value=routing.staffingCc;
    emailPO.value=routing.poFrom;
-   emailStatus.textContent="Email routing saved. Confirm Microsoft 365 Send As permissions before dispatch.";
+   emailStatus.textContent="Email routing saved. New drafts will use these reply and CC settings.";
   }catch(e){emailStatus.textContent=e.message;}
   finally{btn.disabled=false;}
+ });
+ const templateForm=$("admin-email-templates"),templateStatus=$("admin-email-template-status"),templateSubmit=templateForm.querySelector('[type="submit"]');
+ const templatePreview=$("admin-email-template-preview"),templateSamples=$("admin-email-template-samples");
+ const templateFields=["poSubject","poBody","staffingSubject","staffingBody"];
+ function setTemplateValues(values){for(const key of templateFields)templateForm.elements[key].value=values[key];}
+ async function showEmailTemplates(){
+  templateSubmit.disabled=templatePreview.disabled=true;
+  templateSamples.hidden=true;templateStatus.textContent="Loading email templates…";
+  try{setTemplateValues((await call("/api/po/email-templates")).templates);
+   templateSubmit.disabled=templatePreview.disabled=false;templateStatus.textContent="";
+  }catch(e){templateStatus.textContent=e.message;}
+ }
+ templateForm.addEventListener("submit",async ev=>{
+  ev.preventDefault();templateSubmit.disabled=true;templateStatus.textContent="Saving email templates…";
+  try{setTemplateValues((await call("/api/po/email-templates","POST",Object.fromEntries(new FormData(templateForm)))).templates);
+   templateStatus.textContent="Templates saved. New email reviews will use these templates.";
+  }catch(e){templateStatus.textContent=e.message;}
+  finally{templateSubmit.disabled=false;}
+ });
+ templatePreview.addEventListener("click",()=>{
+  templateSamples.replaceChildren();templateSamples.hidden=false;
+  const samples=[
+   ["po","Example purchase order",{type:"Drinks",reference:"PO-EXAMPLE",venue:"Example Hall",date:"28/11/2026",recipient:"Example Supplier",
+    details:"Drinks purchase order PO-EXAMPLE\nVenue: Example Hall\n\nStill water · 3 cases\nOrange juice · 8 cartons"}],
+   ["staffing","Example staffing plan",{recipient:"Example Agency",date:"28/11/2026",details:"28/11/2026 · Example Hall\nDinner · 120 guests\nFloor staff 8 · 17:00–23:30"}]
+  ];
+  for(const [kind,label,values] of samples){
+   const render=key=>templateForm.elements[key].value.replace(/\{\{(\w+)\}\}/g,(token,name)=>Object.hasOwn(values,name)?values[name]:token);
+   const block=document.createElement("section"),heading=document.createElement("h4"),subject=document.createElement("p"),body=document.createElement("div");
+   block.className="po-appearance-options";heading.textContent=label;subject.textContent=render(kind+"Subject");
+   body.textContent=render(kind+"Body");body.style.whiteSpace="pre-wrap";block.append(heading,subject,body);templateSamples.append(block);
+  }
  });
  let opsNode,opsRoot,opsMount;
  async function showOperations(section,target){
@@ -850,7 +882,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="staffing")await showOperations(tab,$("admin-staffing-ops"));
    else if(tab==="staffmatrix")await showOperations(tab,$("admin-matrix-ops"));
    else if(tab==="company")await Promise.all([showCompanyProfile(),showLogoSettings()]);
-   else if(tab==="email")await Promise.all([showEmailRouting(),import("./email-config-ui.mjs").then(m=>m.showEmailAccounts($("admin-email-config"),call))]);
+   else if(tab==="email")await Promise.all([showEmailRouting(),showEmailTemplates(),import("./email-config-ui.mjs").then(m=>m.showEmailAccounts($("admin-email-config"),call))]);
    else if(tab==="appearance")await Promise.all([showAppearanceSettings(),showOperations("grid",$("admin-grid-ops"))]);
    
   }catch(e){status(e.message,true);}

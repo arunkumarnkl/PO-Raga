@@ -1,14 +1,15 @@
-import {sendConnectedGmail} from "./email-accounts.mjs";
+import {connectedGmailSender,sendConnectedGmail} from "./email-accounts.mjs";
 export const MAIL_ROUTES=Object.freeze({
  staffingFrom:"eventsteam4@ragasaan.com",
  staffingCc:"staffing@ragasaan.com",
  poFrom:"kumar@ragasaan.com"
 });
 export async function getMailRoutes(env){
- const row=await env.DB.prepare("SELECT staffing_from,staffing_cc,po_from FROM po_email_sender_settings WHERE singleton=1").first();
+ let row;
+ try{row=await env.DB?.prepare("SELECT staffing_from,staffing_cc,po_from FROM po_email_sender_settings WHERE singleton=1").first();}
+ catch(e){if(!/no such table: po_email_sender_settings/i.test(e.message))throw e;}
  return {staffingFrom:row?.staffing_from||MAIL_ROUTES.staffingFrom,staffingCc:row?.staffing_cc||MAIL_ROUTES.staffingCc,poFrom:row?.po_from||MAIL_ROUTES.poFrom};
 }
-export const DOCX_MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export function normalizeEmailList(value){
  if(typeof value!=="string"||/[\r\n]/.test(value))return null;
  const list=value.split(/[;,]/).map(item=>item.trim()).filter(Boolean);
@@ -16,15 +17,16 @@ export function normalizeEmailList(value){
  const seen=new Set();
  return list.filter(x=>{const k=x.toLowerCase();if(seen.has(k))return false;seen.add(k);return true;}).join(", ");
 }
-export function externalMailGroup(value){
- return normalizeEmailList(value)?.split(", ").filter(x=>!Object.values(MAIL_ROUTES).includes(x.toLowerCase())).join(", ")||"";
+export function externalMailGroup(value,routes=MAIL_ROUTES){
+ const blocked=new Set([...Object.values(MAIL_ROUTES),routes.staffingFrom,routes.staffingCc,routes.poFrom,routes.gmailSender].filter(Boolean).map(x=>x.toLowerCase()));
+ return normalizeEmailList(value)?.split(", ").filter(x=>!blocked.has(x.toLowerCase())).join(", ")||"";
 }
-export function vendorMailGroup(vendor){
- return externalMailGroup(vendor?.mail_group);
+export function vendorMailGroup(vendor,routes){
+ return externalMailGroup(vendor?.mail_group,routes);
 }
-export function warehouseMailGroup(vendors){
+export function warehouseMailGroup(vendors,routes){
  const unit=vendors.filter(v=>String(v.vendor_name||"").trim().toLowerCase()==="ragasaan-unit");
- return unit.length===1?normalizeEmailList(unit[0]?.mail_group)||"":"";
+ return unit.length===1?normalizeEmailList(unit[0]?.mail_group)?.split(", ").filter(x=>x.toLowerCase()!==routes?.gmailSender?.toLowerCase()).join(", ")||"":"";
 }
 export function mailConfigured(env){
  return Boolean(env.MS_GRAPH_TENANT_ID&&env.MS_GRAPH_CLIENT_ID&&env.MS_GRAPH_CLIENT_SECRET);
@@ -43,33 +45,26 @@ export function postGraphMail(token,sender,message){
  return fetch("https://graph.microsoft.com/v1.0/users/"+encodeURIComponent(sender)+"/sendMail",{method:"POST",
   headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({message,saveToSentItems:true}),redirect:"error"});
 }
-const addresses=route=>route.split(",").map(address=>({emailAddress:{address:address.trim()}}));
-function attachmentBase64(bytes){
- let binary="";
- for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
- return btoa(binary);
+export async function getLiveMailSettings(env){
+ const [routes,gmailSender]=await Promise.all([getMailRoutes(env),connectedGmailSender(env)]);
+ return {...routes,gmailSender,directMail:!!gmailSender};
 }
-export async function sendRoutedMail(env,{kind,dispatchKey,to,subject,body,attachment,actor}){
+export async function sendRoutedMail(env,{kind,dispatchKey,to,cc="",replyTo="",subject,body,from,actor}){
  if(!["staffing","drinks","cclg"].includes(kind)||!normalizeEmailList(to))throw Error("INVALID_MAIL_ROUTE");
- const routes=await getMailRoutes(env);
- const cc=kind==="staffing"?routes.staffingCc:"";
+ if(!from)throw Error("MAILBOX_CONNECTION_REQUIRED");
  const dispatch=await env.DB.prepare("INSERT OR IGNORE INTO po_mail_dispatch(dispatch_key,sender,recipients,actor,state) VALUES(?,?,?,?,'pending')")
-  .bind(dispatchKey,"gmail",to,actor).run();
+  .bind(dispatchKey,from,to,actor).run();
  if(!dispatch.meta?.changes)throw Error("PO_ALREADY_SUBMITTED_OR_PENDING");
  try{
-  const sender=await sendConnectedGmail(env,{to,cc,subject,body,attachment});
+  const sender=await sendConnectedGmail(env,{to,cc,replyTo,subject,body,expectedSender:from});
   await env.DB.prepare("UPDATE po_mail_dispatch SET state='submitted',sender=? WHERE dispatch_key=?").bind(sender,dispatchKey).run();
  }catch(e){
-  // Preserve pending state on uncertain provider failures to prevent duplicate delivery.
-  if(["MAILBOX_CONNECTION_REQUIRED","GMAIL_RECONNECT_REQUIRED","INVALID_MAIL_ROUTE"].includes(e.message))
+  // Preserve pending state if the provider may already have accepted the email.
+  if(["MAILBOX_CONNECTION_REQUIRED","GMAIL_RECONNECT_REQUIRED","INVALID_MAIL_ROUTE","MAIL_RECIPIENTS_CHANGED_REFRESH"].includes(e.message))
    await env.DB.prepare("DELETE FROM po_mail_dispatch WHERE dispatch_key=? AND state='pending'").bind(dispatchKey).run();
   throw e;
  }
 }
-export async function sendSavedPO(env,{order,source,vendorId,sender,to,filename,bytes,actor}){
- // The connected Gmail mailbox is the actual sender; the legacy PO sender argument is ignored.
- return sendRoutedMail(env,{kind:"drinks",dispatchKey:JSON.stringify([order.id,order.revision,source,vendorId]),to,
-  subject:"Purchase order "+order.po_number+" · "+order.venue,
-  body:"Please find the purchase order attached for "+order.venue+" on "+order.event_date+".",
-  attachment:{filename,bytes,contentType:DOCX_MIME},actor});
+export async function sendSavedPO(env,{order,source,vendorId,actor,...draft}){
+ return sendRoutedMail(env,{...draft,kind:"drinks",dispatchKey:JSON.stringify([order.id,order.revision,source,vendorId]),actor});
 }

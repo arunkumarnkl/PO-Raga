@@ -624,7 +624,8 @@ test("staffing mail review groups saved events by agency, always CCs staffing an
   assert.equal(response.status,200,await response.clone().text());
   const opts=await response.json(),[one,two]=opts.drafts;
   assert.equal(opts.directMail,false);
-  assert.equal(one.from,"eventsteam@ragasaan.com");
+  assert.equal(one.from,"");
+  assert.equal(one.replyTo,"eventsteam4@ragasaan.com");
   assert.equal(one.to,"ops@agency-one.example");
   assert.equal(one.cc,"staffing@ragasaan.com");
   assert.match(one.body,/TEST-0/);assert.doesNotMatch(one.body,/TEST-1/);
@@ -641,23 +642,25 @@ test("staffing mail review groups saved events by agency, always CCs staffing an
  }finally{sql.close();}
 });
 
-test("CCLG email takes its To group from the saved supplier and needs a purchase order attachment",async()=>{
+test("CCLG email takes its To group and inline quantities from the saved purchase order",async()=>{
  const {sql,request}=await fixture();
  try{
   const vendor=[["id","vendor_name","category","mail_group"],[9,"Test CCLG","CCLG","orders@cclg.example"]];
   sql.prepare("UPDATE po_master_snapshots SET payload=? WHERE dataset='vendor_data'").run(JSON.stringify(vendor));
   const d=await load(request),e={...event(d.state),bookings:{CCG:{status:"Supplier assigned",supplier:"Test CCLG",userSet:true}}};
+  e.cclg={deliveries:[{id:"C102",name:"Test dinner plates",hall:"Main Hall",source:"Test CCLG",qty:26,order:26,pack:1}]};
   d.state.events.push(e);assert.equal((await save(request,d)).status,200);
   const input={action:"review",kind:"cclg",eventIds:[e.id]};
   const r=await request("/api/planning/mail",ROOT,input);
   assert.equal(r.status,200);
   const [draft]=(await r.json()).drafts;
   assert.equal(draft.to,"orders@cclg.example");
-  assert.equal(draft.from,"kumar@ragasaan.com");
+  assert.equal(draft.from,"");
+  assert.equal(draft.replyTo,"kumar@ragasaan.com");
+  assert.match(draft.body,/Test dinner plates · Main Hall · 26 units/);
   assert.equal(draft.cc,"");
   const send={...input,action:"send",recipientId:draft.id,reviewKey:draft.reviewKey};
-  assert.equal((await request("/api/planning/mail",ROOT,send)).status,422);
-  const noCredentials=await request("/api/planning/mail",ROOT,{...send,attachment:{filename:"PO.pdf",base64:btoa("%PDF-1.4")}} );
+  const noCredentials=await request("/api/planning/mail",ROOT,send);
   assert.equal((await noCredentials.json()).error,"MAILBOX_CONNECTION_REQUIRED");
  }finally{sql.close();}
 });
@@ -778,5 +781,27 @@ test("Finance reads staffing shifts, rates and all PO history without write acce
   assert.equal((await request("/api/po/orders/"+id+"/send-mail",BART,{expectedRevision:1})).status,403);
   assert.equal((await save(request,finance,BART)).status,403);
   assert.equal((await request("/api/admin/users",BART)).status,403);
+ }finally{sql.close();}
+});
+
+
+test("Standalone CCLG persists separately and enforces ownership and revision",async()=>{
+ const {sql,request}=await fixture(),path="/api/planning/cclg";
+ try{
+  const body={title:"Standalone CCLG",venue:"New venue",date:"2026-11-28",sessions:[{name:"Dinner",pax:30,hall:"Main"}],cclg:{sessions:{Dinner:{style:"Buffet"}}}};
+  assert.equal((await request(path,null)).status,401);
+  assert.equal((await request(path,BART,body)).status,403);
+  assert.equal((await request(path,PLANNER,body,"POST",false)).status,403);
+  const created=await request(path,PLANNER,body);
+  assert.equal(created.status,201,await created.clone().text());
+  const {id,revision}=await created.json();
+  assert.equal(revision,1);
+  assert.equal((await request(path+"/"+id,DIRECTOR)).status,404);
+  assert.equal((await (await request(path,DIRECTOR)).json()).orders.length,0);
+  assert.equal((await (await request(path,ROOT)).json()).orders[0].id,id);
+  assert.equal((await (await request(path+"/"+id,PLANNER)).json()).order.sessions[0].name,"Dinner");
+  assert.equal((await request(path+"/"+id,PLANNER,{...body,expectedRevision:0},"PATCH")).status,409);
+  assert.equal((await request(path+"/"+id,PLANNER,{...body,expectedRevision:1},"PATCH")).status,200);
+  assert.equal((await load(request)).state.events.length,0);
  }finally{sql.close();}
 });
