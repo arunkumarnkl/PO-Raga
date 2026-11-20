@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "../public/planning-engine.mjs";
 import "../public/planning-method.mjs";
+import {applyMasterPatch} from "../admin-studio.mjs";
 
 const E=globalThis.WeeklyPlanning;
 const M=globalThis.WeeklyMethod;
@@ -47,4 +48,16 @@ test("Specialist staffing starts 30 minutes before reception and caps most roles
  assert.equal(cloak.minutes,465);
  const early=M.specialistShift({...event,calc:{receptionStart:"17:00",dessertEnd:"21:15"}},"Butler");
  assert.equal(early.end,"21:15");
+});
+
+test("Adding a product under a new category allocates a free category ID and numeric SKU",()=>{
+ const input=[["id","sku","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
+  [100,"100001","Water one litre","Water",1,"each","Supplier",1,1,0,"Single"]];
+ const record={item:"Ceramic tubs",category:"New serviceware", "Bottle Size":1,unit:"each",Source:"Supplier",Yield:1,"case size":1,unit_price:0,price_basis:"Single"};
+ const result=applyMasterPatch("ingredients",input,"add",{values:record});
+ const headers=result.rows[0],newProduct=result.rows[result.rows.length-1];
+ assert.equal(newProduct[headers.indexOf("category")],"New serviceware");
+ assert.ok(Number(newProduct[headers.indexOf("id")])>0);
+ assert.match(String(newProduct[headers.indexOf("sku")]),/^\\d{6,}$/);
+ assert.notEqual(Number(newProduct[headers.indexOf("id")]),100);
 });
