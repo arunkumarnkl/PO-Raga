@@ -94,3 +94,50 @@ test("CCLG Admin overrides are scoped to session, style and plated course",async
  assert.throws(()=>cleanCCLGRules({[key]:{base:"code",factor:1,min:0}}));
  assert.throws(()=>cleanOrder({lines:{C103:{}}},"Linen"),/only contain linen/);
 });
+
+
+test("Glass quantities auto-round by catalogue crate size separately for each delivery hall without warnings",async()=>{
+ let markup="",saved;
+ const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
+ const allZero=()=>Object.fromEntries(Object.keys(items).map(id=>[id,0]));
+ const event={no:"GL-32",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:120},{name:"Dinner",hall:"Terrace",pax:45}],
+  cclg:{sessions:{
+   Reception:{style:"Buffet",qty:{...allZero(),G101:49}},
+   Dinner:{style:"Buffet",qty:{...allZero(),G101:1}}
+  },lines:{G101:{sku:"709",source:"Event Hire",autoRoute:false,reuse:false,variety:"Clear"}}}};
+ const clicks=attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
+ openCCLG({event,venue:{name:"Addington Palace",address:"Example Street"},products:[{id:"709",name:"Highball Glass",pack:24,locations:["Event Hire"]}],
+  suppliers:[{name:"Event Hire"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
+ await clicks({step:"2"});
+ assert.doesNotMatch(markup,/Set crate size|Choose a Products SKU with a whole glasses-per-crate size/);
+ await clicks({step:"3"});
+ assert.match(markup,/3 crate\(s\) × 24/);
+ await clicks({final:true});
+ assert.deepEqual(saved.deliveries.filter(x=>x.id==="G101").map(x=>[x.hall,x.qty,x.order,x.pack]),[
+  ["Main",49,3,24],["Terrace",1,1,24]
+ ]);
+});
+test("Unknown glass crate size silently uses individual units rather than blocking a PO",async()=>{
+ let markup="",saved;
+ const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
+ const qty=Object.fromEntries(Object.keys(items).map(id=>[id,0]));qty.G101=17;
+ const event={no:"GL-33",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:20}],
+  cclg:{sessions:{Reception:{style:"Buffet",qty}},lines:{G101:{sku:"710",source:"Event Hire",autoRoute:false,variety:"Clear"}}}};
+ openCCLG({event,venue:{name:"Addington Palace"},products:[{id:"710",name:"Highball Glass",pack:0,locations:["Event Hire"]}],
+  suppliers:[{name:"Event Hire"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
+ const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
+ await click({step:"3"});assert.doesNotMatch(markup,/Set crate size|Choose a Products SKU with a whole glasses-per-crate size/);
+ await click({final:true});
+ assert.deepEqual(saved.deliveries.filter(x=>x.id==="G101").map(x=>[x.qty,x.order,x.pack]),[[17,17,1]]);
+});
+test("CCLG and Linen supplier-ready documents include address, contact, delivery and collection",async()=>{
+ const {renderCCLGPrintDocument,cleanOrder}=await import("../public/cclg-engine.mjs");
+ const order=cleanOrder({sessions:{},lines:{LN01:{source:"UKLinen"}},logistics:{
+  deliveryDate:"2026-11-19",deliveryTime:"09:30",pickupDate:"2026-11-20",pickupTime:"01:00",
+  deliveryAddress:"Venue access, Example Rd",contactName:"Operations Contact",contactPhone:"07123 000000",
+ },deliveries:[{id:"LN01",hall:"Ballroom",name:"Napkins",variety:"White",source:"UKLinen",qty:400,pack:1,order:400}]},"Linen");
+ const html=renderCCLGPrintDocument({kind:"Linen",event:{no:"12",date:"2026-11-19"},venue:{name:"Addington Palace"},order});
+ for(const term of ["Addington Palace","Venue access, Example Rd","Operations Contact","07123 000000","09:30","01:00","20/11/2026","Napkins","UKLinen"])
+  assert.ok(html.includes(term),"Missing PO document field "+term);
+ assert.match(html,/PICKUP|Pickup time/);
+});
