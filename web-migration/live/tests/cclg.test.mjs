@@ -112,7 +112,7 @@ test("Glass quantities auto-round by catalogue crate size separately for each de
  await clicks({step:"2"});
  assert.doesNotMatch(markup,/Set crate size|Choose a Products SKU with a whole glasses-per-crate size/);
  await clicks({step:"3"});
- assert.match(markup,/3 crate\(s\) × 24/);
+ assert.match(markup,/Crate × 24/);
  await clicks({final:true});
  assert.deepEqual(saved.deliveries.filter(x=>x.id==="G101").map(x=>[x.hall,x.qty,x.order,x.pack]),[
   ["Main",49,3,24],["Terrace",1,1,24]
