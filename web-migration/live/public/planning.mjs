@@ -1083,7 +1083,17 @@ function printWeeklyPO(only=null){
 function poList(){
   const p=plan(),list=E.eventList(state,p);
   return `<div class="bar"><h1>Build Drinks PO</h1><div class="tools"><a class="workspace-link" href="/?workspace=build">New PO without a planning event</a>${button("Print all saved weekly POs","print-weekly-po")}</div></div><p>${html(range(p))} · All calculations, overrides and supplier exports use the existing PO builder.</p>`+
-    table(["Date","Event","Status","Open"],list.map(e=>`<tr>${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}${td(flag(e.po?.status||"Not created"))}${td(button("Review packages","drinks-package",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id):""))}</tr>`).join("")||empty("No events in this period.",4));
+    table(["Date","Event","Status","Open"],list.map(e=>`<tr>${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}${td(flag(e.po?.status||"Not created"))}${td(button("Review packages","drinks-package",e.id))}</tr>`).join("")||empty("No events in this period.",4));
+}
+function cclgList(){
+ const p=plan(),list=E.eventList(state,p);
+ return `<div class="bar"><h1>Build CCLG PO</h1><div class="tools">${button("Open weekly planning","tab","Plan")}</div></div>
+ <p class="muted">Cutlery · Crockery · Linen · Glassware. Separate from Drinks PO, using shared event and venue details. Select an event to create or edit its CCLG order.</p>`+
+ table(["Date","Event / venue","CCLG status","Actions"],list.map(e=>`<tr>
+ ${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}
+ ${td(flag(e.cclg?"Saved":"Not created"))}
+ ${td(canCCLG(e)?button(e.cclg?"Edit CCLG PO":"Build CCLG PO","cclg",e.id):"Not permitted")}
+ </tr>`).join("")||empty("No events in this period. Add an event in Weekly Planning first.",4));
 }
 const widths=["Fit","Standard","Wide"], spacings=["Compact","Standard","Roomy"];
 const preferences=()=>({width:widths.includes(localView?.width)?localView.width:state.gridDefaults?.width||"Standard",spacing:spacings.includes(localView?.spacing)?localView.spacing:state.gridDefaults?.spacing||"Standard"});
@@ -1130,11 +1140,11 @@ function resizePlanningColumns(){
  }
 }
 function render() {
-  const menus=[["Plan","Planning Sheet"],...(allowed("unit:manage")?[["Build","Build PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
+  const menus=[["Plan","Planning Sheet"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():tab==="CCLG"?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
 }
 host.addEventListener("click",ev=>{
@@ -1280,7 +1290,7 @@ return {
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
  async openTab(next,selectedPlan){
-  const allowedTabs=["Plan","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
+  const allowedTabs=["Plan","Build","CCLG","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
   if(next!=="Plan"&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
   close();tab=next;await refreshPlanning(selectedPlan||state.selected);say();
