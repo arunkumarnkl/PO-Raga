@@ -67,7 +67,7 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
  assert.match(html,/Jugs<\/strong> Provided/);
  assert.match(html,/data-reuse-service checked/);
  await click(["data-step"],{step:"2"});
- assert.match(html,/class="cclg-category"><th scope="rowgroup" colspan="5">Service equipment/);
+ assert.match(html,/class="cclg-category"><th scope="rowgroup" colspan="6">Service equipment/);
  assert.match(html,/Water Jugs route/);
  setRoute("SG11","Event Hire");
  assert.match(html,/value="Event Hire" selected/);
@@ -150,14 +150,15 @@ test("Linen PO opens with every linen product even when no quantity was calculat
  openCCLG({event,venue:{name:"Sample Venue"},products:[],suppliers:[{name:"UKLinen"},{name:"Celebration"}],
   kind:"Linen",show:(_title,body)=>{html=body;},host:()=>root,save:async()=>true});
  await root.onclick({target:{closest:()=>({dataset:{step:"2"},hasAttribute:k=>k==="data-step",matches:()=>false})}});
- assert.doesNotMatch(html,/Product \/ variety|Choose supplier/);
- assert.match(html,/<th scope="col">Item<\/th><th scope="col">Route<\/th>/);
+ assert.doesNotMatch(html,/Choose supplier|Choose glass SKU/);
+ assert.match(html,/<th scope="col">Item<\/th><th scope="col">Product \/ variety<\/th><th scope="col">Route<\/th>/);
  for(const id of Object.keys(items).filter(id=>items[id][0]==="Linen"))
   assert.ok(html.includes('data-qty="'+id+'"'),"Linen row absent when there is no calculated quantity: "+id);
  assert.match(html,/value="UKLinen" selected>UKLinen<\/option>/);
  assert.match(html,/value="Celebration">Celebration<\/option>/);
  assert.match(html,/value="Warehouse \/ Unit">Warehouse \/ Unit<\/option>/);
- assert.match(html,/Style \/ colour \(optional\)/);
+ assert.match(html,/placeholder="e.g. White, Damask"/);
+ assert.match(html,/data-line="variety" value="" maxlength="120"/);
 });
 
 test("CCLG glass selection is mapped internally to the correct SKU and routes list suppliers plus Warehouse",async()=>{
@@ -175,13 +176,38 @@ test("CCLG glass selection is mapped internally to the correct SKU and routes li
   show:(_title,body)=>{html=body;},host:()=>root,save:async o=>{saved=o;}});
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:k=>k==="data-step"&&attrs.step!==undefined||k==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  await click({step:"2"});
- assert.doesNotMatch(html,/Product \/ variety|Choose supplier|Choose glass SKU/);
+ assert.match(html,/<th scope="col">Product \/ variety<\/th>/);
+ assert.doesNotMatch(html,/Choose supplier|Choose glass SKU|Glass product and crate size/);
  assert.match(html,/value="Warehouse \/ Unit">Warehouse \/ Unit<\/option>/);
  assert.match(html,/value="Celebration" selected>Celebration<\/option>/);
  assert.match(html,/value="Second Hire" disabled>Second Hire<\/option>/);
+ assert.match(html,/placeholder="e.g. Gold, Silver, Black"/);
+ root.oninput({target:{tagName:"INPUT",type:"text",dataset:{id:"G100",line:"variety"},value:"Gold",checkValidity:()=>true}});
  await click({step:"3"});
  assert.match(html,/Crate × 40/);
  await click({final:true});
  assert.equal(saved.lines.G100.sku,"slim");
+ assert.equal(saved.lines.G100.variety,"Gold","Variety is a free-text finish and must not change the product SKU");
  assert.deepEqual(saved.deliveries.filter(x=>x.id==="G100").map(x=>[x.hall,x.qty,x.order,x.pack]),[["Main",41,2,40]]);
+});
+
+test("Unmatched glass products are not substituted into other SKU rows",async()=>{
+ let html="",saved;
+ const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
+ const qty=Object.fromEntries(Object.keys(items).map(id=>[id,0]));qty.G100=14;
+ const event={no:"NO-SWAP",date:"2026-11-21",sessions:[{name:"Dinner",hall:"Main",pax:14}],
+  bookings:{CCG:{supplier:"Celebration"}},cclg:{sessions:{Dinner:{style:"Buffet",qty}}}};
+ openCCLG({event,venue:{name:"Example"},products:[
+  {id:"glass-a",name:"Highball Glass Clear",pack:24,locations:["Celebration"]},
+  {id:"glass-b",name:"Slim Jim Glass Black",pack:48,locations:["Celebration"]},
+  {id:"unrelated",name:"JaggerBomb Glass",pack:50,locations:["Celebration"]}
+ ],suppliers:[{name:"Celebration"}],show:(_title,body)=>html=body,host:()=>root,save:async order=>{saved=order;}});
+ assert.equal(event.cclg,undefined);
+ const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
+ await click({step:"2"});
+ assert.match(html,/placeholder="e.g. Gold, Silver, Black"/);
+ await click({final:true});
+ assert.equal(saved.lines.G100.sku,"","Multiple candidate SKUs must not be guessed or substituted");
+ assert.equal(saved.lines.G100.variety,"");
+ assert.deepEqual(saved.deliveries.filter(d=>d.id==="G100").map(d=>[d.order,d.pack]),[[14,1]]);
 });
