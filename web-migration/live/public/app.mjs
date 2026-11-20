@@ -197,12 +197,13 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
    if(tab!=="Plan"||planId||marker)await planningUI.openTab(tab,planId);
   }else await planningUI.openTab(tab,planId);
   if(epoch!==planningEpoch)return;
-  if(marker)await planningUI.refresh(planId,marker);
+  if(marker&&marker!=="fresh-order")await planningUI.refresh(planId,marker);
   if(epoch!==planningEpoch)return;
   const activeButton=tab==="Linen"?"open-linen":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
   for(const id of ["open-planning","open-cclg","open-linen","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
   $(activeButton)?.setAttribute("aria-current","page");
   setThemeScope(tab==="CCLG"?"cclg":tab==="Linen"?"linen":"planning");
+  if(marker==="fresh-order")planningUI.startOrder?.(tab==="Linen"?"Linen":"CCLG");
  }catch(e){
   if(epoch!==planningEpoch)return;
   planningMountPromise=null;
@@ -387,8 +388,8 @@ $("logout").addEventListener("click",async()=>{
  catch(e){say(e.message);}
 });
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
-$("open-cclg").addEventListener("click",()=>openPlanningPanel("CCLG"));
-$("open-linen").addEventListener("click",()=>openPlanningPanel("Linen"));
+$("open-cclg").addEventListener("click",()=>openPlanningPanel("CCLG",null,"fresh-order"));
+$("open-linen").addEventListener("click",()=>openPlanningPanel("Linen",null,"fresh-order"));
 $("po-history-open").addEventListener("click",()=>{$("stored-po-type").value="Drinks";});
 $("stored-po-type").addEventListener("change",e=>{if(e.target.value!=="Drinks"){selectedHistoryKind=e.target.value;openPlanningPanel("Order history");}});
 $("open-planning-report").addEventListener("click",()=>openPlanningPanel("Report"));

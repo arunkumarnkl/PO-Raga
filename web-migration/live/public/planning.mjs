@@ -471,7 +471,7 @@ function allocateStock(e,preset={}){
 }
 function alcoholStock(){
   const p=plan(),rows=E.weeklyAllocation(state,p).filter(r=>r.item.category==="Alcohol");
-  show("Alcohol inventory · "+range(p),stockTable(p,rows)+`<div class="actions">${button("Print alcohol inventory","print-alcohol-stock","","primary")}</div>`);
+  show("Alcohol inventory · "+range(p),stockTable(p,rows)+`<div class="actions">${printButton("Print alcohol inventory","print-alcohol-stock")}</div>`);
 }
 function printStockRequirements(){
  const p=plan(),rows=E.weeklyAllocation(state,p),events=E.eventList(state,p).filter(e=>rows.some(r=>r.eventNeeds[e.id]));
@@ -1382,8 +1382,8 @@ host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
   const op=b.dataset.op, [id,sub]=String(b.dataset.id||"").split("|"), e=event(id);
   switch(op){
-   case "move-week":{const i=state.plans.findIndex(x=>x.id===state.selected),next=state.plans[i+Number(id)];if(next){state.selected=next.id;render();}break;}
-   case "jump-week":if(byId(state.plans,id)){state.selected=id;PMode="week";render();}break;
+   case "move-week":{const i=state.plans.findIndex(x=>x.id===state.selected),next=state.plans[i+Number(id)];if(next){state.selected=next.id;month=next.start.slice(0,7);year=month.slice(0,4);render();}break;}
+   case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";render();}break;
    case "cclg-rule-pick":formulaScope.item=id;render();break;
    case "cclg-rule-reset":{const next={...state.cclgRules};delete next[formulaKey()];state.cclgRules=next;store("Built-in CCLG rule restored.",false);break;}
    case "tab":if(!["Plan","Report"].includes(id)&&!(id==="CCLG"&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(id==="CCLG")loadStandalone();break;
@@ -1552,6 +1552,7 @@ if(!embedded&&href.searchParams.get("returned")==="generated")say("Supplier docu
 if(!embedded&&href.searchParams.get("returned")==="saved")say("Purchase order saved. Planning statuses refreshed.");
 return {
  dispose(){lifecycle.abort();changes?.close();close();},
+ startOrder(kind){if(cfg.createCCLG)openStandalone(null,kind);},
  async show(section){
   if(!allowed("unit:manage"))throw Error("Your role cannot open Planning administration.");
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
