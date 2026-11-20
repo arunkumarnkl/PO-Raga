@@ -1,11 +1,12 @@
-import {vendorMailGroup,warehouseMailGroup,sendSavedPO,getLiveMailSettings} from "./email-routing.mjs";
-import {getMailTemplates,renderMail} from "./mail-templates.mjs";
 import {sha256Hex} from "./auth.mjs";
+import {validPOSource,warehouseSource,namedVendorId,routingChanges,routingAlert} from "./warehouse-items.mjs";
+import {vendorMailGroup,warehouseMailGroup,sendSavedPO,sendRoutedMail,getLiveMailSettings} from "./email-routing.mjs";
+import {getMailTemplates,renderMail} from "./mail-templates.mjs";
 import {getPlanningEvent,syncPlanningFromPO,plannerOwnsEvent,plannerMayAccessLinkedPO,plannerOrderScopeSQL} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
-import {loadMasters,validatePlan,loadLookupMasters,cleanSourceAllocation,warehouseRecipeGlasses} from "./po-api.mjs";
+import {loadMasters,validatePlan,loadLookupMasters,cleanSourceAllocation,warehouseRecipeGlasses,orderLocations,validateOrderLocations} from "./po-api.mjs";
 import {masterText,masterSelection} from "./po-master-options.mjs";
 import {calculateOrder,records,indexIngredients,resolveHalls} from "./po-engine.mjs";
 import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers,supplierExportTable} from "./supplier-docx.mjs";
@@ -38,25 +39,57 @@ async function exportMasters(db){
  // Venue/contact masters are optional for export: users can enter delivery details manually.
  return {ingredients:indexIngredients(records(JSON.parse(source.payload))),vendors:lookup.vendors,venues:lookup.venues,contacts:lookup.contacts};
 }
-const exportOptions=(record,snapshot,masters,routes)=>{
+const exportOptions=(record,snapshot,masters,routes,corrections=[])=>{
  const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>masterText(x.vendor_name)).map(x=>({
   id:String(x.id),name:masterText(x.vendor_name),mailGroup:vendorMailGroup(x,routes)
  }));
- const defaults={};
+ const defaults={},sourceLabels={};
  for(const source of sources){
-  const matching=masters.vendors.find(v=>String(v.vendor_name||"").trim().toLowerCase()===(source==="Majestics"?"majestic":source==="Supplier"?"champers":source).toLowerCase());
-  if(matching&&source!=="Unit")defaults[source]=String(matching.id);
+  const matching=masters.vendors.find(v=>namedVendorId(source)?String(v.id)===namedVendorId(source):String(v.vendor_name||"").trim().toLowerCase()===(source==="Majestics"?"majestic":source==="Supplier"?"champers":source).toLowerCase());
+  if(matching&&!warehouseSource(source))defaults[source]=String(matching.id);
+  sourceLabels[source]=matching?.vendor_name||(source==="warehouse-alc"?"Warehouse-ALC":source==="Unit"?"Warehouse":source);
  }
  const venue=masters.venues.find(v=>String(v.name||"").trim().toLowerCase()===String(record.venue||"").trim().toLowerCase());
  const saved=JSON.parse(record.plan_json||"{}");
  const contact=masterSelection(masters.contacts,saved.contactOnDayName,saved.contactOnDayPhone,saved.contactOnDayId);
  const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
- return {ok:true,sources,vendors,warehouseMailGroup:warehouseMailGroup(masters.vendors,routes),defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
+ return {ok:true,sources,sourceLabels,corrections,routingUpdates:snapshot.routingUpdates||[],vendors,warehouseMailGroup:warehouseMailGroup(masters.vendors,routes),defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
   deliveryDate:saved.deliveryDate||record.event_date,deliveryTime:saved.deliveryTime||"",deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
   halls:resolveHalls(saved.halls),eventNumber:saved.eventNumber||"",deliveryContact,contactName:contact.name,contactPhone:contact.phone,
   poNumber:record.po_number,revision:record.revision};
 };
 
+async function removedSupplierNotices(db,record,snapshot,masters,routes){
+ const changes=snapshot.routingUpdates||[];
+ if(!changes.length)return [];
+ // For a historical generic route, identify the actual previously emailed supplier.
+ const issued=await db.prepare("SELECT dispatch_key FROM po_mail_dispatch WHERE state='submitted' AND CASE WHEN json_valid(dispatch_key) THEN json_extract(dispatch_key,'$[0]')=? ELSE 0 END").bind(record.id).all();
+ const previous=new Map();
+ for(const r of issued.results||[]){
+  const [, ,source,id]=JSON.parse(r.dispatch_key);
+  if(id){if(!previous.has(source))previous.set(source,new Set());previous.get(source).add(String(id));}
+ }
+ const active=new Set((snapshot.order||[]).map(x=>x.source)),grouped=new Map();
+ for(const item of changes)for(const source of item.fromSources||[]){
+  if(active.has(source)||warehouseSource(source))continue;
+  const id=namedVendorId(source),confirmed=previous.get(source)||new Set();
+  for(const v of masters.vendors.filter(v=>id?String(v.id)===id:confirmed.has(String(v.id)))){
+   const key=String(v.id),to=vendorMailGroup(v,routes);
+   if(!to||active.has("vendor:"+key)||[...active].some(s=>previous.get(s)?.has(key)))continue;
+   const entry=grouped.get(key)||{vendorId:key,vendor:v.vendor_name,to,items:new Set()};
+   entry.items.add(item.name);grouped.set(key,entry);
+  }
+ }
+ return [...grouped.values()].map(({items,...entry})=>({...entry,subject:"Order correction · "+record.po_number+" · "+record.venue,
+  body:"Please remove these items from your previous order "+record.po_number+" for "+record.venue+" ("+record.event_date+").\n\n"+[...items].map(x=>"- "+x).join("\n")}));
+}
+async function recordRoutingChanges(db,before,after){
+ const lookup=await loadLookupMasters(db),names=new Map(lookup.vendors.map(v=>[String(v.id),v.vendor_name]));
+ const display=source=>warehouseSource(source)?(source==="Unit"?"Warehouse":"Warehouse-ALC"):names.get(namedVendorId(source))||(source==="Supplier"?"Champers":source);
+ const changes=routingChanges(before.order,after.order,display);
+ after.routingUpdates=changes.length?changes:before.routingUpdates||[];
+ return changes;
+}
 const display=r=>({id:r.id,number:r.po_number,eventName:r.event_name,eventDate:r.event_date,venue:r.venue,status:r.status,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at,createdBy:r.created_by});
 async function readJSON(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const s=await request.text();if(s.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(s);}
 export async function calculateSnapshot(env,input){const plan=validatePlan(input);const meta=validMetadata(input);const data=await loadMasters(env.DB);
@@ -64,6 +97,7 @@ export async function calculateSnapshot(env,input){const plan=validatePlan(input
  const venue=lookup.venues.find(v=>v.name.trim().toLowerCase()===meta.venue.trim().toLowerCase());
  const contact=masterSelection(lookup.contacts,meta.contactOnDayName,meta.contactOnDayPhone,meta.contactOnDayId);
  if(await warehouseRecipeGlasses(env.DB,meta.venue,lookup))plan.warehouseRecipeGlasses=true;
+ validateOrderLocations(plan,data.ingredients,await orderLocations(env.DB,data.ingredients,lookup.vendors));
  Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
 export async function historyRoute(request,env,session,csrfOkay){
  if(!can(session,"orders"))return refuse("ROLE_FORBIDDEN",403);
@@ -75,7 +109,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===3&&method==="PATCH"&&!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===4&&["cancel","restore","purge"].includes(segments[3])&&!can(session,"orders","delete"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===4&&segments[3]==="purge"&&session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
- if(segments.length===4&&["docx","send-mail","preview","export-options"].includes(segments[3])&&!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
+ if(segments.length===4&&["docx","send-mail","routing-email","preview","export-options"].includes(segments[3])&&!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===2&&method==="GET"){
   const offset=Number(url.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0)return refuse("INVALID_ARCHIVE_OFFSET",422);
@@ -93,7 +127,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null,...(facets?{venues:(facets.results||[]).map(x=>x.venue)}:{})});
  }
  if(segments.length===2&&method==="POST"){
-  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   if(!calculated.snapshot.order.length)return refuse("EMPTY_PURCHASE_ORDER",422);
   const id=crypto.randomUUID();
   let link=null,planningSync=null,planningStatements=[];
@@ -196,9 +230,11 @@ export async function historyRoute(request,env,session,csrfOkay){
   try{
    updatedPlan=validatePlan({...saved,sourceAllocation:{...saved.sourceAllocation,...changes}});
    const data=await loadMasters(env.DB);
+   const locations=await orderLocations(env.DB,data.ingredients);
+   validateOrderLocations({sourceOverrides:Object.fromEntries(Object.entries(changes).filter(([,x])=>x.warehouseQty>0).map(([id])=>[id,"Unit"]))},data.ingredients,locations);
    if(saved.warehouseRecipeGlasses===true)updatedPlan.warehouseRecipeGlasses=true;
    snapshot=calculateOrder(data,updatedPlan);
-  }catch(e){return refuse(e?.status===503?e.message:"INVALID_SOURCE_ALLOCATION",e?.status===503?503:422);}
+  }catch(e){return refuse(e?.status===503||e.message==="PRODUCT_NOT_AVAILABLE_AT_LOCATION"?e.message:"INVALID_SOURCE_ALLOCATION",e?.status===503?503:422);}
   if(snapshot.issues.length||snapshot.unresolvedGuides.length)
    return send({ok:false,error:"ROUTING_REQUIRES_REVIEW",message:snapshot.issues[0]||"Open Build PO and check the existing quantities before allocating."},422);
   const totals=rows=>{
@@ -206,6 +242,13 @@ export async function historyRoute(request,env,session,csrfOkay){
    for(const row of rows)result.set(String(row.id),(result.get(String(row.id))||0)+row.quantity*(row.packFactor||1));
    return result;
   };
+  const newDestinations=snapshot.order.filter(row=>Object.hasOwn(changes,String(row.id))&&!before.order.some(old=>String(old.id)===String(row.id)&&old.source===row.source));
+  try{
+   if(newDestinations.length){
+    const data=await loadMasters(env.DB),locations=await orderLocations(env.DB,data.ingredients);
+    for(const row of newDestinations)validateOrderLocations({sourceOverrides:{[row.id]:row.source}},data.ingredients,locations);
+   }
+  }catch(e){return refuse(e.message==="PRODUCT_NOT_AVAILABLE_AT_LOCATION"?e.message:"INVALID_SOURCE_ALLOCATION",422);}
   const old=totals(before.order),fresh=totals(snapshot.order);
   if(old.size!==fresh.size||[...old].some(([key,qty])=>fresh.get(key)!==qty))
    return send({ok:false,error:"PO_CALCULATION_CHANGED",message:"Saved quantities differ from the current calculation. Review and save them in Build PO before reallocating."},409);
@@ -230,6 +273,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   const net=Math.round(snapshot.order.reduce((sum,row)=>sum+(Number(row.net)||0),0)*100)/100;
   const vat=Math.round(net*(snapshot.meta.vat||0))/100;
   snapshot.totals={net,vat,gross:Math.round((net+vat)*100)/100,unpriced:snapshot.order.filter(row=>row.priceMissing).length};
+  const changesForNotice=await recordRoutingChanges(env.DB,before,snapshot);
   updatedPlan={...saved,sourceAllocation:updatedPlan.sourceAllocation};
   const next=record.revision+1,ts=clock(),p=JSON.stringify(updatedPlan),s=JSON.stringify(snapshot);
   const [changed]=await env.DB.batch([
@@ -237,18 +281,33 @@ export async function historyRoute(request,env,session,csrfOkay){
    env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,next,session.id,p,s,ts)
   ]);
   if(!changed.meta?.changes)return refuse("REVISION_CONFLICT",409);
-  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot});
+  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot,routingAlert:routingAlert(changesForNotice)});
  }
  if(segments.length===4&&segments[3]==="export-options"&&method==="GET"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
   const snapshot=JSON.parse(record.snapshot_json);
   let masters;try{masters=await exportMasters(env.DB);}catch{return refuse("EXPORT_MASTERS_UNAVAILABLE",503);}
-  return send(exportOptions(record,snapshot,masters,await getLiveMailSettings(env)));
+  const routes=await getLiveMailSettings(env);
+  return send(exportOptions(record,snapshot,masters,routes,await removedSupplierNotices(env.DB,record,snapshot,masters,routes)));
+ }
+ if(segments.length===4&&segments[3]==="routing-email"&&method==="POST"){
+  if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+  if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
+  let input;try{input=await readJSON(request);}catch{return refuse("INVALID_EXPORT",422);}
+  if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
+  const snapshot=JSON.parse(record.snapshot_json);
+  const routes=await getLiveMailSettings(env);
+  const draft=(await removedSupplierNotices(env.DB,record,snapshot,await exportMasters(env.DB),routes)).find(x=>x.vendorId===input.vendorId&&x.to===input.recipients);
+  if(!draft)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
+  const dispatchKey="routing-update:"+await sha256Hex(JSON.stringify([id,draft.vendorId,draft.to,draft.body]));
+  try{await sendRoutedMail(env,{kind:"drinks",dispatchKey,...draft,from:routes.gmailSender,replyTo:routes.poFrom,actor:session.id});}
+  catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS",409);}
+  return send({ok:true,submitted:true});
  }
  if(segments.length===4&&segments[3]==="preview"&&method==="GET"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
   const source=url.searchParams.get("source")||"";
-  if(!["Supplier","Majestics","Unit"].includes(source))return refuse("INVALID_SUPPLIER_SOURCE",422);
+  if(!validPOSource(source))return refuse("INVALID_SUPPLIER_SOURCE",422);
   const snapshot=JSON.parse(record.snapshot_json);
   let masters;try{masters=await exportMasters(env.DB);}catch{return refuse("EXPORT_MASTERS_UNAVAILABLE",503);}
   const saved=JSON.parse(record.plan_json||"{}"),halls=resolveHalls(saved.halls);
@@ -269,14 +328,14 @@ export async function historyRoute(request,env,session,csrfOkay){
    masters=await exportMasters(env.DB);
   }catch(e){return refuse(["EXPORT_MASTER_NOT_IMPORTED"].includes(e.message)?"EXPORT_MASTERS_UNAVAILABLE":e.message||"INVALID_EXPORT",422);}
   const vendor=masters.vendors.find(v=>String(v.id)===fields.vendorId);
-  if(fields.source!=="Unit"&&!vendor)return refuse("SUPPLIER_NOT_IN_MASTER",422);
+  if(!warehouseSource(fields.source)&&!vendor)return refuse("SUPPLIER_NOT_IN_MASTER",422);
   let bytes;
   const snapshot=JSON.parse(record.snapshot_json);
   if(segments[3]==="send-mail"){
    if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
    if(!["review","send"].includes(input.action))return refuse("MAIL_REVIEW_REQUIRED",422);
    const [routes,templates]=await Promise.all([getLiveMailSettings(env),getMailTemplates(env)]);
-   const unit=fields.source==="Unit",label=unit?"Warehouse / Unit":masterText(vendor.vendor_name);
+   const unit=warehouseSource(fields.source),label=unit?(fields.source==="Unit"?"Warehouse / Unit":"Warehouse-ALC"):masterText(vendor.vendor_name);
    const to=unit?warehouseMailGroup(masters.vendors,routes):vendorMailGroup(vendor,routes);
    if(!to)return refuse("MAIL_GROUP_REQUIRED",422);
    const halls=resolveHalls(saved.halls);
@@ -289,7 +348,7 @@ export async function historyRoute(request,env,session,csrfOkay){
     return item.item+" · "+item.quantity+" "+item.unit+(locations.length?" · "+locations.join(", "):"")+(item.remarks?" · "+item.remarks:"");
    });
    const details=[
-    "Drinks purchase order "+record.po_number,"Supplier: "+label,"Event: "+record.event_name+" · "+record.event_date,
+    (snapshot.routingUpdates?.length?"Revised drinks purchase order ":"Drinks purchase order ")+record.po_number,"Supplier: "+label,"Event: "+record.event_name+" · "+record.event_date,
     fields.eventNumber&&"Event number: "+fields.eventNumber,"Venue: "+record.venue,
     "Delivery: "+[fields.deliveryDate||record.event_date,fields.deliveryTime].filter(Boolean).join(" "),
     fields.deliveryAddress&&"Delivery address: "+fields.deliveryAddress,fields.deliveryContact&&"Contact on the day: "+fields.deliveryContact
@@ -308,7 +367,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   try{bytes=createSupplierDocx({order:record,snapshot,source:fields.source,vendor,companyLogo,companyProfile,
    delivery:{...fields,halls:resolveHalls(saved.halls),defaultHall:saved.halls?.Default},masters:masters.ingredients});}
   catch(e){return refuse(["SUPPLIER_HAS_NO_ITEMS","INVALID_SAVED_SNAPSHOT","INVALID_SNAPSHOT_ITEM","SUPPLIER_MASTER_INCOMPLETE","DOCUMENT_TOO_LARGE","INVALID_PO_METADATA"].includes(e.message)?e.message:"WORD_EXPORT_FAILED",422);}
-  const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:fields.source==="Unit"?"Warehouse":vendor?.vendor_name,venue:record.venue});
+  const name=supplierDocxFilename({number:record.po_number,source:fields.source,vendorName:warehouseSource(fields.source)?(fields.source==="Unit"?"Warehouse":"Warehouse-ALC"):vendor?.vendor_name,venue:record.venue});
   return new Response(bytes,{status:200,headers:{
    "Content-Type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
    "Content-Disposition":'attachment; filename="'+name+'"',
@@ -323,7 +382,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  }
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
-  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   let linked=null;
    if(input.planningEventId&&input.planningInputStamp){
     if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
@@ -333,6 +392,7 @@ export async function historyRoute(request,env,session,csrfOkay){
     if(linked.status!=="linked")return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
     calculated.plan.planningEventId=linked.eventId;calculated.plan.planningInputStamp=linked.stamp;
    }
+   const changesForNotice=await recordRoutingChanges(env.DB,JSON.parse(record.snapshot_json),calculated.snapshot);
    const next=record.revision+1,p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot),ts=clock();
    const update=linked
     ?env.DB.prepare("UPDATE po_orders SET event_name=?,event_date=?,venue=?,plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft' AND EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE order_id=? AND event_id=? AND input_stamp=?)").bind(calculated.plan.eventName,calculated.plan.eventDate,calculated.plan.venue,p,s,next,ts,id,record.revision,id,linked.eventId,linked.stamp)
@@ -348,7 +408,7 @@ export async function historyRoute(request,env,session,csrfOkay){
     await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
    }
    const publicSync=linked?Object.fromEntries(Object.entries(linked).filter(([key])=>key!=="statements")):null;
-   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED",planningSync:publicSync});
+   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED",routingAlert:routingAlert(changesForNotice),planningSync:publicSync});
   }
 if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_ARCHIVE_REQUEST",422);}

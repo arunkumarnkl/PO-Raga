@@ -25,7 +25,8 @@ function suppliers(event,service){
   ["Linen",bookings.Linen?.supplier],["Ice",bookings.Ice?.supplier],
   ...(event.cclg?.deliveries||[]).map(line=>["CCLG",line.source])
  ];
- const selected=pairs.filter(([kind,name])=>label(name)&&(!service||service===kind)).map(([kind,name])=>group(name,kind));
+ const selected=pairs.filter(([kind,name])=>label(name)&&!["venue provided","unassigned"].includes(key(name))&&(!service||service===kind))
+  .map(([kind,name])=>group(["warehouse","warehouse / unit"].includes(key(name))?"Warehouse / Unit":name,kind));
  return selected.length?selected:fallback("suppliers");
 }
 function assigned(kind,id,lookup){

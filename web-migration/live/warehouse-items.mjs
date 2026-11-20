@@ -13,6 +13,9 @@ const clean=s=>String(s??"").toLowerCase().replace(/(\d+(?:[.,]\d+)?)\s*(?:milli
 }).replace(/\b(?:case of|pack of)\s*\d+\b/g,"").replace(/coca[ -]?cola/g,"coke").replace(/\b(?:steel|stainless steel)\s+(thalis?|katoris?)\b/g,"$1").replace(/\bthalis\b/g,"thali").replace(/\bkatoris\b/g,"katori").replace(/\bcolou?r(?:ed)?\s+bowls?\b/g,"coloured bowls").replace(/\bwhite bowl\b/g,"white bowls").replace(/\b(?:remikens|ramekin)\b/g,"ramekins").replace(/\b(?:trolley|trolly)\b/g,"trolleys").replace(/[^a-z0-9]/g,"");
 export const warehouseRef=item=>clean(item);
 export const PRODUCT_LOCATION_FIELD="available_locations";
+export const warehouseSource=source=>source==="Unit"||source==="warehouse-alc";
+export const validPOSource=source=>typeof source==="string"&&(/^(Unit|Supplier|Majestics|warehouse-alc|vendor:\d{1,24})$/.test(source));
+export const namedVendorId=source=>/^vendor:\d{1,24}$/.test(source)?source.slice(7):"";
 const stores=[{key:"warehouse",name:"Warehouse"},{key:"warehouse-alc",name:"Warehouse-ALC"}];
 const sku=x=>String(x??"").trim().replace(/\.0+$/,"");
 const normalized=x=>String(x??"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
@@ -84,6 +87,45 @@ export function buildProductAvailability(ingredientRows,vendorRows,matches={},pl
  }
  return {columns,availability,references,unmatched,planningRevision};
 }
+export function poLocations(ingredientRows,vendors,matches={}){
+ const matrix=[["id","vendor_name"],...vendors.map(v=>[v.id,v.vendor_name])];
+ const data=buildProductAvailability(ingredientRows,matrix,matches);
+ const locations=data.columns.map(c=>({...c,source:c.key==="warehouse"?"Unit":c.key,
+  ...(c.key==="warehouse"?{name:"Warehouse"}:{})}));
+ const byKey=new Map(locations.map(l=>[l.key,l]));
+ return Object.fromEntries(Object.entries(data.availability).map(([id,x])=>[id,x.selected.map(k=>byKey.get(k)).filter(Boolean)]));
+}
+export async function planningWarehouseMatches(db){
+ try{
+  const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();
+  return row?JSON.parse(row.payload).warehouseMatches||{}:{};
+ }catch(error){if(/no such table/i.test(error.message))return {};throw error;}
+}
+// A saved order is already a working document even if no print was recorded.
+// Report both ends of each routing change so a removed supplier also gets a correction.
+export function routingChanges(before,after,describe=source=>source){
+ const grouped=rows=>{
+  const map=new Map();
+  for(const line of rows||[]){
+   const id=String(line.id),group=map.get(id)||{name:line.ingredient||line.name||id,sources:new Map()};
+   const source=line.source||"Unassigned",qty=Number(line.qty??line.quantity)*(line.qty==null?(line.packFactor||1):1);
+   if(qty>0)group.sources.set(source,(group.sources.get(source)||0)+qty);
+   map.set(id,group);
+  }
+  return map;
+ };
+ const old=grouped(before),latest=grouped(after),changes=[];
+ for(const [id,a] of old){
+  const b=latest.get(id);if(!b)continue;
+  const sources=new Set([...a.sources.keys(),...b.sources.keys()]);
+  if([...sources].every(s=>a.sources.has(s)===b.sources.has(s))&&
+     (sources.size<2||[...sources].every(s=>a.sources.get(s)===b.sources.get(s))))continue;
+  const fromSources=[...a.sources.keys()],toSources=[...b.sources.keys()];
+  changes.push({id,name:b.name,fromSources,toSources,from:fromSources.map(describe),to:toSources.map(describe)});
+ }
+ return changes;
+}
+export const routingAlert=changes=>changes?.length?"Routing changed after save. Tell Operations to replace affected location lists and reprint. Review and send revised PO details to affected suppliers, including any removed supplier.":"";
 export function addMissingWarehouseItems(matrix,matches={}){
  const header=matrix[0].map(String);
  const keys=["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"];

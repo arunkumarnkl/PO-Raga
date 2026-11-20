@@ -168,7 +168,7 @@ function bookingLabel(e,k) {
 }
 function hasUnitRows(e) {
   if(!allowed("unit:manage"))return e.hasUnit;
-  return [...e.extras,...(e.ccgUnit||[])].some(x => x.qty > 0) || E.drinkLines(state,e).some(x => x.toUnit && x.qty > 0);
+  return E.cclgUnitLines(e).length>0 || [...e.extras,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[]:e.ccgUnit||[])].some(x => x.qty > 0) || E.drinkLines(state,e).some(x => x.toUnit && x.qty > 0);
 }
 function statusRow(e,p) {
   const staff = E.dueLabel(p,"staffing",e.staffing.status,today());
@@ -231,7 +231,7 @@ function extraRow(e={itemId:"",qty:1,hall:""}) {
 }
 function eventDetails(e) {
   const venue=E.venueFor(state,e);
-  show(eventLabel(e),`<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
+  show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
   <div class="actions">${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id)+button("Remove event","remove",e.id,"danger"):""}</div>`);
@@ -338,7 +338,7 @@ function po(e,{applyLatest=false}={}){
   location.href="/?"+query.toString();
 }
 const stockQty=n=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:3}).format(n);
-const sourceLabel=source=>source==="Unit"?"Warehouse":source;
+const sourceLabel=source=>source==="Unit"?"Warehouse":source==="warehouse-alc"?"Warehouse-ALC":source.startsWith("vendor:")?state.suppliers.find(v=>v.id==="vendor-"+source.slice(7))?.name||source:source;
 function stockTable(p,rows,{editable=true,eventIds=null,actions=false}={}){
   const es=E.eventList(state,p).filter(e=>(!eventIds||eventIds.has(e.id))&&(actions||rows.some(r=>r.eventNeeds[e.id])));
   const heads=["Item",...es.map(e=>{
@@ -413,7 +413,7 @@ function allocateStock(e,preset={}){
     const result=await api("/api/po/orders/"+encodeURIComponent(e.po.id)+"/routing",{eventId:e.id,expectedRevision:e.po.revision,changes:routingChanges});
     changes?.postMessage("po-updated");
     close();
-    try{load(await api(),selected);render();say("PO "+result.order.number+" updated to revision "+result.order.revision+".");}
+    try{load(await api(),selected);render();say(result.routingAlert||("PO "+result.order.number+" updated to revision "+result.order.revision+"."));}
     catch{say("PO "+result.order.number+" saved. Reload Planning to see its latest quantities.");}
   }catch(error){failure(error.message);}
   finally{busy=false;document.body.removeAttribute("aria-busy");}
@@ -649,7 +649,7 @@ function reportBody({active,events,groups}=reportData(),print=false){
     statusLabel:(e,services)=>{
      const s=statusRow(e,byId(state.plans,e.planId)||plan()),drinks=s.ordering||s.po;
      if(reportKind==="suppliers"){
-      const statuses={Drinks:drinks,CCLG:s.bookings[0],Linen:s.bookings[1],Ice:s.bookings[2]};
+      const statuses={Drinks:drinks,CCLG:e.cclg?.deliveries?.length&&s.bookings[0]==="Not required"?"PO saved":s.bookings[0],Linen:s.bookings[1],Ice:s.bookings[2]};
       return services.map(service=>service+" · "+statuses[service]);
      }
      return reportKind==="staffing"?[s.staff]:reportKind==="packages"?[drinks]:["Drinks · "+drinks,"Staffing · "+s.staff];
@@ -749,13 +749,13 @@ function bookingV2(e,k) {
   const choices=[["","No supplier"],...M.contactsFor(state,type).map(x=>[x.name,x.name])];
   if(b.supplier&&!choices.some(x=>x[0]===b.supplier))choices.push([b.supplier,b.supplier+" (saved)"]);
   if(!canEditEvent(e)){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}<p>${html(note)}</p>`);return;}
-  const unitBody=k==="CCG"&&allowed("unit:manage")?`<h3>CCLG items to send from Unit</h3><div id="ccg-entries">${(e.ccgUnit||[]).map(extraRow).join("")}</div>${button("+ Add Unit item","add-ccg-unit")}`:"";
+  const unitBody=k==="CCG"&&allowed("unit:manage")&&(e.cclg?.finalised||e.cclg?.deliveries?.length)?'<p class="notice">This event’s Unit items come from its saved CCLG PO. Edit the CCLG PO to update the dispatch list.</p>':k==="CCG"&&allowed("unit:manage")?`<h3>CCLG items to send from Unit</h3><div id="ccg-entries">${(e.ccgUnit||[]).map(extraRow).join("")}</div>${button("+ Add Unit item","add-ccg-unit")}`:"";
   form(title,fields(select("status","Booking status",workflowOptions("booking",current),current)+select("supplier","Supplier · "+type,choices,b.supplier))+
     profile+`<p class="muted">${html(note)}</p>`+unitBody,f=>{
       const status=val(f,"status"),supplier=val(f,"supplier");
       if(["Supplier assigned","Order sent","Confirmed"].includes(status)&&!supplier)throw Error("Choose a supplier before marking it assigned, sent or confirmed.");
       Object.assign(b,{status,supplier:status==="Not required"?"":supplier,userSet:true});
-      if(k==="CCG")e.ccgUnit=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim()}));
+      if(k==="CCG"&&!e.cclg?.finalised&&!e.cclg?.deliveries?.length)e.ccgUnit=f.getAll("extraItem").map((id,i)=>({itemId:String(id),qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim()}));
       E.markChange(e,false);store(`${k==="CCG"?"CCLG":k} booking saved.`);
     }, {extra:(k==="CCG"&&canCCLG(e)?button("Build CCLG PO","cclg",e.id):"")+(k==="CCG"&&canCCLG(e)&&e.cclg?.deliveries?.length?button("Review CCLG email","email-cclg",e.id):"")});
 }
@@ -1169,12 +1169,12 @@ async function loadStandalone(){
 function openStandalone(existing=null){
  const make=async(event,venue)=>{
   const {openCCLG}=await import("./cclg-ui.mjs");
-  openCCLG({event,venue,products:state.glassProducts||[],suppliers:state.suppliers,standalone:true,show,host:$,close,
+  openCCLG({event,venue,products:state.glassProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,standalone:true,show,host:$,close,
    save:async order=>{
     const id=existing?.id;
-    await api("/api/planning/cclg"+(id?"/"+encodeURIComponent(id):""),{expectedRevision:existing?.revision,
+    const saved=await api("/api/planning/cclg"+(id?"/"+encodeURIComponent(id):""),{expectedRevision:existing?.revision,
      title:event.title,venue:venue.name,date:event.date,deliveryAddress:event.deliveryAddress,sessions:event.sessions,cclg:order},id?"PATCH":"POST");
-    close();await loadStandalone();say("Standalone CCLG order saved.");
+    close();await loadStandalone();say(saved.routingUpdates?.length?"CCLG routing changed. Tell Operations to reprint affected lists or review supplier updates.":"Standalone CCLG order saved.");
    }});
  };
  if(existing){
@@ -1279,7 +1279,13 @@ host.addEventListener("click",ev=>{
    case "open-standalone-cclg":if(cfg.editCCLG)api("/api/planning/cclg/"+encodeURIComponent(id)).then(({order})=>openStandalone(order)).catch(err=>failure(err.message));break;
    case "email-standalone-cclg":if(cfg.editCCLG)reviewPlanningMail("cclg",[{id}],true);break;
    case "email-cclg":if(e)reviewPlanningMail("cclg",[e]);break;
-   case "cclg":if(e&&canCCLG(e))import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({event:e,venue:E.venueFor(state,e),products:state.glassProducts||[],suppliers:state.suppliers,show,host:$,save:async order=>{e.cclg=order;return store("CCLG PO saved for "+eventLabel(e));},close})).catch(err=>failure(err.message));break;
+   case "cclg":if(e&&canCCLG(e))import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({event:e,venue:E.venueFor(state,e),products:state.glassProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,show,host:$,save:async order=>{
+    const before=JSON.stringify(e.cclg?.routingUpdates||[]);e.cclg=order;
+    const ok=await store("CCLG PO saved for "+eventLabel(e));
+    if(ok&&before!==JSON.stringify(event(e.id)?.cclg?.routingUpdates||[]))
+      say("CCLG routing changed after save. Tell Operations to replace affected location lists and review supplier updates.");
+    return ok;
+   },close})).catch(err=>failure(err.message));break;
    case "event":if(e)eventDetails(e);break;
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
