@@ -440,6 +440,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.getByRole("button",{name:"Send this email",exact:true}).isDisabled(),true);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
 
+ await page.getByRole("button",{name:"Staffing Details",exact:true}).click();
  await page.locator('[data-op="staff-calc"]').first().click();
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();
  await agency.getByLabel("Actual floor waiters",{exact:true}).fill("4");
@@ -455,6 +456,7 @@ async function verifyPlanningHandoff(page,base){
  assert.match(await agency.locator("#staff-calc-result").innerText(),/Calculation saved/);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
  await page.reload();
+ await page.getByRole("button",{name:"Staffing Details",exact:true}).click();
  const staffSummary=await page.locator(".staff-calc-cell .staff-shifts").innerText();
  assert.match(staffSummary,/Shift 1 · 4 staff\s+20:00–02:00 \(0\.5 hrs break\)/);
  assert.equal(await page.locator('[data-op="staff-calc"].quiet').innerText(),"22 hrs");
