@@ -28,7 +28,7 @@ let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");
 let venueFilters={};
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
 async function api(path="/api/planning",input,method="POST"){
-  const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
+  const r=await fetch(path,{credentials:"same-origin",signal:cfg.signal,headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
   const j=await r.json();
   if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",LOGIN_REQUIRED:"Sign in to the PO workspace to open planning.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
   return j;
@@ -50,12 +50,14 @@ try{
   if(!embedded)api("/api/po/workspace-settings").then(settings=>{document.documentElement.dataset.poTheme=["plum","sage","gold"].includes(settings.theme)?settings.theme:"plum";}).catch(()=>{});
 }
 catch(e){
+  if(cfg.signal?.aborted)return;
   $("role-label").textContent="Planning not available";
   $("screen").innerHTML='<p class="notice warning">'+html(e.message)+'</p><p><a href="/?workspace=planning'+(href.searchParams.get("plan")?"&amp;plan="+encodeURIComponent(href.searchParams.get("plan")):"")+'">Open PO workspace</a></p>' ;return;
 }
 $("role-label").textContent=labels[role];
 let refreshNeeded=false, refreshing=false;
 const changes=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
+cfg.signal?.addEventListener("abort",()=>changes?.close(),{once:true});
 async function refreshPlanning(selectedPlan=state.selected){
   const workspaceHidden=workspaceMode&&host.host?.closest("[hidden]");
   if(document.hidden||workspaceHidden||busy||refreshing||$("drawer").open){refreshNeeded=true;return;}
@@ -68,8 +70,9 @@ async function refreshPlanning(selectedPlan=state.selected){
   }catch{}finally{refreshing=false;}
 }
 changes?.addEventListener("message",()=>refreshPlanning());
-window.addEventListener("pageshow",e=>{if(e.persisted)refreshPlanning();});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshPlanning();});
+window.addEventListener("pageshow",e=>{if(e.persisted)refreshPlanning();},{signal:cfg.signal});
+window.addEventListener("focus",()=>{if(role==="Planner")refreshPlanning();},{signal:cfg.signal});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshPlanning();},{signal:cfg.signal});
 $("drawer").addEventListener("close",()=>{if(refreshNeeded)refreshPlanning();});
 let PMode="week",month=(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start.slice(0,7),year=month.slice(0,4),showCalc=true;
 const hour=x=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:2}).format(x);
@@ -1236,11 +1239,15 @@ return {
   if(!allowed("unit:manage"))throw Error("Your role cannot open Planning administration.");
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
- async openTab(next,selectedPlan){
+ async openTab(next,selectedPlan,{refresh=true}={}){
   const allowedTabs=["Plan","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
   if(next!=="Plan"&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
-  close();tab=next;await refreshPlanning(selectedPlan||state.selected);say();
+  close();tab=next;
+  if(selectedPlan&&state.plans.some(p=>p.id===selectedPlan))state.selected=selectedPlan;
+  if(role!=="Planner"||!refresh)await renderSelected();
+  if(refresh)await refreshPlanning(selectedPlan||state.selected);
+  say();
  },
  async refresh(selectedPlan,returned){
   close();await refreshPlanning(selectedPlan||state.selected);

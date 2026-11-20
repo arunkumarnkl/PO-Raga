@@ -3,6 +3,15 @@ export const MAIL_ROUTES=Object.freeze({
  staffingCc:"staffing@ragasaan.com",
  poFrom:"kumar@ragasaan.com"
 });
+export function normalizeStaffingSender(value){
+ if(typeof value!=="string"||/[\r\n]/.test(value))return null;
+ const email=value.trim().toLowerCase();
+ return email.length<=254&&/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@ragasaan\.com$/.test(email)?email:null;
+}
+export async function readMailRoutes(db){
+ const row=await db.prepare("SELECT staffing_from FROM po_live_mail_settings WHERE singleton=1").first();
+ return {...MAIL_ROUTES,staffingFrom:normalizeStaffingSender(row?.staffing_from)||MAIL_ROUTES.staffingFrom};
+}
 export const DOCX_MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export function normalizeEmailList(value){
  if(typeof value!=="string"||/[\r\n]/.test(value))return null;
@@ -11,8 +20,9 @@ export function normalizeEmailList(value){
  const seen=new Set();
  return list.filter(x=>{const k=x.toLowerCase();if(seen.has(k))return false;seen.add(k);return true;}).join(", ");
 }
-export function externalMailGroup(value){
- return normalizeEmailList(value)?.split(", ").filter(x=>!Object.values(MAIL_ROUTES).includes(x.toLowerCase())).join(", ")||"";
+export function externalMailGroup(value,routes=MAIL_ROUTES){
+ const internal=new Set([...Object.values(MAIL_ROUTES),...Object.values(routes)]);
+ return normalizeEmailList(value)?.split(", ").filter(x=>!internal.has(x.toLowerCase())).join(", ")||"";
 }
 export function vendorMailGroup(vendor){
  return externalMailGroup(vendor?.mail_group);
@@ -44,10 +54,10 @@ function attachmentBase64(bytes){
  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  return btoa(binary);
 }
-export async function sendRoutedMail(env,{kind,dispatchKey,to,subject,body,attachment,actor}){
+export async function sendRoutedMail(env,{kind,dispatchKey,to,subject,body,attachment,actor},routes=MAIL_ROUTES){
  if(!mailConfigured(env))throw Error("MAILBOX_CONNECTION_REQUIRED");
  if(!["staffing","drinks","cclg"].includes(kind)||!normalizeEmailList(to))throw Error("INVALID_MAIL_ROUTE");
- const sender=kind==="staffing"?MAIL_ROUTES.staffingFrom:MAIL_ROUTES.poFrom;
+ const sender=kind==="staffing"?routes.staffingFrom:MAIL_ROUTES.poFrom;
  const cc=kind==="staffing"?MAIL_ROUTES.staffingCc:"";
  const message={subject,body:{contentType:"Text",content:body},toRecipients:addresses(to)};
  if(cc)message.ccRecipients=addresses(cc);

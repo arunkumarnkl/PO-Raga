@@ -19,7 +19,7 @@ const templates={
  po_alcohol_matrix:[["code","category","service","bottles_per_guide_unit","guide_unit","100","200"]],
  po_supplier_prices:[["Source","ingredient_id","net_price","price_basis"]]
 };
-async function fixture(){
+async function fixture(mailEnv={}){
  const sql=new DatabaseSync(":memory:");
  sql.exec("PRAGMA foreign_keys=ON");
  for(const name of fs.readdirSync(new URL("../migrations/",import.meta.url)).sort())if(name.endsWith(".sql")){
@@ -41,7 +41,7 @@ async function fixture(){
  for(const [key,row] of Object.entries(templates))sql.prepare("INSERT INTO po_master_snapshots (dataset,payload,row_count,imported_at) VALUES (?,?,?,CURRENT_TIMESTAMP)").run(key,JSON.stringify(row),row.length-1);
  const request=(path,id,data,method=data?"POST":"GET",csrf=true)=>worker.fetch(new Request(host+path,{
   method,headers:{Origin:host,...(id?{Cookie:"ragasaan_session="+id+"-token-"+("T".repeat(43)),...(csrf?{"X-CSRF-Token":id+"-csrf-"+("C".repeat(43))}:{})}:{}),...(data?{"Content-Type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})
- }),{DB});
+ }),{DB,...mailEnv});
  return {sql,request};
 }
 const planners=(request)=>Promise.all([[DIRECTOR,"GM"],[PLANNER,"Planner"]].map(([userId,role])=>request("/api/planning/access",ROOT,{userId,role})));
@@ -607,8 +607,9 @@ test("confirmed bar and floor formulas, manual override and bar shifts round-tri
  }finally{sql.close();}
 });
 
-test("staffing mail review groups saved events by agency, always CCs staffing and refuses an outdated review",async()=>{
- const {sql,request}=await fixture();
+test("staffing mail uses the saved Admin sender, keeps its fixed CC and invalidates outdated reviews",async t=>{
+ const mailEnv={},sent=[];
+ const {sql,request}=await fixture(mailEnv);
  try{
   await planners(request);
   const doc=await load(request);
@@ -634,10 +635,38 @@ test("staffing mail review groups saved events by agency, always CCs staffing an
   assert.equal((await request("/api/planning/mail",PLANNER,input)).status,403);
   assert.equal((await request("/api/planning/mail",ROOT,input,"POST",false)).status,403);
   assert.equal((await load(request,DIRECTOR)).state.teams[0].mailGroup,undefined);
+  Object.assign(mailEnv,{MS_GRAPH_TENANT_ID:"fixture",MS_GRAPH_CLIENT_ID:"fixture",MS_GRAPH_CLIENT_SECRET:"fixture"});
+  t.mock.method(globalThis,"fetch",async (url,options)=>{
+   if(url.includes("/oauth2/"))return Response.json({access_token:"fixture"});
+   sent.push({url,message:JSON.parse(options.body).message});
+   return new Response(null,{status:202});
+  });
+  const send=d=>request("/api/planning/mail",ROOT,{...input,action:"send",recipientId:d.id,reviewKey:d.reviewKey});
+  assert.equal((await send(one)).status,200);
+  const settings="/api/po/email-routing",sender={staffingFrom:"EventsTeam4@Ragasaan.com"};
+  assert.equal((await request(settings)).status,401);
+  assert.equal((await request(settings,PLANNER,sender)).status,403);
+  assert.equal((await request(settings,ROOT,sender,"POST",false)).status,403);
+  assert.equal((await request(settings,ROOT,{staffingFrom:"other@example.test"})).status,422);
+  assert.equal((await request(settings,ROOT,{staffingFrom:"staffing@ragasaan.com, other@ragasaan.com"})).status,422);
+  const savedSender=await request(settings,ROOT,sender);
+  assert.equal(savedSender.status,200,await savedSender.clone().text());
+  assert.deepEqual(await (await request(settings,ROOT)).json(),{ok:true,staffingFrom:"eventsteam4@ragasaan.com",staffingCc:"staffing@ragasaan.com",poFrom:"kumar@ragasaan.com",directMail:true});
+  const [updated,next]=(await (await request("/api/planning/mail",ROOT,input)).json()).drafts;
+  assert.equal(updated.from,"eventsteam4@ragasaan.com");
+  assert.equal(updated.cc,one.cc);
+  const staleSender=await send(one);
+  assert.equal(staleSender.status,409);
+  assert.equal((await staleSender.json()).error,"MAIL_RECIPIENTS_CHANGED_REFRESH");
+  assert.equal((await (await send(updated)).json()).error,"PO_ALREADY_SUBMITTED_OR_PENDING");
+  assert.equal((await send(next)).status,200);
+  assert.equal(sent.length,2);
+  assert.match(sent[1].url,/users\/eventsteam4%40ragasaan\.com\/sendMail$/);
+  assert.deepEqual(sent[1].message.ccRecipients,sent[0].message.ccRecipients);
   const changed=await load(request);
   changed.state.teams[0].mailGroup="new@agency-one.example";
   assert.equal((await save(request,changed)).status,200);
-  assert.equal((await request("/api/planning/mail",ROOT,{...input,action:"send",recipientId:one.id,reviewKey:one.reviewKey})).status,409);
+  assert.equal((await request("/api/planning/mail",ROOT,{...input,action:"send",recipientId:updated.id,reviewKey:updated.reviewKey})).status,409);
  }finally{sql.close();}
 });
 
@@ -719,7 +748,7 @@ test("PO ownership cannot expose an event or purchase order after a Planner assi
   const stored=JSON.parse(sql.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").get().payload);
   for(const e of stored.events)if(e.id!=="assigned-event")e.ownerAccountId=PLANNER;
   sql.prepare("UPDATE weekly_planning_state SET payload=? WHERE singleton=1").run(JSON.stringify(stored));
-  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),["auto-owned-event"]);
+  assert.deepEqual((await load(request,PLANNER)).state.events,[]);
   sql.prepare("INSERT INTO auth_staff_access(user_id,planner_contact_id) VALUES (?,?)").run(PLANNER,"2");
   const ids=["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222","33333333-3333-4333-8333-333333333333","44444444-4444-4444-8444-444444444444"];
   const insert=sql.prepare("INSERT INTO po_orders(id,po_number,created_by,event_name,event_date,venue,status,plan_json,snapshot_json,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,'Draft','{}','{}',1,?,?)");
@@ -729,15 +758,15 @@ test("PO ownership cannot expose an event or purchase order after a Planner assi
    if(eventId)linked.run(eventId,ids[i],"fixture-stamp");
   }
   const archive=await (await request("/api/po/orders?facets=1",PLANNER)).json();
-  assert.deepEqual(new Set(archive.orders.map(o=>o.id)),new Set([ids[0],ids[1],ids[3]]));
-  assert.deepEqual(archive.venues,["Assigned Hall","Auto-owned Hall","Standalone Hall"]);
+  assert.deepEqual(new Set(archive.orders.map(o=>o.id)),new Set([ids[0],ids[3]]));
+  assert.deepEqual(archive.venues,["Assigned Hall","Standalone Hall"]);
   assert.equal((await (await request("/api/po/orders?venue=Private%20Hall",PLANNER)).json()).orders.length,0);
-  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),["assigned-event","auto-owned-event"]);
-  for(const eventId of ["assigned-event","auto-owned-event"])
-   assert.equal((await request("/api/planning/event/"+eventId,PLANNER)).status,200);
+  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),["assigned-event"]);
+  assert.equal((await request("/api/planning/event/assigned-event",PLANNER)).status,200);
+  assert.equal((await request("/api/planning/event/auto-owned-event",PLANNER)).status,404);
   assert.equal((await request("/api/planning/event/reassigned-event",PLANNER)).status,404);
-  for(const suffix of ["","/export-options","/preview?source=Unit"])
-   assert.equal((await request("/api/po/orders/"+ids[2]+suffix,PLANNER)).status,403);
+  for(const id of [ids[1],ids[2]])for(const suffix of ["","/export-options","/preview?source=Unit"])
+   assert.equal((await request("/api/po/orders/"+id+suffix,PLANNER)).status,403);
   assert.equal((await request("/api/po/orders/"+ids[2]+"/docx",PLANNER,{})).status,403);
   assert.equal((await request("/api/po/orders/"+ids[0],PLANNER)).status,200);
   assert.equal((await request("/api/po/orders/"+ids[3],PLANNER)).status,200);
@@ -749,7 +778,7 @@ test("PO ownership cannot expose an event or purchase order after a Planner assi
   assert.equal((await save(request,changed)).status,200);
   assert.equal((await request("/api/planning/event/assigned-event",PLANNER)).status,404);
   assert.equal((await request("/api/po/orders/"+ids[0],PLANNER)).status,403);
-  assert.deepEqual(new Set((await (await request("/api/po/orders",PLANNER)).json()).orders.map(o=>o.id)),new Set([ids[1],ids[3]]));
+  assert.deepEqual((await (await request("/api/po/orders",PLANNER)).json()).orders.map(o=>o.id),[ids[3]]);
  }finally{sql.close();}
 });
 

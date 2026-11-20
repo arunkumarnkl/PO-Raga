@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {sendSavedPO,sendRoutedMail} from "../email-routing.mjs";
+import {MAIL_ROUTES,sendSavedPO,sendRoutedMail} from "../email-routing.mjs";
 
 test("Saved PO mail attaches the rendered Word data and prevents repeat submissions",async t=>{
  const rows=new Map(),requests=[];
@@ -32,5 +32,7 @@ test("Saved PO mail attaches the rendered Word data and prevents repeat submissi
  assert.match(requests[1].url,/users\/eventsteam%40ragasaan\.com\/sendMail$/);
  assert.deepEqual(requests[1].message.ccRecipients,[{emailAddress:{address:"staffing@ragasaan.com"}}]);
  assert.equal(requests[1].message.toRecipients[0].emailAddress.address,"agency@example.test");
-
+ await sendRoutedMail(env,{kind:"staffing",dispatchKey:"staffing-updated",to:"agency@example.test",subject:"Staffing",body:"Fixture",actor:"planner"},{...MAIL_ROUTES,staffingFrom:"eventsteam4@ragasaan.com"});
+ assert.match(requests[2].url,/users\/eventsteam4%40ragasaan\.com\/sendMail$/);
+ assert.deepEqual(requests[2].message.ccRecipients,requests[1].message.ccRecipients);
 });

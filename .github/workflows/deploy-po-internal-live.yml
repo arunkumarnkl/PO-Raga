@@ -147,6 +147,11 @@ jobs:
           set -euo pipefail
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0013_email_accounts.sql
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT singleton,gmail_address,outlook_address,internal_to FROM po_email_accounts LIMIT 0"
+      - name: Apply and verify live staffing sender schema
+        run: |
+          set -euo pipefail
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0014_po_live_mail_settings.sql
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT singleton,staffing_from FROM po_live_mail_settings LIMIT 0"
       - name: Populate product SKUs and missing CCLG equipment
         run: |
           set -euo pipefail
