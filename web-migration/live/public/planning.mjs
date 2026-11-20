@@ -918,8 +918,17 @@ function staffCalcPanel(e,{legacy=false}={}){
         }else if(raw==="")delete countReview[kind];
         else if(counts[key]!==E.staffCount(s,key)||!countReview[kind]&&counts[key]===0)countReview[kind]={source:"manual"};
       }
-      e.calc=calc;e.waiterShifts=floor;e.barShifts=bar;
-      e.staffing={...s,teamId:val(f,"agency"),managerId:val(f,"manager"),managerShift:val(f,"managerShift"),status:val(f,"status"),counts,countReview,
+      const managerAssignments=f.getAll("additionalManagerId").map((managerId,i)=>({managerId:String(managerId),managerShift:String(f.getAll("additionalManagerShift")[i]||"Single")})).filter(m=>m.managerId);
+       const managerIds=[val(f,"manager"),...managerAssignments.map(m=>m.managerId)].filter(Boolean);
+       if(new Set(managerIds).size!==managerIds.length)throw Error("The same Event Manager cannot be assigned twice.");
+       const specialties=f.getAll("specialRole").map((role,i)=>{
+        const count=counts[role]||0,start=String(f.getAll("specialStart")[i]||""),end=String(f.getAll("specialEnd")[i]||"");
+        if(!count||!start||!end)return null;
+        const item={role:String(role),count,start,end,breakMinutes:Number(f.getAll("specialBreak")[i]||0)};
+        M.actualShift(item);return item;
+       }).filter(Boolean);
+       e.calc=calc;e.waiterShifts=floor;e.barShifts=bar;e.specialShifts=specialties;
+      e.staffing={...s,teamId:val(f,"agency"),managerId:val(f,"manager"),managerShift:val(f,"managerShift"),managerAssignments,status:val(f,"status"),counts,countReview,
         assignments:Object.fromEntries(roles.map((k,i)=>[k,val(f,"assignment"+i)]).filter(([,v])=>v))};
       if(!legacy)return store("Staffing updated.");
       $("staff-calc-result").textContent="Calculating and saving…";
@@ -927,7 +936,11 @@ function staffCalcPanel(e,{legacy=false}={}){
     },{save:legacy?"Calculate and save":"Save staffing",extra:button("Upload event sheet","event-sheet",e.id)});
   const frm=$("active-form");bindStaffingControls(frm);refreshStaffLabour(frm);
   const current=()=>M.staffingSuggestions(state,{...e,calc:configFrom(new FormData(frm))});
-  const refresh=()=>$("staff-suggestions").innerHTML=suggestionMarkup(current(),staged);
+  const refresh=()=>{
+    $("staff-suggestions").innerHTML=suggestionMarkup(current(),staged);
+    const candidate={...e,calc:configFrom(new FormData(frm))};
+    $("specialist-suggestions").innerHTML=table(["Role","Staff","Suggested time"],specialistSuggestion(candidate),"compact-matrix");
+   };
   frm.addEventListener("click",ev=>{
     const override=ev.target.dataset.manualCount;
     if(Object.hasOwn(M.staffingRoles,override)){
@@ -941,7 +954,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   });
   frm.addEventListener("input",ev=>{
     if(ev.target.dataset.roleCount){delete staged[ev.target.dataset.roleCount];refresh();}
-    else if(["tableService","lunchBuffet","guestsPerTable","tables"].includes(ev.target.name))refresh();
+    else if(["tableService","lunchBuffet","guestsPerTable","tables","receptionStart","canapeStart","dessertEnd","dinnerFinish","barClose","eventFinish"].includes(ev.target.name))refresh();
     refreshStaffLabour(frm);
   });
 }
