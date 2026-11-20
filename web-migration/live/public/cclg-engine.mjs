@@ -29,11 +29,38 @@ export function cleanOrder(raw){
  }));
  const lines=Object.fromEntries(entries(raw.lines,100).map(([id,l])=>{
   if(!Object.hasOwn(items,id))throw Error("Unknown CCLG item.");
-  return [id,{source:cleanText(l.source,160),variety:cleanText(l.variety),sku:cleanText(l.sku,64),reuse:l.reuse===true}];
+  return [id,{source:cleanText(l.source,160),variety:cleanText(l.variety),sku:cleanText(l.sku,64),reuse:l.reuse===true,...(typeof l.autoRoute==="boolean"?{autoRoute:l.autoRoute}:{})}];
  }));
  const deliveries=(raw.deliveries??[]).map(d=>({id:cleanText(d.id,20),hall:cleanText(d.hall,120),name:cleanText(d.name,200),variety:cleanText(d.variety),source:cleanText(d.source,160),qty:number(d.qty),pack:number(d.pack),order:number(d.order)}));
  if(deliveries.length>2000)throw Error("Too many CCLG deliveries.");
- return {sessions,lines,deliveries};
+ return {sessions,lines,deliveries,reuseService:raw.reuseService!==false};
+}
+export const unitRoute="Warehouse / Unit",venueRoute="Venue provided";
+const coreFacilities=["Cutlery","Crockery","Linen","Glassware"];
+export const cclgFacilities=["CCLG",...coreFacilities,"Jugs","Hot water","Tables","Chairs"];
+export function venueFacility(venue,name){
+ const facility=venue?.facilities?.[name];
+ if(facility?.status&&facility.status!=="Unknown")return facility;
+ const hire=venue?.hire||venue?.hireType;
+ const group=coreFacilities.includes(name)&&venue?.facilities?.CCLG?.status;
+ const status=hire==="Dry Hire"?"Not provided":name==="Linen"&&hire==="Only Linen"?"Provided":
+  ["Provided","Not provided","Limited"].includes(group)?group:"Unknown";
+ return {...facility,status};
+}
+export function suggestedRoute(id,event,venue,line={}){
+ const [category]=items[id],glass=category==="Glass Ware";
+ const facility=({SG10:"Jugs",FR12:"Tables",FR13:"Tables",FR14:"Chairs"})[id]||
+  ({Linen:"Linen",Cutlery:"Cutlery",Crockery:"Crockery","Glass Ware":"Glassware"})[category];
+ const hire=venue?.hire||venue?.hireType;
+ // Specialist drinks glassware still needs a Warehouse route for venue-supplied events.
+ const specialistGlass=glass&&(/^G10[4-9]$|^G11[0-2]$/.test(id)||Boolean(line.sku&&event.cclgInputs?.glassDemand?.some(d=>d.id===line.sku)));
+ if(specialistGlass&&["Full Hire","Limited Availability"].includes(hire))return unitRoute;
+ if(facility&&venueFacility(venue,facility).status==="Provided")return venueRoute;
+ if(["Warehouse","Service Gears","Coffee/Tea"].includes(category))return unitRoute;
+ return (category==="Linen"?event.bookings?.Linen?.supplier:event.bookings?.CCG?.supplier)||"";
+}
+export function reuseWithinHall(id,line,order){
+ return order.reuseService!==false&&line.reuse===true&&(items[id][3]||items[id][0]==="Glass Ware");
 }
 export function formula(expr,g,t){
  const f=(expr||"").replace(/GET INPUT|[()\s]/g,"");
