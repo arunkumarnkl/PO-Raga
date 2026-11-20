@@ -10,6 +10,10 @@
   const staffRoles = staff => [...STAFF,...LEGACY_STAFF.filter(k=>staffCount(staff,k)||staffAssignment(staff,k))];
   const DRINKS = ["Water", "Juice", "Fizzy drinks", "Mixers", "Alcohol", "Garnishes", "Syrups and purées", "Other drinks"];
   const ACCESSORIES = "Accessories and equipment";
+  // Reusable service equipment, ice and garnishes are dispatched from Unit without stock counts.
+  // Mixers belong to the soft-drinks family and continue to use stock counts.
+  const STOCK_CATEGORIES = new Set(["Water","Juice","Fizzy drinks","Mixers","Alcohol","Syrups and purées"]);
+  const countsStock = item => STOCK_CATEGORIES.has(typeof item==="string"?item:item?.category);
   const CATEGORIES = [...DRINKS, ACCESSORIES];
   const PACKAGES = ["Full", "Table drinks", "Reception", "No drinks"];
   const HIRE = ["", "Dry Hire", "Full Hire", "Only Linen", "Limited Availability"];
@@ -153,7 +157,7 @@
     const events = eventList(state, plan), counts = state.stock[plan.id] || {}, rows = new Map(), items = itemList(state);
     const ensure = item => {
       if (!rows.has(item.id)) {
-        const stock = own(counts, item.id) ? quantity(counts[item.id]) : null;
+        const stock = countsStock(item) && own(counts, item.id) ? quantity(counts[item.id]) : null;
         rows.set(item.id, { item, stock, remaining: stock, required: 0, unit: 0, direct: 0, picked: 0, topup: 0, by: {}, eventNeeds: {}, sourceNeeds: {} });
       }
       return rows.get(item.id);
@@ -175,7 +179,7 @@
       r.unit += amount;
       line.qty += amount;
       if (hall) line.halls.push({ hall, qty: amount });
-      if (r.stock === null) return;
+      if (!countsStock(item) || r.stock === null) return;
       const picked = Math.min(r.remaining, amount);
       r.remaining -= picked; r.picked += picked; line.picked += picked;
       r.topup += amount - picked; line.topup += amount - picked;
@@ -210,7 +214,7 @@
     const b=e.bookings?.CCG;
     return !!b?.supplier&&["Supplier assigned","Order sent","Confirmed"].includes(b.status);
   }
-  const shortageRows=rows=>rows.filter(r=>r.item.category!=="Garnishes"&&r.unit&&(r.stock===null||r.topup>0));
+  const shortageRows=rows=>rows.filter(r=>countsStock(r.item)&&r.unit&&(r.stock===null||r.topup>0));
   const stockCategory=category=>({
     "Garnishes":"Garnishes","Syrups and purées":"Purées & syrups",
     [ACCESSORIES]:"CCLG & equipment","Alcohol":"Drinks · alcohol"
@@ -218,7 +222,7 @@
   function routeRows(event){
     const found=new Map();
     for(const line of event.po?.lines||[]){
-      if(!line.productId||line.item.category==="Garnishes"||event.po.lines.some(x=>x.productId===line.productId&&(x.source==="warehouse-alc"||String(x.source).startsWith("vendor:"))))continue;
+      if(!line.productId||!countsStock(line.item)||event.po.lines.some(x=>x.productId===line.productId&&(x.source==="warehouse-alc"||String(x.source).startsWith("vendor:"))))continue;
       const p=line.packs||{Unit:{factor:line.factor||1,unit:line.item.unit},Supplier:{factor:line.factor||1,unit:line.item.unit},Majestics:{factor:line.factor||1,unit:line.item.unit}};
       if(!p.Unit.factor)continue;
       const r=found.get(line.productId)||{id:line.productId,item:line.warehouseItem||line.item,group:stockCategory(line.item.category),packs:p,totalBase:0,warehouseQty:0,directSource:line.directSource||"Supplier",halls:new Map()};
@@ -282,6 +286,6 @@
   }
   const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
-    itemList, venueFor, facilityProfile, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, shortageRows, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
+    itemList, venueFor, facilityProfile, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
   root.WeeklyPlanning = api;
 })(globalThis);
