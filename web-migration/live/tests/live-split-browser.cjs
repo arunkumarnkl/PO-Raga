@@ -8,6 +8,7 @@ const {chromium}=require("playwright");
 const root=path.join(__dirname,"../public");
 const order={id:"22222222-2222-4222-8222-222222222222",number:"RAG-2026-00420",revision:1,status:"Draft",
  eventName:"Sample reception",eventDate:"2026-11-21",venue:"Sample Hall"};
+const availableDrinkLocations=[{source:"Supplier",name:"Champers"},{source:"Majestics",name:"Majestics"},{source:"Unit",name:"Warehouse"}];
 const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road, London",contactName:"Duty Manager"}],
  contacts:[{id:"10",name:"Duty Manager",phone:"07700000002"},{id:"11",name:"Event Lead",phone:"07700000011"}],recipes:[{name:"Virgin Mojito",category:"Mocktails"}],
  alcohol:[{id:"705",name:"Example Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"706",name:"Second Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"999",name:"No Guide Gin",category:"Gin",categoryKey:"gin",services:[]},
@@ -15,7 +16,7 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
   {id:"300",name:"Prosecco 750 ml",category:"Sparkling Wine / Champagne",categoryKey:"sparkling wine / champagne",services:["Reception Only"]},
   {id:"401",name:"Example Red Wine",category:"Red Wine",services:["From Bar","On Table"]},{id:"701",name:"Example Tequila",category:"Tequila",services:["Bar"]}],
  juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
- catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
+ catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true,locations:availableDrinkLocations},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"72",name:"Orange Juice",source:"Supplier",category:"Juices",softPackageProduct:true,locations:availableDrinkLocations}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
 let accountPatch=null;
 let companyProfile={companyName:"Sample Company"}, directory={vendor_data:{rows:[["id","vendor_name"],[19,"Example Drinks Ltd"]],revision:1},contacts:{rows:[["id","name","phone","email"],[11,"Event Lead","07700000011","lead@example.test"]],revision:1}};
 let emailSettings={revision:0,gmailAddress:"test.person@gmail.com",gmailSetup:false,gmailConnected:false,
@@ -400,7 +401,13 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Event date",{exact:true}).fill("2026-11-28");
  await agency.getByLabel("Dinner guests",{exact:true}).fill("80");
  await agency.getByRole("button",{name:"Continue to calculation",exact:true}).click();
- await agency.getByText("Standalone order · Standalone browser order",{exact:false}).waitFor();
+ await agency.getByText("Standalone order",{exact:true}).waitFor();
+ await agency.getByText("Standalone browser order",{exact:false}).waitFor();
+ await agency.getByRole("button",{name:"Confirm event",exact:true}).click();
+ assert.equal(await agency.getByRole("checkbox",{name:"Service equipment re-used for all sessions"}).isChecked(),true);
+ await agency.getByRole("button",{name:"Continue",exact:true}).click();
+ await agency.getByRole("heading",{name:"Edit quantities",exact:true}).waitFor();
+ assert.ok(await agency.locator(".cclg-category").count()>0,"CCLG quantities are grouped by category");
  await agency.getByRole("button",{name:"Close",exact:true}).first().click();
  await page.getByRole("button",{name:"Open weekly planning",exact:true}).click();
  await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
