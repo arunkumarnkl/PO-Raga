@@ -294,3 +294,28 @@ dialog:has(#cclg-work){width:min(1200px,98vw)}
  #print-area .compact-weekly .po-status-cell small{font-size:7px}
  #print-area .compact-weekly :is(th,td){font-size:8px;vertical-align:top}
 }
+
+/* Staffing planner uses PO-style full-page workspace instead of narrow sidebar. */
+dialog.staff-planner-wide{width:min(1580px,calc(100vw - 22px));max-width:100%;margin:0 auto;left:0;right:0;border-radius:0 0 8px 8px}
+dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
+.staff-planner-columns{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);gap:12px;align-items:start}
+.staff-planner-columns>section{min-width:0;border:1px solid var(--line);padding:9px;border-radius:6px;background:var(--paper)}
+.staff-planner-columns h3{font-size:14px;margin:4px 0 8px}
+.staff-planner-columns :is(input:not([type=checkbox]),select){min-height:28px;height:28px;padding:3px 5px;font-size:12px}
+.staff-planner-columns :is(th,td){font-size:12px;line-height:1.2;padding:3px 5px;vertical-align:middle}
+.staff-planner-columns .field-grid{gap:5px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.staff-planner-columns .field-grid label{font-size:12px;gap:2px}
+.staff-planner-columns .panel{padding:5px 7px;margin:4px 0}
+.staff-planner-actual .waiter-columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.staff-planner-actual .shift-row .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.staff-planner-actual .additional-manager-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,130px) auto;gap:5px;align-items:end}
+.staff-planner-actual .additional-manager-row>label{min-width:0;display:grid;gap:2px;font-size:12px}
+.specialist-shift-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.specialist-shift-row{border:1px solid var(--line);border-radius:5px;padding:5px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 6px}
+.specialist-shift-row>strong{font-size:12px;min-width:0}
+.specialist-shift-row>.sub{text-align:right}
+.specialist-shift-row>label{display:grid;gap:2px;font-size:11px;min-width:0}
+.specialist-shift-row>label:last-child{grid-column:1/-1}
+.specialist-shift-row input{width:100%;min-width:0}
+@media(max-width:1100px){.staff-planner-columns{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:660px){.specialist-shift-list,.staff-planner-actual .waiter-columns{grid-template-columns:minmax(0,1fr)}}
