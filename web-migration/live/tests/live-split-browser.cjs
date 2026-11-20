@@ -24,6 +24,9 @@ let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+G
 const allMeals=["Breakfast","Lunch","Dinner"];
 let appearance={navigation:"tabs",theme:"plum"},priceRevision=1,priceRequest=null;
 let priceRows=[["Supplier","54",8,"Pack",""]];
+let productRevision=1,lastProductEdit=null;
+let productRows=[["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","available_locations"],
+ [54,"Still Water","Water",1000,"ml","Supplier",1000,12,8,"Pack",""]];
 let creates=0,updates=0;
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null,roleSave=null,removedUser=false;
 const plannedEventId="event-handoff";
@@ -84,6 +87,19 @@ const server=http.createServer(async(req,res)=>{
    return json({roles:["Admin","Standard user","Bartenders"].map(role=>({role,permissions:defaults(role),revision:0}))});
   }
   if(p==="/api/admin/studio/titles")return json({titles:{}});
+  if(p==="/api/admin/studio/master/ingredients"){
+   if(req.method!=="GET"){
+    assert.ok(req.headers.cookie?.includes("test-admin=1"));
+    assert.equal(data.expectedRevision,productRevision);
+    const {applyMasterPatch}=await import("../admin-studio.mjs");
+    productRows=applyMasterPatch("ingredients",productRows,req.method==="PATCH"?"patch":data.operation,data).rows;
+    productRevision++;lastProductEdit=data;
+    return json({ok:true,revision:productRevision});
+   }
+   const {buildProductAvailability}=await import("../warehouse-items.mjs");
+   return json({headers:productRows[0],rows:productRows.slice(1),revision:productRevision,rowStart:1,
+    productAvailability:buildProductAvailability(productRows,directory.vendor_data.rows)});
+  }
   if(p==="/api/admin/studio/master/venue")return json({headers:["id","name"],rows:[["test-venue","Sample Hall"]],revision:1,rowStart:1});
   const dataset=p.split("/").at(-1);
   if(p.startsWith("/api/admin/studio/master/")&&Object.hasOwn(directory,dataset)){
@@ -185,7 +201,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css"].includes(p)){res.statusCode=404;return res.end();}
+  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/products-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
@@ -850,6 +866,23 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
+  await adminPage.getByRole("button",{name:/Products/}).click();
+  const productEditor=adminPage.locator("#admin-ingredient-editor");
+  await productEditor.getByRole("columnheader",{name:"Warehouse-ALC",exact:true}).waitFor();
+  await productEditor.getByRole("columnheader",{name:"Example Drinks Ltd",exact:true}).waitFor();
+  assert.equal(await adminPage.getByRole("button",{name:"Warehouse Items",exact:true}).count(),0);
+  await productEditor.getByRole("button",{name:"Edit Still Water",exact:true}).click();
+  await productEditor.getByLabel("Warehouse-ALC",{exact:true}).check();
+  await productEditor.getByLabel("Example Drinks Ltd",{exact:true}).check();
+  adminPage.once("dialog",d=>d.accept());
+  await productEditor.getByRole("button",{name:"Save changes",exact:true}).click();
+  await productEditor.getByRole("cell",{name:"Warehouse-ALC available",exact:true}).waitFor();
+  assert.deepEqual(lastProductEdit.changes,{available_locations:'["vendor:19","warehouse-alc"]'});
+  assert.equal(productRows[1][5],"Supplier");
+  await productEditor.getByRole("button",{name:"+ Add warehouse item",exact:true}).click();
+  assert.equal(await productEditor.getByLabel("Warehouse",{exact:true}).isChecked(),true);
+  assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).inputValue(),"");
+  await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
   await adminPage.getByRole("button",{name:"Email Configuration",exact:true}).click();
   await adminPage.getByText("Google OAuth setup is required before connecting.",{exact:true}).waitFor();
   assert.equal(await adminPage.getByLabel("Gmail sender",{exact:true}).inputValue(),"test.person@gmail.com");

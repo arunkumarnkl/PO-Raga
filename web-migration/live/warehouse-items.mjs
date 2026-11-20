@@ -12,6 +12,76 @@ const clean=s=>String(s??"").toLowerCase().replace(/(\d+(?:[.,]\d+)?)\s*(?:milli
  return (/ml\b|millilitres?\b/.test(piece)?n:n*1000)+"ml";
 }).replace(/\b(?:case of|pack of)\s*\d+\b/g,"").replace(/coca[ -]?cola/g,"coke").replace(/\b(?:remikens|ramekin)\b/g,"ramekins").replace(/\b(?:trolley|trolly)\b/g,"trolleys").replace(/[^a-z0-9]/g,"");
 export const warehouseRef=item=>clean(item);
+export const PRODUCT_LOCATION_FIELD="available_locations";
+const stores=[{key:"warehouse",name:"Warehouse"},{key:"warehouse-alc",name:"Warehouse-ALC"}];
+const sku=x=>String(x??"").trim().replace(/\.0+$/,"");
+const normalized=x=>String(x??"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
+const rowsAsRecords=rows=>(rows?.slice(1)||[]).filter(Array.isArray).map(row=>Object.fromEntries(rows[0].map((name,i)=>[name,row[i]])));
+export function productLocationColumns(vendorRows){
+ const vendors=new Map();
+ for(const {id,vendor_name} of rowsAsRecords(vendorRows)){
+  const key="vendor:"+sku(id),name=String(vendor_name??"").trim();
+  if(!/^vendor:\d{1,24}$/.test(key)||!name||["ragasaanunit","warehouseunit","warehouse","warehousealc"].includes(normalized(name)))continue;
+  vendors.set(key,{key,name});
+ }
+ return [...stores,...[...vendors.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.key.localeCompare(b.key))];
+}
+export function readProductLocations(value){
+ if(value===""||value==null)return null;
+ if(typeof value!=="string"||value.length>2000)throw Error("INVALID_PRODUCT_LOCATIONS");
+ let choices;try{choices=JSON.parse(value);}catch{throw Error("INVALID_PRODUCT_LOCATIONS");}
+ if(!Array.isArray(choices)||choices.length>120||new Set(choices).size!==choices.length||
+  choices.some(x=>typeof x!=="string"||!(/^(warehouse|warehouse-alc|vendor:\d{1,24})$/.test(x))))throw Error("INVALID_PRODUCT_LOCATIONS");
+ return choices;
+}
+export function checkProductLocations(value,vendorRows){
+ const selected=readProductLocations(value);
+ if(!selected)throw Error("INVALID_PRODUCT_LOCATIONS");
+ const known=new Set(productLocationColumns(vendorRows).map(x=>x.key));
+ if(selected.some(x=>!known.has(x)))throw Error("INVALID_PRODUCT_LOCATIONS");
+ return JSON.stringify([...selected].sort());
+}
+const unitKey=x=>{const k=normalized(x);return ["each","ea","unit","item","single"].includes(k)?"each":["ml","millilitre","millilitres"].includes(k)?"ml":k;};
+export function sameWarehouseSku(a,b){
+ return !!warehouseRef(a.item)&&warehouseRef(a.item)===warehouseRef(b.item)&&
+  Number(a["Bottle Size"])===Number(b["Bottle Size"])&&unitKey(a.unit)===unitKey(b.unit)&&Number(a["case size"])===Number(b["case size"]);
+}
+export function buildProductAvailability(ingredientRows,vendorRows,matches={},planningRevision=0){
+ const columns=productLocationColumns(vendorRows),products=rowsAsRecords(ingredientRows).filter(x=>/^\d+$/.test(sku(x.id)));
+ const productIds=new Set(products.map(x=>sku(x.id))),references=Object.create(null),unmatched=[];
+ const named=new Map();
+ for(const col of columns.slice(2)){
+  const k=normalized(col.name);
+  named.set(k,named.has(k)?null:col.key);
+ }
+ const officialMajestic=columns.slice(2).filter(c=>["majestic","majestics"].includes(normalized(c.name)));
+ for(const item of WAREHOUSE_ADDITIONS){
+  const ref={...item,key:warehouseRef(item.item)};
+  const saved=matches[ref.key];
+  const candidates=products.filter(product=>sameWarehouseSku(product,{...item,"Bottle Size":item.size,"case size":item.pack}));
+  const id=saved?productIds.has(sku(saved))?sku(saved):"":candidates.length===1?sku(candidates[0].id):"";
+  if(id)(references[id]||=[]).push(ref);else unmatched.push(ref);
+ }
+ const known=new Set(columns.map(x=>x.key)),availability=Object.create(null);
+ for(const product of products){
+  const id=sku(product.id),source=normalized(product.Source),locations=new Set();
+  let explicit;try{explicit=readProductLocations(product[PRODUCT_LOCATION_FIELD]);}catch{/* Repair malformed historic data through the Products editor. */}
+  if(explicit)for(const key of explicit){if(known.has(key))locations.add(key);}
+  else{
+   if(source==="majestics"&&officialMajestic.length===1)locations.add(officialMajestic[0].key);
+   for(const label of String(product.stock_location??"").split(/[|;,]/)){
+    const k=normalized(label);
+    if(["warehouse","unit","ragasaanunit"].includes(k))locations.add("warehouse");
+    else if(["warehousealc","warehousealcohol"].includes(k))locations.add("warehouse-alc");
+    else if(named.get(k))locations.add(named.get(k));
+   }
+   if(references[id]||(source==="unit"||source==="warehouse")&&!locations.has("warehouse-alc"))locations.add("warehouse");
+  }
+  const selected=[...locations];
+  availability[id]={selected,needsSupplier:["supplier","majestics"].includes(source)&&!selected.some(x=>x.startsWith("vendor:"))};
+ }
+ return {columns,availability,references,unmatched,planningRevision};
+}
 export function addMissingWarehouseItems(matrix,matches={}){
  const header=matrix[0].map(String);
  const keys=["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"];

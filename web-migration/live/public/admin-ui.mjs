@@ -110,7 +110,7 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
 export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onWorkspaceAppearance=()=>{}}){
  const EDITABLE={
-  ingredients:["stock_location","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
+  ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"],
   po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
   po_settings:["Value"],
   po_alcohol_matrix:["category","service","bottles_per_guide_unit","guide_unit","100","200","300","400","500","600","700"],
@@ -122,10 +122,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","Warehouse"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","recipes","formulas","users","company","email","appearance","staffing","staffmatrix","warehouse"];
+ const panes=["vendors","ingredients","recipes","formulas","users","company","email","appearance","staffing","staffmatrix"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix","warehouse"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff"};
@@ -200,7 +200,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  });
  let formulaGroup="meal",batchMode=false,formulaRevision=0,formulaRequest=0;
  const syncMessage="Saved to live D1. GitHub JSON publishes automatically.";
- const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Ingredient",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
+ const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Product",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
  let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null;
  const priceImport=mountPriceImport({call,$,allowed:action=>datasetAllowed("po_supplier_prices",action),
   onSaved:async()=>{if(activeTab==="vendors"&&$("admin-vendor-dataset").value==="po_supplier_prices")await showDataset("po_supplier_prices",parentFor("vendors"),true);}});
@@ -224,7 +224,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const name=lookup.item??lookup.name??lookup.vendor_name??lookup.category??lookup.Source??lookup.recipe_name??lookup.Setting??"Item";
   return {key,description:String(name),detail:shortText(lookup.formula??lookup.service??lookup.address??lookup.category??lookup.Source??"",75)};
  }
- async function fetchMaster(dataset){return call(masterPath(dataset));}
+ async function fetchMaster(dataset){return call(masterPath(dataset)+(dataset==="ingredients"?"?locations=1":""));}
+ let productsUI;
  function makeInput(name,value,opts={}){
   const label=el("label",name),input=document.createElement("input");
   input.type=opts.type||fieldType(name);input.value=String(value??"");input.name=name;input.autocomplete="off";
@@ -241,10 +242,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   status("Reading protected "+(codeLabel[dataset]||dataset)+" records...");
   try{
    const [doc,planning]=await Promise.all([fetchMaster(dataset),dataset==="vendor_data"&&getProfile()?.role==="Admin"?call("/api/planning").catch(()=>null):null]);
+   if(dataset==="ingredients")productsUI??=await import("./products-ui.mjs");
    const routing=new Map((planning?.state?.suppliers||[]).filter(x=>x.master).map(x=>[x.id,x.types||[x.type]]));
    currentEditor={...doc,dataset,container,routing};
    if(dataset==="vendor_data"&&!currentEditor.headers.includes("planning_types"))currentEditor.headers=[...currentEditor.headers,"planning_types"];
-   const extra=dataset==="vendor_data"?["mail_group"]:dataset==="contacts"?["team_role","team_status"]:dataset==="ingredients"?["stock_location"]:[];
+   const extra=dataset==="vendor_data"?["mail_group"]:dataset==="contacts"?["team_role","team_status"]:[];
    currentEditor.headers=[...currentEditor.headers,...extra.filter(name=>!currentEditor.headers.includes(name))];
    if(dataset==="po_supplier_prices"&&container===$("admin-vendor-editor")){
     const canImport=datasetAllowed(dataset,"add")||datasetAllowed(dataset,"edit");
@@ -266,7 +268,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const blob=new Blob([payload],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
    a.href=url;a.download="Ragasaan-"+m.dataset+"-backup.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
   });
-  const add=el("button",currentEditor.dataset==="recipe"?"+ New recipe":"+ New item");add.type="button";add.className="secondary";add.hidden=!ALLOW_ADD.has(currentEditor.dataset)||!datasetAllowed(currentEditor.dataset,"add");
+  const add=el("button",currentEditor.dataset==="recipe"?"+ New recipe":currentEditor.dataset==="ingredients"?"+ Add product":"+ New item");add.type="button";add.className="secondary";add.hidden=!ALLOW_ADD.has(currentEditor.dataset)||!datasetAllowed(currentEditor.dataset,"add");
   if(directoryFields[currentEditor.dataset])add.textContent=currentEditor.dataset==="contacts"?"+ Add team member":"+ Add vendor";
   add.addEventListener("click",()=>showEditForm(-1,true));
   const info=el("span",currentEditor.rows.length+" records · Revision "+currentEditor.revision);info.className="po-hint";
@@ -322,12 +324,20 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  }
  function renderMaster(container,searchText=""){
   if(!currentEditor||currentEditor.container!==container)return;
+  const m=currentEditor;
+  if(m.dataset==="ingredients")return productsUI.renderProductCatalog({m,container,query:searchText,toolbar:makeToolbar,
+   mayAdd:datasetAllowed(m.dataset,"add"),mayEdit:datasetAllowed(m.dataset,"edit"),mayMatch:getProfile()?.role==="Admin",
+   edit:i=>showEditForm(i,false),add:seed=>showEditForm(-1,true,seed),match:(ref,id)=>productsUI.showProductMatch(m,ref,id,async(reference,productId)=>{
+    try{await call("/api/planning/warehouse-catalog","PATCH",{expectedRevision:m.productAvailability.planningRevision,reference,productId});
+     await showDataset("ingredients",container);status("Warehouse reference matched. PO routing is unchanged.");}
+    catch(e){status("Warehouse match failed: "+e.message,true);}
+   })});
   if(directoryFields[currentEditor.dataset])return renderDirectory(container,searchText);
   container.replaceChildren();
   const search=makeToolbar(container),results=el("div");results.className="admin-list";
   const editPanel=el("div");editPanel.className="admin-edit-form";editPanel.id="admin-current-edit";
   container.append(results,editPanel);
-  const rows=currentEditor.rows,header=currentEditor.headers;
+  const rows=currentEditor.rows;
   const renderList=query=>{
    results.replaceChildren();let displayed=0,total=0;
    for(let i=0;i<rows.length;i++){
@@ -338,10 +348,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const meta=displayRow(currentEditor.dataset,rec,i),line=el("div");line.className="admin-item-line";
     const title=el("strong",currentEditor.dataset==="recipe"?meta.description:shortText(meta.description,65));
     if(currentEditor.dataset==="recipe")title.title=meta.description;
-    if(currentEditor.dataset==="ingredients"){
-     const location=rec[header.indexOf("stock_location")]||rec[header.indexOf("Source")]||"Not set";
-     line.append(el("span",shortText(meta.detail,32)),title,el("small","Stock: "+String(location).replace(/^Unit$/,"Warehouse")));
-    }else line.append(el("span",currentEditor.dataset==="ingredients"?"":shortText(meta.key,18)),title,el("small",shortText(meta.detail,75)));
+    line.append(el("span",shortText(meta.key,18)),title,el("small",shortText(meta.detail,75)));
     const edit=el("button","Edit");edit.className="secondary";edit.type="button";edit.hidden=!datasetAllowed(currentEditor.dataset,"edit")&&!datasetAllowed(currentEditor.dataset,"delete");edit.addEventListener("click",()=>showEditForm(i,false));
     line.append(edit);
     if(currentEditor.dataset==="recipe"){
@@ -400,7 +407,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   close.type="button";close.className="secondary";close.addEventListener("click",()=>panel.replaceChildren());buttons.append(close);
   label.hidden=!allowed("recipes","edit");panel.append(img,label,buttons);
  }
- function showEditForm(index,isNew){
+ function showEditForm(index,isNew,seed={}){
   const m=currentEditor;if(!m)return;
   const inline=!!directoryFields[m.dataset];
   const p=inline?m.container.querySelector('[data-edit-index="'+index+'"]'):m.container.querySelector(".admin-edit-form");
@@ -411,11 +418,12 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const close=()=>{p.replaceChildren();if(inline)p.closest("tr").hidden=true;};
   p.replaceChildren();
   const row=isNew?m.headers.map(()=>""):[...m.rows[index]];
+  const ref=seed.ref,preset=ref?{item:ref.item,category:ref.category,"Bottle Size":ref.size,unit:ref.unit,Yield:ref.size,"case size":ref.pack,price_basis:ref.pack>1?"Pack":"Single"}:{};
   const absoluteIndex=index+m.rowStart;
   const heading=el("h4",(isNew?"Add":"Edit")+" "+(codeLabel[m.dataset]||m.dataset)+" · "+(isNew?"new":displayRow(m.dataset,row,index).description));
   const fields=el("div");fields.className="admin-fields";
   const inputs=new Map();
-  let recipeAdded=null,routingInput=null;
+  let recipeAdded=null,routingInput=null,locations=null;
   const productName=j=>m.ingredientNames?.[String(m.headers[j]).replace(/\.0+$/,"")]||m.ingredientLabels?.[j]||"Unnamed product";
   if(m.dataset==="recipe"&&!isNew){
    for(const [field,pos] of [["Category",0],["Drink name",1]]){
@@ -440,6 +448,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    for(const name of ["category","name"]){const f=makeInput(name,"");inputs.set(name,f.input);fields.append(f.label);}
   }else{
    let editable=isNew?m.headers.filter(name=>!(["ingredients","vendor_data","contacts","venue"].includes(m.dataset)&&name==="id")):editableFields(m.dataset,m.headers);
+   if(m.dataset==="ingredients")editable=editable.filter(name=>EDITABLE.ingredients.includes(name));
    if(m.dataset==="venue"&&getProfile()?.role==="Admin")editable=editable.filter(name=>!["hire_type","hall_name","cclg","ice","linen","cutlery","crockery","glassware","cloakroom","furniture","chairs","tables","hot_water"].includes(name)&&!name.startsWith("facility:"));
    for(const name of editable){
     if(m.dataset==="vendor_data"&&name==="planning_types"){
@@ -458,38 +467,48 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      select.value=row[m.headers.indexOf(name)]||"";
      label.append(select);inputs.set(name,select);fields.append(label);continue;
     }
-    const raw=isNew?"":row[m.headers.indexOf(name)]??"";
+    const raw=isNew?preset[name]??"":row[m.headers.indexOf(name)]??"";
     const value=m.dataset==="contacts"&&name==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):raw;
     if(name==="700"&&m.headers.indexOf(name)<0){
      // Show extrapolation as an editable proposed anchor, but do not save unless changed.
      const p600=Number(row[m.headers.indexOf("600")]||0);const preview=(p600*700/600).toFixed(3);
      const f=makeInput("700 (projected)",preview,{type:"number"});f.input.dataset.column="700";f.input.dataset.auto700=preview;inputs.set(name,f.input);fields.append(f.label);
     }else{
-     const f=makeInput(directoryLabels[name]||name,value);
+     const f=makeInput(m.dataset==="ingredients"&&name==="Source"?"PO source (separate)":directoryLabels[name]||name,value);
      if(name==="mail_group"){
       f.input.maxLength=2000;f.input.placeholder="orders@example.com; ops@example.com";f.input.setAttribute("aria-label","PO mail group");
       f.label.append(el("small","Separate To addresses with commas or semicolons."));
      }
      const choices=name==="team_status"?["Active","Inactive"]:(m.dataset==="ingredients"&&name==="category")?
-      [...new Set(m.rows.map(record=>record[m.headers.indexOf("category")]).filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
+      [...new Set([...m.rows.map(record=>record[m.headers.indexOf("category")]),...(seed.warehouse?[ref?.category||"Unit List"]:[])].filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
       (["ingredients","po_supplier_prices"].includes(m.dataset)&&name==="price_basis")?["Single","Pack"]:
       (m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:null;
      if(choices){
       const select=el("select");
+      if(m.dataset==="ingredients"&&name==="Source")select.setAttribute("aria-label","PO source (separate)");
       if(name==="price_basis")f.label.firstChild.textContent="Price is per";
       for(const choice of choices)select.append(new Option(name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):choice,choice));
-      select.value=choices.includes(value)?value:name==="price_basis"?"Pack":name==="Source"?"Supplier":choices[0]||"";
+      if(m.dataset==="ingredients"&&(name==="category"&&ref&&!choices.includes(value)||name==="Source"&&isNew&&seed.warehouse)){
+       select.prepend(new Option(name==="Source"?"Choose current PO source":"Choose a product category",""));select.required=true;
+      }
+      select.value=choices.includes(value)?value:select.required?"":name==="price_basis"?"Pack":name==="Source"?"Supplier":choices[0]||"";
       f.input.replaceWith(select);f.input=select;
      }
      inputs.set(name,f.input);fields.append(f.label);
     }
    }
   }
+  if(m.dataset==="ingredients"){
+   locations=productsUI.productLocationEditor(m,row[m.headers.indexOf("id")],isNew,seed.warehouse);
+   fields.append(locations.fieldset);
+  }
   const buttons=el("div");buttons.className="admin-form-actions";
   const save=el("button","Save changes");save.type="button";
   const writable=datasetAllowed(m.dataset,isNew?"add":"edit");save.hidden=!writable;
   if(!writable)for(const field of fields.querySelectorAll("input,select,textarea"))field.disabled=true;
   save.addEventListener("click",async()=>{
+   const incomplete=[...fields.querySelectorAll("[required]")].find(field=>!field.checkValidity());
+   if(incomplete){incomplete.reportValidity();return;}
    const changes={};
    for(const [name,input] of inputs){
     const original=!isNew&&m.dataset==="recipe"?row[Number(name)]:
@@ -502,6 +521,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const value=routingInput.checkboxes.filter(c=>c.checked).map(c=>c.value).join("|");
     if(isNew||value!==routingInput.initial)changes.planning_types=value||"-";
    }
+   if(locations&&(isNew||locations.value()!==locations.initial))changes.available_locations=locations.value();
    if(!isNew&&!Object.keys(changes).length)return status("No unsaved changes.");
    if(!window.confirm("Save this change to live D1 and queue automatic GitHub publishing? Existing saved POs will not change."))return;
    save.disabled=true;
@@ -518,7 +538,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(find&&m.container.querySelector(".admin-find input")){m.container.querySelector(".admin-find input").value=find;m.container.querySelector(".admin-find input").dispatchEvent(new Event("input"));}
     if(activeTab==="formulas")await refreshGrid();
     status(syncMessage);
-   }catch(e){status("Save failed: "+e.message,true);}finally{save.disabled=false;}
+   }catch(e){status("Save failed: "+(e.message==="DUPLICATE_WAREHOUSE_PRODUCT"?"That warehouse product already exists. Match to its existing SKU.":e.message),true);}finally{save.disabled=false;}
   });
   const cancel=el("button","Cancel");cancel.type="button";cancel.className="secondary";cancel.addEventListener("click",close);
   buttons.append(save,cancel);
@@ -811,7 +831,6 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    }
    else if(tab==="staffing")await showOperations(tab,$("admin-staffing-ops"));
    else if(tab==="staffmatrix")await showOperations(tab,$("admin-matrix-ops"));
-   else if(tab==="warehouse")await showOperations(tab,$("admin-warehouse-ops"));
    else if(tab==="company")await Promise.all([showCompanyProfile(),showLogoSettings()]);
    else if(tab==="email")await Promise.all([showEmailRouting(),import("./email-config-ui.mjs").then(m=>m.showEmailAccounts($("admin-email-config"),call))]);
    else if(tab==="appearance")await Promise.all([showAppearanceSettings(),showOperations("grid",$("admin-grid-ops"))]);
@@ -820,29 +839,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  }
  $("admin-edit-agency-recipients").addEventListener("click",()=>showTab("staffing"));
  $("admin-edit-supplier-recipients").addEventListener("click",()=>{$("admin-vendor-dataset").value="vendor_data";showTab("vendors");});
- $("admin-warehouse-match").addEventListener("click",()=>showOperations("warehouse",$("admin-product-locations")));
  $("admin-product-price-import").addEventListener("click",()=>{$("admin-vendor-dataset").value="po_supplier_prices";showTab("vendors").then(()=>{$("admin-price-import").open=true;});});
- $("admin-warehouse-review").addEventListener("click",async()=>{
-  const panel=$("admin-warehouse-preview");panel.replaceChildren();
-  try{
-   const data=await call("/api/planning/warehouse-catalog");
-   const info=document.createElement("p");
-   info.textContent=data.items.length?data.items.length+" items not found by name in the current ingredients master. Review for naming variations before adding. Existing items and prices will not be changed.":"No missing reference items found.";
-   panel.append(info);
-   if(!data.items.length)return;
-   const list=document.createElement("ul");
-   for(const item of data.items){const li=document.createElement("li");li.textContent=item.name+" · "+item.qtyPerCase+" per pack · Warehouse / Unit";list.append(li);}
-   const apply=document.createElement("button");apply.textContent="Add missing items to Ingredients";apply.type="button";apply.className="secondary";
-   apply.addEventListener("click",async()=>{
-    apply.disabled=true;
-    try{const result=await call("/api/planning/warehouse-catalog","POST",{expectedRevision:data.revision});panel.textContent=result.added+" items added. Reopen the Ingredients tab to refresh its list.";}
-    catch(e){panel.textContent=e.message;}
-   },{once:true});
-   panel.append(list,apply);
-  }catch(e){panel.textContent=e.message;}
- });
  $("open-admin-studio").addEventListener("click",async()=>{
-  $("admin-warehouse-import").hidden=getProfile()?.role!=="Admin";
   if(!canManage(getProfile()))return say("You do not have access to this section.");
   showTool("admin-studio");$("admin").hidden=true;
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);
@@ -850,7 +848,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const query=new URL(location.href).searchParams;const requested=query.get("section")||(query.get("workspace")==="venues"?"venues":null);
   if(requested==="venues"||requested==="vendors"||requested==="contacts"){
    activeTab="vendors";$("admin-vendor-dataset").value=({venues:"venue",vendors:"vendor_data",contacts:"contacts"})[requested];
-  }else if(panes.includes(requested)&&paneAllowed(requested))activeTab=requested;
+  }else if(["warehouse","products"].includes(requested)&&paneAllowed("ingredients"))activeTab="ingredients";
+  else if(panes.includes(requested)&&paneAllowed(requested))activeTab=requested;
   await showTab(paneAllowed(activeTab)?activeTab:panes.find(paneAllowed));
   if(!$("admin-studio").hidden)$("admin-studio").scrollIntoView({behavior:"smooth",block:"start"});
  });

@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {applyMasterPatch} from "../admin-studio.mjs";
+import {buildProductAvailability,checkProductLocations,warehouseRef} from "../warehouse-items.mjs";
+
+const header=["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","stock_location","available_locations"];
+const vendors=[["id","vendor_name"],[5.0,"First Drinks"],[6,"Majestic"],[7,"RAGASAAN-UNIT"]];
+const record=(id,name,source,stock="",locations="",pack=6,size=1500,unit="ml")=>[id,name,"Drinks",size,unit,source,size,pack,10.8,"Pack",stock,locations];
+
+test("Products map verified locations and reference aliases to existing SKU IDs without guessing a supplier or alcohol store",()=>{
+ const items=[header,record(100,"Coke 1.5 L","Supplier","","",12),
+  record(101,"Orange","Supplier","Warehouse-ALC; First Drinks"),
+  record(102,"Plates","Unit"),
+  record(103,"Sparkling","Majestics"),
+  record(104,"Tonic","Supplier"),
+  record(105,"Separate alcohol stock","Unit","Warehouse Alcohol"),
+  record(106,"Disabled legacy availability","Unit","Warehouse","[]"),
+  record(107,"Ramekin","Supplier","","",1,1,"each")];
+ const result=buildProductAvailability(items,vendors,{[warehouseRef("Thali")]:"102"},7);
+ assert.deepEqual(result.columns.map(c=>c.name),["Warehouse","Warehouse-ALC","First Drinks","Majestic"]);
+ assert.deepEqual(result.availability[100],{selected:[],needsSupplier:true},"A matching name with a different pack is not an automatic match");
+ assert.deepEqual(result.availability[101],{selected:["warehouse-alc","vendor:5"],needsSupplier:false});
+ assert.deepEqual(result.availability[103],{selected:["vendor:6"],needsSupplier:false});
+ assert.deepEqual(result.availability[104],{selected:[],needsSupplier:true});
+ assert.deepEqual(result.availability[105].selected,["warehouse-alc"],"Legacy Unit can be an existing ALC mapping");
+ assert.deepEqual(result.availability[106].selected,[],"An explicit empty mapping overrides the legacy inference");
+ assert.deepEqual(result.availability[107].selected,["warehouse"]);
+ assert.equal(result.references[102][0].item,"Thali");
+ assert.equal(result.references[107][0].item,"Ramekins");
+ assert.ok(result.unmatched.some(ref=>ref.item==="Coke 1.5 L"));
+ assert.equal(result.planningRevision,7);
+ const renamed=buildProductAvailability([header,record(101,"Orange","Supplier","","[\"vendor:5\"]")],[["id","vendor_name"],[5,"Supplier Renamed"]]);
+ assert.equal(renamed.columns[2].name,"Supplier Renamed");
+ assert.deepEqual(renamed.availability[101].selected,["vendor:5"],"Supplier renames do not break saved IDs");
+});
+
+test("Availability updates validate known location IDs and never rewrite stock, price or the PO source",()=>{
+ const before=[header,record(100,"Coke 1.5 L","Supplier")];
+ const field=checkProductLocations(JSON.stringify(["warehouse-alc","vendor:5","warehouse"]),vendors);
+ assert.equal(field,'["vendor:5","warehouse","warehouse-alc"]');
+ for(const bad of ['["vendor:55"]','["warehouse","warehouse"]','["supplier"]','{"warehouse":true}',''])
+  assert.throws(()=>checkProductLocations(bad,vendors),/INVALID_PRODUCT_LOCATIONS/);
+ const {rows}=applyMasterPatch("ingredients",before,"patch",{index:1,changes:{available_locations:field}});
+ assert.deepEqual(rows[1].slice(0,-1),before[1].slice(0,-1));
+ assert.equal(rows[1].at(-1),field);
+});
+
+test("Adding a warehouse SKU supports stock-only categories but asks to match an identical existing pack",()=>{
+ const before=[header,record(100,"Coke 1.5 L","Supplier")];
+ const values={item:"Coca-Cola 1.5 litre",category:"Drinks","Bottle Size":1500,unit:"ml",Source:"Unit",Yield:1500,"case size":6,
+  unit_price:"",price_basis:"Pack",available_locations:'["warehouse"]'};
+ assert.throws(()=>applyMasterPatch("ingredients",before,"add",{values}),/DUPLICATE_WAREHOUSE_PRODUCT/);
+ const addition=applyMasterPatch("ingredients",before,"add",{values:{...values,item:"Equipment",category:"Unit List",unit:"Each","Bottle Size":1,Yield:1,
+  "case size":1,price_basis:"Single",Source:"Supplier"}});
+ assert.equal(addition.rows[2][0],10001);
+ assert.equal(addition.rows[2][5],"Supplier","Warehouse availability does not assign the Warehouse PO route");
+});

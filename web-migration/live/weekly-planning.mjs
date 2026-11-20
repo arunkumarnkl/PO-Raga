@@ -496,11 +496,22 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   else await db.prepare("INSERT INTO weekly_planning_members(user_id,role) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role").bind(user.id,input.role).run();
   return json({ok:true});
  }
- if(u.pathname==="/api/planning/warehouse-catalog"&&["GET","POST"].includes(method)){
+ if(u.pathname==="/api/planning/warehouse-catalog"&&["GET","POST","PATCH"].includes(method)){
   if(!admin)return fail("ROLE_FORBIDDEN",403);
   const current=await db.prepare("SELECT payload,revision FROM po_master_snapshots WHERE dataset='ingredients'").first();
   if(!current)return fail("PO_MASTER_NOT_READY",503);
   const rec=await stored(db),matrix=JSON.parse(current.payload),matches=rec.data.warehouseMatches||{};
+  if(method==="PATCH"){
+   const input=await request.json().catch(()=>({}));
+   if(input?.expectedRevision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+   const ref=WAREHOUSE_ADDITIONS.find(x=>warehouseRef(x.item)===input.reference);
+   const product=typeof input?.productId==="string"&&/^\d{1,24}$/.test(input.productId)&&
+    Object.hasOwn(indexIngredients(records(matrix)),input.productId);
+   if(!ref||!product)return fail("INVALID_WAREHOUSE_MATCH");
+   const data={...rec.data,warehouseMatches:{...matches,[input.reference]:input.productId}};
+   if(!(await stateWrite(db,rec,JSON.stringify(data),session.id).run()).meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
+   return json({ok:true,revision:rec.revision+1});
+  }
   const {rows,added}=addMissingWarehouseItems(matrix,matches);
   const preview=added.map(x=>({id:x.id,name:x.item,qtyPerCase:x["case size"],source:x.Source}));
   if(method==="GET"){
