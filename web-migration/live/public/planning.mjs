@@ -247,12 +247,18 @@ const availablePlateTypes=kind=>E.itemList(state).filter(x=>x.category===E.ACCES
 const plateTypeChoices=kind=>[["","Choose "+kind+" type"],...availablePlateTypes(kind).map(x=>[x.id,x.name]),["__other__","Other type (enter below)"]];
 function extraRow(e={itemId:"",qty:1,hall:"",variant:""}) {
  const kind=genericPlateType(e.itemId),other=!!e.variant;
- return `<div class="panel entry unit-extra-row">${fields(select("extraItem","Accessory",lookup(E.itemList(state).filter(x=>x.category===E.ACCESSORIES)),e.itemId)+
- field("extraQty","Quantity",e.qty,"number",'min="1" step="1" required')+field("extraHall","Hall",e.hall,"text",'list="hall-options" maxlength="65"'))}
- <div class="unit-extra-type" ${kind?"":"hidden"}>
- ${select("extraTypeSku","Thali / Katori type",kind?plateTypeChoices(kind):[["","Choose type"]],kind&&other?"__other__":"")}
- ${field("extraTypeText","Specify other type",e.variant||"","text",'maxlength="60" placeholder="Material / size / colour"')}
- </div>${button("Remove item","remove-entry","","quiet danger")}</div>`;
+ return `<div class="panel entry unit-extra-row">
+  <div class="unit-extra-main">
+   ${fields(select("extraItem","Accessory",lookup(E.itemList(state).filter(x=>x.category===E.ACCESSORIES)),e.itemId)+
+     field("extraQty","Qty",e.qty,"number",'min="1" step="1" required')+
+     field("extraHall","Hall",e.hall,"text",'list="hall-options" maxlength="65"'))}
+   ${button("Remove","remove-entry","","quiet danger unit-extra-remove")}
+  </div>
+  <div class="unit-extra-type" ${kind?"":"hidden"}>
+   ${select("extraTypeSku","Thali / Katori type",kind?plateTypeChoices(kind):[["","Choose type"]],kind&&other?"__other__":"")}
+   ${field("extraTypeText","Specify other type",e.variant||"","text",'maxlength="60" placeholder="Material / size / colour"')}
+  </div>
+ </div>`;
 }
 function syncExtraType(row,changedItem=false){
  if(!row)return;
@@ -555,6 +561,18 @@ function printAlcoholStock(){
   $("print-area").innerHTML=pages.map((eventIds,i)=>`<section class="print-page"><h2>Alcohol inventory</h2><p>${html(range(p))}${pages.length>1?` · Event group ${i+1}/${pages.length} · totals are for the whole week`:""}</p>${stockTable(p,rows,{editable:false,eventIds,compact:true})}</section>`).join("");
   window.print();
 }
+// Use the initials of a multiword venue (Addington Palace -> AP), plus
+// local event day and weekday (10/THU); never truncate initials to "ADD".
+const dispatchVenueCode=name=>{
+ const words=String(name||"Venue").match(/[A-Za-z0-9]+/g)||[];
+ return words.length>1?words.map(word=>word[0]).join("").slice(0,4).toUpperCase():
+  (words[0]||"VEN").slice(0,3).toUpperCase();
+};
+const dispatchColumnLabel=e=>{
+ const day=String(e.date||"").slice(8,10),d=new Date(String(e.date||"")+"T12:00:00Z");
+ const weekday=Number.isFinite(d.getTime())?new Intl.DateTimeFormat("en-GB",{weekday:"short",timeZone:"UTC"}).format(d).toUpperCase():"—";
+ return dispatchVenueCode(E.venueFor(state,e)?.name)+" · "+day+"/"+weekday;
+};
 function matrix(es,rows,showTotal=true,compact=false) {
   const body=[];
   for(const group of E.CATEGORIES){
@@ -570,7 +588,7 @@ function matrix(es,rows,showTotal=true,compact=false) {
       body.push(`<tr>${td(`<b>${html(r.item.name)}</b><span class="sub">${html(units(r.item))}</span>`)}${cells.join("")}${showTotal?td(html(labelQty(es.reduce((s,e)=>s+(r.by[e.id]?.qty||0),0),r.item)),"num"):""}</tr>`);
     }
   }
-  return table(["Item",...es.map(e=>compact?`${venueCode(E.venueFor(state,e)?.name)} · ${e.no} · ${dateText(e.date)}`:`${eventLabel(e)} · ${dateText(e.date)}`),...(showTotal?["Total to load"]:[])],body.join("")||empty("Nothing is ready to leave the unit.",es.length+(showTotal?2:1)),"matrix");
+  return table(["Item",...es.map(e=>compact?dispatchColumnLabel(e):`${eventLabel(e)} · ${dateText(e.date)}`),...(showTotal?["Total to load"]:[])],body.join("")||empty("Nothing is ready to leave the unit.",es.length+(showTotal?2:1)),"matrix blue-zone-matrix");
 }
 const dispatchRows = (p=plan()) => E.weeklyAllocation(state,p,{readyOnly:true}).filter(r=>r.unit);
 function unitEquipmentShortageNotice(p,limitEvents=null){
@@ -584,7 +602,7 @@ function dispatchView() {
   return `<div class="bar"><div><h1>Blue Zone Dispatch</h1><strong>${html(range(p))}</strong></div><div class="tools">${button("Prepare unit sheets","prepare","","primary")}${printButton("Print weekly matrix","print-matrix")}${printButton("Print all event sheets","print-all")}</div></div>
    <p class="notice">Ready Drinks PO unit lines, CCLG unit items and recorded extras. Supplier-assigned CCLG suppresses cocktail and mocktail glassware sourced from Drinks PO.</p>
    ${unitEquipmentShortageNotice(p)}
-   ${matrix(es,rows)}
+   ${matrix(es,rows,true,true)}
    ${es.map(e=>`<div class="bar panel"><div>${html(eventLabel(e))} · ${flag(e.dispatch)}</div><div class="tools">${button("Open event sheet","event-dispatch",e.id)}${button("Mark printed","printed",e.id)}</div></div>`).join("")}`;
 }
 function print(kind,e) {
@@ -596,7 +614,7 @@ function print(kind,e) {
   const title=tag=>`<h2>${html(tag)}</h2><p>Ragasaan Operations · ${html(range(p))}</p>`;
   const chunks=[];
   for(let i=0;i<selected.length;i+=6)chunks.push(selected.slice(i,i+6));
-  $("print-area").innerHTML=kind==="matrix"?chunks.map((g,i)=>`<section class="print-page">${title("Blue Zone weekly packing matrix"+(chunks.length>1?" · "+(i+1)+"/"+chunks.length:""))}${unitEquipmentShortageNotice(p,new Set(g.map(e=>e.id)))}${matrix(g,rows,true,true)}<p class="stock-legend">${g.map(e=>html(venueCode(E.venueFor(state,e)?.name)+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join(""):selected.map(x=>`<section class="print-page">${title("Blue Zone · "+eventLabel(x))}${unitEquipmentShortageNotice(p,new Set([x.id]))}${matrix([x],rows,false)}</section>`).join("");
+  $("print-area").innerHTML=kind==="matrix"?chunks.map((g,i)=>`<section class="print-page">${title("Blue Zone weekly packing matrix"+(chunks.length>1?" · "+(i+1)+"/"+chunks.length:""))}${unitEquipmentShortageNotice(p,new Set(g.map(e=>e.id)))}${matrix(g,rows,true,true)}<p class="stock-legend">${g.map(e=>html(venueCode(E.venueFor(state,e)?.name)+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join(""):selected.map(x=>`<section class="print-page">${title("Blue Zone · "+eventLabel(x))}${unitEquipmentShortageNotice(p,new Set([x.id]))}${matrix([x],rows,false,true)}</section>`).join("");
   window.print();
 }
 const venueSymbol=x=>({"Provided":"Y","Not provided":"X","Limited":"LTD","Unknown":"N/A"})[x]||"N/A";
@@ -1642,15 +1660,14 @@ host.addEventListener("click",ev=>{
     if(e){
       if(!allowed("unit:manage")){show("Blue Zone · "+eventLabel(e),`<p>${flag(e.dispatch)}</p><p>Unit dispatch is managed by the Operations Manager.</p>`);break;}
       const p=byId(state.plans,e.planId);
-      show("Blue Zone · "+eventLabel(e),`<p>${flag(e.dispatch)}</p>${matrix([e],dispatchRows(p),false)}<div class="actions">${allowed("unit:manage")?printButton("Print this event","print-event",e.id):""}</div>`);
+      show("Blue Zone · "+eventLabel(e),`<p>${flag(e.dispatch)}</p>${matrix([e],dispatchRows(p),false,true)}<div class="actions">${allowed("unit:manage")?printButton("Print this event","print-event",e.id):""}</div>`);
     }break;
    }
    case "prepare":{
     if(!allowed("unit:manage"))return;
     const rows=dispatchRows();
-    if(rows.some(r=>r.item.category!=="Garnishes"&&r.stock===null)){say("Enter missing warehouse counts before preparing the affected sheets.");return;}
     for(const x of E.eventList(state,plan()))if(rows.some(r=>r.by[x.id])&&x.dispatch!=="Printed"){x.dispatch="Prepared";x.printFingerprint=x.dispatchFingerprint;}
-    store(rows.length?"Unit sheets prepared. Review any shortages before loading.":"No ready items to prepare.");break;
+    store(rows.length?"Unit sheets prepared. Inventory counts are optional; review only recorded shortages before loading.":"No ready items to prepare.");break;
    }
    case "printed":if(e&&allowed("unit:manage")){
     if(!["Prepared","Printed"].includes(e.dispatch)){say("Prepare this unit sheet first.");return;}
