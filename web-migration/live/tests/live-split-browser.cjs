@@ -998,8 +998,8 @@ async function verify(){
   assert.equal(await card.locator("a").count(),0);
   await adminPage.getByRole("button",{name:"Admin Settings"}).click();
   await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
-  await adminPage.getByLabel("Navigation",{exact:true}).selectOption("wizard");
-  await adminPage.getByLabel("Colour theme",{exact:true}).selectOption("sage");
+  await adminPage.locator("#admin-po-navigation").selectOption("wizard");
+  await adminPage.locator("#admin-po-theme").selectOption("sage");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
@@ -1016,8 +1016,8 @@ async function verify(){
   assert.equal(await adminPage.locator("#po-b").inputValue(),"25");
   await adminPage.getByRole("button",{name:"Admin Settings"}).click();
   await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
-  await adminPage.getByLabel("Navigation",{exact:true}).selectOption("workbench");
-  await adminPage.getByLabel("Colour theme",{exact:true}).selectOption("gold");
+  await adminPage.locator("#admin-po-navigation").selectOption("workbench");
+  await adminPage.locator("#admin-po-theme").selectOption("gold");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
   await adminPage.getByRole("button",{name:"Drinks PO"}).click();
