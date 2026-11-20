@@ -203,6 +203,11 @@
         const item={id:"cclg-"+sku+"-"+unit+"-"+d.pack+(alc?"-alc":""),category:ACCESSORIES,unit,pack:d.pack,name:d.name+(alc?" · Warehouse-ALC":"")};
         add(item,event,d.order,true,d.hall);
       }
+      const ice=event.bookings?.Ice;
+      if(ice?.supplier==="Warehouse / Unit"&&ice.status!=="Not required"&&quantity(ice.unitQty)>0){
+        const item={id:"unit-ice-bags",category:ACCESSORIES,unit:"bag",pack:1,name:"Ice (bags)"};
+        add(item,event,quantity(ice.unitQty),true,event.hall||"");
+      }
       for (const x of [...event.extras,...(event.cclg?.finalised||event.cclg?.deliveries?.length?[]:event.ccgUnit||[])]) {
         const item = items.find(i => i.id === x.itemId && i.category === ACCESSORIES);
         if (item) add(item, event, quantity(x.qty), true, x.hall);
