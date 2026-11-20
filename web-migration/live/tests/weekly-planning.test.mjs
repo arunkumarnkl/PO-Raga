@@ -780,3 +780,80 @@ test("Finance reads staffing shifts, rates and all PO history without write acce
   assert.equal((await request("/api/admin/users",BART)).status,403);
  }finally{sql.close();}
 });
+
+test("saved Drinks rerouting only accepts available locations and offers correction to the previously emailed supplier",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const products=templates.ingredients.map(r=>[...r]);
+  products[0].push("available_locations");
+  products[1].push(JSON.stringify(["warehouse-alc","vendor:1"]));
+  products[2].push("");
+  sql.prepare("UPDATE po_master_snapshots SET payload=? WHERE dataset='ingredients'").run(JSON.stringify(products));
+  sql.prepare("UPDATE po_master_snapshots SET payload=? WHERE dataset='vendor_data'").run(JSON.stringify([
+   ["id","vendor_name","category","mail_group"],[1,"Test Drinks","Drinks","orders@drink.example"],[2,"Test Ice","Ice","orders@ice.example"]
+  ]));
+  const options=await (await request("/api/po/options",ROOT)).json();
+  assert.deepEqual(options.catalog.find(x=>x.id==="54").locations.map(x=>x.source),["warehouse-alc","vendor:1"]);
+  const input={eventName:"Reroute test",eventDate:"2026-11-21",venue:"Test venue",deliveryTime:"12:30",contactOnDayId:"2",
+   guests:{Breakfast:120},tables:{Breakfast:10},mealPackages:{Breakfast:"Full",Lunch:"None",Dinner:"None"},sourceOverrides:{54:"vendor:1"}};
+  const created=await request("/api/po/orders",ROOT,input);
+  assert.equal(created.status,201,await created.clone().text());
+  const {order}=await created.json(),path="/api/po/orders/"+order.id;
+  const denied=await request(path,ROOT,{...input,sourceOverrides:{54:"vendor:2"},expectedRevision:1},"PATCH");
+  assert.equal(denied.status,422);
+  assert.equal((await denied.json()).error,"PRODUCT_NOT_AVAILABLE_AT_LOCATION");
+  assert.equal((await request(path+"/docx",ROOT,{expectedRevision:1,source:"vendor:1",vendorId:"2"})).status,422);
+  const moved=await request(path,ROOT,{...input,sourceOverrides:{54:"warehouse-alc"},expectedRevision:1},"PATCH");
+  assert.equal(moved.status,200,await moved.clone().text());
+  const result=await moved.json();
+  assert.match(result.routingAlert,/reprint/);
+  assert.equal(result.snapshot.order[0].source,"warehouse-alc");
+  assert.equal(result.snapshot.order[0].quantity,2);
+  const exported=await (await request(path+"/export-options",ROOT)).json();
+  assert.deepEqual(exported.sources,["warehouse-alc"]);
+  assert.deepEqual(exported.routingUpdates.map(x=>[x.from,x.to]),[[["Test Drinks"],["Warehouse-ALC"]]]);
+  assert.equal(exported.corrections[0].to,"orders@drink.example");
+  assert.equal((await request(path+"/routing-email",ROOT,{expectedRevision:2,vendorId:"1",recipients:"other@example.test"})).status,409);
+  const preview=await (await request(path+"/preview?source=warehouse-alc",ROOT)).json();
+  assert.equal(preview.items[0].quantity,2);
+ }finally{sql.close();}
+});
+
+test("saved CCLG rerouting flags Operations and prepares separate revised and removal supplier emails",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const products=templates.ingredients.map(r=>[...r]);
+  products[0].push("available_locations");
+  products.push([55,"Trays","Unit List",1,"Each","Unit",1,1,0,"Single",'["warehouse-alc","vendor:1","vendor:2"]']);
+  sql.prepare("UPDATE po_master_snapshots SET payload=? WHERE dataset='ingredients'").run(JSON.stringify(products));
+  sql.prepare("UPDATE po_master_snapshots SET payload=? WHERE dataset='vendor_data'").run(JSON.stringify([
+   ["id","vendor_name","category","mail_group"],[1,"Hire One","CCLG","orders@one.example"],[2,"Hire Two","CCLG","orders@two.example"]
+  ]));
+  const d=await load(request),e=event(d.state);
+  const order=source=>({sessions:{Breakfast:{style:"Buffet",qty:{SG11:4}}},lines:{SG11:{source,autoRoute:false,reuse:true}},
+   deliveries:[{id:"SG11",hall:"Main Hall",name:"Trays",variety:"",source,qty:4,pack:1,order:4}]});
+  e.cclg=order("Hire One");d.state.events=[e];
+  const first=await save(request,d);assert.equal(first.status,200,await first.clone().text());
+  const next=await load(request);
+  next.state.events[0].dispatch="Printed";
+  next.state.events[0].cclg=order("Unavailable");
+  assert.equal((await save(request,next)).status,422);
+  next.state.events[0].cclg=order("Hire Two");
+  const update=await save(request,next);assert.equal(update.status,200,await update.clone().text());
+  const updated=(await update.json()).state.events[0];
+  assert.equal(updated.dispatch,"Needs reprint");
+  assert.deepEqual(updated.cclg.routingUpdates.map(x=>[x.from,x.to]),[[["Hire One"],["Hire Two"]]]);
+  const r=await request("/api/planning/mail",ROOT,{action:"review",kind:"cclg",eventIds:[e.id]});
+  const opts=await r.json();assert.equal(r.status,200,JSON.stringify(opts));
+  assert.deepEqual(opts.drafts.map(x=>[x.label,x.needsAttachment]),[["Hire One",false],["Hire Two",true]]);
+  assert.match(opts.drafts[0].body,/cancel/);
+  assert.match(opts.drafts[1].subject,/Revised/);
+  const warehouse=await load(request);
+  warehouse.state.events[0].cclg=order("Warehouse-ALC");
+  assert.equal((await save(request,warehouse)).status,200);
+  const stock=(await load(request)).state;
+  const line=globalThis.WeeklyPlanning.weeklyAllocation(stock,stock.plans[0],{readyOnly:true}).find(row=>row.item.name==="Trays · Warehouse-ALC");
+  assert.equal(line.unit,4);
+  assert.deepEqual(line.by[e.id].halls,[{hall:"Main Hall",qty:4}]);
+ }finally{sql.close();}
+});

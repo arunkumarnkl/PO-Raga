@@ -63,10 +63,10 @@ export async function sendRoutedMail(env,{kind,dispatchKey,to,subject,body,attac
  }
  await env.DB.prepare("UPDATE po_mail_dispatch SET state='submitted' WHERE dispatch_key=?").bind(dispatchKey).run();
 }
-export async function sendSavedPO(env,{order,source,vendorId,sender,to,filename,bytes,actor}){
+export async function sendSavedPO(env,{order,source,vendorId,sender,to,filename,bytes,actor,revised=false}){
  if(sender&&String(sender).toLowerCase()!==MAIL_ROUTES.poFrom)throw Error("INVALID_MAIL_ROUTE");
  return sendRoutedMail(env,{kind:"drinks",dispatchKey:JSON.stringify([order.id,order.revision,source,vendorId]),to,
-  subject:"Purchase order "+order.po_number+" · "+order.venue,
-  body:"Please find the purchase order attached for "+order.venue+" on "+order.event_date+".",
+  subject:(revised?"Revised purchase order ":"Purchase order ")+order.po_number+" · "+order.venue,
+  body:(revised?"Please replace the previous purchase order with the attached revision for ":"Please find the purchase order attached for ")+order.venue+" on "+order.event_date+".",
   attachment:{filename,bytes,contentType:DOCX_MIME},actor});
 }
