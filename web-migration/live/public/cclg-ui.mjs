@@ -8,7 +8,8 @@ const categoryName={ "Glass Ware":"Glassware","Service Gears":"Service equipment
 const auto="__venue_profile__";
 export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,locations,formulaRules={},show,host,save,close,standalone=false,kind="CCLG"}){
  const linen=kind==="Linen",title="Build "+kind+" PO";
- const order=cleanOrder(event.cclg,kind)||{sessions:{},lines:{},reuseService:true};
+ const order=cleanOrder(event.cclg,kind)||{sessions:{},lines:{},extraLines:[],reuseService:true};
+ order.extraLines||=[];
  order.logistics=defaultCCLGLogistics(event,venue,order.logistics);
  const sessions=event.sessions,glassInputs=linen?{}:event.cclgInputs||{};
  if(!sessions.length){
@@ -74,6 +75,10 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   return cclgQuantity(id,s,c,formulaRules).quantity+(drink?.sessions?.[s.name]||0);
  }
  const total=(id,s)=>col(s).qty[id]??recommended(id,s);
+ const extraLine=key=>order.extraLines.find(x=>x.key===key);
+ const extraNextKey=()=>{let n=1;while(order.extraLines.some(x=>x.key==="v"+n))n++;return "v"+n;};
+ const availableFor=(id,product,glass,typed)=>locations?(glass?product?.locations||[]:typed&&product?.locations?.length?product.locations:locations[id]||[]):sourceList;
+ const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(route===venueRoute?[venueRoute]:[]),...(route&&!sourceList.includes(route)?[route]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])].map(v=>[v,v,available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
  function calculate(includeRows=true){
   const output=[],groups=new Map(),issues=new Set();
   const summaries=new Map(),candidateRows=new Map();
@@ -104,21 +109,62 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const summary=provided?(active?"Venue provided":"—"):deliveries.reduce((sum,d)=>sum+(d.order||0),0)+(glass?(pack>1?" crates":" each"):"");
    summaries.set(id,summary);
    if(!includeRows||(filter&&filter!=="*"&&filter!==category)||(filter===""&&!active&&!linen))continue;
-   const available=locations?(glass?product?.locations||[]:typed&&product?.locations?.length?product.locations:locations[id]||[]):sourceList;
+   const available=availableFor(id,product,glass,typed);
    const qty=col(sessions[sessionIndex]).qty[id],s=sessions[sessionIndex];
-   const supplierChoices=[...new Set([unitRoute,...supplierNames,...(route===venueRoute?[venueRoute]:[]),...(route&&!sourceList.includes(route)?[route]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])];
+   
    // Show the complete supplier list. Do not offer unavailable mapped locations
    // for an item when Product availability has specified the allowed sources.
-   const routeOptions=supplierChoices.map(v=>[v,v,available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
+   const routeOptions=routeChoices(line,route,available);
    const detail=`<input aria-label="${esc(name+" product or variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="${typed?"Enter Thali / Katori type":linen?"e.g. White, Damask":"e.g. Gold, Silver, Black"}">`;
    if(!candidateRows.has(category))candidateRows.set(category,[]);
    candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td>${detail}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,route)}</select></td><td class="num"><input aria-label="${esc(name+" "+s.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${sessionIndex}" data-qty="${id}" placeholder="${recommended(id,s)}" value="${qty??""}"></td><td class="num" data-summary="${id}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
+  }
+
+  // Additional varieties are separate saved lines, not overrides of the base
+  // formula row. They never inherit an automatic quantity.
+  for(const extra of order.extraLines){
+   const {key,category,baseId:id}=extra;
+   const selected=!!id&&items[id]?.[0]===category,name=selected?items[id][1]:"";
+   const glass=category==="Glass Ware",typed=id==="THALI"||id==="KATORI";
+   const catalogSku=extra.sku||(selected?order.lines[id]?.sku:"")||"";
+   const product=(glass?products:typed?equipmentProducts:[]).find(p=>p.id===catalogSku);
+   const pack=glass&&Number.isSafeInteger(product?.pack)&&product.pack>1?product.pack:1;
+   const counts=sessions.map(sess=>({hall:hall(sess),qty:Number(extra.qty?.[sess.name])||0}));
+   const active=counts.some(c=>c.qty>0),route=selected?effective(id,extra):unitRoute;
+   const provided=route===venueRoute;
+   const deliveries=selected?deliveryRows(counts,provided?1:pack,reuseWithinHall(id,extra,order)):[];
+   if(active&&!selected)issues.add("Choose an item for the added "+(categoryName[category]||category)+" row.");
+   if(active&&!extra.variety.trim())issues.add("Enter a separate variety for "+name+" (additional row).");
+   if(active&&!route)issues.add("Choose a route for "+name+" (additional row).");
+   for(const d of deliveries){
+    if(!d.hall)issues.add("Enter the delivery hall.");
+    if(provided){venueSnapshot.push({hall:d.hall,name:product?.name||name,qty:d.qty,variety:extra.variety});continue;}
+    if(route&&d.order!=null)deliverySnapshot.push({id,lineKey:key,hall:d.hall,name:product?.name||name,variety:extra.variety,source:route,qty:d.qty,pack,order:d.order});
+    const loc=route+" · "+d.hall;
+    if(!groups.has(loc))groups.set(loc,[]);
+    groups.get(loc).push([product?.name||name,extra.variety,d.qty,glass?(pack>1?d.order+" crate(s) × "+pack:d.order+" each"):d.order]);
+   }
+   const sum=provided?(active?"Venue provided":"—"):deliveries.reduce((n,d)=>n+(d.order||0),0)+(glass?(pack>1?" crates":" each"):"");
+   summaries.set(key,sum);
+   if(!includeRows||(filter&&filter!=="*"&&filter!==category))continue;
+   if(!candidateRows.has(category))candidateRows.set(category,[]);
+   const itemChoices=[["","Choose item…"],...rows.filter(([,r])=>r[0]===category).map(([itemId,r])=>[itemId,r[1]])];
+   const available=selected?availableFor(id,product,glass,typed):sourceList;
+   const routeOptions=routeChoices(extra,route,available);
+   const qty=extra.qty?.[sessions[sessionIndex].name];
+   const itemCell=`<select data-extra-base="${esc(key)}" aria-label="Additional ${esc(categoryName[category]||category)} item">${options(itemChoices,id)}</select>
+    <button type="button" class="cclg-extra-remove" data-remove-extra="${esc(key)}" aria-label="Remove additional variety" title="Remove this variety">×</button>`;
+   const variety=`<input data-extra-key="${esc(key)}" data-extra-line="variety" aria-label="Additional ${esc(name||category)} variety" value="${esc(extra.variety)}" maxlength="120" placeholder="e.g. Gold, Silver, Black">`;
+   const routeSelect=`<select data-extra-key="${esc(key)}" data-extra-line="source" aria-label="Additional ${esc(name||category)} route" ${selected?"":"disabled"}>${options(routeOptions,route)}</select>`;
+   const qtyInput=`<input data-extra-key="${esc(key)}" data-extra-qty type="number" min="0" max="1000000" step="1" aria-label="Additional ${esc(name||category)} ${esc(sessions[sessionIndex].name)} quantity" value="${qty??""}" placeholder="0" ${selected?"":"disabled"}>`;
+   const reuse=selected&&(items[id][3]||glass)?`<input type="checkbox" data-extra-key="${esc(key)}" data-extra-line="reuse" aria-label="Reuse additional ${esc(name)} in the same hall" ${extra.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—";
+   candidateRows.get(category).push(`<tr class="cclg-extra-row" data-extra-row="${esc(key)}"><td>${itemCell}</td><td>${variety}</td><td>${routeSelect}</td><td class="num">${qtyInput}</td><td class="num" data-extra-summary="${esc(key)}">${esc(sum)}</td><td class="cclg-reuse">${reuse}</td></tr>`);
   }
   preview=[...groups].map(([loc,lines])=>"<section><h3>"+esc(loc)+"</h3>"+table(["Item","Variety","Required","Order"],lines.map(l=>"<tr>"+l.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join(""))+"</section>").join("");
   problems=[...issues];
   if(!includeRows)return summaries;
   const head=["Item","Product / variety","Route","Session qty","Order total","Reuse"];
-  for(const [category,list] of candidateRows)output.push(`<tbody><tr class="cclg-category"><th scope="rowgroup" colspan="6">${esc(categoryName[category]||category)}</th></tr>${list.join("")}</tbody>`);
+  for(const [category,list] of candidateRows)output.push(`<tbody><tr class="cclg-category"><th scope="rowgroup" colspan="6"><span>${esc(categoryName[category]||category)}</span><button type="button" class="cclg-category-add" data-add-category="${esc(category)}" aria-label="Add item in ${esc(categoryName[category]||category)}" title="Add another item / variety">+</button></th></tr>${list.join("")}</tbody>`);
   return `<div class="grid cclg-items"><table><thead><tr>${head.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead>${output.join("")||'<tbody><tr><td colspan="6">No active quantities. Select a category to add an item.</td></tr></tbody>'}</table></div>`;
  }
 
