@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {groupPlanningEvents} from "../public/planning-report.mjs";
+const idList=group=>group.rows.map(row=>row.event.id);
+const event=(id,date,data={})=>({id,date,no:id,sessions:[],...data});
+test("Drinks reports group by actual sessions without counting an event twice in one package",()=>{
+ const a=event("a","2026-11-24",{
+  sessions:[{name:"Breakfast"},{name:"Lunch"},{name:"Dinner"}],
+  drinkPackages:{"Breakfast + Lunch":{base:"Soft Drink Package"},Reception:{base:"No drinks",alcohol:true},Dinner:{base:"Table Drink Package",alcohol:true}}
+ });
+ const b=event("b","2026-11-03",{sessions:[{name:"Dinner"}],drinkPackages:{Dinner:{base:"Soft Drink Package"}}});
+ const c=event("c","2026-11-02",{sessions:[{name:"Hi Tea"}]});
+ const report=groupPlanningEvents([a,b,c],"packages");
+ const by=name=>report.find(g=>g.label===name);
+ assert.deepEqual(idList(by("Soft Drink Package")),["b","a"]);
+ assert.deepEqual(by("Soft Drink Package").rows[1].details,["Breakfast","Lunch"]);
+ assert.deepEqual(by("Alcohol Package").rows[0].details,["Dinner"],"Do not report Reception if there is no Reception session");
+ assert.deepEqual(idList(by("Table Drink Package")),["a"]);
+ assert.deepEqual(idList(by("Package not set")),["c"]);
+});
+test("Supplier reports deduplicate assignments, include finalized CCLG sources and filter by service",()=>{
+ const a=event("a","2026-11-19",{drinkSupplier:"Example Supplier",bookings:{Linen:{supplier:"  EXAMPLE Supplier  "},CCG:{supplier:"Other Hire"}},
+  cclg:{deliveries:[{source:"Other Hire"},{source:"Warehouse / Unit"},{source:"Warehouse"},{source:"Other Hire"},{source:"Venue provided"},{source:"Unassigned"}]}});
+ const b=event("b","2026-11-03",{bookings:{Ice:{supplier:"Example Supplier"}}});
+ const all=groupPlanningEvents([a,b],"suppliers");
+ assert.deepEqual(all.map(g=>g.label),["Example Supplier","Other Hire","Warehouse / Unit"]);
+ assert.deepEqual(idList(all[0]),["b","a"]);
+ assert.deepEqual(all[0].rows[1].details,["Drinks","Linen"]);
+ assert.deepEqual(all[1].rows[0].details,["CCLG"]);
+ const linen=groupPlanningEvents([a,b],"suppliers",{service:"Linen"});
+ assert.deepEqual(linen.map(g=>[g.label,idList(g)]),[["EXAMPLE Supplier",["a"]],["No supplier recorded",["b"]]]);
+});
+test("Planner, venue and staffing groupings distinguish identities and use only supplied events",()=>{
+ const a=event("a","2026-11-04",{plannerId:"1",venueId:"venue-a",staffing:{teamId:"team-a"}});
+ const b=event("b","2026-11-05",{plannerId:"2",venueId:"venue-a"});
+ const c=event("c","2026-11-06");
+ const directory={people:[{id:"1",name:"A Planner"},{id:"2",name:"A Planner"}],venues:[{id:"venue-a",name:"Example Hall"}],teams:[{id:"team-a",name:"Agency A"}]};
+ const planners=groupPlanningEvents([a,b,c],"planners",directory);
+ assert.deepEqual(planners.map(g=>[g.id,g.label,idList(g)]),[
+  ["id:1","A Planner",["a"]],["id:2","A Planner",["b"]],["missing","Unassigned planner",["c"]]
+ ]);
+ assert.deepEqual(groupPlanningEvents([a],"planners",directory).flatMap(idList),["a"]);
+ assert.deepEqual(groupPlanningEvents([a,b],"venues",directory).map(g=>[g.label,idList(g)]),[["Example Hall",["a","b"]]]);
+ assert.deepEqual(groupPlanningEvents([a,b],"staffing",directory).map(g=>[g.label,idList(g)]),[["Agency A",["a"]],["No staffing agency assigned",["b"]]]);
+});

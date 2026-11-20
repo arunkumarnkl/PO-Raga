@@ -207,7 +207,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/products-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css","/cclg-ui.mjs","/cclg-engine.mjs","/cclg-rules.mjs"].includes(p)){res.statusCode=404;return res.end();}
+  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/products-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-report.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css","/cclg-ui.mjs","/cclg-engine.mjs","/cclg-rules.mjs"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
@@ -261,11 +261,11 @@ async function verifyPlanningHandoff(page,base){
  await import("../public/planning-engine.mjs");
  const E=globalThis.WeeklyPlanning;
  const event={...E.blankEvent(plannedEventId,"period-test","2026-11-21"),no:"WP-21",title:"Planned reception",venueId:"test-venue",
-  plannerId:"11",arrivalTime:"00:20",hall:"Main Hall",
+  plannerId:"11",drinkSupplier:"Example Drinks Ltd",arrivalTime:"00:20",hall:"Main Hall",
   sessions:[{name:"Breakfast",pax:75},{name:"Lunch",pax:90,hall:"Garden"},{name:"Reception",pax:110,hall:"Terrace"},{name:"Dinner",pax:130,hall:"Ballroom"}]};
  planningState={plans:[{id:"period-test",mode:"Mon–Sun",start:"2026-11-16",end:"2026-11-22"}],events:[event],
   venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{Ice:{status:"Provided"}}}],
-  fields:["Ice","Linen"],people:[],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
+  fields:["Ice","Linen"],people:[{id:"11",name:"Event Lead"}],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
  const priorCreates=creates,priorUpdates=updates;
  const openPackages=async()=>{
   if(!await page.locator("#planning-workspace").isVisible()){
@@ -392,6 +392,27 @@ async function verifyPlanningHandoff(page,base){
  await page.evaluate(()=>{window.print=()=>{window.planningPrinted=document.body.classList.contains("printing-planning")&&document.querySelector("#planning-host").shadowRoot.getElementById("print-area").textContent.includes("Planning Report");};});
  await page.getByRole("button",{name:"Print planning report",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.planningPrinted),true);
+ await page.getByLabel("Report period",{exact:true}).selectOption("month");
+ await page.getByLabel("Month",{exact:true}).fill("2026-11");
+ await page.getByLabel("Group by",{exact:true}).selectOption("packages");
+ const report=page.locator("#screen");
+ await report.getByRole("heading",{name:/Soft Drink Package/}).waitFor();
+ await report.getByRole("heading",{name:/Alcohol Package/}).waitFor();
+ assert.match(await report.innerText(),/1 unique event/);
+ await page.getByLabel("Group by",{exact:true}).selectOption("suppliers");
+ await page.getByLabel("Supplier service",{exact:true}).selectOption("Drinks");
+ await report.getByRole("heading",{name:/Example Drinks Ltd/}).waitFor();
+ assert.match(await report.innerText(),/WP-21/);
+ await page.getByLabel("Report period",{exact:true}).selectOption("year");
+ await page.getByLabel("Year",{exact:true}).fill("2026");
+ await page.getByLabel("Group by",{exact:true}).selectOption("planners");
+ await report.getByRole("heading",{name:/Event Lead/}).waitFor();
+ assert.equal(await report.getByRole("button",{name:/WP-21/}).count(),1);
+ await page.getByLabel("Show group",{exact:true}).selectOption("id:11");
+ await page.getByRole("button",{name:"Print planning report",exact:true}).click();
+ const print=await page.evaluate(()=>document.querySelector("#planning-host").shadowRoot.getElementById("print-area").textContent);
+ assert.match(print,/Planners.*Event Lead.*WP-21/s);
+ await page.getByLabel("Report period",{exact:true}).selectOption("week");
  await page.getByRole("button",{name:"Back to Planning Sheet",exact:true}).click();
  await page.getByRole("button",{name:"CCLG PO",exact:true}).click();
  await page.getByRole("heading",{name:"Standalone CCLG orders",exact:true}).waitFor();

@@ -1,0 +1,70 @@
+export const REPORT_VIEWS=[["overview","Overview"],["packages","Drinks packages"],["suppliers","Suppliers"],["planners","Planners"],["venues","Venues"],["staffing","Staffing agencies"]];
+export const SUPPLIER_SERVICES=["Drinks","CCLG","Linen","Ice"];
+const order=new Intl.Collator("en-GB",{numeric:true,sensitivity:"base"});
+const label=value=>String(value??"").trim().replace(/\s+/g," ");
+const key=value=>label(value).toLowerCase();
+const missing={packages:"Package not set",suppliers:"No supplier recorded",planners:"Unassigned planner",venues:"Venue not set",staffing:"No staffing agency assigned"};
+const fallback=kind=>[{id:"missing",label:missing[kind]}];
+const group=(name,detail)=>({id:"name:"+key(name),label:label(name),detail});
+function packages(event){
+ const saved=new Map(Object.entries(event.drinkPackages||{}).map(([meal,entry])=>[key(meal),entry])),rows=[];
+ for(const session of event.sessions||[]){
+  const meal=label(session.name),mealKey=key(meal),entry=saved.get(mealKey)??(["breakfast","lunch"].includes(mealKey)?saved.get("breakfast + lunch"):null);
+  if(!entry||!meal)continue;
+  const base=label(entry.base);
+  if(base&&base!=="No drinks")rows.push(group(base,meal));
+  if(entry.alcohol===true)rows.push(group("Alcohol Package",meal));
+  if(base==="No drinks"&&!entry.alcohol)rows.push(group("No package selected",meal));
+ }
+ return rows.length?rows:fallback("packages");
+}
+function suppliers(event,service){
+ const bookings=event.bookings||{};
+ const pairs=[
+  ["Drinks",event.drinkSupplier],["CCLG",bookings.CCG?.supplier],
+  ["Linen",bookings.Linen?.supplier],["Ice",bookings.Ice?.supplier],
+  ...(event.cclg?.deliveries||[]).map(line=>["CCLG",line.source])
+ ];
+ const selected=pairs.filter(([kind,name])=>label(name)&&!["venue provided","unassigned"].includes(key(name))&&(!service||service===kind))
+  .map(([kind,name])=>group(["warehouse","warehouse / unit"].includes(key(name))?"Warehouse / Unit":name,kind));
+ return selected.length?selected:fallback("suppliers");
+}
+function assigned(kind,id,lookup){
+ if(!id)return fallback(kind);
+ return [{id:"id:"+id,label:lookup.get(id)||({
+  planners:"Planner not in directory",venues:"Venue not in directory",staffing:"Agency not in directory"
+ })[kind]}];
+}
+export function groupPlanningEvents(events,kind,{people=[],venues=[],teams=[],service=""}={}){
+ // Work only with events already projected for the current account.
+ const mapById=rows=>new Map(rows.map(row=>[String(row.id),row.name]));
+ const plannerNames=mapById(people),venueNames=mapById(venues),teamNames=mapById(teams),groups=new Map();
+ for(const event of events){
+  const entries=kind==="packages"?packages(event):kind==="suppliers"?suppliers(event,service):
+   kind==="planners"?assigned(kind,event.plannerId,plannerNames):kind==="venues"?assigned(kind,event.venueId,venueNames):
+   kind==="staffing"?assigned(kind,event.staffing?.teamId,teamNames):[];
+  for(const {id,label,detail} of entries){
+   if(!groups.has(id))groups.set(id,{id,label,rows:new Map()});
+   const rows=groups.get(id).rows;
+   if(!rows.has(event.id))rows.set(event.id,{event,details:new Set()});
+   if(detail)rows.get(event.id).details.add(detail);
+  }
+ }
+ return [...groups.values()]
+  .sort((a,b)=>(a.id==="missing")-(b.id==="missing")||order.compare(a.label,b.label)||order.compare(a.id,b.id))
+  .map(({id,label,rows})=>({id,label,rows:[...rows.values()]
+   .sort((a,b)=>a.event.date.localeCompare(b.event.date)||order.compare(a.event.no||"",b.event.no||"")||order.compare(a.event.id,b.event.id))
+   .map(({event,details})=>({event,details:[...details]}))}));
+}
+export function renderGroupedReport(groups,{kind,html,table,td,dateText,eventLabel,venueName,plannerName,statusLabel}){
+ const detail=kind==="packages"?"Package sessions":kind==="suppliers"?"Assigned services":"Session guests";
+ return groups.map(({label,rows})=>{
+  const content=rows.map(({event:e,details})=>{
+   const sessions=(e.sessions||[]).map(s=>s.name+" · "+s.pax);
+   return "<tr>"+td(html(dateText(e.date,true)))+td(eventLabel(e))+td(html(venueName(e)))+td(html(plannerName(e)))+
+    td((["packages","suppliers"].includes(kind)?details:sessions).map(s=>"<div>"+html(s)+"</div>").join("")||"—")+td(statusLabel(e,details).map(s=>"<div>"+html(s)+"</div>").join("")||"—")+"</tr>";
+  }).join("");
+  return '<section class="report-group"><h2>'+html(label)+' <small>'+rows.length+(rows.length===1?" event":" events")+'</small></h2>'+
+   table(["Date","Event","Venue","Planner",detail,"Status"],content,"planning-report")+"</section>";
+ }).join("")||"<p>No events match this report.</p>";
+}

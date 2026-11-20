@@ -225,3 +225,7 @@ dialog:has(#cclg-work){width:min(1200px,98vw)}
  #print-area table.weekly{width:100%;table-layout:fixed}
  #print-area table.weekly td,#print-area table.weekly th{overflow-wrap:anywhere;line-height:1.2;padding:3px}
 }
+
+.report-controls{margin-bottom:14px;padding:10px;background:var(--pale);border:1px solid var(--line)}
+.report-group{margin:16px 0}.report-group h2 small{margin-left:7px;font-weight:500}
+@media print{.report-group h2{break-after:avoid}.report-group .grid{border:0}}
