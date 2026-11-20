@@ -88,7 +88,7 @@ test("Saved role permissions apply to current sessions, enforce individual actio
   assert.deepEqual(original.roles.find(x=>x.role==="Standard user").permissions,defaults("Standard user"));
   assert.equal((await req(env,path,user,"POST",body)).status,403);
   assert.equal((await req(env,path,{Cookie:owner.Cookie},"POST",body)).status,403);
-  assert.equal((await req(env,path,owner,"POST",{...body,role:"Admin"})).status,422);
+  assert.equal((await req(env,path,owner,"POST",{...body,role:"Admin",permissions:defaults("Admin")})).status,200);
   assert.equal((await req(env,path,owner,"POST",body)).status,200);
   assert.equal((await req(env,path,owner,"POST",body)).status,409);
   assert.equal((await (await req(env,"/api/auth/me",user)).json()).permissions.orders.length,1);
@@ -197,5 +197,36 @@ test("bad stored policy does not prevent loading the other permission cards or g
   assert.equal(affected.needsRepair,true);
   assert.deepEqual(affected.permissions,defaults(""));
   assert.equal(roles.find(x=>x.role==="Bartenders").permissions.recipeBook[0],"view");
+ }finally{sql.close();}
+});
+
+test("Director and Finance policies are editable without relaxing protected account controls",async()=>{
+ const {sql,env}=fixture();
+ try{
+  const h=await seed(sql),owner=h.get(admin),planner=h.get(staff),finance=h.get(bart);
+  sql.prepare("INSERT INTO weekly_planning_members (user_id,role) VALUES (?,?)").run(staff,"GM");
+  sql.prepare("INSERT INTO auth_staff_access(user_id,finance) VALUES (?,1)").run(bart);
+  const hBefore=await (await req(env,"/api/auth/me",planner)).json();assert.equal(hBefore.policyRole,"GM");assert.equal(hBefore.planningOnly,true);
+  const save=(role,permissions,expectedRevision=0)=>req(env,"/api/admin/roles",owner,"POST",{role,permissions,expectedRevision});
+  assert.equal((await save("GM",{planning:["view"],staffTiming:["view"]})).status,200);
+  assert.equal((await req(env,"/api/planning",planner,"POST",{})).status,403);
+  assert.equal((await save("Finance",{planning:["view"],staffTiming:["view"],orders:["view","edit"],word:["view"]})).status,200);
+  const p=await (await req(env,"/api/auth/me",finance)).json();
+  assert.ok(p.permissions.orders.includes("edit"));
+  assert.equal((await req(env,"/api/admin/roles",finance)).status,403);
+  assert.equal((await save("Admin",{planning:["view"]})).status,200);
+  assert.equal((await req(env,"/api/admin/roles",owner)).status,200);
+ }finally{sql.close();}
+});
+
+test("Section appearance can override and inherit the app-wide theme",async()=>{
+ const {sql,env}=fixture();
+ try{
+  const h=await seed(sql),owner=h.get(admin),url="/api/po/workspace-settings";
+  const set=(scope,theme)=>req(env,url,owner,"POST",{scope,theme,navigation:"tabs"});
+  assert.equal((await set("workspace","grey")).status,200);
+  assert.deepEqual((await (await set("linen","dark")).json()).sectionThemes,{linen:"dark"});
+  assert.equal((await (await req(env,url,h.get(staff))).json()).theme,"grey");
+  assert.equal((await (await set("linen","inherit")).json()).sectionThemes,undefined);
  }finally{sql.close();}
 });

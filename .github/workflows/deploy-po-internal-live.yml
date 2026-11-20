@@ -159,8 +159,12 @@ jobs:
         run: |
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0015_po_email_templates.sql
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0016_cclg_orders.sql
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0017_po_workspace_appearance.sql
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0018_po_role_policies.sql
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT singleton,templates FROM po_email_templates LIMIT 0"
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT id,revision FROM cclg_orders LIMIT 0"
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT scope,theme FROM po_workspace_appearance LIMIT 0"
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT role,permissions_json,revision FROM po_role_policies LIMIT 0"
       - name: Populate product SKUs and missing CCLG equipment
         run: |
           set -euo pipefail
@@ -234,7 +238,11 @@ jobs:
                grep -qF 'Staffing Contacts' <<< "$planjs" &&
                grep -qF 'id="open-cclg"' <<< "$html" &&
                grep -qF 'id="admin-email-templates"' <<< "$html" &&
-               grep -qF 'New standalone CCLG PO' <<< "$planjs" &&
+               grep -qF 'id="open-linen"' <<< "$html" &&
+               grep -qF 'openPlanningPanel("CCLG",null,"fresh-order")' <<< "$appjs" &&
+               grep -qF 'openPlanningPanel("Linen",null,"fresh-order")' <<< "$appjs" &&
+               grep -qF 'Open Menu Studio' <<< "$planjs" &&
+               grep -qF 'Why this quantity' <<< "$(curl --max-time 10 -fsSL "$host/cclg-ui.mjs?revision=$GITHUB_SHA-$attempt")" &&
                grep -qF 'id="open-planning-report"' <<< "$html" &&
                grep -qF 'Print planning sheet' <<< "$planjs" &&
                grep -qF 'Supplier service' <<< "$planjs" &&

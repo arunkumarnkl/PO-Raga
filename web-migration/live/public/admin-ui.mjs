@@ -122,30 +122,22 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","Warehouse"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","recipes","formulas","users","company","email","appearance","staffing","staffmatrix"];
+ const panes=["vendors","ingredients","recipes","formulas","users","company","email","appearance","staffing","staffmatrix","cclgformulas"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix","cclgformulas"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff"};
  const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner · Planning only",description:"Edit owned events without PO access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
- function planningPolicy(role,key){
-  if(!["planning","staffTiming"].includes(key))return [];
-  if(role==="Admin")return key==="planning"?[...ACTIONS]:["view","edit"];
-  if(role==="GM")return ["view","edit"];
-  if(["Planner","Standard user"].includes(role))return ["view","edit"];
-  return role==="Finance"?["view"]:[];
- }
- const planningFeatures={planning:{label:"Weekly Planning",description:"Open and manage the Planning Sheet.",scope:"Based on the account’s Planning access",actions:ACTIONS},staffTiming:{label:"Staffing Planner",description:"View or edit staffing headcounts and shifts.",scope:"Based on the account’s Planning access",actions:["view","edit"]}};
  function updateRoleMatrix(){
   const entry=roleSet();if(!entry)return;
-  const protectedRole=entry.role==="Admin",planningOnly=Boolean(planningRoles[entry.role]),cards=$("role-cards");cards.replaceChildren();
+  const protectedRole=entry.role==="Admin",cards=$("role-cards");cards.replaceChildren();
   for(const row of roleRows){
    const card=el("button");card.type="button";card.className="secondary role-card";
    card.setAttribute("aria-pressed",String(row.role===roleSelected));
    card.append(el("strong",roleLabels[row.role]||planningRoles[row.role]?.name||row.role),el("span",ROLE_DESCRIPTIONS[row.role]||planningRoles[row.role]?.description));
-   if(row.role==="Admin")card.append(el("small","Protected"));
+   if(row.role==="Admin")card.append(el("small","Account administration protected"));
    card.addEventListener("click",()=>{
     if(row.role===roleSelected)return;
     if(JSON.stringify(roleDraft)!==JSON.stringify(roleSet().permissions)&&!window.confirm("Discard unsaved permission changes?"))return;
@@ -153,16 +145,16 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    });cards.append(card);
   }
   $("role-selected").textContent=roleLabels[entry.role]||planningRoles[entry.role]?.name||entry.role;
-  $("role-scope").textContent=protectedRole?"Operations Manager access is protected.":planningOnly?"This role’s fixed access is shown below.":entry.needsRepair?"Unreadable policy. Access stays restricted until repaired.":"Changes apply to everyone with this role. PO ownership does not change.";
+  $("role-scope").textContent=entry.needsRepair?"Unreadable policy. Access stays restricted until repaired.":"Changes apply to everyone with this role. PO ownership does not change.";
   const body=$("role-permissions-body");body.replaceChildren();
-  for(const [key,feature] of Object.entries({...planningFeatures,...FEATURES})){
+  for(const [key,feature] of Object.entries(FEATURES)){
    const row=el("tr"),heading=el("th");heading.scope="row";heading.append(el("strong",feature.label),el("small",feature.description));row.append(heading);
    for(const action of ACTIONS){
     const cell=el("td");row.append(cell);
     if(!feature.actions.includes(action)||feature.adminOnly&&!protectedRole){cell.textContent="—";continue;}
-    const fixedPlanning=Object.hasOwn(planningFeatures,key),checkbox=el("input");
-    checkbox.type="checkbox";checkbox.checked=(fixedPlanning?planningPolicy(entry.role,key):entry.role==="Finance"&&["orders","word"].includes(key)?["view"]:roleDraft[key]).includes(action);
-    checkbox.disabled=protectedRole||planningOnly||fixedPlanning||key==="word"&&!roleDraft.orders.includes("view");
+    const checkbox=el("input");
+    checkbox.type="checkbox";checkbox.checked=(roleDraft[key]||[]).includes(action);
+    checkbox.disabled=feature.adminOnly||key==="word"&&!roleDraft.orders.includes("view")||key==="staffTiming"&&!roleDraft.planning.includes("view");
     checkbox.setAttribute("aria-label",feature.label+" "+action);
     checkbox.addEventListener("change",()=>{
      const set=new Set(roleDraft[key]);
@@ -170,6 +162,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      else if(action==="view")set.clear();else set.delete(action);
      roleDraft[key]=ACTIONS.filter(a=>set.has(a));
      if(key==="orders"&&!set.has("view"))roleDraft.word=[];
+     if(key==="planning"&&!set.has("view"))roleDraft.staffTiming=[];
      $("role-status").textContent="Unsaved changes";
      updateRoleMatrix();
      [...body.querySelectorAll("input")].find(node=>node.getAttribute("aria-label")===checkbox.getAttribute("aria-label"))?.focus();
@@ -177,16 +170,16 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    }
    row.append(el("td",feature.scope));body.append(row);
   }
-  $("role-reset").disabled=protectedRole||planningOnly;
-  $("role-save").disabled=protectedRole||planningOnly||!entry.needsRepair&&JSON.stringify(roleDraft)===JSON.stringify(entry.permissions);
+  $("role-reset").disabled=false;
+  $("role-save").disabled=!entry.needsRepair&&JSON.stringify(roleDraft)===JSON.stringify(entry.permissions);
  }
  async function loadRoleMatrix(){
-  const data=await call("/api/admin/roles");roleRows=[...data.roles,...Object.keys(planningRoles).map(role=>({role,permissions:defaults("")}))];
+  const data=await call("/api/admin/roles");roleRows=data.roles;
   roleDraft=structuredClone(roleSet().permissions);updateRoleMatrix();
  }
  $("role-reset").addEventListener("click",()=>{roleDraft=defaults(roleSelected);$("role-status").textContent="Defaults ready to save";updateRoleMatrix();});
  $("role-save").addEventListener("click",async()=>{
-  const entry=roleSet();if(!entry||entry.role==="Admin"||planningRoles[entry.role])return;
+  const entry=roleSet();if(!entry)return;
   const role=roleSelected;
   if(!window.confirm("Apply these permissions to everyone with the "+role+" role?"))return;
   $("role-save").disabled=true;
@@ -738,26 +731,34 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  });
  const navChoice=$("admin-po-navigation"),appearanceSave=$("admin-po-save-appearance"),appearanceStatus=$("admin-po-appearance-status");
  const navDescriptions={tabs:"Jump directly to any step. Tabs stay visible as you scroll.",wizard:"Follow three screens in order using Next and Back.",workbench:"Keep the calculation table visible with fold-away event details and an inline preview."};
- const themes=[...document.querySelectorAll('input[name="po-admin-theme"]')];
+ const themeChoice=$("admin-po-theme"),themeScope=$("admin-theme-scope");
+ let appearanceData=null;
+ function applyAppearanceChoice(){
+  const global=themeScope.value==="workspace";
+  themeChoice.options[0].disabled=global;
+  themeChoice.value=global?appearanceData?.theme||"plum":appearanceData?.sectionThemes?.[themeScope.value]||"inherit";
+  navChoice.disabled=!global;
+ }
+ themeScope.addEventListener("change",applyAppearanceChoice);
  const showNavDescription=()=>$("admin-po-nav-description").textContent=navDescriptions[navChoice.value]||"";
  navChoice.addEventListener("change",showNavDescription);
- function lockAppearance(locked){for(const field of [navChoice,...themes,appearanceSave])field.disabled=locked;}
+ function lockAppearance(locked){for(const field of [navChoice,themeChoice,themeScope,appearanceSave])field.disabled=locked;}
  async function showAppearanceSettings(){
   lockAppearance(true);appearanceStatus.textContent="Loading workspace appearance…";
   try{
    const state=await call("/api/po/workspace-settings");
    navChoice.value=state.navigation;
-   for(const input of themes)input.checked=input.value===state.theme;
-   showNavDescription();appearanceStatus.textContent="";lockAppearance(false);
+   appearanceData=state;
+   showNavDescription();appearanceStatus.textContent="";lockAppearance(false);applyAppearanceChoice();
   }catch(e){appearanceStatus.textContent=e.message;}
  }
  appearanceSave.addEventListener("click",async()=>{
   if(!paneAllowed("appearance"))return;
-  const request={navigation:navChoice.value,theme:themes.find(input=>input.checked)?.value};
+  const request={navigation:navChoice.value,theme:themeChoice.value,scope:themeScope.value};
   lockAppearance(true);appearanceStatus.textContent="Saving appearance…";
-  try{onWorkspaceAppearance(await call("/api/po/workspace-settings","POST",request));appearanceStatus.textContent="Workspace appearance saved for everyone.";}
+  try{appearanceData=await call("/api/po/workspace-settings","POST",request);onWorkspaceAppearance(appearanceData);appearanceStatus.textContent="Appearance saved.";}
   catch(e){appearanceStatus.textContent=e.message;}
-  finally{lockAppearance(false);}
+  finally{lockAppearance(false);applyAppearanceChoice();}
  });
  const profileFields={companyName:"admin-company-name",address:"admin-company-address",phone:"admin-company-phone",email:"admin-company-email",website:"admin-company-website",vatNumber:"admin-company-vat",registrationNumber:"admin-company-registration",purchasingContact:"admin-company-purchasing-contact",poFooter:"admin-company-footer"};
  const profileSave=$("admin-company-profile-save"),profileStatus=$("admin-company-profile-status");
@@ -846,6 +847,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    opsRoot.innerHTML='<link rel="stylesheet" href="/planning.css"><div id="role-label" hidden></div><nav id="navigation" hidden></nav><p id="notice" class="notice" role="status" hidden></p><div id="screen"></div><dialog id="drawer"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><div id="print-area"></div>';
   }
   target.hidden=false;target.append(opsNode);
+  opsNode.dataset.poTheme=["staffing","staffmatrix"].includes(section)?appearanceData?.sectionThemes?.staffing||document.documentElement.dataset.poTheme:document.documentElement.dataset.poTheme;
   if(!opsMount)opsMount=import("./planning.mjs").then(module=>module.mountPlanning({host:opsRoot,section}));
   try{
    const panel=await opsMount;
@@ -880,6 +882,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     await Promise.allSettled([loadUsers(),loadOverview(),loadRoleMatrix()]);
    }
    else if(tab==="staffing")await showOperations(tab,$("admin-staffing-ops"));
+   else if(tab==="cclgformulas")await showOperations(tab,$("admin-cclg-formulas"));
    else if(tab==="staffmatrix")await showOperations(tab,$("admin-matrix-ops"));
    else if(tab==="company")await Promise.all([showCompanyProfile(),showLogoSettings()]);
    else if(tab==="email")await Promise.all([showEmailRouting(),showEmailTemplates(),import("./email-config-ui.mjs").then(m=>m.showEmailAccounts($("admin-email-config"),call))]);

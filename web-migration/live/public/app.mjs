@@ -35,8 +35,9 @@ function installTitleEditors(admin){
    if(id===active)$(toolButtons[i]).setAttribute("aria-current","page");
    else $(toolButtons[i]).removeAttribute("aria-current");
   });
-  for(const id of ["open-cclg","open-planning-report"])$(id).removeAttribute("aria-current");
+  for(const id of ["open-cclg","open-linen","open-planning-report","open-stock","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
+  setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
  }
 function recipeResults(){
  const query=$("recipe-filter").value.trim().toLowerCase(),out=$("recipe-results");
@@ -133,14 +134,20 @@ async function start(){
  try{const status=await call("/api/setup/status");show(status.needsSetup?"setup":"login");}
  catch(e){say(e.message);}
 }
-function applyWorkspaceAppearance(settings){
- const theme=["plum","sage","gold"].includes(settings?.theme)?settings.theme:"plum";
+let appearanceSettings=null,themeScope="workspace";
+function setThemeScope(scope=themeScope){
+ themeScope=scope;
+ const current=appearanceSettings?.sectionThemes?.[scope]||appearanceSettings?.theme;
+ const theme=["plum","sage","gold","grey","dark"].includes(current)?current:"plum";
  document.documentElement.dataset.poTheme=theme;
- poUI.setNavigation(settings?.navigation);
- const planningHost=$("planning-host");
- if(planningHost)planningHost.dataset.poTheme=theme;
+ const host=$("planning-host");if(host)host.dataset.poTheme=theme;
 }
-let planningUI=null,planningMountPromise=null,planningEpoch=0;
+function applyWorkspaceAppearance(settings){
+ appearanceSettings=settings;
+ poUI.setNavigation(settings?.navigation);
+ setThemeScope();
+}
+let selectedHistoryKind="CCLG",planningUI=null,planningMountPromise=null,planningEpoch=0;
 function resetPlanningWorkspace(){
  planningEpoch++;
  planningUI?.dispose();
@@ -171,7 +178,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      const mounted=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
       plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
-      createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
+      historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
       onPlanningTab:(next)=>{for(const id of ["open-planning","open-cclg","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
       onOpenPO:async(event,options={})=>{
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
@@ -190,11 +197,13 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
    if(tab!=="Plan"||planId||marker)await planningUI.openTab(tab,planId);
   }else await planningUI.openTab(tab,planId);
   if(epoch!==planningEpoch)return;
-  if(marker)await planningUI.refresh(planId,marker);
+  if(marker&&marker!=="fresh-order")await planningUI.refresh(planId,marker);
   if(epoch!==planningEpoch)return;
-  const activeButton=tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
-  for(const id of ["open-planning","open-cclg","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
+  const activeButton=tab==="Linen"?"open-linen":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
+  for(const id of ["open-planning","open-cclg","open-linen","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
   $(activeButton)?.setAttribute("aria-current","page");
+  setThemeScope(tab==="CCLG"?"cclg":tab==="Linen"?"linen":"planning");
+  if(marker==="fresh-order")planningUI.startOrder?.(tab==="Linen"?"Linen":"CCLG");
  }catch(e){
   if(epoch!==planningEpoch)return;
   planningMountPromise=null;
@@ -215,11 +224,13 @@ async function showProfile(profile){
  $("admin-studio").hidden=true;
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
  $("open-admin-studio").textContent=profile.role==="Admin"?"Admin Settings":"Manage Records";
- $("open-planning").hidden=!(profile.finance||profile.planningOnly||["Admin","Standard user"].includes(profile.role));
+ $("open-planning").hidden=!can(profile,"planning");
  $("open-planning-report").hidden=$("open-planning").hidden;
  $("open-planning-admin").hidden=true;
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
- $("open-cclg").hidden=profile.planningOnly||profile.finance||!can(profile,"orders");
+ $("open-cclg").hidden=profile.planningOnly||!can(profile,"orders")||!can(profile,"planning");
+ $("open-linen").hidden=$("open-cclg").hidden;
+ $("stored-po-type").hidden=$("open-cclg").hidden;
  $("open-po").hidden=profile.planningOnly||!can(profile,"orders","add");
  $("po-history-open").hidden=profile.planningOnly||!can(profile,"orders");
  $("open-recipes").hidden=profile.planningOnly||!can(profile,"recipeBook");
@@ -377,7 +388,10 @@ $("logout").addEventListener("click",async()=>{
  catch(e){say(e.message);}
 });
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
-$("open-cclg").addEventListener("click",()=>openPlanningPanel("CCLG"));
+$("open-cclg").addEventListener("click",()=>openPlanningPanel("CCLG",null,"fresh-order"));
+$("open-linen").addEventListener("click",()=>openPlanningPanel("Linen",null,"fresh-order"));
+$("po-history-open").addEventListener("click",()=>{$("stored-po-type").value="Drinks";});
+$("stored-po-type").addEventListener("change",e=>{if(e.target.value!=="Drinks"){selectedHistoryKind=e.target.value;openPlanningPanel("Order history");}});
 $("open-planning-report").addEventListener("click",()=>openPlanningPanel("Report"));
 $("open-stock").addEventListener("click",()=>openPlanningPanel("Stock"));
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));

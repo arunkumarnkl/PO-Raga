@@ -5,7 +5,10 @@ export const ROLE_DESCRIPTIONS={
  "Standard user":"Default: build orders, manage your own drafts and browse the Recipe Book.",
  Bartenders:"Default: browse the read-only Recipe Book."
 };
+export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","Finance"];
 export const FEATURES={
+ planning:{label:"Weekly Planning",description:"View, add, edit or delete planning events.",scope:"Planner access stays assignment-scoped",actions:ACTIONS},
+ staffTiming:{label:"Staffing Planner",description:"View or edit staffing headcounts and shifts.",scope:"Existing event scope applies",actions:["view","edit"]},
  orders:{label:"Purchase orders",description:"Create, open, edit, delete or restore drafts.",scope:"Own POs for Planners, all for Finance and Operations",actions:ACTIONS},
  word:{label:"Supplier Word orders",description:"Preview and download Word files for saved POs.",scope:"Requires PO view access",actions:["view"]},
  recipeBook:{label:"Recipe Book",description:"Browse ingredients, serving details and images.",scope:"Read only",actions:["view"]},
@@ -23,27 +26,33 @@ export const DATASET_FEATURE={
 };
 export function defaults(role){
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
+  ["GM","Planner","Standard user","Finance"].includes(role)&&["planning","staffTiming"].includes(key)?role==="Finance"?["view"]:key==="planning"&&role==="GM"?["view","add","edit"]:["view","edit"]:
+  role==="Finance"&&["orders","word"].includes(key)?["view"]:
   key==="recipeBook"&&["Standard user","Bartenders"].includes(role)?["view"]:
   role==="Standard user"&&key==="orders"?[...ACTIONS]:role==="Standard user"&&key==="word"?["view"]:[]]));
 }
-export function normalizePermissions(input){
+export function normalizePermissions(input,role=""){
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("INVALID_PERMISSIONS");
  const out=defaults("");
+ if(!Object.hasOwn(input,"planning"))out.planning=defaults(role).planning;
+ if(!Object.hasOwn(input,"staffTiming"))out.staffTiming=defaults(role).staffTiming;
  for(const [key,actions] of Object.entries(input)){
   const feature=Object.hasOwn(FEATURES,key)?FEATURES[key]:null;
-  if(!feature||!Array.isArray(actions)||new Set(actions).size!==actions.length||actions.some(x=>!feature.actions.includes(x))||feature.adminOnly&&actions.length)throw Error("INVALID_PERMISSIONS");
+  if(!feature||!Array.isArray(actions)||new Set(actions).size!==actions.length||actions.some(x=>!feature.actions.includes(x))||feature.adminOnly&&actions.length&&role!=="Admin")throw Error("INVALID_PERMISSIONS");
   if(actions.length&&!actions.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
   out[key]=ACTIONS.filter(x=>actions.includes(x));
  }
+ if(role==="Admin")out.accounts=[...ACTIONS];
+ if(out.staffTiming.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(out.word.length&&!out.orders.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  return out;
 }
 export function can(profile,feature,action="view"){
  if(!profile||profile.mustReset||profile.must_reset||!Object.hasOwn(FEATURES,feature)||!FEATURES[feature].actions.includes(action))return false;
- if(profile.finance)return action==="view"&&["orders","word"].includes(feature);
- if(profile.role==="Admin")return true;
- if(!["Standard user","Bartenders"].includes(profile.role)||FEATURES[feature].adminOnly)return false;
- const matrix=profile.permissions??defaults(profile.role);
+ if(FEATURES[feature].adminOnly)return profile.role==="Admin";
+ const role=profile.policyRole||(profile.finance?"Finance":profile.role);
+ if(!POLICY_ROLES.includes(role))return false;
+ const matrix=profile.permissions??defaults(role);
  const allowed=matrix[feature]||[];
  return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"));
 }

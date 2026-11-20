@@ -1,9 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ragasaan · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
 <header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
- <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-planning-report" class="secondary" hidden>Report</button><button type="button" id="open-po" class="secondary">Drinks PO</button><button type="button" id="open-cclg" class="secondary" hidden>CCLG PO</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
+ <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-planning-report" class="secondary" hidden>Report</button><button type="button" id="open-po" class="secondary">Drinks PO</button><button type="button" id="open-cclg" class="secondary" hidden>CCLG PO</button><button type="button" id="open-linen" class="secondary" hidden>Linen PO</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
  <button type="button" id="open-stock" class="secondary" data-operations-link hidden>Stock &amp; Unit Control</button><button type="button" id="open-dispatch" class="secondary" hidden aria-hidden="true">From Unit</button>
- <button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button><button id="open-planning-admin" class="secondary" hidden>Planning Admin</button>
+ <a class="secondary po-menu-link" href="https://menustudio.arunkumarnkl.workers.dev/" target="_blank" rel="noopener noreferrer">Menu Studio</a><button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button><button id="open-planning-admin" class="secondary" hidden>Planning Admin</button>
  <details id="self-account"><summary>My account</summary><button id="open-password" class="secondary">Change password</button></details><button id="logout" class="secondary">Sign out</button><small id="who"></small>
 </nav><span class="environment">STAGING BUILD · SECURE PO</span></header>
 <main>
@@ -245,7 +245,7 @@
     </section>
   </form>
 </section>
-<section id="po-history" class="panel" hidden>
+<section id="po-history" class="panel" hidden><label class="po-history-type">PO type <select id="stored-po-type"><option>Drinks</option><option>CCLG</option><option>Linen</option></select></label>
   <div class="workspace-head"><div><h2 data-section-title="stored">Stored Purchase Orders</h2><p>Browse folders and select a PO to preview it.</p></div><button type="button" class="secondary" id="po-history-close">Close</button></div>
   <div class="po-history-workspace">
     <aside class="po-history-ribbon" aria-labelledby="po-history-folders">
@@ -271,7 +271,7 @@
     <button type="button" data-admin-tab="recipes" class="secondary">📒 Recipe Management</button>
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
     <button type="button" data-admin-tab="staffing" class="secondary">Agency Profile</button>
-    <button type="button" data-admin-tab="staffmatrix" class="secondary">Staffing Calculation Matrix</button>
+    <button type="button" data-admin-tab="cclgformulas" class="secondary">CCLG Calculations</button><button type="button" data-admin-tab="staffmatrix" class="secondary">Staffing Calculation Matrix</button>
     <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts &amp; Access</button>
     <button type="button" data-admin-tab="company" class="secondary">🏢 Company Profile</button>
     <button type="button" data-admin-tab="email" class="secondary">Email Configuration</button>
@@ -281,29 +281,20 @@
   <section class="admin-pane" data-admin-pane="appearance" hidden>
     <h3>Appearance</h3>
     <p>Choose the layout and colours for everyone using Ragasaan PO. These settings do not change purchase order data or Word files.</p>
-    <fieldset class="po-appearance-options">
-      <legend>Navigation style</legend>
-      <label>Workspace layout<select id="admin-po-navigation">
-        <option value="tabs">Top Tabs</option><option value="wizard">Guided Wizard</option><option value="workbench">Workbench</option>
+    <div class="po-compact-appearance">
+      <label>Navigation <select id="admin-po-navigation" aria-label="Navigation"><option value="tabs">Top Tabs</option><option value="wizard">Guided Wizard</option><option value="workbench">Workbench</option></select></label>
+      <label>Applies to <select id="admin-theme-scope" aria-label="Applies to"><option value="workspace">Entire app</option><option value="planning">Weekly Planning</option><option value="drinks">Drinks PO</option><option value="cclg">CCLG PO</option><option value="linen">Linen PO</option><option value="staffing">Staffing settings</option></select></label><label>Colour theme <select id="admin-po-theme" aria-label="Colour theme">
+       <option value="inherit">Use app theme</option><option value="plum">Classic Plum</option><option value="sage">Sage Linen</option><option value="gold">Signature Gold</option><option value="grey">Slate Grey</option><option value="dark">Dark</option>
       </select></label>
-      <p id="admin-po-nav-description" class="po-hint"></p>
-    </fieldset>
-    <fieldset class="po-appearance-options">
-      <legend>Colour theme</legend>
-      <div class="po-theme-choices">
-        <label><input type="radio" name="po-admin-theme" value="plum" checked><span class="po-theme-chip po-theme-plum" aria-hidden="true"></span>Classic Plum</label>
-        <label><input type="radio" name="po-admin-theme" value="sage"><span class="po-theme-chip po-theme-sage" aria-hidden="true"></span>Sage Linen</label>
-        <label><input type="radio" name="po-admin-theme" value="gold"><span class="po-theme-chip po-theme-gold" aria-hidden="true"></span>Signature Gold</label>
-      </div>
-    </fieldset>
-    <button type="button" id="admin-po-save-appearance" disabled>Save appearance</button>
-    <p id="admin-po-appearance-status" role="status"></p><div id="admin-grid-ops"></div>
+      <button type="button" id="admin-po-save-appearance" disabled>Save appearance</button>
+      <p id="admin-po-nav-description" class="po-hint" hidden></p><p id="admin-po-appearance-status" role="status"></p>
+    </div><div id="admin-grid-ops"></div>
   </section>
   <section class="admin-pane" data-admin-pane="company" hidden>
     <h3>Company Details</h3>
     <p>These details appear on generated Supplier and Warehouse Word purchase orders. Only Admins can update them.</p>
     <fieldset class="po-appearance-options">
-      <legend>Company profile</legend>
+      <legend>Company profile</legend><div class="po-compact-profile">
       <label>Company name<input id="admin-company-name" maxlength="180" autocomplete="organization"></label>
       <label>Address<textarea id="admin-company-address" rows="3" maxlength="500" autocomplete="street-address"></textarea></label>
       <label>Telephone<input id="admin-company-phone" maxlength="80" autocomplete="tel"></label>
@@ -313,13 +304,13 @@
       <label>Company registration number<input id="admin-company-registration" maxlength="80"></label>
       <label>Purchasing contact / signature<input id="admin-company-purchasing-contact" maxlength="180"></label>
       <label>PO footer note<textarea id="admin-company-footer" rows="2" maxlength="500"></textarea></label>
-      <button type="button" id="admin-company-profile-save" disabled>Save company details</button>
+      </div><button type="button" id="admin-company-profile-save" disabled>Save company details</button>
       <p id="admin-company-profile-status" role="status" aria-live="polite"></p>
     </fieldset>
   </section>
   <section class="admin-pane" data-admin-pane="email" hidden>
-    <div id="admin-email-config"></div>
-    <h3>Live email routing · Gmail sender</h3>
+    <div class="po-email-columns"><div id="admin-email-config"></div><div class="po-email-editor">
+    <h3>Live email routing · Gmail sender</h3><div class="po-email-routing-fields">
     <fieldset class="po-appearance-options">
       <legend>Staffing emails</legend>
       <label>Reply to<input id="admin-email-staffing" type="email"></label>
@@ -327,32 +318,32 @@
       <p class="po-hint">Set each To group in Staffing Agencies &amp; Rates.</p>
     </fieldset>
     <fieldset class="po-appearance-options">
-      <legend>Drinks and CCLG purchase orders</legend>
+      <legend>Drinks, CCLG and Linen purchase orders</legend>
       <label>Reply to<input id="admin-email-po" type="email"></label>
       <p class="po-hint">Set each To group in Vendors. Use the RAGASAAN-UNIT vendor for internal Warehouse POs.</p>
     </fieldset>
-    <button id="admin-email-routing-save" type="button">Save live email routing</button><p class="po-hint">Live staffing and PO dispatch use the connected Gmail account. The Ragasaan addresses above receive replies.</p>
+    </div><button id="admin-email-routing-save" type="button">Save live email routing</button><p class="po-hint">Live staffing and PO dispatch use the connected Gmail account. The Ragasaan addresses above receive replies.</p>
     <div class="po-live-actions"><button id="admin-edit-agency-recipients" type="button" class="secondary">Edit agency recipients</button><button id="admin-edit-supplier-recipients" type="button" class="secondary">Edit supplier recipients</button></div>
     <p id="admin-email-status" role="status" aria-live="polite"></p>
     <h3>Email templates</h3>
     <p>Use the placeholders shown for each template. Keep <code>{{details}}</code> in each body so the email includes the order lines or staffing plan.</p>
     <form id="admin-email-templates">
       <fieldset class="po-appearance-options">
-        <legend>Purchase orders · Drinks and CCLG</legend>
+        <legend>Purchase orders · Drinks, CCLG and Linen</legend>
         <p class="po-hint"><code>{{type}} {{reference}} {{venue}} {{date}} {{recipient}}</code></p>
         <label>PO subject<input name="poSubject" maxlength="180" required></label>
-        <label>PO body<textarea name="poBody" rows="7" maxlength="5000" required></textarea></label>
+        <label>PO body<textarea name="poBody" rows="4" maxlength="5000" required></textarea></label>
       </fieldset>
       <fieldset class="po-appearance-options">
         <legend>Staffing</legend>
         <p class="po-hint"><code>{{recipient}} {{date}}</code></p>
         <label>Staffing subject<input name="staffingSubject" maxlength="180" required></label>
-        <label>Staffing body<textarea name="staffingBody" rows="7" maxlength="5000" required></textarea></label>
+        <label>Staffing body<textarea name="staffingBody" rows="4" maxlength="5000" required></textarea></label>
       </fieldset>
       <div class="po-live-actions"><button type="submit" disabled>Save email templates</button><button type="button" id="admin-email-template-preview" class="secondary" disabled>Preview templates</button></div>
       <p id="admin-email-template-status" role="status" aria-live="polite"></p>
       <div id="admin-email-template-samples" hidden></div>
-    </form>
+    </form></div></div>
   </section>
   <section class="admin-pane" data-admin-pane="company" hidden>
     <h3>Company Logo</h3>
@@ -471,7 +462,7 @@
     <div id="admin-formula-editor"></div></details>
   </section>
   <section class="admin-pane" data-admin-pane="staffing" hidden><div id="admin-staffing-ops"></div></section>
-  <section class="admin-pane" data-admin-pane="staffmatrix" hidden><div id="admin-matrix-ops"></div></section>
+  <section class="admin-pane" data-admin-pane="cclgformulas" hidden><div id="admin-cclg-formulas"></div></section><section class="admin-pane" data-admin-pane="staffmatrix" hidden><div id="admin-matrix-ops"></div></section>
   <section class="admin-pane" data-admin-pane="users" hidden>
     <h3 data-section-title="users">User Accounts, Planning Access &amp; Roles</h3>
     <p class="po-hint">Manage login accounts and their permissions in one view.</p>

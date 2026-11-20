@@ -148,7 +148,7 @@
     return event.po?.lines || [];
   }
   const cclgWarehouse=source=>["warehouse","warehouseunit","warehousealc","ragasaanunit"].includes(String(source||"").toLowerCase().replace(/[^a-z]/g,""));
-  const cclgUnitLines=event=>(event.cclg?.deliveries||[]).filter(d=>cclgWarehouse(d.source)&&d.order>0);
+  const cclgUnitLines=event=>[...(event.cclg?.deliveries||[]),...(event.linen?.deliveries||[])].filter(d=>cclgWarehouse(d.source)&&d.order>0);
   function weeklyAllocation(state, plan, { readyOnly = false } = {}) {
     const events = eventList(state, plan), counts = state.stock[plan.id] || {}, rows = new Map(), items = itemList(state);
     const ensure = item => {
@@ -194,7 +194,7 @@
         }
       }
       for(const d of cclgUnitLines(event)){
-        const alc=/alc/i.test(d.source),sku=event.cclg.lines?.[d.id]?.sku||d.id;
+        const alc=/alc/i.test(d.source),sku=event.cclg?.lines?.[d.id]?.sku||d.id;
         const unit=d.pack>1?"crate":"each";
         const item={id:"cclg-"+sku+"-"+unit+"-"+d.pack+(alc?"-alc":""),category:ACCESSORIES,unit,pack:d.pack,name:d.name+(alc?" · Warehouse-ALC":"")};
         add(item,event,d.order,true,d.hall);

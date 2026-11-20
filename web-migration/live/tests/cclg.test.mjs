@@ -83,3 +83,14 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
   ["SG11","House","Event Hire",2],["SG11","Pavilion","Event Hire",4]
  ]);
 });
+
+test("CCLG Admin overrides are scoped to session, style and plated course",async()=>{
+ const {cleanCCLGRules,cclgRuleKey,cclgQuantity}=await import("../public/cclg-engine.mjs");
+ const key=cclgRuleKey("Table service","Dinner","Main","C103"),rule={base:"guests",factor:1.12,min:30};
+ const settings={style:"Table service",tables:9};
+ const data=cleanCCLGRules({[key]:rule});
+ assert.equal(cclgQuantity("C103",{name:"Dinner",pax:101},settings,data,"Main").quantity,114);
+ assert.equal(cclgQuantity("C103",{name:"Lunch",pax:101},settings,data).quantity,cclgQuantity("C103",{name:"Lunch",pax:101},settings).quantity);
+ assert.throws(()=>cleanCCLGRules({[key]:{base:"code",factor:1,min:0}}));
+ assert.throws(()=>cleanOrder({lines:{C103:{}}},"Linen"),/only contain linen/);
+});

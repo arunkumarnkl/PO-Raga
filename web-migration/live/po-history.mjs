@@ -103,7 +103,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(!can(session,"orders"))return refuse("ROLE_FORBIDDEN",403);
  // The Worker routes /api/po/orders; remove only the leading api segment before matching.
  const method=request.method,planner=session.planningRole==="Planner"?session:null,url=new URL(request.url),segments=url.pathname.split("/").filter(Boolean).slice(1);
- if(session.finance&&method!=="GET")return refuse("ROLE_FORBIDDEN",403);
+ if(session.finance&&method!=="GET"&&!["add","edit","delete"].some(a=>can(session,"orders",a)))return refuse("ROLE_FORBIDDEN",403);
  if(method!=="GET"&&!csrfOkay(request,session))return refuse("CSRF_CHECK_FAILED",403);
  if(segments.length===2&&method==="POST"&&!can(session,"orders","add"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===3&&method==="PATCH"&&!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
