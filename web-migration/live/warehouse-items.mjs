@@ -13,6 +13,32 @@ const clean=s=>String(s??"").toLowerCase().replace(/(\d+(?:[.,]\d+)?)\s*(?:milli
 }).replace(/\b(?:case of|pack of)\s*\d+\b/g,"").replace(/coca[ -]?cola/g,"coke").replace(/\b(?:steel|stainless steel)\s+(thalis?|katoris?)\b/g,"$1").replace(/\bthalis\b/g,"thali").replace(/\bkatoris\b/g,"katori").replace(/\bcolou?r(?:ed)?\s+bowls?\b/g,"coloured bowls").replace(/\bwhite bowl\b/g,"white bowls").replace(/\b(?:remikens|ramekin)\b/g,"ramekins").replace(/\b(?:trolley|trolly)\b/g,"trolleys").replace(/[^a-z0-9]/g,"");
 export const warehouseRef=item=>clean(item);
 export const PRODUCT_LOCATION_FIELD="available_locations";
+export const UNIT_INVENTORY_FIELD="unit_inventory_qty";
+// Inventory is optional and always entered as individual pieces. An explicit 0
+// means none available; a blank means no inventory tracking or shortage alert.
+export function isUnitEquipmentProduct(product){
+ const category=String(product?.category??"").toLowerCase(),name=String(product?.item??"").toLowerCase();
+ if(/(?:^|\\b)(?:water|soft.?drink|juice|beer|wine|spirit|alcohol|syrup|pur[ée]e|garnish|mixer)(?:\\b|$)/i.test(category))return false;
+ return /unit list|accessor|equipment|glass|crockery|cutlery|tableware|serving ware|linen|utensil|warehouse item/i.test(category)||
+  /thali|katori|ramekin|remiken|bowls?|glasses|plates?|cutlery|crockery|tubs?|trays?|jugs?|flasks?|urns?|trolleys|table numbers/i.test(name);
+}
+export function readUnitInventoryQty(raw){
+ if(raw===""||raw===null||raw===undefined)return null;
+ const str=String(raw);
+ if(!/^(?:0|[1-9]\\d*)$/.test(str))throw Error("INVALID_UNIT_INVENTORY");
+ const count=Number(str);
+ if(!Number.isSafeInteger(count)||count>1000000)throw Error("INVALID_UNIT_INVENTORY");
+ return count;
+}
+export function unitInventoryCatalog(productRows){
+ const result=Object.create(null);
+ for(const p of rowsAsRecords(productRows)){
+  if(!/^\\d+$/.test(sku(p.id))||!isUnitEquipmentProduct(p))continue;
+  let qty;try{qty=readUnitInventoryQty(p[UNIT_INVENTORY_FIELD]);}catch{continue;}
+  if(qty!==null)result[sku(p.id)]={qty,name:String(p.item||""),pack:Math.max(1,Number(p["case size"])||1)};
+ }
+ return result;
+}
 export const warehouseSource=source=>source==="Unit"||source==="warehouse-alc";
 export const validPOSource=source=>typeof source==="string"&&(/^(Unit|Supplier|Majestics|warehouse-alc|vendor:\d{1,24})$/.test(source));
 export const namedVendorId=source=>/^vendor:\d{1,24}$/.test(source)?source.slice(7):"";
@@ -85,7 +111,7 @@ export function buildProductAvailability(ingredientRows,vendorRows,matches={},pl
   const selected=[...locations];
   availability[id]={selected,needsSupplier:["supplier","majestics"].includes(source)&&!selected.some(x=>x.startsWith("vendor:"))};
  }
- return {columns,availability,references,unmatched,planningRevision};
+ return {columns,availability,references,unmatched,planningRevision,unitInventory:unitInventoryCatalog(ingredientRows)};
 }
 export function poLocations(ingredientRows,vendors,matches={}){
  const matrix=[["id","vendor_name"],...vendors.map(v=>[v.id,v.vendor_name])];
