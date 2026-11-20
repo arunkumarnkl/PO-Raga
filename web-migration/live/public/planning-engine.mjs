@@ -198,10 +198,13 @@
         }
       }
       for(const d of cclgUnitLines(event)){
-        const alc=/alc/i.test(d.source),sku=event.cclg?.lines?.[d.id]?.sku||d.id;
-        const unit=d.pack>1?"crate":"each";
-        const typed=String(d.variety||"").trim()&&["THALI","KATORI"].includes(d.id)&&!/^\d+$/.test(String(sku));
-        const item={id:"cclg-"+sku+"-"+unit+"-"+d.pack+(alc?"-alc":""),category:ACCESSORIES,unit,pack:d.pack,name:d.name+(typed?" · "+d.variety:"")+(alc?" · Warehouse-ALC":"")};
+        const alc=/alc/i.test(d.source);
+        const order=event.cclg?.deliveries?.includes(d)?event.cclg:event.linen;
+        const line=d.lineKey?order?.extraLines?.find(x=>x.key===d.lineKey):order?.lines?.[d.id];
+        const sku=line?.sku||d.id,unit=d.pack>1?"crate":"each";
+        const variant=String(d.variety||"").trim();
+        const slug=variant.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,40);
+        const item={id:"cclg-"+sku+"-"+unit+"-"+d.pack+(slug?"-var-"+slug:"")+(alc?"-alc":""),category:ACCESSORIES,unit,pack:d.pack,name:d.name+(variant?" · "+variant:"")+(alc?" · Warehouse-ALC":"")};
         add(item,event,d.order,true,d.hall);
       }
       const ice=event.bookings?.Ice;
