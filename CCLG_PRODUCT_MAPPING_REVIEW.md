@@ -3,12 +3,12 @@
 
 **Decisions updated from the user's review (21 November 2026).** This document records approved links, items to keep separate, and a review-pending item; it is **not a database migration**. Do not delete any product, change any ID/SKU, combine sizes, or update stock until the live D1 product master is checked. All approved links should become data-driven aliases/references to existing Products records, not duplicate product rows or code-level hard-coded SKUs.
 
-Counts: 59 CCLG rows; 11 existing links awaiting D1 verification; of the 11 reviewed candidates, **7 approved links, 3 keep separate and 1 pending review**; 1 duplicate PO reference; 36 previously proposed new product records. The three keep-separate decisions will require checking for distinct products in live D1 before creating any missing records.
+Counts: 59 CCLG rows; 11 existing links awaiting D1 verification; of the 11 reviewed candidates, **7 approved links and 4 keep separate**; 1 duplicate PO reference; 36 previously proposed new product records. The four keep-separate decisions will require checking for distinct products in live D1 before creating any missing records.
 
 | CCLG ID | PO category | CCLG item | Existing master candidate | Proposal | Note |
 | --- | --- | --- | --- | --- | --- |
 | C100b | Crockery | Remikens/Dessert Bowl | Ramekins (SKU 360003) | Approved link | User confirmed same physical product; preserve Ramekins SKU 360003 and CCLG reference. |
-| C100c | Crockery | Condiment Bowl - Chutney | Bowls (SKU 360004) | Review pending | Do not link generic Bowls SKU 360004 until chutney bowl specification is checked. |
+| C100c | Crockery | Condiment Bowl - Chutney | Bowls (SKU 360004) | Keep separate | User confirmed Chutney Condiment Bowl is a distinct physical product; do not link to Bowls SKU 360004. Check live D1 before creating a new product SKU. |
 | C100a | Crockery | Chutney Platter With 2bowl Set |  | New product | No exact existing product in repository snapshot |
 | C101 | Crockery | 6' Plates |  | New product | No exact existing product in repository snapshot |
 | C102 | Crockery | 8' Starter Plate |  | New product | No exact existing product in repository snapshot |
@@ -78,7 +78,7 @@ Counts: 59 CCLG rows; 11 existing links awaiting D1 verification; of the 11 revi
 
 ## User-reviewed decisions (21 November 2026)
 - **Approved links (7):** C100b → 360003, G100 → 180005, G104 → 180009, G106 → 180001, SG11 → 360006, SG19 → 360009, THALI → 360001.
-- **Keep separate (3):** G101 White Wine Glasses and G102 Red Wine Glasses must not use generic Wine Glass SKU 180003; SG21 Tea Coffee Urn must not use Hot Water Urn SKU 360010.
-- **Pending review (1):** C100c Chutney Condiment Bowl versus Bowls SKU 360004.
+- **Keep separate (4):** C100c Chutney Condiment Bowl must not use generic Bowls SKU 360004; G101 White Wine Glasses and G102 Red Wine Glasses must not use generic Wine Glass SKU 180003; SG21 Tea Coffee Urn must not use Hot Water Urn SKU 360010.
+- **Pending review (0):** All 11 candidate matching decisions have been supplied.
 
 **Implementation rule:** the seven approved links are **one master product referenced by CCLG PO aliases**. Preserve original CCLG row identifiers and formula rules; do not sum or de-duplicate requirements from different rows until hall/session reuse logic is verified. G106 and G111 both reference Whisky Tumbler SKU 180001, so supplier PO consolidation must not unintentionally double-count. Use actual `case size`/pack quantity from Products. No D1 write or deployment has happened for these decisions.
