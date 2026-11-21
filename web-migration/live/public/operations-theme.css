@@ -158,3 +158,214 @@ body.ops-unified #planning-host :is(.badge,.notice,.milestones){border-color:#3a
 .ms-setting-fields input[type="checkbox"]{width:17px;height:17px;min-height:17px;padding:0;margin-top:7px}
 .ms-setting-fields small{display:block;font-size:10px;line-height:1.25;padding:5px 0}
 @media(max-width:520px){.ms-setting-fields{grid-template-columns:1fr}}
+
+
+/* Operations density standard — shared by Dashboard, Planning, POs,
+   Staffing, Products and Master Settings. Scoped to signed-in on-screen
+   controls only: no changes to Word, PDF or print output. */
+@media screen{
+ body.ops-unified{
+  --ops-control-h:29px;
+  --ops-control-font:12px;
+  --ops-label-font:11px;
+  --ops-table-y:4px;
+  --ops-table-x:7px;
+  --ops-control-gap:6px;
+  --ops-section-gap:9px;
+ }
+ /* One compact, predictable field height; long text remains usable in a
+    deliberately multiline textarea or the expandable advanced editor. */
+ body.ops-unified #workspace :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]):not([type="color"]),
+  select
+ ){
+  box-sizing:border-box;
+  width:auto;
+  max-width:100%;
+  min-width:0;
+  min-height:var(--ops-control-h);
+  height:var(--ops-control-h);
+  padding:3px 7px;
+  margin-top:2px;
+  font-size:var(--ops-control-font);
+  line-height:1.2;
+  border-radius:6px;
+ }
+ /* Existing full-width form inputs stay full-width, including Products,
+    Menu Studio, PO event sessions, planning drawers and supplier editors. */
+ body.ops-unified #workspace :is(
+  .admin-fields,.admin-edit-form,.ms-master-fields,.ms-setting-fields,
+  .field-grid,.po-form,.po-compact-profile,.po-compact-appearance,
+  .product-editor-strip,.ms-master-toolbar
+ ) :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){
+  max-width:100%;
+  min-width:0;
+ }
+ body.ops-unified #workspace :is(
+  .admin-fields,.admin-edit-form,.ms-master-fields,.ms-setting-fields,
+  .field-grid,.po-compact-profile
+ ) :is(input:not([type="checkbox"]):not([type="radio"]),select){
+  width:100%;
+ }
+ body.ops-unified #workspace textarea:not(#admin-menu-settings-json){
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  min-height:50px;
+  height:auto;
+  padding:5px 7px;
+  font-size:var(--ops-control-font);
+  line-height:1.3;
+  border-radius:6px;
+ }
+ body.ops-unified #workspace #admin-menu-settings-json{
+  height:auto;
+  min-height:125px;
+  max-height:260px;
+  padding:8px;
+  font-size:11px;
+  line-height:1.35;
+ }
+ body.ops-unified #workspace :is(
+  button:not(.ops-module):not(.ops-side-nav button):not(.ops-top-actions button)
+  :not(.cclg-category-add):not(.po-category-add):not(.cclg-extra-remove)
+  :not(.po-row-reset):not(.po-icon-only),
+  .secondary
+ ){
+  box-sizing:border-box;
+  min-height:var(--ops-control-h);
+  padding:4px 9px;
+  font-size:var(--ops-control-font);
+  line-height:1.2;
+ }
+ /* Tiny add/remove icons remain icon-sized, not forced to the standard
+    toolbar height. Their accessible names are retained. */
+ body.ops-unified #workspace :is(.cclg-category-add,.po-category-add,.cclg-extra-remove){
+  min-height:22px;
+  height:22px;
+  min-width:22px;
+  width:22px;
+  padding:0;
+ }
+ body.ops-unified #workspace :is(input[type="checkbox"],input[type="radio"]){
+  box-sizing:border-box;
+  width:15px;
+  height:15px;
+  min-width:15px;
+  min-height:15px;
+  margin:0 4px 0 0;
+  padding:0;
+  vertical-align:middle;
+  flex:0 0 15px;
+  accent-color:#e1b764;
+ }
+ body.ops-unified #workspace :is(label,.form-field){font-size:var(--ops-label-font);line-height:1.3;gap:3px}
+ body.ops-unified #workspace :is(.field-grid,.ms-master-fields,.admin-fields,.ms-setting-fields){
+  gap:6px 8px;
+  align-items:start;
+ }
+ body.ops-unified #workspace :is(.actions,.tools,.bar,.ms-master-actions,.ms-master-toolbar){
+  gap:var(--ops-control-gap);
+ }
+ body.ops-unified #workspace :is(.panel,.admin-pane,.ms-master-card,.po-ribbon-block){
+  padding:10px;
+ }
+ body.ops-unified #workspace :is(fieldset,.ms-master-advanced){padding:7px 9px;margin:6px 0}
+ body.ops-unified #workspace :is(h2,h3,h4){margin-top:0;margin-bottom:6px}
+ body.ops-unified #workspace :is(p,.po-hint,.muted){line-height:1.32}
+ body.ops-unified #workspace :is(.tablewrap,.grid,.ms-master-list){max-width:100%;overflow-x:auto}
+ body.ops-unified #workspace :is(
+  .tablewrap table,.grid table,.ms-master-list table,
+  .role-matrix,.po-unified-table,.admin-table,.weekly
+ ) :is(th,td){
+  padding:var(--ops-table-y) var(--ops-table-x);
+  font-size:11px;
+  line-height:1.25;
+  vertical-align:middle;
+ }
+ body.ops-unified #workspace :is(.tablewrap,.grid,.ms-master-list) :is(th,td) :is(input:not([type="checkbox"]):not([type="radio"]),select){
+  min-height:26px;
+  height:26px;
+  margin:0;
+  padding:2px 5px;
+  font-size:11px;
+ }
+ body.ops-unified #workspace :is(.ms-master-list,.admin-pane .tablewrap) :is(button,.secondary){
+  min-height:25px;
+  padding:3px 7px;
+  font-size:11px;
+ }
+ /* One-line planning-type checkboxes, capable of wrapping as a group only
+    on narrow screens; never a tall fieldset occupying an entire column. */
+ body.ops-unified #workspace .admin-fields .admin-routing-types{
+  grid-column:1/-1;
+  display:flex;
+  flex-direction:row;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-start;
+  gap:5px 14px;
+  padding:5px 8px;
+  margin:0;
+  min-height:auto;
+ }
+ body.ops-unified #workspace .admin-routing-types label{
+  display:inline-flex;
+  align-items:center;
+  white-space:nowrap;
+  gap:4px;
+  width:auto;
+  margin:0;
+  font-size:11px;
+ }
+ /* Compact dashboard shell, without shrinking descriptive text away. */
+ body.ops-unified .ops-brand{min-height:100px}
+ body.ops-unified .ops-side-nav{gap:2px;padding:10px}
+ body.ops-unified .ops-side-nav button{
+  min-height:35px;
+  padding:7px 9px;
+  font-size:11px;
+  border-radius:6px;
+ }
+ body.ops-unified .ops-sidebar-footer{padding:12px 8px 15px}
+ body.ops-unified .ops-topbar{min-height:70px;padding:9px 20px}
+ body.ops-unified .ops-top-actions{gap:8px}
+ body.ops-unified .ops-top-actions .ops-search{height:33px;min-height:33px}
+ body.ops-unified .ops-top-actions .ops-search input{height:29px;min-height:29px;padding:3px 4px;margin:0}
+ body.ops-unified .ops-top-actions>button{height:33px;min-height:33px;width:33px;min-width:33px;padding:0}
+ body.ops-unified #workspace>.ops-dashboard{padding:16px 20px}
+ body.ops-unified .ops-hero{margin-bottom:13px}
+ body.ops-unified .ops-hero-filters select{min-height:29px;height:29px;padding:3px 7px;margin-top:3px}
+ body.ops-unified .ops-kpis{gap:10px;margin-bottom:15px}
+ body.ops-unified .ops-kpi{min-height:78px;padding:10px 12px;gap:9px}
+ body.ops-unified .ops-module-grid{gap:10px;margin-bottom:16px}
+ body.ops-unified .ops-module{height:176px;padding:12px 10px 0}
+ body.ops-unified .ops-module strong{font-size:14px;min-height:38px}
+ body.ops-unified .ops-module .ops-module-icon{font-size:26px;margin-bottom:8px}
+ body.ops-unified .ops-module small{min-height:29px;margin:7px -10px 0;padding:6px 9px}
+ body.ops-unified .ops-bottom-grid{gap:10px}
+ body.ops-unified .ops-dashboard-panel{padding:10px 11px}
+ body.ops-unified .ops-panel-heading{padding-bottom:7px}
+ body.ops-unified .ops-events :is(th,td){padding:7px 5px}
+ body.ops-unified .ops-panel-row{padding:7px 1px}
+ /* Preserve the desktop table's readability and screen width on laptops. */
+ body.ops-unified #po-live-main #po-order-table :is(input[type="number"],select){
+  min-height:25px;
+  height:25px;
+  margin:0;
+ }
+}
+@media screen and (max-width:740px){
+ body.ops-unified{--ops-control-h:32px}
+ body.ops-unified #workspace :is(.ops-dashboard,.panel){padding:12px}
+ body.ops-unified .ops-module{height:157px}
+ body.ops-unified .ops-module strong{font-size:13px;min-height:31px}
+ body.ops-unified .ops-kpi{padding:9px}
+ body.ops-unified #workspace :is(input:not([type="checkbox"]):not([type="radio"]),select){font-size:13px}
+}
+@media screen and (pointer:coarse){
+ body.ops-unified{--ops-control-h:36px}
+ body.ops-unified .ops-side-nav button{min-height:40px}
+ body.ops-unified #workspace :is(.tablewrap,.grid,.ms-master-list) :is(button,.secondary){min-height:35px}
+}
