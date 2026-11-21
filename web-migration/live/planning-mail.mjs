@@ -55,8 +55,8 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
   }
  }else if(input.kind==="cclg"){
   if(events.length!==1)invalid("Choose one CCLG event.");
-  const e=events[0],kind=["Linen","Furniture"].includes(e.kind)?e.kind:["Linen","Furniture"].includes(input.orderType)?input.orderType:"CCLG";
-  const order=e.kind?e.cclg:kind==="CCLG"?e.cclg:kind==="Linen"?e.linen:e.furniture;
+  const e=events[0],kind=["Linen","Furniture","Ice"].includes(e.kind)?e.kind:["Linen","Furniture","Ice"].includes(input.orderType)?input.orderType:"CCLG";
+  const order=e.kind?e.cclg:kind==="CCLG"?e.cclg:kind==="Linen"?e.linen:kind==="Furniture"?e.furniture:e.ice;
   const deliveries=order?.deliveries||[],updates=order?.routingUpdates||[],eventVenue=venue(e)?.name||"";
   const logistics=defaultCCLGLogistics(e,venue(e)||{},order?.logistics);
   const deliveryDate=logistics.deliveryDate?dateLabel(logistics.deliveryDate):"To confirm";
