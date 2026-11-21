@@ -599,10 +599,11 @@ function unitEquipmentShortageNotice(p,limitEvents=null){
 }
 function dispatchView() {
   const p=plan(),rows=dispatchRows(p),es=E.eventList(state,p).filter(e=>rows.some(r=>r.by[e.id]));
+  const pages=[];for(let i=0;i<es.length;i+=6)pages.push(es.slice(i,i+6));
   return `<div class="bar"><div><h1>Blue Zone Dispatch</h1><strong>${html(range(p))}</strong></div><div class="tools">${button("Prepare unit sheets","prepare","","primary")}${printButton("Print weekly matrix","print-matrix")}${printButton("Print all event sheets","print-all")}</div></div>
    <p class="notice">Ready Drinks PO unit lines, CCLG unit items and recorded extras. Supplier-assigned CCLG suppresses cocktail and mocktail glassware sourced from Drinks PO.</p>
    ${unitEquipmentShortageNotice(p)}
-   ${matrix(es,rows,true,true)}
+   ${pages.map((g,i)=>`<section class="blue-zone-group"><h2>Events ${i*6+1}–${i*6+g.length} of ${es.length}</h2>${matrix(g,rows,true,true)}</section>`).join("")}
    ${es.map(e=>`<div class="bar panel"><div>${html(eventLabel(e))} · ${flag(e.dispatch)}</div><div class="tools">${button("Open event sheet","event-dispatch",e.id)}${button("Mark printed","printed",e.id)}</div></div>`).join("")}`;
 }
 function print(kind,e) {
