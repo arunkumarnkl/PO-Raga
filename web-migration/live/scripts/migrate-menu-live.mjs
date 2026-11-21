@@ -95,10 +95,11 @@ try{
  for(const file of files)run(["d1","execute","DB","--remote","--config",destCfg,"--file",path.join(outputDir,file)],{timeout:180000});
  const targets={
   users:"ms_legacy_users",events:"ms_events",app_settings:"ms_settings",audit_log:"ms_audit_log",
-  client_links:"ms_client_links",design_submissions:"ms_design_submissions",
   staff_invite_links:"ms_legacy_staff_invites",staff_invite_registrations:"ms_legacy_staff_registrations",
   border_designs:"ms_border_designs",border_generation_requests:"ms_border_generation_requests"
  };
+ must(Number(sqlJson(destCfg,"SELECT count(*) AS n FROM ms_client_links")[0]?.n)===0,"TEST_CLIENT_LINK_IMPORTED");
+ must(Number(sqlJson(destCfg,"SELECT count(*) AS n FROM ms_design_submissions")[0]?.n)===0,"TEST_CLIENT_DESIGN_IMPORTED");
  for(const [sourceTable,table]of Object.entries(targets)){
   const got=sqlJson(destCfg,"SELECT count(*) AS n FROM "+table)[0]?.n;
   must(Number(got)===before[sourceTable],"TARGET_COUNT_MISMATCH:"+table+" expected "+before[sourceTable]+" got "+got);
@@ -112,11 +113,11 @@ try{
  must(Number(sqlJson(destCfg,"SELECT count(*) AS n FROM ms_events WHERE planning_event_id IS NOT NULL OR owner_po_user_id IS NOT NULL")[0]?.n)===0,"UNEXPECTED_EVENT_LINKS");
  const batchId="menu-source-"+manifest.export_fingerprint.slice(0,24);
  const note="verified legacy import sha256="+manifest.export_fingerprint;
- const sql="INSERT INTO ms_import_batches(id,status,source_schema_version,source_event_count,source_client_link_count,source_design_count,notes,created_by,committed_at) SELECT '"+batchId+"','committed','ragasaan-menu-db-20261121',"+before.events+","+before.client_links+","+before.design_submissions+",'"+note+"',id,unixepoch() FROM auth_users WHERE role='Admin' ORDER BY created_at LIMIT 1";
+ const sql="INSERT INTO ms_import_batches(id,status,source_schema_version,source_event_count,source_client_link_count,source_design_count,notes,created_by,committed_at) SELECT '"+batchId+"','committed','ragasaan-menu-db-20261121',"+before.events+",0,0",'"+note+"',id,unixepoch() FROM auth_users WHERE role='Admin' ORDER BY created_at LIMIT 1";
  run(["d1","execute","DB","--remote","--config",destCfg,"--command",sql]);
  released=true;
  console.log("MENU_MIGRATION_COMMITTED "+JSON.stringify({
-  events:before.events,clients:before.client_links,designs:before.design_submissions,masterDishes:dishes,
+  events:before.events,clientsImported:0,designsImported:0,excludedTestLinks:before.client_links,excludedTestDesigns:before.design_submissions,masterDishes:dishes,
   historicalAccounts:before.users,settings:before.app_settings,audit:before.audit_log,
   staffInvitations:before.staff_invite_links,staffRegistrations:before.staff_invite_registrations,
   borderDesigns:before.border_designs,borderUsage:before.border_generation_requests
