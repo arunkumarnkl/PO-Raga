@@ -390,3 +390,37 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 
 /* Product / variety is a plain, independently editable finish description. */
 .cclg-items input[data-line="variety"]{display:block;width:100%;min-width:0;min-height:28px;height:28px;font-size:12px;padding:3px 6px}
+
+/* Unit accessory entry: accessory | quantity | hall | remove, one compact row. */
+.unit-extra-row{padding:4px 6px;margin:3px 0}
+.unit-extra-main{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:5px;align-items:end;min-width:0}
+.unit-extra-main>.field-grid{display:grid;grid-template-columns:minmax(150px,2.9fr) minmax(54px,.53fr) minmax(110px,1.3fr);gap:5px;align-items:end;min-width:0}
+.unit-extra-main .field-grid label{font-size:11px;line-height:1.1;gap:2px;min-width:0}
+.unit-extra-main .field-grid :is(input,select){box-sizing:border-box;height:27px;min-height:27px;padding:2px 5px;font-size:12px;width:100%;margin:0}
+.unit-extra-main .field-grid input[name="extraQty"]{text-align:right}
+.unit-extra-main .unit-extra-remove{min-height:27px;height:27px;white-space:nowrap;line-height:1;padding:3px 7px;margin:0;font-size:11px}
+.unit-extra-row .unit-extra-type{margin:4px 0 0;grid-template-columns:minmax(145px,1fr) minmax(145px,1fr);gap:5px}
+.unit-extra-row .unit-extra-type[hidden]{display:none!important}
+/* Blue Zone dispatch: six event columns per compact screen/print matrix. */
+.blue-zone-group{margin:0 0 9px;min-width:0}
+.blue-zone-group>h2{font-size:12px;margin:4px 0;color:var(--muted)}
+.blue-zone-matrix{width:100%;min-width:0;table-layout:fixed;font-size:11px}
+.blue-zone-matrix :is(th,td){font-size:11px;line-height:1.18;vertical-align:top;padding:3px 4px;overflow-wrap:anywhere}
+.blue-zone-matrix th:first-child{width:22%}
+.blue-zone-matrix th:not(:first-child){font-size:10px}
+.blue-zone-matrix .sub{font-size:10px;line-height:1.13}
+@media(max-width:760px){
+ .blue-zone-group .grid{overflow:auto}
+ .blue-zone-matrix{min-width:660px}
+ .unit-extra-main>.field-grid{grid-template-columns:minmax(140px,2fr) minmax(52px,.5fr) minmax(85px,1fr)}
+}
+@media(max-width:530px){
+ .unit-extra-main{grid-template-columns:minmax(0,1fr)}
+ .unit-extra-main>.field-grid{grid-template-columns:minmax(130px,2fr) minmax(50px,.5fr) minmax(90px,1fr)}
+ .unit-extra-main .unit-extra-remove{justify-self:end}
+}
+@media print{
+ #print-area .blue-zone-matrix{min-width:0!important;width:100%;table-layout:fixed}
+ #print-area .blue-zone-matrix :is(th,td){font-size:9px;line-height:1.12;padding:2px 3px;vertical-align:top}
+ #print-area .blue-zone-matrix th:first-child{width:22%}
+}
