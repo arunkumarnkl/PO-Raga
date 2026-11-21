@@ -164,6 +164,8 @@ export function suggestedRoute(id,event,venue,line={}){
  // Specialist drinks glassware still needs a Warehouse route for venue-supplied events.
  const specialistGlass=glass&&(/^G10[4-9]$|^G11[0-2]$/.test(id)||Boolean(line.sku&&event.cclgInputs?.glassDemand?.some(d=>d.id===line.sku)));
  if(specialistGlass&&["Full Hire","Limited Availability"].includes(hire))return unitRoute;
+ // An explicitly selected Ice supplier or Unit route takes priority over venue suggestions.
+ if(category==="Ice"&&event.bookings?.Ice?.supplier)return event.bookings.Ice.supplier;
  if(facility&&venueFacility(venue,facility).status==="Provided")return venueRoute;
  if(["Warehouse","Service Gears","Coffee/Tea"].includes(category))return unitRoute;
  return (category==="Linen"?event.bookings?.Linen?.supplier:category==="Furniture"?event.bookings?.Furniture?.supplier:category==="Ice"?event.bookings?.Ice?.supplier:event.bookings?.CCG?.supplier)||"";
