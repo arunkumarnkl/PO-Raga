@@ -105,7 +105,8 @@ export function buildProductAvailability(ingredientRows,vendorRows,matches={},pl
     else if(["warehousealc","warehousealcohol"].includes(k))locations.add("warehouse-alc");
     else if(named.get(k))locations.add(named.get(k));
    }
-   if(references[id]||(source==="unit"||source==="warehouse")&&!locations.has("warehouse-alc"))locations.add("warehouse");
+   // Legacy name references support review/matching only; they must not create availability.
+   if((source==="unit"||source==="warehouse")&&!locations.has("warehouse-alc"))locations.add("warehouse");
   }
   const champers=named.get("champers");
   if(!explicit&&source==="supplier"&&champers&&!locations.size&&/water|soft.?drink|juice|mixer|wine|beer|champagne|sparkling|prosecco|vodka|whisk|liqueur|tequila|brandy|cognac|syrup|puree|bourbon|^rum$|^gin$/i.test(product.category||""))locations.add(champers);
