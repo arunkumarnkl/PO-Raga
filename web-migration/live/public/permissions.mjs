@@ -17,6 +17,11 @@ export const FEATURES={
  vendors:{label:"Vendors, venues and contacts",description:"Manage supplier and event contact records.",scope:"Shared master records",actions:ACTIONS},
  prices:{label:"Supplier prices",description:"Manage supplier price records.",scope:"Shared master records",actions:["view","add","edit"]},
  formulas:{label:"Editable calculations",description:"Manage meal rules, alcohol guides and calculation settings.",scope:"Shared rules",actions:["view","add","edit"]},
+ menuEvents:{label:"Menu Studio · Event menus",description:"Create, edit, view and archive event-specific menus.",scope:"Assigned planning events only",actions:ACTIONS},
+ menuMaster:{label:"Menu Studio · Dish & allergen database",description:"Edit the menu dish master, allergens, dietary labels and may-contain data.",scope:"Shared menu master · audited",actions:ACTIONS},
+ menuTemplates:{label:"Menu Studio · Themes & print layouts",description:"Manage menu themes, print formats, meal defaults and design templates.",scope:"Shared Menu Studio settings",actions:ACTIONS},
+ menuClients:{label:"Menu Studio · Client designs & approvals",description:"Review designs, manage event-scoped invitations and approvals.",scope:"Assigned menu events · invitation controls",actions:ACTIONS},
+ menuAdmin:{label:"Menu Studio · Master settings",description:"Configure global Menu Studio settings and publishing.",scope:"Administrators only",actions:ACTIONS,adminOnly:true},
  accounts:{label:"User accounts & role permissions",description:"Manage accounts, access rules, titles and diagnostics.",scope:"Admin only",actions:ACTIONS,adminOnly:true}
 };
 export const DATASET_FEATURE={
@@ -42,7 +47,11 @@ export function normalizePermissions(input,role=""){
   if(actions.length&&!actions.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
   out[key]=ACTIONS.filter(x=>actions.includes(x));
  }
- if(role==="Admin")out.accounts=[...ACTIONS];
+ if(role==="Admin"){
+  out.accounts=[...ACTIONS];
+  // Preserve full Admin control when loading an older saved policy.
+  for(const name of ["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"])out[name]=[...FEATURES[name].actions];
+ }
  if(out.staffTiming.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(out.word.length&&!out.orders.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  return out;
@@ -56,4 +65,4 @@ export function can(profile,feature,action="view"){
  const allowed=matrix[feature]||[];
  return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"));
 }
-export const canManage=profile=>["recipes","ingredients","vendors","prices","formulas","accounts"].some(feature=>can(profile,feature));
+export const canManage=profile=>["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuClients","menuAdmin","accounts"].some(feature=>can(profile,feature));
