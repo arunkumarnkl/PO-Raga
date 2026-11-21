@@ -153,22 +153,14 @@ export function routingChanges(before,after,describe=source=>source){
  return changes;
 }
 export const routingAlert=changes=>changes?.length?"Routing changed after save. Tell Operations to replace affected location lists and reprint. Review and send revised PO details to affected suppliers, including any removed supplier.":"";
-export function addMissingWarehouseItems(matrix,matches={}){
- const header=matrix[0].map(String);
- const keys=["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"];
- if(keys.some(k=>!header.includes(k)))throw Error("INVALID_WAREHOUSE_MASTER");
- const rows=[header,...matrix.slice(1).map(row=>header.map((_,i)=>row[i]??""))];
- const idCol=header.indexOf("id"),nameCol=header.indexOf("item");
- const names=new Set(rows.slice(1).map(row=>clean(row[nameCol]))),ids=new Set(rows.slice(1).map(row=>Number(row[idCol])));
- const added=[];
- for(const item of WAREHOUSE_ADDITIONS){
-  if(names.has(clean(item.item))||(Object.hasOwn(matches,warehouseRef(item.item))&&ids.has(Number(matches[warehouseRef(item.item)]))))continue;
-  let id=10001;while(ids.has(id))id++;
-  const record={id,item:item.item,category:item.category,"Bottle Size":item.size,unit:item.unit,Source:item.source||"Unit",
-   Yield:item.size,"case size":item.pack,unit_price:"",price_basis:item.pack>1?"Pack":"Single"};
-  rows.push(header.map(k=>record[k]??""));added.push(record);ids.add(id);names.add(clean(item.item));
- }
- return {rows,added};
+// Historic packing-sheet references remain matchable against Products, but they
+// must never generate Product records or overwrite case sizes automatically.
+// Product creation is controlled exclusively by the live Products master editor.
+export function addMissingWarehouseItems(matrix,_matches={}){
+ const header=matrix?.[0]?.map(String)||[];
+ const required=["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"];
+ if(required.some(k=>!header.includes(k)))throw Error("INVALID_WAREHOUSE_MASTER");
+ return {rows:[header,...matrix.slice(1).map(row=>header.map((_,i)=>row[i]??""))],added:[]};
 }
 
 // Each category owns a block of 10,000 numbers. Existing numeric SKUs reserve
