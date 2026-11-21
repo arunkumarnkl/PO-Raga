@@ -24,7 +24,7 @@ test("Products map verified locations and reference aliases to existing SKU IDs 
  assert.deepEqual(result.availability[104],{selected:[],needsSupplier:true});
  assert.deepEqual(result.availability[105].selected,["warehouse-alc"],"Legacy Unit can be an existing ALC mapping");
  assert.deepEqual(result.availability[106].selected,[],"An explicit empty mapping overrides the legacy inference");
- assert.deepEqual(result.availability[107].selected,["warehouse"]);
+ assert.deepEqual(result.availability[107],{selected:[],needsSupplier:true},"A legacy alias must not infer Warehouse availability for a supplier product");
  assert.equal(result.references[102][0].item,"Thali");
  assert.equal(result.references[107][0].item,"Ramekins");
  assert.ok(result.unmatched.some(ref=>ref.item==="Coke 1.5 L"));
