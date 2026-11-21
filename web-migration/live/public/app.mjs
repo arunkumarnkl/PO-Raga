@@ -38,7 +38,7 @@ function installTitleEditors(admin){
   });
   for(const id of ["open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
-  const operation=active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":"dashboard";
+  const operation=active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="recipe-catalogue"?"recipes":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":"dashboard";
   dashboard.highlight(operation);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
  }
