@@ -129,6 +129,10 @@ async function settings(request,db,session,csrfOkay){
 }
 export async function menuAdminRoute(request,env,session,csrfOkay){
  if(!session||session.must_reset)return fail("LOGIN_REQUIRED",401);
+ // Production dashboard may be released before historical Menu Studio records
+ // are reconciled. Prevent new master edits from creating divergent data.
+ if(env.MENU_STUDIO_WRITE_ENABLED==="false"&&request.method!=="GET")
+  return fail("MENU_STUDIO_IMPORT_PENDING",423);
  const path=new URL(request.url).pathname;
  try{
   if(path==="/api/menu/admin/overview"){
