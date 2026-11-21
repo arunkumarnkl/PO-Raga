@@ -528,7 +528,17 @@ async function verify(){
   const $=s=>page.locator(s);
   const upToDate=()=>page.locator('#po-live-status[data-state="ready"]').waitFor({state:"attached"});
   await page.goto("http://127.0.0.1:"+server.address().port);
-  await $("#dashboard-home").waitFor({state:"visible"});
+  try{await $("#dashboard-home").waitFor({state:"visible"});}
+  catch(e){
+   console.error("Dashboard initialization errors:",errors);
+   console.error("Visible session view:",await page.evaluate(()=>({
+    login:!document.getElementById("login")?.hidden,
+    workspace:!document.getElementById("workspace")?.hidden,
+    dashboard:!document.getElementById("dashboard-home")?.hidden,
+    status:document.getElementById("status")?.textContent||""
+   })));
+   throw e;
+  }
   assert.equal(await $(".topbar .logo").count(),0);
   assert.equal(await $("#dashboard-home").isVisible(),true,"Approved Operations dashboard must be the post-login home");
   assert.equal(await $(".ops-side-nav").isVisible(),true,"Unified module navigation should be visible");
