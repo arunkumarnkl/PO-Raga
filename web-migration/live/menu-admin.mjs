@@ -154,7 +154,7 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
      .bind(q,"%"+q+"%","%"+q+"%").all();
    return response({ok:true,events:list.results||[],legacyData:true,unmapped:true,readOnly:true});
   }
-  const eventMatch=/^\\/api\\/menu\\/admin\\/events\\/([a-zA-Z0-9:_-]{1,128})$/.exec(path);
+  const eventMatch=/^\/api\/menu\/admin\/events\/([a-zA-Z0-9:_-]{1,128})$/.exec(path);
   if(eventMatch&&request.method==="GET"){
    if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
    const row=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,event_json,revision,planning_event_id FROM ms_events WHERE id=?").bind(eventMatch[1]).first();
