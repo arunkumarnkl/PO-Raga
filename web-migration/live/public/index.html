@@ -88,7 +88,25 @@
 </section>
 <section class="panel ops-menu-workspace" id="menu-workspace" hidden>
  <div class="workspace-head"><div><h2>Menu Studio</h2><p class="po-hint">Menus, allergen declarations, themes and client design approvals in the unified Operations Studio.</p></div><button type="button" class="secondary" id="ops-menu-master-open">Menu Studio master settings</button></div>
- <div class="ops-menu-workspace-status" id="ops-menu-status" role="status">Menu Studio event records and its print designer remain in the migration stage. The existing Menu Studio remains available separately until data and permissions are fully verified.</div>
+ <div class="ops-menu-workspace-status" id="ops-menu-status" role="status">Imported Menu Studio events are available for administrator review. The legacy print designer remains separate until secure feature parity is verified.</div>
+ <div class="ops-menu-archive" id="ops-menu-archive">
+  <div class="ops-menu-archive-toolbar">
+   <label for="ops-menu-archive-filter">Search historical event menus</label>
+   <input id="ops-menu-archive-filter" type="search" placeholder="Event or venue" maxlength="90" aria-label="Search archived Menu Studio event names and venues">
+   <button type="button" id="ops-menu-archive-refresh" class="secondary">Refresh</button>
+  </div>
+  <div class="ops-table-scroll">
+   <table class="ops-menu-archive-table">
+    <thead><tr><th>Event</th><th>Venue</th><th>Date</th><th>Status</th><th></th></tr></thead>
+    <tbody id="ops-menu-archive-rows"><tr><td colspan="5">Historical menus are restricted until event ownership is verified.</td></tr></tbody>
+   </table>
+  </div>
+  <section class="ops-menu-archive-detail" id="ops-menu-archive-detail" hidden>
+   <h3 id="ops-menu-archive-detail-title">Imported menu</h3>
+   <p id="ops-menu-archive-detail-subtitle" class="po-hint"></p>
+   <div id="ops-menu-archive-content" class="ops-menu-archive-content"></div>
+  </section>
+ </div>
  <div class="ops-menu-workspace-actions"><button type="button" class="secondary" data-ops-target="open-planning">Select event in Weekly Planning</button><button type="button" class="secondary" data-ops-target="open-dashboard">Return to dashboard</button></div>
 </section>
 
