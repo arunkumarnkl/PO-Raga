@@ -3,7 +3,7 @@
 export function mountMenuMaster({call,allowed,$,openPermissions}){
  const list=$("admin-menu-list"),form=$("admin-menu-form"),status=$("admin-menu-status");
  const settingsSelect=$("admin-menu-settings-key"),settingsJson=$("admin-menu-settings-json"),settingsStatus=$("admin-menu-settings-status");
- let dishes=[],editing=null,revision=0,sections=[];
+ let dishes=[],editing=null,revision=0,sections=[],writesEnabled=false;
  const el=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);return n;};
  const notice=(target,value)=>{target.textContent=String(value||"");};
  const csv=value=>String(value||"").split(/[,;\n]/).map(x=>x.trim()).filter(Boolean);
@@ -31,11 +31,11 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
    if(d.allergens?.length){const p=el("small",d.allergens.join(", "));p.style.display="block";name.append(p);}
    row.append(name,el("td",d.category+(d.subcategory?" · "+d.subcategory:"")),el("td",String(d.dietaryType||"not specified").replaceAll("_"," ")),el("td",d.revision));
    const actions=el("td");actions.className="ms-menu-item-actions";
-   if(permission("menuMaster","edit")){
+   if(writesEnabled&&permission("menuMaster","edit")){
     const edit=el("button","Edit");edit.type="button";edit.className="secondary";
     edit.addEventListener("click",()=>editDish(d));actions.append(edit);
    }
-   if(permission("menuMaster","delete")){
+   if(writesEnabled&&permission("menuMaster","delete")){
     const archive=el("button","Archive");archive.type="button";archive.className="secondary";
     archive.addEventListener("click",async()=>{
      if(!window.confirm("Archive "+d.name+"? Existing event menu copies will remain."))return;
@@ -104,16 +104,20 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
   if(!permission("menuAdmin")){root.append(el("span","Menu Studio permissions follow the unified role matrix."));return;}
   try{
    const r=await call("/api/menu/admin/overview");
+   writesEnabled=r.writesEnabled===true;
+   $("admin-menu-new").hidden=!writesEnabled||!permission("menuMaster","add");
+   draw();
+   if(!writesEnabled)root.append(el("span","Master editing disabled until integrated menu workflow is verified"));
    for(const [label,n] of [["Dishes",r.counts?.dishes||0],["Settings",r.counts?.settings||0],["Events",r.counts?.events||0]])root.append(el("span",label+": "+n));
    if(r.migrated===false)root.append(el("span","Historical Menu Studio migration pending"));
   }catch(e){root.append(el("span","Menu D1 not ready: "+e.message));}
  }
  $("admin-menu-refresh").addEventListener("click",loadDishes);
  $("admin-menu-search").addEventListener("change",loadDishes);
- $("admin-menu-new").addEventListener("click",()=>{if(permission("menuMaster","add"))editDish();});
+ $("admin-menu-new").addEventListener("click",()=>{if(writesEnabled&&permission("menuMaster","add"))editDish();});
  $("admin-menu-cancel").addEventListener("click",closeDish);
  form.addEventListener("submit",async e=>{
-  e.preventDefault();if(!permission("menuMaster",editing?"edit":"add"))return;
+  e.preventDefault();if(!writesEnabled||!permission("menuMaster",editing?"edit":"add"))return;
   const value=name=>form.elements.namedItem(name).value;
   const dish={name:value("name"),category:value("category"),subcategory:value("subcategory"),desc:value("desc"),
    dietaryType:value("dietaryType"),allergens:csv(value("allergens")),mayContain:csv(value("mayContain")),
@@ -139,7 +143,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
  });
  $("admin-menu-role-permissions").addEventListener("click",openPermissions);
  return {async open(){
-  $("admin-menu-new").hidden=!permission("menuMaster","add");
+  $("admin-menu-new").hidden=true;
   form.hidden=true;
   $("admin-menu-dishes-panel").hidden=!permission("menuMaster");
   $("admin-menu-config-panel").hidden=!["menuTemplates","menuClients","menuMaster","menuAdmin"].some(p=>permission(p));
