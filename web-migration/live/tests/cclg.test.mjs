@@ -182,7 +182,7 @@ test("CCLG glass selection is mapped internally to the correct SKU and routes li
  assert.match(html,/value="Celebration" selected>Celebration<\/option>/);
  assert.match(html,/value="Second Hire" disabled>Second Hire<\/option>/);
  assert.match(html,/placeholder="e.g. Gold, Silver, Black"/);
- root.oninput({target:{tagName:"INPUT",type:"text",dataset:{id:"G100",line:"variety"},value:"Gold",checkValidity:()=>true}});
+ root.oninput({target:{tagName:"INPUT",type:"text",dataset:{id:"G100",line:"variety"},value:"Gold",checkValidity:()=>true,hasAttribute:()=>false}});
  await click({step:"3"});
  assert.match(html,/Crate × 40/);
  await click({final:true});
@@ -202,7 +202,7 @@ test("Unmatched glass products are not substituted into other SKU rows",async()=
   {id:"glass-b",name:"Slim Jim Glass Black",pack:48,locations:["Celebration"]},
   {id:"unrelated",name:"JaggerBomb Glass",pack:50,locations:["Celebration"]}
  ],suppliers:[{name:"Celebration"}],show:(_title,body)=>html=body,host:()=>root,save:async order=>{saved=order;}});
- assert.equal(event.cclg,undefined);
+ assert.equal(event.cclg?.sessions?.Dinner?.qty?.G100,14);
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  await click({step:"2"});
  assert.match(html,/placeholder="e.g. Gold, Silver, Black"/);
