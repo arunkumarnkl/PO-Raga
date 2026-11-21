@@ -416,7 +416,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const absoluteIndex=index+m.rowStart;
   const heading=el("h4",(isNew?"Add":"Edit")+" "+(codeLabel[m.dataset]||m.dataset)+" · "+(isNew?"new":displayRow(m.dataset,row,index).description));
   const fields=el("div");fields.className="admin-fields";
-  if(seed.glass)fields.append(el("p",productsUI.crateHint));
+
   const inputs=new Map();
   let recipeAdded=null,routingInput=null,locations=null,categoryNewInput=null;
   const productName=j=>m.ingredientNames?.[String(m.headers[j]).replace(/\.0+$/,"")]||m.ingredientLabels?.[j]||"Unnamed product";
@@ -444,9 +444,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }else{
    let editable=isNew?m.headers.filter(name=>!(["ingredients","vendor_data","contacts","venue"].includes(m.dataset)&&name==="id")):editableFields(m.dataset,m.headers);
    if(m.dataset==="ingredients"){
-     const candidate={item:seed.equipment||row[m.headers.indexOf("item")]||"",category:seed.equipment!==undefined?"Unit List":row[m.headers.indexOf("category")]||""};
-     const eligible=seed.warehouse||/unit list|accessor|equipment|glass|crockery|cutlery|utensil|tableware/i.test(String(candidate.category))||
-       /thali|katori|ramekin|remiken|bowls?|glasses|plates?|tubs?|trays?|jugs?|flasks?|urns?|trolleys/i.test(String(candidate.item));
+     const candidate={item:row[m.headers.indexOf("item")]||"",category:row[m.headers.indexOf("category")]||""};
+     // New products use the same editor for all categories. Inventory stays optional.
+     const eligible=isNew||/unit list|accessor|equipment|glass|crockery|cutlery|utensil|tableware|linen|furniture/i.test(String(candidate.category))||
+       /thali|katori|ramekin|remiken|bowls?|glasses|plates?|tubs?|trays?|jugs?|flasks?|urns?|trolleys|chairs?/i.test(String(candidate.item));
      editable=editable.filter(name=>EDITABLE.ingredients.includes(name)&&(name!=="unit_inventory_qty"||eligible));
     }
    if(m.dataset==="venue"&&getProfile()?.role==="Admin")editable=editable.filter(name=>!["hire_type","hall_name","cclg","ice","linen","cutlery","crockery","glassware","cloakroom","furniture","chairs","tables","hot_water"].includes(name)&&!name.startsWith("facility:"));
@@ -481,15 +482,13 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
        f.input.min="0";f.input.step="1";f.input.max="1000000";f.input.placeholder="Blank = no shortage check";
        f.label.append(el("small","Leave blank to suppress equipment shortages. 0 = none available."));
       }
-      if(m.dataset==="ingredients"&&name==="item"&&seed.equipment!==undefined){
-       f.input.placeholder=seed.equipment==="Thali"?"e.g. Stainless steel Thali — large":seed.equipment==="Katori"?"e.g. Silver Katori — small":"Enter the equipment type / model / colour";
-      }
+      if(m.dataset==="ingredients"&&name==="item")f.input.placeholder="Enter product / variety name";
      if(name==="mail_group"){
       f.input.maxLength=2000;f.input.placeholder="orders@example.com; ops@example.com";f.input.setAttribute("aria-label","PO mail group");
       f.label.append(el("small","Separate To addresses with commas or semicolons."));
      }
      const choices=name==="team_status"?["Active","Inactive"]:(m.dataset==="ingredients"&&name==="category")?
-      [...new Set([...m.rows.map(record=>record[m.headers.indexOf("category")]),...(seed.warehouse?[ref?.category||"Unit List"]:[])].filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
+      [...new Set([...m.rows.map(record=>record[m.headers.indexOf("category")]),...(ref?.category?[ref.category]:[])].filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
       (["ingredients","po_supplier_prices"].includes(m.dataset)&&name==="price_basis")?["Single","Pack"]:
       name==="Source"&&m.dataset==="po_supplier_prices"?["Champers","Majestics","Unit"]:(m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:null;
      if(choices){
@@ -497,8 +496,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
       if(m.dataset==="ingredients"&&name==="Source")select.setAttribute("aria-label","PO source (separate)");
       if(name==="price_basis")f.label.firstChild.textContent="Price is per";
       for(const choice of choices)select.append(new Option(name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):name==="Source"&&choice==="Supplier"?"Champers":choice,choice));
-      if(m.dataset==="ingredients"&&(name==="category"&&ref&&!choices.includes(value)||name==="Source"&&isNew&&seed.warehouse)){
-       select.prepend(new Option(name==="Source"?"Choose current PO source":"Choose a product category",""));select.required=true;
+      if(m.dataset==="ingredients"&&isNew&&(name==="category"||name==="Source")){
+       select.prepend(new Option(name==="Source"?"Choose PO source":"Choose a product category",""));select.required=true;
       }
       select.value=choices.includes(value)?value:select.required?"":name==="price_basis"?"Pack":name==="Source"?(m.dataset==="po_supplier_prices"?"Champers":"Supplier"):choices[0]||"";
       if(m.dataset==="ingredients"&&name==="category"){
