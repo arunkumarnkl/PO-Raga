@@ -211,3 +211,31 @@ test("Unmatched glass products are not substituted into other SKU rows",async()=
  assert.equal(saved.lines.G100.variety,"");
  assert.deepEqual(saved.deliveries.filter(d=>d.id==="G100").map(d=>[d.order,d.pack]),[[14,1]]);
 });
+
+test("Dedicated Ice PO opens from a Planning event, prefills Unit bags and saves supplier-ready delivery lines",async()=>{
+ let markup="",saved;const status={textContent:""},root={querySelectorAll:()=>[],querySelector:q=>q==='[role="status"]'?status:null};
+ const event={no:"ICE-42",date:"2026-11-21",sessions:[{name:"Dinner",pax:250,hall:"Ballroom"}],
+  bookings:{Ice:{supplier:"Warehouse / Unit",unitQty:18,status:"Supplier assigned"}}};
+ const venue={name:"Example Hotel",hire:"Dry Hire",facilities:{Ice:{status:"Provided"},CCLG:{status:"Not provided"}}};
+ openCCLG({kind:"Ice",event,venue,products:[],suppliers:[{name:"Chill Supplies"}],
+  show:(_title,body)=>{markup=body;},host:()=>root,save:async order=>{saved=order;}});
+ const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
+ await click({step:"1"});
+ assert.match(markup,/Ice availability is managed separately from CCLG and Dry Hire/);
+ assert.match(markup,/Ice<\/strong> Provided/);
+ await click({step:"2"});
+ assert.match(markup,/data-qty="IC10"/);
+ assert.doesNotMatch(markup,/data-qty="LN10"|data-qty="FR14"/);
+ assert.match(markup,/value="Warehouse \/ Unit" selected/);
+ await click({step:"3"});
+ assert.match(markup,/Supplier \/ dispatch source/);
+ await click({final:true});
+ assert.equal(saved.lines.IC10.source,"Warehouse / Unit");
+ assert.deepEqual(saved.deliveries.map(d=>[d.id,d.qty,d.order,d.source,d.hall]),[["IC10",18,18,"Warehouse / Unit","Ballroom"]]);
+ const {cleanOrder,renderCCLGPrintDocument}=await import("../public/cclg-engine.mjs");
+ assert.throws(()=>cleanOrder({lines:{LN10:{source:"UKLinen"}}},"Ice"),/only contain ice/);
+ assert.equal(cleanOrder(saved,"Ice").deliveries.length,1);
+ const doc=renderCCLGPrintDocument({kind:"Ice",event,venue,order:saved});
+ assert.match(doc,/PURCHASE ORDER · ICE/);
+ assert.match(doc,/Ice bags/);
+});
