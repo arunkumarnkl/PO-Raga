@@ -1,0 +1,137 @@
+name: Deploy Ragasaan Operations Studio UI - guarded release 2026-11-21
+
+# One-time branch-scoped release. It does not run on every feature push.
+# The normal main release workflow and pre-existing product-catalog seeder
+# must NOT be invoked until the user approves the proposed product mapping.
+on:
+  push:
+    branches:
+      - feat/merge-menu-studio-foundation-20261121
+    paths:
+      - .github/workflows/deploy-ops-ui-once-20261121.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ragasaan-po-internal-live
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Guarded Operations Studio dashboard + compact UI release
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-migration
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ secrets.RAGASAAN_D1_STAGING_ID }}
+      AUTH_RATE_SECRET: ${{ secrets.RAGASAAN_AUTH_RATE_SECRET }}
+    steps:
+      - name: Check out exact reviewed UI commit
+        uses: actions/checkout@v4
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned build tools
+        run: npm ci
+      - name: Verify release configuration and D1 binding
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          [[ "$D1_DATABASE_ID" =~ ^[0-9a-fA-F-]{36}$ ]]
+          test "${#AUTH_RATE_SECRET}" -ge 32
+          test ! -e live/public/database
+          test ! -e live/public/users.json
+          cp wrangler.live.example.toml wrangler.live.toml
+          sed -i 's/^name = "ragasaan-po-live-staging"$/name = "ragasaan-po-live"/' wrangler.live.toml
+          sed -i "s/REPLACE_WITH_CREATED_D1_DATABASE_ID/$D1_DATABASE_ID/" wrangler.live.toml
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("wrangler.live.toml")
+          s=p.read_text()
+          assert 'name = "ragasaan-po-live"' in s
+          assert 'run_worker_first = ["/api/*"]' in s
+          s=s.replace('run_worker_first = ["/api/*"]', 'run_worker_first = true')
+          s += '\n[vars]\nMENU_STUDIO_WRITE_ENABLED = "false"\n'
+          p.write_text(s)
+          PY
+      - name: Test PO engine, role gates, Menu Studio schema and configuration
+        run: |
+          set -euo pipefail
+          npm test
+          for file in live/worker.mjs live/menu-admin.mjs live/admin-studio.mjs live/public/app.mjs live/public/operations-dashboard.mjs live/public/admin-menu-ui.mjs live/public/admin-ui.mjs live/public/po-ui.mjs live/scripts/embed-static.mjs; do
+            node --check "$file"
+          done
+      - name: Bundle public files; verify Worker before any Cloudflare write
+        run: |
+          set -euo pipefail
+          node live/scripts/embed-static.mjs
+          node --check live/static-embedded.mjs
+          ../node_modules/.bin/wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/ops-ui-build" --config wrangler.live.toml
+      - name: Verify existing live database and administrator
+        run: |
+          set -euo pipefail
+          result=$(mktemp)
+          trap 'rm -f "$result"' EXIT
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --json --command "SELECT (SELECT count(*) FROM auth_setup s JOIN auth_users u ON u.id=s.user_id WHERE s.singleton=1 AND u.role='Admin') AS configured_admin, (SELECT count(*) FROM po_master_snapshots WHERE dataset IN ('ingredients','recipe','po_rules','po_settings','po_alcohol_matrix','po_supplier_prices','venue','contacts','vendor_data')) AS master_count, (SELECT count(*) FROM sqlite_master WHERE type='table' AND name='auth_sessions') AS sessions_table" > "$result"
+          node --input-type=module - "$result" <<'JS'
+          import fs from 'node:fs';
+          const [res]=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
+          const r=res.results?.[0];
+          if(r?.configured_admin!==1||r?.master_count!==9||r?.sessions_table!==1)
+            throw Error('Live D1 prerequisites failed; no Worker deploy or product merge');
+          console.log('Authenticated live database confirmed. No product or PO master write is planned.');
+          JS
+      - name: Apply namespaced additive Menu Studio schema only, no menu import
+        run: |
+          set -euo pipefail
+          # No stock, product master, warehouse or legacy menu data is altered.
+          schema_file=$(mktemp)
+          trap 'rm -f "$schema_file"' EXIT
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --json --command "SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='ms_events'" > "$schema_file"
+          n=$(node -e 'const fs=require("fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));process.stdout.write(String(r[0]?.results?.[0]?.n??""))' "$schema_file")
+          if [[ "$n" == "0" ]]; then
+            ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0019_menu_studio_foundation.sql
+          elif [[ "$n" != "1" ]]; then
+            echo "Unexpected Menu Studio schema state"; exit 1
+          fi
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --json --command "PRAGMA table_info(ms_settings)" > "$schema_file"
+          if node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));process.exit(a[0]?.results?.some(x=>x.name==="revision")?0:1)' "$schema_file"; then
+            echo "Existing revisioned Menu Studio schema; no duplicate ALTER."
+          else
+            ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --file live/migrations/0020_menu_master_settings.sql
+          fi
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT id, revision FROM ms_dishes LIMIT 0"
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT key, revision FROM ms_settings LIMIT 0"
+      - name: Deploy authenticated live Worker without changing Products master
+        run: |
+          set -euo pipefail
+          umask 077
+          secret_file=$(mktemp)
+          trap 'rm -f "$secret_file"' EXIT
+          node -e 'process.stdout.write(JSON.stringify({AUTH_RATE_SECRET:process.env.AUTH_RATE_SECRET}))' > "$secret_file"
+          ../node_modules/.bin/wrangler deploy --config wrangler.live.toml --keep-vars --secrets-file "$secret_file" --message "Guarded Operations UI release ${GITHUB_SHA}"
+      - name: Verify live dashboard and unauthenticated API boundaries
+        run: |
+          set -euo pipefail
+          host="https://ragasaan-po-live.arunkumarnkl.workers.dev"
+          for i in {1..15}; do
+            if curl --retry 1 --max-time 12 -fsSL "$host/?release=${GITHUB_SHA}-$i" -o /tmp/ops-live-page &&
+               grep -q 'id="dashboard-home"' /tmp/ops-live-page &&
+               grep -q 'id="ops-sidebar"' /tmp/ops-live-page; then break; fi
+            sleep 3
+          done
+          grep -q 'id="dashboard-home"' /tmp/ops-live-page
+          curl --max-time 12 -fsSL "$host/operations-theme.css?release=${GITHUB_SHA}" | grep -q 'Compact layout integrity'
+          for path in /api/planning /api/po/orders /api/menu/admin/dishes; do
+            status=$(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' "$host$path")
+            if [[ "$status" != "401" ]]; then
+              echo "Auth boundary failed: $path returned $status"; exit 1
+            fi
+          done
+          echo "Live dashboard verified; roles enforced; legacy Menu Studio migration remains pending."
