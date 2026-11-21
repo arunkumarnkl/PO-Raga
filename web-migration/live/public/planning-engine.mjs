@@ -19,6 +19,8 @@
   const HIRE = ["", "Dry Hire", "Full Hire", "Only Linen", "Limited Availability"];
   const FACILITY_STATES = ["Unknown", "Provided", "Limited", "Not provided"];
   const FACILITIES = ["CCLG", "Ice", "Linen", "Cutlery", "Crockery", "Glassware", "Cloakroom", "Furniture", "Chairs", "Tables", "Hot water", "Ramekins", "Jugs"];
+  const CCLG_COVERED = new Set(["CCLG","Linen","Cutlery","Crockery","Glassware","Furniture","Chairs","Tables","Hot water","Ramekins","Jugs","Bowls","Trays","Trolleys","Thali","Katori","Chilling tubs"]);
+  const isCCLGCovered=name=>CCLG_COVERED.has(name);
   const BOOKING_TYPES = ["CCG", "Linen", "Ice"];
   const BOOKING_STATES = ["Not required", "Check availability", "To assign", "Supplier assigned", "Order sent", "Confirmed"];
   const STAFF_STATES = ["To plan", "Planned", "Awaiting confirmation", "Confirmed", "Not required"];
@@ -143,8 +145,11 @@
     const noCCLG=venue.facilities?.CCLG?.status==="Not provided";
     const facilities = fields.map(name => {
       const value = venue.facilities?.[name] || {};
-      const status = value.status && value.status !== "Unknown" ? value.status : hire === "Dry Hire" ? "Not provided" : noCCLG&&["Linen","Cutlery","Crockery","Glassware"].includes(name)?"Not provided":name === "Linen" && hire === "Only Linen" ? "Provided" : "Unknown";
-      return { name, status, amount: value.amount ?? "", note: value.note || "" };
+      const status=hire==="Dry Hire"&&isCCLGCovered(name)?"Not provided":
+       value.status&&value.status!=="Unknown"?value.status:
+       noCCLG&&isCCLGCovered(name)?"Not provided":
+       name==="Linen"&&hire==="Only Linen"?"Provided":"Unknown";
+      return { name, status, amount: hire==="Dry Hire"&&isCCLGCovered(name)?"":value.amount ?? "", note: value.note || "" };
     });
     return { hire, cclgToOrder: ["Dry Hire", "Only Linen"].includes(hire) || facilities.some(x => x.name === "CCLG" && x.status === "Not provided"), facilities };
   }
