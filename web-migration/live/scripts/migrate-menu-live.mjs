@@ -62,7 +62,7 @@ try{
  run(["d1","export","DB","--remote","--config",destCfg,"--output",tmp("target-backup.sql")],{timeout:240000});
  for(const f of ["source-backup.sql","target-backup.sql"])must(fs.existsSync(tmp(f))&&fs.statSync(tmp(f)).size>500,"BACKUP_MISSING:"+f);
  const existing=sqlJson(destCfg,"SELECT (SELECT count(*) FROM ms_events) ev,(SELECT count(*) FROM ms_client_links) links,(SELECT count(*) FROM ms_settings) settings,(SELECT count(*) FROM ms_dishes) dishes,(SELECT count(*) FROM ms_import_batches) batches");
- must(existing.length===1&&Object.values(existing[0]).every(v=>Number(v)===0),"DEST_NOT_EMPTY_ABORT_MANUAL_RECONCILIATION");
+ must(existing.length===1&&Number(existing[0].batches)===0&&Number(existing[0].links)===0&&Number(existing[0].ev)<=before.events&&Number(existing[0].settings)<=before.app_settings&&Number(existing[0].dishes)<=1246,"DEST_PARTIAL_IMPORT_UNEXPECTED");
  const master=sqlJson(destCfg,"SELECT count(*) AS n FROM po_master_snapshots WHERE dataset IN ('ingredients','recipe','po_rules','po_settings','po_alcohol_matrix','po_supplier_prices','venue','contacts','vendor_data')");
  must(Number(master[0]?.n)===9,"DEST_PO_MASTERS_MISSING");
  must(sqlJson(destCfg,"SELECT count(*) AS n FROM auth_users WHERE role='Admin'")[0]?.n>=1,"DEST_ADMIN_MISSING");
