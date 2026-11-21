@@ -27,6 +27,23 @@ Main theme stylesheet: `web-migration/live/public/operations-theme.css`
 
 **Contrast:** Keep text legible against dark backgrounds; do not reuse old purple light-mode labels when they become low-contrast. Preserve printable white backgrounds in `@media print`, especially the PO and Planning print layouts.
 
+## Compact control density (approved)
+
+The entire signed-in web app uses **one density system** in `operations-theme.css`, not separate oversized inputs per app:
+
+| Control | Desktop target | Notes |
+|---|---|---|
+| Form inputs / selects | 29px tall | 12px text, 3px × 7px padding, compact labels |
+| Standard buttons | 29px minimum | Clear text, consistent spacing |
+| Dense table inputs | 26px tall | For inline Products, supplier routing and PO quantities |
+| Checkboxes / radios | 15px square | Horizontal planning types, not tall stacked fieldsets |
+| Table body | 11px text | 4px × 7px cell padding |
+| Compact textareas | 50px minimum | Multi-line content still grows naturally |
+| Advanced Menu Studio config editor | 125px minimum | Only visible when intentionally expanded |
+| Mobile / touch inputs | 32–36px tall | Preserve accessibility and reliable tapping |
+
+**Density safeguards:** Never hide validation messages, cut off ingredient/product names, remove units, shrink the print/PDF templates or break form labels. Inputs in supplier/warehouse views use responsive stacking where width is insufficient. Reuse `--ops-control-h`, `--ops-control-font`, `--ops-table-y`, `--ops-table-x` for future modules. Do not add standalone large control CSS to each section.
+
 ## Dashboard controls and real data
 
 - KPI Events This Week and upcoming event rows come from authenticated `GET /api/planning`, which already filters planners to allotted events.
