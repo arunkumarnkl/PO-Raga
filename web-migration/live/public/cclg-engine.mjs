@@ -134,15 +134,26 @@ export function cleanOrder(raw,kind="CCLG"){
  return {sessions,lines,extraLines,deliveries,reuseService:raw.reuseService!==false,logistics:cleanCCLGLogistics(raw.logistics),...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
 }
 export const unitRoute="Warehouse / Unit",venueRoute="Venue provided";
-const coreFacilities=["Cutlery","Crockery","Linen","Glassware"];
-export const cclgFacilities=["CCLG",...coreFacilities,"Jugs","Hot water","Tables","Chairs"];
+// CCLG is the parent venue facility for all hired tableware, service equipment
+// and relevant furniture. Ice and cloakroom are independent bookings/facilities.
+export const cclgCoveredFacilities=Object.freeze([
+ "CCLG","Cutlery","Crockery","Linen","Glassware",
+ "Ramekins","Jugs","Bowls","Trays","Trolleys","Thali","Katori",
+ "Chilling tubs","Furniture","Chairs","Tables","Hot water"
+]);
+export const isCCLGCoveredFacility=name=>cclgCoveredFacilities.some(x=>x.toLowerCase()===String(name||"").toLowerCase());
+export const isDryHire=venue=>String(venue?.hire||venue?.hireType||"").trim().toLowerCase()==="dry hire";
+export const cclgFacilities=cclgCoveredFacilities;
 export function venueFacility(venue,name){
- const facility=venue?.facilities?.[name];
- if(facility?.status&&facility.status!=="Unknown")return facility;
+ const facility=venue?.facilities?.[name]||{};
+ // Dry Hire is a firm no-CCLG rule, even when stale venue or hall records
+ // previously marked individual equipment as provided.
+ if(isDryHire(venue)&&isCCLGCoveredFacility(name))return {...facility,status:"Not provided",amount:""};
+ if(facility.status&&facility.status!=="Unknown")return facility;
+ const parent=isCCLGCoveredFacility(name)&&name!=="CCLG"?venue?.facilities?.CCLG?.status:"";
  const hire=venue?.hire||venue?.hireType;
- const group=coreFacilities.includes(name)&&venue?.facilities?.CCLG?.status;
- const status=hire==="Dry Hire"?"Not provided":name==="Linen"&&hire==="Only Linen"?"Provided":
-  ["Provided","Not provided","Limited"].includes(group)?group:"Unknown";
+ const status=name==="Linen"&&hire==="Only Linen"?"Provided":
+  ["Provided","Not provided","Limited"].includes(parent)?parent:"Unknown";
  return {...facility,status};
 }
 export function suggestedRoute(id,event,venue,line={}){
