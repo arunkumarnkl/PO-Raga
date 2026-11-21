@@ -228,9 +228,9 @@ body.ops-unified #planning-host :is(.badge,.notice,.milestones){border-color:#3a
   line-height:1.35;
  }
  body.ops-unified #workspace :is(
-  button:not(.ops-module):not(.ops-side-nav button):not(.ops-top-actions button)
-  :not(.cclg-category-add):not(.po-category-add):not(.cclg-extra-remove)
-  :not(.po-row-reset):not(.po-icon-only),
+  button:not(.ops-module):not(.cclg-category-add):not(.po-category-add)
+  :not(.cclg-extra-remove):not(.po-row-reset):not(.po-icon-only)
+  :not(#ops-priorities-toggle):not(#ops-user-menu),
   .secondary
  ){
   box-sizing:border-box;
