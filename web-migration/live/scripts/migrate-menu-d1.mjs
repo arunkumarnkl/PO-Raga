@@ -33,15 +33,35 @@ for(const l of source.client_links)if(!eventIds.has(l.event_id))throw Error("CLI
 for(const s of source.design_submissions)if(!eventIds.has(s.event_id)||(s.client_link_id&&!links.has(s.client_link_id)))throw Error("SUBMISSION_REFERENCES_MISSING:"+s.id);
 const sqlVal=v=>v===null||v===undefined?"NULL":typeof v==="number"?Number.isFinite(v)?String(v):"NULL":typeof v==="boolean"?v?"1":"0":"'"+String(v).replaceAll("'","''")+"'";
 const json=v=>JSON.stringify(v);
-const insert=(table,fields,values)=>"INSERT INTO "+table+" ("+fields.join(",")+") VALUES ("+values.map(sqlVal).join(",")+");";
+const insert=(table,fields,values)=>"INSERT OR IGNORE INTO "+table+" ("+fields.join(",")+") VALUES ("+values.map(sqlVal).join(",")+");";
 const out=[];
 const rows=[];
 function stage(section,table,fields,mapper,records){for(const x of records)rows.push({section,sql:insert(table,fields,mapper(x))})}
 stage("01-legacy-users","ms_legacy_users",["id","email","display_name","role","active","created_at","updated_at"],x=>[x.id,x.email,x.display_name,x.role,x.active,x.created_at,x.updated_at],source.users);
 stage("02-events","ms_events",["id","planning_event_id","legacy_planner_user_id","owner_po_user_id","name","event_date","venue","party_no","status","event_json","legacy_created_at","legacy_updated_at","legacy_created_by","legacy_updated_by"],x=>[x.id,null,x.planner_user_id,null,x.name,x.event_date,x.venue,x.party_no,x.status,x.event_json,x.created_at,x.updated_at,x.created_by,x.updated_by],source.events);
-stage("03-settings","ms_settings",["key","value_json","updated_at","revision"],x=>[x.key,x.value_json,x.updated_at,1],source.app_settings);
-stage("04-links","ms_client_links",["id","menu_event_id","token_hash","label","expires_at","revoked_at","legacy_created_by","created_at"],x=>[x.id,x.event_id,x.token_hash,x.label,x.expires_at,x.revoked_at,x.created_by,x.created_at],source.client_links);
-stage("05-designs","ms_design_submissions",["id","menu_event_id","client_link_id","revision","design_json","status","submitted_at","reviewed_at","review_note","legacy_reviewed_by"],x=>[x.id,x.event_id,x.client_link_id,x.revision,x.design_json,x.status,x.submitted_at,x.reviewed_at,x.review_note,x.reviewed_by],source.design_submissions);
+// Client invitation links and design submissions are TEST ONLY by user instruction.
+// They are deliberately not migrated; no client token is ever activated in PO-Raga.
+// Large registry settings are staged as small SQL literals to avoid D1 SQLITE_TOOBIG,
+// then assembled as one complete JSON value (the ms_settings CHECK remains enforced).
+for(const x of source.app_settings){
+ if(typeof x.value_json!=="string"||typeof x.key!=="string")throw Error("INVALID_SOURCE_SETTING");
+ if(Buffer.byteLength(x.value_json,"utf8")<12000){
+  rows.push({section:"03-settings",sql:insert("ms_settings",["key","value_json","updated_at","revision"],[x.key,x.value_json,x.updated_at,1])});
+  continue;
+ }
+ const units=Array.from(x.value_json),chunks=[];let current="",bytes=0;
+ for(const u of units){const n=Buffer.byteLength(u,"utf8");if(bytes+n>3000&&current){chunks.push(current);current="";bytes=0;}current+=u;bytes+=n;}
+ if(current)chunks.push(current);
+ for(let i=0;i<chunks.length;i++)
+  rows.push({section:"03-settings",sql:insert("ms_import_setting_fragments",["setting_key","chunk_index","chunk_text"],[x.key,i,chunks[i]])});
+ const aggregate="(SELECT group_concat(chunk_text, '') FROM (SELECT chunk_text FROM ms_import_setting_fragments WHERE setting_key="+sqlVal(x.key)+" ORDER BY chunk_index))";
+ // Only assemble if every chunk is present; on a retried partial import the
+ // remaining INSERT OR IGNORE chunks complete without changing prior rows.
+ const verification="(SELECT count(*) FROM ms_import_setting_fragments WHERE setting_key="+sqlVal(x.key)+")="+chunks.length;
+ rows.push({section:"03-settings",sql:"INSERT OR IGNORE INTO ms_settings(key,value_json,updated_at,revision) SELECT "+sqlVal(x.key)+","+aggregate+","+sqlVal(x.updated_at)+",1 WHERE "+verification+" AND json_valid("+aggregate+");"});
+}
+// Intentionally excluded test-only client records.
+// Intentionally excluded test-only client records.
 stage("06-audit","ms_audit_log",["id","menu_event_id","actor_type","action","target_type","target_id","details_json","created_at","legacy_actor_user_id","legacy_actor_role","legacy_created_at"],x=>[x.id,x.event_id&&eventIds.has(x.event_id)?x.event_id:null,x.actor_role==="client"?"client":x.actor_role==="admin"?"admin":"staff",x.action,x.target_type,x.target_id,x.details_json,Number.isFinite(Date.parse(x.created_at))?Math.floor(Date.parse(x.created_at)/1000):0,x.actor_user_id,x.actor_role,x.created_at],source.audit_log);
 stage("07-staff-invites","ms_legacy_staff_invites",["id","token_hash","role","label","max_uses","use_count","expires_at","revoked_at","created_by_legacy_id","created_at"],x=>[x.id,x.token_hash,x.role,x.label,x.max_uses,x.use_count,x.expires_at,x.revoked_at,x.created_by,x.created_at],source.staff_invite_links);
 stage("08-staff-registrations","ms_legacy_staff_registrations",["id","invite_id","legacy_user_id","email","display_name","status","reviewed_at","reviewed_by_legacy_id","created_at"],x=>[x.id,x.invite_id,x.user_id,x.email,x.display_name,x.status,x.reviewed_at,x.reviewed_by,x.created_at],source.staff_invite_registrations);
@@ -70,6 +90,6 @@ for(const r of rows){
 flush();
 const fingerprint=crypto.createHash("sha256").update(JSON.stringify({source,dishes})).digest("hex");
 const counts=Object.fromEntries(TABLES.map(t=>[t,source[t].length]));
-const meta={source_counts:counts,dish_count:dishes.length,export_fingerprint:fingerprint,sql_files:count};
+const meta={source_counts:counts,excluded_test_clients:{client_links:source.client_links.length,design_submissions:source.design_submissions.length},imported_client_links:0,imported_design_submissions:0,dish_count:dishes.length,export_fingerprint:fingerprint,sql_files:count};
 fs.writeFileSync(path.join(outputDir,"manifest.json"),json(meta));
 console.log("PREPARED_MENU_IMPORT "+json({counts,dish_count:dishes.length,sql_files:count,fingerprint:fingerprint.slice(0,16)}));
