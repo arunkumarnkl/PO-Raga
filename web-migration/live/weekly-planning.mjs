@@ -1,4 +1,4 @@
-import {cleanCCLGRules,cleanOrder,glassCrateSize,items as cclgItems,venueRoute,unitRoute} from "./public/cclg-engine.mjs";
+import {cleanCCLGRules,cleanOrder,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
 import {can} from "./public/permissions.mjs";
@@ -166,7 +166,10 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
  for(const {id,line,prior} of allLines){
   if(line.autoRoute!==false||!line.source||(prior?.source===line.source&&prior?.sku===line.sku))continue;
   const valid=cclgItems[id][0]==="Glass Ware"?
-   (locations[line.sku]||[]).map(x=>x.source==="Unit"?unitRoute:x.name):options[id];
+   (locations[line.sku]||[]).map(x=>x.source==="Unit"?unitRoute:x.name):
+   cclgItems[id][0]==="Ice"?
+    [unitRoute,...(masters.suppliers||[]).filter(v=>v.type==="ICE"||v.routing?.includes("ICE")).map(v=>v.name)]:
+    options[id];
   if(!valid.includes(line.source)&&line.source!==venueRoute)bad("Product unavailable at "+line.source+" for "+cclgItems[id][1]+". Update Products availability first.");
  }
  const replacing=JSON.stringify(order.deliveries)!==JSON.stringify(prev?.deliveries||[])||!!order.finalised!==!!prev?.finalised;
@@ -295,7 +298,7 @@ export function inputStamp(e,v){
 }
 function pickVenue(v,data){
  const overlay=data.venueProfiles[v.id],venue={...v,...overlay};
- const base=venue.hire==="Dry Hire"?Object.fromEntries(data.fields.map(f=>[f,{status:"Not provided",amount:""}])):v.facilities;
+ const base=venue.hire==="Dry Hire"?{...v.facilities,...Object.fromEntries(data.fields.filter(isCCLGCoveredFacility).map(f=>[f,{status:"Not provided",amount:""}]))}:v.facilities;
  const facilities={...base,...overlay?.facilities};
  if(facilities.CCLG?.status==="Not provided")for(const field of ["Linen","Cutlery","Crockery","Glassware"]){
    if(!facilities[field]||facilities[field].status==="Unknown")facilities[field]={status:"Not provided",amount:""};
