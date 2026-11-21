@@ -367,3 +367,123 @@ body.ops-unified #planning-host :is(.badge,.notice,.milestones){border-color:#3a
  body.ops-unified .ops-side-nav button{min-height:40px}
  body.ops-unified #workspace :is(.tablewrap,.grid,.ms-master-list) :is(button,.secondary){min-height:35px}
 }
+
+
+/* Compact layout integrity. Small controls must never push content outside a
+   bordered card, overlap adjacent fields or create document-wide scrolling.
+   Scrolling remains local to genuinely wide planning/product tables. */
+@media screen{
+ body.ops-unified #workspace,
+ body.ops-unified #workspace :is(.ops-dashboard,.panel,.admin-pane,.ms-master-card,
+  .ops-dashboard-panel,.ops-module,.ops-kpi,.po-live-main,.po-ribbon-block,
+  .po-supplier-group,.po-category-table,.admin-directory,.admin-edit-form){
+  box-sizing:border-box;
+  min-width:0;
+  max-width:100%;
+ }
+ body.ops-unified #workspace :is(
+  .ops-hero,.ops-hero-filters,.ops-kpis,.ops-module-grid,.ops-bottom-grid,
+  .ops-panel-heading,.ops-topbar,.ops-top-actions,.ops-module,
+  .ms-master-grid,.ms-master-fields,.ms-master-toolbar,.ms-master-actions,
+  .ms-setting-fields,.admin-fields,.admin-form-actions,.admin-routing-types,
+  .product-editor-strip,.po-live-split,.po-product-line,.po-product-text,
+  .po-category-tools,.po-delivery-summary
+ ){min-width:0;max-width:100%}
+ body.ops-unified #workspace :is(
+  .ops-hero,.ops-hero-filters,.ops-panel-heading,.ms-master-toolbar,
+  .ms-master-actions,.admin-form-actions,.po-category-tools,.po-delivery-summary
+ ){flex-wrap:wrap}
+ body.ops-unified #workspace :is(
+  .ms-master-grid,.ms-master-fields,.ms-setting-fields,.admin-fields,.ops-kpis,
+  .ops-module-grid,.ops-bottom-grid
+ ) > *{min-width:0;max-width:100%}
+ /* Readable labels wrap at word boundaries. Deliberately long user-entered
+    names and paths may break, rather than crossing a card border. */
+ body.ops-unified #workspace :is(
+  .ops-hero h2,.ops-hero p,.ops-module strong,.ops-module>span:not(.ops-module-icon),
+  .ops-module small,.ops-kpi span,.ops-kpi small,.ops-panel-heading h3,
+  .ops-panel-row b,.ops-panel-row small,.ms-master-card h4,
+  .admin-pane h3,.admin-pane h4,.po-hint,.admin-note,.ms-master-fields label,
+  .ms-setting-fields label,.admin-fields>label,.product-availability-choice span
+ ){
+  min-width:0;
+  overflow-wrap:anywhere;
+  word-break:normal;
+ }
+ /* Cards grow vertically when copy wraps, especially on 125–200% browser zoom.
+    This keeps card footers inside the visible border without text clipping. */
+ body.ops-unified .ops-module{
+  height:auto;
+  min-height:176px;
+  overflow:hidden;
+ }
+ body.ops-unified .ops-module>span:not(.ops-module-icon){flex:1 0 auto}
+ body.ops-unified .ops-module small{margin-top:auto;min-width:0}
+ body.ops-unified .ops-kpi{min-width:0}
+ body.ops-unified .ops-kpi>div:last-child{min-width:0}
+ body.ops-unified .ops-kpi strong{font-size:clamp(20px,2.2vw,30px);overflow-wrap:anywhere}
+ body.ops-unified .ops-panel-heading>h3{flex:1 1 170px;min-width:0}
+ body.ops-unified .ops-topbar>div:first-child{min-width:0;flex:1 1 280px}
+ body.ops-unified .ops-topbar h1,
+ body.ops-unified .ops-topbar p{overflow-wrap:anywhere}
+ body.ops-unified .ops-top-actions{min-width:0;max-width:100%;flex:0 1 auto}
+ body.ops-unified .ops-search{min-width:0;width:clamp(140px,20vw,300px)}
+ body.ops-unified .ops-search input{min-width:0;width:100%}
+ body.ops-unified .ops-hero-filters{flex:0 1 auto;max-width:100%}
+ body.ops-unified .ops-hero-filters label{min-width:0;max-width:100%;flex:1 1 120px}
+ body.ops-unified .ops-hero-filters select{max-width:100%;width:100%}
+ /* Compact form grids should fill their own cell, never spill into its
+    neighbour. Never clip validation, help text or focus outlines. */
+ body.ops-unified #workspace :is(
+  .admin-fields,.ms-master-fields,.ms-setting-fields,.po-compact-profile,
+  .po-compact-appearance,.product-editor-strip,.ms-master-toolbar
+ ) > label{min-width:0;max-width:100%;box-sizing:border-box}
+ body.ops-unified #workspace :is(
+  .admin-fields,.ms-master-fields,.ms-setting-fields,.po-compact-profile,
+  .po-compact-appearance,.product-editor-strip,.ms-master-toolbar
+ ) > label :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+ }
+ body.ops-unified #workspace :is(.admin-form-actions,.ms-master-actions,.ms-master-toolbar) button{
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+ }
+ body.ops-unified #workspace :is(.admin-directory,.tablewrap,.ms-master-list,.ops-table-scroll,
+  .po-live-warehouse,.po-live-suppliers){max-width:100%;min-width:0;overflow-x:auto}
+ body.ops-unified #workspace .po-supplier-group{min-width:0;max-width:100%}
+ /* PO item names remain a single line as requested. Only the name is
+    ellipsised when a narrow table cannot display its full length. */
+ body.ops-unified #po-live-main #po-order-table :is(.po-product-line,.po-product-text){min-width:0}
+ body.ops-unified #po-live-main #po-order-table .po-product-name{
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+ }
+ /* Checkbox group wraps as a unit between entries, not within a label. */
+ body.ops-unified #workspace .admin-routing-types label{flex:0 0 auto;max-width:100%}
+ body.ops-unified #workspace .admin-routing-types input[type="checkbox"]{flex:0 0 15px}
+}
+@media screen and (max-width:980px){
+ body.ops-unified .ops-topbar{gap:10px}
+ body.ops-unified .ops-top-actions .ops-search{width:clamp(130px,18vw,240px)}
+ body.ops-unified .ops-hero-filters{width:100%;justify-content:flex-start}
+}
+@media screen and (max-width:740px){
+ body.ops-unified .ops-topbar{min-width:0;gap:8px}
+ body.ops-unified .ops-topbar>div:first-child{flex:1 1 180px}
+ body.ops-unified .ops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.ops-unified .ops-module{min-height:150px;height:auto}
+ body.ops-unified .ops-hero-filters label{flex:1 1 115px}
+ body.ops-unified #workspace :is(.ms-master-fields,.ms-setting-fields){grid-template-columns:1fr}
+}
+@media screen and (max-width:360px){
+ body.ops-unified .ops-hero-filters{flex-direction:column;align-items:stretch}
+ body.ops-unified .ops-hero-filters label{flex:0 0 auto;width:100%}
+ body.ops-unified .ops-topbar h1{font-size:18px}
+ body.ops-unified .ops-kpi{grid-template-columns:24px minmax(0,1fr)}
+}
