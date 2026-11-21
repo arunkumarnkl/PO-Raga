@@ -36,7 +36,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install pinned build tools
+      - name: Install pinned build tools from repository lockfile
+        working-directory: .
         run: npm ci
       - name: Verify release configuration and D1 binding
         run: |
