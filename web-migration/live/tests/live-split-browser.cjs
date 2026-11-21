@@ -982,6 +982,10 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Edit supplier recipients",exact:true}).click();
   await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
   const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
+  assert.ok(await vendorForm.getByRole("textbox",{name:"PO mail group",exact:true}).evaluate(el=>el.getBoundingClientRect().height)<=32),
+   "Vendor editor textboxes should follow compact desktop field height");
+  assert.ok(await vendorForm.getByRole("checkbox",{name:"ICE",exact:true}).evaluate(el=>el.getBoundingClientRect().width<=16),
+   "Vendor Planning types checkboxes must stay small and horizontal");
   await vendorForm.getByRole("checkbox",{name:"ICE",exact:true}).check();
   await vendorForm.getByRole("checkbox",{name:"DRINKS",exact:true}).check();
   await vendorForm.getByRole("textbox",{name:"PO mail group",exact:true}).fill("orders@example.test");
