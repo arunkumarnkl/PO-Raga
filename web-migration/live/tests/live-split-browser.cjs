@@ -738,7 +738,12 @@ async function verify(){
   await $("#po-manual-add").click();
   await $("#po-order-table").getByText("Extra boxes",{exact:false}).waitFor();
   assert.ok(await $("#po-order-table").evaluate(el=>!!(el.compareDocumentPosition(document.getElementById("po-toggle-export"))&Node.DOCUMENT_POSITION_FOLLOWING)));
-  assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
+  assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1,
+   "At laptop width, supplier groups stack to preserve readable product names beside the operations sidebar");
+  await page.setViewportSize({width:1650,height:900});
+  assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2,
+   "At wide desktop width, supplier and warehouse groups should display side by side");
+  await page.setViewportSize({width:1100,height:900});
   assert.equal(await $("#po-build-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");
   const still=page.getByRole("checkbox",{name:"Select Still Water to move supplier",exact:true});
   const juice=page.getByRole("checkbox",{name:"Select Orange Juice to move supplier",exact:true});
