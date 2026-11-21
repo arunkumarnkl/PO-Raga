@@ -1,0 +1,94 @@
+name: Migrate live Menu Studio D1 and deploy unified PO-Raga archive
+
+on:
+  push:
+    branches: [feat/merge-menu-studio-foundation-20261121]
+    paths: [.github/workflows/migrate-live-menu-studio-once-20261121.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ragasaan-po-internal-live
+  cancel-in-progress: false
+
+jobs:
+  migrate-and-deploy:
+    name: Back up both D1 databases, migrate Menu Studio, deploy guarded PO-Raga
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      AUTH_RATE_SECRET: ${{ secrets.RAGASAAN_AUTH_RATE_SECRET }}
+      MENU_MIGRATION_APPROVED: "2026-11-21-VERIFIED"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Install pinned CLI dependencies
+        run: npm ci
+      - name: Verify required credentials and no sensitive public assets
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test "${#AUTH_RATE_SECRET}" -ge 32
+          test ! -e web-migration/live/public/.dev.vars
+          test ! -e web-migration/live/public/database
+          test ! -e web-migration/live/public/users.json
+      - name: Validate migrations and Menu Studio source snapshot
+        run: |
+          set -euo pipefail
+          node --check web-migration/live/scripts/migrate-menu-d1.mjs
+          node --check web-migration/live/scripts/migrate-menu-live.mjs
+          node --test web-migration/live/tests/menu-studio-import.test.mjs
+          npm test
+      - name: Prepare existing authenticated Worker package (no product seeding)
+        working-directory: web-migration
+        run: |
+          set -euo pipefail
+          node live/scripts/embed-static.mjs
+          node --check live/static-embedded.mjs
+      - name: Migrate from the actual legacy D1 after private backups and row checks
+        run: node web-migration/live/scripts/migrate-menu-live.mjs
+      - name: Configure authenticated PO-Raga Worker on existing D1
+        working-directory: web-migration
+        run: |
+          set -euo pipefail
+          db_id=$(../node_modules/.bin/wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const a=JSON.parse(s);const x=(Array.isArray(a)?a:a.result||a.databases||[]).find(y=>y.name==="ragasaan-po-live-staging");if(!x)process.exit(2);process.stdout.write(x.uuid||x.id||x.database_id)})')
+          [[ "$db_id" =~ ^[0-9a-fA-F-]{36}$ ]]
+          cp wrangler.live.example.toml wrangler.live.toml
+          sed -i 's/^name = "ragasaan-po-live-staging"$/name = "ragasaan-po-live"/' wrangler.live.toml
+          sed -i "s/REPLACE_WITH_CREATED_D1_DATABASE_ID/$db_id/" wrangler.live.toml
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("wrangler.live.toml")
+          s=p.read_text()
+          assert 'run_worker_first = ["/api/*"]' in s
+          s=s.replace('run_worker_first = ["/api/*"]','run_worker_first = true')
+          s+='\n[vars]\nMENU_STUDIO_WRITE_ENABLED = "false"\n'
+          p.write_text(s)
+          PY
+          ../node_modules/.bin/wrangler deploy --dry-run --outdir "${RUNNER_TEMP}/menu-merged-build" --config wrangler.live.toml
+      - name: Deploy Worker with imported menus but disabled historical writes
+        working-directory: web-migration
+        run: |
+          set -euo pipefail
+          umask 077
+          secret_file=$(mktemp)
+          trap 'rm -f "$secret_file"' EXIT
+          node -e 'process.stdout.write(JSON.stringify({AUTH_RATE_SECRET:process.env.AUTH_RATE_SECRET}));' > "$secret_file"
+          ../node_modules/.bin/wrangler deploy --config wrangler.live.toml --keep-vars --secrets-file "$secret_file" --message "Imported Menu Studio D1 archive ${GITHUB_SHA}"
+      - name: Verify deployed API authentication and live dashboard
+        run: |
+          set -euo pipefail
+          host=https://ragasaan-po-live.arunkumarnkl.workers.dev
+          html=$(curl --retry 5 --retry-delay 2 --max-time 18 -fsSL "$host/?menuMigration=${GITHUB_SHA}")
+          grep -q 'id="dashboard-home"' <<< "$html"
+          grep -q 'data-admin-pane="menustudio"' <<< "$html"
+          for path in /api/menu/admin/overview /api/menu/admin/dishes /api/menu/admin/settings /api/planning; do
+            response=$(curl --max-time 10 -sS -o /dev/null -w "%{http_code}" "$host$path")
+            test "$response" = "401" || { echo "$path expected 401, got $response"; exit 1; }
+          done
+          echo "DEPLOYED_MIGRATED_MENU_ARCHIVE; OLD MENU STUDIO CLIENT LINKS STILL LIVE; NO STAFF PASSWORD MIGRATION"
