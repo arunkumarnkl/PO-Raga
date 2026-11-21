@@ -452,7 +452,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    if(m.dataset==="venue"&&getProfile()?.role==="Admin")editable=editable.filter(name=>!["hire_type","hall_name","cclg","ice","linen","cutlery","crockery","glassware","cloakroom","furniture","chairs","tables","hot_water"].includes(name)&&!name.startsWith("facility:"));
    for(const name of editable){
     if(m.dataset==="vendor_data"&&name==="planning_types"){
-     const typeSet=el("fieldset");typeSet.append(el("legend","Planning types"));
+     const typeSet=el("fieldset");typeSet.className="admin-routing-types";typeSet.append(el("legend","Planning types"));
      const prior=directoryValue(m,row,name).split(" · ");
      const checkboxes=routingTypes.map(type=>{
       const label=el("label",type),check=el("input");check.type="checkbox";check.value=type;check.checked=prior.includes(type);
