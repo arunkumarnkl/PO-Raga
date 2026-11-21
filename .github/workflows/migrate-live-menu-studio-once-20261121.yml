@@ -1,4 +1,4 @@
-name: Migrate live Menu Studio D1 and deploy unified PO-Raga archive
+name: Resume Menu Studio D1 migration excluding test client data
 
 on:
   push:
@@ -22,6 +22,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       AUTH_RATE_SECRET: ${{ secrets.RAGASAAN_AUTH_RATE_SECRET }}
       MENU_MIGRATION_APPROVED: "2026-11-21-VERIFIED"
+      # Original test invitation links and their designs are not migrated.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
