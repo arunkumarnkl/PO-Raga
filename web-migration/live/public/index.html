@@ -263,7 +263,7 @@
 <section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2 data-section-title="recipes">Recipe Book · Read-only</h2><p>Imported securely from the private repository. Recipes contain ingredient names and quantities, but no supplier prices.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><label>Filter recipes<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section>
 
 <section id="admin-studio" class="panel admin-studio" hidden>
-  <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Admin Settings</h2></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
+  <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Master Settings</h2><p class="po-hint">Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
   <div id="admin-status" role="status" aria-live="polite"></div>
   <nav class="admin-nav" aria-label="Administrator sections">
     <button type="button" data-admin-tab="vendors" class="secondary">📦 Vendors & Venues</button>
@@ -272,6 +272,7 @@
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
     <button type="button" data-admin-tab="staffing" class="secondary">Agency Profile</button>
     <button type="button" data-admin-tab="cclgformulas" class="secondary">CCLG Calculations</button><button type="button" data-admin-tab="staffmatrix" class="secondary">Staffing Calculation Matrix</button>
+    <button type="button" data-admin-tab="menustudio" class="secondary">🍽 Menu Studio Master</button>
     <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts &amp; Access</button>
     <button type="button" data-admin-tab="company" class="secondary">🏢 Company Profile</button>
     <button type="button" data-admin-tab="email" class="secondary">Email Configuration</button>
@@ -463,13 +464,66 @@
   </section>
   <section class="admin-pane" data-admin-pane="staffing" hidden><div id="admin-staffing-ops"></div></section>
   <section class="admin-pane" data-admin-pane="cclgformulas" hidden><div id="admin-cclg-formulas"></div></section><section class="admin-pane" data-admin-pane="staffmatrix" hidden><div id="admin-matrix-ops"></div></section>
-  <section class="admin-pane" data-admin-pane="users" hidden>
+  <section class="admin-pane" data-admin-pane="menustudio" hidden>
+  <h3>Menu Studio · Master Database &amp; Configuration</h3>
+  <p class="po-hint">Menu Studio now uses the same role matrix and authenticated API as PO-Raga. Changes in this staging workspace do not update the old Menu Studio Worker. Import its existing data only after matching and verifying the live D1 records.</p>
+  <div class="ms-master-overview" id="admin-menu-overview" role="status">Reading integrated Menu Studio master…</div>
+  <div class="ms-master-grid">
+    <section class="ms-master-card" id="admin-menu-dishes-panel">
+      <h4>Dish, allergen &amp; dietary database</h4>
+      <p class="po-hint">One central dish master with Contains, May contain, Vegan/Vegetarian and additional dietary labels. No hard-coded menu items.</p>
+      <div class="ms-master-toolbar">
+        <label>Find dishes<input id="admin-menu-search" placeholder="Search dish or category" maxlength="100"></label>
+        <button type="button" class="secondary" id="admin-menu-refresh">Refresh</button>
+        <button type="button" id="admin-menu-new">+ Add dish</button>
+      </div>
+      <div id="admin-menu-list" class="ms-master-list" aria-live="polite"></div>
+      <form id="admin-menu-form" class="ms-master-form" hidden>
+        <h4 id="admin-menu-form-title">Edit menu dish</h4>
+        <div class="ms-master-fields">
+          <label>Dish name<input name="name" maxlength="180" required></label>
+          <label>Category<input name="category" maxlength="100" required></label>
+          <label>Subcategory<input name="subcategory" maxlength="100"></label>
+          <label>Dietary type<select name="dietaryType"><option value="not_specified">Not specified</option><option value="vegetarian">Vegetarian</option><option value="vegan">Vegan</option></select></label>
+          <label class="ms-wide">Description<textarea name="desc" rows="2" maxlength="3000"></textarea></label>
+          <label>Contains · allergens<input name="allergens" placeholder="Milk, Gluten" maxlength="1200"></label>
+          <label>May contain · allergens<input name="mayContain" placeholder="Soya, Nuts" maxlength="1200"></label>
+          <label>Additional dietary labels<input name="additionalDietaryLabels" placeholder="Jain, Kosher, Halal" maxlength="600"></label>
+          <label>Other dietary details<input name="otherDietaryDetails" maxlength="400"></label>
+        </div>
+        <div class="ms-master-actions">
+          <button type="submit" id="admin-menu-save">Save dish</button>
+          <button type="button" class="secondary" id="admin-menu-cancel">Cancel</button>
+        </div>
+      </form>
+      <p id="admin-menu-status" class="po-hint" role="status"></p>
+    </section>
+    <section class="ms-master-card" id="admin-menu-config-panel">
+      <h4>Menu Studio settings</h4>
+      <p class="po-hint">Configure all Menu Studio defaults in Master Settings. Each section uses the same role-based access checks and audit trail.</p>
+      <label>Settings section<select id="admin-menu-settings-key"></select></label>
+      <p id="admin-menu-settings-summary" class="po-hint"></p>
+      <details class="ms-master-advanced">
+        <summary>Advanced configuration editor</summary>
+        <p class="po-hint">Edit the section's JSON configuration. Existing Menu Studio settings must be imported before replacing any live defaults. Changes are revision-checked and saved only to PO-Raga staging D1.</p>
+        <textarea id="admin-menu-settings-json" rows="12" spellcheck="false" aria-label="Menu Studio configuration JSON"></textarea>
+      </details>
+      <div class="ms-master-actions"><button type="button" id="admin-menu-settings-save">Save configuration</button><button type="button" class="secondary" id="admin-menu-settings-reload">Reload</button></div>
+      <p id="admin-menu-settings-status" class="po-hint" role="status"></p>
+      <hr>
+      <h4>Clients &amp; event permissions</h4>
+      <p class="po-hint">The unified Roles &amp; Permissions matrix controls menu access. Existing client invitation links and approval records remain protected in the original Menu Studio until migration and event-by-event validation are complete.</p>
+      <button type="button" class="secondary" id="admin-menu-role-permissions">Open unified role permissions</button>
+    </section>
+  </div>
+</section>
+<section class="admin-pane" data-admin-pane="users" hidden>
     <h3 data-section-title="users">User Accounts, Planning Access &amp; Roles</h3>
     <p class="po-hint">Manage login accounts and their permissions in one view.</p>
     <div id="admin-self-account"></div><div class="admin-access-layout"><div id="admin-user-controls"></div>
     <div class="admin-roles">
     <h3>Roles &amp; Permissions</h3>
-    <p>Select a role to review or change what its users can do.</p>
+    <p>Select a role to grant Planning, PO, Staffing and Menu Studio permissions in one place. Event menus remain limited to allotted planning events.</p>
     <div id="role-cards" class="role-cards" aria-label="Select a role"></div>
     <div class="role-toolbar"><div><h4 id="role-selected"></h4><p id="role-scope"></p></div>
       <button id="role-reset" type="button" class="secondary">Reset defaults</button><button id="role-save" type="button">Save permissions</button>
