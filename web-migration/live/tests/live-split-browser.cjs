@@ -957,9 +957,13 @@ async function verify(){
   await productEditor.getByRole("cell",{name:"Warehouse-ALC available",exact:true}).waitFor();
   assert.deepEqual(lastProductEdit.changes,{available_locations:'["vendor:19","warehouse-alc"]'});
   assert.equal(productRows[1][5],"Supplier");
-  await productEditor.getByRole("button",{name:"+ Add warehouse item",exact:true}).click();
-  assert.equal(await productEditor.getByLabel("Warehouse",{exact:true}).isChecked(),true);
-  assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).inputValue(),"");
+  assert.equal(await productEditor.getByRole("button",{name:"+ Add warehouse item",exact:true}).count(),0,
+   "There must be no hard-coded warehouse product shortcuts");
+  await productEditor.getByRole("button",{name:"+ Add product",exact:true}).click();
+  assert.equal(await productEditor.getByLabel("Warehouse",{exact:true}).isChecked(),false,
+   "The generic Products editor must not assume a warehouse location");
+  assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).inputValue(),"",
+   "New products must explicitly choose their PO source");
   await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
   await adminPage.getByRole("button",{name:"Email Configuration",exact:true}).click();
   await adminPage.getByText("Google OAuth setup is required before connecting.",{exact:true}).waitFor();
