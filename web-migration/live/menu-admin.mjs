@@ -143,7 +143,7 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
     env.DB.prepare("SELECT count(*) count FROM ms_settings").first(),
     env.DB.prepare("SELECT count(*) count FROM ms_events").first(),
     env.DB.prepare("SELECT count(*) count FROM ms_import_batches WHERE status='committed'").first(),
-    env.DB.prepare("SELECT count(DISTINCT id) count FROM ms_events WHERE status='review' OR id IN (SELECT menu_event_id FROM ms_design_submissions WHERE status='submitted')").first()
+    env.DB.prepare("SELECT count(DISTINCT menu_event_id) count FROM ms_design_submissions WHERE status='submitted'").first()
    ]);
    return response({ok:true,counts:{dishes:d?.count||0,settings:s?.count||0,events:e?.count||0,pendingMenus:approvals?.count||0},migrated:!!batch?.count});
   }
