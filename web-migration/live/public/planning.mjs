@@ -1,7 +1,7 @@
 import "./planning-engine.mjs";
 import "./planning-method.mjs";
 import "./planning-import.mjs";
-import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules} from "./cclg-engine.mjs";
+import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
 import {REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents} from "./planning-report.mjs";
 
 export async function mountPlanning(cfg={}) {
@@ -168,7 +168,12 @@ function form(title, body, onSubmit, { save = "Save", extra = "" } = {}) {
   });
 }
 function profileHTML(venue) {
-  const p = E.facilityProfile(venue,state.fields), recorded = p.facilities.filter(x => x.status !== "Unknown");
+  const p=E.facilityProfile(venue,state.fields),parent=p.facilities.find(x=>x.name==="CCLG");
+  // The parent CCLG status already describes all standard tableware,
+  // service accessories and furniture; don't repeat identical statuses.
+  const recorded=p.facilities.filter(x=>x.status!=="Unknown"&&(
+   !isCCLGCoveredFacility(x.name)||x.name==="CCLG"||
+   !(isDryHire(venue)||parent?.status===x.status)));
   if (!venue) return "";
   const msg = p.cclgToOrder ? "CCLG to order" : p.hire === "Limited Availability" ? "Check which facilities are available for this event." : "";
   return `<div class="panel"><h3>Venue facilities${p.hire?" · "+html(p.hire):""}</h3>${msg?`<p class="notice warning">${html(msg)}</p>`:""}${recorded.length?`<div class="legend">${recorded.map(x=>`<span class="badge ${x.status==="Provided"?"green":"amber"}">${html(x.name)} · ${html(x.status)}${x.amount!==""?" · "+html(x.amount):""}</span>`).join("")}</div>`:`<p class="muted">No facilities recorded for this venue.</p>`}</div>`;
@@ -635,11 +640,13 @@ function venueView(){
       ${td(selector(["","Regular","Premium"],v.band,"band","staffing tier"))}
       ${td(`<input ${data("halls")} aria-label="${html(v.name+" halls")}" maxlength="200" value="${html(v.halls.join(", "))}">`)}
       ${td(`${(state.venueProfiles[v.id]?.hallProfiles||[]).map(h=>`<div>${html(h.name)} · ${html(h.hire||"Venue default")} · ${html(h.band||"Default")} ${button("Edit","edit-hall",v.id+"|"+encodeURIComponent(h.name))}</div>`).join("")}${button("+ Add hall details","add-hall",v.id)}`)}
-      ${facets.map(f=>td(`<div class="venue-cell">${selector(E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]),f.status,"status",f.name,f.name)}
-      <input type="number" min="0" max="1000000" step="1" ${data("amount",f.name)} aria-label="${html(v.name+" "+f.name+" quantity")}" placeholder="Qty" value="${html(f.amount)}"></div>`)).join("")}</tr>`;
+      ${facets.map(f=>isDryHire(v)&&isCCLGCoveredFacility(f.name)&&f.name!=="CCLG"?
+       td('<span class="muted" title="Included in CCLG · Not provided for Dry Hire">—</span>'):
+       td(`<div class="venue-cell">${isDryHire(v)&&f.name==="CCLG"?'<strong title="Dry Hire · CCLG not provided">X</strong>':selector(E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]),f.status,"status",f.name,f.name)}
+      ${!isDryHire(v)||f.name!=="CCLG"?`<input type="number" min="0" max="1000000" step="1" ${data("amount",f.name)} aria-label="${html(v.name+" "+f.name+" quantity")}" placeholder="Qty" value="${html(f.amount)}">`:""}</div>`)).join("")}</tr>`;
   }).join("");
   return `<div class="bar"><h1>Venue profiles</h1><div class="tools">${button("Batch edit a column","batch-venue","","primary")}${button("+ Add facility field","new-facility")}</div></div>
-  <p class="notice">Y = provided · X = not provided · LTD = limited · N/A = unknown. CCLG set to X defaults linen, cutlery, crockery and glassware to X. Individual exceptions can still be edited.</p>`+
+  <p class="notice">Y = provided · X = not provided · LTD = limited · N/A = unknown. CCLG covers tableware, linen, service accessories and furniture. Dry Hire sets CCLG to X automatically; ice and cloakroom are separate. Other hire types may have individual exceptions.</p>`+
     `<div class="grid venue-scroller"><table class="venue-grid"><thead><tr>${heads.map((h,i)=>`<th scope="col">${html(h)}${filters[i]?`<select data-venue-filter="@${filters[i][0]}" aria-label="${html("Filter "+h)}">${options(filters[i][1],venueFilters["@"+filters[i][0]])}</select>`:i>=5?`<select data-venue-filter="${html(h)}" aria-label="${html("Filter "+h)}">${options([["","All"],...E.FACILITY_STATES.map(x=>[x,venueSymbol(x)])],venueFilters[h])}</select>`:""}</th>`).join("")}</tr></thead>
     <tbody>${body||empty("No venues match these filters.",heads.length)}</tbody></table></div>`;
 }
@@ -648,14 +655,17 @@ function changeVenue(v,kind,value,key){
   const next={hire:v.hire||"",band:v.band||"",halls:[...v.halls],facilities:{...stored.facilities},hallProfiles:Array.isArray(stored.hallProfiles)?stored.hallProfiles:[]};
   if(kind==="hire"){
     next.hire=value;
-    if(value==="Dry Hire"&&v.hire!=="Dry Hire")next.facilities=Object.fromEntries(state.fields.map(f=>[f,{status:"Not provided",amount:""}]));
+    if(value==="Dry Hire")for(const f of state.fields.filter(isCCLGCoveredFacility))next.facilities[f]={status:"Not provided",amount:""};
+    else if(v.hire==="Dry Hire")for(const f of state.fields.filter(isCCLGCoveredFacility))next.facilities[f]={status:"Unknown",amount:""};
   }else if(kind==="band")next.band=value;
   else if(kind==="halls")next.halls=value.split(",").map(x=>x.trim()).filter(Boolean);
   else if(kind==="status"||kind==="amount"){
+    if(isDryHire(v)&&isCCLGCoveredFacility(key))return;
     const old=E.facilityProfile(v,state.fields).facilities.find(x=>x.name===key);
     if(!old)return;
     next.facilities[key]={status:kind==="status"?value:old.status,amount:kind==="amount"?(value===""?"":E.quantity(value)):value==="Not provided"?"":old.amount};
-    if(kind==="status"&&key==="CCLG"&&value==="Not provided")for(const f of ["Linen","Cutlery","Crockery","Glassware"])next.facilities[f]={status:value,amount:""};
+    if(kind==="status"&&key==="CCLG"&&["Provided","Not provided","Limited"].includes(value))
+      for(const f of state.fields.filter(x=>x!=="CCLG"&&isCCLGCoveredFacility(x)))next.facilities[f]={status:value,amount:""};
   }
   state.venueProfiles[v.id]=next;
 }
