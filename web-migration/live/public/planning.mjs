@@ -1429,9 +1429,11 @@ async function loadStandalone(){
 }
 function openEventOrder(e,kind="CCLG"){
  if(!canCCLG(e))return;
- const key=kind==="Linen"?"linen":"cclg";
- const other=kind==="Linen"?e.cclg:e.linen,lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]==="Linen");
- if(lettered&&!window.confirm("This event already has linen on its "+(kind==="Linen"?"CCLG":"Linen")+" PO. Continue and review quantities to avoid ordering twice?"))return;
+ const key=kind==="Linen"?"linen":kind==="Furniture"?"furniture":"cclg";
+ const other=kind==="Linen"?e.cclg:kind==="Furniture"?e.cclg:e.linen;
+ const duplicateCategory=kind==="Furniture"?"Furniture":"Linen";
+ const lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]===duplicateCategory);
+ if(lettered&&!window.confirm("This event already has "+duplicateCategory.toLowerCase()+" on another PO. Review quantities to avoid ordering twice. Continue?"))return;
  import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({kind,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,show,host:$,save:async order=>{
   const before=JSON.stringify(e[key]?.routingUpdates||[]);e[key]=order;
   const ok=await store(kind+" PO saved for "+eventLabel(e));
@@ -1439,7 +1441,7 @@ function openEventOrder(e,kind="CCLG"){
   return ok;
  },close})).catch(err=>failure(err.message));
 }
-function openStandalone(existing=null,kind=tab==="Linen"?"Linen":"CCLG"){
+function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":"CCLG"){
  const make=async(event,venue)=>{
   const {openCCLG}=await import("./cclg-ui.mjs");
   openCCLG({kind,event,venue,products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,standalone:true,show,host:$,close,
@@ -1453,7 +1455,7 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":"CCLG"){
  if(existing){
   if(!cfg.editCCLG)return;
   const venue=state.venues.find(v=>M.norm(v.name)===M.norm(existing.venue))||{name:existing.venue};
-  return make({...existing,date:existing.event_date,no:(kind==="Linen"?"LIN-":"CCLG-")+existing.id.slice(0,8).toUpperCase()},venue);
+  return make({...existing,date:existing.event_date,no:({Linen:"LIN-",Furniture:"FUR-",CCLG:"CCLG-"}[kind]||"CCLG-")+existing.id.slice(0,8).toUpperCase()},venue);
  }
  if(!cfg.createCCLG)return;
  const meals=ruleSessions;
@@ -1490,7 +1492,7 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":"CCLG"){
    },{save:"Continue to calculation"});
 }
 function cclgList(){
- const p=plan(),history=tab==="Order history",kind=tab==="Linen"||history&&archiveKind==="Linen"?"Linen":"CCLG",key=kind==="Linen"?"linen":"cclg";
+ const p=plan(),history=tab==="Order history",kind=history?archiveKind:tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":"CCLG",key=kind==="Linen"?"linen":kind==="Furniture"?"furniture":"cclg";
  const list=(history?state.events.filter(e=>e[key]):E.eventList(state,p)).filter(e=>!history||!archiveVenue||M.norm(E.venueFor(state,e)?.name)===archiveVenue);
  const orders=(standaloneOrders||[]).filter(o=>(o.kind||"CCLG")===kind&&(!history||!archiveVenue||M.norm(o.venue)===archiveVenue));
  const independent=cfg.standaloneCCLG?'<section class="panel"><h2>Standalone '+kind+' orders</h2>'+
@@ -1499,7 +1501,7 @@ function cclgList(){
    td(html(o.title))+td(html(o.venue))+td(cfg.editCCLG?button("Open order","open-standalone-cclg",o.id)+button("Review email","email-standalone-cclg",o.id+"|"+kind):"View only")+"</tr>").join("")||
    empty(standaloneOrders?"No standalone orders match.":"Loading standalone orders…",4))+"</section>":"";
  const venues=[...new Set([...state.venues.map(v=>v.name),...(standaloneOrders||[]).map(o=>o.venue)].filter(Boolean))].sort();
- const filters=history?`<div class="tools compact-plan-filters">${select("archive-kind","PO type",["Drinks","CCLG","Linen"],archiveKind,'id="ops-archive-kind"')}${select("archive-venue","Venue",[["","All venues"],...venues.map(v=>[M.norm(v),v])],archiveVenue,'id="ops-archive-venue"')}</div>`:"";
+ const filters=history?`<div class="tools compact-plan-filters">${select("archive-kind","PO type",["Drinks","CCLG","Linen","Furniture"],archiveKind,'id="ops-archive-kind"')}${select("archive-venue","Venue",[["","All venues"],...venues.map(v=>[M.norm(v),v])],archiveVenue,'id="ops-archive-venue"')}</div>`:"";
  return `<div class="bar"><h1>${history?"Stored Purchase Orders":"Build "+kind+" PO"}</h1><div class="tools">${!history&&cfg.createCCLG?button("New "+kind+" PO","new-cclg",kind,"primary"):""}${button("Open Weekly Planning","tab","Plan")}</div></div>`+
  filters+independent+`<section class="panel"><h2>Linked Weekly Planning orders</h2>${history?"":"<p>"+html(range(p))+"</p>"}`+
  table(["Date","Event / venue",kind+" status","Actions"],list.map(e=>`<tr>
@@ -1620,11 +1622,11 @@ host.addEventListener("click",ev=>{
    case "share":share();break;case "add-event":if(rights.add!==false)editEvent();break;
    case "email-staffing":emailStaffingPlan();break;
    case "finance-rates":viewFinanceRates();break;
-   case "new-cclg":openStandalone(null,id==="Linen"?"Linen":"CCLG");break;
-   case "match-cclg":if(e)openEventOrder(e,sub==="Linen"?"Linen":"CCLG");break;
-   case "email-event-po":if(e)reviewPlanningMail("cclg",[e],false,sub==="Linen"?"Linen":"CCLG");break;
+   case "new-cclg":openStandalone(null,id==="Linen"?"Linen":id==="Furniture"?"Furniture":"CCLG");break;
+   case "match-cclg":if(e)openEventOrder(e,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":"CCLG");break;
+   case "email-event-po":if(e)reviewPlanningMail("cclg",[e],false,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":"CCLG");break;
    case "open-standalone-cclg":if(cfg.editCCLG)api("/api/planning/cclg/"+encodeURIComponent(id)).then(({order})=>openStandalone(order,order.kind||"CCLG")).catch(err=>failure(err.message));break;
-   case "email-standalone-cclg":if(cfg.editCCLG)reviewPlanningMail("cclg",[{id}],true,sub==="Linen"?"Linen":"CCLG");break;
+   case "email-standalone-cclg":if(cfg.editCCLG)reviewPlanningMail("cclg",[{id}],true,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":"CCLG");break;
    case "email-cclg":if(e)reviewPlanningMail("cclg",[e]);break;
    case "cclg":if(e)openEventOrder(e);break;
    case "menu-studio":if(e)sendEventToMenuStudio(e);break;
@@ -1786,7 +1788,7 @@ return {
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
  async openTab(next,selectedPlan){
-  const allowedTabs=["Plan","Report","Build","CCLG","Linen","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
+  const allowedTabs=["Plan","Report","Build","CCLG","Linen","Furniture","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
   if(!["Plan","Report"].includes(next)&&!(["CCLG","Linen","Furniture","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
   close();if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Order history"].includes(next))await loadStandalone();say();
