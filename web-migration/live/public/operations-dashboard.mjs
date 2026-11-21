@@ -48,7 +48,7 @@ export function mountOperationsDashboard({call,$,can,navigate}){
   text("ops-kpi-events",week.length);
   text("ops-kpi-events-label","Events visible to your role");
   text("ops-kpi-orders",can(profile,"orders")?orders.length>=100?"100+":orders.length:"—");
-  const hasMenu=menu?.counts&&typeof menu.counts.pendingMenus==="number";
+  const hasMenu=menu?.migrated===true&&typeof menu.counts?.pendingMenus==="number";
   text("ops-kpi-menus",hasMenu?menu.counts.pendingMenus:"—");
   text("ops-kpi-menus-label",hasMenu?"Pending client menu approvals":"Awaiting verified Menu Studio data");
   const staffingEvents=events.filter(e=>e.staffing?.status||e.staffingStatus||e.bookings?.Staffing?.status);
