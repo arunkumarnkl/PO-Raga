@@ -180,7 +180,7 @@ body.ops-unified #planning-host :is(.badge,.notice,.milestones){border-color:#3a
   select
  ){
   box-sizing:border-box;
-  width:auto;
+  /* Preserve each form grid's intended width; density controls height and padding. */
   max-width:100%;
   min-width:0;
   min-height:var(--ops-control-h);
