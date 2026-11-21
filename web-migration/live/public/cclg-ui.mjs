@@ -17,7 +17,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   return;
  }
  const supplierNames=[...new Set((suppliers||[]).map(v=>String(v.name||"").trim()).filter(v=>v&&v!==unitRoute&&v!==venueRoute&&!/^suppliers?$/i.test(v)))];
- const sourceList=[unitRoute,...supplierNames,...(isDryHire(venue)?[]:[venueRoute])];
+ const allowVenueSource=ice||!isDryHire(venue);
+ const sourceList=[unitRoute,...supplierNames,...(allowVenueSource?[venueRoute]:[])];
  for(const s of sessions){
   const settings=order.sessions[s.name]||={style:"Buffet",hall:"",qty:{}};
   if(settings.tables==null)settings.tables=glassInputs.tables?.[s.name]??(Number(event.calc?.tables)||Math.ceil(s.pax/(Number(event.calc?.guestsPerTable)||12)));
@@ -78,8 +79,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const extraLine=key=>order.extraLines.find(x=>x.key===key);
  const extraNextKey=()=>{let n=1;while(order.extraLines.some(x=>x.key==="v"+n))n++;return "v"+n;};
  const availableFor=(id,product,glass,typed)=>locations?(glass?product?.locations||[]:typed&&product?.locations?.length?product.locations:locations[id]||[]):sourceList;
- const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(!isDryHire(venue)&&route===venueRoute?[venueRoute]:[]),...(route&&!sourceList.includes(route)?[route]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])]
-  .filter(v=>!isDryHire(venue)||v!==venueRoute)
+ const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(allowVenueSource&&route===venueRoute?[venueRoute]:[]),...(route&&!sourceList.includes(route)?[route]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])]
+  .filter(v=>allowVenueSource||v!==venueRoute)
   .map(v=>[v,v,available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
  function calculate(includeRows=true){
   const output=[],groups=new Map(),issues=new Set();
