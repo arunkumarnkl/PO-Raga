@@ -462,9 +462,10 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await page.locator('[data-op="staff-calc"].quiet').innerText(),"22 hrs");
 
  await page.goto(base+"/?workspace=admin&section=venues");
+ const iceBeforeDryHire=await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue();
  await page.getByLabel("Sample Hall hire type",{exact:true}).selectOption("Dry Hire");
  await page.getByText("Venue profile updated.",{exact:true}).waitFor();
- assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Not provided");
+ assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),iceBeforeDryHire,"Ice availability is independent of the Dry Hire CCLG rule");
  await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Full Hire");
  await page.getByText("No venues match these filters.",{exact:true}).waitFor();
  await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Dry Hire");
