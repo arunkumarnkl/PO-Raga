@@ -15,6 +15,7 @@ export function mountOperationsDashboard({call,$,can,navigate}){
   if(module==="planning"||module==="reports")return can(profile,"planning");
   if(module==="orders")return can(profile,"orders","add");
   if(module==="history")return can(profile,"orders");
+  if(module==="recipes")return can(profile,"recipes")||can(profile,"recipeBook");
   if(["cclg","linen","furniture","ice"].includes(module))return can(profile,"orders")&&can(profile,"planning");
   if(module==="staffing")return can(profile,"staffTiming");
   if(module==="stock")return profile.role==="Admin";
