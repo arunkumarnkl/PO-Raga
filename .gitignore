@@ -41,3 +41,4 @@ web-migration/wrangler.live.toml
 web-migration/live/static-embedded.mjs
 
 web-migration/live/planning-embedded.mjs
+web-migration/live/email-assets-embedded.mjs
