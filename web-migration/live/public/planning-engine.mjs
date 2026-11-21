@@ -21,7 +21,7 @@
   const FACILITIES = ["CCLG", "Ice", "Linen", "Cutlery", "Crockery", "Glassware", "Cloakroom", "Furniture", "Chairs", "Tables", "Hot water", "Ramekins", "Jugs"];
   const CCLG_COVERED = new Set(["CCLG","Linen","Cutlery","Crockery","Glassware","Furniture","Chairs","Tables","Hot water","Ramekins","Jugs","Bowls","Trays","Trolleys","Thali","Katori","Chilling tubs"]);
   const isCCLGCovered=name=>CCLG_COVERED.has(name);
-  const BOOKING_TYPES = ["CCG", "Linen", "Ice"];
+  const BOOKING_TYPES = ["CCG", "Linen", "Ice", "Furniture"];
   const BOOKING_STATES = ["Not required", "Check availability", "To assign", "Supplier assigned", "Order sent", "Confirmed"];
   const STAFF_STATES = ["To plan", "Planned", "Awaiting confirmation", "Confirmed", "Not required"];
   const ORDER_STATES = ["To order", "Order sent", "Confirmed", "Not required"];
