@@ -2,6 +2,7 @@ import {can,canManage,ROLE_DESCRIPTIONS} from "./permissions.mjs";
 import {mountPoUI} from "./po-ui.mjs";
 import {mountAdminUI} from "./admin-ui.mjs";
 import {mountOperationsDashboard} from "./operations-dashboard.mjs";
+import {mountMenuArchive} from "./operations-menu-archive.mjs";
 // Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
@@ -397,7 +398,7 @@ $("logout").addEventListener("click",async()=>{
  catch(e){say(e.message);}
 });
 $("open-dashboard").addEventListener("click",()=>{showTool("dashboard-home");dashboard.open(signedIn);});
-$("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-studio").hidden)return;showTool("menu-workspace");});
+$("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-studio").hidden)return;showTool("menu-workspace");menuArchive.open();});
 $("open-staffing").addEventListener("click",()=>openPlanningPanel("Staff"));
 $("ops-menu-master-open").addEventListener("click",()=>{if($("open-admin-studio").hidden)return;$("open-admin-studio").click();document.querySelector('[data-admin-tab="menustudio"]')?.click();});
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
@@ -432,4 +433,5 @@ newUserForm.addEventListener("submit",async(event)=>{
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:(plan,marker)=>openPlanningPanel("Plan",plan,marker)});
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onRecipesChanged:()=>{cachedRecipes=null;}});
 const dashboard=mountOperationsDashboard({call,$,can,navigate:id=>$(id)?.click()});
+const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
 start();
