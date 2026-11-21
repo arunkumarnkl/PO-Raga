@@ -52,7 +52,7 @@ try{
     location.replace("/?"+new URLSearchParams({workspace:"admin",section}).toString());return;
   }
   if(role==="OPM")tab=workspaceMode?(cfg.initialTab||"Plan"):embedded?(adminPanels[cfg.section]||"Staff"):({report:"Report",stock:"Stock",dispatch:"Dispatch",build:"Build"})[section]||"Plan";
-  if(workspaceMode&&(cfg.initialTab==="Report"||["CCLG","Linen","Order history"].includes(cfg.initialTab)&&cfg.standaloneCCLG))tab=cfg.initialTab;
+  if(workspaceMode&&(cfg.initialTab==="Report"||["CCLG","Linen","Furniture","Order history"].includes(cfg.initialTab)&&cfg.standaloneCCLG))tab=cfg.initialTab;
   if(!embedded)api("/api/po/workspace-settings").then(settings=>{document.documentElement.dataset.poTheme=["plum","sage","gold"].includes(settings.theme)?settings.theme:"plum";}).catch(()=>{});
 }
 catch(e){
@@ -179,7 +179,7 @@ function profileHTML(venue) {
   return `<div class="panel"><h3>Venue facilities${p.hire?" · "+html(p.hire):""}</h3>${msg?`<p class="notice warning">${html(msg)}</p>`:""}${recorded.length?`<div class="legend">${recorded.map(x=>`<span class="badge ${x.status==="Provided"?"green":"amber"}">${html(x.name)} · ${html(x.status)}${x.amount!==""?" · "+html(x.amount):""}</span>`).join("")}</div>`:`<p class="muted">No facilities recorded for this venue.</p>`}</div>`;
 }
 function bookingLabel(e,k) {
-  const b=e.bookings[k];
+  const b=e.bookings?.[k]||{status:"Not required",supplier:""};
   if (["Order sent","Confirmed","Supplier assigned"].includes(b.status) && b.supplier) return "Supplier assigned";
   return b.userSet||b.status!=="Not required"?b.status:M.bookingDefault(state,e,k);
 }
@@ -309,7 +309,7 @@ function eventDetails(e) {
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
   if (!canEditEvent(existing)) return;
@@ -920,7 +920,7 @@ function floorAt(e,session){
 }
 const sessionStaff=e=>["B","L","D"].map(code=>`<div class="session-line"><b>${code}</b> <span>${html(floorAt(e,code))}</span></div>`).join("");
 function orderSummary(e,kind){
- const b=kind==="Drinks"?null:e.bookings?.[kind==="CCLG"?"CCG":kind],po=kind==="Drinks"?e.po:kind==="CCLG"?e.cclg:kind==="Linen"?e.linen:null;
+ const b=kind==="Drinks"?null:e.bookings?.[kind==="CCLG"?"CCG":kind],po=kind==="Drinks"?e.po:kind==="CCLG"?e.cclg:kind==="Linen"?e.linen:kind==="Furniture"?e.furniture:null;
  const supplier=kind==="Drinks"?e.drinkSupplier:kind==="Linen"&&!b?.supplierOverridden?(e.bookings?.CCG?.supplier||b?.supplier):b?.supplier;
  const name=b?.status==="Not required"&&!po&&!supplier?"Not required":supplier||"Not Assigned";
  const sent=kind==="Drinks"?e.drinkOrder==="Order sent"||po?.status==="Issued":b?.status==="Order sent";
@@ -950,7 +950,7 @@ function planViewV2() {
   <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width" aria-label="Column width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing" aria-label="Row spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
   ${PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
    ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),rows=periodEvents.filter(e=>e.date.startsWith(key)),pax=rows.reduce((n,e)=>n+e.sessions.reduce((a,x)=>a+Number(x.pax||0),0),0);return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${rows.length}</b><span>events</span><small>${hour(pax)} guests</small></div>`;}).join("")}</section>`:""}
-  ${table(["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice"],es.map(e=>{
+  ${table(["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice","Furniture"],es.map(e=>{
     const s=statusRow(e,byId(state.plans,e.planId)||p),v=E.venueFor(state,e),other=e.planId!==p.id;
     const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
     const actual=e.waiterShifts?.length?result.actual/60:null,staffRec=M.staffingSuggestions(state,e);
@@ -964,15 +964,15 @@ function planViewV2() {
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
       ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
       ${td(orderSummary(e,"Drinks"))}${td(orderSummary(e,"CCLG"))}${td(flag(s.unit,"event-dispatch",e.id))}
-       ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}</tr>`;
-  }).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",14),"weekly compact-weekly "+planDetailView+"-view")}
+       ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
+  }).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",15),"weekly compact-weekly "+planDetailView+"-view")}
   <div class="legend" aria-label="Status key">${["Overdue","Needs review","Awaiting confirmation","Confirmed","Not required"].map(x=>flag(x)).join("")}</div>`;
 }
 function bookingV2(e,k) {
   const b=e.bookings[k];if(!b)return;
   const type=M.supplierType(k), title=`${k==="CCG"?"CCLG PO":k} · ${eventLabel(e)}`, profile=profileHTML(E.venueFor(state,e));
   const explicit=b.userSet||b.status!=="Not required",current=explicit?b.status:M.bookingDefault(state,e,k);
-  const note=k==="Linen"?"Linen uses the assigned CCLG supplier by default but keeps its own PO status. Change supplier to override.":k==="Ice"?"Choose Warehouse / Unit, Venue provided or an ICE supplier. Unit ice is dispatched without a warehouse stock count.":"Check the venue facilities and select the CCLG supplier.";
+  const note=k==="Furniture"?"Furniture uses a separate supplier and PO. Dry Hire venues do not provide CCLG or furniture.":k==="Linen"?"Linen uses the assigned CCLG supplier by default but keeps its own PO status. Change supplier to override.":k==="Ice"?"Choose Warehouse / Unit, Venue provided or an ICE supplier. Unit ice is dispatched without a warehouse stock count.":"Check the venue facilities and select the CCLG supplier.";
   const choices=[["","No supplier"],...(k==="Ice"?[["Warehouse / Unit","Warehouse / Unit"],["Venue provided","Venue provided"]]:[]),...(k==="Linen"?[["__inherit__","Use CCLG supplier (default)"]]:[]),...M.contactsFor(state,type).map(x=>[x.name,x.name])];
   if(b.supplier&&!choices.some(x=>x[0]===b.supplier))choices.push([b.supplier,b.supplier+" (saved)"]);
   if(!canEditEvent(e)){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}<p>${html(note)}</p>`);return;}
@@ -1599,7 +1599,7 @@ function render() {
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
   if(tab==="CCLG formulas")compareFormula();
 }
@@ -1775,7 +1775,7 @@ host.addEventListener("change",async ev=>{
   }
 });
 await renderSelected();
-if(["CCLG","Linen","Order history"].includes(tab))await loadStandalone();
+if(["CCLG","Linen","Furniture","Order history"].includes(tab))await loadStandalone();
 if(!embedded&&href.searchParams.get("returned")==="generated")say("Supplier documents generated. Order sent is still recorded separately.");
 if(!embedded&&href.searchParams.get("returned")==="saved")say("Purchase order saved. Planning statuses refreshed.");
 return {
@@ -1788,8 +1788,8 @@ return {
  async openTab(next,selectedPlan){
   const allowedTabs=["Plan","Report","Build","CCLG","Linen","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
-  if(!["Plan","Report"].includes(next)&&!(["CCLG","Linen","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
-  close();if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Order history"].includes(next))await loadStandalone();say();
+  if(!["Plan","Report"].includes(next)&&!(["CCLG","Linen","Furniture","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
+  close();if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
   close();await refreshPlanning(selectedPlan||state.selected);
