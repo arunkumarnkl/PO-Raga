@@ -1,4 +1,4 @@
-name: Resume Menu Studio D1 migration excluding test client data
+name: Complete verified Menu Studio archive migration - exclude test clients
 
 on:
   push:
