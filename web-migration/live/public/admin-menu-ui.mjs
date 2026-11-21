@@ -52,6 +52,31 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
   try{const result=await call("/api/menu/admin/dishes?q="+encodeURIComponent($("admin-menu-search").value.trim())+"&limit=100");dishes=result.dishes||[];draw();}
   catch(e){notice(status,"Dish database: "+e.message);}
  }
+ function renderSimpleSettings(data,editable){
+  const host=$("admin-menu-settings-fields");host.replaceChildren();
+  if(!data||typeof data!=="object"||Array.isArray(data)||!Object.keys(data).length){
+   const empty=el("p","No imported configuration for this section. Existing Menu Studio settings will remain unchanged.");empty.className="po-hint";host.append(empty);return;
+  }
+  const fields=Object.entries(data);
+  for(const [key,value] of fields){
+   const label=el("label"),title=el("span",key.replace(/([A-Z])/g," $1").replace(/[-_]/g," ").replace(/^./,c=>c.toUpperCase()));label.append(title);
+   if(value!==null&&["string","number","boolean"].includes(typeof value)||Array.isArray(value)&&value.every(x=>typeof x==="string")){
+    const input=el("input");
+    input.disabled=!editable;
+    if(typeof value==="boolean"){input.type="checkbox";input.checked=value;}
+    else {input.type=typeof value==="number"?"number":"text";input.value=Array.isArray(value)?value.join(", "):String(value??"");if(input.type==="number")input.step="any";}
+    input.addEventListener("change",()=>{
+     let next;try{next=JSON.parse(settingsJson.value);}catch{return;}
+     next[key]=Array.isArray(value)?csv(input.value):typeof value==="boolean"?input.checked:typeof value==="number"?Number(input.value):input.value;
+     settingsJson.value=JSON.stringify(next,null,2);
+    });label.append(input);
+   }else{
+    const hint=el("small","Nested settings — use Advanced configuration editor below.");
+    hint.className="po-hint";label.append(hint);
+   }
+   host.append(label);
+  }
+ }
  async function loadSettings(){
   const key=settingsSelect.value,section=sections.find(x=>x.key===key);
   if(!section){settingsJson.value="";return;}
@@ -60,6 +85,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
   try{
    const data=await call("/api/menu/admin/settings?key="+encodeURIComponent(key));
    revision=data.revision;settingsJson.value=JSON.stringify(data.value??{},null,2);
+   renderSimpleSettings(data.value,section.canEdit);
    notice(settingsStatus,data.value===null?"Not yet imported — no live defaults will be overwritten.":"Loaded revision "+revision);
   }catch(e){notice(settingsStatus,e.message);}
  }
