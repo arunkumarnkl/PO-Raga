@@ -3,13 +3,14 @@ const action=(label,run)=>{const btn=element("button",label);btn.type="button";b
 const sku=value=>String(value??"").trim().replace(/\.0+$/,"");
 const normal=value=>String(value??"").trim().toLowerCase();
 const product=(m,row)=>Object.fromEntries(m.headers.map((key,i)=>[key,row[i]??""]));
-const typeLabel=p=>{
+export const productSizeLabel=p=>{
  const pack=Number(p["case size"])||1,unit=String(p.unit||"").trim();
  // Pack/crate quantity comes from the master, never a product name or a separate setting.
  if(/glass(?:ware|es)?/i.test(p.category||"")&&/^(rack|crate)s?$/i.test(unit))
   return pack+" / "+(/rack/i.test(unit)?"rack":"crate");
  return [p["Bottle Size"],unit].filter(x=>x!==""&&x!=null).join(" ")+" · "+pack+"/pack";
 };
+const typeLabel=productSizeLabel;
 const loc=(m,id)=>m.productAvailability?.availability?.[sku(id)]||{selected:[],needsSupplier:false};
 const columns=m=>m.productAvailability?.columns||[{key:"warehouse",name:"Warehouse"},{key:"warehouse-alc",name:"Warehouse-ALC"}];
 export function productLocationEditor(m,id,isNew,warehouse){
@@ -38,7 +39,6 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  const searchLabel=search.closest("label")||search;
  filters.append(searchLabel);for(const node of [...tools.children])productTools.append(node);tools.remove();
  container.append(productTools,filters);
- const startNew=seed=>{resetInline();productTools.after(panel);add(seed);};
  // All physical products use the single "+ Add product" action from the master toolbar.
  // Category, variety, supplier/warehouse availability and pack size are data fields.
  
