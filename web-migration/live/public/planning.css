@@ -424,3 +424,13 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  #print-area .blue-zone-matrix :is(th,td){font-size:9px;line-height:1.12;padding:2px 3px;vertical-align:top}
  #print-area .blue-zone-matrix th:first-child{width:22%}
 }
+
+/* Small add-item control in every CCLG/Linen category title. */
+.cclg-category th{position:relative}
+.cclg-category-add{display:inline-flex;align-items:center;justify-content:center;min-width:22px;width:22px;height:22px;min-height:22px;padding:0;border:1px solid var(--line);background:var(--paper);border-radius:4px;font-size:16px;font-weight:700;line-height:1;margin-left:8px;vertical-align:middle;color:var(--navy)}
+.cclg-category-add:hover{border-color:var(--blue);color:var(--blue)}
+.cclg-extra-row{background:var(--paper)}
+.cclg-extra-row>td{vertical-align:middle}
+.cclg-extra-row select[data-extra-base]{width:calc(100% - 32px);display:inline-block;font-size:11px;min-height:27px}
+.cclg-extra-row .cclg-extra-remove{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;border:1px solid var(--line);background:transparent;color:var(--danger,#853b3b);padding:0;min-height:23px;height:23px;width:23px;margin-left:4px;font-size:16px;font-weight:600}
+.cclg-extra-row :is(input[data-extra-line="variety"],select[data-extra-line="source"]){width:100%;min-width:0;font-size:11px;min-height:27px;height:27px;padding:3px 5px}
