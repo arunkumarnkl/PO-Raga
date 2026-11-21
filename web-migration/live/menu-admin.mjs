@@ -134,12 +134,14 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
   if(path==="/api/menu/admin/overview"){
    if(request.method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
    if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
-   const [d,s,e]=await Promise.all([
+   const [d,s,e,batch,approvals]=await Promise.all([
     env.DB.prepare("SELECT count(*) count FROM ms_dishes WHERE archived=0").first(),
     env.DB.prepare("SELECT count(*) count FROM ms_settings").first(),
-    env.DB.prepare("SELECT count(*) count FROM ms_events").first()
+    env.DB.prepare("SELECT count(*) count FROM ms_events").first(),
+    env.DB.prepare("SELECT count(*) count FROM ms_import_batches WHERE status='committed'").first(),
+    env.DB.prepare("SELECT count(DISTINCT id) count FROM ms_events WHERE status='review' OR id IN (SELECT menu_event_id FROM ms_design_submissions WHERE status='submitted')").first()
    ]);
-   return response({ok:true,counts:{dishes:d?.count||0,settings:s?.count||0,events:e?.count||0},migrated:false});
+   return response({ok:true,counts:{dishes:d?.count||0,settings:s?.count||0,events:e?.count||0,pendingMenus:approvals?.count||0},migrated:!!batch?.count});
   }
   if(path.startsWith("/api/menu/admin/dishes"))return dishes(request,env.DB,session,path,csrfOkay);
   if(path==="/api/menu/admin/settings")return settings(request,env.DB,session,csrfOkay);
