@@ -1,0 +1,116 @@
+// Operations dashboard — reads only role-filtered existing Planning / PO API results.
+// Never builds its own cross-role list or displays invented metrics.
+export function mountOperationsDashboard({call,$,can,navigate}){
+ let profile=null,events=[],orders=[],menu=null,pending=false;
+ const el=(tag,label)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=String(label);return n;};
+ const londonDate=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const dateFormat=iso=>{if(!/^\d{4}-\d{2}-\d{2}/.test(String(iso||"")))return iso||"—";const d=new Date(String(iso).slice(0,10)+"T12:00:00Z");return new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(d);};
+ const dateOffset=(iso,days)=>{const d=new Date(iso+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);};
+ const startOfWeek=iso=>{const d=new Date(iso+"T12:00:00Z");return dateOffset(iso,-((d.getUTCDay()+6)%7));};
+ const text=(id,value)=>{const n=$(id);if(n)n.textContent=String(value);};
+ const open=(target)=>navigate(target);
+ const accessible=(module)=>{
+  if(!profile)return false;
+  if(module==="dashboard")return true;
+  if(module==="planning"||module==="reports")return can(profile,"planning");
+  if(module==="orders")return can(profile,"orders","add");
+  if(["cclg","linen","furniture","ice"].includes(module))return can(profile,"orders")&&can(profile,"planning");
+  if(module==="staffing")return can(profile,"staffTiming");
+  if(module==="stock")return profile.role==="Admin";
+  if(module==="admin")return ["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuAdmin","accounts"].some(f=>can(profile,f));
+  if(module==="menu")return ["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
+  return false;
+ };
+ function applyAccess(){
+  for(const node of document.querySelectorAll("[data-ops-module]"))node.hidden=!accessible(node.dataset.opsModule);
+  const initial=String(profile?.username||"RS").trim().slice(0,2).toUpperCase();
+  text("ops-user-menu",initial||"RS");
+ }
+ const status=(txt)=>text("ops-sync-status",txt);
+ const card=(symbol,title,detail)=>{
+  const div=el("div");div.className="ops-panel-row";
+  div.append(el("span",symbol));
+  const body=el("div");body.append(el("b",title));
+  if(detail)body.append(el("small",detail));
+  div.append(body);return div;
+ };
+ function render(){
+  if(!profile)return;
+  const term=$("ops-search").value.trim().toLowerCase(),venue=$("ops-venue").value,period=$("ops-period").value;
+  const now=londonDate(),monday=startOfWeek(now),sunday=dateOffset(monday,6),after30=dateOffset(now,29);
+  const week=events.filter(e=>e.date>=monday&&e.date<=sunday);
+  const relevant=events.filter(e=>{
+   const v=e.dashboardVenue||"Venue not set";
+   if(venue&&v!==venue)return false;
+   if(term&&![e.title,e.no,e.dashboardVenue,e.date].join(" ").toLowerCase().includes(term))return false;
+   return period==="all"||period==="week"&&e.date>=monday&&e.date<=sunday||period==="30"&&e.date>=now&&e.date<=after30;
+  }).sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
+  text("ops-kpi-events",week.length);
+  text("ops-kpi-events-label","Events visible to your role");
+  text("ops-kpi-orders",can(profile,"orders")?orders.length>=100?"100+":orders.length:"—");
+  const hasMenu=menu?.counts&&typeof menu.counts.pendingMenus==="number";
+  text("ops-kpi-menus",hasMenu?menu.counts.pendingMenus:"—");
+  text("ops-kpi-menus-label",hasMenu?"Pending client menu approvals":"Awaiting verified Menu Studio data");
+  const staffingEvents=events.filter(e=>e.staffing?.status||e.staffingStatus||e.bookings?.Staffing?.status);
+  const incomplete=staffingEvents.filter(e=>!/(complete|confirmed|finalis|booked|approved)/i.test(String(e.staffing?.status||e.staffingStatus||e.bookings?.Staffing?.status)));
+  text("ops-kpi-staff",staffingEvents.length?incomplete.length:"—");
+  const rows=$("ops-upcoming-events");rows.replaceChildren();
+  const upcoming=relevant.filter(e=>e.date>=now).slice(0,5);
+  if(!upcoming.length){const row=el("tr"),cell=el("td",events.length?"No matching upcoming events.":"No accessible event records.");cell.colSpan=4;row.append(cell);rows.append(row);}
+  for(const e of upcoming){
+   const row=el("tr"),title=el("td",e.title||"Event "+(e.no||"")),v=el("td",e.dashboardVenue||"—"),date=el("td",dateFormat(e.date));
+   title.className="ops-event-title";
+   const statusCell=el("td"),pill=el("span",e.po?.status||e.status||"In planning");
+   pill.className="ops-status-pill "+(/ready|confirmed|approved/i.test(pill.textContent)?"good":/planning|draft/i.test(pill.textContent)?"info":"");
+   statusCell.append(pill);row.append(title,v,date,statusCell);rows.append(row);
+  }
+  const priorities=$("ops-priority-list");priorities.replaceChildren();
+  const flagged=relevant.filter(e=>e.date>=now&&["Needs review","Draft"].includes(e.po?.status)).slice(0,5);
+  for(const e of flagged)priorities.append(card("□","Review PO · "+(e.title||e.no||"Event"),(e.dashboardVenue||"Venue")+(e.date?" · "+dateFormat(e.date):"")));
+  if(!flagged.length){const hint=el("p","No PO review flags on the visible events.");hint.className="ops-empty";priorities.append(hint);}
+  const activity=$("ops-activity-list");activity.replaceChildren();
+  const recent=orders.filter(o=>!term||[o.venue,o.event_name,o.po_number].join(" ").toLowerCase().includes(term))
+   .sort((a,b)=>Number(b.updatedAt??b.updated_at??b.created_at??0)-Number(a.updatedAt??a.updated_at??a.created_at??0)).slice(0,5);
+  for(const o of recent)activity.append(card("▢",(o.poNumber||o.po_number||"Saved PO")+" · "+(o.venue||"Venue"),(o.eventName||o.event_name||"")+(o.eventDate||o.event_date?" · "+dateFormat(o.eventDate||o.event_date):"")));
+  if(!recent.length){const p=el("p","No accessible recent saved orders.");p.className="ops-empty";activity.append(p);}
+ }
+ async function refresh(){
+  if(!profile||pending)return;pending=true;status("Refreshing records for your current account…");
+  const tasks=[
+   accessible("planning")?call("/api/planning"):Promise.resolve(null),
+   can(profile,"orders")?call("/api/po/orders?offset=0"):Promise.resolve(null),
+   can(profile,"menuAdmin")?call("/api/menu/admin/overview"):Promise.resolve(null)
+  ];
+  const done=await Promise.allSettled(tasks);
+  if(!profile){pending=false;return;}
+  let failures=0;
+  if(done[0].status==="fulfilled"&&done[0].value){
+   const data=done[0].value.state||{},vs=new Map((data.venues||[]).map(v=>[String(v.id),v.name]));
+   events=(data.events||[]).map(e=>({...e,dashboardVenue:vs.get(String(e.venueId))||e.venueName||e.venue||""}));
+  }else if(done[0].status==="rejected")failures++;
+  if(done[1].status==="fulfilled"&&done[1].value)orders=done[1].value.orders||[];
+  else if(done[1].status==="rejected")failures++;
+  if(done[2].status==="fulfilled")menu=done[2].value;
+  else if(done[2].status==="rejected")failures++;
+  const select=$("ops-venue"),selected=select.value;select.replaceChildren();
+  const any=el("option","All venues");any.value="";select.append(any);
+  for(const v of [...new Set(events.map(e=>e.dashboardVenue).filter(Boolean))].sort()){
+   const o=el("option",v);o.value=v;select.append(o);
+  }
+  if([...select.options].some(o=>o.value===selected))select.value=selected;
+  render();status(failures?failures+" data source(s) unavailable; available records shown.":"Live records loaded. Only your assigned event and permitted order data are shown.");
+  pending=false;
+ }
+ $("ops-search").addEventListener("input",render);
+ $("ops-period").addEventListener("change",render);
+ $("ops-venue").addEventListener("change",render);
+ $("ops-priorities-toggle").addEventListener("click",()=>{open("open-dashboard");$("ops-priorities").scrollIntoView({behavior:"smooth",block:"center"});});
+ $("ops-user-menu").addEventListener("click",()=>document.getElementById("open-password")?.click());
+ for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
+ return {
+  open(next){profile=next;applyAccess();refresh();},
+  refresh,
+  clear(){profile=null;events=[];orders=[];menu=null;},
+  highlight(module){for(const b of document.querySelectorAll(".ops-side-nav [data-ops-module]"))b.setAttribute("aria-current",String(b.dataset.opsModule===module?"page":"false"));}
+ };
+}
