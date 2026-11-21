@@ -116,3 +116,37 @@ body.ops-unified #workspace .ops-module:focus-visible{outline:2px solid #f2c96e}
 @media(max-width:740px){body.ops-unified #workspace{padding-left:0;padding-bottom:58px}.ops-sidebar{height:58px;top:auto;right:0;width:100%;border-right:0;border-top:1px solid #34445d}.ops-brand,.ops-sidebar-footer{display:none}.ops-side-nav{display:flex;flex-direction:row;gap:5px;align-items:center;padding:4px 8px;overflow-x:auto}.ops-side-nav button{flex:0 0 auto;width:auto;min-width:55px;padding:5px 8px;min-height:43px;font-size:10px;gap:3px;flex-direction:column}.ops-side-nav .ops-icon{font-size:18px}.ops-topbar{padding:10px 14px;position:relative}.ops-topbar h1{font-size:20px}.ops-topbar p{font-size:10px}.ops-top-actions .ops-search{display:none}.ops-hero{flex-direction:column}.ops-hero-filters{width:100%;justify-content:stretch}.ops-hero-filters label{flex:1;min-width:0}.ops-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-module{height:166px}.ops-module strong{min-height:33px;font-size:14px}body.ops-unified #workspace > :is(.panel,.ops-dashboard){padding:16px}}
 @media(max-width:480px){.ops-kpis{gap:7px}.ops-kpi{grid-template-columns:28px 1fr;gap:6px;padding:11px 8px}.ops-kpi-icon{font-size:22px;padding-right:3px}.ops-kpi span{font-size:10px}.ops-kpi strong{font-size:24px}.ops-module-grid{gap:8px}.ops-module{padding:10px 9px 0}}
 @media print{.ops-sidebar,.ops-topbar,.ops-dashboard{display:none!important}body.ops-unified #workspace{padding-left:0}body.ops-unified #workspace>.panel{background:white;color:black}body.ops-unified #workspace :is(td,th,tr,table){color:black;background:white}}
+
+
+/* A 220px operations sidebar reduces available PO width. Stack supplier/unit
+   groups before product names collapse to zero-width at laptop sizes. */
+@media(max-width:1390px){
+ body.ops-unified #po-order-table{grid-template-columns:minmax(0,1fr)!important}
+ body.ops-unified #po-live-main #po-order-table .po-product-name{min-width:70px}
+}
+@media(max-width:1080px){
+ body.ops-unified .po-live-split.po-form{grid-template-columns:minmax(0,1fr)}
+ body.ops-unified .po-ribbon{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+}
+@media(max-width:690px){
+ body.ops-unified .po-ribbon{grid-template-columns:1fr}
+}
+/* Planning module inherits the same token palette, including dialogs and tables. */
+body.ops-unified #planning-host{
+ --navy:#101c2e;--text:#eaf2fb;--muted:#b4c4d6;--blue:#e4b764;
+ --grid:#3a4a60;--pale:#1d2c42;--line:#35475f;--paper:#18263b;
+ --danger:#ed9f9f;background:#0b1221;color:var(--text);
+}
+body.ops-unified #planning-host :is(.panel,.grid,dialog,.drawer-header){
+ background:var(--paper);color:var(--text);border-color:var(--line);
+}
+body.ops-unified #planning-host :is(th,.section td){background:var(--pale);color:#ecd49e;border-color:var(--line)}
+body.ops-unified #planning-host :is(td,table,.grid){border-color:var(--line);color:var(--text)}
+body.ops-unified #planning-host :is(input,select,textarea){background:#101d30;color:#f1f5fb;border-color:#41536c}
+body.ops-unified #planning-host button{background:#25354b;color:#f1d08c;border-color:#495b74}
+body.ops-unified #planning-host button.primary{background:#98703b;color:#fff;border-color:#98703b}
+body.ops-unified #planning-host :is(.badge,.notice,.milestones){border-color:#3a4a61}
+@media print{
+ body.ops-unified #planning-host{--paper:#fff;--pale:#fff;--text:#000;--muted:#444;--grid:#888;--line:#aaa;background:#fff;color:#000}
+ body.ops-unified #planning-host :is(.panel,.grid,dialog,th,td,input,select,textarea){background:#fff!important;color:#000!important}
+}
