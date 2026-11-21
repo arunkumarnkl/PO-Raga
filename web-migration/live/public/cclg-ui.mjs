@@ -1,4 +1,4 @@
-import {cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,defaultCCLGLogistics,renderCCLGPrintDocument} from "./cclg-engine.mjs";
+import {cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(values,current)=>values.map(([value,label,disabled])=>`<option value="${esc(value)}"${value===current?" selected":""}${disabled?" disabled":""}>${esc(label)}</option>`).join("");
 const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/champagne|flute/i,/lassi/i,/coupe/i,/rock/i,/mule/i,/hurricane/i,/sling/i,/martini/i,/whisk/i,/shot/i,/pint/i];
@@ -17,7 +17,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   return;
  }
  const supplierNames=[...new Set((suppliers||[]).map(v=>String(v.name||"").trim()).filter(v=>v&&v!==unitRoute&&v!==venueRoute&&!/^suppliers?$/i.test(v)))];
- const sourceList=[unitRoute,...supplierNames,venueRoute];
+ const sourceList=[unitRoute,...supplierNames,...(isDryHire(venue)?[]:[venueRoute])];
  for(const s of sessions){
   const settings=order.sessions[s.name]||={style:"Buffet",hall:"",qty:{}};
   if(settings.tables==null)settings.tables=glassInputs.tables?.[s.name]??(Number(event.calc?.tables)||Math.ceil(s.pax/(Number(event.calc?.guestsPerTable)||12)));
@@ -78,7 +78,9 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const extraLine=key=>order.extraLines.find(x=>x.key===key);
  const extraNextKey=()=>{let n=1;while(order.extraLines.some(x=>x.key==="v"+n))n++;return "v"+n;};
  const availableFor=(id,product,glass,typed)=>locations?(glass?product?.locations||[]:typed&&product?.locations?.length?product.locations:locations[id]||[]):sourceList;
- const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(route===venueRoute?[venueRoute]:[]),...(route&&!sourceList.includes(route)?[route]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])].map(v=>[v,v,available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
+ const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(!isDryHire(venue)&&route===venueRoute?[venueRoute]:[]),...(route&&!sourceList.includes(route)?[route]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])]
+  .filter(v=>!isDryHire(venue)||v!==venueRoute)
+  .map(v=>[v,v,available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
  function calculate(includeRows=true){
   const output=[],groups=new Map(),issues=new Set();
   const summaries=new Map(),candidateRows=new Map();
@@ -185,8 +187,11 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  function render(focus){
   const s=sessions[sessionIndex],c=col(s),i=sessionIndex;
   const switcher=`<div class="cclg-session-tabs" role="group" aria-label="Meal session">${sessions.map((row,j)=>`<button type="button" data-session="${j}" aria-pressed="${i===j}">${esc(row.name)}</button>`).join("")}<span>${esc(hall(s)||"Delivery hall not set")} · ${esc(s.pax)} guests</span></div>`;
-  const facilityNames=cclgFacilities.filter(k=>k!=="CCLG"||venueFacility(venue,k).status!=="Unknown");
-  const facilities=`<section class="cclg-facilities"><h4>From venue profile · ${esc(venue?.hire||venue?.hireType||"Hire type not set")}</h4><div>${facilityNames.map(k=>{
+  const parent=venueFacility(venue,"CCLG");
+  const facilityNames=parent.status!=="Unknown"?
+   ["CCLG",...(!isDryHire(venue)?cclgFacilities.filter(k=>k!=="CCLG"&&venue?.facilities?.[k]?.status&&venue.facilities[k].status!=="Unknown"&&venue.facilities[k].status!==parent.status):[])]:
+   cclgFacilities.filter(k=>venueFacility(venue,k).status!=="Unknown");
+  const facilities=`<section class="cclg-facilities"><h4>From venue profile · ${esc(venue?.hire||venue?.hireType||"Hire type not set")}</h4><p class="muted">CCLG covers tableware, linen, service accessories and furniture. ${isDryHire(venue)?"Dry Hire: venue supplies none of these items.":""}</p><div>${facilityNames.map(k=>{
    const f=venueFacility(venue,k);
    return `<span class="cclg-facility" title="${esc(f.note||"")}"><strong>${esc(k)}</strong> ${esc(f.status==="Unknown"?"Not recorded":f.status)}${f.amount?" · "+esc(f.amount):""}</span>`;
   }).join("")}</div></section>`;
