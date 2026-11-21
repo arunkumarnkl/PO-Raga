@@ -5,7 +5,8 @@ export const WAREHOUSE_ADDITIONS=[
  {item:"Lemonade 2 L",category:"SoftDrinks Plastic Big",size:2000,unit:"ml",pack:6},
  {item:"Fanta Orange 2 L",category:"SoftDrinks Plastic Big",size:2000,unit:"ml",pack:6},
  {item:"Elderflower cordial",category:"Syrup",size:1,unit:"Bottle",pack:1},
- ...["Thali","Katori","Ramekins","Bowls","White bowls","Coloured bowls","Cocktail glasses","Mocktail glasses","Water jugs","Trays","Trolleys","Table numbers","Tea / coffee flasks","Hot water urn"].map(item=>({item,category:item.includes("glasses")?"Glasses":"Unit List",size:1,unit:"Each",pack:1}))
+ ...["Thali","Katori","Ramekins","Bowls","White bowls","Coloured bowls","Cocktail glasses","Mocktail glasses","Water jugs","Trays","Trolleys","Table numbers","Tea / coffee flasks","Hot water urn"].map(item=>({item,category:item.includes("glasses")?"Glasses":"Unit List",size:1,unit:"Each",pack:1})),
+ {item:"Chivari Chairs",category:"Furniture",size:1,unit:"Each",pack:1,source:"Supplier"}
 ];
 const clean=s=>String(s??"").toLowerCase().replace(/(\d+(?:[.,]\d+)?)\s*(?:millilitres?|ml|litres?|litr|lit|l)\b/g,(piece,amount)=>{
  const n=Number(amount.replace(",","."));
@@ -19,8 +20,8 @@ export const UNIT_INVENTORY_FIELD="unit_inventory_qty";
 export function isUnitEquipmentProduct(product){
  const category=String(product?.category??"").toLowerCase(),name=String(product?.item??"").toLowerCase();
  if(/(?:^|\b)(?:water|soft.?drink|juice|beer|wine|spirit|alcohol|syrup|pur[ée]e|garnish|mixer)(?:\b|$)/i.test(category))return false;
- return /unit list|accessor|equipment|glass|crockery|cutlery|tableware|serving ware|linen|utensil|warehouse item/i.test(category)||
-  /thali|katori|ramekin|remiken|bowls?|glasses|plates?|cutlery|crockery|tubs?|trays?|jugs?|flasks?|urns?|trolleys|table numbers/i.test(name);
+ return /unit list|accessor|equipment|glass|crockery|cutlery|tableware|serving ware|linen|furniture|utensil|warehouse item/i.test(category)||
+  /thali|katori|ramekin|remiken|bowls?|glasses|plates?|cutlery|crockery|tubs?|trays?|jugs?|flasks?|urns?|trolleys|table numbers|chivari|chiavari|chairs?/i.test(name);
 }
 export function readUnitInventoryQty(raw){
  if(raw===""||raw===null||raw===undefined)return null;
@@ -163,7 +164,7 @@ export function addMissingWarehouseItems(matrix,matches={}){
  for(const item of WAREHOUSE_ADDITIONS){
   if(names.has(clean(item.item))||(Object.hasOwn(matches,warehouseRef(item.item))&&ids.has(Number(matches[warehouseRef(item.item)]))))continue;
   let id=10001;while(ids.has(id))id++;
-  const record={id,item:item.item,category:item.category,"Bottle Size":item.size,unit:item.unit,Source:"Unit",
+  const record={id,item:item.item,category:item.category,"Bottle Size":item.size,unit:item.unit,Source:item.source||"Unit",
    Yield:item.size,"case size":item.pack,unit_price:"",price_basis:item.pack>1?"Pack":"Single"};
   rows.push(header.map(k=>record[k]??""));added.push(record);ids.add(id);names.add(clean(item.item));
  }
