@@ -533,6 +533,11 @@ async function verify(){
   assert.equal(await $("#dashboard-home").isVisible(),true,"Approved Operations dashboard must be the post-login home");
   assert.equal(await $(".ops-side-nav").isVisible(),true,"Unified module navigation should be visible");
   assert.equal(await $("#ops-kpi-events").isVisible(),true,"Dashboard KPIs render from role-scoped data");
+  assert.ok(await $("#ops-period").evaluate(node=>node.getBoundingClientRect().height)<=32,
+   "Dashboard date-range dropdown must use compact desktop height");
+  assert.ok(await $(".ops-side-nav [data-ops-target='open-planning']").evaluate(node=>node.getBoundingClientRect().height)<=38,
+   "Sidebar buttons must be compact but legible");
+
 
   await page.locator('.ops-side-nav [data-ops-target="open-po"]').click();
   await upToDate();
@@ -700,6 +705,9 @@ async function verify(){
   await $("#po-order-table").getByText("Other Water",{exact:true}).waitFor({state:"hidden"});
   const source=page.getByLabel("Source for Still Water",{exact:true});
   await source.waitFor({state:"visible"});
+  assert.ok(await source.evaluate(node=>node.getBoundingClientRect().height)<=31,
+   "Drinks PO source selectors must use the same compact control height");
+
   const water=$("#po-order-table tr[data-product-id='54']");
   const verifyProductRows=async()=>{
    const productRows=await $("#po-order-table [data-product-id]").evaluateAll(rows=>rows.map(row=>{
