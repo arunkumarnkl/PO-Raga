@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           npm test
-          for file in live/worker.mjs live/menu-admin.mjs live/admin-studio.mjs live/public/app.mjs live/public/operations-dashboard.mjs live/public/admin-menu-ui.mjs live/public/admin-ui.mjs live/public/po-ui.mjs live/scripts/embed-static.mjs; do
+          for file in live/worker.mjs live/menu-admin.mjs live/admin-studio.mjs live/public/app.mjs live/public/operations-dashboard.mjs live/public/operations-menu-archive.mjs live/public/admin-menu-ui.mjs live/public/admin-ui.mjs live/public/po-ui.mjs live/scripts/embed-static.mjs; do
             node --check "$file"
           done
       - name: Bundle public files; verify Worker before any Cloudflare write
@@ -109,6 +109,19 @@ jobs:
           fi
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT id, revision FROM ms_dishes LIMIT 0"
           ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --command "SELECT key, revision FROM ms_settings LIMIT 0"
+      - name: Verify completed Menu Studio archive migration and excluded test clients
+        run: |
+          set -euo pipefail
+          output=$(mktemp)
+          trap 'rm -f "$output"' EXIT
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config wrangler.live.toml --json --command "SELECT (SELECT count(*) FROM ms_events) AS menus,(SELECT count(*) FROM ms_dishes) AS dishes,(SELECT count(*) FROM ms_settings) AS settings,(SELECT count(*) FROM ms_client_links) AS test_links,(SELECT count(*) FROM ms_design_submissions) AS test_designs,(SELECT count(*) FROM ms_import_batches WHERE status='committed') AS committed" > "$output"
+          node - "$output" <<'JS'
+          const fs=require('fs'),[r]=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          const v=r.results?.[0];
+          if(!v||v.menus!==6||v.dishes!==1246||v.settings!==10||v.test_links!==0||v.test_designs!==0||v.committed<1)
+            throw Error('Legacy Menu Studio archive counts or test-client exclusion do not match');
+          console.log('Verified migrated menus, dishes, settings and zero test-client records');
+          JS
       - name: Deploy authenticated live Worker without changing Products master
         run: |
           set -euo pipefail
@@ -124,15 +137,16 @@ jobs:
           for i in {1..15}; do
             if curl --retry 1 --max-time 12 -fsSL "$host/?release=${GITHUB_SHA}-$i" -o /tmp/ops-live-page &&
                grep -q 'id="dashboard-home"' /tmp/ops-live-page &&
-               grep -q 'id="ops-sidebar"' /tmp/ops-live-page; then break; fi
+               grep -q 'id="ops-sidebar"' /tmp/ops-live-page &&
+               grep -q 'id="ops-menu-archive"' /tmp/ops-live-page; then break; fi
             sleep 3
           done
           grep -q 'id="dashboard-home"' /tmp/ops-live-page
           curl --max-time 12 -fsSL "$host/operations-theme.css?release=${GITHUB_SHA}" | grep -q 'Compact layout integrity'
-          for path in /api/planning /api/po/orders /api/menu/admin/dishes; do
+          for path in /api/planning /api/po/orders /api/menu/admin/dishes /api/menu/admin/events; do
             status=$(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' "$host$path")
             if [[ "$status" != "401" ]]; then
               echo "Auth boundary failed: $path returned $status"; exit 1
             fi
           done
-          echo "Live dashboard verified; roles enforced; legacy Menu Studio migration remains pending."
+          echo "Live Menu Studio archive verified; test clients excluded; original print designer cutover remains pending."
