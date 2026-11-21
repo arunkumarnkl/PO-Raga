@@ -207,7 +207,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/products-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-report.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css","/cclg-ui.mjs","/cclg-engine.mjs","/cclg-rules.mjs"].includes(p)){res.statusCode=404;return res.end();}
+  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/products-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-report.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css","/cclg-ui.mjs","/cclg-engine.mjs","/cclg-rules.mjs","/operations-dashboard.mjs","/operations-theme.css","/admin-menu-ui.mjs"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
@@ -530,7 +530,11 @@ async function verify(){
   await page.goto("http://127.0.0.1:"+server.address().port);
   await $("#po-company-header-logo").waitFor();
   assert.equal(await $(".topbar .logo").count(),0);
-  await page.getByRole("button",{name:"Drinks PO"}).click();
+  assert.equal(await $("#dashboard-home").isVisible(),true,"Approved Operations dashboard must be the post-login home");
+  assert.equal(await $(".ops-side-nav").isVisible(),true,"Unified module navigation should be visible");
+  assert.equal(await $("#ops-kpi-events").isVisible(),true,"Dashboard KPIs render from role-scoped data");
+
+  await page.locator('.ops-side-nav [data-ops-target="open-po"]').click();
   await upToDate();
   assert.equal(await $(".po-table-scroller").count(),0,"no nested table scroller");
   assert.equal(await $("#po-name").count(),0);
@@ -800,7 +804,7 @@ async function verify(){
   await warehouseCard.getByText("Delivery time: 18:30",{exact:true}).waitFor();
   assert.equal(creates,1);assert.equal(updates,1);
   await $("#po-save-status").getByText(order.number,{exact:false}).waitFor();
-  await page.getByRole("button",{name:"Saved PO & History"}).click();
+  await page.locator('.ops-side-nav [data-ops-target="po-history-open"]').click();
   await $("#po-history").waitFor();
   await $("#po-workspace").waitFor({state:"hidden"});
   assert.equal(await $(".po-history-workspace").evaluate(el=>{
@@ -853,7 +857,7 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
   assert.equal(await $("#po-workspace").isVisible(),false);
-  await page.getByRole("button",{name:"Drinks PO"}).click();
+  await page.locator('.ops-side-nav [data-ops-target="open-po"]').click();
   await $("#po-workspace").waitFor();
   assert.equal(await $("#po-venue").inputValue(),"","Build PO starts a blank order");
   assert.equal(await $("#po-b").inputValue(),"0");
@@ -872,7 +876,7 @@ async function verify(){
   await context.addCookies([{name:"test-admin",value:"1",url:"http://127.0.0.1:"+server.address().port}]);
   const adminPage=await context.newPage();adminPage.setDefaultTimeout(8000);
   await adminPage.goto("http://127.0.0.1:"+server.address().port);
-  await adminPage.getByRole("button",{name:"Saved PO & History"}).click();
+  await adminPage.locator('.ops-side-nav [data-ops-target="po-history-open"]').click();
   await openFolders(adminPage);
   adminPage.once("dialog",dialog=>dialog.accept());
   await adminPage.getByRole("button",{name:"Delete "+order.number}).click();
@@ -885,7 +889,7 @@ async function verify(){
   await purge.click();
   await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   assert.equal(savedPlan,null);
-  await adminPage.getByRole("button",{name:"Admin Settings"}).click();
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
   await adminPage.getByRole("button",{name:/Company Profile/}).click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();
   await adminPage.locator("#admin-company-name").fill("Ragasaan QA Company");
@@ -999,14 +1003,14 @@ async function verify(){
   assert.equal(await card.locator("details").getAttribute("open"),"");
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
-  await adminPage.getByRole("button",{name:"Admin Settings"}).click();
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
   await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
   await adminPage.locator("#admin-po-navigation").selectOption("wizard");
   await adminPage.locator("#admin-po-theme").selectOption("sage");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
-  await adminPage.getByRole("button",{name:"Drinks PO"}).click();
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-po"]').click();
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"sage");
   assert.equal(await adminPage.locator("#po-build-tabs").isVisible(),false);
@@ -1017,13 +1021,13 @@ async function verify(){
   if(await adminPage.locator("#po-review-popout").isVisible())await adminPage.locator("#po-review-continue").click();
   await adminPage.locator("#po-back-event").click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"25");
-  await adminPage.getByRole("button",{name:"Admin Settings"}).click();
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
   await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
   await adminPage.locator("#admin-po-navigation").selectOption("workbench");
   await adminPage.locator("#admin-po-theme").selectOption("gold");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
-  await adminPage.getByRole("button",{name:"Drinks PO"}).click();
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-po"]').click();
   await adminPage.locator("#po-ribbon").waitFor();
   await adminPage.locator("#po-live-main").waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"gold");
@@ -1033,7 +1037,7 @@ async function verify(){
   assert.equal(await adminPage.locator("#po-live-main").isVisible(),true);
   await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
-  await adminPage.getByRole("button",{name:"Admin Settings"}).click();
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
   await adminPage.locator('[data-admin-tab="vendors"]').click();
   await adminPage.getByLabel("Data table").selectOption("po_supplier_prices");
   await adminPage.locator("#admin-price-import summary").click();
