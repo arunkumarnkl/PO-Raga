@@ -1,0 +1,64 @@
+name: Inventory legacy Menu Studio D1 for safe migration
+
+on:
+  push:
+    branches: [feat/merge-menu-studio-foundation-20261121]
+    paths: [.github/workflows/inventory-menu-source-20261121.yml]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Install pinned Wrangler
+        run: npm ci
+      - name: Inventory accessible D1 database names without exposing records
+        run: |
+          set -euo pipefail
+          cd web-migration
+          ../node_modules/.bin/wrangler d1 list --json > /tmp/d1-inventory.json
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const v=JSON.parse(fs.readFileSync('/tmp/d1-inventory.json','utf8'));
+          const dbs=Array.isArray(v)?v: v.databases||v.result||[];
+          console.log('Accessible Cloudflare D1 names:',dbs.map(x=>x.name).join(' | ')||'(none)');
+          const source=dbs.find(x=>/ragasaan-menu-db|menu.studio/i.test(x.name));
+          if(!source){console.log('MENU_SOURCE_NOT_ACCESSIBLE');process.exit(0)}
+          const id=source.uuid||source.id||source.database_id;
+          if(!/^[0-9a-f-]{36}$/i.test(String(id))){console.log('MENU_SOURCE_NO_ID');process.exit(0)}
+          fs.writeFileSync('/tmp/menu-inventory.toml',[
+            'name = "menu-migration-inventory"',
+            'main = "./live/worker.mjs"',
+            'compatibility_date = "2026-11-08"',
+            '[[d1_databases]]',
+            'binding = "DB"',
+            'database_name = "'+source.name.replace(/"/g,'')+'"',
+            'database_id = "'+id+'"',
+            ''
+          ].join('\n'));
+          console.log('MENU_SOURCE_ACCESSIBLE');
+          JS
+          if test ! -f /tmp/menu-inventory.toml; then exit 0; fi
+          ../node_modules/.bin/wrangler d1 execute DB --remote --config /tmp/menu-inventory.toml --json --command "SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name" > /tmp/menu-structure.json
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const v=JSON.parse(fs.readFileSync('/tmp/menu-structure.json','utf8'));
+          const records=(Array.isArray(v)?v:[]).flatMap(x=>x.results||[]);
+          console.log('SOURCE TABLE STRUCTURE (schema only):');
+          for(const r of records)console.log(r.name+': '+String(r.sql||'').replace(/\s+/g,' ').slice(0,1200));
+          const names=records.map(x=>x.name).filter(x=>/^(events|users|client_links|design_submissions|app_settings|audit_log|border_designs|account_invitations)$/.test(x));
+          fs.writeFileSync('/tmp/menu-table-names.json',JSON.stringify(names));
+          JS
+          while IFS= read -r table; do
+            echo "SOURCE ROWCOUNT $table"
+            ../node_modules/.bin/wrangler d1 execute DB --remote --config /tmp/menu-inventory.toml --json --command "SELECT count(*) AS count FROM \"$table\"" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const x=JSON.parse(s);console.log(x[0]?.results?.[0]?.count??"unavailable")})'
+          done < <(node -e 'for(const x of require("/tmp/menu-table-names.json")) console.log(x)')
+      - name: Read-only inventory finished
+        run: echo 'No data rows exported and no D1 writes performed.'
