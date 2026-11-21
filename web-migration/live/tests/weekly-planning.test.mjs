@@ -246,7 +246,7 @@ test("A linked plan creates one real PO, preserves case and hall quantities, and
   assert.equal((await load(request)).state.events[0].po.status,"Draft");
  }finally{sql.close();}
 });
-test("Venue profiles use the existing D1 venue IDs and Blue Zone adds only missing catalog items",async()=>{
+test("Venue profiles use existing D1 IDs and legacy warehouse references never create hard-coded products",async()=>{
  const {sql,request}=await fixture();
  try{
   let doc=await load(request);doc.state.venueProfiles["1"]={hire:"Only Linen",band:"Premium",halls:["Auditorium"],facilities:{Ice:{status:"Provided",amount:20}}};
@@ -255,16 +255,16 @@ test("Venue profiles use the existing D1 venue IDs and Blue Zone adds only missi
   assert.equal(poOptions.venues[0].hire,"Only Linen");
   assert.equal(poOptions.venues[0].facilities.Ice.amount,20);
   const preview=await (await request("/api/planning/warehouse-catalog",ROOT)).json();
-  assert.ok(preview.items.some(x=>x.name==="Ramekins"&&x.source==="Unit"));
-  assert.ok(preview.items.some(x=>x.name==="Coke 1.5 L"&&x.qtyPerCase===6));
+  assert.deepEqual(preview.items,[],"Legacy warehouse references must not generate Products automatically");
+  assert.ok(preview.catalog.some(x=>x.id==="54"&&x.name==="Hildon 1 L"));
   assert.equal((await request("/api/planning/warehouse-catalog",ROOT,{expectedRevision:100})).status,409);
   const applied=await (await request("/api/planning/warehouse-catalog",ROOT,{expectedRevision:preview.revision})).json();
-  assert.equal(applied.added,preview.items.length);
+  assert.equal(applied.added,0);
   const repeat=await (await request("/api/planning/warehouse-catalog",ROOT)).json();
   assert.deepEqual(repeat.items,[]);
   const current=JSON.parse(sql.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='ingredients'").get().payload);
-  assert.deepEqual(current.slice(0,templates.ingredients.length),templates.ingredients);
-  assert.equal(sql.prepare("SELECT count(*) AS n FROM po_master_audit").get().n,1);
+  assert.deepEqual(current,templates.ingredients,"The full Products master remains unchanged");
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM po_master_audit").get().n,0);
  }finally{sql.close();}
 });
 
