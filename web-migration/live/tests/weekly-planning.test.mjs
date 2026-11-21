@@ -908,3 +908,32 @@ test("approved bride and groom names are carried through event-sheet review only
  const result=mergeEventSheet(e,sheet,{brideName:"Example Bride"});
  assert.equal(result.event.brideName,"Example Bride");assert.equal(result.event.groomName,undefined);
 });
+
+test("Unit dispatch shortage alerts are silent until an equipment inventory count is recorded",()=>{
+ const E=globalThis.WeeklyPlanning,p={id:"period",mode:"Auto",start:"2026-11-16",end:"2026-11-22"};
+ const thali={id:"stock-310-each-1",name:"Steel Thali – Large",category:E.ACCESSORIES,unit:"each",pack:1};
+ const a={...E.blankEvent("event-a",p.id,"2026-11-17"),extras:[{itemId:thali.id,qty:8,hall:"Main"}]};
+ const b={...E.blankEvent("event-b",p.id,"2026-11-18"),extras:[{itemId:thali.id,qty:5,hall:"Pavilion"}]};
+ const state={events:[a,b],customItems:[thali],stock:{},unitInventory:{}};
+ assert.deepEqual(E.unitInventoryAlerts(state,p),[],"Do not warn when the product inventory field is blank.");
+ state.unitInventory={"310":{qty:0,name:thali.name,pack:1}};
+ const zero=E.unitInventoryAlerts(state,p);
+ assert.deepEqual([zero.length,zero[0].required,zero[0].available,zero[0].shortage],[1,13,0,13]);
+ state.unitInventory["310"].qty=10;
+ assert.deepEqual([E.unitInventoryAlerts(state,p)[0].required,E.unitInventoryAlerts(state,p)[0].shortage],[13,3]);
+ state.unitInventory["310"].qty=13;
+ assert.deepEqual(E.unitInventoryAlerts(state,p),[]);
+});
+test("CCLG glass crate demand consumes pieces of inventory and does not require a weekly stock entry",()=>{
+ const E=globalThis.WeeklyPlanning,p={id:"period",start:"2026-11-16",end:"2026-11-22"};
+ const event={...E.blankEvent("ccg",p.id,"2026-11-20"),cclg:{
+  deliveries:[{id:"SG-01",source:"Warehouse",order:3,pack:24,hall:"Main Hall",name:"Highball Glass"}],
+  lines:{"SG-01":{sku:"500"}}}};
+ const state={events:[event],stock:{},customItems:[],unitInventory:{"500":{qty:50,name:"Highball Glass",pack:24}}};
+ const alerts=E.unitInventoryAlerts(state,p);
+ assert.equal(alerts.length,1);
+ assert.equal(alerts[0].required,72);
+ assert.equal(alerts[0].shortage,22);
+ assert.equal(alerts[0].byEvent.ccg,72);
+ assert.equal(E.shortageRows(E.weeklyAllocation(state,p)).length,0,"No beverage stock shortages for service equipment.");
+});

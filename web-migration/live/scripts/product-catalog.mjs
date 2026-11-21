@@ -8,7 +8,7 @@ const original=JSON.parse(result.payload),header=[...original[0]];
 const revision=Number(result.revision);
 if(!Number.isSafeInteger(revision))throw Error("Invalid product revision");
 const {added}=addMissingWarehouseItems(original,JSON.parse(result.matches||"{}"));
-const equipment=new Set(["Thali","Katori","White bowls","Coloured bowls"]);
+const equipment=new Set(["Thali","Katori","White bowls","Coloured bowls","Chivari Chairs"]);
 const additions=added.filter(x=>equipment.has(x.item));
 if(!header.includes("sku"))header.push("sku");
 const at=key=>header.indexOf(key),quote=v=>"'"+String(v).replaceAll("'","''")+"'";

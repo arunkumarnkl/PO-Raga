@@ -375,11 +375,11 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Bartender required",{exact:true}).fill("3");
  await agency.getByRole("button",{name:"Save staffing",exact:true}).click();
  await page.getByText("Staffing updated.",{exact:true}).waitFor();
- assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender 3/s);
+ assert.equal(planningState.events[0].staffing.counts.Bartender,3,"Specific bartender count remains saved");
  assert.equal(planningState.events[0].staffing.status,"To plan");
  assert.equal(planningState.events[0].staffing.countReview.bar.source,"formula");
  assert.equal(planningState.events[0].barShifts[0].end,"00:00");
- assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"2");
+ assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"5","Two generic bar staff plus three bartenders");
  await page.evaluate(()=>{window.print=()=>{
   const area=document.querySelector("#planning-host").shadowRoot.getElementById("print-area");
   window.planningSheetPrinted=document.body.classList.contains("printing-planning")&&area.textContent.includes("Planning Sheet")&&!!area.querySelector("table.weekly");
@@ -440,6 +440,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.getByRole("button",{name:"Send this email",exact:true}).isDisabled(),true);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
 
+ await page.getByRole("button",{name:"Staffing Details",exact:true}).click();
  await page.locator('[data-op="staff-calc"]').first().click();
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();
  await agency.getByLabel("Actual floor waiters",{exact:true}).fill("4");
@@ -451,18 +452,20 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.locator("#waiter-actual").innerText(),"22 hrs");
  await agency.getByRole("button",{name:"Calculate and save",exact:true}).click();
  await agency.getByText("Calculation saved.",{exact:true}).waitFor();
- assert.deepEqual(planningState.events[0].waiterShifts[0],{label:"Floor-waiter shift",count:4,start:"20:00",end:"02:00",breakMinutes:30});
+ assert.deepEqual(planningState.events[0].waiterShifts[0],{label:"Floor-waiter shift",count:4,start:"20:00",end:"02:00",breakMinutes:30,agencyId:""});
  assert.match(await agency.locator("#staff-calc-result").innerText(),/Calculation saved/);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
  await page.reload();
+ await page.getByRole("button",{name:"Staffing Details",exact:true}).click();
  const staffSummary=await page.locator(".staff-calc-cell .staff-shifts").innerText();
  assert.match(staffSummary,/Shift 1 · 4 staff\s+20:00–02:00 \(0\.5 hrs break\)/);
  assert.equal(await page.locator('[data-op="staff-calc"].quiet').innerText(),"22 hrs");
 
  await page.goto(base+"/?workspace=admin&section=venues");
+ const iceBeforeDryHire=await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue();
  await page.getByLabel("Sample Hall hire type",{exact:true}).selectOption("Dry Hire");
  await page.getByText("Venue profile updated.",{exact:true}).waitFor();
- assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Not provided");
+ assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),iceBeforeDryHire,"Ice availability is independent of the Dry Hire CCLG rule");
  await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Full Hire");
  await page.getByText("No venues match these filters.",{exact:true}).waitFor();
  await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Dry Hire");

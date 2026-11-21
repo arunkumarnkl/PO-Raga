@@ -8,11 +8,13 @@ const loc=(m,id)=>m.productAvailability?.availability?.[sku(id)]||{selected:[],n
 const columns=m=>m.productAvailability?.columns||[{key:"warehouse",name:"Warehouse"},{key:"warehouse-alc",name:"Warehouse-ALC"}];
 export function productLocationEditor(m,id,isNew,warehouse){
  const fieldset=element("fieldset"),checks=[];
+  fieldset.className="product-availability";
  fieldset.append(element("legend","Availability only"));
  const selected=isNew?(warehouse?["warehouse"]:[]):loc(m,id).selected;
  for(const col of columns(m)){
-  const label=element("label",col.name),c=element("input");
-  c.type="checkbox";c.value=col.key;c.checked=selected.includes(col.key);label.prepend(c);fieldset.append(label);checks.push(c);
+  const label=element("label"),c=element("input"),text=element("span",col.name);
+   label.className="product-availability-choice";
+  c.type="checkbox";c.value=col.key;c.checked=selected.includes(col.key);label.append(c,text);fieldset.append(label);checks.push(c);
  }
  const serialize=()=>JSON.stringify(checks.filter(c=>c.checked).map(c=>c.value).sort());
  return {fieldset,initial:serialize(),value:serialize};
@@ -31,17 +33,22 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  filters.append(searchLabel);for(const node of [...tools.children])productTools.append(node);tools.remove();
  container.append(productTools,filters);
  const startNew=seed=>{resetInline();productTools.after(panel);add(seed);};
- if(mayAdd)productTools.append(action("+ Add warehouse item",()=>startNew({warehouse:true})),action("+ Add glass crate",()=>startNew({glass:true})));
+ if(mayAdd)productTools.append(
+  action("+ Add warehouse item",()=>startNew({warehouse:true})),
+  action("+ Unit equipment",()=>startNew({warehouse:true,equipment:""})),
+  action("+ Thali type",()=>startNew({warehouse:true,equipment:"Thali"})),
+  action("+ Katori type",()=>startNew({warehouse:true,equipment:"Katori"})),
+  action("+ Add glass crate",()=>startNew({glass:true,warehouse:true,equipment:"Glassware"})));
  const filter=element("select"),label=element("label","Availability ");
  filter.append(new Option("All products and references",""),...columns(m).map(c=>new Option(c.name,c.key)),
-  new Option("Supplier to assign","needs-supplier"),new Option("Unmatched warehouse references","unmatched"));
+  new Option("Supplier to assign","needs-supplier"),new Option("Unmatched products","unmatched"));
  label.append(filter);filters.append(label);
  const panel=element("div");panel.className="admin-edit-form";panel.id="admin-current-edit";
  productTools.after(panel);
  const wrap=element("div"),table=element("table"),head=table.createTHead().insertRow(),body=table.createTBody();
  wrap.className="admin-directory";wrap.append(table);container.append(wrap);
  const locationCols=columns(m);
- for(const label of [...(mayEdit?["Select"]:[]),"SKU","Product name","Category","Size / pack",...locationCols.map(c=>c.name),"Warehouse reference","Actions"]){
+ for(const label of [...(mayEdit?["Select"]:[]),"SKU","Product name","Category","Size / pack","Unit inventory",...locationCols.map(c=>c.name),"Actions"]){
   const th=element("th",label);th.scope="col";head.append(th);
  }
  const footer=element("div"),result=element("span"),page={index:0};
@@ -72,7 +79,18 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
    apply.disabled=true;
    try{await batch(operations);}catch(e){report.textContent=e.message;}finally{apply.disabled=false;}
   });
-  const group=section("Batch edit");group.append(action("Select page",()=>{visible.forEach(i=>chosen.add(i));render();}),action("Clear",()=>{chosen.clear();render();}),count,mode,location,apply,report);container.insertBefore(group,wrap);
+  const group=section("Batch edit");
+  const toCategory=element("select"),otherCategory=element("input");
+  toCategory.setAttribute("aria-label","Category to assign");toCategory.append(new Option("Choose category",""),...categories.map(c=>new Option(c,c)),new Option("+ New category…","__new__"));
+  otherCategory.placeholder="New category name";otherCategory.maxLength=80;otherCategory.hidden=true;
+  toCategory.addEventListener("change",()=>{otherCategory.hidden=toCategory.value!=="__new__";otherCategory.required=!otherCategory.hidden;});
+  const setCategory=action("Update category",async()=>{
+   const name=toCategory.value==="__new__"?otherCategory.value.trim():toCategory.value;
+   if(!chosen.size||chosen.size>50||!name||name.length>80){report.textContent="Select 1–50 products and enter a category.";return;}
+   const operations=[...chosen].map(index=>({operation:"patch",index:index+m.rowStart,changes:{category:name}}));
+   try{await batch(operations);report.textContent="Category updated.";chosen.clear();}catch(e){report.textContent=e.message;}
+  });
+  group.append(action("Select page",()=>{visible.forEach(i=>chosen.add(i));render();}),action("Clear",()=>{chosen.clear();render();}),count,mode,location,apply,toCategory,otherCategory,setCategory,report);container.insertBefore(group,wrap);
 
  }
  category.addEventListener("change",()=>{page.index=0;chosen.clear();render();});
@@ -104,20 +122,24 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
    }
    const fields=p?[p.sku||sku(p.id),p.item,p.category,typeLabel(p)]:["—",ref.item,ref.category,[ref.size,ref.unit].join(" ")+" · "+ref.pack+"/pack"];
    for(const value of fields)tr.insertCell().textContent=value;
+   const inventory=tr.insertCell(),balance=p?m.productAvailability?.unitInventory?.[sku(p.id)]:null;
+   inventory.textContent=balance?String(balance.qty):"—";
+   inventory.title=balance?"Recorded pieces in Unit warehouse; shortage checks enabled":"No inventory count: no equipment-shortage alerts";
+   inventory.className="num";
    for(const c of locationCols){
     const cell=tr.insertCell();
     const there=info?.selected.includes(c.key);
     cell.textContent=there?"✓":"—";
     cell.setAttribute("aria-label",c.name+(there?" available":" not marked"));
    }
-   const refCell=tr.insertCell(),buttons=tr.insertCell();
+   const buttons=tr.insertCell();
    if(ref){
-    refCell.textContent="Needs match";
+    buttons.setAttribute("aria-label","Unmatched product "+ref.item);
     if(mayMatch)buttons.append(action("Match to existing product",()=>match(ref)));
     if(mayAdd)buttons.append(action("Add as product",()=>add({warehouse:true,ref})));
    }else{
-    refCell.textContent=refs.map(r=>r.item).join(", ")||"—";
-    if(info.needsSupplier)refCell.append(element("small"," · Supplier to assign"));
+    if(refs.length)buttons.title="Matching warehouse references: "+refs.map(r=>r.item).join(", ");
+    if(info.needsSupplier)buttons.append(element("small","Supplier to assign · "));
     if(mayEdit){
      const btn=action("Edit",()=>{
       resetInline();const editor=body.insertRow(tr.sectionRowIndex+1);editor.dataset.productEditor="";
@@ -129,7 +151,7 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
     }
    }
   }
-  if(!rows.length){const cell=body.insertRow().insertCell();cell.colSpan=locationCols.length+6;cell.textContent="No matching products or references.";}
+  if(!rows.length){const cell=body.insertRow().insertCell();cell.colSpan=locationCols.length+6+(mayEdit?1:0);cell.textContent="No matching products or references.";}
   footer.firstElementChild.disabled=page.index===0;footer.lastElementChild.disabled=page.index===last;
   footer.hidden=rows.length<=pageSize;result.textContent=(start+1)+"–"+Math.min(start+pageSize,rows.length)+" of "+rows.length;
  }
@@ -164,7 +186,11 @@ export function showProductMatch(m,ref,existing,save){
 }
 
 export function productPreset(seed){
-  const ref=seed.ref,preset=seed.glass?{category:"Glasses","Bottle Size":1,Yield:1,unit:"Crate",price_basis:"Pack"}:ref?{item:ref.item,category:ref.category,"Bottle Size":ref.size,unit:ref.unit,Yield:ref.size,"case size":ref.pack,price_basis:ref.pack>1?"Pack":"Single"}:{};
+  const ref=seed.ref,preset=seed.equipment!==undefined?{
+   item:"",category:seed.equipment==="Glassware"?"Glasses":"Unit List",
+   "Bottle Size":1,Yield:1,unit:"Each","case size":1,Source:"Unit",
+   unit_price:0,price_basis:"Single"
+  }:seed.glass?{category:"Glasses","Bottle Size":1,Yield:1,unit:"Crate",price_basis:"Pack"}:ref?{item:ref.item,category:ref.category,"Bottle Size":ref.size,unit:ref.unit,Yield:ref.size,"case size":ref.pack,price_basis:ref.pack>1?"Pack":"Single"}:{};
  return preset;
 }
 

@@ -1,5 +1,5 @@
-export const REPORT_VIEWS=[["overview","Overview"],["packages","Drinks packages"],["suppliers","Suppliers"],["planners","Planners"],["venues","Venues"],["staffing","Staffing agencies"]];
-export const SUPPLIER_SERVICES=["Drinks","CCLG","Linen","Ice"];
+export const REPORT_VIEWS=[["overview","Overview"],["packages","Drinks packages"],["suppliers","Suppliers"],["planners","Planners"],["venues","Venues"],["staffing","Staffing agencies"],["managers","Event Manager shifts"],["agency-labour","Agency staffing hours"]];
+export const SUPPLIER_SERVICES=["Drinks","CCLG","Linen","Ice","Furniture"];
 const order=new Intl.Collator("en-GB",{numeric:true,sensitivity:"base"});
 const label=value=>String(value??"").trim().replace(/\s+/g," ");
 const key=value=>label(value).toLowerCase();
@@ -22,8 +22,8 @@ function suppliers(event,service,directory){
  const bookings=event.bookings||{};
  const pairs=[
   ["Drinks",event.drinkSupplier],...(event.reportDrinkRoutes||[]).map(src=>["Drinks",src==="Unit"?"Warehouse / Unit":src==="warehouse-alc"?"Warehouse-ALC":src==="Supplier"?"Champers":src.startsWith("vendor:")?directory.get("vendor-"+src.slice(7)):src]),["CCLG",bookings.CCG?.supplier],
-  ["Linen",bookings.Linen?.supplier],["Ice",bookings.Ice?.supplier],
-  ...(event.cclg?.deliveries||[]).map(line=>["CCLG",line.source]),...(event.linen?.deliveries||[]).map(line=>["Linen",line.source])
+  ["Linen",bookings.Linen?.supplier],["Ice",bookings.Ice?.supplier],["Furniture",bookings.Furniture?.supplier],
+  ...(event.cclg?.deliveries||[]).map(line=>["CCLG",line.source]),...(event.linen?.deliveries||[]).map(line=>["Linen",line.source]),...(event.furniture?.deliveries||[]).map(line=>["Furniture",line.source])
  ];
  const selected=pairs.filter(([kind,name])=>label(name)&&!["venue provided","unassigned"].includes(key(name))&&(!service||service===kind))
   .map(([kind,name])=>group(["warehouse","warehouse / unit"].includes(key(name))?"Warehouse / Unit":name,kind));

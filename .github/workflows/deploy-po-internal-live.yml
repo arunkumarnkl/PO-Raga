@@ -78,16 +78,9 @@ jobs:
           grep -q 'name = "ragasaan-po-live"' wrangler.live.toml
           grep -q 'database_name = "ragasaan-po-live-staging"' wrangler.live.toml
           grep -q 'run_worker_first = \["/api/\*"\]' wrangler.live.toml
-      - name: Use accurate INTERNAL LIVE messages; keep Draft status until supplier review
+      - name: Verify retired build banner stays removed
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path("live/public/index.html")
-          s=p.read_text(encoding="utf-8")
-          s=s.replace("STAGING BUILD · SECURE PO","INTERNAL LIVE · SECURE PO")
-          p.write_text(s,encoding="utf-8")
-          PY
-          grep -q 'INTERNAL LIVE · SECURE PO' live/public/index.html
+          ! grep -q 'class="environment"' live/public/index.html
           grep -q 'id="po-supplier-table-template"' live/public/index.html
           ! grep -q 'Check quantities and delivery details before sending' live/public/index.html
           ! grep -q 'Continue using Streamlit' live/public/index.html
@@ -263,7 +256,7 @@ jobs:
             sleep 3
           done
           test "$current_revision" = true || { echo "Latest PO assets did not reach the live endpoint"; exit 1; }
-          grep -q 'INTERNAL LIVE · SECURE PO' <<< "$html"
+          ! grep -q 'class="environment"' <<< "$html"
           grep -q 'id="login-form"' <<< "$html"
           grep -qF 'Purchase Order Studio' <<< "$html"
           grep -qF 'Stock &amp; Unit Control' <<< "$html"

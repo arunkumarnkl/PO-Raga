@@ -6,3 +6,17 @@
 #admin-ingredient-editor [data-product-editor] td{padding:.35rem .6rem}
 #admin-ingredient-editor [data-product-editor] .admin-fields{display:flex;flex-wrap:wrap;align-items:end;gap:.4rem}
 #admin-ingredient-editor [data-product-editor] fieldset{display:flex;flex-wrap:wrap;gap:.5rem}
+
+/* Compact, consistently aligned Product editor and availability picker */
+#admin-ingredient-editor .product-editor-strip{gap:5px 8px;padding:5px 8px}
+#admin-ingredient-editor .product-editor-strip :is(input,select,button){box-sizing:border-box;min-height:28px;height:28px;padding:3px 7px;font-size:12px;max-width:195px}
+#admin-ingredient-editor .admin-directory :is(th,td){vertical-align:middle;font-size:12px;padding:4px 5px;line-height:1.25}
+#admin-ingredient-editor .admin-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:6px;align-items:end}
+#admin-ingredient-editor .admin-fields>label{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;margin:0;min-width:0;font-size:12px}
+#admin-ingredient-editor .admin-fields>label :is(input,select,textarea){width:100%;height:30px;min-height:30px;box-sizing:border-box;padding:3px 6px;font-size:12px;margin:0}
+#admin-ingredient-editor fieldset.product-availability{grid-column:1/-1;display:grid!important;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:4px 8px;margin:0;padding:6px 9px;border:1px solid #c8d4df;align-content:start}
+#admin-ingredient-editor .product-availability legend{font-size:12px;font-weight:700;padding:0 5px}
+#admin-ingredient-editor label.product-availability-choice{display:inline-flex!important;align-items:center;justify-content:flex-start;gap:6px;margin:0;padding:2px 0;min-height:26px;font-size:12px;white-space:normal;line-height:1.2;cursor:pointer}
+#admin-ingredient-editor .product-availability-choice input[type="checkbox"]{margin:0;flex:0 0 15px;width:15px!important;height:15px!important;min-height:15px!important;padding:0;vertical-align:middle}
+#admin-ingredient-editor .product-availability-choice span{flex:1;min-width:0}
+@media(max-width:650px){#admin-ingredient-editor .admin-fields{grid-template-columns:repeat(2,minmax(0,1fr))}#admin-ingredient-editor fieldset.product-availability{grid-template-columns:repeat(2,minmax(0,1fr))}}

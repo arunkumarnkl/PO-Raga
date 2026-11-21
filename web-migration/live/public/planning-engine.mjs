@@ -1,21 +1,27 @@
 (function (root) {
   "use strict";
 
-  const STAFF = ["Floor waiter","Bar staff","Bartender","Flairtender","Hostess","Butler","Wine waiter","Mixologist","Event Manager"];
+  const STAFF = ["Floor waiter","Bar staff","Bartender","Flairtender","Hostess","Butler","Wine waiter","Mixologist","Event Manager","Cloakroom attendant"];
   const LEGACY_STAFF = ["Cloakroom attendant"];
   const ROLE_ALIASES = {"Floor waiter":["Floor staff","Waiter","Porter"],"Event Manager":["Floor manager","Manager","Supervisor"],"Bar staff":["Bar Back"],"Flairtender":["Flair Bartender"]};
   const roleKeys = role => [role,...(Object.hasOwn(ROLE_ALIASES,role)?ROLE_ALIASES[role]:[])];
   const staffCount = (staff,role) => Math.max(0,Number(roleKeys(role).map(k=>staff?.counts?.[k]).find(v=>v!==undefined)||0));
   const staffAssignment = (staff,role) => roleKeys(role).map(k=>staff?.assignments?.[k]).find(Boolean)||"";
-  const staffRoles = staff => [...STAFF,...LEGACY_STAFF.filter(k=>staffCount(staff,k)||staffAssignment(staff,k))];
+  const staffRoles = staff => [...new Set([...STAFF,...LEGACY_STAFF.filter(k=>staffCount(staff,k)||staffAssignment(staff,k))])];
   const DRINKS = ["Water", "Juice", "Fizzy drinks", "Mixers", "Alcohol", "Garnishes", "Syrups and purées", "Other drinks"];
   const ACCESSORIES = "Accessories and equipment";
+  // Reusable service equipment, ice and garnishes are dispatched from Unit without stock counts.
+  // Mixers belong to the soft-drinks family and continue to use stock counts.
+  const STOCK_CATEGORIES = new Set(["Water","Juice","Fizzy drinks","Mixers","Alcohol","Syrups and purées"]);
+  const countsStock = item => STOCK_CATEGORIES.has(typeof item==="string"?item:item?.category);
   const CATEGORIES = [...DRINKS, ACCESSORIES];
   const PACKAGES = ["Full", "Table drinks", "Reception", "No drinks"];
   const HIRE = ["", "Dry Hire", "Full Hire", "Only Linen", "Limited Availability"];
   const FACILITY_STATES = ["Unknown", "Provided", "Limited", "Not provided"];
   const FACILITIES = ["CCLG", "Ice", "Linen", "Cutlery", "Crockery", "Glassware", "Cloakroom", "Furniture", "Chairs", "Tables", "Hot water", "Ramekins", "Jugs"];
-  const BOOKING_TYPES = ["CCG", "Linen", "Ice"];
+  const CCLG_COVERED = new Set(["CCLG","Linen","Cutlery","Crockery","Glassware","Furniture","Chairs","Tables","Hot water","Ramekins","Jugs","Bowls","Trays","Trolleys","Thali","Katori","Chilling tubs"]);
+  const isCCLGCovered=name=>CCLG_COVERED.has(name);
+  const BOOKING_TYPES = ["CCG", "Linen", "Ice", "Furniture"];
   const BOOKING_STATES = ["Not required", "Check availability", "To assign", "Supplier assigned", "Order sent", "Confirmed"];
   const STAFF_STATES = ["To plan", "Planned", "Awaiting confirmation", "Confirmed", "Not required"];
   const ORDER_STATES = ["To order", "Order sent", "Confirmed", "Not required"];
@@ -139,8 +145,11 @@
     const noCCLG=venue.facilities?.CCLG?.status==="Not provided";
     const facilities = fields.map(name => {
       const value = venue.facilities?.[name] || {};
-      const status = value.status && value.status !== "Unknown" ? value.status : hire === "Dry Hire" ? "Not provided" : noCCLG&&["Linen","Cutlery","Crockery","Glassware"].includes(name)?"Not provided":name === "Linen" && hire === "Only Linen" ? "Provided" : "Unknown";
-      return { name, status, amount: value.amount ?? "", note: value.note || "" };
+      const status=hire==="Dry Hire"&&isCCLGCovered(name)?"Not provided":
+       value.status&&value.status!=="Unknown"?value.status:
+       noCCLG&&isCCLGCovered(name)?"Not provided":
+       name==="Linen"&&hire==="Only Linen"?"Provided":"Unknown";
+      return { name, status, amount: hire==="Dry Hire"&&isCCLGCovered(name)?"":value.amount ?? "", note: value.note || "" };
     });
     return { hire, cclgToOrder: ["Dry Hire", "Only Linen"].includes(hire) || facilities.some(x => x.name === "CCLG" && x.status === "Not provided"), facilities };
   }
@@ -148,12 +157,12 @@
     return event.po?.lines || [];
   }
   const cclgWarehouse=source=>["warehouse","warehouseunit","warehousealc","ragasaanunit"].includes(String(source||"").toLowerCase().replace(/[^a-z]/g,""));
-  const cclgUnitLines=event=>[...(event.cclg?.deliveries||[]),...(event.linen?.deliveries||[])].filter(d=>cclgWarehouse(d.source)&&d.order>0);
+  const cclgUnitLines=event=>[...(event.cclg?.deliveries||[]),...(event.linen?.deliveries||[]),...(event.furniture?.deliveries||[])].filter(d=>cclgWarehouse(d.source)&&d.order>0);
   function weeklyAllocation(state, plan, { readyOnly = false } = {}) {
     const events = eventList(state, plan), counts = state.stock[plan.id] || {}, rows = new Map(), items = itemList(state);
     const ensure = item => {
       if (!rows.has(item.id)) {
-        const stock = own(counts, item.id) ? quantity(counts[item.id]) : null;
+        const stock = countsStock(item) && own(counts, item.id) ? quantity(counts[item.id]) : null;
         rows.set(item.id, { item, stock, remaining: stock, required: 0, unit: 0, direct: 0, picked: 0, topup: 0, by: {}, eventNeeds: {}, sourceNeeds: {} });
       }
       return rows.get(item.id);
@@ -175,7 +184,7 @@
       r.unit += amount;
       line.qty += amount;
       if (hall) line.halls.push({ hall, qty: amount });
-      if (r.stock === null) return;
+      if (!countsStock(item) || r.stock === null) return;
       const picked = Math.min(r.remaining, amount);
       r.remaining -= picked; r.picked += picked; line.picked += picked;
       r.topup += amount - picked; line.topup += amount - picked;
@@ -194,14 +203,27 @@
         }
       }
       for(const d of cclgUnitLines(event)){
-        const alc=/alc/i.test(d.source),sku=event.cclg?.lines?.[d.id]?.sku||d.id;
-        const unit=d.pack>1?"crate":"each";
-        const item={id:"cclg-"+sku+"-"+unit+"-"+d.pack+(alc?"-alc":""),category:ACCESSORIES,unit,pack:d.pack,name:d.name+(alc?" · Warehouse-ALC":"")};
+        const alc=/alc/i.test(d.source);
+        const order=event.cclg?.deliveries?.includes(d)?event.cclg:event.linen?.deliveries?.includes(d)?event.linen:event.furniture;
+        const line=d.lineKey?order?.extraLines?.find(x=>x.key===d.lineKey):order?.lines?.[d.id];
+        const sku=line?.sku||d.id,unit=d.pack>1?"crate":"each";
+        const variant=String(d.variety||"").trim();
+        const slug=variant.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,40);
+        const item={id:"cclg-"+sku+"-"+unit+"-"+d.pack+(slug?"-var-"+slug:"")+(alc?"-alc":""),category:ACCESSORIES,unit,pack:d.pack,name:d.name+(variant?" · "+variant:"")+(alc?" · Warehouse-ALC":"")};
         add(item,event,d.order,true,d.hall);
+      }
+      const ice=event.bookings?.Ice;
+      if(ice?.supplier==="Warehouse / Unit"&&ice.status!=="Not required"&&quantity(ice.unitQty)>0){
+        const item={id:"unit-ice-bags",category:ACCESSORIES,unit:"bag",pack:1,name:"Ice (bags)"};
+        add(item,event,quantity(ice.unitQty),true,event.hall||"");
       }
       for (const x of [...event.extras,...(event.cclg?.finalised||event.cclg?.deliveries?.length?[]:event.ccgUnit||[])]) {
         const item = items.find(i => i.id === x.itemId && i.category === ACCESSORIES);
-        if (item) add(item, event, quantity(x.qty), true, x.hall);
+        if (item) {
+          const variant=String(x.variant||"").trim();
+          const named=variant?{...item,id:item.id+"-variant-"+variant.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,55),name:item.name+" · "+variant}:item;
+          add(named,event,quantity(x.qty),true,x.hall);
+         }
       }
     }
     return [...rows.values()].sort((a, b) => CATEGORIES.indexOf(a.item.category) - CATEGORIES.indexOf(b.item.category) || a.item.name.localeCompare(b.item.name));
@@ -210,7 +232,36 @@
     const b=e.bookings?.CCG;
     return !!b?.supplier&&["Supplier assigned","Order sent","Confirmed"].includes(b.status);
   }
-  const shortageRows=rows=>rows.filter(r=>r.item.category!=="Garnishes"&&r.unit&&(r.stock===null||r.topup>0));
+  const shortageRows=rows=>rows.filter(r=>countsStock(r.item)&&r.unit&&(r.stock===null||r.topup>0));
+  // Compare unit equipment only where an Admin entered an inventory quantity.
+  // Inventory is in individual pieces: a crate of 24 glasses consumes 24.
+  // No product inventory record means no alert, not zero stock.
+  function unitInventoryAlerts(state,plan,{readyOnly=true}={}){
+   const inventory=state?.unitInventory||{},entries=Object.entries(inventory).filter(([,x])=>Number.isSafeInteger(x?.qty)&&x.qty>=0);
+   if(!entries.length)return [];
+   const clean=name=>String(name||"").toLowerCase().replace(/\s*·\s*warehouse-alc$/i,"").replace(/[^a-z0-9]+/g," ").trim();
+   const byName=new Map();
+   for(const [id,x] of entries){
+    const key=clean(x.name),list=byName.get(key)||[];list.push(id);byName.set(key,list);
+   }
+   const totals=new Map();
+   for(const r of weeklyAllocation(state,plan,{readyOnly})){
+    if(r.item.category!==ACCESSORIES||!r.unit)continue;
+    const matched=/^(?:stock|cclg)-(\d+)-(?:each|crate|case|bottle|unit)-/.exec(String(r.item.id));
+    let id=matched?.[1]||"";
+    if(!Object.hasOwn(inventory,id)){
+     const candidates=byName.get(clean(r.item.name))||[];
+     id=candidates.length===1?candidates[0]:"";
+    }
+    if(!id||!Object.hasOwn(inventory,id))continue;
+    const product=inventory[id],needed=r.unit*Math.max(1,Number(r.item.pack)||1);
+    const current=totals.get(id)||{id,name:product.name,available:product.qty,required:0,byEvent:{}};
+    current.required+=needed;
+    for(const [eventId,line] of Object.entries(r.by||{}))current.byEvent[eventId]=(current.byEvent[eventId]||0)+line.qty*Math.max(1,Number(r.item.pack)||1);
+    totals.set(id,current);
+   }
+   return [...totals.values()].filter(x=>x.required>x.available).map(x=>({...x,shortage:x.required-x.available})).sort((a,b)=>a.name.localeCompare(b.name));
+  }
   const stockCategory=category=>({
     "Garnishes":"Garnishes","Syrups and purées":"Purées & syrups",
     [ACCESSORIES]:"CCLG & equipment","Alcohol":"Drinks · alcohol"
@@ -218,7 +269,7 @@
   function routeRows(event){
     const found=new Map();
     for(const line of event.po?.lines||[]){
-      if(!line.productId||line.item.category==="Garnishes"||event.po.lines.some(x=>x.productId===line.productId&&(x.source==="warehouse-alc"||String(x.source).startsWith("vendor:"))))continue;
+      if(!line.productId||!countsStock(line.item)||event.po.lines.some(x=>x.productId===line.productId&&(x.source==="warehouse-alc"||String(x.source).startsWith("vendor:"))))continue;
       const p=line.packs||{Unit:{factor:line.factor||1,unit:line.item.unit},Supplier:{factor:line.factor||1,unit:line.item.unit},Majestics:{factor:line.factor||1,unit:line.item.unit}};
       if(!p.Unit.factor)continue;
       const r=found.get(line.productId)||{id:line.productId,item:line.warehouseItem||line.item,group:stockCategory(line.item.category),packs:p,totalBase:0,warehouseQty:0,directSource:line.directSource||"Supplier",halls:new Map()};
@@ -282,6 +333,6 @@
   }
   const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
-    itemList, venueFor, facilityProfile, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, shortageRows, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
+    itemList, venueFor, facilityProfile, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
   root.WeeklyPlanning = api;
 })(globalThis);

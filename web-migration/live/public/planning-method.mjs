@@ -4,7 +4,7 @@ const E = root.WeeklyPlanning;
 const norm = s => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
 const ROLES = [...E.STAFF,...E.LEGACY_STAFF];
 const VALID_ROLES = [...new Set(ROLES.flatMap(E.roleKeys))];
-const TYPES = ["CCLG","ICE","DRINKS","LINEN","Warehouse"];
+const TYPES = ["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse"];
 const roleFits = (eventRole, recordRole) => E.roleKeys(eventRole).some(x=>norm(x)===norm(recordRole));
 const contactsFor = (s,t) => (s.suppliers||[]).filter(x=>x.type===t||x.types?.includes(t));
 function init(s) {
@@ -21,11 +21,12 @@ function init(s) {
   }
   return s;
 }
-function supplierType(k) { return ({CCG:"CCLG",Linen:"LINEN",Ice:"ICE",Drinks:"DRINKS"})[k]; }
+function supplierType(k) { return ({CCG:"CCLG",Linen:"LINEN",Ice:"ICE",Furniture:"FURNITURE",Drinks:"DRINKS"})[k]; }
 function bookingDefault(s,e,k) {return E.statusDefault(s.workflow,"booking",venueBookingDefault(s,e,k));}
 function venueBookingDefault(s,e,k) {
   const v=E.venueFor(s,e),p=E.facilityProfile(v,s.fields);
   if(k==="Linen"){const st=p.facilities.find(x=>x.name==="Linen")?.status;return st==="Provided"?"Not required":st==="Not provided"?"To assign":"Check availability";}
+  if(k==="Furniture"){const st=p.facilities.find(x=>x.name==="Furniture")?.status;return st==="Provided"?"Not required":st==="Not provided"?"To assign":"Check availability";}
   if(k==="CCG"){
     if(p.cclgToOrder)return "To assign";
     const relevant=p.facilities.filter(x=>["CCLG","Cutlery","Crockery","Glassware","Ramekins","Jugs"].includes(x.name));
@@ -360,6 +361,22 @@ function staffCalc(s,e){
  return {rows,missing,total:rows.reduce((sum,x)=>sum+x.minutes,0),incomplete:missing.length>0,tables,actual,shifts};
 }
 const staffingRoles={floor:"Floor waiter",bar:"Bar staff"};
+const specialistRoles=["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant"];
+const barStaffTotal=staff=>["Bar staff","Bartender","Mixologist","Flairtender"].reduce((sum,role)=>sum+E.staffCount(staff,role),0);
+function specialistShift(e,role){
+ if(!specialistRoles.includes(role))return null;
+ const timings=e.calc||{},startRaw=timings.receptionStart||timings.canapeStart||"";
+ const reception=hm(startRaw);
+ const count=E.staffCount(e.staffing,role);
+ if(reception===null)return {role,count,start:"",end:"",reason:"Add Reception/Canapé start to calculate this shift."};
+ const start=(reception-30+1440)%1440,cloak=role==="Cloakroom attendant";
+ const endRaw=cloak?(timings.barClose||timings.eventFinish):(timings.dessertEnd||timings.dinnerFinish);
+ const finish=hm(endRaw),duration=finish===null?(cloak?null:360):(finish-start+1440)%1440;
+ if(duration===null)return {role,count,start:[Math.floor(start/60),start%60].map(n=>String(n).padStart(2,"0")).join(":"),end:"",reason:"Enter Bar Close or End of Event."};
+ const minutes=cloak?duration:Math.min(360,duration),end=(start+minutes)%1440;
+ const clock=n=>[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,"0")).join(":");
+ return {role,count,start:clock(start),end:clock(end),minutes,reason:cloak?"Until bar close/end of event":"Through dessert service; maximum 6 hours"};
+}
 function staffingSuggestions(s,e){
  const matrix=cleanStaffMatrix(s.staffMatrix);
  const result=staffCalc(s,{...e,waiterShifts:[]});
@@ -384,6 +401,6 @@ function suggestedShift(e,kind,count){
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,suggestedShift};
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);
