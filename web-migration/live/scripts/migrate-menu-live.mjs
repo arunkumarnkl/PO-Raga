@@ -83,8 +83,12 @@ try{
  const afterRead=counts(sourceCfg);verifySourceBeforeAfter(before,afterRead);
  console.log("Stable snapshots verified. Applying additive archive schema.");
  const schemaExists=sqlJson(destCfg,"SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='ms_legacy_users'")[0]?.n;
- must(Number(schemaExists)===0,"ARCHIVE_SCHEMA_ALREADY_PRESENT_ABORT");
- run(["d1","execute","DB","--remote","--config",destCfg,"--file",path.resolve("web-migration/live/migrations/0021_menu_legacy_archive.sql")],{timeout:180000});
+ must(Number(schemaExists)===0||Number(schemaExists)===1,"UNEXPECTED_ARCHIVE_SCHEMA");
+ if(Number(schemaExists)===0)
+  run(["d1","execute","DB","--remote","--config",destCfg,"--file",path.resolve("web-migration/live/migrations/0021_menu_legacy_archive.sql")],{timeout:180000});
+ const fragmentsExist=sqlJson(destCfg,"SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='ms_import_setting_fragments'")[0]?.n;
+ if(Number(fragmentsExist)===0)
+  run(["d1","execute","DB","--remote","--config",destCfg,"--file",path.resolve("web-migration/live/migrations/0022_menu_setting_fragments.sql")],{timeout:180000});
  const files=fs.readdirSync(outputDir).filter(s=>s.endsWith(".sql")).sort();
  must(files.length===manifest.sql_files&&files.length>=12,"IMPORT_FILES_MISSING");
  console.log("Applying "+files.length+" isolated SQL slices (source data never logged)");
