@@ -4,7 +4,7 @@ const E = root.WeeklyPlanning;
 const norm = s => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
 const ROLES = [...E.STAFF,...E.LEGACY_STAFF];
 const VALID_ROLES = [...new Set(ROLES.flatMap(E.roleKeys))];
-const TYPES = ["CCLG","ICE","DRINKS","LINEN","Warehouse"];
+const TYPES = ["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse"];
 const roleFits = (eventRole, recordRole) => E.roleKeys(eventRole).some(x=>norm(x)===norm(recordRole));
 const contactsFor = (s,t) => (s.suppliers||[]).filter(x=>x.type===t||x.types?.includes(t));
 function init(s) {
@@ -21,11 +21,12 @@ function init(s) {
   }
   return s;
 }
-function supplierType(k) { return ({CCG:"CCLG",Linen:"LINEN",Ice:"ICE",Drinks:"DRINKS"})[k]; }
+function supplierType(k) { return ({CCG:"CCLG",Linen:"LINEN",Ice:"ICE",Furniture:"FURNITURE",Drinks:"DRINKS"})[k]; }
 function bookingDefault(s,e,k) {return E.statusDefault(s.workflow,"booking",venueBookingDefault(s,e,k));}
 function venueBookingDefault(s,e,k) {
   const v=E.venueFor(s,e),p=E.facilityProfile(v,s.fields);
   if(k==="Linen"){const st=p.facilities.find(x=>x.name==="Linen")?.status;return st==="Provided"?"Not required":st==="Not provided"?"To assign":"Check availability";}
+  if(k==="Furniture"){const st=p.facilities.find(x=>x.name==="Furniture")?.status;return st==="Provided"?"Not required":st==="Not provided"?"To assign":"Check availability";}
   if(k==="CCG"){
     if(p.cclgToOrder)return "To assign";
     const relevant=p.facilities.filter(x=>["CCLG","Cutlery","Crockery","Glassware","Ramekins","Jugs"].includes(x.name));
