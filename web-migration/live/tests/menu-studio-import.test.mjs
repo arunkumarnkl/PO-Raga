@@ -7,7 +7,7 @@ import {execFileSync} from "node:child_process";
 import {DatabaseSync} from "node:sqlite";
 
 const base=new URL("../",import.meta.url);
-const migrations=["0001_auth.sql","0019_menu_studio_foundation.sql","0020_menu_master_settings.sql","0021_menu_legacy_archive.sql"];
+const migrations=["0001_auth.sql","0019_menu_studio_foundation.sql","0020_menu_master_settings.sql","0021_menu_legacy_archive.sql","0022_menu_setting_fragments.sql"];
 const master=JSON.parse(fs.readFileSync(new URL("../menu-studio/legacy-dishes.json",import.meta.url),"utf8"));
 
 const example={
@@ -35,7 +35,7 @@ test("1,246 canonical dish IDs are distinct",()=>{
  assert.equal(master.length,1246);
  assert.equal(new Set(master.map(x=>x.id)).size,1246);
 });
-test("legacy import preserves exact event and link IDs without old credentials",()=>{
+test("legacy import preserves events and settings but excludes all test-only client records",()=>{
  const f=generate(example);const db=new DatabaseSync(":memory:");
  try{
   const log=f.run();assert.match(log,/PREPARED_MENU_IMPORT/);
@@ -46,13 +46,31 @@ test("legacy import preserves exact event and link IDs without old credentials",
   assert.equal(db.prepare("SELECT count(*) n FROM ms_dishes").get().n,1246);
   assert.equal(db.prepare("SELECT planning_event_id FROM ms_events WHERE id='legacy-event'").get().planning_event_id,null);
   assert.equal(db.prepare("SELECT legacy_planner_user_id FROM ms_events WHERE id='legacy-event'").get().legacy_planner_user_id,"legacy-user");
-  assert.equal(db.prepare("SELECT menu_event_id FROM ms_client_links WHERE id='link1'").get().menu_event_id,"legacy-event");
-  assert.equal(db.prepare("SELECT legacy_reviewed_by FROM ms_design_submissions WHERE id='design1'").get().legacy_reviewed_by,"legacy-user");
+  assert.equal(db.prepare("SELECT count(*) n FROM ms_client_links").get().n,0,"Test invitations must not migrate");
+  assert.equal(db.prepare("SELECT count(*) n FROM ms_design_submissions").get().n,0,"Test designs must not migrate");
   assert.equal(db.prepare("SELECT legacy_actor_user_id FROM ms_audit_log WHERE id='audit1'").get().legacy_actor_user_id,"legacy-user");
   assert.equal(db.prepare("SELECT count(*) n FROM ms_legacy_users").get().n,1);
   assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
   const tables=db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'auth_%' AND type='table'").all();
   assert.ok(tables.some(x=>x.name==="auth_users"));
+ }finally{db.close();fs.rmSync(f.dir,{recursive:true,force:true})}
+});
+test("large legacy Menu configuration round-trips as valid JSON in small D1 SQL fragments",()=>{
+ const input=structuredClone(example);
+ input.app_settings.push({key:"master_registry_v1:test",value_json:JSON.stringify({registry:"g".repeat(160000),tags:["Jain","Kosher","Halal"]}),updated_at:"2026-01-02"});
+ const f=generate(input,master.slice(0,5));
+ const db=new DatabaseSync(":memory:");
+ try{
+  f.run();
+  db.exec("PRAGMA foreign_keys=ON");
+  for(const m of migrations)db.exec(fs.readFileSync(new URL("../migrations/"+m,import.meta.url),"utf8"));
+  const files=fs.readdirSync(f.output).filter(p=>p.endsWith(".sql")).sort();
+  for(const file of files)db.exec(fs.readFileSync(path.join(f.output,file),"utf8"));
+  for(const file of files)db.exec(fs.readFileSync(path.join(f.output,file),"utf8"));
+  assert.equal(db.prepare("SELECT value_json FROM ms_settings WHERE key='master_registry_v1:test'").get().value_json,
+    input.app_settings[1].value_json);
+  assert.equal(db.prepare("SELECT json_valid(value_json) n FROM ms_settings WHERE key='master_registry_v1:test'").get().n,1);
+  assert.equal(db.prepare("SELECT count(*) n FROM ms_client_links").get().n,0);
  }finally{db.close();fs.rmSync(f.dir,{recursive:true,force:true})}
 });
 test("migration rejects accidental password hashes before writing SQL",()=>{
