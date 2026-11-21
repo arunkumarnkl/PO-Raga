@@ -222,7 +222,7 @@ async function showProfile(profile){
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
  try{applyWorkspaceAppearance(await call("/api/po/workspace-settings"));}catch{applyWorkspaceAppearance(null);}
- $("cancel-password").hidden=false;show("workspace");
+ $("cancel-password").hidden=false;show("workspace");dashboard.open(profile);
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
@@ -267,7 +267,7 @@ async function showProfile(profile){
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
   // Approved Operations dashboard is the default landing page; preserve explicit deep links.
-  else {showTool("dashboard-home");dashboard.open(profile);}
+  else showTool("dashboard-home");
  }
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
