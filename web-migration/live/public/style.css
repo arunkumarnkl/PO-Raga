@@ -825,3 +825,37 @@ button.secondary.po-delete{color:#842e31}
 @media print{:root[data-po-theme="dark"] body{color:#111;background:#fff}}
 
 .po-menu-link{padding:7px 11px;font-weight:650;font-size:12px;color:inherit;text-decoration:none;border:1px solid var(--po-e6e0f2,#e6e0f2);border-radius:7px}.po-menu-link:hover{text-decoration:underline}
+
+
+/* Unified Menu Studio master editor within Ragasaan Master Settings. */
+.ms-master-overview{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px;font-size:12px}
+.ms-master-overview span{padding:7px 10px;background:var(--po-f4effd,#f4effd);border:1px solid var(--po-e6e4ed,#e6e4ed);border-radius:8px}
+.ms-master-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);align-items:start;gap:12px}
+.ms-master-card{border:1px solid var(--po-e6e4ed,#e6e4ed);background:var(--po-faf9fd,#faf9fd);border-radius:10px;padding:12px;min-width:0}
+.ms-master-card h4{margin:0 0 7px;font-size:14px}
+.ms-master-card p.po-hint{margin:5px 0 10px;line-height:1.4}
+.ms-master-toolbar{display:flex;align-items:flex-end;flex-wrap:wrap;gap:7px;margin:8px 0}
+.ms-master-toolbar label{flex:1 1 180px}
+.ms-master-toolbar input,.ms-master-toolbar button{height:34px;min-height:34px;margin:0;padding:5px 9px;font-size:12px}
+.ms-master-toolbar input{margin-top:4px}
+.ms-master-list{max-height:325px;overflow:auto;background:var(--po-ffffff,#fff);border:1px solid var(--po-e6e4ed,#e6e4ed);border-radius:7px}
+.ms-master-list table{margin:0}
+.ms-master-list th,.ms-master-list td{padding:7px 9px;font-size:11px}
+.ms-master-list button{padding:5px 8px;font-size:11px;margin:0}
+.ms-master-list .ms-menu-item-actions{white-space:nowrap;text-align:right}
+.ms-master-form{max-width:none;display:grid;gap:8px;padding:10px;margin:12px 0 0;border:1px solid var(--po-dcd3f5,#dcd3f5);border-radius:8px;background:var(--po-ffffff,#fff)}
+.ms-master-form[hidden]{display:none}
+.ms-master-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.ms-master-fields .ms-wide{grid-column:1/-1}
+.ms-master-fields label{font-size:11px}
+.ms-master-fields input,.ms-master-fields select,.ms-master-fields textarea{margin-top:3px;padding:7px 8px;font-size:12px;min-width:0;width:100%}
+.ms-master-fields input,.ms-master-fields select{height:34px;min-height:34px}
+.ms-master-actions{display:flex;gap:8px;flex-wrap:wrap;margin:9px 0 3px}
+.ms-master-actions button{font-size:11px;padding:8px 11px}
+.ms-master-advanced{border:1px solid var(--po-e6e4ed,#e6e4ed);border-radius:8px;padding:9px;margin:12px 0}
+.ms-master-advanced summary{font-size:12px;font-weight:700;cursor:pointer}
+#admin-menu-settings-json{display:block;width:100%;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;line-height:1.45;white-space:pre;min-height:160px;margin:8px 0}
+#admin-menu-settings-key{font-size:12px;min-height:34px;padding:6px 8px}
+#admin-menu-status,#admin-menu-settings-status{overflow-wrap:anywhere}
+@media(max-width:970px){.ms-master-grid{grid-template-columns:1fr}}
+@media(max-width:580px){.ms-master-fields{grid-template-columns:1fr}}
