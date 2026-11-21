@@ -858,7 +858,7 @@ function reportBody({active,events,groups}=reportData(),print=false){
    td(shift(e.waiterShifts,E.staffCount(e.staffing,"Floor waiter")))+td(shift(e.barShifts,E.staffCount(e.staffing,"Bar staff")))+
    td(lines([byId(state.teams,e.staffing.teamId)?.name,...staffing]))+
    td(lines([supplier("Drinks",[e.drinkSupplier,...drinks],status.ordering||status.po),supplier("CCLG",[e.bookings.CCG?.supplier,...namedDeliveries],cc)]))+
-   td(lines([supplier("Linen",[e.bookings.Linen?.supplier,...(e.linen?.deliveries||[]).map(d=>d.source)],status.bookings[1]),supplier("Ice",[e.bookings.Ice?.supplier],status.bookings[2]),"Unit · "+status.unit]))+"</tr>";
+   td(lines([supplier("Linen",[e.bookings.Linen?.supplier,...(e.linen?.deliveries||[]).map(d=>d.source)],status.bookings[1]),supplier("Ice",[e.bookings.Ice?.supplier],status.bookings[2]),supplier("Furniture",[e.bookings.Furniture?.supplier,...(e.furniture?.deliveries||[]).map(d=>d.source)],e.furniture?.deliveries?.length?"PO saved":status.bookings[3]),"Unit · "+status.unit]))+"</tr>";
  }).join("")||empty("No events match this view.",heads.length),"planning-report");
  const scope=`<p><strong>${html(range(active))}</strong>${filterText?" · "+html(filterText):""}</p>`;
  if(reportKind==="overview")return scope+renderRows(events);
@@ -1425,7 +1425,7 @@ async function loadStandalone(){
  if(!cfg.standaloneCCLG)return;
  try{standaloneOrders=(await api("/api/planning/cclg")).orders;standaloneError="";}
  catch(e){standaloneOrders=[];standaloneError=e.message;}
- if(tab==="CCLG")render();
+ if(["CCLG","Linen","Furniture"].includes(tab))render();
 }
 function openEventOrder(e,kind="CCLG"){
  if(!canCCLG(e))return;
@@ -1597,7 +1597,7 @@ function resizePlanningColumns(){
  }
 }
 function render() {
-  const menus=[["Plan","Planning Sheet"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
+  const menus=[["Plan","Planning Sheet"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
@@ -1614,7 +1614,7 @@ host.addEventListener("click",ev=>{
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";render();}break;
    case "cclg-rule-pick":formulaScope.item=id;render();break;
    case "cclg-rule-reset":{const next={...state.cclgRules};delete next[formulaKey()];state.cclgRules=next;store("Built-in CCLG rule restored.",false);break;}
-   case "tab":if(!["Plan","Report"].includes(id)&&!(id==="CCLG"&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(id==="CCLG")loadStandalone();break;
+   case "tab":if(!["Plan","Report"].includes(id)&&!(["CCLG","Linen","Furniture"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture"].includes(id))loadStandalone();break;
    case "close":close();break;
    case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
