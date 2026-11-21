@@ -1,0 +1,151 @@
+// Menu Studio master management under the existing PO-Raga login, CSRF and role policies.
+// Stage-only until historical Menu Studio D1 records are verified and imported.
+// Never forward credentials to the old Menu Studio Security Worker.
+import {can} from "./public/permissions.mjs";
+
+const KEYS={
+ "choices":{label:"Menu choices & defaults",permission:"menuTemplates"},
+ "meal-defaults":{label:"Meal sessions & service styles",permission:"menuTemplates"},
+ "printing-rules":{label:"Print formats & layout rules",permission:"menuTemplates"},
+ "theme-profiles":{label:"Design themes & graphics",permission:"menuTemplates"},
+ "dietary-logo-rules":{label:"Dietary badges & logos",permission:"menuMaster"},
+ "a4-text-fit":{label:"Print text sizing & overflow",permission:"menuTemplates"},
+ "client-formats":{label:"Client design and print formats",permission:"menuClients"},
+ "client-defaults":{label:"Client invitation and approvals defaults",permission:"menuClients"},
+ "branding":{label:"Menu logo & branding",permission:"menuTemplates"},
+ "workspace-mode":{label:"Basic / Pro / Wizard defaults",permission:"menuTemplates"},
+ "special-requests":{label:"Special request menu options",permission:"menuTemplates"}
+};
+const response=(value,status=200)=>new Response(JSON.stringify(value),{
+ status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}
+});
+const fail=(message,status=422)=>response({ok:false,error:message},status);
+const safe=(v,max=160)=>typeof v==="string"?v.trim().slice(0,max):"";
+const denied=(session,feature,action="view")=>!can(session,feature,action);
+async function inputJson(request,max=50000){
+ if(!String(request.headers.get("content-type")||"").toLowerCase().startsWith("application/json"))throw Error("JSON_REQUIRED");
+ const raw=await request.text();if(raw.length>max)throw Error("MENU_PAYLOAD_TOO_LARGE");
+ let obj;try{obj=JSON.parse(raw);}catch{throw Error("INVALID_JSON");}
+ if(!obj||typeof obj!=="object"||Array.isArray(obj))throw Error("INVALID_BODY");
+ return obj;
+}
+const uniqueLabels=(x,max=30)=>{
+ if(!Array.isArray(x)||x.length>max||x.some(v=>typeof v!=="string"||!v.trim()||v.length>110))throw Error("INVALID_MENU_LABELS");
+ return [...new Set(x.map(s=>s.trim()))];
+};
+export function cleanMenuDish(raw){
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("INVALID_MENU_DISH");
+ const name=safe(raw.name,180),category=safe(raw.category,100),subcategory=safe(raw.subcategory,100),
+  desc=safe(raw.desc??raw.description,3000),dietaryType=safe(raw.dietaryType||"not_specified",30).toLowerCase().replace(/\s+/g,"_");
+ if(!name||!category||!["vegan","vegetarian","not_specified"].includes(dietaryType))throw Error("INVALID_MENU_DISH");
+ const allergens=uniqueLabels(raw.allergens||[]),mayContain=uniqueLabels(raw.mayContain||[]);
+ const additionalDietaryLabels=uniqueLabels(raw.additionalDietaryLabels||[],12);
+ return {name,category,subcategory,desc,allergens,mayContain,dietaryType,additionalDietaryLabels,
+  otherDietaryDetails:safe(raw.otherDietaryDetails,400),price:safe(String(raw.price??""),100)};
+}
+const dishView=row=>({
+ id:row.id,name:row.name,category:row.category,subcategory:row.subcategory,
+ ...JSON.parse(row.data_json),revision:row.revision,archived:row.archived===1,
+ updatedAt:row.updated_at
+});
+function validId(id){return typeof id==="string"&&/^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,127}$/.test(id);}
+async function dishes(request,db,session,path,csrfOkay){
+ const method=request.method;
+ if(denied(session,"menuMaster",method==="GET"?"view":method==="POST"?"add":method==="PATCH"?"edit":"delete"))
+  return fail("ROLE_FORBIDDEN",403);
+ if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
+ if(method==="GET"){
+  if(path!=="/api/menu/admin/dishes")return fail("METHOD_NOT_ALLOWED",405);
+  const url=new URL(request.url),term=safe(url.searchParams.get("q")||"",100),category=safe(url.searchParams.get("category")||"",100);
+  const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit"))||50)),offset=Math.min(10000,Math.max(0,Number(url.searchParams.get("offset"))||0));
+  const rows=await db.prepare("SELECT id,name,category,subcategory,data_json,revision,archived,updated_at FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ? OR subcategory LIKE ?) AND (?='' OR category=?) ORDER BY category,name LIMIT ? OFFSET ?")
+   .bind(term,"%"+term+"%","%"+term+"%","%"+term+"%",category,category,limit,offset).all();
+  return response({ok:true,dishes:(rows.results||[]).map(dishView),limit,offset});
+ }
+ if(method==="POST"&&path==="/api/menu/admin/dishes"){
+  const body=await inputJson(request),clean=cleanMenuDish(body.dish||body),id=validId(body.id)?body.id:crypto.randomUUID();
+  try{
+   await db.prepare("INSERT INTO ms_dishes(id,name,category,subcategory,data_json,updated_by_po_user_id) VALUES(?,?,?,?,?,?)")
+    .bind(id,clean.name,clean.category,clean.subcategory,JSON.stringify(clean),session.id).run();
+  }catch(e){if(/unique constraint/i.test(String(e.message)))return fail("DISH_ALREADY_EXISTS",409);throw e;}
+  await log(db,session,"menu_dish_created",id);
+  return response({ok:true,id,revision:1},201);
+ }
+ const match=/^\/api\/menu\/admin\/dishes\/([a-zA-Z0-9:_-]{1,128})$/.exec(path);
+ if(!match)return fail("NOT_FOUND",404);
+ if(method!=="PATCH"&&method!=="DELETE")return fail("METHOD_NOT_ALLOWED",405);
+ const body=await inputJson(request),revision=body.expectedRevision;
+ if(!Number.isSafeInteger(revision)||revision<1)return fail("REVISION_REQUIRED");
+ const id=match[1];
+ let result;
+ if(method==="PATCH"){
+  const clean=cleanMenuDish(body.dish);
+  result=await db.prepare("UPDATE ms_dishes SET name=?,category=?,subcategory=?,data_json=?,revision=revision+1,updated_by_po_user_id=?,updated_at=unixepoch() WHERE id=? AND revision=? AND archived=0")
+   .bind(clean.name,clean.category,clean.subcategory,JSON.stringify(clean),session.id,id,revision).run();
+ }else{
+  result=await db.prepare("UPDATE ms_dishes SET archived=1,revision=revision+1,updated_by_po_user_id=?,updated_at=unixepoch() WHERE id=? AND revision=? AND archived=0")
+   .bind(session.id,id,revision).run();
+ }
+ if(!result.meta?.changes)return fail("DISH_REVISION_CONFLICT",409);
+ await log(db,session,method==="PATCH"?"menu_dish_updated":"menu_dish_archived",id);
+ return response({ok:true,id,revision:revision+1});
+}
+async function log(db,session,action,id){
+ await db.prepare("INSERT INTO ms_audit_log(id,actor_po_user_id,actor_type,action,target_type,target_id) VALUES(?,?,?,?,?,?)")
+  .bind(crypto.randomUUID(),session.id,"admin",action,"menu_master",id).run();
+}
+async function settings(request,db,session,csrfOkay){
+ const method=request.method;
+ if(!["GET","PATCH"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+ const url=new URL(request.url),key=url.searchParams.get("key");
+ if(key&&!Object.hasOwn(KEYS,key))return fail("UNKNOWN_MENU_SETTING");
+ if(key){
+  const permission=KEYS[key].permission,action=method==="GET"?"view":"edit";
+  if(denied(session,permission,action))return fail("ROLE_FORBIDDEN",403);
+  if(method==="GET"){
+   const row=await db.prepare("SELECT value_json,revision,updated_at FROM ms_settings WHERE key=?").bind(key).first();
+   return response({ok:true,key,label:KEYS[key].label,value:row?JSON.parse(row.value_json):null,revision:row?.revision||0,updatedAt:row?.updated_at||null});
+  }
+  if(!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
+  const body=await inputJson(request),revision=body.expectedRevision;
+  if(!Number.isSafeInteger(revision)||revision<0)return fail("REVISION_REQUIRED");
+  const value=body.value;
+  if(!value||typeof value!=="object"||Array.isArray(value)||JSON.stringify(value).length>18000)return fail("INVALID_MENU_SETTING");
+  let result;
+  if(revision===0){
+   result=await db.prepare("INSERT OR IGNORE INTO ms_settings(key,value_json,updated_by_po_user_id,revision) VALUES(?,?,?,1)")
+    .bind(key,JSON.stringify(value),session.id).run();
+  }else{
+   result=await db.prepare("UPDATE ms_settings SET value_json=?,revision=revision+1,updated_by_po_user_id=?,updated_at=CURRENT_TIMESTAMP WHERE key=? AND revision=?")
+    .bind(JSON.stringify(value),session.id,key,revision).run();
+  }
+  if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
+  await log(db,session,"menu_setting_updated",key);
+  return response({ok:true,key,revision:revision+1});
+ }
+ if(method!=="GET")return fail("KEY_REQUIRED");
+ return response({ok:true,sections:Object.entries(KEYS)
+  .filter(([,v])=>!denied(session,v.permission)).map(([key,v])=>({key,...v,canEdit:!denied(session,v.permission,"edit")}))});
+}
+export async function menuAdminRoute(request,env,session,csrfOkay){
+ if(!session||session.must_reset)return fail("LOGIN_REQUIRED",401);
+ const path=new URL(request.url).pathname;
+ try{
+  if(path==="/api/menu/admin/overview"){
+   if(request.method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+   if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
+   const [d,s,e]=await Promise.all([
+    env.DB.prepare("SELECT count(*) count FROM ms_dishes WHERE archived=0").first(),
+    env.DB.prepare("SELECT count(*) count FROM ms_settings").first(),
+    env.DB.prepare("SELECT count(*) count FROM ms_events").first()
+   ]);
+   return response({ok:true,counts:{dishes:d?.count||0,settings:s?.count||0,events:e?.count||0},migrated:false});
+  }
+  if(path.startsWith("/api/menu/admin/dishes"))return dishes(request,env.DB,session,path,csrfOkay);
+  if(path==="/api/menu/admin/settings")return settings(request,env.DB,session,csrfOkay);
+  return fail("NOT_FOUND",404);
+ }catch(e){
+  if(["INVALID_MENU_DISH","INVALID_MENU_LABELS","INVALID_JSON","INVALID_BODY","JSON_REQUIRED","MENU_PAYLOAD_TOO_LARGE"].includes(e.message))return fail(e.message);
+  throw e;
+ }
+}
