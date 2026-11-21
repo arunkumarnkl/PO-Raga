@@ -145,7 +145,7 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
     env.DB.prepare("SELECT count(*) count FROM ms_import_batches WHERE status='committed'").first(),
     env.DB.prepare("SELECT count(DISTINCT menu_event_id) count FROM ms_design_submissions WHERE status='submitted'").first()
    ]);
-   return response({ok:true,counts:{dishes:d?.count||0,settings:s?.count||0,events:e?.count||0,pendingMenus:approvals?.count||0},migrated:!!batch?.count});
+   return response({ok:true,counts:{dishes:d?.count||0,settings:s?.count||0,events:e?.count||0,pendingMenus:approvals?.count||0},migrated:!!batch?.count,writesEnabled:env.MENU_STUDIO_WRITE_ENABLED!=="false"});
   }
   if(path==="/api/menu/admin/events"&&request.method==="GET"){
    if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
