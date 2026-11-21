@@ -92,3 +92,26 @@ test("Menu Studio shared settings enforce feature permissions, CSRF and optimist
   assert.equal(overview.migrated,false,"No menu KPI is published until a verified import is committed");
  }finally{f.sql.close();}
 });
+
+
+test("Migrated event archive is read-only and invisible to unassigned planners",async()=>{
+ const f=fixture();
+ try{
+  f.sql.prepare("INSERT INTO ms_events(id,name,event_date,venue,status,event_json) VALUES(?,?,?,?,?,?)")
+    .run("historic-1","Old dinner menu","2026-11-20","Example venue","approved",JSON.stringify({sessions:[{name:"Dinner"}],eventRecords:[{name:"Starter"}]}));
+  let r=await f.send("/api/menu/admin/events",f.planner);
+  assert.equal(r.status,403,"Planner cannot browse unmatched historical menus");
+  r=await f.send("/api/menu/admin/events",f.admin);
+  assert.equal(r.status,200);
+  const data=await r.json();
+  assert.equal(data.events[0].id,"historic-1");
+  assert.equal(data.readOnly,true);
+  r=await f.send("/api/menu/admin/events/historic-1",f.admin);
+  assert.equal(r.status,200);
+  const saved=await r.json();
+  assert.equal(saved.event.eventData.sessions[0].name,"Dinner");
+  assert.equal(saved.mapped,false);
+  r=await f.send("/api/menu/admin/events/historic-1",f.planner);
+  assert.equal(r.status,403);
+ }finally{f.sql.close();}
+});
