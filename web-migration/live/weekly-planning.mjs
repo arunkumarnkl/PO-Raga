@@ -165,8 +165,16 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
  ];
  for(const {id,line,prior} of allLines){
   if(line.autoRoute!==false||!line.source||(prior?.source===line.source&&prior?.sku===line.sku))continue;
-  const valid=cclgItems[id][0]==="Glass Ware"?
-   (locations[line.sku]||[]).map(x=>x.source==="Unit"?unitRoute:x.name):
+  // Furniture POs use the supplier directory as well as product-level availability.
+  // Newly registered and legacy suppliers may not yet have a product location mapping.
+  // Other PO types retain strict per-product availability validation.
+  const furnitureSuppliers=(masters.suppliers||[])
+   .filter(v=>v.name&&v.type!=="Warehouse")
+   .map(v=>v.name);
+  const valid=key==="furniture"?
+   [...new Set([unitRoute,...furnitureSuppliers,...(options[id]||[])])]:
+   cclgItems[id][0]==="Glass Ware"?
+    (locations[line.sku]||[]).map(x=>x.source==="Unit"?unitRoute:x.name):
    cclgItems[id][0]==="Ice"?
     [unitRoute,...(masters.suppliers||[]).filter(v=>v.type==="ICE"||v.routing?.includes("ICE")).map(v=>v.name)]:
     options[id];
