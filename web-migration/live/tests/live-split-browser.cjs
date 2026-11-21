@@ -537,6 +537,42 @@ async function verify(){
    "Dashboard date-range dropdown must use compact desktop height");
   assert.ok(await $(".ops-side-nav [data-ops-target='open-planning']").evaluate(node=>node.getBoundingClientRect().height)<=38,
    "Sidebar buttons must be compact but legible");
+  // Catch compact-layout clipping and unintentional page-wide overflow at
+  // desktop/laptop/mobile sizes. Wide data tables may scroll inside their own
+  // wrapper but dashboard content and card footers must stay in their borders.
+  const initialViewport={width:1100,height:900};
+  for(const width of [360,768,1100,1650]){
+   await page.setViewportSize({width,height:900});
+   const layout=await page.evaluate(()=>{
+    const failures=[],visible=e=>{const c=getComputedStyle(e),r=e.getBoundingClientRect();return c.display!=="none"&&c.visibility!=="hidden"&&r.width>0&&r.height>0;};
+    const inside=(node,parent,label)=>{
+     if(!node||!parent||!visible(node)||!visible(parent))return;
+     const n=node.getBoundingClientRect(),p=parent.getBoundingClientRect(),slack=2;
+     if(n.left<p.left-slack||n.right>p.right+slack||n.top<p.top-slack||n.bottom>p.bottom+slack)
+      failures.push(label+" outside container: "+Math.round(n.left)+","+Math.round(n.right)+" vs "+Math.round(p.left)+","+Math.round(p.right));
+    };
+    for(const control of document.querySelectorAll(".ops-hero-filters select"))
+     inside(control,control.closest("label"),"dashboard filter");
+    for(const card of document.querySelectorAll(".ops-module")){
+     if(!visible(card))continue;
+     inside(card.querySelector("strong"),card,"module heading");
+     inside(card.querySelector("small"),card,"module footer");
+    }
+    for(const card of document.querySelectorAll(".ops-kpi")){
+     if(!visible(card))continue;
+     inside(card.querySelector("strong"),card,"KPI value");
+     inside(card.querySelector("small"),card,"KPI supporting text");
+    }
+    const shell=document.getElementById("workspace"),viewport=window.innerWidth;
+    if(shell&&shell.getBoundingClientRect().right>viewport+2)failures.push("Workspace exceeds viewport");
+    if(document.documentElement.scrollWidth>viewport+3)
+     failures.push("Document horizontal overflow: "+document.documentElement.scrollWidth+" > "+viewport);
+    return failures;
+   });
+   assert.deepEqual(layout,[],"No card/text/control border overlap at "+width+"px");
+  }
+  await page.setViewportSize(initialViewport);
+
 
 
   await page.locator('.ops-side-nav [data-ops-target="open-po"]').click();
@@ -982,6 +1018,17 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Edit supplier recipients",exact:true}).click();
   await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
   const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
+  const vendorBoundaryIssues=await vendorForm.evaluate(root=>{
+   const bad=[];
+   for(const control of root.querySelectorAll("input:not([type=hidden]),select,textarea")){
+    const label=control.closest("label");if(!label)continue;
+    const c=control.getBoundingClientRect(),p=label.getBoundingClientRect();
+    if(c.width>0&&(c.left<p.left-2||c.right>p.right+2))bad.push(control.name||control.type||"unnamed");
+   }
+   return bad;
+  });
+  assert.deepEqual(vendorBoundaryIssues,[],"Vendor edit controls must stay inside their compact field borders");
+
   assert.ok(await vendorForm.getByRole("textbox",{name:"PO mail group",exact:true}).evaluate(el=>el.getBoundingClientRect().height)<=32),
    "Vendor editor textboxes should follow compact desktop field height");
   assert.ok(await vendorForm.getByRole("checkbox",{name:"ICE",exact:true}).evaluate(el=>el.getBoundingClientRect().width<=16),
