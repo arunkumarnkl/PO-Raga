@@ -1,6 +1,7 @@
 import {can,canManage,ROLE_DESCRIPTIONS} from "./permissions.mjs";
 import {mountPoUI} from "./po-ui.mjs";
 import {mountAdminUI} from "./admin-ui.mjs";
+import {mountOperationsDashboard} from "./operations-dashboard.mjs";
 // Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
@@ -26,8 +27,8 @@ function installTitleEditors(admin){
   if(node.tagName==="LEGEND")node.parentElement.insertBefore(edit,node.nextSibling);else node.after(edit);
  }
 }
- const toolPanels=["planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio"];
- const toolButtons=["open-planning","open-po","po-history-open","open-recipes","open-admin-studio"];
+ const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace"];
+ const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio"];
  function showTool(active){
   if(active!=="po-workspace")poUI.leave();
   toolPanels.forEach((id,i)=>{
@@ -37,6 +38,8 @@ function installTitleEditors(admin){
   });
   for(const id of ["open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
+  const operation=active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":"dashboard";
+  dashboard.highlight(operation);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
  }
 function recipeResults(){
@@ -113,7 +116,7 @@ function paintCompanyLogo(){
  image.hidden=!visible;
 }
 function setCompanyLogo(value){logoVersion++;companyLogo=value||null;paintCompanyLogo();}
-function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";if(id!=="workspace")companyLogo=null;paintCompanyLogo();}
+function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace")companyLogo=null;paintCompanyLogo();}
 async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
@@ -223,7 +226,9 @@ async function showProfile(profile){
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
- $("open-admin-studio").textContent=profile.role==="Admin"?"Admin Settings":"Manage Records";
+ $("open-admin-studio").textContent=profile.role==="Admin"?"Master Settings":"Manage Records";
+ $("open-menu-studio").hidden=!("menuEvents" in (profile.permissions||{}))||!["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
+ $("open-staffing").hidden=!can(profile,"staffTiming");
  $("open-planning").hidden=!can(profile,"planning");
  $("open-planning-report").hidden=$("open-planning").hidden;
  $("open-planning-admin").hidden=true;
@@ -261,9 +266,8 @@ async function showProfile(profile){
   else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
-  // Planning is the default landing page after sign-in for every authorised role.
-  // Preserve explicit deep links to POs, saved orders, recipes and Admin Settings.
-  else if(!$("open-planning").hidden)await openPlanningPanel("Plan",query.get("plan")||null);
+  // Approved Operations dashboard is the default landing page; preserve explicit deep links.
+  else {showTool("dashboard-home");dashboard.open(profile);}
  }
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
@@ -392,6 +396,10 @@ $("logout").addEventListener("click",async()=>{
  try{await call("/api/auth/logout","POST",{});showTool(null);resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
+$("open-dashboard").addEventListener("click",()=>{showTool("dashboard-home");dashboard.open(signedIn);});
+$("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-studio").hidden)return;showTool("menu-workspace");});
+$("open-staffing").addEventListener("click",()=>openPlanningPanel("Staff"));
+$("ops-menu-master-open").addEventListener("click",()=>{if($("open-admin-studio").hidden)return;$("open-admin-studio").click();document.querySelector('[data-admin-tab="menustudio"]')?.click();});
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
 $("open-cclg").addEventListener("click",()=>openPlanningPanel("CCLG",null,"fresh-order"));
 $("open-linen").addEventListener("click",()=>openPlanningPanel("Linen",null,"fresh-order"));
@@ -423,4 +431,5 @@ newUserForm.addEventListener("submit",async(event)=>{
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:(plan,marker)=>openPlanningPanel("Plan",plan,marker)});
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onRecipesChanged:()=>{cachedRecipes=null;}});
+const dashboard=mountOperationsDashboard({call,$,can,navigate:id=>$(id)?.click()});
 start();
