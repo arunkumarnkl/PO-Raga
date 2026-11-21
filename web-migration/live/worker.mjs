@@ -14,6 +14,7 @@ import {calculationRoute,optionsRoute,loadLookupMasters} from "./po-api.mjs";
 import {historyRoute} from "./po-history.mjs";
 import {loadCompanyLogo,readLogoUpload} from "./company-logo.mjs";
 import {adminStudioRoute} from "./admin-studio.mjs";
+import {menuAdminRoute} from "./menu-admin.mjs";
 import {getLiveMailSettings,normalizeEmailList} from "./email-routing.mjs";
 import {getMailTemplates,validateTemplates} from "./mail-templates.mjs";
 import {emailAccountRoute,googleMailCallback} from "./email-accounts.mjs";
@@ -271,6 +272,7 @@ async function route(request,env){
  if(path==="/api/auth/password"&&method==="POST")return changePassword(request,env.DB,session);
  if(!session)return anonymous();
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
+ if(path==="/api/menu/admin"||path.startsWith("/api/menu/admin/"))return menuAdminRoute(request,env,session,csrfOkay);
  if(path==="/api/admin/email-config"||path.startsWith("/api/admin/email-config/")){
   if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
