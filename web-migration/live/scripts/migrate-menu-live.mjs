@@ -113,6 +113,12 @@ try{
   const got=sqlJson(destCfg,"SELECT count(*) AS n FROM "+table)[0]?.n;
   must(Number(got)===before[sourceTable],"TARGET_COUNT_MISMATCH:"+table+" expected "+before[sourceTable]+" got "+got);
  }
+ for(const value of payload.app_settings){
+  const escaped=String(value.key).replaceAll("'","''");
+  const result=sqlJson(destCfg,"SELECT length(value_json) AS chars,json_valid(value_json) AS valid FROM ms_settings WHERE key='"+escaped+"'");
+  must(result.length===1&&Number(result[0].valid)===1&&Number(result[0].chars)===Array.from(value.value_json).length,
+   "MIGRATED_SETTING_INCOMPLETE:"+value.key);
+ }
  const dishes=sqlJson(destCfg,"SELECT count(*) AS n FROM ms_dishes")[0]?.n;
  must(Number(dishes)===1246,"TARGET_DISH_COUNT_MISMATCH");
  const fk=sqlJson(destCfg,"PRAGMA foreign_key_check");
