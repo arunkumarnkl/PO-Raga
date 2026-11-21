@@ -122,11 +122,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","recipes","formulas","users","company","email","appearance","staffing","staffmatrix","cclgformulas"];
+ const panes=["vendors","ingredients","recipes","formulas","menustudio","users","company","email","appearance","staffing","staffmatrix","cclgformulas"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix","cclgformulas"].includes(tab)?getProfile()?.role==="Admin":tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
- let roleRows=[],roleSelected="Standard user",roleDraft=null;
+ const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix","cclgformulas"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?["menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff"};
  const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner · Planning only",description:"Edit owned events without PO access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
@@ -903,6 +903,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="ingredients")await showDataset("ingredients",parentFor(tab));
    else if(tab==="recipes"){await showDataset("recipe",parentFor(tab));}
    else if(tab==="formulas"){applyFormulaView();await refreshGrid();hybridDesigner.close();}
+   else if(tab==="menustudio"){
+    if(!menuMasterUI){const module=await import("./admin-menu-ui.mjs");menuMasterUI=module.mountMenuMaster({call,$,allowed,openPermissions:()=>showTab("users")});}
+    await menuMasterUI.open();
+   }
    else if(tab==="users"){
     $("admin-user-controls").append($("admin"));
     await Promise.allSettled([loadUsers(),loadOverview(),loadRoleMatrix()]);
