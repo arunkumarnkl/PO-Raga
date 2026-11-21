@@ -115,6 +115,10 @@ test("Vendor master records carry explicit multiple planning types and preserve 
  const edited=applyMasterPatch("vendor_data",original,"patch",{index:1,changes:{contact1_name:"New Contact",planning_types:"ICE|DRINKS"}});
  assert.deepEqual(edited.rows,[["id","vendor_name","contact1_name","planning_types","mail_group"],[4,"Example Drinks","New Contact","ICE|DRINKS"]]);
  assert.equal(original[0].length,3);
+ const furniture=applyMasterPatch("vendor_data",edited.rows,"patch",{index:1,changes:{planning_types:"CCLG|FURNITURE"}});
+ assert.equal(furniture.rows[1][3],"CCLG|FURNITURE","Existing CapitalH-style suppliers must accept Furniture alongside CCLG");
+ const furnitureNew=applyMasterPatch("vendor_data",edited.rows,"add",{values:{vendor_name:"New Furniture Supplier",planning_types:"FURNITURE"}});
+ assert.equal(furnitureNew.rows[2][furnitureNew.rows[0].indexOf("planning_types")],"FURNITURE","New Furniture suppliers must save");
  const unassigned=applyMasterPatch("vendor_data",edited.rows,"patch",{index:1,changes:{planning_types:"-"}});
  assert.equal(unassigned.rows[1][3],"-");
  const added=applyMasterPatch("vendor_data",edited.rows,"add",{values:{vendor_name:"Table Hire",planning_types:"CCLG|LINEN"}});
