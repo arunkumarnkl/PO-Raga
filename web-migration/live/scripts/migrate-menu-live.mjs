@@ -128,7 +128,7 @@ try{
  must(Number(sqlJson(destCfg,"SELECT count(*) AS n FROM ms_events WHERE planning_event_id IS NOT NULL OR owner_po_user_id IS NOT NULL")[0]?.n)===0,"UNEXPECTED_EVENT_LINKS");
  const batchId="menu-source-"+manifest.export_fingerprint.slice(0,24);
  const note="verified legacy import sha256="+manifest.export_fingerprint;
- const sql="INSERT INTO ms_import_batches(id,status,source_schema_version,source_event_count,source_client_link_count,source_design_count,notes,created_by,committed_at) SELECT '"+batchId+"','committed','ragasaan-menu-db-20261121',"+before.events+",0,0",'"+note+"',id,unixepoch() FROM auth_users WHERE role='Admin' ORDER BY created_at LIMIT 1";
+ const sql="INSERT INTO ms_import_batches(id,status,source_schema_version,source_event_count,source_client_link_count,source_design_count,notes,created_by,committed_at) SELECT '"+batchId+"','committed','ragasaan-menu-db-20261121',"+before.events+",0,0,'"+note+"',id,unixepoch() FROM auth_users WHERE role='Admin' ORDER BY created_at LIMIT 1";
  run(["d1","execute","DB","--remote","--config",destCfg,"--command",sql]);
  released=true;
  console.log("MENU_MIGRATION_COMMITTED "+JSON.stringify({
