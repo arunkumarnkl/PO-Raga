@@ -11,7 +11,7 @@ export const WAREHOUSE_ADDITIONS=[
 const clean=s=>String(s??"").toLowerCase().replace(/(\d+(?:[.,]\d+)?)\s*(?:millilitres?|ml|litres?|litr|lit|l)\b/g,(piece,amount)=>{
  const n=Number(amount.replace(",","."));
  return (/ml\b|millilitres?\b/.test(piece)?n:n*1000)+"ml";
-}).replace(/\b(?:case of|pack of)\s*\d+\b/g,"").replace(/coca[ -]?cola/g,"coke").replace(/\b(?:steel|stainless steel)\s+(thalis?|katoris?)\b/g,"$1").replace(/\bthalis\b/g,"thali").replace(/\bkatoris\b/g,"katori").replace(/\bcolou?r(?:ed)?\s+bowls?\b/g,"coloured bowls").replace(/\bwhite bowl\b/g,"white bowls").replace(/\b(?:remikens|ramekin)\b/g,"ramekins").replace(/\b(?:trolley|trolly)\b/g,"trolleys").replace(/[^a-z0-9]/g,"");
+}).replace(/\b(?:case of|pack of)\s*\d+\b/g,"").replace(/coca[ -]?cola/g,"coke").replace(/\b(?:steel|stainless steel)\s+(thalis?|katoris?)\b/g,"$1").replace(/\bchiavari\b/g,"chivari").replace(/\bthalis\b/g,"thali").replace(/\bkatoris\b/g,"katori").replace(/\bcolou?r(?:ed)?\s+bowls?\b/g,"coloured bowls").replace(/\bwhite bowl\b/g,"white bowls").replace(/\b(?:remikens|ramekin)\b/g,"ramekins").replace(/\b(?:trolley|trolly)\b/g,"trolleys").replace(/[^a-z0-9]/g,"");
 export const warehouseRef=item=>clean(item);
 export const PRODUCT_LOCATION_FIELD="available_locations";
 export const UNIT_INVENTORY_FIELD="unit_inventory_qty";
