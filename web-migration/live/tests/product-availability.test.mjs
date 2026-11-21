@@ -71,3 +71,17 @@ test("Unit equipment inventory is optional, zero is tracked and values are valid
  for(const bad of ["-1","1.5","1000001"])assert.throws(()=>applyMasterPatch("ingredients",matrix,"patch",{index:1,changes:{unit_inventory_qty:bad}}),/INVALID_UNIT_INVENTORY/);
  assert.throws(()=>applyMasterPatch("ingredients",[header,record(101,"Water","Unit")],"patch",{index:1,changes:{unit_inventory_qty:"5"}}),/INVALID_UNIT_INVENTORY/);
 });
+
+test("Products use one generic editor and the recorded pack size rather than type shortcuts",async()=>{
+ const {productPreset,productSizeLabel}=await import("../public/products-ui.mjs");
+ const initial=productPreset({});
+ assert.equal(initial.item,undefined,"New product names must be entered, never hard-coded");
+ assert.equal(initial.category,undefined,"Category must come from the Products master selection");
+ assert.equal(initial["case size"],1,"New products default to an ordinary single piece");
+ assert.equal(productSizeLabel({item:"Martini Glass (12)",category:"Glasses","Bottle Size":12,unit:"Rack","case size":12}),"12 / rack");
+ assert.equal(productSizeLabel({item:"Martini Glass (12)",category:"Glasses","Bottle Size":12,unit:"Rack","case size":24}),"24 / rack","Never infer a glass crate quantity from text in the item name");
+ assert.equal(productSizeLabel({item:"Orange Juice",category:"Juices","Bottle Size":1000,unit:"ml","case size":6}),"1000 ml · 6/pack");
+ const code=(await import("node:fs")).readFileSync(new URL("../public/products-ui.mjs",import.meta.url),"utf8");
+ for(const shortcut of ["+ Add glass crate","+ Thali type","+ Katori type","+ Unit equipment","+ Add warehouse item"])
+  assert.equal(code.includes(shortcut),false,"No redundant product shortcut: "+shortcut);
+});
