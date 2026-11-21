@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ragasaan · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
+<title>Ragasaan Operations Studio</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./operations-theme.css"></head><body>
 <header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
  <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-planning-report" class="secondary" hidden>Report</button><button type="button" id="open-po" class="secondary">Drinks PO</button><button type="button" id="open-cclg" class="secondary" hidden>CCLG PO</button><button type="button" id="open-linen" class="secondary" hidden>Linen PO</button><button type="button" id="open-furniture" class="secondary" hidden>Furniture PO</button><button type="button" id="open-ice" class="secondary" hidden>Ice PO</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
  <button type="button" id="open-stock" class="secondary" data-operations-link hidden>Stock &amp; Unit Control</button><button type="button" id="open-dispatch" class="secondary" hidden aria-hidden="true">From Unit</button>
@@ -21,6 +21,75 @@
 <label>Confirm new password<input name="confirmation" type="password" autocomplete="new-password" required></label>
 <button type="submit">Change password</button><button type="button" id="cancel-password" class="secondary">Cancel</button></form></section>
 <section id="workspace" hidden>
+<aside id="ops-sidebar" class="ops-sidebar" aria-label="Application navigation">
+ <div class="ops-brand"><span class="ops-brand-mark" aria-hidden="true">R</span><strong>Ragasaan</strong><small>OPERATIONS STUDIO</small></div>
+ <nav class="ops-side-nav" aria-label="Application modules">
+  <button type="button" data-ops-target="open-dashboard" data-ops-module="dashboard"><span class="ops-icon">▦</span>Dashboard</button>
+  <button type="button" data-ops-target="open-planning" data-ops-module="planning"><span class="ops-icon">▣</span>Weekly Planning</button>
+  <button type="button" data-ops-target="open-po" data-ops-module="orders"><span class="ops-icon">♧</span>Drinks PO</button>
+  <button type="button" data-ops-target="open-cclg" data-ops-module="cclg"><span class="ops-icon">◫</span>CCLG PO</button>
+  <button type="button" data-ops-target="open-linen" data-ops-module="linen"><span class="ops-icon">▤</span>Linen PO</button>
+  <button type="button" data-ops-target="open-furniture" data-ops-module="furniture"><span class="ops-icon">▥</span>Furniture PO</button>
+  <button type="button" data-ops-target="open-ice" data-ops-module="ice"><span class="ops-icon">❄</span>Ice PO</button>
+  <button type="button" data-ops-target="open-staffing" data-ops-module="staffing"><span class="ops-icon">♙</span>Staffing Planner</button>
+  <button type="button" data-ops-target="open-menu-studio" data-ops-module="menu"><span class="ops-icon">◒</span>Menu Studio</button>
+  <button type="button" data-ops-target="open-planning-report" data-ops-module="reports"><span class="ops-icon">▥</span>Reports</button>
+  <button type="button" data-ops-target="open-stock" data-ops-module="stock"><span class="ops-icon">▢</span>Unit &amp; Stock</button>
+  <button type="button" data-ops-target="open-admin-studio" data-ops-module="admin"><span class="ops-icon">⚙</span>Master Settings</button>
+ </nav>
+ <div class="ops-sidebar-footer"><span aria-hidden="true">♧</span><em>Hospitality Operations<br>in One Platform</em></div>
+</aside>
+<div id="ops-topbar" class="ops-topbar">
+ <div><h1>Ragasaan <span>Operations Studio</span></h1><p>Unified Planning, Purchase Orders &amp; Menu Operations</p></div>
+ <div class="ops-top-actions">
+  <label class="ops-search"><span>⌕</span><input id="ops-search" type="search" aria-label="Search visible dashboard events" placeholder="Search visible events, POs, menus…"></label>
+  <button type="button" id="ops-priorities-toggle" title="View priorities" aria-label="View priorities">♧</button>
+  <button type="button" id="ops-user-menu" title="Open account settings">RS</button>
+ </div>
+</div>
+<section id="dashboard-home" class="ops-dashboard" aria-label="Operations dashboard" hidden>
+ <div class="ops-hero">
+  <div><h2>Welcome to Ragasaan Operations Studio <span>✦</span></h2><p>Plan events, manage POs, build menus, and coordinate hospitality operations — all in one place.</p></div>
+  <div class="ops-hero-filters">
+   <label>Date range<select id="ops-period"><option value="week">This week</option><option value="30">Next 30 days</option><option value="all">All visible events</option></select></label>
+   <label>Venue<select id="ops-venue"><option value="">All venues</option></select></label>
+  </div>
+ </div>
+ <div class="ops-kpis">
+  <article class="ops-kpi"><div class="ops-kpi-icon">▣</div><div><span>Events This Week</span><strong id="ops-kpi-events">—</strong><small id="ops-kpi-events-label">Your accessible events</small></div></article>
+  <article class="ops-kpi"><div class="ops-kpi-icon">♧</div><div><span>Pending POs</span><strong id="ops-kpi-orders">—</strong><small>Saved drafts awaiting issue</small></div></article>
+  <article class="ops-kpi"><div class="ops-kpi-icon">◒</div><div><span>Menus Awaiting Approval</span><strong id="ops-kpi-menus">—</strong><small id="ops-kpi-menus-label">Only accessible event menus</small></div></article>
+  <article class="ops-kpi"><div class="ops-kpi-icon">♙</div><div><span>Staffing To Finalise</span><strong id="ops-kpi-staff">—</strong><small>Based on event planning status</small></div></article>
+ </div>
+ <div class="ops-module-grid" aria-label="Applications">
+  <button type="button" class="ops-module" data-ops-target="open-planning" data-ops-module="planning"><span class="ops-module-icon">▣</span><strong>Weekly Planning</strong><span>Plan and manage events, venues and requirements.</span><small>Open planning <b>→</b></small></button>
+  <button type="button" class="ops-module" data-ops-target="open-po" data-ops-module="orders"><span class="ops-module-icon">♧</span><strong>Drinks PO</strong><span>Create, track and manage beverage orders.</span><small>Purchase orders <b>→</b></small></button>
+  <button type="button" class="ops-module" data-ops-target="open-cclg" data-ops-module="cclg"><span class="ops-module-icon">◫</span><strong>CCLG / Linen / Furniture</strong><span>Cutlery, crockery, glassware, linen and furniture POs.</span><small>Order workspaces <b>→</b></small></button>
+  <button type="button" class="ops-module" data-ops-target="open-staffing" data-ops-module="staffing"><span class="ops-module-icon">♙</span><strong>Staffing Planner</strong><span>Manage staff and shift requirements.</span><small>Staffing workspace <b>→</b></small></button>
+  <button type="button" class="ops-module" data-ops-target="open-menu-studio" data-ops-module="menu"><span class="ops-module-icon">◒</span><strong>Menu Studio</strong><span>Menus, designs, allergens and client approvals.</span><small>Menu workspace <b>→</b></small></button>
+  <button type="button" class="ops-module" data-ops-target="open-planning-report" data-ops-module="reports"><span class="ops-module-icon">▥</span><strong>Reports</strong><span>Events, procurement and staffing insights.</span><small>Open reports <b>→</b></small></button>
+  <button type="button" class="ops-module" data-ops-target="open-admin-studio" data-ops-module="admin"><span class="ops-module-icon">⚙</span><strong>Master Settings</strong><span>Users, suppliers, products and Menu Studio controls.</span><small>Administrator controls <b>→</b></small></button>
+ </div>
+ <div class="ops-bottom-grid">
+  <section class="ops-dashboard-panel ops-events">
+   <div class="ops-panel-heading"><h3>▣ &nbsp; Event Planner – Current &amp; Upcoming</h3><button type="button" data-ops-target="open-planning">View full Planning →</button></div>
+   <div class="ops-table-scroll"><table><thead><tr><th>Event</th><th>Venue</th><th>Date</th><th>Status</th></tr></thead><tbody id="ops-upcoming-events"><tr><td colspan="4">Loading your events…</td></tr></tbody></table></div>
+  </section>
+  <section class="ops-dashboard-panel ops-priorities" id="ops-priorities">
+   <div class="ops-panel-heading"><h3>☷ &nbsp; Today's Priorities</h3></div><div id="ops-priority-list" class="ops-panel-list"><p>Loading priorities…</p></div>
+  </section>
+  <section class="ops-dashboard-panel ops-activity">
+   <div class="ops-panel-heading"><h3>✦ &nbsp; Recent Activity</h3></div><div id="ops-activity-list" class="ops-panel-list"><p>Loading recent saved orders…</p></div>
+  </section>
+ </div>
+ <p class="ops-footnote" id="ops-sync-status" role="status">Dashboard shows only records accessible to your account.</p>
+</section>
+<section class="panel ops-menu-workspace" id="menu-workspace" hidden>
+ <div class="workspace-head"><div><h2>Menu Studio</h2><p class="po-hint">Menus, allergen declarations, themes and client design approvals in the unified Operations Studio.</p></div><button type="button" class="secondary" id="ops-menu-master-open">Menu Studio master settings</button></div>
+ <div class="ops-menu-workspace-status" id="ops-menu-status" role="status">Menu Studio event records and its print designer remain in the migration stage. The existing Menu Studio remains available separately until data and permissions are fully verified.</div>
+ <div class="ops-menu-workspace-actions"><button type="button" class="secondary" data-ops-target="open-planning">Select event in Weekly Planning</button><button type="button" class="secondary" data-ops-target="open-dashboard">Return to dashboard</button></div>
+</section>
+
 <section id="planning-workspace" class="panel planning-workspace" hidden><div id="planning-host"></div></section>
 <section class="panel po-live-workspace" id="po-workspace" hidden>
   <div class="po-live-head">
