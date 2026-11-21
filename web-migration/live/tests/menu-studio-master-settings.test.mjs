@@ -88,6 +88,7 @@ test("Menu Studio shared settings enforce feature permissions, CSRF and optimist
   r=await f.send("/api/menu/admin/settings?key=unapproved",f.admin);
   assert.equal(r.status,422);
   const overview=await(await f.send("/api/menu/admin/overview")).json();
-  assert.deepEqual(overview.counts,{dishes:0,settings:1,events:0});
+  assert.deepEqual(overview.counts,{dishes:0,settings:1,events:0,pendingMenus:0});
+  assert.equal(overview.migrated,false,"No menu KPI is published until a verified import is committed");
  }finally{f.sql.close();}
 });
