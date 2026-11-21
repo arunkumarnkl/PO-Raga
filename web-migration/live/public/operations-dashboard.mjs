@@ -3,7 +3,7 @@
 export function mountOperationsDashboard({call,$,can,navigate}){
  let profile=null,events=[],orders=[],menu=null,pending=false;
  const el=(tag,label)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=String(label);return n;};
- const londonDate=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const londonDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  const dateFormat=iso=>{if(!/^\d{4}-\d{2}-\d{2}/.test(String(iso||"")))return iso||"—";const d=new Date(String(iso).slice(0,10)+"T12:00:00Z");return new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(d);};
  const dateOffset=(iso,days)=>{const d=new Date(iso+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);};
  const startOfWeek=iso=>{const d=new Date(iso+"T12:00:00Z");return dateOffset(iso,-((d.getUTCDay()+6)%7));};
