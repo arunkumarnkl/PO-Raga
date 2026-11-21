@@ -52,7 +52,7 @@ try{
     location.replace("/?"+new URLSearchParams({workspace:"admin",section}).toString());return;
   }
   if(role==="OPM")tab=workspaceMode?(cfg.initialTab||"Plan"):embedded?(adminPanels[cfg.section]||"Staff"):({report:"Report",stock:"Stock",dispatch:"Dispatch",build:"Build"})[section]||"Plan";
-  if(workspaceMode&&(cfg.initialTab==="Report"||["CCLG","Linen","Furniture","Order history"].includes(cfg.initialTab)&&cfg.standaloneCCLG))tab=cfg.initialTab;
+  if(workspaceMode&&(cfg.initialTab==="Report"||["CCLG","Linen","Furniture","Ice","Order history"].includes(cfg.initialTab)&&cfg.standaloneCCLG))tab=cfg.initialTab;
   if(!embedded)api("/api/po/workspace-settings").then(settings=>{document.documentElement.dataset.poTheme=["plum","sage","gold"].includes(settings.theme)?settings.theme:"plum";}).catch(()=>{});
 }
 catch(e){
@@ -309,7 +309,7 @@ function eventDetails(e) {
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
   if (!canEditEvent(existing)) return;
@@ -858,7 +858,7 @@ function reportBody({active,events,groups}=reportData(),print=false){
    td(shift(e.waiterShifts,E.staffCount(e.staffing,"Floor waiter")))+td(shift(e.barShifts,E.staffCount(e.staffing,"Bar staff")))+
    td(lines([byId(state.teams,e.staffing.teamId)?.name,...staffing]))+
    td(lines([supplier("Drinks",[e.drinkSupplier,...drinks],status.ordering||status.po),supplier("CCLG",[e.bookings.CCG?.supplier,...namedDeliveries],cc)]))+
-   td(lines([supplier("Linen",[e.bookings.Linen?.supplier,...(e.linen?.deliveries||[]).map(d=>d.source)],status.bookings[1]),supplier("Ice",[e.bookings.Ice?.supplier],status.bookings[2]),supplier("Furniture",[e.bookings.Furniture?.supplier,...(e.furniture?.deliveries||[]).map(d=>d.source)],e.furniture?.deliveries?.length?"PO saved":status.bookings[3]),"Unit · "+status.unit]))+"</tr>";
+   td(lines([supplier("Linen",[e.bookings.Linen?.supplier,...(e.linen?.deliveries||[]).map(d=>d.source)],status.bookings[1]),supplier("Ice",[e.bookings.Ice?.supplier,...(e.ice?.deliveries||[]).map(d=>d.source)],e.ice?.deliveries?.length?"PO saved":status.bookings[2]),supplier("Furniture",[e.bookings.Furniture?.supplier,...(e.furniture?.deliveries||[]).map(d=>d.source)],e.furniture?.deliveries?.length?"PO saved":status.bookings[3]),"Unit · "+status.unit]))+"</tr>";
  }).join("")||empty("No events match this view.",heads.length),"planning-report");
  const scope=`<p><strong>${html(range(active))}</strong>${filterText?" · "+html(filterText):""}</p>`;
  if(reportKind==="overview")return scope+renderRows(events);
@@ -920,7 +920,7 @@ function floorAt(e,session){
 }
 const sessionStaff=e=>["B","L","D"].map(code=>`<div class="session-line"><b>${code}</b> <span>${html(floorAt(e,code))}</span></div>`).join("");
 function orderSummary(e,kind){
- const b=kind==="Drinks"?null:e.bookings?.[kind==="CCLG"?"CCG":kind],po=kind==="Drinks"?e.po:kind==="CCLG"?e.cclg:kind==="Linen"?e.linen:kind==="Furniture"?e.furniture:null;
+ const b=kind==="Drinks"?null:e.bookings?.[kind==="CCLG"?"CCG":kind],po=kind==="Drinks"?e.po:kind==="CCLG"?e.cclg:kind==="Linen"?e.linen:kind==="Furniture"?e.furniture:kind==="Ice"?e.ice:null;
  const supplier=kind==="Drinks"?e.drinkSupplier:kind==="Linen"&&!b?.supplierOverridden?(e.bookings?.CCG?.supplier||b?.supplier):b?.supplier;
  const name=b?.status==="Not required"&&!po&&!supplier?"Not required":supplier||"Not Assigned";
  const sent=kind==="Drinks"?e.drinkOrder==="Order sent"||po?.status==="Issued":b?.status==="Order sent";
@@ -987,7 +987,7 @@ function bookingV2(e,k) {
        if(k==="CCG"&&e.bookings.Linen&&!e.bookings.Linen.supplierOverridden&&e.bookings.Linen.status!=="Not required")e.bookings.Linen.supplier=b.supplier;
       if(k==="CCG"&&!e.cclg?.finalised&&!e.cclg?.deliveries?.length)e.ccgUnit=readExtraRows(f);
       E.markChange(e,false);store(`${k==="CCG"?"CCLG":k} booking saved.`);
-    }, {extra:(k==="CCG"&&canCCLG(e)?button("Build CCLG PO","cclg",e.id):"")+(k==="CCG"&&canCCLG(e)&&e.cclg?.deliveries?.length?button("Review CCLG email","email-cclg",e.id):"")});
+    }, {extra:(k==="CCG"&&canCCLG(e)?button("Build CCLG PO","cclg",e.id):"")+(k==="CCG"&&canCCLG(e)&&e.cclg?.deliveries?.length?button("Review CCLG email","email-cclg",e.id):"")+(k==="Ice"&&canCCLG(e)?button(e.ice?.deliveries?.length?"Open Ice PO":"Build Ice PO","match-cclg",e.id+"|Ice"):"")});
 }
 function staffShiftRow(shift={},kind="floor"){
   const isBar=kind==="bar",prefix=isBar?"barShift":"shift";
@@ -1425,11 +1425,11 @@ async function loadStandalone(){
  if(!cfg.standaloneCCLG)return;
  try{standaloneOrders=(await api("/api/planning/cclg")).orders;standaloneError="";}
  catch(e){standaloneOrders=[];standaloneError=e.message;}
- if(["CCLG","Linen","Furniture"].includes(tab))render();
+ if(["CCLG","Linen","Furniture","Ice"].includes(tab))render();
 }
 function openEventOrder(e,kind="CCLG"){
  if(!canCCLG(e))return;
- const key=kind==="Linen"?"linen":kind==="Furniture"?"furniture":"cclg";
+ const key=kind==="Linen"?"linen":kind==="Furniture"?"furniture":kind==="Ice"?"ice":"cclg";
  const other=kind==="Linen"?e.cclg:kind==="Furniture"?e.cclg:e.linen;
  const duplicateCategory=kind==="Furniture"?"Furniture":"Linen";
  const lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]===duplicateCategory);
@@ -1441,7 +1441,7 @@ function openEventOrder(e,kind="CCLG"){
   return ok;
  },close})).catch(err=>failure(err.message));
 }
-function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":"CCLG"){
+function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":tab==="Ice"?"Ice":"CCLG"){
  const make=async(event,venue)=>{
   const {openCCLG}=await import("./cclg-ui.mjs");
   openCCLG({kind,event,venue,products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,standalone:true,show,host:$,close,
@@ -1455,7 +1455,7 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furnitur
  if(existing){
   if(!cfg.editCCLG)return;
   const venue=state.venues.find(v=>M.norm(v.name)===M.norm(existing.venue))||{name:existing.venue};
-  return make({...existing,date:existing.event_date,no:({Linen:"LIN-",Furniture:"FUR-",CCLG:"CCLG-"}[kind]||"CCLG-")+existing.id.slice(0,8).toUpperCase()},venue);
+  return make({...existing,date:existing.event_date,no:({Linen:"LIN-",Furniture:"FUR-",Ice:"ICE-",CCLG:"CCLG-"}[kind]||"CCLG-")+existing.id.slice(0,8).toUpperCase()},venue);
  }
  if(!cfg.createCCLG)return;
  const meals=ruleSessions;
@@ -1492,7 +1492,7 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furnitur
    },{save:"Continue to calculation"});
 }
 function cclgList(){
- const p=plan(),history=tab==="Order history",kind=history?archiveKind:tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":"CCLG",key=kind==="Linen"?"linen":kind==="Furniture"?"furniture":"cclg";
+ const p=plan(),history=tab==="Order history",kind=history?archiveKind:tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":tab==="Ice"?"Ice":"CCLG",key=kind==="Linen"?"linen":kind==="Furniture"?"furniture":kind==="Ice"?"ice":"cclg";
  const list=(history?state.events.filter(e=>e[key]):E.eventList(state,p)).filter(e=>!history||!archiveVenue||M.norm(E.venueFor(state,e)?.name)===archiveVenue);
  const orders=(standaloneOrders||[]).filter(o=>(o.kind||"CCLG")===kind&&(!history||!archiveVenue||M.norm(o.venue)===archiveVenue));
  const independent=cfg.standaloneCCLG?'<section class="panel"><h2>Standalone '+kind+' orders</h2>'+
@@ -1501,7 +1501,7 @@ function cclgList(){
    td(html(o.title))+td(html(o.venue))+td(cfg.editCCLG?button("Open order","open-standalone-cclg",o.id)+button("Review email","email-standalone-cclg",o.id+"|"+kind):"View only")+"</tr>").join("")||
    empty(standaloneOrders?"No standalone orders match.":"Loading standalone orders…",4))+"</section>":"";
  const venues=[...new Set([...state.venues.map(v=>v.name),...(standaloneOrders||[]).map(o=>o.venue)].filter(Boolean))].sort();
- const filters=history?`<div class="tools compact-plan-filters">${select("archive-kind","PO type",["Drinks","CCLG","Linen","Furniture"],archiveKind,'id="ops-archive-kind"')}${select("archive-venue","Venue",[["","All venues"],...venues.map(v=>[M.norm(v),v])],archiveVenue,'id="ops-archive-venue"')}</div>`:"";
+ const filters=history?`<div class="tools compact-plan-filters">${select("archive-kind","PO type",["Drinks","CCLG","Linen","Furniture","Ice"],archiveKind,'id="ops-archive-kind"')}${select("archive-venue","Venue",[["","All venues"],...venues.map(v=>[M.norm(v),v])],archiveVenue,'id="ops-archive-venue"')}</div>`:"";
  return `<div class="bar"><h1>${history?"Stored Purchase Orders":"Build "+kind+" PO"}</h1><div class="tools">${!history&&cfg.createCCLG?button("New "+kind+" PO","new-cclg",kind,"primary"):""}${button("Open Weekly Planning","tab","Plan")}</div></div>`+
  filters+independent+`<section class="panel"><h2>Linked Weekly Planning orders</h2>${history?"":"<p>"+html(range(p))+"</p>"}`+
  table(["Date","Event / venue",kind+" status","Actions"],list.map(e=>`<tr>
@@ -1597,11 +1597,11 @@ function resizePlanningColumns(){
  }
 }
 function render() {
-  const menus=[["Plan","Planning Sheet"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
+  const menus=[["Plan","Planning Sheet"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
   if(tab==="CCLG formulas")compareFormula();
 }
@@ -1614,7 +1614,7 @@ host.addEventListener("click",ev=>{
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";render();}break;
    case "cclg-rule-pick":formulaScope.item=id;render();break;
    case "cclg-rule-reset":{const next={...state.cclgRules};delete next[formulaKey()];state.cclgRules=next;store("Built-in CCLG rule restored.",false);break;}
-   case "tab":if(!["Plan","Report"].includes(id)&&!(["CCLG","Linen","Furniture"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture"].includes(id))loadStandalone();break;
+   case "tab":if(!["Plan","Report"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
    case "close":close();break;
    case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
@@ -1622,11 +1622,11 @@ host.addEventListener("click",ev=>{
    case "share":share();break;case "add-event":if(rights.add!==false)editEvent();break;
    case "email-staffing":emailStaffingPlan();break;
    case "finance-rates":viewFinanceRates();break;
-   case "new-cclg":openStandalone(null,id==="Linen"?"Linen":id==="Furniture"?"Furniture":"CCLG");break;
-   case "match-cclg":if(e)openEventOrder(e,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":"CCLG");break;
-   case "email-event-po":if(e)reviewPlanningMail("cclg",[e],false,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":"CCLG");break;
+   case "new-cclg":openStandalone(null,id==="Linen"?"Linen":id==="Furniture"?"Furniture":id==="Ice"?"Ice":"CCLG");break;
+   case "match-cclg":if(e)openEventOrder(e,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":sub==="Ice"?"Ice":"CCLG");break;
+   case "email-event-po":if(e)reviewPlanningMail("cclg",[e],false,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":sub==="Ice"?"Ice":"CCLG");break;
    case "open-standalone-cclg":if(cfg.editCCLG)api("/api/planning/cclg/"+encodeURIComponent(id)).then(({order})=>openStandalone(order,order.kind||"CCLG")).catch(err=>failure(err.message));break;
-   case "email-standalone-cclg":if(cfg.editCCLG)reviewPlanningMail("cclg",[{id}],true,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":"CCLG");break;
+   case "email-standalone-cclg":if(cfg.editCCLG)reviewPlanningMail("cclg",[{id}],true,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":sub==="Ice"?"Ice":"CCLG");break;
    case "email-cclg":if(e)reviewPlanningMail("cclg",[e]);break;
    case "cclg":if(e)openEventOrder(e);break;
    case "menu-studio":if(e)sendEventToMenuStudio(e);break;
@@ -1777,7 +1777,7 @@ host.addEventListener("change",async ev=>{
   }
 });
 await renderSelected();
-if(["CCLG","Linen","Furniture","Order history"].includes(tab))await loadStandalone();
+if(["CCLG","Linen","Furniture","Ice","Order history"].includes(tab))await loadStandalone();
 if(!embedded&&href.searchParams.get("returned")==="generated")say("Supplier documents generated. Order sent is still recorded separately.");
 if(!embedded&&href.searchParams.get("returned")==="saved")say("Purchase order saved. Planning statuses refreshed.");
 return {
@@ -1788,10 +1788,10 @@ return {
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
  async openTab(next,selectedPlan){
-  const allowedTabs=["Plan","Report","Build","CCLG","Linen","Furniture","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
+  const allowedTabs=["Plan","Report","Build","CCLG","Linen","Furniture","Ice","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
-  if(!["Plan","Report"].includes(next)&&!(["CCLG","Linen","Furniture","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
-  close();if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Order history"].includes(next))await loadStandalone();say();
+  if(!["Plan","Report"].includes(next)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
+  close();if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
   close();await refreshPlanning(selectedPlan||state.selected);

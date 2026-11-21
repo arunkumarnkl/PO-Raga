@@ -263,6 +263,12 @@ export const items = {
   "",
   true
  ],
+ "IC10": [
+  "Ice",
+  "Ice bags",
+  "Cubed, Crushed",
+  false
+ ],
  "FR10": [
   "Furniture",
   "Druggets",

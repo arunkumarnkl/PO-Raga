@@ -321,7 +321,8 @@ test("agency roles, legacy staffing counts, calculator inputs and dry hire defau
   const calc=globalThis.WeeklyMethod.staffCalc(state,e);
   assert.equal(calc.actual,1320);assert.ok(calc.rows.every(x=>!/bar/i.test(x.name)));
   const profile=E.facilityProfile(state.venues[0],state.fields);
-  assert.ok(profile.facilities.every(f=>f.status==="Not provided"));
+  const {isCCLGCoveredFacility}=await import("../public/cclg-engine.mjs");
+  assert.ok(profile.facilities.filter(f=>isCCLGCoveredFacility(f.name)).every(f=>f.status==="Not provided"),"Dry Hire excludes CCLG, service equipment and furniture; Ice remains independent.");
  }finally{sql.close();}
 });
 test("garnishes cannot be assigned to an external supplier",async()=>{

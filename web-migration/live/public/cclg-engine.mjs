@@ -123,7 +123,7 @@ export function cleanOrder(raw,kind="CCLG"){
    reuse:x.reuse===true,autoRoute:x.autoRoute!==false,qty};
  });
  if(extraLines.length>100||new Set(extraLines.map(x=>x.key)).size!==extraLines.length)throw Error("Too many or duplicate additional PO lines.");
- if(["Linen","Furniture"].includes(kind)&&[...Object.keys(lines),...Object.values(sessions).flatMap(s=>Object.keys(s.qty)),...(raw.deliveries||[]).map(d=>d.id),...extraLines.map(x=>x.baseId)].filter(Boolean).some(id=>items[id]?.[0]!==kind))throw Error(kind+" orders can only contain "+kind.toLowerCase()+" items.");
+ if(["Linen","Furniture","Ice"].includes(kind)&&[...Object.keys(lines),...Object.values(sessions).flatMap(s=>Object.keys(s.qty)),...(raw.deliveries||[]).map(d=>d.id),...extraLines.map(x=>x.baseId)].filter(Boolean).some(id=>items[id]?.[0]!==kind))throw Error(kind+" orders can only contain "+kind.toLowerCase()+" items.");
  const deliveries=(raw.deliveries??[]).map(d=>{
   const id=cleanText(d.id,20),lineKey=cleanText(d.lineKey,12);
   if(lineKey&&!extraLines.some(x=>x.key===lineKey&&x.baseId===id))throw Error("Unknown additional PO delivery.");
@@ -159,14 +159,16 @@ export function venueFacility(venue,name){
 export function suggestedRoute(id,event,venue,line={}){
  const [category]=items[id],glass=category==="Glass Ware";
  const facility=({SG10:"Jugs",FR12:"Tables",FR13:"Tables",FR14:"Chairs"})[id]||
-  ({Linen:"Linen",Cutlery:"Cutlery",Crockery:"Crockery","Glass Ware":"Glassware"})[category];
+  ({Linen:"Linen",Ice:"Ice",Cutlery:"Cutlery",Crockery:"Crockery","Glass Ware":"Glassware"})[category];
  const hire=venue?.hire||venue?.hireType;
  // Specialist drinks glassware still needs a Warehouse route for venue-supplied events.
  const specialistGlass=glass&&(/^G10[4-9]$|^G11[0-2]$/.test(id)||Boolean(line.sku&&event.cclgInputs?.glassDemand?.some(d=>d.id===line.sku)));
  if(specialistGlass&&["Full Hire","Limited Availability"].includes(hire))return unitRoute;
+ // An explicitly selected Ice supplier or Unit route takes priority over venue suggestions.
+ if(category==="Ice"&&event.bookings?.Ice?.supplier)return event.bookings.Ice.supplier;
  if(facility&&venueFacility(venue,facility).status==="Provided")return venueRoute;
  if(["Warehouse","Service Gears","Coffee/Tea"].includes(category))return unitRoute;
- return (category==="Linen"?event.bookings?.Linen?.supplier:category==="Furniture"?event.bookings?.Furniture?.supplier:event.bookings?.CCG?.supplier)||"";
+ return (category==="Linen"?event.bookings?.Linen?.supplier:category==="Furniture"?event.bookings?.Furniture?.supplier:category==="Ice"?event.bookings?.Ice?.supplier:event.bookings?.CCG?.supplier)||"";
 }
 export function reuseWithinHall(id,line,order){
  return order.reuseService!==false&&line.reuse===true&&(items[id][3]||items[id][0]==="Glass Ware");
