@@ -938,3 +938,33 @@ test("CCLG glass crate demand consumes pieces of inventory and does not require 
  assert.equal(alerts[0].byEvent.ccg,72);
  assert.equal(E.shortageRows(E.weeklyAllocation(state,p)).length,0,"No beverage stock shortages for service equipment.");
 });
+
+test("Furniture PO accepts registered new and existing suppliers without product availability mappings",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const {items}=await import("../public/cclg-engine.mjs");
+  const furniture=Object.keys(items).find(id=>items[id][0]==="Furniture");
+  assert.ok(furniture,"Furniture item must exist in the PO catalog");
+  const vendor=[["id","vendor_name","category"],[1,"Existing Furniture Hire","Furniture"],[2,"New Furniture Hire","Furniture"]];
+  sql.prepare("UPDATE po_master_snapshots SET payload=? WHERE dataset='vendor_data'").run(JSON.stringify(vendor));
+  let doc=await load(request);
+  const e=event(doc.state);
+  const build=source=>({
+   lines:{[furniture]:{source,autoRoute:false}},
+   sessions:{Breakfast:{style:"Buffet",qty:{[furniture]:12}}},
+   deliveries:[]
+  });
+  e.furniture=build("Existing Furniture Hire");
+  doc.state.events.push(e);
+  let res=await save(request,doc);
+  assert.equal(res.status,200,await res.clone().text());
+  doc=await load(request);
+  doc.state.events[0].furniture=build("New Furniture Hire");
+  res=await save(request,doc);
+  assert.equal(res.status,200,await res.clone().text());
+  doc=await load(request);
+  doc.state.events[0].furniture=build("Not a registered supplier");
+  res=await save(request,doc);
+  assert.equal(res.status,422,"Unknown suppliers must remain rejected");
+ }finally{sql.close();}
+});
