@@ -4,16 +4,16 @@
 import {can} from "./public/permissions.mjs";
 
 const KEYS={
- "choices":{label:"Menu choices & defaults",permission:"menuTemplates"},
- "meal-defaults":{label:"Meal sessions & service styles",permission:"menuTemplates"},
- "printing-rules":{label:"Print formats & layout rules",permission:"menuTemplates"},
+ "choices":{dbKey:"choice_catalog_v1",label:"Menu choices & defaults",permission:"menuTemplates"},
+ "meal-defaults":{dbKey:"meal_defaults_v1",label:"Meal sessions & service styles",permission:"menuTemplates"},
+ "printing-rules":{dbKey:"printing_rules_v1",label:"Print formats & layout rules",permission:"menuTemplates"},
  "theme-profiles":{label:"Design themes & graphics",permission:"menuTemplates"},
- "dietary-logo-rules":{label:"Dietary badges & logos",permission:"menuMaster"},
- "a4-text-fit":{label:"Print text sizing & overflow",permission:"menuTemplates"},
- "client-formats":{label:"Client design and print formats",permission:"menuClients"},
+ "dietary-logo-rules":{dbKey:"dietary_logos_v1",label:"Dietary badges & logos",permission:"menuMaster"},
+ "a4-text-fit":{dbKey:"staff_a4_text_fit_v1",label:"Print text sizing & overflow",permission:"menuTemplates"},
+ "client-formats":{dbKey:"client_print_formats",label:"Client design and print formats",permission:"menuClients"},
  "client-defaults":{label:"Client invitation and approvals defaults",permission:"menuClients"},
- "branding":{label:"Menu logo & branding",permission:"menuTemplates"},
- "workspace-mode":{label:"Basic / Pro / Wizard defaults",permission:"menuTemplates"},
+ "branding":{dbKey:"company_logo",label:"Menu logo & branding",permission:"menuTemplates"},
+ "workspace-mode":{dbKey:"staff_workspace_mode_v1",label:"Basic / Pro / Wizard defaults",permission:"menuTemplates"},
  "special-requests":{label:"Special request menu options",permission:"menuTemplates"}
 };
 const response=(value,status=200)=>new Response(JSON.stringify(value),{
@@ -94,16 +94,16 @@ async function log(db,session,action,id){
  await db.prepare("INSERT INTO ms_audit_log(id,actor_po_user_id,actor_type,action,target_type,target_id) VALUES(?,?,?,?,?,?)")
   .bind(crypto.randomUUID(),session.id,"admin",action,"menu_master",id).run();
 }
-async function settings(request,db,session,csrfOkay){
+async function settings(request,db,session,csrfOkay,readOnly=false){
  const method=request.method;
  if(!["GET","PATCH"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
  const url=new URL(request.url),key=url.searchParams.get("key");
  if(key&&!Object.hasOwn(KEYS,key))return fail("UNKNOWN_MENU_SETTING");
  if(key){
-  const permission=KEYS[key].permission,action=method==="GET"?"view":"edit";
+  const permission=KEYS[key].permission,dbKey=KEYS[key].dbKey||key,action=method==="GET"?"view":"edit";
   if(denied(session,permission,action))return fail("ROLE_FORBIDDEN",403);
   if(method==="GET"){
-   const row=await db.prepare("SELECT value_json,revision,updated_at FROM ms_settings WHERE key=?").bind(key).first();
+   const row=await db.prepare("SELECT value_json,revision,updated_at FROM ms_settings WHERE key=?").bind(dbKey).first();
    return response({ok:true,key,label:KEYS[key].label,value:row?JSON.parse(row.value_json):null,revision:row?.revision||0,updatedAt:row?.updated_at||null});
   }
   if(!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
@@ -114,10 +114,10 @@ async function settings(request,db,session,csrfOkay){
   let result;
   if(revision===0){
    result=await db.prepare("INSERT OR IGNORE INTO ms_settings(key,value_json,updated_by_po_user_id,revision) VALUES(?,?,?,1)")
-    .bind(key,JSON.stringify(value),session.id).run();
+    .bind(dbKey,JSON.stringify(value),session.id).run();
   }else{
    result=await db.prepare("UPDATE ms_settings SET value_json=?,revision=revision+1,updated_by_po_user_id=?,updated_at=CURRENT_TIMESTAMP WHERE key=? AND revision=?")
-    .bind(JSON.stringify(value),session.id,key,revision).run();
+    .bind(JSON.stringify(value),session.id,dbKey,revision).run();
   }
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
   await log(db,session,"menu_setting_updated",key);
@@ -125,7 +125,7 @@ async function settings(request,db,session,csrfOkay){
  }
  if(method!=="GET")return fail("KEY_REQUIRED");
  return response({ok:true,sections:Object.entries(KEYS)
-  .filter(([,v])=>!denied(session,v.permission)).map(([key,v])=>({key,...v,canEdit:!denied(session,v.permission,"edit")}))});
+  .filter(([,v])=>!denied(session,v.permission)).map(([key,v])=>({key,...v,canEdit:!readOnly&&!denied(session,v.permission,"edit")}))});
 }
 export async function menuAdminRoute(request,env,session,csrfOkay){
  if(!session||session.must_reset)return fail("LOGIN_REQUIRED",401);
@@ -163,7 +163,7 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
    return response({ok:true,event:{id:row.id,name:row.name,eventDate:row.event_date,venue:row.venue,partyNo:row.party_no,status:row.status,revision:row.revision,eventData:JSON.parse(row.event_json)},readOnly:true,mapped:!!row.planning_event_id});
   }
   if(path.startsWith("/api/menu/admin/dishes"))return dishes(request,env.DB,session,path,csrfOkay);
-  if(path==="/api/menu/admin/settings")return settings(request,env.DB,session,csrfOkay);
+  if(path==="/api/menu/admin/settings")return settings(request,env.DB,session,csrfOkay,env.MENU_STUDIO_WRITE_ENABLED==="false");
   return fail("NOT_FOUND",404);
  }catch(e){
   if(["INVALID_MENU_DISH","INVALID_MENU_LABELS","INVALID_JSON","INVALID_BODY","JSON_REQUIRED","MENU_PAYLOAD_TOO_LARGE"].includes(e.message))return fail(e.message);
