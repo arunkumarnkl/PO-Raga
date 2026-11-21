@@ -1029,10 +1029,10 @@ async function verify(){
   });
   assert.deepEqual(vendorBoundaryIssues,[],"Vendor edit controls must stay inside their compact field borders");
 
-  assert.ok(await vendorForm.getByRole("textbox",{name:"PO mail group",exact:true}).evaluate(el=>el.getBoundingClientRect().height)<=32),
-   "Vendor editor textboxes should follow compact desktop field height");
-  assert.ok(await vendorForm.getByRole("checkbox",{name:"ICE",exact:true}).evaluate(el=>el.getBoundingClientRect().width<=16),
-   "Vendor Planning types checkboxes must stay small and horizontal");
+  const vendorInputHeight=await vendorForm.getByRole("textbox",{name:"PO mail group",exact:true}).evaluate(el=>el.getBoundingClientRect().height);
+  assert.ok(vendorInputHeight<=32,"Vendor editor textboxes should follow compact desktop field height");
+  const vendorCheckboxWidth=await vendorForm.getByRole("checkbox",{name:"ICE",exact:true}).evaluate(el=>el.getBoundingClientRect().width);
+  assert.ok(vendorCheckboxWidth<=16,"Vendor Planning types checkboxes must stay small and horizontal");
   await vendorForm.getByRole("checkbox",{name:"ICE",exact:true}).check();
   await vendorForm.getByRole("checkbox",{name:"DRINKS",exact:true}).check();
   await vendorForm.getByRole("textbox",{name:"PO mail group",exact:true}).fill("orders@example.test");
