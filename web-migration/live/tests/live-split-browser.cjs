@@ -528,7 +528,7 @@ async function verify(){
   const $=s=>page.locator(s);
   const upToDate=()=>page.locator('#po-live-status[data-state="ready"]').waitFor({state:"attached"});
   await page.goto("http://127.0.0.1:"+server.address().port);
-  await $("#po-company-header-logo").waitFor();
+  await $("#dashboard-home").waitFor({state:"visible"});
   assert.equal(await $(".topbar .logo").count(),0);
   assert.equal(await $("#dashboard-home").isVisible(),true,"Approved Operations dashboard must be the post-login home");
   assert.equal(await $(".ops-side-nav").isVisible(),true,"Unified module navigation should be visible");
