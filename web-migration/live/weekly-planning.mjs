@@ -118,6 +118,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   ...(x.cclg||old?.cclg?{cclg:cleanOrder(x.cclg??old.cclg)}:{}),
   ...(x.linen||old?.linen?{linen:cleanOrder(x.linen??old.linen,"Linen")}:{}),
   ...(x.furniture||old?.furniture?{furniture:cleanOrder(x.furniture??old.furniture,"Furniture")}:{}),
+  ...(x.ice||old?.ice?{ice:cleanOrder(x.ice??old.ice,"Ice")}:{}),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
   staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),
     managerAssignments:unique(array(s.managerAssignments??old?.staffing?.managerAssignments,20).map(a=>({managerId:optionalKey(a.managerId),managerShift:select(a.managerShift,["Single","Double"],"Single")})).filter(a=>a.managerId),a=>a.managerId),
@@ -201,7 +202,7 @@ function cleanState(raw,prior,masters,admin){
  const events=unique(array(x.events,1300).map(y=>{
   const old=before.get(y.id),ev=cleanEvent(y,old,admin,workflow,statusMasters);
   if(!planIds.has(ev.planId)||!venueIds.has(ev.venueId)&&old?.venueId!==ev.venueId)bad("Choose an existing plan and venue.");
-  for(const key of ["cclg","linen","furniture"]){
+  for(const key of ["cclg","linen","furniture","ice"]){
    if(!admin){if(old?.[key])ev[key]=old[key];else delete ev[key];}
    else if(y[key])updateCCLGRouting(ev,old,masters,statusMasters.locations,key);
   }
@@ -522,7 +523,7 @@ async function standaloneCCLG(request,env,session,access,path){
  if(mail&&method==="POST"){
   if(!can(session,"orders","edit"))return fail("ROLE_FORBIDDEN",403);
   const metadata=JSON.parse(row.payload),venue={id:row.id,name:row.venue},lookup=await loadLookupMasters(db);
-  const event={...metadata,id:row.id,venueId:row.id,date:row.event_date,title:row.title,no:({Linen:"LIN",Furniture:"FUR",CCLG:"CCLG"}[metadata.kind]||"CCLG")+"-"+row.id.slice(0,8).toUpperCase()};
+  const event={...metadata,id:row.id,venueId:row.id,date:row.event_date,title:row.title,no:({Linen:"LIN",Furniture:"FUR",Ice:"ICE",CCLG:"CCLG"}[metadata.kind]||"CCLG")+"-"+row.id.slice(0,8).toUpperCase()};
   return planningMailRoute(request,env,session,{events:[event]},[venue],lookup,{onlyKind:"cclg"});
  }
  if(!mail&&id&&method==="GET")return json({ok:true,order:{...row,...JSON.parse(row.payload),payload:undefined}});
@@ -534,7 +535,7 @@ async function standaloneCCLG(request,env,session,access,path){
   const input=JSON.parse(body),title=txt(input.title,100)||bad(),venue=txt(input.venue,150)||bad(),eventDate=cleanDate(input.date);
   const sessions=unique(array(input.sessions,6).map(s=>({name:select(s.name,["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"]),pax:q(s.pax,100000),hall:txt(s.hall,65)})),s=>s.name);
   if(!sessions.length)return fail("CCLG_SESSION_REQUIRED");
-  const kind=select(input.kind,["CCLG","Linen","Furniture"],"CCLG"),prior=row?JSON.parse(row.payload):null;
+  const kind=select(input.kind,["CCLG","Linen","Furniture","Ice"],"CCLG"),prior=row?JSON.parse(row.payload):null;
   if(prior&&(prior.kind||"CCLG")!==kind)return fail("INVALID_CCLG_ORDER_TYPE");
   const cclg=cleanOrder(input.cclg,kind);
   if(!cclg||Object.keys(cclg.sessions).some(name=>!sessions.some(s=>s.name===name)))return fail("INVALID_CCLG_ORDER");
@@ -618,7 +619,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const masters=await masterData(db),workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,plannerEvents(rec.data.events,session))].map(v=>pickVenue(v,rec.data));
     const saved=cleanEvent(staffingGuard(input.event,old,session),old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
-    for(const key of ["cclg","linen","furniture"]){
+    for(const key of ["cclg","linen","furniture","ice"]){
      if(access.exclusive||!can(session,"orders","edit")){if(old[key])saved[key]=old[key];else delete saved[key];}
      else if(input.event[key])updateCCLGRouting(saved,old,masters,poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches),key);
     }
@@ -700,7 +701,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   if(!can(session,"staffTiming","edit")){raw.state.staffRecords=rec.data.staffRecords;raw.state.teams=rec.data.teams;raw.state.staffMatrix=rec.data.staffMatrix;}
   raw.state.events=(raw.state.events||[]).map(e=>{
    const old=before.get(e.id),safe=staffingGuard(e,old,session);
-   if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture"])safe[key]=old?.[key];
+   if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture","ice"])safe[key]=old?.[key];
    return safe;
   });
   data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin);
