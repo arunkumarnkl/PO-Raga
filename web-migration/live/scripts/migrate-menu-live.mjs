@@ -81,6 +81,15 @@ try{
  for(const [name,n] of Object.entries(before))must(manifest.source_counts[name]===n,"SOURCE_MISMATCH:"+name);
  must(manifest.dish_count===1246,"REGISTRY_COUNT_MISMATCH");
  const afterRead=counts(sourceCfg);verifySourceBeforeAfter(before,afterRead);
+ const sourceEventData=new Map(payload.events.map(x=>[x.id,x.event_json]));
+ for(const row of sqlJson(destCfg,"SELECT id,event_json FROM ms_events"))
+  must(sourceEventData.has(row.id)&&sourceEventData.get(row.id)===row.event_json,"PARTIAL_EVENT_DIVERGED");
+ const sourceSettingsData=new Map(payload.app_settings.map(x=>[x.key,x.value_json]));
+ for(const row of sqlJson(destCfg,"SELECT key,length(value_json) AS n FROM ms_settings"))
+  must(sourceSettingsData.has(row.key)&&Array.from(sourceSettingsData.get(row.key)).length===Number(row.n),"PARTIAL_SETTING_DIVERGED");
+ const sourceLegacyIds=new Set(payload.users.map(x=>x.id));
+ for(const row of sqlJson(destCfg,"SELECT id FROM ms_legacy_users"))
+  must(sourceLegacyIds.has(row.id),"PARTIAL_USER_ID_DIVERGED");
  console.log("Stable snapshots verified. Applying additive archive schema.");
  const schemaExists=sqlJson(destCfg,"SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='ms_legacy_users'")[0]?.n;
  must(Number(schemaExists)===0||Number(schemaExists)===1,"UNEXPECTED_ARCHIVE_SCHEMA");
