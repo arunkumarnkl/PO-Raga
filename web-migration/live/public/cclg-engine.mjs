@@ -123,7 +123,7 @@ export function cleanOrder(raw,kind="CCLG"){
    reuse:x.reuse===true,autoRoute:x.autoRoute!==false,qty};
  });
  if(extraLines.length>100||new Set(extraLines.map(x=>x.key)).size!==extraLines.length)throw Error("Too many or duplicate additional PO lines.");
- if(kind==="Linen"&&[...Object.keys(lines),...Object.values(sessions).flatMap(s=>Object.keys(s.qty)),...(raw.deliveries||[]).map(d=>d.id),...extraLines.map(x=>x.baseId)].filter(Boolean).some(id=>items[id]?.[0]!=="Linen"))throw Error("Linen orders can only contain linen items.");
+ if(["Linen","Furniture"].includes(kind)&&[...Object.keys(lines),...Object.values(sessions).flatMap(s=>Object.keys(s.qty)),...(raw.deliveries||[]).map(d=>d.id),...extraLines.map(x=>x.baseId)].filter(Boolean).some(id=>items[id]?.[0]!==kind))throw Error(kind+" orders can only contain "+kind.toLowerCase()+" items.");
  const deliveries=(raw.deliveries??[]).map(d=>{
   const id=cleanText(d.id,20),lineKey=cleanText(d.lineKey,12);
   if(lineKey&&!extraLines.some(x=>x.key===lineKey&&x.baseId===id))throw Error("Unknown additional PO delivery.");
@@ -166,7 +166,7 @@ export function suggestedRoute(id,event,venue,line={}){
  if(specialistGlass&&["Full Hire","Limited Availability"].includes(hire))return unitRoute;
  if(facility&&venueFacility(venue,facility).status==="Provided")return venueRoute;
  if(["Warehouse","Service Gears","Coffee/Tea"].includes(category))return unitRoute;
- return (category==="Linen"?event.bookings?.Linen?.supplier:event.bookings?.CCG?.supplier)||"";
+ return (category==="Linen"?event.bookings?.Linen?.supplier:category==="Furniture"?event.bookings?.Furniture?.supplier:event.bookings?.CCG?.supplier)||"";
 }
 export function reuseWithinHall(id,line,order){
  return order.reuseService!==false&&line.reuse===true&&(items[id][3]||items[id][0]==="Glass Ware");
