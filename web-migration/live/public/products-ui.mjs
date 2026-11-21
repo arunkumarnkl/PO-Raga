@@ -3,7 +3,13 @@ const action=(label,run)=>{const btn=element("button",label);btn.type="button";b
 const sku=value=>String(value??"").trim().replace(/\.0+$/,"");
 const normal=value=>String(value??"").trim().toLowerCase();
 const product=(m,row)=>Object.fromEntries(m.headers.map((key,i)=>[key,row[i]??""]));
-const typeLabel=(p)=>[p["Bottle Size"],p.unit].filter(Boolean).join(" ")+" · "+(p["case size"]||1)+"/pack";
+const typeLabel=p=>{
+ const pack=Number(p["case size"])||1,unit=String(p.unit||"").trim();
+ // Pack/crate quantity comes from the master, never a product name or a separate setting.
+ if(/glass(?:ware|es)?/i.test(p.category||"")&&/^(rack|crate)s?$/i.test(unit))
+  return pack+" / "+(/rack/i.test(unit)?"rack":"crate");
+ return [p["Bottle Size"],unit].filter(x=>x!==""&&x!=null).join(" ")+" · "+pack+"/pack";
+};
 const loc=(m,id)=>m.productAvailability?.availability?.[sku(id)]||{selected:[],needsSupplier:false};
 const columns=m=>m.productAvailability?.columns||[{key:"warehouse",name:"Warehouse"},{key:"warehouse-alc",name:"Warehouse-ALC"}];
 export function productLocationEditor(m,id,isNew,warehouse){
@@ -33,15 +39,12 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  filters.append(searchLabel);for(const node of [...tools.children])productTools.append(node);tools.remove();
  container.append(productTools,filters);
  const startNew=seed=>{resetInline();productTools.after(panel);add(seed);};
- if(mayAdd)productTools.append(
-  action("+ Add warehouse item",()=>startNew({warehouse:true})),
-  action("+ Unit equipment",()=>startNew({warehouse:true,equipment:""})),
-  action("+ Thali type",()=>startNew({warehouse:true,equipment:"Thali"})),
-  action("+ Katori type",()=>startNew({warehouse:true,equipment:"Katori"})),
-  action("+ Add glass crate",()=>startNew({glass:true,warehouse:true,equipment:"Glassware"})));
+ // All physical products use the single "+ Add product" action from the master toolbar.
+ // Category, variety, supplier/warehouse availability and pack size are data fields.
+ 
  const filter=element("select"),label=element("label","Availability ");
- filter.append(new Option("All products and references",""),...columns(m).map(c=>new Option(c.name,c.key)),
-  new Option("Supplier to assign","needs-supplier"),new Option("Unmatched products","unmatched"));
+ filter.append(new Option("All products",""),...columns(m).map(c=>new Option(c.name,c.key)),
+  new Option("Supplier to assign","needs-supplier"),new Option("Legacy unmatched references · review only","unmatched"));
  label.append(filter);filters.append(label);
  const panel=element("div");panel.className="admin-edit-form";panel.id="admin-current-edit";
  productTools.after(panel);
@@ -110,7 +113,7 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
    if(category.value&&p.category!==category.value||!searchMatch(p.sku,p.id,p.item,p.category,...refs.map(r=>r.item),...locationCols.filter(c=>info.selected.includes(c.key)).map(c=>c.name)))return [];
    return [{p,index,info,refs}];
   });
-  if(!f||f==="unmatched")for(const ref of pending)if((!category.value||category.value===ref.category)&&searchMatch(ref.item,ref.category,"warehouse"))rows.push({ref});
+  if(f==="unmatched")for(const ref of pending)if((!category.value||category.value===ref.category)&&searchMatch(ref.item,ref.category,"warehouse"))rows.push({ref});
   const pageSize=40,last=Math.max(0,Math.ceil(rows.length/pageSize)-1);
   page.index=Math.min(last,Math.max(page.index,0));
   const start=page.index*pageSize;
@@ -134,9 +137,8 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
    }
    const buttons=tr.insertCell();
    if(ref){
-    buttons.setAttribute("aria-label","Unmatched product "+ref.item);
+    buttons.setAttribute("aria-label","Legacy reference "+ref.item);
     if(mayMatch)buttons.append(action("Match to existing product",()=>match(ref)));
-    if(mayAdd)buttons.append(action("Add as product",()=>add({warehouse:true,ref})));
    }else{
     if(refs.length)buttons.title="Matching warehouse references: "+refs.map(r=>r.item).join(", ");
     if(info.needsSupplier)buttons.append(element("small","Supplier to assign · "));
@@ -185,13 +187,10 @@ export function showProductMatch(m,ref,existing,save){
  panel.append(searchLabel,label,tools);draw();panel.scrollIntoView({block:"nearest"});search.focus();
 }
 
-export function productPreset(seed){
-  const ref=seed.ref,preset=seed.equipment!==undefined?{
-   item:"",category:seed.equipment==="Glassware"?"Glasses":"Unit List",
-   "Bottle Size":1,Yield:1,unit:"Each","case size":1,Source:"Unit",
-   unit_price:0,price_basis:"Single"
-  }:seed.glass?{category:"Glasses","Bottle Size":1,Yield:1,unit:"Crate",price_basis:"Pack"}:ref?{item:ref.item,category:ref.category,"Bottle Size":ref.size,unit:ref.unit,Yield:ref.size,"case size":ref.pack,price_basis:ref.pack>1?"Pack":"Single"}:{};
- return preset;
+export function productPreset(seed={}){
+ // A neutral form for every product; never infer a category or product variant from a shortcut.
+ const base={"Bottle Size":1,Yield:1,unit:"Each","case size":1,unit_price:0,price_basis:"Single"};
+ const ref=seed.ref;
+ return ref?{...base,item:ref.item,category:ref.category,"Bottle Size":ref.size,unit:ref.unit,
+  Yield:ref.size,"case size":ref.pack,price_basis:ref.pack>1?"Pack":"Single"}:base;
 }
-
-export const crateHint="Enter glasses per crate in Case size. Use a separate product for each supplier or variety with a different crate size.";
