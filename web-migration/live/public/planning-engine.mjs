@@ -157,7 +157,7 @@
     return event.po?.lines || [];
   }
   const cclgWarehouse=source=>["warehouse","warehouseunit","warehousealc","ragasaanunit"].includes(String(source||"").toLowerCase().replace(/[^a-z]/g,""));
-  const cclgUnitLines=event=>[...(event.cclg?.deliveries||[]),...(event.linen?.deliveries||[])].filter(d=>cclgWarehouse(d.source)&&d.order>0);
+  const cclgUnitLines=event=>[...(event.cclg?.deliveries||[]),...(event.linen?.deliveries||[]),...(event.furniture?.deliveries||[])].filter(d=>cclgWarehouse(d.source)&&d.order>0);
   function weeklyAllocation(state, plan, { readyOnly = false } = {}) {
     const events = eventList(state, plan), counts = state.stock[plan.id] || {}, rows = new Map(), items = itemList(state);
     const ensure = item => {
@@ -204,7 +204,7 @@
       }
       for(const d of cclgUnitLines(event)){
         const alc=/alc/i.test(d.source);
-        const order=event.cclg?.deliveries?.includes(d)?event.cclg:event.linen;
+        const order=event.cclg?.deliveries?.includes(d)?event.cclg:event.linen?.deliveries?.includes(d)?event.linen:event.furniture;
         const line=d.lineKey?order?.extraLines?.find(x=>x.key===d.lineKey):order?.lines?.[d.id];
         const sku=line?.sku||d.id,unit=d.pack>1?"crate":"each";
         const variant=String(d.variety||"").trim();
