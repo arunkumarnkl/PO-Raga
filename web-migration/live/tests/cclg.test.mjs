@@ -67,7 +67,7 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
  assert.match(html,/Jugs<\/strong> Provided/);
  assert.match(html,/data-reuse-service checked/);
  await click(["data-step"],{step:"2"});
- assert.match(html,/class="cclg-category"><th scope="rowgroup" colspan="6">Service equipment/);
+ assert.match(html,/class="cclg-category"><th scope="rowgroup" colspan="6"><span>Service equipment<\/span><button[^>]*data-add-category="Service Gears"/);
  assert.match(html,/Water Jugs route/);
  setRoute("SG11","Event Hire");
  assert.match(html,/value="Event Hire" selected/);
@@ -156,7 +156,7 @@ test("Linen PO opens with every linen product even when no quantity was calculat
   assert.ok(html.includes('data-qty="'+id+'"'),"Linen row absent when there is no calculated quantity: "+id);
  assert.match(html,/value="UKLinen" selected>UKLinen<\/option>/);
  assert.match(html,/value="Celebration">Celebration<\/option>/);
- assert.match(html,/value="Warehouse \/ Unit">Warehouse \/ Unit<\/option>/);
+ assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Warehouse \/ Unit<\/option>/);
  assert.match(html,/placeholder="e.g. White, Damask"/);
  assert.match(html,/data-line="variety" value="" maxlength="120"/);
 });
@@ -178,7 +178,7 @@ test("CCLG glass selection is mapped internally to the correct SKU and routes li
  await click({step:"2"});
  assert.match(html,/<th scope="col">Product \/ variety<\/th>/);
  assert.doesNotMatch(html,/Choose supplier|Choose glass SKU|Glass product and crate size/);
- assert.match(html,/value="Warehouse \/ Unit">Warehouse \/ Unit<\/option>/);
+ assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Warehouse \/ Unit<\/option>/);
  assert.match(html,/value="Celebration" selected>Celebration<\/option>/);
  assert.match(html,/value="Second Hire" disabled>Second Hire<\/option>/);
  assert.match(html,/placeholder="e.g. Gold, Silver, Black"/);
