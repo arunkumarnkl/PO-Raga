@@ -543,3 +543,134 @@ body.ops-unified .ops-menu-items-group li{font-size:11px;line-height:1.35;color:
   cursor:not-allowed;
  }
 }
+
+/* Unified, Admin-driven screen palettes. The active palette comes from the
+   existing workspace-settings API and may be overridden per module.
+   Do not apply to login, print, Word, or PDF output. */
+@media screen {
+ body.ops-unified[data-ops-palette="navy"],
+ body.ops-unified:not([data-ops-palette]) {
+  --theme-bg:#0b1221;--theme-panel:#18263b;--theme-elevated:#20314a;
+  --theme-input:#101d30;--theme-table:#1b2b42;--theme-head:#233650;
+  --theme-text:#f5f7fb;--theme-muted:#b9c7d9;--theme-accent:#f2c96e;
+  --theme-border:#45566f;--theme-button:#2b405c;--theme-button-text:#fff0c5;
+  --theme-disabled:#afbdd0;--theme-scheme:dark;
+ }
+ body.ops-unified[data-ops-palette="dark"] {
+  --theme-bg:#151a21;--theme-panel:#232b36;--theme-elevated:#2e3947;
+  --theme-input:#1c2530;--theme-table:#263341;--theme-head:#354355;
+  --theme-text:#f3f6fa;--theme-muted:#c6d0de;--theme-accent:#a8c8f0;
+  --theme-border:#526275;--theme-button:#354963;--theme-button-text:#f3f7fc;
+  --theme-disabled:#bdc9d8;--theme-scheme:dark;
+ }
+ body.ops-unified[data-ops-palette="plum"] {
+  --theme-bg:#201b2a;--theme-panel:#2e2639;--theme-elevated:#392f46;
+  --theme-input:#261e30;--theme-table:#352b42;--theme-head:#433351;
+  --theme-text:#faf6ff;--theme-muted:#d9cce4;--theme-accent:#e0baed;
+  --theme-border:#63516e;--theme-button:#564064;--theme-button-text:#fff1ff;
+  --theme-disabled:#c9b8d2;--theme-scheme:dark;
+ }
+ body.ops-unified[data-ops-palette="sage"] {
+  --theme-bg:#e8eee5;--theme-panel:#ffffff;--theme-elevated:#f3f7f0;
+  --theme-input:#fff;--theme-table:#f3f7f0;--theme-head:#dbe8d8;
+  --theme-text:#213329;--theme-muted:#445a4b;--theme-accent:#285e42;
+  --theme-border:#9eafa1;--theme-button:#315f47;--theme-button-text:#fff;
+  --theme-disabled:#53675b;--theme-scheme:light;
+ }
+ body.ops-unified[data-ops-palette="gold"] {
+  --theme-bg:#f4eee2;--theme-panel:#fffdf9;--theme-elevated:#f9f1e2;
+  --theme-input:#fff;--theme-table:#faf3e7;--theme-head:#efe0c6;
+  --theme-text:#35291e;--theme-muted:#66543d;--theme-accent:#7a551c;
+  --theme-border:#c5ae88;--theme-button:#795722;--theme-button-text:#fff;
+  --theme-disabled:#736653;--theme-scheme:light;
+ }
+ body.ops-unified[data-ops-palette="grey"] {
+  --theme-bg:#e7ebf0;--theme-panel:#fff;--theme-elevated:#f2f5f8;
+  --theme-input:#fff;--theme-table:#f2f5f8;--theme-head:#dce3eb;
+  --theme-text:#263544;--theme-muted:#536578;--theme-accent:#344c68;
+  --theme-border:#aebccc;--theme-button:#3b536b;--theme-button-text:#fff;
+  --theme-disabled:#556678;--theme-scheme:light;
+ }
+ body.ops-unified {
+  --ops-bg:var(--theme-bg);--ops-surface:var(--theme-panel);
+  --ops-surface-2:var(--theme-elevated);--ops-text:var(--theme-text);
+  --ops-muted:var(--theme-muted);--ops-gold:var(--theme-accent);
+  --ops-line:var(--theme-border);background:var(--theme-bg);
+  color:var(--theme-text);color-scheme:var(--theme-scheme);
+ }
+ body.ops-unified #workspace,
+ body.ops-unified #planning-host {background:var(--theme-bg)!important;color:var(--theme-text)!important;}
+ body.ops-unified #workspace :is(.panel,.po-ribbon-block,.po-live-main,.admin-studio,.role-card,.card,.admin-pane,.po-preview-card,.ms-master-card,.grid,dialog,.drawer-header,.ops-menu-archive) {
+  background:var(--theme-panel)!important;color:var(--theme-text)!important;
+  border-color:var(--theme-border)!important;
+ }
+ body.ops-unified #workspace :is(.panel,.admin-pane,.card,.grid,.po-ribbon-block) :is(h1,h2,h3,h4,strong,summary,label),
+ body.ops-unified #workspace :is(.workspace-head,.bar) :is(h1,h2,h3) {
+  color:var(--theme-text)!important;
+ }
+ body.ops-unified #workspace :is(.panel,.admin-pane,.card,.grid,.po-ribbon-block) :is(p,small,.muted,.po-hint),
+ body.ops-unified #workspace :is(.workspace-head,.bar) p {
+  color:var(--theme-muted)!important;
+ }
+ body.ops-unified #workspace :is(.tablewrap,.grid,.panel,.admin-pane,.po-live-main,.po-preview-card) :is(table,tbody,tr,td){
+  color:var(--theme-text)!important;border-color:var(--theme-border)!important;
+ }
+ body.ops-unified #workspace :is(.tablewrap,.grid,.panel,.admin-pane,.po-live-main,.po-preview-card) :is(tbody,tr,td) {
+  background-color:var(--theme-table)!important;
+ }
+ body.ops-unified #workspace :is(.tablewrap,.grid,.panel,.admin-pane,.po-live-main,.po-preview-card) :is(thead,th) {
+  background:var(--theme-head)!important;color:var(--theme-text)!important;
+  border-color:var(--theme-border)!important;
+ }
+ body.ops-unified #workspace :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
+  background-color:var(--theme-input)!important;color:var(--theme-text)!important;
+  border-color:var(--theme-border)!important;
+ }
+ body.ops-unified #workspace :is(input,textarea)::placeholder{color:var(--theme-muted)!important;opacity:1}
+ body.ops-unified #workspace button:not(.ops-module):not([data-ops-target]):not(:disabled) {
+  background:var(--theme-button);color:var(--theme-button-text);
+  border-color:var(--theme-border);
+ }
+ body.ops-unified #workspace button:disabled {
+  background:var(--theme-elevated)!important;color:var(--theme-disabled)!important;
+  border-color:var(--theme-border)!important;opacity:1;cursor:not-allowed;
+ }
+ body.ops-unified #workspace :is(button,input,select,textarea):focus-visible {
+  outline:2px solid var(--theme-accent)!important;outline-offset:2px;
+ }
+ body.ops-unified #workspace input[type="checkbox"]{accent-color:var(--theme-accent)}
+ /* Operations navigation and dashboard also respond to the saved palette. */
+ body.ops-unified .ops-sidebar,body.ops-unified .ops-topbar {
+  background:var(--theme-panel);border-color:var(--theme-border);
+ }
+ body.ops-unified .ops-side-nav button {color:var(--theme-text)}
+ body.ops-unified .ops-side-nav button[aria-current="page"] {
+  background:var(--theme-elevated);color:var(--theme-text);border-color:var(--theme-accent);
+ }
+ body.ops-unified .ops-topbar h1,body.ops-unified .ops-hero h2 {color:var(--theme-text)}
+ body.ops-unified .ops-topbar p,body.ops-unified .ops-hero p {color:var(--theme-muted)}
+ body.ops-unified .ops-module,body.ops-unified .ops-kpi,body.ops-unified .ops-dashboard-panel {
+  background:var(--theme-panel)!important;color:var(--theme-text)!important;
+  border-color:var(--theme-border)!important;
+ }
+ body.ops-unified .ops-module :is(strong,span,small),body.ops-unified .ops-kpi :is(span,strong,small),
+ body.ops-unified .ops-dashboard-panel :is(h3,p,td,th,small) {color:var(--theme-text)}
+ body.ops-unified .ops-module-icon,body.ops-unified .ops-kpi-icon,body.ops-unified .ops-brand-mark {
+  color:var(--theme-accent);
+ }
+ body.ops-unified #planning-host {
+  --paper:var(--theme-panel);--pale:var(--theme-head);--text:var(--theme-text);
+  --muted:var(--theme-muted);--grid:var(--theme-border);--line:var(--theme-border);
+ }
+ body.ops-unified #planning-host :is(.panel,.grid,dialog,.drawer-header) {
+  background:var(--theme-panel)!important;color:var(--theme-text)!important;
+  border-color:var(--theme-border)!important;
+ }
+ body.ops-unified #planning-host :is(button.primary,button:not(:disabled)) {
+  border-color:var(--theme-border);
+ }
+ body.ops-unified #planning-host button:not(.primary):not(:disabled) {
+  background:var(--theme-button);color:var(--theme-button-text);
+ }
+}
+/* Print styles intentionally remain governed by the pre-existing print rules. */
