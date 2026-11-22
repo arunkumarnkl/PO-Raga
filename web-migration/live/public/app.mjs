@@ -142,7 +142,8 @@ let appearanceSettings=null,themeScope="workspace";
 function setThemeScope(scope=themeScope){
  themeScope=scope;
  const current=appearanceSettings?.sectionThemes?.[scope]||appearanceSettings?.theme;
- const theme=["plum","sage","gold","grey","dark"].includes(current)?current:"plum";
+ const theme=["navy","plum","sage","gold","grey","dark"].includes(current)?current:"navy";
+ document.body.dataset.opsPalette=theme;
  document.documentElement.dataset.poTheme=theme;
  const host=$("planning-host");if(host)host.dataset.poTheme=theme;
 }
