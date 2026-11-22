@@ -509,3 +509,37 @@ body.ops-unified .ops-menu-items-group h4{font-size:12px}
 body.ops-unified .ops-menu-items-group ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;margin:0;padding:0 0 0 18px}
 body.ops-unified .ops-menu-items-group li{font-size:11px;line-height:1.35;color:#e3ebf6;overflow-wrap:anywhere;min-width:0}
 @media(max-width:720px){body.ops-unified .ops-menu-archive-meta,body.ops-unified .ops-menu-items-group ul{grid-template-columns:1fr}}
+
+
+/* High-contrast dark panels for embedded Weekly Planning procurement views.
+   The standalone CCLG/Linen/Furniture/Ice screens render .panel with light
+   legacy backgrounds; inherited pale headings were unreadable on those cards.
+   Screen-only overrides preserve print/PDF output and the compact controls. */
+@media screen {
+ body.ops-unified #planning-host > .panel,
+ body.ops-unified #planning-host section.panel {
+  background:#18263b !important;
+  color:#edf3fa !important;
+  border:1px solid #394b63 !important;
+ }
+ body.ops-unified #planning-host :is(.panel h1,.panel h2,.panel h3,.panel h4,.panel p,.panel label) {
+  color:#edf3fa !important;
+ }
+ body.ops-unified #planning-host .panel :is(th,td) {
+  background:#1c2d45;
+  color:#e9f0fa;
+  border-color:#40516a;
+ }
+ body.ops-unified #planning-host .panel button:not(:disabled) {
+  background:#2b405c;
+  color:#fff1c9;
+  border:1px solid #61738b;
+ }
+ body.ops-unified #planning-host .panel button:disabled {
+  background:#263247;
+  color:#b5c3d4;
+  border:1px solid #475972;
+  opacity:1;
+  cursor:not-allowed;
+ }
+}
