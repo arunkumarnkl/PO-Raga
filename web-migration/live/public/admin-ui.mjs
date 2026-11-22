@@ -757,7 +757,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  });
  const navChoice=$("admin-po-navigation"),appearanceSave=$("admin-po-save-appearance"),appearanceStatus=$("admin-po-appearance-status");
  const navDescriptions={tabs:"Jump directly to any step. Tabs stay visible as you scroll.",wizard:"Follow three screens in order using Next and Back.",workbench:"Keep the calculation table visible with fold-away event details and an inline preview."};
- const themeChoice=$("admin-po-theme"),themeScope=$("admin-theme-scope");
+ const themeChoice=$("admin-po-theme"),themeScope=$("admin-theme-scope"),appearanceReset=$("admin-po-reset-appearance");
  let appearanceData=null;
  function applyAppearanceChoice(){
   const global=themeScope.value==="workspace";
@@ -768,7 +768,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  themeScope.addEventListener("change",applyAppearanceChoice);
  const showNavDescription=()=>$("admin-po-nav-description").textContent=navDescriptions[navChoice.value]||"";
  navChoice.addEventListener("change",showNavDescription);
- function lockAppearance(locked){for(const field of [navChoice,themeChoice,themeScope,appearanceSave])field.disabled=locked;}
+ function lockAppearance(locked){for(const field of [navChoice,themeChoice,themeScope,appearanceSave,appearanceReset])field.disabled=locked;}
  async function showAppearanceSettings(){
   lockAppearance(true);appearanceStatus.textContent="Loading workspace appearance…";
   try{
@@ -783,6 +783,13 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const request={navigation:navChoice.value,theme:themeChoice.value,scope:themeScope.value};
   lockAppearance(true);appearanceStatus.textContent="Saving appearance…";
   try{appearanceData=await call("/api/po/workspace-settings","POST",request);onWorkspaceAppearance(appearanceData);appearanceStatus.textContent="Appearance saved.";}
+  catch(e){appearanceStatus.textContent=e.message;}
+  finally{lockAppearance(false);applyAppearanceChoice();}
+ });
+ appearanceReset.addEventListener("click",async()=>{
+  if(!paneAllowed("appearance"))return;
+  lockAppearance(true);appearanceStatus.textContent="Restoring Navy & Gold theme…";
+  try{appearanceData=await call("/api/po/workspace-settings","POST",{navigation:navChoice.value,scope:"workspace",theme:"navy"});onWorkspaceAppearance(appearanceData);appearanceStatus.textContent="Global Navy & Gold theme restored. Individual module overrides are unchanged."}
   catch(e){appearanceStatus.textContent=e.message;}
   finally{lockAppearance(false);applyAppearanceChoice();}
  });
