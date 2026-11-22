@@ -306,13 +306,13 @@ async function route(request,env){
   return json({ok:true,templates});
  }
  if(path==="/api/po/workspace-settings"){
-  const scopes=["workspace","planning","drinks","cclg","linen","staffing"],themes=["plum","sage","gold","grey","dark"];
+  const scopes=["workspace","planning","drinks","cclg","linen","staffing"],themes=["navy","plum","sage","gold","grey","dark"];
   const preferences=async()=>{
    const legacy=await env.DB.prepare("SELECT navigation,theme FROM po_workspace_settings WHERE singleton=1").first();
    let rows=[];try{rows=(await env.DB.prepare("SELECT scope,theme FROM po_workspace_appearance").all()).results||[];}
    catch(e){if(!/no such table/i.test(e.message))throw e;}
    const sectionThemes=Object.fromEntries(rows.filter(r=>scopes.includes(r.scope)&&themes.includes(r.theme)).map(r=>[r.scope,r.theme]));
-   return {ok:true,navigation:legacy?.navigation||"tabs",theme:sectionThemes.workspace||legacy?.theme||"plum",...(rows.some(r=>r.scope!=="workspace")?{sectionThemes:Object.fromEntries(Object.entries(sectionThemes).filter(([key])=>key!=="workspace"))}:{})};
+   return {ok:true,navigation:legacy?.navigation||"tabs",theme:sectionThemes.workspace||legacy?.theme||"navy",...(rows.some(r=>r.scope!=="workspace")?{sectionThemes:Object.fromEntries(Object.entries(sectionThemes).filter(([key])=>key!=="workspace"))}:{})};
   };
   if(method==="GET")return json(await preferences());
   if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
