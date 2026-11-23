@@ -79,6 +79,34 @@ CREATE TABLE IF NOT EXISTS ops_operations_audit (
  recorded_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_ops_audit_event ON ops_operations_audit(event_id,recorded_at);
+
+CREATE TABLE IF NOT EXISTS ops_kitchen_event_packing (
+ event_id TEXT NOT NULL, item_id TEXT NOT NULL REFERENCES ops_kitchen_items(item_id),
+ required INTEGER CHECK(required IN (0,1)),
+ prepare_qty INTEGER CHECK(prepare_qty IS NULL OR prepare_qty BETWEEN 0 AND 1000000),
+ override_reason TEXT NOT NULL DEFAULT '',
+ updated_by TEXT NOT NULL, updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+ PRIMARY KEY(event_id,item_id)
+);
+CREATE TABLE IF NOT EXISTS ops_finance_contracts (
+ event_id TEXT PRIMARY KEY,
+ original_sale_pence INTEGER NOT NULL CHECK(original_sale_pence>=0),
+ original_cost_pence INTEGER NOT NULL DEFAULT 0 CHECK(original_cost_pence>=0),
+ reference TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+ revision INTEGER NOT NULL DEFAULT 1, updated_by TEXT NOT NULL,
+ updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE TABLE IF NOT EXISTS ops_team_access (
+ user_id TEXT PRIMARY KEY REFERENCES auth_users(id) ON DELETE CASCADE,
+ team_role TEXT NOT NULL CHECK(team_role IN ('Kitchen')),
+ granted_by TEXT NOT NULL, granted_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE TABLE IF NOT EXISTS ops_document_refs (
+ id TEXT PRIMARY KEY, event_id TEXT NOT NULL, category TEXT NOT NULL,
+ filename TEXT NOT NULL, storage_key TEXT, revision INTEGER NOT NULL,
+ created_by TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 -- Original item identifiers remain stable; Kitchen SKUs are NOT duplicated as Products.
 INSERT OR IGNORE INTO ops_kitchen_items (item_id,zone,department,item_name,unit) VALUES ('KGR-0001','GREEN','Starters','Aloo Bonda (No)','No');
 INSERT OR IGNORE INTO ops_kitchen_items (item_id,zone,department,item_name,unit) VALUES ('KGR-0002','GREEN','Starters','Aloo Tikki (No)','No');
