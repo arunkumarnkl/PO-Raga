@@ -7,6 +7,7 @@ import recipeAtlas4 from "./generated-recipe-assets-4.mjs";
 const recipeAtlases=[recipeAtlas0,recipeAtlas1,recipeAtlas2,recipeAtlas3,recipeAtlas4];
 import {planningAccess,planningRoute} from "./weekly-planning.mjs";
 import {operationsRoute} from "./ops-core.mjs";
+import {adminExtraRecordsRoute} from "./admin-extra-records.mjs";
 import {portfolioRoute} from "./portfolio-allocation.mjs";
 import {PLANNING_ASSETS} from "./planning-embedded.mjs";
 import {EMBEDDED_ASSETS} from "./static-embedded.mjs";
@@ -296,6 +297,7 @@ async function route(request,env){
   return emailAccountRoute(request,env,session,{json,body,audit});
  }
  if(path.startsWith("/api/portfolio/"))return portfolioRoute(request,env,session,csrfOkay);
+ if(path==="/api/admin/extra-records"||path.startsWith("/api/admin/extra-records/"))return adminExtraRecordsRoute(request,env,session,csrfOkay);
  const access=await planningAccess(env.DB,session);
  session.planningRole=access.role;
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
