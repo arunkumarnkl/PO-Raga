@@ -509,3 +509,62 @@ body.ops-unified .ops-menu-items-group h4{font-size:12px}
 body.ops-unified .ops-menu-items-group ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;margin:0;padding:0 0 0 18px}
 body.ops-unified .ops-menu-items-group li{font-size:11px;line-height:1.35;color:#e3ebf6;overflow-wrap:anywhere;min-width:0}
 @media(max-width:720px){body.ops-unified .ops-menu-archive-meta,body.ops-unified .ops-menu-items-group ul{grid-template-columns:1fr}}
+
+
+/* New Operations workspaces and Food Recipe Book: consistent dark-surface contrast.
+   Never touches the existing Menu Studio A4/PDF print templates. */
+@media screen {
+ :root[data-po-theme="plum"] body.ops-unified{--ops-gold:#dfbdff;--ops-gold-deep:#8965b5}
+ :root[data-po-theme="sage"] body.ops-unified{--ops-gold:#a6e7ba;--ops-gold-deep:#44835a}
+ :root[data-po-theme="gold"] body.ops-unified{--ops-gold:#f2c96e;--ops-gold-deep:#a97733}
+ :root[data-po-theme="grey"] body.ops-unified{--ops-gold:#d6e1ed;--ops-gold-deep:#647a90}
+ :root[data-po-theme="dark"] body.ops-unified{--ops-gold:#f2c96e;--ops-gold-deep:#a97733}
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-layout{
+  color:#eff4fb;background:transparent;
+ }
+ body.ops-unified #workspace .ops-operations-workspace :is(.ops-work-header,.ops-work-event,.ops-work-panel,.ops-finance-kpis>div){
+  color:#edf3fa;background:#18273b;border:1px solid #42556f;
+ }
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-event,
+ body.ops-unified #workspace .ops-operations-workspace .ops-finance-kpis>div{background:#213149}
+ body.ops-unified #workspace .ops-operations-workspace :is(.ops-work-header p,.ops-work-event span,.ops-work-event small,.ops-work-note,.ops-finance-kpis small,.ops-work-tools label,.ops-work-fields label){
+  color:#c4d2e4;
+ }
+ body.ops-unified #workspace .ops-operations-workspace :is(.ops-work-grid,.ops-work-grid tr,.ops-work-grid td){
+  color:#eaf0fa;background:#19283b;border-color:#45566d;
+ }
+ body.ops-unified #workspace .ops-operations-workspace :is(.ops-work-grid th,.ops-work-grid thead,.ops-kitchen-entry th:first-child,.ops-weekly-matrix th:first-child){
+  color:#f2d49b;background:#293a51;border-color:#45566d;
+ }
+ body.ops-unified #workspace .ops-operations-workspace :is(.ops-kitchen-entry td:first-child,.ops-weekly-matrix td:first-child,.ops-kitchen-entry td:nth-child(2),.ops-weekly-matrix td:nth-child(2)){
+  color:#f0f4fc;background:#22334a;
+ }
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-grid input:not([type="checkbox"]),
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-grid select,
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-grid textarea,
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-fields input,
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-fields textarea,
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-fields select{
+  color:#15253a!important;background:#fbfcff!important;border:1px solid #8499b2!important;
+ }
+ body.ops-unified #workspace .ops-operations-workspace :is(input,textarea)::placeholder{color:#63768c!important;opacity:1}
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-missing{background:#4b2b29;color:#fff}
+ body.ops-unified #workspace .ops-operations-workspace .ops-warning{color:#ffd5a4}
+ body.ops-unified #workspace .ops-operations-workspace .ops-finance-kpis strong{color:#fff}
+ body.ops-unified #workspace #recipe-catalogue .food-recipe-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;margin-top:10px}
+ body.ops-unified #workspace #recipe-catalogue .food-recipe-card,
+ body.ops-unified #workspace #recipe-catalogue .food-menu-collection{
+  display:grid;gap:5px;min-width:0;align-content:start;background:#1a2b40;color:#eff5fd;border:1px solid #455970;border-radius:9px;padding:12px;
+ }
+ body.ops-unified #workspace #recipe-catalogue .food-recipe-detail{display:grid;gap:5px}
+ body.ops-unified #workspace #recipe-catalogue .food-recipe-detail strong{font-size:13px;color:#fff}
+ body.ops-unified #workspace #recipe-catalogue :is(.food-recipe-allergens,.food-recipe-dietary,.food-recipe-course){color:#c7d7ea;font-size:11px}
+ body.ops-unified #workspace #recipe-catalogue .food-recipe-allergens{color:#f3cd85}
+ body.ops-unified #workspace #recipe-catalogue .food-menu-collection h3{font-size:15px;margin:0}
+ body.ops-unified #workspace #recipe-catalogue .food-menu-line{border-top:1px solid #42556b;padding:8px 0;display:flex;gap:12px;justify-content:space-between;align-items:start}
+ body.ops-unified #workspace #recipe-catalogue .food-menu-line>*{min-width:0}
+ body.ops-unified #workspace #recipe-catalogue [data-food-mode][aria-pressed="true"]{background:#5a472e;color:#fff;border-color:#ddbc7a}
+}
+@media screen and (max-width:660px){
+ body.ops-unified #workspace #recipe-catalogue .food-recipe-grid{grid-template-columns:1fr}
+}
