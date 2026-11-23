@@ -5,6 +5,7 @@ import {mountOperationsDashboard} from "./operations-dashboard.mjs";
 import {mountMenuArchive} from "./operations-menu-archive.mjs";
 import {mountOperationsWorkspaces} from "./operations-workspaces.mjs";
 import {mountFoodRecipeBook} from "./food-recipe-ui.mjs";
+import {mountPortfolioUI} from "./portfolio-ui.mjs";
 // Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
@@ -75,8 +76,8 @@ function showWorkspaceTabs(group,activeId=""){
  nav.hidden=false;
  dashboard.highlight(group==="purchase"?"purchaseGroup":"menuGroup");
 }
- const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace"];
- const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing"];
+ const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace","ops-portfolio-workspace"];
+ const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing","open-portfolio"];
  function showTool(active){
   if(active!=="po-workspace")poUI.leave();
   toolPanels.forEach((id,i)=>{
@@ -86,7 +87,7 @@ function showWorkspaceTabs(group,activeId=""){
   });
   for(const id of ["open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
-  const operation=active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="recipe-catalogue"?"recipes":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":active==="ops-dispatch-workspace"?"stock":active==="ops-finance-workspace"?"finance":active==="ops-kitchen-workspace"?"kitchen":active==="ops-event-workspace"?"event":active==="ops-routing-workspace"?"routing":"dashboard";
+  const operation=active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="recipe-catalogue"?"recipes":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":active==="ops-dispatch-workspace"?"stock":active==="ops-finance-workspace"?"finance":active==="ops-kitchen-workspace"?"kitchen":active==="ops-event-workspace"?"event":active==="ops-routing-workspace"?"routing":active==="ops-portfolio-workspace"?"portfolio":"dashboard";
   dashboard.highlight(operation);
   if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
@@ -281,6 +282,11 @@ async function showProfile(profile){
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
  try{applyWorkspaceAppearance(await call("/api/po/workspace-settings"));}catch{applyWorkspaceAppearance(null);}
+ let portfolioRole="";
+ try{portfolioRole=(await call("/api/portfolio/events")).role||"";}catch{}
+ profile.portfolioRole=portfolioRole;
+ $("open-portfolio").hidden=!portfolioRole;
+ for(const node of document.querySelectorAll('[data-ops-target="open-portfolio"]'))node.hidden=!portfolioRole;
  $("cancel-password").hidden=false;show("workspace");if(profile.policyRole!=="Kitchen")dashboard.open(profile);
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
@@ -322,6 +328,7 @@ async function showProfile(profile){
  try{const result=await call("/api/po/titles");showTitles(result.titles);}catch{}
  if(profile.role==="Admin")await loadUsers();
  if(profile.policyRole==="Kitchen"){openedWorkspace=true;showTool("ops-kitchen-workspace");await operations.open("kitchen");return;}
+ if(profile.portfolioRole==="Operations"){openedWorkspace=true;showTool("ops-portfolio-workspace");await portfolioUI.open();return;}
  if(!openedWorkspace){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
@@ -473,6 +480,7 @@ $("logout").addEventListener("click",async()=>{
  catch(e){say(e.message);}
 });
 $("open-dashboard").addEventListener("click",()=>{showTool("dashboard-home");dashboard.open(signedIn);});
+$("open-portfolio").addEventListener("click",()=>{showTool("ops-portfolio-workspace");portfolioUI.open();});
 $("open-purchase-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="purchase")return;
  const target=[lastPurchaseTab,"open-po","po-history-open","open-cclg","open-linen","open-furniture","open-ice"].find(id=>!$(id)?.hidden);
@@ -528,7 +536,8 @@ newUserForm.addEventListener("submit",async(event)=>{
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:(plan,marker)=>openPlanningPanel("Plan",plan,marker)});
-mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
+const portfolioUI=mountPortfolioUI({call,$,say});
+mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
 const dashboard=mountOperationsDashboard({call,$,can,navigate:id=>$(id)?.click()});
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
  const foodBook=mountFoodRecipeBook({call,$,say});
