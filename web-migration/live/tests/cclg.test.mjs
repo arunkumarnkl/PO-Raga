@@ -265,6 +265,7 @@ test("CCLG UI exposes existing Products SKUs for both Thali and Katori, not sepa
   cclg:{sessions:{Dinner:{style:"Buffet",thali:true,thaliType:"Compartment",qty:{}}}}};
  openCCLG({event,venue:{name:"Venue"},products:[],equipmentProducts:[{id:"123",name:"Compartment Thali"},{id:"456",name:"EPNS Thali"},{id:"789",name:"Steel Katori"}],
   suppliers:[],show:(_title,markup)=>{html=markup;},host:()=>root,save:async()=>true});
+ await root.onclick({target:{closest:()=>({dataset:{step:"1"},hasAttribute:k=>k==="data-step",matches:()=>false})}});
  assert.match(html,/data-p="thaliType"/);
  assert.match(html,/Katoris per Thali/);
  await root.onclick({target:{closest:()=>({dataset:{step:"2"},hasAttribute:k=>k==="data-step",matches:()=>false})}});
