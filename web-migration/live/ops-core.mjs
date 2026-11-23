@@ -1,5 +1,6 @@
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
+import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
 
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(code,status=422)=>reply({ok:false,error:code},status);
@@ -46,6 +47,31 @@ const evMeta=(event,venues,people)=>({
  title:event.title||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||""})),
  hall:event.hall||"",hireType:event.hireType||""
 });
+function proposeVenueMiseenplace(event,venue){
+ if(String(venue?.hire||venue?.hireType||"")!=="Full Hire")return [];
+ const order=event?.cclg;
+ if(!order?.sessions||!event?.sessions?.length)return [];
+ const results=[];
+ for(const [id,record] of Object.entries(cclgItems)){
+  const [category,name]=record,line=order.lines?.[id]||{};
+  const route=line.autoRoute===false?line.source:suggestedRoute(id,event,venue,line);
+  if(route!==venueRoute)continue;
+  const cells=event.sessions.map(session=>{
+   const settings=order.sessions?.[session.name]||{style:"Buffet",tables:Math.ceil(Number(session.pax||0)/12),qty:{}};
+   const calc=cclgQuantity(id,session,settings);
+   const qty=settings.qty?.[id]??calc.quantity;
+   return {name:session.name,hall:settings.hall||session.hall||event.hall||venue.name||"Main",qty:Number.isFinite(qty)?Math.max(0,qty):0};
+  });
+  const consolidated=deliveryRows(cells,1,reuseWithinHall(id,line,order));
+  for(const row of consolidated){
+   const included=cells.filter(x=>x.hall===row.hall&&x.qty);
+   results.push({itemId:id,category,item:name,variant:line.variety||"",hall:row.hall,quantity:row.qty,
+    meals:Object.fromEntries(included.map(x=>[x.name,x.qty])),
+    note:reuseWithinHall(id,line,order)?"Approved reuse in same hall":"Calculated from CCLG session requirements"});
+  }
+ }
+ return results.sort((a,b)=>a.category.localeCompare(b.category)||a.item.localeCompare(b.item)||a.hall.localeCompare(b.hall));
+}
 async function details(db,event){
  const refs=await loadLookupMasters(db);
  return evMeta(event,refs.venues||[],refs.contacts||[]);
@@ -174,7 +200,15 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(venuePath){
   const found=await eventContext(db,session,access,venuePath[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
   const prev=await db.prepare("SELECT * FROM ops_venue_miseenplace WHERE event_id=?").bind(venuePath[1]).first();
-  if(method==="GET")return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,data:JSON.parse(prev.payload),status:prev.status,recipient:prev.recipient_email,sentAt:prev.sent_at}:null});
+  if(method==="GET"){
+   const rec=await state(db),masters=await loadLookupMasters(db);
+   const base=(masters.venues||[]).find(v=>v.id===found.event.venueId)||{};
+   const venue={...base,...(rec.data.venueProfiles?.[found.event.venueId]||{})};
+   const proposed=proposeVenueMiseenplace(found.event,venue);
+   return reply({ok:true,event:await details(db,found.event),fullHire:(venue.hire||venue.hireType)==="Full Hire",
+    calculated:proposed,sheet:prev?{revision:prev.revision,data:JSON.parse(prev.payload),status:prev.status,recipient:prev.recipient_email,sentAt:prev.sent_at}:null,
+    canSend:false});
+  }
   if(method!=="POST"||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request);
   if(!whole(x?.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||!Array.isArray(x.lines)||x.lines.length>600||
