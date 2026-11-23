@@ -1,0 +1,42 @@
+# Ragasaan Operations Studio — Integration & Release Gate (23 Nov 2026)
+
+## Branches and source of truth
+- **Integration draft:** `feature/unified-ops-dispatch-finance-20261123` → PR #81, base `feat/merge-menu-studio-foundation-20261121` (PR #79).
+- Staging foundation is chained through PR #78, #70 and #69. These are **not interchangeable with main**. Do not push a stale main build to production.
+- Older PR #80 was based on main; this branch ports only the new Thali variant/Katori logic on top of the newer foundation. Do not cherry-pick PR #80 wholesale.
+- The original Menu Studio print engine and two-column A4 Allergen Summary must not be replaced.
+
+## Implemented (review branch; not automatically live)
+- Shared event source IDs from Weekly Planning; Event Sheet draft with menu/course service timings and personalisation; dual signoff records and audit.
+- Warehouse Dispatch UI: Blue Zone links back to existing operations; Green 195 / Purple 98 records from original packing sheet and three added Thali variants. Session quantities, weekly totals, A3 porter PAPER checks, missing-preparation review. No automated kitchen quantity formulas.
+- Kitchen Team filtered event/menu view, final-event access safeguard.
+- Draft-only Venue Mis-en-place (Full Hire) computed using current CCLG rules and routing, editable by Planner.
+- Planner Post-contract Extras; Finance accepted extras, cost/sale and append-only ledger, receivables/payables and original contract fields.
+- Admin routing rules; Full Hire required Martini/Whisky, Sofitel T5 Trays/Jugs/Ramekins exceptions; existing no-auto-order rules remain.
+- Thali type Steel / Compartment / EPNS / Copper; Compartment 2 Katoris by default (editable). No duplicate SKU seeding.
+
+## Intentionally NOT enabled
+- Production Cloudflare/remote D1 deployment.
+- Automated client portal acceptance; client evidence is manually entered by authorised Admin/Finance and is auditable, not equivalent to verified client login.
+- Venue email sending, attachment archives or automatic reminders. No email is sent merely by saving a draft.
+- Migration of all Menu Studio Pro design/print code; legacy print templates remain as-is.
+- Automated kitchen Green/Purple demand formula calculation.
+- Separate compliance document vault, floor-plan drag-drop creator and all third-party supplier reminders.
+- Automatic conversion of extras into invoices or staff/PO quantities without reconciliation.
+
+## Deployment gate
+1. Resolve failing GitHub Action jobs on PR #81 (web-migration, auth security, supplier Word export). Job summaries show failures; logs could not be retrieved via connector.
+2. Re-run `npm ci`, `npm test` and targeted `node --check` for `web-migration/live/ops-core.mjs`, `web-migration/live/public/operations-workspaces.mjs`, `web-migration/live/public/cclg-engine.mjs`, `web-migration/live/worker.mjs`.
+3. Preview the generated Worker asset map after `npm run build`, verifying `operations-workspaces.mjs` and `.css` are embedded and accessible.
+4. Apply D1 migration 0019 to an isolated STAGING database. Confirm all 293 kitchen items and correct permissions; do not auto-seed or overwrite existing Products SKUs.
+5. Validate no cross-event information leaks (assigned Planner only), Kitchen final-only access, Finance ledger roles, ID uniqueness, and concurrent revision conflicts.
+6. Browser smoke: open Dispatch, change per-session quantity, verify total, print each A3 zone, check paper boxes blank; verify Blue unchanged; CCLG Thali variety and venue routing; import Event Sheet without re-entering known values; Finance accepted extras and outstanding ledger.
+7. Validate Full Hire venue Mis-en-place contents and deliberate no-send state; confirm Menu Studio A4 two-column allergen summary unchanged.
+8. Create an independent D1 backup and record the current live Worker deployment ID before production promotion.
+9. Only after all gates pass: deploy from the reviewed integration branch to the existing Worker with its exact existing D1 binding and secrets. Do not migrate against the old Menu Studio D1, and do not run the master-seed command against an existing live database.
+10. If a regression occurs, roll back the Worker deployment first; D1 migrations are additive and cannot be reversed by reverting Worker code alone. Keep backups.
+
+## Operational notes
+- The Green/Purple printout checkbox is a blank mark for Porters to use with a pen; **the app does not collect a digital Porter tick**.
+- Finance Post-contract Extras must not overwrite the original contract; revised value counts **accepted** additional sales only.
+- Event Sheet and PO updates on an approved revision need a controlled amendment; no silent client approval or new supplier PO.
