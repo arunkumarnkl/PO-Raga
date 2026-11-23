@@ -7,6 +7,7 @@ import recipeAtlas4 from "./generated-recipe-assets-4.mjs";
 const recipeAtlases=[recipeAtlas0,recipeAtlas1,recipeAtlas2,recipeAtlas3,recipeAtlas4];
 import {planningAccess,planningRoute} from "./weekly-planning.mjs";
 import {operationsRoute} from "./ops-core.mjs";
+import {portfolioRoute} from "./portfolio-allocation.mjs";
 import {PLANNING_ASSETS} from "./planning-embedded.mjs";
 import {EMBEDDED_ASSETS} from "./static-embedded.mjs";
 import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,verifyPassword,cookieValue,sameOrigin,secureSecretMatch,equalBytes} from "./auth.mjs";
@@ -294,6 +295,7 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   return emailAccountRoute(request,env,session,{json,body,audit});
  }
+ if(path.startsWith("/api/portfolio/"))return portfolioRoute(request,env,session,csrfOkay);
  const access=await planningAccess(env.DB,session);
  session.planningRole=access.role;
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
