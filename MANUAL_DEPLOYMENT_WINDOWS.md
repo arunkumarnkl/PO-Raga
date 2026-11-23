@@ -1,0 +1,68 @@
+# PO-Raga — manual Windows deployment gate (23 November 2026)
+
+**DO NOT publish this branch to production as a "final" release until the three blockers below are completed and tested.**
+
+1. Blue Zone: 21 Kitchen-entered accessory master records exist (migration 0025), but no event-wise API or UI dispatch wiring has been completed. Do not label the new accessory flow released.
+2. Staffing: session-wise override confirmation is not yet implemented. Requirement: any +/-1 staff compared with the recommendation requires a warning, and more than +/-5% planned labour hours **within each session** requires warning and explicit approval with audit.
+3. End-to-end manual QA: auth, event permissions, Finance, Kitchen, Event Sheet, Blue/Purple/Green dispatch, A3 print, Menu Studio original two-column allergen PDF, and theme contrast are not verified in Edge.
+
+## Branch
+Download [feature/unified-ops-dispatch-finance-20261123](https://github.com/arunkumarnkl/PO-Raga/tree/feature/unified-ops-dispatch-finance-20261123) directly (Code > Download ZIP after selecting branch). Do not download main or merge draft PR #81 to deploy it.
+
+## Local (Windows PowerShell)
+In a **freshly extracted repo folder**, verify package.json exists and run:
+
+```powershell
+node -v
+npm.cmd ci
+npm.cmd run build
+npm.cmd test
+npm.cmd run local
+```
+
+Local URL: http://127.0.0.1:8787 . Ctrl+C stops the local Worker. Each fresh ZIP folder has a separate local .wrangler DB unless copied deliberately. No remote DB is affected by local mode.
+
+## Production configuration (ONLY after release blockers and local QA pass)
+Use the existing Cloudflare account and **the existing production Worker/D1 binding**. Do not guess the D1 ID, use the dummy local UUID, or create a new production Worker with a different name.
+
+```powershell
+npx.cmd wrangler whoami
+# If not logged in:
+npx.cmd wrangler login
+if (!(Test-Path .\wrangler.production.toml)) {
+  Copy-Item .\wrangler.production.example.toml .\wrangler.production.toml
+}
+notepad .\wrangler.production.toml
+```
+
+Edit name, database_name, database_id so they match the existing Cloudflare Worker and D1 database. Preserve the exact DB binding and existing secrets. The example placeholders are invalid; do not proceed if any remain.
+
+## Read-only remote verification
+```powershell
+npx.cmd wrangler d1 migrations list DB --remote --config .\wrangler.production.toml
+npx.cmd wrangler deployments list --config .\wrangler.production.toml
+```
+
+Review every pending migration including 0019-0026. Avoid running production seed commands.
+
+## Backup remote database before any migration
+```powershell
+$backup = "C:\PO-Raga-D1-backup-$(Get-Date -Format yyyyMMdd-HHmmss).sql"
+npx.cmd wrangler d1 export DB --remote --config .\wrangler.production.toml --output $backup
+Get-Item $backup | Select-Object FullName,Length
+```
+
+For `d1 export`, if Wrangler requires the **database name** instead of the `DB` binding, replace `DB` with the exact `database_name` from `wrangler.production.toml`.
+Keep SQL backups out of GitHub and any shared folder.
+
+## Production promotion — do not execute prematurely
+After a separate staging database migration, browser QA, successful npm tests, remote backup, and approved release:
+
+```powershell
+npm.cmd run db:migrate:cloud
+npm.cmd run deploy
+```
+
+Both commands use `wrangler.production.toml`. `npm.cmd run deploy` replaces the live Worker version at 100% traffic. Do not run `npm.cmd run db:seed:cloud` against an existing live database.
+
+Cloudflare rollback reverts Worker code but **does not reverse D1 migration/data changes**. Retain the D1 SQL backup and the previous Worker deployment ID.
