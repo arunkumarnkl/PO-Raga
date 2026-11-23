@@ -20,7 +20,7 @@ export function mountPortfolioUI({call,$,say}){
     <td><input type="checkbox" data-portfolio-field="enabled"${r.enabled?" checked":""}></td>
     <td><button type="button" data-portfolio-save="${esc(r.taskKey)}">Save</button></td></tr>`).join("");
   const assigned=new Set(config.members.map(x=>x.userId));
-  const eligible=config.accounts.filter(x=>x.role==="Bartenders");
+  const eligible=config.accounts.filter(x=>x.role==="Bartenders"&&["","Operations"].includes(x.portfolioRole||""));
   const people=eligible.map(u=>`<label class="ops-portfolio-person"><input type="checkbox" data-portfolio-member="${esc(u.id)}"${assigned.has(u.id)?" checked":""}><span>${esc(u.username)}</span><small>Operations assignment</small></label>`).join("");
   root.innerHTML=`<div class="ops-work-header"><div><h3>Portfolio Allocation · Admin Control</h3><p>Choose the accountable Owner role, Reviewer role and target for each deliverable.</p></div></div>
     <div class="ops-work-grid"><table class="ops-portfolio-table"><thead><tr><th>Task</th><th>Owner</th><th>Reviewer</th><th>Target</th><th>Applies when</th><th>On</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -51,6 +51,7 @@ export function mountPortfolioUI({call,$,say}){
   const root=$("ops-portfolio-workspace");root.textContent="Loading event portfolio…";
   try{
    const x=await call("/api/portfolio/events");events=x.events||[];role=x.role;
+    if(role==="Admin"&&!config)config=await call("/api/portfolio/config");
    if(!events.some(e=>e.id===eventId))eventId=events.find(e=>e.date>=new Date().toISOString().slice(0,10))?.id||events[0]?.id||"";
    await openEvent();
   }catch(e){root.textContent=e.message;fail(e);}
@@ -66,21 +67,24 @@ export function mountPortfolioUI({call,$,say}){
   const count=tasks.filter(t=>t.record.status==="Completed").length;
   const rows=filtered.map(t=>{
    const rec=t.record,owns=role==="Admin"||role===t.ownerRole,review=role==="Admin"||!!t.reviewerRole&&role===t.reviewerRole;
-   const allowed=statuses.filter(v=>v!=="Completed"||review).filter(v=>v!=="Not required"||owns||review);
+   const readOnly=rec.status==="Completed"&&!review;
+   const allowed=statuses.filter(v=>v!=="Completed"||review||rec.status==="Completed").filter(v=>v!=="Not required"||owns||review);
+   const people=role==="Admin"?(config?.accounts||[]).filter(u=>u.portfolioRole===t.ownerRole):[];
+   const assignedTo=role==="Admin"?'<select data-portfolio-assignee="'+esc(t.taskKey)+'"><option value="">Role queue (unassigned)</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(u.id===rec.assignedUserId?' selected':'')+'>'+esc(u.username)+'</option>').join("")+'</select>':rec.assignedUserId?"Assigned team member":"Role queue";
    return `<tr data-portfolio-task="${esc(t.taskKey)}">
     <td><strong>${esc(t.label)}</strong><small>${esc(t.category)}</small></td><td>${esc(t.ownerRole)}</td>
     <td>${esc(t.reviewerRole||"Admin")}</td><td>${esc(t.dueLabel)}</td>
-    <td><select data-portfolio-status="${esc(t.taskKey)}"${owns||review?"":" disabled"}>${options(allowed,rec.status)}</select></td>
-    <td><input data-portfolio-note="${esc(t.taskKey)}" value="${esc(rec.note)}" maxlength="1000" placeholder="Reason / evidence"${owns||review?"":" disabled"}></td>
-    <td><button type="button" data-portfolio-update="${esc(t.taskKey)}"${owns||review?"":" disabled"}>Update</button></td></tr>`;
+    <td><select data-portfolio-status="${esc(t.taskKey)}"${owns||review&&!readOnly?"":" disabled"}>${options(allowed,rec.status)}</select></td>
+    <td>${assignedTo}</td><td><input data-portfolio-note="${esc(t.taskKey)}" value="${esc(rec.note)}" maxlength="1000" placeholder="Reason / evidence"${owns||review&&!readOnly?"":" disabled"}></td>
+    <td><button type="button" data-portfolio-update="${esc(t.taskKey)}"${owns||review&&!readOnly?"":" disabled"}>Update</button></td></tr>`;
   }).join("");
   root.innerHTML=`<div class="ops-work-header"><div><h2>My Portfolio · Event Deliverables</h2><p>Role: <strong>${esc(role||"Not assigned")}</strong> · Owner prepares; Reviewer confirms completion after checking.</p></div></div>
     <div class="ops-work-tools"><label>Event<select id="portfolio-event-select">${eventOptions}</select></label>
     <label><input id="portfolio-show-all" type="checkbox"${showAll?" checked":""}> Show other tasks</label>
     <button type="button" id="portfolio-refresh">Refresh</button></div>
     <div class="ops-portfolio-summary"><strong>${count} of ${tasks.length} verified complete</strong><span>${esc(view?.event?.no||"")} · ${esc(view?.event?.venue||"")} · ${esc(view?.event?.date||"")}</span></div>
-    <div class="ops-work-grid"><table class="ops-portfolio-table"><thead><tr><th>Task</th><th>Owner</th><th>Reviewer</th><th>Target</th><th>Status</th><th>Notes</th><th></th></tr></thead>
-    <tbody>${rows||'<tr><td colspan="7">No assigned tasks for this event.</td></tr>'}</tbody></table></div>
+    <div class="ops-work-grid"><table class="ops-portfolio-table"><thead><tr><th>Task</th><th>Owner</th><th>Reviewer</th><th>Target</th><th>Status</th><th>Assigned to</th><th>Notes</th><th></th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="8">No assigned tasks for this event.</td></tr>'}</tbody></table></div>
     <p id="portfolio-live-status" class="ops-work-note" role="status"></p>
     <p class="ops-work-note">Not started means no completion is verified. Optional tasks can be marked Not required with a reason. Saved-PO auto completion is not enabled.</p>`;
   $("portfolio-event-select")?.addEventListener("change",e=>{eventId=e.target.value;openEvent();});
@@ -91,7 +95,9 @@ export function mountPortfolioUI({call,$,say}){
    const status=tr.querySelector("[data-portfolio-status]").value,note=tr.querySelector("[data-portfolio-note]").value;
    if(["Blocked","Not required"].includes(status)&&!note.trim())return fail(new Error("Add a reason for "+status+"."));
    b.disabled=true;try{
-    await call("/api/portfolio/task","POST",{eventId,taskKey:t.taskKey,status,note,expectedRevision:t.record.revision});
+    const payload={eventId,taskKey:t.taskKey,status,note,expectedRevision:t.record.revision};
+    if(role==="Admin")payload.assignedUserId=tr.querySelector("[data-portfolio-assignee]").value||null;
+    await call("/api/portfolio/task","POST",payload);
     await openEvent();$("portfolio-live-status").textContent=t.label+" · "+status+" saved.";
    }catch(e){fail(e);b.disabled=false;}
   }));
