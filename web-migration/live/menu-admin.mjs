@@ -2,6 +2,7 @@
 // Stage-only until historical Menu Studio D1 records are verified and imported.
 // Never forward credentials to the old Menu Studio Security Worker.
 import {can} from "./public/permissions.mjs";
+import {canonicalDishKey} from "./food-menu-dedup.mjs";
 
 const KEYS={
  "choices":{dbKey:"choice_catalog_v1",label:"Menu choices & defaults",permission:"menuTemplates"},
@@ -49,6 +50,11 @@ const dishView=row=>({
  updatedAt:row.updated_at
 });
 function validId(id){return typeof id==="string"&&/^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,127}$/.test(id);}
+async function duplicateDishIds(db,name,exceptId=null){
+ const rows=(await db.prepare("SELECT id,name FROM ms_dishes WHERE archived=0").all()).results||[];
+ const key=canonicalDishKey(name);
+ return rows.filter(x=>x.id!==exceptId&&canonicalDishKey(x.name)===key).map(x=>x.id);
+}
 async function dishes(request,db,session,path,csrfOkay){
  const method=request.method;
  if(denied(session,"menuMaster",method==="GET"?"view":method==="POST"?"add":method==="PATCH"?"edit":"delete"))
@@ -64,6 +70,8 @@ async function dishes(request,db,session,path,csrfOkay){
  }
  if(method==="POST"&&path==="/api/menu/admin/dishes"){
   const body=await inputJson(request),clean=cleanMenuDish(body.dish||body),id=validId(body.id)?body.id:crypto.randomUUID();
+  const duplicates=await duplicateDishIds(db,clean.name);
+  if(duplicates.length)return response({ok:false,error:"DISH_ALREADY_EXISTS_LINK_INSTEAD",matchingDishIds:duplicates},409);
   try{
    await db.prepare("INSERT INTO ms_dishes(id,name,category,subcategory,data_json,updated_by_po_user_id) VALUES(?,?,?,?,?,?)")
     .bind(id,clean.name,clean.category,clean.subcategory,JSON.stringify(clean),session.id).run();
@@ -80,6 +88,12 @@ async function dishes(request,db,session,path,csrfOkay){
  let result;
  if(method==="PATCH"){
   const clean=cleanMenuDish(body.dish);
+  const current=await db.prepare("SELECT name FROM ms_dishes WHERE id=? AND archived=0").bind(id).first();
+  if(!current)return fail("DISH_NOT_FOUND",404);
+  if(canonicalDishKey(current.name)!==canonicalDishKey(clean.name)){
+   const duplicates=await duplicateDishIds(db,clean.name,id);
+   if(duplicates.length)return response({ok:false,error:"DISH_ALREADY_EXISTS_LINK_INSTEAD",matchingDishIds:duplicates},409);
+  }
   result=await db.prepare("UPDATE ms_dishes SET name=?,category=?,subcategory=?,data_json=?,revision=revision+1,updated_by_po_user_id=?,updated_at=unixepoch() WHERE id=? AND revision=? AND archived=0")
    .bind(clean.name,clean.category,clean.subcategory,JSON.stringify(clean),session.id,id,revision).run();
  }else{
