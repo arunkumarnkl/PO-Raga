@@ -3,11 +3,14 @@ export const ACTIONS=["view","add","edit","delete"];
 export const ROLE_DESCRIPTIONS={
  Admin:"Full access to purchase orders, master records, users and role permissions.",
  "Standard user":"Default: build orders, manage your own drafts and browse the Recipe Book.",
- Bartenders:"Default: browse the read-only Recipe Book."
+ Bartenders:"Default: browse the read-only Recipe Book.",
+ Kitchen:"See approved event calendars, session guest counts, confirmed menus and allergens; prepare Green/Purple kitchen packing quantities. No Planner, Finance or administrative access."
 };
-export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","Finance"];
+export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","Finance","Kitchen"];
 export const FEATURES={
  planning:{label:"Weekly Planning",description:"View, add, edit or delete planning events.",scope:"Planner access stays assignment-scoped",actions:ACTIONS},
+ kitchenDashboard:{label:"Kitchen · Approved event dashboard",description:"Read confirmed event calendar, assigned Planner, meals, pax, menus and allergen summary.",scope:"Only final-approved Event Sheets; no client finance data",actions:["view"]},
+ kitchenPacking:{label:"Kitchen · Green/Purple packing",description:"View session-wise quantities, enter manual quantities and review required departments. Porter checks stay on paper.",scope:"Approved events; no Blue Zone purchasing controls",actions:["view","edit"]},
  staffTiming:{label:"Staffing Planner",description:"View or edit staffing headcounts and shifts.",scope:"Existing event scope applies",actions:["view","edit"]},
  orders:{label:"Purchase orders",description:"Create, open, edit, delete or restore drafts.",scope:"Own POs for Planners, all for Finance and Operations",actions:ACTIONS},
  word:{label:"Supplier Word orders",description:"Preview and download Word files for saved POs.",scope:"Requires PO view access",actions:["view"]},
@@ -31,6 +34,7 @@ export const DATASET_FEATURE={
 };
 export function defaults(role){
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
+  role==="Kitchen"&&["kitchenDashboard","kitchenPacking"].includes(key)?[...feature.actions]:
   ["GM","Planner","Standard user","Finance"].includes(role)&&["planning","staffTiming"].includes(key)?role==="Finance"?["view"]:key==="planning"&&role==="GM"?["view","add","edit"]:["view","edit"]:
   role==="Finance"&&["orders","word"].includes(key)?["view"]:
   key==="recipeBook"&&["Standard user","Bartenders"].includes(role)?["view"]:
@@ -53,6 +57,8 @@ export function normalizePermissions(input,role=""){
   for(const name of ["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"])out[name]=[...FEATURES[name].actions];
  }
  if(out.staffTiming.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
+ if(role==="Kitchen"&&Object.entries(out).some(([feature,actions])=>actions.length&&!["kitchenDashboard","kitchenPacking"].includes(feature)))throw Error("INVALID_PERMISSIONS");
+ if(out.kitchenPacking?.length&&!out.kitchenDashboard?.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(out.word.length&&!out.orders.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  return out;
 }
