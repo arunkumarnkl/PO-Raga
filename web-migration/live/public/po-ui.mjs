@@ -1493,6 +1493,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   }else await openNew(context);
  }
  $("open-po").addEventListener("click",()=>openNew());
+ $("po-start-new").addEventListener("click",()=>{
+  if(dirty&&options&&!window.confirm("Start a new Drinks PO? Save the current draft before continuing to avoid losing unsaved changes."))return;
+  openNew();
+ });
   $("close-po").addEventListener("click",()=>{if(planningContext)returnToPlanning("closed");else{showTool(null);$("open-po").focus();}});
  for(const name of steps){
   const tab=$("po-tab-"+name);
@@ -1672,7 +1676,15 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    liveStatus("Ready to calculate");showAlcohol();showSoftPackage();updateHallControls();
  }
  window.addEventListener("pageshow",event=>{if(event.persisted){resetWorkspace();showTool(null);}});
- return {reset:resetWorkspace,setNavigation,openPlanning,leave(){lookupSerial++;closeReview(false);cancelCalculation();for(const picker of pickers.values())picker.close();}};
+ return {reset:resetWorkspace,setNavigation,openPlanning,
+  resume(){
+   if(!options)return openNew();
+   showTool("po-workspace");
+   applyPOControls();updateReview();
+   if(dirty)scheduleCalculation();
+  },
+  leave(){lookupSerial++;closeReview(false);cancelCalculation();for(const picker of pickers.values())picker.close();}
+ };
 }
 
 
