@@ -226,7 +226,7 @@ async function showProfile(profile){
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
  try{applyWorkspaceAppearance(await call("/api/po/workspace-settings"));}catch{applyWorkspaceAppearance(null);}
- $("cancel-password").hidden=false;show("workspace");dashboard.open(profile);
+ $("cancel-password").hidden=false;show("workspace");if(profile.policyRole!=="Kitchen")dashboard.open(profile);
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
@@ -261,6 +261,7 @@ async function showProfile(profile){
  call("/api/po/company-logo").then(result=>{if(signedIn===profile&&requestedLogoVersion===logoVersion)setCompanyLogo(result.logo);}).catch(()=>{});
  try{const result=await call("/api/po/titles");showTitles(result.titles);}catch{}
  if(profile.role==="Admin")await loadUsers();
+ if(profile.policyRole==="Kitchen"){openedWorkspace=true;showTool("ops-kitchen-workspace");await operations.open("kitchen");return;}
  if(!openedWorkspace){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
