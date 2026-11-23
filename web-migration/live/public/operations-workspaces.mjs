@@ -1,0 +1,349 @@
+/* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cash=p=>"£"+(Number(p||0)/100).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
+const amount=v=>{const x=String(v||"").trim();if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(x))throw Error("Enter a positive amount, up to two decimal places.");const [a,b=""]=x.split(".");return Number(a)*100+Number((b+"00").slice(0,2));};
+const monday=d=>{const x=new Date(d+"T12:00:00Z");if(!Number.isFinite(+x))return "";x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x.toISOString().slice(0,10);};
+const currentDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const th=(s)=>"<th>"+esc(s)+"</th>";
+const table=(head,rows,cls="")=>'<div class="ops-work-grid"><table class="'+cls+'"><thead><tr>'+head.map(th).join("")+"</tr></thead><tbody>"+(rows.length?rows.join(""):'<tr><td colspan="'+head.length+'">No records found.</td></tr>')+"</tbody></table></div>";
+const opt=(v,label,selected)=>'<option value="'+esc(v)+'"'+(selected===v?' selected':'')+'>'+esc(label)+'</option>';
+const buttons=(items)=>items.map(([id,label,active])=>'<button type="button" data-ops-action="'+id+'" class="'+(active?'primary':'secondary')+'">'+esc(label)+'</button>').join("");
+const statusText=(value)=>value==="Final"?"Final approved":value||"Not started";
+const itemTotal=(rows,item,pack)=>{const sum=rows.filter(r=>r.itemId===item).reduce((a,r)=>a+(r.quantity??0),0);return pack?.prepareQty==null?sum:pack.prepareQty;};
+export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
+ const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
+  eventId:"",detail:null,sheet:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],page:0};
+ let busy=false;
+ const host=()=>$("ops-"+state.mode+"-workspace");
+ const event=()=>state.events.find(e=>e.id===state.eventId);
+ const items=()=>state.catalog.filter(i=>i.zone===state.zone);
+ const sections=()=>[...new Set(items().map(i=>i.department))];
+ const eventsThisWeek=()=>state.events.filter(e=>monday(e.date||"")===state.week);
+ const tools=()=>'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label>'+
+  '<label>Event <select data-ops-event>'+opt("","Select event…",state.eventId)+state.events.map(e=>opt(e.id,(e.no||e.id)+" · "+(e.date||"")+" · "+e.venue,state.eventId)).join("")+'</select></label></div>';
+ const eventBanner=()=>{const e=event();return e?'<div class="ops-work-event"><strong>'+esc(e.no||e.id)+' · '+esc(e.venue)+'</strong><span>'+esc(e.date)+' · Planner: '+esc(e.planner||"Not assigned")+'</span><span>'+e.sessions.map(s=>esc(s.name)+": "+Number(s.pax||0)).join(" | ")+'</span><small>Event Sheet: '+esc(statusText(e.sheetStatus))+'</small></div>':'<p class="notice">Select an event from Weekly Planning.</p>';};
+ const notes=message=>'<p class="ops-work-note" role="status">'+esc(message)+'</p>';
+ const showError=e=>{say(e.message||String(e));const region=host()?.querySelector("[data-ops-status]");if(region)region.textContent=e.message||String(e);};
+ async function loadEvents(){
+  const x=await call("/api/ops/events");state.events=x.events||[];
+  if(!state.events.some(e=>e.id===state.eventId))state.eventId=eventsThisWeek()[0]?.id||state.events[0]?.id||"";
+ }
+ async function loadCatalog(){if(state.catalog.length)return;const x=await call("/api/ops/kitchen/catalog");state.catalog=x.items||[];}
+ async function loadKitchen(){
+  if(!state.eventId)return state.detail=null;
+  state.detail=await call("/api/ops/kitchen/event/"+encodeURIComponent(state.eventId));
+ }
+ async function loadSheet(){
+  if(!state.eventId)return state.sheet=null;
+  state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId));
+ }
+ async function loadExtras(){
+  if(!state.eventId)return state.extras=[];
+  const x=await call("/api/ops/finance/extras?eventId="+encodeURIComponent(state.eventId));state.extras=x.extras||[];
+ }
+ async function loadFinance(){
+  const x=await call("/api/ops/finance/overview");state.finance=x.events||[];
+  await loadExtras();
+  if(state.eventId){const l=await call("/api/ops/finance/ledger?eventId="+encodeURIComponent(state.eventId));state.ledger=l.entries||[];state.contract=l.contract;}
+ }
+ async function loadRouting(){const x=await call("/api/ops/routing");state.routeRules=x.rules||[];}
+ async function refresh(){
+  if(state.mode==="dispatch"){await loadCatalog();await loadKitchen();}
+  if(state.mode==="kitchen")await loadSheet();
+  if(state.mode==="event"){await loadSheet();await loadExtras();}
+  if(state.mode==="finance")await loadFinance();
+  if(state.mode==="routing")await loadRouting();
+  render();
+ }
+ const header=(title,sub)=>'<header class="ops-work-header"><div><h2>'+esc(title)+'</h2><p>'+esc(sub)+'</p></div><div class="ops-work-actions">'+buttons([["refresh","Refresh",false]])+'</div></header><div class="ops-work-live" data-ops-status aria-live="polite"></div>';
+ function dispatch(){
+  const count=items().length,depts=sections();
+  if(!depts.includes(state.department))state.department=depts[0]||"";
+  let out=header("Warehouse Dispatch","Blue Zone · existing PO dispatch | Purple Zone · Kitchen Equipment | Green Zone · Food Prep")+tools()+eventBanner();
+  out+='<div class="ops-zone-tabs">'+buttons([["zone:BLUE","Blue Zone · CCLG",state.zone==="BLUE"],["zone:PURPLE","Purple Zone · Kitchen Equipment (98)",state.zone==="PURPLE"],["zone:GREEN","Green Zone · Food Prep (195)",state.zone==="GREEN"]])+'</div>';
+  if(state.zone==="BLUE")return out+'<section class="ops-work-panel"><h3>Blue Zone — Existing Unit / CCLG Dispatch</h3><p>The existing Blue Zone uses your saved Drinks and CCLG quantities, warehouse routing, stock calculations and dispatch logic. It is not recalculated by the Kitchen module.</p>'+buttons([["legacy-blue","Open existing Blue Zone dispatch",false],["legacy-stock","Open stock & shortages",false]])+'</section>';
+  out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise input",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["view:section","Section-wise",state.view==="section"],["print-a3","Print weekly A3",false]])+'</div>';
+  out+='<div class="ops-work-tools"><label>Kitchen department <select data-ops-dept>'+depts.map(d=>opt(d,d,state.department)).join("")+'</select></label><span>'+count+" "+(state.zone==="GREEN"?"food-prep":"kitchen equipment")+' items · All manual quantities</span></div>';
+  const rows=items().filter(i=>i.department===state.department);
+  const data=state.detail||{quantities:[],sections:[],packs:[]};
+  const review=data.sections.find(s=>s.zone===state.zone&&s.department===state.department);
+  if(state.view==="weekly"){
+   const es=eventsThisWeek().slice(state.page*6,(state.page+1)*6),headers=["Kitchen ID","Item name","Unit",...es.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5))];
+   const body=rows.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+'</tr>');
+   out+=table(headers,body,"ops-weekly-matrix")+'<div class="ops-work-actions">'+buttons([["prev-page","Previous six events",false],["next-page","Next six events",false]])+'</div>';
+   return out+notes("Only combined quantities appear in the weekly matrix. Porters tick blank squares on the printed A3 sheet.");
+  }
+  if(!state.eventId||!event())return out;
+  const ss=event().sessions||[];
+  const headings=["ID","Kitchen item","Unit",...ss.map(s=>s.name),"Combined Qty",...(state.zone==="PURPLE"?["Pack Override"]:[]),"Required","Details"];
+  const body=rows.map(item=>{
+   const pack=data.packs.find(p=>p.itemId===item.id);
+   const qtys=ss.map(s=>data.quantities.find(r=>r.itemId===item.id&&r.session===s.name));
+   const sum=itemTotal(data.quantities,item.id,pack);
+   const missing=pack?.required===1&&!qtys.some(x=>x?.quantity!==null&&x?.quantity!==undefined);
+   return '<tr'+(missing?' class="ops-work-missing"':'')+'><td><small>'+esc(item.id)+'</small></td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+
+    ss.map((s,i)=>'<td><input class="ops-qty-input" inputmode="numeric" type="number" min="0" max="1000000" placeholder="—" data-ops-qty="'+esc(item.id)+'" data-ops-session="'+esc(s.name)+'" value="'+esc(qtys[i]?.quantity??"")+'" aria-label="'+esc(item.name+" "+s.name+" quantity")+'"></td>').join("")+
+    '<td class="num"><strong>'+esc(qtys.every(q=>q?.quantity==null)&&pack?.prepareQty==null?"—":sum)+'</strong></td>'+
+    (state.zone==="PURPLE"?'<td><input class="ops-qty-input" type="number" min="0" data-ops-override="'+esc(item.id)+'" placeholder="Auto" value="'+esc(pack?.prepareQty??"")+'" aria-label="'+esc(item.name+" final pack quantity")+'"></td>':"")+
+    '<td><select data-ops-required="'+esc(item.id)+'">'+opt("","Review",pack?.required==null?"":String(pack.required))+opt("1","Required",pack?.required==null?"":String(pack.required))+opt("0","Not required",pack?.required==null?"":String(pack.required))+'</select></td>'+
+    '<td>'+(missing?'<span class="ops-warning">Missing quantity</span>':pack?.prepareQty!=null?'<small title="'+esc(pack.reason)+'">Override</small>':'')+'</td></tr>';
+  });
+  const pending=review?.required==null?"Department not assessed":review.required===1&&!review.reviewedAt?"Required department not reviewed":null;
+  out+='<section class="ops-work-panel"><div class="ops-work-panel-head"><h3>'+esc(state.zone==="GREEN"?"Food Preparation":"Kitchen Equipment")+' · '+esc(state.department)+'</h3><div>'+buttons([["section-required","Mark section required",review?.required===1],["section-not-required","Not required",review?.required===0],["section-reviewed","Mark reviewed",!!review?.reviewedAt]])+'</div></div>'+
+   (pending?'<p class="ops-warning" role="alert">⚠ '+esc(pending)+'</p>':'')+
+   table(headings,body,"ops-kitchen-entry")+
+   notes("Blank = not entered. Zero = explicitly none. Purple Zone pack overrides require a reason. No Porter tick controls appear in the app.")+'</section>';
+  return out;
+ }
+ async function fillWeek(){
+  const es=eventsThisWeek().slice(state.page*6,(state.page+1)*6);
+  const all=await Promise.all(es.map(e=>call("/api/ops/kitchen/event/"+encodeURIComponent(e.id)).catch(()=>({quantities:[],packs:[]}))));
+  const root=host();
+  for(let k=0;k<es.length;k++)for(const item of items().filter(i=>i.department===state.department)){
+   const cell=root.querySelector('[data-ops-total="'+es[k].id+"|"+item.id+'"]');if(!cell)continue;
+   const pack=all[k].packs?.find(p=>p.itemId===item.id);
+   const x=(all[k].quantities||[]).filter(q=>q.itemId===item.id);
+   cell.textContent=x.every(q=>q.quantity==null)&&pack?.prepareQty==null?"—":String(itemTotal(x,item.id,pack));
+  }
+ }
+ async function printA3(){
+  const es=eventsThisWeek(),catalog=state.catalog.filter(i=>i.zone===state.zone);
+  if(state.zone==="BLUE")return navigate("blue");
+  if(!es.length)throw Error("No events in the selected week.");
+  const chunks=[];for(let n=0;n<es.length;n+=6)chunks.push(es.slice(n,n+6));
+  const data=new Map();
+  for(const e of es)data.set(e.id,await call("/api/ops/kitchen/event/"+encodeURIComponent(e.id)));
+  let markup="";
+  for(const department of [...new Set(catalog.map(i=>i.department))]){
+   const rows=catalog.filter(i=>i.department===department);
+   for(let offset=0;offset<rows.length;offset+=35){
+    const part=rows.slice(offset,offset+35);
+    for(const group of chunks){
+     const heads=['ID','Item / Unit',...group.flatMap(e=>[(e.no||e.id)+" Qty","C"])];
+     const body=part.map(item=>{
+      const cells=group.map(e=>{
+       const d=data.get(e.id),r=(d.quantities||[]).filter(q=>q.itemId===item.id),pack=d.packs?.find(p=>p.itemId===item.id);
+       const total=r.every(q=>q.quantity==null)&&pack?.prepareQty==null?"":itemTotal(r,item.id,pack);
+       return '<td class="num">'+esc(total)+'</td><td class="ops-tick-box"><span class="ops-porter-square"></span></td>';
+      }).join("");
+      return '<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+' <small>'+esc(item.unit)+'</small></td>'+cells+'</tr>';
+     });
+     markup+='<section class="ops-a3-page"><header><strong>Ragasaan · '+esc(state.zone==="GREEN"?"Green Zone — Food Preparation":"Purple Zone — Kitchen Equipment")+'</strong><span>Week '+esc(state.week)+' · '+esc(department)+'</span></header>'+
+      '<div class="ops-a3-meta">'+group.map(e=>'<div><strong>'+esc(e.no||e.id)+'</strong> · '+esc(e.date)+' · '+esc(e.venue)+' · '+e.sessions.map(s=>esc(s.name)+' '+s.pax).join(" / ")+'</div>').join("")+'</div>'+
+      table(heads,body,"ops-a3-table")+'<footer><span>Packing list prepared by: ___________________ &nbsp; Signed: __________</span><span>C = Porter manual check · Do not tick in app</span></footer></section>';
+    }
+   }
+  }
+  const printRoot=host().querySelector(".ops-print-root");printRoot.innerHTML=markup;
+  window.print();
+ }
+ function kitchen(){
+  const e=event(),sheet=state.sheet?.sheet,menus=sheet?.data?.menus||[];
+  let out=header("Kitchen Team Dashboard","Event calendar · Approved menus · Serving styles · Allergens · Green/Purple packing")+tools()+eventBanner();
+  if(!e)return out;
+  const rows=e.sessions.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+esc(s.pax)+'</td><td>'+esc(s.hall)+'</td><td>'+esc(s.style||"From Event Sheet")+'</td></tr>');
+  out+='<section class="ops-work-panel"><h3>Meal sessions / serving information</h3>'+table(["Meal","Guests","Hall","Serving style"],rows)+'</section>';
+  if(sheet?.status==="Final"){
+   const dishRows=Array.isArray(menus)?menus.map(m=>'<tr><td>'+esc(m.session||"")+'</td><td>'+esc(m.course||"")+'</td><td>'+esc(m.time||"")+'</td><td>'+esc(m.servingType||"")+'</td><td>'+esc(Array.isArray(m.dishes)?m.dishes.join(", "):m.dishes||"")+'</td></tr>'):[];
+   out+='<section class="ops-work-panel"><h3>Confirmed Menu · Course-wise</h3>'+table(["Session","Course","Time","Serving","Dishes"],dishRows)+
+    '<p>Allergen Summary must use the <strong>existing Menu Studio A4 two-column print template</strong>. No replacement matrix is generated here.</p>'+
+    buttons([["menu-studio","Open existing Menu Studio",false]])+'</section>';
+  }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
+  out+='<section class="ops-work-panel"><h3>Kitchen Packing</h3>'+buttons([["kitchen-green","Open Green Zone",false],["kitchen-purple","Open Purple Zone",false]])+'</section>';
+  return out;
+ }
+ function eventSheet(){
+  const e=event(),sheet=state.sheet?.sheet||{revision:0,data:{},status:"Draft",plannerApproved:false,clientApproved:false};
+  if(!e)return header("Event Sheet","Planner master event information")+tools();
+  const d=sheet.data||{},menus=Array.isArray(d.menus)?d.menus:[];
+  let out=header("Event Sheet","Master menu / course inputs · Personalized printing · Post-contract additions")+tools()+eventBanner();
+  out+='<section class="ops-work-panel"><h3>Menu Studio Pro handoff fields</h3><form data-ops-form="event">'+
+   '<div class="ops-work-fields"><label>Bride name<input name="brideName" value="'+esc(d.brideName||"")+'"></label>'+
+   '<label>Groom name<input name="groomName" value="'+esc(d.groomName||"")+'"></label>'+
+   '<label>Menu card welcome note<textarea name="welcomeNote" rows="2">'+esc(d.welcomeNote||"")+'</textarea></label>'+
+   '<label>Print wording<textarea name="printWording" rows="2">'+esc(d.printWording||"")+'</textarea></label>'+
+   '<label>Optional Bride & Groom logo reference<input name="logoUrl" value="'+esc(d.logoUrl||"")+'" placeholder="Secure asset reference (upload integration pending)"></label>'+
+   '<label>General run sheet / timing notes<textarea name="runSheet" rows="2">'+esc(d.runSheet||"")+'</textarea></label></div>'+
+   '<h4>Meal / Course Setup</h4><p>Add each course once. Existing Menu Studio layout and the two-column A4 Allergen Summary are unchanged.</p>'+
+   '<div class="ops-work-grid">'+table(["Session","Course","Serving Type","Time","Dishes (one per line)",""],menus.map((m,i)=>
+    '<tr data-menu-row="'+i+'"><td><input name="session" value="'+esc(m.session||"")+'"></td><td><input name="course" value="'+esc(m.course||"")+'"></td>'+
+    '<td><select name="servingType">'+["Buffet","Table service","Plated","Passed Canapés","Live Station","Thali","Bowl Food"].map(t=>opt(t,t,m.servingType)).join("")+'</select></td>'+
+    '<td><input name="time" type="time" value="'+esc(m.time||"")+'"></td><td><textarea name="dishes" rows="2">'+esc(Array.isArray(m.dishes)?m.dishes.join("\n"):m.dishes||"")+'</textarea></td>'+
+    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'">×</button></td></tr>'))+'</div>'+
+   '<div class="ops-work-actions">'+buttons([["add-menu","Add course",false]])+'</div>'+
+   '<label class="ops-work-full">Special Chef / dietary instructions<textarea name="specialRequests" rows="2">'+esc(d.specialRequests||"")+'</textarea></label>'+
+   '<div class="ops-work-actions"><button type="submit" class="primary">Save Event Sheet Draft</button></div></form>'+
+   '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
+   '. Client acceptance must be independently evidenced; it cannot be self-approved by the Planner.</p></section>';
+  out+='<section class="ops-work-panel"><h3>Post-Contract Extras / Upselling</h3>'+extrasTable()+
+   '<form data-ops-form="extra" class="ops-work-fields">'+
+   '<label>Category<select name="category">'+["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"].map(t=>opt(t,t,"Other")).join("")+'</select></label>'+
+   '<label>Item / agreed upgrade<input required maxlength="180" name="description" placeholder="Additional waiter, upgraded package, hotel room…"></label>'+
+   '<label>Quantity<input required name="quantity" type="number" min="1" max="10000" value="1"></label>'+
+   '<label>Hours / nights / units<input required name="units" type="number" min="1" max="10000" value="1"></label>'+
+   '<label>Unit cost (£)<input required name="cost" type="number" step=".01" min="0" value="0"></label>'+
+   '<label>Unit sale ex VAT (£)<input required name="sale" type="number" step=".01" min="0" value="0"></label>'+
+   '<label>VAT rate<select name="vat">'+opt("2000","20%","2000")+opt("500","5%","2000")+opt("0","0%","2000")+'</select></label>'+
+   '<label>Notes<input name="note" maxlength="1000"></label><button class="primary" type="submit">Add proposed extra</button></form>'+
+   '<p class="ops-work-note">Original contract is not overwritten. Finance records client acceptance evidence and billing separately.</p></section>';
+  return out;
+ }
+ function extrasTable(){
+  const r=state.extras.map(x=>'<tr><td>'+esc(x.category)+'</td><td>'+esc(x.description)+'</td><td>'+x.quantity+' × '+x.units+'</td><td>'+cash(x.quantity*x.units*x.unit_cost_pence)+'</td><td>'+cash(x.quantity*x.units*x.unit_sale_pence)+'</td><td>'+esc(x.client_status)+'</td><td>'+esc(x.billing_status)+'</td></tr>');
+  return table(["Category","Addition / upgrade","Qty","Cost","Sale ex VAT","Client status","Billing"],r);
+ }
+ function finance(){
+  const list=state.finance||[];
+  const totals=(k)=>list.reduce((a,e)=>a+(e[k]||0),0);
+  let out=header("Finance Dashboard","Event-wise post-contract extras, original contract, invoices, payments, ledger and balances")+tools();
+  out+='<div class="ops-finance-kpis">'+[["Revised contract value",cash(totals("revisedSalePence"))],["Accepted extras",cash(totals("acceptedExtrasPence"))],["Proposed extras",cash(totals("pendingExtrasPence"))],["Outstanding receivables",cash(totals("outstandingPence"))]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+b+'</strong></div>').join("")+'</div>';
+  const rows=list.map(e=>'<tr><td>'+esc(e.no||e.id)+'</td><td>'+esc(e.date)+'</td><td>'+esc(e.venue)+'</td><td>'+esc(e.planner)+'</td><td>'+esc(e.originalSalePence==null?"Not entered":cash(e.originalSalePence))+'</td><td>'+cash(e.acceptedExtrasPence)+'</td><td>'+cash(e.revisedSalePence)+'</td><td>'+cash(e.outstandingPence)+'</td></tr>');
+  out+='<section class="ops-work-panel"><h3>Event financial overview</h3>'+table(["Event No","Date","Venue","Planner","Original contract","Accepted extras","Revised sale","Outstanding"],rows)+'</section>';
+  if(!event())return out;
+  out+='<section class="ops-work-panel"><h3>Planner additions for '+esc(event().no||event().id)+'</h3>'+extrasTable();
+  out+='<form data-ops-form="approval" class="ops-work-fields"><label>Extra to review<select name="extraId">'+state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></label>'+
+   '<label>Client status<select name="clientStatus">'+["Sent","Accepted","Rejected"].map(t=>opt(t,t,"Sent")).join("")+'</select></label>'+
+   '<label>Written acceptance / rejection evidence<input name="evidence" required placeholder="Email/date or signed agreement reference"></label><button type="submit">Record Client Status</button></form></section>';
+  out+='<section class="ops-work-panel"><h3>Original Contract</h3><form data-ops-form="contract" class="ops-work-fields">'+
+   '<label>Original sale (£)<input name="sale" type="number" min="0" step=".01" required value="'+esc(state.contract?.original_sale_pence==null?"":(state.contract.original_sale_pence/100).toFixed(2))+'"></label>'+
+   '<label>Original cost (£)<input name="cost" type="number" min="0" step=".01" required value="'+esc(state.contract?.original_cost_pence==null?"":(state.contract.original_cost_pence/100).toFixed(2))+'"></label>'+
+   '<label>Contract reference<input name="reference" value="'+esc(state.contract?.reference||"")+'"></label>'+
+   '<label>Notes<input name="note" value="'+esc(state.contract?.note||"")+'"></label>'+
+   '<button type="submit">Save original contract</button></form></section>';
+  out+='<section class="ops-work-panel"><h3>Event Ledger — Append Only</h3>'+
+   table(["Date","Type","Reference","Description","Amount"],state.ledger.map(x=>'<tr><td>'+esc(x.entry_date)+'</td><td>'+esc(x.entry_type)+'</td><td>'+esc(x.reference)+'</td><td>'+esc(x.description)+'</td><td>'+cash(x.amount_pence)+'</td></tr>'))+
+   '<form data-ops-form="ledger" class="ops-work-fields">'+
+   '<label>Entry type<select name="entryType">'+["Invoice","Payment","Credit","Supplier Bill","Supplier Payment"].map(x=>opt(x,x,"Invoice")).join("")+'</select></label>'+
+   '<label>Amount (£)<input name="amount" type="number" min=".01" step=".01" required></label>'+
+   '<label>Entry date<input type="date" name="entryDate" required value="'+currentDate()+'"></label>'+
+   '<label>Invoice / payment reference<input name="reference" maxlength="120"></label>'+
+   '<label>Description<input name="description" maxlength="400"></label>'+
+   '<button type="submit">Post ledger entry</button></form></section>';
+  return out;
+ }
+ function routing(){
+  let out=header("Smart Product Routing","Admin: Global product / venue / hire-type routing rules")+notes("Only route products actually required by the CCLG or Drinks calculation. The CCLG integration must check a matching SKU before applying a rule.");
+  out+=table(["Product SKU / CCLG ID","Venue ID","Hire type","Source","Priority","Enabled"],state.routeRules.map(x=>'<tr><td>'+esc(x.product_sku)+'</td><td>'+esc(x.venue_id||"All")+'</td><td>'+esc(x.hire_type||"All")+'</td><td>'+esc(x.source)+'</td><td>'+x.priority+'</td><td>'+esc(x.enabled?"Yes":"No")+'</td></tr>'));
+  out+='<section class="ops-work-panel"><h3>Add smart route</h3><form data-ops-form="routing" class="ops-work-fields">'+
+   '<label>Existing Product SKU / CCLG ID<input name="productSku" maxlength="64" required></label>'+
+   '<label>Venue ID (optional)<input name="venueId" maxlength="64"></label>'+
+   '<label>Hire type (optional)<select name="hireType">'+opt("","All hire types","")+["Full Hire","Dry Hire","Only Linen","Limited Availability"].map(t=>opt(t,t,"")).join("")+'</select></label>'+
+   '<label>Preferred source<select name="source">'+["Warehouse","Warehouse-ALC","Venue provided"].map(t=>opt(t,t,"Warehouse")).join("")+'</select></label>'+
+   '<label>Priority<input name="priority" type="number" min="0" max="10000" value="100"></label>'+
+   '<label>Enabled<select name="enabled">'+opt("yes","Yes","yes")+opt("no","No","yes")+'</select></label>'+
+   '<button type="submit">Add rule</button></form></section>';
+  return out;
+ }
+ function render(){
+  const root=host();if(!root)return;
+  let html=state.mode==="dispatch"?dispatch():state.mode==="kitchen"?kitchen():state.mode==="event"?eventSheet():state.mode==="finance"?finance():routing();
+  if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
+  root.innerHTML='<div class="ops-work-layout">'+html+'</div>';
+  root.onclick=click;root.onchange=change;root.onsubmit=submit;
+  if(state.mode==="dispatch"&&state.view==="weekly"&&state.zone!=="BLUE")fillWeek().catch(showError);
+ }
+ async function open(mode){
+  state.mode=mode;const root=host();if(!root)return;
+  root.innerHTML='<p class="notice">Loading '+esc(mode)+'…</p>';
+  try{await loadEvents();await refresh();}catch(e){showError(e);root.innerHTML='<p class="notice warning">'+esc(e.message)+'</p>';}
+ }
+ async function change(ev){
+  const t=ev.target;
+  if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;render();return;}
+  if(t.matches("[data-ops-event]")){state.eventId=t.value;try{await refresh();}catch(e){showError(e)}return;}
+  if(t.matches("[data-ops-dept]")){state.department=t.value;render();return;}
+  if(t.hasAttribute("data-ops-qty")){
+   if(busy)return;busy=true;
+   try{
+    const itemId=t.dataset.opsQty,session=t.dataset.opsSession,old=state.detail?.quantities?.find(r=>r.itemId===itemId&&r.session===session);
+    const value=t.value===""?null:Number(t.value);
+    if(value!==null&&(!Number.isSafeInteger(value)||value<0||value>1000000))throw Error("Enter a whole quantity between 0 and 1,000,000.");
+    await call("/api/ops/kitchen/quantity","POST",{eventId:state.eventId,itemId,session,quantity:value,expectedRevision:old?.revision||0});
+    await loadKitchen();render();
+   }catch(e){showError(e);await loadKitchen();render();}finally{busy=false;}return;
+  }
+  if(t.hasAttribute("data-ops-required")||t.hasAttribute("data-ops-override")){
+   const itemId=t.dataset.opsRequired||t.dataset.opsOverride,pack=state.detail?.packs?.find(p=>p.itemId===itemId);
+   const required=t.hasAttribute("data-ops-required")?(t.value===""?null:t.value==="1"):pack?.required==null?null:pack.required===1;
+   const prepareQty=t.hasAttribute("data-ops-override")?(t.value===""?null:Number(t.value)):pack?.prepareQty??null;
+   let reason=pack?.reason||"";
+   if(prepareQty!==null&&!reason){reason=window.prompt("Reason for Purple Zone final pack quantity (e.g. reuse across two sessions)","")||"";if(!reason)return render();}
+   try{await call("/api/ops/kitchen/packing","POST",{eventId:state.eventId,itemId,required,prepareQty,reason});await loadKitchen();render();}catch(e){showError(e);render();}
+  }
+ }
+ async function click(ev){
+  const b=ev.target.closest("[data-ops-action]");if(!b)return;
+  const a=b.dataset.opsAction;
+  try{
+   if(a==="refresh"){await loadEvents();await refresh();return;}
+   if(a.startsWith("zone:")){state.zone=a.split(":")[1];state.view="event";state.department="";await refresh();return;}
+   if(a.startsWith("view:")){state.view=a.split(":")[1];state.page=0;render();return;}
+   if(a==="prev-page"){state.page=Math.max(0,state.page-1);render();return;}
+   if(a==="next-page"){state.page=Math.min(Math.max(0,Math.ceil(eventsThisWeek().length/6)-1),state.page+1);render();return;}
+   if(a==="legacy-blue"){navigate("blue");return;}
+   if(a==="legacy-stock"){navigate("stock");return;}
+   if(a==="menu-studio"){navigate("menu");return;}
+   if(a==="kitchen-green"||a==="kitchen-purple"){state.zone=a==="kitchen-green"?"GREEN":"PURPLE";state.view="event";state.department="";navigate("dispatch");return;}
+   if(a==="print-a3"){await printA3();return;}
+   if(a==="section-required"||a==="section-not-required"||a==="section-reviewed"){
+    const review=state.detail?.sections?.find(s=>s.zone===state.zone&&s.department===state.department);
+    const required=a==="section-required"?true:a==="section-not-required"?false:review?.required===1?true:review?.required===0?false:null;
+    const reviewed=a==="section-reviewed"?!(review?.reviewedAt):false;
+    await call("/api/ops/kitchen/section","POST",{eventId:state.eventId,zone:state.zone,department:state.department,required,reviewed});
+    await loadKitchen();render();return;
+   }
+   if(a==="add-menu"||a==="remove-menu"){
+    const form=host().querySelector('[data-ops-form="event"]');
+    const data=readEventForm(form),list=data.menus;
+    if(a==="add-menu")list.push({session:event()?.sessions?.[0]?.name||"",course:"",servingType:"Buffet",time:"",dishes:[]});
+    else list.splice(Number(b.dataset.index),1);
+    state.sheet.sheet.data={...state.sheet.sheet.data,...data,menus:list};
+    render();return;
+   }
+  }catch(e){showError(e);}
+ }
+ function readEventForm(form){
+  const input=name=>form.elements.namedItem(name)?.value||"";
+  const menus=[...form.querySelectorAll("[data-menu-row]")].map(tr=>({
+   session:tr.querySelector('[name="session"]').value,course:tr.querySelector('[name="course"]').value,
+   servingType:tr.querySelector('[name="servingType"]').value,time:tr.querySelector('[name="time"]').value,
+   dishes:tr.querySelector('[name="dishes"]').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+  }));
+  return {brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),printWording:input("printWording"),
+   logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus};
+ }
+ async function submit(ev){
+  const form=ev.target;if(!form.matches("[data-ops-form]"))return;
+  ev.preventDefault();if(busy)return;busy=true;
+  const x=Object.fromEntries(new FormData(form).entries()),kind=form.dataset.opsForm;
+  const done=async(msg)=>{await refresh();say(msg,true);const region=host().querySelector("[data-ops-status]");if(region)region.textContent=msg;};
+  try{
+   if(kind==="event"){
+    await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,
+      data:{...state.sheet?.sheet?.data,...readEventForm(form)},plannerApproved:false,clientApproved:false});
+    await loadEvents();await done("Event Sheet draft saved. Client approval remains required.");
+   }else if(kind==="extra"){
+    await call("/api/ops/finance/extras","POST",{eventId:state.eventId,category:x.category,description:x.description,quantity:Number(x.quantity),
+     units:Number(x.units),unitCostPence:amount(x.cost),unitSalePence:amount(x.sale),vatBasisPoints:Number(x.vat),note:x.note||""});
+    await done("Planner addition saved as Draft. Finance must verify client acceptance before billing.");
+   }else if(kind==="approval"){
+    const extra=state.extras.find(e=>e.id===x.extraId);if(!extra)throw Error("Choose an extra.");
+    await call("/api/ops/finance/extras/"+encodeURIComponent(extra.id),"PATCH",{expectedRevision:extra.revision,clientStatus:x.clientStatus,evidence:x.evidence||""});
+    await done("Client agreement status recorded with evidence reference.");
+   }else if(kind==="contract"){
+    await call("/api/ops/finance/contract","POST",{eventId:state.eventId,salePence:amount(x.sale),costPence:amount(x.cost),
+      reference:x.reference||"",note:x.note||"",expectedRevision:state.contract?.revision||0});
+    await done("Original contract recorded separately from accepted extras.");
+   }else if(kind==="ledger"){
+    await call("/api/ops/finance/ledger","POST",{eventId:state.eventId,entryType:x.entryType,amountPence:amount(x.amount),
+      entryDate:x.entryDate,reference:x.reference||"",description:x.description||""});
+    await done("Ledger entry posted.");
+   }else if(kind==="routing"){
+    await call("/api/ops/routing","POST",{productSku:x.productSku,venueId:x.venueId||"",hireType:x.hireType||"",
+      source:x.source,priority:Number(x.priority),enabled:x.enabled==="yes"});
+    await done("Routing rule saved for Admin review.");
+   }
+  }catch(e){showError(e);}finally{busy=false;}
+ }
+ return {open};
+}
