@@ -40,3 +40,12 @@
 - The Green/Purple printout checkbox is a blank mark for Porters to use with a pen; **the app does not collect a digital Porter tick**.
 - Finance Post-contract Extras must not overwrite the original contract; revised value counts **accepted** additional sales only.
 - Event Sheet and PO updates on an approved revision need a controlled amendment; no silent client approval or new supplier PO.
+
+## Grouped application navigation (23 Nov 2026)
+- Main sidebar/dashboard now expose **Purchase Orders**, **Staffing**, **Menu & Recipe Book** instead of separate PO/Menu links.
+- Purchase Orders shows contextual tabs: Drinks, CCLG, Linen, Furniture, Ice, Saved POs. Saved POs retains its existing type selector, folders and preview.
+- Staffing remains one existing Staff view in Planning, reached by one navigation entry.
+- Menu & Recipe Book tabs: Menu Studio, Food Recipes/Menu Cards, Drinks Recipes. Both recipe views retain their existing master-data APIs and permissions.
+- Returning to the Drinks tab resumes the current form, rather than resetting it. Use **+ New Drinks PO** to start a new order (confirmation on unsaved edits).
+- No existing saved PO records, IDs, formulas, allergen print templates or D1 tables were changed for navigation consolidation.
+- Static grouped-navigation regression checks added. Full browser smoke and npm tests still required before production promotion.
