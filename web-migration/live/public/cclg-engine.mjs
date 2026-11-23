@@ -1,5 +1,9 @@
 import {items,rules} from "./cclg-rules.mjs";
 export {items,rules};
+export const thaliTypes=Object.freeze(["Steel","Compartment","EPNS","Copper"]);
+export const defaultKatoriPerThali=type=>type==="Compartment"?2:0;
+export const thaliQuantity=guests=>Math.ceil(Math.max(0,guests)*105/100);
+export const katoriQuantity=(guests,settings={})=>(settings.thaliType==="Compartment"?thaliQuantity(guests):guests)*(settings.katori??defaultKatoriPerThali(settings.thaliType));
 const cleanText=(v,max=120)=>{
  if(v==null)return "";
  if(typeof v!=="string"||v.length>max||/[\x00-\x1F]/.test(v))throw Error("Invalid CCLG text.");
@@ -101,6 +105,8 @@ export function cleanOrder(raw,kind="CCLG"){
   const out={style:cleanText(s.style),hall:cleanText(s.hall,65)};
   if(!Object.hasOwn(rules,out.style))throw Error("Choose a service style.");
   for(const p of ["tables","katori","white","colour"])if(s[p]!=null)out[p]=number(s[p]);
+  out.thaliType=cleanText(s.thaliType||"Steel",30);
+  if(!thaliTypes.includes(out.thaliType))throw Error("Choose a valid Thali type.");
   for(const p of ["coffee","dessert","lassi","thali","buffetDessert"])out[p]=s[p]===true;
   out.qty=Object.fromEntries(entries(s.qty,100).map(([id,v])=>{
    if(!Object.hasOwn(items,id))throw Error("Unknown CCLG item.");
@@ -210,8 +216,8 @@ export function suggestion(id,session,s){
  const meal=Object.keys(rules.Buffet).find(k=>k.toLowerCase()===name)||(/reception|drinks/.test(name)?"Drinks":"");
  if(id==="SG16"&&(meal==="Dinner"||style==="Gurudwara"))return g<=250?2:3;
  if(style==="Buffet"&&s.thali&&["Lunch","Dinner"].includes(meal)){
-  if(id==="THALI")return Math.ceil(g*105/100);
-  if(id==="KATORI")return g*(s.katori||0);
+  if(id==="THALI")return thaliQuantity(g);
+  if(id==="KATORI")return katoriQuantity(g,s);
   if(items[id][0]==="Crockery")return id==="C103"?Math.max(30,Math.ceil(g/5)):0;
  }
  if(style==="Bowl food"){
