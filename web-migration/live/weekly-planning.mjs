@@ -605,9 +605,9 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     const venues=masters.venues.map(v=>pickVenue(v,rec.data));
     const next=cleanEvent(staffingGuard({...raw,plannerId:access.role==="Planner"?session.planner_contact_id||"":raw.plannerId,cclg:undefined,linen:undefined},null,session),null,admin,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
-    if(next.manualNo&&rec.data.events.some(e=>e.date===next.date&&e.no.toLowerCase()===next.no.toLowerCase()))return fail("EVENT_NUMBER_IN_USE");
+    if(next.manualNo&&rec.data.events.some(e=>String(e.no||"").toLowerCase()===String(next.no||"").toLowerCase()))return fail("EVENT_NUMBER_IN_USE");
     next.ownerAccountId=session.id;
-    if(!next.manualNo){next.no="";for(let n=1;!next.no;n++)if(!rec.data.events.some(e=>e.date===next.date&&e.no===String(n)))next.no=String(n);}
+    if(!next.manualNo){next.no="";for(let n=1;!next.no;n++)if(!rec.data.events.some(e=>String(e.no||"")===String(n)))next.no=String(n);}
     data.events=[...rec.data.events,next];
    }else{
     if(!visible.some(e=>e.id===eventPath[1]))return fail("PLANNING_EVENT_NOT_FOUND",404);
@@ -636,7 +636,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
      else if(input.event[key])updateCCLGRouting(saved,old,masters,poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches),key);
     }
     if(!venues.some(v=>v.id===saved.venueId)&&saved.venueId!==old.venueId)bad("Choose an existing venue.");
-    if(saved.manualNo&&rec.data.events.some(e=>e.id!==old.id&&e.date===saved.date&&e.no.toLowerCase()===saved.no.toLowerCase()))bad("That event number already exists.");
+    if(saved.manualNo&&String(saved.no||"").toLowerCase()!==String(old.no||"").toLowerCase()&&rec.data.events.some(e=>e.id!==old.id&&String(e.no||"").toLowerCase()===String(saved.no||"").toLowerCase()))bad("That event number already exists across Ragasaan events.");
     if(!saved.manualNo)saved.no=old.no;
     const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
     const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
