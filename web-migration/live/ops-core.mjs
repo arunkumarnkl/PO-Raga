@@ -1,0 +1,317 @@
+import {plannerOwnsEvent} from "./weekly-planning.mjs";
+import {loadLookupMasters} from "./po-api.mjs";
+
+const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+const fail=(code,status=422)=>reply({ok:false,error:code},status);
+const idPattern=/^[a-z0-9][a-z0-9-]{0,63}$/i;
+const validId=x=>typeof x==="string"&&idPattern.test(x)&&!["__proto__","constructor","prototype"].includes(x);
+const text=(v,max=180)=>typeof v==="string"&&v.length<=max&&!/[\x00-\x1f]/.test(v)?v.trim():null;
+const whole=(v,max=1e8)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
+const positive=(v,max=10000)=>whole(v,max)&&v>0;
+const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
+const date=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x+"T12:00:00Z"));
+const audit=async(db,eventId,type,id,action,by,payload={})=>{
+ await db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) VALUES(?,?,?,?,?,?,?)")
+  .bind(crypto.randomUUID(),eventId||"",type,id,action,JSON.stringify(payload),by).run();
+};
+async function state(db){
+ const r=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first();
+ return {data:r?JSON.parse(r.payload):{events:[],plans:[]},revision:r?.revision||0};
+}
+async function kitchenMember(db,session){
+ if(session.policyRole==="Kitchen")return true;
+ const r=await db.prepare("SELECT team_role FROM ops_team_access WHERE user_id=?").bind(session.id).first();
+ return r?.team_role==="Kitchen";
+}
+function allowedEvent(session,access,event,kitchen){
+ if(!event)return false;
+ if(["OPM","GM","Finance"].includes(access.role))return true;
+ if(access.role==="Planner")return plannerOwnsEvent(session,event);
+ return kitchen;
+}
+async function eventContext(db,session,access,id,kitchen){
+ if(!validId(id))return null;
+ const rec=await state(db),event=(rec.data.events||[]).find(e=>e.id===id);
+ if(!allowedEvent(session,access,event,kitchen))return null;
+ if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)){
+  const status=await db.prepare("SELECT status FROM ops_event_sheet WHERE event_id=?").bind(id).first();
+  if(status?.status!=="Final")return null;
+ }
+ return {event,data:rec.data};
+}
+const evMeta=(event,venues,people)=>({
+ id:event.id,no:event.no||"",date:event.date||"",venueId:event.venueId||"",
+ venue:venues.find(v=>v.id===event.venueId)?.name||event.venueId||"",
+ planner:people.find(p=>p.id===event.plannerId)?.name||event.plannerId||"",
+ title:event.title||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||""})),
+ hall:event.hall||"",hireType:event.hireType||""
+});
+async function details(db,event){
+ const refs=await loadLookupMasters(db);
+ return evMeta(event,refs.venues||[],refs.contacts||[]);
+}
+const isManager=a=>["OPM","GM"].includes(a.role);
+const isFinance=a=>["OPM","Finance"].includes(a.role);
+const canKitchenEdit=(a,k)=>a.role==="OPM"||k;
+const canPlannerEdit=(session,a,event)=>a.role==="OPM"||(a.role==="Planner"&&plannerOwnsEvent(session,event));
+async function body(request){try{return await request.json()}catch{return null}}
+function cleanExtra(x){
+ if(!obj(x)||!["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"].includes(x.category)||
+  !text(x.description,180)||!positive(x.quantity,10000)||!positive(x.units,10000)||
+  !whole(x.unitCostPence)||!whole(x.unitSalePence)||![0,500,2000].includes(x.vatBasisPoints)||text(x.note||"",1000)===null)return null;
+ if(!Number.isSafeInteger(x.quantity*x.units*x.unitSalePence)||!Number.isSafeInteger(x.quantity*x.units*x.unitCostPence))return null;
+ return {category:x.category,description:x.description.trim(),quantity:x.quantity,units:x.units,unitCostPence:x.unitCostPence,unitSalePence:x.unitSalePence,vatBasisPoints:x.vatBasisPoints,note:x.note||""};
+}
+async function overview(db,session,access,kitchen){
+ const {data}=await state(db),lookup=await loadLookupMasters(db);
+ const venues=lookup.venues||[],people=lookup.contacts||[];
+ let events=(data.events||[]).filter(e=>allowedEvent(session,access,e,kitchen));
+ const sheets=(await db.prepare("SELECT event_id,status,revision FROM ops_event_sheet").all()).results||[];
+ const status=new Map(sheets.map(s=>[s.event_id,s]));
+ if(kitchen&&!access.role)events=events.filter(e=>status.get(e.id)?.status==="Final");
+ const rows=events.map(e=>({...evMeta(e,venues,people),sheetStatus:status.get(e.id)?.status||"Not started"}))
+  .sort((a,b)=>(a.date||"").localeCompare(b.date||"")||a.no.localeCompare(b.no));
+ return reply({ok:true,events:rows});
+}
+
+export async function operationsRoute(request,env,session,csrfOkay,access){
+ const db=env.DB,u=new URL(request.url),path=u.pathname,method=request.method;
+ if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
+ const kitchen=await kitchenMember(db,session);
+ if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
+ if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ const itemPath=path.match(/^\/api\/ops\/kitchen\/event\/([a-z0-9-]{1,64})$/i);
+ if(path==="/api/ops/kitchen/catalog"&&method==="GET"){
+  const r=await db.prepare("SELECT item_id AS id,zone,department,item_name AS name,unit,product_sku AS productSku,active FROM ops_kitchen_items WHERE active=1 ORDER BY zone,department,item_id").all();
+  return reply({ok:true,items:r.results||[]});
+ }
+ if(itemPath&&method==="GET"){
+  const found=await eventContext(db,session,access,itemPath[1],kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  const [quantities,sections,packs,sheet]=await Promise.all([
+   db.prepare("SELECT item_id AS itemId,session_name AS session,quantity,revision FROM ops_kitchen_session_qty WHERE event_id=?").bind(itemPath[1]).all(),
+   db.prepare("SELECT zone,department,required,reviewed_at AS reviewedAt,reviewed_by AS reviewedBy FROM ops_kitchen_section_review WHERE event_id=?").bind(itemPath[1]).all(),
+   db.prepare("SELECT item_id AS itemId,required,prepare_qty AS prepareQty,override_reason AS reason FROM ops_kitchen_event_packing WHERE event_id=?").bind(itemPath[1]).all(),
+   db.prepare("SELECT status,revision FROM ops_event_sheet WHERE event_id=?").bind(itemPath[1]).first()
+  ]);
+  return reply({ok:true,event:await details(db,found.event),sheetStatus:sheet?.status||"Not started",
+   quantities:quantities.results||[],sections:sections.results||[],packs:packs.results||[]});
+ }
+ if(path==="/api/ops/kitchen/quantity"&&method==="POST"){
+  const x=await body(request),id=x?.eventId,found=await eventContext(db,session,access,id,kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  if(!canKitchenEdit(access,kitchen))return fail("ROLE_FORBIDDEN",403);
+  if(!validId(x.itemId)||!text(x.session,48)||x.session.length>48||x.session.startsWith("__")||
+   (x.quantity!==null&&!whole(x.quantity,1000000))||!whole(x.expectedRevision,1000000))return fail("INVALID_QUANTITY");
+  if(!(found.event.sessions||[]).some(s=>s.name===x.session))return fail("UNKNOWN_SESSION");
+  const item=await db.prepare("SELECT item_id FROM ops_kitchen_items WHERE item_id=? AND active=1").bind(x.itemId).first();
+  if(!item)return fail("UNKNOWN_KITCHEN_ITEM",404);
+  const result=await db.prepare(
+   "INSERT INTO ops_kitchen_session_qty(event_id,item_id,session_name,quantity,revision,updated_by) VALUES(?,?,?,?,1,?) "+
+   "ON CONFLICT(event_id,item_id,session_name) DO UPDATE SET quantity=excluded.quantity,revision=revision+1,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE revision=?"
+  ).bind(id,x.itemId,x.session,x.quantity,session.id,x.expectedRevision).run();
+  if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
+  await audit(db,id,"kitchen",x.itemId,"quantity",session.id,{session:x.session,quantity:x.quantity});
+  return reply({ok:true,revision:x.expectedRevision+1});
+ }
+ if(path==="/api/ops/kitchen/packing"&&method==="POST"){
+  const x=await body(request),found=await eventContext(db,session,access,x?.eventId,kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  if(!canKitchenEdit(access,kitchen))return fail("ROLE_FORBIDDEN",403);
+  const row=await db.prepare("SELECT zone FROM ops_kitchen_items WHERE item_id=? AND active=1").bind(x.itemId||"").first();
+  if(!row||![true,false,null].includes(x.required)||!([null].includes(x.prepareQty)||whole(x.prepareQty,1000000))||text(x.reason||"",250)===null)return fail("INVALID_PACKING");
+  if(x.prepareQty!==null&&row.zone!=="PURPLE")return fail("OVERRIDE_ONLY_FOR_PURPLE");
+  if(x.prepareQty!==null&&!x.reason?.trim())return fail("OVERRIDE_REASON_REQUIRED");
+  await db.prepare("INSERT INTO ops_kitchen_event_packing(event_id,item_id,required,prepare_qty,override_reason,updated_by) VALUES(?,?,?,?,?,?) "+
+    "ON CONFLICT(event_id,item_id) DO UPDATE SET required=excluded.required,prepare_qty=excluded.prepare_qty,override_reason=excluded.override_reason,updated_by=excluded.updated_by,updated_at=unixepoch()")
+   .bind(x.eventId,x.itemId,x.required===null?null:Number(x.required),x.prepareQty,x.reason||"",session.id).run();
+  await audit(db,x.eventId,"kitchen",x.itemId,"packing",session.id,{required:x.required,prepareQty:x.prepareQty});
+  return reply({ok:true});
+ }
+ if(path==="/api/ops/kitchen/section"&&method==="POST"){
+  const x=await body(request),found=await eventContext(db,session,access,x?.eventId,kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  if(!canKitchenEdit(access,kitchen))return fail("ROLE_FORBIDDEN",403);
+  if(!["PURPLE","GREEN"].includes(x.zone)||!text(x.department,90)||![true,false,null].includes(x.required)||typeof x.reviewed!=="boolean")return fail("INVALID_SECTION");
+  const exists=await db.prepare("SELECT 1 FROM ops_kitchen_items WHERE zone=? AND department=? AND active=1").bind(x.zone,x.department).first();
+  if(!exists)return fail("UNKNOWN_SECTION");
+  await db.prepare("INSERT INTO ops_kitchen_section_review(event_id,zone,department,required,reviewed_at,reviewed_by) VALUES(?,?,?,?,?,?) "+
+  "ON CONFLICT(event_id,zone,department) DO UPDATE SET required=excluded.required,reviewed_at=excluded.reviewed_at,reviewed_by=excluded.reviewed_by")
+   .bind(x.eventId,x.zone,x.department,x.required===null?null:Number(x.required),x.reviewed?Math.floor(Date.now()/1000):null,x.reviewed?session.id:null).run();
+  await audit(db,x.eventId,"kitchen-section",x.zone+":"+x.department,"review",session.id,{required:x.required,reviewed:x.reviewed});
+  return reply({ok:true});
+ }
+ const es=path.match(/^\/api\/ops\/event-sheet\/([a-z0-9-]{1,64})$/i);
+ if(es){
+  const found=await eventContext(db,session,access,es[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
+  const prev=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(es[1]).first();
+  if(method==="GET")return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:JSON.parse(prev.payload),plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at}:null});
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+  const x=await body(request);
+  if(prev?.status==="Final")return fail("FINAL_EVENT_LOCKED",409);
+  if(!obj(x?.data)||!whole(x.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||
+    JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
+  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence"];
+  if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
+  const plannerApproved=x.plannerApproved===true;
+  const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
+  if(x.clientApproved===true&&(!isManager(access)||!clientEvidence))return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
+  const clientApproved=x.clientApproved===true||!!prev?.client_approved_at;
+  const status=clientApproved&&plannerApproved?"Final":plannerApproved?"Planner Reviewed":"Draft";
+  const rev=(prev?.revision||0)+1;
+  const result=await db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) VALUES(?,?,?,?,?,?,?) "+
+    "ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,status=excluded.status,payload=excluded.payload,planner_approved_at=excluded.planner_approved_at,client_approved_at=excluded.client_approved_at,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_event_sheet.revision=?")
+   .bind(es[1],rev,status,JSON.stringify(x.data),plannerApproved?Math.floor(Date.now()/1000):null,clientApproved?Math.floor(Date.now()/1000):null,session.id,x.expectedRevision).run();
+  if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
+  await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status});
+  return reply({ok:true,revision:rev,status});
+ }
+ const venuePath=path.match(/^\/api\/ops\/venue-prep\/([a-z0-9-]{1,64})$/i);
+ if(venuePath){
+  const found=await eventContext(db,session,access,venuePath[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
+  const prev=await db.prepare("SELECT * FROM ops_venue_miseenplace WHERE event_id=?").bind(venuePath[1]).first();
+  if(method==="GET")return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,data:JSON.parse(prev.payload),status:prev.status,recipient:prev.recipient_email,sentAt:prev.sent_at}:null});
+  if(method!=="POST"||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+  const x=await body(request);
+  if(!whole(x?.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||!Array.isArray(x.lines)||x.lines.length>600||
+     !x.lines.every(l=>text(l.item,180)&&whole(l.quantity,1000000)&&text(l.hall||"",100)!==null&&text(l.note||"",500)!==null)||
+     !["Draft","Reviewed"].includes(x.status)||text(x.recipient||"",180)===null)return fail("INVALID_VENUE_PREP");
+  const rev=(prev?.revision||0)+1;
+  const result=await db.prepare("INSERT INTO ops_venue_miseenplace(event_id,revision,payload,status,recipient_email,updated_by) VALUES(?,?,?,?,?,?) "+
+   "ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,status=excluded.status,recipient_email=excluded.recipient_email,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_venue_miseenplace.revision=?")
+   .bind(venuePath[1],rev,JSON.stringify({lines:x.lines}),x.status,x.recipient||"",session.id,x.expectedRevision).run();
+  if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
+  await audit(db,venuePath[1],"venue-prep",venuePath[1],"revision",session.id,{revision:rev,status:x.status});
+  return reply({ok:true,revision:rev,status:x.status,sendEnabled:false});
+ }
+ if(path==="/api/ops/finance/extras"&&["GET","POST"].includes(method)){
+  const id=method==="GET"?u.searchParams.get("eventId"):(await request.clone().json().catch(()=>({}))).eventId;
+  const found=await eventContext(db,session,access,id,kitchen);
+  if(!found||!(isFinance(access)||canPlannerEdit(session,access,found.event)))return fail("EVENT_NOT_FOUND",404);
+  if(method==="GET"){
+   const rows=await db.prepare("SELECT * FROM ops_finance_extras WHERE event_id=? ORDER BY created_at DESC,id").bind(id).all();
+   return reply({ok:true,extras:rows.results||[]});
+  }
+  if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+  const x=await body(request),extra=cleanExtra(x);if(!extra)return fail("INVALID_ADDITION");
+  const rid=crypto.randomUUID();
+  await db.prepare("INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,note,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(rid,id,extra.category,extra.description,extra.quantity,extra.units,extra.unitCostPence,extra.unitSalePence,extra.vatBasisPoints,extra.note,session.id,session.id).run();
+  await audit(db,id,"finance-extra",rid,"created",session.id,{category:extra.category,description:extra.description});
+  return reply({ok:true,id:rid,status:"Draft"},201);
+ }
+ const extraPath=path.match(/^\/api\/ops\/finance\/extras\/([a-f0-9-]{36})$/i);
+ if(extraPath&&method==="PATCH"){
+  const old=await db.prepare("SELECT * FROM ops_finance_extras WHERE id=?").bind(extraPath[1]).first();
+  if(!old)return fail("ADDITION_NOT_FOUND",404);
+  const found=await eventContext(db,session,access,old.event_id,kitchen);
+  if(!found||!canPlannerEdit(session,access,found.event)&&!isFinance(access))return fail("ROLE_FORBIDDEN",403);
+  const x=await body(request);
+  if(!whole(x?.expectedRevision,100000)||x.expectedRevision!==old.revision)return fail("REVISION_CONFLICT",409);
+  const changingValues=x.values!==undefined;
+  if(changingValues){
+   if(!canPlannerEdit(session,access,found.event)||old.client_status==="Accepted"||old.billing_status!=="Unbilled")return fail("APPROVED_EXTRA_LOCKED",409);
+   const v=cleanExtra(x.values);if(!v)return fail("INVALID_ADDITION");
+   const res=await db.prepare("UPDATE ops_finance_extras SET category=?,description=?,quantity=?,units=?,unit_cost_pence=?,unit_sale_pence=?,vat_basis_points=?,note=?,client_status='Draft',revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=?")
+    .bind(v.category,v.description,v.quantity,v.units,v.unitCostPence,v.unitSalePence,v.vatBasisPoints,v.note,session.id,old.id,old.revision).run();
+   if(!res.meta?.changes)return fail("REVISION_CONFLICT",409);
+  }else{
+   if(!isFinance(access))return fail("FINANCE_APPROVAL_REQUIRED",403);
+   const status=x.clientStatus;
+   if(!["Sent","Accepted","Rejected"].includes(status))return fail("INVALID_APPROVAL");
+   const evidence=text(x.evidence||"",500);
+   if(["Accepted","Rejected"].includes(status)&&!evidence)return fail("CLIENT_EVIDENCE_REQUIRED");
+   const res=await db.prepare("UPDATE ops_finance_extras SET client_status=?,note=note||?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=?")
+    .bind(status,evidence?"\nClient evidence: "+evidence:"",session.id,old.id,old.revision).run();
+   if(!res.meta?.changes)return fail("REVISION_CONFLICT",409);
+  }
+  await audit(db,old.event_id,"finance-extra",old.id,"revised",session.id,{revision:old.revision+1,clientStatus:x.clientStatus||"Draft"});
+  return reply({ok:true,revision:old.revision+1});
+ }
+ if(path==="/api/ops/finance/ledger"&&["GET","POST"].includes(method)){
+  if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
+  if(method==="GET"){
+   const id=u.searchParams.get("eventId");const found=await eventContext(db,session,access,id,kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
+   const [rows,contract]=await Promise.all([
+    db.prepare("SELECT * FROM ops_finance_ledger WHERE event_id=? ORDER BY entry_date DESC,created_at DESC").bind(id).all(),
+    db.prepare("SELECT * FROM ops_finance_contracts WHERE event_id=?").bind(id).first()
+   ]);
+   return reply({ok:true,entries:rows.results||[],contract:contract||null});
+  }
+  const x=await body(request),found=await eventContext(db,session,access,x?.eventId,kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  if(!["Invoice","Payment","Credit","Supplier Bill","Supplier Payment"].includes(x.entryType)||!positive(x.amountPence,1e9)||
+     !date(x.entryDate)||text(x.reference||"",120)===null||text(x.description||"",400)===null)return fail("INVALID_LEDGER_ENTRY");
+  if(x.reference){
+   const old=await db.prepare("SELECT 1 FROM ops_finance_ledger WHERE event_id=? AND entry_type=? AND reference=?").bind(x.eventId,x.entryType,x.reference).first();
+   if(old)return fail("DUPLICATE_FINANCE_REFERENCE",409);
+  }
+  const rid=crypto.randomUUID();
+  await db.prepare("INSERT INTO ops_finance_ledger(id,event_id,entry_type,amount_pence,entry_date,reference,description,created_by) VALUES(?,?,?,?,?,?,?,?)")
+   .bind(rid,x.eventId,x.entryType,x.amountPence,x.entryDate,x.reference||"",x.description||"",session.id).run();
+  await audit(db,x.eventId,"finance-ledger",rid,"created",session.id,{entryType:x.entryType,amountPence:x.amountPence});
+  return reply({ok:true,id:rid},201);
+ }
+ if(path==="/api/ops/finance/contract"&&method==="POST"){
+  if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
+  const x=await body(request),found=await eventContext(db,session,access,x?.eventId,kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  if(!whole(x.salePence,1e11)||!whole(x.costPence,1e11)||!whole(x.expectedRevision,100000)||text(x.reference||"",120)===null||text(x.note||"",400)===null)return fail("INVALID_CONTRACT");
+  const result=await db.prepare("INSERT INTO ops_finance_contracts(event_id,original_sale_pence,original_cost_pence,reference,note,updated_by) VALUES(?,?,?,?,?,?) "+
+  "ON CONFLICT(event_id) DO UPDATE SET original_sale_pence=excluded.original_sale_pence,original_cost_pence=excluded.original_cost_pence,reference=excluded.reference,note=excluded.note,revision=revision+1,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE revision=?")
+   .bind(x.eventId,x.salePence,x.costPence,x.reference||"",x.note||"",session.id,x.expectedRevision).run();
+  if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
+  await audit(db,x.eventId,"finance-contract",x.eventId,"revised",session.id,{revision:x.expectedRevision+1});
+  return reply({ok:true,revision:x.expectedRevision+1});
+ }
+ if(path==="/api/ops/finance/overview"&&method==="GET"){
+  if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
+  const events=(await overview(db,session,access,kitchen)).json?await (await overview(db,session,access,kitchen)).json():{events:[]};
+  const [extras,ledger,contracts]=await Promise.all([
+   db.prepare("SELECT event_id,client_status,quantity,units,unit_cost_pence,unit_sale_pence FROM ops_finance_extras").all(),
+   db.prepare("SELECT event_id,entry_type,amount_pence FROM ops_finance_ledger").all(),
+   db.prepare("SELECT event_id,original_sale_pence,original_cost_pence FROM ops_finance_contracts").all()
+  ]);
+  const calc=events.events.map(e=>{
+   const ex=(extras.results||[]).filter(x=>x.event_id===e.id),entries=(ledger.results||[]).filter(x=>x.event_id===e.id),contract=(contracts.results||[]).find(x=>x.event_id===e.id);
+   const accepted=ex.filter(x=>x.client_status==="Accepted").reduce((n,x)=>n+x.quantity*x.units*x.unit_sale_pence,0);
+   const pending=ex.filter(x=>x.client_status!=="Accepted"&&x.client_status!=="Rejected").reduce((n,x)=>n+x.quantity*x.units*x.unit_sale_pence,0);
+   const sum=t=>entries.filter(x=>x.entry_type===t).reduce((n,x)=>n+x.amount_pence,0);
+   return {...e,originalSalePence:contract?.original_sale_pence??null,acceptedExtrasPence:accepted,pendingExtrasPence:pending,
+     revisedSalePence:(contract?.original_sale_pence||0)+accepted,
+     invoicePence:sum("Invoice"),paymentsPence:sum("Payment"),creditsPence:sum("Credit"),
+     outstandingPence:sum("Invoice")-sum("Payment")-sum("Credit"),
+     supplierBillsPence:sum("Supplier Bill"),supplierPaidPence:sum("Supplier Payment")};
+  });
+  return reply({ok:true,events:calc});
+ }
+ if(path==="/api/ops/routing"&&["GET","POST"].includes(method)){
+  if(!isManager(access))return fail("ADMIN_REQUIRED",403);
+  if(method==="GET"){
+   const r=await db.prepare("SELECT * FROM ops_routing_rules ORDER BY priority DESC,updated_at DESC").all();
+   return reply({ok:true,rules:r.results||[]});
+  }
+  const x=await body(request);
+  if(!validId(x?.productSku)||text(x.venueId||"",64)===null||text(x.hireType||"",80)===null||
+   !["Warehouse","Warehouse-ALC","Venue provided"].includes(x.source)&&!/^Supplier: [^\x00-\x1f]{1,120}$/.test(x.source||"")||
+   !whole(x.priority,10000)||typeof x.enabled!=="boolean")return fail("INVALID_ROUTING_RULE");
+  const id=crypto.randomUUID();
+  await db.prepare("INSERT INTO ops_routing_rules(id,product_sku,venue_id,hire_type,source,priority,enabled,updated_by) VALUES(?,?,?,?,?,?,?,?)")
+   .bind(id,x.productSku,x.venueId||"",x.hireType||"",x.source,x.priority,Number(x.enabled),session.id).run();
+  await audit(db,"","routing",id,"created",session.id,{productSku:x.productSku,source:x.source,venueId:x.venueId});
+  return reply({ok:true,id},201);
+ }
+ if(path==="/api/ops/kitchen/team"&&method==="POST"){
+  if(!isManager(access))return fail("ADMIN_REQUIRED",403);
+  const x=await body(request);
+  if(!validId(x?.userId)||typeof x.enabled!=="boolean")return fail("INVALID_TEAM_ACCESS");
+  const account=await db.prepare("SELECT id FROM auth_users WHERE id=?").bind(x.userId).first();
+  if(!account)return fail("USER_NOT_FOUND",404);
+  if(x.enabled)await db.prepare("INSERT INTO ops_team_access(user_id,team_role,granted_by) VALUES(?,'Kitchen',?) ON CONFLICT(user_id) DO UPDATE SET team_role='Kitchen',granted_by=excluded.granted_by,granted_at=unixepoch()").bind(x.userId,session.id).run();
+  else await db.prepare("DELETE FROM ops_team_access WHERE user_id=?").bind(x.userId).run();
+  await audit(db,"","team",x.userId,"access",session.id,{enabled:x.enabled});
+  return reply({ok:true});
+ }
+ return fail("NOT_FOUND",404);
+}
