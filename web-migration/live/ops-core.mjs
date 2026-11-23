@@ -157,7 +157,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const plannerApproved=x.plannerApproved===true;
   const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
   if(x.clientApproved===true&&(!isManager(access)||!clientEvidence))return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
-  const clientApproved=x.clientApproved===true||!!prev?.client_approved_at;
+  const oldData=prev?.payload||"{}";
+  const revised=oldData!==JSON.stringify(x.data);
+  const clientApproved=x.clientApproved===true||(!revised&&!!prev?.client_approved_at);
   const status=clientApproved&&plannerApproved?"Final":plannerApproved?"Planner Reviewed":"Draft";
   const rev=(prev?.revision||0)+1;
   const result=await db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) VALUES(?,?,?,?,?,?,?) "+
@@ -267,7 +269,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  }
  if(path==="/api/ops/finance/overview"&&method==="GET"){
   if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
-  const events=(await overview(db,session,access,kitchen)).json?await (await overview(db,session,access,kitchen)).json():{events:[]};
+  const events=await (await overview(db,session,access,kitchen)).json();
   const [extras,ledger,contracts]=await Promise.all([
    db.prepare("SELECT event_id,client_status,quantity,units,unit_cost_pence,unit_sale_pence FROM ops_finance_extras").all(),
    db.prepare("SELECT event_id,entry_type,amount_pence FROM ops_finance_ledger").all(),
