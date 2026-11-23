@@ -47,7 +47,7 @@ Review every pending migration including 0019-0026. Avoid running production see
 
 ## Backup remote database before any migration
 ```powershell
-$backup = "C:\PO-Raga-D1-backup-$(Get-Date -Format yyyyMMdd-HHmmss).sql"
+$backup = Join-Path $env:USERPROFILE ("PO-Raga-D1-backup-{0}.sql" -f (Get-Date -Format "yyyyMMdd-HHmmss"))
 npx.cmd wrangler d1 export DB --remote --config .\wrangler.production.toml --output $backup
 Get-Item $backup | Select-Object FullName,Length
 ```
