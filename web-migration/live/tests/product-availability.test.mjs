@@ -71,3 +71,9 @@ test("Unit equipment inventory is optional, zero is tracked and values are valid
  for(const bad of ["-1","1.5","1000001"])assert.throws(()=>applyMasterPatch("ingredients",matrix,"patch",{index:1,changes:{unit_inventory_qty:bad}}),/INVALID_UNIT_INVENTORY/);
  assert.throws(()=>applyMasterPatch("ingredients",[header,record(101,"Water","Unit")],"patch",{index:1,changes:{unit_inventory_qty:"5"}}),/INVALID_UNIT_INVENTORY/);
 });
+
+test("Warehouse matching keeps four Thali materials distinct while accepting stainless steel alias",()=>{
+ assert.equal(warehouseRef("Stainless Steel Thali"),warehouseRef("Steel Thali"));
+ const keys=["Thali","Steel Thali","Compartment Thali","EPNS Thali","Copper Thali"].map(warehouseRef);
+ assert.equal(new Set(keys).size,5,"Each variant must have a distinct product match");
+});

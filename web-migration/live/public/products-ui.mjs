@@ -36,9 +36,20 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  if(mayAdd)productTools.append(
   action("+ Add warehouse item",()=>startNew({warehouse:true})),
   action("+ Unit equipment",()=>startNew({warehouse:true,equipment:""})),
-  action("+ Thali type",()=>startNew({warehouse:true,equipment:"Thali"})),
+
   action("+ Katori type",()=>startNew({warehouse:true,equipment:"Katori"})),
   action("+ Add glass crate",()=>startNew({glass:true,warehouse:true,equipment:"Glassware"})));
+ if(mayAdd){
+  const thaliQuick=element("select");
+  thaliQuick.setAttribute("aria-label","Add standard Thali variant to Products");
+  thaliQuick.append(new Option("+ Add Thali variant…",""),...["Steel","Compartment","EPNS","Copper"].map(type=>new Option(type+" Thali",type)));
+  thaliQuick.addEventListener("change",()=>{
+   const type=thaliQuick.value;
+   if(type)startNew({warehouse:true,equipment:type+" Thali"});
+   thaliQuick.value="";
+  });
+  productTools.append(thaliQuick);
+ }
  const filter=element("select"),label=element("label","Availability ");
  filter.append(new Option("All products and references",""),...columns(m).map(c=>new Option(c.name,c.key)),
   new Option("Supplier to assign","needs-supplier"),new Option("Unmatched products","unmatched"));

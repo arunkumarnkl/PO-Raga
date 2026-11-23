@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {deliveryRows,suggestion,items,cleanOrder,glassCrateSize,suggestedRoute,venueFacility,reuseWithinHall,unitRoute,venueRoute} from "../public/cclg-engine.mjs";
+import {deliveryRows,suggestion,items,cleanOrder,glassCrateSize,suggestedRoute,venueFacility,reuseWithinHall,unitRoute,venueRoute,thaliQuantity,defaultKatoriPerThali} from "../public/cclg-engine.mjs";
 import {openCCLG} from "../public/cclg-ui.mjs";
 test("Crates round upward per hall, including same-hall reuse and exact multiples",()=>{
  const cells=[{hall:"East",qty:25},{hall:"East",qty:23},{hall:"Grand",qty:1}];
@@ -238,4 +238,40 @@ test("Dedicated Ice PO opens from a Planning event, prefills Unit bags and saves
  const doc=renderCCLGPrintDocument({kind:"Ice",event,venue,order:saved});
  assert.match(doc,/PURCHASE ORDER · ICE/);
  assert.match(doc,/Ice bags/);
+});
+
+test("Compartment Thali defaults to 2 Katoris per ordered Thali, with manual override",()=>{
+ const dinner={name:"Dinner",pax:100};
+ const setting={style:"Buffet",thali:true,thaliType:"Compartment"};
+ assert.equal(thaliQuantity(100),105);
+ assert.equal(defaultKatoriPerThali("Compartment"),2);
+ assert.equal(suggestion("THALI",dinner,setting),105);
+ assert.equal(suggestion("KATORI",dinner,setting),210);
+ assert.equal(suggestion("KATORI",dinner,{...setting,katori:1}),105);
+ assert.equal(suggestion("KATORI",dinner,{...setting,katori:0}),0);
+ assert.equal(suggestion("KATORI",dinner,{style:"Buffet",thali:true,thaliType:"Copper",katori:3}),315);
+ for(const thaliType of ["Steel","Compartment","EPNS","Copper"]){
+  const normalized=cleanOrder({sessions:{Dinner:{style:"Buffet",thali:true,thaliType,qty:{}}}});
+  assert.equal(normalized.sessions.Dinner.thaliType,thaliType);
+ }
+ assert.equal(cleanOrder({sessions:{Dinner:{style:"Buffet",thali:true,qty:{}}}}).sessions.Dinner.thaliType,"Steel");
+ assert.throws(()=>cleanOrder({sessions:{Dinner:{style:"Buffet",thaliType:"Wrong",qty:{}}}}),/valid Thali type/);
+});
+
+test("CCLG UI exposes existing Products SKUs for both Thali and Katori, not separate item copies",async()=>{
+ let html="";
+ const root={querySelectorAll:()=>[],querySelector:()=>({textContent:""})};
+ const event={no:"T-001",date:"2026-12-12",sessions:[{name:"Dinner",pax:100,hall:"Main"}],
+  cclg:{sessions:{Dinner:{style:"Buffet",thali:true,thaliType:"Compartment",qty:{}}}}};
+ openCCLG({event,venue:{name:"Venue"},products:[],equipmentProducts:[{id:"123",name:"Compartment Thali"},{id:"456",name:"EPNS Thali"},{id:"789",name:"Steel Katori"}],
+  suppliers:[],show:(_title,markup)=>{html=markup;},host:()=>root,save:async()=>true});
+ await root.onclick({target:{closest:()=>({dataset:{step:"1"},hasAttribute:k=>k==="data-step",matches:()=>false})}});
+ assert.match(html,/data-p="thaliType"/);
+ assert.match(html,/Katoris per Thali/);
+ await root.onclick({target:{closest:()=>({dataset:{step:"2"},hasAttribute:k=>k==="data-step",matches:()=>false})}});
+ assert.match(html,/data-id="THALI" data-line="sku"/);
+ assert.match(html,/value="123">Compartment Thali/);
+ assert.match(html,/value="456">EPNS Thali/);
+ assert.match(html,/data-id="KATORI" data-line="sku"/);
+ assert.match(html,/value="789">Steel Katori/);
 });
