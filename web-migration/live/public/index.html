@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ragasaan Operations Studio</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./operations-theme.css"></head><body>
+<title>Ragasaan Operations Studio</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./operations-workspaces.css"><link rel="stylesheet" href="./operations-theme.css"></head><body>
 <header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
  <button type="button" id="open-dashboard" class="secondary">Dashboard</button><button type="button" id="open-staffing" class="secondary" hidden>Staffing</button><button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-planning-report" class="secondary" hidden>Report</button><button type="button" id="open-po" class="secondary">Drinks PO</button><button type="button" id="open-cclg" class="secondary" hidden>CCLG PO</button><button type="button" id="open-linen" class="secondary" hidden>Linen PO</button><button type="button" id="open-furniture" class="secondary" hidden>Furniture PO</button><button type="button" id="open-ice" class="secondary" hidden>Ice PO</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
- <button type="button" id="open-stock" class="secondary" data-operations-link hidden>Stock &amp; Unit Control</button><button type="button" id="open-dispatch" class="secondary" hidden aria-hidden="true">From Unit</button>
+ <button type="button" id="open-stock" class="secondary" data-operations-link hidden>Warehouse Dispatch</button><button type="button" id="open-dispatch" class="secondary" hidden aria-hidden="true">From Unit</button><button type="button" id="open-ops-kitchen" class="secondary" hidden>Kitchen</button><button type="button" id="open-ops-event-sheet" class="secondary" hidden>Event Sheet</button><button type="button" id="open-ops-finance" class="secondary" hidden>Finance</button><button type="button" id="open-ops-routing" class="secondary" hidden>Smart Routing</button>
  <button type="button" id="open-menu-studio" class="secondary" hidden>Menu Studio</button><button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button><button id="open-planning-admin" class="secondary" hidden>Planning Admin</button>
  <details id="self-account"><summary>My account</summary><button id="open-password" class="secondary">Change password</button></details><button id="logout" class="secondary">Sign out</button><small id="who"></small>
 </nav></header>
@@ -36,7 +36,7 @@
   <button type="button" data-ops-target="open-menu-studio" data-ops-module="menu"><span class="ops-icon" aria-hidden="true">◒</span>Menu Studio</button>
   <button type="button" data-ops-target="open-recipes" data-ops-module="recipes" aria-label="Recipe Book"><span class="ops-icon" aria-hidden="true">▣</span>Recipe Book</button>
   <button type="button" data-ops-target="open-planning-report" data-ops-module="reports"><span class="ops-icon" aria-hidden="true">▥</span>Reports</button>
-  <button type="button" data-ops-target="open-stock" data-ops-module="stock"><span class="ops-icon" aria-hidden="true">▢</span>Unit &amp; Stock</button>
+  <button type="button" data-ops-target="open-stock" data-ops-module="stock"><span class="ops-icon" aria-hidden="true">▢</span>Warehouse Dispatch</button><button type="button" data-ops-target="open-ops-kitchen" data-ops-module="kitchen" hidden><span class="ops-icon" aria-hidden="true">♧</span>Kitchen Team</button><button type="button" data-ops-target="open-ops-event-sheet" data-ops-module="event" hidden><span class="ops-icon" aria-hidden="true">▣</span>Event Sheet</button><button type="button" data-ops-target="open-ops-finance" data-ops-module="finance" hidden><span class="ops-icon" aria-hidden="true">£</span>Finance</button><button type="button" data-ops-target="open-ops-routing" data-ops-module="routing" hidden><span class="ops-icon" aria-hidden="true">⚙</span>Smart Routing</button>
   <button type="button" data-ops-target="open-admin-studio" data-ops-module="admin"><span class="ops-icon" aria-hidden="true">⚙</span>Master Settings</button>
  </nav>
  <div class="ops-sidebar-footer"><span aria-hidden="true">♧</span><em>Hospitality Operations<br>in One Platform</em></div>
@@ -109,6 +109,12 @@
  </div>
  <div class="ops-menu-workspace-actions"><button type="button" class="secondary" data-ops-target="open-planning">Select event in Weekly Planning</button><button type="button" class="secondary" data-ops-target="open-dashboard">Return to dashboard</button></div>
 </section>
+
+<section id="ops-dispatch-workspace" class="panel ops-operations-workspace" hidden></section>
+<section id="ops-kitchen-workspace" class="panel ops-operations-workspace" hidden></section>
+<section id="ops-event-workspace" class="panel ops-operations-workspace" hidden></section>
+<section id="ops-finance-workspace" class="panel ops-operations-workspace" hidden></section>
+<section id="ops-routing-workspace" class="panel ops-operations-workspace" hidden></section>
 
 <section id="planning-workspace" class="panel planning-workspace" hidden><div id="planning-host"></div></section>
 <section class="panel po-live-workspace" id="po-workspace" hidden>
