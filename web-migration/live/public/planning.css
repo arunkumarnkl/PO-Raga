@@ -434,3 +434,50 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .cclg-extra-row select[data-extra-base]{width:calc(100% - 32px);display:inline-block;font-size:11px;min-height:27px}
 .cclg-extra-row .cclg-extra-remove{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;border:1px solid var(--line);background:transparent;color:var(--danger,#853b3b);padding:0;min-height:23px;height:23px;width:23px;margin-left:4px;font-size:16px;font-weight:600}
 .cclg-extra-row :is(input[data-extra-line="variety"],select[data-extra-line="source"]){width:100%;min-width:0;font-size:11px;min-height:27px;height:27px;padding:3px 5px}
+
+
+/* Unified Operations contrast correction (shadow-root-local).
+   Global dashboard CSS cannot select controls inside #planning-host.shadowRoot.
+   Kept screen-only so printable Planning/Purchase Order documents remain white. */
+@media screen {
+ :host([data-ops-unified="true"]) {
+  --navy:#13243a; --text:#edf3fc; --muted:#bdcadb; --blue:#eac577;
+  --grid:#495e76; --pale:#213249; --line:#43556c; --paper:#17263c;
+  --ops-planning-accent:#efc874;
+  color:#edf3fc; background:#0b1221; color-scheme:dark;
+ }
+ :host([data-ops-unified="true"][data-po-theme="plum"]){--ops-planning-accent:#d6b8ff}
+ :host([data-ops-unified="true"][data-po-theme="sage"]){--ops-planning-accent:#a6e5bc}
+ :host([data-ops-unified="true"][data-po-theme="gold"]){--ops-planning-accent:#f2ca77}
+ :host([data-ops-unified="true"][data-po-theme="grey"]){--ops-planning-accent:#d4dfed}
+ :host([data-ops-unified="true"][data-po-theme="dark"]){--ops-planning-accent:#eac577}
+ :host([data-ops-unified="true"]) :is(#planning-shell,#screen,.panel,.grid,.tablewrap,.annual-month,dialog,.drawer-header,fieldset){
+  color:var(--text);border-color:var(--line);
+ }
+ :host([data-ops-unified="true"]) :is(.panel,.grid,.annual-month,dialog,.drawer-header,fieldset){
+  background:var(--paper);color:var(--text);
+ }
+ :host([data-ops-unified="true"]) :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){
+  background:#f8fafc!important;color:#192637!important;border:1px solid #899bb1!important;
+  -webkit-text-fill-color:#192637;
+ }
+ :host([data-ops-unified="true"]) :is(input,textarea)::placeholder{color:#607185!important;opacity:1}
+ :host([data-ops-unified="true"]) select option{background:#fff;color:#172439}
+ :host([data-ops-unified="true"]) button:not(.primary):not(.danger):not(.quiet){
+  background:#273950!important;color:#f4f7fb!important;border:1px solid #59718c!important;
+ }
+ :host([data-ops-unified="true"]) button.primary,
+ :host([data-ops-unified="true"]) nav button[aria-current="page"]{
+  background:#8a6333!important;color:#fff!important;border-color:#d7ab63!important;
+ }
+ :host([data-ops-unified="true"]) button:hover:not(:disabled){filter:brightness(1.12)}
+ :host([data-ops-unified="true"]) button:disabled{color:#c6d2df!important;opacity:.75}
+ :host([data-ops-unified="true"]) :is(label,legend,.muted,.field-hint,small){color:var(--muted)}
+ :host([data-ops-unified="true"]) :is(h1,h2,h3,h4,summary,strong){color:#f7f9ff}
+ :host([data-ops-unified="true"]) :is(table,tbody,tr,td){color:var(--text);border-color:var(--line)}
+ :host([data-ops-unified="true"]) :is(th,thead,.section td){color:var(--ops-planning-accent);background:#24364f;border-color:var(--line)}
+ :host([data-ops-unified="true"]) .badge{color:#172439}
+ :host([data-ops-unified="true"]) :is(button,input,select,textarea):focus-visible{
+  outline:2px solid var(--ops-planning-accent);outline-offset:2px
+ }
+}
