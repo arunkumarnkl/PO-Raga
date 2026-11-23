@@ -175,6 +175,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<div class="ops-work-actions"><button type="submit" class="primary">Save Event Sheet Draft</button></div></form>'+
    '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
    '. Client acceptance must be independently evidenced; it cannot be self-approved by the Planner.</p></section>';
+  const isAdmin=getProfile()?.policyRole==="Admin"||getProfile()?.role==="Admin";
+  out+='<section class="ops-work-panel"><h3>Event Sheet approval / department handover</h3>'+
+   '<p>Planner and Client must both approve the same material revision. Finance may review individually accepted extras earlier.</p>'+
+   '<div class="ops-work-actions"><span>Planner: <strong>'+esc(sheet.plannerApproved?"Approved":"Pending")+'</strong></span>'+
+   '<span>Client: <strong>'+esc(sheet.clientApproved?"Verified acceptance":"Pending")+'</strong></span></div>'+
+   (sheet.status==="Final"?'<p class="ops-work-note">Final revision locked; controlled amendment needed for future changes.</p>':
+   '<form data-ops-form="planner-approve"><button type="submit" class="secondary">Planner: Approve Current Revision</button></form>'+
+   (isAdmin?'<form data-ops-form="client-approve" class="ops-work-fields"><label>Client written acceptance evidence (reference / date)<input required maxlength="500" name="evidence" placeholder="Signed approval or email reference"></label><button type="submit">Admin: Verify Client Acceptance</button></form>':''))+'</section>';
   out+='<section class="ops-work-panel"><h3>Post-Contract Extras / Upselling</h3>'+extrasTable()+
    '<form data-ops-form="extra" class="ops-work-fields">'+
    '<label>Category<select name="category">'+["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"].map(t=>opt(t,t,"Other")).join("")+'</select></label>'+
@@ -319,7 +327,20 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const x=Object.fromEntries(new FormData(form).entries()),kind=form.dataset.opsForm;
   const done=async(msg)=>{await refresh();say(msg,true);const region=host().querySelector("[data-ops-status]");if(region)region.textContent=msg;};
   try{
-   if(kind==="event"){
+   if(kind==="planner-approve"){
+    if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before approving.");
+    await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
+      expectedRevision:state.sheet.sheet.revision,data:state.sheet.sheet.data,
+      plannerApproved:true,clientApproved:false});
+    await done("Planner approval recorded. Awaiting client acceptance verification.");
+   }else if(kind==="client-approve"){
+    if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before recording client acceptance.");
+    await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
+      expectedRevision:state.sheet.sheet.revision,
+      data:{...state.sheet.sheet.data,clientApprovalEvidence:x.evidence},
+      plannerApproved:false,clientApproved:true});
+    await done("Written client acceptance evidence recorded for this revision.");
+   }else if(kind==="event"){
     await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,
       data:{...state.sheet?.sheet?.data,...readEventForm(form)},plannerApproved:false,clientApproved:false});
     await loadEvents();await done("Event Sheet draft saved. Client approval remains required.");
