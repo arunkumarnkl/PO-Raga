@@ -154,8 +154,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
   const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
-  const oldData=prev?.payload||"{}";
-  const revised=oldData!==JSON.stringify(x.data);
+  const previousData=JSON.parse(prev?.payload||"{}");
+  const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
+  const revised=materialData(previousData)!==materialData(x.data);
   const plannerApproved=x.plannerApproved===true||(!revised&&!!prev?.planner_approved_at);
   const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
   if(x.clientApproved===true&&(!isManager(access)||!clientEvidence))return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
