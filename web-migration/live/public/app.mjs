@@ -69,7 +69,7 @@ function showWorkspaceTabs(group,activeId=""){
   b.className="ops-workspace-tab"+(id===activeId?" is-active":"");
   b.textContent=label;b.dataset.workspaceTarget=id;
   b.setAttribute("aria-current",id===activeId?"page":"false");
-  b.addEventListener("click",()=>{if(activeWorkspaceGroup===group&&activeWorkspaceTab===id)return;$(id)?.click();});
+  b.addEventListener("click",()=>{if(activeWorkspaceGroup===group&&activeWorkspaceTab===id)return;id==="open-po"?poUI.resume():$(id)?.click();});
   nav.append(b);
  }
  nav.hidden=false;
@@ -476,7 +476,7 @@ $("open-dashboard").addEventListener("click",()=>{showTool("dashboard-home");das
 $("open-purchase-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="purchase")return;
  const target=[lastPurchaseTab,"open-po","po-history-open","open-cclg","open-linen","open-furniture","open-ice"].find(id=>!$(id)?.hidden);
- if(target)$(target).click();
+ if(target)(target==="open-po"?poUI.resume():$(target).click());
 });
 $("open-menu-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="menu")return;
