@@ -83,7 +83,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
   if(!key(x?.taskKey)||!ROLES.includes(x.ownerRole)||!["",...ROLES].includes(x.reviewerRole)||
      !short(x.dueLabel,80)||!x.dueLabel.trim()||!["Required","When required","Full Hire"].includes(x.requirement)||
-     typeof x.enabled!=="boolean"||!integer(x.expectedRevision))return error("INVALID_PORTFOLIO_RULE");
+     typeof x.enabled!=="boolean"||!integer(x.expectedRevision)||x.ownerRole===x.reviewerRole)return error("INVALID_PORTFOLIO_RULE");
   const res=await db.prepare("UPDATE ops_portfolio_rules SET owner_role=?,reviewer_role=?,due_label=?,requirement=?,enabled=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE task_key=? AND revision=?")
    .bind(x.ownerRole,x.reviewerRole,x.dueLabel,x.requirement,Number(x.enabled),session.id,x.taskKey,x.expectedRevision).run();
   if(!res.meta?.changes)return error("REVISION_CONFLICT",409);
@@ -106,10 +106,17 @@ export async function portfolioRoute(request,env,session,csrfOkay){
  if(p==="/api/portfolio/events"&&method==="GET"){
   const data=await planning(db),out=[];
   const rows=eventList(data).sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
-  for(const e of rows)if(await visible(db,session,role,data,e)){
-   const assignments=await taskRows(db,e.id);
-   const active=(await allRules(db)).filter(r=>r.enabled&&(role==="Admin"||role==="Management"||r.ownerRole===role||r.reviewerRole===role));
-   const map=new Map(assignments.map(x=>[x.taskKey,x.status]));
+  const active=(await allRules(db)).filter(r=>r.enabled&&(role==="Admin"||role==="Management"||r.ownerRole===role||r.reviewerRole===role));
+  const taskStatuses=(await db.prepare("SELECT event_id,task_key,status FROM ops_portfolio_event_tasks").all()).results||[];
+  const byEvent=new Map();
+  for(const row of taskStatuses){if(!byEvent.has(row.event_id))byEvent.set(row.event_id,[]);byEvent.get(row.event_id).push(row);}
+  const finalEvents=["Operations","Kitchen"].includes(role)?
+   new Set(((await db.prepare("SELECT event_id FROM ops_event_sheet WHERE status='Final'").all()).results||[]).map(x=>x.event_id)):null;
+  for(const e of rows){
+   const canSee=finalEvents?finalEvents.has(e.id):await visible(db,session,role,data,e);
+   if(!canSee)continue;
+   const assignments=byEvent.get(e.id)||[];
+   const map=new Map(assignments.map(x=>[x.task_key,x.status]));
    out.push({...eventInfo(e,data),pending:active.filter(r=>!["Completed","Not required"].includes(map.get(r.taskKey)||"Not started")).length,records:assignments.length});
   }
   return response({ok:true,role,events:out});
@@ -140,6 +147,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   if(x.status==="Completed"&&!reviewer)return error("REVIEWER_CONFIRMATION_REQUIRED",403);
   if(!admin&&old?.status==="Completed"&&!reviewer)return error("REVIEWED_TASK_LOCKED",409);
   if(!admin&&x.status==="Completed"&&old?.status!=="Ready for review")return error("SUBMIT_FOR_REVIEW_FIRST",409);
+  if(x.status==="Completed"&&old?.status==="Completed"&&x.assignedUserId!==undefined&&x.assignedUserId!==old.assigned_user_id)return error("REOPEN_BEFORE_REASSIGN",409);
   if(!admin&&old?.assigned_user_id&&old.assigned_user_id!==session.id&&owns&&!reviewer)return error("TASK_ASSIGNED_TO_ANOTHER_USER",403);
   if(x.assignedUserId!==undefined&&!admin)return error("ADMIN_ASSIGNMENT_REQUIRED",403);
   const assigned=x.assignedUserId===undefined?old?.assigned_user_id||null:x.assignedUserId;
