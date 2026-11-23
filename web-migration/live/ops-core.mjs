@@ -1,4 +1,5 @@
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
+import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
 import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
 
@@ -78,7 +79,7 @@ async function details(db,event){
 }
 const isManager=a=>["OPM","GM"].includes(a.role);
 const isFinance=a=>["OPM","Finance"].includes(a.role);
-const canKitchenEdit=(a,k)=>a.role==="OPM"||k;
+const canKitchenEdit=(session,a,k)=>a.role==="OPM"||(k&&permitted(session,"kitchenPacking","edit"));
 const canPlannerEdit=(session,a,event)=>a.role==="OPM"||(a.role==="Planner"&&plannerOwnsEvent(session,event));
 async function body(request){try{return await request.json()}catch{return null}}
 function cleanExtra(x){
@@ -105,6 +106,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const kitchen=await kitchenMember(db,session);
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
+ if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
  const itemPath=path.match(/^\/api\/ops\/kitchen\/event\/([a-z0-9-]{1,64})$/i);
  if(path==="/api/ops/kitchen/catalog"&&method==="GET"){
@@ -126,7 +128,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(path==="/api/ops/kitchen/quantity"&&method==="POST"){
   const x=await body(request),id=x?.eventId,found=await eventContext(db,session,access,id,kitchen);
   if(!found)return fail("EVENT_NOT_FOUND",404);
-  if(!canKitchenEdit(access,kitchen))return fail("ROLE_FORBIDDEN",403);
+  if(!canKitchenEdit(session,access,kitchen))return fail("ROLE_FORBIDDEN",403);
   if(!validId(x.itemId)||!text(x.session,48)||x.session.length>48||x.session.startsWith("__")||
    (x.quantity!==null&&!whole(x.quantity,1000000))||!whole(x.expectedRevision,1000000))return fail("INVALID_QUANTITY");
   if(!(found.event.sessions||[]).some(s=>s.name===x.session))return fail("UNKNOWN_SESSION");
@@ -143,7 +145,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(path==="/api/ops/kitchen/packing"&&method==="POST"){
   const x=await body(request),found=await eventContext(db,session,access,x?.eventId,kitchen);
   if(!found)return fail("EVENT_NOT_FOUND",404);
-  if(!canKitchenEdit(access,kitchen))return fail("ROLE_FORBIDDEN",403);
+  if(!canKitchenEdit(session,access,kitchen))return fail("ROLE_FORBIDDEN",403);
   const row=await db.prepare("SELECT zone FROM ops_kitchen_items WHERE item_id=? AND active=1").bind(x.itemId||"").first();
   if(!row||![true,false,null].includes(x.required)||!([null].includes(x.prepareQty)||whole(x.prepareQty,1000000))||text(x.reason||"",250)===null)return fail("INVALID_PACKING");
   if(x.prepareQty!==null&&row.zone!=="PURPLE")return fail("OVERRIDE_ONLY_FOR_PURPLE");
@@ -157,7 +159,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(path==="/api/ops/kitchen/section"&&method==="POST"){
   const x=await body(request),found=await eventContext(db,session,access,x?.eventId,kitchen);
   if(!found)return fail("EVENT_NOT_FOUND",404);
-  if(!canKitchenEdit(access,kitchen))return fail("ROLE_FORBIDDEN",403);
+  if(!canKitchenEdit(session,access,kitchen))return fail("ROLE_FORBIDDEN",403);
   if(!["PURPLE","GREEN"].includes(x.zone)||!text(x.department,90)||![true,false,null].includes(x.required)||typeof x.reviewed!=="boolean")return fail("INVALID_SECTION");
   const exists=await db.prepare("SELECT 1 FROM ops_kitchen_items WHERE zone=? AND department=? AND active=1").bind(x.zone,x.department).first();
   if(!exists)return fail("UNKNOWN_SECTION");
@@ -171,7 +173,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(es){
   const found=await eventContext(db,session,access,es[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
   const prev=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(es[1]).first();
-  if(method==="GET")return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:JSON.parse(prev.payload),plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at}:null});
+  if(method==="GET"){
+   if(kitchen&&!access.role){
+    const raw=prev?JSON.parse(prev.payload):{};
+    const {menus=[],mealSetup={},courses=[],specialRequests=""}=raw;
+    return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:{menus,mealSetup,courses,specialRequests}}:null});
+   }
+   return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:JSON.parse(prev.payload),plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at}:null});
+  }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request);
@@ -198,6 +207,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  }
  const venuePath=path.match(/^\/api\/ops\/venue-prep\/([a-z0-9-]{1,64})$/i);
  if(venuePath){
+  if(kitchen&&!access.role)return fail("ROLE_FORBIDDEN",403);
   const found=await eventContext(db,session,access,venuePath[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
   const prev=await db.prepare("SELECT * FROM ops_venue_miseenplace WHERE event_id=?").bind(venuePath[1]).first();
   if(method==="GET"){
