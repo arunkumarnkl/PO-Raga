@@ -325,7 +325,7 @@ export const items = {
  ],
  "THALI": [
   "Warehouse",
-  "Steel thali",
+  "Thali (select variant)",
   "",
   false
  ],
