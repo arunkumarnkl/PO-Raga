@@ -218,7 +218,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
 let openedWorkspace=false;
 async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
- signedIn=profile;const label=profile.username+" · "+(profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Planner");
+ signedIn=profile;const label=profile.username+" · "+(profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Planner");
  $("who").textContent=label;
  $("self-account").hidden=profile.role==="Admin";
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
@@ -238,9 +238,10 @@ async function showProfile(profile){
  let opsAccess=false;
  try{await call("/api/ops/events");opsAccess=true;}catch{}
  const adminOps=profile.role==="Admin"||profile.policyRole==="Admin";
+ const kitchenOps=can(profile,"kitchenDashboard");
  const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance";
  const eventOps=adminOps||profile.policyRole==="Planner"||profile.planningRole==="Planner";
- for(const [id,enabled] of [["open-stock",opsAccess],["open-ops-kitchen",opsAccess],["open-ops-event-sheet",eventOps],["open-ops-finance",financeOps],["open-ops-routing",adminOps]]){
+ for(const [id,enabled] of [["open-stock",opsAccess&&can(profile,"kitchenPacking")||adminOps],["open-ops-kitchen",kitchenOps||adminOps],["open-ops-event-sheet",eventOps],["open-ops-finance",financeOps],["open-ops-routing",adminOps]]){
   const control=$(id);if(control)control.hidden=!enabled;
   for(const side of document.querySelectorAll('[data-ops-target="'+id+'"]'))side.hidden=!enabled;
  }
@@ -288,11 +289,12 @@ const accountAccess={
  "Planner · Planning only":{role:"Standard user",planningRole:"Planner",description:"View and edit assigned events without PO access."},
  "Finance":{role:"Bartenders",planningRole:"",finance:true,description:"View all staffing, rates and PO history."},
  "Bar Staff":{role:"Bartenders",planningRole:"",description:ROLE_DESCRIPTIONS.Bartenders},
+ "Kitchen":{role:"Bartenders",planningRole:"",kitchen:true,description:ROLE_DESCRIPTIONS.Kitchen},
  "Operations Manager":{role:"Admin",planningRole:"",description:ROLE_DESCRIPTIONS.Admin}
 };
 function accountLevel(user){
  const role=user.role,planningRole=role==="Standard user"?user.planning_role||"":"";
- return Object.entries(accountAccess).find(([,p])=>p.role===role&&p.planningRole===planningRole&&!!p.finance===Boolean(user.finance))?.[0]||"";
+ return Object.entries(accountAccess).find(([,p])=>p.role===role&&p.planningRole===planningRole&&!!p.finance===Boolean(user.finance)&&!!p.kitchen===Boolean(user.kitchen))?.[0]||"";
 }
 function accountLevelOptions(select,chosen="Planner"){
  select.replaceChildren(...Object.keys(accountAccess).map(label=>new Option(label,label)));select.value=chosen;
@@ -352,7 +354,7 @@ async function loadUsers(){
      if(!/^[A-Za-z0-9._-]{3,40}$/.test(login.value.trim())){notice.textContent=errorText.INVALID_USERNAME;return;}
      if(!window.confirm("Save changes for "+user.username+"? This signs the user out."))return;
      save.disabled=true;
-     try{await call("/api/admin/users/"+encodeURIComponent(user.id),"PATCH",{...accountAccess[select.value],finance:!!accountAccess[select.value].finance,plannerContactId:contact.disabled?"":contact.value,...(login.value.trim()!==user.username?{username:login.value.trim()}:{})});say("Account access updated.",true);await loadUsers();}
+     try{await call("/api/admin/users/"+encodeURIComponent(user.id),"PATCH",{...accountAccess[select.value],finance:!!accountAccess[select.value].finance,kitchen:!!accountAccess[select.value].kitchen,plannerContactId:contact.disabled?"":contact.value,...(login.value.trim()!==user.username?{username:login.value.trim()}:{})});say("Account access updated.",true);await loadUsers();}
      catch(e){notice.textContent=e.message;save.disabled=false;}
     });
     const newPassword=accountNode("input"),passLabel=accountNode("label","Temporary password"),reset=accountNode("button","Reset password");
@@ -440,7 +442,7 @@ function showNewRoleDescription(){
 newUserForm.elements.role.addEventListener("change",showNewRoleDescription);showNewRoleDescription();
 newUserForm.addEventListener("submit",async(event)=>{
  event.preventDefault();const form=event.currentTarget,values=fields(form);buttonBusy(form,true);
- try{await call("/api/admin/users","POST",{username:values.username,password:values.password,...accountAccess[values.role],plannerContactId:values.plannerContactId||""});
+ try{await call("/api/admin/users","POST",{username:values.username,password:values.password,...accountAccess[values.role],kitchen:!!accountAccess[values.role].kitchen,plannerContactId:values.plannerContactId||""});
   form.reset();showNewRoleDescription();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
