@@ -45,10 +45,15 @@ async function sessionFor(request,db){
  if(!session)return null;
  session.finance=session.role==="Bartenders"&&Number(session.finance)===1;
  const member=session.role==="Standard user"?await db.prepare("SELECT role FROM weekly_planning_members WHERE user_id=?").bind(session.id).first():null;
- session.policyRole=session.finance?"Finance":member?.role||session.role;
+ let kitchen=false;
+ if(session.role==="Bartenders"&&!session.finance){
+  try{kitchen=!!(await db.prepare("SELECT 1 FROM ops_team_access WHERE user_id=? AND team_role='Kitchen'").bind(session.id).first());}
+  catch(e){if(!/no such table/i.test(String(e.message)))throw e;}
+ }
+ session.policyRole=session.finance?"Finance":kitchen?"Kitchen":member?.role||session.role;
  let configured=null;
- if(["Admin","Finance","GM","Planner"].includes(session.policyRole)){
-  try{configured=(await db.prepare("SELECT permissions_json FROM po_role_policies WHERE role=?").bind(session.policyRole).first())?.permissions_json;}
+ if(["Admin","Finance","GM","Planner","Kitchen"].includes(session.policyRole)){
+  try{configured=(await db.prepare("SELECT permissions_json FROM "+(session.policyRole==="Kitchen"?"ops_kitchen_role_policies":"po_role_policies")+" WHERE role=?").bind(session.policyRole).first())?.permissions_json;}
   catch(e){if(!/no such table/i.test(e.message))throw e;}
  }else configured=session.permissions_json;
  try{session.permissions=configured?normalizePermissions(JSON.parse(configured),session.policyRole):defaults(session.policyRole);}
@@ -144,8 +149,16 @@ async function accessAssignment(db,id,info,role){
  if(!finance&&!contact)return [db.prepare("DELETE FROM auth_staff_access WHERE user_id=?").bind(id)];
  return [db.prepare("INSERT INTO auth_staff_access(user_id,finance,planner_contact_id) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET finance=excluded.finance,planner_contact_id=excluded.planner_contact_id").bind(id,finance?1:0,contact)];
 }
+function kitchenAssignment(db,id,info,role,actor){
+ if(info.kitchen!==undefined&&typeof info.kitchen!=="boolean")throw Error("INVALID_ROLE");
+ if(info.kitchen===true){
+  if(role!=="Bartenders"||info.finance===true||info.planningRole||info.plannerContactId)throw Error("INVALID_ROLE");
+  return [db.prepare("INSERT INTO ops_team_access(user_id,team_role,granted_by) VALUES(?,'Kitchen',?) ON CONFLICT(user_id) DO UPDATE SET team_role='Kitchen',granted_by=excluded.granted_by,granted_at=unixepoch()").bind(id,actor)];
+ }
+ return [db.prepare("DELETE FROM ops_team_access WHERE user_id=?").bind(id)];
+}
 async function listUsers(db){
- const result=await db.prepare("SELECT u.id,u.username,u.role,u.must_reset,u.created_at,m.role AS planning_role,a.finance,a.planner_contact_id,EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=u.id) AS protected FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username COLLATE NOCASE").all();
+ const result=await db.prepare("SELECT u.id,u.username,u.role,u.must_reset,u.created_at,m.role AS planning_role,a.finance,a.planner_contact_id,EXISTS (SELECT 1 FROM ops_team_access k WHERE k.user_id=u.id AND k.team_role='Kitchen') AS kitchen,EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=u.id) AS protected FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username COLLATE NOCASE").all();
  const lookup=await loadLookupMasters(db);
  return json({ok:true,users:result.results||[],plannerContacts:lookup.contacts.map(({id,name})=>({id,name}))});
 }
@@ -156,7 +169,7 @@ async function createUser(request,db,session){
   const id=crypto.randomUUID(),assignment=await accessAssignment(db,id,info,role);
   await db.batch([
    db.prepare("INSERT INTO auth_users (id,username,password_hash,role,must_reset,created_at) VALUES (?,?,?,?,?,?)").bind(id,username,await hashPassword(password),role,1,now()),
-   ...planningAssignment(db,id,info.planningRole||undefined),...assignment,
+   ...planningAssignment(db,id,info.planningRole||undefined),...assignment,...kitchenAssignment(db,id,info,role,session.id),
    db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_created",now())
   ]);
   return json({ok:true,id,username,role,planning_role:info.planningRole||null,mustReset:true},201);
@@ -180,7 +193,7 @@ async function updateRole(request,db,session,userId){
  try{
   const assignment=await accessAssignment(db,userId,info,role);
   await db.batch([
-   change,...planningAssignment(db,userId,info.planningRole),...assignment,
+   change,...planningAssignment(db,userId,info.planningRole),...assignment,...kitchenAssignment(db,userId,info,role,session.id),
    db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(userId),
    db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_role_changed",now())
   ]);
@@ -225,6 +238,7 @@ async function rolePermissions(request,db,session){
  if(request.method==="GET"){
   const rows=(await db.prepare("SELECT role,permissions_json,revision FROM auth_role_permissions").all()).results||[];
   try{rows.push(...((await db.prepare("SELECT role,permissions_json,revision FROM po_role_policies").all()).results||[]));}catch(e){if(!/no such table/i.test(e.message))throw e;}
+  try{rows.push(...((await db.prepare("SELECT role,permissions_json,revision FROM ops_kitchen_role_policies").all()).results||[]));}catch(e){if(!/no such table/i.test(e.message))throw e;}
   return json({ok:true,roles:POLICY_ROLES.map(role=>{
    const entry=rows.find(row=>row.role===role);
    if(!entry)return {role,revision:0,permissions:defaults(role)};
@@ -239,7 +253,7 @@ async function rolePermissions(request,db,session){
  if(!POLICY_ROLES.includes(info.role)||!Number.isSafeInteger(info.expectedRevision)||info.expectedRevision<0)return fault(422,"INVALID_PERMISSIONS");
  let permissions;try{permissions=normalizePermissions(info.permissions,info.role);}catch(e){return fault(422,e.message);}
  const args=[JSON.stringify(permissions),session.id,now(),info.role,info.expectedRevision];
- const roleTable=["Standard user","Bartenders"].includes(info.role)?"auth_role_permissions":"po_role_policies";
+ const roleTable=info.role==="Kitchen"?"ops_kitchen_role_policies":["Standard user","Bartenders"].includes(info.role)?"auth_role_permissions":"po_role_policies";
  const stmt=info.expectedRevision===0?
   db.prepare("INSERT OR IGNORE INTO "+roleTable+"(permissions_json,updated_by,updated_at,role,revision) VALUES (?,?,?,?,?+1)"):
   db.prepare("UPDATE "+roleTable+" SET permissions_json=?,updated_by=?,updated_at=?,revision=revision+1 WHERE role=? AND revision=?");
