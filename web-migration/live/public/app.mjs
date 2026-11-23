@@ -30,6 +30,51 @@ function installTitleEditors(admin){
   if(node.tagName==="LEGEND")node.parentElement.insertBefore(edit,node.nextSibling);else node.after(edit);
  }
 }
+// Keep the existing PO, Staffing, Menu Studio and Recipe Book screens, but present
+// them as grouped application workspaces. Existing draft and saved PO storage
+// remains unchanged; the tabs only select an existing feature view.
+let activeWorkspaceGroup="",activeWorkspaceTab="",recipeWorkspaceView="drinks";
+let lastPurchaseTab="open-po",lastMenuTab="open-menu-studio";
+const purchaseTabs=[
+ ["open-po","Drinks PO"],
+ ["open-cclg","CCLG PO"],
+ ["open-linen","Linen PO"],
+ ["open-furniture","Furniture PO"],
+ ["open-ice","Ice PO"],
+ ["po-history-open","Saved POs"]
+];
+const menuTabs=[
+ ["open-menu-studio","Menu Studio"],
+ ["open-food-recipes","Food Recipes & Menu Cards"],
+ ["open-recipes","Drinks Recipes"]
+];
+function showWorkspaceTabs(group,activeId=""){
+ const nav=$("ops-workspace-tabs");if(!nav)return;
+ activeWorkspaceGroup=group||"";
+ activeWorkspaceTab=activeId||"";
+ nav.replaceChildren();
+ if(!group){nav.hidden=true;return;}
+ const title=document.createElement("strong");
+ title.className="ops-workspace-tabs-title";
+ title.textContent=group==="purchase"?"Purchase Orders":group==="staffing"?"Staffing":"Menu & Recipe Book";
+ nav.append(title);
+ if(group==="staffing"){
+  const note=document.createElement("span");note.className="ops-workspace-tabs-note";
+  note.textContent="Staff Planning · Event shifts · Opening / Closing · Break hours";
+  nav.append(note);nav.hidden=false;dashboard.highlight("staffing");return;
+ }
+ const entries=(group==="purchase"?purchaseTabs:menuTabs).filter(([id])=>!$(id)?.hidden);
+ for(const [id,label] of entries){
+  const b=document.createElement("button");b.type="button";
+  b.className="ops-workspace-tab"+(id===activeId?" is-active":"");
+  b.textContent=label;b.dataset.workspaceTarget=id;
+  b.setAttribute("aria-current",id===activeId?"page":"false");
+  b.addEventListener("click",()=>{if(activeWorkspaceGroup===group&&activeWorkspaceTab===id)return;$(id)?.click();});
+  nav.append(b);
+ }
+ nav.hidden=false;
+ dashboard.highlight(group==="purchase"?"purchaseGroup":"menuGroup");
+}
  const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace"];
  const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing"];
  function showTool(active){
@@ -43,6 +88,11 @@ function installTitleEditors(admin){
   if(active!=="admin-studio")$("admin").hidden=true;
   const operation=active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="recipe-catalogue"?"recipes":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":active==="ops-dispatch-workspace"?"stock":active==="ops-finance-workspace"?"finance":active==="ops-kitchen-workspace"?"kitchen":active==="ops-event-workspace"?"event":active==="ops-routing-workspace"?"routing":"dashboard";
   dashboard.highlight(operation);
+  if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
+  else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
+  else if(active==="menu-workspace"){lastMenuTab="open-menu-studio";showWorkspaceTabs("menu","open-menu-studio");}
+  else if(active==="recipe-catalogue"){const target=recipeWorkspaceView==="food"?"open-food-recipes":"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
+  else showWorkspaceTabs(null);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
  }
 function recipeResults(){
@@ -166,6 +216,9 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
  const epoch=planningEpoch;
  try{
   showTool("planning-workspace");
+  const poTab=tab==="CCLG"?"open-cclg":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":"";
+  if(poTab){lastPurchaseTab=poTab;showWorkspaceTabs("purchase",poTab);}
+  else if(tab==="Staff")showWorkspaceTabs("staffing","open-staffing");
   if(!planningUI){
    if(!planningMountPromise){
     planningMountPromise=(async()=>{
@@ -206,6 +259,8 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   if(epoch!==planningEpoch)return;
   if(marker&&marker!=="fresh-order")await planningUI.refresh(planId,marker);
   if(epoch!==planningEpoch)return;
+  if(poTab)showWorkspaceTabs("purchase",poTab);
+  else if(tab==="Staff")showWorkspaceTabs("staffing","open-staffing");
   const activeButton=tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
   for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
   $(activeButton)?.setAttribute("aria-current","page");
@@ -240,6 +295,11 @@ async function showProfile(profile){
  let opsAccess=false;
  try{await call("/api/ops/events");opsAccess=true;}catch{}
  const adminOps=profile.role==="Admin"||profile.policyRole==="Admin";
+ const purchaseEnabled=can(profile,"orders");
+ const menuEnabled=can(profile,"recipeBook")||can(profile,"recipes")||["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
+ $("open-purchase-group").hidden=!purchaseEnabled;
+ $("open-menu-group").hidden=!menuEnabled;
+ $("open-food-recipes").hidden=!can(profile,"recipeBook");
  const kitchenOps=can(profile,"kitchenDashboard");
  const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance";
  const eventOps=adminOps||profile.policyRole==="Planner"||profile.planningRole==="Planner";
@@ -413,6 +473,24 @@ $("logout").addEventListener("click",async()=>{
  catch(e){say(e.message);}
 });
 $("open-dashboard").addEventListener("click",()=>{showTool("dashboard-home");dashboard.open(signedIn);});
+$("open-purchase-group").addEventListener("click",()=>{
+ if(activeWorkspaceGroup==="purchase")return;
+ const target=[lastPurchaseTab,"open-po","po-history-open","open-cclg","open-linen","open-furniture","open-ice"].find(id=>!$(id)?.hidden);
+ if(target)$(target).click();
+});
+$("open-menu-group").addEventListener("click",()=>{
+ if(activeWorkspaceGroup==="menu")return;
+ const target=[lastMenuTab,"open-menu-studio","open-food-recipes","open-recipes"].find(id=>!$(id)?.hidden);
+ if(target)$(target).click();
+});
+$("open-food-recipes").addEventListener("click",async()=>{
+ if(!can(signedIn,"recipeBook"))return;
+ try{
+  recipeWorkspaceView="food";showTool("recipe-catalogue");
+  await foodBook.open();
+ }catch(e){say(e.message);}
+});
+
 $("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-studio").hidden)return;showTool("menu-workspace");menuArchive.open();});
 $("open-staffing").addEventListener("click",()=>openPlanningPanel("Staff"));
 $("ops-menu-master-open").addEventListener("click",()=>{if($("open-admin-studio").hidden)return;$("open-admin-studio").click();document.querySelector('[data-admin-tab="menustudio"]')?.click();});
@@ -432,7 +510,7 @@ $("open-ops-routing").addEventListener("click",()=>{showTool("ops-routing-worksp
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
 $("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin"));
 
-$("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}showTool("recipe-catalogue");foodBook.drinks();recipeResults();}catch(e){say(e.message);}});
+$("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}recipeWorkspaceView="drinks";showTool("recipe-catalogue");foodBook.drinks();recipeResults();}catch(e){say(e.message);}});
 $("close-recipes").addEventListener("click",()=>{showTool(null);$("open-recipes").focus();});
 $("recipe-filter").addEventListener("input",recipeResults);
 const newUserForm=$("new-user-form");
@@ -454,6 +532,8 @@ mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLog
 const dashboard=mountOperationsDashboard({call,$,can,navigate:id=>$(id)?.click()});
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
  const foodBook=mountFoodRecipeBook({call,$,say});
+$("recipe-tab-food").addEventListener("click",()=>{recipeWorkspaceView="food";lastMenuTab="open-food-recipes";showWorkspaceTabs("menu","open-food-recipes");});
+$("recipe-tab-drinks").addEventListener("click",()=>{recipeWorkspaceView="drinks";lastMenuTab="open-recipes";showWorkspaceTabs("menu","open-recipes");});
 const operations=mountOperationsWorkspaces({call,say,$,getProfile:()=>signedIn,navigate:mode=>{
  if(mode==="blue")openPlanningPanel("Dispatch");
  else if(mode==="stock")openPlanningPanel("Stock");
