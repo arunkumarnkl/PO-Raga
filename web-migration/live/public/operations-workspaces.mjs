@@ -297,6 +297,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     const data=readEventForm(form),list=data.menus;
     if(a==="add-menu")list.push({session:event()?.sessions?.[0]?.name||"",course:"",servingType:"Buffet",time:"",dishes:[]});
     else list.splice(Number(b.dataset.index),1);
+    if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
     state.sheet.sheet.data={...state.sheet.sheet.data,...data,menus:list};
     render();return;
    }
