@@ -604,3 +604,33 @@ body.ops-unified #workspace .ops-workspace-tab:focus-visible{outline:2px solid #
  body.ops-unified #workspace .ops-workspace-tab{font-size:11px;padding:6px 9px}
 }
 @media print{body.ops-unified #workspace #ops-workspace-tabs{display:none!important}}
+
+
+/* Portfolio Allocation: compact Admin matrix and event responsibility view.
+   Apply only to interactive screens; never modify print/export templates. */
+@media screen{
+ body.ops-unified #workspace .ops-portfolio-table{width:100%;border-collapse:collapse;min-width:780px;font-size:12px;line-height:1.3;color:#eff5fc}
+ body.ops-unified #workspace .ops-portfolio-table :is(th,td){border-right:1px solid #3c4d64;border-bottom:1px solid #40516a;padding:6px 8px;vertical-align:middle}
+ body.ops-unified #workspace .ops-portfolio-table th{text-align:left;background:#253a53;color:#f8d9a5;font-weight:700}
+ body.ops-unified #workspace .ops-portfolio-table td{background:#192a40;color:#eef3fb}
+ body.ops-unified #workspace .ops-portfolio-table td small{display:block;color:#b9c9dc;font-size:10px;padding-top:3px}
+ body.ops-unified #workspace .ops-portfolio-table :is(input:not([type="checkbox"]),select){
+  color:#1b283b!important;background:#f8fbff!important;border:1px solid #8fa2b8!important;
+  min-width:85px;max-width:240px;width:100%;min-height:28px;box-sizing:border-box;
+  border-radius:5px;padding:4px 7px;font-size:12px
+ }
+ body.ops-unified #workspace .ops-portfolio-table :is(input,select,button):focus-visible{outline:2px solid var(--ops-gold,#eec476);outline-offset:2px}
+ body.ops-unified #workspace .ops-portfolio-table input[type="checkbox"]{width:16px;height:16px;accent-color:#b28a47}
+ body.ops-unified #workspace .ops-portfolio-table button{min-height:28px;padding:5px 9px;font-size:11px;border-radius:5px}
+ body.ops-unified #workspace .ops-portfolio-people{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:7px;margin-top:10px}
+ body.ops-unified #workspace .ops-portfolio-person{display:flex;gap:9px;align-items:center;flex-wrap:wrap;padding:9px 12px;border:1px solid #455a73;background:#203149;border-radius:7px;color:#f2f5fc;font-size:12px}
+ body.ops-unified #workspace .ops-portfolio-person input{flex:0 0 16px;width:16px;height:16px;accent-color:#b28a47}
+ body.ops-unified #workspace .ops-portfolio-person span{font-weight:650}
+ body.ops-unified #workspace .ops-portfolio-person small{color:#c4d2e2;font-size:10px}
+ body.ops-unified #workspace .ops-portfolio-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 12px;border:1px solid #465b74;border-radius:8px;background:#22334b;color:#f2f7ff}
+ body.ops-unified #workspace .ops-portfolio-summary strong{color:var(--ops-gold,#f1cd85)}
+ body.ops-unified #workspace #admin-portfolio-root{display:flex;flex-direction:column;gap:12px;min-width:0}
+ body.ops-unified #workspace #admin-portfolio-root :is(.ops-work-panel,.ops-work-header){background:#18293e;color:#edf3fc;border-color:#41566e}
+ body.ops-unified #workspace #ops-portfolio-workspace .ops-work-tools label{color:#e3eefd}
+ body.ops-unified #workspace #ops-portfolio-workspace .ops-work-tools select{color:#17253a;background:#f9fbfe;border:1px solid #98a9ba;max-width:min(58vw,540px)}
+}
