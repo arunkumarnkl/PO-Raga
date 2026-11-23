@@ -1,0 +1,156 @@
+// Independent accountability assignment; does not grant PO/Staffing data permissions.
+// Existing API permission checks continue to control actual document creation.
+import {plannerOwnsEvent} from "./weekly-planning.mjs";
+const ROLES=["Planner","Operations","Kitchen","Finance","Management"];
+const STATUSES=["Not started","In progress","Ready for review","Completed","Blocked","Not required"];
+const response=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+const error=(msg,status=422)=>response({ok:false,error:msg},status);
+const key=x=>typeof x==="string"&&/^[a-z0-9][a-z0-9-]{0,63}$/i.test(x);
+const integer=x=>Number.isSafeInteger(x)&&x>=0&&x<=1000000;
+const short=(x,max)=>typeof x==="string"&&x.length<=max&&!/[\x00-\x08\x0e-\x1f]/.test(x);
+async function me(db,s){
+ if(s.role==="Admin")return "Admin";
+ if(s.policyRole==="Kitchen")return "Kitchen";
+ if(s.policyRole==="Finance"||s.finance)return "Finance";
+ if(s.policyRole==="GM")return "Management";
+ if(s.policyRole==="Planner"||s.role==="Standard user")return "Planner";
+ if(s.role==="Bartenders"){
+  const ops=await db.prepare("SELECT 1 FROM ops_portfolio_members WHERE user_id=?").bind(s.id).first();
+  if(ops)return "Operations";
+ }
+ return "";
+}
+async function planning(db){
+ const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();
+ return row?JSON.parse(row.payload):{events:[],venues:[]};
+}
+const eventList=d=>Array.isArray(d.events)?d.events:[];
+async function visible(db,s,role,data,e){
+ if(!e)return false;
+ if(["Admin","Management","Finance"].includes(role))return true;
+ if(role==="Planner")return plannerOwnsEvent(s,e);
+ if(["Kitchen","Operations"].includes(role)){
+  const row=await db.prepare("SELECT status FROM ops_event_sheet WHERE event_id=?").bind(e.id).first();
+  return row?.status==="Final";
+ }
+ return false;
+}
+const eventInfo=(e,data)=>({
+ id:e.id,no:e.no||e.id,date:e.date||"",venue:(data.venues||[]).find(v=>v.id===e.venueId)?.name||e.venueName||e.venueId||"",
+ planner:e.plannerId||"",hireType:e.hireType||""
+});
+async function audit(db,eventId,type,id,action,user,payload){
+ await db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) VALUES(?,?,?,?,?,?,?)")
+ .bind(crypto.randomUUID(),eventId||"",type,id,action,JSON.stringify(payload),user).run();
+}
+async function allRules(db){
+ return (await db.prepare("SELECT task_key AS taskKey,label,category,owner_role AS ownerRole,reviewer_role AS reviewerRole,due_label AS dueLabel,requirement,enabled,revision FROM ops_portfolio_rules ORDER BY category,label").all()).results||[];
+}
+async function taskRows(db,id){
+ return (await db.prepare("SELECT task_key AS taskKey,status,assigned_user_id AS assignedUserId,note,revision,completed_at AS completedAt,reviewed_at AS reviewedAt,updated_by AS updatedBy,updated_at AS updatedAt FROM ops_portfolio_event_tasks WHERE event_id=?").bind(id).all()).results||[];
+}
+async function actor(db,id){
+ const u=await db.prepare("SELECT id,username,role FROM auth_users WHERE id=?").bind(id).first();
+ if(!u)return "";
+ const status=await db.prepare("SELECT finance FROM auth_user_access WHERE user_id=?").bind(id).first();
+ if(u.role==="Admin")return "Admin";
+ if(status?.finance)return "Finance";
+ if(u.role==="Standard user")return "Planner";
+ if(u.role==="Bartenders"){
+  const ops=await db.prepare("SELECT 1 FROM ops_portfolio_members WHERE user_id=?").bind(id).first();
+  if(ops)return "Operations";
+  const kitchen=await db.prepare("SELECT 1 FROM ops_team_access WHERE user_id=? AND team_role='Kitchen'").bind(id).first();
+  if(kitchen)return "Kitchen";
+ }
+ return "";
+}
+export async function portfolioRoute(request,env,session,csrfOkay){
+ const db=env.DB,p=new URL(request.url).pathname,method=request.method,admin=session.role==="Admin";
+ if(method!=="GET"&&!csrfOkay(request,session))return error("CSRF_CHECK_FAILED",403);
+ let role;try{role=await me(db,session);}catch(e){return error("PORTFOLIO_SETUP_REQUIRED",503);}
+ if(!role)return error("PORTFOLIO_ROLE_NOT_ASSIGNED",403);
+ if(p==="/api/portfolio/config"&&method==="GET"){
+  if(!admin)return error("ADMIN_REQUIRED",403);
+  const accounts=(await db.prepare("SELECT id,username,role FROM auth_users WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id) ORDER BY username LIMIT 500").all()).results||[];
+  const members=(await db.prepare("SELECT user_id AS userId,role FROM ops_portfolio_members").all()).results||[];
+  return response({ok:true,rules:await allRules(db),members,accounts});
+ }
+ if(p==="/api/portfolio/config"&&method==="POST"){
+  if(!admin)return error("ADMIN_REQUIRED",403);
+  let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
+  if(!key(x?.taskKey)||!ROLES.includes(x.ownerRole)||!["",...ROLES].includes(x.reviewerRole)||
+     !short(x.dueLabel,80)||!x.dueLabel.trim()||!["Required","When required","Full Hire"].includes(x.requirement)||
+     typeof x.enabled!=="boolean"||!integer(x.expectedRevision))return error("INVALID_PORTFOLIO_RULE");
+  const res=await db.prepare("UPDATE ops_portfolio_rules SET owner_role=?,reviewer_role=?,due_label=?,requirement=?,enabled=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE task_key=? AND revision=?")
+   .bind(x.ownerRole,x.reviewerRole,x.dueLabel,x.requirement,Number(x.enabled),session.id,x.taskKey,x.expectedRevision).run();
+  if(!res.meta?.changes)return error("REVISION_CONFLICT",409);
+  await audit(db,"","portfolio-rule",x.taskKey,"updated",session.id,{ownerRole:x.ownerRole,reviewerRole:x.reviewerRole,requirement:x.requirement});
+  return response({ok:true,revision:x.expectedRevision+1});
+ }
+ if(p==="/api/portfolio/members"&&method==="POST"){
+  if(!admin)return error("ADMIN_REQUIRED",403);
+  let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
+  if(!key(x?.userId)||typeof x.enabled!=="boolean")return error("INVALID_MEMBER");
+  const u=await db.prepare("SELECT u.id,u.role,COALESCE(a.finance,0) AS finance FROM auth_users u LEFT JOIN auth_user_access a ON a.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(x.userId).first();
+  if(!u||u.role!=="Bartenders"||u.finance)return error("ACCOUNT_NOT_ELIGIBLE_FOR_OPERATIONS",403);
+  const kitchen=await db.prepare("SELECT 1 FROM ops_team_access WHERE user_id=?").bind(x.userId).first();
+  if(kitchen)return error("KITCHEN_ACCOUNT_CANNOT_BECOME_OPERATIONS",409);
+  if(x.enabled)await db.prepare("INSERT INTO ops_portfolio_members(user_id,role,assigned_by) VALUES(?,'Operations',?) ON CONFLICT(user_id) DO UPDATE SET assigned_by=excluded.assigned_by,assigned_at=unixepoch()").bind(x.userId,session.id).run();
+  else await db.prepare("DELETE FROM ops_portfolio_members WHERE user_id=?").bind(x.userId).run();
+  await audit(db,"","portfolio-member",x.userId,"assigned",session.id,{operations:x.enabled});
+  return response({ok:true});
+ }
+ if(p==="/api/portfolio/events"&&method==="GET"){
+  const data=await planning(db),out=[];
+  const rows=eventList(data).sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
+  for(const e of rows)if(await visible(db,session,role,data,e)){
+   const assignments=await taskRows(db,e.id);
+   out.push({...eventInfo(e,data),pending:assignments.filter(x=>x.status!=="Completed"&&x.status!=="Not required").length,records:assignments.length});
+  }
+  return response({ok:true,role,events:out});
+ }
+ const found=p.match(/^\/api\/portfolio\/event\/([a-z0-9-]{1,64})$/i);
+ if(found&&method==="GET"){
+  const data=await planning(db),e=eventList(data).find(e=>e.id===found[1]);
+  if(!(await visible(db,session,role,data,e)))return error("EVENT_NOT_FOUND",404);
+  const rules=(await allRules(db)).filter(x=>x.enabled&&
+   (role==="Admin"||x.ownerRole===role||x.reviewerRole===role||
+    role==="Planner"||role==="Management"||role==="Finance"));
+  const tasks=await taskRows(db,e.id),map=new Map(tasks.map(x=>[x.taskKey,x]));
+  return response({ok:true,event:eventInfo(e,data),role,
+    tasks:rules.map(x=>({...x,record:map.get(x.taskKey)||{status:"Not started",assignedUserId:null,note:"",revision:0}}))});
+ }
+ if(p==="/api/portfolio/task"&&method==="POST"){
+  let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
+  if(!key(x?.eventId)||!key(x.taskKey)||!STATUSES.includes(x.status)||!integer(x.expectedRevision)||
+   !short(x.note||"",1000)||(["Blocked","Not required"].includes(x.status)&&!x.note?.trim()))return error("INVALID_TASK_UPDATE");
+  const data=await planning(db),e=eventList(data).find(e=>e.id===x.eventId);
+  if(!(await visible(db,session,role,data,e)))return error("EVENT_NOT_FOUND",404);
+  const rule=await db.prepare("SELECT owner_role,reviewer_role,enabled FROM ops_portfolio_rules WHERE task_key=?").bind(x.taskKey).first();
+  if(!rule?.enabled)return error("TASK_DISABLED",404);
+  const old=await db.prepare("SELECT * FROM ops_portfolio_event_tasks WHERE event_id=? AND task_key=?").bind(x.eventId,x.taskKey).first();
+  if((old?.revision||0)!==x.expectedRevision)return error("REVISION_CONFLICT",409);
+  const owns=admin||role===rule.owner_role,reviewer=admin||(rule.reviewer_role===role&&role!=="");
+  if(!owns&&!reviewer)return error("TASK_NOT_ASSIGNED_TO_ROLE",403);
+  if(x.status==="Completed"&&!reviewer)return error("REVIEWER_CONFIRMATION_REQUIRED",403);
+  if(!admin&&old?.assigned_user_id&&old.assigned_user_id!==session.id&&owns&&!reviewer)return error("TASK_ASSIGNED_TO_ANOTHER_USER",403);
+  if(x.assignedUserId!==undefined&&!admin)return error("ADMIN_ASSIGNMENT_REQUIRED",403);
+  const assigned=x.assignedUserId===undefined?old?.assigned_user_id||null:x.assignedUserId;
+  if(assigned!==null&&(!key(assigned)||!await db.prepare("SELECT 1 FROM auth_users WHERE id=?").bind(assigned).first()))return error("UNKNOWN_ASSIGNEE");
+  const changedAt=Math.floor(Date.now()/1000),rev=x.expectedRevision+1;
+  const completed=x.status==="Completed"?session.id:null;
+  if(!old){
+   if(x.expectedRevision!==0)return error("REVISION_CONFLICT",409);
+   const result=await db.prepare("INSERT OR IGNORE INTO ops_portfolio_event_tasks(event_id,task_key,status,assigned_user_id,note,revision,completed_by,completed_at,reviewed_by,reviewed_at,updated_by) VALUES(?,?,?,?,?,1,?,?,?,?,?)")
+    .bind(x.eventId,x.taskKey,x.status,assigned,x.note||"",completed,completed?changedAt:null,completed,completed?changedAt:null,session.id).run();
+   if(!result.meta?.changes)return error("REVISION_CONFLICT",409);
+  }else{
+   const result=await db.prepare("UPDATE ops_portfolio_event_tasks SET status=?,assigned_user_id=?,note=?,revision=revision+1,completed_by=?,completed_at=?,reviewed_by=?,reviewed_at=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND task_key=? AND revision=?")
+    .bind(x.status,assigned,x.note||"",completed,completed?changedAt:null,completed,completed?changedAt:null,session.id,x.eventId,x.taskKey,x.expectedRevision).run();
+   if(!result.meta?.changes)return error("REVISION_CONFLICT",409);
+  }
+  await audit(db,x.eventId,"portfolio-task",x.taskKey,"status",session.id,{status:x.status,assignee:assigned,revision:rev});
+  return response({ok:true,revision:rev});
+ }
+ return error("NOT_FOUND",404);
+}
