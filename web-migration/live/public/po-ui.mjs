@@ -1602,7 +1602,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  $("po-history-venue").addEventListener("change",async()=>{
   clearArchivePreview();try{await loadHistory(true);}catch(e){say("Could not filter by venue: "+e.message);}
  });
- $("po-history-close").addEventListener("click",()=>{showTool(null);$("po-history-open").focus();});
+ $("po-history-close").addEventListener("click",()=>{if(options){showTool("po-workspace");applyPOControls();updateReview();if(dirty)scheduleCalculation();}else showTool("dashboard-home");});
  $("po-history-more").addEventListener("click",async()=>{try{await loadHistory(false);}catch(e){say("Could not load older orders: "+e.message);}});
  $("po-manual-kind").addEventListener("change",manualKind);
  $("po-manual-add").addEventListener("click",()=>{
