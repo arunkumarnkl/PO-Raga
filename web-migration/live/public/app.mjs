@@ -3,6 +3,7 @@ import {mountPoUI} from "./po-ui.mjs";
 import {mountAdminUI} from "./admin-ui.mjs";
 import {mountOperationsDashboard} from "./operations-dashboard.mjs";
 import {mountMenuArchive} from "./operations-menu-archive.mjs";
+import {mountOperationsWorkspaces} from "./operations-workspaces.mjs";
 // Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
@@ -28,8 +29,8 @@ function installTitleEditors(admin){
   if(node.tagName==="LEGEND")node.parentElement.insertBefore(edit,node.nextSibling);else node.after(edit);
  }
 }
- const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace"];
- const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio"];
+ const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace"];
+ const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing"];
  function showTool(active){
   if(active!=="po-workspace")poUI.leave();
   toolPanels.forEach((id,i)=>{
@@ -37,9 +38,9 @@ function installTitleEditors(admin){
    if(id===active)$(toolButtons[i]).setAttribute("aria-current","page");
    else $(toolButtons[i]).removeAttribute("aria-current");
   });
-  for(const id of ["open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch"])$(id).removeAttribute("aria-current");
+  for(const id of ["open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
-  const operation=active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="recipe-catalogue"?"recipes":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":"dashboard";
+  const operation=active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="recipe-catalogue"?"recipes":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":active==="ops-dispatch-workspace"?"stock":active==="ops-finance-workspace"?"finance":active==="ops-kitchen-workspace"?"kitchen":active==="ops-event-workspace"?"event":active==="ops-routing-workspace"?"routing":"dashboard";
   dashboard.highlight(operation);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
  }
@@ -234,6 +235,15 @@ async function showProfile(profile){
  $("open-planning-report").hidden=$("open-planning").hidden;
  $("open-planning-admin").hidden=true;
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
+ let opsAccess=false;
+ try{await call("/api/ops/events");opsAccess=true;}catch{}
+ const adminOps=profile.role==="Admin"||profile.policyRole==="Admin";
+ const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance";
+ const eventOps=adminOps||profile.policyRole==="Planner"||profile.planningRole==="Planner";
+ for(const [id,enabled] of [["open-stock",opsAccess],["open-ops-kitchen",opsAccess],["open-ops-event-sheet",eventOps],["open-ops-finance",financeOps],["open-ops-routing",adminOps]]){
+  const control=$(id);if(control)control.hidden=!enabled;
+  for(const side of document.querySelectorAll('[data-ops-target="'+id+'"]'))side.hidden=!enabled;
+ }
  $("open-cclg").hidden=profile.planningOnly||!can(profile,"orders")||!can(profile,"planning");
  $("open-linen").hidden=$("open-cclg").hidden;
  $("open-furniture").hidden=$("open-cclg").hidden;
@@ -409,7 +419,11 @@ $("open-ice").addEventListener("click",()=>openPlanningPanel("Ice",null,"fresh-o
 $("po-history-open").addEventListener("click",()=>{$("stored-po-type").value="Drinks";});
 $("stored-po-type").addEventListener("change",e=>{if(e.target.value!=="Drinks"){selectedHistoryKind=e.target.value;openPlanningPanel("Order history");}});
 $("open-planning-report").addEventListener("click",()=>openPlanningPanel("Report"));
-$("open-stock").addEventListener("click",()=>openPlanningPanel("Stock"));
+$("open-stock").addEventListener("click",()=>{showTool("ops-dispatch-workspace");operations.open("dispatch");});
+$("open-ops-kitchen").addEventListener("click",()=>{showTool("ops-kitchen-workspace");operations.open("kitchen");});
+$("open-ops-event-sheet").addEventListener("click",()=>{showTool("ops-event-workspace");operations.open("event");});
+$("open-ops-finance").addEventListener("click",()=>{showTool("ops-finance-workspace");operations.open("finance");});
+$("open-ops-routing").addEventListener("click",()=>{showTool("ops-routing-workspace");operations.open("routing");});
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
 $("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin"));
 
@@ -434,4 +448,10 @@ const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlan
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onRecipesChanged:()=>{cachedRecipes=null;}});
 const dashboard=mountOperationsDashboard({call,$,can,navigate:id=>$(id)?.click()});
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
+const operations=mountOperationsWorkspaces({call,say,$,getProfile:()=>signedIn,navigate:mode=>{
+ if(mode==="blue")openPlanningPanel("Dispatch");
+ else if(mode==="stock")openPlanningPanel("Stock");
+ else if(mode==="menu")$("open-menu-studio").click();
+ else if(mode==="dispatch")$("open-stock").click();
+}});
 start();
