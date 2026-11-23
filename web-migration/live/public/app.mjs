@@ -6,6 +6,7 @@ import {mountMenuArchive} from "./operations-menu-archive.mjs";
 import {mountOperationsWorkspaces} from "./operations-workspaces.mjs";
 import {mountFoodRecipeBook} from "./food-recipe-ui.mjs";
 import {mountPortfolioUI} from "./portfolio-ui.mjs";
+import {mountAdditionalRecordsUI} from "./admin-additional-records-ui.mjs";
 // Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
@@ -537,7 +538,8 @@ newUserForm.addEventListener("submit",async(event)=>{
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:(plan,marker)=>openPlanningPanel("Plan",plan,marker)});
 const portfolioUI=mountPortfolioUI({call,$,say});
-mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
+const additionalRecordsUI=mountAdditionalRecordsUI({call,$,say});
+mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
 const dashboard=mountOperationsDashboard({call,$,can,navigate:id=>$(id)?.click()});
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
  const foodBook=mountFoodRecipeBook({call,$,say});
