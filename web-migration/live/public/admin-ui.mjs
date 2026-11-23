@@ -128,7 +128,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix","cclgformulas"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?["menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
- const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff"};
+ const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
  const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner · Planning only",description:"Edit owned events without PO access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
  function updateRoleMatrix(){
   const entry=roleSet();if(!entry)return;
