@@ -12,7 +12,7 @@ const statusText=(value)=>value==="Final"?"Final approved":value||"Not started";
 const itemTotal=(rows,item,pack)=>{const sum=rows.filter(r=>r.itemId===item).reduce((a,r)=>a+(r.quantity??0),0);return pack?.prepareQty==null?sum:pack.prepareQty;};
 export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
-  eventId:"",detail:null,sheet:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],page:0};
+  eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],page:0};
  let busy=false;
  const host=()=>$("ops-"+state.mode+"-workspace");
  const event=()=>state.events.find(e=>e.id===state.eventId);
@@ -37,6 +37,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   if(!state.eventId)return state.sheet=null;
   state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId));
  }
+ async function loadVenuePrep(){
+  if(!state.eventId)return state.venuePrep=null;
+  state.venuePrep=await call("/api/ops/venue-prep/"+encodeURIComponent(state.eventId));
+ }
  async function loadExtras(){
   if(!state.eventId)return state.extras=[];
   const x=await call("/api/ops/finance/extras?eventId="+encodeURIComponent(state.eventId));state.extras=x.extras||[];
@@ -50,7 +54,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  async function refresh(){
   if(state.mode==="dispatch"){await loadCatalog();await loadKitchen();}
   if(state.mode==="kitchen")await loadSheet();
-  if(state.mode==="event"){await loadSheet();await loadExtras();}
+  if(state.mode==="event"){await loadSheet();await loadVenuePrep();await loadExtras();}
   if(state.mode==="finance")await loadFinance();
   if(state.mode==="routing")await loadRouting();
   render();
@@ -183,6 +187,22 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    (sheet.status==="Final"?'<p class="ops-work-note">Final revision locked; controlled amendment needed for future changes.</p>':
    '<form data-ops-form="planner-approve"><button type="submit" class="secondary">Planner: Approve Current Revision</button></form>'+
    (isAdmin?'<form data-ops-form="client-approve" class="ops-work-fields"><label>Client written acceptance evidence (reference / date)<input required maxlength="500" name="evidence" placeholder="Signed approval or email reference"></label><button type="submit">Admin: Verify Client Acceptance</button></form>':''))+'</section>';
+  if(state.venuePrep?.fullHire){
+   const v=state.venuePrep,existing=v.sheet?.data?.lines,lines=existing?.length?existing:v.calculated||[];
+   out+='<section class="ops-work-panel"><h3>Venue Mis-en-place Sheet — Full Hire</h3>'+
+    '<p>Calculated from linked CCLG service quantities and product routing. Only venue-provided items are included; Warehouse/Supplier items remain in their dispatch or PO lists. Review before sending.</p>'+
+    '<form data-ops-form="venue-prep">'+table(["ID","Equipment","Meal breakdown","Hall","Venue prepare Qty","Instruction"],lines.map((row,i)=>
+      '<tr data-venue-line="'+i+'" data-item="'+esc(row.itemId||"")+'">'+
+      '<td>'+esc(row.itemId||"")+'</td><td><input name="item" maxlength="180" value="'+esc(row.item||"")+'"></td>'+
+      '<td>'+esc(Object.entries(row.meals||{}).map(([k,n])=>k+": "+n).join(" · ")||"—")+'</td>'+
+      '<td><input name="hall" maxlength="100" value="'+esc(row.hall||"")+'"></td>'+
+      '<td><input name="quantity" type="number" min="0" max="1000000" value="'+esc(row.quantity??0)+'"></td>'+
+      '<td><input name="note" maxlength="500" value="'+esc(row.note||"")+'"></td></tr>'))+
+    '<div class="ops-work-fields"><label>Venue Operations email (not yet sent)<input type="email" maxlength="180" name="recipient" value="'+esc(v.sheet?.recipient||"")+'" placeholder="Venue operations email"></label>'+
+    '<label>Review status<select name="status">'+opt("Draft","Draft",v.sheet?.status||"Draft")+opt("Reviewed","Reviewed",v.sheet?.status||"Draft")+'</select></label>'+
+    '<button type="submit">Save Venue Mis-en-place Draft</button></div></form>'+
+    '<p class="ops-work-note">Email sending, recipient confirmation and document folder archiving are not enabled in this build.</p></section>';
+  }
   out+='<section class="ops-work-panel"><h3>Post-Contract Extras / Upselling</h3>'+extrasTable()+
    '<form data-ops-form="extra" class="ops-work-fields">'+
    '<label>Category<select name="category">'+["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"].map(t=>opt(t,t,"Other")).join("")+'</select></label>'+
@@ -344,6 +364,18 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,
       data:{...state.sheet?.sheet?.data,...readEventForm(form)},plannerApproved:false,clientApproved:false});
     await loadEvents();await done("Event Sheet draft saved. Client approval remains required.");
+   }else if(kind==="venue-prep"){
+    const rows=[...form.querySelectorAll("[data-venue-line]")].map(tr=>({
+      item:tr.querySelector('[name="item"]').value,
+      hall:tr.querySelector('[name="hall"]').value,
+      quantity:Number(tr.querySelector('[name="quantity"]').value),
+      note:tr.querySelector('[name="note"]').value
+    }));
+    await call("/api/ops/venue-prep/"+encodeURIComponent(state.eventId),"POST",{
+      expectedRevision:state.venuePrep?.sheet?.revision||0,lines:rows,
+      status:x.status,recipient:x.recipient||""
+    });
+    await done("Venue Mis-en-place reviewed draft saved. No email has been sent.");
    }else if(kind==="extra"){
     await call("/api/ops/finance/extras","POST",{eventId:state.eventId,category:x.category,description:x.description,quantity:Number(x.quantity),
      units:Number(x.units),unitCostPence:amount(x.cost),unitSalePence:amount(x.sale),vatBasisPoints:Number(x.vat),note:x.note||""});
