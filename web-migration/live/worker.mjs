@@ -6,6 +6,7 @@ import recipeAtlas3 from "./generated-recipe-assets-3.mjs";
 import recipeAtlas4 from "./generated-recipe-assets-4.mjs";
 const recipeAtlases=[recipeAtlas0,recipeAtlas1,recipeAtlas2,recipeAtlas3,recipeAtlas4];
 import {planningAccess,planningRoute} from "./weekly-planning.mjs";
+import {operationsRoute} from "./ops-core.mjs";
 import {PLANNING_ASSETS} from "./planning-embedded.mjs";
 import {EMBEDDED_ASSETS} from "./static-embedded.mjs";
 import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,verifyPassword,cookieValue,sameOrigin,secureSecretMatch,equalBytes} from "./auth.mjs";
@@ -281,6 +282,7 @@ async function route(request,env){
  const access=await planningAccess(env.DB,session);
  session.planningRole=access.role;
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
+ if(path.startsWith("/api/ops/"))return operationsRoute(request,env,session,csrfOkay,access);
  if(access.exclusive&&(method!=="GET"||!["/api/po/workspace-settings","/api/po/email-routing","/api/po/company-logo","/api/po/titles"].includes(path)))return fault(403,"ROLE_FORBIDDEN");
  if(path==="/api/po/email-routing"){
   if(method==="GET")return json({ok:true,...await getLiveMailSettings(env)});
