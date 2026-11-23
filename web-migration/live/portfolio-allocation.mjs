@@ -55,7 +55,10 @@ async function actor(db,id){
  const status=await db.prepare("SELECT finance FROM auth_user_access WHERE user_id=?").bind(id).first();
  if(u.role==="Admin")return "Admin";
  if(status?.finance)return "Finance";
- if(u.role==="Standard user")return "Planner";
+ if(u.role==="Standard user"){
+  const member=await db.prepare("SELECT role FROM weekly_planning_members WHERE user_id=?").bind(id).first();
+  return member?.role==="GM"?"Management":"Planner";
+ }
  if(u.role==="Bartenders"){
   const ops=await db.prepare("SELECT 1 FROM ops_portfolio_members WHERE user_id=?").bind(id).first();
   if(ops)return "Operations";
@@ -71,7 +74,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
  if(!role)return error("PORTFOLIO_ROLE_NOT_ASSIGNED",403);
  if(p==="/api/portfolio/config"&&method==="GET"){
   if(!admin)return error("ADMIN_REQUIRED",403);
-  const accounts=(await db.prepare("SELECT id,username,role FROM auth_users WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=auth_users.id) ORDER BY username LIMIT 500").all()).results||[];
+  const accounts=(await db.prepare("SELECT u.id,u.username,u.role,CASE WHEN u.role='Admin' THEN 'Admin' WHEN COALESCE(a.finance,0)=1 THEN 'Finance' WHEN k.user_id IS NOT NULL THEN 'Kitchen' WHEN o.user_id IS NOT NULL THEN 'Operations' WHEN p.role='GM' THEN 'Management' WHEN u.role='Standard user' THEN 'Planner' ELSE '' END AS portfolioRole FROM auth_users u LEFT JOIN auth_user_access a ON a.user_id=u.id LEFT JOIN ops_team_access k ON k.user_id=u.id LEFT JOIN ops_portfolio_members o ON o.user_id=u.id LEFT JOIN weekly_planning_members p ON p.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username LIMIT 500").all()).results||[];
   const members=(await db.prepare("SELECT user_id AS userId,role FROM ops_portfolio_members").all()).results||[];
   return response({ok:true,rules:await allRules(db),members,accounts});
  }
@@ -105,7 +108,9 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   const rows=eventList(data).sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
   for(const e of rows)if(await visible(db,session,role,data,e)){
    const assignments=await taskRows(db,e.id);
-   out.push({...eventInfo(e,data),pending:assignments.filter(x=>x.status!=="Completed"&&x.status!=="Not required").length,records:assignments.length});
+   const active=(await allRules(db)).filter(r=>r.enabled&&(role==="Admin"||role==="Management"||r.ownerRole===role||r.reviewerRole===role));
+   const map=new Map(assignments.map(x=>[x.taskKey,x.status]));
+   out.push({...eventInfo(e,data),pending:active.filter(r=>!["Completed","Not required"].includes(map.get(r.taskKey)||"Not started")).length,records:assignments.length});
   }
   return response({ok:true,role,events:out});
  }
@@ -133,10 +138,16 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   const owns=admin||role===rule.owner_role,reviewer=admin||(rule.reviewer_role===role&&role!=="");
   if(!owns&&!reviewer)return error("TASK_NOT_ASSIGNED_TO_ROLE",403);
   if(x.status==="Completed"&&!reviewer)return error("REVIEWER_CONFIRMATION_REQUIRED",403);
+  if(!admin&&old?.status==="Completed"&&!reviewer)return error("REVIEWED_TASK_LOCKED",409);
+  if(!admin&&x.status==="Completed"&&old?.status!=="Ready for review")return error("SUBMIT_FOR_REVIEW_FIRST",409);
   if(!admin&&old?.assigned_user_id&&old.assigned_user_id!==session.id&&owns&&!reviewer)return error("TASK_ASSIGNED_TO_ANOTHER_USER",403);
   if(x.assignedUserId!==undefined&&!admin)return error("ADMIN_ASSIGNMENT_REQUIRED",403);
   const assigned=x.assignedUserId===undefined?old?.assigned_user_id||null:x.assignedUserId;
-  if(assigned!==null&&(!key(assigned)||!await db.prepare("SELECT 1 FROM auth_users WHERE id=?").bind(assigned).first()))return error("UNKNOWN_ASSIGNEE");
+  if(assigned!==null){
+   if(!key(assigned))return error("UNKNOWN_ASSIGNEE");
+   const assignedRole=await actor(db,assigned);
+   if(assignedRole!==rule.owner_role)return error("ASSIGNEE_ROLE_MISMATCH",409);
+  }
   const changedAt=Math.floor(Date.now()/1000),rev=x.expectedRevision+1;
   const completed=x.status==="Completed"?session.id:null;
   if(!old){
