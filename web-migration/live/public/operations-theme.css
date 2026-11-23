@@ -568,3 +568,39 @@ body.ops-unified .ops-menu-items-group li{font-size:11px;line-height:1.35;color:
 @media screen and (max-width:660px){
  body.ops-unified #workspace #recipe-catalogue .food-recipe-grid{grid-template-columns:1fr}
 }
+
+
+/* Consolidated Purchase Orders / Staffing / Menu & Recipe Book workspace tabs.
+   Reuses the existing screens; role gating remains in app.mjs and API handlers. */
+body.ops-unified #workspace #ops-workspace-tabs{
+ display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow-x:auto;
+ position:sticky;top:82px;z-index:90;
+ padding:8px 24px;min-height:49px;max-width:100%;box-sizing:border-box;
+ background:#17263b;border-bottom:1px solid #4b6078;
+ color:#ecf1fa;box-shadow:0 3px 9px #050b1833;
+ scrollbar-width:thin;
+}
+body.ops-unified #workspace #ops-workspace-tabs[hidden]{display:none!important}
+body.ops-unified #workspace .ops-workspace-tabs-title{
+ white-space:nowrap;flex:0 0 auto;padding-right:12px;margin-right:4px;
+ font-size:13px;color:#fff;border-right:1px solid #52657e;
+}
+body.ops-unified #workspace .ops-workspace-tab{
+ flex:0 0 auto;white-space:nowrap;min-height:31px;max-width:100%;
+ padding:5px 11px;border:1px solid #536781;border-radius:7px;
+ color:#eaf2fc;background:#273a52;font:600 12px/1.2 system-ui,sans-serif;
+ box-shadow:none;cursor:pointer;
+}
+body.ops-unified #workspace .ops-workspace-tab:hover{background:#344e6c;color:#fff;border-color:#94a9bf}
+body.ops-unified #workspace .ops-workspace-tab.is-active,
+body.ops-unified #workspace .ops-workspace-tab[aria-current="page"]{
+ color:#162536;background:var(--ops-gold,#f2c96e);border-color:var(--ops-gold,#f2c96e);
+}
+body.ops-unified #workspace .ops-workspace-tabs-note{color:#d2deef;font-size:12px;white-space:normal}
+body.ops-unified #workspace .ops-workspace-tab:focus-visible{outline:2px solid #fff;outline-offset:1px}
+@media(max-width:740px){
+ body.ops-unified #workspace #ops-workspace-tabs{top:0;padding:7px 12px;min-height:47px}
+ body.ops-unified #workspace .ops-workspace-tabs-title{font-size:12px}
+ body.ops-unified #workspace .ops-workspace-tab{font-size:11px;padding:6px 9px}
+}
+@media print{body.ops-unified #workspace #ops-workspace-tabs{display:none!important}}
