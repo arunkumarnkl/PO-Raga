@@ -158,6 +158,25 @@ export function venueFacility(venue,name){
 }
 export function suggestedRoute(id,event,venue,line={}){
  const [category]=items[id],glass=category==="Glass Ware";
+ // An event-specific manual route is applied by the CCLG editor before this suggestion.
+ // Admin routing rules: venue+hire > venue > hire > global product fallback.
+ const matches=(event?.smartRoutingRules||[]).filter(r=>
+  (String(r.product_sku)===String(line.sku||"")||String(r.product_sku)===String(id))&&
+  (!r.venue_id||String(r.venue_id)===String(event?.venueId||venue?.id||""))&&
+  (!r.hire_type||String(r.hire_type)===String(venue?.hire||venue?.hireType||""))
+ ).sort((a,b)=>((!!b.venue_id?2:0)+(!!b.hire_type?1:0))-((!!a.venue_id?2:0)+(!!a.hire_type?1:0))||Number(b.priority||0)-Number(a.priority||0));
+ if(matches.length){
+  const source=matches[0].source;
+  if(source==="Warehouse")return unitRoute;
+  if(source==="Warehouse-ALC")return "Warehouse-ALC";
+  if(source==="Venue provided")return venueRoute;
+  if(source?.startsWith("Supplier: "))return source.slice("Supplier: ".length);
+ }
+ // Approved fixed venue exception: Sofitel Terminal 5 sends jugs, trays and
+ // ramekins from Ragasaan Warehouse for every hire type, only when needed.
+ if(/sofitel.*(?:terminal\s*5|t\s*5)/i.test(String(venue?.name||""))&&["SG10","SG11","C100b"].includes(id))return unitRoute;
+ // Martini / whisky glasses from Warehouse at Full Hire venues only if required.
+ if(String(venue?.hire||venue?.hireType||"")==="Full Hire"&&["G110","G111"].includes(id))return unitRoute;
  const facility=({SG10:"Jugs",FR12:"Tables",FR13:"Tables",FR14:"Chairs"})[id]||
   ({Linen:"Linen",Ice:"Ice",Cutlery:"Cutlery",Crockery:"Crockery","Glass Ware":"Glassware"})[category];
  const hire=venue?.hire||venue?.hireType;
