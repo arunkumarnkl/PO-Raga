@@ -154,11 +154,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
   const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
-  const plannerApproved=x.plannerApproved===true;
-  const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
-  if(x.clientApproved===true&&(!isManager(access)||!clientEvidence))return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
   const oldData=prev?.payload||"{}";
   const revised=oldData!==JSON.stringify(x.data);
+  const plannerApproved=x.plannerApproved===true||(!revised&&!!prev?.planner_approved_at);
+  const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
+  if(x.clientApproved===true&&(!isManager(access)||!clientEvidence))return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
   const clientApproved=x.clientApproved===true||(!revised&&!!prev?.client_approved_at);
   const status=clientApproved&&plannerApproved?"Final":plannerApproved?"Planner Reviewed":"Draft";
   const rev=(prev?.revision||0)+1;
