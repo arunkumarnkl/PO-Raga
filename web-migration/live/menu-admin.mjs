@@ -135,6 +135,26 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
   return fail("MENU_STUDIO_IMPORT_PENDING",423);
  const path=new URL(request.url).pathname;
  try{
+  if(path==="/api/menu/food-catalog"&&request.method==="GET"){
+   if(denied(session,"recipeBook")&&denied(session,"menuMaster"))return fail("ROLE_FORBIDDEN",403);
+   const u=new URL(request.url),q=safe(u.searchParams.get("q")||"",100);
+   const limit=Math.max(1,Math.min(150,Number(u.searchParams.get("limit"))||100));
+   const offset=Math.max(0,Math.min(10000,Number(u.searchParams.get("offset"))||0));
+   const rows=await env.DB.prepare("SELECT id,name,category,subcategory,data_json,revision,updated_at FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ?) ORDER BY category,name,id LIMIT ? OFFSET ?")
+    .bind(q,"%"+q+"%","%"+q+"%",limit,offset).all();
+   const total=await env.DB.prepare("SELECT COUNT(*) AS total FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ?)").bind(q,"%"+q+"%","%"+q+"%").first();
+   return response({ok:true,items:(rows.results||[]).map(dishView),total:total?.total||0,offset,limit});
+  }
+  if(path==="/api/menu/food-collections"&&request.method==="GET"){
+   if(denied(session,"recipeBook")&&denied(session,"menuMaster"))return fail("ROLE_FORBIDDEN",403);
+   const rows=await env.DB.prepare("SELECT c.id AS menuId,c.title,c.menu_type AS menuType,c.source_reference AS sourceReference,c.revision, i.dish_id AS dishId,i.course,i.display_order AS displayOrder,i.card_note AS cardNote FROM ms_food_menu_collections c LEFT JOIN ms_food_menu_items i ON i.menu_id=c.id WHERE c.archived=0 ORDER BY c.title,i.display_order,i.dish_id").all();
+   const map=new Map();
+   for(const row of rows.results||[]){
+    if(!map.has(row.menuId))map.set(row.menuId,{id:row.menuId,title:row.title,menuType:row.menuType,sourceReference:row.sourceReference,revision:row.revision,dishes:[]});
+    if(row.dishId)map.get(row.menuId).dishes.push({dishId:row.dishId,course:row.course,order:row.displayOrder,note:row.cardNote});
+   }
+   return response({ok:true,menus:[...map.values()]});
+  }
   if(path==="/api/menu/admin/overview"){
    if(request.method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
    if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
