@@ -12,6 +12,7 @@ export function mountOperationsDashboard({call,$,can,navigate}){
  const accessible=(module)=>{
   if(!profile)return false;
   if(module==="dashboard")return true;
+  if(module==="portfolio")return !!profile.portfolioRole;
   if(module==="planning"||module==="reports")return can(profile,"planning");
   if(module==="purchaseGroup")return can(profile,"orders");
   if(module==="menuGroup")return can(profile,"recipeBook")||can(profile,"recipes")||["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
