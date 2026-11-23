@@ -1,4 +1,4 @@
-import {cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument} from "./cclg-engine.mjs";
+import {cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument,thaliTypes,defaultKatoriPerThali} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(values,current)=>values.map(([value,label,disabled])=>`<option value="${esc(value)}"${value===current?" selected":""}${disabled?" disabled":""}>${esc(label)}</option>`).join("");
 const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/champagne|flute/i,/lassi/i,/coupe/i,/rock/i,/mule/i,/hurricane/i,/sling/i,/martini/i,/whisk/i,/shot/i,/pint/i];
@@ -118,11 +118,22 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    // Show the complete supplier list. Do not offer unavailable mapped locations
    // for an item when Product availability has specified the allowed sources.
    const routeOptions=routeChoices(line,route,available);
-   const detail=`<input aria-label="${esc(name+" product or variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="${ice?"e.g. Cubed or crushed":typed?"Enter Thali / Katori type":linen?"e.g. White, Damask":furniture?"e.g. Gold, Lime, Black":"e.g. Gold, Silver, Black"}">`;
+   const masterTypes=typed?equipmentProducts.filter(p=>String(p.name||"").toLowerCase().includes(id==="THALI"?"thali":"katori")):[];
+   const productChoice=typed?`<select data-id="${esc(id)}" data-line="sku" aria-label="${esc(name+" existing Products SKU")}">${options([["","Choose existing Products SKU"],...masterTypes.map(p=>[String(p.id),p.name+" · "+p.id])],line.sku)}</select>`:"";
+   const detail=productChoice+`<input aria-label="${esc(name+" product or variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="${ice?"e.g. Cubed or crushed":typed?"Optional type notes":linen?"e.g. White, Damask":furniture?"e.g. Gold, Lime, Black":"e.g. Gold, Silver, Black"}">`;
    if(!candidateRows.has(category))candidateRows.set(category,[]);
    candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td>${detail}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,route)}</select></td><td class="num"><input aria-label="${esc(name+" "+s.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${sessionIndex}" data-qty="${id}" placeholder="${recommended(id,s)}" value="${qty??""}"></td><td class="num" data-summary="${id}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
   }
 
+  if(!singleCategory&&order.lines.THALI){
+   const types=[...new Set(sessions.filter(sess=>total("THALI",sess)>0).map(sess=>col(sess).thaliType||"Steel"))];
+   if(types.length>1)issues.add("Multiple Thali types across sessions: split into explicitly linked Product SKU rows before finalising the PO.");
+   const chosen=equipmentProducts.find(p=>p.id===order.lines.THALI.sku);
+   if(types.length===1&&chosen){
+    const canonical=types[0].toLowerCase();
+    if(!String(chosen.name||"").toLowerCase().includes(canonical))issues.add("Selected Thali Products SKU does not match "+types[0]+".");
+   }
+  }
   // Additional varieties are separate saved lines, not overrides of the base
   // formula row. They never inherit an automatic quantity.
   for(const extra of order.extraLines){
@@ -157,7 +168,9 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const qty=extra.qty?.[sessions[sessionIndex].name];
    const itemCell=`<select data-extra-base="${esc(key)}" aria-label="Additional ${esc(categoryName[category]||category)} item">${options(itemChoices,id)}</select>
     <button type="button" class="cclg-extra-remove" data-remove-extra="${esc(key)}" aria-label="Remove additional variety" title="Remove this variety">×</button>`;
-   const variety=`<input data-extra-key="${esc(key)}" data-extra-line="variety" aria-label="Additional ${esc(name||category)} variety" value="${esc(extra.variety)}" maxlength="120" placeholder="e.g. Gold, Silver, Black">`;
+   const extraTypes=typed?equipmentProducts.filter(p=>String(p.name||"").toLowerCase().includes(id==="THALI"?"thali":"katori")):[];
+   const extraSku=typed?`<select data-extra-key="${esc(key)}" data-extra-line="sku" aria-label="Additional ${esc(name)} Products SKU">${options([["","Choose existing Products SKU"],...extraTypes.map(p=>[String(p.id),p.name+" · "+p.id])],extra.sku)}</select>`:"";
+   const variety=extraSku+`<input data-extra-key="${esc(key)}" data-extra-line="variety" aria-label="Additional ${esc(name||category)} variety" value="${esc(extra.variety)}" maxlength="120" placeholder="e.g. Gold, Silver, Black">`;
    const routeSelect=`<select data-extra-key="${esc(key)}" data-extra-line="source" aria-label="Additional ${esc(name||category)} route" ${selected?"":"disabled"}>${options(routeOptions,route)}</select>`;
    const qtyInput=`<input data-extra-key="${esc(key)}" data-extra-qty type="number" min="0" max="1000000" step="1" aria-label="Additional ${esc(name||category)} ${esc(sessions[sessionIndex].name)} quantity" value="${qty??""}" placeholder="0" ${selected?"":"disabled"}>`;
    const reuse=selected&&(items[id][3]||glass)?`<input type="checkbox" data-extra-key="${esc(key)}" data-extra-line="reuse" aria-label="Reuse additional ${esc(name)} in the same hall" ${extra.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—";
@@ -197,7 +210,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    return `<span class="cclg-facility" title="${esc(f.note||"")}"><strong>${esc(k)}</strong> ${esc(f.status==="Unknown"?"Not recorded":f.status)}${f.amount?" · "+esc(f.amount):""}</span>`;
   }).join("")}</div></section>`;
   const eventSetup=logisticsEditor()+table(["Session","Delivery hall","Guests","Tables"],sessions.map(row=>`<tr><th scope="row">${esc(row.name)}</th><td>${esc(hall(row)||"Not set")}</td><td class="num">${esc(row.pax)}</td><td class="num">${esc(col(row).tables)}</td></tr>`).join(""));
-  const services=ice?facilities+switcher+`<div class="cclg-form"><label>Delivery hall${field(i,"hall",hall(s),"text")}</label></div>`:facilities+switcher+`<div class="cclg-form"><label>Service style<select data-i="${i}" data-p="style">${options(Object.keys(rules).map(k=>[k,k]),c.style)}</select></label><label>Tables${field(i,"tables",c.tables)}</label><label>Delivery hall${field(i,"hall",hall(s),"text")}</label></div><div class="cclg-toggles">${check(i,"coffee","Tea & coffee",c.coffee)}${check(i,"dessert","Dessert crockery & cutlery",c.dessert)}${check(i,"lassi","Lassi",c.lassi)}${c.style==="Table service"?check(i,"buffetDessert","Buffet dessert",c.buffetDessert):""}${c.style==="Buffet"&&/lunch|dinner/i.test(s.name)?check(i,"thali","Steel thali",c.thali)+(c.thali?"<label>Katori per thali"+field(i,"katori",c.katori||0)+"</label>":""):""}${c.style==="Bowl food"?"<label>White bowls"+field(i,"white",c.white||0)+"</label><label>Coloured bowls"+field(i,"colour",c.colour||0)+"</label>":""}</div><div class="cclg-reuse-settings"><label><input type="checkbox" data-reuse-service ${order.reuseService?"checked":""}> Service equipment re-used for all sessions</label><p class="muted">For approved items such as water jugs, trays and tubs in the same hall. Different halls are ordered separately.</p></div>`;
+  const services=ice?facilities+switcher+`<div class="cclg-form"><label>Delivery hall${field(i,"hall",hall(s),"text")}</label></div>`:facilities+switcher+`<div class="cclg-form"><label>Service style<select data-i="${i}" data-p="style">${options(Object.keys(rules).map(k=>[k,k]),c.style)}</select></label><label>Tables${field(i,"tables",c.tables)}</label><label>Delivery hall${field(i,"hall",hall(s),"text")}</label></div><div class="cclg-toggles">${check(i,"coffee","Tea & coffee",c.coffee)}${check(i,"dessert","Dessert crockery & cutlery",c.dessert)}${check(i,"lassi","Lassi",c.lassi)}${c.style==="Table service"?check(i,"buffetDessert","Buffet dessert",c.buffetDessert):""}${c.style==="Buffet"&&/lunch|dinner/i.test(s.name)?check(i,"thali","Thali service",c.thali)+(c.thali?`<label>Thali type<select data-i="${i}" data-p="thaliType">${options(thaliTypes.map(t=>[t,t]),c.thaliType||"Steel")}</select></label><label>Katoris per Thali (editable)${field(i,"katori",c.katori??defaultKatoriPerThali(c.thaliType||"Steel"))}</label>`:""):""}${c.style==="Bowl food"?"<label>White bowls"+field(i,"white",c.white||0)+"</label><label>Coloured bowls"+field(i,"colour",c.colour||0)+"</label>":""}</div><div class="cclg-reuse-settings"><label><input type="checkbox" data-reuse-service ${order.reuseService?"checked":""}> Service equipment re-used for all sessions</label><p class="muted">For approved items such as water jugs, trays and tubs in the same hall. Different halls are ordered separately.</p></div>`;
   const quantities=step===2?calculate():null;
   if(!quantities)calculate(false);
   const low=[];
@@ -246,7 +259,10 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    }else{
     const settings=col(sessions[Number(t.dataset.i)]);
     if(t.dataset.qty){if(t.value==="")delete settings.qty[t.dataset.qty];else settings.qty[t.dataset.qty]=Number(t.value);}
-    else if(t.dataset.p)settings[t.dataset.p]=t.type==="checkbox"?t.checked:t.type==="number"?(t.value===""?undefined:Number(t.value)):t.value;
+    else if(t.dataset.p){
+     settings[t.dataset.p]=t.type==="checkbox"?t.checked:t.type==="number"?(t.value===""?undefined:Number(t.value)):t.value;
+     if(t.dataset.p==="thaliType"){settings.katori=defaultKatoriPerThali(t.value);if(order.lines.THALI)order.lines.THALI.sku="";}
+    }
    }
   };
   const valid=()=>{
