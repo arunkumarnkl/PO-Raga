@@ -145,7 +145,7 @@ function setThemeScope(scope=themeScope){
  const current=appearanceSettings?.sectionThemes?.[scope]||appearanceSettings?.theme;
  const theme=["plum","sage","gold","grey","dark"].includes(current)?current:"plum";
  document.documentElement.dataset.poTheme=theme;
- const host=$("planning-host");if(host)host.dataset.poTheme=theme;
+ const host=$("planning-host");if(host){host.dataset.poTheme=theme;host.dataset.opsUnified="true";}
 }
 function applyWorkspaceAppearance(settings){
  appearanceSettings=settings;
@@ -170,6 +170,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
     planningMountPromise=(async()=>{
      const host=$("planning-host"),shadow=host.shadowRoot||host.attachShadow({mode:"open"});
      host.dataset.poTheme=document.documentElement.dataset.poTheme||"plum";
+     host.dataset.opsUnified="true";
      if(!shadow.querySelector("link[data-planning-style]")){
       const link=document.createElement("link");link.rel="stylesheet";link.href="/planning.css";link.dataset.planningStyle="true";shadow.append(link);
      }
