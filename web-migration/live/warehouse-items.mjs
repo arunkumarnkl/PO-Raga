@@ -5,13 +5,13 @@ export const WAREHOUSE_ADDITIONS=[
  {item:"Lemonade 2 L",category:"SoftDrinks Plastic Big",size:2000,unit:"ml",pack:6},
  {item:"Fanta Orange 2 L",category:"SoftDrinks Plastic Big",size:2000,unit:"ml",pack:6},
  {item:"Elderflower cordial",category:"Syrup",size:1,unit:"Bottle",pack:1},
- ...["Thali","Katori","Ramekins","Bowls","White bowls","Coloured bowls","Cocktail glasses","Mocktail glasses","Water jugs","Trays","Trolleys","Table numbers","Tea / coffee flasks","Hot water urn"].map(item=>({item,category:item.includes("glasses")?"Glasses":"Unit List",size:1,unit:"Each",pack:1})),
+ ...["Thali","Steel Thali","Compartment Thali","EPNS Thali","Copper Thali","Katori","Ramekins","Bowls","White bowls","Coloured bowls","Cocktail glasses","Mocktail glasses","Water jugs","Trays","Trolleys","Table numbers","Tea / coffee flasks","Hot water urn"].map(item=>({item,category:item.includes("glasses")?"Glasses":"Unit List",size:1,unit:"Each",pack:1})),
  {item:"Chivari Chairs",category:"Furniture",size:1,unit:"Each",pack:1,source:"Supplier"}
 ];
 const clean=s=>String(s??"").toLowerCase().replace(/(\d+(?:[.,]\d+)?)\s*(?:millilitres?|ml|litres?|litr|lit|l)\b/g,(piece,amount)=>{
  const n=Number(amount.replace(",","."));
  return (/ml\b|millilitres?\b/.test(piece)?n:n*1000)+"ml";
-}).replace(/\b(?:case of|pack of)\s*\d+\b/g,"").replace(/coca[ -]?cola/g,"coke").replace(/\b(?:steel|stainless steel)\s+(thalis?|katoris?)\b/g,"$1").replace(/\bchiavari\b/g,"chivari").replace(/\bthalis\b/g,"thali").replace(/\bkatoris\b/g,"katori").replace(/\bcolou?r(?:ed)?\s+bowls?\b/g,"coloured bowls").replace(/\bwhite bowl\b/g,"white bowls").replace(/\b(?:remikens|ramekin)\b/g,"ramekins").replace(/\b(?:trolley|trolly)\b/g,"trolleys").replace(/[^a-z0-9]/g,"");
+}).replace(/\b(?:case of|pack of)\s*\d+\b/g,"").replace(/coca[ -]?cola/g,"coke").replace(/\bstainless steel\b/g,"steel").replace(/\bchiavari\b/g,"chivari").replace(/\bthalis\b/g,"thali").replace(/\bkatoris\b/g,"katori").replace(/\bcolou?r(?:ed)?\s+bowls?\b/g,"coloured bowls").replace(/\bwhite bowl\b/g,"white bowls").replace(/\b(?:remikens|ramekin)\b/g,"ramekins").replace(/\b(?:trolley|trolly)\b/g,"trolleys").replace(/[^a-z0-9]/g,"");
 export const warehouseRef=item=>clean(item);
 export const PRODUCT_LOCATION_FIELD="available_locations";
 export const UNIT_INVENTORY_FIELD="unit_inventory_qty";
