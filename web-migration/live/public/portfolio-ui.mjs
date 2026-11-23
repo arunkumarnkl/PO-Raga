@@ -1,0 +1,100 @@
+export function mountPortfolioUI({call,$,say}){
+ const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const roles=["Planner","Operations","Kitchen","Finance","Management"], statuses=["Not started","In progress","Ready for review","Completed","Blocked","Not required"];
+ let config=null,events=[],eventId="",view=null,role="",showAll=false;
+ const options=(values,selected,emptyLabel="")=>(emptyLabel?`<option value="">${esc(emptyLabel)}</option>`:"")+values.map(v=>`<option value="${esc(v)}"${v===selected?" selected":""}>${esc(v)}</option>`).join("");
+ const fail=e=>{say(e.message||String(e));const node=$("portfolio-live-status")||$("portfolio-admin-status");if(node)node.textContent=e.message||String(e);};
+ async function adminOpen(){
+  const root=$("admin-portfolio-root");if(!root)return;
+  root.textContent="Loading responsibility matrix…";
+  try{config=await call("/api/portfolio/config");renderAdmin();}catch(e){root.textContent=e.message;fail(e);}
+ }
+ function renderAdmin(){
+  const root=$("admin-portfolio-root");if(!root||!config)return;
+  const rows=config.rules.map(r=>`<tr data-portfolio-rule="${esc(r.taskKey)}">
+    <td><strong>${esc(r.label)}</strong><small>${esc(r.category)}</small></td>
+    <td><select data-portfolio-field="ownerRole">${options(roles,r.ownerRole)}</select></td>
+    <td><select data-portfolio-field="reviewerRole">${options(roles,r.reviewerRole,"Admin only")}</select></td>
+    <td><input data-portfolio-field="dueLabel" value="${esc(r.dueLabel)}" maxlength="80"></td>
+    <td><select data-portfolio-field="requirement">${options(["Required","When required","Full Hire"],r.requirement)}</select></td>
+    <td><input type="checkbox" data-portfolio-field="enabled"${r.enabled?" checked":""}></td>
+    <td><button type="button" data-portfolio-save="${esc(r.taskKey)}">Save</button></td></tr>`).join("");
+  const assigned=new Set(config.members.map(x=>x.userId));
+  const eligible=config.accounts.filter(x=>x.role==="Bartenders");
+  const people=eligible.map(u=>`<label class="ops-portfolio-person"><input type="checkbox" data-portfolio-member="${esc(u.id)}"${assigned.has(u.id)?" checked":""}><span>${esc(u.username)}</span><small>Operations assignment</small></label>`).join("");
+  root.innerHTML=`<div class="ops-work-header"><div><h3>Portfolio Allocation · Admin Control</h3><p>Choose the accountable Owner role, Reviewer role and target for each deliverable.</p></div></div>
+    <div class="ops-work-grid"><table class="ops-portfolio-table"><thead><tr><th>Task</th><th>Owner</th><th>Reviewer</th><th>Target</th><th>Applies when</th><th>On</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p id="portfolio-admin-status" class="ops-work-note" role="status"></p>
+    <section class="ops-work-panel"><h4>Operations Team · Login Assignments</h4><p>Allocate Operations responsibilities to eligible existing Bar Staff-type logins. This does not grant PO/Staffing edit permissions; those remain controlled separately in Roles &amp; Permissions.</p>
+    <div class="ops-portfolio-people">${people||"<p>No eligible account. Create a separate Operations login using the existing Bar Staff account type, then assign it here.</p>"}</div></section>
+    <p class="ops-work-note">Completion is manually reviewed. A saved purchase order is not automatically marked completed.</p>`;
+  root.querySelectorAll("[data-portfolio-save]").forEach(b=>b.addEventListener("click",async()=>{
+   const r=config.rules.find(x=>x.taskKey===b.dataset.portfolioSave),tr=b.closest("tr"),input=k=>tr.querySelector('[data-portfolio-field="'+k+'"]');
+   const payload={taskKey:r.taskKey,ownerRole:input("ownerRole").value,reviewerRole:input("reviewerRole").value,dueLabel:input("dueLabel").value.trim(),requirement:input("requirement").value,enabled:input("enabled").checked,expectedRevision:r.revision};
+   b.disabled=true;try{
+    const result=await call("/api/portfolio/config","POST",payload);
+    Object.assign(r,payload,{revision:result.revision,enabled:Number(payload.enabled)});
+    $("portfolio-admin-status").textContent="Saved "+r.label+" · revision "+r.revision;
+   }catch(e){fail(e);}finally{b.disabled=false;}
+  }));
+  root.querySelectorAll("[data-portfolio-member]").forEach(c=>c.addEventListener("change",async()=>{
+   const enabled=c.checked;c.disabled=true;
+   try{
+    await call("/api/portfolio/members","POST",{userId:c.dataset.portfolioMember,enabled});
+    config.members=config.members.filter(x=>x.userId!==c.dataset.portfolioMember);
+    if(enabled)config.members.push({userId:c.dataset.portfolioMember,role:"Operations"});
+    $("portfolio-admin-status").textContent="Operations assignment updated; user should sign out and back in.";
+   }catch(e){c.checked=!enabled;fail(e);}finally{c.disabled=false;}
+  }));
+ }
+ async function open(){
+  const root=$("ops-portfolio-workspace");root.textContent="Loading event portfolio…";
+  try{
+   const x=await call("/api/portfolio/events");events=x.events||[];role=x.role;
+   if(!events.some(e=>e.id===eventId))eventId=events.find(e=>e.date>=new Date().toISOString().slice(0,10))?.id||events[0]?.id||"";
+   await openEvent();
+  }catch(e){root.textContent=e.message;fail(e);}
+ }
+ async function openEvent(){
+  if(!eventId){view=null;return renderTasks();}
+  try{view=await call("/api/portfolio/event/"+encodeURIComponent(eventId));renderTasks();}catch(e){fail(e);}
+ }
+ function renderTasks(){
+  const root=$("ops-portfolio-workspace");if(!root)return;
+  const eventOptions=events.map(e=>`<option value="${esc(e.id)}"${e.id===eventId?" selected":""}>${esc(e.no)} · ${esc(e.date)} · ${esc(e.venue)}</option>`).join("");
+  const tasks=view?.tasks||[],filtered=tasks.filter(t=>showAll||role==="Admin"||t.ownerRole===role||t.reviewerRole===role);
+  const count=tasks.filter(t=>t.record.status==="Completed").length;
+  const rows=filtered.map(t=>{
+   const rec=t.record,owns=role==="Admin"||role===t.ownerRole,review=role==="Admin"||!!t.reviewerRole&&role===t.reviewerRole;
+   const allowed=statuses.filter(v=>v!=="Completed"||review).filter(v=>v!=="Not required"||owns||review);
+   return `<tr data-portfolio-task="${esc(t.taskKey)}">
+    <td><strong>${esc(t.label)}</strong><small>${esc(t.category)}</small></td><td>${esc(t.ownerRole)}</td>
+    <td>${esc(t.reviewerRole||"Admin")}</td><td>${esc(t.dueLabel)}</td>
+    <td><select data-portfolio-status="${esc(t.taskKey)}"${owns||review?"":" disabled"}>${options(allowed,rec.status)}</select></td>
+    <td><input data-portfolio-note="${esc(t.taskKey)}" value="${esc(rec.note)}" maxlength="1000" placeholder="Reason / evidence"${owns||review?"":" disabled"}></td>
+    <td><button type="button" data-portfolio-update="${esc(t.taskKey)}"${owns||review?"":" disabled"}>Update</button></td></tr>`;
+  }).join("");
+  root.innerHTML=`<div class="ops-work-header"><div><h2>My Portfolio · Event Deliverables</h2><p>Role: <strong>${esc(role||"Not assigned")}</strong> · Owner prepares; Reviewer confirms completion after checking.</p></div></div>
+    <div class="ops-work-tools"><label>Event<select id="portfolio-event-select">${eventOptions}</select></label>
+    <label><input id="portfolio-show-all" type="checkbox"${showAll?" checked":""}> Show other tasks</label>
+    <button type="button" id="portfolio-refresh">Refresh</button></div>
+    <div class="ops-portfolio-summary"><strong>${count} of ${tasks.length} verified complete</strong><span>${esc(view?.event?.no||"")} · ${esc(view?.event?.venue||"")} · ${esc(view?.event?.date||"")}</span></div>
+    <div class="ops-work-grid"><table class="ops-portfolio-table"><thead><tr><th>Task</th><th>Owner</th><th>Reviewer</th><th>Target</th><th>Status</th><th>Notes</th><th></th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="7">No assigned tasks for this event.</td></tr>'}</tbody></table></div>
+    <p id="portfolio-live-status" class="ops-work-note" role="status"></p>
+    <p class="ops-work-note">Not started means no completion is verified. Optional tasks can be marked Not required with a reason. Saved-PO auto completion is not enabled.</p>`;
+  $("portfolio-event-select")?.addEventListener("change",e=>{eventId=e.target.value;openEvent();});
+  $("portfolio-show-all")?.addEventListener("change",e=>{showAll=e.target.checked;renderTasks();});
+  $("portfolio-refresh")?.addEventListener("click",open);
+  root.querySelectorAll("[data-portfolio-update]").forEach(b=>b.addEventListener("click",async()=>{
+   const t=tasks.find(x=>x.taskKey===b.dataset.portfolioUpdate),tr=b.closest("tr");
+   const status=tr.querySelector("[data-portfolio-status]").value,note=tr.querySelector("[data-portfolio-note]").value;
+   if(["Blocked","Not required"].includes(status)&&!note.trim())return fail(new Error("Add a reason for "+status+"."));
+   b.disabled=true;try{
+    await call("/api/portfolio/task","POST",{eventId,taskKey:t.taskKey,status,note,expectedRevision:t.record.revision});
+    await openEvent();$("portfolio-live-status").textContent=t.label+" · "+status+" saved.";
+   }catch(e){fail(e);b.disabled=false;}
+  }));
+ }
+ return {open,adminOpen};
+}
