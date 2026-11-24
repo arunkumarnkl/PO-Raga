@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {yellowCategory,YELLOW_CATEGORIES,splitWarehouseZoneRows,yellowRowConflict} from "../public/yellow-zone.mjs";
+import {yellowRoute} from "../yellow-ops.mjs";
+
+const read=relative=>readFileSync(new URL(relative,import.meta.url),"utf8");
+const matrix=[
+ ["id","item","category","Source","unit","sku","available_locations"],
+ [10001,"Thali","Unit List","Unit","Each","360001",""],
+ [201,"Whisky Tumbler (15)","Glasses","Unit","Crate","180001",""],
+ [177,"Coffee Powder 100g","Coffee","Unit","Bag","130001",""],
+ [151,"Fresh Mint Bunch","Garnish","Unit","Bunch","160013",""],
+ [70,"Tropical Juice 1lit","Juices","Supplier","Bottle","190001",""],
+ [10015,"Chivari Chairs","Furniture","Unit","Each","370001",""]
+];
+function database(){
+ const prepared=[];
+ const db={prepared,prepare(sql){
+  let args=[];
+  const result=()=>{
+   if(sql.includes("dataset='ingredients'"))return {payload:JSON.stringify(matrix)};
+   if(sql.includes("FROM ops_blue_accessories")&&sql.includes("active=1"))return {results:[
+    {id:"WBA-0001",name:"Wooden Katoris",category:"Canapé & Service Accessories",unit:"Each",productSku:null,kitchenItemId:null}
+   ]};
+   if(sql.startsWith("INSERT OR IGNORE INTO ops_blue_accessories")){prepared.push({sql,args});return {meta:{changes:1}};}
+   if(sql.startsWith("INSERT INTO ops_blue_accessory_qty")){prepared.push({sql,args});return {meta:{changes:1}};}
+   if(sql.includes("FROM ops_blue_accessory_qty"))return {results:[]};
+   if(sql.includes("FROM ops_blue_accessory_handover"))return null;
+   throw Error("Unexpected SQL: "+sql);
+  };
+  return {bind(...a){args=a;return this},first:async()=>result(),all:async()=>result(),run:async()=>result()};
+ }};
+ return db;
+}
+const req=(path,method="GET",body=null)=>new Request("https://local.example.invalid"+path,{method,
+ ...(body?{headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{})});
+const run=(db,request,kitchen=true)=>yellowRoute({db,request,session:{id:"test-kitchen"},access:{role:kitchen?"":"Planner"},kitchen,
+ eventContext:async id=>id==="event-1"?{event:{sessions:[{name:"Dinner"},{name:"Reception"}]}}:null,
+ canKitchenEdit:()=>kitchen,audit:async()=>{},
+ blueView:async()=>({ok:true,week:"2026-11-23",weekEnd:"2026-11-29",events:[],yellowRows:[]})
+});
+test("Yellow has exactly four categories and excludes garnish, furniture and drinks",()=>{
+ assert.equal(YELLOW_CATEGORIES.length,4);
+ assert.equal(yellowCategory({name:"Thali",category:"Accessories and equipment"}),YELLOW_CATEGORIES[0]);
+ assert.equal(yellowCategory({name:"Coffee Powder 100g",category:"Coffee"}),YELLOW_CATEGORIES[1]);
+ assert.equal(yellowCategory({name:"Wooden Katoris"},{kitchenAccessory:true}),YELLOW_CATEGORIES[2]);
+ assert.equal(yellowCategory({name:"Whisky Tumbler (15)",category:"Accessories and equipment"}),YELLOW_CATEGORIES[3]);
+ assert.equal(yellowCategory({name:"Fresh Mint Bunch",category:"Garnish"}),"");
+ assert.equal(yellowCategory({name:"Chivari Chairs",category:"Furniture"}),"");
+ assert.equal(yellowCategory({name:"Coke 1.5 L",category:"Fizzy drinks"}),"");
+});
+test("A PO allocation is in one zone only, and quantities remain unchanged",()=>{
+ const rows=[
+  {item:{name:"Thali",category:"Accessories and equipment"},events:{a:{qty:30}},unit:10},
+  {item:{name:"Coke 1.5 L",category:"Fizzy drinks"},events:{a:{qty:12}},unit:12}
+ ];
+ const split=splitWarehouseZoneRows(rows);
+ assert.equal(split.yellow.length,1);
+ assert.equal(split.blue.length,1);
+ assert.equal(split.yellow[0].events.a.qty,30);
+ assert.equal(rows[0].events.a.qty,30);
+ assert.ok(yellowRowConflict({name:"Thali"},{name:"THALI"}));
+});
+test("Kitchen Yellow catalogue retains master SKUs and migration accessory IDs",async()=>{
+ const res=await run(database(),req("/api/ops/yellow/catalog"));
+ assert.equal(res.status,200);
+ const x=await res.json();
+ assert.ok(x.items.find(i=>i.id==="YPR-10001"&&i.productSku==="360001"));
+ assert.ok(x.items.find(i=>i.id==="YPR-201"&&i.category==="Glassware"));
+ assert.ok(x.items.find(i=>i.id==="YPR-177"&&i.category==="Tea, coffee & creams"));
+ assert.ok(x.items.find(i=>i.id==="WBA-0001"));
+ assert.equal(x.items.some(i=>i.name==="Fresh Mint Bunch"),false);
+ assert.equal(x.items.some(i=>i.name==="Chivari Chairs"),false);
+});
+test("Kitchen input saves a source-linked quantity with optimistic revision and permits blank",async()=>{
+ const db=database(),post=(body)=>req("/api/ops/yellow/quantity","POST",body);
+ const valid={eventId:"event-1",itemId:"YPR-10001",session:"Dinner",quantity:0,expectedRevision:0};
+ const ok=await run(db,post(valid));
+ assert.equal(ok.status,200);
+ assert.equal((await ok.json()).revision,1);
+ assert.ok(db.prepared.some(x=>x.sql.startsWith("INSERT OR IGNORE INTO ops_blue_accessories")));
+ assert.ok(db.prepared.some(x=>x.sql.startsWith("INSERT INTO ops_blue_accessory_qty")&&x.args[3]===0));
+ const invalid=await run(db,post({...valid,quantity:-1}));
+ assert.equal(invalid.status,400);
+ const invalidSession=await run(db,post({...valid,session:"Invented"}));
+ assert.equal(invalidSession.status,422);
+});
+test("Yellow editing is denied to unauthorized non-Kitchen users",async()=>{
+ const r=await run(database(),req("/api/ops/yellow/catalog"),false);
+ assert.equal(r.status,403);
+});
+test("Kitchen and Operations screens keep Yellow separate from the legacy Blue print",()=>{
+ const ui=read("../public/operations-workspaces.mjs");
+ const planning=read("../public/planning.mjs");
+ const api=read("../ops-core.mjs");
+ assert.match(ui,/zone:YELLOW/);
+ assert.match(ui,/yellow-kitchen-input/);
+ assert.match(ui,/yellow-open-kitchen/);
+ assert.match(ui,/data-yellow-qty/);
+ assert.match(planning,/r\.unit&&!isYellowDispatchRow\(r\)/);
+ assert.match(api,/yellowRoute\(/);
+ assert.match(api,/NOT IN \(SELECT source_kitchen_item_id FROM ops_blue_accessories/);
+});
