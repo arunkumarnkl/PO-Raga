@@ -62,7 +62,7 @@ test("CCLG warehouse PO email drafts are suppressed; print remains supplier-only
  const mail=source("../planning-mail.mjs");
  assert.match(mail,/kind==="CCLG"&&isWarehouseBlueRoute\(s\)/);
  const ui=source("../public/cclg-ui.mjs");
- assert.match(ui,/warehouseBlueLines=deliverySnapshot\.filter/);
+ assert.match(ui,/warehouseBlueLines=kind==="CCLG"\?deliverySnapshot\.filter/);
  assert.match(ui,/printRoutes=\[\.\.\.new Set\(\(order\.deliveries\|\|\[\]\)\.filter/);
 });
 
