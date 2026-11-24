@@ -113,14 +113,14 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    summaries.set(id,summary);
    if(!includeRows||(filter&&filter!=="*"&&filter!==category)||(filter===""&&!active&&!singleCategory))continue;
    const available=availableFor(id,product,glass,typed);
-   const qty=col(sessions[sessionIndex]).qty[id],s=sessions[sessionIndex];
+   const mealCells=sessions.map((s,index)=>{const qty=col(s).qty[id];return `<td class="num"><input aria-label="${esc(name+" "+s.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${index}" data-qty="${id}" placeholder="${recommended(id,s)}" value="${qty??""}"></td>`;}).join("");
    
    // Show the complete supplier list. Do not offer unavailable mapped locations
    // for an item when Product availability has specified the allowed sources.
    const routeOptions=routeChoices(line,route,available);
    const detail=`<input aria-label="${esc(name+" product or variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="${ice?"e.g. Cubed or crushed":typed?"Enter Thali / Katori type":linen?"e.g. White, Damask":furniture?"e.g. Gold, Lime, Black":"e.g. Gold, Silver, Black"}">`;
    if(!candidateRows.has(category))candidateRows.set(category,[]);
-   candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td>${detail}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,route)}</select></td><td class="num"><input aria-label="${esc(name+" "+s.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${sessionIndex}" data-qty="${id}" placeholder="${recommended(id,s)}" value="${qty??""}"></td><td class="num" data-summary="${id}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
+   candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td>${detail}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,route)}</select></td>${mealCells}<td class="num" data-summary="${id}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
   }
 
   // Additional varieties are separate saved lines, not overrides of the base
@@ -154,21 +154,21 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const itemChoices=[["","Choose item…"],...rows.filter(([,r])=>r[0]===category).map(([itemId,r])=>[itemId,r[1]])];
    const available=selected?availableFor(id,product,glass,typed):sourceList;
    const routeOptions=routeChoices(extra,route,available);
-   const qty=extra.qty?.[sessions[sessionIndex].name];
+   const mealCells=sessions.map(s=>`<td class="num"><input data-extra-key="${esc(key)}" data-extra-session="${esc(s.name)}" data-extra-qty type="number" min="0" max="1000000" step="1" aria-label="Additional ${esc(name||category)} ${esc(s.name)} quantity" value="${extra.qty?.[s.name]??""}" placeholder="0" ${selected?"":"disabled"}></td>`).join("");
    const itemCell=`<select data-extra-base="${esc(key)}" aria-label="Additional ${esc(categoryName[category]||category)} item">${options(itemChoices,id)}</select>
     <button type="button" class="cclg-extra-remove" data-remove-extra="${esc(key)}" aria-label="Remove additional variety" title="Remove this variety">×</button>`;
    const variety=`<input data-extra-key="${esc(key)}" data-extra-line="variety" aria-label="Additional ${esc(name||category)} variety" value="${esc(extra.variety)}" maxlength="120" placeholder="e.g. Gold, Silver, Black">`;
    const routeSelect=`<select data-extra-key="${esc(key)}" data-extra-line="source" aria-label="Additional ${esc(name||category)} route" ${selected?"":"disabled"}>${options(routeOptions,route)}</select>`;
-   const qtyInput=`<input data-extra-key="${esc(key)}" data-extra-qty type="number" min="0" max="1000000" step="1" aria-label="Additional ${esc(name||category)} ${esc(sessions[sessionIndex].name)} quantity" value="${qty??""}" placeholder="0" ${selected?"":"disabled"}>`;
+
    const reuse=selected&&(items[id][3]||glass)?`<input type="checkbox" data-extra-key="${esc(key)}" data-extra-line="reuse" aria-label="Reuse additional ${esc(name)} in the same hall" ${extra.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—";
-   candidateRows.get(category).push(`<tr class="cclg-extra-row" data-extra-row="${esc(key)}"><td>${itemCell}</td><td>${variety}</td><td>${routeSelect}</td><td class="num">${qtyInput}</td><td class="num" data-extra-summary="${esc(key)}">${esc(sum)}</td><td class="cclg-reuse">${reuse}</td></tr>`);
+   candidateRows.get(category).push(`<tr class="cclg-extra-row" data-extra-row="${esc(key)}"><td>${itemCell}</td><td>${variety}</td><td>${routeSelect}</td>${mealCells}<td class="num" data-extra-summary="${esc(key)}">${esc(sum)}</td><td class="cclg-reuse">${reuse}</td></tr>`);
   }
   preview=[...groups].map(([loc,lines])=>"<section><h3>"+esc(loc)+"</h3>"+table(["Item","Variety","Required","Order"],lines.map(l=>"<tr>"+l.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join(""))+"</section>").join("");
   problems=[...issues];
   if(!includeRows)return summaries;
-  const head=["Item","Product / variety","Route","Session qty","Order total","Reuse"];
-  for(const [category,list] of candidateRows)output.push(`<tbody><tr class="cclg-category"><th scope="rowgroup" colspan="6"><span>${esc(categoryName[category]||category)}</span><button type="button" class="cclg-category-add" data-add-category="${esc(category)}" aria-label="Add item in ${esc(categoryName[category]||category)}" title="Add another item / variety">+</button></th></tr>${list.join("")}</tbody>`);
-  return `<div class="grid cclg-items"><table><thead><tr>${head.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead>${output.join("")||'<tbody><tr><td colspan="6">No active quantities. Select a category to add an item.</td></tr></tbody>'}</table></div>`;
+  const head=["Item","Product / variety","Route",...sessions.map(s=>s.name),"Order total","Reuse"];
+  for(const [category,list] of candidateRows)output.push(`<tbody><tr class="cclg-category"><th scope="rowgroup" colspan="${head.length}"><span>${esc(categoryName[category]||category)}</span><button type="button" class="cclg-category-add" data-add-category="${esc(category)}" aria-label="Add item in ${esc(categoryName[category]||category)}" title="Add another item / variety">+</button></th></tr>${list.join("")}</tbody>`);
+  return `<div class="grid cclg-items"><table><thead><tr>${head.map(h=>`<th scope="col">${h}</th>`).join("")}</tr></thead>${output.join("")||'<tbody><tr><td colspan="${head.length}">No active quantities. Select a category to add an item.</td></tr></tbody>'}</table></div>`;
  }
 
  function receipt(){
@@ -209,7 +209,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   }
   const reroute=(event.cclg?.routingUpdates||[]).map(x=>esc(x.name)+" · "+esc(x.from.join(", "))+" → "+esc(x.to.join(", "))).join("<br>");
   const pendingLogistics=Object.entries({deliveryTime:"Delivery time",pickupTime:"Pickup time",deliveryAddress:"Delivery address",contactName:"Contact on the day"}).filter(([key])=>!order.logistics[key]).map(([,name])=>name);
-  const body=[eventSetup,services,step===2?switcher+`<div class="cclg-tools"><label>Category <select data-filter>${options([["","Active items"],["*","All items"],...categories.filter(c=>singleCategory?c===kind:c!=="Ice").map(k=>[k,categoryName[k]||k])],filter)}</select></label><span>Routes apply to all sessions for each item. Alternate locations come from Products availability.</span></div><p class="muted">${ice?"Enter ice bags by delivery hall and session. No warehouse stock count is required.":standalone?"Enter glassware quantities by session. ":glassInputs.drinksReady?"Linked Drinks PO glass counts included. ":"No current Drinks PO. Enter any cocktail or mocktail glassware you need. "}${ice?"":"Blank = suggested quantity. Crates round up for each hall."}</p>`+receipt()+quantities:"",
+  const body=[eventSetup,services,step===2?`<div class="cclg-tools"><label>Category <select data-filter>${options([["","Active items"],["*","All items"],...categories.filter(c=>singleCategory?c===kind:c!=="Ice").map(k=>[k,categoryName[k]||k])],filter)}</select></label><span>Routes apply to all sessions for each item. Alternate locations come from Products availability.</span></div><p class="muted">${ice?"Enter ice bags by delivery hall and session. No warehouse stock count is required.":standalone?"Enter glassware quantities by session. ":glassInputs.drinksReady?"Linked Drinks PO glass counts included. ":"No current Drinks PO. Enter any cocktail or mocktail glassware you need. "}${ice?"":"Blank = suggested quantity. Crates round up for each hall."}</p>`+receipt()+quantities:"",
    (reroute?'<p class="notice warning">Routing changed after save. Notify Operations to replace affected lists and review revised supplier emails.<br>'+reroute+'</p>':"")+
    (pendingLogistics.length?'<p class="notice warning">Confirm before sending to supplier: '+esc(pendingLogistics.join(", "))+'. Return to Event setup to complete these details.</p>':"")+
    `<div class="cclg-preview">${supplierDocument(deliverySnapshot)}${venueSnapshot.length?`<details><summary>Venue-provided items · ${venueSnapshot.length} lines (excluded from PO)</summary>${table(["Item","Hall","Required"],venueSnapshot.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.hall)}</td><td class="num">${d.qty}</td></tr>`).join(""))}</details>`:""}</div>${low.length?"<p>Below three-course allowance: "+esc(low.join(", "))+"</p>":""}${problems.length?`<ul class="cclg-problems">${problems.map(p=>"<li>"+esc(p)+"</li>").join("")}</ul>`:""}`][step];
@@ -227,7 +227,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     extra.baseId=id;extra.qty={};extra.sku=id?order.lines[id]?.sku||"":"";extra.source="";extra.autoRoute=true;
     extra.reuse=id?items[id][3]||items[id][0]==="Glass Ware":false;
    }else if(t.hasAttribute("data-extra-qty")){
-    const extra=extraLine(t.dataset.extraKey),session=sessions[sessionIndex]?.name;
+    const extra=extraLine(t.dataset.extraKey),session=t.dataset.extraSession||sessions[sessionIndex]?.name;
     if(!extra||!session)return;
     if(t.value==="")delete extra.qty[session];else extra.qty[session]=Number(t.value);
    }else if(t.dataset.extraLine){
