@@ -634,6 +634,69 @@ export async function checkEventSheetDuplicate(db,session,access,input,{excludeI
   return {ok:true,conflicts,message:eventSheetConflictSummary(conflicts)};
  }catch(error){return {ok:false,error:error.message||"INVALID_EVENT",status:422};}
 }
+
+export async function syncPlanningEventFromSheet(db,session,access,input){
+ try{
+  const rec=await stored(db),old=rec.data.events.find(e=>e.id===input?.eventId);
+  if(!old)return {ok:false,error:"PLANNING_EVENT_NOT_FOUND",status:404};
+  if(!sheetCanEdit(session,access,old))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
+  if(!Number.isSafeInteger(input?.expectedRevision)||input.expectedRevision!==rec.revision)
+   return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
+  const master=input?.details;
+  if(!master||typeof master!=="object"||Array.isArray(master))
+   return {ok:false,error:"INVALID_EVENT_DETAILS",status:422};
+  const data=structuredClone(rec.data),masters=await masterData(db);
+  const title=txt(master.title||"",100),dateValue=cleanDate(master.date);
+  const hall=txt(master.hall||"",65),arrivalTime=txt(master.arrivalTime||"",5);
+  const sessions=sheetInputSessions(master.sessions||[]);
+  const eventType=select(master.eventType,["",...EVENT_TYPES],"");
+  const eventNo=txt(master.eventNo??old.no,48);
+  if(eventNo&&rec.data.events.some(e=>e.id!==old.id&&String(e.no||"").toLowerCase()===eventNo.toLowerCase()))
+   return {ok:false,error:"EVENT_NUMBER_IN_USE",status:409};
+  const venue=chooseSheetVenue(data,masters,master);
+  const candidate={date:dateValue,venueId:venue.venueId,sessions,hall};
+  const conflicts=eventSheetConflicts(rec.data.events,candidate,{excludeId:old.id,
+   canView:e=>sheetVisibleConflict(session,access,e)});
+  if(conflicts.length&&!(input?.confirmDuplicate===true&&txt(input?.duplicateReason||"",300))){
+   return {ok:false,error:"POTENTIAL_DUPLICATE_EVENT",status:409,conflicts,
+    message:eventSheetConflictSummary(conflicts)};
+  }
+  let planId=old.planId;
+  const currentPlan=(data.plans||[]).find(p=>p.id===old.planId);
+  if(!currentPlan||dateValue<currentPlan.start||dateValue>currentPlan.end){
+   const plan=E.datePlan(data,dateValue,data.events.map(e=>e.date),prefix=>prefix+crypto.randomUUID().slice(0,8));
+   planId=plan.id;
+  }
+  const raw={...old,title,date:dateValue,venueId:venue.venueId,planId,hall,arrivalTime,
+   eventType,sessions,dayName:txt(master.dayName??old.dayName??"",80),
+   dayPhone:txt(master.dayPhone??old.dayPhone??"",35),
+   no:eventNo||old.no,manualNo:eventNo!==old.no?true:old.manualNo===true};
+  const workflow=cleanWorkflow(data.workflow,data.workflow);
+  const next=cleanEvent(staffingGuard(raw,old,session),old,access.role==="OPM",workflow,{
+   ...masters,venues:[...masters.venues,...(data.temporaryVenues||[])].map(v=>pickVenue(v,data)),
+   fields:data.fields||baseFields,workflow,staffMatrix:data.staffMatrix
+  });
+  next.ownerAccountId=old.ownerAccountId;
+  next.plannerId=old.plannerId;
+  const impactful=JSON.stringify([old.date,old.venueId,old.hall,old.sessions,old.arrivalTime,old.no])!==
+   JSON.stringify([next.date,next.venueId,next.hall,next.sessions,next.arrivalTime,next.no]);
+  if(impactful){
+   E.markChange(next,true);
+   next.readyRevision=0;
+   next.readyStamp="";
+  }
+  const unchanged=JSON.stringify(next)===JSON.stringify(old)&&JSON.stringify(data.temporaryVenues||[])===
+   JSON.stringify(rec.data.temporaryVenues||[]);
+  if(unchanged)return {ok:true,unchanged:true,revision:rec.revision,eventId:old.id};
+  data.events=data.events.map(e=>e.id===old.id?next:e);
+  const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
+  if(!result.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
+  return {ok:true,eventId:old.id,revision:rec.revision+1,impactful,
+   ordersNeedReview:impactful,message:impactful?
+    "Planning updated; dependent POs and dispatch require review before issue.":
+    "Planning event details synchronized."};
+ }catch(error){return {ok:false,error:error.message||"INVALID_EVENT_DETAILS",status:422};}
+}
 export async function createPlanningEventFromSheet(db,session,access,input){
  if(!sheetCanAdd(session,access))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
  try{
