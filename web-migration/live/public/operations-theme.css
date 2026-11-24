@@ -841,3 +841,113 @@ body.ops-unified #workspace .ops-workspace-tab:focus-visible{outline:2px solid #
   border-color:var(--ui-action,#addbbd)!important;
  }
 }
+
+/* DEFAULT APPEARANCE: Plain White / Black Text.
+   Stored palette code "grey" is reused because existing D1 CHECK constraints
+   already accept it. Other saved themes continue to work if chosen later.
+   Never changes print templates, PDFs, or server-generated documents. */
+@media screen {
+ :root[data-po-theme="grey"] body.ops-unified {
+  --ui-bg:#fff;--ui-surface:#fff;--ui-soft:#fff;--ui-hover:#fff;
+  --ui-border:#b8b8b8;--ui-text:#000;--ui-muted:#000;
+  --ui-action:#fff;--ui-action-text:#000;--ui-sidebar:#fff;
+  --ui-header:#fff;--ui-input:#fff;--ui-input-text:#000;--ui-input-border:#8c8c8c;
+  --ops-bg:#fff;--ops-surface:#fff;--ops-surface-2:#fff;--ops-line:#b8b8b8;
+  --ops-text:#000;--ops-muted:#000;--ops-gold:#000;--ops-gold-deep:#000;
+  --po-26283b:#000;--po-716f84:#000;--po-5e5b76:#000;--po-f7f7fc:#fff;
+  --po-f6f3fb:#fff;--po-f7f5fb:#fff;--po-ffffff:#fff;--po-faf9fd:#fff;
+  --po-f4effd:#fff;--po-eeeafa:#fff;--po-e6e4ed:#bbb;--po-e7e6f2:#bbb;
+  color-scheme:light!important;color:#000!important;background:#fff!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified :is(
+   .ops-sidebar,.ops-topbar,.ops-brand,.ops-search,.ops-top-actions>button,
+   #workspace,#workspace>.panel,.ops-dashboard,.ops-dashboard-panel,.ops-module,.ops-kpi
+ ){
+  background:#fff!important;background-image:none!important;color:#000!important;
+  border-color:#b8b8b8!important;box-shadow:none!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified :is(
+   .ops-brand,.ops-brand *,.ops-side-nav button,.ops-side-nav button *,
+   .ops-sidebar-footer,.ops-sidebar-footer *,.ops-topbar,.ops-topbar *,
+   .ops-search input,.ops-search input::placeholder
+ ){
+  color:#000!important;-webkit-text-fill-color:#000!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified :is(
+   .ops-side-nav button,.ops-side-nav button[aria-current="page"],
+   .ops-top-actions button,.ops-search
+ ){
+  background:#fff!important;background-image:none!important;border-color:#bbb!important;
+  color:#000!important;box-shadow:none!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified .ops-side-nav button[aria-current="page"]{
+  border-left:3px solid #000!important;font-weight:800!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified #workspace *:not(svg):not(path){
+  color:#000!important;-webkit-text-fill-color:#000!important;
+  text-shadow:none!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(
+   .panel,.admin-pane,.card,.role-card,.po-ribbon-block,.po-live-main,
+   .ops-work-header,.ops-work-event,.ops-work-panel,.ops-work-grid,
+   .ops-work-grid table,.ops-dashboard-panel,.ops-module,.ops-kpi,
+   .food-recipe-card,.food-menu-collection,.ops-finance-kpis>div,
+   .po-review-banner,.admin-note,.notice,.badge,.milestones,
+   .ops-menu-archive,.ops-menu-archive-detail,
+   #ops-workspace-tabs,.ops-workspace-tab,
+   .ops-zone-guidance,.ops-zone-settings,.ops-yellow-dispatch,.ops-yellow-kitchen
+ ){
+  background:#fff!important;background-image:none!important;box-shadow:none!important;
+  border-color:#b8b8b8!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(
+   table,thead,tbody,tr,th,td,.section,.section td,.ops-yellow-group td,
+   .admin-category-heading,.po-category-header,.ops-work-grid tr,
+   .ops-work-grid th,.ops-work-grid td
+ ){
+  background-color:#fff!important;background-image:none!important;
+  border-color:#c9c9c9!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(
+   button,input:not([type="checkbox"]):not([type="radio"]),select,textarea
+ ){
+  background-color:#fff!important;
+  border-color:#8e8e8e!important;
+  box-shadow:none!important;
+  color:#000!important;-webkit-text-fill-color:#000!important;
+  caret-color:#000!important;color-scheme:light!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(
+   button.primary,button[aria-pressed="true"],button[aria-current="page"],
+   .admin-nav button.active,.ops-zone-tabs button.primary,.ops-workspace-tab.is-active,
+   .role-card[aria-pressed="true"]
+ ){
+  background:#fff!important;background-image:none!important;
+  color:#000!important;-webkit-text-fill-color:#000!important;
+  border:2px solid #000!important;box-shadow:none!important;font-weight:800!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(
+   button,input,select,textarea
+ ):focus-visible{outline:2px solid #000!important;outline-offset:2px}
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(
+   .ops-work-full,.admin-find,.po-filter-search
+ ) :is(input,textarea){background:#fff!important}
+ :root[data-po-theme="grey"] body.ops-unified :is(
+   .staff-planner-wide,.staff-planner-panel,.staff-planner-settings
+ ){
+  background:#fff!important;background-image:none!important;color:#000!important;
+ }
+ :root[data-po-theme="grey"] body.ops-unified .staff-planner-wide :is(
+   h1,h2,h3,h4,p,span,strong,small,summary,label,legend,button
+ ){color:#000!important;-webkit-text-fill-color:#000!important}
+ :root[data-po-theme="grey"] body.ops-unified :is(
+   .staff-planner-tabs button,.staff-planner-tabs button[aria-pressed="true"]
+ ){background:#fff!important;color:#000!important;border-color:#999!important}
+ :root[data-po-theme="grey"] body.ops-unified .staff-planner-tabs button[aria-pressed="true"]{
+  border:2px solid #000!important;
+ }
+ /* Disabled fields are visibly inactive without colouring their background. */
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(
+   input,select,textarea,button
+ ):disabled{background:#fff!important;color:#000!important;opacity:.52}
+}
