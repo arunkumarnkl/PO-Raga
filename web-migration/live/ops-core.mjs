@@ -192,7 +192,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     blueView:week=>blueZoneDispatchView(db,session,access,week)});
  const itemPath=path.match(/^\/api\/ops\/kitchen\/event\/([a-z0-9-]{1,64})$/i);
  if(path==="/api/ops/kitchen/catalog"&&method==="GET"){
-  const r=await db.prepare("SELECT item_id AS id,zone,department,item_name AS name,unit,product_sku AS productSku,active FROM ops_kitchen_items WHERE active=1 ORDER BY zone,department,item_id").all();
+  const r=await db.prepare("SELECT item_id AS id,zone,department,item_name AS name,unit,product_sku AS productSku,active FROM ops_kitchen_items WHERE active=1 AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY zone,department,item_id").all();
   return reply({ok:true,items:r.results||[]});
  }
  if(itemPath&&method==="GET"){
