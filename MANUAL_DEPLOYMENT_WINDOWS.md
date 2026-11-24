@@ -78,3 +78,17 @@ Cloudflare rollback reverts Worker code but **does not reverse D1 migration/data
 - [ ] Verify staff override approval warnings and check printed dispatch/event headers in Edge.
 - [ ] Back up the production D1 and record the previous Worker deployment before any production promotion.
 
+
+
+## Cloudflare read-only inventory — 24 November 2026
+
+The user completed the non-deploying Cloudflare checker and supplied the report. **No production D1 write or Worker deployment was run**.
+
+- [x] Wrangler can list deployments for Worker `ragasaan-po-live`.
+- [x] Private SQL export completed successfully (approximately 7.16 MB); keep it offline and private.
+- [ ] **STOP:** the supplied production Wrangler configuration points to a D1 database named `ragasaan-po-live-staging`, despite targeting Worker `ragasaan-po-live`. Confirm actual Worker D1 binding in the Cloudflare dashboard by exact database ID; do not assume it is a staging-only database because of its name.
+- [ ] **STOP:** the reported pending migrations start at `0006_auth_user_deletions.sql` and continue through `0026_admin_extra_record_lifecycle.sql`, with approximately 26 filenames listed. Because existing tables can already exist outside the migration tracker, never apply these blindly.
+- [ ] **Local ZIP refresh required:** the report does NOT list the latest GitHub migration files `0027_yellow_zone_relabel.sql`, `0028_warehouse_zone_guidance.sql`, `0029_plain_white_black_default.sql`. Confirm the local extracted `web-migration/live/migrations` folder contains all three before a separate staging rehearsal.
+- [ ] Do not use `wrangler.production.toml` for testing migrations. Clone a **private staging D1** database using an explicitly separate config/ID and rehearse the full pending migration list there.
+- [ ] Verify staging table content and preserve existing menu records, events, auth users, product masters, PO history, and role assignments.
+- [ ] Cloudflare D1 export reports may contain a short-lived signed download URL and private account identifiers; never share such reports unredacted, and never upload database SQL backups.
