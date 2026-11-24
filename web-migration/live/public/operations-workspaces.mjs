@@ -265,6 +265,49 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
 
  // Interactive logistics sections use the existing revisioned Event Sheet.
  // Saved Planning records are reference data, never silently rewritten.
+
+ function eventMasterEditor(e,data){
+  const source=state.sheet?.source||{},details=data.eventInfo||{};
+  const sessions=Array.isArray(details.sessions)?details.sessions:(source.sessions||e.sessions||[]);
+  const rows=sessions.map((x,i)=>'<tr data-event-session-row="'+i+'">'+
+   '<td><input name="eventSessionName" list="ops-event-session-master" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Session name" aria-label="Meal/session name"></td>'+
+   '<td><input name="eventSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Guest quantity"></td>'+
+   '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
+   '<td><select name="eventSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(v=>opt(v,v,x.pack||"No drinks")).join("")+'</select></td>'+
+   '<td><button type="button" data-ops-action="remove-event-session" data-index="'+i+'" aria-label="Remove meal session">×</button></td></tr>');
+  const savedVenue=details.venueId??e.venueId??"";
+  const options=state.createOptions?.venues||[];
+  const extra=!options.some(v=>v.id===savedVenue)&&savedVenue?opt(savedVenue,e.venue+" · current",savedVenue):"";
+  const masterDate=details.date??e.date??"";
+  return '<section class="ops-work-panel ops-event-master"><details open><summary>Editable Event Information &amp; Meal Guest Counts</summary>'+
+   '<p class="ops-work-note">Any changes to date, venue, meal sessions or guest numbers must be synchronised to Weekly Planning. Linked Drinks / CCLG POs will be flagged for review; existing orders are never overwritten.</p>'+
+   '<div class="ops-work-fields"><label>Event date<input type="date" name="eventDate" value="'+esc(masterDate)+'" required></label>'+
+   '<label>Event number<input name="eventNumber" maxlength="48" value="'+esc(details.eventNo??e.no??"")+'" placeholder="Auto-generated if blank"></label>'+
+   '<label>Event title<input name="eventTitle" maxlength="100" value="'+esc(details.title??e.title??"")+'"></label>'+
+   '<label>Venue'+venuePicker("eventVenueId",savedVenue,true).replace("</select>",extra+"</select>")+'</label>'+
+   '<label>Or new venue name<input name="eventVenueName" maxlength="150" value="'+esc(details.venueName||"")+'" placeholder="If not listed, choose no saved venue"></label>'+
+   '<label>Default hall / room<input name="eventDefaultHall" maxlength="65" value="'+esc(details.hall??e.hall??"")+'"></label>'+
+   '<label>Event arrival / start<input name="eventArrivalTime" type="time" value="'+esc(details.arrivalTime??source.arrivalTime??"")+'"></label>'+
+   '<label>Contact on the day<input name="eventDayName" maxlength="80" value="'+esc(details.dayName??source.dayName??"")+'"></label>'+
+   '<label>Contact telephone<input name="eventDayPhone" maxlength="35" value="'+esc(details.dayPhone??source.dayPhone??"")+'"></label></div>'+
+   '<datalist id="ops-event-session-master">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés","Main Course"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
+   table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
+   '<div class="ops-work-actions">'+buttons([["add-event-session","+ Add meal / session",false]])+'</div>'+
+   '<p class="ops-work-note">PAX is editable for each meal separately. Repeated guests across meals must not be added together as one unique guest total.</p>'+
+   '</details></section>';
+ }
+ function readEventMasterForm(form){
+  const value=n=>form.elements.namedItem(n)?.value||"";
+  const sessions=[...form.querySelectorAll("[data-event-session-row]")].map(tr=>({
+   name:tr.querySelector('[name="eventSessionName"]').value.trim(),
+   pax:Number(tr.querySelector('[name="eventSessionPax"]').value||0),
+   hall:tr.querySelector('[name="eventSessionHall"]').value.trim(),
+   pack:tr.querySelector('[name="eventSessionPack"]').value
+  })).filter(x=>x.name);
+  return {date:value("eventDate"),title:value("eventTitle"),eventNo:value("eventNumber"),
+   venueId:value("eventVenueId"),venueName:value("eventVenueName"),hall:value("eventDefaultHall"),
+   arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),sessions};
+ }
  function eventSheetLogistics(e,data,source={}){
   const origin=Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[];
   const sessionNames=[...new Set(origin.map(x=>x.name).filter(Boolean))];
@@ -384,7 +427,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<div class="ops-menu-add-dish"><input type="text" list="ops-menu-dishes" data-ops-dish-select placeholder="Search master dish…" aria-label="Search Menu Studio master dishes">'+
    '<button type="button" data-ops-action="add-dish" data-index="'+i+'" title="Add matching master dish to this course">Add dish</button></div></td>'+
    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'" aria-label="Remove course">×</button></td></tr>');
-  let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+tools()+eventBanner();
+  let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+tools()+eventBanner()+
+   '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>';
   out+='<p class="ops-work-note">The original Menu Studio Pro PDF/print designer is not yet part of this workspace. <a href="https://menustudio.arunkumarnkl.workers.dev/" target="_blank" rel="noopener noreferrer">Open original Menu Studio designer (separate login)</a>. Save the Planning Event Sheet here first; the original Worker does not currently receive its data automatically.</p>';
   out+='<section class="ops-work-panel"><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
    '<div class="ops-work-fields"><label>Event type<select name="eventType" required aria-label="Choose event type">'+opt("","Choose event type",eventType)+EVENT_TYPES.map(t=>opt(t,t,eventType)).join("")+'</select></label>'+
@@ -397,6 +441,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<label>Optional Bride &amp; Groom logo reference<input name="logoUrl" value="'+esc(d.logoUrl||"")+'" placeholder="Existing asset reference; upload pending"></label>'+
    '<label>General run sheet / timing notes<textarea name="runSheet" rows="2">'+esc(d.runSheet||"")+'</textarea></label></div>'+
    '<details class="ops-work-advanced"><summary>Advanced print wording (optional)</summary><p class="ops-work-note">Optional wording for the print designer; not a second wedding welcome message.</p><textarea name="printWording" rows="2" aria-label="Additional print wording">'+esc(d.printWording||"")+'</textarea></details>'+
+   eventMasterEditor(e,d)+
    eventSheetLogistics(e,d,state.sheet?.source||{})+
    '<h4>Meal / Course Setup</h4><p>Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search dishes from the Menu Studio master or type lines manually.</p>'+
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
@@ -420,7 +465,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<label class="ops-work-full">Client tasting notes / feedback<textarea name="tastingClientNotes" rows="2">'+esc(tasting.clientNotes||"")+'</textarea></label>'+
    '<label class="ops-work-full">Planner follow-up / actions<textarea name="tastingFollowupNote" rows="2">'+esc(tasting.followupNote||"")+'</textarea></label></div></section>'+
    '<label class="ops-work-full">Special Chef / dietary instructions<textarea name="specialRequests" rows="2">'+esc(d.specialRequests||"")+'</textarea></label>'+
-   '<div class="ops-work-actions"><button type="submit" class="primary">Save Event Sheet Draft</button></div></form>'+
+   '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes">Save &amp; Sync to Weekly Planning</button><button type="submit" class="secondary">Save Event Sheet Draft (without syncing)</button></div></form>'+
    '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
    '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
   const isAdmin=getProfile()?.policyRole==="Admin"||getProfile()?.role==="Admin";
@@ -657,7 +702,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    servingType:tr.querySelector('[name="servingType"]').value,time:tr.querySelector('[name="time"]').value,
    dishes:tr.querySelector('[name="dishes"]').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
   }));
-  return {eventType:input("eventType"),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),printWording:input("printWording"),
+  return {eventType:input("eventType"),eventInfo:readEventMasterForm(form),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),printWording:input("printWording"),
    logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
    clientMenu:{status:input("clientMenuStatus")||"Awaiting selection",reference:input("clientMenuReference"),
     notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
