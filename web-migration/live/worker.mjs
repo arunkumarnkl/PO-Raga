@@ -59,7 +59,7 @@ async function sessionFor(request,db){
   catch(e){if(!/no such table/i.test(e.message))throw e;}
  }else configured=session.permissions_json;
  try{session.permissions=configured?normalizePermissions(JSON.parse(configured),session.policyRole):defaults(session.policyRole);}
- catch{session.permissions=session.role==="Admin"?defaults("Admin"):defaults("");}
+ catch{session.permissions=session.role==="Admin"?defaults("Admin"):session.policyRole==="Planner"?defaults("Planner"):defaults("");}
  return session;
 }
 function authorized(session,role){return !!session&&(!role||session.role===role)&&!session.must_reset;}
