@@ -151,7 +151,7 @@ async function details(db,event){
 const isManager=a=>["OPM","GM"].includes(a.role);
 const isFinance=a=>["OPM","Finance"].includes(a.role);
 const canKitchenEdit=(session,a,k)=>a.role==="OPM"||(k&&permitted(session,"kitchenPacking","edit"));
-const canPlannerEdit=(session,a,event)=>a.role==="OPM"||(a.role==="Planner"&&plannerOwnsEvent(session,event));
+const canPlannerEdit=(session,a,event)=>permitted(session,"eventSheets","edit")&&(a.role==="OPM"||(a.role==="Planner"&&plannerOwnsEvent(session,event)));
 async function body(request){try{return await request.json()}catch{return null}}
 function cleanExtra(x){
  if(!obj(x)||!["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"].includes(x.category)||
