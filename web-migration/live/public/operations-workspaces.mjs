@@ -188,6 +188,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<button type="button" data-ops-action="add-dish" data-index="'+i+'" title="Add matching master dish to this course">Add dish</button></div></td>'+
    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'" aria-label="Remove course">×</button></td></tr>');
   let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+tools()+eventBanner();
+  out+='<p class="ops-work-note">The original Menu Studio Pro PDF/print designer is not yet part of this workspace. <a href="https://menustudio.arunkumarnkl.workers.dev/" target="_blank" rel="noopener noreferrer">Open original Menu Studio designer (separate login)</a>. Save the Planning Event Sheet here first; the original Worker does not currently receive its data automatically.</p>';
   out+='<section class="ops-work-panel"><h3>Wedding Table Menu Card details</h3><p class="ops-work-note">The welcome message and Bride/Groom names belong on the Table Menu Card. This screen stores the handoff information; the legacy print designer is still separate.</p><form data-ops-form="event">'+
    '<div class="ops-work-fields"><label>Bride name<input name="brideName" maxlength="90" value="'+esc(d.brideName??e.brideName??"")+'"></label>'+
    '<label>Groom name<input name="groomName" maxlength="90" value="'+esc(d.groomName??e.groomName??"")+'"></label>'+
