@@ -481,3 +481,68 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
   outline:2px solid var(--ops-planning-accent);outline-offset:2px
  }
 }
+
+
+/* Unified planning shadow-root palette. The main app cannot style inside this root.
+   Match Admin Appearance across Planning, Staffing, CCLG, Linen, Furniture and Ice. */
+@media screen {
+ :host([data-ops-unified="true"]) {
+  --plan-bg:#f3f7f3;--plan-surface:#ffffff;--plan-soft:#e8f0e9;
+  --plan-border:#b5cbb9;--plan-text:#173729;--plan-muted:#475f51;
+  --plan-action:#286447;--plan-action-text:#ffffff;
+  --plan-field:#fff;--plan-field-text:#173729;--plan-field-border:#90a898;
+  --navy:var(--plan-action);--text:var(--plan-text);--muted:var(--plan-muted);
+  --blue:var(--plan-action);--pale:var(--plan-soft);
+  --grid:var(--plan-border);--line:var(--plan-border);--paper:var(--plan-surface);
+  background:var(--plan-bg);color:var(--plan-text);color-scheme:light;
+ }
+ :host([data-ops-unified="true"][data-po-theme="plum"]){
+  --plan-bg:#f7f4fa;--plan-surface:#fff;--plan-soft:#efe9f5;--plan-border:#ccbfda;
+  --plan-text:#31253d;--plan-muted:#625575;--plan-action:#624398;--plan-action-text:#fff;
+  --plan-field:#fff;--plan-field-text:#31253d;--plan-field-border:#a697bc;
+ }
+ :host([data-ops-unified="true"][data-po-theme="gold"]){
+  --plan-bg:#faf7f1;--plan-surface:#fff;--plan-soft:#f4ebdd;--plan-border:#d8c4aa;
+  --plan-text:#402e18;--plan-muted:#715a41;--plan-action:#81541b;--plan-action-text:#fff;
+  --plan-field:#fff;--plan-field-text:#402e18;--plan-field-border:#b5a082;
+ }
+ :host([data-ops-unified="true"][data-po-theme="grey"]){
+  --plan-bg:#f3f5f7;--plan-surface:#fff;--plan-soft:#e9edf1;--plan-border:#c4d0da;
+  --plan-text:#243547;--plan-muted:#566d7d;--plan-action:#435f7a;--plan-action-text:#fff;
+  --plan-field:#fff;--plan-field-text:#243547;--plan-field-border:#9babb9;
+ }
+ :host([data-ops-unified="true"][data-po-theme="dark"]){
+  --plan-bg:#101b21;--plan-surface:#1b2c35;--plan-soft:#273c47;--plan-border:#55717f;
+  --plan-text:#f1f6f9;--plan-muted:#c3d2dc;--plan-action:#addbbd;--plan-action-text:#173326;
+  --plan-field:#f7fbff;--plan-field-text:#162e38;--plan-field-border:#9eb7c7;
+  color-scheme:dark;
+ }
+ :host([data-ops-unified="true"]) :is(#planning-shell,#screen){background:var(--plan-bg);color:var(--plan-text)}
+ :host([data-ops-unified="true"]) :is(.panel,.grid,.annual-month,dialog,.drawer-header,fieldset,.tablewrap){
+  background:var(--plan-surface);color:var(--plan-text);border-color:var(--plan-border);
+ }
+ :host([data-ops-unified="true"]) :is(h1,h2,h3,h4,strong,summary){color:var(--plan-text)}
+ :host([data-ops-unified="true"]) :is(p,small,label,legend,.muted,.field-hint){color:var(--plan-muted)}
+ :host([data-ops-unified="true"]) :is(table,tbody,tr,td){background:var(--plan-surface);color:var(--plan-text);border-color:var(--plan-border)}
+ :host([data-ops-unified="true"]) :is(th,thead,.section td){
+  background:var(--plan-soft);color:var(--plan-text);border-color:var(--plan-border);
+ }
+ :host([data-ops-unified="true"]) :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
+  background:var(--plan-field)!important;color:var(--plan-field-text)!important;
+  -webkit-text-fill-color:var(--plan-field-text)!important;border:1px solid var(--plan-field-border)!important;
+  caret-color:var(--plan-field-text);color-scheme:light;
+ }
+ :host([data-ops-unified="true"]) :is(input,textarea)::placeholder{color:#63766a!important;-webkit-text-fill-color:#63766a!important;opacity:1}
+ :host([data-ops-unified="true"]) select option{background:#fff;color:#173729}
+ :host([data-ops-unified="true"]) button:not(.primary):not(.danger):not(.quiet){
+  background:var(--plan-soft)!important;color:var(--plan-text)!important;
+  border-color:var(--plan-border)!important;
+ }
+ :host([data-ops-unified="true"]) :is(button.primary,nav button[aria-current="page"]){
+  background:var(--plan-action)!important;color:var(--plan-action-text)!important;
+  border-color:var(--plan-action)!important;
+ }
+ :host([data-ops-unified="true"]) button:disabled{color:var(--plan-muted)!important;opacity:.75}
+ :host([data-ops-unified="true"]) .badge{color:#173729}
+ :host([data-ops-unified="true"]) :is(button,input,select,textarea):focus-visible{outline:2px solid var(--plan-action);outline-offset:2px}
+}
