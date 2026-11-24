@@ -11,6 +11,9 @@ export function yellowCategory(item,{kitchenAccessory=false}={}){
  if(kitchenAccessory)return YELLOW_CATEGORIES[2];
  const category=norm(item?.category||item?.department);
  const name=norm(item?.name||item?.item);
+ if(/\b(accessor|equipment|cclg)\b/.test(category)&&
+  /\b(wooden (?:katoris?|plates?|spoons?|cones?|cups?|shot cups?|cocktail sticks?)|bamboo boats?|hot towels?|silver spoons?|shot glasses?|cocktail sticks?|newspaper cones?|special trays?|rectangular trays?|round trays?|square trays?|serving slates?)\b/.test(name))
+  return YELLOW_CATEGORIES[2];
  if(/\b(glassware|glasses|glass ware)\b/.test(category)||/\b(martini|whisky tumbler|cocktail glasses|mocktail glasses|wine glass|champagne glass|shot glasses|slimjim|hurricane glass|jaggerbomb glass)\b/.test(name))
   return YELLOW_CATEGORIES[3];
  if(/^(tea|coffee|cream)$/.test(category)||/\b(tea bags?|tea\s*\/\s*coffee|coffee powder|coffee flask|hot water urn|double\/whip cream|coconut cream)\b/.test(name))
