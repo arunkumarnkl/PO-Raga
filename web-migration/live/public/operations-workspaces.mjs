@@ -368,6 +368,34 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     await call("/api/ops/kitchen/section","POST",{eventId:state.eventId,zone:state.zone,department:state.department,required,reviewed});
     await loadKitchen();render();return;
    }
+   if(a==="add-dish"){
+    const form=host().querySelector('[data-ops-form="event"]');
+    const row=b.closest("[data-menu-row]");
+    if(!form||!row)return;
+    const name=row.querySelector("[data-ops-dish-select]")?.value.trim()||"";
+    if(!name)return;
+    // The dropdown is sourced from the canonical imported dish master; free text
+    // remains possible, but is never silently counted as a verified master match.
+    const existing=row.querySelector('[name="dishes"]');
+    const lines=existing.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    if(!lines.some(x=>x.toLowerCase()===name.toLowerCase()))lines.push(name);
+    existing.value=lines.join("\n");
+    row.querySelector("[data-ops-dish-select]").value="";
+    return;
+   }
+   if(a==="import-linked-menu"){
+    const linked=state.linkedMenu;
+    if(!linked?.linked||!linked.menus?.length)return;
+    if(!window.confirm("Replace the current draft course rows with the explicitly linked approved Menu Studio event? This does not verify client acceptance."))return;
+    const form=host().querySelector('[data-ops-form="event"]');
+    const data=readEventForm(form);
+    data.menus=linked.menus.map(m=>({...m}));
+    data.clientMenu={...data.clientMenu,sourceId:linked.sourceId};
+    if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
+    state.sheet.sheet.data={...state.sheet.sheet.data,...data};
+    render();
+    return;
+   }
    if(a==="add-menu"||a==="remove-menu"){
     const form=host().querySelector('[data-ops-form="event"]');
     const data=readEventForm(form),list=data.menus;
@@ -387,7 +415,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    dishes:tr.querySelector('[name="dishes"]').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
   }));
   return {brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),printWording:input("printWording"),
-   logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus};
+   logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
+   clientMenu:{status:input("clientMenuStatus")||"Awaiting selection",reference:input("clientMenuReference"),
+    notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
+   tasting:{status:input("tastingStatus")||"Not booked",date:input("tastingDate"),time:input("tastingTime"),
+    venue:input("tastingVenue"),clientNotes:input("tastingClientNotes"),followupDate:input("tastingFollowupDate"),
+    followupNote:input("tastingFollowupNote"),finalisedDate:input("tastingFinalisedDate")}};
  }
  async function submit(ev){
   const form=ev.target;if(!form.matches("[data-ops-form]"))return;
