@@ -21,7 +21,13 @@ export function mountOperationsDashboard({call,$,can,navigate}){
   if(module==="recipes")return can(profile,"recipes")||can(profile,"recipeBook");
   if(["cclg","linen","furniture","ice"].includes(module))return can(profile,"orders")&&can(profile,"planning");
   if(module==="staffing")return can(profile,"staffTiming");
-  if(module==="stock")return profile.role==="Admin";
+  // Keep the Operations modules visible after every Dashboard refresh;
+  // the login view also sets these links, but this filter previously hid them again.
+  if(module==="event")return profile.role==="Admin"||profile.policyRole==="Admin"||profile.policyRole==="Planner"||profile.planningRole==="Planner";
+  if(module==="kitchen")return profile.role==="Admin"||can(profile,"kitchenDashboard");
+  if(module==="finance")return profile.role==="Admin"||profile.finance===true||profile.policyRole==="Finance";
+  if(module==="routing")return profile.role==="Admin";
+  if(module==="stock")return profile.role==="Admin"||can(profile,"kitchenPacking");
   if(module==="admin")return ["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuAdmin","accounts"].some(f=>can(profile,f));
   if(module==="menu")return ["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
   return false;
