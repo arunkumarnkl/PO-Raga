@@ -190,7 +190,9 @@
       r.topup += amount - picked; line.topup += amount - picked;
     };
     for (const event of events) {
-      if (!readyOnly || ["Ready", "Issued"].includes(event.po?.status)) {
+      // A saved Drinks PO is already a source for the internal Blue Zone queue.
+      // Drafts remain editable; the existing Prepare/Print gates still govern dispatch.
+      if (!readyOnly || ["Draft", "Ready", "Issued"].includes(event.po?.status)) {
         for (const line of drinkLines(state, event)) {
           if(line.recipeGlass&&line.toUnit&&event.cclg?.linkedGlassSkus?.includes(String(line.productId)))continue;
           if(readyOnly&&line.toUnit&&!line.recipeGlass&&ccgCoversGlassware(event)&&/\b(?:mocktail|cocktail)\b.*\bglass/i.test(line.item.name))continue;
