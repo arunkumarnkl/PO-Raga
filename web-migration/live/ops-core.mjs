@@ -169,6 +169,41 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   await audit(db,x.eventId,"kitchen-section",x.zone+":"+x.department,"review",session.id,{required:x.required,reviewed:x.reviewed});
   return reply({ok:true});
  }
+ // Read-only Menu Studio data for an explicitly assigned Planning event.
+ // Never equate a legacy approved menu with verified client acceptance.
+ if(path==="/api/ops/menu/dishes"&&method==="GET"){
+  const eventId=u.searchParams.get("eventId")||"";
+  const found=await eventContext(db,session,access,eventId,false);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+  try{
+   const rows=await db.prepare("SELECT id,name,category,subcategory FROM ms_dishes WHERE archived=0 ORDER BY name LIMIT 1500").all();
+   return reply({ok:true,available:true,items:rows.results||[]});
+  }catch(e){
+   if(!/no such table/i.test(String(e.message)))throw e;
+   return reply({ok:true,available:false,items:[]});
+  }
+ }
+ if(path==="/api/ops/menu/linked"&&method==="GET"){
+  const eventId=u.searchParams.get("eventId")||"";
+  const found=await eventContext(db,session,access,eventId,false);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+  try{
+   const rec=await db.prepare("SELECT id,name,status,event_json FROM ms_events WHERE planning_event_id=? AND status='approved' ORDER BY updated_at DESC LIMIT 1").bind(eventId).first();
+   if(!rec)return reply({ok:true,linked:false,menus:[],message:"No explicitly mapped approved Menu Studio event. Legacy client-link choices are not synchronized."});
+   const data=JSON.parse(rec.event_json||"{}");
+   // Only already-structured event meals are eligible for draft import.
+   const menus=(Array.isArray(data.menus)?data.menus:[]).slice(0,100)
+    .filter(m=>obj(m)&&typeof m.session==="string"&&typeof m.course==="string")
+    .map(m=>({session:text(m.session,80)||"",course:text(m.course,80)||"",
+      servingType:text(m.servingType||"Buffet",60)||"Buffet",time:text(m.time||"",12)||"",
+      dishes:Array.isArray(m.dishes)?m.dishes.filter(x=>typeof x==="string").slice(0,100).map(x=>x.slice(0,180)):[]}));
+   return reply({ok:true,linked:true,sourceId:rec.id,sourceName:rec.name,menus,
+    message:menus.length?"Linked approved Menu Studio event available for draft import. Client acceptance must be verified separately.":"Linked approved legacy event has no compatible structured menu courses; original designer is still needed."});
+  }catch(e){
+   if(!/no such table/i.test(String(e.message)))throw e;
+   return reply({ok:true,linked:false,menus:[],message:"Menu Studio archive is not available in this database."});
+  }
+ }
  const es=path.match(/^\/api\/ops\/event-sheet\/([a-z0-9-]{1,64})$/i);
  if(es){
   const found=await eventContext(db,session,access,es[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
@@ -187,8 +222,16 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(prev?.status==="Final")return fail("FINAL_EVENT_LOCKED",409);
   if(!obj(x?.data)||!whole(x.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||
     JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
-  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence"];
+  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
+  const t=x.data.tasting,c=x.data.clientMenu;
+  const limited=(v,max)=>v===undefined||typeof v==="string"&&v.length<=max;
+  if(t!==undefined&&(!obj(t)||Object.keys(t).some(k=>!["status","date","time","venue","clientNotes","followupDate","followupNote","finalisedDate"].includes(k))||
+    !["Not booked","Requested","Booked","Completed","Follow-up","Finalised"].includes(t.status)||
+    !limited(t.date,10)||!limited(t.time,5)||!limited(t.venue,180)||!limited(t.clientNotes,2000)||!limited(t.followupDate,10)||!limited(t.followupNote,1200)||!limited(t.finalisedDate,10)))return fail("INVALID_TASTING_DETAILS");
+  if(c!==undefined&&(!obj(c)||Object.keys(c).some(k=>!["status","reference","notes","sourceId"].includes(k))||
+    !["Awaiting selection","Received - review","Planner verified","Finalised"].includes(c.status)||
+    !limited(c.reference,300)||!limited(c.notes,1500)||!limited(c.sourceId,100)))return fail("INVALID_CLIENT_MENU_REFERENCE");
   const previousData=JSON.parse(prev?.payload||"{}");
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
