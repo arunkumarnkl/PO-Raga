@@ -20,3 +20,22 @@
 #admin-ingredient-editor .product-availability-choice input[type="checkbox"]{margin:0;flex:0 0 15px;width:15px!important;height:15px!important;min-height:15px!important;padding:0;vertical-align:middle}
 #admin-ingredient-editor .product-availability-choice span{flex:1;min-width:0}
 @media(max-width:650px){#admin-ingredient-editor .admin-fields{grid-template-columns:repeat(2,minmax(0,1fr))}#admin-ingredient-editor fieldset.product-availability{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Compact selected-product batch editor and explicit review/save workflow. */
+#admin-ingredient-editor .product-batch-editor{
+ border:1px solid var(--ui-border,#b5cbb9);border-radius:7px;
+ padding:9px;margin:8px 0;background:var(--ui-surface,#fff);
+ max-width:100%;overflow-x:auto;
+}
+#admin-ingredient-editor .product-batch-editor[hidden]{display:none!important}
+#admin-ingredient-editor .product-batch-editor h4{margin:0 0 4px;font-size:14px;color:var(--ui-text,#173729)}
+#admin-ingredient-editor .product-batch-editor p{margin:3px 0 7px;color:var(--ui-muted,#475f51);font-size:11px}
+#admin-ingredient-editor .product-batch-editor table{min-width:680px;width:100%;border-collapse:collapse}
+#admin-ingredient-editor .product-batch-editor :is(th,td){padding:4px 5px;font-size:11px;vertical-align:middle}
+#admin-ingredient-editor .product-batch-editor input{box-sizing:border-box;min-height:28px;height:28px;width:100%;min-width:85px;max-width:none;margin:0;padding:3px 6px;font-size:12px}
+#admin-ingredient-editor .product-batch-editor td:first-child{font-weight:700;white-space:nowrap}
+#admin-ingredient-editor .product-batch-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#admin-ingredient-editor .product-batch-actions button{min-height:28px;padding:4px 9px;font-size:12px}
+#admin-ingredient-editor .product-batch-preview{font-size:11px;padding:6px 8px;margin-top:6px;background:var(--ui-soft,#edf3ed);border-radius:5px;color:var(--ui-text,#173729)}
+#admin-ingredient-editor .product-batch-preview ul{margin:4px 0;padding-left:18px;max-height:150px;overflow:auto}
+#admin-ingredient-editor .product-batch-preview li{margin:2px 0;overflow-wrap:anywhere}
