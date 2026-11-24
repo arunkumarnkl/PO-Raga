@@ -126,12 +126,12 @@ test("Only an authenticated administrator can upload branding, and signed-in rol
  }finally{sql.close();}
 });
 
-test("The app defaults to Top Tabs and Sage; only admins may change shared appearance",async()=>{
+test("The app defaults to Top Tabs and Plain White/Black; only admins may change shared appearance",async()=>{
  const {sql,env}=fixture(),url="/api/po/workspace-settings";
  try{
   const h=await seed(sql),choice={navigation:"workbench",theme:"plum"};
   assert.equal((await req(env,url)).status,401);
-  assert.deepEqual(await (await req(env,url,h.get(staff))).json(),{ok:true,navigation:"tabs",theme:"sage"});
+  assert.deepEqual(await (await req(env,url,h.get(staff))).json(),{ok:true,navigation:"tabs",theme:"grey"});
   assert.equal((await req(env,url,h.get(staff),"POST",choice)).status,403);
   assert.equal((await req(env,url,{Cookie:h.get(admin).Cookie},"POST",choice)).status,403);
   assert.equal((await req(env,url,h.get(admin),"POST",{navigation:"fake",theme:"sage"})).status,422);
