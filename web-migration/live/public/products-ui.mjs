@@ -83,6 +83,86 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
    try{await batch(operations);}catch(e){report.textContent=e.message;}finally{apply.disabled=false;}
   });
   const group=section("Batch edit");
+  const bulkPanel=element("section");bulkPanel.className="product-batch-editor";bulkPanel.hidden=true;
+  const openBulk=action("Edit selected",()=>{
+   if(!chosen.size||chosen.size>50){report.textContent="Select 1–50 products to edit.";return;}
+   const picked=[...chosen].sort((a,b)=>a-b).map(index=>({index,p:product(m,m.rows[index])}));
+   const table=element("table"),head=table.createTHead().insertRow(),tbody=table.createTBody();
+   for(const h of ["SKU (fixed)","Product name","Category","Unit","Case / crate size"])
+    head.append(element("th",h));
+   const edited=[];
+   for(const {index,p} of picked){
+    const tr=tbody.insertRow();
+    tr.insertCell().textContent=p.sku||sku(p.id);
+    const fields={};
+    for(const [key,max] of [["item",180],["category",80],["unit",45],["case size",12]]){
+     const td=tr.insertCell(),input=element("input");
+     input.setAttribute("aria-label",key+" for "+(p.item||p.id));
+     input.value=String(p[key]??"");
+     input.type=key==="case size"?"number":"text";
+     if(key==="case size"){input.min="0.0001";input.max="100000";input.step="any";}
+     else input.maxLength=max;
+     input.addEventListener("input",()=>{save.disabled=true;preview.textContent="Changes made. Preview again before saving.";});
+     td.append(input);fields[key]=input;
+    }
+    edited.push({index,p,fields});
+   }
+   const calculate=()=>{
+    const operations=[];
+    for(const {index,p,fields} of edited){
+     const changes={};
+     for(const key of ["item","category","unit","case size"]){
+      const value=fields[key].value.trim();
+      if(key==="item"&&!value)throw Error("Product name cannot be blank.");
+      if(key==="category"&&!value)throw Error("Category cannot be blank.");
+      if(key==="unit"&&!value)throw Error("Unit cannot be blank.");
+      if(key==="case size"&&(!Number.isFinite(Number(value))||Number(value)<=0||Number(value)>100000))
+       throw Error("Case / crate size must be greater than zero and at most 100000.");
+      if(key==="case size"&&/glasses|glassware/i.test(fields.category.value)&&!Number.isInteger(Number(value)))
+       throw Error("Glassware crate size must be a whole number.");
+      if(key==="case size"?Number(value)!==Number(p[key]):value!==String(p[key]??"").trim())
+       changes[key]=key==="case size"?Number(value):value;
+     }
+     if(Object.keys(changes).length)operations.push({operation:"patch",index:index+m.rowStart,changes});
+    }
+    return operations;
+   };
+   const preview=element("div");preview.className="product-batch-preview";
+   preview.textContent="Edit the selected products, then preview changes.";
+   const save=action("Save selected changes",async()=>{
+    let operations;
+    try{operations=calculate();}catch(e){preview.textContent=e.message;save.disabled=true;return;}
+    if(!operations.length){preview.textContent="No changes to save.";save.disabled=true;return;}
+    if(operations.length!==approvedCount){preview.textContent="Selection changed. Preview again before saving.";save.disabled=true;return;}
+    if(!window.confirm("Save "+operations.length+" selected product changes to D1? Product SKUs remain unchanged. Changes to units and case sizes can affect PO calculations."))return;
+    save.disabled=true;
+    try{await batch(operations);}catch(e){preview.textContent=e.message;save.disabled=false;}
+   });save.disabled=true;
+   let approvedCount=0;
+   const review=action("Preview changes",()=>{
+    try{
+     const operations=calculate();approvedCount=operations.length;
+     preview.replaceChildren();
+     if(!operations.length){preview.textContent="No changes to save.";save.disabled=true;return;}
+     const summary=element("strong",operations.length+" product"+(operations.length===1?"":"s")+" will change");
+     const list=element("ul");
+     for(const op of operations.slice(0,12)){
+      const p=product(m,m.rows[op.index-m.rowStart]);
+      list.append(element("li",(p.sku||sku(p.id))+" · "+p.item+" — "+Object.entries(op.changes).map(([k,v])=>k+": "+v).join(", ")));
+     }
+     if(operations.length>12)list.append(element("li","…and "+(operations.length-12)+" more"));
+     preview.append(summary,list,element("p","SKU identities stay fixed. Unit and crate changes may require PO review."));
+     save.disabled=false;
+    }catch(e){preview.textContent=e.message;save.disabled=true;}
+   });
+   const cancel=action("Cancel",()=>{bulkPanel.hidden=true;bulkPanel.replaceChildren();});
+   const tools=element("div");tools.className="product-batch-actions";tools.append(review,save,cancel);
+   bulkPanel.replaceChildren(element("h4","Edit selected products · "+picked.length+" records"),
+    element("p","Change product names, categories, units or crate / case sizes. Untouched fields stay unchanged; SKUs are read-only."),
+    table,preview,tools);
+   bulkPanel.hidden=false;
+   bulkPanel.scrollIntoView({block:"nearest"});
+  });
   const toCategory=element("select"),otherCategory=element("input");
   toCategory.setAttribute("aria-label","Category to assign");toCategory.append(new Option("Choose category",""),...categories.map(c=>new Option(c,c)),new Option("+ New category…","__new__"));
   otherCategory.placeholder="New category name";otherCategory.maxLength=80;otherCategory.hidden=true;
@@ -93,7 +173,12 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
    const operations=[...chosen].map(index=>({operation:"patch",index:index+m.rowStart,changes:{category:name}}));
    try{await batch(operations);report.textContent="Category updated.";chosen.clear();}catch(e){report.textContent=e.message;}
   });
-  group.append(action("Select page",()=>{visible.forEach(i=>chosen.add(i));render();}),action("Clear",()=>{chosen.clear();render();}),count,mode,location,apply,toCategory,otherCategory,setCategory,report);container.insertBefore(group,wrap);
+  group.append(action("Select page",()=>{
+   for(const i of visible){if(chosen.size>=50)break;chosen.add(i);}
+   if(chosen.size===50)report.textContent="Maximum 50 products selected. Clear or save before selecting more.";
+   render();
+  }),action("Clear",()=>{chosen.clear();render();}),count,openBulk,mode,location,apply,toCategory,otherCategory,setCategory,report);
+  container.insertBefore(group,wrap);container.insertBefore(bulkPanel,wrap);
 
  }
  category.addEventListener("change",()=>{page.index=0;chosen.clear();render();});
@@ -103,6 +188,8 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  }
  productTools.addEventListener("click",event=>{if(event.target.closest("button"))resetInline();},true);
  function render(){
+  const batchEditor=container.querySelector(".product-batch-editor");
+  if(batchEditor){batchEditor.hidden=true;batchEditor.replaceChildren();}
   resetInline();
   body.replaceChildren();visible.length=0;count.textContent=chosen.size+" selected";
   const q=normal(search.value),f=filter.value;
@@ -121,7 +208,7 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
    const tr=body.insertRow();
    if(mayEdit){
     const cell=tr.insertCell();
-    if(p){const box=element("input");box.type="checkbox";box.checked=chosen.has(index);box.setAttribute("aria-label","Select "+p.item);visible.push(index);box.onchange=()=>{if(box.checked)chosen.add(index);else chosen.delete(index);count.textContent=chosen.size+" selected";};cell.append(box);}
+    if(p){const box=element("input");box.type="checkbox";box.checked=chosen.has(index);box.setAttribute("aria-label","Select "+p.item);visible.push(index);box.onchange=()=>{if(box.checked){if(chosen.size>=50){box.checked=false;return;}chosen.add(index);}else chosen.delete(index);count.textContent=chosen.size+" selected";const editor=container.querySelector(".product-batch-editor");if(editor){editor.hidden=true;editor.replaceChildren();}};cell.append(box);}
    }
    const fields=p?[p.sku||sku(p.id),p.item,p.category,typeLabel(p)]:["—",ref.item,ref.category,[ref.size,ref.unit].join(" ")+" · "+ref.pack+"/pack"];
    for(const value of fields)tr.insertCell().textContent=value;
