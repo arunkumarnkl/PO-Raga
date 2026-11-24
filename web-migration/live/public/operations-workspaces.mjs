@@ -410,7 +410,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  function reusePastEventSheet(){
   const sources=state.copySources||[],selected=state.copySource;
   const choices=sources.map(x=>opt(x.eventId,
-   [x.date,x.eventNo||x.title,x.venue,x.eventType||"Other",x.status].filter(Boolean).join(" · "),"")).join("");
+   [x.date,x.eventNo||x.title,x.venue,x.eventType||"Other",x.status].filter(Boolean).join(" · "),state.copySource?.source?.eventId||"")).join("");
   const details=selected?.data||{};
   const counts=[
    ["itinerary",(details.itinerary||[]).length],["hallSetup",(details.hallSetup||[]).length],
@@ -644,6 +644,63 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a==="new-event"){
+    state.creatingEvent=true;state.createDraft=null;state.lastPlanningSync="";
+    if(!state.createOptions)await loadCreateOptions();
+    render();return;
+   }
+   if(a==="cancel-new-event"){
+    state.creatingEvent=false;state.createDraft=null;
+    await refresh();return;
+   }
+   if(a==="add-create-session"||a==="remove-create-session"){
+    const form=host()?.querySelector('[data-ops-form="new-event"]');
+    if(!form)return;
+    const draft=readNewEventForm(form);
+    if(a==="add-create-session")draft.sessions.push({name:"",pax:0,hall:"",pack:"No drinks"});
+    else{
+     const index=Number(b.dataset.index);
+     if(Number.isSafeInteger(index)&&index>=0&&index<draft.sessions.length)draft.sessions.splice(index,1);
+    }
+    state.createDraft=draft;render();return;
+   }
+   if(a==="add-event-session"||a==="remove-event-session"){
+    stashEventForm();
+    const draft=state.sheet.sheet.data,info=draft.eventInfo||{},list=Array.isArray(info.sessions)?info.sessions:[];
+    if(a==="add-event-session")list.push({name:"",pax:0,hall:"",pack:"No drinks"});
+    else{
+     const index=Number(b.dataset.index);
+     if(Number.isSafeInteger(index)&&index>=0&&index<list.length)list.splice(index,1);
+    }
+    draft.eventInfo={...info,sessions:list};render();return;
+   }
+   if(a==="find-past-sheets"){
+    stashEventForm();
+    const q=host()?.querySelector("[data-ops-copy-search]")?.value||"";
+    await loadCopySources(q);state.copySource=null;render();return;
+   }
+   if(a==="preview-past-sheet"){
+    const sourceId=host()?.querySelector("[data-ops-copy-select]")?.value;
+    if(!sourceId)throw Error("Choose a past Event Sheet.");
+    stashEventForm();
+    state.copySource=await call("/api/ops/event-sheet/copy-source/"+encodeURIComponent(sourceId));
+    render();return;
+   }
+   if(a==="apply-past-sheet"){
+    if(state.sheet?.sheet?.status==="Final")throw Error("Final Event Sheets cannot be changed.");
+    if(!state.copySource?.data)throw Error("Preview a past Event Sheet first.");
+    const checked=[...host().querySelectorAll("[data-ops-reuse-section]:checked")].map(x=>x.dataset.opsReuseSection);
+    if(!checked.length)throw Error("Select at least one section to reuse.");
+    if(!window.confirm("Copy selected generic structures into this Event Sheet draft? Existing entries in those sections will be replaced. No client approvals, contacts, guest counts or booked suppliers are copied."))return;
+    const form=host().querySelector('[data-ops-form="event"]');
+    const current=readEventForm(form);
+    const copied=reuseEventSheetSections(state.copySource.data,current,checked);
+    if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
+    state.sheet.sheet.data={...state.sheet.sheet.data,...copied};
+    state.copySource=null;
+    render();say("Past Event Sheet sections copied into the unsaved draft. Review and save to retain changes.",true);
+    return;
+   }
    if(a==="refresh"){await loadEvents();await refresh();return;}
    if(a.startsWith("zone:")){state.zone=a.split(":")[1];state.view="event";state.department="";await refresh();return;}
    if(a.startsWith("view:")){state.view=a.split(":")[1];state.page=0;render();return;}
