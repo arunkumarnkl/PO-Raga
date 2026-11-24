@@ -103,6 +103,44 @@ async function routingMasterOptions(db){
   venues:(lookup.venues||[]).filter(v=>validId(String(v.id))&&v.name).map(v=>({id:String(v.id),name:String(v.name).slice(0,150)}))
  };
 }
+
+// Event Sheet logistics are revisioned coordination data, not new PO, staffing
+// or Planning master records. Validate each row against a bounded schema.
+function validEventSheetLogistics(data){
+ const fields={floorPlanRef:400,seatingPlanRef:400,seatingNotes:1800,venueNotes:1800,
+  supplierNotes:1800,packageNotes:1800,staffingNotes:1800,staffingBriefing:5};
+ for(const [k,max] of Object.entries(fields))if(data[k]!==undefined&&text(data[k],max)===null)return false;
+ const time=v=>v===""||typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+ if(data.staffingBriefing!==undefined&&!time(data.staffingBriefing))return false;
+ const rowSet=(key,max,shape)=>data[key]===undefined||(Array.isArray(data[key])&&data[key].length<=max&&data[key].every(row=>
+  obj(row)&&Object.keys(row).every(k=>Object.prototype.hasOwnProperty.call(shape,k))&&
+  Object.entries(shape).every(([k,spec])=>{
+   const v=row[k];if(v===undefined)return true;
+   if(spec==="int")return v===""||Number.isSafeInteger(v)&&v>=0&&v<=3000;
+   if(spec==="time")return time(v);
+   return text(v,spec)!==null;
+  })));
+ return rowSet("itinerary",80,{start:"time",end:"time",activity:180,session:80,hall:100,team:80,notes:500})&&
+  rowSet("hallSetup",40,{session:80,hall:100,tables:"int",layout:80,seating:140,stage:140,equipment:200,notes:400})&&
+  rowSet("supplierPlan",80,{kind:80,supplier:160,status:80,arrival:"time",collection:"time",contact:160,notes:400});
+}
+function sheetPlanningSource(found){
+ const event=found.event,data=found.data;
+ const sessions=(event.sessions||[]).map(s=>({name:s.name,pax:Number(s.pax||0),hall:s.hall||event.hall||"",
+  pack:s.pack||"",style:s.style||""}));
+ const bookings=Object.entries(event.bookings||{}).map(([type,rec])=>({
+  type,status:String(rec?.status||""),supplier:String(rec?.supplier||"")
+ }));
+ const names=[
+  ...(data.suppliers||[]).map(x=>x?.name||""),
+  ...bookings.map(x=>x.supplier),event.drinkSupplier||""
+ ].map(x=>String(x).trim()).filter(Boolean);
+ return {arrivalTime:event.arrivalTime||"",dayName:event.dayName||"",dayPhone:event.dayPhone||"",
+  sessions,bookings,drinkSupplier:event.drinkSupplier||"",drinkOrder:event.drinkOrder||"",
+  staffing:{status:event.staffing?.status||"",counts:event.staffing?.counts||{}},
+  suppliers:[...new Set(names)].sort((a,b)=>a.localeCompare(b))};
+}
+
 async function details(db,event){
  const refs=await loadLookupMasters(db);
  return evMeta(event,refs.venues||[],refs.contacts||[]);
@@ -244,7 +282,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     const {menus=[],mealSetup={},courses=[],specialRequests=""}=raw;
     return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:{menus,mealSetup,courses,specialRequests}}:null});
    }
-   return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:JSON.parse(prev.payload),plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at}:null});
+   return reply({ok:true,event:await details(db,found.event),source:canPlannerEdit(session,access,found.event)?sheetPlanningSource(found):null,sheet:prev?{revision:prev.revision,status:prev.status,data:JSON.parse(prev.payload),plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at}:null});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
@@ -252,8 +290,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(prev?.status==="Final")return fail("FINAL_EVENT_LOCKED",409);
   if(!obj(x?.data)||!whole(x.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||
     JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
-  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu"];
+  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
+  if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");
   const t=x.data.tasting,c=x.data.clientMenu;
   const limited=(v,max)=>v===undefined||typeof v==="string"&&v.length<=max;
   if(t!==undefined&&(!obj(t)||Object.keys(t).some(k=>!["status","date","time","venue","clientNotes","followupDate","followupNote","finalisedDate"].includes(k))||
