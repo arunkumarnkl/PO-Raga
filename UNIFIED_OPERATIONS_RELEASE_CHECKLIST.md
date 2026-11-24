@@ -54,7 +54,7 @@
 - Saved warehouse-sourced Drinks PO lines (Unit / Warehouse-ALC), including editable saved Drafts, now enter the existing event-wise Blue Zone weekly allocation. External supplier lines are excluded.
 - Warehouse-sourced CCLG (and shared Linen, Furniture, Ice) saved deliveries continue to feed the same Blue Zone, with item/variety/hall/quantity still visible in the CCLG PO review.
 - Drinks PO live table retains Warehouse items under **Warehouse → Blue Zone Dispatch**; saved PO preview retains them. No dedicated Warehouse Word/export or PO email; server also rejects these requests.
-- Supplier Word/email for non-Warehouse sources is retained. CCLG print documents and mail drafts exclude Warehouse sources.
+- Supplier Word/email for non-Warehouse sources is retained. **CCLG** print documents and mail drafts exclude Warehouse sources; Linen, Furniture and Ice retain their existing Word/email routes because this change was requested specifically for Drinks and CCLG.
 - Blue Zone preparation and printing still require explicit Operations review; inclusion of a saved draft is not equivalent to approval or dispatch.
 - No new D1 migration is needed for this particular routing change; it uses existing linked Planning/PO data. Do not apply unrelated incomplete migrations simply to receive the routing change.
 - Manual QA required: warehouse-only Drinks and CCLG; mixed warehouse/supplier; save/revise & linked event; Blue Zone event/weekly quantities; stock shortages, CCLG hall routing; Saved POs; supplier Word/email; Blue print.
