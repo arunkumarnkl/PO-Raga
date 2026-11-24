@@ -569,26 +569,24 @@ const dispatchVenueCode=name=>{
   (words[0]||"VEN").slice(0,3).toUpperCase();
 };
 const dispatchColumnLabel=e=>{
- const day=String(e.date||"").slice(8,10),d=new Date(String(e.date||"")+"T12:00:00Z");
- const weekday=Number.isFinite(d.getTime())?new Intl.DateTimeFormat("en-GB",{weekday:"short",timeZone:"UTC"}).format(d).toUpperCase():"—";
- return dispatchVenueCode(E.venueFor(state,e)?.name)+" · "+day+"/"+weekday;
+ return String(e.no||e.id||"—").slice(0,12)+" · "+dispatchVenueCode(E.venueFor(state,e)?.name)+" · "+String(e.date||"").slice(8,10)+"/"+String(e.date||"").slice(5,7);
 };
-function matrix(es,rows,showTotal=true,compact=false) {
+function matrix(es,rows,showTotal=true,compact=false,printColumns=false) {
   const body=[];
   for(const group of E.CATEGORIES){
     const included=rows.filter(r=>r.item.category===group&&es.some(e=>r.by[e.id]));
     if(!included.length)continue;
-    body.push(`<tr class="section"><td colspan="${es.length+(showTotal?2:1)}">${html(group)}</td></tr>`);
+    body.push(`<tr class="section"><td colspan="${es.length+(showTotal?2:1)+(printColumns?1:0)}">${html(group)}</td></tr>`);
     for(const r of included){
       const cells=es.map(e=>{
         const q=r.by[e.id];if(!q)return td("—","num");
         const stock=!E.countsStock(r.item)?"":q.topup===null?"Stock not counted":q.topup>0?labelQty(q.topup,r.item)+" still due in":"";
         return td(`<b>${html(labelQty(q.qty,r.item))}</b>${q.halls.map(x=>`<span class="sub">${html(x.hall+" · "+x.qty)}</span>`).join("")}${stock?`<span class="sub">${html(stock)}</span>`:""}`,"num");
       });
-      body.push(`<tr>${td(`<b>${html(r.item.name)}</b><span class="sub">${html(units(r.item))}</span>`)}${cells.join("")}${showTotal?td(html(labelQty(es.reduce((s,e)=>s+(r.by[e.id]?.qty||0),0),r.item)),"num"):""}</tr>`);
+      body.push(`<tr>${td(`<b>${html(r.item.name)}</b>${printColumns?"":`<span class="sub">${html(units(r.item))}</span>`}`)}${printColumns?td(html(units(r.item))):""}${cells.join("")}${showTotal?td(html(labelQty(es.reduce((s,e)=>s+(r.by[e.id]?.qty||0),0),r.item)),"num"):""}</tr>`);
     }
   }
-  return table(["Item",...es.map(e=>compact?dispatchColumnLabel(e):`${eventLabel(e)} · ${dateText(e.date)}`),...(showTotal?["Total to load"]:[])],body.join("")||empty("Nothing is ready to leave the unit.",es.length+(showTotal?2:1)),"matrix blue-zone-matrix");
+  return table(["Product name",...(printColumns?["Unit"]:[]),...es.map(e=>compact?dispatchColumnLabel(e):`${eventLabel(e)} · ${dateText(e.date)}`),...(showTotal?["Total to load"]:[])],body.join("")||empty("Nothing is ready to leave the unit.",es.length+(showTotal?2:1)+(printColumns?1:0)),"matrix blue-zone-matrix");
 }
 // Blue Zone is Drinks/Bar after dedicated Yellow service-equipment migration.
 // This presentation filter does not modify PO or weekly allocation calculations.
@@ -626,7 +624,7 @@ function print(kind,e) {
   const title=tag=>`<h2>${html(tag)}</h2><p>Ragasaan Operations · ${html(range(p))}</p>`;
   const chunks=[];
   for(let i=0;i<selected.length;i+=6)chunks.push(selected.slice(i,i+6));
-  $("print-area").innerHTML=kind==="matrix"?chunks.map((g,i)=>`<section class="print-page">${title("Blue Zone weekly packing matrix"+(chunks.length>1?" · "+(i+1)+"/"+chunks.length:""))}${unitEquipmentShortageNotice(p,new Set(g.map(e=>e.id)))}${matrix(g,rows,true,true)}<p class="stock-legend">${g.map(e=>html(venueCode(E.venueFor(state,e)?.name)+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join(""):selected.map(x=>`<section class="print-page">${title("Blue Zone · "+eventLabel(x))}${unitEquipmentShortageNotice(p,new Set([x.id]))}${matrix([x],rows,false,true)}</section>`).join("");
+  $("print-area").innerHTML=kind==="matrix"?chunks.map((g,i)=>`<section class="print-page">${title("Blue Zone weekly packing matrix"+(chunks.length>1?" · "+(i+1)+"/"+chunks.length:""))}${unitEquipmentShortageNotice(p,new Set(g.map(e=>e.id)))}${matrix(g,rows,true,true,true)}<p class="stock-legend">${g.map(e=>html(venueCode(E.venueFor(state,e)?.name)+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join(""):selected.map(x=>`<section class="print-page">${title("Blue Zone · "+eventLabel(x))}${unitEquipmentShortageNotice(p,new Set([x.id]))}${matrix([x],rows,false,true,true)}</section>`).join("");
   window.print();
 }
 const venueSymbol=x=>({"Provided":"Y","Not provided":"X","Limited":"LTD","Unknown":"N/A"})[x]||"N/A";
