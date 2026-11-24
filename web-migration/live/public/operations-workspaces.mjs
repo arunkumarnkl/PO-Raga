@@ -158,7 +158,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  }
  function eventSheet(){
   const e=event(),sheet=state.sheet?.sheet||{revision:0,data:{},status:"Draft",plannerApproved:false,clientApproved:false};
-  if(!e)return header("Event Sheet","Planner master event information")+tools();
+  if(!e)return header("Event Sheet","Planner master event information")+tools()+'<section class="ops-work-panel"><p>No planning event is available to select. First create or assign the event in Weekly Planning, then return to Event Sheet.</p></section>';
   const d=sheet.data||{},menus=Array.isArray(d.menus)?d.menus:[];
   let out=header("Event Sheet","Master menu / course inputs · Personalized printing · Post-contract additions")+tools()+eventBanner();
   out+='<section class="ops-work-panel"><h3>Menu Studio Pro handoff fields</h3><form data-ops-form="event">'+
@@ -270,10 +270,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   root.onclick=click;root.onchange=change;root.onsubmit=submit;
   if(state.mode==="dispatch"&&state.view==="weekly"&&state.zone!=="BLUE")fillWeek().catch(showError);
  }
- async function open(mode){
-  state.mode=mode;const root=host();if(!root)return;
+ async function open(mode,requestedEventId=""){
+  state.mode=mode;
+  if(requestedEventId)state.eventId=requestedEventId;
+  const root=host();if(!root)return;
   root.innerHTML='<p class="notice">Loading '+esc(mode)+'…</p>';
-  try{await loadEvents();await refresh();}catch(e){showError(e);root.innerHTML='<p class="notice warning">'+esc(e.message)+'</p>';}
+  try{
+   await loadEvents();
+   if(requestedEventId&&!state.events.some(e=>e.id===requestedEventId))
+    throw Error("The requested Event Sheet is unavailable or not assigned to your account.");
+   await refresh();
+  }catch(e){showError(e);root.innerHTML='<p class="notice warning">'+esc(e.message)+'</p>';}
  }
  async function change(ev){
   const t=ev.target;
