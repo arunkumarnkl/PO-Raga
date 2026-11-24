@@ -2,11 +2,14 @@
 export const ACTIONS=["view","add","edit","delete"];
 export const ROLE_DESCRIPTIONS={
  Admin:"Full access to purchase orders, master records, users and role permissions.",
- "Standard user":"Default: build orders, manage your own drafts and browse the Recipe Book.",
+ "Standard user":"Planner — assigned Planning events, Event Sheets, own purchase orders and Recipe Book. Permissions are configurable.",
  Bartenders:"Default: browse the read-only Recipe Book.",
  Kitchen:"See approved event calendars, session guest counts, confirmed menus and allergens; prepare Green/Purple kitchen packing quantities. No Planner, Finance or administrative access."
 };
 export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","Finance","Kitchen"];
+// Planner has two access profiles under one visible role. The planning-only
+// profile is capped server-side, even if a stale policy tries to grant PO access.
+export const PLANNING_ONLY_FEATURES=["planning","eventSheets","staffTiming"];
 export const FEATURES={
  planning:{label:"Weekly Planning",description:"View, add, edit or delete planning events.",scope:"Planner access stays assignment-scoped",actions:ACTIONS},
  eventSheets:{label:"Event Sheets",description:"Create, reuse and edit Event Sheets, with assigned-event scope and safe Planning handoff.",scope:"Planner only sees their assigned events; Admin manages approvals",actions:["view","add","edit"]},
@@ -62,6 +65,7 @@ export function normalizePermissions(input,role=""){
  if(out.staffTiming.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(role==="Kitchen"&&Object.entries(out).some(([feature,actions])=>actions.length&&!["kitchenDashboard","kitchenPacking"].includes(feature)))throw Error("INVALID_PERMISSIONS");
  if(out.kitchenPacking?.length&&!out.kitchenDashboard?.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
+ if(role==="Planner"&&Object.entries(out).some(([feature,actions])=>actions.length&&!PLANNING_ONLY_FEATURES.includes(feature)))throw Error("PLANNING_ONLY_ACCESS_RESTRICTED");
  if(out.word.length&&!out.orders.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  return out;
 }
@@ -70,6 +74,7 @@ export function can(profile,feature,action="view"){
  if(FEATURES[feature].adminOnly)return profile.role==="Admin";
  const role=profile.policyRole||(profile.finance?"Finance":profile.role);
  if(!POLICY_ROLES.includes(role))return false;
+ if(role==="Planner"&&!PLANNING_ONLY_FEATURES.includes(feature))return false;
  const matrix=profile.permissions??defaults(role);
  const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:feature==="eventSheets"?defaults(role).eventSheets:[];
  return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"));
