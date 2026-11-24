@@ -283,7 +283,12 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  }
  if(path==="/api/ops/event-sheet/duplicate-check"&&method==="POST"){
   const input=await body(request);
-  const result=await checkEventSheetDuplicate(db,session,access,input||{});
+  let excludeId="";
+  if(validId(input?.excludeId)){
+   const found=await eventContext(db,session,access,input.excludeId,false);
+   if(found&&canPlannerEdit(session,access,found.event))excludeId=input.excludeId;
+  }
+  const result=await checkEventSheetDuplicate(db,session,access,input||{},{excludeId});
   return reply(result,result.status||200);
  }
  if(path==="/api/ops/event-sheet/sync"&&method==="POST"){
