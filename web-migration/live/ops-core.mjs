@@ -1,5 +1,6 @@
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
+import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
 import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet,blueZoneDispatchView} from "./weekly-planning.mjs";
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
@@ -181,6 +182,33 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ if(path==="/api/ops/zone-settings"){
+  if(access.role!=="OPM")return fail("ROLE_FORBIDDEN",403);
+  if(method==="GET"){
+   const zone=u.searchParams.get("zone");
+   if(!Object.hasOwn(ZONE_GUIDES,zone||""))return fail("INVALID_ZONE");
+   const rows=await db.prepare("SELECT zone,department,routing_note AS routingNote,packing_note AS packingNote,printing_note AS printingNote,revision,updated_at AS updatedAt FROM ops_zone_guidance WHERE zone=? ORDER BY department").bind(zone).all();
+   return reply({ok:true,zone,guide:ZONE_GUIDES[zone],settings:rows.results||[]});
+  }
+  if(method==="POST"){
+   const x=await body(request);
+   if(!obj(x)||!Object.hasOwn(ZONE_GUIDES,x.zone||"")||
+      typeof x.department!=="string"||x.department.length>90||
+      text(x.department,90)===null||!whole(x.expectedRevision,1000000)||
+      text(x.routingNote,600)===null||text(x.packingNote,600)===null||
+      text(x.printingNote,600)===null)return fail("INVALID_ZONE_SETTINGS");
+   const result=await db.prepare(
+    "INSERT INTO ops_zone_guidance(zone,department,routing_note,packing_note,printing_note,revision,updated_by) VALUES(?,?,?,?,?,1,?) "+
+    "ON CONFLICT(zone,department) DO UPDATE SET routing_note=excluded.routing_note,packing_note=excluded.packing_note,"+
+    "printing_note=excluded.printing_note,revision=ops_zone_guidance.revision+1,updated_by=excluded.updated_by,updated_at=unixepoch() "+
+    "WHERE ops_zone_guidance.revision=?"
+   ).bind(x.zone,x.department.trim(),x.routingNote.trim(),x.packingNote.trim(),x.printingNote.trim(),session.id,x.expectedRevision).run();
+   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
+   await audit(db,"","zone-guidance",x.zone+":"+x.department,"saved",session.id,{revision:x.expectedRevision+1});
+   return reply({ok:true,revision:x.expectedRevision+1});
+  }
+  return fail("METHOD_NOT_ALLOWED",405);
+ }
  if(path==="/api/ops/blue-zone"&&method==="GET"){
   const result=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"");
   return reply(result,result.status||200);
