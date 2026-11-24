@@ -1,6 +1,7 @@
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
+import {records} from "./po-engine.mjs";
 import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
 
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
@@ -72,6 +73,35 @@ function proposeVenueMiseenplace(event,venue){
   }
  }
  return results.sort((a,b)=>a.category.localeCompare(b.category)||a.item.localeCompare(b.item)||a.hall.localeCompare(b.hall));
+}
+// Restricted catalog for Smart Routing; only public-facing IDs, names and categories.
+async function routingMasterOptions(db){
+ const [snapshot,lookup]=await Promise.all([
+  db.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='ingredients'").first(),
+  loadLookupMasters(db)
+ ]);
+ let products=[];
+ if(snapshot?.payload){
+  let matrix;
+  try{matrix=JSON.parse(snapshot.payload);}
+  catch{throw new Error("ROUTING_PRODUCT_MASTER_INVALID");}
+  products=records(matrix);
+ }
+ const catalog=new Map();
+ for(const row of products){
+  const id=String(row.id??"").trim(),name=String(row.item??"").trim();
+  if(!validId(id)||!name)continue;
+  catalog.set(id,{id,name:name.slice(0,180),category:String(row.category??"").slice(0,100),kind:"Product"});
+ }
+ for(const [id,item] of Object.entries(cclgItems)){
+  if(!validId(id)||!Array.isArray(item)||catalog.has(id))continue;
+  const name=String(item[1]||"").trim();
+  if(name)catalog.set(id,{id,name:name.slice(0,180),category:String(item[0]||"CCLG").slice(0,100),kind:"CCLG"});
+ }
+ return {
+  products:[...catalog.values()].sort((a,b)=>a.kind.localeCompare(b.kind)||a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),
+  venues:(lookup.venues||[]).filter(v=>validId(String(v.id))&&v.name).map(v=>({id:String(v.id),name:String(v.name).slice(0,150)}))
+ };
 }
 async function details(db,event){
  const refs=await loadLookupMasters(db);
@@ -376,8 +406,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   });
   return reply({ok:true,events:calc});
  }
- if(path==="/api/ops/routing"&&["GET","POST"].includes(method)){
+ if((path==="/api/ops/routing"&&["GET","POST"].includes(method))||(path==="/api/ops/routing/options"&&method==="GET")){
   if(!isManager(access))return fail("ADMIN_REQUIRED",403);
+  if(path==="/api/ops/routing/options")return reply({ok:true,...await routingMasterOptions(db)});
   if(method==="GET"){
    const r=await db.prepare("SELECT * FROM ops_routing_rules ORDER BY priority DESC,updated_at DESC").all();
    return reply({ok:true,rules:r.results||[]});
@@ -386,6 +417,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!validId(x?.productSku)||text(x.venueId||"",64)===null||text(x.hireType||"",80)===null||
    !["Warehouse","Warehouse-ALC","Venue provided"].includes(x.source)&&!/^Supplier: [^\x00-\x1f]{1,120}$/.test(x.source||"")||
    !whole(x.priority,10000)||typeof x.enabled!=="boolean")return fail("INVALID_ROUTING_RULE");
+  const choices=await routingMasterOptions(db);
+  if(!choices.products.some(p=>p.id===x.productSku))return fail("UNKNOWN_PRODUCT_SKU_OR_CCLG",422);
+  if(x.venueId&&!choices.venues.some(v=>v.id===x.venueId))return fail("UNKNOWN_VENUE_ID",422);
   const id=crypto.randomUUID();
   await db.prepare("INSERT INTO ops_routing_rules(id,product_sku,venue_id,hire_type,source,priority,enabled,updated_by) VALUES(?,?,?,?,?,?,?,?)")
    .bind(id,x.productSku,x.venueId||"",x.hireType||"",x.source,x.priority,Number(x.enabled),session.id).run();
