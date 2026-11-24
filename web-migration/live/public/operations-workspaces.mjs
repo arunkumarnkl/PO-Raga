@@ -474,6 +474,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  }
  async function change(ev){
   const t=ev.target;
+  if(t.matches('[name="eventType"]')){
+   const root=host(),display=root?.querySelector("[data-ops-event-type-desc]");
+   if(display)display.textContent=t.value?eventTypeDescription(t.value):"Select an event type to receive suggested activities";
+   const couple=root?.querySelector("[data-ops-couple-fields]");
+   if(couple)couple.hidden=!["Wedding","Sangeet","Engagement"].includes(t.value);
+   return;
+  }
   if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;render();return;}
   if(t.matches("[data-ops-event]")){state.eventId=t.value;try{await refresh();}catch(e){showError(e)}return;}
   if(t.matches("[data-ops-dept]")){state.department=t.value;render();return;}
@@ -516,6 +523,33 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     const reviewed=a==="section-reviewed"?!(review?.reviewedAt):false;
     await call("/api/ops/kitchen/section","POST",{eventId:state.eventId,zone:state.zone,department:state.department,required,reviewed});
     await loadKitchen();render();return;
+   }
+   if(a==="apply-event-template"||["add-itinerary","remove-itinerary","add-hall","remove-hall","add-supplier","remove-supplier"].includes(a)){
+    const form=host()?.querySelector('[data-ops-form="event"]');
+    if(!form)return;
+    const draft=readEventForm(form),source=state.sheet?.source||{},e=event();
+    if(a==="apply-event-template"){
+     if(!EVENT_TYPES.includes(draft.eventType))throw Error("Choose an event type first.");
+     if(!window.confirm("Replace only the current itinerary and hall setup rows with suggested "+draft.eventType+" arrangements? All times except an existing Planning arrival time remain unconfirmed. Supplier orders and staffing are not changed."))return;
+     const proposed=suggestEventSheet(draft.eventType,source.sessions||e?.sessions||[],source.arrivalTime||"",e?.hall||"");
+     draft.itinerary=proposed.itinerary;draft.hallSetup=proposed.hallSetup;
+    }else{
+     const list=a.includes("itinerary")?draft.itinerary:a.includes("hall")?draft.hallSetup:draft.supplierPlan;
+     if(a.startsWith("add-")){
+      if(a==="add-itinerary")list.push({start:"",end:"",activity:"",session:"",hall:e?.hall||"",team:"Operations",notes:""});
+      if(a==="add-hall")list.push({session:e?.sessions?.[0]?.name||"",hall:e?.hall||"",tables:"",layout:"",seating:"",stage:"",equipment:"",notes:""});
+      if(a==="add-supplier")list.push({kind:"Other",supplier:"",status:"To confirm",arrival:"",collection:"",contact:"",notes:""});
+     }else{
+      const index=Number(b.dataset.index);
+      if(!Number.isSafeInteger(index)||index<0||index>=list.length)return;
+      list.splice(index,1);
+     }
+    }
+    if(!state.sheet)state.sheet={sheet:null,source};
+    if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
+    state.sheet.sheet.data={...state.sheet.sheet.data,...draft};
+    render();
+    return;
    }
    if(a==="add-dish"){
     const form=host().querySelector('[data-ops-form="event"]');
