@@ -62,8 +62,9 @@ const viewValue=value=>escapeDoc(value||"To confirm");
 export const isWarehouseBlueRoute=source=>["warehouse","warehouseunit","warehousealc","ragasaanunit"].includes(String(source||"").toLowerCase().replace(/[^a-z]/g,""));
 export function renderCCLGPrintDocument({kind="CCLG",event={},venue={},order={},source=""}={}){
  const logistic=defaultCCLGLogistics(event,venue,order.logistics);
- // Warehouse quantities are dispatched from Blue Zone; print POs only for external suppliers.
- const selected=(order.deliveries||[]).filter(x=>x.source!=="Venue provided"&&!isWarehouseBlueRoute(x.source)&&(!source||x.source===source));
+ // CCLG Warehouse routes use Blue Zone; preserve existing Linen/Furniture/Ice export behaviour.
+ const blueOnly=kind==="CCLG";
+ const selected=(order.deliveries||[]).filter(x=>x.source!=="Venue provided"&&(!blueOnly||!isWarehouseBlueRoute(x.source))&&(!source||x.source===source));
  const sources=[...new Set(selected.map(x=>x.source))];
  const no=event.no||event.reference||"—",venueName=venue.name||event.venue||"Venue";
  const fields=[
@@ -98,7 +99,7 @@ export function renderCCLGPrintDocument({kind="CCLG",event={},venue={},order={},
    '</tr></thead><tbody>'+rows+'</tbody></table>'+
    (logistic.instructions?'<div class="po-doc-instructions"><strong>Delivery / pickup instructions:</strong> '+escapeDoc(logistic.instructions)+'</div>':"")+
    '<p class="po-doc-footer">Check the item quantities, delivery and collection timings before dispatch.</p></section>';
- }).join("")||'<section class="po-document print-page"><h2>No external supplier items to print</h2><p>Warehouse items are routed to Blue Zone dispatch.</p></section>';
+ }).join("")||(blueOnly?'<section class="po-document print-page"><h2>No external supplier items to print</h2><p>Warehouse items are routed to Blue Zone dispatch.</p></section>':'<section class="po-document print-page"><h2>No supplier items to print</h2></section>');
 }
 
 export function cleanOrder(raw,kind="CCLG"){
