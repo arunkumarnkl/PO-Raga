@@ -786,3 +786,58 @@ body.ops-unified #workspace .ops-workspace-tab:focus-visible{outline:2px solid #
   border-color:#ad861b!important;background:#efc75c!important;color:#202a18!important;
  }
 }
+
+/* Universal compact-control rule: visual field width follows content, not
+   an entire half-screen grid cell. Never truncate or limit stored values. */
+@media screen{
+ body.ops-unified #workspace :is(input[type="time"],.staff-planner-settings-grid input[type="time"]){
+  box-sizing:border-box;width:120px!important;min-width:112px!important;max-width:100%!important;
+ }
+ body.ops-unified #workspace input[type="date"]{
+  box-sizing:border-box;width:150px!important;min-width:132px!important;max-width:100%!important;
+ }
+ body.ops-unified #workspace input[type="number"]:not([data-full-width]){
+  box-sizing:border-box;field-sizing:content;width:fit-content!important;min-width:min(7ch,100%)!important;
+  max-width:min(12ch,100%)!important;font-variant-numeric:tabular-nums;
+ }
+ body.ops-unified #workspace :is(input[type="text"],input:not([type])):not([data-full-width]):not([name*="name" i]):not([name*="title" i]):not([name*="description" i]):not([name*="note" i]):not([name*="reference" i]):not([name*="address" i]){
+  box-sizing:border-box;field-sizing:content;width:fit-content!important;
+  min-width:min(9ch,100%)!important;max-width:min(22ch,100%)!important;
+ }
+ body.ops-unified #workspace select:not([data-full-width]){
+  box-sizing:border-box;field-sizing:content;width:fit-content!important;
+  min-width:min(9ch,100%)!important;max-width:min(32ch,100%)!important;
+  text-overflow:ellipsis;
+ }
+ body.ops-unified #workspace :is(label,th,td,summary,.form-field){
+  min-width:0;max-width:100%;overflow-wrap:anywhere;
+ }
+ body.ops-unified #workspace :is(.ops-work-tools,.ops-work-actions,.admin-edit-toolbar,.po-table-tools) label{
+  flex:0 1 auto;max-width:100%;white-space:normal;
+ }
+ body.ops-unified #workspace :is(.ops-work-full,.po-filter-search,.admin-find) :is(input,select,textarea),
+ body.ops-unified #workspace :is(input[type="search"],input[type="email"],input[type="url"],input[data-full-width]){
+  width:100%!important;min-width:0!important;max-width:100%!important;
+ }
+ /* Browser-styled timing fields retain their clock icon; no clipped controls. */
+ body.ops-unified :is(.staff-planner-wide,.staff-planner-panel) input[type="time"]{
+  width:120px!important;min-width:112px!important;max-width:100%!important;
+ }
+ body.ops-unified .staff-planner-wide :is(.staff-planner-panel,.staff-planner-settings){
+  background:var(--ui-surface,#1b2c35)!important;
+  color:var(--ui-text,#f1f6f9)!important;
+  border-color:var(--ui-border,#55717f)!important;
+ }
+ body.ops-unified .staff-planner-wide .staff-planner-panel :is(h3,h4,strong,label,summary,p){
+  color:var(--ui-text,#f1f6f9)!important;
+ }
+ body.ops-unified .staff-planner-wide .staff-planner-panel .muted{color:var(--ui-muted,#c3d2dc)!important}
+ body.ops-unified .staff-planner-wide .staff-planner-tabs button{
+  background:var(--ui-soft,#273c47)!important;color:var(--ui-text,#f1f6f9)!important;
+  border-color:var(--ui-border,#55717f)!important;
+ }
+ body.ops-unified .staff-planner-wide .staff-planner-tabs button[aria-pressed="true"]{
+  background:var(--ui-action,#addbbd)!important;color:var(--ui-action-text,#173326)!important;
+  border-color:var(--ui-action,#addbbd)!important;
+ }
+}
