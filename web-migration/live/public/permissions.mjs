@@ -9,6 +9,7 @@ export const ROLE_DESCRIPTIONS={
 export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","Finance","Kitchen"];
 export const FEATURES={
  planning:{label:"Weekly Planning",description:"View, add, edit or delete planning events.",scope:"Planner access stays assignment-scoped",actions:ACTIONS},
+ eventSheets:{label:"Event Sheets",description:"Create, reuse and edit Event Sheets, with assigned-event scope and safe Planning handoff.",scope:"Planner only sees their assigned events; Admin manages approvals",actions:["view","add","edit"]},
  kitchenDashboard:{label:"Kitchen · Approved event dashboard",description:"Read confirmed event calendar, assigned Planner, meals, pax, menus and allergen summary.",scope:"Only final-approved Event Sheets; no client finance data",actions:["view"]},
  kitchenPacking:{label:"Kitchen · Green/Purple packing",description:"View session-wise quantities, enter manual quantities and review required departments. Porter checks stay on paper.",scope:"Approved events; no Blue Zone purchasing controls",actions:["view","edit"]},
  staffTiming:{label:"Staffing Planner",description:"View or edit staffing headcounts and shifts.",scope:"Existing event scope applies",actions:["view","edit"]},
@@ -35,6 +36,7 @@ export const DATASET_FEATURE={
 export function defaults(role){
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
   role==="Kitchen"&&["kitchenDashboard","kitchenPacking"].includes(key)?[...feature.actions]:
+  key==="eventSheets"&&["Planner","GM"].includes(role)?role==="Planner"?["view","add","edit"]:["view"]:
   ["GM","Planner","Standard user","Finance"].includes(role)&&["planning","staffTiming"].includes(key)?role==="Finance"?["view"]:key==="planning"&&role==="GM"?["view","add","edit"]:["view","edit"]:
   role==="Finance"&&["orders","word"].includes(key)?["view"]:
   key==="recipeBook"&&["Standard user","Bartenders"].includes(role)?["view"]:
@@ -44,6 +46,7 @@ export function normalizePermissions(input,role=""){
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("INVALID_PERMISSIONS");
  const out=defaults("");
  if(!Object.hasOwn(input,"planning"))out.planning=defaults(role).planning;
+ if(!Object.hasOwn(input,"eventSheets"))out.eventSheets=defaults(role).eventSheets;
  if(!Object.hasOwn(input,"staffTiming"))out.staffTiming=defaults(role).staffTiming;
  for(const [key,actions] of Object.entries(input)){
   const feature=Object.hasOwn(FEATURES,key)?FEATURES[key]:null;
@@ -68,7 +71,7 @@ export function can(profile,feature,action="view"){
  const role=profile.policyRole||(profile.finance?"Finance":profile.role);
  if(!POLICY_ROLES.includes(role))return false;
  const matrix=profile.permissions??defaults(role);
- const allowed=matrix[feature]||[];
+ const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:feature==="eventSheets"?defaults(role).eventSheets:[];
  return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"));
 }
 export const canManage=profile=>["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuClients","menuAdmin","accounts"].some(feature=>can(profile,feature));
