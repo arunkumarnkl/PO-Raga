@@ -733,8 +733,23 @@ export async function createPlanningEventFromSheet(db,session,access,input){
   data.events=[...data.events,next];
   const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
   if(!result.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
-  return {ok:true,id:next.id,eventNo:next.no,date:next.date,venueId:next.venueId,
-   message:"Event created in Weekly Planning; Event Sheet is ready for editing.",
+  const initialSheet={eventType:next.eventType||"",eventInfo:{
+   date:next.date,title:next.title||"",eventNo:next.no,venueId:next.venueId,venueName:"",
+   hall:next.hall||"",arrivalTime:next.arrivalTime||"",dayName:next.dayName||"",
+   dayPhone:next.dayPhone||"",sessions:next.sessions.map(x=>({name:x.name,pax:x.pax,hall:x.hall,pack:x.pack}))
+  }};
+  let sheetReady=false;
+  try{
+   const saved=await db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,updated_by) VALUES(?,1,'Draft',?,?) ON CONFLICT(event_id) DO NOTHING")
+    .bind(next.id,JSON.stringify(initialSheet),session.id).run();
+   sheetReady=!!saved.meta?.changes;
+  }catch{
+   // The canonical Planning event was created; allow the user to retry draft save.
+   sheetReady=false;
+  }
+  return {ok:true,id:next.id,eventNo:next.no,date:next.date,venueId:next.venueId,sheetReady,
+   message:sheetReady?"New event and Draft Event Sheet created in Weekly Planning.":
+    "Planning event created. Event Sheet draft storage was unavailable; review and save the draft again.",
    duplicateAcknowledged:!!conflicts.length};
  }catch(error){return {ok:false,error:error.message||"INVALID_EVENT",status:422};}
 }
