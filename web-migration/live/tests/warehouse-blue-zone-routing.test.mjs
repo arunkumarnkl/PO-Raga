@@ -60,8 +60,17 @@ test("Drinks saved-PO screens keep warehouse quantities without Warehouse Word b
 
 test("CCLG warehouse PO email drafts are suppressed; print remains supplier-only",()=>{
  const mail=source("../planning-mail.mjs");
- assert.match(mail,/!isWarehouseBlueRoute\(s\)/);
+ assert.match(mail,/kind==="CCLG"&&isWarehouseBlueRoute\(s\)/);
  const ui=source("../public/cclg-ui.mjs");
  assert.match(ui,/warehouseBlueLines=deliverySnapshot\.filter/);
  assert.match(ui,/printRoutes=\[\.\.\.new Set\(\(order\.deliveries\|\|\[\]\)\.filter/);
+});
+
+test("Linen warehouse document behaviour stays unchanged",()=>{
+ const document=renderCCLGPrintDocument({
+  kind:"Linen",event:{date:event.date,no:"E01"},venue:{name:"Example Venue"},
+  order:{deliveries:[{id:"LN1",source:"Warehouse / Unit",name:"Table Linen",qty:12,order:12,pack:1,hall:"Main Hall"}]}
+ });
+ assert.match(document,/Table Linen/);
+ assert.match(document,/Warehouse \/ Unit/);
 });
