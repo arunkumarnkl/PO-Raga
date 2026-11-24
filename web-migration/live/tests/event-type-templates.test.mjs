@@ -41,7 +41,7 @@ test("Event type persists in Planning and Event Sheet with server-side validatio
  assert.match(plan,/eventType:val\(f,"eventType"\)/);
  assert.match(planningServer,/eventType:select\(x.eventType\?\?old\?\.eventType/);
  assert.match(api,/INVALID_EVENT_TYPE/);
- assert.match(ui,/data-ops-action="apply-event-template"/);
+ assert.match(ui,/\["apply-event-template","Apply suggested itinerary/);
  assert.match(ui,/suggestEventSheet\(draft.eventType/);
  assert.match(ui,/readEventForm\(form\)/);
  assert.match(ui,/remove-itinerary/);
