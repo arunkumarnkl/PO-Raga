@@ -65,7 +65,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
   const norm=globalThis.WeeklyMethod.norm;
   const sources=updates.length?updates.flatMap(d=>[...d.from,...d.to]):deliveries.map(d=>d.source);
   // Warehouse routes are handled by the Blue Zone, not by a second Warehouse PO email.
-  for(const source of new Set(sources.filter(s=>s!=="Venue provided"&&s!=="Unassigned"&&!isWarehouseBlueRoute(s)))){
+  for(const source of new Set(sources.filter(s=>s!=="Venue provided"&&s!=="Unassigned"&&!(kind==="CCLG"&&isWarehouseBlueRoute(s))))){
    const warehouse=["Warehouse / Unit","Warehouse","Warehouse-ALC"].includes(source),matches=masters.vendors.filter(v=>norm(v.vendor_name)===norm(source));
    const vendor=matches.length===1?matches[0]:null;
    const to=warehouse?warehouseMailGroup(masters.vendors,routes):vendorMailGroup(vendor,routes);
