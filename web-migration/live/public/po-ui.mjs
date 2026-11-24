@@ -865,7 +865,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   if(!value("po-export-date"))$("po-export-date").value=info.deliveryDate||info.eventDate||"";
   if(!value("po-export-address"))$("po-export-address").value=info.deliveryAddress||value("po-delivery-address")||"";
   if(!value("po-export-contact"))$("po-export-contact").value=info.deliveryContact||contactText();
-  if(planningContext&&planningExports?.revision!==draft.revision)planningExports={revision:draft.revision,needed:new Set(info.sources),done:new Set()};
+  if(planningContext&&planningExports?.revision!==draft.revision)planningExports={revision:draft.revision,needed:new Set(info.sources.filter(source=>!warehouseSource(source))),done:new Set()};
   const hasSupplier=info.sources.some(source=>!warehouseSource(source));
   $("po-export-contact-field").hidden=$("po-export-address-field").hidden=!hasSupplier;
   const branding=info.sources.length?call("/api/po/company-logo").catch(()=>({})):Promise.resolve({});
@@ -892,9 +892,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   const previews=[];
   for(const source of info.sources){
    const card=el("article");card.className="po-export-supplier";card.dataset.poPreviewSource=source;
-   const unit=warehouseSource(source),group=el("h4",sourceLabel(source)+" PO"),label=el("label",unit?"Event No":"Supplier");
+   const unit=warehouseSource(source),group=el("h4",unit?"Warehouse → Blue Zone Dispatch":sourceLabel(source)+" PO"),label=el("label",unit?"Event No":"Supplier");
    const toolbar=el("div");toolbar.className="po-export-toolbar";
-   const eventNo=el("input");eventNo.maxLength=60;eventNo.value=info.eventNumber||value("po-event-no");eventNo.placeholder="Required for warehouse PO";
+   const eventNo=el("input");eventNo.maxLength=60;eventNo.value=info.eventNumber||value("po-event-no");eventNo.placeholder="Event reference";
    const select=el("select");select.setAttribute("aria-label","Supplier for "+source);
    select.append(new Option("Select a supplier",""));
    for(const vendor of info.vendors)select.append(new Option(vendor.name,vendor.id));
@@ -911,6 +911,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    const preview=el("div","Loading saved quantities…");preview.className="po-word-preview";
    let previewData=null,sending=false,submittedFor=null;
    const showMail=()=>{
+    if(unit){send.disabled=true;emailNote.textContent="Internal Blue Zone dispatch. No separate Warehouse Word PO or PO email is required.";return;}
     const to=recipients();
     send.disabled=!previewData||!to||sending||submittedFor===select.value;
     emailNote.textContent=to?("From: "+(routing.gmailSender||"Not connected")+" · To: "+to+(routing.directMail?"":" · Connect Gmail to send.")):
@@ -965,12 +966,12 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
      preview.replaceChildren(el("p","Preview unavailable: "+e.message),retry);
     }
    }
-   label.append(unit?eventNo:select);toolbar.append(group,label,button,send);
+   if(unit){const route=el("span","Items saved in this Drinks PO feed Warehouse Dispatch → Blue Zone. Print the consolidated Blue Zone sheet there.");route.className="po-hint";toolbar.append(group,route);}else{label.append(select);toolbar.append(group,label,button,send);}
    card.append(toolbar,emailNote,preview);target.append(card);showMail();
    previews.push(load());
   }
   $("po-word-export").hidden=false;
-  exportStatus(info.sources.length?(planningContext?"After all listed Word documents are generated, this returns to Planning. Check the delivery details and suppliers first.":"Check the delivery details and suppliers before downloading."):"This saved purchase order has no supplier quantities.");
+  exportStatus(info.sources.length?(info.supplierSources?.length?"Warehouse-sourced items feed Blue Zone automatically. Download Word only for external suppliers.":"Warehouse-sourced items are routed directly to Blue Zone. No separate Warehouse Word document is needed."):"No supplier or warehouse quantities in this saved purchase order.");
   await Promise.all(previews);
  }
  function renderSupplierPreview(target,source,data,branding,supplier,eventNumber,fallbackTime=deliveryTime()){
@@ -979,7 +980,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    if(branding.logo){
     const logo=el("img");logo.className="po-word-company-logo";logo.alt="Company logo";logo.src=branding.logo;header.append(logo);
    }
-   const title=el("h4",source==="warehouse-alc"?"WAREHOUSE-ALC PURCHASE ORDER":warehouseSource(source)?"WAREHOUSE PURCHASE ORDER":"PURCHASE ORDER");
+   const title=el("h4",warehouseSource(source)?"WAREHOUSE → BLUE ZONE DISPATCH":"SUPPLIER PURCHASE ORDER");
    header.append(title);target.append(header);
    const halls=Object.entries(data.halls||{}).filter(([,hall])=>hall);
    if(halls.length)target.append(el("p",halls.map(([session,hall])=>session+": "+hall).join(" · ")));
@@ -1012,7 +1013,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
  async function downloadSupplierWord(source,vendorId,button,eventNumber,archive){
   const draft=archive?.draft||savedDraft,status=archive?.status||exportStatus;
   if(!draft||!archive&&dirty)return status("Save the latest calculation first.",true);
-  if(warehouseSource(source)&&!eventNumber)return status("Enter the Event No for the warehouse PO.",true);
+  if(warehouseSource(source))return status("Warehouse items are routed to Blue Zone. Print the internal dispatch sheet from Warehouse Dispatch instead.",true);
   if(!warehouseSource(source)&&!vendorId)return status("Choose the actual supplier for "+source+".",true);
   const deliveryDate=archive?.date??value("po-export-date"),time=archive?.time??deliveryTime(),warehouse=warehouseSource(source);
   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return status("Choose a valid delivery time before downloading.",true);
@@ -1265,12 +1266,13 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    await Promise.all(sources.map(async source=>{
     const unit=warehouseSource(source),card=el("article"),view=el("div"),title=sourceLabel(source);
     card.className="po-export-supplier";card.dataset.poArchiveSource=source;view.className="po-word-preview";
-    card.append(el("h4",title+" PO"));
+    card.append(el("h4",unit?"Warehouse → Blue Zone Dispatch":title+" PO"));
+   if(unit)card.append(el("p","Warehouse items remain visible here and are included in the event-wise Blue Zone dispatch. No Warehouse Word PO is generated."));
     const select=el("select"),eventNo=el("input");
     eventNo.value=plan.eventNumber||info?.eventNumber||"";eventNo.maxLength=60;
     let download=null;
-    if(info){
-     const label=el("label",unit?"Event No":"Supplier");select.append(new Option("Select a supplier",""));
+    if(info&&!unit){
+     const label=el("label","Supplier");select.append(new Option("Select a supplier",""));
      for(const vendor of info.vendors)select.append(new Option(vendor.name,vendor.id));
      select.value=info.defaultVendorIds?.[source]||"";select.disabled=source.startsWith("vendor:");
      label.append(unit?eventNo:select);card.append(label);
