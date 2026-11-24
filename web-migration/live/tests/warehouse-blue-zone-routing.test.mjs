@@ -60,7 +60,7 @@ test("Drinks saved-PO screens keep warehouse quantities without Warehouse Word b
 
 test("CCLG warehouse PO email drafts are suppressed; print remains supplier-only",()=>{
  const mail=source("../planning-mail.mjs");
- assert.match(mail,/!\["Warehouse \/ Unit","Warehouse","Warehouse-ALC"\]\.includes\(s\)/);
+ assert.match(mail,/!isWarehouseBlueRoute\(s\)/);
  const ui=source("../public/cclg-ui.mjs");
  assert.match(ui,/warehouseBlueLines=deliverySnapshot\.filter/);
  assert.match(ui,/printRoutes=\[\.\.\.new Set\(\(order\.deliveries\|\|\[\]\)\.filter/);
