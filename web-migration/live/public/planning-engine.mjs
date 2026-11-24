@@ -115,7 +115,7 @@
     return rows.filter(r=>r.id===current||(r.enabled&&(!from?.next.length||from.next.includes(r.id))));
   }
   function blankEvent(id, planId, date, config) {
-    return { id, planId, date, no: "", manualNo:false, title: "", venueId: "", plannerId: "", dayContactId: "", dayName: "", dayPhone: "",
+    return { id, planId, date, no: "", manualNo:false, title: "", eventType:"", venueId: "", plannerId: "", dayContactId: "", dayName: "", dayPhone: "",
       hall: "", sessions: [], extras: [], ccgUnit:[], staffing: { teamId: "", managerId: "", status: statusDefault(config,"staffing","To plan"), counts: {}, assignments:{} }, bookings: Object.fromEntries(BOOKING_TYPES.map(k => [k, { status: "Not required", supplier: "" }])), po: null, drinkOrder:statusDefault(config,"order","To order"), dispatch: "To prepare" };
   }
   function deliveryBeforeArrival(date,arrival) {
