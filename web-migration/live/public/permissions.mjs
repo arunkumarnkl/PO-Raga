@@ -39,7 +39,7 @@ export const DATASET_FEATURE={
 export function defaults(role){
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
   role==="Kitchen"&&["kitchenDashboard","kitchenPacking"].includes(key)?[...feature.actions]:
-  key==="eventSheets"&&["Planner","GM"].includes(role)?role==="Planner"?["view","add","edit"]:["view"]:
+  key==="eventSheets"&&["Planner","Standard user","GM"].includes(role)?role==="GM"?["view"]:["view","add","edit"]:
   ["GM","Planner","Standard user","Finance"].includes(role)&&["planning","staffTiming"].includes(key)?role==="Finance"?["view"]:key==="planning"&&role==="GM"?["view","add","edit"]:["view","edit"]:
   role==="Finance"&&["orders","word"].includes(key)?["view"]:
   key==="recipeBook"&&["Standard user","Bartenders"].includes(role)?["view"]:
