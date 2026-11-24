@@ -45,7 +45,7 @@ const evMeta=(event,venues,people)=>({
  id:event.id,no:event.no||"",date:event.date||"",venueId:event.venueId||"",
  venue:venues.find(v=>v.id===event.venueId)?.name||event.venueId||"",
  planner:people.find(p=>p.id===event.plannerId)?.name||event.plannerId||"",
- title:event.title||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||""})),
+ title:event.title||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||""})),
  hall:event.hall||"",hireType:event.hireType||""
 });
 function proposeVenueMiseenplace(event,venue){
