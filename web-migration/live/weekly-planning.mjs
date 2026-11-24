@@ -577,8 +577,8 @@ function staffingGuard(input,old,session){
 
 // Create and update a canonical Planning event from the Event Sheet workspace.
 // This does not create a supplier PO, staffing assignment or approved sheet.
-const sheetCanAdd=(session,access)=>["Planner","OPM","GM"].includes(access.role)&&can(session,"planning","add");
-const sheetCanEdit=(session,access,event)=>["OPM","GM"].includes(access.role)&&can(session,"planning","edit")||
+const sheetCanAdd=(session,access)=>["Planner","OPM"].includes(access.role)&&can(session,"planning","add");
+const sheetCanEdit=(session,access,event)=>access.role==="OPM"&&can(session,"planning","edit")||
  access.role==="Planner"&&can(session,"planning","edit")&&plannerOwnsEvent(session,event);
 const sheetName=v=>M.norm(String(v||""));
 const sheetInputSessions=input=>{
