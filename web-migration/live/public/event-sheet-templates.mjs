@@ -82,11 +82,13 @@ export function suggestEventSheet(type,sessions=[],arrivalTime="",defaultHall=""
   seen.add(key);
   itinerary.push({start,end:"",activity,session,hall,team,notes});
  };
- for(const [i,label] of profile.schedule.entries()){
-  // Arrival time refers to the team's access/arrival, not guest admission.
+ if(/^([01]\d|2[0-3]):[0-5]\d$/.test(arrivalTime))
+  add("Event arrival / start (from Planning)","",mainHall,"Operations",arrivalTime,
+   "Time copied from Planning · confirm whether guest or crew arrival");
+ for(const label of profile.schedule){
   const team=/food service|dinner|lunch|dessert|meal service|stations/i.test(label)?"Kitchen":
    /drinks|bar|canapés/i.test(label)?"Bar":"Operations";
-  add(label,"",mainHall,team,i===0&&/^([01]\d|2[0-3]):[0-5]\d$/.test(arrivalTime)?arrivalTime:"");
+  add(label,"",mainHall,team);
  }
  for(const s of meals){
   const exact=itinerary.some(r=>r.activity.trim().toLowerCase()===s.name.trim().toLowerCase());
