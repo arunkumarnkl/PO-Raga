@@ -68,3 +68,11 @@
 - Added source regression test `web-migration/live/tests/event-sheet-navigation.test.mjs`. JavaScript syntax and source navigation checks pass; npm tests and live Edge browser checks remain required.
 - The page depends on D1 tables (including `ops_event_sheet`). The local launcher runs local migrations; an old or uninitialised local database may still show errors. **Do not run remote D1 migrations just to make the navigation visible.**
 - No deployment to the live Cloudflare Worker is implied by this change.
+
+## Finance dashboard navigation (24 November 2026)
+- Finance workspace remains accessible from the Operations sidebar when a user has Admin/Finance privileges.
+- Dashboard now contains a role-gated **Finance** tile, rather than relying on the sidebar alone.
+- Deep link `/?workspace=finance` opens the same Finance workspace after login, only if the user is authorized.
+- Planner and Kitchen roles do not receive Finance dashboard/ledger/contract access. API Finance access remains restricted to server-side OPM/Finance roles.
+- Added `web-migration/live/tests/finance-navigation.test.mjs`. Source/syntax checks pass; actual `npm.cmd test`, D1 migration and Edge smoke tests remain outstanding.
+- An empty or uninitialised local D1 may show no events or a missing-table error. Do not promote changes to production D1 solely to correct navigation.
