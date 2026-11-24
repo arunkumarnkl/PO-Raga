@@ -85,3 +85,13 @@
 - Existing CCLG drafts and saved order records keep the existing `sessions[].qty` data structure. No D1 schema migration or supplier Word/PDF template changes were introduced. Linen, Furniture and Ice retain their existing single-session controls.
 - Added `web-migration/live/tests/cclg-meal-columns.test.mjs`. In-session runtime checks passed for four-session edits, saved values, two-hall reuse, 12-per-crate rounding, zero override, additional variety rows and unchanged Linen layout.
 - Run `npm.cmd test` and inspect CCLG Step 3 with many sessions and mobile horizontal scrolling before production deployment.
+
+## Yellow Zone release checks (new)
+
+- [ ] Run local D1 migrations including 0025 and 0027 on a **staging** D1 database; verify historical KPR-0079, KPR-0082 and KPR-0090 quantities appear in Yellow without deleting old Purple rows.
+- [ ] Verify category separation in Warehouse Dispatch: Purple → Green → Yellow → Blue; Yellow owns Warehouse CCLG/service equipment, tea/coffee/creams, canapé service accessories and glassware. Blue retains drinks and garnishes.
+- [ ] Confirm Kitchen role sees only authorised final Event Sheet events and can enter blanks, explicit zero and whole quantity values. Check name/SKU immutability for existing Products.
+- [ ] Confirm new Kitchen-added Yellow custom items are visible in the separate Kitchen input page; handover status is visible to Operations.
+- [ ] Check saved PO Yellow quantities and Kitchen input remain separately labelled and are **not summed automatically** for overlapping items; verify hall-specific CCLG delivery and stock shortage logic are unchanged.
+- [ ] Compare legacy Blue printout and Yellow A3 review by the same event/week; ensure moved categories are not duplicated. Yellow output is review-draft only until the release finalisation workflow has passed.
+- [ ] Run `npm test` locally and test all zone tabs and A3 preview in Edge before merging to production. Backup production D1 before applying any migrations there.
