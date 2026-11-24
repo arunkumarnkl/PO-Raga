@@ -58,10 +58,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    pax:Number(row.querySelector('[name="newSessionPax"]').value||0),
    hall:row.querySelector('[name="newSessionHall"]').value.trim(),
    pack:row.querySelector('[name="newSessionPack"]').value
-  })).filter(x=>x.name);
+  }));
+  if(sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");
+  const namedSessions=sessions.filter(x=>x.name);
   return {title:value("newTitle"),date:value("newDate"),eventType:value("newEventType"),
    venueId:value("newVenueId"),venueName:value("newVenueName"),hall:value("newHall"),
-   arrivalTime:value("newArrival"),sessions};
+   arrivalTime:value("newArrival"),sessions:namedSessions};
  };
  function newEventSheet(){
   const d=state.createDraft||{date:currentDate(),title:"",eventType:"",venueId:"",venueName:"",
@@ -305,10 +307,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    pax:Number(tr.querySelector('[name="eventSessionPax"]').value||0),
    hall:tr.querySelector('[name="eventSessionHall"]').value.trim(),
    pack:tr.querySelector('[name="eventSessionPack"]').value
-  })).filter(x=>x.name);
+  }));
+  if(sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");
+  const namedSessions=sessions.filter(x=>x.name);
   return {date:value("eventDate"),title:value("eventTitle"),eventNo:value("eventNumber"),
    venueId:value("eventVenueId"),venueName:value("eventVenueName"),hall:value("eventDefaultHall"),
-   arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),sessions};
+   arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),sessions:namedSessions};
  }
  function eventSheetLogistics(e,data,source={}){
   const origin=Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[];
@@ -859,7 +863,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     state.creatingEvent=false;state.createDraft=null;state.eventId=created.id;
     state.copySources=[];state.copySource=null;
     await loadEvents();
-    await done("Event created in Weekly Planning ("+created.eventNo+"). You can now edit its Event Sheet or reuse a past one.");
+    await done(created.sheetReady===false?"Planning event "+created.eventNo+" was created, but its Draft Event Sheet could not be stored. Check D1 migrations before continuing.":
+     "Event "+created.eventNo+" and Draft Event Sheet created in Weekly Planning. You can now edit the sheet or reuse a past one.");
    }else if(kind==="event"){
     if(state.sheet?.sheet?.status==="Final")throw Error("Final Event Sheets are locked. Reopen through the approved revision workflow.");
     const data={...state.sheet?.sheet?.data,...readEventForm(form)};
