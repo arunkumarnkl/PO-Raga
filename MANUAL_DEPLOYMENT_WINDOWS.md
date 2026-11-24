@@ -2,9 +2,11 @@
 
 **DO NOT publish this branch to production as a "final" release until the three blockers below are completed and tested.**
 
-1. Blue Zone: 21 Kitchen-entered accessory master records exist (migration 0025), but no event-wise API or UI dispatch wiring has been completed. Do not label the new accessory flow released.
-2. Staffing: session-wise override confirmation is not yet implemented. Requirement: any +/-1 staff compared with the recommendation requires a warning, and more than +/-5% planned labour hours **within each session** requires warning and explicit approval with audit.
-3. End-to-end manual QA: auth, event permissions, Finance, Kitchen, Event Sheet, Blue/Purple/Green dispatch, A3 print, Menu Studio original two-column allergen PDF, and theme contrast are not verified in Edge.
+1. **Yellow / Blue allocation split:** Yellow Zone's Kitchen item and quantity APIs, weekly read-only PO matrix and historical migration are staged. Validate migration 0025 + 0027 and verify moved service-equipment quantities are absent from the legacy Blue print, while Drinks/Bar allocations are unchanged. Do not finalise Yellow until PO/Kitchen overlapping items have an approved reconciliation.
+2. **Staffing approval and override audit:** session-wise override confirmation is not verified. Requirement: any +/-1 headcount versus the suggested staff count must warn; more than +/-5% planned labour hours within any session requires approval and audit.
+3. **End-to-end Edge QA:** auth, planner scopes, Finance, Staffing, Kitchen, Products batch save, Event Sheet creation/duplicate warning, Yellow/Purple/Green/Blue category print, Menu Studio original two-column allergen PDF and plain white/black contrast have not all passed.
+4. **Migration and database safety:** stage/apply and inspect migrations 0019-0029 against a cloned/staging D1 database, then separately back up production D1. Migration 0029 intentionally resets saved workspace theme selections to plain white/black; it changes no operational records.
+5. **Cloudflare access:** production `wrangler.production.toml` is intentionally untracked. Verify the existing Worker name, D1 name/ID and secrets in your local file. GitHub connection alone cannot deploy to your Cloudflare account.
 
 ## Branch
 Download [feature/unified-ops-dispatch-finance-20261123](https://github.com/arunkumarnkl/PO-Raga/tree/feature/unified-ops-dispatch-finance-20261123) directly (Code > Download ZIP after selecting branch). Do not download main or merge draft PR #81 to deploy it.
@@ -43,7 +45,7 @@ npx.cmd wrangler d1 migrations list DB --remote --config .\wrangler.production.t
 npx.cmd wrangler deployments list --config .\wrangler.production.toml
 ```
 
-Review every pending migration including 0019-0026. Avoid running production seed commands.
+Review every pending migration including 0019-0029, particularly historical Kitchen item migration 0027, instructional settings 0028, and plain-theme default 0029. Do not apply to production until staging is verified. Avoid running production seed commands.
 
 ## Backup remote database before any migration
 ```powershell
