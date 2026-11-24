@@ -800,6 +800,22 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     venue:input("tastingVenue"),clientNotes:input("tastingClientNotes"),followupDate:input("tastingFollowupDate"),
     followupNote:input("tastingFollowupNote"),finalisedDate:input("tastingFinalisedDate")}};
  }
+ async function duplicateConfirmation(details,excludeId=""){
+  const check=await call("/api/ops/event-sheet/duplicate-check","POST",{...details,excludeId});
+  const matches=check.conflicts||[];
+  if(!matches.length)return {confirmDuplicate:false,duplicateReason:""};
+  const previews=matches.slice(0,5).map(c=>c.restricted?
+   "Another event exists at the same venue/date (details restricted)":
+   [c.date,c.eventNo||c.title,c.kind==="SESSION_OVERLAP"?"Overlapping: "+(c.overlappingSessions||[]).join(", "):"Same venue/date"].filter(Boolean).join(" · "));
+  if(!window.confirm(check.message+"\n\n"+previews.join("\n")+
+   "\n\nCheck the venue, date, hall and sessions. Only continue if this is definitely a separate event.")){
+   throw Error("No event was created or synchronised. Correct the date/venue/sessions or review the existing event.");
+  }
+  const reason=window.prompt("Why is this a separate event? Required for duplicate audit (e.g. different booking / separate hall).","");
+  if(!reason?.trim())throw Error("A reason is required to acknowledge the overlapping event.");
+  if(reason.length>300)throw Error("Keep the duplicate review reason under 300 characters.");
+  return {confirmDuplicate:true,duplicateReason:reason.trim()};
+ }
  async function submit(ev){
   const form=ev.target;if(!form.matches("[data-ops-form]"))return;
   ev.preventDefault();if(busy)return;busy=true;
@@ -819,10 +835,44 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
       data:{...state.sheet.sheet.data,clientApprovalEvidence:x.evidence},
       plannerApproved:false,clientApproved:true});
     await done("Written client acceptance evidence recorded for this revision.");
+   }else if(kind==="new-event"){
+    const draft=readNewEventForm(form);
+    if(!draft.venueId&&!draft.venueName.trim())throw Error("Select an existing venue or enter a new venue name.");
+    if(!draft.date)throw Error("Enter the event date.");
+    const acknowledgement=await duplicateConfirmation(draft);
+    const created=await call("/api/ops/event-sheet/create","POST",{...draft,...acknowledgement});
+    state.creatingEvent=false;state.createDraft=null;state.eventId=created.id;
+    state.copySources=[];state.copySource=null;
+    await loadEvents();
+    await done("Event created in Weekly Planning ("+created.eventNo+"). You can now edit its Event Sheet or reuse a past one.");
    }else if(kind==="event"){
-    await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,
-      data:{...state.sheet?.sheet?.data,...readEventForm(form)},plannerApproved:false,clientApproved:false});
-    await loadEvents();await done("Event Sheet draft saved. Client approval remains required.");
+    if(state.sheet?.sheet?.status==="Final")throw Error("Final Event Sheets are locked. Reopen through the approved revision workflow.");
+    const data={...state.sheet?.sheet?.data,...readEventForm(form)};
+    const syncRequested=ev.submitter?.dataset?.opsSync==="yes";
+    let acknowledgement={confirmDuplicate:false,duplicateReason:""};
+    if(syncRequested){
+     if(!data.eventInfo?.venueId&&!data.eventInfo?.venueName)throw Error("Select or enter a venue before syncing Planning.");
+     acknowledgement=await duplicateConfirmation({...data.eventInfo,eventType:data.eventType},state.eventId);
+    }
+    const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
+     expectedRevision:state.sheet?.sheet?.revision||0,data,plannerApproved:false,clientApproved:false});
+    if(syncRequested){
+     try{
+      const result=await call("/api/ops/event-sheet/sync","POST",{
+       eventId:state.eventId,expectedRevision:state.createOptions?.revision,
+       details:{...data.eventInfo,eventType:data.eventType},...acknowledgement
+      });
+      state.lastPlanningSync=result.ordersNeedReview?
+       "Planning synchronised. Linked Drinks/CCLG POs and dispatch require review.":"Planning successfully synchronised.";
+      await loadEvents();await done("Event Sheet draft saved and "+state.lastPlanningSync);
+     }catch(error){
+      await loadEvents();await refresh();
+      throw Error("Event Sheet draft was saved, but Weekly Planning was NOT synchronised: "+(error.message||error)+
+       ". Review the event and retry Save & Sync. Existing orders were not replaced.");
+     }
+    }else{
+     await done("Event Sheet draft saved without changing Weekly Planning. Client approval remains required.");
+    }
    }else if(kind==="venue-prep"){
     const rows=[...form.querySelectorAll("[data-venue-line]")].map(tr=>({
       item:tr.querySelector('[name="item"]').value,
