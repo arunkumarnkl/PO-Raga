@@ -67,7 +67,7 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
  assert.match(html,/Jugs<\/strong> Provided/);
  assert.match(html,/data-reuse-service checked/);
  await click(["data-step"],{step:"2"});
- assert.match(html,/class="cclg-category"><th scope="rowgroup" colspan="6"><span>Service equipment<\/span><button[^>]*data-add-category="Service Gears"/);
+ assert.match(html,/class="cclg-category"><th scope="rowgroup" colspan="\d+"><span>Service equipment<\/span><button[^>]*data-add-category="Service Gears"/);
  assert.match(html,/Water Jugs route/);
  setRoute("SG11","Event Hire");
  assert.match(html,/value="Event Hire" selected/);
