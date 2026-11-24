@@ -1,4 +1,5 @@
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
+import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
 import {eventSheetConflicts,eventSheetConflictSummary} from "./event-sheet-lifecycle.mjs";
 import {cleanCCLGRules,cleanOrder,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
@@ -399,8 +400,9 @@ export async function blueZoneDispatchView(db,session,access,week){
   }
  }
  const venues=new Map(view.venues.map(v=>[v.id,v.name]));
- return {ok:true,week,weekEnd:end,rows:[...rows.values()].sort((a,b)=>
-   a.category.localeCompare(b.category)||a.name.localeCompare(b.name)),
+ const classified=splitWarehouseZoneRows([...rows.values()].sort((a,b)=>
+   a.category.localeCompare(b.category)||a.name.localeCompare(b.name)));
+ return {ok:true,week,weekEnd:end,rows:classified.blue,yellowRows:classified.yellow,
   events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
    dispatch:e.dispatch||"To prepare"}))};
 }
