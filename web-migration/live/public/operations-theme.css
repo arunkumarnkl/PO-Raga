@@ -776,3 +776,13 @@ body.ops-unified #workspace .ops-workspace-tab:focus-visible{outline:2px solid #
  }
  body.ops-unified #workspace #role-scope{font-size:12px;line-height:1.35}
 }
+
+@media screen {
+ body.ops-unified #workspace .ops-zone-tabs button[data-ops-action="zone:YELLOW"]{
+  border-color:#b18619!important;color:var(--ui-text,#2e3524)!important;
+  background:var(--ui-soft,#fff6dc)!important;
+ }
+ body.ops-unified #workspace .ops-zone-tabs button.primary[data-ops-action="zone:YELLOW"]{
+  border-color:#ad861b!important;background:#efc75c!important;color:#202a18!important;
+ }
+}
