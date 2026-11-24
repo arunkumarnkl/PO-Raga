@@ -18,6 +18,7 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
   '<p class="ops-work-note">Operations dispatch review. Kitchen quantities and saved PO allocations are displayed separately. Exact Product/CCLG identifiers and order routing remain unchanged.</p>'+
   '<div class="ops-work-tools"><label>Category '+categoryChoices(cats,category,'data-ops-yellow-category')+'</label>'+
   '<span>'+rows.length+' items · '+nonempty+' with positive quantities · '+(rows.length-nonempty)+' blank/zero</span></div>'+
+  '<p class="ops-work-note"><strong>Kitchen handover:</strong> '+(events.length?events.map(e=>esc((e.no||e.id)+": "+(e.kitchenHandover||"Draft"))).join(" · "):"No events this week")+'</p>'+
   '<div class="ops-work-actions"><button type="button" data-ops-action="yellow-filter:all" class="'+(filter==="all"?"primary":"secondary")+'">All items</button>'+
   '<button type="button" data-ops-action="yellow-filter:with" class="'+(filter==="with"?"primary":"secondary")+'">With qty</button>'+
   '<button type="button" data-ops-action="yellow-filter:without" class="'+(filter==="without"?"primary":"secondary")+'">Without qty</button></div>';
