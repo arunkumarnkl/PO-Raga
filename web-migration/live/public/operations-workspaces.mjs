@@ -1,4 +1,5 @@
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
+import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet} from "./event-sheet-templates.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cash=p=>"£"+(Number(p||0)/100).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
 const amount=v=>{const x=String(v||"").trim();if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(x))throw Error("Enter a positive amount, up to two decimal places.");const [a,b=""]=x.split(".");return Number(a)*100+Number((b+"00").slice(0,2));};
@@ -210,11 +211,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const sessionNames=[...new Set(origin.map(x=>x.name).filter(Boolean))];
   const optionList=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
   const rowsOr=(key,fallback)=>Array.isArray(data[key])?data[key]:fallback;
-  const itinerary=rowsOr("itinerary",[
-   ...(source.arrivalTime?[{start:source.arrivalTime,end:"",activity:"Arrival / doors open",session:"",hall:e.hall||"",team:"Operations",notes:""}]:[]),
-   ...origin.map(x=>({start:"",end:"",activity:x.name,session:x.name,hall:x.hall||e.hall||"",team:"Operations",notes:""}))
-  ]);
-  const halls=rowsOr("hallSetup",origin.map(x=>({session:x.name,hall:x.hall||e.hall||"",tables:"",layout:"",seating:"",stage:"",equipment:"",notes:""})));
+  const suggested=suggestEventSheet(data.eventType||e.eventType||"Other",origin,source.arrivalTime||"",e.hall||"");
+  const itinerary=rowsOr("itinerary",suggested.itinerary);
+  const halls=rowsOr("hallSetup",suggested.hallSetup);
   const suppliers=rowsOr("supplierPlan",[]);
   const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","Other"];
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
@@ -308,7 +307,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  function eventSheet(){
   const e=event(),sheet=state.sheet?.sheet||{revision:0,data:{},status:"Draft",plannerApproved:false,clientApproved:false};
   if(!e)return header("Event Sheet","Planner master event information")+tools()+'<section class="ops-work-panel"><p>No planning event is available to select. First create or assign the event in Weekly Planning, then return to Event Sheet.</p></section>';
-  const d=sheet.data||{},savedMenus=Array.isArray(d.menus)?d.menus:[],menus=savedMenus.length?savedMenus:
+  const d=sheet.data||{},eventType=d.eventType??e.eventType??"",savedMenus=Array.isArray(d.menus)?d.menus:[],menus=savedMenus.length?savedMenus:
    (e.sessions||[]).map(s=>({session:s.name,course:"Single Menu",servingType:s.style||"Buffet",time:"",dishes:[]}));
   const tasting=d.tasting||{},client=d.clientMenu||{};
   const sessions=[...new Set([...(e.sessions||[]).map(x=>x.name),...menus.map(x=>x.session).filter(Boolean)])];
@@ -327,10 +326,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'" aria-label="Remove course">×</button></td></tr>');
   let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+tools()+eventBanner();
   out+='<p class="ops-work-note">The original Menu Studio Pro PDF/print designer is not yet part of this workspace. <a href="https://menustudio.arunkumarnkl.workers.dev/" target="_blank" rel="noopener noreferrer">Open original Menu Studio designer (separate login)</a>. Save the Planning Event Sheet here first; the original Worker does not currently receive its data automatically.</p>';
-  out+='<section class="ops-work-panel"><h3>Wedding Table Menu Card details</h3><p class="ops-work-note">The welcome message and Bride/Groom names belong on the Table Menu Card. This screen stores the handoff information; the legacy print designer is still separate.</p><form data-ops-form="event">'+
-   '<div class="ops-work-fields"><label>Bride name<input name="brideName" maxlength="90" value="'+esc(d.brideName??e.brideName??"")+'"></label>'+
-   '<label>Groom name<input name="groomName" maxlength="90" value="'+esc(d.groomName??e.groomName??"")+'"></label>'+
-   '<label class="ops-work-full">Table Menu Card welcome message (Bride &amp; Groom)<textarea name="welcomeNote" rows="2" placeholder="Welcome to the celebration of …">'+esc(d.welcomeNote||"")+'</textarea></label>'+
+  out+='<section class="ops-work-panel"><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
+   '<div class="ops-work-fields"><label>Event type<select name="eventType" required aria-label="Choose event type">'+opt("","Choose event type",eventType)+EVENT_TYPES.map(t=>opt(t,t,eventType)).join("")+'</select></label>'+
+   '<div class="ops-event-template-controls"><strong data-ops-event-type-desc>'+esc(eventType?eventTypeDescription(eventType):"Select an event type to receive suggested activities")+'</strong>'+
+   '<button type="button" data-ops-action="apply-event-template" class="secondary">Apply suggested itinerary &amp; hall setup</button>'+
+   '<small>Only itinerary and hall setup rows are replaced. Saved POs, suppliers and staffing are unaffected.</small></div></div>'+
+   '<div class="ops-work-fields" data-ops-couple-fields'+(["Wedding","Sangeet","Engagement"].includes(eventType)?"":' hidden')+'><label>Bride name<input name="brideName" maxlength="90" value="'+esc(d.brideName??e.brideName??"")+'"></label>'+
+   '<label>Groom name<input name="groomName" maxlength="90" value="'+esc(d.groomName??e.groomName??"")+'"></label></div>'+
+   '<div class="ops-work-fields"><label class="ops-work-full">Menu Card welcome message / host note<textarea name="welcomeNote" rows="2" placeholder="Welcome to our celebration / event …">'+esc(d.welcomeNote||"")+'</textarea></label>'+
    '<label>Optional Bride &amp; Groom logo reference<input name="logoUrl" value="'+esc(d.logoUrl||"")+'" placeholder="Existing asset reference; upload pending"></label>'+
    '<label>General run sheet / timing notes<textarea name="runSheet" rows="2">'+esc(d.runSheet||"")+'</textarea></label></div>'+
    '<details class="ops-work-advanced"><summary>Advanced print wording (optional)</summary><p class="ops-work-note">Optional wording for the print designer; not a second wedding welcome message.</p><textarea name="printWording" rows="2" aria-label="Additional print wording">'+esc(d.printWording||"")+'</textarea></details>'+
@@ -560,7 +563,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    servingType:tr.querySelector('[name="servingType"]').value,time:tr.querySelector('[name="time"]').value,
    dishes:tr.querySelector('[name="dishes"]').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
   }));
-  return {brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),printWording:input("printWording"),
+  return {eventType:input("eventType"),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),printWording:input("printWording"),
    logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
    clientMenu:{status:input("clientMenuStatus")||"Awaiting selection",reference:input("clientMenuReference"),
     notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
