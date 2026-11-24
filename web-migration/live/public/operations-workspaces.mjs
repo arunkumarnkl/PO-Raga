@@ -170,26 +170,56 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  function eventSheet(){
   const e=event(),sheet=state.sheet?.sheet||{revision:0,data:{},status:"Draft",plannerApproved:false,clientApproved:false};
   if(!e)return header("Event Sheet","Planner master event information")+tools()+'<section class="ops-work-panel"><p>No planning event is available to select. First create or assign the event in Weekly Planning, then return to Event Sheet.</p></section>';
-  const d=sheet.data||{},menus=Array.isArray(d.menus)?d.menus:[];
-  let out=header("Event Sheet","Master menu / course inputs · Personalized printing · Post-contract additions")+tools()+eventBanner();
-  out+='<section class="ops-work-panel"><h3>Menu Studio Pro handoff fields</h3><form data-ops-form="event">'+
-   '<div class="ops-work-fields"><label>Bride name<input name="brideName" value="'+esc(d.brideName||"")+'"></label>'+
-   '<label>Groom name<input name="groomName" value="'+esc(d.groomName||"")+'"></label>'+
-   '<label>Menu card welcome note<textarea name="welcomeNote" rows="2">'+esc(d.welcomeNote||"")+'</textarea></label>'+
-   '<label>Print wording<textarea name="printWording" rows="2">'+esc(d.printWording||"")+'</textarea></label>'+
-   '<label>Optional Bride & Groom logo reference<input name="logoUrl" value="'+esc(d.logoUrl||"")+'" placeholder="Secure asset reference (upload integration pending)"></label>'+
+  const d=sheet.data||{},savedMenus=Array.isArray(d.menus)?d.menus:[],menus=savedMenus.length?savedMenus:
+   (e.sessions||[]).map(s=>({session:s.name,course:"Single Menu",servingType:s.style||"Buffet",time:"",dishes:[]}));
+  const tasting=d.tasting||{},client=d.clientMenu||{};
+  const sessions=[...new Set([...(e.sessions||[]).map(x=>x.name),...menus.map(x=>x.session).filter(Boolean)])];
+  const courses=["Single Menu","Canapés","Starter","Main Course","Dessert","Live Station","Hi Tea","Late Night Snack","Drinks","Other"];
+  const styles=["Buffet","Table service","Plated","Passed Canapés","Live Station","Thali","Bowl Food","Multi Stations","Others"];
+  const selectOptions=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
+  const linked=state.linkedMenu,linkedMenus=linked?.linked&&Array.isArray(linked.menus)?linked.menus:[];
+  const menuRows=menus.map((m,i)=>
+   '<tr data-menu-row="'+i+'"><td><select name="session" aria-label="Meal session">'+selectOptions(sessions,m.session)+'</select></td>'+
+   '<td><select name="course" aria-label="Course">'+selectOptions(courses,m.course||"Single Menu")+'</select></td>'+
+   '<td><select name="servingType" aria-label="Serving style">'+selectOptions(styles,m.servingType||"Buffet")+'</select></td>'+
+   '<td><input name="time" type="time" aria-label="Course time" value="'+esc(m.time||"")+'"></td>'+
+   '<td class="ops-menu-dishes"><textarea name="dishes" rows="2" aria-label="Selected dishes">'+esc(Array.isArray(m.dishes)?m.dishes.join("\\n"):m.dishes||"")+'</textarea>'+
+   '<div class="ops-menu-add-dish"><input type="text" list="ops-menu-dishes" data-ops-dish-select placeholder="Search master dish…" aria-label="Search Menu Studio master dishes">'+
+   '<button type="button" data-ops-action="add-dish" data-index="'+i+'" title="Add matching master dish to this course">Add dish</button></div></td>'+
+   '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'" aria-label="Remove course">×</button></td></tr>');
+  let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+tools()+eventBanner();
+  out+='<section class="ops-work-panel"><h3>Wedding Table Menu Card details</h3><p class="ops-work-note">The welcome message and Bride/Groom names belong on the Table Menu Card. This screen stores the handoff information; the legacy print designer is still separate.</p><form data-ops-form="event">'+
+   '<div class="ops-work-fields"><label>Bride name<input name="brideName" maxlength="90" value="'+esc(d.brideName??e.brideName??"")+'"></label>'+
+   '<label>Groom name<input name="groomName" maxlength="90" value="'+esc(d.groomName??e.groomName??"")+'"></label>'+
+   '<label class="ops-work-full">Table Menu Card welcome message (Bride &amp; Groom)<textarea name="welcomeNote" rows="2" placeholder="Welcome to the celebration of …">'+esc(d.welcomeNote||"")+'</textarea></label>'+
+   '<label>Optional Bride &amp; Groom logo reference<input name="logoUrl" value="'+esc(d.logoUrl||"")+'" placeholder="Existing asset reference; upload pending"></label>'+
    '<label>General run sheet / timing notes<textarea name="runSheet" rows="2">'+esc(d.runSheet||"")+'</textarea></label></div>'+
-   '<h4>Meal / Course Setup</h4><p>Add each course once. Existing Menu Studio layout and the two-column A4 Allergen Summary are unchanged.</p>'+
-   '<div class="ops-work-grid">'+table(["Session","Course","Serving Type","Time","Dishes (one per line)",""],menus.map((m,i)=>
-    '<tr data-menu-row="'+i+'"><td><input name="session" value="'+esc(m.session||"")+'"></td><td><input name="course" value="'+esc(m.course||"")+'"></td>'+
-    '<td><select name="servingType">'+["Buffet","Table service","Plated","Passed Canapés","Live Station","Thali","Bowl Food"].map(t=>opt(t,t,m.servingType)).join("")+'</select></td>'+
-    '<td><input name="time" type="time" value="'+esc(m.time||"")+'"></td><td><textarea name="dishes" rows="2">'+esc(Array.isArray(m.dishes)?m.dishes.join("\n"):m.dishes||"")+'</textarea></td>'+
-    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'">×</button></td></tr>'))+'</div>'+
+   '<details class="ops-work-advanced"><summary>Advanced print wording (optional)</summary><p class="ops-work-note">Optional wording for the print designer; not a second wedding welcome message.</p><textarea name="printWording" rows="2" aria-label="Additional print wording">'+esc(d.printWording||"")+'</textarea></details>'+
+   '<h4>Meal / Course Setup</h4><p>Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search dishes from the Menu Studio master or type lines manually.</p>'+
+   (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
+   '<datalist id="ops-menu-dishes">'+state.dishCatalog.map(x=>'<option value="'+esc(x.name)+'">'+esc([x.category,x.subcategory].filter(Boolean).join(" · "))+'</option>').join("")+'</datalist>'+
+   table(["Session","Course","Serving style","Time","Selected dishes / master search",""],menuRows,"ops-event-menu-table")+
    '<div class="ops-work-actions">'+buttons([["add-menu","Add course",false]])+'</div>'+
+   '<section class="ops-work-subpanel"><h4>Client menu selection / confirmation</h4>'+
+   '<p class="ops-work-note">A legacy client menu-card link is not automatically authenticated by this app. Only explicitly mapped approved Menu Studio records can be proposed for draft import; their approval does not prove client acceptance.</p>'+
+   '<p class="ops-work-source">'+esc(linked?.message||"No confirmed Menu Studio link for this Planning event.")+'</p>'+
+   (linkedMenus.length?'<div class="ops-work-actions">'+buttons([["import-linked-menu","Import linked menu as draft ("+linkedMenus.length+" courses)",false]])+'</div>':"")+
+   '<div class="ops-work-fields"><label>Client selection status<select name="clientMenuStatus">'+["Awaiting selection","Received - review","Planner verified","Finalised"].map(v=>opt(v,v,client.status||"Awaiting selection")).join("")+'</select></label>'+
+   '<label>Client menu-card / approval reference<input name="clientMenuReference" maxlength="300" placeholder="Link ID, email reference or dated approval" value="'+esc(client.reference||"")+'"></label>'+
+   '<label class="ops-work-full">Client-selected dishes / change requests<textarea name="clientMenuNotes" rows="2">'+esc(client.notes||"")+'</textarea></label></div></section>'+
+   '<section class="ops-work-subpanel"><h4>Food Tasting Schedule &amp; Follow-up</h4>'+
+   '<div class="ops-work-fields"><label>Tasting status<select name="tastingStatus">'+["Not booked","Requested","Booked","Completed","Follow-up","Finalised"].map(v=>opt(v,v,tasting.status||"Not booked")).join("")+'</select></label>'+
+   '<label>Tasting date<input type="date" name="tastingDate" value="'+esc(tasting.date||"")+'"></label>'+
+   '<label>Time<input type="time" name="tastingTime" value="'+esc(tasting.time||"")+'"></label>'+
+   '<label>Tasting venue / location<input name="tastingVenue" maxlength="180" value="'+esc(tasting.venue||"")+'"></label>'+
+   '<label>Follow-up date<input type="date" name="tastingFollowupDate" value="'+esc(tasting.followupDate||"")+'"></label>'+
+   '<label>Finalised menu date<input type="date" name="tastingFinalisedDate" value="'+esc(tasting.finalisedDate||"")+'"></label>'+
+   '<label class="ops-work-full">Client tasting notes / feedback<textarea name="tastingClientNotes" rows="2">'+esc(tasting.clientNotes||"")+'</textarea></label>'+
+   '<label class="ops-work-full">Planner follow-up / actions<textarea name="tastingFollowupNote" rows="2">'+esc(tasting.followupNote||"")+'</textarea></label></div></section>'+
    '<label class="ops-work-full">Special Chef / dietary instructions<textarea name="specialRequests" rows="2">'+esc(d.specialRequests||"")+'</textarea></label>'+
    '<div class="ops-work-actions"><button type="submit" class="primary">Save Event Sheet Draft</button></div></form>'+
    '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
-   '. Client acceptance must be independently evidenced; it cannot be self-approved by the Planner.</p></section>';
+   '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
   const isAdmin=getProfile()?.policyRole==="Admin"||getProfile()?.role==="Admin";
   out+='<section class="ops-work-panel"><h3>Event Sheet approval / department handover</h3>'+
    '<p>Planner and Client must both approve the same material revision. Finance may review individually accepted extras earlier.</p>'+
