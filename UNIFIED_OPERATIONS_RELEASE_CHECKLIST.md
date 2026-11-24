@@ -59,3 +59,12 @@
 - No new D1 migration is needed for this particular routing change; it uses existing linked Planning/PO data. Do not apply unrelated incomplete migrations simply to receive the routing change.
 - Manual QA required: warehouse-only Drinks and CCLG; mixed warehouse/supplier; save/revise & linked event; Blue Zone event/weekly quantities; stock shortages, CCLG hall routing; Saved POs; supplier Word/email; Blue print.
 - Sage Green was made the default for previously unset Appearance settings. Existing Admin-saved themes remain in effect until explicitly changed in Master Settings → Appearance.
+
+## Event Sheet visible navigation (24 November 2026)
+- Fixed Operations Dashboard filter that hid **Event Sheet** when loading or returning to the Dashboard.
+- Event Sheet now has a role-gated sidebar entry and a Dashboard card for Admin/assigned Planners.
+- Weekly Planning → event details offers **Open Event Sheet**, preserving the selected event ID in a scoped deep link; an unavailable event displays a clear access message.
+- When local Planning contains no event records, Event Sheet explains how to create or assign one.
+- Added source regression test `web-migration/live/tests/event-sheet-navigation.test.mjs`. JavaScript syntax and source navigation checks pass; npm tests and live Edge browser checks remain required.
+- The page depends on D1 tables (including `ops_event_sheet`). The local launcher runs local migrations; an old or uninitialised local database may still show errors. **Do not run remote D1 migrations just to make the navigation visible.**
+- No deployment to the live Cloudflare Worker is implied by this change.
