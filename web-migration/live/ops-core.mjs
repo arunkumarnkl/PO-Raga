@@ -1,4 +1,5 @@
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
+import {yellowRoute} from "./yellow-ops.mjs";
 import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet,blueZoneDispatchView} from "./weekly-planning.mjs";
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
@@ -184,6 +185,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const result=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"");
   return reply(result,result.status||200);
  }
+  if(path.startsWith("/api/ops/yellow/"))
+   return yellowRoute({request,db,session,access,kitchen,
+    eventContext:id=>eventContext(db,session,access,id,kitchen),
+    canKitchenEdit,audit,
+    blueView:week=>blueZoneDispatchView(db,session,access,week)});
  const itemPath=path.match(/^\/api\/ops\/kitchen\/event\/([a-z0-9-]{1,64})$/i);
  if(path==="/api/ops/kitchen/catalog"&&method==="GET"){
   const r=await db.prepare("SELECT item_id AS id,zone,department,item_name AS name,unit,product_sku AS productSku,active FROM ops_kitchen_items WHERE active=1 ORDER BY zone,department,item_id").all();
