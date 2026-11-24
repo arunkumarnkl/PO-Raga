@@ -359,6 +359,52 @@ async function projected(db,rec,access,masters){
   staffRecords:!can(access.session,"staffTiming")?[]:admin||finance?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,email,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:admin?unitInventoryCatalog(masters.productRows||[]):{},
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
+
+// Read-only Blue Zone view backed by the exact existing Weekly Planning
+// allocations. Do not create a second warehouse calculation or change routing.
+export async function blueZoneDispatchView(db,session,access,week){
+ if(access.role!=="OPM"||!can(session,"planning","view"))
+  return {ok:false,error:"ROLE_FORBIDDEN",status:403};
+ if(typeof week!=="string"||!E.parseDay(week))
+  return {ok:false,error:"INVALID_WEEK",status:422};
+ const from=new Date(week+"T12:00:00Z");
+ const to=new Date(from);to.setUTCDate(to.getUTCDate()+6);
+ const end=to.toISOString().slice(0,10);
+ const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
+ const view=await projected(db,rec,{...access,session},masters);
+ const ev=view.events.filter(e=>e.date>=week&&e.date<=end);
+ const allowedIds=new Set(ev.map(e=>e.id));
+ const coveredPlans=view.plans.filter(p=>ev.some(e=>e.planId===p.id));
+ const rows=new Map();
+ for(const plan of coveredPlans){
+  const allocated=E.weeklyAllocation(view,plan,{readyOnly:true}).filter(r=>r.unit>0);
+  for(const r of allocated){
+   const relevant=Object.entries(r.by||{}).filter(([eventId])=>allowedIds.has(eventId));
+   if(!relevant.length)continue;
+   const k=String(r.item.id),item=r.item;
+   if(!rows.has(k))rows.set(k,{id:k,name:String(item.name||""),
+    category:String(item.category||"Other"),unit:String(item.unit||"each"),
+    pack:Number(item.pack)||1,events:{}});
+   const x=rows.get(k);
+   for(const [eventId,line] of relevant){
+    const existing=x.events[eventId]||{qty:0,topup:0,topupKnown:true,picked:0,halls:[]};
+    existing.qty+=Number(line.qty||0);
+    existing.picked+=Number(line.picked||0);
+    if(line.topup==null)existing.topupKnown=false;
+    else existing.topup+=Number(line.topup||0);
+    existing.halls.push(...(line.halls||[]).filter(h=>h.hall&&h.qty)
+     .map(h=>({hall:String(h.hall).slice(0,100),qty:Number(h.qty)})));
+    x.events[eventId]=existing;
+   }
+  }
+ }
+ const venues=new Map(view.venues.map(v=>[v.id,v.name]));
+ return {ok:true,week,weekEnd:end,rows:[...rows.values()].sort((a,b)=>
+   a.category.localeCompare(b.category)||a.name.localeCompare(b.name)),
+  events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
+   dispatch:e.dispatch||"To prepare"}))};
+}
+
 export async function getPlanningEvent(db,id){
  if(!idPattern.test(id))return null;
  const rec=await stored(db),e=rec.data.events.find(x=>x.id===id);
