@@ -282,14 +282,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    for(let offset=0;offset<rows.length;offset+=35){
     const part=rows.slice(offset,offset+35);
     for(const group of chunks){
-     const heads=['ID','Item / Unit',...group.flatMap(e=>[(e.no||e.id)+" Qty","C"])];
+     const heads=["Product name","Unit",...group.map(compactDispatchEventHeader)];
      const body=part.map(item=>{
       const cells=group.map(e=>{
        const d=data.get(e.id),r=(d.quantities||[]).filter(q=>q.itemId===item.id),pack=d.packs?.find(p=>p.itemId===item.id);
        const total=r.every(q=>q.quantity==null)&&pack?.prepareQty==null?"":itemTotal(r,item.id,pack);
-       return '<td class="num">'+esc(total)+'</td><td class="ops-tick-box"><span class="ops-porter-square"></span></td>';
+       return '<td class="num ops-print-qty"><strong>'+esc(total)+'</strong> <span class="ops-porter-square" aria-label="Manual check"></span></td>';
       }).join("");
-      return '<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+' <small>'+esc(item.unit)+'</small></td>'+cells+'</tr>';
+      return '<tr><td class="ops-print-name">'+esc(item.name)+'</td><td class="ops-print-unit">'+esc(item.unit)+'</td>'+cells+'</tr>';
      });
      markup+='<section class="ops-a3-page"><header><strong>Ragasaan · '+esc(state.zone==="GREEN"?"Green Zone — Food Preparation":"Purple Zone — Kitchen Equipment")+'</strong><span>Week '+esc(state.week)+' · '+esc(department)+'</span></header>'+
       '<div class="ops-a3-meta">'+group.map(e=>'<div><strong>'+esc(e.no||e.id)+'</strong> · '+esc(e.date)+' · '+esc(e.venue)+' · '+e.sessions.map(s=>esc(s.name)+' '+s.pax).join(" / ")+'</div>').join("")+'</div>'+
