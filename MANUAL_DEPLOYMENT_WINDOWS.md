@@ -68,3 +68,13 @@ npm.cmd run deploy
 Both commands use `wrangler.production.toml`. `npm.cmd run deploy` replaces the live Worker version at 100% traffic. Do not run `npm.cmd run db:seed:cloud` against an existing live database.
 
 Cloudflare rollback reverts Worker code but **does not reverse D1 migration/data changes**. Retain the D1 SQL backup and the previous Worker deployment ID.
+
+## Local automated preflight — 24 November 2026
+
+- [x] Windows local preflight uploaded by operator: `npm ci`, `npm run build`, then full `npm test` **251 passed / 0 failed / 0 skipped**. Full output reports embedded public UI bundle and no dependency vulnerabilities.
+- [x] Former test-path failure and stale Sage-default assertion are corrected; the rerun confirms both passing.
+- [ ] This pass is **not** a Cloudflare staging D1 validation or Edge end-to-end test.
+- [ ] Stage migrations 0019–0029 against a separate D1 database or verified staging clone, confirm the Yellow/Blue allocation split and compare original Menu Studio printing.
+- [ ] Verify staff override approval warnings and check printed dispatch/event headers in Edge.
+- [ ] Back up the production D1 and record the previous Worker deployment before any production promotion.
+
