@@ -410,7 +410,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   if(action==="batch"){
    if(!["po_rules","po_alcohol_matrix","ingredients"].includes(dataset)||!Array.isArray(body.operations)||!body.operations.length||body.operations.length>50)throw Error("INVALID_BATCH");
    if(!body.operations.every(op=>allowed(op?.operation)))return fail("ROLE_FORBIDDEN",403);
-   if(dataset==="ingredients"&&body.operations.some(op=>op.operation!=="patch"||!Number.isSafeInteger(op.index)||Object.keys(op.changes||{}).some(k=>!["category","unit","case size","Source",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD].includes(k))))throw Error("INVALID_BATCH");
+   if(dataset==="ingredients"&&body.operations.some(op=>op.operation!=="patch"||!Number.isSafeInteger(op.index)||Object.keys(op.changes||{}).some(k=>!["item","category","unit","case size","Source",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD].includes(k))))throw Error("INVALID_BATCH");
    if(dataset==="ingredients"&&body.operations.some(op=>Object.hasOwn(op.changes||{},PRODUCT_LOCATION_FIELD))){
     const vendors=await vendorRowsForProducts(env.DB);
     for(const op of body.operations)if(Object.hasOwn(op.changes,PRODUCT_LOCATION_FIELD)){
