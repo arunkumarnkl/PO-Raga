@@ -1296,8 +1296,8 @@ function renderImport(rows){
 }
 function register(kind){
   if(kind==="Users"){
-    return `<h1>Planning access</h1><p class="notice">Assign an existing Standard user a planning-only role. Director can edit the planning sheet. Planner can view it. Existing Admin accounts have Operations Manager access. Remove a planning-only assignment to restore the existing Standard user permissions.</p>`+
-      table(["Account","Existing role","Planning access"],state.users.map(x=>`<tr>${td(html(x.username))}${td(html(x.role))}${td(x.role==="Standard user"?`<select aria-label="Planning role for ${html(x.username)}" data-member="${html(x.id)}">${options([["","Existing PO access + view planning"],["GM","Director · planning only"],["Planner","Planner · planning only"]],x.planning_role)}</select>`:x.role==="Admin"?"Operations Manager":"No planning access")}</tr>`).join(""));
+    return `<h1>Planning access</h1><p class="notice">Legacy Planner access profiles: Planner with PO access, or Planner restricted to Planning. Planning-only accounts can edit their assigned events but cannot access purchase orders. Use Master Settings → Roles & Permissions to configure the two Planner profiles.</p>`+
+      table(["Account","Existing role","Planning access"],state.users.map(x=>`<tr>${td(html(x.username))}${td(html(x.role))}${td(x.role==="Standard user"?`<select aria-label="Planning role for ${html(x.username)}" data-member="${html(x.id)}">${options([["","Planner · Planning + PO"],["GM","Director · Planning only"],["Planner","Planner · Planning only (no PO)"]],x.planning_role)}</select>`:x.role==="Admin"?"Operations Manager":"No planning access")}</tr>`).join(""));
   }
   if(kind==="Staff"){
     const agencies=state.teams.map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.mailGroup||"Email not set")}</div>`)}${td(html(x.roles?.join(", ")||"All roles"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
