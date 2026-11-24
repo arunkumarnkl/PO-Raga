@@ -766,6 +766,25 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     render();say("Past Event Sheet sections copied into the unsaved draft. Review and save to retain changes.",true);
     return;
    }
+   if(a.startsWith("yellow-filter:")){state.yellowFilter=a.split(":")[1];render();return;}
+   if(a==="yellow-kitchen-input"){state.kitchenYellow=true;await refresh();return;}
+   if(a==="yellow-kitchen-back"){state.kitchenYellow=false;await refresh();return;}
+   if(a==="yellow-open-kitchen"){state.kitchenYellow=true;navigate("kitchen");return;}
+   if(a==="yellow-print"){
+    if(!state.yellowWeek?.ok)throw Error("Load Yellow Zone quantities before printing.");
+    const root=host()?.querySelector(".ops-print-root");
+    if(!root)throw Error("Print area unavailable.");
+    root.innerHTML=yellowPrintMarkup(state.yellowWeek,state.yellowCategory);window.print();return;
+   }
+   if(a.startsWith("yellow-edit:")){
+    const id=a.slice("yellow-edit:".length),item=state.yellowEvent?.items?.find(x=>x.id===id);
+    if(!item||!id.startsWith("YEL-"))return;
+    const name=window.prompt("Edit Yellow item name",item.name);if(name===null)return;
+    const unit=window.prompt("Edit unit",item.unit);if(unit===null)return;
+    await call("/api/ops/yellow/item","POST",{id,name:name.trim(),unit:unit.trim(),category:item.category});
+    state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
+    render();say("Yellow custom item updated.",true);return;
+   }
    if(a==="refresh"){await loadEvents();await refresh();return;}
    if(a.startsWith("zone:")){state.zone=a.split(":")[1];state.view="event";state.department="";await refresh();return;}
    if(a.startsWith("view:")){state.view=a.split(":")[1];state.page=0;render();return;}
@@ -887,7 +906,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const x=Object.fromEntries(new FormData(form).entries()),kind=form.dataset.opsForm;
   const done=async(msg)=>{await refresh();say(msg,true);const region=host().querySelector("[data-ops-status]");if(region)region.textContent=msg;};
   try{
-   if(kind==="planner-approve"){
+   if(kind==="yellow-item"){
+     await call("/api/ops/yellow/item","POST",{name:x.name,category:x.category,unit:x.unit});
+     state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
+     render();say("Kitchen Yellow item added.",true);
+    }else if(kind==="yellow-handover"){
+     await call("/api/ops/yellow/handover","POST",{eventId:state.eventId,status:x.status,note:x.note||""});
+     state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
+     render();say("Kitchen Yellow handover status updated.",true);
+    }else if(kind==="planner-approve"){
     if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before approving.");
     await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.sheet.sheet.revision,data:state.sheet.sheet.data,
