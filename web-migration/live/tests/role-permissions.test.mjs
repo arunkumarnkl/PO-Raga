@@ -230,3 +230,29 @@ test("Section appearance can override and inherit the app-wide theme",async()=>{
   assert.equal((await (await set("linen","inherit")).json()).sectionThemes,undefined);
  }finally{sql.close();}
 });
+
+test("Planner full and planning-only profiles enforce their PO boundary",()=>{
+ const full=defaults("Standard user"),restricted=defaults("Planner");
+ assert.deepEqual(full.orders,["view","add","edit","delete"]);
+ assert.deepEqual(restricted.orders,[]);
+ assert.ok(restricted.planning.includes("edit"));
+ assert.ok(restricted.eventSheets.includes("add"));
+ const escalated={policyRole:"Planner",role:"Standard user",permissions:{...restricted,orders:["view","add"],word:["view"]}};
+ assert.equal(can(escalated,"orders","view"),false);
+ assert.equal(can(escalated,"word","view"),false);
+ assert.throws(()=>normalizePermissions({...restricted,orders:["view","add"]},"Planner"),/PLANNING_ONLY_ACCESS_RESTRICTED/);
+ assert.equal(can({policyRole:"Standard user",role:"Standard user",permissions:full},"orders","edit"),true);
+});
+
+test("Merged Planner role card retains two selectable profiles and per-user PO switch",()=>{
+ const adminUI=fs.readFileSync(new URL("../public/admin-ui.mjs",import.meta.url),"utf8");
+ const appUI=fs.readFileSync(new URL("../public/app.mjs",import.meta.url),"utf8");
+ assert.match(adminUI,/if\(row\.role==="Planner"\)continue/);
+ assert.match(adminUI,/roleProfileSelect\.append/);
+ assert.match(adminUI,/new Option\("Planning \+ Purchase Orders"/);
+ assert.match(adminUI,/new Option\("Planning only · no PO"/);
+ assert.match(appUI,/plannerPO\.type="checkbox"/);
+ assert.match(appUI,/newPlannerPO\.type="checkbox"/);
+ assert.match(appUI,/effectiveLevel\(\)/);
+ assert.match(appUI,/values\.role==="Planner"&&!newPlannerPO\.checked/);
+});
