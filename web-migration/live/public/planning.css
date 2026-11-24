@@ -548,6 +548,21 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 }
 
 
+/* Keep Staffing / Planning headings legible on every light Appearance theme. */
+@media screen {
+ :host([data-ops-unified="true"]) :is(.topbar .sub,.topbar small,.topbar .muted){
+  color:#f4fff7!important;opacity:1!important;
+ }
+ :host([data-ops-unified="true"]) :is(.bar .sub,.bar small,.bar .muted){
+  color:var(--plan-muted)!important;opacity:1!important;
+ }
+ :host([data-ops-unified="true"]) :is(.panel .sub,.panel .muted,.panel small,.notice){
+  color:var(--plan-muted)!important;opacity:1!important;
+ }
+ :host([data-ops-unified="true"]) :is(.bar h1,.panel h2,.panel h3,.panel h4){
+  color:var(--plan-text)!important;opacity:1!important;
+ }
+}
 /* CCLG live meal-wise quantities: one horizontally scrolling table for all
    sessions, with sticky item names and compact numeric input columns.
    Linen/Furniture/Ice retain their existing single-session editor. */
