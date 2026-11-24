@@ -12,7 +12,7 @@ const statusText=(value)=>value==="Final"?"Final approved":value||"Not started";
 const itemTotal=(rows,item,pack)=>{const sum=rows.filter(r=>r.itemId===item).reduce((a,r)=>a+(r.quantity??0),0);return pack?.prepareQty==null?sum:pack.prepareQty;};
 export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
-  eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:""};
+  eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:""};
  let busy=false;
  const host=()=>$("ops-"+state.mode+"-workspace");
  const event=()=>state.events.find(e=>e.id===state.eventId);
@@ -61,7 +61,42 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   await loadExtras();
   if(state.eventId){const l=await call("/api/ops/finance/ledger?eventId="+encodeURIComponent(state.eventId));state.ledger=l.entries||[];state.contract=l.contract;}
  }
- async function loadRouting(){const x=await call("/api/ops/routing");state.routeRules=x.rules||[];}
+ async function loadRouting(){
+  const [rules,master]=await Promise.all([call("/api/ops/routing"),call("/api/ops/routing/options")]);
+  state.routeRules=rules.rules||[];
+  state.routeOptions={products:master.products||[],venues:master.venues||[]};
+ }
+ // Search filters are deliberately local and preserve the exact master ID as
+ // each select's value; labels are only for humans and never used as PO IDs.
+ const routingLabel=(kind,item)=>kind==="product"
+  ?item.id+" · "+item.name+" ("+(item.kind==="CCLG"?"CCLG":item.category||"Product")+")"
+  :item.name+" · ID "+item.id;
+ const routingPicker=(kind,title,name,optional=false)=>{
+  const rows=kind==="product"?state.routeOptions.products:state.routeOptions.venues;
+  const first=rows.slice(0,65).map(x=>opt(x.id,routingLabel(kind,x),"")).join("");
+  return '<label class="ops-route-picker">'+title+
+   '<input type="search" autocomplete="off" data-ops-route-filter="'+kind+'" placeholder="Search '+(kind==="product"?"SKU, CCLG ID or product name":"venue name or ID")+'" aria-label="Search '+title+'">'+
+   '<select name="'+name+'" '+(optional?"":"required")+' aria-label="'+title+'">'+
+   opt("",optional?"All venues":"Choose a saved SKU / CCLG ID","")+first+
+   '</select><small data-ops-route-count="'+kind+'">'+(rows.length?"Showing first "+Math.min(rows.length,65)+" of "+rows.length+" · Search to narrow":"No saved "+(kind==="product"?"products or CCLG items":"venues")+" found")+'</small></label>';
+ };
+ function filterRoutingOptions(kind,query){
+  const root=host(),select=root?.querySelector('[name="'+(kind==="product"?"productSku":"venueId")+'"]');
+  if(!select)return;
+  const all=kind==="product"?state.routeOptions.products:state.routeOptions.venues;
+  const term=String(query||"").trim().toLocaleLowerCase("en-GB");
+  const matches=term?all.filter(x=>(routingLabel(kind,x)+" "+(x.category||"")).toLocaleLowerCase("en-GB").includes(term)):all;
+  const chosen=select.value;
+  const fragment=document.createDocumentFragment(),first=document.createElement("option");
+  first.value="";first.textContent=kind==="venue"?"All venues":"Choose a saved SKU / CCLG ID";fragment.append(first);
+  for(const x of matches.slice(0,65)){
+   const option=document.createElement("option");option.value=x.id;option.textContent=routingLabel(kind,x);fragment.append(option);
+  }
+  select.replaceChildren(fragment);
+  select.value=matches.slice(0,65).some(x=>x.id===chosen)?chosen:"";
+  const count=root.querySelector('[data-ops-route-count="'+kind+'"]');
+  if(count)count.textContent=matches.length?"Showing "+Math.min(matches.length,65)+" of "+matches.length+(matches.length>65?" · Refine search":"")+" matching records":"No matching saved records";
+ }
  async function refresh(){
   if(state.mode==="dispatch"){await loadCatalog();await loadKitchen();}
   if(state.mode==="kitchen")await loadSheet();
@@ -295,8 +330,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   let out=header("Smart Product Routing","Admin: Global product / venue / hire-type routing rules")+notes("Only route products actually required by the CCLG or Drinks calculation. The CCLG integration must check a matching SKU before applying a rule.");
   out+=table(["Product SKU / CCLG ID","Venue ID","Hire type","Source","Priority","Enabled"],state.routeRules.map(x=>'<tr><td>'+esc(x.product_sku)+'</td><td>'+esc(x.venue_id||"All")+'</td><td>'+esc(x.hire_type||"All")+'</td><td>'+esc(x.source)+'</td><td>'+x.priority+'</td><td>'+esc(x.enabled?"Yes":"No")+'</td></tr>'));
   out+='<section class="ops-work-panel"><h3>Add smart route</h3><form data-ops-form="routing" class="ops-work-fields">'+
-   '<label>Existing Product SKU / CCLG ID<input name="productSku" maxlength="64" required></label>'+
-   '<label>Venue ID (optional)<input name="venueId" maxlength="64"></label>'+
+   routingPicker("product","Existing Product SKU / CCLG ID","productSku")+
+   routingPicker("venue","Venue (optional)","venueId",true)+
    '<label>Hire type (optional)<select name="hireType">'+opt("","All hire types","")+["Full Hire","Dry Hire","Only Linen","Limited Availability"].map(t=>opt(t,t,"")).join("")+'</select></label>'+
    '<label>Preferred source<select name="source">'+["Warehouse","Warehouse-ALC","Venue provided"].map(t=>opt(t,t,"Warehouse")).join("")+'</select></label>'+
    '<label>Priority<input name="priority" type="number" min="0" max="10000" value="100"></label>'+
@@ -310,6 +345,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
   root.innerHTML='<div class="ops-work-layout">'+html+'</div>';
   root.onclick=click;root.onchange=change;root.onsubmit=submit;
+  root.oninput=ev=>{const kind=ev.target?.dataset?.opsRouteFilter;if(kind==="product"||kind==="venue")filterRoutingOptions(kind,ev.target.value);};
   if(state.mode==="dispatch"&&state.view==="weekly"&&state.zone!=="BLUE")fillWeek().catch(showError);
  }
  async function open(mode,requestedEventId=""){
