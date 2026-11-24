@@ -762,7 +762,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  function applyAppearanceChoice(){
   const global=themeScope.value==="workspace";
   themeChoice.options[0].disabled=global;
-  themeChoice.value=global?appearanceData?.theme||"plum":appearanceData?.sectionThemes?.[themeScope.value]||"inherit";
+  themeChoice.value=global?appearanceData?.theme||"sage":appearanceData?.sectionThemes?.[themeScope.value]||"inherit";
   navChoice.disabled=!global;
  }
  themeScope.addEventListener("change",applyAppearanceChoice);
