@@ -1,5 +1,5 @@
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
-import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet} from "./event-sheet-templates.mjs";
+import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cash=p=>"£"+(Number(p||0)/100).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
 const amount=v=>{const x=String(v||"").trim();if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(x))throw Error("Enter a positive amount, up to two decimal places.");const [a,b=""]=x.split(".");return Number(a)*100+Number((b+"00").slice(0,2));};
@@ -13,7 +13,8 @@ const statusText=(value)=>value==="Final"?"Final approved":value||"Not started";
 const itemTotal=(rows,item,pack)=>{const sum=rows.filter(r=>r.itemId===item).reduce((a,r)=>a+(r.quantity??0),0);return pack?.prepareQty==null?sum:pack.prepareQty;};
 export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
-  eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:""};
+  eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
+  copySources:[],copySource:null,copySearch:"",lastPlanningSync:""};
  let busy=false;
  const host=()=>$("ops-"+state.mode+"-workspace");
  const event=()=>state.events.find(e=>e.id===state.eventId);
@@ -33,6 +34,64 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  async function loadKitchen(){
   if(!state.eventId)return state.detail=null;
   state.detail=await call("/api/ops/kitchen/event/"+encodeURIComponent(state.eventId));
+ }
+ async function loadCreateOptions(){
+  try{state.createOptions=await call("/api/ops/event-sheet/create/options");}
+  catch{state.createOptions={canCreate:false,venues:[],revision:null};}
+ }
+ async function loadCopySources(query=""){
+  const q=String(query||"").slice(0,100);
+  const result=await call("/api/ops/event-sheet/copy-sources?q="+encodeURIComponent(q)+
+   "&exclude="+encodeURIComponent(state.eventId));
+  state.copySources=result.sources||[];state.copySearch=q;
+ }
+ const venuePicker=(name,selected="",optional=false)=>{
+  const rows=state.createOptions?.venues||[];
+  return '<select name="'+name+'" aria-label="Saved venue" '+(optional?"":"required")+'>'+
+    opt("",optional?"Choose existing venue or enter a new one":"Choose venue",selected)+
+    rows.map(v=>opt(v.id,v.name+" · "+v.id,selected)).join("")+'</select>';
+ };
+ const readNewEventForm=form=>{
+  const value=n=>form.elements.namedItem(n)?.value||"";
+  const sessions=[...form.querySelectorAll("[data-create-session-row]")].map(row=>({
+   name:row.querySelector('[name="newSessionName"]').value.trim(),
+   pax:Number(row.querySelector('[name="newSessionPax"]').value||0),
+   hall:row.querySelector('[name="newSessionHall"]').value.trim(),
+   pack:row.querySelector('[name="newSessionPack"]').value
+  })).filter(x=>x.name);
+  return {title:value("newTitle"),date:value("newDate"),eventType:value("newEventType"),
+   venueId:value("newVenueId"),venueName:value("newVenueName"),hall:value("newHall"),
+   arrivalTime:value("newArrival"),sessions};
+ };
+ function newEventSheet(){
+  const d=state.createDraft||{date:currentDate(),title:"",eventType:"",venueId:"",venueName:"",
+   hall:"",arrivalTime:"",sessions:[{name:"Dinner",pax:0,hall:"",pack:"No drinks"}]};
+  if(!state.createOptions?.canCreate)return header("New Event Sheet","Access required")+
+   '<p class="notice warning">Your role needs permission to add a Planning event. Contact an administrator.</p>';
+  const rows=(d.sessions||[]).map((x,i)=>'<tr data-create-session-row="'+i+'">'+
+   '<td><input name="newSessionName" list="ops-create-session-options" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Dinner / Reception / custom" aria-label="Meal session name"></td>'+
+   '<td><input name="newSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Number of guests"></td>'+
+   '<td><input name="newSessionHall" maxlength="65" placeholder="Hall / room" value="'+esc(x.hall||"")+'"></td>'+
+   '<td><select name="newSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(y=>opt(y,y,x.pack||"No drinks")).join("")+'</select></td>'+
+   '<td><button type="button" data-ops-action="remove-create-session" data-index="'+i+'" aria-label="Remove session">×</button></td></tr>');
+  return header("New Event Sheet","Create directly without importing a Planning Sheet · Auto-synchronised with Weekly Planning")+
+   '<div class="ops-work-actions">'+buttons([["cancel-new-event","Back to Event Sheet",false]])+'</div>'+
+   '<section class="ops-work-panel"><p class="ops-work-note">This creates one new Planning event with the same ID throughout PO-Raga. No Drinks/CCLG orders or staffing bookings are created automatically.</p>'+
+   '<form data-ops-form="new-event">'+
+   '<div class="ops-work-fields"><label>Event type<select name="newEventType">'+
+   opt("","Choose event type",d.eventType)+EVENT_TYPES.map(v=>opt(v,v,d.eventType)).join("")+'</select></label>'+
+   '<label>Event date<input type="date" name="newDate" value="'+esc(d.date)+'" required></label>'+
+   '<label>Event title / reference<input name="newTitle" maxlength="100" value="'+esc(d.title)+'" placeholder="Client / function name"></label>'+
+   '<label>Existing venue'+venuePicker("newVenueId",d.venueId,true)+'</label>'+
+   '<label>Or enter a new venue<input name="newVenueName" maxlength="150" value="'+esc(d.venueName)+'" placeholder="Venue not in master"></label>'+
+   '<label>Default hall<input name="newHall" maxlength="65" value="'+esc(d.hall)+'"></label>'+
+   '<label>Event arrival / start<input name="newArrival" type="time" value="'+esc(d.arrivalTime)+'"></label></div>'+
+   '<h4>Meal / Session &amp; Guests</h4><p class="ops-work-note">Enter sessions and guest numbers. Add additional meals as required. These are editable after creation.</p>'+
+   '<datalist id="ops-create-session-options">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
+   table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
+   '<div class="ops-work-actions">'+buttons([["add-create-session","+ Add meal / session",false]])+'</div>'+
+   '<div class="ops-work-actions"><button type="submit" class="primary">Create Event Sheet &amp; Sync to Planning</button></div></form>'+
+   '<p class="ops-work-note">Before creation, the app checks other events at this venue/date and overlapping meal sessions. Potential duplicates need an explicit review and confirmation.</p></section>';
  }
  async function loadSheet(){
   if(!state.eventId)return state.sheet=null;
@@ -101,7 +160,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  async function refresh(){
   if(state.mode==="dispatch"){await loadCatalog();await loadKitchen();}
   if(state.mode==="kitchen")await loadSheet();
-  if(state.mode==="event"){await loadSheet();await loadMenuSources();await loadVenuePrep();await loadExtras();}
+  if(state.mode==="event"){await loadCreateOptions();if(!state.creatingEvent){await loadSheet();await loadMenuSources();await loadVenuePrep();await loadExtras();}}
   if(state.mode==="finance")await loadFinance();
   if(state.mode==="routing")await loadRouting();
   render();
@@ -305,6 +364,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  }
 
  function eventSheet(){
+  if(state.creatingEvent||!event())return newEventSheet();
   const e=event(),sheet=state.sheet?.sheet||{revision:0,data:{},status:"Draft",plannerApproved:false,clientApproved:false};
   if(!e)return header("Event Sheet","Planner master event information")+tools()+'<section class="ops-work-panel"><p>No planning event is available to select. First create or assign the event in Weekly Planning, then return to Event Sheet.</p></section>';
   const d=sheet.data||{},eventType=d.eventType??e.eventType??"",savedMenus=Array.isArray(d.menus)?d.menus:[],menus=savedMenus.length?savedMenus:
