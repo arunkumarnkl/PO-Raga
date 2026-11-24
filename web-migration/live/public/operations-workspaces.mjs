@@ -1,6 +1,7 @@
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 import {renderYellowDispatch,renderYellowKitchen,yellowPrintMarkup} from "./yellow-ui.mjs";
+import {ZONE_GUIDES,compactDispatchEventHeader} from "./warehouse-guidance.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cash=p=>"£"+(Number(p||0)/100).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
 const amount=v=>{const x=String(v||"").trim();if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(x))throw Error("Enter a positive amount, up to two decimal places.");const [a,b=""]=x.split(".");return Number(a)*100+Number((b+"00").slice(0,2));};
@@ -15,7 +16,7 @@ const itemTotal=(rows,item,pack)=>{const sum=rows.filter(r=>r.itemId===item).red
 export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
-  copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,yellowCategory:"",yellowFilter:"all"};
+  copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
  let busy=false;
  const host=()=>$("ops-"+state.mode+"-workspace");
  const event=()=>state.events.find(e=>e.id===state.eventId);
@@ -164,6 +165,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  }
  async function refresh(){
   if(state.mode==="dispatch"){
+   if(state.view==="settings")await loadZoneSettings();
    if(state.zone==="YELLOW")state.yellowWeek=await call("/api/ops/yellow/week?week="+encodeURIComponent(state.week));
    else if(state.zone!=="BLUE"){await loadCatalog();await loadKitchen();}
   }
@@ -176,6 +178,30 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   if(state.mode==="routing")await loadRouting();
   render();
  }
+ async function loadZoneSettings(){
+  state.zoneGuidance=await call("/api/ops/zone-settings?zone="+encodeURIComponent(state.zone));
+ }
+ function zoneSettings(){
+  const guide=ZONE_GUIDES[state.zone],cfg=state.zoneGuidance?.settings||[];
+  const opts=state.zone==="YELLOW"?state.yellowWeek?.categories||[]:
+   state.zone==="BLUE"?["Drinks","Garnishes","Bar accessories"]:sections();
+  const available=["",...new Set(opts.filter(Boolean))];
+  const dep=available.includes(state.zoneSettingDepartment)?state.zoneSettingDepartment:"";
+  state.zoneSettingDepartment=dep;
+  const saved=cfg.find(x=>x.department===dep);
+  return '<section class="ops-work-panel ops-zone-settings"><h3>'+esc(state.zone)+' Zone · Settings &amp; Routing Instructions</h3>'+
+   '<p class="ops-work-note">'+esc(guide.description)+'</p>'+
+   '<div class="ops-zone-guidance"><h4>How this zone works</h4><p>'+esc(guide.route)+'</p>'+
+   '<p><strong>Important:</strong> '+esc(guide.caution)+'</p></div>'+
+   '<p class="ops-work-note">Select zone-wide instructions or a department. These notes guide preparation and printing; they never change SKU routing, PO quantities or formulas.</p>'+
+   '<form data-ops-form="zone-settings" class="ops-zone-settings-form"><label>Settings scope <select data-ops-settings-dept name="department">'+available.map(v=>opt(v,v||"Zone-wide defaults",dep)).join("")+'</select></label>'+
+   '<label>Routing / responsibility note<textarea name="routingNote" maxlength="600" rows="2" placeholder="Who prepares and supplies these items">'+esc(saved?.routingNote||"")+'</textarea></label>'+
+   '<label>Packing / handover instructions<textarea name="packingNote" maxlength="600" rows="2" placeholder="Checks before handing over">'+esc(saved?.packingNote||"")+'</textarea></label>'+
+   '<label>Print / dispatch instructions<textarea name="printingNote" maxlength="600" rows="2" placeholder="Instructions visible in settings; do not modify PO documents">'+esc(saved?.printingNote||"")+'</textarea></label>'+
+   '<div class="ops-work-actions"><button type="submit" class="primary">Save department settings</button>'+
+   buttons([["open-routing","Manage actual product/supplier routing",false]])+'</div>'+
+   '<small>Revision '+esc(saved?.revision||0)+' · Operations Manager only.</small></form></section>';
+ }
  const header=(title,sub)=>'<header class="ops-work-header"><div><h2>'+esc(title)+'</h2><p>'+esc(sub)+'</p></div><div class="ops-work-actions">'+buttons([["refresh","Refresh",false]])+'</div></header><div class="ops-work-live" data-ops-status aria-live="polite"></div>';
  function dispatch(){
   const count=items().length,depts=sections();
@@ -186,6 +212,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    ["zone:GREEN","Green Zone · Food Prep",state.zone==="GREEN"],
    ["zone:YELLOW","Yellow Zone · CCLG & Kitchen Service",state.zone==="YELLOW"],
    ["zone:BLUE","Blue Zone · Drinks & Bar",state.zone==="BLUE"]])+'</div>';
+  out+='<div class="ops-work-actions ops-zone-settings-nav">'+buttons([["view:settings","Settings & Routing",state.view==="settings"]])+'</div>';
+  if(state.view==="settings")return out+zoneSettings();
   if(state.zone==="YELLOW"){
    out+='<div class="ops-work-actions">'+buttons([
     ["view:event","Event-wise",state.view==="event"],
@@ -660,6 +688,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(state.zone==="YELLOW"&&state.mode==="dispatch")await refresh();else render();return;}
   if(t.matches("[data-ops-event]")){state.eventId=t.value;try{await refresh();}catch(e){showError(e)}return;}
   if(t.matches("[data-ops-dept]")){state.department=t.value;render();return;}
+  if(t.matches("[data-ops-settings-dept]")){state.zoneSettingDepartment=t.value;render();return;}
   if(t.matches("[data-ops-yellow-category]")){state.yellowCategory=t.value;state.page=0;render();return;}
   if(t.hasAttribute("data-yellow-qty")){
    if(busy)return;busy=true;
@@ -786,11 +815,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     render();say("Yellow custom item updated.",true);return;
    }
    if(a==="refresh"){await loadEvents();await refresh();return;}
-   if(a.startsWith("zone:")){state.zone=a.split(":")[1];state.view="event";state.department="";await refresh();return;}
-   if(a.startsWith("view:")){state.view=a.split(":")[1];state.page=0;render();return;}
+   if(a.startsWith("zone:")){state.zone=a.split(":")[1];state.view="event";state.department="";state.zoneSettingDepartment="";state.zoneGuidance=null;await refresh();return;}
+   if(a.startsWith("view:")){state.view=a.split(":")[1];state.page=0;if(state.view==="settings")await loadZoneSettings();render();return;}
    if(a==="prev-page"){state.page=Math.max(0,state.page-1);render();return;}
    if(a==="next-page"){state.page=Math.min(Math.max(0,Math.ceil(eventsThisWeek().length/6)-1),state.page+1);render();return;}
    if(a==="legacy-blue"){navigate("blue");return;}
+   if(a==="open-routing"){navigate("routing");return;}
    if(a==="legacy-stock"){navigate("stock");return;}
    if(a==="menu-studio"){navigate("menu");return;}
    if(a==="kitchen-green"||a==="kitchen-purple"){state.zone=a==="kitchen-green"?"GREEN":"PURPLE";state.view="event";state.department="";navigate("dispatch");return;}
