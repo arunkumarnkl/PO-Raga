@@ -103,7 +103,7 @@ test("Editable event guest counts and sessions are revision-safe and trigger PO 
  assert.match(backend,/next\.readyRevision=0/);
  assert.match(ui,/name="eventSessionPax"/);
  assert.match(ui,/name="eventSessionName"/);
- assert.match(ui,/data-ops-action="add-event-session"/);
+ assert.match(ui,/\["add-event-session","\+ Add meal \/ session"/);
  assert.match(ui,/Save &amp; Sync to Weekly Planning/);
  assert.match(ui,/Create Event Sheet &amp; Sync to Planning/);
  assert.match(ui,/duplicateConfirmation\(draft\)/);
