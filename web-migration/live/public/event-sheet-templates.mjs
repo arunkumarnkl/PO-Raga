@@ -150,9 +150,7 @@ export function reuseEventSheetSections(source,active,selected=[]){
   for(const key of ["packageNotes","venueNotes","staffingNotes","seatingNotes","runSheet"])
    result[key]=typeof previous[key]==="string"?previous[key].slice(0,1800):"";
  }
- // Ensure copied drafts cannot inherit finalisation or approval claims.
- delete result.clientApprovalEvidence;
- result.clientMenu={status:"Awaiting selection",reference:"",notes:"",sourceId:""};
- result.tasting={status:"Not booked",date:"",time:"",venue:"",clientNotes:"",followupDate:"",followupNote:"",finalisedDate:""};
+ // Source identities/approvals are never copied. Existing destination client
+ // review and tasting remain unchanged; a material revision reopens approval.
  return result;
 }
