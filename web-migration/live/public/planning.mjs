@@ -54,7 +54,7 @@ try{
   }
   if(role==="OPM")tab=workspaceMode?(cfg.initialTab||"Plan"):embedded?(adminPanels[cfg.section]||"Staff"):({report:"Report",stock:"Stock",dispatch:"Dispatch",build:"Build"})[section]||"Plan";
   if(workspaceMode&&(cfg.initialTab==="Report"||["CCLG","Linen","Furniture","Ice","Order history"].includes(cfg.initialTab)&&cfg.standaloneCCLG))tab=cfg.initialTab;
-  if(!embedded)api("/api/po/workspace-settings").then(settings=>{document.documentElement.dataset.poTheme=["plum","sage","gold"].includes(settings.theme)?settings.theme:"plum";}).catch(()=>{});
+  if(!embedded)api("/api/po/workspace-settings").then(settings=>{document.documentElement.dataset.poTheme=["plum","sage","gold","grey","dark"].includes(settings.theme)?settings.theme:"grey";}).catch(()=>{});
 }
 catch(e){
   $("role-label").textContent="Planning not available";
