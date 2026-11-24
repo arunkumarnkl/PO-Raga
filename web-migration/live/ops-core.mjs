@@ -1,3 +1,4 @@
+import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
@@ -46,7 +47,7 @@ const evMeta=(event,venues,people)=>({
  id:event.id,no:event.no||"",date:event.date||"",venueId:event.venueId||"",
  venue:venues.find(v=>v.id===event.venueId)?.name||event.venueId||"",
  planner:people.find(p=>p.id===event.plannerId)?.name||event.plannerId||"",
- title:event.title||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||""})),
+ title:event.title||"",eventType:event.eventType||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||""})),
  hall:event.hall||"",hireType:event.hireType||""
 });
 function proposeVenueMiseenplace(event,venue){
@@ -135,7 +136,7 @@ function sheetPlanningSource(found){
   ...(data.suppliers||[]).map(x=>x?.name||""),
   ...bookings.map(x=>x.supplier),event.drinkSupplier||""
  ].map(x=>String(x).trim()).filter(Boolean);
- return {arrivalTime:event.arrivalTime||"",dayName:event.dayName||"",dayPhone:event.dayPhone||"",
+ return {eventType:event.eventType||"",arrivalTime:event.arrivalTime||"",dayName:event.dayName||"",dayPhone:event.dayPhone||"",
   sessions,bookings,drinkSupplier:event.drinkSupplier||"",drinkOrder:event.drinkOrder||"",
   staffing:{status:event.staffing?.status||"",counts:event.staffing?.counts||{}},
   suppliers:[...new Set(names)].sort((a,b)=>a.localeCompare(b))};
@@ -290,8 +291,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(prev?.status==="Final")return fail("FINAL_EVENT_LOCKED",409);
   if(!obj(x?.data)||!whole(x.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||
     JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
-  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes"];
+  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
+  if(x.data.eventType!==undefined&&!["",...EVENT_TYPES].includes(x.data.eventType))return fail("INVALID_EVENT_TYPE");
   if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");
   const t=x.data.tasting,c=x.data.clientMenu;
   const limited=(v,max)=>v===undefined||typeof v==="string"&&v.length<=max;
