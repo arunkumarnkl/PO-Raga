@@ -102,3 +102,57 @@ export function suggestEventSheet(type,sessions=[],arrivalTime="",defaultHall=""
  }));
  return {eventType:knownEventType(type),itinerary,hallSetup};
 }
+
+/* Safe, selective reuse of a historical Event Sheet into the active draft.
+   Identity, approvals, finance, staffing bookings and quantities are never copied.
+   Supplier handoff records are explicitly reset to unconfirmed coordination items. */
+export const REUSABLE_SHEET_SECTIONS=Object.freeze([
+ {key:"itinerary",label:"Itinerary / run sheet"},
+ {key:"hallSetup",label:"Hall setup / seating"},
+ {key:"menus",label:"Meal / course structure"},
+ {key:"supplierPlan",label:"Supplier coordination (reset booking status)"},
+ {key:"notes",label:"Generic handover notes"}
+]);
+export function reuseEventSheetSections(source,active,selected=[]){
+ const previous=source&&typeof source==="object"&&!Array.isArray(source)?source:{};
+ const current=active&&typeof active==="object"&&!Array.isArray(active)?active:{};
+ const allowed=new Set(REUSABLE_SHEET_SECTIONS.map(s=>s.key));
+ if(!Array.isArray(selected)||selected.some(x=>!allowed.has(x)))throw Error("INVALID_REUSE_SECTION");
+ const result=structuredClone(current);
+ const cleanRows=(key,max)=>Array.isArray(previous[key])?structuredClone(previous[key].slice(0,max)):[];
+ if(selected.includes("itinerary")){
+  result.itinerary=cleanRows("itinerary",80).map(row=>({
+   start:"",end:"",activity:String(row.activity||"").slice(0,180),session:String(row.session||"").slice(0,80),
+   hall:"",team:String(row.team||"Operations").slice(0,80),notes:"Review for this event"
+  }));
+ }
+ if(selected.includes("hallSetup")){
+  result.hallSetup=cleanRows("hallSetup",40).map(row=>({
+   session:String(row.session||"").slice(0,80),hall:"",tables:"",layout:String(row.layout||"").slice(0,80),
+   seating:"",stage:String(row.stage||"").slice(0,140),equipment:String(row.equipment||"").slice(0,200),
+   notes:"Review layout and venue facilities"
+  }));
+ }
+ if(selected.includes("menus")){
+  result.menus=cleanRows("menus",100).map(row=>({
+   session:String(row.session||"").slice(0,80),course:String(row.course||"Single Menu").slice(0,80),
+   servingType:String(row.servingType||"Buffet").slice(0,60),time:"",
+   dishes:Array.isArray(row.dishes)?row.dishes.filter(x=>typeof x==="string").slice(0,100):[]
+  }));
+ }
+ if(selected.includes("supplierPlan")){
+  result.supplierPlan=cleanRows("supplierPlan",80).map(row=>({
+   kind:String(row.kind||"Other").slice(0,80),supplier:"",status:"To confirm",
+   arrival:"",collection:"",contact:"",notes:"Confirm supplier, order, delivery and collection"
+  }));
+ }
+ if(selected.includes("notes")){
+  for(const key of ["packageNotes","venueNotes","staffingNotes","seatingNotes","runSheet"])
+   result[key]=typeof previous[key]==="string"?previous[key].slice(0,1800):"";
+ }
+ // Ensure copied drafts cannot inherit finalisation or approval claims.
+ delete result.clientApprovalEvidence;
+ result.clientMenu={status:"Awaiting selection",reference:"",notes:"",sourceId:""};
+ result.tasting={status:"Not booked",date:"",time:"",venue:"",clientNotes:"",followupDate:"",followupNote:"",finalisedDate:""};
+ return result;
+}
