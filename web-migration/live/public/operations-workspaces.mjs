@@ -14,7 +14,7 @@ const itemTotal=(rows,item,pack)=>{const sum=rows.filter(r=>r.itemId===item).red
 export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
-  copySources:[],copySource:null,copySearch:"",lastPlanningSync:""};
+  copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:""};
  let busy=false;
  const host=()=>$("ops-"+state.mode+"-workspace");
  const event=()=>state.events.find(e=>e.id===state.eventId);
@@ -90,7 +90,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<datalist id="ops-create-session-options">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
    table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-create-session","+ Add meal / session",false]])+'</div>'+
-   '<div class="ops-work-actions"><button type="submit" class="primary">Create Event Sheet &amp; Sync to Planning</button></div></form>'+
+   '<div class="ops-work-actions">'+buttons([["check-new-duplicates","Check for duplicate events",false]])+
+   '<button type="submit" class="primary">Create Event Sheet &amp; Sync to Planning</button></div>'+
+   '<p class="ops-work-note" role="status" data-ops-duplicate-result>'+esc(state.duplicateMessage||"")+'</p></form>'+
    '<p class="ops-work-note">Before creation, the app checks other events at this venue/date and overlapping meal sessions. Potential duplicates need an explicit review and confirmation.</p></section>';
  }
  async function loadSheet(){
@@ -644,8 +646,21 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a==="check-new-duplicates"){
+    const form=host()?.querySelector('[data-ops-form="new-event"]');
+    if(!form)return;
+    const draft=readNewEventForm(form);
+    if(!draft.date||!draft.venueId&&!draft.venueName)throw Error("Enter the date and venue before checking.");
+    const result=await call("/api/ops/event-sheet/duplicate-check","POST",draft);
+    const n=result.conflicts?.length||0;
+    state.duplicateMessage=n?result.message+" ("+n+" related event"+(n===1?"":"s")+
+     " — review before saving).":"No other event found for this venue and date.";
+    const notice=host()?.querySelector("[data-ops-duplicate-result]");
+    if(notice)notice.textContent=state.duplicateMessage;
+    return;
+   }
    if(a==="new-event"){
-    state.creatingEvent=true;state.createDraft=null;state.lastPlanningSync="";
+    state.creatingEvent=true;state.createDraft=null;state.lastPlanningSync="";state.duplicateMessage="";
     if(!state.createOptions)await loadCreateOptions();
     render();return;
    }
