@@ -145,8 +145,8 @@ function sheetPlanningSource(found){
 }
 
 async function details(db,event){
- const refs=await loadLookupMasters(db);
- return evMeta(event,refs.venues||[],refs.contacts||[]);
+ const [refs,rec]=await Promise.all([loadLookupMasters(db),state(db)]);
+ return evMeta(event,[...(refs.venues||[]),...(rec.data.temporaryVenues||[])],refs.contacts||[]);
 }
 const isManager=a=>["OPM","GM"].includes(a.role);
 const isFinance=a=>["OPM","Finance"].includes(a.role);
@@ -162,7 +162,7 @@ function cleanExtra(x){
 }
 async function overview(db,session,access,kitchen){
  const {data}=await state(db),lookup=await loadLookupMasters(db);
- const venues=lookup.venues||[],people=lookup.contacts||[];
+ const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
  let events=(data.events||[]).filter(e=>allowedEvent(session,access,e,kitchen));
  const sheets=(await db.prepare("SELECT event_id,status,revision FROM ops_event_sheet").all()).results||[];
  const status=new Map(sheets.map(s=>[s.event_id,s]));
