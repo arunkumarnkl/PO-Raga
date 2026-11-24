@@ -357,9 +357,9 @@ async function showProfile(profile){
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
 const accountAccess={
- "Planner":{role:"Standard user",planningRole:"",description:"View and edit assigned events. Manage own POs within that scope."},
+ "Planner":{role:"Standard user",planningRole:"",description:"Planner with Purchase Orders: view and edit assigned events and manage own POs."},
  "Director":{role:"Standard user",planningRole:"GM",description:"View and edit Planning only."},
- "Planner · Planning only":{role:"Standard user",planningRole:"Planner",description:"View and edit assigned events without PO access."},
+ "Planner · Planning only":{role:"Standard user",planningRole:"Planner",description:"Planner without Purchase Orders: view and edit assigned events. No PO or supplier access."},
  "Finance":{role:"Bartenders",planningRole:"",finance:true,description:"View all staffing, rates and PO history."},
  "Bar Staff":{role:"Bartenders",planningRole:"",description:ROLE_DESCRIPTIONS.Bartenders},
  "Kitchen":{role:"Bartenders",planningRole:"",kitchen:true,description:ROLE_DESCRIPTIONS.Kitchen},
@@ -367,10 +367,12 @@ const accountAccess={
 };
 function accountLevel(user){
  const role=user.role,planningRole=role==="Standard user"?user.planning_role||"":"";
- return Object.entries(accountAccess).find(([,p])=>p.role===role&&p.planningRole===planningRole&&!!p.finance===Boolean(user.finance)&&!!p.kitchen===Boolean(user.kitchen))?.[0]||"";
+ const matched=Object.entries(accountAccess).find(([,p])=>p.role===role&&p.planningRole===planningRole&&!!p.finance===Boolean(user.finance)&&!!p.kitchen===Boolean(user.kitchen))?.[0]||"";
+ return matched==="Planner · Planning only"?"Planner":matched;
 }
 function accountLevelOptions(select,chosen="Planner"){
- select.replaceChildren(...Object.keys(accountAccess).map(label=>new Option(label,label)));select.value=chosen;
+ select.replaceChildren(...Object.keys(accountAccess).filter(label=>label!=="Planner · Planning only").map(label=>new Option(label,label)));
+ select.value=chosen;
 }
 let plannerContacts=[];
 function plannerOptions(select,value=""){
@@ -393,7 +395,7 @@ async function loadUsers(){
   for(const user of users){
    const row=body.insertRow(),canEdit=user.username!==profile.username,canRole=canEdit&&!user.protected;
    row.insertCell().textContent=user.username;
-   row.insertCell().textContent=accountLevel(user)||user.role;
+   row.insertCell().textContent=accountLevel(user)==="Planner"?"Planner · "+(user.planning_role==="Planner"?"Planning only":"Planning + PO"):accountLevel(user)||user.role;
    row.insertCell().textContent=user.must_reset?"Required":"—";
    const actions=row.insertCell(),edit=accountNode("button","Edit"),remove=accountNode("button","Delete user");
    edit.type=remove.type="button";edit.className="secondary";remove.className="secondary po-delete";
@@ -407,27 +409,38 @@ async function loadUsers(){
     const td=editor.insertCell();td.colSpan=4;
     const select=accountNode("select"),roleLabel=accountNode("label","Access level");
     accountLevelOptions(select,accountLevel(user));roleLabel.append(select);
+    const plannerPOLabel=accountNode("label","Allow Purchase Orders");
+    const plannerPO=accountNode("input");
+    plannerPO.type="checkbox";
+    plannerPO.checked=user.role==="Standard user"&&user.planning_role!=="Planner";
+    plannerPOLabel.append(plannerPO);
+    plannerPO.setAttribute("aria-label","Allow Purchase Orders for "+user.username);
+    const effectiveLevel=()=>select.value==="Planner"&&!plannerPO.checked?"Planner · Planning only":select.value;
     select.setAttribute("aria-label","Access level for "+user.username);
     const details=accountNode("small",accountAccess[select.value]?.description||"");
     const save=accountNode("button","Save access"),dismiss=accountNode("button","Cancel");
     save.type=dismiss.type="button";dismiss.className="secondary";
-    const savedLevel=select.value,login=accountNode("input"),loginLabel=accountNode("label","Login username");
+    const savedLevel=select.value,savedPlannerPO=plannerPO.checked,login=accountNode("input"),loginLabel=accountNode("label","Login username");
     const contact=accountNode("select"),contactLabel=accountNode("label","Linked team contact");
     plannerOptions(contact,user.planner_contact_id);contactLabel.append(contact);
     login.value=user.username;login.maxLength=40;login.minLength=3;login.autocomplete="off";login.disabled=!canRole;
     loginLabel.append(login);select.disabled=!canRole;save.disabled=true;
     const reflect=()=>{
-     contact.disabled=!canRole||!select.value.startsWith("Planner");contactLabel.hidden=contact.disabled;
-     save.disabled=!canRole||(select.value===savedLevel&&login.value.trim()===user.username&&(contact.disabled||contact.value===(user.planner_contact_id||"")));
-     details.textContent=accountAccess[select.value]?.description||"";
+     const isPlanner=select.value==="Planner";
+     plannerPOLabel.hidden=!isPlanner;
+     plannerPO.disabled=!canRole||!isPlanner;
+     contact.disabled=!canRole||!isPlanner;contactLabel.hidden=contact.disabled;
+     save.disabled=!canRole||(select.value===savedLevel&&(!isPlanner||plannerPO.checked===savedPlannerPO)&&
+      login.value.trim()===user.username&&(contact.disabled||contact.value===(user.planner_contact_id||"")));
+     details.textContent=accountAccess[effectiveLevel()]?.description||"";
     };
-    select.addEventListener("change",reflect);login.addEventListener("input",reflect);contact.addEventListener("change",reflect);reflect();
+    select.addEventListener("change",reflect);plannerPO.addEventListener("change",reflect);login.addEventListener("input",reflect);contact.addEventListener("change",reflect);reflect();
     save.addEventListener("click",async()=>{
-     if(!canRole||!accountAccess[select.value])return;
+     if(!canRole||!accountAccess[effectiveLevel()])return;
      if(!/^[A-Za-z0-9._-]{3,40}$/.test(login.value.trim())){notice.textContent=errorText.INVALID_USERNAME;return;}
      if(!window.confirm("Save changes for "+user.username+"? This signs the user out."))return;
      save.disabled=true;
-     try{await call("/api/admin/users/"+encodeURIComponent(user.id),"PATCH",{...accountAccess[select.value],finance:!!accountAccess[select.value].finance,kitchen:!!accountAccess[select.value].kitchen,plannerContactId:contact.disabled?"":contact.value,...(login.value.trim()!==user.username?{username:login.value.trim()}:{})});say("Account access updated.",true);await loadUsers();}
+     try{const selected=accountAccess[effectiveLevel()];await call("/api/admin/users/"+encodeURIComponent(user.id),"PATCH",{...selected,finance:!!selected.finance,kitchen:!!selected.kitchen,plannerContactId:contact.disabled?"":contact.value,...(login.value.trim()!==user.username?{username:login.value.trim()}:{})});say("Account access updated.",true);await loadUsers();}
      catch(e){notice.textContent=e.message;save.disabled=false;}
     });
     const newPassword=accountNode("input"),passLabel=accountNode("label","Temporary password"),reset=accountNode("button","Reset password");
@@ -438,7 +451,7 @@ async function loadUsers(){
      catch(e){notice.textContent=e.message;}});
     dismiss.addEventListener("click",()=>{editor.remove();edit.focus();});
     const controls=accountNode("div");controls.className="po-live-actions";
-    controls.append(loginLabel,roleLabel,contactLabel,save,passLabel,reset,dismiss);td.append(controls,details);
+    controls.append(loginLabel,roleLabel,plannerPOLabel,contactLabel,save,passLabel,reset,dismiss);td.append(controls,details);
     (canRole?select:newPassword).focus();
    });
    remove.addEventListener("click",async()=>{
@@ -526,16 +539,29 @@ $("close-recipes").addEventListener("click",()=>{const target=!$("open-menu-stud
 $("recipe-filter").addEventListener("input",recipeResults);
 const newUserForm=$("new-user-form");
 accountLevelOptions(newUserForm.elements.role);
+const newPlannerPOLabel=accountNode("label","Allow Purchase Orders");
+const newPlannerPO=accountNode("input");
+newPlannerPO.type="checkbox";
+newPlannerPO.name="plannerPOAccess";
+newPlannerPO.checked=true;
+newPlannerPO.setAttribute("aria-label","Allow Purchase Orders for new Planner");
+newPlannerPOLabel.append(newPlannerPO);
+newUserForm.elements.role.closest("label")?.insertAdjacentElement("afterend",newPlannerPOLabel);
 function showNewRoleDescription(){
  const r=newUserForm.elements.role.value,c=newUserForm.elements.plannerContactId;
- c.disabled=!r.startsWith("Planner");c.parentElement.hidden=c.disabled;
- $("new-user-role-description").textContent=accountAccess[r]?.description||"";
+ const isPlanner=r==="Planner";
+ newPlannerPOLabel.hidden=!isPlanner;
+ newPlannerPO.disabled=!isPlanner;
+ c.disabled=!isPlanner;c.parentElement.hidden=c.disabled;
+ $("new-user-role-description").textContent=accountAccess[isPlanner&&!newPlannerPO.checked?"Planner · Planning only":r]?.description||"";
 }
-newUserForm.elements.role.addEventListener("change",showNewRoleDescription);showNewRoleDescription();
+newUserForm.elements.role.addEventListener("change",showNewRoleDescription);newPlannerPO.addEventListener("change",showNewRoleDescription);showNewRoleDescription();
 newUserForm.addEventListener("submit",async(event)=>{
  event.preventDefault();const form=event.currentTarget,values=fields(form);buttonBusy(form,true);
- try{await call("/api/admin/users","POST",{username:values.username,password:values.password,...accountAccess[values.role],kitchen:!!accountAccess[values.role].kitchen,plannerContactId:values.plannerContactId||""});
-  form.reset();showNewRoleDescription();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
+ try{const level=values.role==="Planner"&&!newPlannerPO.checked?"Planner · Planning only":values.role;
+  const selected=accountAccess[level];
+  await call("/api/admin/users","POST",{username:values.username,password:values.password,...selected,kitchen:!!selected.kitchen,plannerContactId:values.plannerContactId||""});
+  form.reset();newPlannerPO.checked=true;showNewRoleDescription();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:(plan,marker)=>openPlanningPanel("Plan",plan,marker)});
