@@ -79,7 +79,10 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    events:Object.fromEntries(Object.entries(row.events||{}).map(([eventId,x])=>[eventId,{qty:x.qty??null,halls:x.halls||[]}])),
    possibleDuplicate:catalog.some(item=>yellowRowConflict(item,{name:row.name}))
   }));
-  return out({ok:true,week:base.week,weekEnd:base.weekEnd,events:base.events,
+  const handovers=await Promise.all(base.events.map(e=>db.prepare(
+   "SELECT status FROM ops_blue_accessory_handover WHERE event_id=?").bind(e.id).first()));
+  const eventStatuses=base.events.map((e,i)=>({...e,kitchenHandover:handovers[i]?.status||"Draft"}));
+  return out({ok:true,week:base.week,weekEnd:base.weekEnd,events:eventStatuses,
    categories:YELLOW_CATEGORIES,rows:[...manual,...fromPO],
    note:"PO and Kitchen values remain separate. Matching records require a dispatch review; they are not silently added together."});
  }
