@@ -186,3 +186,25 @@
   outline:2px solid var(--ui-action,#286447);outline-offset:2px;
  }
 }
+
+/* Yellow Zone retains the same compact controls and table geometry as Purple/Green. */
+.ops-zone-tabs button[data-ops-action="zone:YELLOW"]{border-color:#b58a16;color:#6c5311;background:#fff8df}
+.ops-zone-tabs .primary[data-ops-action="zone:YELLOW"]{background:#f2cb59;color:#23331f;border-color:#9c791a}
+.ops-yellow-dispatch,.ops-yellow-kitchen{border-color:#ddc87f}
+.ops-yellow-dispatch h3,.ops-yellow-kitchen h3{color:var(--ui-text,#26402c)}
+.ops-yellow-dispatch .ops-work-grid,.ops-yellow-kitchen .ops-work-grid{width:100%;max-width:100%;overflow:auto}
+.ops-yellow-group td{background:#f5e7a6!important;color:#453506!important;font-weight:750;white-space:normal}
+.ops-yellow-table{font-size:11px;white-space:nowrap}
+.ops-yellow-table th,.ops-yellow-table td{padding:4px 6px}
+.ops-yellow-table input.ops-qty-input{width:64px;min-width:64px;text-align:center;height:27px}
+.ops-yellow-table [data-yellow-search-row][hidden]{display:none!important}
+.ops-yellow-dispatch .ops-warning{color:#8e4216}
+.ops-yellow-kitchen .ops-work-subpanel{margin:10px 0;border:1px solid #dec674;background:var(--ui-soft,#f7f4e7)}
+.ops-yellow-kitchen .ops-work-subpanel h4{font-size:13px;margin:0 0 6px}
+.ops-yellow-kitchen .ops-work-fields button{min-height:28px;align-self:end}
+@media print{
+ .ops-yellow-print{display:block;break-after:page}
+ .ops-yellow-print .ops-yellow-group td{background:#f8e9a9!important;color:#1a1a1a!important}
+ .ops-yellow-print .ops-work-grid{max-height:none;overflow:visible}
+ .ops-yellow-print .ops-a3-table{font-size:8pt}
+}
