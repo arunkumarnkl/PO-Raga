@@ -202,6 +202,109 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   out+='<section class="ops-work-panel"><h3>Kitchen Packing</h3>'+buttons([["kitchen-green","Open Green Zone",false],["kitchen-purple","Open Purple Zone",false]])+'</section>';
   return out;
  }
+
+ // Interactive logistics sections use the existing revisioned Event Sheet.
+ // Saved Planning records are reference data, never silently rewritten.
+ function eventSheetLogistics(e,data,source={}){
+  const origin=Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[];
+  const sessionNames=[...new Set(origin.map(x=>x.name).filter(Boolean))];
+  const optionList=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
+  const rowsOr=(key,fallback)=>Array.isArray(data[key])?data[key]:fallback;
+  const itinerary=rowsOr("itinerary",[
+   ...(source.arrivalTime?[{start:source.arrivalTime,end:"",activity:"Arrival / doors open",session:"",hall:e.hall||"",team:"Operations",notes:""}]:[]),
+   ...origin.map(x=>({start:"",end:"",activity:x.name,session:x.name,hall:x.hall||e.hall||"",team:"Operations",notes:""}))
+  ]);
+  const halls=rowsOr("hallSetup",origin.map(x=>({session:x.name,hall:x.hall||e.hall||"",tables:"",layout:"",seating:"",stage:"",equipment:"",notes:""})));
+  const suppliers=rowsOr("supplierPlan",[]);
+  const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","Other"];
+  const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
+  const itineraryRows=itinerary.map((x,i)=>'<tr data-itinerary-row="'+i+'">'+
+   '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"></td>'+
+   '<td><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"></td>'+
+   '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"></td>'+
+   '<td><select name="itinSession" aria-label="Related meal">'+opt("","General",x.session||"")+optionList(sessionNames,x.session)+'</select></td>'+
+   '<td><input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"></td>'+
+   '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select></td>'+
+   '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes||"")+'"></td>'+
+   '<td><button type="button" data-ops-action="remove-itinerary" data-index="'+i+'" aria-label="Remove itinerary row">×</button></td></tr>');
+  const hallRows=halls.map((x,i)=>'<tr data-hall-row="'+i+'">'+
+   '<td><select name="hallSession" aria-label="Hall meal">'+optionList(sessionNames,x.session)+'</select></td>'+
+   '<td><input name="hallName" list="ops-event-hall-list" maxlength="100" value="'+esc(x.hall||"")+'" aria-label="Hall name"></td>'+
+   '<td><input name="hallTables" type="number" min="0" max="3000" step="1" placeholder="Not set" value="'+esc(x.tables??"")+'" aria-label="Number of tables"></td>'+
+   '<td><select name="hallLayout" aria-label="Hall layout">'+opt("","Choose",x.layout||"")+optionList(["Banquet","Round tables","Long tables","Theatre","Standing","Mixed","Other"],x.layout)+'</select></td>'+
+   '<td><input name="hallSeating" maxlength="140" placeholder="Guest/table seating" value="'+esc(x.seating||"")+'" aria-label="Seating setup"></td>'+
+   '<td><input name="hallStage" maxlength="140" placeholder="Stage, bar, dancefloor" value="'+esc(x.stage||"")+'" aria-label="Stage and bar setup"></td>'+
+   '<td><input name="hallEquipment" maxlength="200" placeholder="Service equipment" value="'+esc(x.equipment||"")+'" aria-label="Equipment setup"></td>'+
+   '<td><input name="hallNotes" maxlength="400" value="'+esc(x.notes||"")+'" aria-label="Hall setup notes"></td>'+
+   '<td><button type="button" data-ops-action="remove-hall" data-index="'+i+'" aria-label="Remove hall setup row">×</button></td></tr>');
+  const bookingRows=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.status||"Not set")+'</td><td>'+esc(x.supplier||"Not assigned")+'</td></tr>');
+  if(source.drinkSupplier||source.drinkOrder)bookingRows.push('<tr><td>Drinks PO</td><td>'+esc(source.drinkOrder||"Not set")+'</td><td>'+esc(source.drinkSupplier||"Not assigned")+'</td></tr>');
+  const supplierRows=suppliers.map((x,i)=>'<tr data-supplier-row="'+i+'">'+
+   '<td><select name="supplierKind">'+optionList(types,x.kind||"Other")+'</select></td>'+
+   '<td><input name="supplierName" list="ops-event-supplier-list" maxlength="160" placeholder="Search supplier name" value="'+esc(x.supplier||"")+'"></td>'+
+   '<td><select name="supplierStatus">'+optionList(statuses,x.status||"To confirm")+'</select></td>'+
+   '<td><input name="supplierArrival" type="time" value="'+esc(x.arrival||"")+'" aria-label="Supplier delivery time"></td>'+
+   '<td><input name="supplierCollection" type="time" value="'+esc(x.collection||"")+'" aria-label="Supplier collection time"></td>'+
+   '<td><input name="supplierContact" maxlength="160" value="'+esc(x.contact||"")+'" aria-label="Supplier contact"></td>'+
+   '<td><input name="supplierNotes" maxlength="400" value="'+esc(x.notes||"")+'" aria-label="Supplier notes"></td>'+
+   '<td><button type="button" data-ops-action="remove-supplier" data-index="'+i+'" aria-label="Remove supplier entry">×</button></td></tr>');
+  const previewSessions=origin.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.pax??0)+'</td><td>'+esc(x.hall||e.hall||"Not set")+'</td><td>'+esc(x.pack||"Not recorded")+'</td></tr>');
+  const counts=Object.entries(source.staffing?.counts||{}).filter(([k,v])=>Number(v)>0).map(([k,v])=>esc(k)+": "+esc(v)).join(" · ");
+  const hallsKnown=[...new Set([e.hall,...origin.map(s=>s.hall)].filter(Boolean))];
+  return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
+   '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
+   '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+
+   '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
+   '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
+   table(["Start","End","Activity / itinerary","Meal","Hall","Team","Instructions",""],itineraryRows,"ops-event-line-table")+
+   '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'</div></details></section>'+
+   '<section class="ops-work-panel ops-event-logistics"><details><summary>Floor Plan, Seating &amp; Hall Setup</summary>'+
+   '<p class="ops-work-note">Hall names are prefilled from Planning. Only enter additional layout information; existing CCLG/venue routes remain unchanged.</p>'+
+   '<div class="ops-work-fields"><label>Floor plan / drawing reference<input name="floorPlanRef" maxlength="400" placeholder="Existing file reference or document URL" value="'+esc(data.floorPlanRef||"")+'"></label>'+
+   '<label>Seating plan / table chart reference<input name="seatingPlanRef" maxlength="400" placeholder="Existing file reference" value="'+esc(data.seatingPlanRef||"")+'"></label>'+
+   '<label class="ops-work-full">Seating and table layout instructions<textarea name="seatingNotes" rows="2" maxlength="1800">'+esc(data.seatingNotes||"")+'</textarea></label></div>'+
+   table(["Meal","Hall","Tables","Layout","Seating","Stage / bar","Equipment","Notes",""],hallRows,"ops-event-line-table")+
+   '<div class="ops-work-actions">'+buttons([["add-hall","+ Add hall setup",false]])+'</div>'+
+   '<label class="ops-work-full">Venue setup / access / restrictions<textarea name="venueNotes" maxlength="1800" rows="2">'+esc(data.venueNotes||"")+'</textarea></label>'+
+   '<p class="ops-work-note">References are saved as text; secure floor-plan upload and distribution are not enabled yet.</p></details></section>'+
+   '<section class="ops-work-panel ops-event-logistics"><details><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
+   '<p class="ops-work-note">Confirmed planning bookings are shown below. Extra coordination entries are Event Sheet notes, not supplier purchase orders or automatic booking changes.</p>'+
+   table(["Booking type","Planning status","Assigned supplier"],bookingRows)+
+   '<datalist id="ops-event-supplier-list">'+(source.suppliers||[]).map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
+   table(["Type","Supplier","Status","Delivery","Collection","Contact","Instructions",""],supplierRows,"ops-event-line-table")+
+   '<div class="ops-work-actions">'+buttons([["add-supplier","+ Add supplier / delivery",false]])+'</div>'+
+   '<label class="ops-work-full">Supplier handover notes<textarea name="supplierNotes" maxlength="1800" rows="2">'+esc(data.supplierNotes||"")+'</textarea></label></details></section>'+
+   '<section class="ops-work-panel ops-event-logistics"><details><summary>Packages, Staffing &amp; Department Handover</summary>'+
+   '<p class="ops-work-note">Guest counts, drink packages and staffing status are already held in Planning. Editing the notes below does not change the linked Drinks/CCLG POs or staffing calculations.</p>'+
+   table(["Meal","Guests","Hall","Drinks package"],previewSessions)+
+   '<p class="ops-work-note"><strong>Staffing status:</strong> '+esc(source.staffing?.status||"Not set")+(counts?' · '+counts:"")+'</p>'+
+   '<div class="ops-work-fields"><label>Staff briefing time<input name="staffingBriefing" type="time" value="'+esc(data.staffingBriefing||"")+'"></label>'+
+   '<label class="ops-work-full">Packages / service notes<textarea name="packageNotes" rows="2" maxlength="1800">'+esc(data.packageNotes||"")+'</textarea></label>'+
+   '<label class="ops-work-full">Staffing / transport / team handover notes<textarea name="staffingNotes" rows="2" maxlength="1800">'+esc(data.staffingNotes||"")+'</textarea></label></div>'+
+   '<p class="ops-work-note">Preliminary Operations may see only Event Overview and Run Sheet; full staffing and supplier handover requires final Client + Planner approval.</p></details></section>';
+ }
+ function readEventSheetLogistics(form){
+  const value=(row,name)=>row.querySelector('[name="'+name+'"]')?.value||"";
+  const field=name=>form.elements.namedItem(name)?.value||"";
+  const itinerary=[...form.querySelectorAll("[data-itinerary-row]")].map(tr=>({
+   start:value(tr,"itinStart"),end:value(tr,"itinEnd"),activity:value(tr,"itinActivity"),session:value(tr,"itinSession"),
+   hall:value(tr,"itinHall"),team:value(tr,"itinTeam"),notes:value(tr,"itinNotes")
+  })).filter(x=>x.activity||x.start||x.end||x.notes);
+  const hallSetup=[...form.querySelectorAll("[data-hall-row]")].map(tr=>({
+   session:value(tr,"hallSession"),hall:value(tr,"hallName"),tables:value(tr,"hallTables")===""?"":Number(value(tr,"hallTables")),
+   layout:value(tr,"hallLayout"),seating:value(tr,"hallSeating"),stage:value(tr,"hallStage"),
+   equipment:value(tr,"hallEquipment"),notes:value(tr,"hallNotes")
+  })).filter(x=>x.session||x.hall||x.notes);
+  const supplierPlan=[...form.querySelectorAll("[data-supplier-row]")].map(tr=>({
+   kind:value(tr,"supplierKind"),supplier:value(tr,"supplierName"),status:value(tr,"supplierStatus"),
+   arrival:value(tr,"supplierArrival"),collection:value(tr,"supplierCollection"),
+   contact:value(tr,"supplierContact"),notes:value(tr,"supplierNotes")
+  })).filter(x=>x.supplier||x.notes);
+  return {itinerary,hallSetup,supplierPlan,floorPlanRef:field("floorPlanRef"),seatingPlanRef:field("seatingPlanRef"),
+   seatingNotes:field("seatingNotes"),venueNotes:field("venueNotes"),supplierNotes:field("supplierNotes"),
+   packageNotes:field("packageNotes"),staffingBriefing:field("staffingBriefing"),staffingNotes:field("staffingNotes")};
+ }
+
  function eventSheet(){
   const e=event(),sheet=state.sheet?.sheet||{revision:0,data:{},status:"Draft",plannerApproved:false,clientApproved:false};
   if(!e)return header("Event Sheet","Planner master event information")+tools()+'<section class="ops-work-panel"><p>No planning event is available to select. First create or assign the event in Weekly Planning, then return to Event Sheet.</p></section>';
@@ -231,6 +334,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<label>Optional Bride &amp; Groom logo reference<input name="logoUrl" value="'+esc(d.logoUrl||"")+'" placeholder="Existing asset reference; upload pending"></label>'+
    '<label>General run sheet / timing notes<textarea name="runSheet" rows="2">'+esc(d.runSheet||"")+'</textarea></label></div>'+
    '<details class="ops-work-advanced"><summary>Advanced print wording (optional)</summary><p class="ops-work-note">Optional wording for the print designer; not a second wedding welcome message.</p><textarea name="printWording" rows="2" aria-label="Additional print wording">'+esc(d.printWording||"")+'</textarea></details>'+
+   eventSheetLogistics(e,d,state.sheet?.source||{})+
    '<h4>Meal / Course Setup</h4><p>Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search dishes from the Menu Studio master or type lines manually.</p>'+
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
    '<datalist id="ops-menu-dishes">'+state.dishCatalog.map(x=>'<option value="'+esc(x.name)+'">'+esc([x.category,x.subcategory].filter(Boolean).join(" · "))+'</option>').join("")+'</datalist>'+
@@ -460,6 +564,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
    clientMenu:{status:input("clientMenuStatus")||"Awaiting selection",reference:input("clientMenuReference"),
     notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
+   ...readEventSheetLogistics(form),
    tasting:{status:input("tastingStatus")||"Not booked",date:input("tastingDate"),time:input("tastingTime"),
     venue:input("tastingVenue"),clientNotes:input("tastingClientNotes"),followupDate:input("tastingFollowupDate"),
     followupNote:input("tastingFollowupNote"),finalisedDate:input("tastingFinalisedDate")}};
