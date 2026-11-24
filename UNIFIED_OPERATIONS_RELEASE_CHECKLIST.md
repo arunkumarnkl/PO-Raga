@@ -49,3 +49,13 @@
 - Returning to the Drinks tab resumes the current form, rather than resetting it. Use **+ New Drinks PO** to start a new order (confirmation on unsaved edits).
 - No existing saved PO records, IDs, formulas, allergen print templates or D1 tables were changed for navigation consolidation.
 - Static grouped-navigation regression checks added. Full browser smoke and npm tests still required before production promotion.
+
+## Warehouse-to-Blue Zone routing (24 November 2026)
+- Saved warehouse-sourced Drinks PO lines (Unit / Warehouse-ALC), including editable saved Drafts, now enter the existing event-wise Blue Zone weekly allocation. External supplier lines are excluded.
+- Warehouse-sourced CCLG (and shared Linen, Furniture, Ice) saved deliveries continue to feed the same Blue Zone, with item/variety/hall/quantity still visible in the CCLG PO review.
+- Drinks PO live table retains Warehouse items under **Warehouse → Blue Zone Dispatch**; saved PO preview retains them. No dedicated Warehouse Word/export or PO email; server also rejects these requests.
+- Supplier Word/email for non-Warehouse sources is retained. CCLG print documents and mail drafts exclude Warehouse sources.
+- Blue Zone preparation and printing still require explicit Operations review; inclusion of a saved draft is not equivalent to approval or dispatch.
+- No new D1 migration is needed for this particular routing change; it uses existing linked Planning/PO data. Do not apply unrelated incomplete migrations simply to receive the routing change.
+- Manual QA required: warehouse-only Drinks and CCLG; mixed warehouse/supplier; save/revise & linked event; Blue Zone event/weekly quantities; stock shortages, CCLG hall routing; Saved POs; supplier Word/email; Blue print.
+- Sage Green was made the default for previously unset Appearance settings. Existing Admin-saved themes remain in effect until explicitly changed in Master Settings → Appearance.
