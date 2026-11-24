@@ -590,7 +590,18 @@ function matrix(es,rows,showTotal=true,compact=false) {
   }
   return table(["Item",...es.map(e=>compact?dispatchColumnLabel(e):`${eventLabel(e)} · ${dateText(e.date)}`),...(showTotal?["Total to load"]:[])],body.join("")||empty("Nothing is ready to leave the unit.",es.length+(showTotal?2:1)),"matrix blue-zone-matrix");
 }
-const dispatchRows = (p=plan()) => E.weeklyAllocation(state,p,{readyOnly:true}).filter(r=>r.unit);
+// Blue Zone is Drinks/Bar after dedicated Yellow service-equipment migration.
+// This presentation filter does not modify PO or weekly allocation calculations.
+const isYellowDispatchRow=r=>{
+ const cat=String(r.item?.category||"").toLowerCase(),name=String(r.item?.name||"").toLowerCase(),s=cat+" "+name;
+ if(/\b(furniture|chairs?|chivari|chiavari|ice bags?)\b/.test(s))return false;
+ if(/\b(glassware|glass ware|glasses)\b/.test(cat))return true;
+ if(/\b(martini|whisky tumbler|cocktail glasses|mocktail glasses|wine glass|champagne glass|shot glasses|slimjim|hurricane glass|jaggerbomb glass)\b/.test(name))return true;
+ if(/^(tea|coffee|cream)$/.test(cat)||/\b(tea bags?|tea\s*\/\s*coffee|coffee powder|coffee flask|hot water urn|double\/whip cream|coconut cream)\b/.test(name))return true;
+ return /\b(unit list|accessor|crockery|cutlery|tableware|serving ware|equipment|linen|warehouse item)\b/.test(cat)||
+  /\b(thalis?|katoris?|ramekins?|remikens?|bowls?|plates?|jugs?|trays?|trolleys?|table numbers|cutlery|crockery|flasks?|urns?|chilling tubs?|linen|napkins?|service equipment)\b/.test(name);
+};
+const dispatchRows = (p=plan()) => E.weeklyAllocation(state,p,{readyOnly:true}).filter(r=>r.unit&&!isYellowDispatchRow(r));
 function unitEquipmentShortageNotice(p,limitEvents=null){
  const alerts=E.unitInventoryAlerts(state,p).filter(x=>!limitEvents||Object.keys(x.byEvent).some(id=>limitEvents.has(id)));
  if(!alerts.length)return "";
