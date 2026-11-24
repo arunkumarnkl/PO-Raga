@@ -328,7 +328,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  }
  function routing(){
   let out=header("Smart Product Routing","Admin: Global product / venue / hire-type routing rules")+notes("Only route products actually required by the CCLG or Drinks calculation. The CCLG integration must check a matching SKU before applying a rule.");
-  out+=table(["Product SKU / CCLG ID","Venue ID","Hire type","Source","Priority","Enabled"],state.routeRules.map(x=>'<tr><td>'+esc(x.product_sku)+'</td><td>'+esc(x.venue_id||"All")+'</td><td>'+esc(x.hire_type||"All")+'</td><td>'+esc(x.source)+'</td><td>'+x.priority+'</td><td>'+esc(x.enabled?"Yes":"No")+'</td></tr>'));
+  const productNames=new Map(state.routeOptions.products.map(x=>[x.id,x.name]));
+  const venueNames=new Map(state.routeOptions.venues.map(x=>[x.id,x.name]));
+  out+=table(["Product SKU / CCLG ID","Venue ID","Hire type","Source","Priority","Enabled"],state.routeRules.map(x=>
+   '<tr><td>'+esc(x.product_sku)+(productNames.has(x.product_sku)?'<small class="ops-route-name"> · '+esc(productNames.get(x.product_sku))+'</small>':"")+'</td>'+
+   '<td>'+esc(x.venue_id?venueNames.get(x.venue_id)||x.venue_id:"All venues")+'</td>'+
+   '<td>'+esc(x.hire_type||"All")+'</td><td>'+esc(x.source)+'</td><td>'+x.priority+'</td><td>'+esc(x.enabled?"Yes":"No")+'</td></tr>'));
   out+='<section class="ops-work-panel"><h3>Add smart route</h3><form data-ops-form="routing" class="ops-work-fields">'+
    routingPicker("product","Existing Product SKU / CCLG ID","productSku")+
    routingPicker("venue","Venue (optional)","venueId",true)+
