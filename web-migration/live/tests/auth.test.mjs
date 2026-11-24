@@ -45,6 +45,7 @@ class FakeD1 {
   if(q.startsWith("INSERT INTO auth_sessions")){this.sessions.push({token_hash:a[0],user_id:a[1],csrf_token:a[2],expires_at:a[3],created_at:a[4]});return {success:true};}
   if(q.startsWith("SELECT s.token_hash,s.csrf_token")){const s=this.sessions.find(x=>x.token_hash===a[0]&&x.expires_at>a[1]);const u=this.users.find(x=>x.id===s?.user_id);return s&&u?{...s,id:u.id,username:u.username,role:u.role,must_reset:u.must_reset}:null;}
   if(q.startsWith("SELECT id,username,role,must_reset,created_at FROM auth_users"))return {results:this.users.map(({id,username,role,must_reset,created_at})=>({id,username,role,must_reset,created_at}))};
+  if(q.startsWith("DELETE FROM ops_team_access WHERE user_id=?"))return {success:true};
   if(q.startsWith("DELETE FROM auth_sessions WHERE token_hash")){this.sessions=this.sessions.filter(x=>x.token_hash!==a[0]);return {success:true};}
   if(q.startsWith("DELETE FROM auth_sessions WHERE user_id")){this.sessions=this.sessions.filter(x=>x.user_id!==a[0]);return {success:true};}
   if(q.startsWith("SELECT password_hash FROM auth_users")){const u=this.users.find(x=>x.id===a[0]);return u?{password_hash:u.password_hash}:null;}
