@@ -1,4 +1,4 @@
-import {EVENT_TYPES} from "./event-sheet-templates.mjs";
+const EVENT_TYPES=["Wedding","Sangeet","Gala Dinner","Corporate Event","Birthday Party","Business Lunch","House Party","Engagement","Awards Ceremony","Anniversary","Private Dining","Festival / Cultural Event","Other"];
 import "./planning-engine.mjs";
 import "./planning-method.mjs";
 import "./planning-import.mjs";
