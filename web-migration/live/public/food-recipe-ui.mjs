@@ -54,7 +54,7 @@ export function mountFoodRecipeBook({call,$,say}){
     target.append(card);shown++;
    }
    text("food-recipe-count",shown+" menu cards, linked to "+dishes.length+" unique dish records");
-   if(!shown)target.append(node("p","ops-work-note","No menu collections imported yet. Imported menus will reference canonical dishes rather than duplicate allergens."));
+   if(!shown)target.append(node("p","ops-work-note",(location.hostname==="127.0.0.1"||location.hostname==="localhost"?"Local test database: no Menu Card collections are imported here. This does not confirm whether live Menu Studio records exist. ":"")+"No menu collections imported yet. Imported menus will reference canonical dishes rather than duplicate allergens."));
   }
  }
  async function open(){
