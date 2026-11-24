@@ -936,7 +936,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const x=Object.fromEntries(new FormData(form).entries()),kind=form.dataset.opsForm;
   const done=async(msg)=>{await refresh();say(msg,true);const region=host().querySelector("[data-ops-status]");if(region)region.textContent=msg;};
   try{
-   if(kind==="yellow-item"){
+   if(kind==="zone-settings"){
+     const saved=state.zoneGuidance?.settings?.find(r=>r.department===(x.department||""));
+     await call("/api/ops/zone-settings","POST",{
+      zone:state.zone,department:x.department||"",routingNote:x.routingNote||"",
+      packingNote:x.packingNote||"",printingNote:x.printingNote||"",
+      expectedRevision:saved?.revision||0
+     });
+     await loadZoneSettings();render();say("Warehouse "+state.zone+" department instructions saved.",true);
+    }else if(kind==="yellow-item"){
      await call("/api/ops/yellow/item","POST",{name:x.name,category:x.category,unit:x.unit});
      state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
      render();say("Kitchen Yellow item added.",true);
