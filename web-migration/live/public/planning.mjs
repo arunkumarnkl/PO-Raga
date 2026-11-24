@@ -288,28 +288,22 @@ function readExtraRows(f){
   return {itemId:kind&&selection!=="__other__"?selection:itemId,qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim(),variant:kind&&selection==="__other__"?String(other[i]).trim():""};
  }).filter(x=>x.itemId&&x.qty);
 }
-const menuStudioOrigin="https://menustudio.arunkumarnkl.workers.dev";
+// Use the unified session and exact Planning event ID for the Menu / Event Sheet
+// handoff. The legacy designer is explicitly identified within the Event Sheet;
+// never send events to a second login via an unreliable cross-origin popup.
 function sendEventToMenuStudio(e){
- const venue=E.venueFor(state,e);
- if(!venue?.name||!e.date)return say("Set the event date and venue first.");
- const target=window.open(menuStudioOrigin+"/#planning-handoff","_blank");
- if(!target)return say("Allow the Menu Studio pop-up, then try again.");
- const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),10*60*1000);
- lifecycle.signal.addEventListener("abort",()=>controller.abort(),{once:true});
- controller.signal.addEventListener("abort",()=>clearTimeout(timer),{once:true});
- window.addEventListener("message",ev=>{
-  if(ev.origin!==menuStudioOrigin||ev.source!==target||ev.data?.type!=="ragasaan:menu-ready")return;
-  target.postMessage({type:"ragasaan:planning-event",date:e.date,venue:venue.name,title:e.title||"",brideName:e.brideName||"",groomName:e.groomName||"",reference:e.no||""},menuStudioOrigin);
-  controller.abort();
- },{signal:controller.signal});
+ if(!e?.id)return say("Select a Planning event first.");
+ const url=new URL(window.location.href);
+ url.searchParams.set("workspace","event-sheet");
+ url.searchParams.set("planningEvent",e.id);
+ window.location.assign(url.toString());
 }
 function eventDetails(e) {
   const venue=E.venueFor(state,e);
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Open Event Sheet","open-event-sheet",e.id,"primary")+button("Edit event","edit-event",e.id)+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <div class="actions">${button("Menu Studio handoff (in-app)","menu-studio",e.id)}${canEditEvent(e)?button("Open Event Sheet","open-event-sheet",e.id,"primary")+button("Edit event","edit-event",e.id)+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
   if (!canEditEvent(existing)) return;
