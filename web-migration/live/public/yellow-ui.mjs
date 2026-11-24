@@ -96,17 +96,21 @@ export function renderYellowKitchen({data,event}){
 }
 export function yellowPrintMarkup(data,category=""){
  const events=data?.events||[],rows=(data?.rows||[]).filter(x=>!category||x.category===category);
- const heads=["ID","Item / Source",...events.map(x=>(x.no||x.id)+" · "+(x.date||"").slice(5)),"Week qty","Checked"];
- const body=[];
- for(const cat of data?.categories||[]){
-  const matching=rows.filter(x=>x.category===cat);if(!matching.length)continue;
-  body.push('<tr class="ops-yellow-group"><td colspan="'+heads.length+'">'+esc(cat)+'</td></tr>');
-  for(const x of matching){
-   body.push(tr([esc(x.id),esc(x.name)+" · "+esc(x.source),...events.map(e=>esc(num(x.events?.[e.id]?.qty??null))),esc(num(sum(x,events))),"□"]));
+ const groups=Array.from({length:Math.max(1,Math.ceil(events.length/6))},(_,i)=>events.slice(i*6,(i+1)*6));
+ return groups.map((selected,i)=>{
+  const heads=["ID","Item / Source",...selected.map(x=>(x.no||x.id)+" · "+(x.date||"").slice(5)),"Page qty","Checked"];
+  const body=[];
+  for(const cat of data?.categories||[]){
+   const matching=rows.filter(x=>x.category===cat);if(!matching.length)continue;
+   body.push('<tr class="ops-yellow-group"><td colspan="'+heads.length+'">'+esc(cat)+'</td></tr>');
+   for(const x of matching){
+    body.push(tr([esc(x.id),esc(x.name)+" · "+esc(x.source),
+     ...selected.map(e=>esc(num(x.events?.[e.id]?.qty??null))),esc(num(sum(x,selected))),"□"]));
+   }
   }
- }
- return '<section class="ops-a3-page ops-yellow-print"><header><strong>Ragasaan · Yellow Zone — Warehouse CCLG &amp; Kitchen Accessories</strong>'+
-  '<span>Week '+esc(data?.week||"")+' to '+esc(data?.weekEnd||"")+'</span></header>'+
-  table(heads,body,"ops-a3-table")+
-  '<footer>Kitchen source quantities and saved PO allocations shown separately. Verify duplicate items before loading. Checked by: ____________________</footer></section>';
+  return '<section class="ops-a3-page ops-yellow-print"><header><strong>Ragasaan · Yellow Zone — Warehouse CCLG &amp; Kitchen Accessories</strong>'+
+   '<span>Week '+esc(data?.week||"")+' to '+esc(data?.weekEnd||"")+' · Page '+(i+1)+'/'+groups.length+' · REVIEW DRAFT</span></header>'+
+   table(heads,body,"ops-a3-table")+
+   '<footer>Kitchen source quantities and saved PO allocations shown separately. Resolve matching sources before loading. Checked by: ____________________</footer></section>';
+ }).join("");
 }
