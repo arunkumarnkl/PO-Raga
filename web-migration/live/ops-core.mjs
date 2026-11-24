@@ -1,5 +1,6 @@
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
-import {plannerOwnsEvent} from "./weekly-planning.mjs";
+import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet} from "./weekly-planning.mjs";
+import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
 import {records} from "./po-engine.mjs";
@@ -273,6 +274,53 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(!/no such table/i.test(String(e.message)))throw e;
    return reply({ok:true,linked:false,menus:[],message:"Menu Studio archive is not available in this database."});
   }
+ }
+ // Event Sheet creation needs no pre-existing Planning event; it creates one
+ // canonical Planning record, not an unlinked parallel event.
+ if(path==="/api/ops/event-sheet/create/options"&&method==="GET"){
+  const result=await eventSheetCreationOptions(db,session,access);
+  return reply(result,result.status||200);
+ }
+ if(path==="/api/ops/event-sheet/duplicate-check"&&method==="POST"){
+  const input=await body(request);
+  const result=await checkEventSheetDuplicate(db,session,access,input||{});
+  return reply(result,result.status||200);
+ }
+ if(path==="/api/ops/event-sheet/create"&&method==="POST"){
+  const input=await body(request);
+  const result=await createPlanningEventFromSheet(db,session,access,input||{});
+  return reply(result,result.status||201);
+ }
+ if(path==="/api/ops/event-sheet/copy-sources"&&method==="GET"){
+  if(!["Planner","OPM"].includes(access.role))return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db),events=new Map((rec.data.events||[])
+   .filter(e=>canPlannerEdit(session,access,e)).map(e=>[e.id,e]));
+  const lookup=await loadLookupMasters(db),venues=new Map((lookup.venues||[]).map(v=>[v.id,v.name]));
+  for(const v of rec.data.temporaryVenues||[])venues.set(v.id,v.name);
+  const q=String(u.searchParams.get("q")||"").trim().toLowerCase().slice(0,100);
+  const exclude=u.searchParams.get("exclude")||"";
+  const rows=(await db.prepare("SELECT event_id,revision,status FROM ops_event_sheet ORDER BY updated_at DESC LIMIT 1300").all()).results||[];
+  const matches=rows.flatMap(row=>{
+   const e=events.get(row.event_id);
+   if(!e||e.id===exclude)return [];
+   const venue=venues.get(e.venueId)||"";
+   const label=[e.no,e.title,e.date,venue,e.eventType].join(" ").toLowerCase();
+   if(q&&!label.includes(q))return [];
+   return [{eventId:e.id,eventNo:e.no||"",date:e.date,title:e.title||"",
+    eventType:e.eventType||"",venue,status:row.status,revision:row.revision}];
+  });
+  return reply({ok:true,sources:matches.slice(0,100)});
+ }
+ const copyPath=path.match(/^\/api\/ops\/event-sheet\/copy-source\/([a-z0-9-]{1,64})$/i);
+ if(copyPath&&method==="GET"){
+  const found=await eventContext(db,session,access,copyPath[1],false);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+  const row=await db.prepare("SELECT payload,revision,status FROM ops_event_sheet WHERE event_id=?").bind(copyPath[1]).first();
+  if(!row)return fail("SOURCE_EVENT_SHEET_NOT_FOUND",404);
+  const safe=reuseEventSheetSections(JSON.parse(row.payload||"{}"),{},REUSABLE_SHEET_SECTIONS.map(x=>x.key));
+  return reply({ok:true,source:{eventId:copyPath[1],eventNo:found.event.no||"",
+   date:found.event.date,title:found.event.title||"",status:row.status},
+   sections:REUSABLE_SHEET_SECTIONS,data:safe});
  }
  const es=path.match(/^\/api\/ops\/event-sheet\/([a-z0-9-]{1,64})$/i);
  if(es){
