@@ -183,7 +183,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<td><select name="course" aria-label="Course">'+selectOptions(courses,m.course||"Single Menu")+'</select></td>'+
    '<td><select name="servingType" aria-label="Serving style">'+selectOptions(styles,m.servingType||"Buffet")+'</select></td>'+
    '<td><input name="time" type="time" aria-label="Course time" value="'+esc(m.time||"")+'"></td>'+
-   '<td class="ops-menu-dishes"><textarea name="dishes" rows="2" aria-label="Selected dishes">'+esc(Array.isArray(m.dishes)?m.dishes.join("\\n"):m.dishes||"")+'</textarea>'+
+   '<td class="ops-menu-dishes"><textarea name="dishes" rows="2" aria-label="Selected dishes">'+esc(Array.isArray(m.dishes)?m.dishes.join("\n"):m.dishes||"")+'</textarea>'+
    '<div class="ops-menu-add-dish"><input type="text" list="ops-menu-dishes" data-ops-dish-select placeholder="Search master dish…" aria-label="Search Menu Studio master dishes">'+
    '<button type="button" data-ops-action="add-dish" data-index="'+i+'" title="Add matching master dish to this course">Add dish</button></div></td>'+
    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'" aria-label="Remove course">×</button></td></tr>');
