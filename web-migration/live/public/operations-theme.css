@@ -634,3 +634,111 @@ body.ops-unified #workspace .ops-workspace-tab:focus-visible{outline:2px solid #
  body.ops-unified #workspace #ops-portfolio-workspace .ops-work-tools label{color:#e3eefd}
  body.ops-unified #workspace #ops-portfolio-workspace .ops-work-tools select{color:#17253a;background:#f9fbfe;border:1px solid #98a9ba;max-width:min(58vw,540px)}
 }
+
+
+/* UNIFIED OPERATIONS APPEARANCE v2 — high contrast palettes, Sage Green default.
+   Only on-screen components. Existing supplier Word, A4 allergen, Menu Studio
+   preview-print and PDF formats retain their print-specific styles. */
+@media screen {
+ :root[data-po-theme="sage"] body.ops-unified,
+ :root:not([data-po-theme]) body.ops-unified {
+  --ui-bg:#f3f7f3;--ui-surface:#ffffff;--ui-soft:#e8f0e9;--ui-hover:#deebe1;
+  --ui-border:#b5cbb9;--ui-text:#173729;--ui-muted:#475f51;
+  --ui-action:#286447;--ui-action-text:#ffffff;--ui-sidebar:#204935;
+  --ui-header:#285740;--ui-input:#ffffff;--ui-input-text:#182f25;--ui-input-border:#8fa798;
+  --ops-gold:#b3dcc0;--ops-gold-deep:#286447;
+ }
+ :root[data-po-theme="plum"] body.ops-unified {
+  --ui-bg:#f7f4fa;--ui-surface:#ffffff;--ui-soft:#efe9f5;--ui-hover:#e7dff1;
+  --ui-border:#cbbfda;--ui-text:#30223e;--ui-muted:#625372;
+  --ui-action:#624398;--ui-action-text:#ffffff;--ui-sidebar:#392b50;
+  --ui-header:#493561;--ui-input:#ffffff;--ui-input-text:#30223e;--ui-input-border:#a697bc;
+  --ops-gold:#dccbee;--ops-gold-deep:#624398;
+ }
+ :root[data-po-theme="gold"] body.ops-unified {
+  --ui-bg:#faf7f1;--ui-surface:#ffffff;--ui-soft:#f4ecde;--ui-hover:#ecdfcb;
+  --ui-border:#d8c4aa;--ui-text:#402e18;--ui-muted:#715a41;
+  --ui-action:#81541b;--ui-action-text:#ffffff;--ui-sidebar:#49331d;
+  --ui-header:#604522;--ui-input:#ffffff;--ui-input-text:#392817;--ui-input-border:#b5a082;
+  --ops-gold:#f2d49a;--ops-gold-deep:#81541b;
+ }
+ :root[data-po-theme="grey"] body.ops-unified {
+  --ui-bg:#f3f5f7;--ui-surface:#ffffff;--ui-soft:#e9edf1;--ui-hover:#dce4ea;
+  --ui-border:#c4d0da;--ui-text:#243547;--ui-muted:#566d7d;
+  --ui-action:#435f7a;--ui-action-text:#ffffff;--ui-sidebar:#293c50;
+  --ui-header:#364d64;--ui-input:#ffffff;--ui-input-text:#243547;--ui-input-border:#9babb9;
+  --ops-gold:#d1e0ed;--ops-gold-deep:#435f7a;
+ }
+ :root[data-po-theme="dark"] body.ops-unified {
+  --ui-bg:#101b21;--ui-surface:#1b2c35;--ui-soft:#273c47;--ui-hover:#314c5a;
+  --ui-border:#55717f;--ui-text:#f1f6f9;--ui-muted:#c3d2dc;
+  --ui-action:#addbbd;--ui-action-text:#173326;--ui-sidebar:#132630;
+  --ui-header:#1c3741;--ui-input:#f7fbff;--ui-input-text:#162e38;--ui-input-border:#9eb7c7;
+  --ops-gold:#addbbd;--ops-gold-deep:#356b4c;
+ }
+ body.ops-unified {
+  --ops-bg:var(--ui-bg);--ops-surface:var(--ui-surface);
+  --ops-surface-2:var(--ui-soft);--ops-line:var(--ui-border);
+  --ops-text:var(--ui-text);--ops-muted:var(--ui-muted);
+  background:var(--ui-bg);color:var(--ui-text);color-scheme:light;
+ }
+ :root[data-po-theme="dark"] body.ops-unified{color-scheme:dark}
+ body.ops-unified #workspace,
+ body.ops-unified #workspace > :is(.panel,.ops-dashboard){background:var(--ui-bg);color:var(--ui-text)}
+ body.ops-unified .ops-sidebar{background:var(--ui-sidebar);border-color:#ffffff3d}
+ body.ops-unified :is(.ops-brand,.ops-brand strong,.ops-brand small,.ops-sidebar-footer,.ops-side-nav button){color:#f2f8f3}
+ body.ops-unified .ops-side-nav button:hover:not(:disabled){background:#ffffff1e;color:#fff}
+ body.ops-unified .ops-side-nav button[aria-current="page"]{background:#dcefe0;color:#183d2a;border-color:#a1c3ab;box-shadow:none}
+ body.ops-unified .ops-side-nav button[aria-current="page"] .ops-icon{color:#285a3d}
+ body.ops-unified .ops-side-nav .ops-icon{color:#c4e2cb}
+ body.ops-unified .ops-topbar{background:var(--ui-header);border-color:#ffffff3d;color:#fff}
+ body.ops-unified .ops-topbar :is(h1,p){color:#fff}
+ body.ops-unified .ops-topbar h1 span{color:#d0f0d5}
+ body.ops-unified .ops-search{background:#ffffff1a;border-color:#ffffff66}
+ body.ops-unified .ops-search :is(span,input){color:#f5fff7!important;-webkit-text-fill-color:#f5fff7!important;background:transparent!important;border:0!important}
+ body.ops-unified .ops-search input::placeholder{color:#d5e9db!important;-webkit-text-fill-color:#d5e9db!important}
+ body.ops-unified .ops-top-actions>button{background:#ffffff24;border-color:#ffffff60;color:#fff}
+ body.ops-unified #ops-user-menu{background:#e1f1e4;color:#234a33}
+ body.ops-unified #workspace :is(.panel,.po-ribbon-block,.po-live-main,.admin-studio,.admin-pane,.role-card,.card,.ops-dashboard-panel,.ops-kpi,.ops-module,.ops-menu-archive,.ops-menu-archive-detail,.ops-work-header,.ops-work-event,.ops-work-panel,.food-recipe-card,.food-menu-collection,.ops-finance-kpis>div){
+  background:var(--ui-surface)!important;background-image:none!important;
+  color:var(--ui-text);border-color:var(--ui-border);
+ }
+ body.ops-unified #workspace :is(.ops-dashboard,.panel,.ops-work-layout) :is(h1,h2,h3,h4,strong,summary){color:var(--ui-text)}
+ body.ops-unified #workspace :is(.ops-dashboard,.panel,.ops-work-layout) :is(p,small,label,legend,.po-hint,.muted){color:var(--ui-muted)}
+ body.ops-unified #workspace :is(.ops-module,.ops-kpi) :is(strong,span,small,b),
+ body.ops-unified #workspace :is(.ops-events,.ops-panel-row) :is(th,td,span,small,b){color:var(--ui-text)}
+ body.ops-unified #workspace :is(.ops-module,.ops-kpi) :is(.ops-module-icon,.ops-kpi-icon){color:var(--ui-action)}
+ body.ops-unified #workspace :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select,textarea){
+  background:var(--ui-input)!important;color:var(--ui-input-text)!important;
+  -webkit-text-fill-color:var(--ui-input-text)!important;
+  border:1px solid var(--ui-input-border)!important;
+  caret-color:var(--ui-input-text);box-shadow:none;color-scheme:light;
+ }
+ body.ops-unified #workspace :is(input,textarea)::placeholder{color:#607368!important;-webkit-text-fill-color:#607368!important;opacity:1}
+ body.ops-unified #workspace select option{background:#fff;color:#172f24}
+ body.ops-unified #workspace :is(input,select,textarea):disabled{opacity:.8;background:#edf1ee!important;color:#415d4d!important;-webkit-text-fill-color:#415d4d!important}
+ body.ops-unified #workspace :is(button:not(.ops-module):not([data-ops-target]):not(.quiet):not(.danger),.secondary){
+  background:var(--ui-soft);color:var(--ui-text);border:1px solid var(--ui-border);
+ }
+ body.ops-unified #workspace :is(button.primary,button[aria-current="page"],button[aria-pressed="true"],.admin-nav button.active,.ops-workspace-tab.is-active){
+  background:var(--ui-action)!important;color:var(--ui-action-text)!important;border-color:var(--ui-action)!important;
+ }
+ body.ops-unified #workspace button:hover:not(:disabled){filter:brightness(.96)}
+ body.ops-unified #workspace :is(th,.admin-category-heading,thead){background:var(--ui-soft)!important;color:var(--ui-text)!important;border-color:var(--ui-border)}
+ body.ops-unified #workspace :is(td,table,tr,.tablewrap,.ops-work-grid,.ops-work-grid td,.ops-portfolio-table td){
+  background:var(--ui-surface);color:var(--ui-text);border-color:var(--ui-border);
+ }
+ body.ops-unified #workspace .ops-work-grid tbody tr:hover td{background:var(--ui-hover)}
+ body.ops-unified #workspace .ops-work-note{color:var(--ui-muted)}
+ body.ops-unified #workspace #ops-workspace-tabs{background:var(--ui-soft);border-color:var(--ui-border);color:var(--ui-text)}
+ body.ops-unified #workspace .ops-workspace-tabs-title{color:var(--ui-text);border-color:var(--ui-border)}
+ body.ops-unified #workspace .ops-workspace-tab{background:var(--ui-surface);color:var(--ui-text);border-color:var(--ui-border)}
+ body.ops-unified #workspace #recipe-catalogue :is(.food-recipe-card,.food-menu-collection){background:var(--ui-surface)!important;color:var(--ui-text)}
+ body.ops-unified #workspace #recipe-catalogue :is(.food-recipe-detail strong,.food-recipe-allergens,.food-recipe-dietary,.food-recipe-course){color:var(--ui-text)}
+ body.ops-unified #workspace :is(.ops-status-pill,.badge,.notice,.po-review-banner,.po-needs-review,.ops-work-missing){color:inherit}
+ body.ops-unified #workspace .po-word-preview,
+ body.ops-unified #workspace .po-document{background:#fff!important;color:#202e36!important}
+ body.ops-unified #workspace :is(button,input,select,textarea):focus-visible{
+  outline:2px solid var(--ui-action);outline-offset:2px;
+ }
+}
