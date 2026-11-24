@@ -351,7 +351,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(m.dataset==="ingredients")return productsUI.renderProductCatalog({m,container,query:searchText,toolbar:makeToolbar,
    mayAdd:datasetAllowed(m.dataset,"add"),mayEdit:datasetAllowed(m.dataset,"edit"),mayMatch:getProfile()?.role==="Admin",
    batch:async operations=>{
-    const ids=[...new Set(operations.map(op=>String(m.rows[op.index-m.rowStart]?.[m.headers.indexOf("id")]??"").replace(/\\.0+$/,"")).filter(Boolean))];
+    const ids=[...new Set(operations.map(op=>String(m.rows[op.index-m.rowStart]?.[m.headers.indexOf("id")]??"").replace(/\.0+$/,"")).filter(Boolean))];
     await call(masterPath("ingredients"),"POST",{operation:"batch",expectedRevision:m.revision,operations});
     const fresh=await showDataset("ingredients",container,false,ids);
     if(!fresh||fresh.revision<=m.revision)throw Error("Changes were saved but the refreshed master could not be verified. Refresh Products and check D1 before editing again.");
@@ -591,7 +591,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const find=m.container.querySelector(".admin-find input")?.value||"";
     await call(masterPath(m.dataset),method,body);
     if(m.dataset==="recipe")onRecipesChanged();
-    const editedId=m.dataset==="ingredients"&&!isNew?String(row[m.headers.indexOf("id")]??"").replace(/\\.0+$/,""):"";
+    const editedId=m.dataset==="ingredients"&&!isNew?String(row[m.headers.indexOf("id")]??"").replace(/\.0+$/,""):"";
     const fresh=await showDataset(m.dataset,m.container,false,editedId?[editedId]:[]);
     if(!fresh){status("Saved to D1, but Products could not be refreshed. Reload before editing again.",true);return;}
     if(!editedId&&find&&m.container.querySelector(".admin-find input")){
