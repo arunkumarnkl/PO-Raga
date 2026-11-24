@@ -631,3 +631,48 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .staff-planner-settings-grid select{width:135px!important;max-width:100%!important}
 .staff-planner-panel :is(input,select,textarea){color:var(--text,#182b3c)}
 @media(max-width:650px){.staff-planner-settings-grid .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.staff-planner-tabs button{flex:1 1 140px}}
+
+/* Default integrated Planning/Staffing appearance.
+   The Planning app is mounted in a Shadow DOM, so parent UI colour rules
+   cannot be relied upon for labels, times, popovers and report tabs. */
+@media screen {
+ :root {
+  --navy:#000;--text:#000;--muted:#000;--blue:#000;
+  --pale:#fff;--paper:#fff;--grid:#c6c6c6;--line:#c6c6c6;
+  background:#fff;color:#000;color-scheme:light;
+ }
+ :host([data-po-theme="grey"]){
+  --navy:#000;--text:#000;--muted:#000;--blue:#000;
+  --pale:#fff;--paper:#fff;--grid:#c6c6c6;--line:#c6c6c6;
+  background:#fff!important;color:#000!important;color-scheme:light;
+ }
+ :host([data-po-theme="grey"]) :is(
+  #planning-shell,#screen,.panel,.grid,.tablewrap,.milestones,
+  #drawer-content,dialog,.drawer-header,table,thead,tbody,th,td,
+  .section,.section td,.staff-planner-panel,.staff-planner-settings,
+  .staff-planner-tabs,.notice,.badge,.topbar,nav
+ ){
+  background:#fff!important;background-image:none!important;color:#000!important;
+  border-color:#c6c6c6!important;box-shadow:none!important;
+ }
+ :host([data-po-theme="grey"]) :is(
+  h1,h2,h3,h4,p,label,span,small,summary,legend,th,td,strong,
+  .muted,.sub,.row-title,.wordmark
+ ){color:#000!important;-webkit-text-fill-color:#000!important}
+ :host([data-po-theme="grey"]) :is(button,input,select,textarea){
+  background:#fff!important;color:#000!important;-webkit-text-fill-color:#000!important;
+  border-color:#999!important;box-shadow:none!important;color-scheme:light!important;
+ }
+ :host([data-po-theme="grey"]) :is(
+  button.primary,button[aria-current="page"],button[aria-pressed="true"],
+  .staff-planner-tabs button[aria-pressed="true"]
+ ){
+  background:#fff!important;color:#000!important;border:2px solid #000!important;
+ }
+ :host([data-po-theme="grey"]) :is(button,input,select,textarea):focus-visible{
+  outline:2px solid #000!important;outline-offset:2px
+ }
+ :host([data-po-theme="grey"]) :is(input,select,textarea):disabled{
+  background:#fff!important;opacity:.5
+ }
+}
