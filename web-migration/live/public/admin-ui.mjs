@@ -1,5 +1,5 @@
 import {mountPriceImport} from "./price-import.mjs";
-import {ACTIONS,FEATURES,ROLE_DESCRIPTIONS,DATASET_FEATURE,defaults,can,canManage} from "./permissions.mjs";
+import {ACTIONS,FEATURES,ROLE_DESCRIPTIONS,DATASET_FEATURE,PLANNING_ONLY_FEATURES,defaults,can,canManage} from "./permissions.mjs";
 // Guided Option C editor. Converts simple business inputs to explicit individual-unit
 // rules; the server validates and applies these without changing legacy rules.
 function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
@@ -129,23 +129,52 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
- const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner · Planning only",description:"Edit owned events without PO access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
+ const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner · Restricted profile",description:"Edit assigned events without PO, supplier or master-data access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
+ // Two underlying permission policies remain separate to prevent accidentally
+ // upgrading existing planning-only staff when the UI shows one Planner card.
+ const roleProfileLabel=el("label","Planner access profile");
+ const roleProfileSelect=el("select");
+ roleProfileSelect.setAttribute("aria-label","Planner access profile");
+ roleProfileSelect.append(
+  new Option("Planning + Purchase Orders","Standard user"),
+  new Option("Planning only · no PO","Planner")
+ );
+ roleProfileLabel.append(roleProfileSelect);
+ roleProfileLabel.className="role-planner-profile";
+ $("role-scope").insertAdjacentElement("afterend",roleProfileLabel);
+ roleProfileSelect.addEventListener("change",()=>{
+  const wanted=roleProfileSelect.value;
+  if(wanted===roleSelected)return;
+  if(JSON.stringify(roleDraft)!==JSON.stringify(roleSet()?.permissions)&&!window.confirm("Discard unsaved permission changes?")){
+   roleProfileSelect.value=roleSelected;return;
+  }
+  roleSelected=wanted;roleDraft=structuredClone(roleSet().permissions);
+  $("role-status").textContent="";updateRoleMatrix();
+ });
  function updateRoleMatrix(){
   const entry=roleSet();if(!entry)return;
   const protectedRole=entry.role==="Admin",cards=$("role-cards");cards.replaceChildren();
   for(const row of roleRows){
+   if(row.role==="Planner")continue; // nested access profile under the single Planner card
    const card=el("button");card.type="button";card.className="secondary role-card";
-   card.setAttribute("aria-pressed",String(row.role===roleSelected));
+   card.setAttribute("aria-pressed",String(row.role===roleSelected||row.role==="Standard user"&&roleSelected==="Planner"));
    card.append(el("strong",roleLabels[row.role]||planningRoles[row.role]?.name||row.role),el("span",ROLE_DESCRIPTIONS[row.role]||planningRoles[row.role]?.description));
    if(row.role==="Admin")card.append(el("small","Account administration protected"));
    card.addEventListener("click",()=>{
-    if(row.role===roleSelected)return;
+    if(row.role===roleSelected||row.role==="Standard user"&&roleSelected==="Planner")return;
     if(JSON.stringify(roleDraft)!==JSON.stringify(roleSet().permissions)&&!window.confirm("Discard unsaved permission changes?"))return;
     roleSelected=row.role;roleDraft=structuredClone(row.permissions);$("role-status").textContent="";updateRoleMatrix();
    });cards.append(card);
   }
-  $("role-selected").textContent=roleLabels[entry.role]||planningRoles[entry.role]?.name||entry.role;
-  $("role-scope").textContent=entry.needsRepair?"Unreadable policy. Access stays restricted until repaired.":"Changes apply to everyone with this role. PO ownership does not change.";
+  const isPlanner=["Standard user","Planner"].includes(roleSelected);
+  roleProfileLabel.hidden=!isPlanner;
+  if(isPlanner)roleProfileSelect.value=roleSelected;
+  $("role-selected").textContent=isPlanner?"Planner":roleLabels[entry.role]||planningRoles[entry.role]?.name||entry.role;
+  $("role-scope").textContent=entry.needsRepair?"Unreadable policy. Access stays restricted until repaired.":
+   isPlanner?roleSelected==="Planner"?
+   "Restricted Planner profile: applies to planning-only accounts. PO, supplier and master-data access remain blocked.":
+   "Full Planner profile: assigned-event access and own POs, subject to the switches below.":
+   "Changes apply to everyone with this role. PO ownership does not change.";
   const body=$("role-permissions-body");body.replaceChildren();
   for(const [key,feature] of Object.entries(FEATURES)){
    const row=el("tr"),heading=el("th");heading.scope="row";heading.append(el("strong",feature.label),el("small",feature.description));row.append(heading);
@@ -154,7 +183,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(!feature.actions.includes(action)||feature.adminOnly&&!protectedRole){cell.textContent="—";continue;}
     const checkbox=el("input");
     checkbox.type="checkbox";checkbox.checked=(roleDraft[key]||[]).includes(action);
-    checkbox.disabled=feature.adminOnly||key==="word"&&!roleDraft.orders.includes("view")||key==="staffTiming"&&!roleDraft.planning.includes("view");
+    checkbox.disabled=feature.adminOnly||roleSelected==="Planner"&&!PLANNING_ONLY_FEATURES.includes(key)||key==="word"&&!roleDraft.orders.includes("view")||key==="staffTiming"&&!roleDraft.planning.includes("view");
     checkbox.setAttribute("aria-label",feature.label+" "+action);
     checkbox.addEventListener("change",()=>{
      const set=new Set(roleDraft[key]);
@@ -187,7 +216,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const result=await call("/api/admin/roles","POST",{role,permissions:roleDraft,expectedRevision:entry.revision});
    Object.assign(entry,{revision:result.revision,permissions:result.permissions,needsRepair:false});
    if(role===roleSelected)roleDraft=structuredClone(result.permissions);
-   $("role-status").textContent="Permissions saved for "+(roleLabels[role]||role)+".";
+   $("role-status").textContent="Permissions saved for "+(role==="Planner"?"Planner · Planning only":role==="Standard user"?"Planner · Planning + PO":roleLabels[role]||role)+".";
   }catch(e){$("role-status").textContent=e.message;}
   finally{updateRoleMatrix();}
  });
