@@ -406,6 +406,37 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    packageNotes:field("packageNotes"),staffingBriefing:field("staffingBriefing"),staffingNotes:field("staffingNotes")};
  }
 
+
+ function reusePastEventSheet(){
+  const sources=state.copySources||[],selected=state.copySource;
+  const choices=sources.map(x=>opt(x.eventId,
+   [x.date,x.eventNo||x.title,x.venue,x.eventType||"Other",x.status].filter(Boolean).join(" · "),"")).join("");
+  const details=selected?.data||{};
+  const counts=[
+   ["itinerary",(details.itinerary||[]).length],["hallSetup",(details.hallSetup||[]).length],
+   ["menus",(details.menus||[]).length],["supplierPlan",(details.supplierPlan||[]).length]
+  ];
+  const preview=selected?'<div class="ops-work-subpanel"><strong>Preview: '+
+   esc([selected.source?.date,selected.source?.eventNo,selected.source?.title].filter(Boolean).join(" · "))+'</strong>'+
+   '<p class="ops-work-note">Only reusable structures are available. Guest counts, client names, venue assignments, booking confirmations, supplier contacts, approvals, tasting details, exact times and purchasing quantities cannot be copied.</p>'+
+   '<p>'+counts.map(([key,n])=>esc(key+": "+n)).join(" · ")+'</p>'+
+   '<div class="ops-event-reuse-checks">'+REUSABLE_SHEET_SECTIONS.map(x=>
+    '<label><input type="checkbox" data-ops-reuse-section="'+esc(x.key)+'" '+(["itinerary","hallSetup"].includes(x.key)?"checked":"")+'>'+esc(x.label)+'</label>').join("")+'</div>'+
+   '<div class="ops-work-actions">'+buttons([["apply-past-sheet","Use selected sections as draft",false]])+'</div></div>':"";
+  return '<section class="ops-work-panel ops-event-reuse"><details><summary>Reuse / Duplicate a Past Event Sheet</summary>'+
+   '<p class="ops-work-note">Choose a previously saved event you are permitted to access. Review the sections before copying; the old event is never changed.</p>'+
+   '<div class="ops-work-fields"><label>Search previous sheets<input type="search" data-ops-copy-search placeholder="Date, venue, event number, event type" value="'+esc(state.copySearch||"")+'"></label>'+
+   '<label>Past Event Sheet<select data-ops-copy-select aria-label="Choose past Event Sheet">'+opt("","Select a past event…","")+choices+'</select></label></div>'+
+   '<div class="ops-work-actions">'+buttons([["find-past-sheets","Find past sheets",false],["preview-past-sheet","Preview selected",false]])+'</div>'+
+   preview+'</details></section>';
+ }
+ function stashEventForm(){
+  const form=host()?.querySelector('[data-ops-form="event"]');
+  if(!form)return;
+  if(!state.sheet)state.sheet={sheet:null,source:{}};
+  if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
+  state.sheet.sheet.data={...state.sheet.sheet.data,...readEventForm(form)};
+ }
  function eventSheet(){
   if(state.creatingEvent||!event())return newEventSheet();
   const e=event(),sheet=state.sheet?.sheet||{revision:0,data:{},status:"Draft",plannerApproved:false,clientApproved:false};
@@ -429,6 +460,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'" aria-label="Remove course">×</button></td></tr>');
   let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+tools()+eventBanner()+
    '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>';
+  out+=reusePastEventSheet();
   out+='<p class="ops-work-note">The original Menu Studio Pro PDF/print designer is not yet part of this workspace. <a href="https://menustudio.arunkumarnkl.workers.dev/" target="_blank" rel="noopener noreferrer">Open original Menu Studio designer (separate login)</a>. Save the Planning Event Sheet here first; the original Worker does not currently receive its data automatically.</p>';
   out+='<section class="ops-work-panel"><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
    '<div class="ops-work-fields"><label>Event type<select name="eventType" required aria-label="Choose event type">'+opt("","Choose event type",eventType)+EVENT_TYPES.map(t=>opt(t,t,eventType)).join("")+'</select></label>'+
