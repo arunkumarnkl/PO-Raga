@@ -1,5 +1,6 @@
 // Yellow Zone display only. Quantity authority: Kitchen inputs or saved PO.
 // These are separate columns/sources; never silently sum matching PO items.
+import {compactDispatchEventHeader} from "./warehouse-guidance.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tr=(cells,cls="")=>'<tr'+(cls?' class="'+cls+'"':'')+'>'+cells.map(x=>'<td>'+x+'</td>').join("")+'</tr>';
 const table=(heads,rows,cls="ops-yellow-table")=>'<div class="ops-work-grid"><table class="'+cls+'"><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join("")+'</tr></thead><tbody>'+
@@ -99,13 +100,13 @@ export function yellowPrintMarkup(data,category=""){
  const events=data?.events||[],rows=(data?.rows||[]).filter(x=>!category||x.category===category);
  const groups=Array.from({length:Math.max(1,Math.ceil(events.length/6))},(_,i)=>events.slice(i*6,(i+1)*6));
  return groups.map((selected,i)=>{
-  const heads=["ID","Item / Source",...selected.map(x=>(x.no||x.id)+" · "+(x.date||"").slice(5)),"Page qty","Checked"];
+  const heads=["Product name / Source","Unit",...selected.map(compactDispatchEventHeader),"Page qty","Checked"];
   const body=[];
   for(const cat of data?.categories||[]){
    const matching=rows.filter(x=>x.category===cat);if(!matching.length)continue;
    body.push('<tr class="ops-yellow-group"><td colspan="'+heads.length+'">'+esc(cat)+'</td></tr>');
    for(const x of matching){
-    body.push(tr([esc(x.id),esc(x.name)+" · "+esc(x.source),
+    body.push(tr([esc(x.name)+" <small>"+esc(x.source)+"</small>",esc(x.unit||"Each"),
      ...selected.map(e=>esc(num(x.events?.[e.id]?.qty??null))),esc(num(sum(x,selected))),"□"]));
    }
   }
