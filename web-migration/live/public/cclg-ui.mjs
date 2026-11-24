@@ -191,7 +191,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   const head=["Item","Product / variety","Route",...(mealMatrix?sessions.map(meal=>meal.name+" · "+meal.pax+" pax"):["Session qty"]),...(mealMatrix?["Required total"]:[]),"Order qty","Reuse"];
   const colCount=head.length;
   for(const [category,list] of candidateRows)output.push(`<tbody><tr class="cclg-category"><th scope="rowgroup" colspan="${colCount}"><span>${esc(categoryName[category]||category)}</span><button type="button" class="cclg-category-add" data-add-category="${esc(category)}" aria-label="Add item in ${esc(categoryName[category]||category)}" title="Add another item / variety">+</button></th></tr>${list.join("")}</tbody>`);
-  return `<div class="grid cclg-items${mealMatrix?" cclg-meal-matrix":""}"><table><thead><tr>${head.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>${output.join("")||'<tbody><tr><td colspan="${colCount}">No active quantities. Select a category to add an item.</td></tr></tbody>'}</table></div>`;
+  return `<div class="grid cclg-items${mealMatrix?" cclg-meal-matrix":""}"><table><thead><tr>${head.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>${output.join("")||`<tbody><tr><td colspan="${colCount}">No active quantities. Select a category to add an item.</td></tr></tbody>`}</table></div>`;
  }
 
  function receipt(){
