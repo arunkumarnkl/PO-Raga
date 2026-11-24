@@ -1,0 +1,112 @@
+// Yellow Zone display only. Quantity authority: Kitchen inputs or saved PO.
+// These are separate columns/sources; never silently sum matching PO items.
+const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tr=(cells,cls="")=>'<tr'+(cls?' class="'+cls+'"':'')+'>'+cells.map(x=>'<td>'+x+'</td>').join("")+'</tr>';
+const table=(heads,rows,cls="ops-yellow-table")=>'<div class="ops-work-grid"><table class="'+cls+'"><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join("")+'</tr></thead><tbody>'+
+ (rows.join("")||'<tr><td colspan="'+heads.length+'">No items match this filter.</td></tr>')+'</tbody></table></div>';
+const categoryChoices=(list,selected,field)=>'<select '+field+'>'+[["","All Yellow categories"],...list.map(x=>[x,x])].map(([id,label])=>'<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(label)+'</option>').join("")+'</select>';
+const num=x=>x===null||x===undefined?"—":String(x);
+const sum=(row,events)=>{const values=events.map(e=>row.events?.[e.id]?.qty??null);return values.some(x=>x!==null)?values.reduce((n,x)=>n+(Number(x)||0),0):null;};
+export function renderYellowDispatch({data,view="weekly",category="",filter="all",page=0,eventId=""}){
+ if(!data?.ok)return '<section class="ops-work-panel"><p>Loading Yellow Zone dispatch…</p></section>';
+ const events=data.events||[],catalog=data.rows||[],cats=data.categories||[];
+ let rows=catalog.filter(x=>!category||x.category===category);
+ if(filter==="with")rows=rows.filter(x=>sum(x,events)!==null&&sum(x,events)>0);
+ if(filter==="without")rows=rows.filter(x=>sum(x,events)===null||sum(x,events)===0);
+ const nonempty=rows.filter(x=>sum(x,events)>0).length;
+ let out='<section class="ops-work-panel ops-yellow-dispatch"><h3>Yellow Zone · CCLG, Tea/Coffee, Canapé Accessories &amp; Glassware</h3>'+
+  '<p class="ops-work-note">Operations dispatch review. Kitchen quantities and saved PO allocations are displayed separately. Exact Product/CCLG identifiers and order routing remain unchanged.</p>'+
+  '<div class="ops-work-tools"><label>Category '+categoryChoices(cats,category,'data-ops-yellow-category')+'</label>'+
+  '<span>'+rows.length+' items · '+nonempty+' with positive quantities · '+(rows.length-nonempty)+' blank/zero</span></div>'+
+  '<div class="ops-work-actions"><button type="button" data-ops-action="yellow-filter:all" class="'+(filter==="all"?"primary":"secondary")+'">All items</button>'+
+  '<button type="button" data-ops-action="yellow-filter:with" class="'+(filter==="with"?"primary":"secondary")+'">With qty</button>'+
+  '<button type="button" data-ops-action="yellow-filter:without" class="'+(filter==="without"?"primary":"secondary")+'">Without qty</button></div>';
+ if(view==="weekly"){
+  const shown=events.slice(page*6,page*6+6);
+  const headers=["ID / SKU","Category","Item / Product","Source","Unit",...shown.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5)),"Week Qty","Review"];
+  const body=[];
+  for(const cat of cats.filter(x=>!category||x===category)){
+   const subset=rows.filter(x=>x.category===cat);
+   if(!subset.length)continue;
+   body.push('<tr class="ops-yellow-group"><td colspan="'+headers.length+'">'+esc(cat)+'</td></tr>');
+   for(const item of subset){
+    const total=sum(item,events);
+    body.push(tr([esc(item.id),esc(cat),esc(item.name),esc(item.source),esc(item.unit),
+      ...shown.map(e=>esc(num(item.events?.[e.id]?.qty??null))),'<strong>'+esc(num(total))+'</strong>',
+      item.possibleDuplicate?'<span class="ops-warning">Possible PO/Kitchen overlap — review</span>':total===null?'Not entered':'Review before print']));
+   }
+  }
+  out+=table(headers,body);
+  out+='<div class="ops-work-actions"><button type="button" data-ops-action="prev-page">Previous six events</button>'+
+   '<button type="button" data-ops-action="next-page">Next six events</button></div>';
+ }else if(view==="event"){
+  const event=events.find(x=>x.id===eventId)||events[0],headers=["ID / SKU","Category","Item / Product","Source","Unit","Event Qty","Review"];
+  const body=rows.map(item=>tr([esc(item.id),esc(item.category),esc(item.name),esc(item.source),esc(item.unit),
+   '<strong>'+esc(num(item.events?.[event?.id]?.qty??null))+'</strong>',
+   item.possibleDuplicate?'<span class="ops-warning">Review overlapping sources</span>':""]));
+  out+='<p><strong>Event:</strong> '+esc(event?(event.no||event.id)+" · "+event.venue:"No event this week")+'</p>'+table(headers,body);
+ }else{
+  const headers=["ID / SKU","Item / Product","Source","Unit","Week Qty","Review"],body=[];
+  for(const cat of cats.filter(x=>!category||x===category)){
+   const subset=rows.filter(x=>x.category===cat);
+   if(!subset.length)continue;
+   body.push('<tr class="ops-yellow-group"><td colspan="'+headers.length+'">'+esc(cat)+'</td></tr>');
+   for(const item of subset)body.push(tr([esc(item.id),esc(item.name),esc(item.source),esc(item.unit),
+    esc(num(sum(item,events))),item.possibleDuplicate?"Possible duplicate source":""]));
+  }
+  out+=table(headers,body);
+ }
+ return out+'<p class="ops-work-note">Blank = no confirmed quantity. 0 = explicit none. Existing CCLG/Drinks PO calculations are read-only here. Use the Kitchen Yellow Input page for manual quantities, then review matching sources before dispatch or printing.</p></section>';
+}
+export function renderYellowKitchen({data,event}){
+ if(!event)return '<section class="ops-work-panel"><p>Select an event to edit Yellow Zone Kitchen requirements.</p></section>';
+ if(!data?.ok)return '<section class="ops-work-panel"><p>Loading Kitchen Yellow items…</p></section>';
+ const categories=data.items.reduce((o,x)=>(o[x.category]??=[],o[x.category].push(x),o),{});
+ const sessions=event.sessions||[],quantities=data.quantities||[],grouped=[];
+ const heads=["ID / SKU","Item / Product","Unit",...sessions.map(x=>x.name),"Combined","Edit"];
+ for(const [cat,items] of Object.entries(categories)){
+  grouped.push('<tr class="ops-yellow-group"><td colspan="'+heads.length+'">'+esc(cat)+'</td></tr>');
+  for(const item of items){
+   const values=sessions.map(s=>quantities.find(q=>q.itemId===item.id&&q.session===s.name));
+   const total=values.some(x=>x?.quantity!==null&&x?.quantity!==undefined)?
+    values.reduce((n,x)=>n+(x?.quantity||0),0):null;
+   grouped.push('<tr data-yellow-search-row="'+esc((item.name+" "+item.id+" "+cat).toLowerCase())+'">'+
+    [esc(item.productSku||item.id),esc(item.name),esc(item.unit),
+      ...sessions.map((ss,i)=>'<input type="number" min="0" max="1000000" step="1" class="ops-qty-input" data-yellow-qty="'+esc(item.id)+'" data-yellow-session="'+esc(ss.name)+'" value="'+esc(values[i]?.quantity??"")+'" placeholder="—" aria-label="'+esc(item.name+" "+ss.name+' quantity')+'">'),
+      esc(num(total)),item.id.startsWith("YEL-")?'<button type="button" data-ops-action="yellow-edit:'+esc(item.id)+'">Edit</button>':'Master item'
+    ].map(x=>'<td>'+x+'</td>').join("")+'</tr>');
+  }
+ }
+ return '<section class="ops-work-panel ops-yellow-kitchen"><h3>Kitchen Input · Yellow Zone</h3>'+
+  '<p class="ops-work-note">Separate Kitchen add/edit screen. Changes are saved per event and meal session; no PO item is overwritten. Source Product IDs remain fixed. Blank = not entered; 0 = none.</p>'+
+  '<p><strong>'+esc(event.no||event.id)+' · '+esc(event.venue)+'</strong> · '+esc(event.date)+
+   ' · Handover: '+esc(data.handover?.status||"Draft")+'</p>'+
+  '<div class="ops-work-tools"><label>Search item <input type="search" data-ops-yellow-search placeholder="Name, SKU or category"></label></div>'+
+  table(heads,grouped)+
+  '<section class="ops-work-subpanel"><h4>Add a Kitchen Yellow item</h4>'+
+  '<form data-ops-form="yellow-item" class="ops-work-fields"><label>Category'+categoryChoices(data.items.length?[...new Set(data.items.map(x=>x.category))]:["Warehouse CCLG & service equipment","Tea, coffee & creams","Canapé & Service Accessories","Glassware"],"",'name="category" required')+'</label>'+
+  '<label>Item name<input name="name" required maxlength="160" placeholder="Additional service item"></label>'+
+  '<label>Unit<input name="unit" required maxlength="32" value="Each"></label>'+
+  '<button type="submit" class="primary">Add item</button></form></section>'+
+  '<form data-ops-form="yellow-handover" class="ops-work-fields"><label>Kitchen handover<select name="status">'+
+  ["Draft","Ready for Operations","Changes Requested"].map(x=>'<option'+(x===data.handover?.status?' selected':'')+'>'+esc(x)+'</option>').join("")+'</select></label>'+
+  '<label>Handover note<input name="note" maxlength="500" value="'+esc(data.handover?.note||"")+'"></label>'+
+  '<button type="submit">Save handover</button></form>'+
+  '<p class="ops-work-note">Only added items (YEL IDs) can have their names edited here. Existing Products and CCLG names are edited in the master product editor.</p></section>';
+}
+export function yellowPrintMarkup(data,category=""){
+ const events=data?.events||[],rows=(data?.rows||[]).filter(x=>!category||x.category===category);
+ const heads=["ID","Item / Source",...events.map(x=>(x.no||x.id)+" · "+(x.date||"").slice(5)),"Week qty","Checked"];
+ const body=[];
+ for(const cat of data?.categories||[]){
+  const matching=rows.filter(x=>x.category===cat);if(!matching.length)continue;
+  body.push('<tr class="ops-yellow-group"><td colspan="'+heads.length+'">'+esc(cat)+'</td></tr>');
+  for(const x of matching){
+   body.push(tr([esc(x.id),esc(x.name)+" · "+esc(x.source),...events.map(e=>esc(num(x.events?.[e.id]?.qty??null))),esc(num(sum(x,events))),"□"]));
+  }
+ }
+ return '<section class="ops-a3-page ops-yellow-print"><header><strong>Ragasaan · Yellow Zone — Warehouse CCLG &amp; Kitchen Accessories</strong>'+
+  '<span>Week '+esc(data?.week||"")+' to '+esc(data?.weekEnd||"")+'</span></header>'+
+  table(heads,body,"ops-a3-table")+
+  '<footer>Kitchen source quantities and saved PO allocations shown separately. Verify duplicate items before loading. Checked by: ____________________</footer></section>';
+}
