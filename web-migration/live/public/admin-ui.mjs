@@ -255,7 +255,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(input.type==="number"){input.step="any";input.min="0";}
   label.append(input);return {label,input};
  }
- async function showDataset(dataset,container,keepPriceFile=false){
+ async function showDataset(dataset,container,keepPriceFile=false,reviewIds=[]){
   if(!container||!datasetAllowed(dataset))return;
   if(container===$("admin-vendor-editor")){
    $("admin-price-import").hidden=true;
@@ -266,7 +266,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const [doc,planning]=await Promise.all([fetchMaster(dataset),dataset==="vendor_data"&&getProfile()?.role==="Admin"?call("/api/planning").catch(()=>null):null]);
    if(dataset==="ingredients")productsUI??=await import("./products-ui.mjs");
    const routing=new Map((planning?.state?.suppliers||[]).filter(x=>x.master).map(x=>[x.id,x.types||[x.type]]));
-   currentEditor={...doc,dataset,container,routing};
+   currentEditor={...doc,dataset,container,routing,reviewIds:dataset==="ingredients"?reviewIds:[]};
    if(dataset==="vendor_data"&&!currentEditor.headers.includes("planning_types"))currentEditor.headers=[...currentEditor.headers,"planning_types"];
    const extra=dataset==="vendor_data"?["mail_group"]:dataset==="contacts"?["team_role","team_status"]:[];
    currentEditor.headers=[...currentEditor.headers,...extra.filter(name=>!currentEditor.headers.includes(name))];
@@ -277,7 +277,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    }
    if(dataset==="recipe")container.classList.add("admin-compact-recipes");
    renderMaster(container);status("Loaded "+doc.rows.length+" records. D1 master revision "+doc.revision+".");
-  }catch(e){status("Could not load "+dataset+": "+e.message,true);}
+   return doc;
+  }catch(e){status("Could not load "+dataset+": "+e.message,true);return null;}
  }
  function makeToolbar(container){
   const toolbar=el("div");toolbar.className="admin-edit-toolbar";
@@ -349,7 +350,13 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const m=currentEditor;
   if(m.dataset==="ingredients")return productsUI.renderProductCatalog({m,container,query:searchText,toolbar:makeToolbar,
    mayAdd:datasetAllowed(m.dataset,"add"),mayEdit:datasetAllowed(m.dataset,"edit"),mayMatch:getProfile()?.role==="Admin",
-   batch:async operations=>{await call(masterPath("ingredients"),"POST",{operation:"batch",expectedRevision:m.revision,operations});await showDataset("ingredients",container);status("Updated "+operations.length+" products.");},
+   batch:async operations=>{
+    const ids=[...new Set(operations.map(op=>String(m.rows[op.index-m.rowStart]?.[m.headers.indexOf("id")]??"").replace(/\\.0+$/,"")).filter(Boolean))];
+    await call(masterPath("ingredients"),"POST",{operation:"batch",expectedRevision:m.revision,operations});
+    const fresh=await showDataset("ingredients",container,false,ids);
+    if(!fresh||fresh.revision<=m.revision)throw Error("Changes were saved but the refreshed master could not be verified. Refresh Products and check D1 before editing again.");
+    status("Saved "+operations.length+" products · D1 revision "+fresh.revision+". Showing the updated records below.");
+   },
    edit:i=>showEditForm(i,false),add:seed=>showEditForm(-1,true,seed),match:(ref,id)=>productsUI.showProductMatch(m,ref,id,async(reference,productId)=>{
     try{await call("/api/planning/warehouse-catalog","PATCH",{expectedRevision:m.productAvailability.planningRevision,reference,productId});
      await showDataset("ingredients",container);status("Warehouse reference matched. PO routing is unchanged.");}
@@ -584,8 +591,13 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const find=m.container.querySelector(".admin-find input")?.value||"";
     await call(masterPath(m.dataset),method,body);
     if(m.dataset==="recipe")onRecipesChanged();
-    await showDataset(m.dataset,m.container);
-    if(find&&m.container.querySelector(".admin-find input")){m.container.querySelector(".admin-find input").value=find;m.container.querySelector(".admin-find input").dispatchEvent(new Event("input"));}
+    const editedId=m.dataset==="ingredients"&&!isNew?String(row[m.headers.indexOf("id")]??"").replace(/\\.0+$/,""):"";
+    const fresh=await showDataset(m.dataset,m.container,false,editedId?[editedId]:[]);
+    if(!fresh){status("Saved to D1, but Products could not be refreshed. Reload before editing again.",true);return;}
+    if(!editedId&&find&&m.container.querySelector(".admin-find input")){
+     m.container.querySelector(".admin-find input").value=find;
+     m.container.querySelector(".admin-find input").dispatchEvent(new Event("input"));
+    }
     if(activeTab==="formulas")await refreshGrid();
     status(syncMessage);
    }catch(e){status("Save failed: "+(e.message==="DUPLICATE_WAREHOUSE_PRODUCT"?"That warehouse product already exists. Match to its existing SKU.":e.message),true);}finally{save.disabled=false;}
