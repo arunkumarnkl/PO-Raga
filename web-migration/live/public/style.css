@@ -859,3 +859,20 @@ button.secondary.po-delete{color:#842e31}
 #admin-menu-status,#admin-menu-settings-status{overflow-wrap:anywhere}
 @media(max-width:970px){.ms-master-grid{grid-template-columns:1fr}}
 @media(max-width:580px){.ms-master-fields{grid-template-columns:1fr}}
+
+/* Sign-in and setup screens follow the same neutral white/black default.
+   Theme-specific signed-in workspaces remain governed by Operations Appearance. */
+@media screen {
+ :root{background:#fff;color:#000}
+ body:not(.ops-unified){background:#fff!important;color:#000!important}
+ body:not(.ops-unified) :is(
+  .panel,.card,.login-panel,.setup-panel,fieldset,.topbar,.notice
+ ){background:#fff!important;background-image:none!important;color:#000!important}
+ body:not(.ops-unified) :is(h1,h2,h3,h4,strong,p,small,span,label,legend,summary){
+  color:#000!important
+ }
+ body:not(.ops-unified) :is(input,select,textarea,button){
+  background:#fff!important;color:#000!important;border-color:#999!important;
+  -webkit-text-fill-color:#000!important
+ }
+}
