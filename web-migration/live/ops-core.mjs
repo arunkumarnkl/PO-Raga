@@ -111,7 +111,8 @@ async function routingMasterOptions(db){
 function validEventSheetLogistics(data){
  const fields={floorPlanRef:400,seatingPlanRef:400,seatingNotes:1800,venueNotes:1800,
   supplierNotes:1800,packageNotes:1800,staffingNotes:1800,staffingBriefing:5};
- for(const [k,max] of Object.entries(fields))if(data[k]!==undefined&&text(data[k],max)===null)return false;
+ const multiline=(v,max)=>typeof v==="string"&&v.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v);
+ for(const [k,max] of Object.entries(fields))if(data[k]!==undefined&&!(max===1800?multiline(data[k],max):text(data[k],max)!==null))return false;
  const time=v=>v===""||typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
  if(data.staffingBriefing!==undefined&&!time(data.staffingBriefing))return false;
  const rowSet=(key,max,shape)=>data[key]===undefined||(Array.isArray(data[key])&&data[key].length<=max&&data[key].every(row=>
