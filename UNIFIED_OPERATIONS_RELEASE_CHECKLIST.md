@@ -76,3 +76,12 @@
 - Planner and Kitchen roles do not receive Finance dashboard/ledger/contract access. API Finance access remains restricted to server-side OPM/Finance roles.
 - Added `web-migration/live/tests/finance-navigation.test.mjs`. Source/syntax checks pass; actual `npm.cmd test`, D1 migration and Edge smoke tests remain outstanding.
 - An empty or uninitialised local D1 may show no events or a missing-table error. Do not promote changes to production D1 solely to correct navigation.
+
+## CCLG session-column live calculation (24 November 2026)
+- CCLG Step 3 (Edit quantities) displays separate editable columns for **every event session** in Planning order, including Breakfast, Lunch, Reception, Dinner, Hi Tea and Late Night Snack when present.
+- Column layout: **Item | Product / variety | Route | [one column per session] | Required total | Order qty | Reuse**. Dynamic category row spans and horizontal scrolling keep the editor compact, with the item column sticky.
+- Blank meal input uses the original formula/Drinks-linked suggestion; an explicit **0** is a valid override. Changes recalculate all required and order totals **immediately without replacing the focused field**.
+- **Required total** sums raw per-session requirements; **Order qty** retains same-hall reuse, different-hall allocations, SKU-specific glass crate rounding and existing CCLG formulas. Added item/variety rows use the same meal columns.
+- Existing CCLG drafts and saved order records keep the existing `sessions[].qty` data structure. No D1 schema migration or supplier Word/PDF template changes were introduced. Linen, Furniture and Ice retain their existing single-session controls.
+- Added `web-migration/live/tests/cclg-meal-columns.test.mjs`. In-session runtime checks passed for four-session edits, saved values, two-hall reuse, 12-per-crate rounding, zero override, additional variety rows and unchanged Linen layout.
+- Run `npm.cmd test` and inspect CCLG Step 3 with many sessions and mobile horizontal scrolling before production deployment.
