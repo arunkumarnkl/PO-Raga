@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {DatabaseSync} from "node:sqlite";
 
 const base=new URL("../",import.meta.url);
@@ -28,7 +29,7 @@ function generate(data,records=master){
  fs.writeFileSync(path.join(dir,"input.json"),JSON.stringify(data));
  fs.writeFileSync(path.join(dir,"dishes.json"),JSON.stringify(records));
  const output=path.join(dir,"out");
- const run=()=>execFileSync(process.execPath,[new URL("../scripts/migrate-menu-d1.mjs",import.meta.url).pathname,path.join(dir,"input.json"),path.join(dir,"dishes.json"),output],{encoding:"utf8"});
+ const run=()=>execFileSync(process.execPath,[fileURLToPath(new URL("../scripts/migrate-menu-d1.mjs",import.meta.url)),path.join(dir,"input.json"),path.join(dir,"dishes.json"),output],{encoding:"utf8"});
  return {dir,output,run};
 }
 test("1,246 canonical dish IDs are distinct",()=>{
