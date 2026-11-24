@@ -595,12 +595,13 @@ const sheetInputSessions=input=>{
 };
 function chooseSheetVenue(data,masters,{venueId="",venueName=""}){
  const existing=[...masters.venues,...(data.temporaryVenues||[])];
- if(venueId){
+ const name=txt(venueName,150);
+ if(venueName&&name===null)bad("INVALID_EVENT_VENUE_NAME");
+ if(!name&&venueId){
   const found=existing.find(v=>v.id===venueId);
   if(!found)bad("UNKNOWN_EVENT_VENUE");
   return {venueId:found.id};
  }
- const name=txt(venueName,150);
  if(!name)bad("Choose an existing venue or enter a new one.");
  const same=existing.find(v=>sheetName(v.name)===sheetName(name));
  if(same)return {venueId:same.id};
