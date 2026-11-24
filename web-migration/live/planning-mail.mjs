@@ -2,7 +2,7 @@
 import {sha256Hex} from "./auth.mjs";
 import {MAIL_ROUTES,getLiveMailSettings,externalMailGroup,sendRoutedMail,vendorMailGroup,warehouseMailGroup} from "./email-routing.mjs";
 import {DEFAULT_TEMPLATES,getMailTemplates,renderMail} from "./mail-templates.mjs";
-import {defaultCCLGLogistics} from "./public/cclg-engine.mjs";
+import {defaultCCLGLogistics,isWarehouseBlueRoute} from "./public/cclg-engine.mjs";
 
 const MAX_EVENTS=100;
 const invalid=(message)=>{throw Error(message);};
@@ -65,7 +65,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
   const norm=globalThis.WeeklyMethod.norm;
   const sources=updates.length?updates.flatMap(d=>[...d.from,...d.to]):deliveries.map(d=>d.source);
   // Warehouse routes are handled by the Blue Zone, not by a second Warehouse PO email.
-  for(const source of new Set(sources.filter(s=>s!=="Venue provided"&&s!=="Unassigned"&&!["Warehouse / Unit","Warehouse","Warehouse-ALC"].includes(s)))){
+  for(const source of new Set(sources.filter(s=>s!=="Venue provided"&&s!=="Unassigned"&&!isWarehouseBlueRoute(s)))){
    const warehouse=["Warehouse / Unit","Warehouse","Warehouse-ALC"].includes(source),matches=masters.vendors.filter(v=>norm(v.vendor_name)===norm(source));
    const vendor=matches.length===1?matches[0]:null;
    const to=warehouse?warehouseMailGroup(masters.vendors,routes):vendorMailGroup(vendor,routes);
