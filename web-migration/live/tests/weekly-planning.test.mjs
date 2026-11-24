@@ -224,7 +224,9 @@ test("A linked plan creates one real PO, preserves case and hall quantities, and
   const lines=doc.state.events[0].po.lines;
   assert.deepEqual(lines.find(x=>x.item.id==="stock-54-case-12")?.halls,[{hall:"Main Hall",qty:2}]);
   const E=globalThis.WeeklyPlanning;
-  // Saved warehouse-sourced Drinks drafts are visible in Blue Zone for review before dispatch approval.\n  assert.equal(doc.state.events[0].po.status,"Draft");\n  assert.equal(E.weeklyAllocation(doc.state,doc.state.plans[0],{readyOnly:true}).length,3);
+  // Saved warehouse-sourced Drinks drafts are visible in Blue Zone for review before dispatch approval.
+  assert.equal(doc.state.events[0].po.status,"Draft");
+  assert.equal(E.weeklyAllocation(doc.state,doc.state.plans[0],{readyOnly:true}).length,3);
   doc.state.events[0].readyRevision=saved.order.revision;doc.state.events[0].readyStamp=link.stamp;
   assert.equal((await save(request,doc)).status,200);
   doc=await load(request);
