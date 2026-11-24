@@ -12,7 +12,7 @@ const statusText=(value)=>value==="Final"?"Final approved":value||"Not started";
 const itemTotal=(rows,item,pack)=>{const sum=rows.filter(r=>r.itemId===item).reduce((a,r)=>a+(r.quantity??0),0);return pack?.prepareQty==null?sum:pack.prepareQty;};
 export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
-  eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],page:0};
+  eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:""};
  let busy=false;
  const host=()=>$("ops-"+state.mode+"-workspace");
  const event=()=>state.events.find(e=>e.id===state.eventId);
@@ -37,6 +37,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   if(!state.eventId)return state.sheet=null;
   state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId));
  }
+ async function loadMenuSources(){
+  if(!state.eventId){state.dishCatalog=[];state.linkedMenu=null;return;}
+  const id=encodeURIComponent(state.eventId);
+  const [dishes,linked]=await Promise.all([
+   call("/api/ops/menu/dishes?eventId="+id).catch(e=>({ok:false,available:false,items:[],message:e.message})),
+   call("/api/ops/menu/linked?eventId="+id).catch(e=>({ok:false,linked:false,menus:[],message:e.message}))
+  ]);
+  state.dishCatalog=dishes.items||[];
+  state.linkedMenu=linked;
+  state.menuLookupStatus=!dishes.available?"Menu Studio dish master unavailable in this database. Course names can still be entered manually.":"";
+ }
  async function loadVenuePrep(){
   if(!state.eventId)return state.venuePrep=null;
   state.venuePrep=await call("/api/ops/venue-prep/"+encodeURIComponent(state.eventId));
@@ -54,7 +65,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  async function refresh(){
   if(state.mode==="dispatch"){await loadCatalog();await loadKitchen();}
   if(state.mode==="kitchen")await loadSheet();
-  if(state.mode==="event"){await loadSheet();await loadVenuePrep();await loadExtras();}
+  if(state.mode==="event"){await loadSheet();await loadMenuSources();await loadVenuePrep();await loadExtras();}
   if(state.mode==="finance")await loadFinance();
   if(state.mode==="routing")await loadRouting();
   render();
