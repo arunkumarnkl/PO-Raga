@@ -1,0 +1,29 @@
+// These are routing instructions only. Editing descriptions never changes
+// a PO source, SKU, supplier order, stock quantity or calculation formula.
+export const ZONE_GUIDES=Object.freeze({
+ BLUE:{title:"Drinks & Bar · Warehouse Dispatch",description:"Saved Drinks PO warehouse lines, bar garnishes and remaining warehouse-routed stock. Quantity and source routing follow the saved PO.",
+  route:"Drinks PO → source selection → Weekly Planning warehouse allocation → Blue dispatch → prepare, review and print.",
+  caution:"Warehouse-ALC is a separate alcohol store. Supplier items stay on supplier POs. Unentered stock is unknown, not zero."},
+ PURPLE:{title:"Kitchen Equipment · Packing",description:"Kitchen equipment, disposables, fuels and preparation supplies by department and session.",
+  route:"Kitchen enters session quantity → combined weekly packing → Operations review → A3 preparation sheet.",
+  caution:"Purple pack overrides require a reason. Reuse must be explicit and cannot silently reduce demand."},
+ GREEN:{title:"Food Preparation · Packing",description:"Kitchen departments enter food-preparation packing quantities event by event.",
+  route:"Confirmed Event Sheet/menu → Kitchen department session quantities → combined packing → A3 handover.",
+  caution:"Blank means not entered; 0 means explicitly none. Never assume a menu is client-approved."},
+ YELLOW:{title:"CCLG & Service Equipment · Kitchen Handover",description:"Warehouse CCLG, tea/coffee/creams, canapé accessories and glassware. Kitchen has a dedicated input page.",
+  route:"Saved PO requirements and Kitchen quantities shown separately → reconcile overlapping items → Kitchen handover → Operations A3 review.",
+  caution:"Do not automatically sum overlapping PO and Kitchen entries. Preserve Product/CCLG IDs and supplier routing."}
+});
+export const maxVenueLetters=4;
+export function venueShortCode(name){
+ const words=String(name||"Venue").match(/[A-Za-z0-9]+/g)||[];
+ return (words.length>1?words.map(w=>w[0]).join(""):(words[0]||"VEN").slice(0,4)).slice(0,maxVenueLetters).toUpperCase();
+}
+export function compactDispatchEventHeader(event){
+ const no=String(event?.no||event?.id||"—").trim().slice(0,12);
+ const code=venueShortCode(event?.venue||event?.venueName||"");
+ const date=/^\d{4}-\d{2}-\d{2}$/.test(event?.date||"")?
+  event.date.slice(8,10)+"/"+event.date.slice(5,7):"—";
+ return [no,code,date].join(" · ");
+}
+export const PRINT_FIELDS=Object.freeze(["Product name","Unit","Event No · venue code · date","Quantity"]);
