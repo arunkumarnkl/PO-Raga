@@ -742,3 +742,15 @@ body.ops-unified #workspace .ops-workspace-tab:focus-visible{outline:2px solid #
   outline:2px solid var(--ui-action);outline-offset:2px;
  }
 }
+
+
+/* Semantic Blue/Purple/Green controls remain identifiable under any Admin theme.
+   They intentionally override ordinary active-tab colouring. */
+@media screen {
+ body.ops-unified #workspace .ops-zone-tabs button.primary[data-ops-action="zone:BLUE"]{background:#245eb9!important;color:#fff!important;border-color:#245eb9!important}
+ body.ops-unified #workspace .ops-zone-tabs button.primary[data-ops-action="zone:PURPLE"]{background:#713ca4!important;color:#fff!important;border-color:#713ca4!important}
+ body.ops-unified #workspace .ops-zone-tabs button.primary[data-ops-action="zone:GREEN"]{background:#267246!important;color:#fff!important;border-color:#267246!important}
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-missing{background:#fff0e9!important;color:#7a3020!important;border-color:#b86652!important}
+ body.ops-unified #workspace .ops-operations-workspace .ops-warning{color:#b74b16!important;font-weight:650}
+ body.ops-unified #workspace :is(.po-document,.po-word-preview) :is(h1,h2,h3,h4,strong,small,p,td,th){color:#1a3036!important}
+}
