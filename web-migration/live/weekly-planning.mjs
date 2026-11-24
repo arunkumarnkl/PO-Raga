@@ -1,4 +1,5 @@
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
+import {eventSheetConflicts,eventSheetConflictSummary} from "./event-sheet-lifecycle.mjs";
 import {cleanCCLGRules,cleanOrder,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
@@ -573,6 +574,107 @@ function staffingGuard(input,old,session){
  for(const key of ["staffing","staffNote","waiterShifts","barShifts","calc"])safe[key]=old?.[key];
  return safe;
 }
+
+// Create and update a canonical Planning event from the Event Sheet workspace.
+// This does not create a supplier PO, staffing assignment or approved sheet.
+const sheetCanAdd=(session,access)=>["Planner","OPM","GM"].includes(access.role)&&can(session,"planning","add");
+const sheetCanEdit=(session,access,event)=>["OPM","GM"].includes(access.role)&&can(session,"planning","edit")||
+ access.role==="Planner"&&can(session,"planning","edit")&&plannerOwnsEvent(session,event);
+const sheetName=v=>M.norm(String(v||""));
+const sheetInputSessions=input=>{
+ if(!Array.isArray(input)||input.length>20)bad("INVALID_EVENT_SESSIONS");
+ const seen=new Set();
+ return input.map(row=>{
+  const name=txt(row?.name,48),hall=txt(row?.hall,65),pack=select(row?.pack,E.PACKAGES,"No drinks"),pax=q(row?.pax,100000);
+  if(!name)bad("Enter the meal/session name.");
+  const key=sheetName(name);
+  if(seen.has(key))bad("Duplicate meal/session names.");
+  seen.add(key);
+  return {name,pax,hall,pack};
+ });
+};
+function chooseSheetVenue(data,masters,{venueId="",venueName=""}){
+ const existing=[...masters.venues,...(data.temporaryVenues||[])];
+ if(venueId){
+  const found=existing.find(v=>v.id===venueId);
+  if(!found)bad("UNKNOWN_EVENT_VENUE");
+  return {venueId:found.id};
+ }
+ const name=txt(venueName,150);
+ if(!name)bad("Choose an existing venue or enter a new one.");
+ const same=existing.find(v=>sheetName(v.name)===sheetName(name));
+ if(same)return {venueId:same.id};
+ if((data.temporaryVenues||[]).length>=1300)bad("TOO_MANY_TEMPORARY_VENUES");
+ const id="temp-"+crypto.randomUUID();
+ const newVenue={id,name,halls:[],hire:"",temporary:true,facilities:{}};
+ data.temporaryVenues=[...(data.temporaryVenues||[]),newVenue];
+ return {venueId:id,temporaryVenue:newVenue};
+}
+function sheetVisibleConflict(session,access,event){
+ return access.role!=="Planner"||plannerOwnsEvent(session,event);
+}
+export async function eventSheetCreationOptions(db,session,access){
+ if(!sheetCanAdd(session,access))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
+ const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
+ const visible=access.role==="Planner"?plannerEvents(rec.data.events,session):rec.data.events;
+ const temporary=temporaryFor(rec.data.temporaryVenues||[],visible);
+ return {ok:true,venues:[...masters.venues,...temporary].map(v=>({id:v.id,name:v.name,halls:v.halls||[]})),
+  canCreate:true,eventTypes:EVENT_TYPES,revision:rec.revision};
+}
+export async function checkEventSheetDuplicate(db,session,access,input,{excludeId=""}={}){
+ if(!sheetCanAdd(session,access)&&!["OPM","GM"].includes(access.role))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
+ try{
+  const rec=await stored(db),masters=await masterData(db);
+  const dateValue=cleanDate(input?.date);
+  const probe=structuredClone(rec.data),venue=chooseSheetVenue(probe,masters,input||{});
+  const sessions=sheetInputSessions(input?.sessions||[]);
+  const candidate={date:dateValue,venueId:venue.venueId,sessions,hall:txt(input?.hall||"",65)};
+  const conflicts=eventSheetConflicts(rec.data.events,candidate,{excludeId,
+   canView:e=>sheetVisibleConflict(session,access,e)});
+  return {ok:true,conflicts,message:eventSheetConflictSummary(conflicts)};
+ }catch(error){return {ok:false,error:error.message||"INVALID_EVENT",status:422};}
+}
+export async function createPlanningEventFromSheet(db,session,access,input){
+ if(!sheetCanAdd(session,access))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
+ try{
+  const rec=await stored(db);
+  if(rec.data.events.length>=1300)return {ok:false,error:"EVENT_LIMIT_REACHED",status:409};
+  const masters=await masterData(db);
+  const data=structuredClone(rec.data);
+  const dateValue=cleanDate(input?.date);
+  const title=txt(input?.title||"",100);
+  const sessions=sheetInputSessions(input?.sessions||[]);
+  const venue=chooseSheetVenue(data,masters,input||{});
+  const hall=txt(input?.hall||"",65);
+  const candidate={date:dateValue,venueId:venue.venueId,sessions,hall};
+  const conflicts=eventSheetConflicts(rec.data.events,candidate,{canView:e=>sheetVisibleConflict(session,access,e)});
+  if(conflicts.length&&!(input?.confirmDuplicate===true&&txt(input?.duplicateReason||"",300))){
+   return {ok:false,error:"POTENTIAL_DUPLICATE_EVENT",status:409,conflicts,
+    message:eventSheetConflictSummary(conflicts)};
+  }
+  const plan=E.datePlan(data,dateValue,data.events.map(e=>e.date),prefix=>prefix+crypto.randomUUID().slice(0,8));
+  const id=crypto.randomUUID();
+  const raw=E.blankEvent(id,plan.id,dateValue,data.workflow);
+  Object.assign(raw,{title,eventType:select(input?.eventType,["",...EVENT_TYPES],""),
+   venueId:venue.venueId,hall,sessions,arrivalTime:txt(input?.arrivalTime||"",5),
+   plannerId:access.role==="Planner"?session.planner_contact_id||"":""});
+  const workflow=cleanWorkflow(data.workflow,data.workflow);
+  const allVenues=[...masters.venues,...(data.temporaryVenues||[])];
+  const next=cleanEvent(raw,null,access.role==="OPM",workflow,{
+   ...masters,venues:allVenues.map(v=>pickVenue(v,data)),fields:data.fields||baseFields,
+   workflow,staffMatrix:data.staffMatrix
+  });
+  next.ownerAccountId=session.id;
+  for(let n=1;!next.no;n++)if(!data.events.some(e=>e.no===String(n)))next.no=String(n);
+  data.events=[...data.events,next];
+  const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
+  if(!result.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
+  return {ok:true,id:next.id,eventNo:next.no,date:next.date,venueId:next.venueId,
+   message:"Event created in Weekly Planning; Event Sheet is ready for editing.",
+   duplicateAcknowledged:!!conflicts.length};
+ }catch(error){return {ok:false,error:error.message||"INVALID_EVENT",status:422};}
+}
+
 export async function planningRoute(request,env,session,csrfOkay,access){
  const u=new URL(request.url),db=env.DB,method=request.method;
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
