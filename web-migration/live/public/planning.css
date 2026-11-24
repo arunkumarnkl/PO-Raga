@@ -614,3 +614,20 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
   outline:2px solid var(--blue);outline-offset:1px;
  }
 }
+
+/* Staffing Planner: department-wise tab navigation, not one oversized form. */
+.staff-planner-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 11px;padding-bottom:7px;border-bottom:1px solid var(--line,#d4dce3)}
+.staff-planner-tabs button{padding:6px 10px;min-height:29px;border:1px solid var(--line,#c9d1da);border-radius:6px;background:var(--paper,#fff);color:var(--text,#1c2c3e);font-size:12px;font-weight:700}
+.staff-planner-tabs button[aria-pressed="true"]{border-color:var(--blue,#2563a9);background:var(--pale,#e9f1f9);color:var(--text,#19374f)}
+.staff-planner-tabs button:focus-visible{outline:2px solid var(--blue,#2563a9);outline-offset:2px}
+.staff-planner-panel{min-width:0;padding:10px 12px;border-radius:7px;border:1px solid var(--line,#d4dce3);background:var(--paper,#fff)}
+.staff-planner-panel[hidden]{display:none!important}
+.staff-planner-panel h3{margin:2px 0 7px;font-size:14px;color:var(--text,#182b3c)}
+.staff-planner-panel .muted{font-size:12px;line-height:1.4;margin:4px 0 10px;overflow-wrap:anywhere}
+.staff-planner-settings-grid .field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,200px));gap:7px 10px;max-width:100%}
+.staff-planner-settings-grid .field-grid label{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.staff-planner-settings-grid input[type=time]{box-sizing:border-box;width:120px!important;max-width:100%!important;min-width:112px!important;height:29px!important;padding:2px 5px!important}
+.staff-planner-settings-grid input[type=number]{width:90px!important;max-width:100%!important;min-width:65px!important}
+.staff-planner-settings-grid select{width:135px!important;max-width:100%!important}
+.staff-planner-panel :is(input,select,textarea){color:var(--text,#182b3c)}
+@media(max-width:650px){.staff-planner-settings-grid .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.staff-planner-tabs button{flex:1 1 140px}}
