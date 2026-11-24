@@ -49,6 +49,37 @@
 .ops-finance-kpis strong{font-size:20px;color:#392350}
 .ops-work-live{font-size:12px;color:#347552;min-height:0}
 .ops-print-root{display:none}
+/* Compact menu and tasting inputs; all text must remain readable with Sage/Plum/Gold themes. */
+@media screen {
+ body.ops-unified #workspace .ops-operations-workspace :is(.ops-work-header p,.ops-work-event span,.ops-work-event small,.ops-work-tools label,.ops-work-fields label,.ops-work-note,.ops-work-source){
+  color:var(--ui-muted,#42594a)!important;opacity:1!important;
+ }
+ body.ops-unified #workspace .ops-operations-workspace :is(h2,h3,h4,.ops-work-panel strong){
+  color:var(--ui-text,#20382a)!important;opacity:1!important;
+ }
+ body.ops-unified #workspace .ops-operations-workspace :is(.ops-work-panel,.ops-work-subpanel){
+  color:var(--ui-text,#20382a)!important;
+ }
+ body.ops-unified #workspace .ops-operations-workspace :is(input,textarea,select){
+  color:var(--ui-input-text,#182f25)!important;-webkit-text-fill-color:var(--ui-input-text,#182f25)!important;
+ }
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-note a{color:var(--ui-action,#286447);font-weight:700;text-decoration:underline}
+ .ops-work-subpanel{border:1px solid var(--ui-border,#b5cbb9);border-radius:8px;background:var(--ui-soft,#eef3ef);padding:10px;margin:10px 0;min-width:0}
+ .ops-work-subpanel h4{margin:0 0 7px}
+ .ops-work-source{padding:7px 9px;border-left:3px solid var(--ui-action,#286447);font-size:12px;line-height:1.4}
+ .ops-work-advanced{margin:7px 0 12px;padding:6px 9px;border:1px solid var(--ui-border,#b5cbb9);border-radius:6px}
+ .ops-work-advanced textarea{width:100%;min-height:52px;box-sizing:border-box}
+ .ops-work-fields label.ops-work-full{grid-column:1/-1}
+ .ops-work-fields textarea{width:100%;box-sizing:border-box;min-height:52px}
+ .ops-event-menu-table{table-layout:auto}
+ .ops-event-menu-table td{vertical-align:top;white-space:normal}
+ .ops-event-menu-table :is(select,input){min-width:105px;max-width:190px}
+ .ops-event-menu-table .ops-menu-dishes{min-width:185px;max-width:380px;white-space:normal}
+ .ops-event-menu-table .ops-menu-dishes textarea{width:100%;box-sizing:border-box;max-width:none;min-width:165px;min-height:56px}
+ .ops-menu-add-dish{display:flex;align-items:center;gap:4px;margin-top:4px;min-width:0}
+ .ops-menu-add-dish input{min-width:100px!important;width:100%!important;max-width:230px!important}
+ .ops-menu-add-dish button{white-space:nowrap;min-height:26px;font-size:11px;padding:3px 7px}
+}
 @media(max-width:900px){.ops-finance-kpis{grid-template-columns:repeat(2,minmax(120px,1fr))}.ops-operations-workspace{padding:9px}.ops-work-header{flex-wrap:wrap}.ops-work-event{gap:6px 12px}}
 @media print{
  @page{size:A3 landscape;margin:9mm}
