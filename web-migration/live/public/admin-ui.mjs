@@ -348,7 +348,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  function renderMaster(container,searchText=""){
   if(!currentEditor||currentEditor.container!==container)return;
   const m=currentEditor;
-  if(m.dataset==="ingredients")return productsUI.renderProductCatalog({m,container,query:searchText,toolbar:makeToolbar,
+  if(m.dataset==="ingredients")return productsUI.renderProductCatalog({m,container,query:m.reviewIds?.length?"":searchText,reviewIds:m.reviewIds||[],toolbar:makeToolbar,
    mayAdd:datasetAllowed(m.dataset,"add"),mayEdit:datasetAllowed(m.dataset,"edit"),mayMatch:getProfile()?.role==="Admin",
    batch:async operations=>{
     const ids=[...new Set(operations.map(op=>String(m.rows[op.index-m.rowStart]?.[m.headers.indexOf("id")]??"").replace(/\.0+$/,"")).filter(Boolean))];
