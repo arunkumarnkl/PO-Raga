@@ -53,7 +53,7 @@ const exportOptions=(record,snapshot,masters,routes,corrections=[])=>{
  const saved=JSON.parse(record.plan_json||"{}");
  const contact=masterSelection(masters.contacts,saved.contactOnDayName,saved.contactOnDayPhone,saved.contactOnDayId);
  const deliveryContact=[contact.name,contact.phone].filter(Boolean).join(" · ");
- return {ok:true,sources,sourceLabels,corrections,routingUpdates:snapshot.routingUpdates||[],vendors,warehouseMailGroup:warehouseMailGroup(masters.vendors,routes),defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
+ return {ok:true,sources,blueZoneSources:sources.filter(warehouseSource),supplierSources:sources.filter(s=>!warehouseSource(s)),sourceLabels,corrections,routingUpdates:snapshot.routingUpdates||[],vendors,warehouseMailGroup:warehouseMailGroup(masters.vendors,routes),defaultVendorIds:defaults,eventDate:record.event_date,venue:record.venue,
   deliveryDate:saved.deliveryDate||record.event_date,deliveryTime:saved.deliveryTime||"",deliveryAddress:masterText(saved.deliveryAddress,350)||venue?.address||"",
   halls:resolveHalls(saved.halls),eventNumber:saved.eventNumber||"",deliveryContact,contactName:contact.name,contactPhone:contact.phone,
   poNumber:record.po_number,revision:record.revision};
@@ -325,6 +325,7 @@ export async function historyRoute(request,env,session,csrfOkay){
    input=await readJSON(request);
    if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
    fields=validExportFields({...input,deliveryTime:saved.deliveryTime||input.deliveryTime});
+   if(warehouseSource(fields.source))return refuse("WAREHOUSE_ROUTED_TO_BLUE_ZONE_NO_WORD_OR_EMAIL",409);
    masters=await exportMasters(env.DB);
   }catch(e){return refuse(["EXPORT_MASTER_NOT_IMPORTED"].includes(e.message)?"EXPORT_MASTERS_UNAVAILABLE":e.message||"INVALID_EXPORT",422);}
   const vendor=masters.vendors.find(v=>String(v.id)===fields.vendorId);
