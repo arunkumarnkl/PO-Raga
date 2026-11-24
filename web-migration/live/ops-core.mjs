@@ -128,7 +128,8 @@ function validEventSheetLogistics(data){
 function sheetPlanningSource(found){
  const event=found.event,data=found.data;
  const sessions=(event.sessions||[]).map(s=>({name:s.name,pax:Number(s.pax||0),hall:s.hall||event.hall||"",
-  pack:s.pack||"",style:s.style||""}));
+  pack:s.pack||"",style:s.style||"",
+  tables:Number.isSafeInteger(Number(event.cclg?.sessions?.[s.name]?.tables))&&Number(event.cclg.sessions[s.name].tables)>0?Number(event.cclg.sessions[s.name].tables):null}));
  const bookings=Object.entries(event.bookings||{}).map(([type,rec])=>({
   type,status:String(rec?.status||""),supplier:String(rec?.supplier||"")
  }));
