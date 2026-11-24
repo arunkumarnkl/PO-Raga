@@ -1,5 +1,5 @@
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
-import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet} from "./weekly-planning.mjs";
+import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet,blueZoneDispatchView} from "./weekly-planning.mjs";
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
@@ -180,6 +180,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ if(path==="/api/ops/blue-zone"&&method==="GET"){
+  const result=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"");
+  return reply(result,result.status||200);
+ }
  const itemPath=path.match(/^\/api\/ops\/kitchen\/event\/([a-z0-9-]{1,64})$/i);
  if(path==="/api/ops/kitchen/catalog"&&method==="GET"){
   const r=await db.prepare("SELECT item_id AS id,zone,department,item_name AS name,unit,product_sku AS productSku,active FROM ops_kitchen_items WHERE active=1 ORDER BY zone,department,item_id").all();
