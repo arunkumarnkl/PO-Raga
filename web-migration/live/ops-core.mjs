@@ -1,5 +1,5 @@
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
-import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet} from "./weekly-planning.mjs";
+import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet} from "./weekly-planning.mjs";
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
@@ -286,6 +286,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const result=await checkEventSheetDuplicate(db,session,access,input||{});
   return reply(result,result.status||200);
  }
+ if(path==="/api/ops/event-sheet/sync"&&method==="POST"){
+  const input=await body(request);
+  const result=await syncPlanningEventFromSheet(db,session,access,input||{});
+  return reply(result,result.status||200);
+ }
  if(path==="/api/ops/event-sheet/create"&&method==="POST"){
   const input=await body(request);
   const result=await createPlanningEventFromSheet(db,session,access,input||{});
@@ -340,8 +345,21 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(prev?.status==="Final")return fail("FINAL_EVENT_LOCKED",409);
   if(!obj(x?.data)||!whole(x.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||
     JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
-  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes"];
+  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
+  if(x.data.eventInfo!==undefined){
+   const info=x.data.eventInfo;
+   if(!obj(info)||Object.keys(info).some(k=>!["date","title","eventNo","venueId","venueName","hall","arrivalTime","dayName","dayPhone","sessions"].includes(k))||
+    !date(info.date)||text(info.title||"",100)===null||text(info.eventNo||"",48)===null||
+    text(info.venueId||"",64)===null||text(info.venueName||"",150)===null||
+    text(info.hall||"",65)===null||text(info.arrivalTime||"",5)===null||
+    text(info.dayName||"",80)===null||text(info.dayPhone||"",35)===null||
+    !Array.isArray(info.sessions)||info.sessions.length>20||
+    info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack"].includes(k))||
+     text(s.name,48)===null||!s.name||!whole(Number(s.pax),100000)||
+     text(s.hall||"",65)===null||!["Full","Table drinks","Reception","No drinks"].includes(s.pack)))
+    return fail("INVALID_EVENT_INFO");
+  }
   if(x.data.eventType!==undefined&&!["",...EVENT_TYPES].includes(x.data.eventType))return fail("INVALID_EVENT_TYPE");
   if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");
   const t=x.data.tasting,c=x.data.clientMenu;
