@@ -59,9 +59,11 @@ export function defaultCCLGLogistics(event={},venue={},stored={}){
 const escapeDoc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dateGB=value=>validDate(value)?value.slice(8,10)+"/"+value.slice(5,7)+"/"+value.slice(0,4):"To confirm";
 const viewValue=value=>escapeDoc(value||"To confirm");
+export const isWarehouseBlueRoute=source=>["warehouse","warehouseunit","warehousealc","ragasaanunit"].includes(String(source||"").toLowerCase().replace(/[^a-z]/g,""));
 export function renderCCLGPrintDocument({kind="CCLG",event={},venue={},order={},source=""}={}){
  const logistic=defaultCCLGLogistics(event,venue,order.logistics);
- const selected=(order.deliveries||[]).filter(x=>x.source!=="Venue provided"&&(!source||x.source===source));
+ // Warehouse quantities are dispatched from Blue Zone; print POs only for external suppliers.
+ const selected=(order.deliveries||[]).filter(x=>x.source!=="Venue provided"&&!isWarehouseBlueRoute(x.source)&&(!source||x.source===source));
  const sources=[...new Set(selected.map(x=>x.source))];
  const no=event.no||event.reference||"—",venueName=venue.name||event.venue||"Venue";
  const fields=[
@@ -96,7 +98,7 @@ export function renderCCLGPrintDocument({kind="CCLG",event={},venue={},order={},
    '</tr></thead><tbody>'+rows+'</tbody></table>'+
    (logistic.instructions?'<div class="po-doc-instructions"><strong>Delivery / pickup instructions:</strong> '+escapeDoc(logistic.instructions)+'</div>':"")+
    '<p class="po-doc-footer">Check the item quantities, delivery and collection timings before dispatch.</p></section>';
- }).join("")||'<section class="po-document print-page"><h2>No supplier items to print</h2></section>';
+ }).join("")||'<section class="po-document print-page"><h2>No external supplier items to print</h2><p>Warehouse items are routed to Blue Zone dispatch.</p></section>';
 }
 
 export function cleanOrder(raw,kind="CCLG"){
