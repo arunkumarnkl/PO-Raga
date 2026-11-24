@@ -175,7 +175,7 @@ test("UI loads server-backed supplier previews and downloads after one save",()=
  assert.ok(ui.includes('await showSavedPreviews()'));
 });
 
-test("Warehouse orders save contact and Event No, preview and export without a vendor",async()=>{
+test("Warehouse orders retain event and contact details but route Word and mail to Blue Zone instead",async()=>{
  const db=mockD1();
  const response=await route(db,"/api/po/orders","POST",{...plan,contactOnDayPhone:"",eventNumber:"EVT-404",
   manualItems:[{key:"test-warehouse",name:"Extra labels",unit:"boxes",category:"Others",source:"Unit",quantity:1.4}]});
@@ -190,12 +190,8 @@ test("Warehouse orders save contact and Event No, preview and export without a v
  const download=await route(db,"/api/po/orders/"+saved.id+"/docx","POST",{
   expectedRevision:1,source:"Unit",eventNumber:"EVT-404",deliveryDate:"2026-11-21",deliveryTime:"18:30"
  });
- assert.equal(download.status,200);
- assert.match(download.headers.get("Content-Disposition"),/_Warehouse_/);
- const xml=new TextDecoder().decode(await download.arrayBuffer());
- assert.match(xml,/>Venue<.*?>Sample Hall</);
- assert.match(xml,/>18:30</);
- assert.doesNotMatch(xml,/PO Number|Delivery Address|Delivery Contact|07714133025/);
+ assert.equal(download.status,409);
+ assert.deepEqual(await download.json(),{ok:false,error:"WAREHOUSE_ROUTED_TO_BLUE_ZONE_NO_WORD_OR_EMAIL"});
 });
 
 test("Stored archive paginates and preserves owner scope",async()=>{
