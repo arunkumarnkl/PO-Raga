@@ -35,7 +35,7 @@ test("Wedding, Sangeet, Gala and Corporate templates suggest different activitie
 });
 
 test("Event type persists in Planning and Event Sheet with server-side validation",()=>{
- const plan=read("../planning.mjs"),planningServer=read("../../weekly-planning.mjs"),
+ const plan=read("../public/planning.mjs"),planningServer=read("../weekly-planning.mjs"),
   api=read("../ops-core.mjs"),ui=read("../public/operations-workspaces.mjs");
  assert.match(plan,/select\("eventType","Event type"/);
  assert.match(plan,/eventType:val\(f,"eventType"\)/);
