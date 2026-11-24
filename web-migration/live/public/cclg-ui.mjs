@@ -7,7 +7,7 @@ const categories=["Cutlery","Crockery","Linen","Glass Ware","Service Gears","Cof
 const categoryName={ "Glass Ware":"Glassware","Service Gears":"Service equipment","Coffee/Tea":"Tea & coffee" };
 const auto="__venue_profile__";
 export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,locations,formulaRules={},show,host,save,close,standalone=false,kind="CCLG"}){
- const linen=kind==="Linen",furniture=kind==="Furniture",ice=kind==="Ice",singleCategory=linen||furniture||ice,title="Build "+kind+" PO";
+ const linen=kind==="Linen",furniture=kind==="Furniture",ice=kind==="Ice",singleCategory=linen||furniture||ice,mealMatrix=kind==="CCLG",title="Build "+kind+" PO";
  const order=cleanOrder(event.cclg,kind)||{sessions:{},lines:{},extraLines:[],reuseService:true};
  order.extraLines||=[];
  order.logistics=defaultCCLGLogistics(event,venue,order.logistics);
@@ -94,6 +94,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    // Never interrupt PO creation or display a crate-size warning.
    const pack=glass&&Number.isSafeInteger(product?.pack)&&product.pack>1?product.pack:1;
    const counts=sessions.map(s=>({qty:total(id,s),hall:hall(s)}));
+   const requiredTotal=counts.reduce((sum,c)=>sum+c.qty,0);
    const active=counts.some(c=>c.qty>0);
    const route=effective(id,line),provided=route===venueRoute;
    const deliveries=deliveryRows(counts,provided?1:pack,reuseWithinHall(id,line,order));
@@ -122,7 +123,11 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const productChoice=typed?`<select data-id="${esc(id)}" data-line="sku" aria-label="${esc(name+" existing Products SKU")}">${options([["","Choose existing Products SKU"],...masterTypes.map(p=>[String(p.id),p.name+" · "+p.id])],line.sku)}</select>`:"";
    const detail=productChoice+`<input aria-label="${esc(name+" product or variety")}" data-id="${id}" data-line="variety" value="${esc(line.variety)}" maxlength="120" placeholder="${ice?"e.g. Cubed or crushed":typed?"Optional type notes":linen?"e.g. White, Damask":furniture?"e.g. Gold, Lime, Black":"e.g. Gold, Silver, Black"}">`;
    if(!candidateRows.has(category))candidateRows.set(category,[]);
-   candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td>${detail}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,route)}</select></td><td class="num"><input aria-label="${esc(name+" "+s.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${sessionIndex}" data-qty="${id}" placeholder="${recommended(id,s)}" value="${qty??""}"></td><td class="num" data-summary="${id}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
+   const baseSessionInputs=(mealMatrix?sessions.map((meal,j)=>({meal,j})):[{meal:s,j:sessionIndex}]).map(({meal,j})=>{
+    const override=col(meal).qty[id];
+    return `<td class="num cclg-meal-cell"><input aria-label="${esc(name+" · "+meal.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${j}" data-qty="${esc(id)}" placeholder="${esc(recommended(id,meal))}" value="${override??""}" title="${esc(meal.name+" · "+meal.pax+" guests · blank uses formula")}"></td>`;
+   }).join("");
+   candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td>${detail}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,route)}</select></td>${baseSessionInputs}${mealMatrix?`<td class="num cclg-required" data-required="${esc(id)}">${requiredTotal}</td>`:""}<td class="num cclg-order-total" data-summary="${esc(id)}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
   }
 
   if(!singleCategory&&order.lines.THALI){
