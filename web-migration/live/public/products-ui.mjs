@@ -26,7 +26,7 @@ export function productLocationEditor(m,id,isNew,warehouse){
  const serialize=()=>JSON.stringify(checks.filter(c=>c.checked).map(c=>c.value).sort());
  return {fieldset,initial:serialize(),value:serialize};
 }
-export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,mayMatch,edit,add,match,batch}){
+export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,mayMatch,edit,add,match,batch,reviewIds=[]}){
  container.replaceChildren();
  const search=toolbar(container);
  search.placeholder="Search SKU, product, category or location";
@@ -57,6 +57,20 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  const footer=element("div"),result=element("span"),page={index:0};
  footer.className="admin-edit-toolbar";footer.append(action("Previous",()=>{page.index--;render();}),result,action("Next",()=>{page.index++;render();}));
  container.append(footer);
+ const savedIds=new Set(reviewIds.map(sku).filter(Boolean));
+ let reviewOnly=savedIds.size>0;
+ const reviewBar=element("section");
+ reviewBar.className="product-saved-review";
+ if(reviewOnly){
+  const label=element("strong","Saved changes · refreshed from D1");
+  const details=element("span",savedIds.size+" saved product"+(savedIds.size===1?"":"s")+" shown below. SKU identities have not changed.");
+  const showAll=action("Show all products",()=>{
+   reviewOnly=false;reviewBar.hidden=true;
+   search.value="";filter.value="";category.value="";chosen.clear();page.index=0;render();
+  });
+  reviewBar.append(label,details,showAll);
+  container.insertBefore(reviewBar,filters);
+ }else reviewBar.hidden=true;
  const records=m.rows.map((row,index)=>({p:product(m,row),index})).filter(x=>x.p.id&&x.p.item);
  const pending=m.productAvailability?.unmatched||[];
  const categories=[...new Set(records.map(r=>r.p.category).filter(Boolean))].sort();
@@ -197,15 +211,17 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
   const rows=records.flatMap(({p,index})=>{
    const info=loc(m,p.id),refs=m.productAvailability?.references?.[sku(p.id)]||[];
    if(f==="unmatched"||f==="needs-supplier"&&!info.needsSupplier||f&&f!=="needs-supplier"&&!info.selected.includes(f))return [];
+   if(reviewOnly&&!savedIds.has(sku(p.id)))return [];
    if(category.value&&p.category!==category.value||!searchMatch(p.sku,p.id,p.item,p.category,...refs.map(r=>r.item),...locationCols.filter(c=>info.selected.includes(c.key)).map(c=>c.name)))return [];
    return [{p,index,info,refs}];
   });
-  if(f==="unmatched")for(const ref of pending)if((!category.value||category.value===ref.category)&&searchMatch(ref.item,ref.category,"warehouse"))rows.push({ref});
+  if(f==="unmatched"&&!reviewOnly)for(const ref of pending)if((!category.value||category.value===ref.category)&&searchMatch(ref.item,ref.category,"warehouse"))rows.push({ref});
   const pageSize=40,last=Math.max(0,Math.ceil(rows.length/pageSize)-1);
   page.index=Math.min(last,Math.max(page.index,0));
   const start=page.index*pageSize;
   for(const {p,index,info,refs,ref} of rows.slice(start,start+pageSize)){
    const tr=body.insertRow();
+   if(reviewOnly&&p&&savedIds.has(sku(p.id)))tr.classList.add("product-just-saved");
    if(mayEdit){
     const cell=tr.insertCell();
     if(p){const box=element("input");box.type="checkbox";box.checked=chosen.has(index);box.setAttribute("aria-label","Select "+p.item);visible.push(index);box.onchange=()=>{if(box.checked){if(chosen.size>=50){box.checked=false;return;}chosen.add(index);}else chosen.delete(index);count.textContent=chosen.size+" selected";const editor=container.querySelector(".product-batch-editor");if(editor){editor.hidden=true;editor.replaceChildren();}};cell.append(box);}
