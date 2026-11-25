@@ -176,7 +176,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      const module=await import("./planning.mjs");
      if(epoch!==planningEpoch)return;
      const mounted=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
-      plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),
+      plannerContactId:signedIn?.plannerContactId||"",plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
       historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
       onPlanningTab:(next)=>{for(const id of ["open-planning","open-staffing","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":next==="Staffing"?"open-staffing":"open-planning").setAttribute("aria-current","page");},
