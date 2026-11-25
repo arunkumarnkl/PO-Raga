@@ -3,7 +3,7 @@ import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
 import {can} from "./public/permissions.mjs";
 import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef,poLocations,warehouseSource,routingChanges,unitInventoryCatalog,isUnitEquipmentProduct} from "./warehouse-items.mjs";
-import {normalisePackageEntry} from "./public/drinks-package-rules.mjs";
+import {normalisePackageEntry,packageProductCategoryAllowed} from "./public/drinks-package-rules.mjs";
 import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
@@ -100,6 +100,10 @@ function cleanEvent(raw,old,admin,workflow,masters){
  const extras=ys=>array(ys,120).map(y=>({itemId:key(y.itemId),qty:q(y.qty),hall:txt(y.hall,65),variant:txt(y.variant,60)})).filter(y=>y.qty);
  const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>{
   const packageSession=select(k,["Breakfast + Lunch",...sessions]),entry=normalisePackageEntry(v,packageSession);
+  for(const [key,id] of Object.entries(entry.selectedProductIds||{})){
+   const master=masters.ingredients?.[id],group=key.split("|")[0];
+   if(!master||!packageProductCategoryAllowed(group,displayCategory(master)))bad("Package option Product ID does not belong to the required drink category.");
+  }
   for(const extra of entry.tableAdditions){
    if(!extra.productId)continue; // Retain unmapped draft notes but never treat them as PO demand.
    const master=masters.ingredients?.[extra.productId];
