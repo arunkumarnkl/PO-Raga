@@ -181,7 +181,7 @@ function extractEventSheet(tables){
       if(scheduleTable&&time.length&&activity)schedule.push({time,activity,location:row[locationColumn]||""});
       const heads=first.match(/^\s*(?:heads|pax|guests)\s*[:\n]\s*([\s\S]*)$/i);
       if(heads)for(const line of heads[1].split("\n")){
-        const meal=line.match(/^\s*(Lunch|Reception|Dinner)\s*:\s*(.*)$/i);
+        const meal=line.match(/^\s*(Breakfast|Lunch|Reception|Dinner)\s*:\s*(.*)$/i);
         if(meal)session(meal[1][0].toUpperCase()+meal[1].slice(1).toLowerCase(),guestCount(meal[2]));
       }
       if(/^bar(?: setup| set-up)?$/i.test(label)){
@@ -205,6 +205,10 @@ function extractEventSheet(tables){
     const [start,end]=time, lines=activity.split("\n").map(tidy).filter(Boolean),name=lines[0]||"";
     const hall=tidy(location.split("\n")[0]).slice(0,65);
     if(/\bguest arrival\b/i.test(name))set("arrivalTime",start);
+    if(/^breakfast\s+(?:buffet|service)\b/i.test(name)){
+      session("Breakfast",guestCount(name,true),hall);
+      set("breakfastStart",start);set("breakfastEnd",end);
+    }
     if(/^lunch\s+(?:buffet|service)\b/i.test(name)){
       session("Lunch",guestCount(name,true),hall);
       set("lunchStart",start);set("lunchEnd",end);
@@ -323,7 +327,7 @@ function mergeEventSheet(event,sheet,approved){
       updated.staffing.counts={...updated.staffing.counts,"Bar staff":Number(value)};
       updated.staffing.countReview={...updated.staffing.countReview,bar:{source:"sheet"}};
     }else{
-      const [,name,part]=field.id.match(/^(Lunch|Reception|Dinner)(Pax|Hall)$/);
+      const [,name,part]=field.id.match(/^(Breakfast|Lunch|Reception|Dinner)(Pax|Hall)$/);
       let session=updated.sessions.find(s=>M.norm(s.name)===M.norm(name));
       if(!session){session={name,pax:0,hall:"",pack:"No drinks"};updated.sessions.push(session);}
       if(part==="Pax"){
