@@ -3,7 +3,7 @@ import "./planning-method.mjs";
 import "./planning-import.mjs";
 import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
 import {REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents} from "./planning-report.mjs";
-import {catalogue as drinksCatalogue,softPackageModes,softOptions,tierFor,selectionGroups,normalisePackageEntry,selectionProgress,softEntitlementFor} from "./drinks-package-rules.mjs";
+import {catalogue as drinksCatalogue,softPackageModes,softOptions,tierFor,selectionGroups,normalisePackageEntry,selectionProgress,softEntitlementFor,packageProductSuggestions,tableDrinkCategories} from "./drinks-package-rules.mjs";
 
 export async function mountPlanning(cfg={}) {
 const host=cfg.host||document;
@@ -33,6 +33,43 @@ const localKey="raga-planning-view";
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let venueFilters={},standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
 let packageSection="soft",packageEventId="",packageSession="Dinner",softPreviewBase="",alcoholPreviewTier=null;
+let packageProducts=[],packageProductsLoaded=false,packageProductsLoading=false,packageProductsError="";
+async function loadPackageProducts(){
+ if(packageProductsLoading)return;
+ packageProductsLoading=true;packageProductsError="";
+ try{const result=await api("/api/planning/drink-products");packageProducts=result.products||[];packageProductsLoaded=true;}
+ catch(e){packageProductsError=e.message;packageProductsLoaded=true;}
+ finally{packageProductsLoading=false;if(tab==="Packages")render();}
+}
+function packageProductOptions(group,label,chosen=""){
+ const candidates=packageProductSuggestions(label,group,packageProducts);
+ const items=[...candidates.candidates];
+ if(chosen&&!items.some(p=>p.id===chosen)){
+  const previous=packageProducts.find(p=>p.id===chosen);
+  if(previous)items.unshift(previous);
+ }
+ return {match:candidates,options:'<option value="">Not mapped</option>'+items.map(p=>'<option value="'+html(p.id)+'"'+(String(chosen||candidates.productId)===String(p.id)?' selected':'')+'>'+html(p.name)+' · #'+html(p.id)+'</option>').join("")};
+}
+function tableDrinkEditorRow(row={},index=0){
+ const sessionChoices=packageSession==="Breakfast + Lunch"?["Breakfast","Lunch"]:[packageSession];
+ const id=row.id||uid("tad-"),product=packageProducts.find(p=>p.id===row.productId);
+ const categories=tableDrinkCategories;
+ const productList=packageProducts.filter(p=>categories.includes(p.category));
+ return '<div class="package-table-row" data-table-drink-row>'+
+  '<input type="hidden" name="tableRowId" value="'+html(id)+'">'+
+  select("tableSession","Meal",sessionChoices.map(x=>[x,x]),row.session||sessionChoices[0])+
+  select("tableProductId","Product ID (match Products)",[["","Unmapped — needs review"],...productList.map(p=>[p.id,p.name+" · #"+p.id+" · "+p.category])],row.productId||"")+
+  select("tableCategory","Category",categories.map(c=>[c,c]),product?.category||row.category||"Soft Drinks")+
+  field("tableName","Drink name",product?.name||row.name||"","text",'maxlength="120" placeholder="Drink choice"')+
+  select("tableUnit","Per-table unit",[["bottle","Bottle"],["can","Can"],["jug","Jug (manual review)"],["unit","Other (manual review)"]],row.unit||"bottle")+
+  field("tablePerTable","Qty / table",row.quantityPerTable||1,"number",'min="1" max="1000" step="1" required')+
+  field("tableCount","Tables (optional)",row.tableCount??"","number",'min="1" max="5000" step="1"')+
+  field("tableReplenishment","Replenishment",row.replenishment??(row.unit==="can"?0:2),"number",'min="0" max="1000" step="1" required')+
+  field("tableHall","Hall",row.hall||"","text",'maxlength="65"')+
+  field("tableNote","Operational note (required)",row.note||"","text",'maxlength="240" required placeholder="Where and when to place; instructions"')+
+  button("Remove","remove-table-drink",id)+"</div>";
+}
+
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
 async function api(path="/api/planning",input,method="POST"){
   const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
@@ -1148,8 +1185,12 @@ function drinksPackageWorkspace(){
   const previously=stored.tier===chosenTier&&stored.base===chosenBase?(stored.selected?.[g.id]||[]):[];
   const caption=g.limit!=null?'Select up to '+g.limit+' ('+previously.length+' selected)':'Available reference choices';
   return '<fieldset class="package-group"><legend>'+html(g.label)+' <small>'+html(caption)+'</small></legend>'+
-   '<div class="package-option-grid">'+g.options.map(label=>
-    '<label class="package-option"><input type="checkbox" name="package-choice-'+html(g.id)+'" value="'+html(label)+'"'+(previously.includes(label)?" checked":"")+(editable?"":" disabled")+'><span>'+html(label)+'</span></label>').join("")+'</div></fieldset>';
+   '<div class="package-option-grid">'+g.options.map((label,i)=>{
+    const mapping=packageProductOptions(g.id,label,stored.selectedProductIds?.[g.id+"|"+label]||"");
+    return '<div class="package-option-map"><label class="package-option"><input type="checkbox" name="package-choice-'+html(g.id)+'" value="'+html(label)+'"'+(previously.includes(label)?" checked":"")+(editable?"":" disabled")+'><span>'+html(label)+'</span></label>'+
+     '<select name="package-map-'+html(g.id)+'-'+i+'" aria-label="Product ID for '+html(label)+'"'+(editable?"":" disabled")+'>'+mapping.options+'</select>'+
+     '<small>'+html(mapping.match.status==="exact"?"Unique exact product match":mapping.match.status==="suggested"?"Suggested match — confirm":mapping.match.status==="ambiguous"?"Multiple matches — confirm":"No Product ID match")+'</small></div>';
+   }).join("")+'</div></fieldset>';
  }).join("");
  const tiers=tierFor(chosenTier);
  const progress=tiers?selectionProgress({...entry,selected:stored.tier===chosenTier?stored.selected:{}}):[];
@@ -1180,6 +1221,12 @@ function drinksPackageWorkspace(){
  const notice=packageSection==="soft"?
   '<p class="package-note">Full Soft Drink Package includes unlimited bar soft drinks AND table juices, still and sparkling water. Table Drinks Only does not include bar soft drinks. All quantities use existing PO formulas; drinks choices do not create orders. No standalone price is assigned.</p>':
   '<p class="package-note">Gold, Diamond and Platinum choices come from the supplied 2026 PDF. Final selection-count interpretation, rates and off-package substitutions must be confirmed by Admin before auto-validation or invoicing.</p>';
+ const tableEditor=packageSection==="soft"?
+  '<section class="package-table-additions"><div class="package-table-head"><h3>Additional table drinks · Mixers & Soft Drinks</h3>'+
+   button("+ Add table drink","add-table-drink")+'</div>'+
+   '<p class="muted">Add soft drinks, mixers, juices or water on the tables even when not included in the standard table-drinks list. Enter an operational note for each item. Matched Product IDs sync to the Drinks PO review. Unmapped items remain drafts.</p>'+
+   (packageProductsError?'<p class="notice warning">Product lookup: '+html(packageProductsError)+' '+button("Retry","refresh-package-products")+'</p>':"")+
+   '<div id="package-table-rows">'+(stored.tableAdditions||[]).map(tableDrinkEditorRow).join("")+'</div></section>':"";
  const notes=field("notes","Session Bar instruction / client choice notes",stored.notes||"","text",'maxlength="1200"');
  const savedGroups=selectionGroups(stored.tier,stored.base);
  const savedNames=Object.entries(stored.selected||{}).flatMap(([key,names])=>{
@@ -1188,6 +1235,7 @@ function drinksPackageWorkspace(){
  });
  for(const c of stored.cocktails||[])savedNames.push("Cocktail: "+c);
  for(const m of stored.mocktails||[])savedNames.push("Mocktail: "+m);
+ for(const x of stored.tableAdditions||[])savedNames.push("Table "+x.session+": "+x.name+" · "+x.quantityPerTable+" "+x.unit+"/table · "+x.note+(x.productId?" · Product #"+x.productId:" · NEEDS PRODUCT MATCH"));
  const listing='<div class="package-linked-preview"><h3>Event Sheet · Bar selection draft</h3>'+
   '<p><strong>'+html(packageSession)+'</strong> · '+html(stored.base||"No drinks")+(stored.alcohol?' · '+html(tierFor(stored.tier)?.display_name||"Alcohol package (tier unspecified)"):"")+'</p>'+
   '<p>'+html(savedNames.join(" · ")||"No confirmed drink choices saved yet.")+'</p>'+
@@ -1195,7 +1243,7 @@ function drinksPackageWorkspace(){
   '<p class="muted">Illustrative saved-data preview only. Final Event Sheet printing and product-level PO sync require the separate Event Workspace integration and reviewer approval.</p></div>';
  return header+categoryNav+scope+
   '<form id="drinks-package-form" class="drinks-package-form">'+
-   (packageSection==="soft"?softModes:tierModes)+summary+notice+groups+cocktailInputs+
+   (packageSection==="soft"?softModes:tierModes)+summary+notice+groups+cocktailInputs+tableEditor+
    '<div class="package-editor-footer">'+notes+
    '<div class="tools"><button type="submit" class="primary"'+(editable?"":" disabled")+'>Save session choices as draft</button>'+
    button("Open event","event",e.id)+'</div>'+
@@ -1220,7 +1268,29 @@ function saveDrinksPackageDraft(form){
  }
  const cocktails=packageSection==="alcohol"?(val(input,"cocktails")?val(input,"cocktails").split(",").map(x=>x.trim()).filter(Boolean):[]):prev.cocktails||[];
  const mocktails=packageSection==="alcohol"?(val(input,"mocktails")?val(input,"mocktails").split(",").map(x=>x.trim()).filter(Boolean):[]):prev.mocktails||[];
- const entry=normalisePackageEntry({base,alcohol,tier,entryMode:"manual",selected,cocktails,mocktails,notes:val(input,"notes")});
+ const selectedProductIds={};
+ for(const group of selectionGroups(tier,base)){
+  if(packageSection==="soft"?!softKeys.includes(group.id):softKeys.includes(group.id))continue;
+  group.options.forEach((name,i)=>{
+   if(!(selected[group.id]||[]).includes(name))return;
+   const productId=val(input,"package-map-"+group.id+"-"+i);
+   if(productId)selectedProductIds[group.id+"|"+name]=productId;
+  });
+ }
+ for(const [key,id] of Object.entries(prev.selectedProductIds||{})){
+  const group=key.split("|")[0];
+  if((packageSection==="soft"?!softKeys.includes(group):softKeys.includes(group))&&(selected[group]||[]).includes(key.slice(group.length+1)))selectedProductIds[key]=id;
+ }
+ const tableAdditions=packageSection==="soft"?
+  [...form.querySelectorAll("[data-table-drink-row]")].map(node=>{
+   const get=name=>node.querySelector('[name="'+name+'"]')?.value||"";
+   const product=packageProducts.find(p=>p.id===get("tableProductId"));
+   return {id:get("tableRowId"),productId:get("tableProductId"),category:product?.category||get("tableCategory"),
+    name:product?.name||get("tableName"),session:get("tableSession"),unit:get("tableUnit"),
+    quantityPerTable:get("tablePerTable"),tableCount:get("tableCount"),replenishment:get("tableReplenishment"),
+    hall:get("tableHall"),note:get("tableNote")};
+  }):prev.tableAdditions||[];
+ const entry=normalisePackageEntry({base,alcohol,tier,entryMode:"manual",selected,selectedProductIds,cocktails,mocktails,tableAdditions,notes:val(input,"notes")},packageSession);
  e.drinkPackages={...(e.drinkPackages||{}),[packageSession]:entry};
  E.markChange(e,true);
  softPreviewBase="";alcoholPreviewTier="";
@@ -1923,6 +1993,7 @@ function render() {
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
   $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Packages"?drinksPackageWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
+  if(tab==="Packages"&&!packageProductsLoaded&&!packageProductsLoading)loadPackageProducts();
   if(tab==="CCLG formulas")compareFormula();
 }
 let draggedPlanningEvent="";
@@ -1954,6 +2025,9 @@ host.addEventListener("click",ev=>{
   const op=b.dataset.op, [id,sub]=String(b.dataset.id||"").split("|"), e=event(id);
   switch(op){
    case "package-section":if(["soft","alcohol"].includes(id)){packageSection=id;render();}break;
+   case "add-table-drink":if(tab==="Packages"&&packageSection==="soft"&&canEditEvent(event(packageEventId)))$("package-table-rows")?.insertAdjacentHTML("beforeend",tableDrinkEditorRow());break;
+   case "remove-table-drink":{const n=ev.target.closest("[data-table-drink-row]");if(n&&canEditEvent(event(packageEventId)))n.remove();}break;
+   case "refresh-package-products":packageProductsLoaded=false;packageProducts=[];loadPackageProducts();break;
    case "plan-detail":if(["overview","staffing","orders"].includes(id)){planDetailView=id;render();}break;
     case "move-week":{const i=state.plans.findIndex(x=>x.id===state.selected),next=state.plans[i+Number(id)];if(next){state.selected=next.id;month=next.start.slice(0,7);year=month.slice(0,4);render();}break;}
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";render();}break;
