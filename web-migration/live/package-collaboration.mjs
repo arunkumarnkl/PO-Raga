@@ -56,7 +56,7 @@ async function invitationBySession(request,db){
  return await db.prepare(`SELECT i.*,s.csrf_token FROM event_package_client_sessions s
  JOIN event_package_invitations i ON i.id=s.invitation_id
  WHERE s.session_hash=? AND s.expires_at>? AND i.expires_at>?
- AND i.status IN ('active','pending_review','rejected')`).bind(hash,now(),now()).first();
+ AND i.status IN ('active','pending_review','rejected','approved')`).bind(hash,now(),now()).first();
 }
 function packageProposal(entry,raw,session){
  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw error("INVALID_PACKAGE_CHOICES");
@@ -93,6 +93,7 @@ export async function clientPackageRoute(request,env){
  if(request.method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
  if(!sameOrigin(request)||request.headers.get("X-Client-CSRF")!==invite.csrf_token)return fail("ORIGIN_OR_CSRF_FAILED",403);
  if(invite.status==="pending_review")return fail("AWAIT_PLANNER_REVIEW",409);
+ if(invite.status==="approved")return fail("APPROVED_SELECTIONS_READ_ONLY",409);
  let input;try{const body=await request.text();if(body.length>18000)return fail("REQUEST_TOO_LARGE",413);input=JSON.parse(body);}
  catch{return fail("INVALID_REQUEST",422);}
  const packages=snapshot(linked.event),incoming=input?.packages;
@@ -133,7 +134,7 @@ export async function plannerPackageInviteRoute(request,env,session,access,ownsE
   if(!EMAIL.test(recipient))return fail("INVALID_CLIENT_EMAIL",422);
   if(!Object.keys(snapshot(linked.event)).length)return fail("NO_DRINKS_PACKAGES_SELECTED",422);
   let expiresAt;try{expiresAt=packageInviteExpiry(linked.event);}catch(e){return fail(e.message,422);}
-  const active=await db.prepare("SELECT id,status FROM event_package_invitations WHERE event_id=? AND status IN ('active','pending_review','rejected') AND expires_at>? LIMIT 1")
+  const active=await db.prepare("SELECT id,status FROM event_package_invitations WHERE event_id=? AND status IN ('active','pending_review','rejected','approved') AND expires_at>? LIMIT 1")
    .bind(eventId,now()).first();
   if(active)return fail("ACTIVE_INVITATION_ALREADY_EXISTS_REUSE_OR_REVOKE",409);
   const token=randomToken(),id=crypto.randomUUID(),stamp=now();
