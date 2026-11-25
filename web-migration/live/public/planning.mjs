@@ -343,6 +343,7 @@ function inlineEventForm(title,body,onSubmit){
 function editEvent(existing) {
   if(existing ? !canEditEvent(existing) : rights.add===false) return;
   const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
+  if(!existing&&role==="Planner"&&cfg.plannerContactId)x.plannerId=cfg.plannerContactId;
   const people=[["","Not set"],...lookup(state.people)];
   const chosenVenue=E.venueFor(state,x);
   const savedSessions=x.sessions.length?x.sessions:[{name:"Breakfast",pax:""},{name:"Lunch",pax:""},{name:"Reception",pax:""},{name:"Dinner",pax:""}];
