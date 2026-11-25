@@ -576,3 +576,38 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 #screen .panel table td small{display:block;color:#555;font-size:10px;line-height:1.35;margin-top:3px;overflow-wrap:anywhere}
 @media(max-width:850px){.special-request-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:550px){.special-request-fields{grid-template-columns:1fr}}
+
+
+/* Shared compact cell-editing treatment for Planning, Event Sheet, CCLG,
+   Linen, Furniture, Ice, staffing, stock and administration. Screen only. */
+@media screen{
+  :host :is(#screen,#cclg-work,#planning-dialog) table td:has(:is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),select)){
+    position:relative;box-sizing:border-box;min-width:0;padding:2px 5px!important;
+    border-right:1px solid #d6d9de;border-bottom:1px solid #d6d9de;
+    background:#fff;color:#111;vertical-align:middle;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),select){
+    box-sizing:border-box!important;display:block;width:100%!important;min-width:0!important;max-width:100%!important;
+    margin:0!important;padding:3px 5px!important;height:28px;min-height:28px;
+    border:0!important;border-radius:0!important;box-shadow:none!important;
+    background:transparent!important;color:#111!important;font-size:11px;line-height:1.25;
+    overflow:hidden;text-overflow:ellipsis;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td input[type="number"]{
+    width:100%!important;min-width:0!important;max-width:100%!important;
+    text-align:right;font-variant-numeric:tabular-nums;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td:focus-within{
+    outline:2px solid #2468c7;outline-offset:-2px;background:#f7faff;z-index:2;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td :is(input,select):focus{
+    outline:0!important;box-shadow:none!important;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td :is(input,select):invalid{
+    color:#a32323!important;text-decoration:underline dotted #a32323;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td:has(:is(input,select):disabled){background:#f8f8f8}
+  @media(max-width:650px){
+    :host :is(#screen,#cclg-work,#planning-dialog) table td :is(input:not([type="checkbox"]),select){min-height:36px;height:36px}
+  }
+}
