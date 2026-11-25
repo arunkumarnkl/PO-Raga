@@ -133,11 +133,14 @@ async function store(message = "", finish = true) {
      });
      const removed=stable.events.filter(e=>!clean.events.some(x=>x.id===e.id));
      const previous=stable.events.find(e=>e.id===changed[0]?.id);
+    const candidateVenue=state.temporaryVenues?.find(v=>v.id===changed[0]?.venueId);
+    const newVenue=candidateVenue&&!stable.temporaryVenues?.some(v=>v.id===candidateVenue.id)?
+      {id:candidateVenue.id,name:candidateVenue.name,location:candidateVenue.location||""}:undefined;
      if(!changed.length&&removed.length===1&&rights.delete)load(await api("/api/planning/event/"+encodeURIComponent(removed[0].id),{revision},"DELETE"),selected);
-     else if(changed.length===1&&!removed.length&&!previous&&rights.add)load(await api("/api/planning/event",{revision,event:changed[0]}),selected);
+     else if(changed.length===1&&!removed.length&&!previous&&rights.add)load(await api("/api/planning/event",{revision,event:changed[0],newVenue}),selected);
      else{
       if(changed.length!==1||removed.length||!editOwn(event(changed[0].id)))throw Error("Save one event assigned to you at a time.");
-      load(await api("/api/planning/event/"+encodeURIComponent(changed[0].id),{revision,event:changed[0]},"PATCH"),selected);
+      load(await api("/api/planning/event/"+encodeURIComponent(changed[0].id),{revision,event:changed[0],newVenue},"PATCH"),selected);
      }
     }else load(await api("/api/planning",{revision,state:clean}),selected);
     if(finish)close();await renderSelected();say(message);changes?.postMessage("planning-updated");return true;
