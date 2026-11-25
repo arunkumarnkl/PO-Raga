@@ -26,10 +26,10 @@ export function eventToDrinksPOSelections(event={},options={}){
   for(const [group,names] of Object.entries(candidates)){
    for(const name of Array.isArray(names)?names:[]){
     const supplied=key(ids[labelFor(group,name)]);
-    const known=alcoholOptions.concat(catalog).filter(item=>{
+    const known=[...new Map(alcoholOptions.concat(catalog).filter(item=>{
      if(!packageProductCategoryAllowed(group,item.category))return false;
      return supplied?key(item.id)===supplied:equals(item.name,name);
-    });
+    }).map(item=>[key(item.id),item])).values()];
     const found=known.length===1?known[0]:null;
     if(!found){
      const reason=known.length>1?"ambiguous":"not mapped";
