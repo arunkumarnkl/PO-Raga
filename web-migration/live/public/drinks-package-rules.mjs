@@ -454,7 +454,7 @@ export function normalisePackageEntry(value){
   if(limits&&names.length>limits[id])throw Error("Too many "+id+" for this package.");
   if(names.length)cocktailChoices[id]=names;
  }
- return {base,alcohol,tier,entryMode:"manual",selected,notes,...cocktailChoices};
+ return {base,alcohol,tier,catalogueVersion:catalogue.schema_version,entryMode:"manual",selected,notes,...cocktailChoices};
 }
 export function selectionProgress(entry){
  const groups=selectionGroups(entry?.tier,entry?.base);
