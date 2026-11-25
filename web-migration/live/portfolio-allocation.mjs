@@ -52,7 +52,7 @@ async function taskRows(db,id){
 async function actor(db,id){
  const u=await db.prepare("SELECT id,username,role FROM auth_users WHERE id=?").bind(id).first();
  if(!u)return "";
- const status=await db.prepare("SELECT finance FROM auth_user_access WHERE user_id=?").bind(id).first();
+ const status=await db.prepare("SELECT finance FROM auth_staff_access WHERE user_id=?").bind(id).first();
  if(u.role==="Admin")return "Admin";
  if(status?.finance)return "Finance";
  if(u.role==="Standard user"){
@@ -74,7 +74,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
  if(!role)return error("PORTFOLIO_ROLE_NOT_ASSIGNED",403);
  if(p==="/api/portfolio/config"&&method==="GET"){
   if(!admin)return error("ADMIN_REQUIRED",403);
-  const accounts=(await db.prepare("SELECT u.id,u.username,u.role,CASE WHEN u.role='Admin' THEN 'Admin' WHEN COALESCE(a.finance,0)=1 THEN 'Finance' WHEN k.user_id IS NOT NULL THEN 'Kitchen' WHEN o.user_id IS NOT NULL THEN 'Operations' WHEN p.role='GM' THEN 'Management' WHEN u.role='Standard user' THEN 'Planner' ELSE '' END AS portfolioRole FROM auth_users u LEFT JOIN auth_user_access a ON a.user_id=u.id LEFT JOIN ops_team_access k ON k.user_id=u.id LEFT JOIN ops_portfolio_members o ON o.user_id=u.id LEFT JOIN weekly_planning_members p ON p.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username LIMIT 500").all()).results||[];
+  const accounts=(await db.prepare("SELECT u.id,u.username,u.role,CASE WHEN u.role='Admin' THEN 'Admin' WHEN COALESCE(a.finance,0)=1 THEN 'Finance' WHEN k.user_id IS NOT NULL THEN 'Kitchen' WHEN o.user_id IS NOT NULL THEN 'Operations' WHEN p.role='GM' THEN 'Management' WHEN u.role='Standard user' THEN 'Planner' ELSE '' END AS portfolioRole FROM auth_users u LEFT JOIN auth_staff_access a ON a.user_id=u.id LEFT JOIN ops_team_access k ON k.user_id=u.id LEFT JOIN ops_portfolio_members o ON o.user_id=u.id LEFT JOIN weekly_planning_members p ON p.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username LIMIT 500").all()).results||[];
   const members=(await db.prepare("SELECT user_id AS userId,role FROM ops_portfolio_members").all()).results||[];
   return response({ok:true,rules:await allRules(db),members,accounts});
  }
@@ -94,7 +94,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   if(!admin)return error("ADMIN_REQUIRED",403);
   let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
   if(!key(x?.userId)||typeof x.enabled!=="boolean")return error("INVALID_MEMBER");
-  const u=await db.prepare("SELECT u.id,u.role,COALESCE(a.finance,0) AS finance FROM auth_users u LEFT JOIN auth_user_access a ON a.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(x.userId).first();
+  const u=await db.prepare("SELECT u.id,u.role,COALESCE(a.finance,0) AS finance FROM auth_users u LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(x.userId).first();
   if(!u||u.role!=="Bartenders"||u.finance)return error("ACCOUNT_NOT_ELIGIBLE_FOR_OPERATIONS",403);
   const kitchen=await db.prepare("SELECT 1 FROM ops_team_access WHERE user_id=?").bind(x.userId).first();
   if(kitchen)return error("KITCHEN_ACCOUNT_CANNOT_BECOME_OPERATIONS",409);
