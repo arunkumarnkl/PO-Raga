@@ -4,6 +4,20 @@
 **Status:** **Draft rule catalogue / approval required / NOT LIVE.** The development-only **Drinks Packages** workspace presents **Soft Drinks Package / Table Drinks Only / No Drinks** as separate service modes and Gold/Diamond/Platinum as Alcohol tiers, saving session-specific planner drafts. It is not a live entitlement, price engine, or issued PO. Machine-readable companion: [`drink-packages-2026-draft.json`](./drink-packages-2026-draft.json).  
 **Integration target:** One Event Workspace → Bar & Drinks → Manual Entry (default now) / Package-Based Selection (activate after admin rule confirmation) → Drinks PO calculation review. Nothing is deployed.
 
+## Confirmed Full Soft Drink Package (separate from brochure Gold/Silver tiers)
+
+**Product-owner confirmation:** Selecting **Full Soft Drink Package** for an applicable event/session includes BOTH:
+- **Unlimited bar soft drinks** during the package's applicable service period. No "choose any 3" selection cap is imposed on the Full package.
+- **Table juice plus still and sparkling water**. These are included even though the bar service is also selected; the planner still chooses flavours/products and confirms table/hall requirements.
+
+The existing event field `drinkPackages[session].base = "Soft Drink Package"` is the canonical Full mode; `"Table Drink Package"` means **table juices and water only**, without unlimited bar soft drinks. `"No drinks"` means neither service is included. The page presents a clear inclusion summary for all three.
+
+**Inventory and PO:** Unlimited is a service entitlement, not an unlimited purchase order. Guest counts, table counts, bottle sizes, mixer/juice selection, calculations, warehouse sourcing and per-location case rounding remain controlled by the existing Drinks PO calculation and review. For bottle-based table requirements, the previously approved higher-of rule remains: `max(tables × bottles/table + 2 replenishment bottles, existing calculated demand)` per SKU/session/hall. Do not double-count drink mentions in Bar and Table setup notes. No automatic PO issuance or standalone soft package price is authorised.
+
+**Brochure distinction:** The uploaded **Gold Soft Drink Package (2024)** and **Silver Soft Drink Package (2024)** have their own limited flavour-selection terms ("any 3" soft drinks; Gold 3 juices, Silver 2 juices), welcome/mocktail and commercial conditions. Those are **separate historical package variants**, not the same thing as this confirmed unlimited Full Soft Drink Package. Their limits and prices must not override the Full service mode unless an administrator expressly defines such a variant later.
+
+**Technical rule ID:** `softRulesVersion = "full-soft-unlimited-table-included-v1"`. The stored event/session record retains its rule version and the alcohol tier's independent catalogue version for audit.
+
 ## 1. Package summary
 
 | Entitlement | Gold | Diamond | Platinum |
