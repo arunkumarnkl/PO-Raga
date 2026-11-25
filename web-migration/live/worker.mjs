@@ -218,7 +218,7 @@ async function deleteUser(db,session,userId){
  if(!results[0]?.meta?.changes)return fault(404,"USER_NOT_FOUND");
  return json({ok:true});
 }
-const publicProfile=session=>({ok:true,username:session.username,role:session.role,finance:session.finance===true,policyRole:session.policyRole,mustReset:!!session.must_reset,csrf:session.csrf_token,permissions:session.permissions??defaults(session.policyRole||session.role)});
+const publicProfile=session=>({ok:true,username:session.username,role:session.role,finance:session.finance===true,policyRole:session.policyRole,plannerContactId:session.planner_contact_id||"",mustReset:!!session.must_reset,csrf:session.csrf_token,permissions:session.permissions??defaults(session.policyRole||session.role)});
 async function rolePermissions(request,db,session){
  if(request.method==="GET"){
   const rows=(await db.prepare("SELECT role,permissions_json,revision FROM auth_role_permissions").all()).results||[];

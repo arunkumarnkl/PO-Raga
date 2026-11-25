@@ -129,7 +129,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   specialShifts:array(x.specialShifts??old?.specialShifts,15).filter(row=>["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant"].includes(row.role)).map(row=>({...cleanShifts([row],row.role+" shift")[0],role:row.role})),
   calc:Object.fromEntries(Object.entries(c).flatMap(([k,v])=>/^[a-zA-Z]{1,32}$/.test(k)&&["number","boolean","string"].includes(typeof v)?[[k,typeof v==="string"?txt(v,32):typeof v==="number"?dec(v):v]]:[]).slice(0,40)),
   bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:(!b[k]?.userSet&&b[k]?.status==="Not required")?"Not required":status("booking",b[k]?.status,old?.bookings?.[k]?.userSet?old.bookings[k].status:M.bookingDefault(masters,x,k),"Not required"),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true,...(k==="Ice"?{unitQty:q(b[k]?.unitQty,100000)}:{}),...(k==="Linen"?{supplierOverridden:b[k]?.supplierOverridden===false?false:b[k]?.supplierOverridden===true?true:!!(old?.bookings?.Linen?.supplier&&old?.bookings?.Linen?.supplier!==old?.bookings?.CCG?.supplier)}:{})}])),
-  drinkPackages:admin?newPackages:old?.drinkPackages||null,
+  drinkPackages:Object.hasOwn(x,"drinkPackages")?newPackages:old?.drinkPackages||null,
   drinkOrder:admin?status("order",x.drinkOrder,old?.drinkOrder,"To order"):old?.drinkOrder||"To order",drinkSupplier:admin?txt(x.drinkSupplier,160):old?.drinkSupplier||"",
   dispatch:admin?select(x.dispatch,dispatchStates):old?.dispatch||"To prepare",readyRevision:admin?q(x.readyRevision):old?.readyRevision||0,
   readyStamp:admin?txt(x.readyStamp,64):old?.readyStamp||"",printFingerprint:admin?txt(x.printFingerprint,64):old?.printFingerprint||""
@@ -183,7 +183,7 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
  order.routingUpdates=changes.length?changes:prev?.routingUpdates||[];
  if(changes.length&&["Printed","Prepared"].includes(event.dispatch))event.dispatch=event.dispatch==="Printed"?"Needs reprint":"Needs review";
 }
-function cleanState(raw,prior,masters,admin){
+function cleanState(raw,prior,masters,admin,allowCreateVenue=false){
  const x=dict(raw),before=new Map(prior.events.map(v=>[v.id,v]));
  const plans=admin?unique(array(x.plans,270).map(p=>{
   const start=cleanDate(p.start),end=cleanDate(p.end),mode=select(p.mode,["Auto","Mon–Sun","Mon–Mon","Wed–Tue","Fri–next Mon","Custom dates"]);
@@ -192,10 +192,18 @@ function cleanState(raw,prior,masters,admin){
  })):prior.plans;
  if(!plans.length)bad("Keep at least one planning period.");
  const previous=prior.temporaryVenues||[];
- const temporaryVenues=admin?unique(array(x.temporaryVenues??previous,1300).map(v=>({
-  id:key(v.id),name:txt(v.name,150)||bad("Enter a venue name."),halls:array(v.halls,30).map(s=>txt(s,65)),
+ const normalizeTemp=v=>({
+  id:key(v.id),name:txt(v.name,150)||bad("Enter a venue name."),location:txt(v.location,200),
+  halls:array(v.halls,30).map(s=>txt(s,65)),
   hire:select(v.hire,E.HIRE,""),temporary:true,facilities:{}
- }))):previous;
+ });
+ const incoming=admin?array(x.temporaryVenues??previous,1300):allowCreateVenue?array(x.temporaryVenues??previous,1300):previous;
+ const additions=admin?incoming:incoming.filter(v=>!previous.some(p=>p.id===v.id));
+ const temporaryVenues=unique((admin?incoming:[...previous,...additions]).map(normalizeTemp));
+ if(!admin){
+  if(additions.length&&!allowCreateVenue)bad("New venues require Add Event permission.");
+  if(additions.some(v=>previous.some(p=>M.norm(p.name)===M.norm(v.name)&&M.norm(p.location)===M.norm(v.location))))bad("That temporary venue already exists.");
+ }
  if(temporaryVenues.some(v=>!v.id.startsWith("temp-")||masters.venues.some(m=>m.id===v.id)))bad("Invalid one-time venue.");
  const allVenues=[...masters.venues,...temporaryVenues];
  const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(allVenues.map(v=>v.id));
@@ -303,7 +311,7 @@ function pickVenue(v,data){
  if(facilities.CCLG?.status==="Not provided")for(const field of ["Linen","Cutlery","Crockery","Glassware"]){
    if(!facilities[field]||facilities[field].status==="Unknown")facilities[field]={status:"Not provided",amount:""};
  }
- return {...venue,facilities};
+ return {...venue,address:venue.address||venue.location||"",facilities};
 }
 const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
 async function projected(db,rec,access,masters){
@@ -592,10 +600,21 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(create){
     const raw=input.event;
     if(!raw||rec.data.events.length>=1300||rec.data.events.some(e=>e.id===raw.id))return fail("INVALID_EVENT");
-    if(!rec.data.plans.some(p=>p.id===raw.planId)||!masters.venues.some(v=>v.id===raw.venueId))return fail("INVALID_EVENT");
+    if(!rec.data.plans.some(p=>p.id===raw.planId))return fail("INVALID_EVENT");
+    const newVenue=input.newVenue?{
+      id:key(input.newVenue.id),name:txt(input.newVenue.name,150)||bad("Enter a venue name."),
+      location:txt(input.newVenue.location,200),halls:[],hire:"",temporary:true,facilities:{}
+    }:null;
+    if(newVenue&&(!newVenue.id.startsWith("temp-")||[...masters.venues,...(rec.data.temporaryVenues||[])].some(v=>v.id===newVenue.id||M.norm(v.name)===M.norm(newVenue.name)&&M.norm(v.location||v.address)===M.norm(newVenue.location))))bad("Venue already exists or is invalid.");
+    if(![...masters.venues,...(rec.data.temporaryVenues||[]),...(newVenue?[newVenue]:[])].some(v=>v.id===raw.venueId))return fail("INVALID_EVENT");
+    if(newVenue){if(newVenue.id!==raw.venueId)return fail("INVALID_EVENT");data.temporaryVenues=[...(rec.data.temporaryVenues||[]),newVenue];}
     const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
-    const venues=masters.venues.map(v=>pickVenue(v,rec.data));
-    const next=cleanEvent(staffingGuard({...raw,plannerId:access.role==="Planner"?session.planner_contact_id||"":raw.plannerId,cclg:undefined,linen:undefined},null,session),null,admin,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
+    const venues=[...masters.venues,...(data.temporaryVenues||[])].map(v=>pickVenue(v,data));
+    const assignedPlanner=access.role==="Planner"?session.planner_contact_id||"":raw.plannerId;
+    const plannerContact=masters.people.find(p=>p.id===assignedPlanner);
+    const next=cleanEvent(staffingGuard({...raw,plannerId:assignedPlanner,dayContactId:assignedPlanner,
+      dayName:plannerContact?.name||"",dayPhone:plannerContact?.phone||"",cclg:undefined,linen:undefined},null,session),
+      null,admin,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     if(next.manualNo&&rec.data.events.some(e=>e.date===next.date&&e.no.toLowerCase()===next.no.toLowerCase()))return fail("EVENT_NUMBER_IN_USE");
     next.ownerAccountId=session.id;
     if(!next.manualNo){next.no="";for(let n=1;!next.no;n++)if(!rec.data.events.some(e=>e.date===next.date&&e.no===String(n)))next.no=String(n);}
@@ -620,8 +639,15 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(!input.event||input.event.id!==old.id||input.event.planId!==old.planId||input.event.plannerId!==old.plannerId)return fail("ROLE_FORBIDDEN",403);
    try{
     const masters=await masterData(db),workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
-    const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,plannerEvents(rec.data.events,session))].map(v=>pickVenue(v,rec.data));
-    const saved=cleanEvent(staffingGuard(input.event,old,session),old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
+    const newVenue=input.newVenue?{id:key(input.newVenue.id),name:txt(input.newVenue.name,150)||bad("Enter a venue name."),location:txt(input.newVenue.location,200),halls:[],hire:"",temporary:true,facilities:{}}:null;
+    if(newVenue&&(!newVenue.id.startsWith("temp-")||[...masters.venues,...(rec.data.temporaryVenues||[])].some(v=>v.id===newVenue.id||M.norm(v.name)===M.norm(newVenue.name)&&M.norm(v.location||v.address)===M.norm(newVenue.location))))bad("Venue already exists or is invalid.");
+    if(newVenue&&input.event.venueId!==newVenue.id)bad("Choose a matching new venue.");
+    const temporary=[...(rec.data.temporaryVenues||[]),...(newVenue?[newVenue]:[])];
+    const venues=[...masters.venues,...temporaryFor(temporary,[...plannerEvents(rec.data.events,session),input.event])].map(v=>pickVenue(v,{...rec.data,temporaryVenues:temporary}));
+    const assignedPlanner=old.plannerId;
+    const plannerContact=masters.people.find(p=>p.id===assignedPlanner);
+    const linkedContact={...input.event,dayContactId:assignedPlanner,dayName:plannerContact?.name||"",dayPhone:plannerContact?.phone||""};
+    const saved=cleanEvent(staffingGuard(linkedContact,old,session),old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     for(const key of ["cclg","linen","furniture","ice"]){
      if(access.exclusive||!can(session,"orders","edit")){if(old[key])saved[key]=old[key];else delete saved[key];}
      else if(input.event[key])updateCCLGRouting(saved,old,masters,poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches),key);
@@ -629,7 +655,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(!venues.some(v=>v.id===saved.venueId)&&saved.venueId!==old.venueId)bad("Choose an existing venue.");
     if(saved.manualNo&&rec.data.events.some(e=>e.id!==old.id&&e.date===saved.date&&e.no.toLowerCase()===saved.no.toLowerCase()))bad("That event number already exists.");
     if(!saved.manualNo)saved.no=old.no;
-    const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
+    const data={...rec.data,temporaryVenues:temporary,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
     const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
     if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
     return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming")},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
@@ -707,7 +733,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
    if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture","ice"])safe[key]=old?.[key];
    return safe;
   });
-  data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin);
+  data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin,can(session,"planning","add"));
   const previous=new Set(rec.data.events.map(e=>e.id));
   for(const e of data.events)if(!previous.has(e.id))e.ownerAccountId=session.id;
   payload=JSON.stringify(data);
