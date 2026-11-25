@@ -55,6 +55,7 @@ export function eventToDrinksPOSelections(event={},options={}){
      continue;
     }
     const row={id:key(item.id),service,override:null};selected.set(key(item.id),row);alcohol.push(row);
+   }
   }
   for(const kind of ["cocktails","mocktails"])for(const name of pkg?.[kind]||[]){
    const recipes=(options.recipes||[]).filter(r=>equals(r.name,name));
