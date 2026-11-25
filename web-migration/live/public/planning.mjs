@@ -33,6 +33,64 @@ const localKey="raga-planning-view";
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let venueFilters={},standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
 let packageSection="soft",packageEventId="",packageSession="Dinner",softPreviewBase="",alcoholPreviewTier=null;
+
+let packageInvites=[],invitesFor="",inviteBusy=false,inviteError="",latestShareLink="";
+async function loadPackageInvites(){
+ if(!packageEventId||inviteBusy)return;
+ const id=packageEventId;inviteBusy=true;inviteError="";
+ try{
+  const j=await api("/api/planning/package-invite?eventId="+encodeURIComponent(id),undefined,"GET");
+  if(packageEventId===id){packageInvites=j.invitations||[];invitesFor=id;}
+ }catch(e){if(packageEventId===id){inviteError=e.message;invitesFor=id;}}
+ finally{inviteBusy=false;if(tab==="Packages"&&packageEventId===id)render();}
+}
+async function createPackageInvite(){
+ const e=event(packageEventId);
+ if(!e||!canEditEvent(e))return;
+ form("Send drinks package for selection",
+  fields(field("recipient","Client email address","","email",'required maxlength="180"')+
+   select("delivery","Delivery",[["email","Send through configured Gmail"],["link","Generate shareable link only"]],"email"))+
+  '<p class="muted">The client can submit selections for planner review. Link expiry follows the event finish time. Existing active links must be revoked before issuing a replacement.</p>',
+  async f=>{
+   const j=await api("/api/planning/package-invite",{eventId:e.id,recipient:val(f,"recipient"),sendEmail:val(f,"delivery")==="email"},"POST");
+   latestShareLink=j.link;invitesFor="";
+   show(j.emailed?"Invitation email sent":"Private link generated",
+    '<p>'+html(j.emailed?"Gmail accepted the client invitation.":j.sendError||"Copy and send this link to the intended client.")+'</p>'+
+    '<textarea readonly rows="3" style="width:100%">'+html(j.link)+'</textarea>'+
+    '<div class="actions">'+button("Copy selection link","copy-package-link")+'</div>');
+   loadPackageInvites();
+  },{save:"Generate invitation"});
+}
+function reviewPackageInvite(id){
+ const e=event(packageEventId),invite=packageInvites.find(x=>x.id===id);
+ if(!e||!invite||invite.status!=="pending_review"||!canEditEvent(e))return;
+ const rows=Object.entries(invite.proposed||{}).map(([session,selected])=>{
+  const current=e.drinkPackages?.[session]||{};
+  const format=value=>Object.entries(value.selected||{}).map(([cat,items])=>cat+": "+items.join(", "))
+   .concat((value.cocktails||[]).map(x=>"Cocktail: "+x),(value.mocktails||[]).map(x=>"Mocktail: "+x)).join("; ")||"None";
+  return '<tr><td>'+html(session)+'</td><td>'+html(format(current))+'</td><td>'+html(format(selected))+'</td></tr>';
+ }).join("");
+ form("Client drinks approval · "+eventLabel(e),
+  '<p>Client: '+html(invite.recipient_email)+' · Proposal #'+html(invite.proposal_version)+'</p>'+
+  '<div style="overflow-x:auto"><table><thead><tr><th>Session</th><th>Existing</th><th>Requested</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  fields(select("decision","Review decision",[["approve","Approve and sync to Event Sheet / PO review"],["reject","Reject / request revision"]],"approve")+
+   field("note","Review note","","text",'maxlength="600"')),
+  async f=>{
+   const decision=val(f,"decision");
+   const j=await api("/api/planning/package-invite",{eventId:e.id,inviteId:id,proposalVersion:invite.proposal_version,
+    revision,action:decision,note:val(f,"note")},"PATCH");
+   const selected=state.selected;load(await api(),selected);invitesFor="";close();render();loadPackageInvites();
+   say(j.status==="approved"?"Selections approved for the Event Sheet. Open the linked Drinks PO to review the recalculation.":"Client selections returned for revision.");
+  },{save:"Record decision"});
+}
+function revokePackageInvite(id){
+ const e=event(packageEventId);
+ if(!e||!canEditEvent(e)||!window.confirm("Revoke this private link? The client will need a new invitation."))return;
+ api("/api/planning/package-invite",{eventId:e.id,inviteId:id},"DELETE").then(()=>{
+  invitesFor="";latestShareLink="";loadPackageInvites();say("Client link revoked.");
+ }).catch(error=>say(error.message));
+}
+
 let specialEventId="",specialStatus="All";
 let packageProducts=[],packageProductsLoaded=false,packageProductsLoading=false,packageProductsError="";
 async function loadPackageProducts(){
