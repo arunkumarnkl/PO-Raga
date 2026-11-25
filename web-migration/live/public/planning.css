@@ -495,3 +495,32 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 @media(max-width:1080px){.inline-event-grid>.field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.planning-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.inline-meal-grid{grid-template-columns:minmax(0,1fr)}.planning-card-grid{grid-template-columns:minmax(0,1fr)}}
 @media print{.inline-event-editor,.planning-dashboard{display:none!important}}
+
+
+/* Date-first operational rows: distinct, neutral day headers and one event per row. */
+.planning-day-group{min-width:0;margin-top:7px;border:1px solid #d1d1d1;border-radius:5px;overflow:hidden;background:#fff}
+.planning-day-heading{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:7px 9px;border-left:4px solid #222;border-bottom:1px solid #bcbcbc;background:#f5f5f5;color:#111}
+.planning-day-heading strong{font-size:13px;font-weight:750}
+.planning-day-heading span{font-size:10px;color:#444;text-align:right}
+.planning-day-table-scroll{overflow-x:auto;max-width:100%}
+.planning-day-table{width:100%;min-width:730px;border-collapse:collapse;table-layout:auto;background:#fff}
+.planning-day-table :is(th,td){border-bottom:1px solid #e6e6e6;padding:6px 7px;text-align:left;vertical-align:middle;font-size:11px;line-height:1.3;color:#111}
+.planning-day-table thead th{background:#fff;font-size:10px;font-weight:700;color:#333;white-space:nowrap;border-bottom:1px solid #bbb}
+.planning-day-table tbody tr:last-child td{border-bottom:0}
+.planning-day-table tbody tr:hover td{background:#fafafa}
+.planning-day-table .planning-event-date{white-space:nowrap;width:95px;font-variant-numeric:tabular-nums}
+.planning-day-table .planning-event-number{white-space:nowrap;width:70px;font-variant-numeric:tabular-nums}
+.planning-day-table .planning-event-number strong{font-weight:750}
+.planning-day-table .planning-event-venue{min-width:160px}
+.planning-day-table .planning-event-venue strong{display:block;line-height:1.25;overflow-wrap:anywhere}
+.planning-day-table .planning-event-venue small{display:block;color:#555;margin-top:2px;overflow-wrap:anywhere}
+.planning-row-meals,.planning-row-status{display:flex;align-items:center;flex-wrap:wrap;gap:3px}
+.planning-row-meals span,.planning-row-status span{padding:2px 4px;border:1px solid #ddd;background:#fff;border-radius:3px;font-size:10px;color:#222}
+.planning-day-table .planning-row-actions{width:150px;white-space:nowrap}
+.planning-row-actions button{border:1px solid #bbb;background:#fff;color:#111;font-size:10px;min-height:25px;padding:3px 6px;margin:1px}
+.planning-day-table tr[draggable=true]{cursor:grab}
+.planning-day-table tr[draggable=true]:active{cursor:grabbing}
+.planning-day-table .planning-drag-handle{margin-right:5px}
+.planning-week-lane>.planning-day-group{margin-top:7px}
+@media(max-width:760px){.planning-day-heading{flex-wrap:wrap}.planning-day-table{min-width:690px}}
+@media print{.planning-day-group,.planning-day-table{display:none!important}}
