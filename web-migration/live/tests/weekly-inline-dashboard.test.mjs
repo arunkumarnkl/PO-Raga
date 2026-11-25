@@ -52,7 +52,7 @@ test("One-off venue and packages persist through the planning server boundary",(
  assert.match(backend,/const newVenue=input\.newVenue/);
  assert.match(backend,/drinkPackages:Object\.hasOwn\(x,"drinkPackages"\)/);
  assert.match(worker,/plannerContactId:session\.planner_contact_id/);
- assert.match(planning,/newVenue:candidateVenue/);
+ assert.match(planning,/const newVenue=candidateVenue/);
 });
 
 test("Dashboard and print source stay separate",()=>{
