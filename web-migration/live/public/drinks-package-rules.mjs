@@ -376,7 +376,7 @@ export function normaliseTableDrinkAdditions(value,scope){
   return {id,productId,category,name,session,hall,unit,quantityPerTable,tableCount,replenishment,note};
  });
 }
-export function normalisePackageEntry(value){
+export function normalisePackageEntry(value,packageSession="Dinner"){
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Invalid drinks package entry.");
  const matched=softPackageModes.find(p=>p.id===value.base);
  if(value.base!=null&&!matched)throw Error("Invalid soft drinks package mode.");
