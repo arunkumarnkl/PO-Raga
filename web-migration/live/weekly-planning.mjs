@@ -112,6 +112,16 @@ function cleanEvent(raw,old,admin,workflow,masters){
   }
   return [packageSession,entry];
  }));
+ // Protect verified package approvals from client-authored event payloads.
+ // Keep an approval only for exactly the reviewed selection and product mappings.
+ const approvedPackageFields=p=>JSON.stringify([p?.base,p?.alcohol,p?.tier,p?.selected||{},p?.selectedProductIds||{},
+  p?.cocktails||[],p?.mocktails||[],p?.tableAdditions||[],p?.notes||""]);
+ if(newPackages)for(const [session,entry] of Object.entries(newPackages)){
+  const prior=old?.drinkPackages?.[session],decision=prior?.approval;
+  if(!decision)continue;
+  if(approvedPackageFields(prior)===approvedPackageFields(entry))entry.approval=decision;
+  else entry.approval={status:"Needs review",priorApprovalAt:decision.at||0,priorReviewId:decision.inviteId||""};
+ }
  const cleanShifts=(rows,label)=>array(rows,50).map(row=>{
    const shift={label:txt(row.label,65)||label,count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5),...(row.agencyId?{agencyId:optionalKey(row.agencyId)}:{})};
    const input=row.breakMinutes==null?{...shift,breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:{...shift,breakMinutes:row.breakMinutes};
