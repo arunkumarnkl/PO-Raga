@@ -408,7 +408,7 @@ export function normalisePackageEntry(value,packageSession="Dinner"){
   if(typeof value.selectedProductIds!=="object"||Array.isArray(value.selectedProductIds)||Object.keys(value.selectedProductIds).length>150)throw Error("Invalid package Product ID mapping.");
   for(const [choice,id] of Object.entries(value.selectedProductIds)){
    const [groupId,label]=choice.split("|");
-   if(!groupId||!label||!valid[groupId]||!(selected[groupId]||[]).includes(label)||!/^\\d{1,8}$/.test(String(id)))
+   if(!groupId||!label||!valid[groupId]||!(selected[groupId]||[]).includes(label)||!/^\d{1,8}$/.test(String(id)))
     throw Error("Package Product ID must match a selected drink.");
    selectedProductIds[choice]=String(id);
   }
