@@ -5,7 +5,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 const root=fileURLToPath(new URL("../public/",import.meta.url));
 const allowed=["index.html","app.mjs","admin-ui.mjs","hybrid-ui.mjs","po-ui.mjs","po-linked-prefill.mjs","permissions.mjs","style.css",...["negroni","rob-roy","white-russian","espresso"].map(name=>"recipe-photos/"+name+".jpg")];
-const planning=["planning.html","planning-redirect.mjs","planning.css","planning.mjs","planning-engine.mjs","planning-method.mjs","planning-import.mjs","drinks-package-rules.mjs"];
+const planning=["planning.html","planning-redirect.mjs","planning.css","planning.mjs","planning-engine.mjs","planning-method.mjs","planning-import.mjs","drinks-package-rules.mjs","client-drinks.html","client-drinks.mjs"];
 const planningEncoded=JSON.stringify(Object.fromEntries(planning.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])));
 // Planning includes staffing and the Drinks Packages catalogue; keep a bounded source-embedding budget.
 if(planningEncoded.length>350000)throw Error("Public Planning assets exceed Worker embedding limit");
