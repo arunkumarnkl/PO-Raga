@@ -5,7 +5,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 const root=fileURLToPath(new URL("../public/",import.meta.url));
 const allowed=["index.html","app.mjs","admin-ui.mjs","hybrid-ui.mjs","po-ui.mjs","po-linked-prefill.mjs","permissions.mjs","style.css",...["negroni","rob-roy","white-russian","espresso"].map(name=>"recipe-photos/"+name+".jpg")];
-const planning=["planning.html","planning-redirect.mjs","planning.css","planning.mjs","planning-engine.mjs","planning-method.mjs","planning-import.mjs","drinks-package-rules.mjs","client-drinks.html","client-drinks.mjs"];
+const planning=["planning.html","planning-redirect.mjs","planning.css","planning.mjs","planning-engine.mjs","planning-method.mjs","planning-import.mjs"];
 const planningEncoded=JSON.stringify(Object.fromEntries(planning.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])));
 // Planning includes staffing and the Drinks Packages catalogue; keep a bounded source-embedding budget.
 if(planningEncoded.length>350000)throw Error("Public Planning assets exceed Worker embedding limit");
@@ -28,6 +28,6 @@ const encoded=JSON.stringify(map);
 if(encoded.length>480000)throw Error("Public assets exceed Worker embedding limit");
 fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\nEMBEDDED_ASSETS[\"/\"]=EMBEDDED_ASSETS[\"/index.html\"];\n",{mode:0o600});
 if(!output)fs.writeFileSync(fileURLToPath(new URL("../planning-embedded.mjs",import.meta.url)),"// Public planning assets only.\nexport const PLANNING_ASSETS="+planningEncoded+";\n",{mode:0o600});
-const admin=["price-import.mjs","products.css","email-config-ui.mjs","products-ui.mjs","cclg-engine.mjs","cclg-rules.mjs","cclg-ui.mjs","planning-report.mjs"];
-if(!output)fs.writeFileSync(fileURLToPath(new URL("../email-assets-embedded.mjs",import.meta.url)),"// Public Admin modules.\nexport const ADMIN_MODULE_ASSETS="+JSON.stringify(Object.fromEntries(admin.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])) )+";\n",{mode:0o600});
+const admin=["price-import.mjs","products.css","email-config-ui.mjs","products-ui.mjs","cclg-engine.mjs","cclg-rules.mjs","cclg-ui.mjs","planning-report.mjs","drinks-package-rules.mjs","client-drinks.html","client-drinks.mjs"];
+if(!output)fs.writeFileSync(fileURLToPath(new URL("../email-assets-embedded.mjs",import.meta.url)),"// Public auxiliary modules (Admin, CCLG, client drinks pages and package rules).\nexport const ADMIN_MODULE_ASSETS="+JSON.stringify(Object.fromEntries(admin.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])) )+";\n",{mode:0o600});
 console.log("Embedded "+allowed.length+" public UI files in Worker bundle; no data-master files included.");
