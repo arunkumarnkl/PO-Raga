@@ -1,10 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ragasaan · Secure Workspace</title><link rel="stylesheet" href="./style.css"></head><body>
-<header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
+<header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><h1 id="workspace-page-title" class="workspace-page-title" hidden>Weekly Planning Sheet</h1><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
  <button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-planning-report" class="secondary" hidden>Report</button><button type="button" id="open-po" class="secondary">Drinks PO</button><button type="button" id="open-cclg" class="secondary" hidden>CCLG PO</button><button type="button" id="open-linen" class="secondary" hidden>Linen PO</button><button type="button" id="open-furniture" class="secondary" hidden>Furniture PO</button><button type="button" id="open-ice" class="secondary" hidden>Ice PO</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
  <button type="button" id="open-stock" class="secondary" data-operations-link hidden>Stock &amp; Unit Control</button><button type="button" id="open-dispatch" class="secondary" hidden aria-hidden="true">From Unit</button>
  <a class="secondary po-menu-link" href="https://menustudio.arunkumarnkl.workers.dev/" target="_blank" rel="noopener noreferrer">Menu Studio</a><button type="button" id="open-recipes" class="secondary">Recipe Book</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button><button id="open-planning-admin" class="secondary" hidden>Planning Admin</button>
- <details id="self-account"><summary>My account</summary><button id="open-password" class="secondary">Change password</button></details><button id="logout" class="secondary">Sign out</button><small id="who"></small>
+ <div id="self-account" class="sidebar-account-actions"><small id="who"></small><button type="button" id="open-password" class="secondary">Change Password</button><button type="button" id="logout" class="secondary">Logout</button></div>
 </nav></header>
 <main>
 <div id="status" aria-live="polite">Start the Worker and open its web address. This page cannot run by opening index.html directly.</div>
