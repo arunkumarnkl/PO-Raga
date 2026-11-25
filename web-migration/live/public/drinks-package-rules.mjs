@@ -293,7 +293,7 @@ export const softEntitlementFor=base=>softServiceRules[base]||softServiceRules["
 export const softOptions=Object.freeze({
   fizzy:["Coke","Diet Coke","Coke Zero","Lemonade","Fanta","Sprite"],
   water:["Still water","Sparkling water"],
-  juices:["Orange juice","Apple juice","Cranberry juice","Tropical juice","Lychee juice","Passion fruit juice","Pineapple juice","Guava juice","Other juice (planner to confirm)","Jug of juice on the table"],
+  juices:["Fruit juice (variety to confirm)","Jug of juice on the table","Orange juice","Apple juice","Cranberry juice","Tropical juice","Lychee juice","Passion fruit juice","Pineapple juice","Guava juice","Other juice (planner to confirm)"],
   mixers:["Tonic water","Ginger ale","Soda"]
 });
 const tiers=new Map(catalogue.packages.map(p=>[p.code,p]));
