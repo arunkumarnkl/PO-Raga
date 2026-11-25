@@ -34,6 +34,7 @@ test("Manual event selections are saved as validated drafts, never auto-ordering
   cocktails:["Mojito"],mocktails:["Virgin Mojito"],notes:"Reception at main bar"
  });
  assert.equal(entry.entryMode,"manual");
+ assert.equal(entry.catalogueVersion,"2026-v3-draft-1");
  assert.equal(entry.selected.fizzy[0],"Coke");
  assert.equal(entry.selected.beer[0],"Corona");
  assert.equal(selectionProgress(entry).find(x=>x.id==="beer").count,1);
