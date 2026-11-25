@@ -376,7 +376,7 @@ function editEvent(existing) {
     if(!E.parseDay(date)||!rawVenue)throw Error("Enter an event date and venue.");
     if(no&&state.events.some(e=>e.id!==x.id&&e.date===date&&e.manualNo&&e.no.toLowerCase()===no.toLowerCase()))throw Error("That event number already exists on this date.");
     const candidates=state.venues.filter(v=>M.norm(v.name)===M.norm(rawVenue));
-    let venue=candidates.find(v=>M.norm(v.location||"")===M.norm(location))||(!location&&candidates.length===1?candidates[0]:null);
+    let venue=candidates.find(v=>M.norm(v.location||v.address||"")===M.norm(location))||(!location&&candidates.length===1?candidates[0]:null);
     if(!venue&&candidates.length){
       if(!location)throw Error("This venue name is already used. Enter a distinct location or select the existing venue.");
       if(!window.confirm("A venue with this name already exists. Create a separate one for "+location+"?"))return;
