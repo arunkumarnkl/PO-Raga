@@ -721,6 +721,11 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    else if(!drinksFields().some(([,id])=>number(id)>0))add("calc","Enter servings or choose None needed","po-drinks-none");
    else add("calc",editingDrink?"Apply the servings update for "+typed:"Add "+typed+" to the order","po-add-drink");
   }else if(!drinks.length&&!drinksNone)add("calc","Choose cocktails or mocktails, or confirm none needed","po-drink-filter");
+  for(const item of tableDrinkAdditions.filter(x=>x.category==="Wines")){
+   if(!alcoholOn())add("calc","Table wine "+item.name+" requires an alcohol package; no PO quantity will be added.","po-alcohol-enabled");
+   else if(!alcohol.some(x=>String(x.id)===String(item.productId)&&x.service==="On Table"))
+    add("calc","Review table wine "+item.name+": match a package wine Product ID and choose On Table serving.",null);
+  }
   if(alcoholOn())for(const item of alcohol){
    const master=alcoholItem(item.id);
    if(isWine(master)&&!wineServiceOK(item.service))add("calc","Choose Bar or On tables for "+master.name,null,item.id);
@@ -1484,6 +1489,22 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   const alcPax=e.sessions.filter(x=>e.drinkPackages?.[packageKey(x.name)]?.alcohol).map(x=>x.pax);
   $("po-alcohol-enabled").value=alcPax.length?"yes":"no";
   $("po-alcohol-guests").value=alcPax.length?Math.max(...alcPax):"";
+  // A wine selected for the table must use the existing alcohol "On Table" guide.
+  // The same SKU stays a single alcohol entry; never create a duplicate wine order.
+  const permittedWineIds=new Set(Object.values(e.drinkPackages||{}).filter(pkg=>pkg?.alcohol)
+   .flatMap(pkg=>Object.entries(pkg.selectedProductIds||{}))
+   .filter(([key])=>key.startsWith("wine_")).map(([,id])=>String(id)));
+  if(alcPax.length)for(const row of tableDrinkAdditions){
+   if(row.category!=="Wines")continue;
+   const product=alcoholItem(row.productId);
+   if(!product||!isWine(product))continue;
+   const existing=alcohol.find(x=>String(x.id)===String(row.productId));
+   if(existing)existing.service="On Table";
+   else if(permittedWineIds.has(String(row.productId))&&alcohol.length<200)
+    alcohol.push({id:String(row.productId),service:"On Table",override:null});
+   // An unlisted wine is an off-package request: show it for manual review,
+   // but do not silently add an alcohol order.
+  }
   updateHallControls();showSoftPackage();showAlcohol();updateReview();
  }
  async function openNew(context=null){
