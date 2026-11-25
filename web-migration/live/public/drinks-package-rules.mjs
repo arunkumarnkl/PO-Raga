@@ -329,6 +329,12 @@ export function selectionGroups(tierId,base){
 export const tableDrinkCategories=Object.freeze(["Water","Juices","Soft Drinks","Mixers"]);
 const textClean=x=>String(x??"").trim().replace(/\s+/g," ");
 const nameKey=x=>textClean(x).toLowerCase().replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
+export function packageProductCategoryAllowed(group,category){
+ const allowed={water:["Water"],juices:["Juices"],fizzy:["Soft Drinks"],mixers:["Mixers"],
+  beer:["Beer"],spirits:["Spirits","Tequila","Liqueur"],wine_red:["Wines"],wine_white:["Wines"],wine_rose:["Wines"],
+  shots:["Tequila","Liqueur"],shots_0:["Tequila"],shots_1:["Liqueur"],shooters:["Spirits","Tequila","Liqueur"]};
+ return (allowed[group]||[]).includes(category);
+}
 export function packageProductSuggestions(name,group,products=[]){
  const categoryMap={water:["Water"],juices:["Juices"],fizzy:["Soft Drinks"],mixers:["Mixers"],
   beer:["Beer"],spirits:["Spirits","Tequila","Liqueur"],wine_red:["Wines"],wine_white:["Wines"],wine_rose:["Wines"],
