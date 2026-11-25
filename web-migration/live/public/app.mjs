@@ -35,7 +35,7 @@ function installTitleEditors(admin){
    if(id===active)$(toolButtons[i]).setAttribute("aria-current","page");
    else $(toolButtons[i]).removeAttribute("aria-current");
   });
-  for(const id of ["open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch"])$(id).removeAttribute("aria-current");
+  for(const id of ["open-drinks-packages","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
  }
