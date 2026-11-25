@@ -1166,7 +1166,7 @@ function drinkPackages(e) {
 function eventSheetPanel(preferred) {
   if(preferred?!canEditEvent(preferred):!allowed("plan:edit"))return;
   const W=globalThis.WeeklyImport;
-  show("Upload event sheet",'<p>Choose the planner’s Word event sheet to update an existing event.</p>'+
+  show("Upload / Merge Event Sheet",'<p>Select the planner’s Word event sheet. Review extracted values before creating or updating an event.</p>'+
     fields(field("event-sheet-file","Word event sheet","","file",'id="event-sheet-file" accept=".docx"'))+
     '<div id="event-sheet-review" aria-live="polite"></div>');
   const file=$("event-sheet-file"),view=$("event-sheet-review");
@@ -1181,19 +1181,30 @@ function eventSheetPanel(preferred) {
       const matches=W.eventSheetMatches(state,sheet).filter(canEditEvent);
       const about='<p><strong>'+html(sheet.venue)+'</strong> · '+html(dateText(sheet.date,true))+
         (sheet.reference?' · Ref '+html(sheet.reference):'')+'</p>';
-      if(!matches.length){
-        view.innerHTML=about+'<p class="notice warning">No existing event matches this date, venue and reference. Nothing has been saved.</p>'+
-          (rights.add?'<p>Create a new event manually, then upload this file again to review its extracted fields.</p>'+button("Add event manually","add-event","","primary"):"");
-
+      // A new event can be created from the same upload, but only with a known venue,
+      // explicit field review and the existing create permission.
+      const venue=state.venues.find(v=>!v.temporary&&M.norm(v.name)===M.norm(sheet.venue));
+      const createAllowed=rights.add===true&&Boolean(venue);
+      const makeNew=()=>{
+        const period=E.datePlan(state,sheet.date,[...state.events.map(e=>e.date),sheet.date],uid);
+        const draft=E.blankEvent(uid("event-"),period.id,sheet.date,state.workflow);
+        draft.date=sheet.date;draft.venueId=venue.id;draft.planId=period.id;
+        return draft;
+      };
+      if(!matches.length&&!createAllowed){
+        view.innerHTML=about+'<p class="notice warning">No editable event matches this date, venue and reference. Nothing was saved. To add one, choose Add event manually and verify the venue in Planning first.</p>'+
+          (rights.add?button("Add event manually","add-event","","primary"):"");
         return;
       }
-      const matchingChoice=matches.find(e=>e.id===preferred?.id)?.id||(!preferred&&matches.length===1?matches[0].id:"");
-      view.innerHTML=about+fields(select("sheet-event","Existing event to update",[["","Choose the event"],...matches.map(e=>[e.id,eventLabel(e)+(e.title?" · "+e.title:"")])],matchingChoice,'id="event-sheet-target"'))+
+      const matchingChoice=matches.find(e=>e.id===preferred?.id)?.id||(!preferred&&matches.length===1?matches[0].id:createAllowed&&!matches.length?"new":"");
+      const choices=[["","Choose event / action"],...matches.map(e=>[e.id,eventLabel(e)+(e.title?" · "+e.title:"")]),...(createAllowed?[["new","Create NEW event at "+venue.name+" · "+sheet.date]]:[])];
+      view.innerHTML=about+(matches.length?"":'<p class="notice warning">No matching event found. Review the new-event option and its proposed fields before saving.</p>')+
+        fields(select("sheet-event","Choose an event to merge or create",choices,matchingChoice,'id="event-sheet-target"'))+
         '<div id="event-sheet-changes"></div>';
       const target=$("event-sheet-target"),changes=$("event-sheet-changes");
       const update=()=>{
-        const chosen=event(target.value);
-        if(!chosen){changes.textContent="Choose the existing event to review the suggested changes.";return;}
+        const chosen=target.value==="new"&&createAllowed?makeNew():event(target.value);
+        if(!chosen){changes.textContent="Choose an event to preview the extracted changes.";return;}
         const proposals=W.eventSheetFields(chosen,sheet);
         if(!proposals.length){changes.textContent="This sheet has no staffing or session details to apply.";return;}
         const rows=proposals.map(p=>{
@@ -1205,7 +1216,7 @@ function eventSheetPanel(preferred) {
           return `<tr>${td(`<input type="checkbox" name="apply" value="${html(p.id)}" aria-label="Apply ${html(p.label)}" ${p.current===""&&p.value!==""&&!p.review&&!same?"checked":""}>`)}
             ${td(html(p.label))}${td(html(p.current===""?"—":p.current))}${td(fill)}</tr>`;
         }).join("");
-        changes.innerHTML='<form id="event-sheet-merge"><p>Review the extracted values. Select any saved value you want to replace.</p>'+
+        changes.innerHTML='<form id="event-sheet-merge"><p><strong>'+html(target.value==="new"?"Create a new Event Sheet":"Merge into the selected event")+'</strong> · '+html(sheet.venue)+' · '+html(dateText(sheet.date,true))+'</p><p>Review extracted values. Select which ones to save; unselected values will not be applied.</p>'+
           table(["Apply","Field","Current","From event sheet"],rows)+
           '<p id="event-sheet-error" class="notice warning" role="alert" hidden></p>'+
           '<div class="actions"><button type="submit" class="primary">Apply to this event</button>'+button("Cancel","close")+'</div></form>';
@@ -1216,15 +1227,22 @@ function eventSheetPanel(preferred) {
           const error=$("event-sheet-error");
           error.hidden=true;
           try{
-            const current=event(target.value);
-            if(!current||!W.eventSheetMatches(state,sheet).some(e=>e.id===current.id))
-              throw Error("Choose the matching event again.");
+            const creating=target.value==="new";
+            if(creating&&!createAllowed)throw Error("New-event creation is not permitted.");
+            const current=creating?makeNew():event(target.value);
+            if(!current||!creating&&!W.eventSheetMatches(state,sheet).some(e=>e.id===current.id))
+              throw Error("Choose a matching event again.");
+            if(creating&&W.eventSheetMatches(state,sheet).some(e=>e.date===sheet.date&&e.venueId===venue.id&&(!sheet.reference||M.norm(e.no)===M.norm(sheet.reference))))
+              throw Error("An event may now match this upload. Reopen the file and review the latest records.");
             const formData=new FormData(form),approved=Object.fromEntries(formData.getAll("apply").map(k=>[k,val(formData,k)]));
             const merged=W.mergeEventSheet(current,sheet,approved);
             if(!merged.changed)throw Error("Select at least one change to apply.");
-            state.events[state.events.indexOf(current)]=merged.event;
+            if(creating){
+              state.events.push(merged.event);
+              if(role!=="Planner")M.autoNumbers(state);
+            }else state.events[state.events.indexOf(current)]=merged.event;
             state.selected=merged.event.planId;
-            if(await store("Event sheet merged into "+eventLabel(merged.event)+".")){
+            if(await store((creating?"Event created from reviewed sheet: ":"Event sheet merged into ")+eventLabel(merged.event)+".")){
               staffCalcPanel(event(merged.event.id));
             }
           }catch(err){error.textContent=err.message;error.hidden=false;}
