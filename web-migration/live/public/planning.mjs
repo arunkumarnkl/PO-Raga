@@ -313,26 +313,29 @@ function eventDetails(e) {
 }
 function eventEntryPanel(){
  if(rights.add===false&&!allowed("plan:edit"))return;
- show("Add / Import Event",'<p>Choose how to add or update an event. Uploaded sheets are never applied without a field-by-field merge preview.</p>'+
+ inlineEventPanel("Add / Import Event",'<p>Enter a new event inline, or import a Word Event Sheet. Imported fields always require review.</p>'+
  '<div class="event-entry-choice">'+
  (rights.add?button("Add event manually","add-event","","primary"):"")+
  (allowed("plan:edit")||rights.add?button("Upload Word event sheet","event-sheet"):"")+
- '</div><p class="muted">An upload matches by event date, venue and event reference. Review each proposed change before saving.</p>');
+ '</div>');
 }
-function inlineEventForm(title,body,onSubmit){
+function inlineEventPanel(title,content){
  close();
  let panel=$("inline-event-editor");
  if(!panel){panel=document.createElement("section");panel.id="inline-event-editor";panel.className="inline-event-editor";$("screen").before(panel);}
- panel.innerHTML='<div class="inline-event-head"><h2>'+html(title)+'</h2>'+button("Close","close-inline-event")+'</div>'+
-   '<form id="active-form" class="inline-event-form">'+body+
-   '<p id="form-error" class="notice warning" role="alert" hidden></p><div class="actions"><button class="primary" type="submit">Save event</button>'+button("Cancel","close-inline-event")+'</div></form>';
+ panel.innerHTML='<div class="inline-event-head"><h2>'+html(title)+'</h2>'+button("Close","close-inline-event")+'</div>'+content;
+ panel.scrollIntoView({block:"nearest",behavior:"smooth"});
+ return panel;
+}
+function inlineEventForm(title,body,onSubmit){
+ const panel=inlineEventPanel(title,'<form id="active-form" class="inline-event-form">'+body+
+   '<p id="form-error" class="notice warning" role="alert" hidden></p><div class="actions"><button class="primary" type="submit">Save event</button>'+button("Cancel","close-inline-event")+'</div></form>');
  panel.querySelector("#active-form").addEventListener("submit",ev=>{
   ev.preventDefault();if(busy)return;
   const f=new FormData(ev.currentTarget);
   try{Promise.resolve(onSubmit(f)).catch(err=>{const el=$("form-error");if(el){el.textContent=err.message;el.hidden=false;}});}
   catch(err){const el=$("form-error");if(el){el.textContent=err.message;el.hidden=false;}}
  });
- panel.scrollIntoView({block:"nearest",behavior:"smooth"});
 }
 function editEvent(existing) {
   if(existing ? !canEditEvent(existing) : rights.add===false) return;
@@ -1231,7 +1234,7 @@ function drinkPackages(e) {
 function eventSheetPanel(preferred) {
   if(preferred?!canEditEvent(preferred):!allowed("plan:edit")&&!rights.add)return;
   const W=globalThis.WeeklyImport;
-  show("Upload / Merge Event Sheet",'<p>Select the planner’s Word event sheet. Review extracted values before creating or updating an event.</p>'+
+  inlineEventPanel("Upload / Merge Event Sheet",'<p>Select the planner’s Word event sheet. Review extracted values before creating or updating an event.</p>'+
     fields(field("event-sheet-file","Word event sheet","","file",'id="event-sheet-file" accept=".docx"'))+
     '<div id="event-sheet-review" aria-live="polite"></div>');
   const file=$("event-sheet-file"),view=$("event-sheet-review");
@@ -1310,7 +1313,7 @@ function eventSheetPanel(preferred) {
             }else state.events[state.events.indexOf(current)]=merged.event;
             state.selected=merged.event.planId;
             if(await store((creating?"Event created from reviewed sheet: ":"Event sheet merged into ")+eventLabel(merged.event)+".")){
-              staffCalcPanel(event(merged.event.id));
+              $("inline-event-editor")?.remove();
             }
           }catch(err){error.textContent=err.message;error.hidden=false;}
         });
@@ -1713,6 +1716,7 @@ function render() {
   const menus=[["Plan","Planning Sheet"],["Staffing","Staffing"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
+  if(tab!=="Plan")$("inline-event-editor")?.remove();
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
   $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
@@ -1732,7 +1736,7 @@ host.addEventListener("click",ev=>{
    case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
-   case "share":share();break;case "event-entry":eventEntryPanel();break;case "add-event":if(rights.add!==false)editEvent();break;
+   case "share":share();break;case "event-entry":eventEntryPanel();break;case "close-inline-event":$("inline-event-editor")?.remove();break;case "add-event":if(rights.add!==false)editEvent();break;
    case "email-staffing":emailStaffingPlan();break;
    case "staffing-email-event":if(e)reviewPlanningMail("staffing",[e]);break;
    case "finance-rates":viewFinanceRates();break;
