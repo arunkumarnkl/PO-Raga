@@ -320,7 +320,7 @@ function eventEntryPanel(){
  '</div><p class="muted">An upload matches by event date, venue and event reference. Review each proposed change before saving.</p>');
 }
 function editEvent(existing) {
-  if (!canEditEvent(existing)) return;
+  if(existing ? !canEditEvent(existing) : rights.add===false) return;
   const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
   const people=[["","Not set"],...lookup(state.people)];
   const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>!v.temporary||v.id===x.venueId))];
