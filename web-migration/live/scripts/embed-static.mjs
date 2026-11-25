@@ -8,7 +8,9 @@ const allowed=["index.html","app.mjs","admin-ui.mjs","hybrid-ui.mjs","po-ui.mjs"
 const planning=["planning.html","planning-redirect.mjs","planning.css","planning.mjs","planning-engine.mjs","planning-method.mjs","planning-import.mjs"];
 const planningEncoded=JSON.stringify(Object.fromEntries(planning.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])));
 // Planning includes staffing and the Drinks Packages catalogue; keep a bounded source-embedding budget.
-if(planningEncoded.length>350000)throw Error("Public Planning assets exceed Worker embedding limit");
+const planningLimit=350000;
+console.log(`Planning assets: ${planningEncoded.length.toLocaleString("en-GB")} / ${planningLimit.toLocaleString("en-GB")} characters`);
+if(planningEncoded.length>planningLimit)throw Error(`Public Planning assets exceed Worker embedding limit (${planningEncoded.length} > ${planningLimit}); update from the latest development branch and inspect planning assets before changing the limit.`);
 const internal=process.argv.includes("--internal");
 const output=process.argv.slice(2).find(arg=>arg!=="--internal");
 const map={};
@@ -25,7 +27,8 @@ for(const name of allowed){
 }
 if(Object.keys(map).length!==allowed.length)throw Error("Embedded asset inventory mismatch");
 const encoded=JSON.stringify(map);
-if(encoded.length>480000)throw Error("Public assets exceed Worker embedding limit");
+console.log(`PO UI assets: ${encoded.length.toLocaleString("en-GB")} / 480,000 characters`);
+if(encoded.length>480000)throw Error(`Public assets exceed Worker embedding limit (${encoded.length} > 480000); inspect asset sizes before changing the limit.`);
 fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\nEMBEDDED_ASSETS[\"/\"]=EMBEDDED_ASSETS[\"/index.html\"];\n",{mode:0o600});
 if(!output)fs.writeFileSync(fileURLToPath(new URL("../planning-embedded.mjs",import.meta.url)),"// Public planning assets only.\nexport const PLANNING_ASSETS="+planningEncoded+";\n",{mode:0o600});
 const admin=["price-import.mjs","products.css","email-config-ui.mjs","products-ui.mjs","cclg-engine.mjs","cclg-rules.mjs","cclg-ui.mjs","planning-report.mjs","drinks-package-rules.mjs","client-drinks.html","client-drinks.mjs"];
