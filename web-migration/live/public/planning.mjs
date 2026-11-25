@@ -1295,6 +1295,17 @@ function drinksPackageWorkspace(){
  for(const c of stored.cocktails||[])savedNames.push("Cocktail: "+c);
  for(const m of stored.mocktails||[])savedNames.push("Mocktail: "+m);
  for(const x of stored.tableAdditions||[])savedNames.push("Table "+x.session+": "+x.name+" · "+x.quantityPerTable+" "+x.unit+"/table · "+x.note+(x.productId?" · Product #"+x.productId:" · NEEDS PRODUCT MATCH"));
+ const clientInvitePanel='<section class="package-invitation-panel"><div class="package-table-head"><h3>Send for client selection</h3>'+
+  (editable?button("Send selection invitation","send-package-invite"):"")+'</div>'+
+  '<p class="muted">Client choices are proposals until reviewed by the planner. Approved selections update the Event Sheet package data and flag linked Drinks PO demand for review.</p>'+
+  (inviteError?'<p class="notice warning">'+html(inviteError)+'</p>':"")+
+  (invitesFor!==e.id?'<p class="muted">Loading invitation status…</p>':
+   packageInvites.length?packageInvites.map(i=>'<div class="package-invite-row"><span>'+html(i.recipient_email)+
+     ' · '+html(i.status)+' · Expires '+html(new Date(i.expires_at*1000).toLocaleString("en-GB"))+
+     (i.sent_at?' · Email sent':" · Email not confirmed")+'</span>'+
+     (i.status==="pending_review"&&editable?button("Review choices","review-package-invite",i.id):"")+
+     (["active","pending_review","rejected"].includes(i.status)&&editable?button("Revoke","revoke-package-invite",i.id):"")+
+     '</div>').join(""):'<p class="muted">No client invitations created for this event.</p>')+'</section>';
  const listing='<div class="package-linked-preview"><h3>Event Sheet · Bar selection draft</h3>'+
   '<p><strong>'+html(packageSession)+'</strong> · '+html(stored.base||"No drinks")+(stored.alcohol?' · '+html(tierFor(stored.tier)?.display_name||"Alcohol package (tier unspecified)"):"")+'</p>'+
   '<p>'+html(savedNames.join(" · ")||"No confirmed drink choices saved yet.")+'</p>'+
@@ -1306,7 +1317,7 @@ function drinksPackageWorkspace(){
    '<div class="package-editor-footer">'+notes+
    '<div class="tools"><button type="submit" class="primary"'+(editable?"":" disabled")+'>Save session choices as draft</button>'+
    button("Open event","event",e.id)+'</div>'+
-   '</div></form>'+listing;
+   '</div></form>'+clientInvitePanel+listing;
 }
 function saveDrinksPackageDraft(form){
  const e=event(packageEventId);
