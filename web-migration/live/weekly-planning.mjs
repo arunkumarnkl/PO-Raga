@@ -428,10 +428,10 @@ function syncPOEvent(event,plan,venue,create=false){
  const combined=breakfast&&lunch&&breakfast!==lunch&&Number(plan.guests?.Breakfast)>0&&Number(plan.guests?.Lunch)>0?null:breakfast||lunch;
  event.drinkPackages=dict(event.drinkPackages);
  if(combined!==null&&combined!==undefined){
-  event.drinkPackages["Breakfast + Lunch"]={base:poPackageBase(combined),alcohol:false};
+  event.drinkPackages["Breakfast + Lunch"]={...(event.drinkPackages["Breakfast + Lunch"]||{}),base:poPackageBase(combined),alcohol:false};
  }
  if(modes.Dinner!==undefined){
-  event.drinkPackages.Dinner={base:poPackageBase(modes.Dinner),alcohol:plan.alcoholPackage===true};
+  event.drinkPackages.Dinner={...(event.drinkPackages.Dinner||{}),base:poPackageBase(modes.Dinner),alcohol:plan.alcoholPackage===true};
  }
  if(plan.alcoholPackage===true){
   if(event.sessions.some(s=>matchText(s.name)==="reception"))event.drinkPackages.Reception={base:event.drinkPackages.Reception?.base||"No drinks",alcohol:true};
