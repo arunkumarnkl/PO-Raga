@@ -1,7 +1,7 @@
 # Event Sheet Setup & Information — field-level routing and sync mapping
-**Source:** User-supplied \`esheet 1.docx\` (2 pages), reviewed 25 November 2026.
+**Source:** User-supplied `esheet 1.docx` (2 pages), reviewed 25 November 2026.
 **Status:** Approval-ready addition to Event Workspace design. **Specification only; no app/API/D1 implementation or deployment.**
-**Related:** \`docs/unified-event-workspace-final-specification.md\` (one link for Event Sheet and Menu Studio; one combined Menu & Allergen Approval).
+**Related:** `docs/unified-event-workspace-final-specification.md` (one link for Event Sheet and Menu Studio; one combined Menu & Allergen Approval).
 
 ## A. Preserve the supplied layout
 - **Canvas and print:** retain the recognisable two-column structure, **Setup (location)** | **Note / operational instruction**. First subsection is "Venue & Setup" with location-grouped rows; second is "Information" with an amber/neutral highlighted heading like the source document. The paper view remains A4 paginated with Ragasaan logo, event date/number, version and page numbers.
@@ -69,7 +69,7 @@ The **Source document column** preserves the uploaded labels and examples. **Own
 
 ## D. UI field contract and sync mechanics — proposed, not live code
 Suggested event-scoped cell model (names are provisional; never claim existing API compatibility):
-\`\`\`json
+```json
 {
   "event_id": "event-id",
   "section": "venue_setup",
@@ -92,18 +92,18 @@ Suggested event-scoped cell model (names are provisional; never claim existing A
   ],
   "sync_status": "review_required"
 }
-\`\`\`
+```
 - **Authority direction:** The cell acts as an editor/projection. Read canonical values on opening; after approval update owners via validated writes (e.g. venue profile, event session plan, Drinks PO, CCLG, Staffing, Menu Studio) with revision stamps. A source changes out of band → cell displays **Changed upstream / Review** rather than being overwritten silently.
 - **Three states visible within cell:** Linked/Synced; Pending review (shows change diff); Needs mapping/error (no speculative calculation). Keep source owner, last synced revision and quick navigation visible on-screen; hide system markers in print.
 - **Duplicate prevention:** stable product IDs + event/date + meal/session + hall + table-group + quantity basis. An item repeated in Bar notes, Table setup and Drinks PO is one order source with multiple referencing notes; do not add demand repeatedly.
 - **Provenance:** Each cell stores structured value vs original note, editor/role/time, source and destination IDs, version, validation status and approval history. Dynamic section values are included in Event Workspace section approvals.
 - **Permissions:** Client may propose edits to client-visible notes/table plan/menus; cannot change supplier cost, staff wages, verified allergens, venue master contacts or dispatch routing. Authorised planner and Ops/Finance approve their respective changes.
 - **Export:** A4 printed Event Sheet shows the original two-column operational notes, location, quantity, status if needed and company logo. Source chips, editing controls and internal-only data are excluded. Selectively print an internal Operations version with supplier/provider routing, and a client-safe version without internal finance, staffing rates or private phone data.
-- **No silent stock/order mutation:** Mark a linked PO \`Needs review\` if approved upstream quantity changes; PO rebuild/supplier confirmation remains an explicit workflow.
+- **No silent stock/order mutation:** Mark a linked PO `Needs review` if approved upstream quantity changes; PO rebuild/supplier confirmation remains an explicit workflow.
 
 ## E. Items requiring clarification / recommended defaults
-1. **Table drinks “x3”**: Is \`still water x3\` **3 bottles per table**, **3 total**, or a special instruction for a particular table? **Recommended:** require a quantity-basis selection for each line before applying Drinks PO demand. Allow separate Top Table quantities.
-2. **Provider mapping:** Does “via Hotel / via Production / via Ragasaan” always mean venue-owned / external supplier / internal warehouse? **Recommended:** \`Provided by\` selectable Venue, Warehouse, Supplier, Client or Production; no PO unless a costed supply source is selected. Never infer external provider charges solely from a note.
+1. **Table drinks “x3”**: Is `still water x3` **3 bottles per table**, **3 total**, or a special instruction for a particular table? **Recommended:** require a quantity-basis selection for each line before applying Drinks PO demand. Allow separate Top Table quantities.
+2. **Provider mapping:** Does “via Hotel / via Production / via Ragasaan” always mean venue-owned / external supplier / internal warehouse? **Recommended:** `Provided by` selectable Venue, Warehouse, Supplier, Client or Production; no PO unless a costed supply source is selected. Never infer external provider charges solely from a note.
 3. **15-minute bar rule:** Should last orders be exactly 15 minutes before bar close, or **at least** 15 minutes? **Recommended:** minimum 15-minute validation (exactly 15 if explicitly required by venue policy).
 4. **Venue contacts:** Should planner-submitted new venue contacts require OPM approval to become shared defaults? **Recommended:** yes; otherwise save only to this event.
 5. **Contract PDF client visibility:** Should uploaded contracts be visible to clients by default? **Recommended:** no, internal by default with explicit share toggle.
