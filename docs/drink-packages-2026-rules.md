@@ -1,7 +1,7 @@
 # Ragasaan 2026 Drinks Packages — category options & rule specification
 
 **Source:** `Dp 2026 v3.pdf` (one-page package brochure supplied by user; headings/prices/brands transcribed with original meaning).  
-**Status:** **Draft rule catalogue / approval required / NOT LIVE.** Machine-readable companion: [`drink-packages-2026-draft.json`](./drink-packages-2026-draft.json).  
+**Status:** **Draft rule catalogue / approval required / NOT LIVE.** The development-only **Drinks Packages** workspace presents **Soft Drinks Package / Table Drinks Only / No Drinks** as separate service modes and Gold/Diamond/Platinum as Alcohol tiers, saving session-specific planner drafts. It is not a live entitlement, price engine, or issued PO. Machine-readable companion: [`drink-packages-2026-draft.json`](./drink-packages-2026-draft.json).  
 **Integration target:** One Event Workspace → Bar & Drinks → Manual Entry (default now) / Package-Based Selection (activate after admin rule confirmation) → Drinks PO calculation review. Nothing is deployed.
 
 ## 1. Package summary
