@@ -309,10 +309,18 @@ function eventDetails(e) {
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload / Merge Event Sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+}
+function eventEntryPanel(){
+ if(rights.add===false&&!allowed("plan:edit"))return;
+ show("Add / Import Event",'<p>Choose how to add or update an event. Uploaded sheets are never applied without a field-by-field merge preview.</p>'+
+ '<div class="event-entry-choice">'+
+ (rights.add?button("Add event manually","add-event","","primary"):"")+
+ (allowed("plan:edit")||rights.add?button("Upload Word event sheet","event-sheet"):"")+
+ '</div><p class="muted">An upload matches by event date, venue and event reference. Review each proposed change before saving.</p>');
 }
 function editEvent(existing) {
-  if (!canEditEvent(existing)) return;
+  if(existing ? !canEditEvent(existing) : rights.add===false) return;
   const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
   const people=[["","Not set"],...lookup(state.people)];
   const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>!v.temporary||v.id===x.venueId))];
@@ -930,6 +938,24 @@ function orderSummary(e,kind){
  return `<div class="po-status-cell">${button(name,kind==="Drinks"?"drinks-package":"booking",where,"quiet")}${message?`<small>${message}</small>`:""}</div>`;
 }
 
+function staffingWorkspace(){
+ const entries=visiblePlanEvents(filteredPeriodEvents(viewPeriod()));
+ const canMail=allowed("plan:edit");
+ const toolbar='<div class="bar"><h1>Staffing Management</h1><div class="tools">'+
+   (canMail?button("Review staffing emails","email-staffing","","primary"):"")+
+   (role==="Finance"?button("View staffing rates","finance-rates"):"")+
+   '</div></div>';
+ const detail='<p class="muted">Manage staffing counts, shifts, agency allocations, event-sheet imports and staffing email previews here. Email sending still requires a separate confirmation.</p>';
+ const rows=entries.map(e=>'<tr>'+
+   td(html(dateText(e.date,true)))+td(html(eventLabel(e)))+
+   td(html(e.staffing?.status||"To plan"))+
+   td(html(agencyName(e.staffing||{})||"Not assigned"))+
+   td(button("Staff plan","staffing",e.id,"primary")+
+      (canEditEvent(e)?button("Upload sheet","event-sheet",e.id):"")+
+      (canMail?button("Preview email","staffing-email-event",e.id):""))+
+   '</tr>').join("")||empty("No events match the current planning period.",5);
+ return toolbar+detail+table(["Date","Event","Staffing status","Agency","Actions"],rows,"staffing-workspace-list");
+}
 function planViewV2() {
   const p=plan(),active=viewPeriod(),periodEvents=filteredPeriodEvents(active),es=visiblePlanEvents(periodEvents);
   return `<div class="bar"><h1>${PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
@@ -938,7 +964,7 @@ function planViewV2() {
     ${allowed("plan:manage")?'<details class="plan-actions"><summary>Week options</summary><div class="tools">'+button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import")+'</div></details>':""}
     ${button("View report","tab","Report")}${printButton("Print planning sheet","print-planning")}
     ${role==="Finance"?button("View staffing rates","finance-rates"):""}
-    ${allowed("plan:edit")?button("Upload event sheet","event-sheet")+button("Email staffing plan","email-staffing") :""}${rights.add?button("+ Add event","add-event","","primary"):""}
+    ${allowed("plan:edit")||rights.add?button("+ Add / Import Event","event-entry","","primary"):""}${button("Staffing Management","tab","Staffing")}
   </div></div>
   <div class="milestones"><strong>Fri · Staffing</strong><strong>Mon · Drinks</strong><strong>Tue · Unit list</strong>
    <label><input id="show-calc" type="checkbox" ${showCalc?"checked":""}> Staff calculation</label>
@@ -1138,9 +1164,9 @@ function drinkPackages(e) {
     },{save:deleted?"Save packages":"Save packages & open Build PO",extra:deleted?"":'<button type="submit" data-save-only="1">Save packages only</button>'});
 }
 function eventSheetPanel(preferred) {
-  if(!canEditEvent(preferred))return;
+  if(preferred?!canEditEvent(preferred):!allowed("plan:edit")&&!rights.add)return;
   const W=globalThis.WeeklyImport;
-  show("Upload event sheet",'<p>Choose the planner’s Word event sheet to update an existing event.</p>'+
+  show("Upload / Merge Event Sheet",'<p>Select the planner’s Word event sheet. Review extracted values before creating or updating an event.</p>'+
     fields(field("event-sheet-file","Word event sheet","","file",'id="event-sheet-file" accept=".docx"'))+
     '<div id="event-sheet-review" aria-live="polite"></div>');
   const file=$("event-sheet-file"),view=$("event-sheet-review");
@@ -1155,17 +1181,31 @@ function eventSheetPanel(preferred) {
       const matches=W.eventSheetMatches(state,sheet).filter(canEditEvent);
       const about='<p><strong>'+html(sheet.venue)+'</strong> · '+html(dateText(sheet.date,true))+
         (sheet.reference?' · Ref '+html(sheet.reference):'')+'</p>';
-      if(!matches.length){
-        view.innerHTML=about+'<p class="notice warning">No existing entry matches this venue, date and event reference if supplied. Check the event details in Weekly Planning and upload the sheet again.</p>';
+      // A new event can be created from the same upload, but only with a known venue,
+      // explicit field review and the existing create permission.
+      const venue=state.venues.find(v=>!v.temporary&&M.norm(v.name)===M.norm(sheet.venue));
+      const createAllowed=rights.add===true&&Boolean(venue);
+      const makeNew=()=>{
+        // Preview construction must not mutate plans or existing events.
+        const planId=E.planForDate(state.plans,sheet.date)?.id||plan().id;
+        const draft=E.blankEvent(uid("event-"),planId,sheet.date,state.workflow);
+        draft.date=sheet.date;draft.venueId=venue.id;draft.planId=planId;
+        return draft;
+      };
+      if(!matches.length&&!createAllowed){
+        view.innerHTML=about+'<p class="notice warning">No editable event matches this date, venue and reference. Nothing was saved. To add one, choose Add event manually and verify the venue in Planning first.</p>'+
+          (rights.add?button("Add event manually","add-event","","primary"):"");
         return;
       }
-      const matchingChoice=matches.find(e=>e.id===preferred?.id)?.id||(!preferred&&matches.length===1?matches[0].id:"");
-      view.innerHTML=about+fields(select("sheet-event","Existing event to update",[["","Choose the event"],...matches.map(e=>[e.id,eventLabel(e)+(e.title?" · "+e.title:"")])],matchingChoice,'id="event-sheet-target"'))+
+      const matchingChoice=matches.find(e=>e.id===preferred?.id)?.id||(!preferred&&matches.length===1?matches[0].id:createAllowed&&!matches.length?"new":"");
+      const choices=[["","Choose event / action"],...matches.map(e=>[e.id,eventLabel(e)+(e.title?" · "+e.title:"")]),...(createAllowed?[["new","Create NEW event at "+venue.name+" · "+sheet.date]]:[])];
+      view.innerHTML=about+(matches.length?"":'<p class="notice warning">No matching event found. Review the new-event option and its proposed fields before saving.</p>')+
+        fields(select("sheet-event","Choose an event to merge or create",choices,matchingChoice,'id="event-sheet-target"'))+
         '<div id="event-sheet-changes"></div>';
       const target=$("event-sheet-target"),changes=$("event-sheet-changes");
       const update=()=>{
-        const chosen=event(target.value);
-        if(!chosen){changes.textContent="Choose the existing event to review the suggested changes.";return;}
+        const chosen=target.value==="new"&&createAllowed?makeNew():event(target.value);
+        if(!chosen){changes.textContent="Choose an event to preview the extracted changes.";return;}
         const proposals=W.eventSheetFields(chosen,sheet);
         if(!proposals.length){changes.textContent="This sheet has no staffing or session details to apply.";return;}
         const rows=proposals.map(p=>{
@@ -1177,7 +1217,7 @@ function eventSheetPanel(preferred) {
           return `<tr>${td(`<input type="checkbox" name="apply" value="${html(p.id)}" aria-label="Apply ${html(p.label)}" ${p.current===""&&p.value!==""&&!p.review&&!same?"checked":""}>`)}
             ${td(html(p.label))}${td(html(p.current===""?"—":p.current))}${td(fill)}</tr>`;
         }).join("");
-        changes.innerHTML='<form id="event-sheet-merge"><p>Review the extracted values. Select any saved value you want to replace.</p>'+
+        changes.innerHTML='<form id="event-sheet-merge"><p><strong>'+html(target.value==="new"?"Create a new Event Sheet":"Merge into the selected event")+'</strong> · '+html(sheet.venue)+' · '+html(dateText(sheet.date,true))+'</p><p>Review extracted values. Select which ones to save; unselected values will not be applied.</p>'+
           table(["Apply","Field","Current","From event sheet"],rows)+
           '<p id="event-sheet-error" class="notice warning" role="alert" hidden></p>'+
           '<div class="actions"><button type="submit" class="primary">Apply to this event</button>'+button("Cancel","close")+'</div></form>';
@@ -1188,15 +1228,23 @@ function eventSheetPanel(preferred) {
           const error=$("event-sheet-error");
           error.hidden=true;
           try{
-            const current=event(target.value);
-            if(!current||!W.eventSheetMatches(state,sheet).some(e=>e.id===current.id))
-              throw Error("Choose the matching event again.");
+            const creating=target.value==="new";
+            if(creating&&!createAllowed)throw Error("New-event creation is not permitted.");
+            const current=creating?makeNew():event(target.value);
+            if(!current||!creating&&!W.eventSheetMatches(state,sheet).some(e=>e.id===current.id))
+              throw Error("Choose a matching event again.");
+            if(creating&&W.eventSheetMatches(state,sheet).some(e=>e.date===sheet.date&&e.venueId===venue.id&&(!sheet.reference||M.norm(e.no)===M.norm(sheet.reference))))
+              throw Error("An event may now match this upload. Reopen the file and review the latest records.");
             const formData=new FormData(form),approved=Object.fromEntries(formData.getAll("apply").map(k=>[k,val(formData,k)]));
             const merged=W.mergeEventSheet(current,sheet,approved);
             if(!merged.changed)throw Error("Select at least one change to apply.");
-            state.events[state.events.indexOf(current)]=merged.event;
+            if(creating){
+              merged.event.planId=E.datePlan(state,sheet.date,[...state.events.map(e=>e.date),sheet.date],uid).id;
+              state.events.push(merged.event);
+              if(role!=="Planner")M.autoNumbers(state);
+            }else state.events[state.events.indexOf(current)]=merged.event;
             state.selected=merged.event.planId;
-            if(await store("Event sheet merged into "+eventLabel(merged.event)+".")){
+            if(await store((creating?"Event created from reviewed sheet: ":"Event sheet merged into ")+eventLabel(merged.event)+".")){
               staffCalcPanel(event(merged.event.id));
             }
           }catch(err){error.textContent=err.message;error.hidden=false;}
@@ -1597,11 +1645,11 @@ function resizePlanningColumns(){
  }
 }
 function render() {
-  const menus=[["Plan","Planning Sheet"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
+  const menus=[["Plan","Planning Sheet"],["Staffing","Staffing"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
   if(tab==="CCLG formulas")compareFormula();
 }
@@ -1614,13 +1662,14 @@ host.addEventListener("click",ev=>{
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";render();}break;
    case "cclg-rule-pick":formulaScope.item=id;render();break;
    case "cclg-rule-reset":{const next={...state.cclgRules};delete next[formulaKey()];state.cclgRules=next;store("Built-in CCLG rule restored.",false);break;}
-   case "tab":if(!["Plan","Report"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
+   case "tab":if(!["Plan","Report","Staffing"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
    case "close":close();break;
    case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
-   case "share":share();break;case "add-event":if(rights.add!==false)editEvent();break;
+   case "share":share();break;case "event-entry":eventEntryPanel();break;case "add-event":if(rights.add!==false)editEvent();break;
    case "email-staffing":emailStaffingPlan();break;
+   case "staffing-email-event":if(e)reviewPlanningMail("staffing",[e]);break;
    case "finance-rates":viewFinanceRates();break;
    case "new-cclg":openStandalone(null,id==="Linen"?"Linen":id==="Furniture"?"Furniture":id==="Ice"?"Ice":"CCLG");break;
    case "match-cclg":if(e)openEventOrder(e,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":sub==="Ice"?"Ice":"CCLG");break;
@@ -1788,9 +1837,9 @@ return {
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
  async openTab(next,selectedPlan){
-  const allowedTabs=["Plan","Report","Build","CCLG","Linen","Furniture","Ice","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
+  const allowedTabs=["Plan","Report","Staffing","Build","CCLG","Linen","Furniture","Ice","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
-  if(!["Plan","Report"].includes(next)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
+  if(!["Plan","Report","Staffing"].includes(next)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
   close();if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
