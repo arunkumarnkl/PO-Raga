@@ -439,9 +439,9 @@ function editEvent(existing) {
     const packs={...previous};
     for(const [input,key] of [["packageMorning","Breakfast + Lunch"],["packageReception","Reception"],["packageDinner","Dinner"]]){
       const base=val(f,input);
-      if(base)packs[key]={base,alcohol:key==="Reception"?f.has("alcoholReception"):key==="Dinner"?f.has("alcoholDinner"):false};
-      else if(key!=="Breakfast + Lunch"&&f.has("alcohol"+key))packs[key]={base:"No drinks",alcohol:true};
-      else delete packs[key];
+      if(base)packs[key]={...(previous[key]||{}),base,alcohol:key==="Reception"?f.has("alcoholReception"):key==="Dinner"?f.has("alcoholDinner"):false};
+      else if(key!=="Breakfast + Lunch"&&f.has("alcohol"+key))packs[key]={...(previous[key]||{}),base:"No drinks",alcohol:true};
+      else if(previous[key])packs[key]={...previous[key],base:"No drinks",alcohol:false};
     }
     const plannerId=role==="Planner"?x.plannerId:val(f,"planner");
     const planner=byId(state.people,plannerId);
@@ -1494,7 +1494,7 @@ function drinkPackages(e) {
     '<p class="muted">Choose the packages, then save and open Build PO with the event details and selections filled in. Breakfast and Lunch share a package. Choose individual drinks and service options in Build PO. Opening the builder does not save or send a PO. Supplier and order status are planning records only.</p>',async(f,submitter)=>{
       const order=val(f,"order"),supplier=val(f,"supplier");
       if(["Order sent","Confirmed"].includes(order)&&!supplier)throw Error("Choose a drinks supplier before marking the order sent or confirmed.");
-      e.drinkPackages=Object.fromEntries(slots.map((k,i)=>[k,{base:k==="Reception"?"No drinks":val(f,"pkg"+i),alcohol:f.has("alc"+i)}]));
+      e.drinkPackages={...(e.drinkPackages||{}),...Object.fromEntries(slots.map((k,i)=>[k,{...(e.drinkPackages?.[k]||{}),base:k==="Reception"?(e.drinkPackages?.Reception?.base||"No drinks"):val(f,"pkg"+i),alcohol:f.has("alc"+i)}]))};
       e.drinkSupplier=supplier;e.drinkOrder=order;
       if(allowed("unit:manage")){
         const extras=readExtraRows(f);
