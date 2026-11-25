@@ -1602,6 +1602,7 @@ function render() {
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
   $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
+  cfg.onPlanningTitle?.(tab==="Plan"?(PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly")+" Planning Sheet":({"Report":"Planning Report","Stock":"Stock & Orders","Dispatch":"Warehouse Dispatch","Build":"Drinks PO","Stored":"Saved POs","Order history":"Stored Purchase Orders"})[tab]||({"CCLG":"CCLG PO","Linen":"Linen PO","Furniture":"Furniture PO","Ice":"Ice PO","Venues":"Venues","Matrix":"Staffing Calculation Matrix"})[tab]||tab);
   if(tab==="Plan")resizePlanningColumns();
   if(tab==="CCLG formulas")compareFormula();
 }
