@@ -434,7 +434,7 @@ function syncPOEvent(event,plan,venue,create=false){
   event.drinkPackages.Dinner={...(event.drinkPackages.Dinner||{}),base:poPackageBase(modes.Dinner),alcohol:plan.alcoholPackage===true};
  }
  if(plan.alcoholPackage===true){
-  if(event.sessions.some(s=>matchText(s.name)==="reception"))event.drinkPackages.Reception={base:event.drinkPackages.Reception?.base||"No drinks",alcohol:true};
+  if(event.sessions.some(s=>matchText(s.name)==="reception"))event.drinkPackages.Reception={...(event.drinkPackages.Reception||{}),base:event.drinkPackages.Reception?.base||"No drinks",alcohol:true};
   else if(event.sessions.some(s=>matchText(s.name)==="dinner"))event.drinkPackages.Dinner={base:event.drinkPackages.Dinner?.base||"No drinks",alcohol:true};
  }
  if(plan.alcoholPackage===false){
