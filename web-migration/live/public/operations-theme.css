@@ -951,3 +951,14 @@ body.ops-unified #workspace .ops-workspace-tab:focus-visible{outline:2px solid #
    input,select,textarea,button
  ):disabled{background:#fff!important;color:#000!important;opacity:.52}
 }
+
+
+/* Local-first UI: reuse the Company Profile logo in the unified sidebar. */
+.ops-brand .ops-sidebar-logo{display:block;max-width:calc(100% - 24px);width:auto;max-height:90px;object-fit:contain}
+.ops-brand #ops-sidebar-logo-fallback{display:flex;flex-direction:column;align-items:center;gap:2px}
+.ops-brand #ops-sidebar-logo[hidden],.ops-brand #ops-sidebar-logo-fallback[hidden]{display:none!important}
+/* Compact Products tab selector; routing and catalogue share the same Admin surface. */
+body.ops-unified [data-admin-pane="ingredients"] .admin-subnav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
+body.ops-unified [data-admin-pane="ingredients"] [data-product-view]{padding:7px 12px;min-height:32px;border:1px solid currentColor;border-radius:5px;background:transparent;color:inherit;font:inherit;font-size:12px}
+body.ops-unified [data-admin-pane="ingredients"] [data-product-view][aria-pressed="true"]{font-weight:700;border-width:2px}
+body.ops-unified [data-admin-pane="ingredients"] #ops-routing-workspace{padding:0;min-width:0;width:100%;max-width:none}

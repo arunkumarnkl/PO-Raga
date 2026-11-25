@@ -22,7 +22,7 @@
 <button type="submit">Change password</button><button type="button" id="cancel-password" class="secondary">Cancel</button></form></section>
 <section id="workspace" hidden>
 <aside id="ops-sidebar" class="ops-sidebar" aria-label="Application navigation">
- <div class="ops-brand"><span class="ops-brand-mark" aria-hidden="true">R</span><strong>Ragasaan</strong><small>OPERATIONS STUDIO</small></div>
+ <div class="ops-brand"><img id="ops-sidebar-logo" class="ops-sidebar-logo" alt="Ragasaan company logo" hidden><div id="ops-sidebar-logo-fallback"><strong>Ragasaan</strong><small>OPERATIONS STUDIO</small></div></div>
  <nav class="ops-side-nav" aria-label="Application modules">
   <button type="button" data-ops-target="open-dashboard" data-ops-module="dashboard"><span class="ops-icon" aria-hidden="true">▦</span>Dashboard</button>
   <button type="button" data-ops-target="open-planning" data-ops-module="planning"><span class="ops-icon" aria-hidden="true">▣</span>Weekly Planning</button>
@@ -113,7 +113,7 @@
 <section id="ops-kitchen-workspace" class="panel ops-operations-workspace" hidden></section>
 <section id="ops-event-workspace" class="panel ops-operations-workspace" hidden></section>
 <section id="ops-finance-workspace" class="panel ops-operations-workspace" hidden></section>
-<section id="ops-routing-workspace" class="panel ops-operations-workspace" hidden></section>
+
 
 <section id="planning-workspace" class="panel planning-workspace" hidden><div id="planning-host"></div></section>
 <section class="panel po-live-workspace" id="po-workspace" hidden>
@@ -359,17 +359,17 @@
 
 <section id="admin-studio" class="panel admin-studio" hidden>
   <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Master Settings</h2><p class="po-hint">Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
-  <div id="admin-status" role="status" aria-live="polite"></div><div class="ops-work-actions"><button type="button" id="admin-quick-add-record" class="secondary">+ Add Record · Permanent / Temporary</button></div>
+  <div id="admin-status" role="status" aria-live="polite"></div>
   <nav class="admin-nav" aria-label="Administrator sections">
     <button type="button" data-admin-tab="vendors" class="secondary">📦 Vendors & Venues</button>
-    <button type="button" data-admin-tab="ingredients" class="secondary">📦 Products</button>
+    <button type="button" data-admin-tab="ingredients" class="secondary">📦 Products</button><button type="button" data-admin-tab="additional" class="secondary">＋ Additional Packing Records</button>
     <button type="button" data-admin-tab="recipes" class="secondary">📒 Recipe Management</button>
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
     <button type="button" data-admin-tab="staffing" class="secondary">Agency Profile</button>
     <button type="button" data-admin-tab="cclgformulas" class="secondary">CCLG Calculations</button><button type="button" data-admin-tab="staffmatrix" class="secondary">Staffing Calculation Matrix</button>
     <button type="button" data-admin-tab="menustudio" class="secondary">🍽 Menu Studio Master</button>
     <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts &amp; Access</button>
-    <button type="button" data-admin-tab="portfolio" class="secondary">☑ Portfolio Allocation</button><button type="button" data-admin-tab="additional" class="secondary">＋ Additional Records</button>
+    <button type="button" data-admin-tab="portfolio" class="secondary">☑ Portfolio Allocation</button>
     <button type="button" data-admin-tab="company" class="secondary">🏢 Company Profile</button>
     <button type="button" data-admin-tab="email" class="secondary">Email Configuration</button>
     <button type="button" data-admin-tab="appearance" class="secondary" hidden>Appearance</button>
@@ -489,7 +489,7 @@
   <section class="admin-pane" data-admin-pane="ingredients" hidden>
     <h3 data-section-title="ingredients">Products</h3>
     <p>Warehouse and supplier columns record availability only. A dash means not marked. These columns do not change PO routing, prices or stock quantities.</p>
-    <button type="button" id="admin-product-price-import" class="secondary">Review supplier price workbook</button><div id="admin-ingredient-editor"></div>
+    <nav class="admin-subnav" aria-label="Products sections"><button type="button" data-product-view="catalogue" aria-pressed="true">Catalogue &amp; Availability</button><button type="button" data-product-view="routing" aria-pressed="false">Smart Routing</button></nav><div id="admin-product-catalogue-panel"><div class="ops-work-actions"><button type="button" id="admin-open-additional-records" class="secondary">+ Additional packing records · Blue / Purple / Green</button><button type="button" id="admin-product-price-import" class="secondary">Review supplier price workbook</button></div><div id="admin-ingredient-editor"></div></div><section id="ops-routing-workspace" class="ops-operations-workspace" hidden></section>
   </section>
   <section class="admin-pane" data-admin-pane="recipes" hidden>
     <h3 data-section-title="recipeManagement">Recipe Management</h3>

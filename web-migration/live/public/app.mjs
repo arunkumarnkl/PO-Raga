@@ -169,6 +169,9 @@ function paintCompanyLogo(){
  const visible=companyLogo&&!$("workspace").hidden;
  if(visible)image.src=companyLogo;else image.removeAttribute("src");
  image.hidden=!visible;
+ const sidebar=$("ops-sidebar-logo"),fallback=$("ops-sidebar-logo-fallback");
+ if(sidebar){if(visible)sidebar.src=companyLogo;else sidebar.removeAttribute("src");sidebar.hidden=!visible;}
+ if(fallback)fallback.hidden=visible;
 }
 function setCompanyLogo(value){logoVersion++;companyLogo=value||null;paintCompanyLogo();}
 function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace")companyLogo=null;paintCompanyLogo();}
@@ -310,7 +313,7 @@ async function showProfile(profile){
  const kitchenOps=can(profile,"kitchenDashboard");
  const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance";
  const eventOps=adminOps||profile.policyRole==="Planner"||profile.planningRole==="Planner";
- for(const [id,enabled] of [["open-stock",opsAccess&&can(profile,"kitchenPacking")||adminOps],["open-ops-kitchen",kitchenOps||adminOps],["open-ops-event-sheet",eventOps],["open-ops-finance",financeOps],["open-ops-routing",adminOps]]){
+ for(const [id,enabled] of [["open-stock",opsAccess&&can(profile,"kitchenPacking")||adminOps],["open-ops-kitchen",kitchenOps||adminOps],["open-ops-event-sheet",eventOps],["open-ops-finance",financeOps],["open-ops-routing",false]]){
   const control=$(id);if(control)control.hidden=!enabled;
   for(const side of document.querySelectorAll('[data-ops-target="'+id+'"]'))side.hidden=!enabled;
  }
@@ -530,7 +533,7 @@ $("open-stock").addEventListener("click",()=>{showTool("ops-dispatch-workspace")
 $("open-ops-kitchen").addEventListener("click",()=>{showTool("ops-kitchen-workspace");operations.open("kitchen");});
 $("open-ops-event-sheet").addEventListener("click",()=>{showTool("ops-event-workspace");operations.open("event");});
 $("open-ops-finance").addEventListener("click",()=>{showTool("ops-finance-workspace");operations.open("finance");});
-$("open-ops-routing").addEventListener("click",()=>{showTool("ops-routing-workspace");operations.open("routing");});
+$("open-ops-routing").addEventListener("click",()=>{$("open-admin-studio").click();document.querySelector('[data-admin-tab="ingredients"]')?.click();document.querySelector('[data-product-view="routing"]')?.click();});
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
 $("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin"));
 
@@ -567,7 +570,7 @@ newUserForm.addEventListener("submit",async(event)=>{
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:(plan,marker)=>openPlanningPanel("Plan",plan,marker)});
 const portfolioUI=mountPortfolioUI({call,$,say});
 const additionalRecordsUI=mountAdditionalRecordsUI({call,$,say});
-mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
+mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRoutingOpen:()=>operations.open("routing"),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
 const dashboard=mountOperationsDashboard({call,$,can,navigate:id=>$(id)?.click()});
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
  const foodBook=mountFoodRecipeBook({call,$,say});
@@ -578,5 +581,6 @@ const operations=mountOperationsWorkspaces({call,say,$,getProfile:()=>signedIn,n
  else if(mode==="stock")openPlanningPanel("Stock");
  else if(mode==="menu")$("open-menu-studio").click();
  else if(mode==="dispatch")$("open-stock").click();
+ else if(mode==="routing"){$("open-admin-studio").click();document.querySelector('[data-admin-tab="ingredients"]')?.click();document.querySelector('[data-product-view="routing"]')?.click();}
 }});
 start();
