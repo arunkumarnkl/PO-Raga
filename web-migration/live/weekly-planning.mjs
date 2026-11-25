@@ -610,7 +610,11 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(newVenue){if(newVenue.id!==raw.venueId)return fail("INVALID_EVENT");data.temporaryVenues=[...(rec.data.temporaryVenues||[]),newVenue];}
     const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     const venues=[...masters.venues,...(data.temporaryVenues||[])].map(v=>pickVenue(v,data));
-    const next=cleanEvent(staffingGuard({...raw,plannerId:access.role==="Planner"?session.planner_contact_id||"":raw.plannerId,cclg:undefined,linen:undefined},null,session),null,admin,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
+    const assignedPlanner=access.role==="Planner"?session.planner_contact_id||"":raw.plannerId;
+    const plannerContact=masters.people.find(p=>p.id===assignedPlanner);
+    const next=cleanEvent(staffingGuard({...raw,plannerId:assignedPlanner,dayContactId:assignedPlanner,
+      dayName:plannerContact?.name||"",dayPhone:plannerContact?.phone||"",cclg:undefined,linen:undefined},null,session),
+      null,admin,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     if(next.manualNo&&rec.data.events.some(e=>e.date===next.date&&e.no.toLowerCase()===next.no.toLowerCase()))return fail("EVENT_NUMBER_IN_USE");
     next.ownerAccountId=session.id;
     if(!next.manualNo){next.no="";for(let n=1;!next.no;n++)if(!rec.data.events.some(e=>e.date===next.date&&e.no===String(n)))next.no=String(n);}
@@ -640,7 +644,10 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(newVenue&&input.event.venueId!==newVenue.id)bad("Choose a matching new venue.");
     const temporary=[...(rec.data.temporaryVenues||[]),...(newVenue?[newVenue]:[])];
     const venues=[...masters.venues,...temporaryFor(temporary,[...plannerEvents(rec.data.events,session),input.event])].map(v=>pickVenue(v,{...rec.data,temporaryVenues:temporary}));
-    const saved=cleanEvent(staffingGuard(input.event,old,session),old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
+    const assignedPlanner=old.plannerId;
+    const plannerContact=masters.people.find(p=>p.id===assignedPlanner);
+    const linkedContact={...input.event,dayContactId:assignedPlanner,dayName:plannerContact?.name||"",dayPhone:plannerContact?.phone||""};
+    const saved=cleanEvent(staffingGuard(linkedContact,old,session),old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     for(const key of ["cclg","linen","furniture","ice"]){
      if(access.exclusive||!can(session,"orders","edit")){if(old[key])saved[key]=old[key];else delete saved[key];}
      else if(input.event[key])updateCCLGRouting(saved,old,masters,poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches),key);
