@@ -1160,7 +1160,11 @@ function drinksPackageWorkspace(){
    '<span>Table juices: '+(softRule.tableJuices?"Included":"Not included")+'</span>'+
    '<span>Still water: '+(softRule.stillWater?"Included":"Not included")+'</span>'+
    '<span>Sparkling water: '+(softRule.sparklingWater?"Included":"Not included")+'</span></div>'+
-  '<p class="muted">Confirmed full package entitlement: unlimited bar soft drinks plus table juice and water. “Unlimited” describes service, not bottles/cases to order. Quantity and table replenishment remain calculated by Drinks PO.</p></div>';
+  '<p class="muted">'+html(chosenBase==="Soft Drink Package"?
+    "Confirmed Full package: unlimited bar soft drinks plus table juices and still/sparkling water. Service is unlimited; purchasing follows Drinks PO formulas.":
+    chosenBase==="Table Drink Package"?
+    "Table drinks only: juice plus still/sparkling water; no bar soft-drinks package. Quantities follow Drinks PO formulas.":
+    "No soft-drinks package selected for this session.")+'</p></div>';
  const summary=packageSection==="alcohol"&&tiers?
   '<div class="package-tier-summary"><strong>'+html(tiers.display_name)+' · Choice limits</strong>'+
     '<div class="package-limit-row">'+progress.filter(p=>p.limit!=null).map(p=>
