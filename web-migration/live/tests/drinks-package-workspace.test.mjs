@@ -57,7 +57,7 @@ test("Dedicated navigation, event linkage and server validation are present",()=
  assert.match(planning,/function saveDrinksPackageDraft\(/);
  assert.match(planning,/tab==="Packages"\?drinksPackageWorkspace\(\)/);
  assert.match(planning,/case "event-packages"/);
- assert.match(planning,/bar selected/i);
+ assert.match(planning,/Bar selection draft/);
  assert.match(server,/normalisePackageEntry\(v\)/);
  assert.match(embed,/drinks-package-rules\.mjs/);
 });
