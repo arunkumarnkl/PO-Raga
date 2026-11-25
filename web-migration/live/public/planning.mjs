@@ -1027,11 +1027,58 @@ function staffingWorkspace(){
    '</tr>').join("")||empty("No events match the current planning period.",5);
  return toolbar+detail+table(["Date","Event","Staffing status","Agency","Actions"],rows,"staffing-workspace-list");
 }
+function weekShiftIcon(direction){
+ const prev=direction<0;
+ return '<button type="button" class="week-shift-icon" data-op="move-week" data-id="'+direction+
+  '" aria-label="'+(prev?"Previous week":"Next week")+'" title="'+(prev?"Previous week":"Next week")+'">'+
+  '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'+
+  (prev?'<path d="m15 18-6-6 6-6"/>':'<path d="m9 18 6-6-6-6"/>')+'</svg></button>';
+}
+function planningDashboard(events,active){
+ const total=events.length,services=events.reduce((n,e)=>n+(e.sessions||[]).reduce((sum,m)=>sum+Number(m.pax||0),0),0);
+ const staffPending=events.filter(e=>!["Planned","Confirmed","Not required"].includes(e.staffing?.status)).length;
+ const orderPending=events.filter(e=>!["Order sent","Confirmed","Not required"].includes(e.drinkOrder)).length;
+ const kpi='<div class="planning-kpis">'+[
+  ["Events",total],["Meal covers",services],["Staffing to review",staffPending],["Drinks POs to review",orderPending]
+ ].map(([label,value])=>'<div class="planning-kpi"><strong>'+html(value)+'</strong><span>'+html(label)+'</span></div>').join("")+'</div>';
+ const canMove=allowed("plan:manage");
+ const card=e=>{
+  const venue=E.venueFor(state,e),planner=nameOf(state.people,e.plannerId);
+  const meals=(e.sessions||[]).map(m=>'<span>'+html(({Breakfast:"B",Lunch:"L",Reception:"R",Dinner:"D","Hi Tea":"H","Late Night Snack":"N"})[m.name]||m.name)+': '+html(m.pax)+'</span>').join("");
+  const compact='<div class="planning-card-meals">'+(meals||"<span>No meal count</span>")+'</div>';
+  return '<article class="planning-event-card" data-event-card="'+html(e.id)+'" '+(canMove?'draggable="true" title="Drag to another planning week"':"")+'>'+
+   '<div class="planning-card-main"><div class="planning-card-first">'+
+   (canMove?'<span class="planning-drag-handle" title="Drag to move week" aria-hidden="true">⠿</span>':"")+
+   '<strong>'+html(venue?.name||"Venue not set")+'</strong><small>'+html(dateText(e.date))+'</small></div>'+
+   '<div class="planning-card-meta">#'+html(e.no||"—")+' · '+html(planner||"Planner not assigned")+'</div>'+
+   compact+'<div class="planning-card-status"><span>Staff: '+html(e.staffing?.status||"To plan")+'</span><span>Drinks: '+html(e.po?.status||e.drinkOrder||"To order")+'</span><span>CCLG: '+html(e.bookings?.CCG?.status||"Check")+'</span></div></div>'+
+   '<div class="planning-card-actions">'+button("Open","event",e.id)+
+   (canEditEvent(e)?button("Edit","edit-event",e.id):"")+
+   (canMove?button("Move","move",e.id):"")+'</div></article>';
+ };
+ let buckets=[];
+ if(PMode==="month"){
+  buckets=state.plans.filter(p=>p.start<=active.end&&p.end>=active.start).sort((a,b)=>a.start.localeCompare(b.start)).map(p=>({id:p.id,label:"Week · "+dateText(p.start)+" – "+dateText(p.end,true),rows:events.filter(e=>e.planId===p.id)}));
+  const included=new Set(buckets.flatMap(b=>b.rows.map(e=>e.id)));
+  const other=events.filter(e=>!included.has(e.id));
+  if(other.length)buckets.push({id:"",label:"Other planning periods",rows:other});
+ }else{
+  const days=[...new Set(events.map(e=>e.date))].sort();
+  buckets=days.map(day=>({id:"",label:dateText(day,true),rows:events.filter(e=>e.date===day)}));
+ }
+ const list=buckets.map(group=>'<section class="planning-week-lane" '+(canMove&&group.id?'data-plan-drop="'+html(group.id)+'"':"")+'>'+
+  '<header class="planning-week-heading"><strong>'+html(group.label)+'</strong><span>'+group.rows.length+' events'+(canMove&&group.id?' · drop an event here':"")+'</span></header>'+
+  '<div class="planning-card-grid">'+(group.rows.length?group.rows.map(card).join(""):'<p class="muted">No events allocated</p>')+'</div></section>').join("");
+ return '<section class="planning-dashboard" aria-label="Planning dashboard">'+kpi+
+  (list||'<p class="notice">No events in the selected period.</p>')+
+  (PMode==="month"&&canMove?'<p class="muted">Drag an event between allocated planning weeks, or use Move for keyboard access. The event date stays unchanged; a confirmation is required before warehouse and PO statuses are updated.</p>':"")+
+  '</section>';
+}
 function planViewV2() {
   const p=plan(),active=viewPeriod(),periodEvents=filteredPeriodEvents(active),es=visiblePlanEvents(periodEvents);
   return `<div class="bar"><h1>${PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
     ${dateControls("Planning view")}
-    ${PMode==="week"?button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"):""}
+    ${PMode==="week"?weekShiftIcon(-1)+weekShiftIcon(1):""}
     ${allowed("plan:manage")?'<details class="plan-actions"><summary>Week options</summary><div class="tools">'+button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import")+'</div></details>':""}
     ${button("View report","tab","Report")}${printButton("Print planning sheet","print-planning")}
     ${role==="Finance"?button("View staffing rates","finance-rates"):""}
@@ -1045,9 +1092,10 @@ function planViewV2() {
    <div class="tools compact-plan-filters">${viewFilters(true)}
   ${PMode==="month"?state.plans.filter(x=>x.start<=active.end&&x.end>=active.start).map(x=>button(dateText(x.start)+" – "+dateText(x.end),"jump-week",x.id)).join(""):""}</div>
   <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width" aria-label="Column width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing" aria-label="Row spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
-  ${PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
+  ${PMode!=="week"||browse?'<p class="muted">Dashboard view is for planning. Printing retains the full planning table.</p>':""}
    ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),rows=periodEvents.filter(e=>e.date.startsWith(key)),pax=rows.reduce((n,e)=>n+e.sessions.reduce((a,x)=>a+Number(x.pax||0),0),0);return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${rows.length}</b><span>events</span><small>${hour(pax)} guests</small></div>`;}).join("")}</section>`:""}
-  ${table(["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice","Furniture"],es.map(e=>{
+  ${planningDashboard(es,active)}
+  <div class="planning-print-source">${table(["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice","Furniture"],es.map(e=>{
     const s=statusRow(e,byId(state.plans,e.planId)||p),v=E.venueFor(state,e),other=e.planId!==p.id;
     const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
     const actual=e.waiterShifts?.length?result.actual/60:null,staffRec=M.staffingSuggestions(state,e);
@@ -1062,7 +1110,7 @@ function planViewV2() {
       ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
       ${td(orderSummary(e,"Drinks"))}${td(orderSummary(e,"CCLG"))}${td(flag(s.unit,"event-dispatch",e.id))}
        ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
-  }).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",15),"weekly compact-weekly "+planDetailView+"-view")}
+  }).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",15),"weekly compact-weekly "+planDetailView+"-view")}</div>
   <div class="legend" aria-label="Status key">${["Overdue","Needs review","Awaiting confirmation","Confirmed","Not required"].map(x=>flag(x)).join("")}</div>`;
 }
 function bookingV2(e,k) {
@@ -1725,6 +1773,30 @@ function render() {
   if(tab==="Plan")resizePlanningColumns();
   if(tab==="CCLG formulas")compareFormula();
 }
+let draggedPlanningEvent="";
+host.addEventListener("dragstart",ev=>{
+ const node=ev.target.closest?.("[data-event-card]");
+ if(!node||!allowed("plan:manage"))return;
+ draggedPlanningEvent=node.dataset.eventCard;
+ ev.dataTransfer.effectAllowed="move";
+ ev.dataTransfer.setData("text/plain",draggedPlanningEvent);
+});
+host.addEventListener("dragover",ev=>{
+ const target=ev.target.closest?.("[data-plan-drop]");
+ if(target&&draggedPlanningEvent&&allowed("plan:manage")){ev.preventDefault();ev.dataTransfer.dropEffect="move";}
+});
+host.addEventListener("drop",ev=>{
+ const target=ev.target.closest?.("[data-plan-drop]");
+ if(!target||!draggedPlanningEvent||!allowed("plan:manage"))return;
+ ev.preventDefault();
+ const id=draggedPlanningEvent,planId=target.dataset.planDrop;draggedPlanningEvent="";
+ const selected=event(id),period=byId(state.plans,planId);
+ if(!selected||!period||selected.planId===planId)return;
+ if(!window.confirm("Move "+eventLabel(selected)+" to planning period "+range(period)+"?\n\nIts EVENT DATE will not change. Warehouse dispatch and linked PO requirements may need review."))return;
+ E.moveEvent(state,id,planId);
+ store("Planning period changed; event date unchanged. Review affected PO and dispatch statuses.");
+});
+host.addEventListener("dragend",()=>{draggedPlanningEvent="";});
 host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
   const op=b.dataset.op, [id,sub]=String(b.dataset.id||"").split("|"), e=event(id);
