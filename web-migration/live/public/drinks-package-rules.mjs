@@ -277,13 +277,23 @@ export const catalogue={
 };
 export const softPackageModes=Object.freeze([
   {id:"No drinks",label:"No Drinks",description:"No soft drinks package selected; separate requirements can still be recorded."},
-  {id:"Soft Drink Package",label:"Soft Drink Package",description:"Full soft drinks service; guest/session demand remains calculated in Drinks PO."},
+  {id:"Soft Drink Package",label:"Full Soft Drink Package",description:"Unlimited bar soft drinks PLUS table juices, still water and sparkling water. PO quantities remain formula-calculated."},
   {id:"Table Drink Package",label:"Table Drinks Only",description:"Table juice and bottled water service; not a full soft-drinks bar package."}
 ]);
+// Confirmed Full Soft Drink Package entitlement (user-approved).
+// Unlimited means no cap on bar-soft-drink service, NOT an unbounded procurement quantity.
+// Gold/Silver soft brochures have their own "choose any 3" rules and are NOT this mode.
+export const softRulesVersion="full-soft-unlimited-table-included-v1";
+export const softServiceRules=Object.freeze({
+  "No drinks":Object.freeze({barSoftDrinks:"none",barChoiceLimit:0,tableJuices:false,stillWater:false,sparklingWater:false,poQuantityBasis:"not_included"}),
+  "Soft Drink Package":Object.freeze({barSoftDrinks:"unlimited",barChoiceLimit:null,tableJuices:true,stillWater:true,sparklingWater:true,poQuantityBasis:"existing_calculated_demand",source:"confirmed"}),
+  "Table Drink Package":Object.freeze({barSoftDrinks:"none",barChoiceLimit:0,tableJuices:true,stillWater:true,sparklingWater:true,poQuantityBasis:"existing_calculated_demand"})
+});
+export const softEntitlementFor=base=>softServiceRules[base]||softServiceRules["No drinks"];
 export const softOptions=Object.freeze({
-  fizzy:["Coke","Diet Coke","Coke Zero","Lemonade"],
+  fizzy:["Coke","Diet Coke","Coke Zero","Lemonade","Fanta","Sprite"],
   water:["Still water","Sparkling water"],
-  juices:["Fruit juice (variety to confirm)","Jug of juice on the table"],
+  juices:["Orange juice","Apple juice","Cranberry juice","Tropical juice","Lychee juice","Passion fruit juice","Pineapple juice","Guava juice","Other juice (planner to confirm)","Jug of juice on the table"],
   mixers:["Tonic water","Ginger ale","Soda"]
 });
 const tiers=new Map(catalogue.packages.map(p=>[p.code,p]));
@@ -293,7 +303,10 @@ export function selectionGroups(tierId,base){
  if(base==="Soft Drink Package"||base==="Table Drink Package"){
   for(const [id,options] of Object.entries(softOptions)){
    if(base==="Table Drink Package"&&!["water","juices"].includes(id))continue;
-   out.push({id,label:({fizzy:"Soft drinks",water:"Water",juices:"Juices",mixers:"Mixers"})[id],options,limit:null,source:"Shared extras reference; final soft package entitlements pending"});
+   const bar=id==="fizzy"||id==="mixers";
+   out.push({id,label:({fizzy:"Bar soft drinks",water:"Table water",juices:"Table juices",mixers:"Bar mixers"})[id],
+    options,limit:null,service:bar?"bar":"table",
+    source:base==="Soft Drink Package"?"Confirmed full soft service; choice list is a product-mapping reference":"Table drinks only; product quantities require review"});
   }
  }
  const p=tierFor(tierId);
@@ -344,7 +357,7 @@ export function normalisePackageEntry(value){
   if(limits&&names.length>limits[id])throw Error("Too many "+id+" for this package.");
   if(names.length)cocktailChoices[id]=names;
  }
- return {base,alcohol,tier,catalogueVersion:catalogue.schema_version,entryMode:"manual",selected,notes,...cocktailChoices};
+ return {base,alcohol,tier,catalogueVersion:catalogue.schema_version,softRulesVersion,entryMode:"manual",selected,notes,...cocktailChoices};
 }
 export function selectionProgress(entry){
  const groups=selectionGroups(entry?.tier,entry?.base);
