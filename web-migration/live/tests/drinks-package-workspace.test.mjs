@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {
- catalogue,softPackageModes,selectionGroups,normalisePackageEntry,selectionProgress
+ catalogue,softPackageModes,softRulesVersion,softEntitlementFor,softOptions,selectionGroups,normalisePackageEntry,selectionProgress
 } from "../public/drinks-package-rules.mjs";
 const planning=readFileSync(new URL("../public/planning.mjs",import.meta.url),"utf8");
 const app=readFileSync(new URL("../public/app.mjs",import.meta.url),"utf8");
@@ -17,6 +17,41 @@ test("Soft Drink packages remain separate from priced alcohol tiers",()=>{
  const soft=selectionGroups("","Table Drink Package");
  assert.deepEqual(soft.map(x=>x.id),["water","juices"]);
  assert.equal(soft.every(x=>x.limit==null),true);
+});
+
+test("Confirmed Full Soft Drink Package includes unlimited bar and all table drinks",()=>{
+ const full=softEntitlementFor("Soft Drink Package");
+ assert.equal(full.barSoftDrinks,"unlimited");
+ assert.equal(full.barChoiceLimit,null);
+ assert.equal(full.tableJuices,true);
+ assert.equal(full.stillWater,true);
+ assert.equal(full.sparklingWater,true);
+ assert.equal(full.poQuantityBasis,"existing_calculated_demand");
+ assert.equal(softRulesVersion,"full-soft-unlimited-table-included-v1");
+ assert.equal(softEntitlementFor("Table Drink Package").barSoftDrinks,"none");
+ assert.equal(softEntitlementFor("Table Drink Package").tableJuices,true);
+ assert.equal(softEntitlementFor("No drinks").tableJuices,false);
+ assert.equal(softEntitlementFor("No drinks").stillWater,false);
+ assert.equal(softEntitlementFor("No drinks").sparklingWater,false);
+ const fullGroups=selectionGroups("","Soft Drink Package");
+ assert.deepEqual(fullGroups.filter(g=>g.service==="bar").map(g=>g.id),["fizzy","mixers"]);
+ assert.deepEqual(fullGroups.filter(g=>g.service==="table").map(g=>g.id),["water","juices"]);
+ assert.equal(fullGroups.every(g=>g.limit===null),true,"Unlimited bar is not subject to a flavour-choice limit");
+ assert.ok(softOptions.fizzy.includes("Fanta")&&softOptions.fizzy.includes("Sprite"));
+ assert.ok(softOptions.juices.includes("Fruit juice (variety to confirm)"),"Previously saved draft flavours remain valid");
+});
+
+test("Full mode roundtrip keeps a legacy drink selection and its rule version",()=>{
+ const entry=normalisePackageEntry({
+  base:"Soft Drink Package",alcohol:false,
+  selected:{fizzy:["Coke","Sprite","Fanta"],water:["Still water","Sparkling water"],juices:["Jug of juice on the table"]}
+ });
+ assert.equal(entry.base,"Soft Drink Package");
+ assert.equal(entry.softRulesVersion,softRulesVersion);
+ assert.equal(entry.selected.fizzy.length,3);
+ assert.equal(entry.selected.water.length,2);
+ assert.equal(entry.selected.juices.length,1);
+ assert.throws(()=>normalisePackageEntry({base:"Table Drink Package",alcohol:false,selected:{fizzy:["Coke"]}}),/not available/);
 });
 
 test("Tier selections follow brochure count limits and available brands",()=>{
@@ -35,6 +70,7 @@ test("Manual event selections are saved as validated drafts, never auto-ordering
  });
  assert.equal(entry.entryMode,"manual");
  assert.equal(entry.catalogueVersion,"2026-v3-draft-1");
+ assert.equal(entry.softRulesVersion,"full-soft-unlimited-table-included-v1");
  assert.equal(entry.selected.fizzy[0],"Coke");
  assert.equal(entry.selected.beer[0],"Corona");
  assert.equal(selectionProgress(entry).find(x=>x.id==="beer").count,1);
