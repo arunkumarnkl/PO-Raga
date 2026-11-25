@@ -397,6 +397,16 @@ export function normalisePackageEntry(value,packageSession="Dinner"){
   if(group.limit!=null&&list.length>group.limit)throw Error("Too many choices for "+group.label+".");
   if(list.length)selected[id]=list;
  }
+ const selectedProductIds={};
+ if(value.selectedProductIds!=null){
+  if(typeof value.selectedProductIds!=="object"||Array.isArray(value.selectedProductIds)||Object.keys(value.selectedProductIds).length>150)throw Error("Invalid package Product ID mapping.");
+  for(const [choice,id] of Object.entries(value.selectedProductIds)){
+   const [groupId,label]=choice.split("|");
+   if(!groupId||!label||!valid[groupId]||!(selected[groupId]||[]).includes(label)||!/^\\d{1,8}$/.test(String(id)))
+    throw Error("Package Product ID must match a selected drink.");
+   selectedProductIds[choice]=String(id);
+  }
+ }
  const inputText=(v,max)=>typeof v==="string"?v.trim().slice(0,max):"";
  const notes=inputText(value.notes,1200);
  const cocktailChoices={};
@@ -408,7 +418,7 @@ export function normalisePackageEntry(value,packageSession="Dinner"){
   if(limits&&names.length>limits[id])throw Error("Too many "+id+" for this package.");
   if(names.length)cocktailChoices[id]=names;
  }
- return {base,alcohol,tier,catalogueVersion:catalogue.schema_version,softRulesVersion,entryMode:"manual",selected,notes,tableAdditions:normaliseTableDrinkAdditions(value.tableAdditions,packageSession),...cocktailChoices};
+ return {base,alcohol,tier,catalogueVersion:catalogue.schema_version,softRulesVersion,entryMode:"manual",selected,selectedProductIds,notes,tableAdditions:normaliseTableDrinkAdditions(value.tableAdditions,packageSession),...cocktailChoices};
 }
 export function selectionProgress(entry){
  const groups=selectionGroups(entry?.tier,entry?.base);
