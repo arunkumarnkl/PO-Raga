@@ -74,3 +74,30 @@ test("Word Event Sheet extraction recognises event name and breakfast headcount"
  assert.equal(sheet.sessions.Breakfast?.pax,120);
  assert.equal(sheet.sessions.Dinner?.pax,180);
 });
+
+
+test("Dashboard row order uses date then natural Event No order",()=>{
+ const start=planning.indexOf("function sortPlanningEvents(");
+ const end=planning.indexOf("function planningDashboard(",start);
+ assert.ok(start>=0&&end>start,"sort helper must exist");
+ const sort=new Function(planning.slice(start,end)+"; return sortPlanningEvents;")();
+ const rows=[
+  {id:"e-4",date:"2026-11-26",no:"2"},
+  {id:"e-3",date:"2026-11-25",no:"10"},
+  {id:"e-1",date:"2026-11-25",no:"1"},
+  {id:"e-2",date:"2026-11-25",no:"2"}
+ ];
+ assert.deepEqual(sort(rows).map(e=>e.id),["e-1","e-2","e-3","e-4"]);
+ assert.equal(rows[0].id,"e-4","sorting must not mutate the original event collection");
+});
+
+test("Dashboard uses highlighted day groups and one table row per event",()=>{
+ assert.match(planning,/planning-day-heading/);
+ assert.match(planning,/planning-day-table/);
+ assert.match(planning,/planning-event-row/);
+ assert.match(planning,/data-event-number/);
+ assert.match(planning,/dayEvents\.map\(row\)/);
+ assert.match(planning,/planningDashboard\(es,active\)/);
+ assert.match(styles,/\.planning-day-heading\{[^}]*border-left:4px solid/);
+ assert.match(styles,/\.planning-day-table/);
+});
