@@ -38,6 +38,7 @@ function installTitleEditors(admin){
   for(const id of ["open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
+  setWorkspacePageTitle(({"planning-workspace":"Weekly Planning Sheet","po-workspace":"Drinks PO","po-history":"Saved PO & History","recipe-catalogue":"Recipe Book","admin-studio":"Admin Settings"})[active]||"Ragasaan Workspace");
  }
 function recipeResults(){
  const query=$("recipe-filter").value.trim().toLowerCase(),out=$("recipe-results");
@@ -113,7 +114,8 @@ function paintCompanyLogo(){
  image.hidden=!visible;
 }
 function setCompanyLogo(value){logoVersion++;companyLogo=value||null;paintCompanyLogo();}
-function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";if(id!=="workspace")companyLogo=null;paintCompanyLogo();}
+function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";$("workspace-page-title").hidden=id!=="workspace";if(id!=="workspace")companyLogo=null;paintCompanyLogo();}
+function setWorkspacePageTitle(title){const node=$("workspace-page-title");node.textContent=String(title||"Weekly Planning Sheet");node.hidden=$("workspace").hidden;}
 async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
@@ -170,6 +172,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      }
      if(!shadow.querySelector("#planning-shell")){
       const shell=document.createElement("div");shell.id="planning-shell";
+      shell.classList.add("planning-embedded");
       shell.innerHTML='<span id="role-label" hidden></span><nav id="navigation" aria-label="Planning view"></nav><div id="notice" role="status" aria-live="polite" hidden></div><div id="screen"><p>Loading weekly planning…</p></div><dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><section id="print-area" aria-label="Planning print layout"></section>';
       shadow.append(shell);
      }
@@ -179,7 +182,8 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
       plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
       historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
-      onPlanningTab:(next)=>{for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
+      onPlanningTitle:(title)=>setWorkspacePageTitle(title),
+      onPlanningTab:(next)=>{setWorkspacePageTitle(({"Plan":"Weekly Planning Sheet","Report":"Planning Report","CCLG":"CCLG PO","Linen":"Linen PO","Furniture":"Furniture PO","Ice":"Ice PO","Stock":"Stock & Orders","Dispatch":"Warehouse Dispatch"})[next]||next);for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
       onOpenPO:async(event,options={})=>{
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
        await poUI.openPlanning(context,options);
@@ -215,8 +219,7 @@ async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
  signedIn=profile;const label=profile.username+" · "+(profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Planner");
  $("who").textContent=label;
- $("self-account").hidden=profile.role==="Admin";
- $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
+ // Keep both account actions at the bottom of the left navigation for every role.
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
  try{applyWorkspaceAppearance(await call("/api/po/workspace-settings"));}catch{applyWorkspaceAppearance(null);}
  $("cancel-password").hidden=false;show("workspace");
