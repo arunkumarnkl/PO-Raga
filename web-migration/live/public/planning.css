@@ -434,3 +434,9 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .cclg-extra-row select[data-extra-base]{width:calc(100% - 32px);display:inline-block;font-size:11px;min-height:27px}
 .cclg-extra-row .cclg-extra-remove{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;border:1px solid var(--line);background:transparent;color:var(--danger,#853b3b);padding:0;min-height:23px;height:23px;width:23px;margin-left:4px;font-size:16px;font-weight:600}
 .cclg-extra-row :is(input[data-extra-line="variety"],select[data-extra-line="source"]){width:100%;min-width:0;font-size:11px;min-height:27px;height:27px;padding:3px 5px}
+
+/* Compact combined Add / Import entry and Staffing Management action list. */
+.event-entry-choice{display:flex;flex-wrap:wrap;gap:9px;margin:10px 0}
+.event-entry-choice button{min-height:34px;padding:6px 10px}
+.staffing-workspace-list td:last-child{min-width:240px;white-space:normal}
+.staffing-workspace-list td:last-child button{margin:2px;min-height:29px;padding:4px 7px;font-size:11px}
