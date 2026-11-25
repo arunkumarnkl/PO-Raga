@@ -35,7 +35,7 @@ function installTitleEditors(admin){
    if(id===active)$(toolButtons[i]).setAttribute("aria-current","page");
    else $(toolButtons[i]).removeAttribute("aria-current");
   });
-  for(const id of ["open-drinks-packages","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch"])$(id).removeAttribute("aria-current");
+  for(const id of ["open-drinks-packages","open-special-requests","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
  }
@@ -179,7 +179,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
       plannerContactId:signedIn?.plannerContactId||"",plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
       historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
-      onPlanningTab:(next)=>{for(const id of ["open-planning","open-staffing","open-drinks-packages","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":next==="Staffing"?"open-staffing":next==="Packages"?"open-drinks-packages":"open-planning").setAttribute("aria-current","page");},
+      onPlanningTab:(next)=>{for(const id of ["open-planning","open-staffing","open-drinks-packages","open-special-requests","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":next==="Staffing"?"open-staffing":next==="Packages"?"open-drinks-packages":next==="Special Requests"?"open-special-requests":"open-planning").setAttribute("aria-current","page");},
       onOpenPO:async(event,options={})=>{
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
        await poUI.openPlanning(context,options);
@@ -199,8 +199,8 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   if(epoch!==planningEpoch)return;
   if(marker&&marker!=="fresh-order")await planningUI.refresh(planId,marker);
   if(epoch!==planningEpoch)return;
-  const activeButton=tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="Staffing"?"open-staffing":tab==="Packages"?"open-drinks-packages":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
-  for(const id of ["open-planning","open-staffing","open-drinks-packages","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
+  const activeButton=tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="Staffing"?"open-staffing":tab==="Packages"?"open-drinks-packages":tab==="Special Requests"?"open-special-requests":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
+  for(const id of ["open-planning","open-staffing","open-drinks-packages","open-special-requests","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
   $(activeButton)?.setAttribute("aria-current","page");
   setThemeScope(tab==="CCLG"?"cclg":tab==="Linen"?"linen":tab==="Furniture"?"linen":tab==="Ice"?"linen":"planning");
   if(marker==="fresh-order")planningUI.startOrder?.(tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":tab==="Ice"?"Ice":"CCLG");
@@ -228,6 +228,7 @@ async function showProfile(profile){
  $("open-planning-report").hidden=$("open-planning").hidden;
  $("open-staffing").hidden=$("open-planning").hidden;
  $("open-drinks-packages").hidden=$("open-planning").hidden;
+ $("open-special-requests").hidden=$("open-planning").hidden;
  $("open-planning-admin").hidden=true;
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
  $("open-cclg").hidden=profile.planningOnly||!can(profile,"orders")||!can(profile,"planning");
@@ -249,7 +250,7 @@ async function showProfile(profile){
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
   if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
   if(workspace==="planning"&&!$("open-planning").hidden){
-   const section=query.get("section")||"Plan",tab=({report:"Report",staffing:"Staffing",packages:"Packages",cclg:"CCLG",stock:"Stock",dispatch:"Dispatch",admin:"Admin",plan:"Plan"})[section.toLowerCase()]||"Plan";
+   const section=query.get("section")||"Plan",tab=({report:"Report",staffing:"Staffing",packages:"Packages",requests:"Special Requests",cclg:"CCLG",stock:"Stock",dispatch:"Dispatch",admin:"Admin",plan:"Plan"})[section.toLowerCase()]||"Plan";
    if(section==="warehouse"&&!$("open-admin-studio").hidden&&can(profile,"ingredients")){$("open-admin-studio").click();return;}
    if(profile.role==="Admin"&&(section==="users"||section==="admin")){document.querySelector('[data-admin-tab="users"]').click();return;}
    await openPlanningPanel(tab,query.get("plan")||null,query.get("returned")||null);
@@ -397,6 +398,7 @@ $("logout").addEventListener("click",async()=>{
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
 $("open-staffing").addEventListener("click",()=>openPlanningPanel("Staffing"));
 $("open-drinks-packages").addEventListener("click",()=>openPlanningPanel("Packages"));
+$("open-special-requests").addEventListener("click",()=>openPlanningPanel("Special Requests"));
 $("open-cclg").addEventListener("click",()=>openPlanningPanel("CCLG",null,"fresh-order"));
 $("open-linen").addEventListener("click",()=>openPlanningPanel("Linen",null,"fresh-order"));
 $("open-furniture").addEventListener("click",()=>openPlanningPanel("Furniture",null,"fresh-order"));
