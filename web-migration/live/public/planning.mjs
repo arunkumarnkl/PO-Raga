@@ -32,7 +32,7 @@ const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"U
 const localKey="raga-planning-view";
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let venueFilters={},standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
-let packageSection="soft",packageEventId="",packageSession="Dinner",softPreviewBase="",alcoholPreviewTier="";
+let packageSection="soft",packageEventId="",packageSession="Dinner",softPreviewBase="",alcoholPreviewTier=null;
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
 async function api(path="/api/planning",input,method="POST"){
   const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
@@ -1110,18 +1110,18 @@ function planningDashboard(events,active){
 
 function drinksPackageWorkspace(){
  const es=sortPlanningEvents(state.events.filter(e=>!e.deleted));
- if(!es.some(e=>e.id===packageEventId)){packageEventId=es[0]?.id||"";packageSession="Dinner";softPreviewBase="";alcoholPreviewTier="";}
+ if(!es.some(e=>e.id===packageEventId)){packageEventId=es[0]?.id||"";packageSession="Dinner";softPreviewBase="";alcoholPreviewTier=null;}
  const e=event(packageEventId);
  const sessionList=["Breakfast + Lunch","Reception","Dinner","Hi Tea","Late Night Snack"];
  if(!sessionList.includes(packageSession))packageSession="Dinner";
  const stored=e?.drinkPackages?.[packageSession]||{base:"No drinks",alcohol:false,tier:"",selected:{}};
  const chosenBase=softPreviewBase||stored.base||"No drinks";
- const chosenTier=alcoholPreviewTier||stored.tier||"";
+ const chosenTier=alcoholPreviewTier===null?(stored.tier||""):alcoholPreviewTier;
  const entry={...stored,base:chosenBase,tier:chosenTier,alcohol:!!chosenTier};
  const editable=Boolean(e&&canEditEvent(e));
  const eventOptions=es.map(x=>[x.id,dateText(x.date,true)+" · "+(x.no||"No number")+" · "+(E.venueFor(state,x)?.name||"Venue not set")]);
  const header='<div class="bar"><div><h1>Drinks Packages</h1><p class="muted">Soft Drinks and Alcohol packages · 2026 reference catalogue</p></div>'+
-   '<div class="tools">'+button("Weekly Planning","tab","Plan")+button("Drinks PO","tab","Build")+'</div></div>';
+   '<div class="tools">'+button("Weekly Planning","tab","Plan")+(allowed("unit:manage")?button("Drinks PO","tab","Build"):"")+'</div></div>';
  const categoryNav='<nav class="package-view-nav" aria-label="Package categories">'+
    button("Soft Drinks Package","package-section","soft",packageSection==="soft"?"primary":"")+
    button("Alcohol Drinks Package","package-section","alcohol",packageSection==="alcohol"?"primary":"")+'</nav>';
@@ -1150,7 +1150,7 @@ function drinksPackageWorkspace(){
     '<label class="package-option"><input type="checkbox" name="package-choice-'+html(g.id)+'" value="'+html(label)+'"'+(previously.includes(label)?" checked":"")+(editable?"":" disabled")+'><span>'+html(label)+'</span></label>').join("")+'</div></fieldset>';
  }).join("");
  const tiers=tierFor(chosenTier);
- const progress=tiers?selectionProgress({...entry,selected:stored.tier===chosenTier?stored.selected:{}});
+ const progress=tiers?selectionProgress({...entry,selected:stored.tier===chosenTier?stored.selected:{}}):[];
  const summary=packageSection==="alcohol"&&tiers?
   '<div class="package-tier-summary"><strong>'+html(tiers.display_name)+' · Choice limits</strong>'+
     '<div class="package-limit-row">'+progress.filter(p=>p.limit!=null).map(p=>
@@ -1183,7 +1183,7 @@ function saveDrinksPackageDraft(form){
  const input=new FormData(form);
  const prev=e.drinkPackages?.[packageSession]||{base:"No drinks",alcohol:false,selected:{}};
  const base=packageSection==="soft"?(softPreviewBase||val(input,"softBase")||"No drinks"):prev.base||"No drinks";
- const tier=packageSection==="alcohol"?(alcoholPreviewTier||val(input,"alcoholTier")):prev.tier||"";
+ const tier=packageSection==="alcohol"?(alcoholPreviewTier===null?val(input,"alcoholTier"):alcoholPreviewTier):(prev.tier||"");
  const selected={...(prev.selected||{})};
  const softKeys=["fizzy","water","juices","mixers"];
  for(const key of Object.keys(selected))if(packageSection==="soft"?softKeys.includes(key):!softKeys.includes(key))delete selected[key];
