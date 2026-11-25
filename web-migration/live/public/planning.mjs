@@ -356,7 +356,7 @@ function editEvent(existing) {
     field("no","Event number (optional)",x.manualNo?x.no:"","text",'maxlength="48"')+
     field("date","Event date",x.date,"date","required")+
     field("venueName","Venue name (select or type)",chosenVenue?.name||"","text",'list="venue-name-options" maxlength="150" required')+
-    field("venueLocation","Location / address (new venue)",chosenVenue?.location||"","text",'maxlength="200"')+
+    field("venueLocation","Location / address (new venue)",chosenVenue?.location||chosenVenue?.address||"","text",'maxlength="200"')+
     select("planner","Planner / contact on the day",people,x.plannerId,role==="Planner"?"disabled":"")+
     field("arrivalTime","Arrival time (optional)",x.arrivalTime||"","time")+
     field("hall","Hall / function room",x.hall||"","text",'list="hall-options" maxlength="65"')
