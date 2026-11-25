@@ -7,22 +7,10 @@ export const catalogue={
   "schema_version": "2026-v3-draft-1",
   "status": "reference-specification-only",
   "source": {
-    "filename": "Dp 2026 v3.pdf",
-    "pages": 1,
-    "reference_label": "Ragasaan Drink Packages 2026 v3",
-    "source_date": "unspecified"
+    "reference_label": "Ragasaan Drink Packages 2026 v3"
   },
   "currency": "GBP",
   "prices_exclude_vat": true,
-  "prices_may_be_per_guest": true,
-  "package_duration_hours": {
-    "value": 6,
-    "applicability": "pending_confirmation"
-  },
-  "minimum_guests": {
-    "value": 200,
-    "applicability": "pending_confirmation"
-  },
   "packages": [
     {
       "code": "GOLD",
@@ -285,104 +273,6 @@ export const catalogue={
         "select": 1
       }
     }
-  ],
-  "shared_unlimited_extras": {
-    "scope": "pending_confirmation_of_all_three_packages",
-    "soft_drinks": [
-      "Coke",
-      "Diet Coke",
-      "Coke Zero",
-      "Lemonade",
-      "Still water",
-      "Sparkling water",
-      "Jug of juice on the table"
-    ],
-    "mixers": [
-      "Fruit juices",
-      "Tonic waters",
-      "Ginger ale",
-      "Soda",
-      "Cocktail syrups",
-      "Bitters",
-      "Purées",
-      "Ice"
-    ],
-    "garnishes": [
-      "Fresh berries and citrus",
-      "Fresh mint leaves",
-      "Fresh limes and lemons"
-    ],
-    "accessories": [
-      "Straws and stirrers",
-      "Napkins",
-      "Bar caddies",
-      "Cocktail shaker set",
-      "Jiggers",
-      "Bottle openers",
-      "Printed menu"
-    ],
-    "stock_ordering": "Unlimited package entitlement does not mean unlimited purchase quantity; use existing demand formulas"
-  },
-  "optional_addons": [
-    {
-      "name": "Wine served to table",
-      "amount_gbp": 2,
-      "unit": "per guest",
-      "source": "T&C box"
-    }
-  ],
-  "charges": [
-    {
-      "name": "Bar staff",
-      "amount_gbp": 225,
-      "unit": "per staff",
-      "max_shift_hours": 8
-    },
-    {
-      "name": "Mixologist",
-      "amount_gbp": 400,
-      "unit": "per staff",
-      "max_shift_hours": 8
-    },
-    {
-      "name": "Logistics & Transport",
-      "amount_gbp": 750,
-      "unit": "unit not stated in brochure"
-    },
-    {
-      "name": "Optional drinks/wine waiter",
-      "amount_gbp": 200,
-      "unit": "per staff",
-      "max_shift_hours": 6
-    }
-  ],
-  "terms": [
-    "Off-menu requests may be accommodated when possible within price range and limited quantities",
-    "All items subject to market availability; similar alternatives may be substituted if unavailable",
-    "Additional charges may apply for special glassware"
-  ],
-  "engineering_rules": {
-    "manual_entry_default": true,
-    "auto_select_mode_enabled": false,
-    "auto_deploy": false,
-    "validate_selections_against_entitlement": true,
-    "validate_no_duplicate_choice": true,
-    "product_id_required_for_po_commit": true,
-    "stock_demand_source": "existing Drinks PO calculation; not the selection slot count",
-    "preserve_manual_choices_on_mode_switch": true,
-    "event_package_scope": "pending confirmation: event-wide vs per-session charge/limits",
-    "linked_event_group_pricing": "pending confirmation",
-    "no_automatic_finance_charges_until_approved": true,
-    "keep_package_version_on_saved_event": true
-  },
-  "unresolved_questions": [
-    "Does 6-hour duration, minimum 200 guests and £/guest pricing apply to all packages?",
-    "Does '1/2/3 cocktail/mocktail' mean number of selectable recipes, not drinks served per guest?",
-    "Is Diamond's choose two shots total, and Platinum two tequila plus two liqueurs?",
-    "Are shared 'Unlimited Extras' included in Gold, Diamond and Platinum alike?",
-    "For Gold, is one of Tequila Silver/Gold selected or are both included?",
-    "Does package apply once across event sessions, or separately priced per meal/session?",
-    "Are Gold cocktail/mocktail selections available all 6 hours or a distinct time window?"
   ]
 };
 export const softPackageModes=Object.freeze([
