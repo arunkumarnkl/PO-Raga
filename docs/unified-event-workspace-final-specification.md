@@ -47,6 +47,7 @@ On desktop: compact left section ribbon (22–25%), central document/canvas prev
 - Inline edit within the selected canvas section with Save / Cancel / Propose change, a compact field layout, live preview and a visible version/change indicator. Distinguish unsubmitted draft changes from approved snapshots.
 - A4 paper preview uses company logo, page numbering, date and Event No; controlled page breaks, repeated section headers, consistent output across browser print/PDF. Never truncate text, overlap fields or silently resize up to fill whitespace.
 - On final release, generate an immutable read-only operational snapshot for Ops and Kitchen. Planning updates that affect released content must trigger re-review; prior versions remain available.
+- **Uploaded Event Sheet setup/info design:** preserve the two-column *Setup (location)* | *Note* sections with room-specific arrangements, a highlighted Information block, inline per-cell **Linked data / Sync** badges and reviewer controls. Use the reviewed attachment mapping in [Event Sheet cell routing and sync appendix](./event-sheet-setup-cell-routing-spec.md). These mapping badges are for on-screen editing; clean print/PDF shows approved operational notes, not implementation instructions.
 
 ## 4. Event type and welcome templates
 - Event types configurable in Admin: Wedding Reception, Wedding Ceremony, Sangeet, Mehndi, Corporate, Birthday, Anniversary, Private Function, Other.
@@ -157,6 +158,8 @@ Menus should be accessed through a single authenticated, server-authorised integ
 - [ ] Opening event shows a company-branded, paginated A4 canvas with section navigation, editable details and non-overlapping print/PDF output.
 - [ ] Guest/session/menu/venue/planner fields prefill across app; changing a reviewed field updates connected flows without duplication.
 - [ ] Wedding/Sangeet/Corporate dynamic input appears with editable welcome note.
+- [ ] The supplied two-column Venue/Setup and Information design is present, with stage/ballroom arrangements, table- and bar-drinks, signage/menu card, parking/accommodation/favours, cloakroom, client/venue contacts, floor plan and private contract PDF upload; user-visible linked-data badges show canonical source/target and review state.
+- [ ] Mandatory timeline fields (venue access, meal/course service start and finish, bar open/close and last orders with 15-minute gap, final carriages) are complete before operational finalisation; validation handles overnight service and closing shifts.
 - [ ] Breakfast/Lunch/Reception/Dinner and other sessions support style, course, timing and special requests.
 - [ ] Client menu edits create reviewable proposals; allergen master cannot be modified by client.
 - [ ] **Only one Menu & Allergen Approval section and one approval button per actor** are shown. The client approves the menu and acknowledges the visible allergen details together; a trained/authorised reviewer verifies allergens before the planner’s combined approval. Both decisions reference the same composite version.
@@ -172,6 +175,9 @@ Menus should be accessed through a single authenticated, server-authorised integ
 - [ ] End-to-end test suite, staging database restore and print/PDF comparison pass.
 - [ ] PO-Raga PR #85 (header), #86 (staffing/event import), #87 (dashboard), and #84 (allergen spec) are reconciled before implementation merge; do not force-merge conflicting branches.
 - [ ] A separate human approval explicitly authorises production deployment.
+
+## Reference: Uploaded Event Sheet mapping
+The approved Event Workspace design is supplemented by [`docs/event-sheet-setup-cell-routing-spec.md`](./event-sheet-setup-cell-routing-spec.md), derived from the user's `esheet 1.docx`. It defines each location/setup and information note cell, field-level routing, source-of-truth, print behaviour, mandatory timeline inputs, and a short list of unresolved interpretation questions. This appendix is **not an implemented route, UI screen or D1 migration**.
 
 ## 14. Sign-off record
 **Approved functional decisions:** Six choices supplied by the product owner, plus the single-link Event Sheet/Menu Studio requirement and the combined Menu & Allergen Approval requirement. This document finalises the **design specification**, not the software implementation.
