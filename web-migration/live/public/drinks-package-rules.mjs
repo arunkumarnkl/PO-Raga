@@ -326,7 +326,7 @@ export function selectionGroups(tierId,base){
  return out;
 }
 // Product IDs are the existing D1 ingredient-master IDs. Never invent an ID from a menu label.
-export const tableDrinkCategories=Object.freeze(["Water","Juices","Soft Drinks","Mixers"]);
+export const tableDrinkCategories=Object.freeze(["Water","Juices","Soft Drinks","Mixers","Wines"]);
 const textClean=x=>String(x??"").trim().replace(/\s+/g," ");
 const nameKey=x=>textClean(x).toLowerCase().replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
 export function packageProductCategoryAllowed(group,category){
