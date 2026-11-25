@@ -2150,6 +2150,7 @@ function render() {
   $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Packages"?drinksPackageWorkspace():tab==="Special Requests"?specialRequestsView():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
   if(tab==="Packages"&&!packageProductsLoaded&&!packageProductsLoading)loadPackageProducts();
+  if(tab==="Packages"&&packageEventId&&invitesFor!==packageEventId&&!inviteBusy)loadPackageInvites();
   if(tab==="CCLG formulas")compareFormula();
 }
 let draggedPlanningEvent="";
@@ -2184,6 +2185,10 @@ host.addEventListener("click",ev=>{
    case "add-table-drink":if(tab==="Packages"&&packageSection==="soft"&&canEditEvent(event(packageEventId)))$("package-table-rows")?.insertAdjacentHTML("beforeend",tableDrinkEditorRow());break;
    case "remove-table-drink":{const n=ev.target.closest("[data-table-drink-row]");if(n&&canEditEvent(event(packageEventId)))n.remove();}break;
    case "refresh-package-products":packageProductsLoaded=false;packageProducts=[];loadPackageProducts();break;
+   case "send-package-invite":createPackageInvite();break;
+   case "review-package-invite":reviewPackageInvite(id);break;
+   case "revoke-package-invite":revokePackageInvite(id);break;
+   case "copy-package-link":if(latestShareLink)navigator.clipboard.writeText(latestShareLink).then(()=>say("Client link copied.")).catch(()=>say("Copy the link from the text box."));break;
    case "plan-detail":if(["overview","staffing","orders"].includes(id)){planDetailView=id;render();}break;
     case "move-week":{const i=state.plans.findIndex(x=>x.id===state.selected),next=state.plans[i+Number(id)];if(next){state.selected=next.id;month=next.start.slice(0,7);year=month.slice(0,4);render();}break;}
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";render();}break;
@@ -2295,8 +2300,8 @@ host.addEventListener("change",ev=>{
  if(ev.target?.dataset?.specialStatus){specialStatus=ev.target.value;render();return;}
  const context=ev.target?.dataset?.packageContext;
  if(context&&tab==="Packages"){
-  if(context==="event"){packageEventId=ev.target.value;packageSession="Dinner";softPreviewBase="";alcoholPreviewTier="";}
-  if(context==="session"){packageSession=ev.target.value;softPreviewBase="";alcoholPreviewTier="";}
+  if(context==="event"){packageEventId=ev.target.value;packageSession="Dinner";softPreviewBase="";alcoholPreviewTier=null;invitesFor="";}
+  if(context==="session"){packageSession=ev.target.value;softPreviewBase="";alcoholPreviewTier=null;}
   if(context==="soft-base")softPreviewBase=ev.target.value;
   if(context==="tier")alcoholPreviewTier=ev.target.value;
   render();return;
