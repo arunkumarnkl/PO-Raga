@@ -33,6 +33,7 @@ const localKey="raga-planning-view";
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let venueFilters={},standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
 let packageSection="soft",packageEventId="",packageSession="Dinner",softPreviewBase="",alcoholPreviewTier=null;
+let specialEventId="",specialStatus="All";
 let packageProducts=[],packageProductsLoaded=false,packageProductsLoading=false,packageProductsError="";
 async function loadPackageProducts(){
  if(packageProductsLoading)return;
@@ -351,7 +352,7 @@ function eventDetails(e) {
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <h3>Linked purchase orders</h3><p class="muted">Open an order to load this event’s saved venue, date, planner/contact, halls, sessions, packages and applicable calculation defaults. Saved orders retain their revisions and require review before changes are issued.</p><div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${button("Drinks Packages","event-packages",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload / Merge Event Sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${allowed("po:view")||editOwn(e)&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Build Drinks PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <h3>Linked purchase orders</h3><p class="muted">Open an order to load this event’s saved venue, date, planner/contact, halls, sessions, packages and applicable calculation defaults. Saved orders retain their revisions and require review before changes are issued.</p><div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${button("Drinks Packages","event-packages",e.id)}${button("Special Requests","event-special",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload / Merge Event Sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${allowed("po:view")||editOwn(e)&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Build Drinks PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function eventEntryPanel(){
  if(rights.add===false&&!allowed("plan:edit"))return;
@@ -1296,6 +1297,86 @@ function saveDrinksPackageDraft(form){
  softPreviewBase="";alcoholPreviewTier="";
  return store("Drinks package choices saved as a draft for "+eventLabel(e)+" · "+packageSession+".",false);
 }
+
+const SPECIAL_TYPES=["Food","Drink","Cocktail","Mocktail"];
+function specialRequestsView(){
+ const all=sortPlanningEvents(state.events.filter(e=>!e.deleted));
+ if(!all.some(e=>e.id===specialEventId))specialEventId=all[0]?.id||"";
+ const active=event(specialEventId),ops=role==="OPM";
+ const requestable=active&&canEditEvent(active);
+ const statusOptions=["All","Pending Ops","Needs details","Master update needed","Awaiting Menu Studio","Ready for PO review","Rejected"];
+ const requests=all.flatMap(e=>(e.menuRequests||[]).map(r=>({...r,event:e})))
+  .filter(r=>(ops||r.event.id===specialEventId)&&(specialStatus==="All"||r.status===specialStatus))
+  .sort((a,b)=>b.updatedAt-a.updatedAt);
+ const eventOptions=all.map(e=>[e.id,dateText(e.date,true)+" · "+eventLabel(e)]);
+ const controls='<div class="bar"><div><h1>Out-of-Menu Requests</h1><p class="muted">Food · Drinks · Cocktails · Mocktails · Ops verification before master mapping and purchase orders</p></div>'+
+   '<div class="tools">'+button("Weekly Planning","tab","Plan")+button("Drinks Packages","tab","Packages")+'</div></div>'+
+   '<div class="package-scope">'+select("specialEvent","Event",eventOptions,specialEventId,'data-special-event="1"')+
+   select("specialStatus","Status filter",statusOptions,specialStatus,'data-special-status="1"')+
+   '<p class="package-scope-help">Requests stay linked to the same event and meal session. Client requests are recorded by the planner until the secure Event Workspace client-link module is implemented.</p></div>';
+ if(!active)return controls+'<p class="notice">No assigned events available.</p>';
+ const formPanel=requestable?
+   '<form id="special-request-form" class="drinks-package-form special-request-editor">'+
+   '<h3>Add requested item</h3><div class="special-request-fields">'+
+   select("category","Category",SPECIAL_TYPES,"Food")+
+   select("session","Meal / bar session",(active.sessions||[]).map(x=>[x.name,x.name]),active.sessions?.[0]?.name)+
+   field("name","Item name","","text",'maxlength="120" required placeholder="Requested dish or drink"')+
+   select("source","Requested by",[["Planner","Planner"],["Client request recorded by planner","Client (recorded by planner)"]],"Client request recorded by planner")+
+   field("course","Course / station (optional)","","text",'maxlength="65"')+
+   field("quantityNote","Requested quantity or servings (optional)","","text",'maxlength="240"')+'</div>'+
+   '<label class="special-request-long">Description / preparation instructions (required)<textarea name="description" rows="2" maxlength="1200" required placeholder="Ingredients, flavour, presentation, preparation or service requirements"></textarea></label>'+
+   '<label class="special-request-long">Allergen or dietary note (unverified)<textarea name="allergenNote" rows="2" maxlength="240" placeholder="Client statements only — Ops and Menu Studio must verify"></textarea></label>'+
+   '<div class="tools"><button class="primary" type="submit">Submit to Operations</button></div>'+
+   '<p class="muted">Submitting does not add a product, create a recipe, change verified allergens or generate a PO. Operations must review and match the item first.</p></form>':
+   '<p class="notice">You have view-only access to this event.</p>';
+ const rows=requests.map(r=>{
+  const direct=r.category==="Food"?"Menu Studio":"Products / Recipe Book";
+  const mapped=r.masterRef?'<small>Master: '+html(r.masterType+" · "+r.masterRef)+'</small>':"";
+  return '<tr><td>'+html(dateText(r.event.date))+' · '+html(r.event.no||"—")+'<small>'+html(r.event.id===specialEventId?"Selected event":"Other event")+'</small></td>'+
+   '<td><strong>'+html(r.name)+'</strong><small>'+html(r.category+" · "+r.session+(r.course?" · "+r.course:""))+'</small><small>'+html(r.description)+'</small></td>'+
+   '<td>'+flag(r.status)+(r.opsNote?'<small>'+html(r.opsNote)+'</small>':"")+mapped+'</td>'+
+   '<td>'+html(direct)+'</td><td>'+(ops?button("Ops review","special-review",r.event.id+"|"+r.id):"View status")+'</td></tr>';
+ }).join("");
+ return controls+formPanel+
+  '<section class="panel"><h2>'+(ops?"Operations review queue":"Requests for selected event")+
+  ' <small>· '+requests.length+'</small></h2>'+
+  '<p class="muted">Review, match an existing master, or create/update Products or the Recipe Book before marking beverage requests PO-ready. Food items require Menu Studio review and allergen verification.</p>'+
+  table(["Event","Requested item","Progress","Master destination","Action"],rows||empty("No requests match this filter.",5))+
+  (ops?'<div class="tools">'+button("Open Recipe Book","special-recipes")+button("Open Product Administration","special-products")+'</div>':"")+'</section>';
+}
+async function submitSpecialRequest(form){
+ const e=event(specialEventId);
+ if(!e||!canEditEvent(e))throw Error("You cannot submit requests for this event.");
+ const d=new FormData(form),entry=Object.fromEntries([...d].map(([k,v])=>[k,String(v)]));
+ await api("/api/planning/menu-requests",{revision,eventId:e.id,...entry},"POST");
+ load(await api(),state.selected);render();say("Item submitted to Operations for review.");
+ changes?.postMessage("planning-updated");
+}
+function reviewSpecialRequest(e,requestId){
+ if(role!=="OPM")return;
+ const r=(e?.menuRequests||[]).find(x=>x.id===requestId);
+ if(!r)return;
+ const actions=[
+  ["needs-details","Request more details"],["master-update","Create or update master"],...(r.category==="Food"?[["send-to-menu-studio","Send to Menu Studio review"]]:[["verify","Confirm mapped master / PO-ready"]]),["reject","Reject request"]
+ ];
+ const type=r.category==="Food"?"Menu Studio dish":r.category==="Drink"?"Product":"Recipe";
+ form("Ops review · "+r.name,
+  '<div class="panel"><strong>'+html(r.category+' · '+r.session)+'</strong><p>'+html(r.description)+'</p>'+
+  '<p>Requested by: '+html(r.source)+' · Current: '+html(r.status)+'</p>'+
+  (r.allergenNote?'<p><strong>Unverified dietary note:</strong> '+html(r.allergenNote)+'</p>':"")+'</div>'+
+  fields(select("decision","Decision",actions,"master-update")+
+   select("masterType","Map to",[["","Not mapped"],["Product","Product ID"],["Recipe","Drinks Recipe Book"]],type==="Menu Studio dish"?"":type)+
+   field("masterRef",r.category==="Drink"?"Verified Product ID":r.category==="Food"?"Menu Studio reference (future)":"Exact Recipe Book name",r.masterRef||"","text",'maxlength="120"'))+
+  '<label>Ops decision / preparation note<textarea name="note" rows="3" maxlength="600" placeholder="Required for deferrals, master updates or rejection"></textarea></label>'+
+  '<p class="muted">A verified Product ID or existing Recipe Book recipe must exist in the master before a drink is marked PO-ready. Food follows Menu Studio approval separately. No supplier order will be created here.</p>',
+  async data=>{
+   const payload={revision,eventId:e.id,requestRevision:r.revision,decision:val(data,"decision"),
+    masterType:val(data,"masterType"),masterRef:val(data,"masterRef"),note:val(data,"note")};
+   await api("/api/planning/menu-requests/"+encodeURIComponent(r.id),payload,"PATCH");
+   load(await api(),state.selected);close();tab="Special Requests";render();say("Operations review recorded.");
+   changes?.postMessage("planning-updated");
+  },{save:"Record Ops decision"});
+}
 function planViewV2() {
   const p=plan(),active=viewPeriod(),periodEvents=filteredPeriodEvents(active),es=sortPlanningEvents(visiblePlanEvents(periodEvents));
   return `<div class="bar"><h1>${PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
@@ -1992,12 +2073,12 @@ function resizePlanningColumns(){
  }
 }
 function render() {
-  const menus=[["Plan","Planning Sheet"],["Staffing","Staffing"],["Packages","Drinks Packages"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
+  const menus=[["Plan","Planning Sheet"],["Staffing","Staffing"],["Packages","Drinks Packages"],["Special Requests","Special Requests"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   if(tab!=="Plan")$("inline-event-editor")?.remove();
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Packages"?drinksPackageWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Packages"?drinksPackageWorkspace():tab==="Special Requests"?specialRequestsView():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
   if(tab==="Packages"&&!packageProductsLoaded&&!packageProductsLoading)loadPackageProducts();
   if(tab==="CCLG formulas")compareFormula();
@@ -2039,7 +2120,7 @@ host.addEventListener("click",ev=>{
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";render();}break;
    case "cclg-rule-pick":formulaScope.item=id;render();break;
    case "cclg-rule-reset":{const next={...state.cclgRules};delete next[formulaKey()];state.cclgRules=next;store("Built-in CCLG rule restored.",false);break;}
-   case "tab":if(!["Plan","Report","Staffing","Packages"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
+   case "tab":if(!["Plan","Report","Staffing","Packages","Special Requests"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
    case "close":close();break;
    case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
@@ -2058,6 +2139,10 @@ host.addEventListener("click",ev=>{
    case "menu-studio":if(e)sendEventToMenuStudio(e);break;
    case "event":if(e)eventDetails(e);break;
    case "event-packages":if(e){packageEventId=e.id;packageSession="Dinner";packageSection="soft";softPreviewBase="";alcoholPreviewTier=null;close();tab="Packages";render();cfg.onPlanningTab?.("Packages");}break;
+   case "event-special":if(e){specialEventId=e.id;specialStatus="All";close();tab="Special Requests";render();cfg.onPlanningTab?.("Special Requests");}break;
+   case "special-review":if(e)reviewSpecialRequest(e,sub);break;
+   case "special-recipes":location.href="/?workspace=recipes";break;
+   case "special-products":location.href="/?workspace=admin";break;
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
    case "add-extra":$("extra-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
@@ -2136,6 +2221,8 @@ host.addEventListener("click",ev=>{
 });
 host.addEventListener("input",ev=>{if(ev.target.closest("#cclg-formula-settings"))compareFormula();});
 host.addEventListener("change",ev=>{
+ if(ev.target?.dataset?.specialEvent){specialEventId=ev.target.value;render();return;}
+ if(ev.target?.dataset?.specialStatus){specialStatus=ev.target.value;render();return;}
  const context=ev.target?.dataset?.packageContext;
  if(context&&tab==="Packages"){
   if(context==="event"){packageEventId=ev.target.value;packageSession="Dinner";softPreviewBase="";alcoholPreviewTier="";}
@@ -2154,6 +2241,7 @@ host.addEventListener("change",ev=>{
 });
 host.addEventListener("submit",ev=>{
   const f=ev.target;
+  if(f.id==="special-request-form"){ev.preventDefault();if(busy)return;Promise.resolve(submitSpecialRequest(f)).catch(e=>say(e.message));return;}
   if(f.id==="drinks-package-form"){
    ev.preventDefault();if(busy)return;
    try{Promise.resolve(saveDrinksPackageDraft(f)).catch(e=>say(e.message));}
@@ -2230,9 +2318,9 @@ return {
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
  async openTab(next,selectedPlan){
-  const allowedTabs=["Plan","Report","Staffing","Packages","Build","CCLG","Linen","Furniture","Ice","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
+  const allowedTabs=["Plan","Report","Staffing","Packages","Special Requests","Build","CCLG","Linen","Furniture","Ice","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
-  if(!["Plan","Report","Staffing","Packages"].includes(next)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
+  if(!["Plan","Report","Staffing","Packages","Special Requests"].includes(next)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
   close();if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
