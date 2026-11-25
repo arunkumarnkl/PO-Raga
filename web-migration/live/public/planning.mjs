@@ -316,7 +316,7 @@ function eventEntryPanel(){
  show("Add / Import Event",'<p>Choose how to add or update an event. Uploaded sheets are never applied without a field-by-field merge preview.</p>'+
  '<div class="event-entry-choice">'+
  (rights.add?button("Add event manually","add-event","","primary"):"")+
- (allowed("plan:edit")?button("Upload Word event sheet","event-sheet"):"")+
+ (allowed("plan:edit")||rights.add?button("Upload Word event sheet","event-sheet"):"")+
  '</div><p class="muted">An upload matches by event date, venue and event reference. Review each proposed change before saving.</p>');
 }
 function editEvent(existing) {
@@ -1164,7 +1164,7 @@ function drinkPackages(e) {
     },{save:deleted?"Save packages":"Save packages & open Build PO",extra:deleted?"":'<button type="submit" data-save-only="1">Save packages only</button>'});
 }
 function eventSheetPanel(preferred) {
-  if(preferred?!canEditEvent(preferred):!allowed("plan:edit"))return;
+  if(preferred?!canEditEvent(preferred):!allowed("plan:edit")&&!rights.add)return;
   const W=globalThis.WeeklyImport;
   show("Upload / Merge Event Sheet",'<p>Select the planner’s Word event sheet. Review extracted values before creating or updating an event.</p>'+
     fields(field("event-sheet-file","Word event sheet","","file",'id="event-sheet-file" accept=".docx"'))+
@@ -1186,9 +1186,10 @@ function eventSheetPanel(preferred) {
       const venue=state.venues.find(v=>!v.temporary&&M.norm(v.name)===M.norm(sheet.venue));
       const createAllowed=rights.add===true&&Boolean(venue);
       const makeNew=()=>{
-        const period=E.datePlan(state,sheet.date,[...state.events.map(e=>e.date),sheet.date],uid);
-        const draft=E.blankEvent(uid("event-"),period.id,sheet.date,state.workflow);
-        draft.date=sheet.date;draft.venueId=venue.id;draft.planId=period.id;
+        // Preview construction must not mutate plans or existing events.
+        const planId=E.planForDate(state.plans,sheet.date)?.id||plan().id;
+        const draft=E.blankEvent(uid("event-"),planId,sheet.date,state.workflow);
+        draft.date=sheet.date;draft.venueId=venue.id;draft.planId=planId;
         return draft;
       };
       if(!matches.length&&!createAllowed){
@@ -1238,6 +1239,7 @@ function eventSheetPanel(preferred) {
             const merged=W.mergeEventSheet(current,sheet,approved);
             if(!merged.changed)throw Error("Select at least one change to apply.");
             if(creating){
+              merged.event.planId=E.datePlan(state,sheet.date,[...state.events.map(e=>e.date),sheet.date],uid).id;
               state.events.push(merged.event);
               if(role!=="Planner")M.autoNumbers(state);
             }else state.events[state.events.indexOf(current)]=merged.event;
