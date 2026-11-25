@@ -427,7 +427,7 @@ function editEvent(existing) {
     const text=current.elements.venueName.value;
     const venue=state.venues.find(v=>M.norm(v.name)===M.norm(text));
     $("hall-options").innerHTML=(venue?.halls||[]).map(h=>'<option value="'+html(h)+'"></option>').join("");
-    current.elements.venueLocation.value=venue?.location||"";
+    current.elements.venueLocation.value=venue?.location||venue?.address||"";
   };
   current.elements.venueName.addEventListener("change",updateVenue);
   const dinner=()=>[...current.querySelectorAll('[name="sessionName"]')].find(x=>M.norm(x.value)==="dinner")?.closest(".entry");
