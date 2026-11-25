@@ -242,7 +242,7 @@ function editPlan(existing) {
   current.elements.mode.addEventListener("change",update);current.elements.start.addEventListener("change",update);update();
 }
 function sessionRow(s={name:"",pax:"",hall:"",pack:"No drinks"}) {
-  return `<div class="panel entry"><div class="field-grid">${field("sessionName","Session",s.name,"text",'list="session-options" placeholder="e.g. Dinner" maxlength="36" required')}
+  return `<div class="panel entry"><div class="field-grid">${field("sessionName","Session",s.name,"text",'list="session-options" placeholder="e.g. Dinner" maxlength="36"')}
   ${field("sessionPax","Guests (optional)",s.pax,"number",'min="0" max="100000" step="1"')}${field("sessionHall","Hall override",s.hall,"text",'list="hall-options" maxlength="65"')}
   ${""}</div>${button("Remove session","remove-entry","","quiet danger")}</div>`;
 }
@@ -377,7 +377,10 @@ function editEvent(existing) {
     if(no&&state.events.some(e=>e.id!==x.id&&e.date===date&&e.manualNo&&e.no.toLowerCase()===no.toLowerCase()))throw Error("That event number already exists on this date.");
     const candidates=state.venues.filter(v=>M.norm(v.name)===M.norm(rawVenue));
     let venue=candidates.find(v=>M.norm(v.location||"")===M.norm(location))||(!location&&candidates.length===1?candidates[0]:null);
-    if(!venue&&candidates.length&&(!location||candidates.some(v=>!v.location)))throw Error("That venue name exists. Select the existing venue or provide a distinct location.");
+    if(!venue&&candidates.length){
+      if(!location)throw Error("This venue name is already used. Enter a distinct location or select the existing venue.");
+      if(!window.confirm("A venue with this name already exists. Create a separate one for "+location+"?"))return;
+    }
     if(!venue){
       venue={id:uid("temp-"),name:rawVenue,location,halls:[],hire:"",temporary:true,facilities:{}};
       state.temporaryVenues=[...(state.temporaryVenues||[]),venue];
@@ -424,13 +427,14 @@ function editEvent(existing) {
     const text=current.elements.venueName.value;
     const venue=state.venues.find(v=>M.norm(v.name)===M.norm(text));
     $("hall-options").innerHTML=(venue?.halls||[]).map(h=>'<option value="'+html(h)+'"></option>').join("");
-    if(venue&&!current.elements.venueLocation.value)current.elements.venueLocation.value=venue.location||"";
+    current.elements.venueLocation.value=venue?.location||"";
   };
   current.elements.venueName.addEventListener("change",updateVenue);
   const dinner=()=>[...current.querySelectorAll('[name="sessionName"]')].find(x=>M.norm(x.value)==="dinner")?.closest(".entry");
   const reception=()=>[...current.querySelectorAll('[name="sessionName"]')].find(x=>M.norm(x.value)==="reception")?.closest(".entry");
   const dinnerPax=dinner()?.querySelector('[name="sessionPax"]'),receptionPax=reception()?.querySelector('[name="sessionPax"]');
   if(dinnerPax&&receptionPax){
+    if(receptionPax.value&&receptionPax.value!==dinnerPax.value)receptionPax.dataset.manual="true";
     receptionPax.addEventListener("input",()=>{receptionPax.dataset.manual="true";});
     dinnerPax.addEventListener("input",()=>{if(receptionPax.dataset.manual!=="true")receptionPax.value=dinnerPax.value;});
   }
