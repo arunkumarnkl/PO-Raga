@@ -1116,8 +1116,8 @@ function drinksPackageWorkspace(){
  if(!sessionList.includes(packageSession))packageSession="Dinner";
  const stored=e?.drinkPackages?.[packageSession]||{base:"No drinks",alcohol:false,tier:"",selected:{}};
  const chosenBase=softPreviewBase||stored.base||"No drinks";
- const chosenTier=alcoholPreviewTier===null?(stored.tier||""):alcoholPreviewTier;
- const entry={...stored,base:chosenBase,tier:chosenTier,alcohol:!!chosenTier};
+ const chosenTier=alcoholPreviewTier===null?(stored.tier||(stored.alcohol?"__legacy__":"")):alcoholPreviewTier;
+ const entry={...stored,base:chosenBase,tier:chosenTier==="__legacy__"?"":chosenTier,alcohol:!!chosenTier};
  const editable=Boolean(e&&canEditEvent(e));
  const eventOptions=es.map(x=>[x.id,dateText(x.date,true)+" · "+(x.no||"No number")+" · "+(E.venueFor(state,x)?.name||"Venue not set")]);
  const header='<div class="bar"><div><h1>Drinks Packages</h1><p class="muted">Soft Drinks and Alcohol packages · 2026 reference catalogue</p></div>'+
@@ -1135,6 +1135,8 @@ function drinksPackageWorkspace(){
   '<span><strong>'+html(m.label)+'</strong><small>'+html(m.description)+'</small></span></label>').join("")+'</div>';
  const tierModes='<div class="package-choices"><label class="package-mode-card"><input type="radio" name="alcoholTier" value="" data-package-context="tier"'+(!chosenTier?" checked":"")+'>'+
   '<span><strong>No alcohol package</strong><small>Keep alcoholic package disabled for this session</small></span></label>'+
+  '<label class="package-mode-card"><input type="radio" name="alcoholTier" value="__legacy__" data-package-context="tier"'+(chosenTier==="__legacy__"?" checked":"")+'>'+
+  '<span><strong>Alcohol package · Tier not set</strong><small>Keep the existing selection as a manual package, without assigning Gold, Diamond or Platinum rules</small></span></label>'+
   drinksCatalogue.packages.map(t=>
   '<label class="package-mode-card"><input type="radio" name="alcoholTier" value="'+html(t.code)+'" data-package-context="tier"'+(chosenTier===t.code?" checked":"")+'>'+
   '<span><strong>'+html(t.display_name)+'</strong><small>£'+html(Number(t.price_gbp_ex_vat_per_guest).toFixed(2))+
@@ -1183,7 +1185,9 @@ function saveDrinksPackageDraft(form){
  const input=new FormData(form);
  const prev=e.drinkPackages?.[packageSession]||{base:"No drinks",alcohol:false,selected:{}};
  const base=packageSection==="soft"?(softPreviewBase||val(input,"softBase")||"No drinks"):prev.base||"No drinks";
- const tier=packageSection==="alcohol"?(alcoholPreviewTier===null?val(input,"alcoholTier"):alcoholPreviewTier):(prev.tier||"");
+ const chosenAlcohol=packageSection==="alcohol"?(alcoholPreviewTier===null?val(input,"alcoholTier"):alcoholPreviewTier):(prev.tier||"");
+ const tier=chosenAlcohol==="__legacy__"?"":chosenAlcohol;
+ const alcohol=packageSection==="alcohol"?(chosenAlcohol==="__legacy__"||Boolean(chosenAlcohol)):prev.alcohol===true;
  const selected={...(prev.selected||{})};
  const softKeys=["fizzy","water","juices","mixers"];
  for(const key of Object.keys(selected))if(packageSection==="soft"?softKeys.includes(key):!softKeys.includes(key))delete selected[key];
@@ -1194,7 +1198,7 @@ function saveDrinksPackageDraft(form){
  }
  const cocktails=packageSection==="alcohol"?(val(input,"cocktails")?val(input,"cocktails").split(",").map(x=>x.trim()).filter(Boolean):[]):prev.cocktails||[];
  const mocktails=packageSection==="alcohol"?(val(input,"mocktails")?val(input,"mocktails").split(",").map(x=>x.trim()).filter(Boolean):[]):prev.mocktails||[];
- const entry=normalisePackageEntry({base,alcohol:!!tier,tier,entryMode:"manual",selected,cocktails,mocktails,notes:val(input,"notes")});
+ const entry=normalisePackageEntry({base,alcohol,tier,entryMode:"manual",selected,cocktails,mocktails,notes:val(input,"notes")});
  e.drinkPackages={...(e.drinkPackages||{}),[packageSession]:entry};
  E.markChange(e,true);
  softPreviewBase="";alcoholPreviewTier="";
