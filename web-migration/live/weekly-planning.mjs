@@ -311,7 +311,7 @@ function pickVenue(v,data){
  if(facilities.CCLG?.status==="Not provided")for(const field of ["Linen","Cutlery","Crockery","Glassware"]){
    if(!facilities[field]||facilities[field].status==="Unknown")facilities[field]={status:"Not provided",amount:""};
  }
- return {...venue,facilities};
+ return {...venue,address:venue.address||venue.location||"",facilities};
 }
 const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
 async function projected(db,rec,access,masters){
