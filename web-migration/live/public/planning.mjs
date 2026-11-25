@@ -314,7 +314,7 @@ function eventDetails(e) {
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload / Merge Event Sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${button("Drinks Packages","event-packages",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload / Merge Event Sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function eventEntryPanel(){
  if(rights.add===false&&!allowed("plan:edit"))return;
@@ -1168,9 +1168,18 @@ function drinksPackageWorkspace(){
   '<p class="package-note">Soft drinks mode pre-fills the existing Drinks PO soft-drink / table-only selection for this session. Table juices and product quantities remain subject to the existing calculator and review. No price is assigned.</p>':
   '<p class="package-note">Gold, Diamond and Platinum choices come from the supplied 2026 PDF. Final selection-count interpretation, rates and off-package substitutions must be confirmed by Admin before auto-validation or invoicing.</p>';
  const notes=field("notes","Session Bar instruction / client choice notes",stored.notes||"","text",'maxlength="1200"');
- const listing='<div class="package-linked-preview"><h3>Session Bar print preview</h3>'+
-  '<p><strong>'+html(packageSession)+'</strong> · '+html(packageSection==="soft"?chosenBase:(tiers?.display_name||"No alcohol package"))+'</p>'+
-  '<p class="muted">Only saved and reviewed entries should be printed as final. Free-text choices do not automatically create purchase quantities.</p></div>';
+ const savedGroups=selectionGroups(stored.tier,stored.base);
+ const savedNames=Object.entries(stored.selected||{}).flatMap(([key,names])=>{
+  const group=savedGroups.find(g=>g.id===key);
+  return names.map(name=>(group?.label||key)+": "+name);
+ });
+ for(const c of stored.cocktails||[])savedNames.push("Cocktail: "+c);
+ for(const m of stored.mocktails||[])savedNames.push("Mocktail: "+m);
+ const listing='<div class="package-linked-preview"><h3>Event Sheet · Bar selection draft</h3>'+
+  '<p><strong>'+html(packageSession)+'</strong> · '+html(stored.base||"No drinks")+(stored.alcohol?' · '+html(tierFor(stored.tier)?.display_name||"Alcohol package (tier unspecified)"):"")+'</p>'+
+  '<p>'+html(savedNames.join(" · ")||"No confirmed drink choices saved yet.")+'</p>'+
+  (stored.notes?'<p>'+html(stored.notes)+'</p>':"")+
+  '<p class="muted">Illustrative saved-data preview only. Final Event Sheet printing and product-level PO sync require the separate Event Workspace integration and reviewer approval.</p></div>';
  return header+categoryNav+scope+
   '<form id="drinks-package-form" class="drinks-package-form">'+
    (packageSection==="soft"?softModes:tierModes)+summary+notice+groups+cocktailInputs+
@@ -1955,6 +1964,7 @@ host.addEventListener("click",ev=>{
    case "cclg":if(e)openEventOrder(e);break;
    case "menu-studio":if(e)sendEventToMenuStudio(e);break;
    case "event":if(e)eventDetails(e);break;
+   case "event-packages":if(e){packageEventId=e.id;packageSession="Dinner";packageSection="soft";softPreviewBase="";alcoholPreviewTier=null;close();tab="Packages";render();cfg.onPlanningTab?.("Packages");}break;
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
    case "add-extra":$("extra-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
