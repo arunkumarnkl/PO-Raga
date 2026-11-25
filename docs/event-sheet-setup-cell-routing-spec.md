@@ -28,7 +28,7 @@ The **Source document column** preserves the uploaded labels and examples. **Own
 | ES-SET-01 | **Park Lane Suites / Drinks Reception** | Arrival-drinks trestle/high-top tables, 8 poseur tables, 4 live-station trestles, 20 chairs for elderly guests, photobooth wall; individual qty, dimensions, position and **Provided by** | Event Sheet venue-area setup → Venue Profile facility availability → CCLG/Furniture/Unit dispatch **only if Ragasaan/supplier provides** | Venue-provided equipment is **not** ordered; supplier/warehouse provision requires item mapping and confirmation. |
 | ES-SET-02 | **Ballroom Foyer** | Registration 1 trestle table, 8 poseur tables, photo backdrop wall; location and setup-time note | Event Sheet area setup → Venue/Furniture/CCLG route and event operations checklist | Distinguish foyer qty from reception qty; do not merge unless explicitly the same physical equipment. |
 | ES-SET-03 | **Ballroom / Gala Dinner** | Stage 24ft×12ft×2ft via hotel; dancefloor 20ft×20ft via hotel; 33 round 6ft tables with hotel chairs; 4m bar via production, back of room | Event Sheet setup → Venue Profile provided facilities; event table counts → CCLG calculations/venue mise-en-place; production-bar assignment → supplier/operations (not Drinks PO stock by default) | Preserve dimensions and provider. Stage/bar duplicates elsewhere must reference shared setup item, not duplicate quantities. |
-| ES-SET-04 | **Table set up / Table drinks** | Per meal/session: table count, table type (regular/top), hall, drink product, bottle/jug/case unit, qty **per table or total**, placement instruction; example Lunch tropical juice + still water ×3, Dinner passionfruit juice + still water ×3 + 1 sparkling water | Weekly Planning/Event Sheet sessions & table counts → Drinks PO table-drink calculation; CCLG for water jugs/glassware; Venue preparation for table layout | No purchase calculation until "×3" basis is identified and exact products are mapped; preview calculated demand per session & hall. User may override after review. |
+| ES-SET-04 | **Table set up / Table drinks** | Per meal/session and hall: table count, table type (regular/top), drink product, unit, **qty per table**, plus 2 replenishment bottles per mapped drink item, placement instruction; example Lunch tropical juice + still water ×3, Dinner passionfruit juice + still water ×3 + 1 sparkling water | Weekly Planning/Event Sheet sessions & table counts → Drinks PO table-drink calculation; CCLG for water jugs/glassware; Venue preparation for table layout | **Confirmed rule:** for each bottle-based drink product and session/hall, required bottles = MAX((number of applicable tables × bottles per table) + 2 replenishment bottles, existing Drinks PO calculated bottle demand). Apply the higher value, never add the two methods together. Separate Top Table allocation is editable. Preview matched SKU, quantities, unit conversions and resulting order before updating PO. |
 | ES-SET-05 | **Stage Set up** | Stage dimensions, orientation, location, supplier, time ready | Link to ES-SET-03 venue setup; Supplier/Venue job list if applicable | Reference same physical stage; no second equipment requirement. |
 | ES-INFO-01 | **Easel** | 3 easels via hotel, location and setup time | Venue Profile availability + setup checklist; CCLG/warehouse only if not provided | "Via Hotel" marks provider, not a procurement request. |
 | ES-INFO-02 | **Photo Booth** | "Foyer area near entrance", supplier/source, dimensions if relevant | Event Sheet setup/location; supplier/venue task; attach setup image optionally | Do not create equipment PO from location-only text. |
@@ -49,6 +49,19 @@ The **Source document column** preserves the uploaded labels and examples. **Own
 | ES-INFO-17 | **Client contact on the day** | Example "BINA AGARWAL"; client-side name, phone/email optional and private | Event Sheet client-contact field → client collaboration/communications as authorised | **Distinct from Ragasaan Planner/Contact on Day** (which is already unified in Weekly Planning). Do not replace internal staff contact. |
 | ES-FILE-01 | **Contract sheet PDF** | Upload, classify, preview, version, role visibility and optional acknowledgement | Event folder → private document storage/metadata; Finance/admin reference if permitted | PDF is not publicly exposed through client link unless explicitly allowed; no contract terms inferred from PDF without parsing/review. |
 
+
+### Confirmed table-drinks formula and worked example
+Use quantity **in individual bottles** when the selected product is a bottle item:
+
+`required_bottles = max((applicable_table_count × bottles_per_table) + 2, drinks_po_calculated_bottles)`
+
+- Scope: calculate per **product SKU × meal session × delivery hall/table group**. Two spare bottles are treated as a fixed replenishment buffer for that allocation, **not two bottles per table**. If a source notes the same requirement twice (e.g., Bar Setup and Table Setup), keep one canonical Drinks PO line.
+- Example: Dinner, 33 ordinary tables, 3 still-water bottles per table ⇒ 33 × 3 + 2 = **101 bottles**. If the existing Drinks PO formula proposes 108, required demand is **108**, not 209. If it proposes 90, required demand is **101**. A 1-bottle-per-table sparkling-water line gives 33 × 1 + 2 = **35 bottles**, before comparison against its own calculated demand.
+- Top Table: assign a separate table count/quantity as instructed, with the same source-of-truth safeguards; avoid counting Top Table twice in ordinary table count. Where order is in cases or cartons, perform the higher-of comparison on compatible demand units, then apply the existing location-specific case-rounding policy once, as part of PO calculation.
+- For juice jugs and other non-bottle units, require conversion to actual serving/product units and apply a properly configured replenishment unit; do **not** automatically add two bottles to a jug quantity.
+- If no valid existing formula value is available, use the confirmed per-table basis plus buffer, but mark the formula source as unavailable and request review rather than treating it as independently confirmed.
+- Every generated order/preview should display the **per-table subtotal**, **replenishment +2**, **existing formula demand**, **selected higher demand**, **unit conversion**, and **final rounded order quantity**, with editable, audited overrides.
+
 ## C. Required timeline (source document page 2)
 **All required before status = Finalised / Released**, with per-session and course validation; a saved draft may remain incomplete.
 
@@ -57,10 +70,10 @@ The **Source document column** preserves the uploaded labels and examples. **Own
 | ES-TIME-01 | **Venue access time** (date/time and hall if multiple) | Event Sheet / venue logistics | Supplier arrival, setup, transport/warehouse dispatch and staffing first shift |
 | ES-TIME-02 | **Meal-wise and course-wise open/closing times** | Event Sheet canonical session/course schedule | Menu Studio course timing, Staffing suggested shifts, Kitchen run sheet and meal service tasks |
 | ES-TIME-03 | **Bar opening + closing times** | Event Sheet bar/timeline per hall/service | Drinks PO bar service, Staffing, Ops run sheet |
-| ES-TIME-04 | **Bar last orders + bar close** with stated **15-minute gap** | Event Sheet timeline | Staffing closing shifts and Kitchen/Ops timetable; block finalisation on invalid gap, with admin-controlled override reason if policy allows |
+| ES-TIME-04 | **Bar last orders + bar close** with **at least 15-minute gap** | Event Sheet timeline | Staffing closing shifts and Kitchen/Ops timetable; block finalisation on invalid gap, with admin-controlled override reason if policy allows |
 | ES-TIME-05 | **Event finish / Carriage time** | Event Sheet timeline | Staffing late closing/clean-down, venue handover and transport timing |
 
-**Time logic:** Store ISO local event date + 24h clock with Europe/London timezone handling and midnight rollover; compare true instants across overnight events. Check access ≤ setup/service; meal/course start ≤ end; last orders < bar close with the source's 15-minute requirement; event finish ≥ final service/bar close (with configured clean-down buffers for staffing). Do not conflate **guest carriages** and **staff closing finish**; closing staff may work beyond guest departure. Show blocking missing-field list in canvas and section approval.
+**Time logic:** Store ISO local event date + 24h clock with Europe/London timezone handling and midnight rollover; compare true instants across overnight events. Check access ≤ setup/service; meal/course start ≤ end; bar close minus last orders ≥ 15 minutes (confirmed minimum, not necessarily exactly 15 minutes); event finish ≥ final service/bar close (with configured clean-down buffers for staffing). Do not conflate **guest carriages** and **staff closing finish**; closing staff may work beyond guest departure. Show blocking missing-field list in canvas and section approval.
 
 ### Approval and status behaviour
 - Draft: incomplete timeline allowed, flagged Missing required fields.
@@ -102,9 +115,9 @@ Suggested event-scoped cell model (names are provisional; never claim existing A
 - **No silent stock/order mutation:** Mark a linked PO `Needs review` if approved upstream quantity changes; PO rebuild/supplier confirmation remains an explicit workflow.
 
 ## E. Items requiring clarification / recommended defaults
-1. **Table drinks “x3”**: Is `still water x3` **3 bottles per table**, **3 total**, or a special instruction for a particular table? **Recommended:** require a quantity-basis selection for each line before applying Drinks PO demand. Allow separate Top Table quantities.
+1. **RESOLVED — Table drinks “×3”:** quantities are **per table**, plus **2 bottles for replenishment**, compared against existing calculated demand; **use whichever total is higher**. Proposed scope of the two replenishment bottles: **per drink SKU per meal session and hall/table allocation**, not two extra bottles on every individual table. Confirm that scope only if the intended replenishment arrangement differs. Separate Top Table quantities remain editable. A non-bottle unit (e.g., jug) must be converted using an explicit product/unit definition before comparison.
 2. **Provider mapping:** Does “via Hotel / via Production / via Ragasaan” always mean venue-owned / external supplier / internal warehouse? **Recommended:** `Provided by` selectable Venue, Warehouse, Supplier, Client or Production; no PO unless a costed supply source is selected. Never infer external provider charges solely from a note.
-3. **15-minute bar rule:** Should last orders be exactly 15 minutes before bar close, or **at least** 15 minutes? **Recommended:** minimum 15-minute validation (exactly 15 if explicitly required by venue policy).
+3. **RESOLVED — Bar last orders:** must be **at least 15 minutes before bar closing**; a longer gap is valid. Validation uses actual local event date/time with overnight rollover and blocks finalisation if the gap is shorter. No equality requirement.
 4. **Venue contacts:** Should planner-submitted new venue contacts require OPM approval to become shared defaults? **Recommended:** yes; otherwise save only to this event.
 5. **Contract PDF client visibility:** Should uploaded contracts be visible to clients by default? **Recommended:** no, internal by default with explicit share toggle.
 
@@ -114,11 +127,11 @@ Suggested event-scoped cell model (names are provisional; never claim existing A
 - [ ] Editing an inline linked cell routes only to its canonical owning module after preview/review; status badge identifies correct source and revision.
 - [ ] Venue-provided stage/tables/chairs/easels do not automatically create supplier orders; “via production” can be assigned without inventing stock ownership.
 - [ ] Drinks reception, bar and table drinks use same SKU and session IDs; no double counting from note repetitions.
-- [ ] Table count/unit interpretation matches planner confirmation; CCLG and Drinks PO calculations update only through their existing rule engines.
+- [ ] Each bottle-based table-drink SKU/session/hall is calculated as MAX(tables × bottles/table + 2 replenishment bottles, existing formula demand in bottles); no double counting; correct per-location case rounding after the demand comparison. Other units require an explicit conversion/mapping before the formula applies. Separate Top Table allocations remain editable; CCLG and Drinks PO update through their existing rule engines.
 - [ ] Venue contact uses event override vs approved venue profile; client contact remains separate from planner contact.
 - [ ] Cloakroom paid/comp and shift hours sync Staffing; Finance and client views stay segregated.
 - [ ] Contract PDF storage, versioning and preview follow event folder permissions.
-- [ ] Missing venue access, meal/course times, bar open/close/last orders and carriages block final release; midnight events correctly validated.
+- [ ] Missing venue access, meal/course times, bar open/close/last orders and carriages block final release; **bar close − last orders ≥ 15 minutes** is validated across midnight.
 - [ ] Menu-card welcome text and signage reuse Event Identity; menu/allergen composite approval remains one approval process.
 - [ ] Staging permissions, D1 revision conflict, supplier routing, menu/PO print differences and review notifications pass.
 - [ ] No deploy, merge or live D1 change until separate approval.
