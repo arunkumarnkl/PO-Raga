@@ -4,10 +4,11 @@ import {planningMailRoute} from "./planning-mail.mjs";
 import {can} from "./public/permissions.mjs";
 import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef,poLocations,warehouseSource,routingChanges,unitInventoryCatalog,isUnitEquipmentProduct} from "./warehouse-items.mjs";
 import {normalisePackageEntry,packageProductCategoryAllowed} from "./public/drinks-package-rules.mjs";
+import {newMenuRequest,reviewMenuRequest,isPOReadyRequest} from "./public/menu-request-rules.mjs";
 import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
-import {indexIngredients,records,displayCategory,routingPacks} from "./po-engine.mjs";
+import {indexIngredients,records,displayCategory,routingPacks,recipeMatrix} from "./po-engine.mjs";
 import {venueProfile,VENUE_FACILITIES} from "./venue-profile.mjs";
 import {sha256Hex} from "./auth.mjs";
 const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
@@ -141,6 +142,8 @@ function cleanEvent(raw,old,admin,workflow,masters){
   calc:Object.fromEntries(Object.entries(c).flatMap(([k,v])=>/^[a-zA-Z]{1,32}$/.test(k)&&["number","boolean","string"].includes(typeof v)?[[k,typeof v==="string"?txt(v,32):typeof v==="number"?dec(v):v]]:[]).slice(0,40)),
   bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:(!b[k]?.userSet&&b[k]?.status==="Not required")?"Not required":status("booking",b[k]?.status,old?.bookings?.[k]?.userSet?old.bookings[k].status:M.bookingDefault(masters,x,k),"Not required"),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true,...(k==="Ice"?{unitQty:q(b[k]?.unitQty,100000)}:{}),...(k==="Linen"?{supplierOverridden:b[k]?.supplierOverridden===false?false:b[k]?.supplierOverridden===true?true:!!(old?.bookings?.Linen?.supplier&&old?.bookings?.Linen?.supplier!==old?.bookings?.CCG?.supplier)}:{})}])),
   drinkPackages:Object.hasOwn(x,"drinkPackages")?newPackages:old?.drinkPackages||null,
+  // Menu requests are exclusively written by /api/planning/menu-requests, never through general event mutations.
+  menuRequests:old?.menuRequests||[],
   drinkOrder:admin?status("order",x.drinkOrder,old?.drinkOrder,"To order"):old?.drinkOrder||"To order",drinkSupplier:admin?txt(x.drinkSupplier,160):old?.drinkSupplier||"",
   dispatch:admin?select(x.dispatch,dispatchStates):old?.dispatch||"To prepare",readyRevision:admin?q(x.readyRevision):old?.readyRevision||0,
   readyStamp:admin?txt(x.readyStamp,64):old?.readyStamp||"",printFingerprint:admin?txt(x.printFingerprint,64):old?.printFingerprint||""
@@ -590,6 +593,50 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  const cclgPath=u.pathname.match(/^\/api\/planning\/cclg(?:\/([a-z0-9-]{1,64})(\/mail)?)?$/i);
  if(cclgPath)return standaloneCCLG(request,env,session,access,cclgPath);
  if(!access.role||!can(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+ // Client self-service will use the future scoped Event Workspace link.
+ // This route is for authenticated planner submissions and Ops-only decisions.
+ const requestPath=u.pathname.match(/^\/api\/planning\/menu-requests(?:\/([a-z0-9-]{1,80}))?$/i);
+ if(requestPath){
+  if(!["POST","PATCH"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+  if(method==="POST"&&(!can(session,"planning","edit")||!["Planner","OPM","GM"].includes(access.role)))
+   return fail("ROLE_FORBIDDEN",403);
+  if(method==="PATCH"&&(access.role!=="OPM"||!can(session,"planning","edit")))
+   return fail("ROLE_FORBIDDEN",403);
+  let input;
+  try{const body=await request.text();if(body.length>8000)return fail("REQUEST_TOO_LARGE",413);input=JSON.parse(body);}
+  catch{return fail("INVALID_REQUEST",422);}
+  const rec=await stored(db);
+  if(input?.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+  const event=rec.data.events.find(x=>x.id===input.eventId);
+  if(!event||access.role==="Planner"&&!plannerOwnsEvent(session,event))return fail("PLANNING_EVENT_NOT_FOUND",404);
+  const existing=event.menuRequests||[];
+  if(existing.length>=80&&method==="POST")return fail("TOO_MANY_REQUESTS",422);
+  try{
+   const at=Math.floor(Date.now()/1000),audit=existing.slice();
+   if(method==="POST"){
+    if(requestPath[1])return fail("INVALID_REQUEST",422);
+    const id="req-"+crypto.randomUUID();
+    audit.push(newMenuRequest(input,{id,actorId:session.id,at,eventSessions:event.sessions||[]}));
+   }else{
+    const current=existing.find(x=>x.id===requestPath[1]);
+    if(!current||current.revision!==input.requestRevision)return fail("MENU_REQUEST_REVISION_CONFLICT",409);
+    const masters=await masterData(db);
+    const recipes=await db.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='recipe'").first();
+    const parsed=recipes?.payload?JSON.parse(recipes.payload):[];
+    const catalogue=recipeMatrix(parsed,masters.ingredients).recipes;
+    const chosen=reviewMenuRequest(current,input,{actorId:session.id,at,
+      productExists:id=>Boolean(masters.ingredients[id]&&
+        ["Water","Juices","Soft Drinks","Mixers","Beer","Wines","Spirits","Tequila","Liqueur","Sparkling Wine / Champagne","Others"].includes(displayCategory(masters.ingredients[id]))),
+      recipeExists:name=>catalogue.some(r=>r.name.toLowerCase()===name.toLowerCase()&&r.ingredients.length>0)});
+    audit.splice(existing.findIndex(x=>x.id===current.id),1,chosen);
+   }
+   const data={...rec.data,events:rec.data.events.map(x=>x.id===event.id?{...x,menuRequests:audit}:x)};
+   const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
+   if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
+   const masters=await masterData(db);
+   return json({ok:true,revision:rec.revision+1,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+  }catch(error){return fail(error.message||"INVALID_MENU_REQUEST",422);}
+ }
  if(u.pathname==="/api/planning/drink-products"){
   if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
   if(!can(session,"planning","edit")&&!can(session,"orders"))return fail("ROLE_FORBIDDEN",403);
