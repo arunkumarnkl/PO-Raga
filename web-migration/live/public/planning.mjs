@@ -1823,7 +1823,13 @@ function openEventOrder(e,kind="CCLG"){
  const duplicateCategory=kind==="Furniture"?"Furniture":"Linen";
  const lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]===duplicateCategory);
  if(lettered&&!window.confirm("This event already has "+duplicateCategory.toLowerCase()+" on another PO. Review quantities to avoid ordering twice. Continue?"))return;
- import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({kind,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,show,host:$,save:async order=>{
+ const venue=E.venueFor(state,e);
+ const contact=byId(state.people,e.dayContactId||e.plannerId);
+ // One canonical Planning/Event Sheet context powers all linked procurement POs.
+ // Existing saved PO logistics still take precedence over these safe defaults.
+ const linkedEvent={...e,cclg:e[key],dayName:e.dayName||contact?.name||"",dayPhone:e.dayPhone||contact?.phone||"",
+  deliveryAddress:e.deliveryAddress||venue?.address||venue?.location||""};
+ import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({kind,event:linkedEvent,venue,products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,show,host:$,save:async order=>{
   const before=JSON.stringify(e[key]?.routingUpdates||[]);e[key]=order;
   const ok=await store(kind+" PO saved for "+eventLabel(e));
   if(ok&&before!==JSON.stringify(event(e.id)?.[key]?.routingUpdates||[]))say(kind+" routing changed after save. Tell Operations to replace affected lists and review supplier updates.");
