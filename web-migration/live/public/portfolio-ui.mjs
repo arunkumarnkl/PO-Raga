@@ -2,8 +2,13 @@ export function mountPortfolioUI({call,$,say}){
  const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const roles=["Planner","Operations","Kitchen","Finance","Management"], statuses=["Not started","In progress","Ready for review","Completed","Blocked","Not required"];
  let config=null,events=[],eventId="",view=null,role="",showAll=false;
+ const targetPresets=["Before handover","Before venue handover","Before event approval","Before printing","1 week before event","3 days before event","48 hours before event","Event week","Event day","Monday 09:00","Tuesday 09:00","Friday 10:00","As changes arise","Per agreement"];
  const options=(values,selected,emptyLabel="")=>(emptyLabel?`<option value="">${esc(emptyLabel)}</option>`:"")+values.map(v=>`<option value="${esc(v)}"${v===selected?" selected":""}>${esc(v)}</option>`).join("");
  const fail=e=>{say(e.message||String(e));const node=$("portfolio-live-status")||$("portfolio-admin-status");if(node)node.textContent=e.message||String(e);};
+ const targetControl=r=>{
+  const known=targetPresets.includes(r.dueLabel);
+  return `<div class="portfolio-target-control"><select data-portfolio-target-select aria-label="Target preset for ${esc(r.label)}">${options(targetPresets,known?r.dueLabel:"")}<option value="__custom__"${known?"":" selected"}>Custom target…</option></select><input data-portfolio-field="dueLabel" value="${esc(r.dueLabel)}" maxlength="80" aria-label="Custom target for ${esc(r.label)}"${known?" hidden":""}></div>`;
+ };
  async function adminOpen(){
   const root=$("admin-portfolio-root");if(!root)return;
   root.textContent="Loading responsibility matrix…";
@@ -15,7 +20,7 @@ export function mountPortfolioUI({call,$,say}){
     <td><strong>${esc(r.label)}</strong><small>${esc(r.category)}</small></td>
     <td><select data-portfolio-field="ownerRole">${options(roles,r.ownerRole)}</select></td>
     <td><select data-portfolio-field="reviewerRole">${options(roles,r.reviewerRole,"Admin only")}</select></td>
-    <td><input data-portfolio-field="dueLabel" value="${esc(r.dueLabel)}" maxlength="80"></td>
+    <td>${targetControl(r)}</td>
     <td><select data-portfolio-field="requirement">${options(["Required","When required","Full Hire"],r.requirement)}</select></td>
     <td><input type="checkbox" data-portfolio-field="enabled"${r.enabled?" checked":""}></td>
     <td><button type="button" data-portfolio-save="${esc(r.taskKey)}">Save</button></td></tr>`).join("");
@@ -28,9 +33,19 @@ export function mountPortfolioUI({call,$,say}){
     <section class="ops-work-panel"><h4>Operations Team · Login Assignments</h4><p>Allocate Operations responsibilities to eligible existing Bar Staff-type logins. This does not grant PO/Staffing edit permissions; those remain controlled separately in Roles &amp; Permissions.</p>
     <div class="ops-portfolio-people">${people||"<p>No eligible account. Create a separate Operations login using the existing Bar Staff account type, then assign it here.</p>"}</div></section>
     <p class="ops-work-note">Completion is manually reviewed. A saved purchase order is not automatically marked completed.</p>`;
+  root.querySelectorAll("[data-portfolio-target-select]").forEach(select=>select.addEventListener("change",()=>{
+   const custom=select.closest("td").querySelector('[data-portfolio-field="dueLabel"]');
+   custom.hidden=select.value!=="__custom__";
+   if(!custom.hidden)custom.focus();
+  }));
   root.querySelectorAll("[data-portfolio-save]").forEach(b=>b.addEventListener("click",async()=>{
    const r=config.rules.find(x=>x.taskKey===b.dataset.portfolioSave),tr=b.closest("tr"),input=k=>tr.querySelector('[data-portfolio-field="'+k+'"]');
-   const payload={taskKey:r.taskKey,ownerRole:input("ownerRole").value,reviewerRole:input("reviewerRole").value,dueLabel:input("dueLabel").value.trim(),requirement:input("requirement").value,enabled:input("enabled").checked,expectedRevision:r.revision};
+   const selected=tr.querySelector("[data-portfolio-target-select]").value;
+   const dueLabel=(selected==="__custom__"?input("dueLabel").value:selected).trim();
+   const ownerRole=input("ownerRole").value,reviewerRole=input("reviewerRole").value;
+   if(!dueLabel)return fail(new Error("Choose a target or enter a custom target before saving."));
+   if(ownerRole===reviewerRole)return fail(new Error("Owner and Reviewer must be different roles."));
+   const payload={taskKey:r.taskKey,ownerRole,reviewerRole,dueLabel,requirement:input("requirement").value,enabled:input("enabled").checked,expectedRevision:r.revision};
    b.disabled=true;try{
     const result=await call("/api/portfolio/config","POST",payload);
     Object.assign(r,payload,{revision:result.revision,enabled:Number(payload.enabled)});
