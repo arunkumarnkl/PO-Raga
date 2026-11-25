@@ -7,7 +7,7 @@ async function load(){
   const r=await fetch("/api/client/drinks",{credentials:"same-origin",cache:"no-store"});
   const j=await r.json();if(!r.ok)throw Error(j.error||"Invitation is unavailable");
   data=j;
-  const pending=j.status==="pending_review";
+  const pending=j.status==="pending_review"||j.status==="approved";
   const sections=Object.entries(j.packages).map(([session,p])=>{
    const existing=j.proposed?.[session]||p;
    const groups=p.groups.map(g=>'<fieldset class="group" data-group="'+esc(g.id)+'"><legend><strong>'+esc(g.label)+'</strong> '+(g.limit!=null?' · choose up to '+g.limit:'')+'</legend><div class="choices">'+
@@ -20,14 +20,15 @@ async function load(){
     drinks("cocktails",p.cocktailLimit?.cocktails)+drinks("mocktails",p.cocktailLimit?.mocktails)+'</section>';
   }).join("");
   form.innerHTML='<h2>Event '+esc(j.event.number||"")+' · '+esc(j.event.date)+'</h2>'+sections+
-    (pending?'<p class="muted">Your previous selection has been submitted. Awaiting planner review.</p>':
+    (pending?'<p class="muted">'+(j.status==="approved"?"Your selection has been approved. You can print this copy until the event finishes.":"Your previous selection is awaiting planner review.")+'</p><button type="button" id="print-choices">Print selections</button>':
      '<button type="submit">Submit choices to planner</button>');
   form.hidden=false;root.setAttribute("aria-busy","false");
-  note(pending?"Your choices have been submitted for planner review.":"Choices remain a draft until you submit and the planner approves them.");
+  form.querySelector("#print-choices")?.addEventListener("click",()=>window.print());
+  note(j.status==="approved"?"Selections approved by the planner.":pending?"Your choices are awaiting planner review.":"Choices remain a draft until you submit and the planner approves them.");
  }catch(e){root.setAttribute("aria-busy","false");note(e.message,true);}
 }
 form.addEventListener("submit",async ev=>{
- ev.preventDefault();if(!data||data.status==="pending_review")return;
+ ev.preventDefault();if(!data||["pending_review","approved"].includes(data.status))return;
  const packages={};
  for(const [session,p] of Object.entries(data.packages)){
   const section=[...form.querySelectorAll("[data-package-session]")].find(x=>x.dataset.packageSession===session);
