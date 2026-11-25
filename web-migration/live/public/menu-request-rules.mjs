@@ -9,7 +9,7 @@ export function newMenuRequest(input,{id,actorId,at,eventSessions=[]}){
  const category=REQUEST_CATEGORIES.includes(input.category)?input.category:"";
  const name=clean(input.name,120),description=clean(input.description,1200);
  const session=clean(input.session,48),course=clean(input.course,65);
- const source=clean(input.source,30)||"Planner";
+ const source=clean(input.source,45)||"Planner";
  if(!category||!name||!description)throw Error("Choose a category and provide the requested item name and description.");
  if(!["Planner","Client request recorded by planner"].includes(source))throw Error("Invalid request source.");
  if(!eventSessions.some(x=>x.name===session))throw Error("Choose a meal or bar session from this event.");
