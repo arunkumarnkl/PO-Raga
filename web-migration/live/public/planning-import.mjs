@@ -147,7 +147,7 @@ function guestCount(value,requireUnit=false){
 }
 function extractEventSheet(tables){
   const M=root.WeeklyMethod;
-  const sheet={date:"",venue:"",reference:"",brideName:"",groomName:"",sessions:{},times:{},service:{},barCount:null,shifts:[]};
+  const sheet={date:"",venue:"",reference:"",eventName:"",brideName:"",groomName:"",sessions:{},times:{},service:{},barCount:null,shifts:[]};
   const schedule=[];
   const take=(key,value)=>{if(value&&!sheet[key])sheet[key]=value;};
   const session=(name,count,hall="")=>{
@@ -169,11 +169,12 @@ function extractEventSheet(tables){
         const cell=row[i];
         const person=cell.match(/^\s*(bride|groom)(?:['’]s)?(?: full)?(?: name)?[ \t]*(?:[:\n]\s*([^\n]*)|$)/i);
         if(person){const name=tidy(person[2]||row[i+1]);if(name&&!/\d|@/.test(name))take(person[1].toLowerCase()+"Name",name.slice(0,90));}
-        const tagged=cell.match(/^\s*(date of event|event date|venue(?: name| details)?|event (?:number|no\.?|ref(?:erence)?)|booking (?:ref(?:erence)?|number))[ \t]*(?:[:\n]\s*([^\n]*)|$)/i);
+        const tagged=cell.match(/^\s*(date of event|event date|venue(?: name| details)?|event (?:name|title|number|no\.?|ref(?:erence)?)|function name|booking (?:ref(?:erence)?|number))[ \t]*(?:[:\n]\s*([^\n]*)|$)/i);
         if(!tagged)continue;
         const field=tagged[1].toLowerCase(),value=tidy(tagged[2]||row[i+1]);
         if(field.includes("date"))take("date",M.importDate(value.replace(/^[a-z]+,?\s+(?=\d)/i,"").replace(/(\d)(st|nd|rd|th)\b/gi,"$1")));
         else if(field.startsWith("venue"))take("venue",value.split(/\s+address\s*:/i)[0].slice(0,150));
+        else if(field==="event name"||field==="event title"||field==="function name")take("eventName",value.slice(0,100));
         else take("reference",value.slice(0,90));
       }
       const time=wordTimes(first);
@@ -265,6 +266,7 @@ function eventSheetFields(event,sheet){
   const add=(id,label,kind,current,value)=>{
     if(value!==undefined&&value!==null&&value!=="")fields.push({id,label,kind,current:current??"",value});
   };
+  add("title","Event name","text",event.title,sheet.eventName);
   for(const [key,label] of [["brideName","Bride name"],["groomName","Groom name"]])add(key,label,"text",event[key],sheet[key]);
   for(const [key,label] of Object.entries(eventTimes)){
     const current=key==="arrivalTime"?event.arrivalTime:event.calc?.[key];
@@ -308,7 +310,7 @@ function mergeEventSheet(event,sheet,approved){
     }
     if(value==="")throw Error("Enter "+field.label.toLowerCase()+" or clear its selection.");
     if(String(value)===String(field.current)&&!(field.id==="barCount"&&updated.staffing.countReview?.bar?.source==="formula"))continue;
-    if(["brideName","groomName"].includes(field.id)){updated[field.id]=tidy(value).slice(0,90);}
+    if(["brideName","groomName","title"].includes(field.id)){updated[field.id]=tidy(value).slice(0,field.id==="title"?100:90);}
     else if(field.kind==="time"){
       if(!clock(value))throw Error("Check "+field.label.toLowerCase()+".");
       if(field.id==="arrivalTime"){updated.arrivalTime=value;affectsPO=true;}
