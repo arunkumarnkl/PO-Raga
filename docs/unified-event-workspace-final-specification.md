@@ -2,7 +2,7 @@
 **Project:** PO-Raga / Ragasaan Operations
 **Status:** Approval-ready design. **No application implementation, merge or deployment authorised.**
 **Decisions approved:** Client may propose edits in permitted sections and planner must review; both parties approve agreed sections and planner controls operational release; optional combined PO for linked days; generated + uploaded files; one secure client link with optional verification and post-event expiry; instant in-app alerts plus important email summaries.
-**Additional approved requirement:** **One link and one view for BOTH Event Sheet and Menu Studio.**
+**Additional approved requirements:** **One link and one view for BOTH Event Sheet and Menu Studio**, and **ONE combined Menu & Allergen Approval** rather than separate menu and allergen approvals.
 
 ## 0. Source audit and migration constraint
 - The current PO-Raga development branch is \`feature/weekly-planning-inline-dashboard\`, currently dependent on draft PR #86; shared planning events live in the \`weekly_planning_state\` D1 payload and are linked to saved POs and staffing.
@@ -62,9 +62,9 @@ On desktop: compact left section ribbon (22–25%), central document/canvas prev
 - Within Event Workspace, the Menu Studio view is an integrated module with the same session and access rules. A user selects Breakfast, Lunch, Reception, Dinner, Hi Tea, Late Night Snack, or configured sessions; service style (Buffet, Plated, Stations, Bowl Food, etc.), course, timing, station, dietary instructions, special requests.
 - Client may propose changes only to the configured menu text/content, choices and design fields; not allergen master records, unrelated events, production routing or role settings.
 - Printing retains existing supported menu types: A4 Menu, Live Station, Table Menu Card, Fold Tags, A8/Canapé Labels and other active formats.
-- On approved menu finalisation, Event Sheet receives a **versioned A4 menu and allergen section**: (1) per-dish dietary mark, confirmed Contains, and separately labelled May contain and (2) a distinct consolidated **meal-wise** Contains and May contain summary with dish references. Do not deduce allergen absence from missing values; unverified data must block claiming an allergen section is complete.
+- On combined **Menu & Allergen Approval**, Event Sheet receives a **single versioned A4 menu and allergen package**: (1) the meal/course-wise menu, with each dish’s dietary mark, confirmed Contains and separately labelled May contain; (2) a consolidated **meal-wise** Contains and May contain summary with dish references. Do not deduce allergen absence from missing values; unverified data must block combined approval.
 - Only after this integrated Event Sheet equivalent is verified, remove duplicate legacy Event Summary/Allergen Summary navigation from Menu Studio. Preserve original allergen database, historical prints, admin master tools and pre-print editor.
-- The single event client link grants both Event Sheet and Menu Studio access in the **same view**. Any review/submission/approval made in Menu Studio appears immediately in the Event Workspace approval queue and vice versa.
+- The single event client link grants both Event Sheet and Menu Studio access in the **same view**. Menu edits, dish substitutions, dietary information and allergen declarations use **one combined Menu & Allergen Approval section** and one shared review queue. There is no second allergen approval button or independent menu-approval state.
 
 ## 6. Section-wise approvals, final release and audit
 Approval is **versioned per section**. Required signatories are configurable; the planned defaults are:
@@ -74,8 +74,7 @@ Approval is **versioned per section**. Required signatories are configurable; th
 | Event identity & welcome | Yes | Yes | Shared |
 | Guest numbers | Yes | Yes | Recalculate if edited |
 | Timeline / itinerary | Yes | Yes | Recheck staffing / deliveries |
-| Menu & special requests | Yes | Yes | Needs allergen check |
-| Menu allergens | Yes (trained authorised editor) | Client acknowledgement | Never allow client to alter master claims |
+| **Menu & Allergens (combined)** | **Yes — verify menu and all allergens together** | **Yes — approve menu and acknowledge displayed allergen details in one action** | **One approved version for menu, dietary, Contains and May contain; block release until verified** |
 | Extras | Yes | Yes when charge/service impacts client | May trigger PO revision |
 | Venue visit and internal supplier routing | Yes | Not required by default | Internal |
 | Food tasting / client selections | Yes | Yes | Shared |
@@ -83,6 +82,15 @@ Approval is **versioned per section**. Required signatories are configurable; th
 | Finance ledger, staffing costs, internal POs | Internal authorised role | Not required | Hidden from client by default |
 
 Per-section states: Draft → Submitted for review → Changes requested (if any) → Approved by required signatories → Locked as approved version. A changed section creates a new candidate revision and leaves the prior approved revision intact. It may show **Needs re-approval**, never silently overwrite an approved artifact.
+
+### Combined Menu & Allergen approval contract (one section, one action)
+- Display a combined review preview organised by **meal session → serving style/course → dish**, showing each dish’s description, special requests, dietary label, **Contains** and **May contain**; at the bottom of each meal include a consolidated allergen summary. A menu can have multiple meals, but the event's current combined menu package carries **one version ID and one sign-off state**.
+- **Client:** one button, **"Approve Menu & Allergens"**, approves the current combined menu presentation and acknowledges the displayed allergen information. The client may propose menu changes but may **not** edit verified allergen master data, assign allergen safety certification, or bypass an unresolved allergen flag.
+- **Planner/authorised allergen reviewer:** verifies dish-to-database mapping, missing/ambiguous allergen data, dietary markings, substitutions and special requests, then uses **"Approve Menu & Allergens"** for that same version. Where mandatory verification is outstanding, show **Needs Allergen Review**, disable final combined approval and identify the affected dish/session.
+- The section reaches **Approved** only after both required decisions are recorded against the **exact same composite snapshot hash/version**. Client acknowledgement is not a substitute for allergen verification or a guarantee of allergen-free preparation.
+- Any change to a dish, menu sequence, serving style, course, dietary flag, Contains, May contain or relevant special request creates a **new composite version** and marks the combined section **Needs re-approval**, even when only one subfield changed. Preserve historical signed versions and distinguish the current candidate from the last approved print.
+- If different authorised roles enter the approvals in either order, show the remaining approver clearly. Do not split into independent Menu and Allergen approval buttons, statuses, notifications or client links.
+- Generate menu prints, the dish-wise A4 summary and the consolidated meal-wise allergen summary from **the same approved composite version**, with matching version/date markers. Operations/Kitchen see the approved snapshot only, not unapproved changes.
 
 Overall states: In Progress → Planner Completed (generates/activates unique client link) → Client Review → Section approvals complete → Planner Finalised / Released. Client can propose changes; planner accepts/rejects with change comparison. **Only authorised planners/OPM can release to Ops/Kitchen.** All required applicable sections must have current approvals; all critical allergen data must be verified; unresolved conflicts and missing mandatory data block release.
 
@@ -151,7 +159,8 @@ Menus should be accessed through a single authenticated, server-authorised integ
 - [ ] Wedding/Sangeet/Corporate dynamic input appears with editable welcome note.
 - [ ] Breakfast/Lunch/Reception/Dinner and other sessions support style, course, timing and special requests.
 - [ ] Client menu edits create reviewable proposals; allergen master cannot be modified by client.
-- [ ] Contains vs May contain remain separate, with approved per-dish **and** consolidated meal-wise summaries.
+- [ ] **Only one Menu & Allergen Approval section and one approval button per actor** are shown. The client approves the menu and acknowledges the visible allergen details together; a trained/authorised reviewer verifies allergens before the planner’s combined approval. Both decisions reference the same composite version.
+- [ ] Contains vs May contain remain separate, with approved per-dish **and** consolidated meal-wise summaries in the **same versioned approval package**. A change to either menu or allergen data invalidates the combined current approval, requiring re-review.
 - [ ] Section approvals identify both signatories, version, role and timestamp; changes reopen only affected sections.
 - [ ] Planner Completed enables the single link; planner Finalised alone releases operational snapshots to Kitchen/Ops after required approvals.
 - [ ] Same client link lasts through the event finish, then expires; revocation and optional email verification work.
@@ -165,5 +174,5 @@ Menus should be accessed through a single authenticated, server-authorised integ
 - [ ] A separate human approval explicitly authorises production deployment.
 
 ## 14. Sign-off record
-**Approved functional decisions:** Six choices supplied by the product owner, plus the single-link Event Sheet/Menu Studio requirement. This document finalises the **design specification**, not the software implementation.
+**Approved functional decisions:** Six choices supplied by the product owner, plus the single-link Event Sheet/Menu Studio requirement and the combined Menu & Allergen Approval requirement. This document finalises the **design specification**, not the software implementation.
 **Status:** Awaiting approval of this final design specification before coding. No production deployment, D1 migration, existing PR merge or user-facing link issuance is authorised.
