@@ -424,7 +424,9 @@ export function selectionGroups(tierId,base){
 }
 export function normalisePackageEntry(value){
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Invalid drinks package entry.");
- const base=softPackageModes.find(p=>p.id===value.base)?.id||"No drinks";
+ const matched=softPackageModes.find(p=>p.id===value.base);
+ if(value.base!=null&&!matched)throw Error("Invalid soft drinks package mode.");
+ const base=matched?.id||"No drinks";
  const alcohol=value.alcohol===true;
  const tier=alcohol&&tierFor(value.tier)?value.tier:"";
  if(value.tier&&!tier)throw Error("Select a valid alcoholic package.");
