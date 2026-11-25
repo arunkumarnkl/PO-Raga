@@ -31,10 +31,22 @@ export function cleanCCLGLogistics(raw={}){
   instructions:cleanText(x.instructions,350)
  };
 }
+// Derived delivery suggestion; use only an explicitly recorded event arrival time.
+export function deliveryBeforeEventArrival(date,arrival){
+ if(!validDate(date)||!validTime(arrival))return null;
+ const [hour,minute]=arrival.split(":").map(Number);
+ let mins=hour*60+minute-30,day=date;
+ if(mins<0){mins+=1440;const d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-1);day=d.toISOString().slice(0,10);}
+ return {date:day,time:String(Math.floor(mins/60)).padStart(2,"0")+":"+String(mins%60).padStart(2,"0")};
+}
 export function defaultCCLGLogistics(event={},venue={},stored={}){
  // The saved order always wins. Defaults are suggestions, never invented times.
  const existing=cleanCCLGLogistics(stored);
  const day=validDate(event.date)?event.date:"";
+ const arrival=validTime(event.arrivalTime)?event.arrivalTime:validTime(event.firstArrival)?event.firstArrival:"";
+ const suggested=deliveryBeforeEventArrival(day,arrival);
+ const explicitDate=validDate(event.deliveryDate)?event.deliveryDate:"";
+ const explicitTime=validTime(event.deliveryTime)?event.deliveryTime:"";
  const finish=validTime(event.calc?.eventFinish)?event.calc.eventFinish:validTime(event.calc?.barClose)?event.calc.barClose:"";
  let pickupDate=day;
  if(finish&&validTime(event.arrivalTime)&&finish<=event.arrivalTime&&day){
@@ -42,11 +54,11 @@ export function defaultCCLGLogistics(event={},venue={},stored={}){
   pickupDate=next.toISOString().slice(0,10);
  }
  return {
-  deliveryDate:existing.deliveryDate||day,
-  deliveryTime:existing.deliveryTime|| (validTime(event.deliveryTime)?event.deliveryTime:""),
+  deliveryDate:existing.deliveryDate||explicitDate||suggested?.date||day,
+  deliveryTime:existing.deliveryTime||explicitTime||suggested?.time||"",
   pickupDate:existing.pickupDate||pickupDate,
   pickupTime:existing.pickupTime||finish,
-  deliveryAddress:existing.deliveryAddress||event.deliveryAddress||venue.address||"",
+  deliveryAddress:existing.deliveryAddress||event.deliveryAddress||venue.address||venue.location||"",
   contactName:existing.contactName||event.dayName||event.contactName||"",
   contactPhone:existing.contactPhone||event.dayPhone||event.contactPhone||"",
   instructions:existing.instructions
