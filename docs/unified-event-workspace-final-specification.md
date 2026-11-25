@@ -159,7 +159,8 @@ Menus should be accessed through a single authenticated, server-authorised integ
 - [ ] Guest/session/menu/venue/planner fields prefill across app; changing a reviewed field updates connected flows without duplication.
 - [ ] Wedding/Sangeet/Corporate dynamic input appears with editable welcome note.
 - [ ] The supplied two-column Venue/Setup and Information design is present, with stage/ballroom arrangements, table- and bar-drinks, signage/menu card, parking/accommodation/favours, cloakroom, client/venue contacts, floor plan and private contract PDF upload; user-visible linked-data badges show canonical source/target and review state.
-- [ ] Mandatory timeline fields (venue access, meal/course service start and finish, bar open/close and last orders with 15-minute gap, final carriages) are complete before operational finalisation; validation handles overnight service and closing shifts.
+- [ ] Mandatory timeline fields (venue access, meal/course service start and finish, bar open/close and last orders **at least 15 minutes before bar closing**, final carriages) are complete before operational finalisation; validation handles overnight service and closing shifts.
+- [ ] Drinks PO table beverage calculations compare **per-table bottles × tables + 2 replenishment bottles** against the same SKU/session/hall formula demand, select whichever is higher, and round to purchase units only after unit-consistent comparison (no double-counting).
 - [ ] Breakfast/Lunch/Reception/Dinner and other sessions support style, course, timing and special requests.
 - [ ] Client menu edits create reviewable proposals; allergen master cannot be modified by client.
 - [ ] **Only one Menu & Allergen Approval section and one approval button per actor** are shown. The client approves the menu and acknowledges the visible allergen details together; a trained/authorised reviewer verifies allergens before the planner’s combined approval. Both decisions reference the same composite version.
@@ -177,7 +178,7 @@ Menus should be accessed through a single authenticated, server-authorised integ
 - [ ] A separate human approval explicitly authorises production deployment.
 
 ## Reference: Uploaded Event Sheet mapping
-The approved Event Workspace design is supplemented by [`docs/event-sheet-setup-cell-routing-spec.md`](./event-sheet-setup-cell-routing-spec.md), derived from the user's `esheet 1.docx`. It defines each location/setup and information note cell, field-level routing, source-of-truth, print behaviour, mandatory timeline inputs, and a short list of unresolved interpretation questions. This appendix is **not an implemented route, UI screen or D1 migration**.
+The approved Event Workspace design is supplemented by [`docs/event-sheet-setup-cell-routing-spec.md`](./event-sheet-setup-cell-routing-spec.md), derived from the user's `esheet 1.docx`. It defines each location/setup and information note cell, field-level routing, source-of-truth, print behaviour, and mandatory timeline inputs. **Confirmed:** bottle-based table drinks use the higher of (tables × bottles per table + 2 replenishment bottles) or the existing Drinks PO calculated demand for the same product/session/hall; bar last orders must be at least 15 minutes before closing. Provider/venue contact permissions and document visibility remain configurable as detailed in the appendix. This appendix is **not an implemented route, UI screen or D1 migration**.
 
 ## 14. Sign-off record
 **Approved functional decisions:** Six choices supplied by the product owner, plus the single-link Event Sheet/Menu Studio requirement and the combined Menu & Allergen Approval requirement. This document finalises the **design specification**, not the software implementation.
