@@ -14,6 +14,7 @@ Make each editable table cell look like **one clean spreadsheet cell**, not a bo
 6. Products, recipe ingredients, ingredient batch editing and package catalogue tables.
 7. Admin calculations/matrices, venue profiles, contacts, vendor and permission grids.
 8. In-app review/progress tables (including Operations' Out-of-Menu Requests queue).
+9. **Menu Studio** dish/allergen master grids, menu course/session editor tables and print-format admin tables, once its separate repository/frontend is audited and reconciled with the unified Event Workspace. Menu Studio’s printed menu designs themselves should remain unchanged.
 
 ## Visual contract
 - **Table cells:** 1px light grey gridline (`#D6D9DE`), white background, 4–6px horizontal cell padding, 2–4px vertical padding, text primarily `#111`.
@@ -33,7 +34,7 @@ Make each editable table cell look like **one clean spreadsheet cell**, not a bo
 - Target `td > input:not([type=checkbox]):not([type=radio]):not([type=file])`, `td > select`, and direct editable descendants with explicit scoped selectors. Handle custom wrapper controls with `.raga-cell-input`.
 - Replace old per-table fixed number widths and input borders with cell-aware sizing while preserving sensible `colgroup` widths for important columns.
 - Audit and reconcile conflicting styles in `public/style.css` (notably `.po-unified-table td input[type=number]`) and `public/planning.css` (global input/select borders, `.venue-grid`, `#cclg-work`, stock grids); maintain focus style precedence.
-- Stage and test each view: Planning, Drinks PO, CCLG/Linen/Furniture/Ice, Staffing, Products, Warehouse Dispatch, Recipe Book, Admin matrices. Require regression screenshots at 1440px desktop, 1024px tablet and 390px mobile.
+- Stage and test each view: Planning, Event Sheet, Drinks PO, CCLG/Linen/Furniture/Ice, Staffing, Products, Warehouse Dispatch, Recipe Book, Admin matrices and **Menu Studio**. Menu Studio currently has a separate repository/frontend, so do not assume PO-Raga CSS reaches it; apply the same design tokens in its own editable tables only after source and print audits. Require regression screenshots at 1440px desktop, 1024px tablet and 390px mobile.
 - In a staging environment test tab navigation and keyboard edit, numeric input/scroll behaviour, long product names, dropdown overflow near sticky headers, frozen columns, validation, editable overrides, print/PDF alignment and colour contrast.
 - Do not deploy any style until a consolidated before/after sign-off and explicit production approval. Existing draft purchase orders and source records must remain intact.
 
