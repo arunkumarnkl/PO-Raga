@@ -98,9 +98,15 @@ function cleanEvent(raw,old,admin,workflow,masters){
  };
  const x=dict(raw),s=dict(x.staffing),c=dict(x.calc),b=dict(x.bookings);
  const extras=ys=>array(ys,120).map(y=>({itemId:key(y.itemId),qty:q(y.qty),hall:txt(y.hall,65),variant:txt(y.variant,60)})).filter(y=>y.qty);
- const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>[
-  select(k,["Breakfast + Lunch",...sessions]),normalisePackageEntry(v,k)
- ]));
+ const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>{
+  const packageSession=select(k,["Breakfast + Lunch",...sessions]),entry=normalisePackageEntry(v,packageSession);
+  for(const extra of entry.tableAdditions){
+   if(!extra.productId)continue; // Retain unmapped draft notes but never treat them as PO demand.
+   const master=masters.ingredients?.[extra.productId];
+   if(!master||displayCategory(master)!==extra.category)bad("Extra table drink Product ID/category is not valid. Review the Products mapping.");
+  }
+  return [packageSession,entry];
+ }));
  const cleanShifts=(rows,label)=>array(rows,50).map(row=>{
    const shift={label:txt(row.label,65)||label,count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5),...(row.agencyId?{agencyId:optionalKey(row.agencyId)}:{})};
    const input=row.breakMinutes==null?{...shift,breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:{...shift,breakMinutes:row.breakMinutes};
@@ -580,6 +586,17 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  const cclgPath=u.pathname.match(/^\/api\/planning\/cclg(?:\/([a-z0-9-]{1,64})(\/mail)?)?$/i);
  if(cclgPath)return standaloneCCLG(request,env,session,access,cclgPath);
  if(!access.role||!can(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+ if(u.pathname==="/api/planning/drink-products"){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  if(!can(session,"planning","edit")&&!can(session,"orders"))return fail("ROLE_FORBIDDEN",403);
+  const masters=await masterData(db);
+  const allowed=new Set(["Water","Juices","Soft Drinks","Mixers","Beer","Wines","Spirits","Tequila","Liqueur","Sparkling Wine / Champagne"]);
+  const products=Object.entries(masters.ingredients).filter(([id,item])=>/^\\d{1,8}$/.test(id)&&allowed.has(displayCategory(item)))
+   .map(([id,item])=>({id,name:txt(item.item,150),category:displayCategory(item)}))
+   .sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)).slice(0,2500);
+  return json({ok:true,products});
+ }
+
  if(u.pathname==="/api/planning/mail"){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!can(session,"planning","edit")&&!can(session,"orders","edit"))return fail("ROLE_FORBIDDEN",403);
