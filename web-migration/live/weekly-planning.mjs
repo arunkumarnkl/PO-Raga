@@ -99,7 +99,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
  const x=dict(raw),s=dict(x.staffing),c=dict(x.calc),b=dict(x.bookings);
  const extras=ys=>array(ys,120).map(y=>({itemId:key(y.itemId),qty:q(y.qty),hall:txt(y.hall,65),variant:txt(y.variant,60)})).filter(y=>y.qty);
  const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>[
-  select(k,["Breakfast + Lunch",...sessions]),normalisePackageEntry(v)
+  select(k,["Breakfast + Lunch",...sessions]),normalisePackageEntry(v,k)
  ]));
  const cleanShifts=(rows,label)=>array(rows,50).map(row=>{
    const shift={label:txt(row.label,65)||label,count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5),...(row.agencyId?{agencyId:optionalKey(row.agencyId)}:{})};
