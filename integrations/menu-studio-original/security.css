@@ -1,0 +1,210 @@
+/* Ragasaan Menu Studio — authenticated cloud experience.
+   The GitHub Pages JavaScript and public JSON remain public; access control
+   for D1 resources is enforced server-side by the Cloudflare Security API. */
+body.ragasaan-locked:not(.raga-client-pdf-active) > :not(#ragasaan-auth-root):not(script) {display:none!important}
+#ragasaan-auth-root {display:none; position:fixed;inset:0;z-index:2147480000;overflow:auto;color:#e2e8f0;background:radial-gradient(circle at 10% 10%,#334155 0,#0f172a 45%,#020617 100%);font-family:Inter,system-ui,sans-serif}
+body.ragasaan-locked #ragasaan-auth-root {display:flex;align-items:center;justify-content:center;padding:22px}
+.raga-login-card {width:min(450px,100%);border:1px solid #475569;border-radius:18px;background:#0f172a;box-shadow:0 28px 85px #0008;padding:32px}
+.raga-login-card h1 {font-family:'Playfair Display',serif;color:#eab308;font-size:29px;margin-bottom:6px}
+.raga-login-card p {font-size:13px;color:#94a3b8;margin-bottom:22px}
+.raga-login-card label {display:block;font-size:12px;margin:12px 0 5px;color:#cbd5e1}
+.raga-input {display:block;width:100%;padding:10px 11px;outline:none;background:#020617;border:1px solid #475569;border-radius:8px;color:#f8fafc;font:inherit;font-size:13px}
+.raga-input:focus {border-color:#eab308}
+.raga-btn {padding:9px 13px;border:1px solid #475569;border-radius:8px;background:#334155;color:white;cursor:pointer;font-size:12px;font-weight:600}
+.raga-btn.primary {background:#eab308;color:#111827;border-color:#eab308}
+.raga-btn.danger {border-color:#9f1239;color:#fecdd3;background:#4c0519}
+.raga-btn:disabled {opacity:.45;cursor:not-allowed}
+.raga-login-error {color:#fda4af;font-size:12px;min-height:22px;margin-top:9px}
+.raga-cloud-backdrop {position:fixed;z-index:100000;inset:0;background:#030712c7;display:none;align-items:center;justify-content:center;padding:12px}
+.raga-cloud-backdrop.open {display:flex}
+.raga-cloud-sheet {background:#0f172a;color:#e2e8f0;border:1px solid #64748b;border-radius:14px;max-width:1100px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 20px 80px #000b;padding:22px}
+.raga-cloud-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.raga-panel {border:1px solid #334155;border-radius:9px;padding:15px;min-width:0;background:#111c30}
+.raga-panel h3 {font-size:14px;font-weight:700;color:#fbbf24;margin-bottom:10px}
+.raga-panel p,.raga-help {color:#94a3b8;font-size:12px;line-height:1.5}
+.raga-actions {display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}
+.raga-cloud-sheet label {display:block;font-size:12px;margin:7px 0 5px}
+.raga-cloud-sheet .raga-input {margin:5px 0}
+.raga-small {font-size:11px;color:#9ca3af}
+.raga-list {display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto;margin:9px 0}
+.raga-list-item {border:1px solid #475569;padding:10px;border-radius:8px;background:#0b1220;font-size:12px;overflow-wrap:anywhere}
+.raga-alert {color:#fcd34d;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5;min-height:20px;margin:10px 0}
+.raga-client-shell {width:min(1260px,100%);margin:auto;padding:18px;display:grid;grid-template-columns:minmax(280px,350px) minmax(0,1fr);gap:18px;align-items:start}
+.raga-client-side {background:#111c30;padding:20px;border:1px solid #475569;border-radius:14px}
+.raga-client-side h2 {color:#fbbf24;font:24px 'Playfair Display',serif;margin-bottom:4px}
+.raga-client-preview {background:#d1d5db;border-radius:12px;padding:16px;min-height:500px;overflow:auto}
+.raga-client-paper {background:white;margin:auto;box-sizing:border-box;max-width:100%;width:680px;min-height:700px;box-shadow:0 12px 45px #1116;display:flex;flex-direction:column}
+.raga-preview-columns {display:grid;grid-template-columns:1fr 1fr;flex:1;min-height:480px;gap:14px}
+.raga-client-form-grid {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.raga-client-form-grid label {font-size:11px;margin:5px 0 1px}
+.raga-client-form-grid input,.raga-client-form-grid select {width:100%}
+.raga-muted {color:#94a3b8;font-size:12px}
+.raga-rule {height:1px;background:#334155;margin:15px 0}
+.raga-pill {padding:3px 6px;border:1px solid #475569;border-radius:6px;font-size:11px;display:inline-block}
+.raga-client-shell .raga-btn {margin-top:8px}
+.raga-client-shell input[type=color] {height:35px;padding:2px}
+body.ragasaan-locked #ragasaan-auth-root.raga-client-on {display:block;padding:0}
+@media(max-width:770px){.raga-cloud-grid,.raga-client-shell{grid-template-columns:1fr}.raga-cloud-sheet{padding:12px}.raga-client-form-grid{grid-template-columns:1fr 1fr}}
+@media print {#ragasaan-auth-root,.raga-cloud-backdrop{display:none!important}}
+/* Full design gallery shared by staff and clients */
+#rs-theme-gallery {background:#101a2e;border:1px solid #334155;border-radius:12px;padding:15px;color:#e2e8f0;}
+.raga-gallery-head {display:flex;justify-content:space-between;align-items:flex-start;gap:9px;flex-wrap:wrap}
+.raga-gallery-head h3 {font-size:15px;font-weight:700;color:#fbbf24;margin:0}
+.raga-gallery-head p {font-size:11px;color:#9ca3af;margin-top:4px}
+.raga-theme-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding-top:13px}
+.raga-theme-card {display:flex;flex-direction:column;gap:3px;background:#111b2b;color:#f8fafc;border:1px solid #475569;border-radius:10px;padding:8px;text-align:left;cursor:pointer;overflow:hidden}
+.raga-theme-card:hover,.raga-theme-card.active {border-color:#eab308;box-shadow:0 0 0 1px #ca8a04aa}
+.raga-theme-card strong {font-size:11px;margin-top:5px}
+.raga-theme-card>span:last-child {font-size:10px;color:#94a3b8;text-transform:capitalize}
+.raga-theme-swatch {background:white;width:100%;height:93px;border:3px double var(--themeborder);display:flex;align-items:center;justify-content:center;flex-direction:column;color:var(--themetext)}
+.raga-theme-emblem{color:var(--themeaccent);font-size:15px}
+.raga-theme-preview-title{font:700 15px 'Playfair Display',serif;letter-spacing:.1em;color:var(--themeaccent)}
+.raga-theme-preview-line{height:1px;width:54%;background:var(--themeborder);margin:6px 0}
+.raga-theme-preview-dots{font-size:11px}
+.raga-theme-staff-section{min-width:0}
+.raga-frame-corner{position:absolute;font:26px Georgia,serif;line-height:1;background:white;padding:1px 3px;opacity:.86;pointer-events:none}
+.raga-frame-tl{top:-13px;left:-13px}.raga-frame-tr{top:-13px;right:-13px}
+.raga-frame-bl{bottom:-13px;left:-13px}.raga-frame-br{bottom:-13px;right:-13px}
+.raga-cloud-header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px}
+.raga-cloud-header h2{font-size:19px;color:#fbbf24;font-family:'Playfair Display',serif}
+.raga-error{color:#fda4af}
+#rs-client-panel{width:100%;min-height:100vh}
+.raga-client-shell{max-width:1340px}
+.raga-client-side{max-height:97vh;overflow:auto}
+.raga-client-side h3.raga-section-title{font-size:14px;color:#eab308;font-weight:700;margin-bottom:7px}
+.raga-client-side label{display:block;font-size:11px;color:#cbd5e1;margin:7px 0 4px}
+.raga-client-themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-height:480px;overflow:auto}
+.raga-client-themes .raga-theme-card{padding:5px}
+.raga-client-themes .raga-theme-swatch{height:74px}
+.raga-client-preview-head{display:flex;justify-content:space-between;align-items:center;gap:15px;padding-bottom:13px;color:#111827}
+.raga-client-preview-head b{font-size:16px}
+.raga-client-preview-head p{font-size:12px;color:#4b5563}
+.raga-client-preview-head .raga-pill{border-color:#cbd5e1;color:#475569}
+.raga-client-paper{height:auto;min-height:710px;padding:30px;display:block}
+.raga-paper-inner{background:#fff;min-height:640px;padding:30px 38px;text-align:center;display:flex;flex-direction:column}
+.raga-paper-inner h1{line-height:1.22;font-weight:700;margin-top:10px}
+.raga-paper-inner h2{text-transform:uppercase;letter-spacing:.1em}
+.raga-paper-meta{font-size:13px;margin:10px 0 16px}
+.raga-paper-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 15px;align-content:start;flex:1}
+.raga-paper-dish{margin:4px 0 10px;font-size:12px;overflow-wrap:anywhere}
+.raga-paper-dish b{display:block}
+.raga-paper-desc{font-size:11px;margin:4px 0}
+.raga-paper-dish small{display:block;font-size:10px;color:#8B1E20;font-weight:800;margin-top:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.raga-paper-welcome{font-style:italic;max-width:390px;margin:6px auto 11px;white-space:pre-wrap}
+.raga-paper-footer{margin-top:18px;border-top:1px solid #d1d5db;padding:13px 0;font-size:10px;color:#666}
+@media(max-width:850px){.raga-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:470px){.raga-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.raga-client-form-grid{grid-template-columns:1fr}}
+@media print{
+ body.raga-print-blocked .print-sheet,body.raga-print-blocked #summary-print-root{display:none!important}
+ body.raga-print-blocked:after{content:'Printing requires a signed-in, approved cloud event.';display:block!important;position:fixed;top:40%;left:15%;width:70%;background:white;color:#000;font-size:24pt;text-align:center}
+}
+
+/* Client sees exact print DOM. Only the display scale differs from 100% print. */
+.raga-client-paper.raga-client-paper--actual{display:flex;flex-direction:column;align-items:center;gap:18px;box-shadow:none;background:transparent;padding:0!important;margin:0 auto;width:210mm!important;max-width:none!important;min-height:0!important;height:auto!important;overflow:visible}
+.raga-client-paper--actual>.print-sheet{display:block;flex-shrink:0;box-shadow:0 8px 30px #1115!important;pointer-events:none;user-select:none;max-width:none!important}
+.raga-client-paper--actual [contenteditable]{outline:none!important;cursor:default!important}
+.raga-client-preview{overflow:auto}
+
+
+/* -------------------------------------------------------------------------
+   SINGLE COLORFUL APPLICATION THEME (2026-11).
+   Screen/UI only: physical menu pages, fonts, logos, borders and label
+   dimensions are controlled by the separate print-design system.
+   ------------------------------------------------------------------------- */
+@media screen {
+  html { color-scheme:light; background:#f8f7ff; }
+  body.app-light {color-scheme:light; background:linear-gradient(135deg,#f7f5ff 0%,#eff9ff 46%,#fff8ec 100%)!important;color:#233354!important;}
+  body.app-light > header {background:linear-gradient(102deg,#fcf4ff 0%,#f0f8ff 46%,#e9fff3 100%)!important;border-bottom:2px solid #bdb4e8!important;color:#2a3051!important;box-shadow:0 2px 14px #555e9320!important;}
+  body.app-light header h1 {color:#352e63!important;}
+  body.app-light header nav,body.app-light header nav .tab-btn {color:#344263!important;}
+  body.app-light .tab-btn {border:1px solid #d4d8e8!important;border-radius:9px!important;transition:background .15s,color .15s,border-color .15s;}
+  body.app-light .tab-btn:nth-child(6n+1) {background:#f1eaff!important;}
+  body.app-light .tab-btn:nth-child(6n+2) {background:#e7f5ff!important;}
+  body.app-light .tab-btn:nth-child(6n+3) {background:#e6f9f1!important;}
+  body.app-light .tab-btn:nth-child(6n+4) {background:#fff0e8!important;}
+  body.app-light .tab-btn:nth-child(6n+5) {background:#fff5d9!important;}
+  body.app-light .tab-btn:nth-child(6n+6) {background:#fceafa!important;}
+  body.app-light .tab-btn[aria-selected="true"],body.app-light .tab-btn.text-gold-400 {background:#5146a0!important;border-color:#5146a0!important;color:#fff!important;box-shadow:0 3px 9px #5146a02a!important;}
+  body.app-light .tab-btn.text-gold-400 *,body.app-light .tab-btn[aria-selected="true"] * {color:#fff!important;}
+  body.app-light #sidebar-controls {background:#f8f7ff!important;border-color:#d6d7ec!important;}
+  body.app-light #tab-builder {background:#f6f2ff!important;}
+  body.app-light #tab-design {background:#eef8ff!important;}
+  body.app-light #tab-export {background:#e9f9f3!important;}
+  body.app-light #tab-master {background:#fff8e9!important;}
+  body.app-light #tab-venues {background:#fff0f1!important;}
+  body.app-light #tab-summary {background:#f1f2ff!important;}
+  body.app-light .tab-content .bg-slate-950,
+  body.app-light .tab-content .bg-slate-900 {background:#fff!important;border-color:#d3d9ed!important;color:#253555!important;}
+  body.app-light .tab-content .bg-slate-800 {background:#f3f0ff!important;}
+  body.app-light .raga-meal-card {box-shadow:0 4px 18px #5c68a014!important;}
+  body.app-light .raga-cards-toolbar h3 {color:#423477!important;}
+  body.app-light .raga-cards-footer button {background:#6452a6!important;color:#fff!important;}
+  body.app-light .raga-course-card {border-color:#cfc7ed!important;}
+  body.app-light .raga-card-manual {background:#f7f6ff!important;border-color:#bdb8df!important;}
+  body.app-light .raga-course-print {background:#f1f9ff!important;}
+  body.app-light :is(#ragasaan-auth-root,.raga-cloud-sheet,.raga-client-side,#rs-theme-gallery,.raga-theme-card) {color-scheme:light;}
+  body.app-light #ragasaan-auth-root {color:#273550!important;background:radial-gradient(circle at 15% 10%,#f4e7ff 0%,#e6f7ff 46%,#fff4e6 100%)!important;}
+  body.app-light .raga-login-card {background:#fff!important;border-color:#b7aee4!important;color:#253555!important;box-shadow:0 18px 55px #635c942c!important;}
+  body.app-light .raga-login-card h1 {color:#6043a7!important;}
+  body.app-light .raga-login-card p,body.app-light .raga-login-card label {color:#41516d!important;}
+  body.app-light .raga-cloud-backdrop {background:rgba(52,56,90,.48)!important;}
+  body.app-light .raga-cloud-sheet {background:#f9f7ff!important;color:#26334c!important;border-color:#c5bee7!important;}
+  body.app-light .raga-cloud-header h2,body.app-light .raga-panel h3,body.app-light .raga-gallery-head h3,body.app-light .raga-client-side h2,body.app-light .raga-client-side h3.raga-section-title {color:#563994!important;}
+  body.app-light .raga-panel {background:#fff!important;border-color:#d6d2ed!important;}
+  body.app-light .raga-panel:nth-child(3n+1) {border-top:3px solid #9072ce!important;}
+  body.app-light .raga-panel:nth-child(3n+2) {border-top:3px solid #6cbdad!important;}
+  body.app-light .raga-panel:nth-child(3n+3) {border-top:3px solid #e3ae6f!important;}
+  body.app-light .raga-panel p,body.app-light .raga-help,body.app-light .raga-small,body.app-light .raga-muted,body.app-light .raga-cloud-sheet label {color:#42536b!important;}
+  body.app-light .raga-input {background:#fff!important;color:#1f2f4d!important;border-color:#a7b2cd!important;}
+  body.app-light .raga-btn {background:#ebe9fb!important;color:#372b69!important;border-color:#bab3de!important;}
+  body.app-light .raga-btn.primary {background:#6047a9!important;color:#fff!important;border-color:#6047a9!important;}
+  body.app-light .raga-btn.danger {background:#fff0f0!important;color:#9c2844!important;border-color:#e1a9ba!important;}
+  body.app-light .raga-alert {color:#5f3b91!important;}
+  body.app-light .raga-error,body.app-light .raga-login-error {color:#a42342!important;}
+  body.app-light .raga-list-item {background:#f5f7ff!important;color:#263851!important;border-color:#cbd4e7!important;}
+  body.app-light .raga-client-side {background:#fff!important;border-color:#d5cee9!important;color:#253555!important;}
+  body.app-light .raga-client-side label {color:#42536b!important;}
+  body.app-light #rs-theme-gallery {background:#f3f2ff!important;color:#293550!important;border-color:#c5b9ea!important;}
+  body.app-light .raga-theme-card {background:#fff!important;color:#293550!important;border-color:#d3d2e9!important;}
+  body.app-light .raga-theme-card > span:last-child {color:#56667d!important;}
+  body.app-light .raga-rule {background:#d3daec!important;}
+  body.app-light .raga-pill {border-color:#b0bee1!important;color:#46536b!important;}
+  body.app-light #raga-print-studio-preview-controls {background:#edf7ff!important;border-color:#a5c8e4!important;color:#263a59!important;}
+  body.app-light #raga-print-studio-preview-controls strong {color:#453b8a!important;}
+  body.app-light :is(input,textarea,select):not([type="color"]) {color-scheme:light;}
+  /* Browser print canvases and layout artwork are deliberately excluded. */
+}
+
+
+/* Client link is a fail-closed standalone design + print-preview workspace. */
+body.ragasaan-locked #ragasaan-auth-root.raga-client-on{display:block!important}
+#rs-client-print-controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px;background:#f0f4ff;border:1px solid #cbd8ef;border-radius:8px;padding:8px;margin:8px 0;color:#273553}
+#rs-client-print-controls .raga-btn:disabled{opacity:.5;cursor:not-allowed}
+.raga-client-paper--actual>.print-sheet{box-sizing:border-box!important;flex-shrink:0!important;overflow:hidden!important}
+.raga-client-preview{box-sizing:border-box;min-width:0}
+@media print{
+ body.raga-client-print{display:block!important;background:#fff!important;overflow:visible!important}
+ body.raga-client-print #ragasaan-auth-root{display:block!important;position:static!important;inset:auto!important;width:210mm!important;padding:0!important;overflow:visible!important;background:#fff!important}
+ body.raga-client-print #rs-client-panel{display:block!important;position:static!important;padding:0!important}
+ body.raga-client-print .raga-client-shell{display:block!important;max-width:none!important;padding:0!important;margin:0!important}
+ body.raga-client-print .raga-client-side,body.raga-client-print .raga-client-preview-head,
+ body.raga-client-print .raga-client-preview>p,body.raga-client-print #rs-client-print-controls,body.raga-client-print #rs-client-pages{display:none!important}
+ body.raga-client-print .raga-client-preview{display:block!important;width:210mm!important;max-width:210mm!important;padding:0!important;margin:0!important;border:0!important;overflow:visible!important;background:#fff!important}
+ body.raga-client-print #rs-client-paper{display:block!important;zoom:1!important;width:210mm!important;max-width:210mm!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important}
+ body.raga-client-print #rs-client-paper .print-sheet{display:block!important;width:210mm!important;height:297mm!important;min-height:297mm!important;margin:0!important;padding:0!important;page-break-after:always;break-after:page;box-shadow:none!important}
+ body.raga-client-print #rs-client-paper .print-sheet:last-child{page-break-after:auto;break-after:auto}
+}
+
+/* Client PDF capture is the sole explicit exception to the fail-closed UI gate.
+   The element contains only the approved, read-only client preview and is
+   removed immediately after export. Other body siblings remain hidden. */
+body.ragasaan-locked > #raga-client-pdf-export.raga-client-pdf-export {
+  display:block!important;
+  position:relative!important;
+  width:210mm;
+  height:auto!important;
+  background:#fff;
+  color:#111;
+}
+
+body.ragasaan-locked.raga-client-pdf-active > :not(#ragasaan-auth-root):not(script):not(#raga-client-pdf-export):not(.html2pdf__overlay):not(.html2pdf__container){display:none!important}
