@@ -595,7 +595,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   if(!can(session,"planning","edit")&&!can(session,"orders"))return fail("ROLE_FORBIDDEN",403);
   const masters=await masterData(db);
   const allowed=new Set(["Water","Juices","Soft Drinks","Mixers","Beer","Wines","Spirits","Tequila","Liqueur","Sparkling Wine / Champagne"]);
-  const products=Object.entries(masters.ingredients).filter(([id,item])=>/^\\d{1,8}$/.test(id)&&allowed.has(displayCategory(item)))
+  const products=Object.entries(masters.ingredients).filter(([id,item])=>/^\d{1,8}$/.test(id)&&allowed.has(displayCategory(item)))
    .map(([id,item])=>({id,name:txt(item.item,150),category:displayCategory(item)}))
    .sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)).slice(0,2500);
   return json({ok:true,products});
