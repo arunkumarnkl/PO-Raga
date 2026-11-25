@@ -303,7 +303,7 @@ function sendEventToMenuStudio(e){
  controller.signal.addEventListener("abort",()=>clearTimeout(timer),{once:true});
  window.addEventListener("message",ev=>{
   if(ev.origin!==menuStudioOrigin||ev.source!==target||ev.data?.type!=="ragasaan:menu-ready")return;
-  target.postMessage({type:"ragasaan:planning-event",date:e.date,venue:venue.name,title:e.title||"",brideName:e.brideName||"",groomName:e.groomName||"",reference:e.no||""},menuStudioOrigin);
+  target.postMessage({type:"ragasaan:planning-event",eventId:e.id,date:e.date,venue:venue.name,venueLocation:venue.location||"",title:e.title||"",brideName:e.brideName||"",groomName:e.groomName||"",reference:e.no||"",plannerId:e.plannerId||"",hall:e.hall||"",arrivalTime:e.arrivalTime||"",sessions:(e.sessions||[]).map(s=>({name:s.name,pax:s.pax,hall:s.hall,service:s.pack})),drinkPackages:e.drinkPackages||null,cclgRequirement:e.bookings?.CCG?.status||""},menuStudioOrigin);
   controller.abort();
  },{signal:controller.signal});
 }
