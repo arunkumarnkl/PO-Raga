@@ -1039,48 +1039,74 @@ function weekShiftIcon(direction){
   '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'+
   (prev?'<path d="m15 18-6-6 6-6"/>':'<path d="m9 18 6-6-6-6"/>')+'</svg></button>';
 }
+// One event per row, ordered by calendar date and then event number (natural numeric order).
+function sortPlanningEvents(rows){
+ return [...rows].sort((a,b)=>
+  String(a.date||"").localeCompare(String(b.date||""))||
+  String(a.no||"").localeCompare(String(b.no||""),"en-GB",{numeric:true,sensitivity:"base"})||
+  String(a.id||"").localeCompare(String(b.id||"")));
+}
 function planningDashboard(events,active){
- const total=events.length,services=events.reduce((n,e)=>n+(e.sessions||[]).reduce((sum,m)=>sum+Number(m.pax||0),0),0);
- const staffPending=events.filter(e=>!["Planned","Confirmed","Not required"].includes(e.staffing?.status)).length;
- const orderPending=events.filter(e=>!["Order sent","Confirmed","Not required"].includes(e.drinkOrder)).length;
+ const ordered=sortPlanningEvents(events);
+ const total=ordered.length,services=ordered.reduce((n,e)=>n+(e.sessions||[]).reduce((sum,m)=>sum+Number(m.pax||0),0),0);
+ const staffPending=ordered.filter(e=>!["Planned","Confirmed","Not required"].includes(e.staffing?.status)).length;
+ const orderPending=ordered.filter(e=>!["Order sent","Confirmed","Not required"].includes(e.drinkOrder)).length;
  const kpi='<div class="planning-kpis">'+[
   ["Events",total],["Meal covers",services],["Staffing to review",staffPending],["Drinks POs to review",orderPending]
  ].map(([label,value])=>'<div class="planning-kpi"><strong>'+html(value)+'</strong><span>'+html(label)+'</span></div>').join("")+'</div>';
  const canMove=allowed("plan:manage");
- const card=e=>{
+ const row=e=>{
   const venue=E.venueFor(state,e),planner=nameOf(state.people,e.plannerId);
   const meals=(e.sessions||[]).map(m=>'<span>'+html(({Breakfast:"B",Lunch:"L",Reception:"R",Dinner:"D","Hi Tea":"H","Late Night Snack":"N"})[m.name]||m.name)+': '+html(m.pax)+'</span>').join("");
-  const compact='<div class="planning-card-meals">'+(meals||"<span>No meal count</span>")+'</div>';
-  return '<article class="planning-event-card" data-event-card="'+html(e.id)+'" '+(canMove?'draggable="true" title="Drag to another planning week"':"")+'>'+
-   '<div class="planning-card-main"><div class="planning-card-first">'+
-   (canMove?'<span class="planning-drag-handle" title="Drag to move week" aria-hidden="true">⠿</span>':"")+
-   '<strong>'+html(venue?.name||"Venue not set")+'</strong><small>'+html(dateText(e.date))+'</small></div>'+
-   '<div class="planning-card-meta">#'+html(e.no||"—")+' · '+html(planner||"Planner not assigned")+'</div>'+
-   compact+'<div class="planning-card-status"><span>Staff: '+html(e.staffing?.status||"To plan")+'</span><span>Drinks: '+html(e.po?.status||e.drinkOrder||"To order")+'</span><span>CCLG: '+html(e.bookings?.CCG?.status||"Check")+'</span></div></div>'+
-   '<div class="planning-card-actions">'+button("Open","event",e.id)+
-   (canEditEvent(e)?button("Edit","edit-event",e.id):"")+
-   (canMove?button("Move","move",e.id):"")+'</div></article>';
+  const statuses='<div class="planning-row-status">'+
+   '<span>Staff: '+html(e.staffing?.status||"To plan")+'</span>'+
+   '<span>Drinks: '+html(e.po?.status||e.drinkOrder||"To order")+'</span>'+
+   '<span>CCLG: '+html(e.bookings?.CCG?.status||"Check")+'</span></div>';
+  return '<tr class="planning-event-row" data-event-card="'+html(e.id)+'" data-event-date="'+html(e.date)+'" data-event-number="'+html(e.no||"")+'" '+
+   (canMove?'draggable="true" title="Drag event to another planning week"':"")+'>'+
+   '<td class="planning-event-date">'+html(dateText(e.date))+'</td>'+
+   '<td class="planning-event-number">'+(canMove?'<span class="planning-drag-handle" aria-hidden="true">⠿</span>':"")+
+   '<strong>'+html(e.no||"—")+'</strong></td>'+
+   '<td class="planning-event-venue"><strong>'+html(venue?.name||"Venue not set")+'</strong>'+
+   '<small>'+html(planner||"Planner not assigned")+'</small></td>'+
+   '<td><div class="planning-row-meals">'+(meals||"<span>—</span>")+'</div></td>'+
+   '<td>'+statuses+'</td>'+
+   '<td class="planning-row-actions">'+button("Open","event",e.id)+
+    (canEditEvent(e)?button("Edit","edit-event",e.id):"")+
+    (canMove?button("Move","move",e.id):"")+'</td></tr>';
  };
- let buckets=[];
- if(PMode==="month"){
-  buckets=state.plans.filter(p=>p.start<=active.end&&p.end>=active.start).sort((a,b)=>a.start.localeCompare(b.start)).map(p=>({id:p.id,label:"Week · "+dateText(p.start)+" – "+dateText(p.end,true),rows:events.filter(e=>e.planId===p.id)}));
-  const included=new Set(buckets.flatMap(b=>b.rows.map(e=>e.id)));
-  const other=events.filter(e=>!included.has(e.id));
-  if(other.length)buckets.push({id:"",label:"Other planning periods",rows:other});
- }else{
-  const days=[...new Set(events.map(e=>e.date))].sort();
-  buckets=days.map(day=>({id:"",label:dateText(day,true),rows:events.filter(e=>e.date===day)}));
- }
- const list=buckets.map(group=>'<section class="planning-week-lane" '+(canMove&&group.id?'data-plan-drop="'+html(group.id)+'"':"")+'>'+
-  '<header class="planning-week-heading"><strong>'+html(group.label)+'</strong><span>'+group.rows.length+' events'+(canMove&&group.id?' · drop an event here':"")+'</span></header>'+
-  '<div class="planning-card-grid">'+(group.rows.length?group.rows.map(card).join(""):'<p class="muted">No events allocated</p>')+'</div></section>').join("");
- return '<section class="planning-dashboard" aria-label="Planning dashboard">'+kpi+
+ const byDay=rows=>{
+  const grouped=new Map();
+  for(const e of sortPlanningEvents(rows)){if(!grouped.has(e.date))grouped.set(e.date,[]);grouped.get(e.date).push(e);}
+  return [...grouped].map(([date,dayEvents])=>
+   '<section class="planning-day-group" aria-label="'+html(dateText(date,true))+'">'+
+   '<header class="planning-day-heading"><strong>'+html(dateText(date,true))+'</strong>'+
+   '<span>'+dayEvents.length+' '+(dayEvents.length===1?"event":"events")+' · event number order</span></header>'+
+   '<div class="planning-day-table-scroll"><table class="planning-day-table"><thead><tr>'+
+   ['Date','Event No','Venue / Planner','Meal guests','Operational status','Actions'].map(label=>'<th scope="col">'+label+'</th>').join("")+
+   '</tr></thead><tbody>'+dayEvents.map(row).join("")+'</tbody></table></div></section>'
+  ).join("");
+ };
+ const monthGroups=PMode==="month"?state.plans.filter(p=>p.start<=active.end&&p.end>=active.start)
+  .sort((a,b)=>a.start.localeCompare(b.start)).map(p=>({
+   id:p.id,label:"Week · "+dateText(p.start)+" – "+dateText(p.end,true),rows:ordered.filter(e=>e.planId===p.id)
+  })):[];
+ const included=new Set(monthGroups.flatMap(g=>g.rows.map(e=>e.id)));
+ const leftover=PMode==="month"?ordered.filter(e=>!included.has(e.id)):[];
+ if(leftover.length)monthGroups.push({id:"",label:"Other planning periods",rows:leftover});
+ const list=PMode==="month"?monthGroups.map(group=>
+  '<section class="planning-week-lane" '+(canMove&&group.id?'data-plan-drop="'+html(group.id)+'"':"")+'>'+
+  '<header class="planning-week-heading"><strong>'+html(group.label)+'</strong><span>'+group.rows.length+
+   ' '+(group.rows.length===1?"event":"events")+(canMove&&group.id?' · drop here':"")+'</span></header>'+
+  (group.rows.length?byDay(group.rows):'<p class="muted">No events allocated</p>')+'</section>'
+ ).join(""):byDay(ordered);
+ return '<section class="planning-dashboard" aria-label="Planning dashboard arranged by day and event number">'+kpi+
   (list||'<p class="notice">No events in the selected period.</p>')+
-  (PMode==="month"&&canMove?'<p class="muted">Drag an event between allocated planning weeks, or use Move for keyboard access. The event date stays unchanged; a confirmation is required before warehouse and PO statuses are updated.</p>':"")+
+  (PMode==="month"&&canMove?'<p class="muted">Drag an event row between planning weeks or use Move. The event date stays unchanged; confirm any move before updating PO and warehouse statuses.</p>':"")+
   '</section>';
 }
 function planViewV2() {
-  const p=plan(),active=viewPeriod(),periodEvents=filteredPeriodEvents(active),es=visiblePlanEvents(periodEvents);
+  const p=plan(),active=viewPeriod(),periodEvents=filteredPeriodEvents(active),es=sortPlanningEvents(visiblePlanEvents(periodEvents));
   return `<div class="bar"><h1>${PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
     ${dateControls("Planning view")}
     ${PMode==="week"?weekShiftIcon(-1)+weekShiftIcon(1):""}
