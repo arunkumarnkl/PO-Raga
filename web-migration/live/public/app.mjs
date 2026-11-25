@@ -7,6 +7,7 @@ import {mountOperationsWorkspaces} from "./operations-workspaces.mjs";
 import {mountFoodRecipeBook} from "./food-recipe-ui.mjs";
 import {mountPortfolioUI} from "./portfolio-ui.mjs";
 import {mountAdditionalRecordsUI} from "./admin-additional-records-ui.mjs";
+import {relatedSettingsFor} from "./related-settings.mjs";
 // Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
@@ -79,6 +80,27 @@ function showWorkspaceTabs(group,activeId=""){
 }
  const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace","ops-portfolio-workspace"];
  const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing","open-portfolio"];
+ function renderRelatedSettings(active){
+  const host=$("ops-related-settings");if(!host)return;
+  const rows=relatedSettingsFor(active,signedIn,can);
+  host.replaceChildren();host.hidden=!rows.length;
+  if(!rows.length)return;
+  const title=document.createElement("strong");
+  title.textContent="This page · Settings";
+  host.append(title);
+  for(const item of rows){
+   const button=document.createElement("button");
+   button.type="button";button.className="secondary";
+   button.textContent=item.access+" · "+item.label;
+   button.setAttribute("aria-label",item.access+" "+item.label);
+   button.addEventListener("click",()=>{
+    document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{
+     pane:item.pane,dataset:item.dataset||"",view:item.view||""
+    }}));
+   });
+   host.append(button);
+  }
+ }
  function showTool(active){
   if(active!=="po-workspace")poUI.leave();
   toolPanels.forEach((id,i)=>{
@@ -96,6 +118,7 @@ function showWorkspaceTabs(group,activeId=""){
   else if(active==="recipe-catalogue"){const target=recipeWorkspaceView==="food"?"open-food-recipes":"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else showWorkspaceTabs(null);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
+  renderRelatedSettings(active);
  }
 function recipeResults(){
  const query=$("recipe-filter").value.trim().toLowerCase(),out=$("recipe-results");

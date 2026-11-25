@@ -976,6 +976,21 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    
   }catch(e){status(e.message,true);}
  }
+ document.addEventListener("ops:open-related-settings",async event=>{
+  const {pane,dataset,view}=event.detail||{};
+  if(!panes.includes(pane)||!paneAllowed(pane))return status("You do not have permission to open those settings.",true);
+  if(pane==="vendors"&&dataset){
+   if(!datasetAllowed(dataset))return status("You do not have permission to open this master dataset.",true);
+   $("admin-vendor-dataset").value=dataset;
+  }
+  if(pane==="ingredients"){
+   if(view==="routing"&&getProfile()?.role!=="Admin")return status("Routing settings require administrator access.",true);
+   activeProductView=view==="routing"?"routing":"catalogue";
+  }
+  showTool("admin-studio");
+  for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);
+  await showTab(pane);
+ });
  $("admin-edit-agency-recipients").addEventListener("click",()=>showTab("staffing"));
  $("admin-edit-supplier-recipients").addEventListener("click",()=>{$("admin-vendor-dataset").value="vendor_data";showTab("vendors");});
  $("admin-product-price-import").addEventListener("click",()=>{$("admin-vendor-dataset").value="po_supplier_prices";showTab("vendors").then(()=>{$("admin-price-import").open=true;});});
