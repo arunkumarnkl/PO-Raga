@@ -50,6 +50,8 @@ The **Source document column** preserves the uploaded labels and examples. **Own
 | ES-FILE-01 | **Contract sheet PDF** | Upload, classify, preview, version, role visibility and optional acknowledgement | Event folder → private document storage/metadata; Finance/admin reference if permitted | PDF is not publicly exposed through client link unless explicitly allowed; no contract terms inferred from PDF without parsing/review. |
 
 
+**Full Soft Drinks confirmation:** The **Full Soft Drink Package** always includes *unlimited bar soft drinks AND table juices, still water and sparkling water* for the selected applicable service period. The same field `drinkPackages[session].base = "Soft Drink Package"` routes Full service flags to Drinks PO; the table drinks are not a separate add-on charge merely because they are also entered in Event Sheet. **Table Drinks Only** is distinct and excludes the unlimited bar. Unlimited does not disable normal demand calculations, the per-table plus-two/higher-of rule or review before supplier ordering. The limited-choice Gold/Silver soft brochures are separate variants and do not cap Full service.
+
 ## B1. Dual-mode Bar drinks entry — phased design
 
 **Dedicated reference page:** The development branch provides a **Drinks Packages** navigation page with **Soft Drinks** and **Alcohol Drinks** sections. Soft service modes connect to existing event session package flags; Gold/Diamond/Platinum category choice drafts are saved with a catalogue-version reference. Actual approved Event Sheet Bar printing and full product-level Drinks PO mapping remain subsequent integration steps. [Package rule and catalogue reference](./drink-packages-2026-rules.md).
