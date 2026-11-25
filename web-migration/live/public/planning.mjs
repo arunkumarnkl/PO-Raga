@@ -3,7 +3,7 @@ import "./planning-method.mjs";
 import "./planning-import.mjs";
 import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
 import {REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents} from "./planning-report.mjs";
-import {catalogue as drinksCatalogue,softPackageModes,softOptions,tierFor,selectionGroups,normalisePackageEntry,selectionProgress} from "./drinks-package-rules.mjs";
+import {catalogue as drinksCatalogue,softPackageModes,softOptions,tierFor,selectionGroups,normalisePackageEntry,selectionProgress,softEntitlementFor} from "./drinks-package-rules.mjs";
 
 export async function mountPlanning(cfg={}) {
 const host=cfg.host||document;
@@ -1153,19 +1153,28 @@ function drinksPackageWorkspace(){
  }).join("");
  const tiers=tierFor(chosenTier);
  const progress=tiers?selectionProgress({...entry,selected:stored.tier===chosenTier?stored.selected:{}}):[];
+ const softRule=softEntitlementFor(chosenBase);
+ const softSummary='<div class="package-tier-summary" aria-label="Included soft drinks services"><strong>'+html(softPackageModes.find(x=>x.id===chosenBase)?.label||"Soft drinks")+'</strong>'+
+  '<div class="package-limit-row">'+
+   '<span>Bar soft drinks: '+html(softRule.barSoftDrinks==="unlimited"?"UNLIMITED":softRule.barSoftDrinks==="none"?"Not included":"Review")+'</span>'+
+   '<span>Table juices: '+(softRule.tableJuices?"Included":"Not included")+'</span>'+
+   '<span>Still water: '+(softRule.stillWater?"Included":"Not included")+'</span>'+
+   '<span>Sparkling water: '+(softRule.sparklingWater?"Included":"Not included")+'</span></div>'+
+  '<p class="muted">Confirmed full package entitlement: unlimited bar soft drinks plus table juice and water. “Unlimited” describes service, not bottles/cases to order. Quantity and table replenishment remain calculated by Drinks PO.</p></div>';
  const summary=packageSection==="alcohol"&&tiers?
   '<div class="package-tier-summary"><strong>'+html(tiers.display_name)+' · Choice limits</strong>'+
     '<div class="package-limit-row">'+progress.filter(p=>p.limit!=null).map(p=>
      '<span>'+html(p.label)+' '+html(p.count)+' / '+html(p.limit)+'</span>').join("")+'</div>'+
     '<p class="muted">Some brochure terms are awaiting confirmation. Saved choices are planning drafts, not package approval or a purchase order.</p></div>':
-  '<p class="muted">Soft Drinks price and detailed inclusions are not stated as a separate priced package in the brochure. These are planning/PO service modes, not new chargeable tiers.</p>';
+  packageSection==="soft"?softSummary:
+  '<p class="muted">Select a tier to review the alcohol package options.</p>';
  const cocktailInputs=packageSection==="alcohol"&&tiers?
   '<div class="package-cocktail-inputs">'+
    field("cocktails","Selected cocktails (comma-separated; max "+tiers.cocktail_choices.cocktails+")",(stored.tier===chosenTier?stored.cocktails||[]:[]).join(", "),"text",'maxlength="750"')+
    field("mocktails","Selected mocktails (comma-separated; max "+tiers.cocktail_choices.mocktails+")",(stored.tier===chosenTier?stored.mocktails||[]:[]).join(", "),"text",'maxlength="750"')+
    '</div>':'';
  const notice=packageSection==="soft"?
-  '<p class="package-note">Soft drinks mode pre-fills the existing Drinks PO soft-drink / table-only selection for this session. Table juices and product quantities remain subject to the existing calculator and review. No price is assigned.</p>':
+  '<p class="package-note">Full Soft Drink Package includes unlimited bar soft drinks AND table juices, still and sparkling water. Table Drinks Only does not include bar soft drinks. All quantities use existing PO formulas; drinks choices do not create orders. No standalone price is assigned.</p>':
   '<p class="package-note">Gold, Diamond and Platinum choices come from the supplied 2026 PDF. Final selection-count interpretation, rates and off-package substitutions must be confirmed by Admin before auto-validation or invoicing.</p>';
  const notes=field("notes","Session Bar instruction / client choice notes",stored.notes||"","text",'maxlength="1200"');
  const savedGroups=selectionGroups(stored.tier,stored.base);
