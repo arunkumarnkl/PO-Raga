@@ -605,7 +605,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
       id:key(input.newVenue.id),name:txt(input.newVenue.name,150)||bad("Enter a venue name."),
       location:txt(input.newVenue.location,200),halls:[],hire:"",temporary:true,facilities:{}
     }:null;
-    if(newVenue&&(!newVenue.id.startsWith("temp-")||[...masters.venues,...(rec.data.temporaryVenues||[])].some(v=>v.id===newVenue.id||M.norm(v.name)===M.norm(newVenue.name)&&M.norm(v.location)===M.norm(newVenue.location))))bad("Venue already exists or is invalid.");
+    if(newVenue&&(!newVenue.id.startsWith("temp-")||[...masters.venues,...(rec.data.temporaryVenues||[])].some(v=>v.id===newVenue.id||M.norm(v.name)===M.norm(newVenue.name)&&M.norm(v.location||v.address)===M.norm(newVenue.location))))bad("Venue already exists or is invalid.");
     if(![...masters.venues,...(rec.data.temporaryVenues||[]),...(newVenue?[newVenue]:[])].some(v=>v.id===raw.venueId))return fail("INVALID_EVENT");
     if(newVenue){if(newVenue.id!==raw.venueId)return fail("INVALID_EVENT");data.temporaryVenues=[...(rec.data.temporaryVenues||[]),newVenue];}
     const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
@@ -640,7 +640,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    try{
     const masters=await masterData(db),workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     const newVenue=input.newVenue?{id:key(input.newVenue.id),name:txt(input.newVenue.name,150)||bad("Enter a venue name."),location:txt(input.newVenue.location,200),halls:[],hire:"",temporary:true,facilities:{}}:null;
-    if(newVenue&&(!newVenue.id.startsWith("temp-")||[...masters.venues,...(rec.data.temporaryVenues||[])].some(v=>v.id===newVenue.id||M.norm(v.name)===M.norm(newVenue.name)&&M.norm(v.location)===M.norm(newVenue.location))))bad("Venue already exists or is invalid.");
+    if(newVenue&&(!newVenue.id.startsWith("temp-")||[...masters.venues,...(rec.data.temporaryVenues||[])].some(v=>v.id===newVenue.id||M.norm(v.name)===M.norm(newVenue.name)&&M.norm(v.location||v.address)===M.norm(newVenue.location))))bad("Venue already exists or is invalid.");
     if(newVenue&&input.event.venueId!==newVenue.id)bad("Choose a matching new venue.");
     const temporary=[...(rec.data.temporaryVenues||[]),...(newVenue?[newVenue]:[])];
     const venues=[...masters.venues,...temporaryFor(temporary,[...plannerEvents(rec.data.events,session),input.event])].map(v=>pickVenue(v,{...rec.data,temporaryVenues:temporary}));
