@@ -1342,7 +1342,7 @@ function specialRequestsView(){
   ' <small>· '+requests.length+'</small></h2>'+
   '<p class="muted">Review, match an existing master, or create/update Products or the Recipe Book before marking beverage requests PO-ready. Food items require Menu Studio review and allergen verification.</p>'+
   table(["Event","Requested item","Progress","Master destination","Action"],rows||empty("No requests match this filter.",5))+
-  (ops?'<div class="tools">'+button("Open Recipe Book","special-recipes")+button("Open Product Administration","special-products")+'</div>':"")+'</section>';
+  (ops?'<div class="tools">'+button("Open Recipe Book","special-recipes")+button("Open Product Administration","special-products")+button("Open Menu Studio for food","special-menu-studio")+'</div>':"")+'</section>';
 }
 async function submitSpecialRequest(form){
  const e=event(specialEventId);
@@ -2143,6 +2143,7 @@ host.addEventListener("click",ev=>{
    case "special-review":if(e)reviewSpecialRequest(e,sub);break;
    case "special-recipes":location.href="/?workspace=recipes";break;
    case "special-products":location.href="/?workspace=admin";break;
+   case "special-menu-studio":location.href="https://menustudio.arunkumarnkl.workers.dev/";break;
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
    case "add-extra":$("extra-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
