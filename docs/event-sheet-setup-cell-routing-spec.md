@@ -52,6 +52,9 @@ The **Source document column** preserves the uploaded labels and examples. **Own
 
 ## B1. Dual-mode Bar drinks entry — phased design
 
+**Dedicated reference page:** The development branch provides a **Drinks Packages** navigation page with **Soft Drinks** and **Alcohol Drinks** sections. Soft service modes connect to existing event session package flags; Gold/Diamond/Platinum category choice drafts are saved with a catalogue-version reference. Actual approved Event Sheet Bar printing and full product-level Drinks PO mapping remain subsequent integration steps. [Package rule and catalogue reference](./drink-packages-2026-rules.md).
+
+
 ### Mode selector
 The Event Sheet **Bar / Drinks** editor will offer two modes for each session (or one mode setting copied across sessions, with an override):
 
