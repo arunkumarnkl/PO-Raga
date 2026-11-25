@@ -780,3 +780,34 @@ button.secondary.po-delete{color:#842e31}
 @media print{:root[data-po-theme="dark"] body{color:#111;background:#fff}}
 
 .po-menu-link{padding:7px 11px;font-weight:650;font-size:12px;color:inherit;text-decoration:none;border:1px solid var(--po-e6e0f2,#e6e0f2);border-radius:7px}.po-menu-link:hover{text-decoration:underline}
+
+
+/* PO-Raga editable data grid: borderless controls, cell-owned gridlines.
+   Screen-only; supplier Word/PDF/print layouts are deliberately untouched. */
+@media screen{
+  :is(.po-unified-table,#po-workspace table,#po-history table,#recipe-catalogue table,#admin-master-table,#admin-formulas table,.po-admin-grid) td:has(:is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),select)) {
+    position:relative;box-sizing:border-box;min-width:0;
+    border-right:1px solid #d6d9de;border-bottom:1px solid #d6d9de;
+    padding:2px 5px!important;vertical-align:middle;background:#fff;color:#111;
+  }
+  :is(.po-unified-table,#po-workspace table,#po-history table,#recipe-catalogue table,#admin-master-table,#admin-formulas table,.po-admin-grid) td :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),select){
+    display:block;box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;
+    height:28px;min-height:28px;margin:0!important;padding:3px 5px!important;
+    border:0!important;border-radius:0!important;box-shadow:none!important;
+    background:transparent!important;color:#111!important;font-size:11px;line-height:1.25;
+    overflow:hidden;text-overflow:ellipsis;
+  }
+  :is(.po-unified-table,#po-workspace table,#po-history table,#recipe-catalogue table,#admin-master-table,#admin-formulas table,.po-admin-grid) td :is(input[type="number"],input[data-quantity]){
+    text-align:right!important;font-variant-numeric:tabular-nums;
+  }
+  :is(.po-unified-table,#po-workspace table,#po-history table,#recipe-catalogue table,#admin-master-table,#admin-formulas table,.po-admin-grid) td:focus-within{
+    outline:2px solid #2468c7;outline-offset:-2px;z-index:2;background:#f7faff;
+  }
+  :is(.po-unified-table,#po-workspace table,#po-history table,#recipe-catalogue table,#admin-master-table,#admin-formulas table,.po-admin-grid) td :is(input,select):focus{
+    outline:0!important;box-shadow:none!important;
+  }
+  :is(.po-unified-table,#po-workspace table,#po-history table,#recipe-catalogue table,#admin-master-table,#admin-formulas table,.po-admin-grid) td :is(input,select):invalid{
+    color:#9d2121!important;text-decoration:underline dotted #b42318;
+  }
+  :is(.po-unified-table,#po-workspace table,#po-history table,#recipe-catalogue table,#admin-master-table,#admin-formulas table,.po-admin-grid) td:has(:is(input,select):disabled){background:#f8f8f8}
+}
