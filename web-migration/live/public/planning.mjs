@@ -238,9 +238,9 @@ function editPlan(existing) {
   };
   current.elements.mode.addEventListener("change",update);current.elements.start.addEventListener("change",update);update();
 }
-function sessionRow(s={name:"",pax:0,hall:"",pack:"Full"}) {
+function sessionRow(s={name:"",pax:"",hall:"",pack:"No drinks"}) {
   return `<div class="panel entry"><div class="field-grid">${field("sessionName","Session",s.name,"text",'list="session-options" placeholder="e.g. Dinner" maxlength="36" required')}
-  ${field("sessionPax","Guests",s.pax,"number",'min="0" max="100000" step="1" required')}${field("sessionHall","Hall override",s.hall,"text",'list="hall-options" maxlength="65"')}
+  ${field("sessionPax","Guests (optional)",s.pax,"number",'min="0" max="100000" step="1"')}${field("sessionHall","Hall override",s.hall,"text",'list="hall-options" maxlength="65"')}
   ${""}</div>${button("Remove session","remove-entry","","quiet danger")}</div>`;
 }
 const genericPlateType=itemId=>{
@@ -319,50 +319,115 @@ function eventEntryPanel(){
  (allowed("plan:edit")||rights.add?button("Upload Word event sheet","event-sheet"):"")+
  '</div><p class="muted">An upload matches by event date, venue and event reference. Review each proposed change before saving.</p>');
 }
+function inlineEventForm(title,body,onSubmit){
+ close();
+ let panel=$("inline-event-editor");
+ if(!panel){panel=document.createElement("section");panel.id="inline-event-editor";panel.className="inline-event-editor";$("screen").before(panel);}
+ panel.innerHTML='<div class="inline-event-head"><h2>'+html(title)+'</h2>'+button("Close","close-inline-event")+'</div>'+
+   '<form id="active-form" class="inline-event-form">'+body+
+   '<p id="form-error" class="notice warning" role="alert" hidden></p><div class="actions"><button class="primary" type="submit">Save event</button>'+button("Cancel","close-inline-event")+'</div></form>';
+ panel.querySelector("#active-form").addEventListener("submit",ev=>{
+  ev.preventDefault();if(busy)return;
+  const f=new FormData(ev.currentTarget);
+  try{Promise.resolve(onSubmit(f)).catch(err=>{const el=$("form-error");if(el){el.textContent=err.message;el.hidden=false;}});}
+  catch(err){const el=$("form-error");if(el){el.textContent=err.message;el.hidden=false;}}
+ });
+ panel.scrollIntoView({block:"nearest",behavior:"smooth"});
+}
 function editEvent(existing) {
   if(existing ? !canEditEvent(existing) : rights.add===false) return;
   const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
   const people=[["","Not set"],...lookup(state.people)];
-  const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>!v.temporary||v.id===x.venueId))];
-  const body=fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
-   field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Event name",x.title,"text",'maxlength="100"')+select("venue","Venue",venueOptions,x.venueId,"required")+
-   field("brideName","Bride name",x.brideName,"text",'maxlength="90"')+field("groomName","Groom name",x.groomName,"text",'maxlength="90"')+select("planner","Planner",people,x.plannerId,role==="Planner"?"disabled":"")+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
-   select("dayContact","Contact on the day · choose planner",people,x.dayContactId)+field("dayName","Day contact name",x.dayName,"text",'maxlength="80"')+
-   field("dayPhone","Day contact phone",x.dayPhone,"tel",'maxlength="35"'))+
-   '<datalist id="hall-options"></datalist><datalist id="session-options"><option>Breakfast</option><option>Lunch</option><option>Reception</option><option>Dinner</option><option>Hi Tea</option><option>Late Night Snack</option></datalist>'+
-   `<div id="event-venue-details"></div><h3>Meals and sessions</h3><div id="session-entries">${(x.sessions.length?x.sessions:[{name:"Dinner",pax:0,hall:"",pack:"Full"}]).map(sessionRow).join("")}</div>${button("+ Add session","add-session")}${allowed("unit:manage")?`<h3>Items to send from the unit</h3><div id="extra-entries">${x.extras.map(extraRow).join("")}</div>${button("+ Add accessory","add-extra")}`:""}`;
-  form(existing?"Edit event":"Add event",body,f=>{
-    const no=val(f,"no"),date=val(f,"date"),venueId=val(f,"venue");
-    if(!E.parseDay(date)||!byId(state.venues,venueId)) throw Error("Enter an event date and venue.");
-    if(no&&state.events.some(e=>e.id!==x.id&&e.date===date&&e.manualNo&&e.no.toLowerCase()===no.toLowerCase())) throw Error("That event number already exists for this date.");
+  const chosenVenue=E.venueFor(state,x);
+  const savedSessions=x.sessions.length?x.sessions:[{name:"Breakfast",pax:""},{name:"Lunch",pax:""},{name:"Reception",pax:""},{name:"Dinner",pax:""}];
+  const packageChoices=[["","Not specified"],["No drinks","No drinks"],["Soft Drink Package","Soft drinks"],["Table Drink Package","Table drinks"]];
+  const previous=x.drinkPackages||{};
+  const packageGroup=(key,label)=>select(key,label,packageChoices,previous[key==="packageMorning"?"Breakfast + Lunch":key==="packageReception"?"Reception":"Dinner"]?.base||"");
+  const venueSuggestions=state.venues.map(v=>'<option value="'+html(v.name)+'" label="'+html(v.location||v.hire||"Saved venue")+'"></option>').join("");
+  const body='<div class="inline-event-grid">'+fields(
+    (existing?"":select("event-plan","Planning period",[...(allowed("plan:manage")?[["auto","Automatically by date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+
+    field("no","Event number (optional)",x.manualNo?x.no:"","text",'maxlength="48"')+
+    field("date","Event date",x.date,"date","required")+
+    field("venueName","Venue name (select or type)",chosenVenue?.name||"","text",'list="venue-name-options" maxlength="150" required')+
+    field("venueLocation","Location / address (new venue)",chosenVenue?.location||"","text",'maxlength="200"')+
+    select("planner","Planner / contact on the day",people,x.plannerId,role==="Planner"?"disabled":"")+
+    field("arrivalTime","Arrival time (optional)",x.arrivalTime||"","time")+
+    field("hall","Hall / function room",x.hall||"","text",'list="hall-options" maxlength="65"')
+  )+'</div><datalist id="venue-name-options">'+venueSuggestions+'</datalist><datalist id="hall-options"></datalist>'+
+  '<h3>Meal guest numbers <small>Optional; Reception follows Dinner unless edited</small></h3>'+
+  '<div id="session-entries" class="inline-meal-grid">'+savedSessions.map(sessionRow).join("")+'</div>'+button("+ Add other session","add-session")+
+  '<details class="inline-event-options"><summary>Drinks packages &amp; CCLG requirement (optional)</summary><div class="inline-event-grid">'+
+  fields(packageGroup("packageMorning","Breakfast + Lunch drinks")+
+   packageGroup("packageReception","Reception drinks")+
+   packageGroup("packageDinner","Dinner drinks")+
+   select("cclgRequirement","CCLG required?",[["","Not specified"],["To assign","Yes · arrange CCLG"],["Not required","No"],["Check availability","Check venue availability"]],x.bookings?.CCG?.userSet?x.bookings.CCG.status:"")+
+   '<label class="inline-check"><input name="alcoholReception" type="checkbox" '+(previous.Reception?.alcohol?"checked":"")+'> Reception alcohol package</label>'+
+   '<label class="inline-check"><input name="alcoholDinner" type="checkbox" '+(previous.Dinner?.alcohol?"checked":"")+'> Dinner alcohol package</label>')+
+  '</div></details>';
+  inlineEventForm(existing?"Edit Event · "+eventLabel(x):"Add Event",body,async f=>{
+    const no=val(f,"no"),date=val(f,"date"),rawVenue=val(f,"venueName"),location=val(f,"venueLocation");
+    if(!E.parseDay(date)||!rawVenue)throw Error("Enter an event date and venue.");
+    if(no&&state.events.some(e=>e.id!==x.id&&e.date===date&&e.manualNo&&e.no.toLowerCase()===no.toLowerCase()))throw Error("That event number already exists on this date.");
+    const candidates=state.venues.filter(v=>M.norm(v.name)===M.norm(rawVenue));
+    let venue=candidates.find(v=>M.norm(v.location||"")===M.norm(location))||(!location&&candidates.length===1?candidates[0]:null);
+    if(!venue&&candidates.length&&(!location||candidates.some(v=>!v.location)))throw Error("That venue name exists. Select the existing venue or provide a distinct location.");
+    if(!venue){
+      venue={id:uid("temp-"),name:rawVenue,location,halls:[],hire:"",temporary:true,facilities:{}};
+      state.temporaryVenues=[...(state.temporaryVenues||[]),venue];
+      state.venues=[...state.venues,venue];
+    }
     const read=(key,i)=>String(f.getAll(key)[i]??"").trim();
-    const sessions=f.getAll("sessionName").map((n,i)=>({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(x=>M.norm(x)===M.norm(n))||String(n).trim(),pax:E.quantity(read("sessionPax",i)),hall:read("sessionHall",i),pack:x.sessions.find(s=>M.norm(s.name)===M.norm(n))?.pack||"No drinks"}));
-    if(sessions.some(s=>!s.name||!E.PACKAGES.includes(s.pack)))throw Error("Complete each session or remove the unused row.");
-    const extras=readExtraRows(f);
-    const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayContactId,x.dayName,x.dayPhone,x.plannerId,x.arrivalTime||""])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayContact"),val(f,"dayName"),val(f,"dayPhone"),val(f,"planner"),val(f,"arrivalTime")]);
-    const extraChanged=JSON.stringify(x.extras)!==JSON.stringify(extras);
-    Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,arrivalTime:val(f,"arrivalTime"),title:val(f,"title"),brideName:val(f,"brideName"),groomName:val(f,"groomName"),plannerId:role==="Planner"?x.plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
-      dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),sessions,extras});
+    const sessions=[];
+    const names=f.getAll("sessionName"),values=f.getAll("sessionPax");
+    for(let i=0;i<names.length;i++){
+      const name=String(names[i]||"").trim(),pax=String(values[i]||"").trim();
+      if(!pax)continue;
+      if(!name)throw Error("Choose a session for each guest count.");
+      if(!/^\d+$/.test(pax)||Number(pax)>100000)throw Error("Check the guest count for "+name+".");
+      sessions.push({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(n=>M.norm(n)===M.norm(name))||name,pax:Number(pax),hall:read("sessionHall",i),pack:x.sessions.find(row=>M.norm(row.name)===M.norm(name))?.pack||"No drinks"});
+    }
+    if(new Set(sessions.map(a=>M.norm(a.name))).size!==sessions.length)throw Error("The same meal session cannot be entered twice.");
+    const packs={...previous};
+    for(const [input,key] of [["packageMorning","Breakfast + Lunch"],["packageReception","Reception"],["packageDinner","Dinner"]]){
+      const base=val(f,input);
+      if(base)packs[key]={base,alcohol:key==="Reception"?f.has("alcoholReception"):key==="Dinner"?f.has("alcoholDinner"):false};
+      else if(key!=="Breakfast + Lunch"&&f.has("alcohol"+key))packs[key]={base:"No drinks",alcohol:true};
+      else delete packs[key];
+    }
+    const plannerId=role==="Planner"?x.plannerId:val(f,"planner");
+    const planner=byId(state.people,plannerId);
+    const cclg=val(f,"cclgRequirement");
+    const bookings={...x.bookings};
+    if(cclg)bookings.CCG={...bookings.CCG,status:cclg,userSet:true};
+    const before=JSON.stringify([x.date,x.venueId,x.sessions,x.plannerId,x.drinkPackages,x.bookings?.CCG?.status]);
+    Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId:venue.id,plannerId,dayContactId:plannerId,
+      dayName:planner?.name||"",dayPhone:planner?.phone||"",arrivalTime:val(f,"arrivalTime"),
+      hall:val(f,"hall"),sessions,bookings,drinkPackages:Object.keys(packs).length?packs:null});
     if(!existing){
       const choice=val(f,"event-plan");
       x.planId=choice==="auto"&&allowed("plan:manage")?E.datePlan(state,date,[...state.events.map(y=>y.date),date],uid).id:choice;
       state.events.push(x);
-    }else if(poChanged||extraChanged)E.markChange(x,poChanged);
+    }else if(before!==JSON.stringify([x.date,x.venueId,x.sessions,x.plannerId,x.drinkPackages,x.bookings?.CCG?.status]))E.markChange(x,true);
     if(role!=="Planner")M.autoNumbers(state);
-    const assigned=byId(state.plans,x.planId);
-    store("Event saved."+(!E.contains(assigned,date)?" Its date falls outside the assigned plan’s date range.":""));
+    const saved=await store("Event saved.");
+    if(saved)$("inline-event-editor")?.remove();
   });
   const current=$("active-form");
-  const update=()=>{
-    const venue=byId(state.venues,current.elements.venue.value);
-    $("hall-options").innerHTML=(venue?.halls||[]).map(h=>`<option value="${html(h)}"></option>`).join("");
-    $("event-venue-details").innerHTML=profileHTML(venue);
+  const updateVenue=()=>{
+    const text=current.elements.venueName.value;
+    const venue=state.venues.find(v=>M.norm(v.name)===M.norm(text));
+    $("hall-options").innerHTML=(venue?.halls||[]).map(h=>'<option value="'+html(h)+'"></option>').join("");
+    if(venue&&!current.elements.venueLocation.value)current.elements.venueLocation.value=venue.location||"";
   };
-  const fill=()=>{const p=byId(state.people,current.elements.dayContact.value);if(p){current.elements.dayName.value=p.name; current.elements.dayPhone.value=p.phone;}};
-  current.elements.venue.addEventListener("change",update);
-  current.elements.dayContact.addEventListener("change",fill);
-  current.elements.planner.addEventListener("change",()=>{if(!current.elements.dayName.value||current.elements.dayContact.value===x.plannerId){current.elements.dayContact.value=current.elements.planner.value;fill();}});
-  update();
+  current.elements.venueName.addEventListener("change",updateVenue);
+  const dinner=()=>[...current.querySelectorAll('[name="sessionName"]')].find(x=>M.norm(x.value)==="dinner")?.closest(".entry");
+  const reception=()=>[...current.querySelectorAll('[name="sessionName"]')].find(x=>M.norm(x.value)==="reception")?.closest(".entry");
+  const dinnerPax=dinner()?.querySelector('[name="sessionPax"]'),receptionPax=reception()?.querySelector('[name="sessionPax"]');
+  if(dinnerPax&&receptionPax){
+    receptionPax.addEventListener("input",()=>{receptionPax.dataset.manual="true";});
+    dinnerPax.addEventListener("input",()=>{if(receptionPax.dataset.manual!=="true")receptionPax.value=dinnerPax.value;});
+  }
+  updateVenue();
 }
 function move(e) {
   if(!allowed("plan:manage"))return;
