@@ -72,7 +72,7 @@ export async function openPackageInvitation(request,env){
  const token=new URL(request.url).pathname.split("/")[2]||"";
  if(!/^[A-Za-z0-9_-]{40,90}$/.test(token))return fail("INVALID_INVITATION",404);
  const invite=await env.DB.prepare("SELECT id,event_id,status,expires_at FROM event_package_invitations WHERE token_hash=?").bind(await sha256Hex(token)).first();
- if(!invite||invite.expires_at<=now()||!["active","pending_review","rejected"].includes(invite.status))return fail("INVITATION_UNAVAILABLE",410);
+ if(!invite||invite.expires_at<=now()||!["active","pending_review","rejected","approved"].includes(invite.status))return fail("INVITATION_UNAVAILABLE",410);
  const raw=randomToken(),csrf=randomToken(24);
  await env.DB.prepare("INSERT INTO event_package_client_sessions(session_hash,invitation_id,csrf_token,expires_at,created_at) VALUES(?,?,?,?,?)")
   .bind(await sha256Hex(raw),invite.id,csrf,Math.min(now()+8*3600,invite.expires_at),now()).run();
@@ -173,7 +173,7 @@ export async function plannerPackageInviteRoute(request,env,session,access,ownsE
    .bind(session.id,now(),invite.id,invite.proposal_version).run();
   return res.meta?.changes?json({ok:true,status:"rejected"}):fail("REVIEW_CONFLICT",409);
  }
- const raw=invite.proposed||{},newEvent=structuredClone(linked.event),masters={};
+ const raw=invite.proposal_json?JSON.parse(invite.proposal_json):{},newEvent=structuredClone(linked.event);
  try{
   const master=await db.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='ingredients'").first();
   const byId=indexIngredients(records(JSON.parse(master?.payload||"[]")));
