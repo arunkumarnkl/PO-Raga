@@ -1013,7 +1013,22 @@ test("Integrated Blue Zone uses saved warehouse PO quantities and revision-safe 
   assert.equal(line.qty,7);assert.equal(line.sourceQty,4);assert.equal(line.manual,true);
   const unchanged=await (await request("/api/po/orders/"+saved.order.id,ROOT)).json();
   assert.equal(unchanged.order.revision,2);
-  assert.equal((await request(path,ROOT,{...edit,quantity:null,halls:[],reviewKey:adjusted.reviewKey})).status,200);
-  assert.equal((await read()).rows.find(r=>r.id===row.id).events[id].qty,4);
+  assert.equal((await request(path,ROOT,action("prepare",adjusted.reviewKey))).status,200);
+  const afterPreparation=await read();
+  assert.equal((await request(path,ROOT,action("printed",afterPreparation.reviewKey))).status,200);
+  assert.equal((await request("/api/po/orders/"+saved.order.id,ROOT,{...input,expectedRevision:2,quantityOverrides:{54:5}},"PATCH")).status,200);
+  const outdated=await read(),stale=outdated.rows.find(r=>r.id===row.id).events[id];
+  assert.equal(stale.qty,5);assert.equal(stale.staleOverride,true);
+  assert.equal(outdated.events.find(e=>e.id===id).staleOverrides,1);
+  assert.equal((await request(path,ROOT,action("prepare",outdated.reviewKey))).status,409);
+  assert.equal((await request(path,ROOT,{...edit,quantity:null,halls:[],reviewKey:outdated.reviewKey})).status,200);
+  const cleared=await read();assert.equal(cleared.rows.find(r=>r.id===row.id).events[id].qty,5);
+  const blank=cleared.catalog.find(r=>!cleared.rows.some(x=>x.id===r.id&&x.events[id]));
+  assert.ok(blank,"Fixture must contain an unallocated Blue catalogue product");
+  assert.equal((await request(path,ROOT,{...edit,itemId:blank.id,quantity:3,halls:[{hall:"Main Hall",qty:3}],reviewKey:cleared.reviewKey})).status,200);
+  const manual=await read(),added=manual.rows.find(r=>r.id===blank.id).events[id];
+  assert.equal(added.qty,3);assert.equal(added.sourceQty,null);assert.equal(added.manual,true);
+  assert.equal((await request(path,ROOT,{...edit,itemId:blank.id,quantity:0,halls:[],reviewKey:manual.reviewKey})).status,200);
+  const zero=await read();assert.equal(zero.rows.find(r=>r.id===blank.id).events[id].qty,0);
  }finally{sql.close();}
 });

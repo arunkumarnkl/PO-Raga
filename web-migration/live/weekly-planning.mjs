@@ -374,7 +374,7 @@ function bluePlanRows(view,plan,catalog){
  const byId=new Map(base.filter(r=>r.unit>0).map(r=>[String(r.item.id),r]));
  const items=new Map(catalog.map(r=>[r.id,r]));
  for(const r of splitWarehouseZoneRows([...byId.values()]).blue){
-  const item=r.item;items.set(String(item.id),{id:String(item.id),name:String(item.name||""),category:String(item.category||"Other"),unit:String(item.unit||"each"),pack:Number(item.pack)||1,stockTracked:E.countsStock(item)});
+  const item=r.item;if(!items.has(String(item.id)))items.set(String(item.id),{id:String(item.id),name:String(item.name||""),category:String(item.category||"Other"),unit:String(item.unit||"each"),pack:Number(item.pack)||1,stockTracked:E.countsStock(item)});
  }
  const stale=new Map(),rows=[];
  for(const [id,item] of items){

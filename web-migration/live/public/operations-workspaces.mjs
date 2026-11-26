@@ -58,7 +58,6 @@ const blueHalls=line=>(line?.halls||[]).map(h=>esc(h.hall)+" · "+esc(blueQty(h.
 const blueNote=s=>'<p class="ops-work-note">'+esc(s)+'</p>';
 const blueEdit=(data,row,e,line)=>{
  if(!e||!data.canEdit||(!data.catalog?.some(r=>r.id===row.id)&&line?.sourceQty==null))return '<strong>'+esc(blueQty(line?.qty))+'</strong>';
- const source=line?.sourceQty??line?.qty??null;
  return '<input class="ops-qty-input ops-blue-qty" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="—" data-blue-qty="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" value="'+esc(line?.qty??"")+'" aria-label="'+esc(row.name+" "+(e.no||e.id)+" final packing quantity")+'">'+
  (line?.manual||line?.staleOverride?'<small class="ops-blue-detail">Source: '+esc(blueQty(line.sourceQty))+' · '+(line.staleOverride?"Review edit":"Manual")+'</small><button type="button" data-ops-action="blue-reset-quantity" data-blue-item="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" title="Reset to source quantity">Reset</button>':"");
 };
@@ -925,7 +924,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   }catch(e){if(state.mode===mode&&getProfile()===profile&&!root.hidden){showError(e);root.innerHTML='<p class="notice warning">'+esc(e.message)+'</p>';}}
  }
  async function saveBlueQuantity(target,resetAll=false,reset=false){
-  if(blueBusy||!state.blueData?.canEdit)return;
+  if(blueBusy||!state.blueData?.canEdit){render();return;}
+  if(target.validity?.badInput){render();showError(Error("Enter a valid whole packing quantity."));return;}
   const shown=state.blueData,eventId=target.dataset.blueEvent,itemId=target.dataset.blueQty||target.dataset.blueItem;
   const e=shown.events.find(x=>x.id===eventId),row=shown.rows.find(x=>x.id===itemId)||shown.catalog.find(x=>x.id===itemId);
   if(!e||(!resetAll&&!row))return;
@@ -935,14 +935,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const halls=[...new Set(line?.allowedHalls||e.halls||[])],splits=[];
   if(quantity>0&&halls.length===1)splits.push({hall:halls[0],qty:quantity});
   else if(quantity>0&&halls.length>1){
+   blueBusy=true;
    let remaining=quantity;
-   for(let i=0;i<halls.length;i++){
+   try{for(let i=0;i<halls.length;i++){
     const hall=halls[i],prior=(line?.halls||[]).filter(h=>h.hall===hall).reduce((n,h)=>n+h.qty,0);
     const input=window.prompt("Packing quantity for "+hall+" ("+remaining+" remaining)",String(i===halls.length-1?remaining:Math.min(prior,remaining)));
     if(input===null||input.trim()===""||!Number.isSafeInteger(Number(input))||Number(input)<0||Number(input)>remaining){render();return;}
     const qty=Number(input);remaining-=qty;if(qty)splits.push({hall,qty});
    }
    if(remaining){render();showError(Error("Hall quantities must add up to the packing quantity."));return;}
+   }finally{blueBusy=false;}
   }
   const week=state.week,root=host(),profile=getProfile();blueBusy=true;target.disabled=true;
   try{
