@@ -39,7 +39,7 @@ export function normalizeClientSelection(input,model){
   added.add(key);return {mealIndex:x.mealIndex,meal:meal.name,course:x.course,dishId:d.id,dishRevision:d.revision,name:d.name,declared:d.declared,may:d.may,dietary:d.dietary};
  });
  const preferences={};
- for(const [k,max] of Object.entries({bride:120,groom:120,welcome:300,dietaryNotes:400,designNotes:400})){
+ for(const [k,max] of Object.entries({bride:90,groom:90,welcome:300,dietaryNotes:400,designNotes:400})){
   if(Object.hasOwn(prefs,k)){if(!validText(prefs[k],max))invalid();preferences[k]=prefs[k].trim();}
  }
  if(!additions.length&&!removals.length&&!Object.keys(preferences).length)return undefined;

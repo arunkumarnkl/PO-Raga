@@ -452,7 +452,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<label>Seating plan / table chart reference<input name="seatingPlanRef" maxlength="400" placeholder="Existing file reference" value="'+esc(data.seatingPlanRef||"")+'"></label>'+
    '<label class="ops-work-full">Seating and table layout instructions<textarea name="seatingNotes" rows="2" maxlength="1800">'+esc(data.seatingNotes||"")+'</textarea></label></div>'+
    table(["Meal","Hall","Tables","Layout","Seating","Stage / bar","Equipment","Notes",""],hallRows,"ops-event-line-table")+
-   '<div class="ops-work-actions">'+buttons([["add-hall","+ Add hall setup",false]])+'</div>'+
+   '<div class="ops-work-actions">'+buttons([["add-hall","+ Add hall setup",false]])+'<button type="button" data-ops-action="print-event-sheet:hall-setup"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Hall Setup (A4)</button></div>'+
    '<label class="ops-work-full">Venue setup / access / restrictions<textarea name="venueNotes" maxlength="1800" rows="2">'+esc(data.venueNotes||"")+'</textarea></label>'+
    '<p class="ops-work-note">References are saved as text; secure floor-plan upload and distribution are not enabled yet.</p></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
@@ -465,6 +465,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<section class="ops-work-panel ops-event-logistics"><details><summary>Packages, Staffing &amp; Department Handover</summary>'+
    '<p class="ops-work-note">Guest counts, drink packages and staffing status are already held in Planning. Editing the notes below does not change the linked Drinks/CCLG POs or staffing calculations.</p>'+
    table(["Meal","Guests","Hall","Drinks package"],previewSessions)+
+   '<div class="ops-work-actions"><button type="button" data-ops-action="print-event-sheet:drinks-package"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Drinks Package (A4)</button></div>'+
    '<p class="ops-work-note"><strong>Staffing status:</strong> '+esc(source.staffing?.status||"Not set")+(counts?' · '+counts:"")+'</p>'+
    '<div class="ops-work-fields"><label>Staff briefing time<input name="staffingBriefing" type="time" value="'+esc(data.staffingBriefing||"")+'"></label>'+
    '<label class="ops-work-full">Packages / service notes<textarea name="packageNotes" rows="2" maxlength="1800">'+esc(data.packageNotes||"")+'</textarea></label>'+

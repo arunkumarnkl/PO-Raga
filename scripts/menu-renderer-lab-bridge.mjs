@@ -436,7 +436,7 @@ if(peer&&validNonce(nonce)){
      lastFormat=formats.find(eligible)||formats[0]||'a4';
      const summaryOption=Array.from(selector.options).find(o=>o.value==='summary');if(summaryOption)summaryOption.hidden=true;
      saveButton.textContent='Save print design';saveStatus.textContent='Saved Event Sheet menu · styling and print assignments only';
-     workSelect('style');
+     workSelect('style');proofControls();
     }
    }
    reply('rendered');
