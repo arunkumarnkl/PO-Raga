@@ -275,6 +275,13 @@ function group(raw){
  if(/garnish|fresh|fruit/i.test(raw))return "Garnishes";
  return ({"juices":"Juice","soft drinks":"Fizzy drinks","water":"Water","mixers":"Mixers","puree & syrups":"Syrups and purées"})[String(raw).toLowerCase()]||"Other drinks";
 }
+function planningStockItem(productId,name,category,spec){
+   const unitText=String(spec.unit||"each").toLowerCase(),unit=/case|pack/.test(unitText)?"case":/bottle/.test(unitText)?"bottle":/^(each|no|unit|pcs|piece)s?$/.test(unitText)?"each":unitText;
+   const pack=Math.max(1,Number(spec.factor)||1);
+   const unitKey=unit.replace(/[^a-z0-9]+/g,"-");
+   const id=/^\d+$/.test(productId)?"stock-"+productId+"-"+unitKey+"-"+pack:"manual-"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,75)+"-"+unitKey+"-"+pack;
+   return {id,name,category,unit,pack};
+}
 function snapshotLines(row,ingredients={}){
  const plan=JSON.parse(row.plan_json||"{}");
  return (JSON.parse(row.snapshot_json).order||[]).filter(y=>Number(y.quantity)>0).map(y=>{
@@ -282,13 +289,7 @@ function snapshotLines(row,ingredients={}){
   const master=ingredients[productId],fallback={factor,unit:y.unit||"Each"};
   const packs=master?routingPacks(master):{Unit:fallback,Supplier:fallback,Majestics:fallback};
   const category=group(y.category);
-  const stockItem=(spec)=>{
-   const unitText=String(spec.unit||"each").toLowerCase(),unit=/case|pack/.test(unitText)?"case":/bottle/.test(unitText)?"bottle":/^(each|no|unit|pcs|piece)s?$/.test(unitText)?"each":unitText;
-   const pack=Math.max(1,Number(spec.factor)||1);
-   const unitKey=unit.replace(/[^a-z0-9]+/g,"-");
-   const id=/^\d+$/.test(productId)?"stock-"+productId+"-"+unitKey+"-"+pack:"manual-"+y.ingredient.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,75)+"-"+unitKey+"-"+pack;
-   return {id,name:y.ingredient,category,unit,pack};
-  };
+  const stockItem=spec=>planningStockItem(productId,y.ingredient,category,spec);
   const directSource=plan.sourceAllocation?.[productId]?.directSource||(y.source==="Majestics"||master?.Source==="Majestics"?"Majestics":"Supplier");
   return {recipeGlass:y.recipeGlass===true,item:stockItem({unit:y.unit,factor}),warehouseItem:y.source==="warehouse-alc"?{...stockItem(packs.Unit),id:stockItem(packs.Unit).id+"-alc",name:y.ingredient+" · Warehouse-ALC"}:stockItem(packs.Unit),productId,factor,packs,directSource,qty:y.quantity,source:y.source,toUnit:warehouseSource(y.source),halls:(y.orderHallQuantities||[]).map(h=>({hall:h.hall,qty:h.quantity})).filter(h=>h.hall&&h.qty)};
  });
@@ -402,9 +403,28 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
  const venues=new Map(view.venues.map(v=>[v.id,v.name]));
  const classified=splitWarehouseZoneRows([...rows.values()].sort((a,b)=>
    a.category.localeCompare(b.category)||a.name.localeCompare(b.name)));
- const result={ok:true,week,weekEnd:end,rows:classified.blue,yellowRows:classified.yellow,
+ // Catalogue rows are reference-only, never allocations, and never enter print/preparation totals.
+ const locations=poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches);
+ const catalogue=[];
+ for(const [id,master] of Object.entries(masters.ingredients)){
+  const raw=displayCategory(master,master.Source);
+  if(!["Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne","Wines","Beer","Tequila","Liqueur","Spirits","Puree & Syrups","Garnish","Unit List"].includes(raw))continue;
+  const sources=[...new Set((locations[id]||[]).map(x=>x.source).filter(warehouseSource))];
+  if(raw==="Garnish"&&!sources.length)sources.push("Unit");
+  const spec=routingPacks(master).Unit;
+  if(!master.item||!spec.factor||!Number.isFinite(spec.factor))continue;
+  for(const source of sources){
+   const base=planningStockItem(id,String(master.item),group(raw),spec);
+   const item=source==="warehouse-alc"?{...base,id:base.id+"-alc",name:base.name+" · Warehouse-ALC"}:base;
+   catalogue.push({...item,stockTracked:E.countsStock(item),events:{}});
+  }
+ }
+ const catalog=splitWarehouseZoneRows(catalogue).blue.sort((a,b)=>E.CATEGORIES.indexOf(a.category)-E.CATEGORIES.indexOf(b.category)||a.name.localeCompare(b.name));
+ const result={ok:true,week,weekEnd:end,rows:classified.blue,yellowRows:classified.yellow,catalog,
   events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
-   dispatch:e.dispatch||"To prepare"}))};
+   dispatch:e.dispatch||"To prepare",drinksPOStatus:e.po?.status||"Not created",
+   blueItemCount:classified.blue.filter(r=>Number(r.events[e.id]?.qty)>0).length,
+   yellowItemCount:classified.yellow.filter(r=>Number(r.events[e.id]?.qty)>0).length}))};
  result.reviewKey=await sha256Hex(JSON.stringify([rec.revision,result.rows,result.events]));
  if(action===null)return result;
  if(!can(session,"planning","edit"))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
