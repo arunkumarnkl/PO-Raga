@@ -1,6 +1,6 @@
 // Yellow Zone display only. Quantity authority: Kitchen inputs or saved PO.
 // These are separate columns/sources; never silently sum matching PO items.
-import {compactDispatchEventHeader} from "./warehouse-guidance.mjs";
+import {compactDispatchEventHeader,dispatchGroups,dispatchHeading} from "./warehouse-guidance.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tr=(cells,cls="")=>'<tr'+(cls?' class="'+cls+'"':'')+'>'+cells.map(x=>'<td>'+x+'</td>').join("")+'</tr>';
 const table=(heads,rows,cls="ops-yellow-table")=>'<div class="ops-work-grid"><table class="'+cls+'"><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join("")+'</tr></thead><tbody>'+
@@ -11,29 +11,26 @@ const sum=(row,events)=>{const values=events.map(e=>row.events?.[e.id]?.qty??nul
 export function renderYellowDispatch({data,view="weekly",category="",filter="all",page=0,eventId=""}){
  if(!data?.ok)return '<section class="ops-work-panel"><p>Loading Yellow Zone dispatch…</p></section>';
  const events=data.events||[],catalog=data.rows||[],cats=data.categories||[];
- let rows=catalog.filter(x=>!category||x.category===category);
+ let rows=catalog.slice();
  if(filter==="with")rows=rows.filter(x=>sum(x,events)!==null&&sum(x,events)>0);
  if(filter==="without")rows=rows.filter(x=>sum(x,events)===null||sum(x,events)===0);
  const nonempty=rows.filter(x=>sum(x,events)>0).length;
  let out='<section class="ops-work-panel ops-yellow-dispatch"><h3>Yellow Zone · CCLG, Tea/Coffee, Canapé Accessories &amp; Glassware</h3>'+
   '<p class="ops-work-note">Operations dispatch review. Kitchen quantities and saved PO allocations are displayed separately. Exact Product/CCLG identifiers and order routing remain unchanged.</p>'+
-  '<div class="ops-work-tools"><label>Category '+categoryChoices(cats,category,'data-ops-yellow-category')+'</label>'+
-  '<span>'+rows.length+' items · '+nonempty+' with positive quantities · '+(rows.length-nonempty)+' blank/zero</span></div>'+
+  '<div class="ops-work-tools"><span>'+rows.length+' items · '+nonempty+' with positive quantities · '+(rows.length-nonempty)+' blank/zero</span></div>'+
   '<p class="ops-work-note"><strong>Kitchen handover:</strong> '+(events.length?events.map(e=>esc((e.no||e.id)+": "+(e.kitchenHandover||"Draft"))).join(" · "):"No events this week")+'</p>'+
   '<div class="ops-work-actions"><button type="button" data-ops-action="yellow-filter:all" class="'+(filter==="all"?"primary":"secondary")+'">All items</button>'+
   '<button type="button" data-ops-action="yellow-filter:with" class="'+(filter==="with"?"primary":"secondary")+'">With qty</button>'+
   '<button type="button" data-ops-action="yellow-filter:without" class="'+(filter==="without"?"primary":"secondary")+'">Without qty</button></div>';
  if(view==="weekly"){
   const shown=events.slice(page*6,page*6+6);
-  const headers=["ID / SKU","Category","Item / Product","Source","Unit",...shown.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5)),"Week Qty","Review"];
+  const headers=["ID / SKU","Item / Product","Source","Unit",...shown.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5)),"Week Qty","Review"];
   const body=[];
-  for(const cat of cats.filter(x=>!category||x===category)){
-   const subset=rows.filter(x=>x.category===cat);
-   if(!subset.length)continue;
-   body.push('<tr class="ops-yellow-group"><td colspan="'+headers.length+'">'+esc(cat)+'</td></tr>');
+  for(const [cat,subset] of dispatchGroups(rows,"category",cats)){
+   body.push(dispatchHeading(cat,headers.length));
    for(const item of subset){
     const total=sum(item,events);
-    body.push(tr([esc(item.id),esc(cat),esc(item.name),esc(item.source),esc(item.unit),
+    body.push(tr([esc(item.id),esc(item.name),esc(item.source),esc(item.unit),
       ...shown.map(e=>esc(num(item.events?.[e.id]?.qty??null))),'<strong>'+esc(num(total))+'</strong>',
       item.possibleDuplicate?'<span class="ops-warning">Possible PO/Kitchen overlap — review</span>':total===null?'Not entered':'Review before print']));
    }
@@ -41,22 +38,12 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
   out+=table(headers,body);
   out+='<div class="ops-work-actions"><button type="button" data-ops-action="prev-page">Previous six events</button>'+
    '<button type="button" data-ops-action="next-page">Next six events</button></div>';
- }else if(view==="event"){
-  const event=events.find(x=>x.id===eventId)||events[0],headers=["ID / SKU","Category","Item / Product","Source","Unit","Event Qty","Review"];
-  const body=rows.map(item=>tr([esc(item.id),esc(item.category),esc(item.name),esc(item.source),esc(item.unit),
-   '<strong>'+esc(num(item.events?.[event?.id]?.qty??null))+'</strong>',
-   item.possibleDuplicate?'<span class="ops-warning">Review overlapping sources</span>':""]));
-  out+='<p><strong>Event:</strong> '+esc(event?(event.no||event.id)+" · "+event.venue:"No event this week")+'</p>'+table(headers,body);
  }else{
-  const headers=["ID / SKU","Item / Product","Source","Unit","Week Qty","Review"],body=[];
-  for(const cat of cats.filter(x=>!category||x===category)){
-   const subset=rows.filter(x=>x.category===cat);
-   if(!subset.length)continue;
-   body.push('<tr class="ops-yellow-group"><td colspan="'+headers.length+'">'+esc(cat)+'</td></tr>');
-   for(const item of subset)body.push(tr([esc(item.id),esc(item.name),esc(item.source),esc(item.unit),
-    esc(num(sum(item,events))),item.possibleDuplicate?"Possible duplicate source":""]));
-  }
-  out+=table(headers,body);
+  const event=events.find(x=>x.id===eventId)||events[0],headers=["ID / SKU","Item / Product","Source","Unit","Event Qty","Review"];
+  const body=dispatchGroups(rows,"category",cats).flatMap(([cat,matching])=>[dispatchHeading(cat,headers.length),...matching.map(item=>tr([esc(item.id),esc(item.name),esc(item.source),esc(item.unit),
+   '<strong>'+esc(num(item.events?.[event?.id]?.qty??null))+'</strong>',
+   item.possibleDuplicate?'<span class="ops-warning">Review overlapping sources</span>':""]))]);
+  out+='<p><strong>Event:</strong> '+esc(event?(event.no||event.id)+" · "+event.venue:"No event this week")+'</p>'+table(headers,body);
  }
  return out+'<p class="ops-work-note">Blank = no confirmed quantity. 0 = explicit none. Existing CCLG/Drinks PO calculations are read-only here. Use the Kitchen Yellow Input page for manual quantities, then review matching sources before dispatch or printing.</p></section>';
 }
@@ -67,7 +54,7 @@ export function renderYellowKitchen({data,event}){
  const sessions=event.sessions||[],quantities=data.quantities||[],grouped=[];
  const heads=["ID / SKU","Item / Product","Unit",...sessions.map(x=>x.name),"Combined","Edit"];
  for(const [cat,items] of Object.entries(categories)){
-  grouped.push('<tr class="ops-yellow-group"><td colspan="'+heads.length+'">'+esc(cat)+'</td></tr>');
+  grouped.push(dispatchHeading(cat,heads.length));
   for(const item of items){
    const values=sessions.map(s=>quantities.find(q=>q.itemId===item.id&&q.session===s.name));
    const total=values.some(x=>x?.quantity!==null&&x?.quantity!==undefined)?
@@ -97,14 +84,13 @@ export function renderYellowKitchen({data,event}){
   '<p class="ops-work-note">Only added items (YEL IDs) can have their names edited here. Existing Products and CCLG names are edited in the master product editor.</p></section>';
 }
 export function yellowPrintMarkup(data,category=""){
- const events=data?.events||[],rows=(data?.rows||[]).filter(x=>!category||x.category===category);
+ const events=data?.events||[],rows=data?.rows||[];
  const groups=Array.from({length:Math.max(1,Math.ceil(events.length/6))},(_,i)=>events.slice(i*6,(i+1)*6));
  return groups.map((selected,i)=>{
   const heads=["Product name / Source","Unit",...selected.map(compactDispatchEventHeader),"Page qty","Checked"];
   const body=[];
-  for(const cat of data?.categories||[]){
-   const matching=rows.filter(x=>x.category===cat);if(!matching.length)continue;
-   body.push('<tr class="ops-yellow-group"><td colspan="'+heads.length+'">'+esc(cat)+'</td></tr>');
+  for(const [cat,matching] of dispatchGroups(rows,"category",data?.categories||[])){
+   body.push(dispatchHeading(cat,heads.length));
    for(const x of matching){
     body.push(tr([esc(x.name)+" <small>"+esc(x.source)+"</small>",esc(x.unit||"Each"),
      ...selected.map(e=>esc(num(x.events?.[e.id]?.qty??null))),esc(num(sum(x,selected))),"□"]));
