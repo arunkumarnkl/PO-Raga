@@ -35,11 +35,26 @@ export function menuDishOptions(rows,query=""){
  }).join("")};
 }
 
+// Fetch fresh, authorised records; never cache permissions or approvals.
+export async function fetchEventWorkspaceReads(call,eventId,creating=false){
+ const options=call("/api/ops/event-sheet/create/options").catch(()=>({canCreate:false,venues:[],revision:null}));
+ if(creating||!eventId)return {options:await options,sheet:null,dishes:{available:false,items:[]},linked:null,venuePrep:null,extras:[]};
+ const id=encodeURIComponent(eventId);
+ const [create,sheet,dishes,linked,venuePrep,extras]=await Promise.all([
+  options,
+  call("/api/ops/event-sheet/"+id),
+  call("/api/ops/menu/dishes?eventId="+id).catch(e=>({ok:false,available:false,items:[],message:e.message})),
+  call("/api/ops/menu/linked?eventId="+id).catch(e=>({ok:false,linked:false,menus:[],message:e.message})),
+  call("/api/ops/venue-prep/"+id),
+  call("/api/ops/finance/extras?eventId="+id)
+ ]);
+ return {options:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[]};
+}
 export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
   copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
- let busy=false;
+ let busy=false,eventLoadEpoch=0;
  const host=()=>$("ops-"+state.mode+"-workspace");
  const event=()=>state.events.find(e=>e.id===state.eventId);
  const items=()=>state.catalog.filter(i=>i.zone===state.zone);
@@ -130,21 +145,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   state.savedDrinksEventId=drinksLoadedEventId;
   state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);
  }
- async function loadMenuSources(){
-  if(!state.eventId){state.dishCatalog=[];state.linkedMenu=null;return;}
-  const id=encodeURIComponent(state.eventId);
-  const [dishes,linked]=await Promise.all([
-   call("/api/ops/menu/dishes?eventId="+id).catch(e=>({ok:false,available:false,items:[],message:e.message})),
-   call("/api/ops/menu/linked?eventId="+id).catch(e=>({ok:false,linked:false,menus:[],message:e.message}))
-  ]);
-  state.dishCatalog=dishes.items||[];
-  state.linkedMenu=linked;
-  state.menuLookupStatus=!dishes.available?"Menu Studio dish master unavailable in this database. Course names can still be entered manually.":"";
- }
- async function loadVenuePrep(){
-  if(!state.eventId)return state.venuePrep=null;
-  state.venuePrep=await call("/api/ops/venue-prep/"+encodeURIComponent(state.eventId));
- }
  async function loadExtras(){
   if(!state.eventId)return state.extras=[];
   const x=await call("/api/ops/finance/extras?eventId="+encodeURIComponent(state.eventId));state.extras=x.extras||[];
@@ -200,7 +200,30 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    await loadSheet();
    if(state.kitchenYellow&&state.eventId)state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
   }
-  if(state.mode==="event"){await loadCreateOptions();if(!state.creatingEvent){await loadSheet();await loadMenuSources();await loadVenuePrep();await loadExtras();}}
+  if(state.mode==="event"){
+   const epoch=++eventLoadEpoch,id=state.eventId,profile=getProfile(),root=host(),creating=state.creatingEvent;
+   const active=()=>epoch===eventLoadEpoch&&state.mode==="event"&&state.eventId===id&&getProfile()===profile&&state.creatingEvent===creating&&root===host()&&!root.hidden;
+   state.menuApprovalReview=null;
+   if(root)root.innerHTML='<p class="notice" role="status">Loading Event Sheet…</p>';
+   let data;
+   try{data=await fetchEventWorkspaceReads(call,id,creating);}
+   catch(e){if(active()){root.innerHTML='<p class="notice warning" role="alert">'+esc(e.message)+'</p>';throw e;}return;}
+   if(!active())return;
+   state.createOptions=data.options;
+   if(!creating){
+    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};}
+    state.sheet=data.sheet;
+    state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
+    state.savedDrinksEventId=id;
+    state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);
+    state.dishCatalog=data.dishes.items||[];
+    state.linkedMenu=data.linked;
+    state.menuLookupStatus=id&&!data.dishes.available?"Menu Studio dish master unavailable in this database. Course names can still be entered manually.":"";
+    state.venuePrep=data.venuePrep;
+    state.extras=data.extras;
+   }
+   render();return;
+  }
   if(state.mode==="finance")await loadFinance();
   if(state.mode==="routing")await loadRouting();
   render();
@@ -286,14 +309,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   return out;
  }
  async function fillWeek(){
-  const es=eventsThisWeek().slice(state.page*6,(state.page+1)*6);
+  const es=eventsThisWeek().slice(state.page*6,(state.page+1)*6),root=host(),profile=getProfile(),layout=root?.firstElementChild;
   const all=await Promise.all(es.map(e=>call("/api/ops/kitchen/event/"+encodeURIComponent(e.id)).catch(()=>({quantities:[],packs:[]}))));
-  const root=host();
-  for(let k=0;k<es.length;k++)for(const item of items().filter(i=>i.department===state.department)){
-   const cell=root.querySelector('[data-ops-total="'+es[k].id+"|"+item.id+'"]');if(!cell)continue;
-   const pack=all[k].packs?.find(p=>p.itemId===item.id);
-   const x=(all[k].quantities||[]).filter(q=>q.itemId===item.id);
-   cell.textContent=x.every(q=>q.quantity==null)&&pack?.prepareQty==null?"—":String(itemTotal(x,item.id,pack));
+  if(!root||root.hidden||root!==host()||root.firstElementChild!==layout||profile!==getProfile())return;
+  const departmentItems=items().filter(i=>i.department===state.department);
+  const cells=new Map([...root.querySelectorAll("[data-ops-total]")].map(el=>[el.dataset.opsTotal,el]));
+  for(let k=0;k<es.length;k++){
+   const packs=new Map((all[k].packs||[]).map(p=>[p.itemId,p])),quantities=new Map();
+   for(const q of all[k].quantities||[]){if(!quantities.has(q.itemId))quantities.set(q.itemId,[]);quantities.get(q.itemId).push(q);}
+   for(const item of departmentItems){
+    const cell=cells.get(es[k].id+"|"+item.id);if(!cell)continue;
+    const pack=packs.get(item.id),x=quantities.get(item.id)||[];
+    cell.textContent=x.every(q=>q.quantity==null)&&pack?.prepareQty==null?"—":String(itemTotal(x,item.id,pack));
+   }
   }
  }
  async function printA3(){
@@ -790,16 +818,20 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   if(state.mode==="dispatch"&&state.view==="weekly"&&state.zone!=="BLUE"&&state.zone!=="YELLOW")fillWeek().catch(showError);
  }
  async function open(mode,requestedEventId=""){
+  const epoch=++eventLoadEpoch,profile=getProfile();
   state.mode=mode;
   if(requestedEventId)state.eventId=requestedEventId;
   const root=host();if(!root)return;
   root.innerHTML='<p class="notice">Loading '+esc(mode)+'…</p>';
   try{
-   await loadEvents();
+   const x=await call("/api/ops/events");
+   if(epoch!==eventLoadEpoch||state.mode!==mode||getProfile()!==profile||root.hidden)return;
+   state.events=x.events||[];
+   if(!state.events.some(e=>e.id===state.eventId))state.eventId=eventsThisWeek()[0]?.id||state.events[0]?.id||"";
    if(requestedEventId&&!state.events.some(e=>e.id===requestedEventId))
     throw Error("The requested Event Sheet is unavailable or not assigned to your account.");
    await refresh();
-  }catch(e){showError(e);root.innerHTML='<p class="notice warning">'+esc(e.message)+'</p>';}
+  }catch(e){if(state.mode===mode&&getProfile()===profile&&!root.hidden){showError(e);root.innerHTML='<p class="notice warning">'+esc(e.message)+'</p>';}}
  }
  async function change(ev){
   const t=ev.target;

@@ -106,10 +106,12 @@ export function bindFloorEditor(root,remembered={},onScope=()=>{}){
  const fields=id=>[...editor.querySelectorAll("[data-seat-table]")].find(el=>el.dataset.seatTable===id);
  const scopeTables=()=>readSeating(form).filter(t=>JSON.stringify([t.session,t.hall])===selector.value);
  const redraw=()=>{
-  const list=scopeTables();if(!list.some(t=>t.id===selected))selected="";
+  const all=readSeating(form),list=all.filter(t=>JSON.stringify([t.session,t.hall])===selector.value);
+  if(!list.some(t=>t.id===selected))selected="";
   canvas.innerHTML=svgFloor(list,true,selected);
   summary.textContent=list.length+" tables · "+list.reduce((a,t)=>a+(Number.isInteger(t.capacity)?t.capacity:0),0)+" seats · "+list.reduce((a,t)=>a+affectedSeats(t),0)+" dietary seats";
-  for(const t of readSeating(form)){const el=fields(t.id);if(el)el.querySelector("[data-seat-count]").textContent=affectedSeats(t);}
+  const byId=new Map([...editor.querySelectorAll("[data-seat-table]")].map(el=>[el.dataset.seatTable,el]));
+  for(const t of all){const el=byId.get(t.id);if(el)el.querySelector("[data-seat-count]").textContent=affectedSeats(t);}
   onScope({scope:selector.value,selected});
  };
  const current=id=>layouts(scopeTables()).find(t=>t.id===id);

@@ -45,3 +45,35 @@ test("Event Sheet remains the existing role-scoped form, and missing Planning da
  assert.ok(api.includes(String.raw`const es=path.match(/^\/api\/ops\/event-sheet\/`));
  assert.match(api,/plannerOwnsEvent\(session,event\)/);
 });
+
+test("Independent startup reads run concurrently and account changes discard responses",()=>{
+ const app=text("../public/app.mjs");
+ assert.match(app,/const \[appearance,portfolioRole,opsAccess\]=await Promise\.all/);
+ assert.match(app,/if\(signedIn!==profile\)return;/);
+ assert.match(text("../public/operations-dashboard.mjs"),/if\(profile!==current\)return;/);
+});
+test("Event workspace starts six independent reads without waiting; only optional reads degrade",async()=>{
+ const {fetchEventWorkspaceReads}=await import("../public/operations-workspaces.mjs");
+ const pending=new Map(),calls=[];
+ const call=path=>{calls.push(path);return new Promise((resolve,reject)=>pending.set(path,{resolve,reject}));};
+ const read=fetchEventWorkspaceReads(call,"event 1");
+ assert.equal(calls.length,6);
+ assert.ok(calls.includes("/api/ops/event-sheet/event%201"));
+ for(const [path,p] of pending){
+  if(path.includes("/dishes?"))p.reject(Error("unavailable"));
+  else p.resolve(path.includes("/extras?")?{extras:[{id:"extra"}]}:{ok:true});
+ }
+ const result=await read;
+ assert.equal(result.dishes.available,false);
+ assert.deepEqual(result.extras,[{id:"extra"}]);
+ await assert.rejects(fetchEventWorkspaceReads(path=>path.includes("/event-sheet/event")?Promise.reject(Error("required failure")):Promise.resolve({}),"event"),/required failure/);
+ const only=[];await fetchEventWorkspaceReads(async path=>{only.push(path);return {};}, "event",true);
+ assert.deepEqual(only,["/api/ops/event-sheet/create/options"]);
+});
+test("Event and dispatch asynchronous responses are guarded before painting",()=>{
+ const ops=text("../public/operations-workspaces.mjs");
+ assert.match(ops,/epoch===eventLoadEpoch/);
+ assert.match(ops,/getProfile\(\)===profile/);
+ assert.match(ops,/root\.firstElementChild!==layout/);
+ assert.match(ops,/if\(!active\(\)\)return;/);
+});
