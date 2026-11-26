@@ -1004,5 +1004,16 @@ test("Integrated Blue Zone uses saved warehouse PO quantities and revision-safe 
   assert.equal(revised.rows.find(r=>r.id==="stock-54-case-12")?.events[id]?.qty,4);
   assert.equal(revised.events.find(e=>e.id===id).dispatch,"Needs reprint");
   assert.equal((await request(path,ROOT,action("prepare",prepared.reviewKey))).status,409);
+  const row=revised.rows.find(r=>r.id==="stock-54-case-12"),edit={action:"set-quantity",eventId:id,itemId:row.id,quantity:7,halls:[{hall:"Main Hall",qty:7}],reviewKey:revised.reviewKey};
+  assert.equal((await request(path,PLANNER,edit)).status,403);
+  assert.equal((await request(path,ROOT,{...edit,reviewKey:"old"})).status,409);
+  assert.equal((await request(path,ROOT,{...edit,halls:[{hall:"Unknown",qty:7}]})).status,422);
+  assert.equal((await request(path,ROOT,edit)).status,200);
+  const adjusted=await read(),line=adjusted.rows.find(r=>r.id===row.id).events[id];
+  assert.equal(line.qty,7);assert.equal(line.sourceQty,4);assert.equal(line.manual,true);
+  const unchanged=await (await request("/api/po/orders/"+saved.order.id,ROOT)).json();
+  assert.equal(unchanged.order.revision,2);
+  assert.equal((await request(path,ROOT,{...edit,quantity:null,halls:[],reviewKey:adjusted.reviewKey})).status,200);
+  assert.equal((await read()).rows.find(r=>r.id===row.id).events[id].qty,4);
  }finally{sql.close();}
 });
