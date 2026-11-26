@@ -1019,7 +1019,11 @@ test("Integrated Blue Zone uses saved warehouse PO quantities and revision-safe 
   assert.equal((await request(path,ROOT,action("prepare",adjusted.reviewKey))).status,200);
   const afterPreparation=await read();
   assert.equal((await request(path,ROOT,action("printed",afterPreparation.reviewKey))).status,200);
-  assert.equal((await request("/api/po/orders/"+saved.order.id,ROOT,{...input,expectedRevision:2,quantityOverrides:{54:5}},"PATCH")).status,200);
+  // Reopen the saved PO and current planning context, as the UI does.
+  const latestLink=await (await request("/api/planning/event/"+id,ROOT)).json();
+  assert.equal(latestLink.order.revision,2);
+  const nextPO=await request("/api/po/orders/"+saved.order.id,ROOT,{...unchanged.plan,planningEventId:id,planningInputStamp:latestLink.stamp,expectedRevision:2,quantityOverrides:{54:5}},"PATCH");
+  assert.equal(nextPO.status,200,JSON.stringify(await nextPO.clone().json()));
   const outdated=await read(),stale=outdated.rows.find(r=>r.id===row.id).events[id];
   assert.equal(stale.qty,5);assert.equal(stale.staleOverride,true);
   assert.equal(outdated.events.find(e=>e.id===id).staleOverrides,1);
