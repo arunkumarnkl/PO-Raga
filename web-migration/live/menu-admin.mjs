@@ -184,14 +184,14 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
   if(path==="/api/menu/admin/events"&&request.method==="GET"){
    if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
    const url=new URL(request.url),q=safe(url.searchParams.get("q")||"",90);
-   const list=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,revision,updated_at FROM ms_events WHERE (?='' OR name LIKE ? OR venue LIKE ?) ORDER BY event_date DESC,updated_at DESC LIMIT 100")
+   const list=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,revision,updated_at FROM ms_events WHERE COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1' AND (?='' OR name LIKE ? OR venue LIKE ?) ORDER BY event_date DESC,updated_at DESC LIMIT 100")
      .bind(q,"%"+q+"%","%"+q+"%").all();
    return response({ok:true,events:list.results||[],legacyData:true,unmapped:true,readOnly:true});
   }
   const eventMatch=/^\/api\/menu\/admin\/events\/([a-zA-Z0-9:_-]{1,128})$/.exec(path);
   if(eventMatch&&request.method==="GET"){
    if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
-   const row=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,event_json,revision,planning_event_id FROM ms_events WHERE id=?").bind(eventMatch[1]).first();
+   const row=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,event_json,revision,planning_event_id FROM ms_events WHERE id=? AND COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1'").bind(eventMatch[1]).first();
    if(!row)return fail("MENU_EVENT_NOT_FOUND",404);
    // Historical records remain admin-only until verified Planning event mapping.
    return response({ok:true,event:{id:row.id,name:row.name,eventDate:row.event_date,venue:row.venue,partyNo:row.party_no,status:row.status,revision:row.revision,eventData:JSON.parse(row.event_json)},readOnly:true,mapped:!!row.planning_event_id});

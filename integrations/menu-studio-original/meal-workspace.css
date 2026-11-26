@@ -1,0 +1,125 @@
+#raga-kitchen-print{display:none}
+.raga-kitchen-summary,.raga-kitchen-chef{font-size:calc(9pt * var(--summary-fit,1));line-height:1.3;color:#252d27;overflow-wrap:anywhere}
+.raga-kitchen-summary{padding:1mm 2mm;background:#f3f0e7;border-top:.25mm solid #cbbda1}
+.raga-kitchen-summary h3{font-size:inherit;margin:0 0 .5mm;font-weight:800}
+.raga-kitchen-summary-row+.raga-kitchen-summary-row{margin-top:1mm}
+.raga-kitchen-chef{padding:1mm 2mm;margin:0;border-top:.25mm solid #cbbda1}
+.raga-kitchen-paper{font:11pt/1.4 Arial,sans-serif;color:#202923;overflow-wrap:anywhere}
+.raga-kitchen-paper header{margin:0 0 6mm;border-bottom:.4mm solid #8b7d61;padding:0 0 3mm}
+.raga-kitchen-paper h1{font:700 22pt Georgia,serif;margin:0}
+.raga-kitchen-paper p{margin:1.4mm 0}
+.raga-kitchen-paper section{margin:0 0 4mm;padding:3mm;border:.25mm solid #cbbda1;break-inside:avoid}
+@media print{
+  @page raga-kitchen-a4{size:A4 portrait;margin:14mm}
+  body.raga-print-kitchen{display:block!important;overflow:visible!important;height:auto!important;background:#fff!important}
+  body.raga-print-kitchen>*:not(#raga-kitchen-print){display:none!important}
+  body.raga-print-kitchen>#raga-kitchen-print{display:block!important;position:static!important;page:raga-kitchen-a4}
+}
+@media screen{
+  body.app-light[data-workspace-palette]{--work-ink:#14241c;--work-muted:#34473a;--work-accent:#204934;--work-bg:#f6f8f0;--work-panel:#fdfefa;--work-wash:#e2eee0;--work-line:#bccfbd;--work-display:#e5ede4}
+  body.app-light[data-workspace-palette="signature-gold"]{--work-ink:#231a12;--work-muted:#473626;--work-accent:#573510;--work-bg:#fbf6ec;--work-panel:#fffdf8;--work-wash:#f4e4c9;--work-line:#dfcba9;--work-display:#f1e6d3}
+  body.app-light[data-workspace-palette],body.app-light[data-workspace-palette] :is(#sidebar-controls,#preview-main-panel){background:var(--work-bg)!important;color:var(--work-ink)!important}
+  body.app-light[data-workspace-palette] > header{background:var(--work-panel)!important;border-color:var(--work-line)!important}
+  body.app-light[data-workspace-palette] > header :is(nav,.tab-btn.bg-slate-800){background:var(--work-wash)!important;border-color:var(--work-line)!important}
+  body.app-light[data-workspace-palette] :is(header,.tab-content,#ragasaan-admin,#ragasaan-cloud) :is(.text-white,.text-slate-100,.text-slate-200,.text-slate-300,.text-slate-400):not(.bg-emerald-600):not(.print-sheet *),
+  body.app-light[data-workspace-palette] #raga-print-studio-preview-controls small{color:var(--work-muted)!important}
+  body.app-light[data-workspace-palette] :is(header,.tab-content) .text-gold-400:not(.print-sheet *),
+  body.app-light[data-workspace-palette] #raga-print-studio-preview-controls strong{color:var(--work-accent)!important}
+  body.app-light[data-workspace-palette] #raga-print-studio-preview-controls{background:var(--work-wash)!important;border-color:var(--work-line)!important;color:var(--work-ink)!important}
+  body.app-light[data-workspace-palette] #preview-scroll-area{background:var(--work-display)!important}
+  body.app-light[data-workspace-palette] #tab-builder :is(.raga-cards-toolbar h3,.raga-card-heading strong,.raga-course-card strong){color:var(--work-ink)!important}
+  body.app-light[data-workspace-palette] #tab-builder :is(.raga-cards-toolbar p,.raga-card-heading small,.raga-course-card small,.raga-card-note,.raga-course-section-title,.raga-format-hint){color:var(--work-muted)!important}
+  body.app-light[data-workspace-palette] #tab-builder :is(.raga-card-header,.raga-course-card>summary,.raga-card-top .raga-card-note){background:var(--work-wash);border-color:var(--work-line)}
+  body.app-light[data-workspace-palette] #tab-builder :is(.raga-card-icon,.raga-course-icon){background:var(--work-panel)}
+  body.app-light[data-workspace-palette] #tab-builder .raga-cards-summary{background:var(--work-accent);color:#fff}
+  body.app-light[data-workspace-palette="signature-gold"] > header h1{font-family:Georgia,serif}
+  .raga-workspace-palette-label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;font-weight:750;color:var(--work-accent,#204934)}
+  #raga-workspace-palette{border:1px solid var(--work-line);border-radius:6px;padding:5px 7px;max-width:148px}
+  #raga-meal-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:6px;margin:0 0 10px}
+  #raga-meal-steps button,.raga-meal-actions button{display:flex;gap:8px;align-items:center;text-align:start;padding:7px 10px;min-height:43px;min-width:0;border-radius:8px;border:1px solid var(--work-line);background:var(--work-panel);color:var(--work-accent);font-size:13px;font-weight:750;overflow-wrap:anywhere}
+  #raga-meal-steps button[aria-current="step"],.raga-meal-actions button[type="submit"]{background:var(--work-accent);border-color:var(--work-accent);color:#fff}
+  #raga-meal-steps button small{display:block;font-size:11px;font-weight:600;color:inherit}
+  .raga-meal-step-no{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:var(--work-wash);color:var(--work-accent);font-size:12px}
+  .raga-meal-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .raga-meal-card[hidden]{display:none!important}
+  .raga-meal-card .raga-card-header{cursor:default}
+  #raga-meal-cards .raga-course-card{min-width:0}
+  .raga-kitchen-editor{border:1px solid var(--work-line);border-radius:10px;background:var(--work-panel);padding:11px;min-width:0;color:var(--work-ink)}
+  .raga-kitchen-head{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap}
+  .raga-kitchen-head h4{font-size:16px;font-weight:800}
+  .raga-kitchen-head p,.raga-kitchen-muted{color:var(--work-muted);font-size:12px;font-weight:600;margin:2px 0}
+  .raga-kitchen-editor>label{margin-top:9px}
+  .raga-kitchen-list{display:grid;gap:5px;padding:0;margin:6px 0;list-style:none}
+  .raga-kitchen-list li{display:flex;flex-wrap:wrap;gap:5px 10px;align-items:center;justify-content:space-between;border:1px solid var(--work-line);border-radius:7px;background:#fff;padding:8px;overflow-wrap:anywhere;font-size:13px}
+  #raga-kitchen-form{display:grid;gap:9px;min-width:0}
+  #raga-kitchen-form fieldset{border:1px solid var(--work-line);padding:4px 7px 7px;border-radius:6px;min-width:0}
+  #raga-kitchen-form legend{font-weight:750;padding:0 3px}
+  #raga-kitchen-form label[hidden]{display:none}
+  .raga-kitchen-field{display:grid;gap:3px}
+  .raga-kitchen-field input{border:1px solid var(--work-line);border-radius:6px;padding:5px 7px;min-width:0}
+  .raga-kitchen-ticks{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:3px 6px;font-size:13px}
+  .raga-kitchen-ticks label{display:flex;align-items:center;gap:4px;min-height:26px}
+  @media(max-width:670px){
+    #raga-meal-steps{grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr))}
+    #raga-meal-cards .raga-card-top{grid-template-columns:minmax(0,1fr)}
+  }
+}
+
+@media screen{
+ #raga-meal-cards .raga-card-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,auto);align-items:end;gap:8px 12px;padding:8px 12px}
+ #raga-meal-cards .raga-ribbon-courses{min-width:0}
+ #raga-meal-cards .raga-ribbon-meal{display:block;font-weight:750;margin-bottom:4px;color:var(--work-muted)}
+ #raga-meal-cards .raga-course-list{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+ #raga-meal-cards .raga-course-list .raga-course-tab{min-width:0;border:1px solid var(--work-line);border-radius:6px;background:var(--work-panel);color:var(--work-accent);min-height:35px;padding:5px 8px;font-size:12px;font-weight:750;overflow-wrap:anywhere}
+ #raga-meal-cards .raga-course-tab[aria-pressed=true]{color:#fff;background:var(--work-accent);border-color:var(--work-accent)}
+ #raga-meal-cards .raga-meal-ribbon-fields{display:flex;flex-wrap:wrap;gap:5px 8px;align-items:end}
+ #raga-meal-cards .raga-meal-ribbon-fields label{flex:1 1 85px}
+ #raga-meal-cards .raga-course-card{border-radius:9px;min-width:0}
+ .raga-builder-top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:7px}
+ .raga-builder-top #raga-meal-steps{flex:1 1 640px;margin:0}
+ .raga-builder-top .raga-workspace-save{margin-inline-start:auto}
+ #raga-cards-total{color:var(--work-muted);font-weight:650}
+ @media(max-width:900px){#raga-meal-cards .raga-card-header{grid-template-columns:minmax(0,1fr)}}
+ #raga-meal-cards button[data-raga-action=add-live-station]{min-height:54px;padding:8px 22px;font-weight:800;margin-top:6px}
+ #raga-meal-cards .raga-dish-dietary{min-width:0;border:1px solid var(--work-line,#bfcec2);border-radius:7px;padding:7px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:7px 0}
+ #raga-meal-cards .raga-dish-dietary legend{font-weight:750;font-size:12px;padding:0 4px}
+ #raga-meal-cards .raga-dish-dietary label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+ #raga-meal-cards .raga-dish-dietary input{width:auto;min-width:0}
+ #raga-meal-cards .raga-dish-dietary select{min-height:27px;padding:2px 5px;font-size:12px}
+ #raga-meal-cards .raga-card-results .raga-dish-result{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:6px;margin:3px 0;border-bottom:1px solid var(--work-line,#bfcec2);overflow-wrap:anywhere}
+ #raga-meal-cards .raga-dish-result small{display:block;color:var(--work-muted,#34473a)}
+ #raga-meal-cards .raga-dish-result div:last-child{display:flex;flex-wrap:wrap;gap:4px}
+}
+
+@media screen{
+  #tab-requests{min-width:0;color:var(--work-ink)}
+  #raga-request-meals{display:flex;gap:6px;flex-wrap:wrap}
+  #raga-request-meals button{min-height:36px;padding:5px 10px;border:1px solid var(--work-line);border-radius:7px;background:var(--work-panel);color:var(--work-ink);font-weight:650}
+  #raga-request-meals button[aria-pressed=true],.raga-meal-actions button.raga-kitchen-primary{background:var(--work-accent);border-color:var(--work-accent);color:#fff}
+  #raga-request-meals small{font-size:11px}
+  .raga-request-optional,#raga-request-total{padding:1px 6px;border:1px solid var(--work-line);border-radius:999px;background:var(--work-wash);color:var(--work-accent);font-size:11px;white-space:nowrap}
+  #raga-request-total[hidden]{display:none}
+  .raga-request-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px;align-items:start}
+  .raga-request-output{display:grid;gap:8px;min-width:0;border:1px solid var(--work-line);border-radius:10px;padding:11px;background:var(--work-panel);color:var(--work-ink);font-size:13px}
+  .raga-request-output h3{font-size:16px;font-weight:800}
+  #raga-request-print-preview{border:1px solid var(--work-line);border-radius:7px;padding:7px;background:var(--work-bg)}
+  #raga-request-print-preview .summary-item-allergens{color:#8b1e20}
+  #raga-request-print-preview .summary-item-may{color:#704600}
+  .raga-request-side{display:grid;gap:9px;min-width:0}
+  #raga-request-editor .raga-kitchen-list li{background:var(--work-wash)}
+  #raga-request-editor .raga-kitchen-field textarea{width:100%;min-width:0;background:var(--work-panel);border:1px solid var(--work-line);border-radius:6px;padding:7px 9px;color:var(--work-ink)}
+  #raga-kitchen-form h2{font-weight:800;font-size:16px}
+  #raga-kitchen-form [hidden]{display:none!important}
+  #raga-kitchen-form .raga-kitchen-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:start}
+  #raga-kitchen-form .raga-kitchen-fields details{border:1px solid var(--work-line);border-radius:6px;padding:6px;min-width:0}
+  #raga-kitchen-form .raga-kitchen-fields summary{font-weight:700;cursor:pointer}
+  #raga-kitchen-form .raga-kitchen-fields summary span{font-size:11px;color:var(--work-muted);font-weight:500}
+  #raga-kitchen-form .raga-kitchen-fields details fieldset{margin-top:5px}
+  #raga-kitchen-form [data-kitchen-source][aria-pressed=true]{background:var(--work-wash);border-color:var(--work-accent)}
+  #raga-kitchen-form .raga-kitchen-result{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 0;border-bottom:1px solid var(--work-line);overflow-wrap:anywhere}
+  #raga-kitchen-form .raga-kitchen-result small{display:block}
+  #raga-kitchen-form .raga-kitchen-result button{flex:none}
+  #raga-kitchen-form-status:empty{display:none}
+  @media(max-width:440px){#raga-kitchen-form .raga-kitchen-fields{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:720px){.raga-request-layout{grid-template-columns:minmax(0,1fr)}}
+}

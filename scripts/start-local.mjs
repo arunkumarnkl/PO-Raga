@@ -1,4 +1,5 @@
 import {spawn} from "node:child_process";
+import {buildLocalMenuAssets} from "./menu-local-build.mjs";
 import {randomBytes} from "node:crypto";
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
@@ -21,7 +22,8 @@ try{
   console.log("In the browser, paste the key and choose your Admin username and a password of at least 14 characters.");
  }
  console.log("Leave this window open while using the local app. Press Ctrl+C to stop.\n");
- const child=spawn(process.execPath,[cli,"dev","--config","wrangler.toml","--ip","127.0.0.1","--port","8787"],{cwd:root,env,stdio:"inherit"});
+ buildLocalMenuAssets();
+ const child=spawn(process.execPath,[cli,"dev","scripts/menu-local-worker.mjs","--config","wrangler.toml","--ip","127.0.0.1","--port","8787"],{cwd:root,env,stdio:"inherit"});
  child.on("error",e=>{console.error(e.message);process.exitCode=1;});
  child.on("exit",(code,signal)=>{process.exitCode=code??(signal==="SIGINT"||signal==="SIGTERM"?0:1);});
  process.on("SIGINT",()=>child.kill("SIGINT"));

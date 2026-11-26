@@ -108,7 +108,7 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
 }
 
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
-export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onWorkspaceAppearance=()=>{},onPortfolioOpen=()=>{}}){
+export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onWorkspaceAppearance=()=>{},onPortfolioOpen=()=>{},onAdditionalOpen=async()=>{},onRoutingOpen=async()=>{}}){
  const EDITABLE={
   ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","unit_inventory_qty"],
   po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
@@ -122,11 +122,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","recipes","formulas","menustudio","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas"];
+ const panes=["vendors","ingredients","additional","recipes","formulas","menustudio","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?["menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
- let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null;
+ const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?["menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null,activeProductView="catalogue";
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
  const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner · Restricted profile",description:"Edit assigned events without PO, supplier or master-data access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
@@ -928,6 +928,19 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(dataset==="venue")await showOperations("venues",target);
   await showDataset(dataset,parentFor("vendors"));
  }
+ async function showProductView(view){
+  if(view==="routing"&&getProfile()?.role!=="Admin")return;
+  activeProductView=view==="routing"?"routing":"catalogue";
+  const catalogue=$("admin-product-catalogue-panel"),routing=$("ops-routing-workspace");
+  catalogue.hidden=activeProductView!=="catalogue";
+  routing.hidden=activeProductView!=="routing";
+  for(const button of document.querySelectorAll("[data-product-view]")){
+   button.hidden=button.dataset.productView==="routing"&&getProfile()?.role!=="Admin";
+   button.setAttribute("aria-pressed",String(button.dataset.productView===activeProductView));
+  }
+  if(activeProductView==="routing")await onRoutingOpen();
+  else await showDataset("ingredients",parentFor("ingredients"));
+ }
  async function showTab(tab){
   if(!panes.includes(tab)||!paneAllowed(tab))return;
   activeTab=tab;
@@ -941,7 +954,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(!datasetAllowed(select.value))select.value=[...select.options].find(item=>!item.disabled)?.value||"";
     await showVendorDataset(select.value);
    }
-   else if(tab==="ingredients")await showDataset("ingredients",parentFor(tab));
+   else if(tab==="ingredients")await showProductView(activeProductView);
    else if(tab==="recipes"){await showDataset("recipe",parentFor(tab));}
    else if(tab==="formulas"){applyFormulaView();await refreshGrid();hybridDesigner.close();}
    else if(tab==="menustudio"){
@@ -953,6 +966,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     await Promise.allSettled([loadUsers(),loadOverview(),loadRoleMatrix()]);
    }
    else if(tab==="portfolio")await onPortfolioOpen();
+   else if(tab==="additional")await onAdditionalOpen();
    else if(tab==="staffing")await showOperations(tab,$("admin-staffing-ops"));
    else if(tab==="cclgformulas")await showOperations(tab,$("admin-cclg-formulas"));
    else if(tab==="staffmatrix")await showOperations(tab,$("admin-matrix-ops"));
@@ -962,9 +976,26 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    
   }catch(e){status(e.message,true);}
  }
+ document.addEventListener("ops:open-related-settings",async event=>{
+  const {pane,dataset,view}=event.detail||{};
+  if(!panes.includes(pane)||!paneAllowed(pane))return status("You do not have permission to open those settings.",true);
+  if(pane==="vendors"&&dataset){
+   if(!datasetAllowed(dataset))return status("You do not have permission to open this master dataset.",true);
+   $("admin-vendor-dataset").value=dataset;
+  }
+  if(pane==="ingredients"){
+   if(view==="routing"&&getProfile()?.role!=="Admin")return status("Routing settings require administrator access.",true);
+   activeProductView=view==="routing"?"routing":"catalogue";
+  }
+  showTool("admin-studio");
+  for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);
+  await showTab(pane);
+ });
  $("admin-edit-agency-recipients").addEventListener("click",()=>showTab("staffing"));
  $("admin-edit-supplier-recipients").addEventListener("click",()=>{$("admin-vendor-dataset").value="vendor_data";showTab("vendors");});
  $("admin-product-price-import").addEventListener("click",()=>{$("admin-vendor-dataset").value="po_supplier_prices";showTab("vendors").then(()=>{$("admin-price-import").open=true;});});
+ $("admin-open-additional-records").addEventListener("click",()=>showTab("additional"));
+ for(const button of document.querySelectorAll("[data-product-view]"))button.addEventListener("click",()=>showProductView(button.dataset.productView).catch(e=>status(e.message,true)));
  $("open-admin-studio").addEventListener("click",async()=>{
   if(!canManage(getProfile()))return say("You do not have access to this section.");
   showTool("admin-studio");$("admin").hidden=true;

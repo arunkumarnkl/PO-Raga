@@ -1,7 +1,9 @@
 // Restricted read-only archive of original Menu Studio events.
 // Never exposes archived menus to a planner without an explicitly reconciled
 // Planning-event assignment, and never returns old client invitation tokens.
+import {mountBasicMenu} from "./menu-basic-workspace.mjs";
 export function mountMenuArchive({call,$,getProfile,can}){
+ const basic=mountBasicMenu({call,$,getProfile,can});
  const table=$("ops-menu-archive-rows"),detail=$("ops-menu-archive-detail");
  const status=$("ops-menu-status"),content=$("ops-menu-archive-content");
  const elt=(tag,value)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=String(value);return e;};
@@ -74,5 +76,5 @@ export function mountMenuArchive({call,$,getProfile,can}){
  }
  $("ops-menu-archive-filter").addEventListener("change",refresh);
  $("ops-menu-archive-refresh").addEventListener("click",refresh);
- return {open:refresh};
+ return {open:()=>{const admin=allowed();$("ops-menu-archive").hidden=!admin;$("ops-menu-status").hidden=!admin;$("ops-menu-master-open").hidden=!admin;$("menu-workspace").querySelector(".ops-menu-original-entry").hidden=true;return Promise.all([admin?refresh():Promise.resolve(),basic.refresh()]);}};
 }

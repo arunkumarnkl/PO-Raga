@@ -7,7 +7,13 @@ test("Planning menu button stays inside the authenticated Event Sheet for the se
  const planning=read("../public/planning.mjs");
  assert.match(planning,/url\.searchParams\.set\("workspace","event-sheet"\)/);
  assert.match(planning,/url\.searchParams\.set\("planningEvent",e\.id\)/);
- assert.match(planning,/Menu Studio handoff \(in-app\)/);
+ assert.match(planning,/button\("Pro Menu Studio","menu-studio",e\.id\)/);
+ assert.match(planning,/new URL\("\/",window\.location\.origin\)/);
+ assert.match(planning,/url\.searchParams\.set\("section","menu"\)/);
+ const app=read("../public/app.mjs");
+ assert.match(app,/await operations\.open\("event",planningEvent\|\|""\)/);
+ assert.match(app,/query\.get\("section"\)==="menu"&&planningEvent/);
+ assert.match(app,/data-ops-pro-tab="menu"/);
  assert.doesNotMatch(planning,/window\.open\(menuStudioOrigin/);
 });
 

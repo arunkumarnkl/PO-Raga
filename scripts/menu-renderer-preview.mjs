@@ -1,0 +1,179 @@
+// Deliberately separate local QA server; never deployed as a Worker.
+import http from 'node:http';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+export const PORT=8791;
+export const allowedScripts=['dietary-status.js','allergen-labels.js','meal-workspace.js','workspace-mode.js','basic-mode.js','event-sections.js','batch-print.js'];
+const styles=['master-batch.css','meal-workspace.css','basic-mode.css','workspace-mode.css','security.css'];
+const assetNames=[...allowedScripts,...styles,'assets/company-logo.png'];
+const source=resolve(root,'integrations/menu-studio-original');
+const csp="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; worker-src 'none'";
+export function localPreviewRequest(req){return ['GET','HEAD'].includes(req.method)&&req.headers.host===`127.0.0.1:${PORT}`;}
+const once=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Original source marker mismatch: '+a);return s.replace(a,()=>b);};
+const labStyle=`<style id="po-raga-preview-style">
+body{display:block!important;overflow:auto!important;height:auto!important;background:#fff!important;color:#111!important;margin:0!important}
+body>:not(#po-raga-lab):not(script):not(style){display:none!important}
+#po-raga-lab{display:block!important;min-height:100vh;background:#fff;color:#111;font:14px system-ui,sans-serif;padding:12px}
+#po-raga-lab>header{position:sticky;top:0;z-index:1000;background:#fff;border-bottom:1px solid #bbb;padding:10px 0}
+#po-raga-lab h1{font-size:20px;margin:0 0 6px;font-weight:700}#po-raga-lab p{margin:5px 0}
+#po-raga-lab label,#po-raga-lab select,#po-raga-lab input{color:#111;background:white}#po-raga-lab select{border:1px solid #aaa;padding:5px;margin:5px}
+#po-raga-lab .lab-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#po-raga-lab-output{overflow:auto;padding:14px;background:#eee;min-height:300px;display:flex;flex-direction:column;align-items:flex-start}
+#po-raga-lab-output [contenteditable]{pointer-events:none;user-select:none}
+#po-raga-lab-output [data-print-copy][contenteditable="plaintext-only"]{pointer-events:auto;user-select:text;cursor:text;outline:1px dashed #b6a56e;outline-offset:2px}
+#po-raga-lab-output [data-preview-drag-uid]{cursor:grab}
+#lab-import-art{border-top:1px solid #bbb;margin-top:12px;padding-top:8px;display:grid;gap:5px}#lab-import-art button{border:1px solid #aaa;background:#fff;color:#111;padding:4px 7px;border-radius:4px}#lab-import-art input{max-width:100%}
+@media print{#po-raga-lab-output [data-print-copy]{outline:none!important}}
+#po-raga-lab-output .summary-a4-page,#po-raga-lab-output .print-sheet{position:relative}
+#po-raga-lab-output .summary-a4-page::after,#po-raga-lab-output .print-sheet::after{content:'DRAFT — NOT FOR SERVICE';position:absolute;top:1mm;left:3mm;z-index:999;font:bold 9px sans-serif;color:#a00;pointer-events:none}
+
+#lab-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+#lab-workspace[data-editing="yes"]{grid-template-columns:minmax(0,1fr) minmax(280px,350px)}
+#lab-editor{min-width:0;max-height:calc(100vh - 165px);overflow:auto;border:1px solid #ccc;border-radius:6px;padding:10px;background:#fff;color:#111;position:sticky;top:135px}
+#lab-editor [hidden],#lab-editor[hidden]{display:none!important}
+#lab-editor .summary-editor-rail{display:block!important;min-width:0;width:auto;max-width:none;height:auto;overflow:visible;position:static}
+#lab-editor .summary-editor-rail>section{margin:0 0 8px}
+#lab-editor .summary-editor-rail input,#lab-editor .summary-editor-rail select,#lab-editor .summary-editor-rail textarea{box-sizing:border-box;max-width:100%;min-width:0}
+#lab-editor #contextual-format-controls{display:block;min-width:0;width:auto;max-width:none}
+#lab-editor .lab-draft-note{font-size:12px;padding:6px 0;color:#922}
+#lab-edit-toggle{border:1px solid #777;background:#fff;color:#111;padding:5px 9px;border-radius:4px;cursor:pointer}
+#lab-edit-toggle:disabled{opacity:.5;cursor:default}
+@media(max-width:900px){#lab-workspace[data-editing="yes"]{grid-template-columns:minmax(0,1fr)}#lab-editor{position:static;max-height:none;grid-row:1}}
+
+
+/* Compact Basic/Pro controls share the existing native design state. */
+#lab-editor .lab-mode-bar{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 10px}
+#lab-editor .lab-mode-bar button,#lab-save-draft{border:1px solid #888;border-radius:4px;background:#fff;color:#111;padding:5px 8px;cursor:pointer;font-size:12px}
+#lab-editor .lab-mode-bar button[aria-pressed="true"]{background:#222;color:#fff}
+#lab-editor .lab-dish-builder,#lab-dish-builder{border:1px solid #ccc;padding:8px;margin-bottom:8px;display:grid;gap:5px}#lab-dish-builder[hidden]{display:none!important}#lab-dish-builder h3,#lab-dish-builder p{margin:0;font-size:12px}#lab-dish-builder select,#lab-dish-builder input{min-width:0;max-width:100%;width:100%}#lab-dish-builder button{padding:4px 8px;font-size:12px}.lab-quick-field{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #ddd;font-size:13px}
+#lab-editor .lab-quick-field input[type=number]{width:66px;border:1px solid #aaa;border-radius:4px;padding:3px}
+#lab-editor .lab-quick-field input[type=color]{width:62px;height:26px;border:1px solid #aaa;padding:1px}
+#lab-editor .lab-quick-field select{max-width:110px;margin:0}
+#lab-save-draft:disabled{opacity:.5;cursor:default}
+
+/* Compact linked-menu batch: readable full-width selectors; no theme fills. */
+#lab-editor #lab-dish-builder .lab-quick-field,#lab-meal-structure .lab-quick-field,#lab-print-plan .lab-quick-field{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,2fr);gap:6px;align-items:center}
+#lab-editor #lab-dish-builder select,#lab-editor #lab-dish-builder input,#lab-meal-structure input,#lab-meal-structure select,#lab-print-plan select{width:100%;max-width:none;min-width:0;margin:0;padding:4px;border:1px solid #999;border-radius:3px;box-sizing:border-box;font-size:13px}
+#lab-editor #lab-dish-builder button,#lab-meal-structure button,#lab-print-plan button{border:1px solid #888;border-radius:4px;background:#fff;color:#111;padding:5px 8px;font-size:12px;cursor:pointer}
+#lab-meal-structure,#lab-print-plan{padding:8px;margin:5px 0;border:1px solid #ccc;border-radius:4px;font-size:13px}#lab-meal-structure summary,#lab-print-plan summary{cursor:pointer;font-weight:600;margin:3px 0 6px}
+#lab-editor .lab-action-row{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0}#lab-editor .lab-format-option{display:flex;gap:6px;align-items:center;padding:4px 0}#lab-editor .lab-format-option span{flex:1}#lab-editor .lab-format-option input[type=number]{width:48px;border:1px solid #aaa;border-radius:3px;padding:2px}
+#lab-workspace[data-editing="yes"]{grid-template-columns:minmax(0,1fr) minmax(340px,440px)}@media(max-width:1050px){#lab-workspace[data-editing="yes"]{grid-template-columns:minmax(0,1fr)}#lab-editor{position:static;max-height:none;grid-row:1}}
+
+/* Live summary left / quick builder right. Only the working preview loses its logo. */
+#po-raga-lab{padding:5px!important;font:13px system-ui,sans-serif!important}
+#po-raga-lab>header{padding:4px 0!important;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;position:sticky;top:0}
+#po-raga-lab>header h1{font-size:15px!important;margin:0!important}
+#po-raga-lab>header p{font-size:11px!important;margin:0!important}#lab-save-status,#lab-status{flex-basis:100%}
+#po-raga-lab .lab-toolbar{gap:4px!important}#po-raga-lab .lab-toolbar select{margin:0!important;font-size:12px;padding:3px}
+#po-raga-lab-output{padding:6px!important;background:#f5f5f5!important;min-height:0!important;min-width:0;max-height:calc(100vh - 90px);overflow:auto!important}
+#lab-workspace[data-editing=yes]{grid-template-columns:minmax(0,58fr) minmax(0,42fr)!important;gap:6px}
+#lab-editor{padding:6px!important;position:sticky!important;top:84px!important;max-height:calc(100vh - 90px)!important}
+#lab-editor-heading{font-size:14px;margin:0}#lab-editor .lab-draft-note{font-size:11px;padding:3px 0}
+#po-raga-lab-output .summary-a4-page{padding:6mm 8mm 7mm!important;box-shadow:0 1px 6px #0002!important}
+#po-raga-lab-output .summary-top-two-lines{position:static!important;z-index:auto!important;padding:0 0 1mm!important;gap:.3mm 3mm!important}
+#po-raga-lab-output .summary-heading{margin:1mm 0!important;padding-bottom:1mm!important}#po-raga-lab-output .summary-heading>div{display:none!important}
+#lab-dish-builder{padding:5px!important;gap:4px!important;border:0!important}
+#lab-dish-builder .lab-quick-field{display:grid!important;grid-template-columns:1fr 2fr!important;padding:2px 0!important}
+#lab-work-tabs{display:flex;gap:3px;flex-wrap:wrap;align-items:center}#lab-work-tabs[hidden]{display:none!important}#lab-work-tabs button{background:#fff;color:#111;border:1px solid #aaa;border-radius:4px;padding:4px 6px;font-size:12px}#lab-work-tabs button[aria-pressed=true]{background:#222;color:white}
+#lab-dish-builder .lab-chip-row{display:flex;flex-wrap:wrap;gap:3px;margin:2px 0}
+#lab-dish-builder .lab-chip-row button[aria-pressed=true]{background:#222!important;color:#fff!important}
+#lab-dish-builder .lab-search-results{max-height:260px;overflow:auto;border:1px solid #ccc;border-radius:3px}
+#lab-dish-builder .lab-search-item{display:flex;align-items:center;gap:6px;padding:4px 6px;border-bottom:1px solid #ddd}
+#lab-dish-builder .lab-search-item>div{flex:1;min-width:0;overflow-wrap:anywhere}#lab-dish-builder .lab-search-item small{display:block;font-size:11px;color:#444}
+#lab-dish-builder .lab-search-item button{flex-shrink:0}#lab-dish-builder .lab-search-item button:disabled{opacity:.65}
+#lab-dish-builder [hidden]{display:none!important}#lab-dish-builder h3{font-size:14px!important}
+#lab-native-details{border:1px solid #ccc;padding:5px;border-radius:4px;margin-top:5px}#lab-native-details>summary{cursor:pointer;font-weight:600}
+#lab-live-totals{background:#fff;border:1px solid #bbb;padding:6px;width:100%;box-sizing:border-box;font-size:12px;margin-top:6px}#lab-live-totals h3{font-size:13px;margin:0 0 4px}#lab-live-totals p{margin:3px 0!important}
+@media(max-width:800px){#lab-workspace[data-editing=yes]{grid-template-columns:minmax(0,1fr)!important}#lab-editor{position:static!important;max-height:none!important;grid-row:1}#po-raga-lab-output{max-height:none!important}}
+
+@media print{body>*{display:none!important}body::before{content:'DRAFT PREVIEW ONLY — PRINTING NOT APPROVED';display:block!important;color:#111!important;font:20pt sans-serif}}
+/* Only an isolated staging proof action may expose the original sheets. */
+body.lab-staging-proof-print #raga-single-print-root{display:block!important;position:fixed;left:-10000px;top:0;width:210mm;visibility:visible!important;background:white;pointer-events:none}
+.lab-proof-stamp{position:absolute!important;top:1mm!important;left:1mm!important;right:1mm!important;z-index:99999!important;font:700 7pt/1 Arial,sans-serif!important;color:#a00000!important;text-align:center!important;pointer-events:none!important;background:#fff!important;white-space:normal!important}
+@media print{
+ body.lab-staging-proof-print::before{content:none!important;display:none!important}
+ body.lab-staging-proof-print #raga-single-print-root{display:block!important;position:static!important;left:auto!important;top:auto!important;width:210mm!important;visibility:visible!important;margin:0!important;padding:0!important}
+ body.lab-staging-proof-print #raga-single-print-root>.print-sheet{box-shadow:none!important;margin:0!important;break-inside:avoid!important;page-break-inside:avoid!important}
+ body.lab-staging-proof-print #raga-single-print-root>.print-sheet+.print-sheet{break-before:page!important;page-break-before:always!important}
+}
+
+
+/* Full-window Menu Studio: fixed viewport, independent scroll rails, native canvas. */
+@media screen{
+#po-raga-lab:has(#lab-workspace[data-studio-view]:not([data-studio-view=""])){height:100dvh!important;min-height:0!important;display:flex!important;flex-direction:column;overflow:hidden!important;padding:0!important}
+#po-raga-lab:has(#lab-workspace[data-studio-view]:not([data-studio-view=""]))>header{position:static!important;flex:none;padding:6px 10px!important;max-height:32dvh;overflow:auto}
+#lab-canvas-tools:not([hidden]){display:flex;flex:none;align-items:center;gap:5px;background:white;border-bottom:1px solid #ccc;padding:4px 10px;font-size:12px}#lab-canvas-tools strong{margin-right:auto}#lab-canvas-tools button{border:1px solid #aaa;border-radius:4px;padding:3px 8px;background:#fff;color:#111;white-space:nowrap}#lab-canvas-tools[hidden],#lab-original-theme-gallery[hidden]{display:none!important}
+#lab-workspace[data-studio-view]:not([data-studio-view=""]){flex:1;min-height:0;height:auto!important;align-items:stretch!important;overflow:hidden;gap:0!important}
+#lab-workspace[data-studio-view="style"]{grid-template-columns:minmax(225px,25fr) minmax(0,50fr) minmax(205px,25fr)!important;grid-template-areas:"editor canvas gallery"}
+#lab-workspace[data-studio-view="print"]{grid-template-columns:minmax(0,78fr) minmax(245px,22fr)!important;grid-template-areas:"canvas editor"}
+#lab-workspace[data-studio-view="review"]{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"canvas"}
+#lab-workspace[data-studio-view]:not([data-studio-view=""]) #po-raga-lab-output{grid-area:canvas;align-items:center!important;justify-content:flex-start;max-height:none!important;height:auto!important;min-height:0;overflow:auto!important;background:#f1f1f1!important;padding:12px!important}
+#lab-workspace[data-studio-view]:not([data-studio-view=""]) #lab-editor{grid-area:editor;position:static!important;max-height:none!important;min-height:0;overflow:auto!important;border-radius:0!important;padding:8px!important;background:white!important}
+#lab-original-theme-gallery{grid-area:gallery;min-width:0;overflow:auto;min-height:0;background:white;border-left:1px solid #ccc;padding:8px;font-size:12px}
+#lab-original-theme-gallery h2{font-size:14px;font-weight:700;margin:0 0 4px}.lab-theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.lab-theme-choice{min-width:0;text-align:left;border:1px solid #ccc;border-radius:5px;padding:4px;background:white;color:#111;display:grid;gap:3px;font-size:11px}.lab-theme-choice[aria-pressed=true]{outline:2px solid #333}.lab-theme-choice strong{overflow-wrap:anywhere}.lab-theme-choice small{color:#555}.lab-theme-sample{display:grid;place-items:center;background:white;border-width:2px;height:40px;font:700 12px Georgia,serif}
+#lab-workspace[data-studio-view]:not([data-studio-view=""])[data-expanded=yes]{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"canvas"}#lab-workspace[data-expanded=yes] #lab-editor,#lab-workspace[data-expanded=yes] #lab-original-theme-gallery{display:none!important}
+@media(max-width:850px){#lab-workspace[data-studio-view="style"]{grid-template-columns:minmax(190px,33fr) minmax(0,67fr)!important;grid-template-areas:"editor canvas"}#lab-workspace[data-studio-view="style"] #lab-original-theme-gallery{display:none!important}#lab-workspace[data-studio-view="style"][data-expanded=yes]{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"canvas"}#lab-workspace[data-studio-view="print"]{grid-template-columns:minmax(0,65fr) minmax(180px,35fr)!important}}
+}
+
+</style>`;
+const labHtml=`<section id="po-raga-lab"><header><h1>Original Menu Studio · Local renderer preview</h1><p><strong>DRAFT — NOT FOR SERVICE.</strong> Linked draft saving uses the main app login. No client approval or printing. Fonts use local fallbacks.</p><div class="lab-toolbar"><label>Open saved-menu preview file <input id="lab-file" type="file" accept=".json,application/json"></label><label>Preview <select id="lab-format" disabled><option value="summary">Original A4 allergen summary</option><option value="a4">A4 Menu</option><option value="a4-live">Live Station A4</option><option value="half-a4">Table Menu Card</option><option value="a8-grid">A8 Tags</option><option value="foldtags-grid">FoldTags</option><option value="a6-grid">A6 Tags</option><option value="canape-grid">Canapé Labels</option></select></label></div><button id="lab-edit-toggle" type="button" disabled aria-pressed="false">Edit draft</button> <button id="lab-save-draft" type="button" disabled>Save linked draft</button><p id="lab-save-status" role="status"></p><p id="lab-status" role="status">Select the JSON file exported by the authenticated Event Sheet review.</p></header><div id="lab-workspace"><div id="po-raga-lab-output"></div><aside id="lab-editor" hidden aria-label="Original draft editing controls"><h2 id="lab-editor-heading">Original Menu Studio controls</h2><p class="lab-draft-note">Unsaved local edits until Save linked draft. Saves meal sections, dishes, timings, named buffet stations, format assignments, tag copies and supported styling. Image uploads and page-specific settings are not saved yet. Event Sheet, dish master and approval remain unchanged.</p><div id="lab-summary-editor-slot"></div><div id="lab-style-editor-slot" hidden></div></aside></div></section>`;
+export function makePreviewHtml(original){
+ let s=original.replace(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/script>/gi,(tag,url)=>allowedScripts.includes(url.replace(/^\.\//,''))?tag:'');
+ s=s.replace(/<link\b[^>]*\bhref\s*=\s*["'](?:https?:)?\/\/[^"']+["'][^>]*>/gi,'');
+ s=once(s,'<body class="ragasaan-locked ','<body class="');
+ // Disable original database fetch and event localStorage persistence in this generated QA response only.
+ s=once(s,'async function loadGitHubDatabases() {','async function loadGitHubDatabases() { return;');
+ s=once(s,'function saveStyle() {','function saveStyle() { return;');
+ // Only transform the generated renderer; immutable upstream asset stays intact.
+ s=s.replace("if(fmt!=='a4'&&fmt!=='a4-live')return '';","if(!['a4','a4-live','half-a4'].includes(fmt))return '';");
+ s=s.replaceAll("(fmt==='a4'||fmt==='a4-live')&&d.aiBorderImage","(['a4','a4-live','half-a4'].includes(fmt))&&d.aiBorderImage");
+ s=s.replaceAll("(fmt==='a4'||fmt==='a4-live')&&typeof d.aiBorderImage","(['a4','a4-live','half-a4'].includes(fmt))&&typeof d.aiBorderImage");
+ s=s.replace("const small=!!sizes[fmt],size=sizes[fmt]||[210,297]","const small=!!sizes[fmt],size=sizes[fmt]||(fmt==='half-a4'?[210,297]:[210,297])");
+ s=s.replace("<h1 contenteditable=\"true\" oninput=\"state.event.title=this.innerText; document.getElementById('cfg-couple').value=this.innerText\"","<h1 contenteditable=\"true\" data-print-copy=\"printEventTitle\" oninput=\"state.event.title=this.innerText; document.getElementById('cfg-couple').value=this.innerText\"");
+ s=s.replace("${escText(state.event.title)}</h1>\n          ${wedding()}","${escText(d.printEventTitle??state.event.title)}</h1>\n          ${wedding()}");
+ s=s.replace('oninput="state.design.clientCoupleTitle=this.innerText;saveStyle()"','data-print-copy="clientCoupleTitle" oninput="state.design.clientCoupleTitle=this.innerText;saveStyle()"');
+ s=s.replace('data-preview-text="tableMenuHeading"','data-preview-text="tableMenuHeading" data-print-copy="tableMenuHeading"');
+ s=s.replace(`editable?'contenteditable="true" onblur="state.design.'+(editable==='buffet'?'menuHeading':'liveTitle')`,`editable?'contenteditable="true" data-print-copy="'+(editable==='buffet'?'menuHeading':'liveTitle')+'" onblur="state.design.'+(editable==='buffet'?'menuHeading':'liveTitle')`);
+ s=s.replace("const p=page('paper-half-a4','flex flex-col'); p.style.padding=","const p=page('paper-half-a4','flex flex-col'); p.style.padding=");
+ s=s.replace("p.style.paddingBottom=frameBottom+'mm';\n          const left=", "if(p.dataset.aiArtPage)p.style.paddingTop='2.2cm';p.style.paddingBottom=frameBottom+'mm';\n          const left=");
+ s=once(s,'</head>',labStyle+'</head>');
+ s=s.replace("const title=esc(state.event.title||'');const party='';","const title=esc(state.event.title||'');const party=esc(state.event.planningEventNo||'');");
+ s=s.replace('<b>PARTY NO:</b> ${party}','<b>EVENT NO:</b> ${party}');
+ s=once(s,'</body>',labHtml+'<script type="module" src="/lab-bridge.mjs"></script></body>');
+ return s;
+}
+export function verifyAssets(base=source){
+ const manifest=JSON.parse(readFileSync(resolve(base,'SOURCE_MANIFEST.json'),'utf8'));
+ if(Object.keys(manifest.assets||{}).length!==25)throw Error('Unexpected original asset manifest');
+ for(const name of ['index.html',...assetNames]){
+  const bytes=readFileSync(resolve(base,name));const hash=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+  if(hash!==manifest.assets[name])throw Error('Original source integrity mismatch: '+name);
+ }
+}
+export function startPreview(){
+ verifyAssets();const html=makePreviewHtml(readFileSync(resolve(source,'index.html'),'utf8'));
+ const bridge=readFileSync(resolve(root,'scripts/menu-renderer-lab-bridge.mjs'));
+ const pkg=readFileSync(resolve(root,'web-migration/live/public/menu-renderer-preview-package.mjs'));
+ const direct=readFileSync(resolve(root,'web-migration/live/public/menu-renderer-direct.mjs'));
+ const server=http.createServer((req,res)=>{
+  const headers={'Cache-Control':'no-store','Content-Security-Policy':csp,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
+  const send=(code,type,data)=>{res.writeHead(code,{...headers,'Content-Type':type});res.end(req.method==='HEAD'?undefined:data);};
+  if(!localPreviewRequest(req))return send(403,'text/plain','Local preview only');
+  const url=new URL(req.url,'http://127.0.0.1:'+PORT),name=url.pathname.slice(1);
+  if(!name)return send(200,'text/html; charset=utf-8',html);
+  if(name==='lab-bridge.mjs')return send(200,'text/javascript; charset=utf-8',bridge);
+  if(name==='menu-renderer-preview-package.mjs')return send(200,'text/javascript; charset=utf-8',pkg);
+  if(name==='menu-renderer-direct.mjs')return send(200,'text/javascript; charset=utf-8',direct);
+  if(name==='menu-staging-origin.mjs')return send(200,'text/javascript; charset=utf-8',readFileSync(resolve(root,'web-migration/live/public/menu-staging-origin.mjs')));
+  if(name==='menu-saved-draft.mjs')return send(200,'text/javascript; charset=utf-8',readFileSync(resolve(root,'web-migration/live/public/menu-saved-draft.mjs')));
+  if(name==='menu-master-defaults.mjs')return send(200,'text/javascript; charset=utf-8',readFileSync(resolve(root,'web-migration/live/public/menu-master-defaults.mjs')));
+  if(assetNames.includes(name))return send(200,name.endsWith('.png')?'image/png':name.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8',readFileSync(resolve(source,name)));
+  return send(404,'text/plain; charset=utf-8','Not available in local preview');
+ });
+ server.listen(PORT,'127.0.0.1',()=>console.log('Original Menu Studio preview: http://127.0.0.1:'+PORT+' (local QA only)'));
+ return server;
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))startPreview();

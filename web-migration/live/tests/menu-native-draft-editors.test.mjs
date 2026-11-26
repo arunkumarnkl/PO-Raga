@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {makePreviewHtml,localPreviewRequest} from '../../../scripts/menu-renderer-preview.mjs';
+const raw='<html><head></head><body class="ragasaan-locked app-light"><script src="./security-app.js"></script><script>async function loadGitHubDatabases() {} function saveStyle() {}</script></body></html>';
+const bridge=readFileSync(new URL('../../../scripts/menu-renderer-lab-bridge.mjs',import.meta.url),'utf8');
+test('Local native editor controls start disabled and remain explicitly draft only',()=>{
+ const html=makePreviewHtml(raw);
+ assert.match(html,/id="lab-edit-toggle"[^>]*disabled/);
+ assert.match(html,/id="lab-editor"[^>]*hidden/);
+ assert.match(html,/Unsaved local edits/);
+ assert.match(html,/DRAFT — NOT FOR SERVICE/);
+ assert.doesNotMatch(html,/src="\.\/security-app\.js"/);
+});
+test('Original summary and contextual styling editors are reused, not cloned or replaced',()=>{
+ assert.match(bridge,/querySelector\('.summary-editor-rail'\)/);
+ assert.match(bridge,/\$\('contextual-format-controls'\)/);
+ assert.match(bridge,/nativeDetails\.append\(title,summaryRail\);summarySlot\.append\(nativeDetails\)/);
+ assert.match(bridge,/styleSlot\.append\(styleControls\)/);
+ assert.match(bridge,/output\.append\(summary,liveTotals\);renderEventSummary\(\)/);
+ assert.match(bridge,/readOnly\(summary\)/);
+ assert.match(bridge,/readOnly\(paper\)/);
+});
+test('Draft edits are detached from the received snapshot and do not publish master changes',()=>{
+ assert.match(bridge,/structuredClone\(value\.snapshot\)/);
+ assert.match(bridge,/state\.masterDB=structuredClone\(value\.snapshot\.items\)/);
+ assert.match(bridge,/handleLogoUpload/);
+ assert.match(bridge,/window\.print=\(\)=>/);
+ assert.equal(localPreviewRequest({method:'POST',headers:{host:'127.0.0.1:8791'}}),false);
+});

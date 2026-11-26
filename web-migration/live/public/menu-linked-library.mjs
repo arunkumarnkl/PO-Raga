@@ -1,0 +1,195 @@
+import {makeRendererPreviewPackage} from './menu-renderer-preview-package.mjs';
+import {openIntegratedRenderer} from './menu-renderer-direct.mjs';
+import {normalizeSavedDraft,FORMATS,AI_ART_FORMATS,validFramePng} from './menu-saved-draft.mjs';
+import {menuOriginAllowed} from './menu-staging-origin.mjs';
+export const linkedMenuAccess=(profile,can,origin)=>menuOriginAllowed(origin)&&!!profile&&can(profile,'eventSheets','edit')&&(profile.role==='Admin'||profile.policyRole==='Admin'||profile.policyRole==='Planner'||profile.planningRole==='Planner'||profile.planningRole==='OPM');
+export function filterMenuEvents(events,query){const q=String(query||'').trim().toLowerCase();return events.filter(e=>[e.no,e.title,e.venue,e.date,e.planner].join(' ').toLowerCase().includes(q));}
+const handoff=id=>'/api/ops/menu/designer-handoff?eventId='+encodeURIComponent(id)+'&format=designer-draft';
+const savedPath=id=>'/api/ops/menu/saved-draft?eventId='+encodeURIComponent(id);
+// The library displays the actual saved designer draft when it belongs to the
+// current Event Sheet revision. A stale draft is never presented as current.
+export function linkedMenuSummary({fresh,saved}){
+ const useSaved=!saved.stale&&!!saved.saved?.snapshot;
+ const snapshot=useSaved?saved.saved.snapshot:fresh.snapshot;
+ return {label:useSaved?'Saved designer draft · revision '+saved.revision:saved.stale?'Current Event Sheet menu · older designer draft retained until explicitly replaced':'Current Event Sheet menu · not yet saved in designer',meals:snapshot.sessions.map(meal=>({name:meal.name,count:snapshot.items.filter(item=>item.sessionId===meal.id).length}))};
+}
+export async function reviewLinkedMenu(call,id,includeCatalog=false){
+ const result=await call(handoff(id)+(includeCatalog?"&catalog=1":""));
+ const fresh=makeRendererPreviewPackage(result);
+ const saved=await call(savedPath(id));
+ if(saved.sourceRevision!==fresh.sourceRevision)throw Error('Event Sheet changed during review. Refresh and retry.');
+ return {fresh,saved,catalog:result.catalog};
+}
+export async function launchLinkedMenu({call,id,review,open=openIntegratedRenderer,w=window}){
+ const revision=review.fresh.sourceRevision,path=savedPath(id);
+ return open(async()=>{
+  const {fresh,saved,catalog}=await reviewLinkedMenu(call,id,true);
+  if(fresh.sourceRevision!==revision||saved.revision!==review.saved.revision)throw Error('Menu or Event Sheet changed. Review the event again.');
+  if(saved.stale&&!w.confirm('The existing saved designer draft belongs to an older Event Sheet revision. Open the current Event Sheet? Saving will replace that older draft.'))throw Error('Older draft preserved. Opening cancelled.');
+  return {...fresh,draftRevision:saved.revision,savedDraft:saved.saved,catalog};
+ },w,async(draft,expectedRevision)=>{
+  if(draft?.sourceRevision!==revision||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error('Invalid draft revision');
+  const result=await call(path,'POST',{sourceRevision:revision,expectedRevision,draft});
+  if(!result?.ok)throw Error(result?.error||'Draft save failed');
+  return result;
+ },{returnLabel:'Return to Menu Studio'});
+}
+export function mountLinkedMenuLibrary({call,$,getProfile,can,w=window}){
+ const d=w.document,container=$('menu-workspace');
+ const node=(tag,txt)=>{const el=d.createElement(tag);if(txt!==undefined)el.textContent=txt;return el;};
+ const section=node('section');section.className='ops-work-panel';section.hidden=true;
+ const heading=node('h3','Linked event menus');const hint=node('p','Select an assigned Planning event. Review its saved Event Sheet and open or restore a linked designer draft. Printing and client approval are not enabled.');hint.className='po-hint';
+ const search=node('input');search.type='search';search.placeholder='Search event, venue, date or planner';search.setAttribute('aria-label','Search linked events');
+ const select=node('select');select.setAttribute('aria-label','Select linked event');
+ const reload=node('button','Refresh events'),reviewBtn=node('button','Review selected menu'),openBtn=node('button','Open linked designer');
+ for(const b of [reload,reviewBtn,openBtn])b.type='button';openBtn.disabled=true;
+ const controls=node('div');controls.className='ops-work-actions';controls.append(search,select,reload,reviewBtn,openBtn);
+ const status=node('p');status.setAttribute('role','status');const detail=node('div');
+ section.append(heading,hint,controls,status,detail);container.querySelector('.ops-menu-original-entry')?.before(section);
+ let events=[],review=null,epoch=0;
+ const clear=()=>{epoch++;review=null;openBtn.disabled=true;reviewBtn.disabled=!select.value;detail.replaceChildren();status.textContent='Select an event and review its saved menu.';};
+ const options=()=>{const id=select.value;select.replaceChildren();for(const e of filterMenuEvents(events,search.value)){const opt=node('option',[e.no,e.date,e.venue,e.title].filter(Boolean).join(' · '));opt.value=e.id;select.append(opt);}if([...select.options].some(o=>o.value===id))select.value=id;reviewBtn.disabled=!select.value;clear();};
+ async function refresh(){
+  const token=++epoch;section.hidden=!linkedMenuAccess(getProfile(),can,w.location.origin);if(section.hidden)return;
+  review=null;openBtn.disabled=true;reviewBtn.disabled=true;detail.replaceChildren();status.textContent='Loading assigned events…';
+  try{const result=await call('/api/ops/events');if(token!==epoch)return;events=result.events||[];options();if(!events.length)status.textContent='No assigned events available.';}catch(e){if(token===epoch)status.textContent=e.message||'Cannot load linked events.';}
+ }
+ async function check(){
+  clear();const token=epoch,id=select.value;if(!id)return;reviewBtn.disabled=true;status.textContent='Checking saved Event Sheet and linked draft…';
+  try{const r=await reviewLinkedMenu(call,id);if(token!==epoch)return;review=r;const {fresh,saved}=r;status.textContent='Event Sheet revision '+fresh.sourceRevision+' · '+(saved.stale?'Older draft — review before replacing':saved.saved?'Saved draft revision '+saved.revision:'New draft');
+   const info=linkedMenuSummary(r);detail.append(node('p',info.label));
+   const list=node('ul');for(const meal of info.meals){list.append(node('li',meal.name+' · '+meal.count+' '+(meal.count===1?'dish':'dishes')));}detail.append(list);openBtn.disabled=false;
+  }catch(e){if(token===epoch)status.textContent=(e.message||'Menu review failed')+' — check the saved Event Sheet for dish or course issues.';}
+  finally{if(token===epoch)reviewBtn.disabled=!select.value;}
+ }
+ search.addEventListener('input',options);select.addEventListener('change',clear);reload.addEventListener('click',refresh);reviewBtn.addEventListener('click',check);
+ openBtn.addEventListener('click',async()=>{if(!review)return;const id=select.value,r=review;openBtn.disabled=true;try{await launchLinkedMenu({call,id,review:r,w});status.textContent='Designer opened. Review again after returning to update the saved draft status.';}catch(e){status.textContent=e.message||'Unable to open designer.';}finally{review=null;openBtn.disabled=true;}});
+ return {refresh};
+}
+
+// Dedicated Event Print Studio. Reuse the same authorised event APIs and
+// original renderer. No separate event/menu database or approval bypass.
+export async function loadPrintEvent(call,id){
+ const saved=await call(savedPath(id));
+ if(!saved?.ok||!Number.isSafeInteger(saved.sourceRevision)||saved.sourceRevision<1||!Number.isSafeInteger(saved.revision)||saved.revision<0)throw Error('Save the Event Sheet before opening Print Studio.');
+ if(saved.locked){
+  if(saved.approvalStatus!=='Final'||saved.revision<1)throw Error('Menu is locked while approvals are pending. Complete both approvals, or reopen the draft in Event Sheet.');
+  return {locked:true,revision:saved.sourceRevision,menuRevision:saved.revision};
+ }
+ if(saved.stale)throw Error('The saved menu belongs to an earlier Event Sheet revision. Open Pro Menu Studio and review/save the current menu first.');
+ let base=saved.saved;
+ if(!base){
+  const result=await call(handoff(id));
+  if(result?.source?.revision!==saved.sourceRevision)throw Error('Event Sheet changed. Select the event again.');
+  if(result.readyForDesignerDraft!==true||result.issues?.length){
+   const issues=(result.issues||[]).map(x=>[x.code==='UNMATCHED_DISH'?'No matching master dish':x.code,x.session,x.course,x.dish].filter(Boolean).join(' / '));
+   throw Error('Correct the saved Event Sheet menu before printing. '+issues.join('; '));
+  }
+  base={...makeRendererPreviewPackage(result),designs:{}};
+ }
+ return {locked:false,revision:saved.sourceRevision,menuRevision:saved.revision,base:normalizeSavedDraft(base)};
+}
+// The dedicated print workspace may alter only presentation fields and print
+// assignments. Original dishes, meal timings, and declarations come from the
+// canonical saved snapshot, even if the isolated frame submits other fields.
+export function printPresentationDraft(base,input){
+ const original=normalizeSavedDraft(base);
+ if(input?.sourceRevision!==original.sourceRevision||!Array.isArray(input?.snapshot?.items)||input.snapshot.items.length!==original.snapshot.items.length)throw Error('Menu changed; reopen Print Studio.');
+ // Within-course order may change; all substantive data still comes from the canonical record.
+ const remaining=original.snapshot.items.map((item,i)=>({item,i}));
+ const items=input.snapshot.items.map((other,i)=>{
+  const slot=original.snapshot.items[i];
+  if(other?.sessionId!==slot.sessionId||other.menuCourse!==slot.menuCourse)throw Error('Menu changed; reopen Print Studio.');
+  const idx=remaining.findIndex(({item})=>item.id===other.id&&item.sessionId===other.sessionId&&item.menuCourse===other.menuCourse);
+  if(idx<0)throw Error('Menu changed; reopen Print Studio.');
+  const [{item}]=remaining.splice(idx,1);
+  const plan=Object.hasOwn(other,'draftPrintFormats')?{draftPrintFormats:other.draftPrintFormats,draftTagCopies:other.draftTagCopies||{}}:{};
+  return {...item,...plan};
+ });
+ return normalizeSavedDraft({sourceRevision:original.sourceRevision,snapshot:{...original.snapshot,items},designs:input.designs});
+}
+// Image bytes travel only through the authorised parent and isolated preview.
+const logoPath=id=>'/api/ops/menu/event-logo?eventId='+encodeURIComponent(id);
+export async function loadLogoImages(call,id,draft){
+ const ref=Object.values(draft?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;
+ if(!ref)return {};
+ const r=await call(logoPath(id)+'&ref='+encodeURIComponent(ref));
+ if(!r?.ok||r.ref!==ref||typeof r.image!=='string'||!r.image.startsWith('data:image/png;base64,'))throw Error('Saved event logo unavailable. Reopen after checking file storage.');
+ return {logoImages:{[ref]:r.image}};
+}
+export async function saveLogoChange(call,id,base,input,draft,revision,expectedRevision){
+ // Ignore untrusted reference edits; an existing reference or a freshly uploaded
+ // immutable object is the only source of a persistent event logo.
+ const old=Object.values(base.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef||'';
+ let ref=old;
+ if(input.logoChange?.action==='replace'){
+  const r=await call(logoPath(id),'POST',{sourceRevision:revision,expectedRevision,image:input.logoChange.image});
+  if(!r?.ok||!/^[a-f0-9]{64}$/.test(r.ref||''))throw Error('Logo upload failed. The original saved design is unchanged.');ref=r.ref;
+ }else if(input.logoChange?.action==='remove')ref='';
+ for(const d of Object.values(draft.designs))delete d.coupleLogoRef;
+ if(ref||old||input.logoChange){for(const f of FORMATS){const d=draft.designs[f]||={};d.coupleLogoRef=ref;}}
+ return draft;
+}
+const artPath=id=>'/api/ops/menu/event-artwork?eventId='+encodeURIComponent(id);
+export async function loadArtworkImages(call,id,draft){
+ const refs=new Set(Object.values(draft?.designs||{}).map(d=>d.aiBorderRef).filter(Boolean));const artworkImages={};
+ for(const ref of refs){const r=await call(artPath(id)+'&ref='+encodeURIComponent(ref));if(!r?.ok||r.ref!==ref||!r.image||!validFramePng(r.image))throw Error('Saved AI frame unavailable. Check private storage.');artworkImages[ref]=r.image;}
+ return refs.size?{artworkImages}:{};
+}
+export async function saveArtworkChanges(call,id,base,draft,sourceRevision,expectedRevision){
+ for(const f of AI_ART_FORMATS){const d=draft.designs[f];if(!d)continue;const old=base.designs?.[f]?.aiBorderRef;
+  if(d.aiBorderRef){if(d.aiBorderRef!==old)throw Error('Invalid saved AI artwork reference.');delete d.aiBorderImage;continue;}
+  if(d.aiBorderImage){const result=await call(artPath(id),'POST',{sourceRevision,expectedRevision,image:d.aiBorderImage});if(!result?.ok||!/^[a-f0-9]{64}$/.test(result.ref||''))throw Error('AI artwork upload failed.');d.aiBorderRef=result.ref;delete d.aiBorderImage;}
+  else if(d.aiBorderImage===''){delete d.aiBorderRef;}
+  else if(old)d.aiBorderRef=old;
+ }
+ return draft;
+}
+export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=window,mount,active=()=>true}){
+ let current=await loadPrintEvent(call,id);
+ if(!active())throw Error('Event selection changed.');
+ const revision=current.revision,menuRevision=current.menuRevision;
+ const assertCurrent=next=>{if(!active()||next.revision!==revision||next.menuRevision!==menuRevision||next.locked!==current.locked)throw Error('Saved menu changed. Select the event again.');};
+ if(current.locked)return open(async()=>{
+  assertCurrent(await loadPrintEvent(call,id));
+  const r=await call('/api/ops/menu-summary-export/'+encodeURIComponent(id)+'/print-review?sheetRevision='+revision+'&menuRevision='+menuRevision);
+  if(!active()||r?.sheetRevision!==revision||r?.menuRevision!==menuRevision||r?.printReviewOnly!==true)throw Error('Approved menu changed. Select the event again.');
+  const logos=await loadLogoImages(call,id,r.savedDraft),art=await loadArtworkImages(call,id,r.savedDraft);return Object.keys(logos).length||Object.keys(art).length?{...r,...logos,...art}:r;
+ },w,null,{mount,printReviewOnly:true,printStudio:true});
+ let expected=menuRevision;
+ return open(async()=>{
+  const next=await loadPrintEvent(call,id);assertCurrent(next);current=next;
+  return {...current.base,savedDraft:current.base,draftRevision:expected,printStudio:true,...await loadLogoImages(call,id,current.base),...await loadArtworkImages(call,id,current.base)};
+ },w,async(input,expectedRevision)=>{
+  if(!active()||expectedRevision!==expected)throw Error('Saved menu changed. Select the event again.');
+  const draft=await saveLogoChange(call,id,current.base,input,printPresentationDraft(current.base,input),revision,expectedRevision);
+  if(w.location?.origin!=='http://127.0.0.1:8787')await saveArtworkChanges(call,id,current.base,draft,revision,expectedRevision);
+  const result=await call(savedPath(id),'POST',{sourceRevision:revision,expectedRevision,draft});
+  if(!result?.ok||result.sourceRevision!==revision||result.revision!==expected+1)throw Error(result?.error||'Print design save failed.');
+  current.base=draft;expected=result.revision;return {...result,coupleLogoRef:Object.values(draft.designs).find(d=>d.coupleLogoRef)?.coupleLogoRef||'',artworkRefs:Object.fromEntries(AI_ART_FORMATS.map(f=>[f,draft.designs[f]?.aiBorderRef||'']))};
+ },{mount,printStudio:true,generateArtwork:async(prompt,format,expectedRevision)=>{
+  if(!active()||expectedRevision!==expected||!AI_ART_FORMATS.includes(format))throw Error('Saved menu changed. Reopen Print Studio.');
+  const latest=await loadPrintEvent(call,id);if(latest.locked||latest.revision!==revision||latest.menuRevision!==expected)throw Error('Saved menu changed. Reopen Print Studio.');
+  const result=await call('/api/ops/menu/ai-artwork?eventId='+encodeURIComponent(id),'POST',{prompt,format,sourceRevision:revision,expectedRevision});
+  if(!result?.ok||typeof result.image!=='string'||!result.image.startsWith('data:image/jpeg;base64,')||result.image.length>3500030)throw Error('AI artwork unavailable.');return result.image;
+ }});
+}
+export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
+ const d=w.document,host=$('ops-event-print-workspace');
+ const el=(tag,label)=>{const n=d.createElement(tag);if(label!==undefined)n.textContent=label;return n;};
+ const heading=el('h2','Print Studio'),hint=el('p','Choose a saved event. Styling & Graphics opens directly using Event Sheet and Pro Menu data. Draft designs are not approved for service.');hint.className='po-hint';
+ const search=el('input');search.type='search';search.placeholder='Search event no, date or venue';search.setAttribute('aria-label','Search events');
+ const select=el('select');select.setAttribute('aria-label','Select event for Print Studio');
+ const reload=el('button','Refresh events'),open=el('button','Open Styling & Graphics'),repair=el('button','Go to Event Sheet');for(const b of [reload,open,repair])b.type='button';
+ const bar=el('div');bar.className='ops-work-actions';bar.append(search,select,reload,open,repair);
+ const status=el('p');status.setAttribute('role','status');const mount=el('div');mount.dataset.opsPrintEditor='';
+ host.append(heading,hint,bar,status,mount);
+ let events=[],epoch=0,busy=false;
+ const active=()=>linkedMenuAccess(getProfile(),can,w.location.origin)&&!host.hidden;
+ function close(){const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return false;closer.click();if(mount.firstElementChild)return false;}return true;}
+ function options(){const id=select.value;select.replaceChildren(el('option','Choose event…'));select.options[0].value='';for(const e of filterMenuEvents(events,search.value)){const opt=el('option',[e.no,e.date,e.venue,e.title].filter(Boolean).join(' · '));opt.value=e.id;select.append(opt);}select.value=[...select.options].some(o=>o.value===id)?id:'';open.disabled=!select.value;}
+ async function refresh(){if(!close())return;const token=++epoch;events=[];options();status.textContent='Loading assigned events…';if(!active())return;try{const r=await call('/api/ops/events');if(token!==epoch||!active())return;events=r.events||[];options();status.textContent=events.length?'Select an event to open the original styling controls.':'No assigned events found.';}catch(e){if(token===epoch)status.textContent=e.message;}}
+ async function launch(){if(busy||!active()||!select.value||!close())return;const id=select.value,token=++epoch;busy=true;for(const n of [search,select,reload,open])n.disabled=true;status.textContent='Loading saved menu and design…';try{await launchEventPrint({call,id,w,mount,active:()=>active()&&epoch===token&&select.value===id});if(epoch===token)status.textContent='Original Menu Studio loaded. Save styling changes before returning; approved proof printing remains restricted.';}catch(e){if(epoch===token)status.textContent=e.message;}finally{busy=false;for(const n of [search,select,reload])n.disabled=false;open.disabled=!select.value;}}
+ search.addEventListener('input',()=>{if(!close()){search.value='';return;}epoch++;options();});select.addEventListener('change',()=>{if(!close()){select.value=mount.dataset.eventId||'';return;}mount.dataset.eventId=select.value;open.disabled=!select.value;if(select.value)void launch();});reload.addEventListener('click',refresh);open.addEventListener('click',launch);repair.addEventListener('click',()=>{if(close())$('open-ops-event-sheet').click();});
+ return {open:refresh};
+}

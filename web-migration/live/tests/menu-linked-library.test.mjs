@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {linkedMenuAccess,filterMenuEvents,reviewLinkedMenu,launchLinkedMenu} from '../public/menu-linked-library.mjs';
+const origin='http://127.0.0.1:8787';
+const snapshot={format:'ragasaan-event-v2',name:'Test',sessions:[{id:'dinner',name:'Dinner',time:'19:00',serviceMode:'Buffet'}],items:[{id:'dish1',name:'Test dish',sessionId:'dinner',menuCourse:'Other',dietaryType:'vegetarian',allergens:['Milk'],mayContain:[]}]};
+const handoff={readyForDesignerDraft:true,printApproval:false,issues:[],source:{saved:true,revision:21},snapshot};
+const fresh={ok:true,sourceRevision:21,revision:1,saved:null,stale:false};
+const calls=[];
+const stub=(saved=fresh)=>async(path,method,body)=>{calls.push([path,method,body]);return method==='POST'?{ok:true,revision:2}:path.includes('designer-handoff')?handoff:saved;};
+test('Linked library limited to local authorized event editors',()=>{const allow=()=>true;assert.equal(linkedMenuAccess({policyRole:'Planner'},allow,origin),true);assert.equal(linkedMenuAccess({role:'Admin'},allow,origin),true);assert.equal(linkedMenuAccess({policyRole:'Finance'},allow,origin),false);assert.equal(linkedMenuAccess({policyRole:'Planner'},()=>false,origin),false);assert.equal(linkedMenuAccess({role:'Admin'},allow,'https://example.com'),false);});
+test('Event filter matches only supplied assigned events',()=>{const a=[{id:'1',venue:'Addington Palace',date:'2026-11-25'},{id:'2',venue:'Sofitel',planner:'Kumar'}];assert.deepEqual(filterMenuEvents(a,'addington'),[a[0]]);assert.deepEqual(filterMenuEvents(a,'KUMAR'),[a[1]]);assert.deepEqual(filterMenuEvents(a,'unknown'),[]);});
+test('Review requires matching sheet and draft source revisions',async()=>{assert.equal((await reviewLinkedMenu(stub(),'event-1')).fresh.sourceRevision,21);await assert.rejects(reviewLinkedMenu(stub({...fresh,sourceRevision:22}),'event-1'),/changed/);});
+test('Designer launch rechecks revision and saves through event scoped relay',async()=>{const call=stub(),review=await reviewLinkedMenu(call,'event-1');let opts;await launchLinkedMenu({call,id:'event-1',review,w:{confirm:()=>true},open:async(load,w,save,o)=>{opts=o;const result=await load();assert.equal(result.draftRevision,1);assert.equal((await save(result,1)).revision,2);await assert.rejects(save({...result,sourceRevision:20},1),/Invalid draft revision/);}});assert.equal(opts.returnLabel,'Return to Menu Studio');assert.equal(calls.at(-1)[0],'/api/ops/menu/saved-draft?eventId=event-1');});
+test('Changed draft or stale draft cancellation stops launch before saving',async()=>{const review=await reviewLinkedMenu(stub(),'event-1');await assert.rejects(launchLinkedMenu({call:stub({...fresh,revision:2}),id:'event-1',review,w:{},open:load=>load()}),/changed/);const stale={...fresh,stale:true};await assert.rejects(launchLinkedMenu({call:stub(stale),id:'event-1',review,w:{confirm:()=>false},open:load=>load()}),/preserved/);});

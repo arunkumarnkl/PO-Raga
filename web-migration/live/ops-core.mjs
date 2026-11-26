@@ -1,3 +1,14 @@
+import {buildDesignerDraft} from "./menu-designer-draft.mjs";
+import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
+import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
+import {menuExportResponse} from "./menu-approved-export.mjs";
+import {serverMenuOriginAllowed,eventArtworkStorageEnabled,clientCollaborationEnabled} from "./public/menu-staging-origin.mjs";
+import {manageClientReview} from "./menu-client-review.mjs";
+import {buildDraftCatalog} from "./public/menu-saved-draft.mjs";
+import {readMealDefaults} from "./public/menu-master-defaults.mjs";
+import {projectDrinksPO} from "./public/drinks-reconciliation.mjs";
+import {logoRequest,checkLogoReferences} from "./menu-logo-storage.mjs";
+import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
 import {validateSeating,withoutGuestNames} from "./public/event-seating.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
@@ -143,7 +154,7 @@ function sheetPlanningSource(found){
   ...bookings.map(x=>x.supplier),event.drinkSupplier||""
  ].map(x=>String(x).trim()).filter(Boolean);
  return {eventType:event.eventType||"",arrivalTime:event.arrivalTime||"",dayName:event.dayName||"",dayPhone:event.dayPhone||"",
-  sessions,bookings,drinkSupplier:event.drinkSupplier||"",drinkOrder:event.drinkOrder||"",
+  sessions,bookings,drinkSupplier:event.drinkSupplier||"",drinkOrder:event.drinkOrder||"",drinksPO:projectDrinksPO(event),
   staffing:{status:event.staffing?.status||"",counts:event.staffing?.counts||{}},
   suppliers:[...new Set(names)].sort((a,b)=>a.localeCompare(b))};
 }
@@ -280,6 +291,124 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   await audit(db,x.eventId,"kitchen-section",x.zone+":"+x.department,"review",session.id,{required:x.required,reviewed:x.reviewed});
   return reply({ok:true});
  }
+
+  // Independent Basic Menu Studio preview: explicit permission, local QA only.
+  if(path==="/api/ops/menu/basic-catalog"&&method==="GET"){
+   if(!serverMenuOriginAllowed(u.origin,env)||!["OPM","Planner"].includes(access.role)||!(permitted(session,"menuEvents","add")||permitted(session,"eventSheets","edit")))return fail("ROLE_FORBIDDEN",403);
+   const result=await db.prepare("SELECT id,name,category,subcategory,data_json FROM ms_dishes WHERE archived=0 ORDER BY id LIMIT 5001").all();
+   const rows=result.results||[];if(rows.length>5000)return fail("MENU_MASTER_REVIEW_REQUIRED",409);
+   const masters=rows.map(r=>{let d;try{d=JSON.parse(r.data_json||"{}");}catch{d={};}return {...(d&&typeof d==="object"?d:{}),id:r.id,name:r.name,category:r.category,subcategory:r.subcategory,archived:false};});
+   return reply({ok:true,...buildDraftCatalog(masters)});
+  }
+  // Authenticated event-local designer drafts, never an approval or master edit.
+  // Event objects require an explicitly enabled, environment-specific private bucket.
+  if(path==="/api/ops/menu/event-logo"){
+   if(!eventArtworkStorageEnabled(u.origin,env))return fail("EVENT_LOGO_STORAGE_NOT_CONFIGURED",503);
+   const eventId=u.searchParams.get("eventId")||"";
+   const found=await eventContext(db,session,access,eventId,false);
+   if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+   const sheet=await db.prepare("SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
+   if(!sheet)return fail("SAVE_EVENT_SHEET_FIRST",409);
+   return logoRequest(request,env.EVENT_LOGOS,eventId,sheet,()=>readMenuDraft(db,eventId,sheet.revision));
+  }
+  if(path==="/api/ops/menu/event-artwork"||path==="/api/ops/menu/ai-artwork"){
+   if(!eventArtworkStorageEnabled(u.origin,env))return fail("AI_DESIGN_NOT_CONFIGURED",503);
+   const eventId=u.searchParams.get("eventId")||"";
+   const found=await eventContext(db,session,access,eventId,false);
+   if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+   const sheet=await db.prepare("SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
+   if(!sheet)return fail("SAVE_EVENT_SHEET_FIRST",409);
+   const readDraft=()=>readMenuDraft(db,eventId,sheet.revision);
+   return path==="/api/ops/menu/event-artwork"?artworkRequest(request,env.EVENT_LOGOS,eventId,sheet,readDraft):generateArtwork(request,env,db,session.id,sheet,readDraft);
+  }
+  if(path==="/api/ops/menu/saved-draft"&&(method==="GET"||method==="POST")){
+   const eventId=u.searchParams.get("eventId")||"";
+   const found=await eventContext(db,session,access,eventId,false);
+   if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+   const sheet=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
+   if(!sheet||!whole(sheet.revision)||sheet.revision<1)return fail("SAVE_EVENT_SHEET_FIRST",409);
+   if(method==="GET"){
+    try{const locked=lockedSummary(JSON.parse(sheet.payload||"{}"),sheet);return reply(locked||await readMenuDraft(db,eventId,sheet.revision));}
+    catch(e){if(e.message==="MENU_DRAFT_RECORD_PROTECTED")return fail(e.message,409);throw e;}
+   }
+   if(sheet.status==="Final"||sheet.planner_approved_at||sheet.client_approved_at)return fail("PRO_MENU_APPROVAL_LOCKED",409);
+   const raw=await request.text();if(raw.length>1000000)return fail("MENU_DRAFT_TOO_LARGE",413);
+   let x;try{x=JSON.parse(raw);}catch{return fail("INVALID_MENU_DRAFT");}
+   if(!obj(x)||!whole(x.expectedRevision,1000000)||!whole(x.sourceRevision,1000000)||x.draft?.sourceRevision!==x.sourceRevision)return fail("INVALID_MENU_DRAFT");
+   if(x.sourceRevision!==sheet.revision)return fail("MENU_DRAFT_REVISION_CONFLICT",409);
+   if(!await checkLogoReferences(eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null,eventId,x.draft.designs))return fail("EVENT_LOGO_REFERENCE_INVALID",422);
+   if(!await checkArtworkReferences(eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null,eventId,x.draft.designs))return fail("EVENT_ARTWORK_REFERENCE_INVALID",422);
+   const event=await details(db,found.event);
+   let result;
+   try{result=await writeMenuDraft(db,event,session.id,x.sourceRevision,x.expectedRevision,x.draft);}
+   catch(e){if(/^(Invalid|Missing|Unsupported|Only an unapproved|MENU_DRAFT_TOO_LARGE)/.test(String(e.message)))return fail("INVALID_MENU_DRAFT");throw e;}
+   return result.ok?reply(result):fail(result.error,409);
+  }
+
+  // Unified Menu Studio: authenticated, read-only designer handoff.
+  if(path==="/api/ops/menu/designer-handoff"&&method==="GET"){
+   const eventId=u.searchParams.get("eventId")||"";
+   const found=await eventContext(db,session,access,eventId,false);
+
+   if(!found||!canPlannerEdit(session,access,found.event))
+    return fail("EVENT_NOT_FOUND",404);
+
+   const row=await db.prepare(
+    "SELECT revision,status,payload FROM ops_event_sheet WHERE event_id=?"
+   ).bind(eventId).first();
+
+   const data=row?JSON.parse(row.payload||"{}"):{};
+   const event=await details(db,found.event);
+   const str=v=>typeof v==="string"?v:"";
+
+   const menus=(Array.isArray(data.menus)?data.menus:[])
+    .filter(m=>obj(m))
+    .map(m=>({
+     session:str(m.session),
+     course:str(m.course),
+     servingType:str(m.servingType),
+     time:str(m.time),
+     dishes:Array.isArray(m.dishes)
+      ?m.dishes.filter(v=>typeof v==="string"):[]
+    }));
+
+   const handoff={
+    ok:true,
+    event:{
+     id:event.id,
+     no:event.no,
+     date:event.date,
+     title:event.title,
+     venue:event.venue,
+     sessions:event.sessions
+    },
+    source:{
+     saved:!!row,
+     revision:row?.revision||0,
+     status:row?.status||"Not started"
+    },
+    menu:{
+     brideName:str(data.brideName??event.brideName),
+     groomName:str(data.groomName??event.groomName),
+     welcomeNote:str(data.welcomeNote),
+     logoUrl:str(data.logoUrl),
+     printWording:str(data.printWording),
+     specialRequests:str(data.specialRequests),
+     menus
+    }
+   };
+   if(u.searchParams.get("format")==="designer-draft"){
+    const result=await db.prepare("SELECT id,name,category,subcategory,data_json FROM ms_dishes WHERE archived=0 ORDER BY id LIMIT 5001").all();
+    const rows=result.results||[];
+    if(rows.length>5000)return fail("MENU_MASTER_REVIEW_REQUIRED",409);
+    const masters=rows.map(r=>{let d;try{d=JSON.parse(r.data_json||"{}");}catch{d={};}return {...(d&&typeof d==="object"?d:{}),id:r.id,name:r.name,category:r.category,subcategory:r.subcategory,archived:false};});
+    const draft=buildDesignerDraft(handoff,masters);
+    if(draft.readyForDesignerDraft&&u.searchParams.get("catalog")==="1")return reply({...draft,catalog:{...buildDraftCatalog(masters),defaults:await readMealDefaults(db)}});
+    return reply(draft);
+   }
+   return reply(handoff);
+  }
+
  // Read-only Menu Studio data for an explicitly assigned Planning event.
  // Never equate a legacy approved menu with verified client acceptance.
  if(path==="/api/ops/menu/dishes"&&method==="GET"){
@@ -372,19 +501,40 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    date:found.event.date,title:found.event.title||"",status:row.status},
    sections:REUSABLE_SHEET_SECTIONS,data:safe});
  }
+ // Client collaboration uses a dedicated environment capability, assigned-event
+ // authorization and the existing CSRF gate above. No automatic approval.
+ const clientReviewPath=path.match(/^\/api\/ops\/client-review\/([a-z0-9][a-z0-9-]{0,63})$/i);
+ if(clientReviewPath){
+  if(!clientCollaborationEnabled(u.origin,env))return fail("CLIENT_REVIEW_DISABLED",403);
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const found=await eventContext(db,session,access,clientReviewPath[1],false);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+  return manageClientReview(request,db,clientReviewPath[1],session.id);
+ }
+ // Local authenticated handover export; production renderer stays disabled.
+ const menuExport=path.match(/^\/api\/ops\/menu-summary-export\/([a-z0-9][a-z0-9-]{0,63})\/(html|docx|print-review)$/i);
+ if(menuExport){
+  if(access.role==="Planner"&&!permitted(session,"eventSheets")&&!permitted(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
+  return menuExportResponse(request,db,session,access,kitchen,menuExport[1],menuExport[2],eventContext,env);
+ }
  const es=path.match(/^\/api\/ops\/event-sheet\/([a-z0-9-]{1,64})$/i);
  if(es){
   const found=await eventContext(db,session,access,es[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
   const prev=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(es[1]).first();
   if(method==="GET"){
-   if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)){
-    const raw=prev?JSON.parse(prev.payload):{};
-    const {menus=[],mealSetup={},courses=[],specialRequests="",seating=[]}=raw;
-    return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:{menus,mealSetup,courses,specialRequests,seating:prev.status==="Final"?withoutGuestNames(seating):[]}}:null});
-   }
    const raw=prev?JSON.parse(prev.payload):{};
-   if(!canPlannerEdit(session,access,found.event)){if(access.role==="GM"&&prev?.status==="Final")raw.seating=withoutGuestNames(raw.seating||[]);else delete raw.seating;}
-   return reply({ok:true,event:await details(db,found.event),source:canPlannerEdit(session,access,found.event)?sheetPlanningSource(found):null,sheet:prev?{revision:prev.revision,status:prev.status,data:raw,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at}:null});
+   let menuReview=null;
+   try{menuReview=lockedSummary(raw,prev);}catch{return fail("PRO_MENU_REVIEW_REQUIRED",409);}
+   if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)){
+    const {menus=[],mealSetup={},courses=[],specialRequests="",seating=[]}=raw;
+    if(prev&&prev.status!=="Final")return fail("FINAL_EVENT_APPROVAL_REQUIRED",403);
+    return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:{menus,mealSetup,courses,specialRequests,seating:withoutGuestNames(seating)},menuReview:menuReview?.approvalStatus==="Final"?menuReview:null}:null});
+   }
+   const projected={...sheetData(raw)};
+   if(!canPlannerEdit(session,access,found.event)){
+    if(access.role==="GM"&&prev?.status==="Final")projected.seating=withoutGuestNames(projected.seating||[]);else delete projected.seating;
+   }
+   return reply({ok:true,event:await details(db,found.event),source:canPlannerEdit(session,access,found.event)?sheetPlanningSource(found):null,sheet:prev?{revision:prev.revision,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
@@ -419,21 +569,38 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(c!==undefined&&(!obj(c)||Object.keys(c).some(k=>!["status","reference","notes","sourceId"].includes(k))||
     !["Awaiting selection","Received - review","Planner verified","Finalised"].includes(c.status)||
     !limited(c.reference,300)||!limited(c.notes,1500)||!limited(c.sourceId,100)))return fail("INVALID_CLIENT_MENU_REFERENCE");
-  const previousData=JSON.parse(prev?.payload||"{}");
+  const previousRaw=JSON.parse(prev?.payload||"{}");
+  const previousData=sheetData(previousRaw);
   if((x.plannerApproved===true||x.clientApproved===true)&&JSON.stringify(previousData.seating||[])!==JSON.stringify(x.data.seating||[]))return fail("SAVE_SEATING_BEFORE_APPROVAL",409);
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
-  const plannerApproved=x.plannerApproved===true||(!revised&&!!prev?.planner_approved_at);
+  const approving=x.plannerApproved===true||x.clientApproved===true;
   const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
   if(x.clientApproved===true&&(!isManager(access)||!clientEvidence))return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
-  const clientApproved=x.clientApproved===true||(!revised&&!!prev?.client_approved_at);
+  if(previousRaw[PIN]&&x.clientApproved!==true&&(x.data.clientApprovalEvidence||"")!==(previousData.clientApprovalEvidence||"")&&!revised)return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
+  let pin=previousRaw[PIN]&&!revised?previousRaw[PIN]:null,guard={sql:"",args:[]},newPin=false;
+  if(approving){
+   try{
+    const row=await draftRow(db,es[1]);
+    if(row&&(revised||!prev))return fail("SAVE_EVENT_SHEET_BEFORE_MENU_APPROVAL",409);
+    const resolved=resolveApproval({eventId:es[1],row,previous:prev,revision:prev?.revision||0,expectedMenuRevision:x.expectedMenuRevision,verified:x.menuDeclarationsReviewed===true,existingPin:pin});
+    newPin=!!resolved.pin&&!pin;pin=resolved.pin;guard=resolved.guard;
+   }catch(e){if(e.message==="PRO_MENU_REVIEW_REQUIRED"||/^(Invalid|Missing|Unsupported|Only an unapproved)/.test(String(e.message)))return fail("PRO_MENU_REVIEW_REQUIRED",409);throw e;}
+  }
+  // Material edits reset the two approvals. First-time Pro pinning never inherits
+  // an old legacy approval, even if the Event Sheet was previously reviewed.
+  const plannerApproved=x.plannerApproved===true||(!revised&&!newPin&&!!prev?.planner_approved_at);
+  const clientApproved=x.clientApproved===true||(!revised&&!newPin&&!!prev?.client_approved_at);
   const status=clientApproved&&plannerApproved?"Final":plannerApproved?"Planner Reviewed":"Draft";
+  const payload=pin?{...x.data,menus:canonicalMenus(pin),[PIN]:pin}:{...x.data};
+  // Snapshot is server-generated; the 80 KB client-input limit still applies.
+  if(JSON.stringify(payload).length>1150000||JSON.stringify(sheetData(payload)).length>80000)return fail("PRO_MENU_SNAPSHOT_TOO_LARGE",413);
   const rev=(prev?.revision||0)+1;
   const result=await db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) VALUES(?,?,?,?,?,?,?) "+
-    "ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,status=excluded.status,payload=excluded.payload,planner_approved_at=excluded.planner_approved_at,client_approved_at=excluded.client_approved_at,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_event_sheet.revision=?")
-   .bind(es[1],rev,status,JSON.stringify(x.data),plannerApproved?Math.floor(Date.now()/1000):null,clientApproved?Math.floor(Date.now()/1000):null,session.id,x.expectedRevision).run();
+    "ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,status=excluded.status,payload=excluded.payload,planner_approved_at=excluded.planner_approved_at,client_approved_at=excluded.client_approved_at,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_event_sheet.revision=?"+guard.sql)
+   .bind(es[1],rev,status,JSON.stringify(payload),plannerApproved?Math.floor(Date.now()/1000):null,clientApproved?Math.floor(Date.now()/1000):null,session.id,x.expectedRevision,...guard.args).run();
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
-  await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status});
+  await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status,...(pin?{proMenuRevision:pin.revision,proMenuSourceRevision:pin.sourceRevision}:{})});
   return reply({ok:true,revision:rev,status});
  }
  const venuePath=path.match(/^\/api\/ops\/venue-prep\/([a-z0-9-]{1,64})$/i);

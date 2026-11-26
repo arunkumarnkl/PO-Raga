@@ -1,0 +1,489 @@
+import {validateRendererPreviewPackage} from '/menu-renderer-preview-package.mjs';
+import {MAIN,PROTOCOL,validNonce,match,stagingProofAllowed,productionPrintAllowed,proofFormatEntry} from '/menu-renderer-direct.mjs';
+import {prepareRendererDraft,draftDesigns,quickDesignPatch,buildDraftCatalog,searchDraftCatalog,builderCourses,builderCourseService,createBuilderDish,changeDraftMeal,draftPrintPlan,reorderPrintItems,AI_ART_FORMATS,validFramePng} from '/menu-saved-draft.mjs';
+import {chooseMealFormats} from '/menu-master-defaults.mjs';
+// All rendering uses the original functions, not a replacement print template.
+const $=id=>document.getElementById(id);
+const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-output');
+let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
+let masterDefaults=null;
+let printStudio=false,menuBuildOnly=false;
+const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
+const saveButton=$('lab-save-draft'),saveStatus=$('lab-save-status');
+const workspace=$('lab-workspace'),editor=$('lab-editor'),toggle=$('lab-edit-toggle');
+const summarySlot=$('lab-summary-editor-slot'),styleSlot=$('lab-style-editor-slot');
+const summaryRail=document.querySelector('.summary-editor-rail'),styleControls=$('contextual-format-controls');
+// Move native controls, retaining the original listeners and renderers.
+if(summaryRail){const nativeDetails=document.createElement('details');nativeDetails.id='lab-native-details';const title=document.createElement('summary');title.textContent='Review or edit dish details & allergens';nativeDetails.append(title,summaryRail);summarySlot.append(nativeDetails);}
+if(styleControls)styleSlot.append(styleControls);
+
+// Basic/Pro are two views over the same original draft, not separate copies.
+let designMode='basic';
+const modeBar=document.createElement('div');modeBar.className='lab-mode-bar';
+const button=(label)=>{const b=document.createElement('button');b.type='button';b.textContent=label;return b;};
+const basic=button('Basic design'),pro=button('Pro design'),details=button('Edit menu details');
+const quick=document.createElement('div');quick.id='lab-quick-design';
+modeBar.append(basic,pro,details);styleSlot.prepend(modeBar,quick);
+const controls=new Map();
+const fields=[
+ ['titleFontSize','Title size','number'],['dishNameFontSize','Dish size','number'],['allergenFontSize','Allergen size','number'],
+ ['textColor','Text colour','color'],['borderColor','Border colour','color'],['borderStyle','Border style','select'],
+ ['showDescription','Show descriptions','checkbox'],['autoFitText','Auto-fit text','checkbox']
+];
+for(const [key,label,type] of fields){
+ const row=document.createElement('label');row.className='lab-quick-field';
+ const name=document.createElement('span');name.textContent=label;
+ const input=document.createElement(type==='select'?'select':'input');
+ if(type==='select'){for(const value of ['double','solid','dashed','triple','none']){const opt=document.createElement('option');opt.value=value;opt.textContent=value;input.append(opt);}}
+ else {input.type=type;if(type==='number'){input.min='10';input.max='72';input.step='1';}}
+ input.setAttribute('aria-label',label);
+ input.addEventListener('change',()=>{
+  if(!active||!editing||selector.value==='summary'||designMode!=='basic')return;
+  const value=type==='checkbox'?input.checked:type==='number'?(input.value===''?NaN:Number(input.value)):input.value;
+  try{Object.assign(state.design,quickDesignPatch(selector.value,key,value));renderPreview();}
+  catch(error){status.textContent='Design change not applied: '+error.message;}
+  syncQuickDesign();
+ });
+ controls.set(key,{input,type});row.append(name,input);quick.append(row);
+}
+function syncQuickDesign(){
+ if(selector.value==='summary')return;
+ for(const [key,{input,type}] of controls){const value=state.design[key];if(type==='checkbox')input.checked=key==='autoFitText'?value!==false:value===true;else input.value=String(value??(type==='color'?'#000000':type==='number'?10:'double'));}
+}
+function chooseDesignMode(mode){designMode=mode;if(mode==='pro')renderContextualControls();showEditors();}
+basic.addEventListener('click',()=>chooseDesignMode('basic'));
+pro.addEventListener('click',()=>chooseDesignMode('pro'));
+details.addEventListener('click',()=>{selector.value='summary';draw();});
+
+
+// Linked draft builder: operates on existing Planning sections only.
+// All selection data arrives through the authenticated parent handoff.
+let dishCatalogue=[],catalogueExcluded=0;
+const builder=document.createElement('section');builder.id='lab-dish-builder';
+const heading=document.createElement('h3');heading.textContent='Build event menu';builder.append(heading);
+const hint=document.createElement('p');hint.textContent='Choose a meal and course, then search and add dishes. Meal and station changes remain in this linked draft.';builder.append(hint);
+const field=(label,control)=>{const wrap=document.createElement('label');wrap.className='lab-quick-field';const name=document.createElement('span');name.textContent=label;control.setAttribute('aria-label',label);wrap.append(name,control);builder.append(wrap);return control;};
+const mealPick=field('Meal / section',document.createElement('select')),coursePick=field('Course',document.createElement('select')),servicePick=field('Course service',document.createElement('select'));
+const dishSearch=field('Search dishes',document.createElement('input'));dishSearch.type='search';dishSearch.placeholder='Dish, category or subcategory';
+const dishPick=field('Master dish',document.createElement('select'));
+const count=document.createElement('p');count.setAttribute('role','status');builder.append(count);
+const addDish=button('Add selected dish'),applyService=button('Apply course service');builder.append(addDish,applyService);summarySlot.prepend(builder);
+const fill=(select,rows,selected=select.value)=>{select.replaceChildren();for(const [id,label] of rows){const opt=document.createElement('option');opt.value=id;opt.textContent=label;select.append(opt);}if(rows.some(row=>row[0]===selected))select.value=selected;};
+const baseMeal=()=>active?.snapshot.sessions.find(s=>s.id===mealPick.value);
+
+const mealChips=document.createElement('div'),courseChips=document.createElement('div');
+mealChips.className=courseChips.className='lab-chip-row';mealChips.setAttribute('role','group');mealChips.setAttribute('aria-label','Meal sections');courseChips.setAttribute('role','group');courseChips.setAttribute('aria-label','Courses and stations');
+mealPick.closest('label').after(mealChips);coursePick.closest('label').after(courseChips);
+mealPick.closest('label').hidden=true;coursePick.closest('label').hidden=true;dishPick.closest('label').hidden=true;addDish.hidden=true;
+const resultList=document.createElement('div');resultList.className='lab-search-results';resultList.setAttribute('aria-label','Matching master dishes');dishPick.closest('label').after(resultList);
+function chips(select,container){
+ container.replaceChildren();for(const opt of select.options){const b=button(opt.textContent);b.setAttribute('aria-pressed',String(opt.value===select.value));b.addEventListener('click',()=>{select.value=opt.value;select.dispatchEvent(new Event('change'));});container.append(b);}
+}
+function quickResults(result){
+ resultList.replaceChildren();for(const dish of result.items){const row=document.createElement('div');row.className='lab-search-item';const info=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=dish.name;meta.textContent=[dish.category,dish.subcategory,dish.dietaryType==='vegan'?'VG':dish.dietaryType==='vegetarian'?'V':''].filter(Boolean).join(' · ');info.append(name,meta);
+ const already=eventRecords.some(i=>i.id===dish.id&&i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);const add=button(already?'Added':'+ Add');add.disabled=already||!baseMeal()||!coursePick.value;add.setAttribute('aria-label','Add '+dish.name);add.addEventListener('click',()=>{dishPick.value=dish.id;updateBuilderService();addDish.click();quickResults(result);});row.append(info,add);resultList.append(row);}
+ if(!result.items.length){const n=document.createElement('p');n.textContent='No matching dishes. Try another name or category.';resultList.append(n);}
+}
+
+function updateBuilderService(){
+ const meal=baseMeal(),course=coursePick.value,enabled=meal?.serviceMode==='Plated Service'&&['Starter','Main Course','Dessert'].includes(course);
+ fill(servicePick,enabled?['Plated Service','Buffet','Bowl Food','Thali'].map(v=>[v,v]):[[meal?.serviceMode||'',meal?.serviceMode||'Select meal']],enabled?(meal.courseServices?.[course]||'Plated Service'):(meal?.serviceMode||''));
+ servicePick.disabled=!enabled;applyService.disabled=!enabled;
+ addDish.disabled=!meal||!course||!dishPick.value||!dishCatalogue.length;
+}
+function updateBuilderCourses(){const meal=baseMeal();fill(coursePick,builderCourses(meal).map(c=>[c,c==='Other'?'General / Buffet Items':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);updateBuilderSearch();}
+function updateBuilderSearch(){const result=searchDraftCatalog(dishCatalogue,dishSearch.value);fill(dishPick,result.items.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')]));count.textContent='Showing '+result.items.length+' of '+result.total+' matching dishes. '+catalogueExcluded+' master records excluded for review.';updateBuilderService();quickResults(result);}
+function refreshBuilder(){if(!active)return;fill(mealPick,active.snapshot.sessions.map(s=>[s.id,s.name]));updateBuilderCourses();updateBuilderSearch();refreshMealControls();refreshPrintPicker();}
+mealPick.addEventListener('change',updateBuilderCourses);coursePick.addEventListener('change',()=>{updateBuilderService();chips(coursePick,courseChips);updateBuilderSearch();});dishSearch.addEventListener('input',updateBuilderSearch);dishPick.addEventListener('change',updateBuilderService);
+addDish.addEventListener('click',()=>{
+ if(!active||!editing||linkedRevision===null)return;
+ try{
+  const meal=baseMeal(),native=eventSessions.find(s=>s.id===meal?.id);if(!native)throw Error('Meal section unavailable');
+  const item=createBuilderDish(dishCatalogue,dishPick.value,meal,coursePick.value,eventRecords,eventUid());
+  // Preserve the master record for inherited dietary labels, not as an edit.
+  if(!state.masterDB.some(x=>x.id===item.id))state.masterDB.push(structuredClone(dishCatalogue.find(x=>x.id===item.id)));
+  item.printFormats=sharedFormats(meal,native,item.menuCourse);Object.assign(item,draftPrintPlan(item,meal,item.printFormats));eventRecords.push(item);onEventRecordsChanged();draw();refreshPrintPicker();
+  count.textContent=item.name+' added to '+meal.name+' · '+item.menuCourse+'. Save linked draft to retain it.';
+ }catch(error){count.textContent=error.message;}
+});
+applyService.addEventListener('click',()=>{
+ if(!active||!editing||linkedRevision===null)return;
+ try{
+  const meal=baseMeal(),native=eventSessions.find(s=>s.id===meal?.id);if(!native)throw Error('Meal section unavailable');
+  const next=builderCourseService(meal,coursePick.value,servicePick.value);
+  // Only explicit user edits update the canonical handoff; native renderer
+  // defaults remain excluded from the V3 save contract.
+  meal.courseServices=next.courseServices;native.courseServices={...(native.courseServices||{}),...next.courseServices};
+  for(const item of eventRecords.filter(i=>i.sessionId===meal.id&&i.menuCourse===coursePick.value))Object.assign(item,draftPrintPlan(item,meal,sharedFormats(meal,native,item.menuCourse)));
+  onEventRecordsChanged();draw();refreshPrintPicker();count.textContent=coursePick.value+' service updated; original print defaults reapplied for this course. Save linked draft to retain it.';
+ }catch(error){count.textContent=error.message;}
+});
+
+
+const workTabs=document.createElement('nav');workTabs.id='lab-work-tabs';workTabs.setAttribute('aria-label','Menu Studio sections');workTabs.hidden=true;
+const workBuild=button('Build Menu'),workSummary=button('Allergen Summary'),workStyle=button('Styling & Graphics'),workPrint=button('Print Studio (draft)');workTabs.append(workBuild,workSummary,workStyle,workPrint);$('lab-format').closest('label').before(workTabs);
+let workView='build',lastFormat='a4';
+function workSelect(view){
+ if(!active||linkedRevision===null)return;
+ if(printStudio&&!['style','print'].includes(view))return;
+ if(menuBuildOnly&&!['build','summary'].includes(view))return;
+ workView=view;editing=view!=='summary';
+ selector.value=(view==='style'||(printStudio&&view==='print'))?lastFormat:'summary';if(view==='style'&&selector.value==='summary')selector.value='a4';
+ draw();if(view==='print'){printBox.open=true;if(!printStudio)printBox.scrollIntoView({block:'nearest'});}
+ if(view==='build'){editor.scrollTop=0;dishSearch.focus();}
+}
+for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.addEventListener('click',()=>workSelect(view));
+function syncWorkTabs(){workTabs.hidden=linkedRevision===null;workBuild.hidden=workSummary.hidden=printStudio;workStyle.hidden=workPrint.hidden=menuBuildOnly;for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.setAttribute('aria-pressed',String(workView===view));}
+
+// Compact meal, buffet station and print planning controls. No native modal
+// prompts are needed in the isolated frame.
+const mealBox=document.createElement('details');mealBox.id='lab-meal-structure';
+const mealTitle=document.createElement('summary');mealTitle.textContent='Meal & station management';mealBox.append(mealTitle);builder.after(mealBox);
+const labelled=(container,label,type)=>{const row=document.createElement('label');row.className='lab-quick-field';const name=document.createElement('span');name.textContent=label;const control=document.createElement(type==='select'?'select':'input');if(type!=='select')control.type=type;control.setAttribute('aria-label',label);row.append(name,control);container.append(row);return control;};
+const manageMeal=labelled(mealBox,'Meal to manage','select'),mealName=labelled(mealBox,'Meal / live station name','text'),mealTime=labelled(mealBox,'Meal time','time'),mealMode=labelled(mealBox,'Serving style','select');mealName.maxLength=100;
+fill(mealMode,['Buffet','Thali','Multi Stations','Plated Service','Bowl Food','Canapé','Live Station','Other'].map(x=>[x,x]));
+const mealActions=document.createElement('div');mealActions.className='lab-action-row';const newMeal=button('Add new meal'),editMeal=button('Update meal'),removeMeal=button('Remove empty meal');mealActions.append(newMeal,editMeal,removeMeal);mealBox.append(mealActions);
+const stationBox=document.createElement('div');stationBox.id='lab-stations';mealBox.append(stationBox);
+const stationPick=labelled(stationBox,'Buffet station','select'),stationName=labelled(stationBox,'Station name','text');stationName.maxLength=100;
+const stationActions=document.createElement('div');stationActions.className='lab-action-row';const newStation=button('Add station'),editStation=button('Rename station'),removeStation=button('Remove empty station');stationActions.append(newStation,editStation,removeStation);stationBox.append(stationActions);
+const mealNote=document.createElement('p');mealNote.setAttribute('role','status');mealBox.append(mealNote);
+function refreshMealControls(){
+ if(!active)return;fill(manageMeal,active.snapshot.sessions.map(m=>[m.id,m.name]));const m=active.snapshot.sessions.find(x=>x.id===manageMeal.value);
+ if(!m)return;mealName.value=m.name;mealTime.value=eventSessions.find(x=>x.id===m.id)?.time||m.time||'';mealMode.value=m.serviceMode;
+ stationBox.hidden=m.serviceMode!=='Multi Stations'||!Array.isArray(m.stations);fill(stationPick,(m.stations||[]).map(x=>[x.id,x.name]));stationName.value=m.stations?.find(x=>x.id===stationPick.value)?.name||'';
+}
+manageMeal.addEventListener('change',refreshMealControls);stationPick.addEventListener('change',()=>{stationName.value=active?.snapshot.sessions.find(x=>x.id===manageMeal.value)?.stations?.find(x=>x.id===stationPick.value)?.name||'';});
+function editStructure(type){
+ if(!active||!editing||linkedRevision===null)return;
+ try{
+  const station=type.endsWith('station'),adding=type.startsWith('add-');const id=adding?eventUid():station?stationPick.value:manageMeal.value;
+  const result=changeDraftMeal(active,eventSnapshot(),state.designs,{type,id,mealId:manageMeal.value,name:station?stationName.value:mealName.value,mode:mealMode.value,time:mealTime.value});
+  active.snapshot=structuredClone(result.snapshot);eventSessions=structuredClone(result.snapshot.sessions);if(type==='add-meal')manageMeal.value=id;
+  if(!eventSessions.some(m=>m.id===currentBuilderSession))currentBuilderSession=eventSessions[0].id;
+  updateSessionPicker();onEventRecordsChanged();draw();refreshBuilder();if(type==='add-meal'){manageMeal.value=id;mealPick.value=id;refreshMealControls();updateBuilderCourses();}
+  mealNote.textContent='Draft structure updated. Save linked draft to retain changes.';
+ }catch(error){mealNote.textContent=error.message;}
+}
+for(const [btn,cmd] of [[newMeal,'add-meal'],[editMeal,'edit-meal'],[removeMeal,'remove-meal'],[newStation,'add-station'],[editStation,'edit-station'],[removeStation,'remove-station']])btn.addEventListener('click',()=>editStructure(cmd));
+// Print Studio planning: explicit format assignments and tag copies are stored
+// separately from the original preview's temporary format routing.
+const printBox=document.createElement('details');printBox.id='lab-print-plan';const printTitle=document.createElement('summary');printTitle.textContent='Print Studio · Draft format assignments';printBox.append(printTitle);summarySlot.append(printBox);
+const printPick=labelled(printBox,'Dish to configure','select');const fmtBox=document.createElement('div');fmtBox.className='lab-format-options';printBox.append(fmtBox);
+const printActions=document.createElement('div');printActions.className='lab-action-row';const applyPrint=button('Apply formats & copies'),defaultsPrint=button('Apply shared defaults to all dishes'),removeDish=button('Remove selected dish from draft');printActions.append(applyPrint,defaultsPrint,removeDish);printBox.append(printActions);
+const printNote=document.createElement('p');printNote.setAttribute('role','status');printBox.append(printNote);
+const formatLabels={'a4':'A4 Menu','a4-live':'Live Station A4','half-a4':'Table Menu Card','a8-grid':'A8 Tags','foldtags-grid':'Fold Tags','a6-grid':'A6 Tags','canape-grid':'Canapé Labels'};
+function selectedPrintDish(){return eventRecords.find(x=>x.eventUid===printPick.value);}
+function refreshPrintPicker(){
+ if(!active)return;fill(printPick,eventRecords.map(i=>[i.eventUid,(eventSessions.find(m=>m.id===i.sessionId)?.name||'')+' · '+i.name]));refreshPrintOptions();
+}
+function refreshPrintOptions(){
+ defaultsConfirmation=false;defaultsPrint.textContent='Apply shared defaults to all dishes';
+ fmtBox.replaceChildren();const item=selectedPrintDish();if(!item)return;const meal=eventSessions.find(x=>x.id===item.sessionId);if(!meal)return;
+ const chosen=item.draftPrintFormats||sharedFormats(meal,meal,item.menuCourse);
+ for(const fmt of ragaAllowedFormats(meal,item.menuCourse)){
+  const row=document.createElement('label');row.className='lab-format-option';const check=document.createElement('input');check.type='checkbox';check.value=fmt;check.checked=chosen.includes(fmt);const label=document.createElement('span');label.textContent=formatLabels[fmt]||fmt;row.append(check,label);
+  if(['a8-grid','foldtags-grid','a6-grid','canape-grid'].includes(fmt)){const n=document.createElement('input');n.type='number';n.min='1';n.max='4';n.step='1';n.value=String(item.draftTagCopies?.[fmt]||1);n.setAttribute('aria-label',(formatLabels[fmt]||fmt)+' copies');n.disabled=!check.checked;check.addEventListener('change',()=>{n.disabled=!check.checked;});row.append(n);}
+  fmtBox.append(row);
+ }
+}
+printPick.addEventListener('change',refreshPrintOptions);
+applyPrint.addEventListener('click',()=>{if(!active||!editing||linkedRevision===null)return;try{const item=selectedPrintDish(),meal=active.snapshot.sessions.find(x=>x.id===item?.sessionId);if(!item||!meal)throw Error('Select a dish');const formats=[],copies={};for(const row of fmtBox.children){const c=row.querySelector('input[type=checkbox]'),n=row.querySelector('input[type=number]');if(c.checked){formats.push(c.value);if(n)copies[c.value]=Number(n.value);}}Object.assign(item,draftPrintPlan(item,meal,formats,copies));draw();printNote.textContent='Draft format selections updated. Save to retain them.';}catch(error){printNote.textContent=error.message;}});
+let defaultsConfirmation=false;
+ defaultsPrint.addEventListener('click',()=>{if(!active||!editing||linkedRevision===null)return;if(!defaultsConfirmation){defaultsConfirmation=true;defaultsPrint.textContent='Confirm replace all print choices';printNote.textContent='This will replace manual format choices and tag copies. Click again to confirm; changing the dish or format cancels confirmation.';return;}defaultsConfirmation=false;defaultsPrint.textContent='Apply shared defaults to all dishes';try{const plans=eventRecords.map(i=>{const native=eventSessions.find(m=>m.id===i.sessionId),meal=active.snapshot.sessions.find(m=>m.id===i.sessionId);return draftPrintPlan(i,meal,sharedFormats(meal,native,i.menuCourse));});eventRecords.forEach((i,n)=>Object.assign(i,plans[n]));draw();refreshPrintOptions();printNote.textContent='Compatible shared print defaults applied to every dish; original defaults used where not configured. Save to retain them.';}catch(error){printNote.textContent=error.message;}});
+removeDish.addEventListener('click',()=>{if(!active||!editing||linkedRevision===null)return;const item=selectedPrintDish();if(!item||eventRecords.length<=1){printNote.textContent='Keep at least one dish in the draft.';return;}removeEventRecord(item.eventUid);draw();refreshPrintPicker();printNote.textContent='Dish removed from this draft only. Save to retain the change.';});
+function showEditors(){
+ if(printReviewOnly){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
+ const isSummary=selector.value==='summary';
+ editor.hidden=!editing;workspace.dataset.editing=editing?'yes':'no';syncWorkTabs();
+ const printPanel=printStudio&&workView==='print';workspace.dataset.studioView=printStudio?(printPanel?'print':'style'):'';canvasTools.hidden=!printStudio||isSummary;themeRail.hidden=!printStudio||printPanel||isSummary;
+ summarySlot.hidden=!isSummary&&!printPanel;styleSlot.hidden=isSummary||printPanel;
+ builder.hidden=printStudio||!isSummary||linkedRevision===null;mealBox.hidden=builder.hidden;printBox.hidden=menuBuildOnly||(!isSummary&&!printPanel)||linkedRevision===null;
+ if(summaryRail){const wrap=$('lab-native-details');if(wrap)wrap.hidden=printStudio;}
+ details.hidden=printStudio;removeDish.hidden=printStudio;
+ if(menuBuildOnly)selector.closest('label').hidden=true;
+ if(printStudio)toggle.hidden=true;
+ basic.setAttribute('aria-pressed',String(designMode==='basic'));pro.setAttribute('aria-pressed',String(designMode==='pro'));
+ quick.hidden=designMode!=='basic';if(styleControls)styleControls.hidden=designMode!=='pro';
+ if(!isSummary&&editing&&designMode==='basic')syncQuickDesign();
+ $('lab-editor-heading').textContent=printPanel?'Print formats & quantities':isSummary?'Event-only summary editing':designMode==='basic'?'Basic format design':'Pro format design';
+ toggle.textContent=editing?'Hide editing controls':'Build / edit menu';toggle.setAttribute('aria-pressed',String(editing));
+ if(editing&&isSummary&&!summaryRail)summarySlot.textContent='Original summary controls are unavailable.';
+ if(editing&&!isSummary&&!styleControls)styleSlot.textContent='Original styling controls are unavailable.';
+ // Central company logo is not an event-level editing control.
+ if(styleControls)for(const input of styleControls.querySelectorAll('input[type=file]')){
+  if((input.getAttribute('onchange')||'').includes('handleLogoUpload')){
+   input.disabled=true;const label=input.closest('label');if(label)label.hidden=true;
+  }
+ }
+}
+summarySlot.addEventListener('change',e=>{if(e.target.closest('.summary-editor-rail'))refreshPrintPicker();});
+toggle.addEventListener('click',()=>{if(!active)return;editing=!editing;showEditors();});
+ if(styleControls)new MutationObserver(()=>{
+  for(const input of styleControls.querySelectorAll('input[type=file]'))if((input.getAttribute('onchange')||'').includes('handleLogoUpload')){
+   input.disabled=true;const label=input.closest('label');if(label)label.hidden=true;
+  }
+ }).observe(styleControls,{childList:true,subtree:true});
+// Do not navigate to the hidden original Print Studio from styling controls.
+styleSlot.addEventListener('click',e=>{const button=e.target.closest('button');if(button&&(button.getAttribute('onclick')||'').includes('switchTab(')){e.preventDefault();e.stopImmediatePropagation();}},true);
+
+const summary=$('summary-display-preview'),paper=$('paper-render-target');
+
+const originalThemePresets=[{"id":"executive-ivory","name":"Executive Ivory","kind":"professional","titleFont":"font-serif","bodyFont":"font-sans","textColor":"#24272d","accentColor":"#8b7551","borderColor":"#b5a78b","borderStyle":"solid","borderWidth":0.7,"frameMotif":"fine-line","titleFontSize":20,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10,"weightGroup":"bold"},{"id":"midnight-premier","name":"Midnight Premier","kind":"professional","titleFont":"font-montserrat","bodyFont":"font-sans","textColor":"#18243a","accentColor":"#2d5172","borderColor":"#456982","borderStyle":"double","borderWidth":1.1,"frameMotif":"art-deco","titleFontSize":20,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10,"weightGroup":"bold"},{"id":"modern-minimal","name":"Modern Minimal","kind":"professional","titleFont":"font-sans","bodyFont":"font-sans","textColor":"#111827","accentColor":"#475569","borderColor":"#64748b","borderStyle":"solid","borderWidth":0.3,"frameMotif":"none","titleFontSize":19,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10,"weightGroup":"bold"},{"id":"heritage-burgundy","name":"Heritage Burgundy","kind":"professional","titleFont":"font-serif","bodyFont":"font-cormorant","textColor":"#38252b","accentColor":"#70283c","borderColor":"#a47483","borderStyle":"double","borderWidth":1,"frameMotif":"corner-flourish","titleFontSize":22,"dishNameFontSize":14,"descFontSize":11,"allergenFontSize":10,"weightGroup":"bold"},{"id":"botanical-emerald","name":"Botanical Emerald","kind":"professional","titleFont":"font-cormorant","bodyFont":"font-sans","textColor":"#20392e","accentColor":"#33755e","borderColor":"#7d9e8d","borderStyle":"solid","borderWidth":0.8,"frameMotif":"botanical","titleFontSize":21,"dishNameFontSize":14,"descFontSize":11,"allergenFontSize":10,"weightGroup":"bold"},{"id":"slate-gold","name":"Slate & Gold","kind":"professional","titleFont":"font-montserrat","bodyFont":"font-sans","textColor":"#202835","accentColor":"#987637","borderColor":"#aa904f","borderStyle":"double","borderWidth":1.2,"frameMotif":"art-deco","titleFontSize":20,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10,"weightGroup":"bold"},{"id":"romantic-blush","name":"Romantic Blush","kind":"wedding","titleFont":"font-script","bodyFont":"font-cormorant","textColor":"#573d47","accentColor":"#b67789","borderColor":"#cfa5b0","borderStyle":"double","borderWidth":0.9,"frameMotif":"corner-flourish","titleFontSize":25,"dishNameFontSize":14,"descFontSize":12,"allergenFontSize":10,"weightGroup":"mild"},{"id":"royal-wedding","name":"Royal Wedding","kind":"wedding","titleFont":"font-serif","bodyFont":"font-cormorant","textColor":"#2c2532","accentColor":"#a07b35","borderColor":"#beaa76","borderStyle":"double","borderWidth":1.3,"frameMotif":"art-deco","titleFontSize":23,"dishNameFontSize":14,"descFontSize":12,"allergenFontSize":10,"weightGroup":"mild"},{"id":"garden-ceremony","name":"Garden Ceremony","kind":"wedding","titleFont":"font-script","bodyFont":"font-cormorant","textColor":"#2e4736","accentColor":"#698868","borderColor":"#92aa8e","borderStyle":"solid","borderWidth":0.9,"frameMotif":"botanical","titleFontSize":25,"dishNameFontSize":14,"descFontSize":12,"allergenFontSize":10,"weightGroup":"mild"},{"id":"monarch-navy","name":"Monarch Navy","kind":"professional","weightGroup":"bold","titleFont":"font-montserrat","bodyFont":"font-serif","textColor":"#f1f5f9","accentColor":"#0f3563","borderColor":"#284b73","borderStyle":"double","borderWidth":1,"frameMotif":"art-deco","titleFontSize":24,"dishNameFontSize":14,"descFontSize":11,"allergenFontSize":10},{"id":"crimson-gala","name":"Crimson Gala","kind":"wedding","weightGroup":"bold","titleFont":"font-serif","bodyFont":"font-cormorant","textColor":"#562a32","accentColor":"#9d283b","borderColor":"#b95b69","borderStyle":"double","borderWidth":1,"frameMotif":"corner-flourish","titleFontSize":24,"dishNameFontSize":14,"descFontSize":11,"allergenFontSize":10},{"id":"copper-regency","name":"Copper Regency","kind":"wedding","weightGroup":"bold","titleFont":"font-serif","bodyFont":"font-cormorant","textColor":"#4b3027","accentColor":"#a24d30","borderColor":"#b88f78","borderStyle":"double","borderWidth":1,"frameMotif":"corner-flourish","titleFontSize":24,"dishNameFontSize":14,"descFontSize":11,"allergenFontSize":10},{"id":"golden-celebration","name":"Golden Celebration","kind":"wedding","weightGroup":"bold","titleFont":"font-script","bodyFont":"font-cormorant","textColor":"#533c1d","accentColor":"#a57a19","borderColor":"#c9af63","borderStyle":"double","borderWidth":1,"frameMotif":"art-deco","titleFontSize":24,"dishNameFontSize":14,"descFontSize":11,"allergenFontSize":10},{"id":"linen-serif","name":"Linen Serif","kind":"professional","weightGroup":"mild","titleFont":"font-serif","bodyFont":"font-sans","textColor":"#333335","accentColor":"#8a847f","borderColor":"#cabfb1","borderStyle":"solid","borderWidth":0.6,"frameMotif":"fine-line","titleFontSize":20,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10},{"id":"sage-elegance","name":"Sage Elegance","kind":"wedding","weightGroup":"mild","titleFont":"font-cormorant","bodyFont":"font-cormorant","textColor":"#364c40","accentColor":"#78927e","borderColor":"#a9bbaa","borderStyle":"solid","borderWidth":0.6,"frameMotif":"botanical","titleFontSize":20,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10},{"id":"powder-blue","name":"Powder Blue","kind":"professional","weightGroup":"mild","titleFont":"font-sans","bodyFont":"font-sans","textColor":"#304156","accentColor":"#718ea4","borderColor":"#afc1d0","borderStyle":"solid","borderWidth":0.6,"frameMotif":"fine-line","titleFontSize":20,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10},{"id":"blush-linen","name":"Blush Linen","kind":"wedding","weightGroup":"mild","titleFont":"font-script","bodyFont":"font-cormorant","textColor":"#62464d","accentColor":"#bf9ca5","borderColor":"#d2b9be","borderStyle":"solid","borderWidth":0.6,"frameMotif":"corner-flourish","titleFontSize":20,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10},{"id":"soft-pearl","name":"Soft Pearl","kind":"professional","weightGroup":"mild","titleFont":"font-cormorant","bodyFont":"font-sans","textColor":"#4c5158","accentColor":"#87929b","borderColor":"#c8ced3","borderStyle":"solid","borderWidth":0.6,"frameMotif":"fine-line","titleFontSize":20,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10},{"id":"almond-garden","name":"Almond Garden","kind":"wedding","weightGroup":"mild","titleFont":"font-cormorant","bodyFont":"font-sans","textColor":"#514e3e","accentColor":"#a59d75","borderColor":"#cbc5a5","borderStyle":"double","borderWidth":0.6,"frameMotif":"botanical","titleFontSize":20,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10},{"id":"lavender-mist","name":"Lavender Mist","kind":"wedding","weightGroup":"mild","titleFont":"font-serif","bodyFont":"font-cormorant","textColor":"#534f65","accentColor":"#8b86a8","borderColor":"#bdb8d0","borderStyle":"solid","borderWidth":0.6,"frameMotif":"corner-flourish","titleFontSize":20,"dishNameFontSize":13,"descFontSize":11,"allergenFontSize":10}];
+const themeRail=document.createElement('aside');themeRail.id='lab-original-theme-gallery';themeRail.hidden=true;themeRail.setAttribute('aria-label','Design theme gallery');
+const themeTitle=document.createElement('h2');themeTitle.textContent='Design Theme Gallery';
+const themeHint=document.createElement('p');themeHint.textContent='Original Menu Studio presets · select to apply to the current format.';
+const themeGrid=document.createElement('div');themeGrid.className='lab-theme-grid';themeRail.append(themeTitle,themeHint,themeGrid);workspace.append(themeRail);
+const safeThemeKeys=['frameMotif','titleFont','bodyFont','textColor','accentColor','borderColor','borderStyle','borderWidth','titleFontSize','dishNameFontSize','descFontSize','allergenFontSize','bgColor'];
+for(const theme of originalThemePresets){
+ const b=document.createElement('button');b.type='button';b.className='lab-theme-choice';b.setAttribute('aria-pressed','false');
+ const sample=document.createElement('span');sample.className='lab-theme-sample';sample.textContent='MENU';sample.style.color=theme.accentColor;sample.style.borderColor=theme.borderColor;sample.style.borderStyle=theme.borderStyle==='double'?'double':'solid';
+ const title=document.createElement('strong');title.textContent=theme.name;const info=document.createElement('small');info.textContent=theme.kind==='wedding'?'Wedding':'Professional';b.append(sample,title,info);
+ b.addEventListener('click',()=>{if(!printStudio||printReviewOnly||workView!=='style'||selector.value==='summary')return;const fmt=selector.value,patch={};for(const k of safeThemeKeys)if(Object.hasOwn(theme,k))patch[k]=theme[k];Object.assign(state.designs[fmt],draftDesigns({[fmt]:patch})[fmt]);state.design=state.designs[fmt];for(const node of themeGrid.children)node.setAttribute('aria-pressed',String(node===b));draw();});themeGrid.append(b);
+}
+// Import a previously AI-generated border; no external service, login or network request.
+const artPanel=document.createElement('section');artPanel.id='lab-import-art';const artTitle=document.createElement('h2');artTitle.textContent='AI Design Gallery';
+const artHelp=document.createElement('p');artHelp.textContent='Generate five frame treatments from one AI image, or import a saved PNG. A4, Live Station and Table Menu Cards are supported. Up to five generations per profile per UTC day. Do not enter client names or personal information.';
+const artInput=document.createElement('input');artInput.type='file';artInput.accept='image/png';artInput.setAttribute('aria-label','Import generated PNG frame');const artClear=button('Remove frame'),artMessage=document.createElement('p');artMessage.setAttribute('role','status');artPanel.append(artTitle,artHelp,artInput,artClear,artMessage);themeRail.append(artPanel);
+function applyImportedArt(png){if(!printStudio||printReviewOnly||!editing||!AI_ART_FORMATS.includes(selector.value))throw Error('Choose A4, Live Station or Table Menu Card in an editable draft.');if(!validFramePng(png))throw Error('Use an exported PNG frame under 45,000 characters (up to 1024 px).');const fmt=selector.value;Object.assign(state.designs[fmt],{aiBorderImage:png,aiBorderRef:'',frameMotif:png?'ai-hires':'none',aiFrameBandMm:6,borderStyle:'none'});draw();artMessage.textContent=png?'Frame applied to selected format. Save print design to retain it.':'Frame removed. Save print design to retain the change.';}
+artInput.addEventListener('change',async()=>{try{const f=artInput.files?.[0];if(!f)return;if(f.type!=='image/png'||f.size>33700)throw Error('Select a compact exported PNG frame (up to 33 KB).');const fmt=selector.value;const png=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('Unable to read artwork'));r.readAsDataURL(f);});if(fmt!==selector.value)throw Error('Format changed. Select the artwork again.');applyImportedArt(png);}catch(e){artMessage.textContent=e.message;}finally{artInput.value='';}});
+artClear.addEventListener('click',()=>{try{applyImportedArt('');}catch(e){artMessage.textContent=e.message;}});
+let artworkImages={},aiPending=false;
+const aiPrompt=document.createElement('textarea');aiPrompt.rows=3;aiPrompt.maxLength=600;aiPrompt.placeholder='Floral gold wedding border';aiPrompt.setAttribute('aria-label','Describe AI frame theme');
+const aiGenerate=button('Generate 5 frame styles'),aiChoices=document.createElement('div');aiChoices.className='lab-theme-grid';artPanel.insertBefore(aiPrompt,artInput);artPanel.insertBefore(aiGenerate,artInput);artPanel.insertBefore(aiChoices,artInput);
+const aiStyles=[['Gold · Fine','#a67c32',4],['Royal Blue · Double','#315697',7],['Emerald · Bold','#34794d',9],['Rose · Soft','#ad657c',5],['Charcoal · Deco','#34343e',8]];
+// Preserve the generated corners and side artwork; the center remains transparent.
+async function frameVariants(data){
+ const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('AI image could not be decoded.'));img.src=data;});
+ if(!img.naturalWidth||!img.naturalHeight)throw Error('Empty generated frame.');const result=[];
+ for(const [name,color,band] of aiStyles){let png='';for(const size of [768,640,512,384,256]){
+  const c=document.createElement('canvas');c.width=c.height=size;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,size,size);
+  const pixels=ctx.getImageData(0,0,size,size),edge=Math.round(size*.1);const tint=[parseInt(color.slice(1,3),16),parseInt(color.slice(3,5),16),parseInt(color.slice(5,7),16)];
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){const i=(y*size+x)*4,v=pixels.data;if(x>=edge&&x<size-edge&&y>=edge&&y<size-edge){v[i+3]=0;continue;}const l=(v[i]*.25+v[i+1]*.65+v[i+2]*.1)/255;if(l>.97){v[i+3]=0;continue;}for(let j=0;j<3;j++)v[i+j]=Math.round((255-(255-tint[j])*(1-l)*1.6)/24)*24;}
+  ctx.putImageData(pixels,0,0);ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,size*band/1800);ctx.strokeRect(size*.015,size*.015,size*.97,size*.97);if(band>=7)ctx.strokeRect(size*.05,size*.05,size*.90,size*.90);
+  png=c.toDataURL('image/png');if(validFramePng(png))break;png='';}
+  if(!png)throw Error('Generated frame exceeds print image limit. Try a simpler design.');result.push({name,png,color,band});}
+ return result;
+}
+
+// A shared event logo is separate from native company branding. Temporary
+// image bytes are never included in the normal saved design contract.
+let storedLogo='',localLogo='',logoChange=null;
+const logoPanel=document.createElement('section');logoPanel.id='lab-couple-logo';logoPanel.hidden=true;
+const logoTitle=document.createElement('h3');logoTitle.textContent='Bride & Groom logo';
+const logoInput=document.createElement('input');logoInput.type='file';logoInput.accept='image/png,image/jpeg,image/webp';logoInput.setAttribute('aria-label','Upload Bride and Groom logo');
+const logoMode=document.createElement('select');for(const [value,text] of [['cloud','Save privately with event (R2)'],['local','Temporary preview only']]){const opt=document.createElement('option');opt.value=value;opt.textContent=text;logoMode.append(opt);}logoMode.setAttribute('aria-label','Logo storage');
+const removeLogo=button('Remove saved logo'),clearLocal=button('Clear temporary logo'),logoVisible=document.createElement('input');logoVisible.type='checkbox';const logoLabel=document.createElement('label');logoLabel.append(logoVisible,' Show logo on selected format');
+const logoNote=document.createElement('p');logoNote.setAttribute('role','status');logoPanel.append(logoTitle,logoMode,logoInput,logoLabel,removeLogo,clearLocal,logoNote);styleSlot.prepend(logoPanel);
+function applyLogoPreview(){if(!printStudio&&!storedLogo)return;const image=localLogo||storedLogo;state.sharedCoupleLogo=image;for(const f of Object.keys(state.designs))state.designs[f].coupleLogoUrl=image;}
+function syncLogoPanel(){logoPanel.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','a4-live','half-a4'].includes(selector.value);logoVisible.checked=state.design?.showCoupleLogo===true;}
+async function optimizeLogo(file){
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8_000_000)throw Error('Choose PNG, JPG or WebP, up to 8 MB.');
+ const bitmap=await createImageBitmap(file);try{for(const limit of [1600,1200,900,600,400]){const ratio=Math.min(1,limit/Math.max(bitmap.width,bitmap.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bitmap.width*ratio));c.height=Math.max(1,Math.round(bitmap.height*ratio));c.getContext('2d').drawImage(bitmap,0,0,c.width,c.height);const image=c.toDataURL('image/png');if(image.length<=333354)return image;}throw Error('Logo is too complex to optimise to 250 KB. Use a simpler transparent logo.');}finally{bitmap.close();}
+}
+logoInput.addEventListener('change',async()=>{try{if(logoPanel.hidden||saveButton.disabled||!logoInput.files?.[0])return;const mode=logoMode.value,fmt=selector.value;const image=await optimizeLogo(logoInput.files[0]);if(!canEditCanvas()||saveButton.disabled||fmt!==selector.value)throw Error('Return to an editable print draft.');if(mode==='local'){localLogo=image;logoNote.textContent='Temporary preview only; the image will not be saved.';}else{storedLogo=image;localLogo='';logoChange={action:'replace',image};logoNote.textContent='Save print design to upload this logo privately.';}if(mode==='cloud'){for(const f of ['a4','a4-live','half-a4'])state.designs[f].showCoupleLogo=true;}else state.designs[selector.value].showCoupleLogo=true;draw();}catch(e){logoNote.textContent=e.message;}finally{logoInput.value='';}});
+removeLogo.addEventListener('click',()=>{if(!canEditCanvas()||saveButton.disabled)return;storedLogo='';localLogo='';logoChange={action:'remove'};draw();logoNote.textContent='Save print design to remove the reference. Older approved versions are preserved.';});
+clearLocal.addEventListener('click',()=>{if(saveButton.disabled)return;localLogo='';draw();logoNote.textContent='Temporary logo cleared.';});
+logoVisible.addEventListener('change',()=>{if(!canEditCanvas()||saveButton.disabled)return;state.designs[selector.value].showCoupleLogo=logoVisible.checked;draw();});
+const canvasTools=document.createElement('div');canvasTools.id='lab-canvas-tools';canvasTools.hidden=true;canvasTools.setAttribute('aria-label','Live canvas preview zoom');
+const canvasLabel=document.createElement('strong');canvasLabel.textContent='Live Canvas Preview · edit headings / drag dishes within a course';
+const zoomOut=document.createElement('button'),zoomIn=document.createElement('button'),fitBtn=document.createElement('button'),expandBtn=document.createElement('button'),zoomText=document.createElement('span');
+for(const [b,label,aria] of [[zoomOut,'−','Zoom out'],[zoomIn,'+','Zoom in'],[fitBtn,'Fit Screen','Fit screen'],[expandBtn,'Expand preview','Expand preview']]){b.type='button';b.textContent=label;b.setAttribute('aria-label',aria);}
+zoomText.setAttribute('aria-live','polite');canvasTools.append(canvasLabel,zoomOut,zoomText,zoomIn,fitBtn,expandBtn);workspace.before(canvasTools);
+let canvasZoom=null;
+function fitPrintCanvas(){if(!printStudio||selector.value==='summary'||!output.clientWidth)return;const page=paper.querySelector('.print-sheet');if(!page)return;const width=page.offsetWidth||794,height=page.offsetHeight||1123;const scale=canvasZoom===null?Math.max(.1,Math.min(1,(output.clientWidth-24)/width,(Math.max(240,output.clientHeight)-24)/height)):canvasZoom;paper.style.zoom=String(scale);zoomText.textContent=Math.round(scale*100)+'%';}
+const setZoom=delta=>{const prior=Number(paper.style.zoom)||1;canvasZoom=Math.max(.2,Math.min(1.5,prior+delta));fitPrintCanvas();};
+zoomOut.addEventListener('click',()=>setZoom(-.1));zoomIn.addEventListener('click',()=>setZoom(.1));fitBtn.addEventListener('click',()=>{canvasZoom=null;fitPrintCanvas();});
+expandBtn.addEventListener('click',()=>{const expanded=workspace.dataset.expanded!=='yes';workspace.dataset.expanded=expanded?'yes':'no';expandBtn.setAttribute('aria-pressed',String(expanded));expandBtn.textContent=expanded?'Show controls':'Expand preview';canvasZoom=null;requestAnimationFrame(fitPrintCanvas);});
+window.addEventListener('resize',()=>{if(printStudio&&selector.value!=='summary')requestAnimationFrame(fitPrintCanvas);});
+
+
+const liveTotals=document.createElement('section');liveTotals.id='lab-live-totals';
+function refreshLiveTotals(){
+ liveTotals.replaceChildren();const heading=document.createElement('h3');heading.textContent='Meal-wise consolidated declarations';liveTotals.append(heading);
+ const labels=values=>[...new Map(values.filter(v=>typeof v==='string'&&v.trim()&&!/^[-–—]+$/.test(v.trim())).map(v=>[v.trim().toLowerCase(),v.trim()])).values()].sort((a,b)=>a.localeCompare(b));
+ for(const meal of eventSessions){const rows=eventRecords.filter(i=>i.sessionId===meal.id);if(!rows.length)continue;const p=document.createElement('p'),name=document.createElement('strong');name.textContent=meal.name+': ';p.append(name,document.createTextNode('Declared: '+(labels(rows.flatMap(i=>i.allergens||[])).join(', ')||'No entries recorded — verify')+' · May contain: '+(labels(rows.flatMap(i=>i.mayContain||[])).join(', ')||'No entries recorded — verify')));liveTotals.append(p);}
+ const note=document.createElement('p');note.textContent='Draft only. Empty or missing declarations must be verified; not confirmation of absence.';liveTotals.append(note);
+}
+function fitWorkingSummary(){if(selector.value!=='summary'||!active||!output.clientWidth)return;try{ragaSummaryZoomMode='manual';ragaSummaryZoomScale=Math.max(.2,Math.min(1,(output.clientWidth-20)/794));fitSummaryScreen();}catch{}}
+new ResizeObserver(fitWorkingSummary).observe(output);
+new MutationObserver(()=>{if(active&&selector.value==='summary'){refreshLiveTotals();fitWorkingSummary();}}).observe(summary,{childList:true,subtree:true});
+
+const nativeProofPrint=window.print.bind(window);
+window.print=()=>{status.textContent='Printing disabled in local QA preview.';};
+let proofReview=null,proofPending='',proofVerified='',proofExpires=0;
+const proofButton=document.createElement('button');proofButton.type='button';proofButton.hidden=true;proofButton.textContent='Verify staging print proof';saveStatus.after(proofButton);
+const proofNote=document.createElement('span');proofNote.hidden=true;saveStatus.after(proofNote);
+const servicePrint=()=>productionPrintAllowed(new URL(location.href).origin,printReviewOnly)&&proofReview?.productionPrintReady===true&&new URLSearchParams(location.search).get('production-print')==='1';
+const proofEnabled=()=>servicePrint()||stagingProofAllowed(new URL(location.href).origin,printReviewOnly)&&new URLSearchParams(location.search).get('staging-proof')==='1';
+function resetProof(){proofPending='';proofVerified='';proofExpires=0;proofButton.disabled=false;proofButton.textContent=servicePrint()?'Verify approved service print':'Verify staging print proof';}
+function proofControls(){const entry=proofFormatEntry(proofReview,selector.value);proofButton.hidden=!proofEnabled()||!entry;proofNote.hidden=!proofEnabled();if(proofEnabled()&&!entry)proofNote.textContent='Select a non-empty service format with complete saved assignments.';if(!proofPending&&!proofVerified)proofButton.textContent=servicePrint()?'Verify approved service print':'Verify staging print proof';}
+function printStagingProof(){
+ const fmt=selector.value,entry=proofFormatEntry(proofReview,fmt);
+ if(!proofEnabled()||!entry||proofVerified!==fmt||Date.now()>proofExpires)throw Error('Verify the approved snapshot again.');
+ // Restore the verified snapshot instead of trusting a mutable preview.
+ const design=proofReview.savedDraft.designs||{};
+ if(servicePrint()){for(const d of Object.values(design)){if(d.coupleLogoRef&&!proofReview.logoImages?.[d.coupleLogoRef]||d.aiBorderRef&&!proofReview.artworkImages?.[d.aiBorderRef])throw Error('Approved image unavailable. Printing blocked.');}}
+ loadDraft(validateRendererPreviewPackage(proofReview.savedDraft),design);selector.value=fmt;draw();
+ if((state.formatMenus[fmt]||[]).length!==entry.dishes)throw Error('Original renderer dish count differs from the approved manifest.');
+ const root=document.createElement('div');root.id='raga-single-print-root';document.getElementById(root.id)?.remove();document.body.append(root);document.body.classList.add('lab-staging-proof-print');
+ const cleanup=()=>{root.remove();document.body.classList.remove('lab-staging-proof-print');window.removeEventListener('afterprint',cleanup);resetProof();};
+ try{
+  renderPreview(root);
+  const sheets=[...root.querySelectorAll(':scope > .print-sheet')];if(!sheets.length||hasMenuPrintOverflow(root))throw Error('Original layout is empty or text overflows. Correct the design before service printing.');
+  const tags={'a8-grid':'.paper-a8-single','foldtags-grid':'.paper-foldtags-single','a6-grid':'.paper-a6-single','canape-grid':'.paper-canape-single'};
+  const cards=tags[fmt]?[...root.querySelectorAll(tags[fmt])]:[];
+  if(entry.tagCopies!==null&&cards.length!==entry.tagCopies)throw Error('Original tag count differs from the approved manifest.');
+  if(!servicePrint())for(const node of [...sheets,...cards]){const stamp=document.createElement('span');stamp.className='lab-proof-stamp';stamp.textContent='STAGING PROOF — NOT FOR SERVICE';node.style.position='relative';node.append(stamp);}
+  readOnly(root);resetProof();proofButton.disabled=true;window.addEventListener('afterprint',cleanup,{once:true});nativeProofPrint();
+ }catch(e){cleanup();throw e;}
+}
+
+window.open=()=>null;
+document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault();},true);
+document.addEventListener('submit',e=>e.preventDefault(),true);
+function readOnly(target){for(const el of target.querySelectorAll('[contenteditable]'))el.setAttribute('contenteditable','false');target.inert=true;}
+// Native renderer nodes are regenerated after every style change. Reapply the same
+// narrow editing policy every time, including after the original event handlers.
+const canEditCanvas=()=>printStudio&&editing&&!printReviewOnly&&linkedRevision!==null&&selector.value!=='summary';
+function enableDraftCanvas(){
+ if(!canEditCanvas()){readOnly(paper);return;}
+ paper.inert=false;
+ for(const n of paper.querySelectorAll('[contenteditable]')){
+  const key=n.dataset.printCopy;
+  n.setAttribute('contenteditable',['printEventTitle','clientCoupleTitle','tableMenuHeading','menuHeading'].includes(key)?'plaintext-only':'false');
+  if(key){n.removeAttribute('oninput');n.removeAttribute('onblur');n.title='Edit printed heading only';}
+ }
+ for(const n of paper.querySelectorAll('.canvas-remove-class'))n.hidden=true;
+ for(const n of paper.querySelectorAll('[data-preview-drag-uid]'))n.title='Drag to reorder within the same meal and course';
+}
+new MutationObserver(()=>{if(paper.isConnected)enableDraftCanvas();}).observe(paper,{childList:true,subtree:true});
+paper.addEventListener('input',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();},true);
+paper.addEventListener('focusout',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();const key=n.dataset.printCopy;const value=n.innerText.replace(/\s+/g,' ').trim();const patch=draftDesigns({[selector.value]:{[key]:value}})[selector.value];if(Object.hasOwn(patch,key)){Object.assign(state.designs[selector.value],patch);draw();}else{draw();status.textContent='Heading not saved: use plain text, up to 180 characters.';}},true);
+paper.addEventListener('keydown',e=>{if(canEditCanvas()&&e.key==='Enter'&&e.target.closest('[data-print-copy]')){e.preventDefault();e.target.blur();}},true);
+let draggingPrintUid='';
+paper.addEventListener('dragstart',e=>{const h=e.target.closest('[data-preview-drag-uid]');if(!h||!canEditCanvas())return;e.stopImmediatePropagation();draggingPrintUid=h.dataset.previewDragUid;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',draggingPrintUid);},true);
+paper.addEventListener('dragover',e=>{if(canEditCanvas()&&draggingPrintUid&&e.target.closest('[data-preview-drop-item-uid]')){e.preventDefault();e.stopImmediatePropagation();e.dataTransfer.dropEffect='move';}},true);
+paper.addEventListener('drop',e=>{if(!draggingPrintUid||!canEditCanvas())return;e.preventDefault();e.stopImmediatePropagation();const target=e.target.closest('[data-preview-drop-item-uid]');try{if(target){eventRecords=reorderPrintItems(eventRecords,draggingPrintUid,target.dataset.previewDropItemUid);draw();refreshPrintPicker();}}catch(err){status.textContent=err.message;}finally{draggingPrintUid='';}},true);
+paper.addEventListener('dragend',()=>{draggingPrintUid='';},true);
+function draw(){
+ if(!active)return;
+ const fmt=selector.value;output.replaceChildren();
+ if(fmt==='summary'){
+  output.append(summary,liveTotals);renderEventSummary();refreshLiveTotals();fitWorkingSummary();readOnly(summary);showEditors();
+  status.textContent='Original summary · revision '+active.sourceRevision+' · '+($('summary-page-count')?.textContent||'fit not checked')+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT');return;
+ }
+ // Only render dishes eligible for the selected format according to original rules.
+ for(const item of eventRecords){const meal=eventSessions.find(s=>s.id===item.sessionId);item.printFormats=meal&&ragaAllowedFormats(meal,item.menuCourse).includes(fmt)&&(!Array.isArray(item.draftPrintFormats)||item.draftPrintFormats.includes(fmt))?[fmt]:[];item.tagCopies={...(item.draftTagCopies||{})};}
+ normalizeEventFormatRecords();output.append(paper);applyLogoPreview();setLayout(fmt);if(canEditCanvas())enableDraftCanvas();else readOnly(paper);showEditors();syncLogoPanel();if(printStudio)requestAnimationFrame(fitPrintCanvas);
+ const n=eventRecords.filter(x=>x.printFormats.includes(fmt)).length;
+ status.textContent=n?('Original '+selector.selectedOptions[0].text+' · '+n+' selected / eligible dishes'+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT')):'No dishes in this saved menu are eligible for this format. Choose another menu or format.';
+ if(!n&&!printStudio)output.replaceChildren();
+}
+function loadDraft(value,designs={}){
+ if(!initialDesigns)initialDesigns=structuredClone(state.designs);
+ const candidate=structuredClone(value.snapshot);
+ candidate.designs=structuredClone(initialDesigns);
+ for(const [fmt,design] of Object.entries(draftDesigns(designs))){Object.assign(candidate.designs[fmt]||{},design);if(design.aiBorderRef&&artworkImages[design.aiBorderRef])candidate.designs[fmt].aiBorderImage=artworkImages[design.aiBorderRef];}
+ if(!restoreEventSnapshot(candidate))throw Error('Draft loading cancelled');
+ state.event.planningEventNo=value.snapshot.planningEventNo||'';
+ state.masterDB=structuredClone(value.snapshot.items);
+ active=structuredClone(value);editing=false;toggle.disabled=false;selector.disabled=false;selector.value='summary';draw();
+}
+const nonce=new URLSearchParams(location.hash.slice(1)).get('handoff');
+const peer=window.opener;
+if(peer&&validNonce(nonce)){
+ const reply=(type,message)=>peer.postMessage({protocol:PROTOCOL,nonce,type,message},MAIN);
+ const receive=e=>{
+  if(!match(e,MAIN,peer,nonce,'draft'))return;
+  window.removeEventListener('message',receive);
+  history.replaceState(null,'',location.pathname+location.search);
+  try{
+   const envelope=e.data.draft;
+   const saved=envelope?.savedDraft;
+   printReviewOnly=envelope?.printReviewOnly===true;printStudio=envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio;
+   if(printReviewOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
+   artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
+   loadDraft(validateRendererPreviewPackage(saved||envelope),saved?.designs||{});
+   if(printReviewOnly){
+    linkedRevision=null;editing=false;toggle.hidden=true;toggle.disabled=true;saveButton.hidden=true;saveButton.disabled=true;$('lab-file').disabled=true;$('lab-file').closest('label').hidden=true;
+    const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Original Print Studio · approved snapshot review';
+    saveStatus.textContent='Event Sheet revision '+envelope.sheetRevision+' · Menu revision '+envelope.menuRevision+' · READ ONLY — '+(envelope.productionPrintReady===true?'verify approved service print':'printing restricted');
+    const manifest=document.createElement('section');manifest.className='lab-print-manifest';const label=document.createElement('strong');label.textContent='Saved format assignments';manifest.append(label);
+    for(const f of envelope.manifest.formats){const row=document.createElement('p');row.textContent=f.name+': '+f.dishes+' dish(es)'+(f.tagCopies===null?'':' · '+f.tagCopies+' tag copies');manifest.append(row);}
+    const missing=envelope.manifest.unassigned||[];if(missing.length){const info=document.createElement('p');info.textContent=missing.length+' dish(es) have no explicit print assignments. They will not appear in the original service format previews.';manifest.append(info);const detail=document.createElement('details');const sum=document.createElement('summary');sum.textContent='Review missing assignments';detail.append(sum);for(const item of missing){const row=document.createElement('p');row.textContent=[item.meal,item.course,item.dish,item.reason].join(' · ');detail.append(row);}manifest.append(detail);}
+    saveStatus.after(manifest);proofReview=structuredClone(envelope);delete proofReview.printStudio;selector.value=printStudio?(envelope.manifest.formats.find(f=>f.dishes>0)?.id||'summary'):'summary';if(![...selector.options].some(o=>o.value===selector.value))selector.value='summary';draw();proofControls();reply('rendered');return;
+   }
+   const standalone=typeof envelope.standaloneFormat==='string'&&[...selector.options].some(o=>o.value===envelope.standaloneFormat&&o.value!=='summary');
+   if(standalone){
+    basic.hidden=false;pro.hidden=true;designMode='basic';saveButton.hidden=true;saveStatus.textContent='Standalone Basic preview — not saved or approved.';$('lab-file').disabled=true;
+    for(const option of selector.options)option.hidden=option.value!=='summary'&&option.value!==envelope.standaloneFormat;
+    selector.value=envelope.standaloneFormat;draw();
+   }else{basic.hidden=true;pro.hidden=false;designMode='pro';}
+   if(Number.isSafeInteger(envelope?.draftRevision)&&envelope.draftRevision>=0){
+    linkedRevision=envelope.draftRevision;saveButton.disabled=false;$('lab-file').disabled=true;
+    masterDefaults=envelope.catalog?.defaults||null;
+    const defaultsNotice=document.createElement('p');defaultsNotice.className='lab-defaults-note';defaultsNotice.textContent=masterDefaults?.status==='configured'?'Master Settings meal defaults loaded · revision '+masterDefaults.revision+' · New dishes only unless you apply defaults to all.':masterDefaults?.status==='unavailable'?'Master Settings unavailable — original print defaults are used.':'No shared meal defaults configured — original print defaults are used.';printBox.prepend(defaultsNotice);
+    const catalog=buildDraftCatalog(envelope.catalog?.items||[]);dishCatalogue=catalog.items;catalogueExcluded=(envelope.catalog?.excluded||0)+catalog.excluded;editing=true;refreshBuilder();showEditors();fitWorkingSummary();
+    saveStatus.textContent=saved?'Restored unified D1 draft, revision '+linkedRevision:'New linked draft — not yet saved. (Save contract v3)';
+    // Images are not part of this first save contract. Do not offer linked
+    // image uploads that would be silently lost on reopening.
+    const lockImages=()=>{for(const input of styleControls?.querySelectorAll('input[type=file]')||[]){input.disabled=true;const label=input.closest('label');if(label)label.hidden=true;}};
+    lockImages();if(styleControls)new MutationObserver(lockImages).observe(styleControls,{childList:true,subtree:true});
+    if(printStudio){
+     const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Print Studio · Styling & Graphics';
+     const formats=Array.from(selector.options).map(o=>o.value).filter(f=>f!=='summary');
+     const eligible=f=>eventRecords.some(i=>{const m=eventSessions.find(x=>x.id===i.sessionId);return m&&ragaAllowedFormats(m,i.menuCourse).includes(f)&&(!Array.isArray(i.draftPrintFormats)||i.draftPrintFormats.includes(f));});
+     lastFormat=formats.find(eligible)||formats[0]||'a4';
+     const summaryOption=Array.from(selector.options).find(o=>o.value==='summary');if(summaryOption)summaryOption.hidden=true;
+     saveButton.textContent='Save print design';saveStatus.textContent='Saved Event Sheet menu · styling and print assignments only';
+     workSelect('style');
+    }
+   }
+   reply('rendered');
+  }
+  catch(error){status.textContent='Preview unavailable: '+error.message;reply('error',error.message);}
+ };
+ window.addEventListener('message',receive);
+ proofButton.addEventListener('click',()=>{
+  if(!proofEnabled()||!proofFormatEntry(proofReview,selector.value))return;
+  if(proofVerified===selector.value&&Date.now()<=proofExpires){try{printStagingProof();proofNote.textContent=servicePrint()?'Approved snapshot sent to print dialogue. Verify physical layout.':'Watermarked staging proof only. Check the PDF or physical layout.';}catch(error){resetProof();proofNote.textContent=error.message;}return;}
+  resetProof();proofPending=selector.value;proofButton.disabled=true;proofNote.textContent='Rechecking approved revision and print manifest…';peer.postMessage({protocol:PROTOCOL,nonce,type:'proof-check',format:proofPending},MAIN);const requested=proofPending;setTimeout(()=>{if(proofPending===requested){resetProof();proofNote.textContent='Verification timed out. Try again.';}},15000);
+ });
+ window.addEventListener('message',e=>{
+  if(!proofEnabled())return;
+  if(match(e,MAIN,peer,nonce,'proof-checked')&&proofPending&&e.data.format===proofPending&&selector.value===proofPending){proofVerified=proofPending;proofPending='';proofExpires=Date.now()+30000;proofButton.disabled=false;proofButton.textContent=servicePrint()?'Print approved menu / Save as PDF':'Print watermarked proof / Save as PDF';proofNote.textContent=servicePrint()?'Verified. Print within 30 seconds.':'Verified. Print within 30 seconds; proof is not for service.';}
+  if(match(e,MAIN,peer,nonce,'proof-error')){resetProof();proofNote.textContent=String(e.data.message||'Proof verification failed');}
+ });
+ window.addEventListener('message',e=>{
+  if(match(e,MAIN,peer,nonce,'saved')){
+   linkedRevision=e.data.result.revision;if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveStatus.textContent='Saved to unified D1 · draft revision '+linkedRevision+' · not approved.';
+  }else if(match(e,MAIN,peer,nonce,'save-error')){saveButton.disabled=false;saveStatus.textContent='Save failed: '+e.data.message;}
+ });
+ aiGenerate.addEventListener('click',()=>{if(!stagingProofAllowed(new URL(location.href).origin,true)&&!productionPrintAllowed(new URL(location.href).origin,true)){artMessage.textContent='AI generation requires an enabled HTTPS deployment.';return;}if(!canEditCanvas()||!AI_ART_FORMATS.includes(selector.value)||aiPending||saveButton.disabled)return;const prompt=aiPrompt.value.trim();if(prompt.length<3){artMessage.textContent='Describe your theme first.';return;}aiPending=true;aiGenerate.disabled=true;saveButton.disabled=true;aiChoices.replaceChildren();artMessage.textContent='Generating artwork…';peer.postMessage({protocol:PROTOCOL,nonce,type:'ai-generate',prompt,format:selector.value,expectedRevision:linkedRevision},MAIN);});
+ window.addEventListener('message',async e=>{
+  if(!aiPending)return;
+  if(match(e,MAIN,peer,nonce,'ai-error')){aiPending=false;aiGenerate.disabled=false;saveButton.disabled=false;artMessage.textContent=e.data.message;return;}
+  if(!match(e,MAIN,peer,nonce,'ai-generated'))return;
+  try{const fmt=e.data.format,styles=await frameVariants(e.data.image);if(!canEditCanvas()||selector.value!==fmt)throw Error('Format changed. Generate again on the selected format.');for(const v of styles){const b=button(v.name),img=document.createElement('img');img.src=v.png;img.alt=v.name;img.style.cssText='width:80px;height:80px;object-fit:contain';b.prepend(img);b.addEventListener('click',()=>{if(selector.value!==fmt||saveButton.disabled)return;applyImportedArt(v.png);Object.assign(state.designs[fmt],{accentColor:v.color,aiFrameBandMm:v.band});draw();});aiChoices.append(b);}artMessage.textContent='Choose a frame, then save the print design to retain it privately.';}
+  catch(error){artMessage.textContent=error.message;}finally{aiPending=false;aiGenerate.disabled=false;saveButton.disabled=false;}
+ });
+ saveButton.addEventListener('click',()=>{
+  if(printReviewOnly||!active||linkedRevision===null||peer.closed||aiPending)return;
+  try{
+   const draft=prepareRendererDraft(active,eventSnapshot(),state.designs);if(printStudio&&logoChange)draft.logoChange=logoChange;
+   saveButton.disabled=true;saveStatus.textContent='Saving through the authenticated Operations Studio…';
+   peer.postMessage({protocol:PROTOCOL,nonce,type:'save',draft,expectedRevision:linkedRevision},MAIN);
+  }catch(error){saveStatus.textContent='Cannot save (v3): '+error.message;}
+ });
+ reply('ready');
+}
+selector.addEventListener('change',()=>{resetProof();proofControls();try{if(linkedRevision!==null){if(menuBuildOnly)selector.value='summary';workView=selector.value==='summary'?(printStudio?'print':editing?'build':'summary'):(printStudio&&workView==='print'?'print':'style');if(selector.value!=='summary')lastFormat=selector.value;}draw();}catch(e){status.textContent='Renderer error: '+e.message;}});
+$('lab-file').addEventListener('change',async e=>{
+ if(printReviewOnly)return;
+ try{
+  const file=e.target.files?.[0];if(!file)return;if(file.size>5_000_000)throw Error('Preview file too large');
+  const value=validateRendererPreviewPackage(JSON.parse(await file.text()));
+  loadDraft(value);
+ }catch(error){status.textContent='Preview unavailable: '+error.message;}
+ finally{e.target.value='';}
+});

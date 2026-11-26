@@ -1,0 +1,182 @@
+import {validateRendererPreviewPackage,allowedDraftFormats} from './menu-renderer-preview-package.mjs';
+// Draft-only, allowlisted presentation properties. No external URLs, raw HTML,
+// executable image formats, approval, master records or executable configuration.
+// Only bounded PNG artwork is allowed for the three original full-sheet formats.
+export const FORMATS=['a4','a4-live','half-a4','a8-grid','foldtags-grid','a6-grid','canape-grid'];
+const one=(...values)=>v=>values.includes(v);
+const num=(min,max)=>v=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
+const bool=v=>typeof v==='boolean';
+const color=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+const font=one('font-serif','font-cormorant','font-script','font-montserrat','font-sans');
+const casing=one('title','upper','sentence','lower','original');
+const plain=v=>typeof v==='string'&&v.length<=180&&!/[<>\x00-\x1f]/.test(v);
+const rules={titleFont:font,bodyFont:font,textColor:color,accentColor:color,bgColor:color,borderColor:color,foldTagsDividerColor:color,
+ titleFontSize:num(10,72),dishNameFontSize:num(10,72),descFontSize:num(10,72),allergenFontSize:num(10,72),autoFitText:bool,showDescription:bool,
+ dishTextCase:casing,descriptionTextCase:casing,allergenTextCase:casing,borderStyle:one('double','solid','dashed','triple','none'),borderWidth:num(.2,5),borderOutsetCm:num(.2,.5),
+ logoWidth:num(20,400),a4LogoWidth:num(20,400),halfLogoWidth:num(20,400),canapeLogoWidth:num(20,400),coupleLogoWidth:num(20,400),showCoupleLogo:bool,coupleOffsetX:num(-250,250),coupleOffsetY:num(-250,250),coupleLogoRef:v=>typeof v==='string'&&(v===''||/^[a-f0-9]{64}$/.test(v)),
+ halfTitleTop:num(0,150),halfVenueBottom:num(0,500),foldTagsPanelInsetMm:num(1,8),foldTagsDividerWidthMm:num(.2,2),foldTagsLogoWidth:num(20,120),liveTitle:plain};
+export const AI_ART_FORMATS=Object.freeze(['a4','a4-live','half-a4']);
+export function validFramePng(v){
+ if(v==='')return true;
+ if(typeof v!=='string'||v.length>45000||!/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(v))return false;
+ try{const b=atob(v.slice(22));if(b.length<33||b.slice(12,16)!=='IHDR')return false;const n=i=>[0,1,2,3].reduce((a,j)=>a*256+b.charCodeAt(i+j),0);return n(16)>0&&n(16)<=1024&&n(20)>0&&n(20)<=1024;}catch{return false;}
+}
+export function reorderPrintItems(items,from,to){
+ const a=items.findIndex(i=>i.eventUid===from),b=items.findIndex(i=>i.eventUid===to);
+ if(a<0||b<0||a===b)return items.slice();
+ const x=items[a],y=items[b];if(x.sessionId!==y.sessionId||x.menuCourse!==y.menuCourse)throw Error('Move dishes between courses in Event Sheet / Pro Menu Studio.');
+ const slots=items.map((r,i)=>r.sessionId===x.sessionId&&r.menuCourse===x.menuCourse?i:-1).filter(i=>i>=0);
+ const ordered=slots.map(i=>items[i]);ordered.splice(slots.indexOf(b),0,...ordered.splice(slots.indexOf(a),1));
+ const out=items.slice();slots.forEach((i,j)=>out[i]=ordered[j]);return out;
+}
+const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+export function draftDesigns(designs){
+ if(!object(designs))throw Error('Invalid design settings');
+ const result={};
+ for(const fmt of FORMATS){
+  if(!Object.hasOwn(designs,fmt))continue;
+  if(!object(designs[fmt]))throw Error('Invalid format settings');
+  const clean={};for(const [key,valid] of Object.entries(rules)){
+   if(!Object.hasOwn(designs[fmt],key))continue;
+   const value=designs[fmt][key];
+   // Older format defaults may be outside today’s editable control limits.
+   // Never persist unsafe or unsupported values; unsupported fields stay defaults.
+   if(valid(value))clean[key]=value;
+  }
+  for(const key of ['printEventTitle','menuHeading','tableMenuHeading','clientCoupleTitle','clientWelcomeMessage'])if(plain(designs[fmt][key]))clean[key]=designs[fmt][key];
+  if(one('none','fine-line','corner-flourish','art-deco','botanical','ai-hires')(designs[fmt].frameMotif))clean.frameMotif=designs[fmt].frameMotif;
+  if(AI_ART_FORMATS.includes(fmt)){const ref=designs[fmt].aiBorderRef;if(typeof ref==='string'&&/^[a-f0-9]{64}$/.test(ref))clean.aiBorderRef=ref;else if(validFramePng(designs[fmt].aiBorderImage))clean.aiBorderImage=designs[fmt].aiBorderImage;if(num(3,9)(designs[fmt].aiFrameBandMm))clean.aiFrameBandMm=designs[fmt].aiFrameBandMm;}
+  result[fmt]=clean;
+ }return result;
+}
+export function normalizeSavedDraft(value){
+ if(!object(value)||!object(value.snapshot)||!Array.isArray(value.snapshot.items))throw Error('Invalid draft');
+ const items=value.snapshot.items.map(item=>{
+  if(!object(item))throw Error('Invalid item');
+  const override=item.dietaryOverride;
+  if(override!=null&&override!==''&&!['none','vegan','vegetarian'].includes(override))throw Error('Invalid dietary override');
+  return {...item,dietaryType:override||item.dietaryType};
+ });
+ const clean=validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:value.sourceRevision,snapshot:{...value.snapshot,items}});
+ // Require the user to review unknown labels before any future approval workflow.
+ // This module does not grant approval, and never updates the dish master.
+ return {...clean,designs:draftDesigns(value.designs)};
+}
+
+// Only draft fields exposed by this local editor are writable. The renderer
+// mutates its session defaults as it renders each format; those are not edits.
+export function prepareRendererDraft(active, snapshot, designs){
+ const base=validateRendererPreviewPackage(active);
+ if(!object(snapshot)||!Array.isArray(snapshot.sessions)||!Array.isArray(snapshot.items))throw Error('Invalid renderer draft');
+ const expected=new Map(base.snapshot.sessions.map(s=>[s.id,s]));
+ if(snapshot.sessions.length!==expected.size)throw Error('Meal sections changed; reopen the Event Sheet draft');
+ const seen=new Set();
+ const sessions=snapshot.sessions.map(rendered=>{
+  if(!object(rendered)||seen.has(rendered.id)||!expected.has(rendered.id))throw Error('Meal sections changed; reopen the Event Sheet draft');
+  seen.add(rendered.id);
+  const original=expected.get(rendered.id);
+  if(rendered.serviceMode!==original.serviceMode)throw Error('Meal serving mode changed; reopen the Event Sheet draft');
+  // The summary editor supports meal/course times but not service selection.
+  // Reuse the immutable validated handoff, not the native internal map.
+  return {...original,time:rendered.time??original.time,courseTimes:rendered.courseTimes??original.courseTimes};
+ });
+ return normalizeSavedDraft({sourceRevision:base.sourceRevision,snapshot:{...base.snapshot,sessions,items:snapshot.items},designs});
+}
+
+// Compact Basic design controls use the same format-scoped save allowlist as Pro.
+
+// Event-local dish builder. Only declared, unambiguous active master entries
+// are offered. The catalogue is a read-only handoff, not a saved draft field.
+const masterKey=v=>typeof v==='string'?v.trim().replace(/\s+/g,' ').toLowerCase():'';
+export function buildDraftCatalog(masters){
+ if(!Array.isArray(masters)||masters.length>5000)throw Error('Invalid dish catalogue');
+ const active=masters.filter(m=>object(m)&&!m.archived),names=new Map(),ids=new Map();
+ for(const m of active){const k=masterKey(m.name);names.set(k,(names.get(k)||0)+1);ids.set(m.id,(ids.get(m.id)||0)+1);}
+ const rows=[];
+ for(const m of active){
+  const k=masterKey(m.name);if(!k||names.get(k)!==1||ids.get(m.id)!==1)continue;
+  if(!['vegan','vegetarian','not_specified','none'].includes(m.dietaryType))continue;
+  if(![m.allergens,m.mayContain].every(a=>Array.isArray(a)&&a.every(v=>typeof v==='string'&&v.trim())))continue;
+  try{
+   const item={id:m.id,name:m.name,category:m.category??'',subcategory:m.subcategory??'',desc:m.desc??'',allergens:m.allergens,mayContain:m.mayContain,dietaryType:m.dietaryType==='not_specified'?'none':m.dietaryType,sessionId:'catalogue',menuCourse:'Other'};
+   const clean=validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:1,snapshot:{format:'ragasaan-event-v2',sessions:[{id:'catalogue',name:'Catalogue',serviceMode:'Buffet'}],items:[item]}}).snapshot.items[0];
+   const {id,name,category,subcategory,desc,allergens,mayContain,dietaryType}=clean;
+   rows.push({id,name,category,subcategory,desc,allergens,mayContain,dietaryType});
+  }catch{ /* Exclude malformed master entries, never invent declarations. */ }
+ }
+ return {items:rows,excluded:masters.length-rows.length};
+}
+export function searchDraftCatalog(catalog,query){const q=masterKey(query);const matches=catalog.filter(d=>masterKey([d.name,d.category,d.subcategory].join(' ')).includes(q));return {items:matches.slice(0,80),total:matches.length};}
+export function builderCourses(session){
+ if(session?.serviceMode==='Plated Service')return ['Canapé','Live Station','Starter','Main Course','Dessert'];
+ if(session?.serviceMode==='Canapé')return ['Canapé'];
+ if(session?.serviceMode==='Live Station')return ['Live Station'];
+ if(['Buffet','Thali','Bowl Food','Other'].includes(session?.serviceMode))return ['Other'];
+ return session?.serviceMode==='Multi Stations'&&Array.isArray(session.stations)?session.stations.map(st=>'station:'+st.id):[];
+}
+const changeableCourses=['Starter','Main Course','Dessert'];
+export function builderCourseService(session,course,service){
+ if(session?.serviceMode!=='Plated Service'||!changeableCourses.includes(course)||!['Plated Service','Buffet','Bowl Food','Thali'].includes(service))throw Error('Unsupported course service');
+ return {...session,courseServices:{...(session.courseServices||{}),[course]:service}};
+}
+export function createBuilderDish(catalog,id,session,course,items,uid){
+ if(!builderCourses(session).includes(course))throw Error('Unsupported meal course');
+ if(!Array.isArray(items)||items.length>=5000)throw Error('Menu dish limit reached');
+ if(items.some(x=>x.id===id&&x.sessionId===session.id&&x.menuCourse===course))throw Error('Dish already selected for this course');
+ const master=catalog.find(x=>x.id===id);if(!master)throw Error('Choose a valid declared master dish');
+ const clean=buildDraftCatalog([master]).items[0];if(!clean)throw Error('Master dish declaration requires review');
+ return {...clean,eventUid:uid,sessionId:session.id,menuCourse:course,serviceType:'',printFormats:[],tagCopies:{}};
+}
+
+// Explicit structural edits are allowed only through these draft commands.
+// The Event Sheet/Planning record is never changed by a designer save.
+const mealModes=['Buffet','Thali','Multi Stations','Plated Service','Bowl Food','Canapé','Live Station','Other'];
+const safeName=(v,max=100)=>typeof v==='string'&&v.trim()&&v.length<=max&&!/[<>\x00-\x1f]/.test(v);
+const safeKey=v=>typeof v==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(v);
+export function changeDraftMeal(active,rendered,designs,action){
+ const current=prepareRendererDraft(active,rendered,designs),snap=current.snapshot;
+ const sessions=snap.sessions,items=snap.items;
+ const meal=sessions.find(m=>m.id===action.mealId);
+ const mode=action.mode;
+ const duplicateName=(name,id)=>sessions.some(m=>m.id!==id&&m.name.toLowerCase()===name.toLowerCase());
+ if(action.type==='add-meal'){
+  if(!safeKey(action.id)||!safeName(action.name)||!mealModes.includes(mode)||action.name.trim().toLowerCase()==='reception'||sessions.some(m=>m.id===action.id)||duplicateName(action.name.trim(),''))throw Error('Invalid or duplicate meal section');
+  sessions.push({id:action.id,name:action.name.trim(),time:action.time||'',serviceMode:mode,courseTimes:{},courseServices:{},...(mode==='Multi Stations'?{stations:[{id:'station-1',name:'Station 1'}]}:{})});
+ }else{
+  if(!meal)throw Error('Choose a meal section');
+  const used=items.filter(i=>i.sessionId===meal.id);
+  if(action.type==='edit-meal'){
+   if(!safeName(action.name)||!mealModes.includes(mode)||action.name.trim().toLowerCase()==='reception'||duplicateName(action.name.trim(),meal.id))throw Error('Invalid or duplicate meal section');
+   if(mode!==meal.serviceMode&&used.length)throw Error('Remove or reassign the dishes before changing the meal service mode');
+   meal.name=action.name.trim();meal.time=action.time||'';
+   if(mode!==meal.serviceMode){meal.serviceMode=mode;meal.courseTimes={};meal.courseServices={};delete meal.stations;if(mode==='Multi Stations')meal.stations=[{id:'station-1',name:'Station 1'}];}
+  }else if(action.type==='remove-meal'){
+   if(used.length||sessions.length===1)throw Error('Remove the dishes first and keep at least one meal section');
+   snap.sessions=sessions.filter(m=>m.id!==meal.id);
+  }else if(['add-station','edit-station','remove-station'].includes(action.type)){
+   if(meal.serviceMode!=='Multi Stations'||!Array.isArray(meal.stations))throw Error('Choose a named multi-station buffet');
+   if(action.type==='add-station'){
+    if(!safeKey(action.id)||!safeName(action.name))throw Error('Invalid buffet station');meal.stations.push({id:action.id,name:action.name.trim()});
+   }else{
+    const st=meal.stations.find(x=>x.id===action.id);if(!st)throw Error('Choose a buffet station');
+    if(action.type==='edit-station'){if(!safeName(action.name))throw Error('Invalid station name');st.name=action.name.trim();}
+    else {if(meal.stations.length===1||used.some(i=>i.menuCourse==='station:'+st.id))throw Error('Remove the station dishes first and keep at least one station');meal.stations=meal.stations.filter(x=>x.id!==st.id);}
+   }
+  }else throw Error('Unsupported meal command');
+ }
+ return normalizeSavedDraft(current);
+}
+export function draftPrintPlan(item,session,formats,copies={}){
+ if(!Array.isArray(formats)||new Set(formats).size!==formats.length||!formats.every(f=>allowedDraftFormats(session,item.menuCourse).includes(f)))throw Error('Invalid draft print selection');
+ if(!copies||typeof copies!=='object'||Array.isArray(copies))throw Error('Invalid draft tag copies');
+ const tag=['a8-grid','foldtags-grid','a6-grid','canape-grid'];
+ for(const [f,n] of Object.entries(copies))if(!tag.includes(f)||!formats.includes(f)||!Number.isInteger(n)||n<1||n>4)throw Error('Invalid draft tag copies');
+ return {draftPrintFormats:[...formats],draftTagCopies:{...copies}};
+}
+export const QUICK_DESIGN_FIELDS=Object.freeze(['titleFontSize','dishNameFontSize','allergenFontSize','textColor','borderColor','borderStyle','showDescription','autoFitText']);
+export function quickDesignPatch(format,key,value){
+ if(!FORMATS.includes(format)||!QUICK_DESIGN_FIELDS.includes(key))throw Error('Unsupported quick design field');
+ const clean=draftDesigns({[format]:{[key]:value}})[format];
+ if(!Object.hasOwn(clean,key))throw Error('Invalid quick design value');
+ return clean;
+}

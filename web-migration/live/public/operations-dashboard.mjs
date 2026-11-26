@@ -1,3 +1,4 @@
+import {linkedMenuAccess} from "./menu-linked-library.mjs";
 // Operations dashboard — reads only role-filtered existing Planning / PO API results.
 // Never builds its own cross-role list or displays invented metrics.
 export function mountOperationsDashboard({call,$,can,navigate}){
@@ -12,6 +13,7 @@ export function mountOperationsDashboard({call,$,can,navigate}){
  const accessible=(module)=>{
   if(!profile)return false;
   if(module==="dashboard")return true;
+  if(module==="printStudio")return linkedMenuAccess(profile,can,location.origin);
   if(module==="portfolio")return !!profile.portfolioRole;
   if(module==="planning"||module==="reports")return can(profile,"planning");
   if(module==="purchaseGroup")return can(profile,"orders");
@@ -28,6 +30,7 @@ export function mountOperationsDashboard({call,$,can,navigate}){
   if(module==="finance")return profile.role==="Admin"||profile.finance===true||profile.policyRole==="Finance";
   if(module==="routing")return profile.role==="Admin";
   if(module==="stock")return profile.role==="Admin"||can(profile,"kitchenPacking");
+  if(module==="products")return can(profile,"ingredients","view");
   if(module==="admin")return ["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuAdmin","accounts"].some(f=>can(profile,f));
   if(module==="menu")return ["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
   return false;

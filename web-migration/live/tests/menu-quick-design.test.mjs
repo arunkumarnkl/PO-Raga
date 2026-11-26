@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {quickDesignPatch,draftDesigns} from '../public/menu-saved-draft.mjs';
+const bridge=readFileSync(new URL('../../../scripts/menu-renderer-lab-bridge.mjs',import.meta.url),'utf8');
+test('Quick design preserves editable numeric limits',()=>{assert.deepEqual(quickDesignPatch('a4','dishNameFontSize',18),{dishNameFontSize:18});for(const v of [9,73,NaN,'18'])assert.throws(()=>quickDesignPatch('a4','dishNameFontSize',v),/Invalid/);});
+test('Quick design only accepts supported colors and border styles',()=>{assert.deepEqual(quickDesignPatch('a8-grid','borderColor','#008800'),{borderColor:'#008800'});assert.deepEqual(quickDesignPatch('half-a4','borderStyle','none'),{borderStyle:'none'});assert.throws(()=>quickDesignPatch('a4','borderColor','url(x)'));assert.throws(()=>quickDesignPatch('a4','borderStyle','arbitrary'));});
+test('Quick settings survive the original save allowlist independently per format',()=>{const d={'a4':quickDesignPatch('a4','showDescription',true),'a8-grid':quickDesignPatch('a8-grid','autoFitText',false)};assert.deepEqual(draftDesigns(d),d);});
+test('Quick design cannot edit unsupported formats or protected fields',()=>{for(const [f,k,v] of [['summary','textColor','#000000'],['a4','logoUrl','https://example.invalid'],['a4','printApproval',true],['a4','autoFitText','true']])assert.throws(()=>quickDesignPatch(f,k,v));});
+test('Basic and Pro views share native design state and preserve the authenticated save path',()=>{assert.match(bridge,/Object.assign\(state.design,quickDesignPatch/);assert.match(bridge,/renderContextualControls\(\);showEditors\(\)/);assert.match(bridge,/styleControls.hidden=designMode!=='pro'/);assert.match(bridge,/prepareRendererDraft\(active,eventSnapshot\(\),state.designs\)/);assert.match(bridge,/expectedRevision:linkedRevision/);});

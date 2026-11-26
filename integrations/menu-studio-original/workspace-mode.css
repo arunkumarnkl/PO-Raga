@@ -1,0 +1,116 @@
+#raga-workspace-wizard[hidden],#raga-meal-board[hidden],#rs-confirm-event-details[hidden],#rs-confirm-builder-details[hidden],#raga-wizard-next[hidden],#raga-workspace-continue[hidden]{display:none!important}
+#raga-workspace-wizard{display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap;align-items:center;padding:8px 12px;background:var(--work-panel,#f3f8ef);border-bottom:1px solid var(--work-line,#cbdacb)}
+#raga-workspace-wizard ol{display:flex;flex-wrap:wrap;gap:5px;list-style:none;padding:0;margin:0}
+#raga-workspace-wizard .raga-wizard-actions,#raga-meal-board .raga-board-tools,.raga-workspace-save{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#raga-workspace-wizard [aria-current="step"],#raga-meal-board .raga-board-tools [aria-pressed="true"]{background:var(--work-accent,#315943);border-color:var(--work-accent,#315943);color:#fff}
+#raga-workspace-wizard button:disabled{opacity:.55}
+.raga-workspace-save{justify-content:flex-end}
+body[data-staff-workspace="board"] #raga-meal-steps,
+body[data-staff-workspace="board"] #raga-meal-step-actions{display:none!important}
+#raga-meal-board{display:grid;gap:8px;margin-bottom:12px}
+.raga-board-toolbar{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center}
+.raga-board-toolbar h3{font-size:1.18rem;font-weight:700}
+#raga-meal-board-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}
+.raga-board-card{display:grid;min-width:0;gap:4px;padding:10px 12px;text-align:start;border:1px solid var(--work-line,#b7cdbb);border-radius:10px;background:var(--work-panel,#fffefa);color:var(--work-ink,#253a2d)}
+.raga-board-card[aria-pressed="true"]{border-color:var(--work-accent,#315943);background:var(--work-wash,#eaf1e4);box-shadow:inset 0 -2px var(--work-accent,#315943)}
+.raga-board-title{display:flex;justify-content:space-between;gap:4px 7px;align-items:baseline;flex-wrap:wrap}
+.raga-board-title span{font-size:.82em;font-variant-numeric:tabular-nums}
+.raga-board-note{justify-self:start;color:#174b34;background:#dbeee0;border-radius:20px;padding:2px 7px;font-size:.78em;font-weight:650}
+.raga-board-note.needs{color:#75491b;background:#f6e9cc}
+#raga-workspace-review{max-width:min(480px,92vw);padding:18px;border-radius:12px;border:1px solid var(--work-line,#b7cdbb);background:var(--work-panel,#fffefa);color:var(--work-ink,#253a2d)}
+#raga-workspace-review::backdrop{background:#17261f88}
+#raga-workspace-review ul{list-style:disc;margin:8px 0 10px;padding-inline-start:20px}
+#raga-workspace-review .raga-actions{flex-wrap:wrap}
+@media(max-width:680px){#raga-workspace-wizard{padding:6px 8px}#raga-workspace-wizard ol button{padding:5px 7px}#raga-workspace-wizard .raga-wizard-actions{margin-inline-start:auto}}
+@media print{#raga-workspace-wizard,#raga-workspace-review{display:none!important}}
+body.app-light[data-workspace-palette] #raga-workspace-wizard .raga-btn[aria-current="step"],body.app-light[data-workspace-palette] #raga-meal-board .raga-board-tools .raga-btn[aria-pressed="true"]{background:var(--work-accent)!important;border-color:var(--work-accent)!important;color:#fff!important}
+#tab-details .raga-event-ribbon,.raga-dish-source,.raga-meal-ribbon-fields,.raga-a4-fit-fields{display:grid;gap:6px 10px;min-width:0;align-items:end}
+#tab-details .raga-event-ribbon{grid-template-columns:minmax(130px,1.15fr) minmax(122px,.75fr) minmax(120px,.9fr) minmax(140px,1.2fr) minmax(115px,.9fr);padding:9px 11px;background:var(--work-panel,#fffefa);border:1px solid var(--work-line,#b7cdbb);border-radius:9px}
+.raga-event-ribbon label,.raga-meal-ribbon-fields label,.raga-dish-source label,.raga-a4-fit-fields label{display:grid;gap:3px;font-size:12px;min-width:0}
+.raga-event-ribbon input,.raga-event-ribbon select,.raga-meal-ribbon-fields select,.raga-meal-ribbon-fields input{margin:0;min-width:0;width:100%}
+.raga-meal-ribbon-fields,.raga-dish-source{grid-template-columns:repeat(2,minmax(0,1fr))}
+.raga-meal-ribbon-fields select,.raga-meal-ribbon-fields input,.raga-dish-source select{border:1px solid var(--work-line,#b7cdbb);border-radius:6px;padding:5px;background:var(--work-panel,#fffefa);color:var(--work-ink,#253a2d)}
+#tab-builder .raga-card-header{flex-wrap:wrap}
+.raga-dish-source{margin-top:8px;margin-bottom:6px}
+.raga-kitchen-editor [data-kitchen-details]{margin-top:6px}
+.raga-kitchen-editor [data-kitchen-details] summary{padding-block:5px;font-weight:650}
+#tab-master .raga-master-title-ribbon{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;margin-bottom:9px}
+#tab-master .master-sheet-toolbar{flex:1 1 350px;min-width:0}
+#tab-master .master-sheet-toolbar :is(input,select){flex:1 1 103px;min-width:94px;padding:5px 7px}
+#tab-master .raga-master-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+#tab-master .raga-master-actions p{flex:1 1 220px}
+#tab-master .raga-master-actions .master-select-bar{flex:1 1 270px}
+#ragasaan-admin [hidden],#raga-meal-board [hidden]{display:none!important}
+.raga-a4-fit-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));margin-block:6px}
+#rs-admin-options[data-admin-active="true"] [data-print-control]{margin-block:9px}
+/* Event details and side-by-side preview workspaces share the existing theme. */
+.raga-details-header,.raga-section-title-row{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px}
+.raga-details-header{justify-content:space-between}
+.raga-section-copy{min-width:0;overflow-wrap:anywhere}
+.raga-section-title-row > :first-child{min-width:0}
+.raga-section-note{font-size:11px;margin-block:3px;color:var(--work-ink,#253a2d);white-space:pre-line}
+.raga-section-edit{padding:2px 7px!important;min-height:24px;font-size:11px!important}
+.raga-section-edit[hidden],.raga-section-copy p[hidden]{display:none!important}
+.raga-event-backups{max-width:min(100%,520px)}
+#raga-section-dialog{width:min(450px,92vw);max-height:90dvh;overflow:auto;padding:16px;border-radius:12px;border:1px solid var(--work-line,#b7cdbb);background:var(--work-panel,#fffefa);color:var(--work-ink,#253a2d)}
+#raga-section-dialog::backdrop{background:#17261f88}
+#raga-section-form,#raga-section-form label{display:grid;gap:6px}
+#raga-section-form{gap:9px}
+#raga-section-form :is(input,textarea){padding:7px;border:1px solid var(--work-line,#b7cdbb);border-radius:6px;color:inherit;background:#fff}
+#raga-section-form .raga-actions{flex-wrap:wrap}
+.summary-paper-note{margin:1.2mm 0;line-height:1.24;font-size:9pt;white-space:pre-line;overflow-wrap:anywhere}
+#tab-summary .summary-main-layout{grid-template-columns:minmax(0,1fr) clamp(205px,23vw,285px)!important;gap:12px;align-items:start}
+.summary-editor-rail{display:grid;gap:8px;min-width:0}
+.summary-editor-rail > section{min-width:0;padding:9px}
+#summary-edit-items{max-height:38.5vh;scrollbar-gutter:stable}
+#summary-session-manager{max-height:25vh;overflow:auto;scrollbar-gutter:stable}
+.summary-meal-items > summary{font-weight:650;font-size:12px;cursor:pointer}
+#summary-edit-items .summary-compact-item{padding-block:4px}
+@media screen and (min-width:761px){
+  body:has(#tab-export:not(.hidden)) #sidebar-controls.print-format-compact{order:1;width:clamp(238px,25vw,325px)!important;flex:0 0 clamp(238px,25vw,325px)!important;min-width:0!important;max-width:none!important;border-right:0!important;border-left:1px solid var(--work-line,#b7cdbb)}
+}
+#raga-quick-print,.raga-batch-rail{display:grid;gap:5px;padding:7px;border:1px solid var(--work-line,#b7cdbb);border-radius:8px;background:var(--work-panel,#fffefa);color:var(--work-ink,#253a2d)}
+.raga-quick-print-row{display:flex;align-items:center;justify-content:space-between;gap:4px 6px;padding:3px 0;border-bottom:1px solid var(--work-line,#b7cdbb);min-width:0}
+.raga-quick-print-row:last-child{border-bottom:0}
+.raga-quick-print-row span{line-height:1.2}
+.raga-quick-print-actions{display:flex;gap:4px;flex:none}
+#tab-export #raga-quick-print :is(button[onclick*="downloadPDF"],button[onclick*="triggerPrint"]){width:auto!important;height:25px!important;min-width:33px!important;max-width:none!important;max-height:none!important;padding:2px 5px!important;font-size:10px!important}
+#tab-export #raga-quick-print button::after{content:none}
+#tab-export #raga-quick-print button > i{display:none}
+.raga-print-batch-details > summary{cursor:pointer;font-size:12px;font-weight:650}
+@media(max-width:800px){#tab-details .raga-event-ribbon{grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}}
+@media screen and (max-width:760px){
+  #tab-summary .summary-main-layout{grid-template-columns:minmax(0,1fr)!important}
+  #tab-details .raga-details-header{align-items:start}
+}
+
+
+/* Styling uses the same live canvas and galleries in either width preset. */
+#raga-design-galleries[hidden],#raga-expand-design-preview[hidden]{display:none!important}
+@media screen{
+  #raga-design-galleries{padding:8px;overflow:auto;min-width:0;min-height:0;background:var(--work-bg);border-inline-start:1px solid var(--work-line)}
+  #raga-design-galleries #rs-theme-gallery{padding:9px}
+  #raga-design-galleries .raga-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-height:255px;overflow:auto;padding:3px}
+  #raga-design-galleries .raga-gallery-head,.raga-design-active #tab-design .raga-section-title-row{flex-wrap:wrap}
+  #raga-design-galleries .raga-theme-card{min-width:0;padding:5px;overflow-wrap:anywhere}
+  #raga-design-galleries .raga-theme-card .raga-theme-swatch{height:54px}
+  #raga-design-galleries #raga-ai-gallery{margin:8px 0 0;padding:9px}
+  #raga-design-galleries #raga-ai-gallery .ai-create-grid{grid-template-columns:minmax(0,1fr);gap:7px}
+  #raga-design-galleries #raga-ai-gallery button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  #raga-design-galleries #raga-ai-gallery .ai-design-select img{height:auto;max-height:170px}
+  .raga-design-active #tab-design{padding:9px;gap:8px}
+  .raga-design-active.raga-design-expanded #sidebar-controls{display:none!important}
+}
+@media screen and (min-width:761px){
+  #raga-staff-workspace.raga-design-active{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)}
+  #raga-staff-workspace.raga-design-active.raga-design-expanded{grid-template-columns:minmax(0,3fr) minmax(0,1fr)}
+  #raga-staff-workspace.raga-design-active #sidebar-controls:not(.workspace-wide),#raga-staff-workspace.raga-design-active #preview-main-panel{width:auto!important;max-width:none!important;min-width:0!important}
+  #raga-staff-workspace.raga-design-active #tab-design .grid.grid-cols-3{grid-template-columns:repeat(auto-fit,minmax(min(100%,68px),1fr))}
+}
+@media screen and (max-width:760px){
+  #raga-staff-workspace.raga-design-active{overflow:auto!important}
+  #raga-staff-workspace.raga-design-active #sidebar-controls{flex:0 0 155px!important}
+  #raga-staff-workspace.raga-design-active #preview-main-panel{flex:0 0 360px!important}
+  #raga-design-galleries{flex:none;border-inline-start:0;border-block-start:1px solid var(--work-line)}
+}
+@media print{#raga-design-galleries{display:none!important}}
