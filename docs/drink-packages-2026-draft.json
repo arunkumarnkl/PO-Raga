@@ -1,0 +1,382 @@
+{
+  "schema_version": "2026-v3-draft-1",
+  "status": "reference-specification-only",
+  "source": {
+    "filename": "Dp 2026 v3.pdf",
+    "pages": 1,
+    "reference_label": "Ragasaan Drink Packages 2026 v3",
+    "source_date": "unspecified"
+  },
+  "currency": "GBP",
+  "prices_exclude_vat": true,
+  "prices_may_be_per_guest": true,
+  "package_duration_hours": {
+    "value": 6,
+    "applicability": "pending_confirmation"
+  },
+  "minimum_guests": {
+    "value": 200,
+    "applicability": "pending_confirmation"
+  },
+  "packages": [
+    {
+      "code": "GOLD",
+      "display_name": "Gold",
+      "price_gbp_ex_vat_per_guest": 16.99,
+      "welcome": {
+        "duration_minutes": 60,
+        "drink": "Prosecco"
+      },
+      "cocktail_choices": {
+        "cocktails": 1,
+        "mocktails": 1,
+        "duration_minutes": null,
+        "selection_source": "Existing recipe book / manually entered until configured"
+      },
+      "beer": {
+        "name": "Beer",
+        "options": [
+          "Corona",
+          "Heineken",
+          "Budweiser"
+        ],
+        "select": 1
+      },
+      "wine": {
+        "service": "From bar",
+        "red": {
+          "choose": 0,
+          "fixed": [
+            "House Red"
+          ]
+        },
+        "white": {
+          "choose": 0,
+          "fixed": [
+            "House White"
+          ]
+        },
+        "rose": null
+      },
+      "spirits": {
+        "name": "Spirits",
+        "options": [
+          "Absolute [source spelling; verify as product]",
+          "Cîroc",
+          "Gordons",
+          "Bombay Sapphire",
+          "Jameson",
+          "Jim Beam",
+          "Chivas Regal",
+          "Bacardi",
+          "Captain Morgan",
+          "Malibu",
+          "Martel V.S"
+        ],
+        "select": 5
+      },
+      "shots": {
+        "options": [
+          "Tequila Silver",
+          "Tequila Gold"
+        ],
+        "choose": null,
+        "note": "Brochure lists options but no explicit selection limit"
+      }
+    },
+    {
+      "code": "DIAMOND",
+      "display_name": "Diamond",
+      "price_gbp_ex_vat_per_guest": 19.99,
+      "welcome": {
+        "duration_minutes": 60,
+        "drink": "Prosecco"
+      },
+      "cocktail_choices": {
+        "cocktails": 2,
+        "mocktails": 2,
+        "duration_minutes": 180,
+        "selection_source": "Existing recipe book / manually entered until configured"
+      },
+      "beer": {
+        "name": "Beer",
+        "options": [
+          "Peroni",
+          "Budweiser",
+          "Corona",
+          "Heineken"
+        ],
+        "select": 2
+      },
+      "wine": {
+        "service": "From bar",
+        "red": {
+          "choose": 1,
+          "options": [
+            "Malbec",
+            "Merlot"
+          ]
+        },
+        "white": {
+          "choose": 1,
+          "options": [
+            "Pinot Grigio",
+            "Sauvignon Blanc"
+          ]
+        },
+        "rose": null
+      },
+      "spirits": {
+        "name": "Spirits",
+        "options": [
+          "Grey Goose",
+          "Belvedere",
+          "Absolute [source spelling; verify as product]",
+          "Cîroc flavoured [variant unspecified]",
+          "Tanqueray",
+          "Beefeater",
+          "Bombay Sapphire",
+          "Glenmorangie",
+          "Glenfiddich",
+          "Jameson",
+          "Jim Beam",
+          "Chivas Regal",
+          "JW Black Label",
+          "Bacardi",
+          "Captain Morgan",
+          "Malibu",
+          "Courvoisier V.S",
+          "Martel V.S"
+        ],
+        "select": 7
+      },
+      "shots": {
+        "choose_total": 2,
+        "options": [
+          "Tequila Silver",
+          "Tequila Gold",
+          "Tequila Rose",
+          "Sambuca",
+          "Kahlua",
+          "Baileys"
+        ],
+        "selection_interpretation": "2 total across listed choices; requires confirmation"
+      }
+    },
+    {
+      "code": "PLATINUM",
+      "display_name": "Platinum",
+      "price_gbp_ex_vat_per_guest": 23.99,
+      "welcome": {
+        "duration_minutes": 60,
+        "drink": "House Champagne"
+      },
+      "cocktail_choices": {
+        "cocktails": 3,
+        "mocktails": 3,
+        "duration_minutes": 180,
+        "selection_source": "Existing recipe book / manually entered until configured"
+      },
+      "beer": {
+        "name": "Beer",
+        "options": [
+          "Peroni",
+          "Moretti",
+          "Corona",
+          "San Miguel",
+          "Budweiser",
+          "BrewDog IPA",
+          "Guinness"
+        ],
+        "select": 2
+      },
+      "wine": {
+        "service": "From bar",
+        "red": {
+          "choose": 1,
+          "options": [
+            "Rioja",
+            "Malbec",
+            "Merlot"
+          ]
+        },
+        "white": {
+          "choose": 1,
+          "options": [
+            "Chardonnay",
+            "Sauvignon Blanc",
+            "Riesling",
+            "Pinot Grigio"
+          ]
+        },
+        "rose": {
+          "choose": 1,
+          "options": [
+            "Zinfandel Rosé"
+          ]
+        }
+      },
+      "spirits": {
+        "name": "Spirits",
+        "options": [
+          "Grey Goose",
+          "Belvedere",
+          "Haku",
+          "Cîroc flavoured [flavour unspecified]",
+          "AU flavoured [flavour unspecified]",
+          "Hendricks",
+          "Tanqueray",
+          "Beefeater",
+          "Bombay Sapphire",
+          "Glenfiddich 12y",
+          "Glenlivet 12y",
+          "Laphroaig 10y",
+          "Chivas Regal",
+          "Jameson",
+          "Jim Beam",
+          "Woodford Reserve",
+          "JW Double Black Label",
+          "JW Gold Label",
+          "JW Green Label",
+          "Bacardi",
+          "Captain Morgan",
+          "Kraken",
+          "Malibu",
+          "Courvoisier V.S.O.P",
+          "Remy Martin V.S.O.P"
+        ],
+        "select": 9
+      },
+      "shots": {
+        "groups": [
+          {
+            "label": "Tequila",
+            "choose": 2,
+            "options": [
+              "Tequila Silver",
+              "Tequila Gold",
+              "Tequila Rose"
+            ]
+          },
+          {
+            "label": "Liqueur",
+            "choose": 2,
+            "options": [
+              "Sambuca",
+              "Kahlua",
+              "Baileys"
+            ]
+          }
+        ],
+        "selection_interpretation": "Brochure says 'Choose 2 Each'; treated as two in each list pending confirmation"
+      },
+      "shooters": {
+        "name": "Shooters",
+        "options": [
+          "Kamikaze",
+          "Baby Guinness",
+          "Jager Bomb"
+        ],
+        "select": 1
+      }
+    }
+  ],
+  "shared_unlimited_extras": {
+    "scope": "pending_confirmation_of_all_three_packages",
+    "soft_drinks": [
+      "Coke",
+      "Diet Coke",
+      "Coke Zero",
+      "Lemonade",
+      "Still water",
+      "Sparkling water",
+      "Jug of juice on the table"
+    ],
+    "mixers": [
+      "Fruit juices",
+      "Tonic waters",
+      "Ginger ale",
+      "Soda",
+      "Cocktail syrups",
+      "Bitters",
+      "Purées",
+      "Ice"
+    ],
+    "garnishes": [
+      "Fresh berries and citrus",
+      "Fresh mint leaves",
+      "Fresh limes and lemons"
+    ],
+    "accessories": [
+      "Straws and stirrers",
+      "Napkins",
+      "Bar caddies",
+      "Cocktail shaker set",
+      "Jiggers",
+      "Bottle openers",
+      "Printed menu"
+    ],
+    "stock_ordering": "Unlimited package entitlement does not mean unlimited purchase quantity; use existing demand formulas"
+  },
+  "optional_addons": [
+    {
+      "name": "Wine served to table",
+      "amount_gbp": 2,
+      "unit": "per guest",
+      "source": "T&C box"
+    }
+  ],
+  "charges": [
+    {
+      "name": "Bar staff",
+      "amount_gbp": 225,
+      "unit": "per staff",
+      "max_shift_hours": 8
+    },
+    {
+      "name": "Mixologist",
+      "amount_gbp": 400,
+      "unit": "per staff",
+      "max_shift_hours": 8
+    },
+    {
+      "name": "Logistics & Transport",
+      "amount_gbp": 750,
+      "unit": "unit not stated in brochure"
+    },
+    {
+      "name": "Optional drinks/wine waiter",
+      "amount_gbp": 200,
+      "unit": "per staff",
+      "max_shift_hours": 6
+    }
+  ],
+  "terms": [
+    "Off-menu requests may be accommodated when possible within price range and limited quantities",
+    "All items subject to market availability; similar alternatives may be substituted if unavailable",
+    "Additional charges may apply for special glassware"
+  ],
+  "engineering_rules": {
+    "manual_entry_default": true,
+    "auto_select_mode_enabled": false,
+    "auto_deploy": false,
+    "validate_selections_against_entitlement": true,
+    "validate_no_duplicate_choice": true,
+    "product_id_required_for_po_commit": true,
+    "stock_demand_source": "existing Drinks PO calculation; not the selection slot count",
+    "preserve_manual_choices_on_mode_switch": true,
+    "event_package_scope": "pending confirmation: event-wide vs per-session charge/limits",
+    "linked_event_group_pricing": "pending confirmation",
+    "no_automatic_finance_charges_until_approved": true,
+    "keep_package_version_on_saved_event": true
+  },
+  "unresolved_questions": [
+    "Does 6-hour duration, minimum 200 guests and £/guest pricing apply to all packages?",
+    "Does '1/2/3 cocktail/mocktail' mean number of selectable recipes, not drinks served per guest?",
+    "Is Diamond's choose two shots total, and Platinum two tequila plus two liqueurs?",
+    "Are shared 'Unlimited Extras' included in Gold, Diamond and Platinum alike?",
+    "For Gold, is one of Tequila Silver/Gold selected or are both included?",
+    "Does package apply once across event sessions, or separately priced per meal/session?",
+    "Are Gold cocktail/mocktail selections available all 6 hours or a distinct time window?"
+  ]
+}
