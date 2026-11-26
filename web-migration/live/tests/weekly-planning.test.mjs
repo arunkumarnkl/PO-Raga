@@ -970,3 +970,38 @@ test("Furniture PO accepts registered new and existing suppliers without product
   assert.equal(res.status,422,"Unknown suppliers must remain rejected");
  }finally{sql.close();}
 });
+
+test("Integrated Blue Zone uses saved warehouse PO quantities and revision-safe preparation",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  let doc=await load(request);doc.state.events.push(event(doc.state));
+  assert.equal((await save(request,doc)).status,200);
+  const link=await (await request("/api/planning/event/event-example",ROOT)).json();
+  const input={eventName:"Test Event",eventDate:link.event.date,venue:link.venue.name,contactOnDayId:"2",planningEventId:link.event.id,planningInputStamp:link.stamp,
+   mealPackages:{Breakfast:"Full",Lunch:"None",Dinner:"None"},guests:{Breakfast:120,Lunch:0,Dinner:0},tables:{Breakfast:10},halls:{Breakfast:"Main Hall"},
+   sourceOverrides:{54:"Unit",705:"Unit"},alcoholPackage:true,alcohol:[{id:705,service:"Manual",override:8}]};
+  const created=await request("/api/po/orders",ROOT,input);assert.equal(created.status,201);
+  const saved=await created.json();
+  const path="/api/ops/blue-zone?week="+link.event.date;
+  const read=async()=>{const r=await request(path,ROOT);assert.equal(r.status,200);return r.json();};
+  const first=await read(),id=link.event.id;
+  assert.equal(first.rows.find(r=>r.id==="stock-54-case-12")?.events[id]?.qty,2);
+  assert.ok(first.yellowRows.some(r=>/ramekin/i.test(r.name)));
+  assert.ok(!first.rows.some(r=>/ramekin/i.test(r.name)));
+  const action=(kind,key=first.reviewKey)=>({action:kind,eventId:id,reviewKey:key});
+  assert.equal((await request(path,ROOT,action("printed"))).status,409);
+  assert.equal((await request(path,ROOT,action("prepare"),"POST",false)).status,403);
+  assert.equal((await request(path,PLANNER,action("prepare"))).status,403);
+  assert.equal((await request(path,ROOT,action("prepare","stale"))).status,409);
+  assert.equal((await request(path,ROOT,action("prepare"))).status,200);
+  const prepared=await read();
+  assert.equal(prepared.events.find(e=>e.id===id).dispatch,"Prepared");
+  assert.equal((await request(path,ROOT,action("printed",prepared.reviewKey))).status,200);
+  assert.equal((await read()).events.find(e=>e.id===id).dispatch,"Printed");
+  assert.equal((await request("/api/po/orders/"+saved.order.id,ROOT,{...input,expectedRevision:1,quantityOverrides:{54:4}},"PATCH")).status,200);
+  const revised=await read();
+  assert.equal(revised.rows.find(r=>r.id==="stock-54-case-12")?.events[id]?.qty,4);
+  assert.notEqual(revised.events.find(e=>e.id===id).dispatch,"Printed");
+  assert.equal((await request(path,ROOT,action("prepare",prepared.reviewKey))).status,409);
+ }finally{sql.close();}
+});
