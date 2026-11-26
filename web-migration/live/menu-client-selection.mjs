@@ -7,7 +7,7 @@ const obj=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const allowed=(v,keys)=>obj(v)&&Object.keys(v).every(k=>keys.includes(k));
 const invalid=()=>{throw Error('INVALID_CLIENT_SELECTION');};
 export async function clientCatalogue(db){
- const rows=(await db.prepare("SELECT id,name,category,subcategory,data_json,revision FROM ms_dishes WHERE archived=0 ORDER BY id LIMIT 2501").all()).results||[];
+ const rows=(await db.prepare("SELECT id,name,category,subcategory,data_json,revision FROM ms_dishes WHERE archived=0 ORDER BY id LIMIT ?").bind(2501).all()).results||[];
  if(rows.length>2500)throw Error('CLIENT_CATALOGUE_LIMIT');
  const counts=new Map();
  for(const row of rows){const k=canonicalDishKey(row.name);counts.set(k,(counts.get(k)||0)+1);}

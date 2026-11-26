@@ -42,7 +42,7 @@ function filtered(tables,scope,number){
  return seatingReport(tables).filter(t=>(!scope||JSON.stringify([t.session,t.hall])===scope)&&(!number||t.number===number));
 }
 export function seatingPrintControls(tables=[],status="Draft"){
- if(!tables.length)return '<p class="ops-work-note">No saved table seating records.</p>';
+ if(!tables.length)return '<section class="ops-work-panel" data-seating-print><h3>Floor plan, dietary labels &amp; table numbers</h3><div class="ops-work-actions"><button type="button" disabled>Print Floor Plan (A4)</button><button type="button" disabled>Print Dietary Report (A4)</button><button type="button" disabled>Print Dietary Labels</button><button type="button" disabled>Print Table Numbers</button></div><p class="ops-work-note">No saved table seating records. Add tables and save the Event Sheet to enable these prints.</p></section>';
  const options=(values)=>values.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join("");
  const groups=[...new Map(tables.map(t=>[JSON.stringify([t.session,t.hall]),[JSON.stringify([t.session,t.hall]),t.session+" · "+t.hall]])).values()];
  const nums=[...new Set(tables.map(t=>t.number))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -126,4 +126,52 @@ export function bindFloorEditor(root,remembered={},onScope=()=>{}){
  canvas.addEventListener("pointermove",ev=>{if(!drag)return;const x=clamp(drag.x+(ev.clientX-drag.px)*1000/drag.w),y=clamp(drag.y+(ev.clientY-drag.py)*1000/drag.h);update(drag.id,{x,y});const el=[...canvas.querySelectorAll("[data-floor-table]")].find(g=>g.dataset.floorTable===drag.id);el?.setAttribute("transform","translate("+x+" "+y+")");});
  const end=()=>{if(drag){drag=null;redraw();}};canvas.addEventListener("pointerup",end);canvas.addEventListener("pointercancel",end);
  redraw();
+}
+
+// Explicit, recipient-specific projections of saved Event Sheet data.
+// No finance, commercial rates, guest names or raw client approval evidence.
+export function eventSheetPrintDocument(kind,event,sheet){
+ if(!['planner','client','venue','operations','staffing'].includes(kind))throw Error("Unknown Event Sheet print version.");
+ if(!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");
+ const d=sheet.data||{},info=d.eventInfo||{},rows=v=>Array.isArray(v)?v:[];
+ const final=sheet.status==="Final"&&sheet.plannerApproved===true&&sheet.clientApproved===true;
+ if(kind==='staffing'&&!final)throw Error("Final Client and Planner approval is required for staffing handover.");
+ const preliminary=kind==='operations'&&!final;
+ const planner=kind==='planner',internal=planner||kind==='operations'||kind==='staffing',client=kind==='client',venue=kind==='venue';
+ const table=(title,head,data)=>'<section><h2>'+esc(title)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+data.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??"")+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
+ const para=(title,value)=>value?'<p><strong>'+esc(title)+':</strong> '+esc(value)+'</p>':'';
+ const sections=[];
+ const sessions=Array.isArray(info.sessions)?info.sessions:rows(event.sessions);
+ const label=kind.charAt(0).toUpperCase()+kind.slice(1);
+ const status=final?"FINAL — approved Event Sheet":preliminary?"PRELIMINARY — Event Overview & Run Sheet only":"DRAFT / UNDER REVIEW — NOT APPROVED FOR SERVICE";
+ sections.push('<h1>Event Sheet · '+esc(label)+' version</h1><p><strong>'+esc(status)+'</strong> · Revision '+esc(sheet.revision)+'</p>'+para("Event",[info.eventNo||event.no,info.title||event.title,info.date||event.date,info.venueName||event.venue].filter(Boolean).join(" · "))+para("Arrival",info.arrivalTime)+para("Event type",d.eventType));
+ if(internal&&!preliminary)sections.push(para("Contact on the day",[info.dayName,info.dayPhone].filter(Boolean).join(" · ")));
+ sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall"],sessions.map(x=>[x.name,x.pax,x.hall])));
+ sections.push(table("Itinerary / run sheet",["Start","End","Activity","Meal / hall",...(internal?["Team"]:[])],rows(d.itinerary).map(x=>[x.start,x.end,x.activity,[x.session,x.hall].filter(Boolean).join(" / "),...(internal?[x.team]:[])])));
+ if(internal)sections.push(para("Run sheet",d.runSheet));
+ if(!preliminary){
+  sections.push(table("Hall setup",["Meal / hall","Tables","Layout","Seating","Stage / bar","Equipment"],rows(d.hallSetup).map(x=>[[x.session,x.hall].filter(Boolean).join(" / "),x.tables,x.layout,x.seating,x.stage,x.equipment])));
+  const seating=rows(d.seating);if(seating.length)sections.push('<section><h2>Floor plan · saved schematic</h2>'+floorPrint(seatingReport(seating))+'</section>');
+  if(internal||venue)sections.push(para("Setup instructions",d.venueNotes),para("Seating instructions",d.seatingNotes));
+  if(internal||client){
+   const reviewed=sheet.menuReview;
+   const current=reviewed?.sourceRevision===sheet.revision&&reviewed.saved?.snapshot&&(!reviewed.stale);
+   if(current){
+    const s=reviewed.saved.snapshot;
+    sections.push(table("Menu / course information",["Meal","Dish","Course","Declared","May contain"],rows(s.items).map(i=>[rows(s.sessions).find(m=>m.id===i.sessionId)?.name,i.name,i.menuCourse,rows(i.allergens).join(", ")||"Verify — no entries recorded",rows(i.mayContain).join(", ")||"Verify — no entries recorded"])));
+   }else sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")])));
+   sections.push('<p>Use the existing Menu &amp; Allergen Summary and approved Print Studio formats separately. Empty declarations are not proof of allergen-free status.</p>');
+   if(internal)sections.push(para("Chef / dietary instructions",d.specialRequests));
+   if(client)sections.push(para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & ")));
+  }
+  if(internal||client)sections.push(table("Drinks package",["Meal","Guests","Package"],sessions.map(x=>[x.name,x.pax,x.pack])));
+  if(internal){sections.push(para("Packages / service",d.packageNotes),para("Staff briefing",d.staffingBriefing),para("Staffing / transport",d.staffingNotes));}
+  if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Status","Arrival","Collection"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,x.status,x.arrival,x.collection])));
+  if(venue)sections.push('<p>Use the separate Venue Mis-en-place Sheet for venue-provided CCLG equipment and quantities.</p>');
+ }
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title><style>@page{size:A4 portrait;margin:12mm}body{font:12px Arial,sans-serif;color:#111}h1{font-size:22px}h2{font-size:15px;break-after:avoid}table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{border:1px solid #999;padding:5px;vertical-align:top;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}p{white-space:pre-wrap;overflow-wrap:anywhere}svg{max-width:100%;max-height:235mm;height:auto}@media print{button{display:none}}</style><body>'+sections.join("")+'<button id="print-event-sheet">Print / Save PDF</button></body></html>';
+}
+export function openEventSheetPrint(kind,event,sheet,popup){
+ const markup=eventSheetPrintDocument(kind,event,sheet);
+ popup.opener=null;popup.document.open();popup.document.write(markup);popup.document.close();popup.document.getElementById("print-event-sheet")?.addEventListener("click",()=>popup.print());
 }

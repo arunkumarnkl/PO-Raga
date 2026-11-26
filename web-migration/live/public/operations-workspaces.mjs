@@ -4,7 +4,7 @@ import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.m
 import {eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
 import {drinksReconciliationMarkup} from "./drinks-reconciliation.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
-import {renderSeatingEditor,readSeating,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor} from "./event-seating-ui.mjs";
+import {renderSeatingEditor,readSeating,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 import {renderYellowDispatch,renderYellowKitchen,yellowPrintMarkup} from "./yellow-ui.mjs";
@@ -546,7 +546,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<button type="button" data-ops-action="add-dish" data-index="'+i+'" title="Add matching master dish to this course">Add dish</button></div></td>'+
    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'" aria-label="Remove course">×</button></td></tr>');
   let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+tools()+eventBanner()+
-   '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>';
+   '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>'+
+   '<section class="ops-work-panel" data-event-print-options><h3>Print / Save PDF · Event Sheet versions</h3><div class="ops-work-actions">'+
+   [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
+   '<button type="button" data-ops-action="print-menu-formats">Menu / Label Print Studio</button></div><p class="ops-work-note">'+(sheet.revision>0?'Prints the saved revision. Save changes first. Operations preview is limited to overview and run sheet until final approval. Staffing handover requires both approvals.':'Save the Event Sheet to enable its PDF versions.')+'</p></section>';
   out+=reusePastEventSheet();
   if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
@@ -565,6 +568,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    eventMasterEditor(e,d)+
    eventSheetLogistics(e,d,state.sheet?.source||{})+
    (state.sheet?.source&&sheet.status!=="Final"?renderSeatingEditor(e,d.seating||[]):"")+
+   '<div class="ops-work-actions" data-floor-print-shortcuts>'+["floor","report","labels","numbers"].map((k,i)=>'<button type="button" data-ops-action="seating-print-'+k+'"'+(state.savedSeating?.length?'':' disabled')+'>'+["Print Floor Plan (A4)","Print Dietary Report","Print Dietary Labels","Print Table Numbers"][i]+'</button>').join("")+'</div><p class="ops-work-note">Independent prints use saved tables. Save floor plan changes first.</p>'+
    '<h4>Meal / Course Setup</h4><p>Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search dishes from the Menu Studio master or type lines manually.</p>'+
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
    '<datalist id="ops-menu-dishes">'+state.dishCatalog.map(x=>'<option value="'+esc(x.name)+'">'+esc([x.category,x.subcategory].filter(Boolean).join(" · "))+'</option>').join("")+'</datalist>'+
@@ -714,7 +718,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const details=document.createElement('button'),menu=document.createElement('button');
   details.type=menu.type='button';details.textContent='Event Sheet details';menu.textContent='Menu Studio (Pro)';
   details.dataset.opsProTab='details';menu.dataset.opsProTab='menu';nav.append(details,menu);
-  const print=document.createElement('button');print.type='button';print.textContent='Open Print Studio';print.hidden=!!document.getElementById('open-event-print-studio')?.hidden;print.addEventListener('click',()=>{const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}document.getElementById('open-event-print-studio')?.click();});nav.append(print);
+  const print=document.createElement('button');print.type='button';print.textContent='Menu / Label Print Studio';print.hidden=!!document.getElementById('open-event-print-studio')?.hidden;print.addEventListener('click',()=>{const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}const target=document.getElementById('open-event-print-studio');if(target&&!target.hidden&&state.eventId){target.dataset.requestedEventId=state.eventId;target.click();}});nav.append(print);
   const panel=document.createElement('section');panel.className='ops-event-pro-panel';panel.hidden=true;
   const mount=document.createElement('div');mount.dataset.opsProEditor='';panel.append(review,mount);
   const summary=review.querySelector('[data-ops-inline-menu-summary]')?.closest('section');
@@ -845,9 +849,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a.startsWith("print-event-sheet:")){
+    const selectedEvent=event(),id=selectedEvent?.id,revision=state.sheet?.sheet?.revision;
+    if(!id||!revision)throw Error("Save the Event Sheet first.");
+    const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups to preview the Event Sheet.");popup.opener=null;
+    try{const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
+     if(state.eventId!==id||saved.sheet?.revision!==revision)throw Error("Saved Event Sheet changed. Refresh before printing.");
+     if(!saved.source)throw Error("Planner or Admin access required to prepare recipient versions.");
+     openEventSheetPrint(a.slice("print-event-sheet:".length),saved.event||selectedEvent,saved.sheet,popup);
+    }catch(err){popup.close();throw err;}return;
+   }
+   if(a==="print-menu-formats"){
+    const control=document.getElementById("open-event-print-studio");if(!control||control.hidden||!state.eventId)throw Error("Print Studio is unavailable for this account or event.");
+    control.dataset.requestedEventId=state.eventId;control.click();return;
+   }
    if(a.startsWith("seating-print-")){
     const sheet=state.sheet?.sheet;if(!sheet)throw Error("Save the Event Sheet first.");
-    const panel=b.closest("[data-seating-print]"),scope=panel?.querySelector("[data-seating-print-scope]")?.value||"",number=panel?.querySelector("[data-seating-print-number]")?.value||"",includeNames=!!panel?.querySelector("[data-seating-print-names]")?.checked,selectedEvent=event();
+    const panel=b.closest("[data-seating-print]"),scope=panel?.querySelector("[data-seating-print-scope]")?.value||(b.closest("[data-floor-print-shortcuts]")?host()?.querySelector("[data-floor-scope]")?.value:"")||"",number=panel?.querySelector("[data-seating-print-number]")?.value||"",includeNames=!!panel?.querySelector("[data-seating-print-names]")?.checked,selectedEvent=event();
     const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups to preview the print report.");popup.opener=null;
     try{const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(selectedEvent.id));
      if(!saved.sheet)throw Error("Save the Event Sheet first.");
