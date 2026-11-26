@@ -89,14 +89,14 @@ export function mountOperationsDashboard({call,$,can,navigate}){
   if(!recent.length){const p=el("p","No accessible recent saved orders.");p.className="ops-empty";activity.append(p);}
  }
  async function refresh(){
-  if(!profile||pending)return;pending=true;status("Refreshing records for your current account…");
+  if(!profile||pending)return;const current=profile;pending=true;status("Refreshing records for your current account…");
   const tasks=[
    accessible("planning")?call("/api/planning"):Promise.resolve(null),
    can(profile,"orders")?call("/api/po/orders?offset=0"):Promise.resolve(null),
    can(profile,"menuAdmin")?call("/api/menu/admin/overview"):Promise.resolve(null)
   ];
   const done=await Promise.allSettled(tasks);
-  if(!profile){pending=false;return;}
+  if(profile!==current)return;
   let failures=0;
   if(done[0].status==="fulfilled"&&done[0].value){
    const data=done[0].value.state||{},vs=new Map((data.venues||[]).map(v=>[String(v.id),v.name]));
@@ -122,9 +122,9 @@ export function mountOperationsDashboard({call,$,can,navigate}){
  $("ops-user-menu").addEventListener("click",()=>document.getElementById("open-password")?.click());
  for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
  return {
-  open(next){profile=next;applyAccess();refresh();},
+  open(next){if(profile!==next){pending=false;events=[];orders=[];menu=null;}profile=next;applyAccess();refresh();},
   refresh,
-  clear(){profile=null;events=[];orders=[];menu=null;},
+  clear(){profile=null;pending=false;events=[];orders=[];menu=null;},
   highlight(module){for(const b of document.querySelectorAll(".ops-side-nav [data-ops-module]"))b.setAttribute("aria-current",String(b.dataset.opsModule===module?"page":"false"));}
  };
 }

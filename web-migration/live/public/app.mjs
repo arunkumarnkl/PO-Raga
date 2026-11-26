@@ -309,9 +309,14 @@ async function showProfile(profile){
  $("self-account").hidden=profile.role==="Admin";
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
- try{applyWorkspaceAppearance(await call("/api/po/workspace-settings"));}catch{applyWorkspaceAppearance(null);}
- let portfolioRole="";
- try{portfolioRole=(await call("/api/portfolio/events")).role||"";}catch{}
+ // Independent authenticated startup reads.
+ const [appearance,portfolioRole,opsAccess]=await Promise.all([
+  call("/api/po/workspace-settings").catch(()=>null),
+  call("/api/portfolio/events").then(r=>r.role||"",()=> ""),
+  call("/api/ops/events").then(()=>true,()=>false)
+ ]);
+ if(signedIn!==profile)return;
+ applyWorkspaceAppearance(appearance);
  profile.portfolioRole=portfolioRole;
  $("open-portfolio").hidden=!portfolioRole;
  for(const node of document.querySelectorAll('[data-ops-target="open-portfolio"]'))node.hidden=!portfolioRole;
@@ -326,8 +331,6 @@ async function showProfile(profile){
  $("open-planning-report").hidden=$("open-planning").hidden;
  $("open-planning-admin").hidden=true;
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
- let opsAccess=false;
- try{await call("/api/ops/events");opsAccess=true;}catch{}
  const adminOps=profile.role==="Admin"||profile.policyRole==="Admin";
  const purchaseEnabled=can(profile,"orders");
  const menuEnabled=can(profile,"recipeBook")||can(profile,"recipes");
@@ -357,8 +360,11 @@ async function showProfile(profile){
  installTitleEditors(profile.role==="Admin");
  const requestedLogoVersion=logoVersion;
  call("/api/po/company-logo").then(result=>{if(signedIn===profile&&requestedLogoVersion===logoVersion)setCompanyLogo(result.logo);}).catch(()=>{});
- try{const result=await call("/api/po/titles");showTitles(result.titles);}catch{}
- if(profile.role==="Admin")await loadUsers();
+ await Promise.all([
+  call("/api/po/titles").then(result=>{if(signedIn===profile)showTitles(result.titles);}).catch(()=>{}),
+  profile.role==="Admin"?loadUsers():Promise.resolve()
+ ]);
+ if(signedIn!==profile)return;
  if(profile.policyRole==="Kitchen"){openedWorkspace=true;showTool("ops-kitchen-workspace");await operations.open("kitchen");return;}
  if(profile.portfolioRole==="Operations"){openedWorkspace=true;showTool("ops-portfolio-workspace");await portfolioUI.open();return;}
  if(!openedWorkspace){

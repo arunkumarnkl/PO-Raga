@@ -14,9 +14,11 @@ export function linkedMenuSummary({fresh,saved}){
  return {label:useSaved?'Saved designer draft · revision '+saved.revision:saved.stale?'Current Event Sheet menu · older designer draft retained until explicitly replaced':'Current Event Sheet menu · not yet saved in designer',meals:snapshot.sessions.map(meal=>({name:meal.name,count:snapshot.items.filter(item=>item.sessionId===meal.id).length}))};
 }
 export async function reviewLinkedMenu(call,id,includeCatalog=false){
- const result=await call(handoff(id)+(includeCatalog?"&catalog=1":""));
+ const [result,saved]=await Promise.all([
+  call(handoff(id)+(includeCatalog?"&catalog=1":"")),
+  call(savedPath(id))
+ ]);
  const fresh=makeRendererPreviewPackage(result);
- const saved=await call(savedPath(id));
  if(saved.sourceRevision!==fresh.sourceRevision)throw Error('Event Sheet changed during review. Refresh and retry.');
  return {fresh,saved,catalog:result.catalog};
 }
@@ -133,7 +135,7 @@ export async function saveLogoChange(call,id,base,input,draft,revision,expectedR
 const artPath=id=>'/api/ops/menu/event-artwork?eventId='+encodeURIComponent(id);
 export async function loadArtworkImages(call,id,draft){
  const refs=new Set(Object.values(draft?.designs||{}).map(d=>d.aiBorderRef).filter(Boolean));const artworkImages={};
- for(const ref of refs){const r=await call(artPath(id)+'&ref='+encodeURIComponent(ref));if(!r?.ok||r.ref!==ref||!r.image||!validFramePng(r.image))throw Error('Saved AI frame unavailable. Check private storage.');artworkImages[ref]=r.image;}
+ await Promise.all([...refs].map(async ref=>{const r=await call(artPath(id)+'&ref='+encodeURIComponent(ref));if(!r?.ok||r.ref!==ref||!r.image||!validFramePng(r.image))throw Error('Saved AI frame unavailable. Check private storage.');artworkImages[ref]=r.image;}));
  return refs.size?{artworkImages}:{};
 }
 export async function saveArtworkChanges(call,id,base,draft,sourceRevision,expectedRevision){
@@ -154,12 +156,16 @@ export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=wi
   assertCurrent(await loadPrintEvent(call,id));
   const r=await call('/api/ops/menu-summary-export/'+encodeURIComponent(id)+'/print-review?sheetRevision='+revision+'&menuRevision='+menuRevision);
   if(!active()||r?.sheetRevision!==revision||r?.menuRevision!==menuRevision||r?.printReviewOnly!==true)throw Error('Approved menu changed. Select the event again.');
-  const logos=await loadLogoImages(call,id,r.savedDraft),art=await loadArtworkImages(call,id,r.savedDraft);return Object.keys(logos).length||Object.keys(art).length?{...r,...logos,...art}:r;
+  const [logos,art]=await Promise.all([loadLogoImages(call,id,r.savedDraft),loadArtworkImages(call,id,r.savedDraft)]);
+  if(!active())throw Error('Event selection changed.');
+  return Object.keys(logos).length||Object.keys(art).length?{...r,...logos,...art}:r;
  },w,null,{mount,printReviewOnly:true,printStudio:true});
  let expected=menuRevision;
  return open(async()=>{
   const next=await loadPrintEvent(call,id);assertCurrent(next);current=next;
-  return {...current.base,savedDraft:current.base,draftRevision:expected,printStudio:true,...await loadLogoImages(call,id,current.base),...await loadArtworkImages(call,id,current.base)};
+  const [logos,art]=await Promise.all([loadLogoImages(call,id,current.base),loadArtworkImages(call,id,current.base)]);
+  if(!active())throw Error('Event selection changed.');
+  return {...current.base,savedDraft:current.base,draftRevision:expected,printStudio:true,...logos,...art};
  },w,async(input,expectedRevision)=>{
   if(!active()||expectedRevision!==expected)throw Error('Saved menu changed. Select the event again.');
   const draft=await saveLogoChange(call,id,current.base,input,printPresentationDraft(current.base,input),revision,expectedRevision);
