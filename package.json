@@ -12,7 +12,8 @@
     "local": "node scripts/start-local.mjs",
     "db:migrate:cloud": "wrangler d1 migrations apply DB --remote --config wrangler.production.toml",
     "db:seed:cloud": "node scripts/seed-cloud.mjs",
-    "deploy": "wrangler deploy --config wrangler.production.toml"
+    "deploy": "wrangler deploy --config wrangler.production.toml",
+    "build:unified": "node scripts/build-unified-release.mjs"
   },
   "devDependencies": {
     "wrangler": "4.161.0"

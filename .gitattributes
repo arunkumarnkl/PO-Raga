@@ -1,0 +1,6 @@
+# Keep source lengths stable on Windows; preserve original Menu Studio asset bytes.
+*.mjs text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+integrations/menu-studio-original/** -text
