@@ -1,3 +1,4 @@
+import {validateSeating} from "./public/event-seating.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
@@ -376,12 +377,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const found=await eventContext(db,session,access,es[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
   const prev=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(es[1]).first();
   if(method==="GET"){
-   if(kitchen&&!access.role){
+   if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)){
     const raw=prev?JSON.parse(prev.payload):{};
-    const {menus=[],mealSetup={},courses=[],specialRequests=""}=raw;
-    return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:{menus,mealSetup,courses,specialRequests}}:null});
+    const {menus=[],mealSetup={},courses=[],specialRequests="",seating=[]}=raw;
+    return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:{menus,mealSetup,courses,specialRequests,seating:prev.status==="Final"?seating:[]}}:null});
    }
-   return reply({ok:true,event:await details(db,found.event),source:canPlannerEdit(session,access,found.event)?sheetPlanningSource(found):null,sheet:prev?{revision:prev.revision,status:prev.status,data:JSON.parse(prev.payload),plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at}:null});
+   const raw=prev?JSON.parse(prev.payload):{};
+   if(!canPlannerEdit(session,access,found.event)&&!(access.role==="GM"&&prev?.status==="Final"))delete raw.seating;
+   return reply({ok:true,event:await details(db,found.event),source:canPlannerEdit(session,access,found.event)?sheetPlanningSource(found):null,sheet:prev?{revision:prev.revision,status:prev.status,data:raw,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at}:null});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
@@ -389,7 +392,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(prev?.status==="Final")return fail("FINAL_EVENT_LOCKED",409);
   if(!obj(x?.data)||!whole(x.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||
     JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
-  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo"];
+  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
   if(x.data.eventInfo!==undefined){
    const info=x.data.eventInfo;
@@ -406,6 +409,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }
   if(x.data.eventType!==undefined&&!["",...EVENT_TYPES].includes(x.data.eventType))return fail("INVALID_EVENT_TYPE");
   if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");
+  if(!validateSeating(x.data.seating,found.event.sessions||[],found.event.hall||""))return fail("INVALID_SEATING_REQUIREMENTS");
+  if(prev&&JSON.parse(prev.payload||"{}").seating?.length&&x.data.seating===undefined)return fail("SEATING_DATA_MISSING");
   const t=x.data.tasting,c=x.data.clientMenu;
   const limited=(v,max)=>v===undefined||typeof v==="string"&&v.length<=max;
   if(t!==undefined&&(!obj(t)||Object.keys(t).some(k=>!["status","date","time","venue","clientNotes","followupDate","followupNote","finalisedDate"].includes(k))||

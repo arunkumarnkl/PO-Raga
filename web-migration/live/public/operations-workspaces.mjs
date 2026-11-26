@@ -1,3 +1,4 @@
+import {renderSeatingEditor,readSeating,editSeating,seatingPrintControls,openSeatingPrint} from "./event-seating-ui.mjs";
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 import {renderYellowDispatch,renderYellowKitchen,yellowPrintMarkup} from "./yellow-ui.mjs";
@@ -315,6 +316,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    out+='<section class="ops-work-panel"><h3>Confirmed Menu · Course-wise</h3>'+table(["Session","Course","Time","Serving","Dishes"],dishRows)+
     '<p>Allergen Summary must use the <strong>existing Menu Studio A4 two-column print template</strong>. No replacement matrix is generated here.</p>'+
     buttons([["menu-studio","Open existing Menu Studio",false]])+'</section>';
+   out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
   out+='<section class="ops-work-panel"><h3>Kitchen Packing</h3>'+buttons([["yellow-kitchen-input","Yellow Zone · Add/Edit Items & Quantities",false],["kitchen-green","Open Green Zone",false],["kitchen-purple","Open Purple Zone",false]])+'</section>';
   return out;
@@ -534,6 +536,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<details class="ops-work-advanced"><summary>Advanced print wording (optional)</summary><p class="ops-work-note">Optional wording for the print designer; not a second wedding welcome message.</p><textarea name="printWording" rows="2" aria-label="Additional print wording">'+esc(d.printWording||"")+'</textarea></details>'+
    eventMasterEditor(e,d)+
    eventSheetLogistics(e,d,state.sheet?.source||{})+
+   (state.sheet?.source&&sheet.status!=="Final"?renderSeatingEditor(e,d.seating||[]):"")+
    '<h4>Meal / Course Setup</h4><p>Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search dishes from the Menu Studio master or type lines manually.</p>'+
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
    '<datalist id="ops-menu-dishes">'+state.dishCatalog.map(x=>'<option value="'+esc(x.name)+'">'+esc([x.category,x.subcategory].filter(Boolean).join(" · "))+'</option>').join("")+'</datalist>'+
@@ -559,6 +562,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes">Save &amp; Sync to Weekly Planning</button><button type="submit" class="secondary">Save Event Sheet Draft (without syncing)</button></div></form>'+
    '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
    '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
+  out+=seatingPrintControls(state.sheet?.sheet?.data?.seating||[],sheet.status);
   const isAdmin=getProfile()?.policyRole==="Admin"||getProfile()?.role==="Admin";
   out+='<section class="ops-work-panel"><h3>Event Sheet approval / department handover</h3>'+
    '<p>Planner and Client must both approve the same material revision. Finance may review individually accepted extras earlier.</p>'+
@@ -725,6 +729,20 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a.startsWith("seating-print-")){
+    const sheet=state.sheet?.sheet;if(!sheet)throw Error("Save the Event Sheet first.");
+    const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId));
+    const panel=b.closest("[data-seating-print]");
+    openSeatingPrint(a.slice("seating-print-".length),saved.sheet?.data?.seating||[],event(),saved.sheet,panel?.querySelector("[data-seating-print-scope]")?.value||"",panel?.querySelector("[data-seating-print-number]")?.value||"");return;
+   }
+   if(a.startsWith("seating-")){
+    if(!state.sheet?.source||state.sheet?.sheet?.status==="Final")throw Error("Seating changes are not permitted.");
+    const form=host()?.querySelector('[data-ops-form="event"]');if(!form)return;
+    const data=readEventForm(form),seating=data.seating||[];
+    editSeating(a.slice(8),seating,event(),b,message=>window.confirm(message));
+    if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
+    state.sheet.sheet.data={...state.sheet.sheet.data,...data,seating};render();return;
+   }
    if(a==="check-new-duplicates"){
     const form=host()?.querySelector('[data-ops-form="new-event"]');
     if(!form)return;
@@ -910,6 +928,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    clientMenu:{status:input("clientMenuStatus")||"Awaiting selection",reference:input("clientMenuReference"),
     notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
    ...readEventSheetLogistics(form),
+   ...(form.querySelector("[data-seating-editor]")?{seating:readSeating(form)}:{}),
    tasting:{status:input("tastingStatus")||"Not booked",date:input("tastingDate"),time:input("tastingTime"),
     venue:input("tastingVenue"),clientNotes:input("tastingClientNotes"),followupDate:input("tastingFollowupDate"),
     followupNote:input("tastingFollowupNote"),finalisedDate:input("tastingFinalisedDate")}};
