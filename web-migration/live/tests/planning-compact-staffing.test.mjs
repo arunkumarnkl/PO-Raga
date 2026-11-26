@@ -64,3 +64,11 @@ test("Adding a product under a new category allocates a free category ID and num
  assert.match(String(newProduct[headers.indexOf("sku")]),/^\d{6,}$/);
  assert.notEqual(Number(newProduct[headers.indexOf("id")]),100);
 });
+
+test("Planning render reuses staffing calculation without changing recommendations",()=>{
+ const state={venues:[{id:"venue1",name:"Test venue",band:"Regular"}],staffMatrix:{}};
+ const event={venueId:"venue1",sessions:[{name:"Breakfast",pax:80},{name:"Lunch",pax:120},{name:"Dinner",pax:250}],calc:{tableService:true,guestsPerTable:10},waiterShifts:[{count:8,start:"17:00",end:"23:00",breakMinutes:30}]};
+ const result=M.staffCalc(state,event);
+ assert.deepEqual(M.staffingSuggestions(state,event,result),M.staffingSuggestions(state,event));
+ assert.ok(result.actual>0);
+});
