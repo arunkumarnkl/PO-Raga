@@ -998,10 +998,11 @@ test("Integrated Blue Zone uses saved warehouse PO quantities and revision-safe 
   assert.equal(prepared.events.find(e=>e.id===id).dispatch,"Prepared");
   assert.equal((await request(path,ROOT,action("printed",prepared.reviewKey))).status,200);
   assert.equal((await read()).events.find(e=>e.id===id).dispatch,"Printed");
-  assert.equal((await request("/api/po/orders/"+saved.order.id,ROOT,{...input,expectedRevision:1,quantityOverrides:{54:4}},"PATCH")).status,200);
+  const changed=await request("/api/po/orders/"+saved.order.id,ROOT,{...input,expectedRevision:1,quantityOverrides:{54:4}},"PATCH");assert.equal(changed.status,200);
+  assert.match((await changed.json()).dispatchAlert,/Warehouse PO allocations changed/);
   const revised=await read();
   assert.equal(revised.rows.find(r=>r.id==="stock-54-case-12")?.events[id]?.qty,4);
-  assert.notEqual(revised.events.find(e=>e.id===id).dispatch,"Printed");
+  assert.equal(revised.events.find(e=>e.id===id).dispatch,"Needs reprint");
   assert.equal((await request(path,ROOT,action("prepare",prepared.reviewKey))).status,409);
  }finally{sql.close();}
 });

@@ -70,6 +70,8 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
  let out='<section class="ops-work-panel ops-blue-dispatch"><div class="ops-work-panel-head"><h3>Blue Zone · Saved PO warehouse allocations</h3><span>'+positive+' allocated / '+rows.length+' items</span></div>'+
  blueNote("Saved warehouse PO quantities populate automatically. Blank (—) means no allocation, not zero stock. Supplier deliveries and Yellow Zone items are excluded from dispatch.")+
  '<div class="ops-work-actions">'+buttons([["blue-filter:all","All warehouse products",!allocatedOnly],["blue-filter:allocated","Allocated items only",allocatedOnly]])+'</div>';
+ const outdated=scope.filter(e=>["Needs review","Needs reprint"].includes(e.dispatch)||e.drinksPOStatus==="Needs review");
+ if(outdated.length)out+='<div class="ops-blue-warning" role="alert"><strong>Warehouse dispatch review required</strong>'+outdated.map(e=>'<div>'+esc((e.no||e.id)+" · "+e.venue+" — "+(e.dispatch==="Needs reprint"?"Needs reprint: replace the previous packing sheet.":e.drinksPOStatus==="Needs review"?"Planning inputs changed: review and save the linked Drinks PO.":"Needs review: check the revised allocations and prepare again."))+'</div>').join("")+'</div>';
  if(view==="section")out+='<div class="ops-work-tools"><label>Category <select data-ops-blue-category>'+opt("","All categories",category)+categories.map(c=>opt(c,c,category)).join("")+'</select></label></div>';
  if(!group.length)out+=blueNote(view==="event"?"Select an event in this week.":"No events this week.");
  else if(!positive){
@@ -1427,5 +1429,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    }
   }catch(e){showError(e);}finally{busy=false;}
  }
+ // Existing PO save channel: refresh an open Blue Zone in another same-origin tab.
+ const dispatchUpdates=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
+ const refreshVisibleBlue=()=>{
+  if(state.mode==="dispatch"&&state.zone==="BLUE"&&state.view!=="settings"&&getProfile()&&host()&&!host().hidden&&!blueBusy)refresh().catch(showError);
+ };
+ if(dispatchUpdates)dispatchUpdates.onmessage=e=>{if(e.data==="po-saved")refreshVisibleBlue();};
+ if(typeof window!=="undefined")window.addEventListener("focus",refreshVisibleBlue);
  return {open};
 }

@@ -535,7 +535,7 @@ function stateWrite(db,rec,payload,actor){
  return db.prepare("INSERT INTO weekly_planning_state(singleton,revision,payload,updated_by,updated_at) SELECT 1,?,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE weekly_planning_state.revision=?")
   .bind(revision,payload,actor,stamp,rec.revision,rec.revision,rec.revision);
 }
-export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",planner=null}={}){
+export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",planner=null,warehouseChanged=false}={}){
  let rec,masters;
  try{rec=await stored(db);masters=await masterData(db);}
  catch(error){if(/no such (table|column):/i.test(String(error?.message||"")))return {status:"unavailable",message:"Planning schema is not available."};throw error;}
@@ -592,8 +592,11 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",plann
  const target=rec.data.events.find(e=>e.id===selected.id);
  if(planner&&!plannerOwnsEvent(planner,target))return {status:"unmatched",message:"This event is not assigned to this Planner."};
  const changed=syncPOEvent(target,plan,venue,false);
+ // A changed saved warehouse allocation needs review even if no sheet was printed.
+ const dispatchChanged=alreadyLinked&&warehouseChanged;
+ if(dispatchChanged)target.dispatch=["Printed","Needs reprint"].includes(target.dispatch)?"Needs reprint":"Needs review";
  let data=rec.data;
- if(changed){
+ if(changed||dispatchChanged){
   if(planner){
    const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
    const venues=[...masters.venues,...(rec.data.temporaryVenues||[])].map(v=>pickVenue(v,rec.data));

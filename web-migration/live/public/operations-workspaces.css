@@ -312,3 +312,5 @@
 /* Blue uses the same compact Operations tables; print never clips long hall notes. */
 .ops-blue-table{table-layout:auto}.ops-blue-table td:first-child{white-space:normal;min-width:145px}.ops-blue-table td:nth-child(2){width:1%;white-space:nowrap}.ops-blue-table td.num{white-space:nowrap}.ops-blue-category td{background:var(--surface-muted,#eee);font-weight:700}.ops-blue-detail{display:block;font-size:10px;white-space:normal}.ops-blue-table th,.ops-blue-table td{padding:4px 6px}
 @media print{.ops-blue-print.ops-a3-page{max-height:none;overflow:visible}.ops-blue-print tr{break-inside:avoid}.ops-blue-print .ops-blue-detail{font-size:6pt}}
+
+.ops-blue-warning{border:1px solid currentColor;border-left-width:4px;padding:7px 9px;margin:5px 0;color:var(--danger,#a12622);font-size:12px;background:var(--surface,#fff)}.ops-blue-warning strong{display:block;margin-bottom:3px}
