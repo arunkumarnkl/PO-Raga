@@ -7,16 +7,38 @@ export function validateSeating(value,sessions=[],defaultHall=""){
  const str=(v,max,nonempty=false)=>typeof v==="string"&&v.length<=max&&!/[\x00-\x1f]/.test(v)&&(!nonempty||v.trim().length>0);
  const shape=(v,keys)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
  for(const t of value){
-  if(!shape(t,["id","session","hall","number","capacity","requirements"])||!str(t.id,64,true)||!/^[a-z0-9-]+$/i.test(t.id)||ids.has(t.id)||!str(t.session,80,true)||!str(t.hall,100)||!scopes.has(JSON.stringify([t.session,t.hall]))||!str(t.number,20,true)||!Number.isInteger(t.capacity)||t.capacity<1||t.capacity>100||!Array.isArray(t.requirements)||t.requirements.length>t.capacity+1)return false;
+  if(!shape(t,["id","session","hall","number","capacity","requirements","layout"])||!str(t.id,64,true)||!/^[a-z0-9-]+$/i.test(t.id)||ids.has(t.id)||!str(t.session,80,true)||!str(t.hall,100)||!scopes.has(JSON.stringify([t.session,t.hall]))||!str(t.number,20,true)||!Number.isInteger(t.capacity)||t.capacity<1||t.capacity>100||!Array.isArray(t.requirements)||t.requirements.length>t.capacity+1)return false;
+  if(t.layout!==undefined&&(!shape(t.layout,["x","y","rotation","shape"])||!["x","y","rotation"].every(k=>Number.isInteger(t.layout[k]))||t.layout.x<40||t.layout.x>960||t.layout.y<40||t.layout.y>960||t.layout.rotation<0||t.layout.rotation>=360||!["round","rectangle"].includes(t.layout.shape)))return false;
   const key=JSON.stringify([t.session,t.hall,t.number.trim().toLowerCase()]);if(numbers.has(key))return false;ids.add(t.id);numbers.add(key);
   const seats=new Set();
   for(const r of t.requirements){
-   if(!shape(r,["seat","diet","allergy","notes"])||!Number.isInteger(r.seat)||r.seat<0||r.seat>t.capacity||seats.has(r.seat)||!str(r.diet,120)||!str(r.allergy,180)||!str(r.notes,240)||![r.diet,r.allergy,r.notes].some(s=>s.trim()))return false;
+   if(!shape(r,["seat","diet","allergy","notes","guestName"])||!Number.isInteger(r.seat)||r.seat<0||r.seat>t.capacity||seats.has(r.seat)||!str(r.diet,120)||!str(r.allergy,180)||!str(r.notes,240)||(r.guestName!==undefined&&(!str(r.guestName,100)||(r.seat===0&&r.guestName.trim())))||![r.diet,r.allergy,r.notes].some(s=>s.trim()))return false;
    seats.add(r.seat);
   }
  }
  return true;
 }
 export function seatingReport(tables=[]){
- return tables.map(t=>({...t,requirements:[...t.requirements].sort((a,b)=>a.seat-b.seat),affected:t.requirements.some(r=>r.seat===0)?t.capacity:new Set(t.requirements.map(r=>r.seat)).size})).sort((a,b)=>a.session.localeCompare(b.session)||a.hall.localeCompare(b.hall)||a.number.localeCompare(b.number,undefined,{numeric:true}));
+ return tables.map(t=>({...t,requirements:[...t.requirements].sort((a,b)=>a.seat-b.seat),affected:affectedSeats(t)})).sort((a,b)=>a.session.localeCompare(b.session)||a.hall.localeCompare(b.hall)||a.number.localeCompare(b.number,undefined,{numeric:true}));
 }
+
+export function activeRequirements(t){return (t.requirements||[]).filter(r=>[r.diet,r.allergy,r.notes].some(s=>typeof s==="string"&&s.trim())&&Number.isInteger(r.seat)&&r.seat>=0&&r.seat<=t.capacity);}
+export function affectedSeats(t){const rows=activeRequirements(t);return rows.some(r=>r.seat===0)?Math.max(0,Number(t.capacity)||0):new Set(rows.map(r=>r.seat)).size;}
+export function dietaryTotals(tables){
+ const totals=new Map();
+ for(const t of tables){
+  const rows=activeRequirements(t),categories=new Map();
+  for(const r of rows)for(const category of String(r.diet||"").split(/[,;]+/).map(s=>s.trim()).filter(Boolean)){
+   const key=category.toLowerCase();if(!categories.has(key))categories.set(key,{label:category,seats:new Set()});
+   const seats=categories.get(key).seats;
+   if(r.seat===0)for(let i=1;i<=t.capacity;i++)seats.add(i);else seats.add(r.seat);
+  }
+  for(const [key,{label,seats}] of categories){const v=totals.get(key)||{label,count:0};v.count+=seats.size;totals.set(key,v);}
+ }
+ return [...totals.values()].sort((a,b)=>a.label.localeCompare(b.label));
+}
+export function defaultLayout(index,count){
+ const cols=Math.max(1,Math.ceil(Math.sqrt(count||1))),rows=Math.max(1,Math.ceil((count||1)/cols));
+ return {x:Math.round(70+860*((index%cols)+0.5)/cols),y:Math.round(70+860*(Math.floor(index/cols)+0.5)/rows),rotation:0,shape:"round"};
+}
+export function withoutGuestNames(tables=[]){return tables.map(t=>({...t,requirements:(t.requirements||[]).map(({guestName,...r})=>r)}));}

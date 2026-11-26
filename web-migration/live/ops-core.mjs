@@ -1,4 +1,4 @@
-import {validateSeating} from "./public/event-seating.mjs";
+import {validateSeating,withoutGuestNames} from "./public/event-seating.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
@@ -380,10 +380,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)){
     const raw=prev?JSON.parse(prev.payload):{};
     const {menus=[],mealSetup={},courses=[],specialRequests="",seating=[]}=raw;
-    return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:{menus,mealSetup,courses,specialRequests,seating:prev.status==="Final"?seating:[]}}:null});
+    return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:{menus,mealSetup,courses,specialRequests,seating:prev.status==="Final"?withoutGuestNames(seating):[]}}:null});
    }
    const raw=prev?JSON.parse(prev.payload):{};
-   if(!canPlannerEdit(session,access,found.event)&&!(access.role==="GM"&&prev?.status==="Final"))delete raw.seating;
+   if(!canPlannerEdit(session,access,found.event)){if(access.role==="GM"&&prev?.status==="Final")raw.seating=withoutGuestNames(raw.seating||[]);else delete raw.seating;}
    return reply({ok:true,event:await details(db,found.event),source:canPlannerEdit(session,access,found.event)?sheetPlanningSource(found):null,sheet:prev?{revision:prev.revision,status:prev.status,data:raw,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at}:null});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);

@@ -1,4 +1,4 @@
-import {renderSeatingEditor,readSeating,editSeating,seatingPrintControls,openSeatingPrint} from "./event-seating-ui.mjs";
+import {renderSeatingEditor,readSeating,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor} from "./event-seating-ui.mjs";
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 import {renderYellowDispatch,renderYellowKitchen,yellowPrintMarkup} from "./yellow-ui.mjs";
@@ -102,6 +102,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  }
  async function loadSheet(){
   if(!state.eventId)return state.sheet=null;
+  if(state.floorEvent!==state.eventId){state.floorEvent=state.eventId;state.floorScope={};}
   state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId));
   state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);
  }
@@ -658,6 +659,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
   root.innerHTML='<div class="ops-work-layout">'+html+'</div>';
   root.onclick=click;root.onchange=change;root.onsubmit=submit;
+  if(state.mode==="event")bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
   root.oninput=ev=>{
    const kind=ev.target?.dataset?.opsRouteFilter;
    if(kind==="product"||kind==="venue")filterRoutingOptions(kind,ev.target.value);
@@ -732,11 +734,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   try{
    if(a.startsWith("seating-print-")){
     const sheet=state.sheet?.sheet;if(!sheet)throw Error("Save the Event Sheet first.");
-    const panel=b.closest("[data-seating-print]"),scope=panel?.querySelector("[data-seating-print-scope]")?.value||"",number=panel?.querySelector("[data-seating-print-number]")?.value||"",selectedEvent=event();
+    const panel=b.closest("[data-seating-print]"),scope=panel?.querySelector("[data-seating-print-scope]")?.value||"",number=panel?.querySelector("[data-seating-print-number]")?.value||"",includeNames=!!panel?.querySelector("[data-seating-print-names]")?.checked,selectedEvent=event();
     const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups to preview the print report.");popup.opener=null;
     try{const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(selectedEvent.id));
      if(!saved.sheet)throw Error("Save the Event Sheet first.");
-     openSeatingPrint(a.slice("seating-print-".length),saved.sheet.data?.seating||[],selectedEvent,saved.sheet,scope,number,popup);
+     openSeatingPrint(a.slice("seating-print-".length),saved.sheet.data?.seating||[],selectedEvent,saved.sheet,scope,number,popup,includeNames);
     }catch(err){popup.close();throw err;}return;
    }
    if(a.startsWith("seating-")){

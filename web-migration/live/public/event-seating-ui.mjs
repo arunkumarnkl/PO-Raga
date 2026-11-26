@@ -1,23 +1,24 @@
-import {seatingReport} from "./event-seating.mjs";
+import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements} from "./event-seating.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const field=(k,v,max,placeholder="")=>'<input data-seat-field="'+k+'" maxlength="'+max+'" value="'+esc(v)+'" placeholder="'+esc(placeholder)+'" aria-label="'+esc(placeholder||k)+'">';
 const btn=(a,label,attrs="")=>'<button type="button" class="secondary" data-ops-action="seating-'+a+'" '+attrs+'>'+esc(label)+'</button>';
 const scopes=e=>[...new Map((e.sessions||[]).map(s=>{const a=[s.name,s.hall||e.hall||""];return [JSON.stringify(a),a]})).values()];
 const scopeSelect=(e,t)=>'<select data-seat-field="scope" aria-label="Meal and hall">'+[...new Map([[JSON.stringify([t.session,t.hall]),[t.session,t.hall]],...scopes(e).map(a=>[JSON.stringify(a),a])]).values()].map(a=>'<option value="'+esc(JSON.stringify(a))+'"'+(a[0]===t.session&&a[1]===t.hall?' selected':'')+'>'+esc(a.filter(Boolean).join(" · "))+'</option>').join("")+'</select>';
 export function renderSeatingEditor(e,tables=[]){
- const rows=tables.map(t=>'<fieldset data-seat-table="'+esc(t.id)+'" style="margin:8px 0;padding:8px;border:1px solid #aaa"><legend>Table '+esc(t.number)+'</legend><div class="ops-work-fields"><label>Meal / hall'+scopeSelect(e,t)+'</label><label>Table number'+field("number",t.number,20,"Table number")+'</label><label>Seats<input type="number" data-seat-field="capacity" min="1" max="100" value="'+esc(t.capacity)+'"></label></div><div class="ops-work-grid"><table><thead><tr><th>Seat (0 = all)</th><th>Dietary requirement(s)</th><th>Allergy details</th><th>Instructions</th><th></th></tr></thead><tbody>'+t.requirements.map((r,i)=>'<tr data-seat-requirement><td><input type="number" data-seat-field="seat" min="0" max="'+t.capacity+'" value="'+r.seat+'" aria-label="Seat number"></td><td>'+field("diet",r.diet,120,"Dietary requirement")+'</td><td>'+field("allergy",r.allergy,180,"Allergy details")+'</td><td>'+field("notes",r.notes,240,"Instructions")+'</td><td>'+btn("remove-requirement","Remove",'data-table-id="'+esc(t.id)+'" data-index="'+i+'"')+'</td></tr>').join("")+'</tbody></table></div><div class="ops-work-actions">'+btn("add-requirement","+ Dietary requirement",'data-table-id="'+esc(t.id)+'"')+btn("remove-table","Remove table",'data-table-id="'+esc(t.id)+'"')+'</div></fieldset>').join("");
- return '<section class="ops-work-panel" data-seating-editor><h3>Table Seating · Dietary Requirements &amp; Labels</h3><p class="ops-work-note">Choose meal and hall for each table. Seat 0 applies to all seats; individual instructions are additional, not a replacement. Confirm every allergy with Kitchen. Save the Event Sheet to retain changes; print uses the saved revision.</p>'+rows+'<div class="ops-work-actions">'+btn("add-table","+ Add table")+'</div></section>';
+ const rows=tables.map(t=>'<fieldset data-seat-table="'+esc(t.id)+'" style="margin:8px 0;padding:8px;border:1px solid #aaa"><legend>Table '+esc(t.number)+' · <span data-seat-count>'+affectedSeats(t)+'</span> dietary seats</legend><div class="ops-work-fields"><label>Meal / hall'+scopeSelect(e,t)+'</label><label>Table number'+field("number",t.number,20,"Table number")+'</label><label>Seats<input type="number" data-seat-field="capacity" min="1" max="100" value="'+esc(t.capacity)+'"></label><label>Shape<select data-seat-field="shape"><option value="round"'+(t.layout?.shape!=="rectangle"?" selected":"")+'>Round</option><option value="rectangle"'+(t.layout?.shape==="rectangle"?" selected":"")+'>Rectangle</option></select></label><input type="hidden" data-seat-field="x" value="'+esc(t.layout?.x??"")+'"><input type="hidden" data-seat-field="y" value="'+esc(t.layout?.y??"")+'"><input type="hidden" data-seat-field="rotation" value="'+esc(t.layout?.rotation??"")+'"></div><div class="ops-work-grid"><table><thead><tr><th>Seat (0 = all)</th><th>Guest (optional)</th><th>Dietary requirement(s)</th><th>Allergy details</th><th>Instructions</th><th></th></tr></thead><tbody>'+t.requirements.map((r,i)=>'<tr data-seat-requirement><td><input type="number" data-seat-field="seat" min="0" max="'+t.capacity+'" value="'+r.seat+'" aria-label="Seat number"></td><td>'+field("guestName",r.guestName||"",100,"Guest name")+'</td><td>'+field("diet",r.diet,120,"Dietary requirement")+'</td><td>'+field("allergy",r.allergy,180,"Allergy details")+'</td><td>'+field("notes",r.notes,240,"Instructions")+'</td><td>'+btn("remove-requirement","Remove",'data-table-id="'+esc(t.id)+'" data-index="'+i+'"')+'</td></tr>').join("")+'</tbody></table></div><div class="ops-work-actions">'+btn("add-requirement","+ Dietary requirement",'data-table-id="'+esc(t.id)+'"')+btn("duplicate-table","Duplicate empty table",'data-table-id="'+esc(t.id)+'"')+btn("remove-table","Remove table",'data-table-id="'+esc(t.id)+'"')+'</div></fieldset>').join("");
+ return '<section class="ops-work-panel" data-seating-editor><h3>Floor Plan Studio · Dietary Requirements &amp; Labels</h3>'+floorEditor(e)+'<p class="ops-work-note">Choose meal and hall for each table. Seat 0 applies to all seats; individual instructions are additional, not a replacement. Confirm every allergy with Kitchen. Save the Event Sheet to retain changes; print uses the saved revision.</p>'+rows+'<div class="ops-work-actions">'+btn("add-table","+ Add table")+'</div></section>';
 }
 export function readSeating(form){
  const value=(el,k)=>el.querySelector('[data-seat-field="'+k+'"]')?.value??"";
  return [...form.querySelectorAll("[data-seat-table]")].map(el=>{
   const [session,hall]=JSON.parse(value(el,"scope"));
-  return {id:el.dataset.seatTable,session,hall,number:value(el,"number").trim(),capacity:Number(value(el,"capacity")),requirements:[...el.querySelectorAll("[data-seat-requirement]")].map(r=>({seat:value(r,"seat")===""?-1:Number(value(r,"seat")),diet:value(r,"diet").trim(),allergy:value(r,"allergy").trim(),notes:value(r,"notes").trim()}))};
+  const layout=value(el,"x")===""||value(el,"y")===""?undefined:{x:Number(value(el,"x")),y:Number(value(el,"y")),rotation:Number(value(el,"rotation")||0),shape:value(el,"shape")};
+  return {id:el.dataset.seatTable,session,hall,number:value(el,"number").trim(),capacity:Number(value(el,"capacity")),...(layout?{layout}:{}),requirements:[...el.querySelectorAll("[data-seat-requirement]")].map(r=>({seat:value(r,"seat")===""?-1:Number(value(r,"seat")),diet:value(r,"diet").trim(),allergy:value(r,"allergy").trim(),notes:value(r,"notes").trim(),...(value(r,"guestName").trim()?{guestName:value(r,"guestName").trim()}:{})}))};
  });
 }
 export function editSeating(action,tables,e,button,confirmRemove){
  if(action==="add-table"){
-  const [session,hall]=scopes(e)[0]||[];if(!session)throw Error("Add a meal session in Weekly Planning first.");
+  const [session,hall]=button.dataset.scope?JSON.parse(button.dataset.scope):scopes(e)[0]||[];if(!session)throw Error("Add a meal session in Weekly Planning first.");
   const used=new Set(tables.filter(t=>t.session===session&&t.hall===hall).map(t=>t.number.toLowerCase()));
   let n=1;while(used.has(String(n)))n++;
   tables.push({id:crypto.randomUUID(),session,hall,number:String(n),capacity:10,requirements:[]});return;
@@ -25,9 +26,12 @@ export function editSeating(action,tables,e,button,confirmRemove){
  const index=tables.findIndex(t=>t.id===button.dataset.tableId);
  if(index<0)throw Error("Table not found.");
  const t=tables[index];
- if(action==="remove-table"){if(!t.requirements.length||confirmRemove("Remove this table and all its dietary instructions?"))tables.splice(index,1);}
+ if(action==="duplicate-table"){
+  const used=new Set(tables.filter(v=>v.session===t.session&&v.hall===t.hall).map(v=>v.number.toLowerCase()));let n=1;while(used.has(String(n)))n++;
+  const {layout,...rest}=t;tables.push({...rest,id:crypto.randomUUID(),number:String(n),requirements:[]});
+ }else if(action==="remove-table"){if(!t.requirements.length||confirmRemove("Remove this table and all its dietary instructions?"))tables.splice(index,1);}
  else if(action==="add-requirement"){
-  const used=new Set(t.requirements.map(r=>r.seat));let seat=0;while(used.has(seat))seat++;
+  const used=new Set(t.requirements.map(r=>r.seat));let seat=button.dataset.requestedSeat===undefined?0:Number(button.dataset.requestedSeat);if(button.dataset.requestedSeat===undefined)while(used.has(seat))seat++;else if(used.has(seat))return;
   if(seat>t.capacity)throw Error("All seats already have an instruction row.");
   t.requirements.push({seat,diet:"",allergy:"",notes:""});
  }else if(action==="remove-requirement"){
@@ -42,22 +46,84 @@ export function seatingPrintControls(tables=[],status="Draft"){
  const options=(values)=>values.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join("");
  const groups=[...new Map(tables.map(t=>[JSON.stringify([t.session,t.hall]),[JSON.stringify([t.session,t.hall]),t.session+" · "+t.hall]])).values()];
  const nums=[...new Set(tables.map(t=>t.number))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
- return '<section class="ops-work-panel" data-seating-print><h3>Dietary Reports &amp; Labels · Saved '+esc(status)+'</h3><div class="ops-work-fields"><label>Meal / hall<select data-seating-print-scope><option value="">All</option>'+options(groups)+'</select></label><label>Table<select data-seating-print-number><option value="">All</option>'+options(nums.map(n=>[n,n]))+'</select></label></div><div class="ops-work-actions">'+btn("print-report","Print Dietary Report (A4)")+btn("print-labels","Print Dietary Labels")+btn("print-numbers","Print Table Numbers")+'</div><p class="ops-work-note">Internal dietary prints are confidential. Table-number signage contains no allergy information.</p></section>';
+ return '<section class="ops-work-panel" data-seating-print><h3>Dietary Reports &amp; Labels · Saved '+esc(status)+'</h3><div class="ops-work-fields"><label>Meal / hall<select data-seating-print-scope><option value="">All</option>'+options(groups)+'</select></label><label>Table<select data-seating-print-number><option value="">All</option>'+options(nums.map(n=>[n,n]))+'</select></label><label><input type="checkbox" data-seating-print-names> Include guest names (report only)</label></div><div class="ops-work-actions">'+btn("print-report","Print Dietary Report (A4)")+btn("print-labels","Print Dietary Labels")+btn("print-numbers","Print Table Numbers")+btn("print-floor","Print Floor Plan (A4)")+'</div><p class="ops-work-note">Internal dietary prints are confidential. Table-number signage contains no allergy information.</p></section>';
 }
-export function seatingPrintDocument(kind,tables,event,sheet,scope="",number=""){
+export function seatingPrintDocument(kind,tables,event,sheet,scope="",number="",includeNames=false){
  const list=filtered(tables,scope,number);if(!list.length)throw Error("No saved tables match this selection.");
  const rows=list.flatMap(t=>t.requirements.map(r=>({t,r})));
- if(kind!=="numbers"&&!rows.length)throw Error("No dietary instructions match this selection.");
- const title=kind==="numbers"?"Table numbers":kind==="labels"?"Dietary labels":"Dietary requirements report";
+ if(!["numbers","floor"].includes(kind)&&!rows.length)throw Error("No dietary instructions match this selection.");
+ const title=kind==="numbers"?"Table numbers":kind==="labels"?"Dietary labels":kind==="floor"?"Floor plan":"Dietary requirements report";
  const header='<h1>'+title+'</h1><p>'+esc(event.no||event.id)+' · '+esc(event.date)+' · '+esc(event.venue)+' · Revision '+esc(sheet.revision)+' · '+esc(sheet.status)+'</p>';
  const meta=t=>esc(t.session)+' · '+esc(t.hall);
  const labels=kind==="labels"?rows.map(({t,r})=>'<article><b>'+meta(t)+'</b><h2>TABLE '+esc(t.number)+' · '+(r.seat?"SEAT "+r.seat:"ALL SEATS")+'</h2><strong>'+esc(r.diet)+'</strong><p>Allergy: '+esc(r.allergy||"Not recorded")+'</p><p>'+esc(r.notes)+'</p></article>').join(""):kind==="numbers"?list.map(t=>'<article class="number"><h2>TABLE</h2><div>'+esc(t.number)+'</div></article>').join(""):"";
  const counts=[...new Map(list.map(t=>[JSON.stringify([t.session,t.hall]),[t.session,t.hall]])).values()].map(([s,h])=>'<p>'+esc(s)+' · '+esc(h)+': '+list.filter(t=>t.session===s&&t.hall===h).reduce((a,t)=>a+t.affected,0)+' affected seats (table-wide and seat instructions counted once)</p>').join("");
- const report='<p>CONFIDENTIAL · Confirm suitability against approved menu and allergen data. Unrecorded allergies are not confirmed absent.</p>'+counts+'<table><thead><tr><th>Meal / hall</th><th>Table</th><th>Seat</th><th>Dietary requirement</th><th>Allergy</th><th>Instructions</th></tr></thead><tbody>'+rows.map(({t,r})=>'<tr><td>'+meta(t)+'</td><td>'+esc(t.number)+'</td><td>'+(r.seat||"ALL")+'</td><td>'+esc(r.diet)+'</td><td>'+esc(r.allergy)+'</td><td>'+esc(r.notes)+'</td></tr>').join("")+'</tbody></table>';
+ const report='<p>CONFIDENTIAL · Confirm suitability against approved menu and allergen data. Unrecorded allergies are not confirmed absent.</p>'+counts+categorySummary(list)+'<table><thead><tr><th>Meal / hall</th><th>Table</th><th>Seat</th>'+(includeNames?"<th>Guest</th>":"")+'<th>Dietary requirement</th><th>Allergy</th><th>Instructions</th></tr></thead><tbody>'+rows.map(({t,r})=>'<tr><td>'+meta(t)+'</td><td>'+esc(t.number)+'</td><td>'+(r.seat||"ALL")+'</td>'+(includeNames?"<td>"+esc(r.guestName||"")+"</td>":"")+'<td>'+esc(r.diet)+'</td><td>'+esc(r.allergy)+'</td><td>'+esc(r.notes)+'</td></tr>').join("")+'</tbody></table>';
  const warn=sheet.status==="Final"?"":'<p><strong>DRAFT — NOT APPROVED FOR SERVICE</strong></p>';
- return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>@page{size:A4 portrait;margin:12mm}body{font:12px Arial,sans-serif;color:#000}h1{font-size:20px}h2{font-size:17px}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #777;padding:5px;overflow-wrap:anywhere;vertical-align:top}thead{display:table-header-group}tr,article{break-inside:avoid}.labels{display:grid;grid-template-columns:1fr 1fr;gap:7mm}article{border:1px solid #000;padding:8mm;overflow-wrap:anywhere}article p{margin:5px 0}.number{text-align:center;min-height:45mm}.number div{font-size:52px;font-weight:bold}@media print{button{display:none}}</style><body>'+(kind==="numbers"?"":header+warn)+(kind==="report"?report:'<div class="labels">'+labels+'</div>')+'<button id="print-seating">Print</button></body></html>';
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>@page{size:A4 portrait;margin:12mm}body{font:12px Arial,sans-serif;color:#000}h1{font-size:20px}h2{font-size:17px}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #777;padding:5px;overflow-wrap:anywhere;vertical-align:top}thead{display:table-header-group}tr,article{break-inside:avoid}.labels{display:grid;grid-template-columns:1fr 1fr;gap:7mm}article{border:1px solid #000;padding:8mm;overflow-wrap:anywhere}article p{margin:5px 0}.number{text-align:center;min-height:45mm}.number div{font-size:52px;font-weight:bold}@media print{button{display:none}}</style><body>'+(kind==="numbers"?"":header+warn)+(kind==="report"?report:kind==="floor"?floorPrint(list):'<div class="labels">'+labels+'</div>')+'<button id="print-seating">Print</button></body></html>';
 }
-export function openSeatingPrint(kind,tables,e,sheet,scope,number,popup){
- const markup=seatingPrintDocument(kind,tables,e,sheet,scope,number);
+export function openSeatingPrint(kind,tables,e,sheet,scope,number,popup,includeNames=false){
+ const markup=seatingPrintDocument(kind,tables,e,sheet,scope,number,includeNames);
  const w=popup||window.open("","_blank");if(!w)throw Error("Allow pop-ups to preview the print report.");w.opener=null;w.document.open();w.document.write(markup);w.document.close();w.document.getElementById("print-seating")?.addEventListener("click",()=>w.print());
+}
+
+function categorySummary(tables){
+ const scopes=[...new Map(tables.map(t=>[JSON.stringify([t.session,t.hall]),[t.session,t.hall]])).values()];
+ return scopes.map(([session,hall])=>{const cats=dietaryTotals(tables.filter(t=>t.session===session&&t.hall===hall));return cats.length?'<p>'+esc(session)+' · '+esc(hall)+' — dietary categories: '+cats.map(c=>esc(c.label)+": "+c.count).join(" | ")+' (categories may overlap)</p>':"";}).join("");
+}
+function floorEditor(e){
+ return '<div data-floor-editor><div class="ops-work-fields"><label>Floor plan · meal / hall<select data-floor-scope>'+scopes(e).map(a=>'<option value="'+esc(JSON.stringify(a))+'">'+esc(a.filter(Boolean).join(" · "))+'</option>').join("")+'</select></label></div><div class="ops-work-actions"><button type="button" data-floor-rotate>Rotate selected 45°</button><button type="button" data-floor-move="-25,0" aria-label="Move selected table left">←</button><button type="button" data-floor-move="25,0" aria-label="Move selected table right">→</button><button type="button" data-floor-move="0,-25" aria-label="Move selected table up">↑</button><button type="button" data-floor-move="0,25" aria-label="Move selected table down">↓</button><button type="button" data-floor-add>Add table here</button></div><p class="ops-work-note">Drag a numbered table or select it and use arrows. Click a numbered seat to enter dietary instructions. This is a schematic layout, not a scale venue drawing. Tables over 20 seats use the editor below.</p><div data-floor-summary aria-live="polite"></div><div data-floor-canvas></div></div>';
+}
+function layouts(tables){return tables.map((t,i)=>({...t,layout:t.layout||defaultLayout(i,tables.length)}));}
+function svgFloor(tables,interactive=false,selected=""){
+ const placed=layouts(tables),radius=Math.max(15,Math.min(38,Math.floor(370/Math.max(1,Math.ceil(Math.sqrt(placed.length))))));
+ const elements=placed.map(t=>{
+  const {x,y,rotation,shape}=t.layout,rows=activeRequirements(t),whole=rows.some(r=>r.seat===0),count=affectedSeats(t);
+  const seats=Number.isInteger(t.capacity)&&t.capacity>0&&t.capacity<=20?Array.from({length:t.capacity},(_,i)=>{
+   const angle=(i/t.capacity)*Math.PI*2-Math.PI/2,sx=Math.round(Math.cos(angle)*(radius+13)),sy=Math.round(Math.sin(angle)*(radius+13)),marked=whole||rows.some(r=>r.seat===i+1);
+   return '<g '+(interactive?'data-floor-seat="'+(i+1)+'" tabindex="0" role="button" aria-label="Table '+esc(t.number)+' seat '+(i+1)+'"':"")+' transform="translate('+sx+' '+sy+')"><circle r="9" stroke="#333" fill="'+(marked&&interactive?"#c5c5c5":"#fff")+'"/><text y="3" font-size="9" text-anchor="middle" fill="#111">'+(i+1)+'</text></g>';
+  }).join(""):"";
+  const outline=t.id===selected?"#555":"#111";
+  const shapeSvg=shape==="rectangle"?'<rect x="'+(-radius)+'" y="'+(-radius*.7)+'" width="'+(2*radius)+'" height="'+(radius*1.4)+'" rx="3" fill="#fff" stroke="'+outline+'" stroke-width="'+(t.id===selected?4:2)+'"/>':'<circle r="'+radius+'" fill="#fff" stroke="'+outline+'" stroke-width="'+(t.id===selected?4:2)+'"/>';
+  return '<g transform="translate('+x+' '+y+')" '+(interactive?'data-floor-table="'+esc(t.id)+'"':"")+'><g transform="rotate('+rotation+')">'+shapeSvg+seats+'</g><g '+(interactive?'data-floor-handle tabindex="0" role="button" aria-label="Select table '+esc(t.number)+'" style="cursor:move"':"")+'><rect x="'+(-radius)+'" y="-15" width="'+(2*radius)+'" height="30" fill="transparent"/><text text-anchor="middle" font-size="'+Math.min(15,radius*.54)+'" font-weight="bold" fill="#111" pointer-events="none">'+esc(t.number.slice(0,12))+'</text><text y="13" text-anchor="middle" font-size="10" fill="#111" pointer-events="none">'+esc(interactive?count+" / "+t.capacity:t.capacity+" seats")+'</text></g></g>';
+ }).join("");
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="100%" style="display:block;max-width:760px;'+(interactive?"touch-action:none;":"")+'background:#fff;border:1px solid #aaa" aria-label="Schematic floor plan"><rect x="1" y="1" width="998" height="998" fill="#fff" stroke="#777"/>'+elements+'</svg>';
+}
+function floorPrint(tables){
+ const groups=[...new Map(tables.map(t=>[JSON.stringify([t.session,t.hall]),[t.session,t.hall]])).values()];
+ return groups.map(([s,h],i)=>'<section style="'+(i?"break-before:page;":"")+'"><h2>'+esc(s)+' · '+esc(h)+'</h2><p>Schematic layout — not to scale. Table numbers and capacities only.</p>'+svgFloor(tables.filter(t=>t.session===s&&t.hall===h))+'</section>').join("");
+}
+export function bindFloorEditor(root,remembered={},onScope=()=>{}){
+ const editor=root.querySelector("[data-seating-editor]"),floor=editor?.querySelector("[data-floor-editor]");if(!floor)return;
+ const form=editor.closest("form"),selector=floor.querySelector("[data-floor-scope]"),canvas=floor.querySelector("[data-floor-canvas]"),summary=floor.querySelector("[data-floor-summary]");
+ if([...selector.options].some(o=>o.value===remembered.scope))selector.value=remembered.scope;
+ let selected=remembered.selected||"",drag=null;
+ const fields=id=>[...editor.querySelectorAll("[data-seat-table]")].find(el=>el.dataset.seatTable===id);
+ const scopeTables=()=>readSeating(form).filter(t=>JSON.stringify([t.session,t.hall])===selector.value);
+ const redraw=()=>{
+  const list=scopeTables();if(!list.some(t=>t.id===selected))selected="";
+  canvas.innerHTML=svgFloor(list,true,selected);
+  summary.textContent=list.length+" tables · "+list.reduce((a,t)=>a+(Number.isInteger(t.capacity)?t.capacity:0),0)+" seats · "+list.reduce((a,t)=>a+affectedSeats(t),0)+" dietary seats";
+  for(const t of readSeating(form)){const el=fields(t.id);if(el)el.querySelector("[data-seat-count]").textContent=affectedSeats(t);}
+  onScope({scope:selector.value,selected});
+ };
+ const current=id=>layouts(scopeTables()).find(t=>t.id===id);
+ const update=(id,p)=>{const el=fields(id);if(!el)return;const v={...current(id)?.layout,...p};for(const k of ["x","y","rotation","shape"])el.querySelector('[data-seat-field="'+k+'"]').value=v[k];};
+ const clamp=n=>Math.max(40,Math.min(960,Math.round(n)));
+ const seatClick=(id,seat)=>{
+  const el=fields(id);if(!el)return;
+  const existing=[...el.querySelectorAll("[data-seat-requirement]")].find(r=>Number(r.querySelector('[data-seat-field="seat"]').value)===seat);
+  if(existing){existing.querySelector('[data-seat-field="diet"]').focus();return;}
+  const add=el.querySelector('[data-ops-action="seating-add-requirement"]');if(add){add.dataset.requestedSeat=String(seat);add.click();const fresh=[...root.querySelectorAll("[data-seat-table]")].find(x=>x.dataset.seatTable===id);[...(fresh?.querySelectorAll("[data-seat-requirement]")||[])].find(r=>Number(r.querySelector('[data-seat-field="seat"]').value)===seat)?.querySelector('[data-seat-field="diet"]').focus();}
+ };
+ selector.addEventListener("change",()=>{selected="";redraw();});
+ floor.querySelector("[data-floor-add]").addEventListener("click",()=>{const add=editor.querySelector('[data-ops-action="seating-add-table"]');if(add){add.dataset.scope=selector.value;add.click();}});
+ floor.querySelector("[data-floor-rotate]").addEventListener("click",()=>{if(selected){update(selected,{rotation:(current(selected).layout.rotation+45)%360});redraw();}});
+ for(const btn of floor.querySelectorAll("[data-floor-move]"))btn.addEventListener("click",()=>{if(selected){const [dx,dy]=btn.dataset.floorMove.split(",").map(Number),p=current(selected).layout;update(selected,{x:clamp(p.x+dx),y:clamp(p.y+dy)});redraw();}});
+ editor.addEventListener("input",ev=>{if(ev.target.matches("[data-seat-field]")&&ev.target.dataset.seatField!=="scope")redraw();});
+ editor.addEventListener("change",ev=>{if(ev.target.dataset.seatField==="scope")redraw();if(ev.target.dataset.seatField==="shape"){const id=ev.target.closest("[data-seat-table]").dataset.seatTable;const t=current(id);if(t)update(id,{shape:ev.target.value});else{const list=readSeating(form).filter(t=>JSON.stringify([t.session,t.hall])===ev.target.closest("[data-seat-table]").querySelector('[data-seat-field="scope"]').value);const t=layouts(list).find(t=>t.id===id);if(t){for(const k of ["x","y","rotation"])fields(id).querySelector('[data-seat-field="'+k+'"]').value=t.layout[k];}}redraw();}});
+ canvas.addEventListener("keydown",ev=>{if(!["Enter"," "].includes(ev.key))return;const el=ev.target.closest("[data-floor-table]");if(!el)return;ev.preventDefault();selected=el.dataset.floorTable;const seat=ev.target.closest("[data-floor-seat]");if(seat){onScope({scope:selector.value,selected});seatClick(selected,Number(seat.dataset.floorSeat));}else redraw();});
+ canvas.addEventListener("pointerdown",ev=>{const el=ev.target.closest("[data-floor-table]");if(!el||ev.button!==0)return;selected=el.dataset.floorTable;const seat=ev.target.closest("[data-floor-seat]");if(seat){onScope({scope:selector.value,selected});seatClick(selected,Number(seat.dataset.floorSeat));return;}const p=current(selected).layout,svg=canvas.querySelector("svg"),rect=svg.getBoundingClientRect();if(!rect.width||!rect.height)return;drag={id:selected,px:ev.clientX,py:ev.clientY,x:p.x,y:p.y,w:rect.width,h:rect.height};canvas.setPointerCapture(ev.pointerId);ev.preventDefault();});
+ canvas.addEventListener("pointermove",ev=>{if(!drag)return;const x=clamp(drag.x+(ev.clientX-drag.px)*1000/drag.w),y=clamp(drag.y+(ev.clientY-drag.py)*1000/drag.h);update(drag.id,{x,y});const el=[...canvas.querySelectorAll("[data-floor-table]")].find(g=>g.dataset.floorTable===drag.id);el?.setAttribute("transform","translate("+x+" "+y+")");});
+ const end=()=>{if(drag){drag=null;redraw();}};canvas.addEventListener("pointerup",end);canvas.addEventListener("pointercancel",end);
+ redraw();
 }
