@@ -27,3 +27,18 @@ export function compactDispatchEventHeader(event){
  return [no,code,date].join(" · ");
 }
 export const PRINT_FIELDS=Object.freeze(["Product name","Unit","Event No · venue code · date","Quantity"]);
+
+// Group display rows without changing item identity, quantity, or within-category order.
+export function dispatchGroups(rows,key="category",preferred=[]){
+ const groups=new Map();
+ for(const row of rows){
+  const label=String(row[key]||"Other");
+  if(!groups.has(label))groups.set(label,[]);
+  groups.get(label).push(row);
+ }
+ return [...new Set([...preferred,...groups.keys()])].filter(label=>groups.has(label)).map(label=>[label,groups.get(label)]);
+}
+export function dispatchHeading(label,columns,extra=""){
+ const safe=String(label).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ return '<tr class="ops-dispatch-category"><td colspan="'+columns+'"><div class="ops-dispatch-category-content"><strong>'+safe+'</strong>'+extra+'</div></td></tr>';
+}

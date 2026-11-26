@@ -102,3 +102,6 @@ test("Kitchen and Operations screens keep Yellow separate from the legacy Blue p
  assert.match(api,/yellowRoute\(/);
  assert.match(api,/NOT IN \(SELECT source_kitchen_item_id FROM ops_blue_accessories/);
 });
+
+import {renderYellowDispatch,yellowPrintMarkup} from "../public/yellow-ui.mjs";
+test("Yellow event, weekly and print retain all category headings and separate PO/Kitchen quantities",()=>{const data={ok:true,categories:YELLOW_CATEGORIES,events:[{id:"a",no:"1",date:"2026-11-26",venue:"Test venue"}],rows:[{id:"1",category:YELLOW_CATEGORIES[0],name:"Thali",source:"Saved PO",unit:"Each",events:{a:{qty:4}}},{id:"2",category:YELLOW_CATEGORIES[0],name:"Thali",source:"Kitchen",unit:"Each",events:{a:{qty:2}},possibleDuplicate:true},{id:"3",category:YELLOW_CATEGORIES[3],name:"Glass",source:"Saved PO",unit:"Crate",events:{a:{qty:1}}}]};for(const markup of [renderYellowDispatch({data,view:"event",eventId:"a",category:YELLOW_CATEGORIES[0]}),renderYellowDispatch({data,view:"weekly"}),yellowPrintMarkup(data,YELLOW_CATEGORIES[0])]){assert.equal((markup.match(/class="ops-dispatch-category"/g)||[]).length,2);assert.match(markup,/Glass/);assert.match(markup,/Saved PO/);assert.match(markup,/Kitchen/);assert.doesNotMatch(markup,/<th>Category<\/th>|data-ops-yellow-category/);} });

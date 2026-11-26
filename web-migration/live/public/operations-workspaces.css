@@ -314,3 +314,9 @@
 @media print{.ops-blue-print.ops-a3-page{max-height:none;overflow:visible}.ops-blue-print tr{break-inside:avoid}.ops-blue-print .ops-blue-detail{font-size:6pt}}
 
 .ops-blue-warning{border:1px solid currentColor;border-left-width:4px;padding:7px 9px;margin:5px 0;color:var(--danger,#a12622);font-size:12px;background:var(--surface,#fff)}.ops-blue-warning strong{display:block;margin-bottom:3px}
+
+/* Shared category heading rows across all four dispatch zones and A3 sheets. */
+.ops-dispatch-category td{background:var(--surface-muted,#eee);font-weight:700;white-space:normal!important;padding:5px 7px!important}
+.ops-dispatch-category-content{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.ops-dispatch-category-content .ops-work-actions{margin:0;gap:4px}
+@media print{.ops-dispatch-category{break-after:avoid;page-break-after:avoid}.ops-dispatch-category td{background:#eee!important;color:#111!important}.ops-dispatch-category-content{display:block}}
