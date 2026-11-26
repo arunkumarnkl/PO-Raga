@@ -876,10 +876,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    if(a.startsWith("seating-")){
     if(!state.sheet?.source||state.sheet?.sheet?.status==="Final")throw Error("Seating changes are not permitted.");
     const form=host()?.querySelector('[data-ops-form="event"]');if(!form)return;
+    const expandedTables=new Set([...form.querySelectorAll("[data-seat-dietary][open]")].map(n=>n.closest("[data-seat-table]")?.dataset.seatTable));
     const data=readEventForm(form),seating=data.seating||[];
     editSeating(a.slice(8),seating,event(),b,message=>window.confirm(message));
     if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
-    state.sheet.sheet.data={...state.sheet.sheet.data,...data,seating};render();return;
+    state.sheet.sheet.data={...state.sheet.sheet.data,...data,seating};render();
+    for(const n of host()?.querySelectorAll("[data-seat-dietary]")||[])if(expandedTables.has(n.closest("[data-seat-table]")?.dataset.seatTable))n.open=true;
+    return;
    }
    if(a==="check-new-duplicates"){
     const form=host()?.querySelector('[data-ops-form="new-event"]');
