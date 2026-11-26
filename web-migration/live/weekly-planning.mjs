@@ -123,6 +123,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   ...(x.furniture||old?.furniture?{furniture:cleanOrder(x.furniture??old.furniture,"Furniture")}:{}),
   ...(x.ice||old?.ice?{ice:cleanOrder(x.ice??old.ice,"Ice")}:{}),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
+  ...(old?.blueDispatchOverrides?{blueDispatchOverrides:old.blueDispatchOverrides}:{}),
   staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),
     managerAssignments:unique(array(s.managerAssignments??old?.staffing?.managerAssignments,20).map(a=>({managerId:optionalKey(a.managerId),managerShift:select(a.managerShift,["Single","Double"],"Single")})).filter(a=>a.managerId),a=>a.managerId),
     status:status("staffing",s.status,old?.staffing?.status,"To plan"),
@@ -331,7 +332,9 @@ async function projected(db,rec,access,masters){
   const ready=po?.status==="Draft"&&current&&e.readyRevision===po.revision&&e.readyStamp===stamp;
   const allLines=po?.status==="Draft"?snapshotLines(po,masters.ingredients):[],lines=admin?allLines:[];
   const hasUnit=allLines.some(x=>x.toUnit&&x.qty)||E.cclgUnitLines(e).length>0||[...e.extras,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[]:e.ccgUnit)].some(x=>x.qty);
-  const proof=await sha256Hex(JSON.stringify([po?.status==="Draft"&&current?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[E.cclgUnitLines(e)]:[])]));
+  const sourceProof=await sha256Hex(JSON.stringify([po?.status==="Draft"&&current?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[E.cclgUnitLines(e)]:[])]));
+  const overrides=e.blueDispatchOverrides||{};
+  const proof=Object.keys(overrides).length?await sha256Hex(JSON.stringify([sourceProof,overrides])):sourceProof;
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
   const snapshot=po?.status==="Draft"&&current?JSON.parse(po.snapshot_json):null;
   const glassIds=new Set((snapshot?.order||[]).filter(row=>row.recipeGlass).map(row=>String(row.id)));
@@ -339,10 +342,10 @@ async function projected(db,rec,access,masters){
    const factor=Number(masters.ingredients[row.id]?.["case size"])||1;
    return {id:String(row.id),sessions:Object.fromEntries(Object.entries(row.sessionQuantities||{}).map(([k,v])=>[k,Math.ceil(v*factor-1e-8)]))};
   });
-  const {ownerAccountId,...event}=e;
+  const {ownerAccountId,blueDispatchOverrides,...event}=e;
   const eventBookings={...event.bookings,Furniture:event.bookings?.Furniture||{status:M.bookingDefault({...d,venues},event,"Furniture"),supplier:"",userSet:false}};
   if(!can(access.session,"staffTiming"))for(const key of ["staffNote","waiterShifts","barShifts","calc","staffing"])event[key]=key==="staffing"?{status:"Not required",counts:{}}:key.endsWith("Shifts")?[]:undefined;
-  return {...event,bookings:eventBookings,...(admin||planner?{smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:snapshot?.meta?.tableCount||{}}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
+  return {...event,bookings:eventBookings,...(admin||planner?{smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:snapshot?.meta?.tableCount||{}}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    reportDrinkRoutes:[...new Set(allLines.map(line=>line.source))],
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
@@ -362,8 +365,41 @@ async function projected(db,rec,access,masters){
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
 
-// Read-only Blue Zone view backed by the exact existing Weekly Planning
-// allocations. Do not create a second warehouse calculation or change routing.
+// Dispatch-only final packing quantities: source PO rows stay immutable.
+// The basis is rechecked after any source revision, hall or unit change.
+const blueBasis=(event,item,line)=>JSON.stringify([event.blueSourceProof,item.id,item.name,item.unit,item.pack,line?.qty??null,line?.halls||[],event.sessions?.map(s=>[s.name,s.hall])||[]]);
+const blueHallsFor=(event,line)=>[...new Set([...(line?.halls||[]).map(h=>h.hall),event.hall,...(event.sessions||[]).map(s=>s.hall)].filter(Boolean))];
+function bluePlanRows(view,plan,catalog){
+ const events=E.eventList(view,plan),base=E.weeklyAllocation(view,plan,{readyOnly:true});
+ const byId=new Map(base.filter(r=>r.unit>0).map(r=>[String(r.item.id),r]));
+ const items=new Map(catalog.map(r=>[r.id,r]));
+ for(const r of splitWarehouseZoneRows([...byId.values()]).blue){
+  const item=r.item;if(!items.has(String(item.id)))items.set(String(item.id),{id:String(item.id),name:String(item.name||""),category:String(item.category||"Other"),unit:String(item.unit||"each"),pack:Number(item.pack)||1,stockTracked:E.countsStock(item)});
+ }
+ const stale=new Map(),rows=[];
+ for(const [id,item] of items){
+  const original=byId.get(id);
+  // Only a current Blue allocation or master catalogue row is eligible.
+  const baseRow=original&&!splitWarehouseZoneRows([original]).yellow.length?original:null;
+  const stock=baseRow?baseRow.stock:item.stockTracked&&Object.hasOwn(view.stock?.[plan.id]||{},id)?Number(view.stock[plan.id][id]):null;
+  let remaining=stock;
+  const result={...item,events:{}};
+  for(const e of events){
+   const line=baseRow?.by?.[e.id],override=e.blueDispatchOverrides?.[id];
+   if(!line&&!override)continue;
+   const basis=blueBasis(e,item,line),valid=!!override&&override.basis===basis;
+   if(override&&!valid)stale.set(e.id,(stale.get(e.id)||0)+1);
+   const qty=valid?override.qty:line?.qty??null;
+   let picked=0,topup=0;
+   if(item.stockTracked&&stock!==null&&qty!==null){picked=Math.min(remaining,qty);remaining-=picked;topup=qty-picked;}
+   result.events[e.id]={qty,sourceQty:line?.qty??null,sourceHalls:line?.halls||[],halls:valid?override.halls:line?.halls||[],picked,topup,topupKnown:!item.stockTracked||stock!==null,manual:valid,staleOverride:!!override&&!valid,basis,allowedHalls:blueHallsFor(e,line)};
+  }
+  if(Object.keys(result.events).length)rows.push(result);
+ }
+ for(const e of events)for(const id of Object.keys(e.blueDispatchOverrides||{}))if(!items.has(id))stale.set(e.id,(stale.get(e.id)||0)+1);
+ return {rows,stale};
+}
+
 export async function blueZoneDispatchView(db,session,access,week,action=null){
  if(access.role!=="OPM"||!can(session,"planning","view"))
   return {ok:false,error:"ROLE_FORBIDDEN",status:403};
@@ -377,33 +413,8 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
  const ev=view.events.filter(e=>e.date>=week&&e.date<=end);
  const allowedIds=new Set(ev.map(e=>e.id));
  const coveredPlans=view.plans.filter(p=>ev.some(e=>e.planId===p.id));
- const rows=new Map();
- for(const plan of coveredPlans){
-  const allocated=E.weeklyAllocation(view,plan,{readyOnly:true}).filter(r=>r.unit>0);
-  for(const r of allocated){
-   const relevant=Object.entries(r.by||{}).filter(([eventId])=>allowedIds.has(eventId));
-   if(!relevant.length)continue;
-   const k=String(r.item.id),item=r.item;
-   if(!rows.has(k))rows.set(k,{id:k,name:String(item.name||""),
-    category:String(item.category||"Other"),unit:String(item.unit||"each"),
-    pack:Number(item.pack)||1,stockTracked:E.countsStock(item),events:{}});
-   const x=rows.get(k);
-   for(const [eventId,line] of relevant){
-    const existing=x.events[eventId]||{qty:0,topup:0,topupKnown:true,picked:0,halls:[]};
-    existing.qty+=Number(line.qty||0);
-    existing.picked+=Number(line.picked||0);
-    if(line.topup==null)existing.topupKnown=false;
-    else existing.topup+=Number(line.topup||0);
-    existing.halls.push(...(line.halls||[]).filter(h=>h.hall&&h.qty)
-     .map(h=>({hall:String(h.hall).slice(0,100),qty:Number(h.qty)})));
-    x.events[eventId]=existing;
-   }
-  }
- }
  const venues=new Map(view.venues.map(v=>[v.id,v.name]));
- const classified=splitWarehouseZoneRows([...rows.values()].sort((a,b)=>
-   a.category.localeCompare(b.category)||a.name.localeCompare(b.name)));
- // Catalogue rows are reference-only, never allocations, and never enter print/preparation totals.
+ // Catalogue rows are reference-only unless Operations explicitly saves a packing quantity.
  const locations=poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches);
  const catalogue=[];
  for(const [id,master] of Object.entries(masters.ingredients)){
@@ -420,18 +431,62 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
   }
  }
  const catalog=splitWarehouseZoneRows(catalogue).blue.sort((a,b)=>E.CATEGORIES.indexOf(a.category)-E.CATEGORIES.indexOf(b.category)||a.name.localeCompare(b.name));
- const result={ok:true,week,weekEnd:end,rows:classified.blue,yellowRows:classified.yellow,catalog,
+ const blue=new Map(),yellow=new Map(),stale=new Map();
+ const merge=(map,r)=>{
+  if(!map.has(r.id))map.set(r.id,{...r,events:{}});
+  const target=map.get(r.id);for(const [id,line] of Object.entries(r.events||{}))if(allowedIds.has(id))target.events[id]=line;
+ };
+ for(const plan of coveredPlans){
+  const adjusted=bluePlanRows(view,plan,catalog);
+  for(const r of adjusted.rows)merge(blue,r);
+  for(const [id,n] of adjusted.stale)stale.set(id,n);
+  for(const r of splitWarehouseZoneRows(E.weeklyAllocation(view,plan,{readyOnly:true}).filter(r=>r.unit>0)).yellow){
+   const item=r.item;
+   merge(yellow,{id:String(item.id),name:String(item.name||""),category:String(item.category||"Other"),unit:String(item.unit||"each"),pack:Number(item.pack)||1,stockTracked:E.countsStock(item),yellowCategory:r.yellowCategory,events:Object.fromEntries(Object.entries(r.by||{}).map(([id,line])=>[id,{qty:line.qty,picked:line.picked,topup:line.topup??0,topupKnown:line.topup!=null,halls:line.halls||[]}]))});
+  }
+ }
+ const blueRows=[...blue.values()].filter(r=>Object.keys(r.events).length).sort((a,b)=>E.CATEGORIES.indexOf(a.category)-E.CATEGORIES.indexOf(b.category)||a.name.localeCompare(b.name));
+ const yellowRows=[...yellow.values()].filter(r=>Object.keys(r.events).length).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
+ const result={ok:true,week,weekEnd:end,rows:blueRows,yellowRows,catalog,canEdit:can(session,"planning","edit"),
   events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
-   dispatch:e.dispatch||"To prepare",drinksPOStatus:e.po?.status||"Not created",
-   blueItemCount:classified.blue.filter(r=>Number(r.events[e.id]?.qty)>0).length,
-   yellowItemCount:classified.yellow.filter(r=>Number(r.events[e.id]?.qty)>0).length}))};
+   dispatch:e.dispatch||"To prepare",drinksPOStatus:e.po?.status||"Not created",halls:blueHallsFor(e,null),
+   staleOverrides:stale.get(e.id)||0,manualCount:Object.keys(e.blueDispatchOverrides||{}).length,
+   blueItemCount:blueRows.filter(r=>Number(r.events[e.id]?.qty)>0).length,
+   yellowItemCount:yellowRows.filter(r=>Number(r.events[e.id]?.qty)>0).length}))};
  result.reviewKey=await sha256Hex(JSON.stringify([rec.revision,result.rows,result.events]));
  if(action===null)return result;
  if(!can(session,"planning","edit"))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
- if(!action||!["prepare","printed"].includes(action.action)||typeof action.eventId!=="string"||
+ if(!action||!["prepare","printed","set-quantity","reset-overrides"].includes(action.action)||typeof action.eventId!=="string"||
     (action.eventId&&!allowedIds.has(action.eventId)))return {ok:false,error:"INVALID_BLUE_ACTION",status:422};
  if(action.reviewKey!==result.reviewKey)return {ok:false,error:"BLUE_ALLOCATION_CHANGED",status:409};
- const selected=ev.filter(e=>(!action.eventId||e.id===action.eventId)&&result.rows.some(r=>Number(r.events[e.id]?.qty)>0));
+ if(["set-quantity","reset-overrides"].includes(action.action)){
+  const event=ev.find(e=>e.id===action.eventId);
+  if(!event)return {ok:false,error:"INVALID_BLUE_ACTION",status:422};
+  const overrides={...(event.blueDispatchOverrides||{})};
+  if(action.action==="reset-overrides"){for(const id of Object.keys(overrides))delete overrides[id];}
+  else {
+   const id=action.itemId;
+   if(typeof id!=="string"||id.length>180)return {ok:false,error:"INVALID_BLUE_ITEM",status:422};
+   if(action.quantity===null){
+    if(!Object.hasOwn(overrides,id))return {ok:false,error:"INVALID_BLUE_ITEM",status:422};
+    delete overrides[id];
+   }else{
+    const row=blueRows.find(r=>r.id===id),line=row?.events?.[event.id],item=(line?.sourceQty!=null?row:catalog.find(r=>r.id===id));
+    if(!item||!Number.isSafeInteger(action.quantity)||action.quantity<0||action.quantity>1000000)return {ok:false,error:"INVALID_BLUE_QUANTITY",status:422};
+    const original=line?.sourceQty==null?null:{qty:line.sourceQty,halls:line.sourceHalls||[]};
+    const halls=blueHallsFor(event,original),splits=action.halls;
+    if(!Array.isArray(splits)||splits.length>halls.length||splits.some(h=>!h||!halls.includes(h.hall)||!Number.isSafeInteger(h.qty)||h.qty<=0)||new Set(splits.map(h=>h.hall)).size!==splits.length||(halls.length&&splits.reduce((n,h)=>n+h.qty,0)!==action.quantity)||(!halls.length&&splits.length))return {ok:false,error:"INVALID_BLUE_HALL_ALLOCATION",status:422};
+    if(Object.keys(overrides).length>=500&&!Object.hasOwn(overrides,id))return {ok:false,error:"BLUE_OVERRIDE_LIMIT",status:422};
+    overrides[id]={qty:action.quantity,halls:splits.map(h=>({hall:h.hall,qty:h.qty})),basis:blueBasis(event,item,original)};
+   }
+  }
+  const data={...rec.data,events:rec.data.events.map(e=>e.id===event.id?{...e,blueDispatchOverrides:overrides,dispatch:["Printed","Needs reprint"].includes(event.dispatch)?"Needs reprint":"Needs review"}:e)};
+  const write=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
+  if(!write.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
+  return {ok:true,changed:1};
+ }
+ if(result.events.some(e=>(!action.eventId||e.id===action.eventId)&&e.staleOverrides))return {ok:false,error:"BLUE_OVERRIDES_NEED_REVIEW",status:409};
+ const selected=ev.filter(e=>(!action.eventId||e.id===action.eventId)&&(result.rows.some(r=>Number(r.events[e.id]?.qty)>0)||Object.keys(e.blueDispatchOverrides||{}).length));
  if(!selected.length)return {ok:false,error:"NO_BLUE_ITEMS",status:422};
  if(action.action==="printed"&&selected.some(e=>!["Prepared","Printed"].includes(e.dispatch)))
   return {ok:false,error:"PREPARE_BLUE_FIRST",status:409};

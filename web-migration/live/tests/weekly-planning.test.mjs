@@ -974,6 +974,9 @@ test("Furniture PO accepts registered new and existing suppliers without product
 test("Integrated Blue Zone uses saved warehouse PO quantities and revision-safe preparation",async()=>{
  const {sql,request}=await fixture();
  try{
+  // This item is available in the warehouse but deliberately has no calculation rule.
+  const ingredients=[...templates.ingredients,[999,"Unallocated warehouse water","Water",500,"ml","Unit",500,24,12,"Pack"]];
+  sql.prepare("UPDATE po_master_snapshots SET payload=?,row_count=? WHERE dataset='ingredients'").run(JSON.stringify(ingredients),ingredients.length-1);
   let doc=await load(request);doc.state.events.push(event(doc.state));
   assert.equal((await save(request,doc)).status,200);
   const link=await (await request("/api/planning/event/event-example",ROOT)).json();
@@ -1004,5 +1007,35 @@ test("Integrated Blue Zone uses saved warehouse PO quantities and revision-safe 
   assert.equal(revised.rows.find(r=>r.id==="stock-54-case-12")?.events[id]?.qty,4);
   assert.equal(revised.events.find(e=>e.id===id).dispatch,"Needs reprint");
   assert.equal((await request(path,ROOT,action("prepare",prepared.reviewKey))).status,409);
+  const row=revised.rows.find(r=>r.id==="stock-54-case-12"),edit={action:"set-quantity",eventId:id,itemId:row.id,quantity:7,halls:[{hall:"Main Hall",qty:7}],reviewKey:revised.reviewKey};
+  assert.equal((await request(path,PLANNER,edit)).status,403);
+  assert.equal((await request(path,ROOT,{...edit,reviewKey:"old"})).status,409);
+  assert.equal((await request(path,ROOT,{...edit,halls:[{hall:"Unknown",qty:7}]})).status,422);
+  assert.equal((await request(path,ROOT,edit)).status,200);
+  const adjusted=await read(),line=adjusted.rows.find(r=>r.id===row.id).events[id];
+  assert.equal(line.qty,7);assert.equal(line.sourceQty,4);assert.equal(line.manual,true);
+  const unchanged=await (await request("/api/po/orders/"+saved.order.id,ROOT)).json();
+  assert.equal(unchanged.order.revision,2);
+  assert.equal((await request(path,ROOT,action("prepare",adjusted.reviewKey))).status,200);
+  const afterPreparation=await read();
+  assert.equal((await request(path,ROOT,action("printed",afterPreparation.reviewKey))).status,200);
+  // Reopen the saved PO and current planning context, as the UI does.
+  const latestLink=await (await request("/api/planning/event/"+id,ROOT)).json();
+  assert.equal(latestLink.order.revision,2);
+  const nextPO=await request("/api/po/orders/"+saved.order.id,ROOT,{...unchanged.plan,planningEventId:id,planningInputStamp:latestLink.stamp,expectedRevision:2,quantityOverrides:{54:5}},"PATCH");
+  assert.equal(nextPO.status,200,JSON.stringify(await nextPO.clone().json()));
+  const outdated=await read(),stale=outdated.rows.find(r=>r.id===row.id).events[id];
+  assert.equal(stale.qty,5);assert.equal(stale.staleOverride,true);
+  assert.equal(outdated.events.find(e=>e.id===id).staleOverrides,1);
+  assert.equal((await request(path,ROOT,action("prepare",outdated.reviewKey))).status,409);
+  assert.equal((await request(path,ROOT,{...edit,quantity:null,halls:[],reviewKey:outdated.reviewKey})).status,200);
+  const cleared=await read();assert.equal(cleared.rows.find(r=>r.id===row.id).events[id].qty,5);
+  const blank=cleared.catalog.find(r=>!cleared.rows.some(x=>x.id===r.id&&x.events[id]));
+  assert.ok(blank,"Fixture must contain an unallocated Blue catalogue product");
+  assert.equal((await request(path,ROOT,{...edit,itemId:blank.id,quantity:3,halls:[{hall:"Main Hall",qty:3}],reviewKey:cleared.reviewKey})).status,200);
+  const manual=await read(),added=manual.rows.find(r=>r.id===blank.id).events[id];
+  assert.equal(added.qty,3);assert.equal(added.sourceQty,null);assert.equal(added.manual,true);
+  assert.equal((await request(path,ROOT,{...edit,itemId:blank.id,quantity:0,halls:[],reviewKey:manual.reviewKey})).status,200);
+  const zero=await read();assert.equal(zero.rows.find(r=>r.id===blank.id).events[id].qty,0);
  }finally{sql.close();}
 });
