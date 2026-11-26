@@ -47,3 +47,7 @@ scripts/menu-local-assets.generated.mjs
 web-migration/live/email-assets-embedded.mjs
 
 wrangler.staging.json
+
+# Release templates are versioned; generated local configurations are not.
+!wrangler.staging.example.json
+/wrangler.staging.json

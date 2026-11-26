@@ -1,12 +1,13 @@
-# Copy this file to wrangler.production.toml. Set the real Worker name and PO database details.
+# Private repository configuration template: identifiers only, never secret values.
+# Copy to wrangler.production.toml. Do not deploy without approval and backup.
 name = "ragasaan-po-live"
-main = "web-migration/live/worker.mjs"
+main = "scripts/menu-production-worker.mjs"
 compatibility_date = "2026-01-01"
 workers_dev = true
 preview_urls = false
 
 [build]
-command = "npm run build"
+command = "npm run build:unified -- production"
 watch_dir = "web-migration/live/public"
 
 [assets]
@@ -16,6 +17,22 @@ run_worker_first = true
 
 [[d1_databases]]
 binding = "DB"
-database_name = "REPLACE_WITH_PO_D1_NAME"
-database_id = "REPLACE_WITH_PO_D1_ID"
+database_name = "ragasaan-po-live-staging"
+database_id = "ba8051c4-259d-4c0c-aacd-cfc596653bef"
 migrations_dir = "web-migration/live/migrations"
+
+[vars]
+MENU_STUDIO_WRITE_ENABLED = "true"
+MENU_PRODUCTION_ENABLED = "yes"
+MENU_PRODUCTION_ORIGIN = "https://ragasaan-po-live.arunkumarnkl.workers.dev"
+MENU_CLIENT_REVIEW_ENABLED = "yes"
+MENU_DESIGN_AI_ENABLED = "yes"
+MENU_PRODUCTION_PRINT_ENABLED = "yes"
+MENU_EVENT_ASSETS_ENABLED = "yes"
+
+[[r2_buckets]]
+binding = "EVENT_LOGOS"
+bucket_name = "ragasaan-po-menu-live-assets"
+
+[ai]
+binding = "MENU_DESIGN_AI"
