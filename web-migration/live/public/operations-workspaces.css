@@ -239,3 +239,59 @@
 
 /* Full-viewport Menu Studio page; top-layer dialog prevents background interaction. */
 .ops-menu-full-view[open]{position:fixed!important;inset:0!important;width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;box-sizing:border-box!important;background:white!important}.ops-menu-full-view[open]>.ops-menu-integrated-bar{flex:none;min-height:34px;box-sizing:border-box}.ops-menu-full-view[open]>iframe{width:100%!important;height:0!important;min-height:0!important;flex:1 1 auto!important;border:0!important;display:block!important}.ops-menu-full-view::backdrop{background:white}
+
+/* Floor Plan Studio: dense, scoped controls; keep saved data and print layout untouched. */
+@media screen {
+ [data-seating-editor]{container-type:inline-size;min-width:0}
+ [data-seating-editor] .ops-seat-table{min-width:0;margin:4px 0;padding:3px 6px 5px;border:1px solid #aaa;border-radius:4px}
+ [data-seating-editor] .ops-seat-table legend{padding:0 4px;font-size:11px;line-height:1.25}
+ [data-seating-editor] .ops-seat-primary,
+ [data-seating-editor] .ops-seat-floor-controls{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:2px 0}
+ [data-seating-editor] .ops-seat-primary label,
+ [data-seating-editor] .ops-seat-floor-controls label{display:flex;flex-direction:row;align-items:center;gap:4px;white-space:nowrap;font-size:11px;line-height:1.2;margin:0;min-width:0}
+ [data-seating-editor] .ops-seat-primary .ops-seat-scope{flex:1 1 175px;max-width:340px}
+ [data-seating-editor] .ops-seat-scope select,
+ [data-seating-editor] .ops-seat-floor-controls select{flex:1 1 auto;width:0;min-width:95px}
+ [data-seating-editor] .ops-seat-number input{width:65px}
+ [data-seating-editor] .ops-seat-capacity input{width:58px}
+ [data-seating-editor] .ops-seat-shape select{width:100px}
+ [data-seating-editor] .ops-seat-floor-controls>.ops-work-fields{display:flex;flex:0 1 300px;align-items:center;margin:0;min-width:0}
+ [data-seating-editor] .ops-seat-floor-controls>.ops-work-fields label{width:100%}
+ [data-seating-editor] :is(.ops-seat-primary,.ops-seat-floor-controls,.ops-seat-diet-grid) :is(input:not([type=hidden]),select){box-sizing:border-box;min-height:28px;height:28px;line-height:1.2;padding:2px 5px;font-size:12px;margin:0;max-width:100%}
+ [data-seating-editor] :is(.ops-seat-table-actions,.ops-seat-diet-actions,.ops-seat-add-actions,.ops-seat-floor-controls .ops-work-actions){gap:4px;align-items:center;margin:0}
+ [data-seating-editor] :is(.ops-seat-table-actions,.ops-seat-diet-actions,.ops-seat-add-actions,.ops-seat-floor-controls .ops-work-actions) button,
+ [data-seating-editor] .ops-seat-diet-grid button{min-height:28px;padding:3px 7px;margin:0;font-size:11px;line-height:1.2;border-radius:4px;white-space:nowrap}
+ [data-seating-editor] [data-seat-dietary]{margin:2px 0 0}
+ [data-seating-editor] [data-seat-dietary]>summary{font-size:12px;font-weight:600;line-height:1.2;cursor:pointer;padding:4px 0;min-height:20px;box-sizing:border-box}
+ [data-seating-editor] .ops-seat-diet-grid{margin:2px 0;border-radius:4px;overflow:auto}
+ [data-seating-editor] .ops-seat-diet-grid table{width:100%;table-layout:fixed;font-size:11px;white-space:normal}
+ [data-seating-editor] .ops-seat-diet-grid :is(th,td){padding:2px 3px;min-width:0}
+ [data-seating-editor] .ops-seat-diet-grid th{font-size:11px;line-height:1.2}
+ [data-seating-editor] .ops-seat-diet-grid th:nth-child(1){width:65px}
+ [data-seating-editor] .ops-seat-diet-grid th:nth-child(6){width:30px}
+ [data-seating-editor] .ops-seat-diet-grid input:not([type=checkbox]){width:100%;min-width:0;max-width:none}
+ [data-seating-editor] .ops-seat-remove button{width:28px;padding:2px;font-size:15px}
+ [data-seating-editor] .ops-seat-diet-actions{margin-top:4px}
+ [data-seating-editor] [data-floor-summary]{font-size:12px;margin:3px 0}
+ [data-seating-editor] [data-floor-editor]>.ops-work-note{margin:4px 0}
+ [data-seating-editor] :is(input,select,button,summary):focus-visible{outline:2px solid currentColor;outline-offset:1px}
+ @container (max-width: 690px){
+  [data-seating-editor] .ops-seat-diet-grid table,
+  [data-seating-editor] .ops-seat-diet-grid tbody{display:block;width:100%}
+  [data-seating-editor] .ops-seat-diet-grid thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  [data-seating-editor] .ops-seat-diet-grid tr[data-seat-requirement]{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,1fr) 30px;gap:3px 5px;padding:3px;border-bottom:1px solid #aaa}
+  [data-seating-editor] .ops-seat-diet-grid td{display:block;border:0;padding:0;min-width:0}
+  [data-seating-editor] .ops-seat-diet-grid td[data-label]::before{content:attr(data-label);display:block;font-size:10px;line-height:1.2;margin-bottom:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  [data-seating-editor] .ops-seat-diet-grid td:nth-child(4){grid-row:2;grid-column:1/3}
+  [data-seating-editor] .ops-seat-diet-grid td:nth-child(5){grid-row:2;grid-column:3}
+  [data-seating-editor] .ops-seat-diet-grid td:nth-child(6){grid-column:4;grid-row:1/3;align-self:center}
+ }
+ @container (max-width: 360px){
+  [data-seating-editor] .ops-seat-primary .ops-seat-scope{flex-basis:100%;max-width:none}
+  [data-seating-editor] .ops-seat-diet-grid tr[data-seat-requirement]{grid-template-columns:56px minmax(0,1fr) 30px}
+  [data-seating-editor] .ops-seat-diet-grid td:nth-child(3){grid-column:1/3;grid-row:2}
+  [data-seating-editor] .ops-seat-diet-grid td:nth-child(4){grid-row:3;grid-column:1/3}
+  [data-seating-editor] .ops-seat-diet-grid td:nth-child(5){grid-row:4;grid-column:1/3}
+  [data-seating-editor] .ops-seat-diet-grid td:nth-child(6){grid-column:3;grid-row:1/5}
+ }
+}
