@@ -221,9 +221,18 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }
   return fail("METHOD_NOT_ALLOWED",405);
  }
- if(path==="/api/ops/blue-zone"&&method==="GET"){
-  const result=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"");
-  return reply(result,result.status||200);
+ if(path==="/api/ops/blue-zone"){
+  if(method==="GET"){
+   const result=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"");
+   return reply(result,result.status||200);
+  }
+  if(method==="POST"){
+   const x=await body(request);
+   if(!obj(x))return fail("INVALID_BLUE_ACTION");
+   const result=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"",x);
+   return reply(result,result.status||200);
+  }
+  return fail("METHOD_NOT_ALLOWED",405);
  }
   if(path.startsWith("/api/ops/yellow/"))
    return yellowRoute({request,db,session,access,kitchen,

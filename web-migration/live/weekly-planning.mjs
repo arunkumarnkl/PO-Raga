@@ -330,7 +330,7 @@ async function projected(db,rec,access,masters){
   const ready=po?.status==="Draft"&&current&&e.readyRevision===po.revision&&e.readyStamp===stamp;
   const allLines=po?.status==="Draft"?snapshotLines(po,masters.ingredients):[],lines=admin?allLines:[];
   const hasUnit=allLines.some(x=>x.toUnit&&x.qty)||E.cclgUnitLines(e).length>0||[...e.extras,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[]:e.ccgUnit)].some(x=>x.qty);
-  const proof=await sha256Hex(JSON.stringify([ready?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[E.cclgUnitLines(e)]:[])]));
+  const proof=await sha256Hex(JSON.stringify([po?.status==="Draft"&&current?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[E.cclgUnitLines(e)]:[])]));
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
   const snapshot=po?.status==="Draft"&&current?JSON.parse(po.snapshot_json):null;
   const glassIds=new Set((snapshot?.order||[]).filter(row=>row.recipeGlass).map(row=>String(row.id)));
@@ -363,7 +363,7 @@ async function projected(db,rec,access,masters){
 
 // Read-only Blue Zone view backed by the exact existing Weekly Planning
 // allocations. Do not create a second warehouse calculation or change routing.
-export async function blueZoneDispatchView(db,session,access,week){
+export async function blueZoneDispatchView(db,session,access,week,action=null){
  if(access.role!=="OPM"||!can(session,"planning","view"))
   return {ok:false,error:"ROLE_FORBIDDEN",status:403};
  if(typeof week!=="string"||!E.parseDay(week))
@@ -385,7 +385,7 @@ export async function blueZoneDispatchView(db,session,access,week){
    const k=String(r.item.id),item=r.item;
    if(!rows.has(k))rows.set(k,{id:k,name:String(item.name||""),
     category:String(item.category||"Other"),unit:String(item.unit||"each"),
-    pack:Number(item.pack)||1,events:{}});
+    pack:Number(item.pack)||1,stockTracked:E.countsStock(item),events:{}});
    const x=rows.get(k);
    for(const [eventId,line] of relevant){
     const existing=x.events[eventId]||{qty:0,topup:0,topupKnown:true,picked:0,halls:[]};
@@ -402,9 +402,28 @@ export async function blueZoneDispatchView(db,session,access,week){
  const venues=new Map(view.venues.map(v=>[v.id,v.name]));
  const classified=splitWarehouseZoneRows([...rows.values()].sort((a,b)=>
    a.category.localeCompare(b.category)||a.name.localeCompare(b.name)));
- return {ok:true,week,weekEnd:end,rows:classified.blue,yellowRows:classified.yellow,
+ const result={ok:true,week,weekEnd:end,rows:classified.blue,yellowRows:classified.yellow,
   events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
    dispatch:e.dispatch||"To prepare"}))};
+ result.reviewKey=await sha256Hex(JSON.stringify([rec.revision,result.rows,result.events]));
+ if(action===null)return result;
+ if(!can(session,"planning","edit"))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
+ if(!action||!["prepare","printed"].includes(action.action)||typeof action.eventId!=="string"||
+    (action.eventId&&!allowedIds.has(action.eventId)))return {ok:false,error:"INVALID_BLUE_ACTION",status:422};
+ if(action.reviewKey!==result.reviewKey)return {ok:false,error:"BLUE_ALLOCATION_CHANGED",status:409};
+ const selected=ev.filter(e=>(!action.eventId||e.id===action.eventId)&&result.rows.some(r=>Number(r.events[e.id]?.qty)>0));
+ if(!selected.length)return {ok:false,error:"NO_BLUE_ITEMS",status:422};
+ if(action.action==="printed"&&selected.some(e=>!["Prepared","Printed"].includes(e.dispatch)))
+  return {ok:false,error:"PREPARE_BLUE_FIRST",status:409};
+ const changed=new Map(selected.map(e=>[e.id,e]));
+ const data={...rec.data,events:rec.data.events.map(e=>{
+  const current=changed.get(e.id);if(!current)return e;
+  if(action.action==="prepare"&&current.dispatch==="Printed")return e;
+  return {...e,dispatch:action.action==="prepare"?"Prepared":"Printed",printFingerprint:current.dispatchFingerprint};
+ })};
+ const write=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
+ if(!write.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
+ return {ok:true,changed:selected.length};
 }
 
 export async function getPlanningEvent(db,id){
