@@ -974,6 +974,9 @@ test("Furniture PO accepts registered new and existing suppliers without product
 test("Integrated Blue Zone uses saved warehouse PO quantities and revision-safe preparation",async()=>{
  const {sql,request}=await fixture();
  try{
+  // This item is available in the warehouse but deliberately has no calculation rule.
+  const ingredients=[...templates.ingredients,[999,"Unallocated warehouse water","Water",500,"ml","Unit",500,24,12,"Pack"]];
+  sql.prepare("UPDATE po_master_snapshots SET payload=?,row_count=? WHERE dataset='ingredients'").run(JSON.stringify(ingredients),ingredients.length-1);
   let doc=await load(request);doc.state.events.push(event(doc.state));
   assert.equal((await save(request,doc)).status,200);
   const link=await (await request("/api/planning/event/event-example",ROOT)).json();
