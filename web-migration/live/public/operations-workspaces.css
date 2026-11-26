@@ -295,3 +295,16 @@
   [data-seating-editor] .ops-seat-diet-grid td:nth-child(6){grid-column:3;grid-row:1/5}
  }
 }
+
+/* Two-column table list. Each table independently wraps its own controls. */
+@media screen {
+ [data-seating-editor] .ops-seat-table-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;align-items:start;margin:4px 0}
+ [data-seating-editor] .ops-seat-table-list>.ops-seat-table{container-type:inline-size;min-width:0;max-width:100%;width:100%;box-sizing:border-box;margin:0}
+ @container (max-width: 760px){
+  [data-seating-editor] .ops-seat-table-list{grid-template-columns:minmax(0,1fr)}
+ }
+ @container (max-width: 540px){
+  [data-seating-editor] .ops-seat-primary .ops-seat-scope{flex:1 1 100%;max-width:none}
+  [data-seating-editor] .ops-seat-table-actions{margin-left:auto}
+ }
+}
