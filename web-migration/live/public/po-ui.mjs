@@ -1095,8 +1095,12 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    if(result.snapshot)renderResult(result.snapshot);
    liveStatus("Saved quantities shown","ready");
    $("po-save-status").textContent="Saved draft "+savedDraft.number+" · revision "+savedDraft.revision;
-   if(result.routingAlert)say(result.routingAlert);
-   if(returnAfterSave&&planningContext&&!result.routingAlert)returnToPlanning("saved");
+   const warnings=[result.dispatchAlert,result.routingAlert].filter(Boolean);
+   if(warnings.length){
+    $("po-save-status").textContent+=" · "+warnings.join(" ");
+    say(warnings.join(" "));
+   }
+   if(returnAfterSave&&planningContext&&!warnings.length)returnToPlanning("saved");
    else await showSavedPreviews();
   }catch(e){if(version===workspaceSerial){const message="Could not save draft: "+e.message;$("po-save-status").textContent=message;say(message);}}
   finally{if(savingVersion===version)savingVersion=null;if(version===workspaceSerial)applyPOControls();}

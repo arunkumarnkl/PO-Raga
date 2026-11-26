@@ -83,6 +83,13 @@ async function removedSupplierNotices(db,record,snapshot,masters,routes){
  return [...grouped.values()].map(({items,...entry})=>({...entry,subject:"Order correction · "+record.po_number+" · "+record.venue,
   body:"Please remove these items from your previous order "+record.po_number+" for "+record.venue+" ("+record.event_date+").\n\n"+[...items].map(x=>"- "+x).join("\n")}));
 }
+// Compare saved warehouse allocations, not supplier prices or unsaved calculations.
+// Keep units, destinations, quantities and hall breakdown in the comparison.
+function warehouseAllocationChanged(before,after){
+ const key=snapshot=>JSON.stringify((snapshot.order||[]).filter(r=>warehouseSource(r.source)&&Number(r.quantity)>0).map(r=>JSON.stringify([String(r.id),r.source,r.unit,Number(r.packFactor)||1,Number(r.quantity),(r.orderHallQuantities||[]).map(h=>JSON.stringify([h.hall,Number(h.quantity)])).sort()])).sort());
+ return key(before)!==key(after);
+}
+const dispatchNotice="Warehouse PO allocations changed. Review Warehouse Dispatch, prepare the revised sheet and replace any previously printed copy.";
 async function recordRoutingChanges(db,before,after){
  const lookup=await loadLookupMasters(db),names=new Map(lookup.vendors.map(v=>[String(v.id),v.vendor_name]));
  const display=source=>warehouseSource(source)?(source==="Unit"?"Warehouse":"Warehouse-ALC"):names.get(namedVendorId(source))||(source==="Supplier"?"Champers":source);
@@ -281,7 +288,7 @@ export async function historyRoute(request,env,session,csrfOkay){
    env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,next,session.id,p,s,ts)
   ]);
   if(!changed.meta?.changes)return refuse("REVISION_CONFLICT",409);
-  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot,routingAlert:routingAlert(changesForNotice)});
+  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot,routingAlert:routingAlert(changesForNotice),dispatchAlert:warehouseAllocationChanged(before,snapshot)?dispatchNotice:""});
  }
  if(segments.length===4&&segments[3]==="export-options"&&method==="GET"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
@@ -384,12 +391,13 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
   let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);calculated=await calculateSnapshot(env,input);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  const warehouseChanged=warehouseAllocationChanged(JSON.parse(record.snapshot_json),calculated.snapshot);
   let linked=null;
    if(input.planningEventId&&input.planningInputStamp){
     if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
     const current=await getPlanningEvent(env.DB,String(input.planningEventId));
     if(current?.order?.id!==id||current.stamp!==input.planningInputStamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
-    linked=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id,{eventId:String(input.planningEventId),planner});
+    linked=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id,{eventId:String(input.planningEventId),planner,warehouseChanged});
     if(linked.status!=="linked")return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
     calculated.plan.planningEventId=linked.eventId;calculated.plan.planningInputStamp=linked.stamp;
    }
@@ -409,7 +417,7 @@ export async function historyRoute(request,env,session,csrfOkay){
     await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
    }
    const publicSync=linked?Object.fromEntries(Object.entries(linked).filter(([key])=>key!=="statements")):null;
-   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED",routingAlert:routingAlert(changesForNotice),planningSync:publicSync});
+   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED",routingAlert:routingAlert(changesForNotice),dispatchAlert:warehouseChanged?dispatchNotice:"",planningSync:publicSync});
   }
 if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_ARCHIVE_REQUEST",422);}

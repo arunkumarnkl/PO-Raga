@@ -275,6 +275,13 @@ function group(raw){
  if(/garnish|fresh|fruit/i.test(raw))return "Garnishes";
  return ({"juices":"Juice","soft drinks":"Fizzy drinks","water":"Water","mixers":"Mixers","puree & syrups":"Syrups and purées"})[String(raw).toLowerCase()]||"Other drinks";
 }
+function planningStockItem(productId,name,category,spec){
+   const unitText=String(spec.unit||"each").toLowerCase(),unit=/case|pack/.test(unitText)?"case":/bottle/.test(unitText)?"bottle":/^(each|no|unit|pcs|piece)s?$/.test(unitText)?"each":unitText;
+   const pack=Math.max(1,Number(spec.factor)||1);
+   const unitKey=unit.replace(/[^a-z0-9]+/g,"-");
+   const id=/^\d+$/.test(productId)?"stock-"+productId+"-"+unitKey+"-"+pack:"manual-"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,75)+"-"+unitKey+"-"+pack;
+   return {id,name,category,unit,pack};
+}
 function snapshotLines(row,ingredients={}){
  const plan=JSON.parse(row.plan_json||"{}");
  return (JSON.parse(row.snapshot_json).order||[]).filter(y=>Number(y.quantity)>0).map(y=>{
@@ -282,13 +289,7 @@ function snapshotLines(row,ingredients={}){
   const master=ingredients[productId],fallback={factor,unit:y.unit||"Each"};
   const packs=master?routingPacks(master):{Unit:fallback,Supplier:fallback,Majestics:fallback};
   const category=group(y.category);
-  const stockItem=(spec)=>{
-   const unitText=String(spec.unit||"each").toLowerCase(),unit=/case|pack/.test(unitText)?"case":/bottle/.test(unitText)?"bottle":/^(each|no|unit|pcs|piece)s?$/.test(unitText)?"each":unitText;
-   const pack=Math.max(1,Number(spec.factor)||1);
-   const unitKey=unit.replace(/[^a-z0-9]+/g,"-");
-   const id=/^\d+$/.test(productId)?"stock-"+productId+"-"+unitKey+"-"+pack:"manual-"+y.ingredient.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,75)+"-"+unitKey+"-"+pack;
-   return {id,name:y.ingredient,category,unit,pack};
-  };
+  const stockItem=spec=>planningStockItem(productId,y.ingredient,category,spec);
   const directSource=plan.sourceAllocation?.[productId]?.directSource||(y.source==="Majestics"||master?.Source==="Majestics"?"Majestics":"Supplier");
   return {recipeGlass:y.recipeGlass===true,item:stockItem({unit:y.unit,factor}),warehouseItem:y.source==="warehouse-alc"?{...stockItem(packs.Unit),id:stockItem(packs.Unit).id+"-alc",name:y.ingredient+" · Warehouse-ALC"}:stockItem(packs.Unit),productId,factor,packs,directSource,qty:y.quantity,source:y.source,toUnit:warehouseSource(y.source),halls:(y.orderHallQuantities||[]).map(h=>({hall:h.hall,qty:h.quantity})).filter(h=>h.hall&&h.qty)};
  });
@@ -330,7 +331,7 @@ async function projected(db,rec,access,masters){
   const ready=po?.status==="Draft"&&current&&e.readyRevision===po.revision&&e.readyStamp===stamp;
   const allLines=po?.status==="Draft"?snapshotLines(po,masters.ingredients):[],lines=admin?allLines:[];
   const hasUnit=allLines.some(x=>x.toUnit&&x.qty)||E.cclgUnitLines(e).length>0||[...e.extras,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[]:e.ccgUnit)].some(x=>x.qty);
-  const proof=await sha256Hex(JSON.stringify([ready?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[E.cclgUnitLines(e)]:[])]));
+  const proof=await sha256Hex(JSON.stringify([po?.status==="Draft"&&current?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[E.cclgUnitLines(e)]:[])]));
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
   const snapshot=po?.status==="Draft"&&current?JSON.parse(po.snapshot_json):null;
   const glassIds=new Set((snapshot?.order||[]).filter(row=>row.recipeGlass).map(row=>String(row.id)));
@@ -363,7 +364,7 @@ async function projected(db,rec,access,masters){
 
 // Read-only Blue Zone view backed by the exact existing Weekly Planning
 // allocations. Do not create a second warehouse calculation or change routing.
-export async function blueZoneDispatchView(db,session,access,week){
+export async function blueZoneDispatchView(db,session,access,week,action=null){
  if(access.role!=="OPM"||!can(session,"planning","view"))
   return {ok:false,error:"ROLE_FORBIDDEN",status:403};
  if(typeof week!=="string"||!E.parseDay(week))
@@ -385,7 +386,7 @@ export async function blueZoneDispatchView(db,session,access,week){
    const k=String(r.item.id),item=r.item;
    if(!rows.has(k))rows.set(k,{id:k,name:String(item.name||""),
     category:String(item.category||"Other"),unit:String(item.unit||"each"),
-    pack:Number(item.pack)||1,events:{}});
+    pack:Number(item.pack)||1,stockTracked:E.countsStock(item),events:{}});
    const x=rows.get(k);
    for(const [eventId,line] of relevant){
     const existing=x.events[eventId]||{qty:0,topup:0,topupKnown:true,picked:0,halls:[]};
@@ -402,9 +403,47 @@ export async function blueZoneDispatchView(db,session,access,week){
  const venues=new Map(view.venues.map(v=>[v.id,v.name]));
  const classified=splitWarehouseZoneRows([...rows.values()].sort((a,b)=>
    a.category.localeCompare(b.category)||a.name.localeCompare(b.name)));
- return {ok:true,week,weekEnd:end,rows:classified.blue,yellowRows:classified.yellow,
+ // Catalogue rows are reference-only, never allocations, and never enter print/preparation totals.
+ const locations=poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches);
+ const catalogue=[];
+ for(const [id,master] of Object.entries(masters.ingredients)){
+  const raw=displayCategory(master,master.Source);
+  if(!["Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne","Wines","Beer","Tequila","Liqueur","Spirits","Puree & Syrups","Garnish","Unit List"].includes(raw))continue;
+  const sources=[...new Set((locations[id]||[]).map(x=>x.source).filter(warehouseSource))];
+  if(raw==="Garnish"&&!sources.length)sources.push("Unit");
+  const spec=routingPacks(master).Unit;
+  if(!master.item||!spec.factor||!Number.isFinite(spec.factor))continue;
+  for(const source of sources){
+   const base=planningStockItem(id,String(master.item),group(raw),spec);
+   const item=source==="warehouse-alc"?{...base,id:base.id+"-alc",name:base.name+" · Warehouse-ALC"}:base;
+   catalogue.push({...item,stockTracked:E.countsStock(item),events:{}});
+  }
+ }
+ const catalog=splitWarehouseZoneRows(catalogue).blue.sort((a,b)=>E.CATEGORIES.indexOf(a.category)-E.CATEGORIES.indexOf(b.category)||a.name.localeCompare(b.name));
+ const result={ok:true,week,weekEnd:end,rows:classified.blue,yellowRows:classified.yellow,catalog,
   events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
-   dispatch:e.dispatch||"To prepare"}))};
+   dispatch:e.dispatch||"To prepare",drinksPOStatus:e.po?.status||"Not created",
+   blueItemCount:classified.blue.filter(r=>Number(r.events[e.id]?.qty)>0).length,
+   yellowItemCount:classified.yellow.filter(r=>Number(r.events[e.id]?.qty)>0).length}))};
+ result.reviewKey=await sha256Hex(JSON.stringify([rec.revision,result.rows,result.events]));
+ if(action===null)return result;
+ if(!can(session,"planning","edit"))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
+ if(!action||!["prepare","printed"].includes(action.action)||typeof action.eventId!=="string"||
+    (action.eventId&&!allowedIds.has(action.eventId)))return {ok:false,error:"INVALID_BLUE_ACTION",status:422};
+ if(action.reviewKey!==result.reviewKey)return {ok:false,error:"BLUE_ALLOCATION_CHANGED",status:409};
+ const selected=ev.filter(e=>(!action.eventId||e.id===action.eventId)&&result.rows.some(r=>Number(r.events[e.id]?.qty)>0));
+ if(!selected.length)return {ok:false,error:"NO_BLUE_ITEMS",status:422};
+ if(action.action==="printed"&&selected.some(e=>!["Prepared","Printed"].includes(e.dispatch)))
+  return {ok:false,error:"PREPARE_BLUE_FIRST",status:409};
+ const changed=new Map(selected.map(e=>[e.id,e]));
+ const data={...rec.data,events:rec.data.events.map(e=>{
+  const current=changed.get(e.id);if(!current)return e;
+  if(action.action==="prepare"&&current.dispatch==="Printed")return e;
+  return {...e,dispatch:action.action==="prepare"?"Prepared":"Printed",printFingerprint:current.dispatchFingerprint};
+ })};
+ const write=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
+ if(!write.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
+ return {ok:true,changed:selected.length};
 }
 
 export async function getPlanningEvent(db,id){
@@ -496,7 +535,7 @@ function stateWrite(db,rec,payload,actor){
  return db.prepare("INSERT INTO weekly_planning_state(singleton,revision,payload,updated_by,updated_at) SELECT 1,?,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE weekly_planning_state.revision=?")
   .bind(revision,payload,actor,stamp,rec.revision,rec.revision,rec.revision);
 }
-export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",planner=null}={}){
+export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",planner=null,warehouseChanged=false}={}){
  let rec,masters;
  try{rec=await stored(db);masters=await masterData(db);}
  catch(error){if(/no such (table|column):/i.test(String(error?.message||"")))return {status:"unavailable",message:"Planning schema is not available."};throw error;}
@@ -553,8 +592,11 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",plann
  const target=rec.data.events.find(e=>e.id===selected.id);
  if(planner&&!plannerOwnsEvent(planner,target))return {status:"unmatched",message:"This event is not assigned to this Planner."};
  const changed=syncPOEvent(target,plan,venue,false);
+ // A changed saved warehouse allocation needs review even if no sheet was printed.
+ const dispatchChanged=alreadyLinked&&warehouseChanged;
+ if(dispatchChanged)target.dispatch=["Printed","Needs reprint"].includes(target.dispatch)?"Needs reprint":"Needs review";
  let data=rec.data;
- if(changed){
+ if(changed||dispatchChanged){
   if(planner){
    const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
    const venues=[...masters.venues,...(rec.data.temporaryVenues||[])].map(v=>pickVenue(v,rec.data));

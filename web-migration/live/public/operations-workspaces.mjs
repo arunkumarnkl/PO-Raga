@@ -50,11 +50,79 @@ export async function fetchEventWorkspaceReads(call,eventId,creating=false){
  ]);
  return {options:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[]};
 }
+
+const blueQty=q=>q==null?"—":String(q);
+const blueUnit=r=>r.unit==="case"?"Case of "+r.pack:r.unit==="crate"?"Crate of "+r.pack:r.unit==="each"?"Each":r.unit;
+const blueEvents=(data,id="")=>(data?.events||[]).filter(e=>(!id||e.id===id)&&(data?.rows||[]).some(r=>Number(r.events?.[e.id]?.qty)>0));
+const blueHalls=line=>(line?.halls||[]).map(h=>esc(h.hall)+" · "+esc(blueQty(h.qty))).join(" / ");
+const blueNote=s=>'<p class="ops-work-note">'+esc(s)+'</p>';
+export function blueDispatchMarkup(data,view="event",id="",category="",page=0,allocatedOnly=false){
+ if(!data?.ok)return '<section class="ops-work-panel">'+blueNote("Blue Zone allocations unavailable. Refresh to retry.")+'</section>';
+ const scope=(data.events||[]).filter(e=>view!=="event"||e.id===id);
+ const group=view==="event"?scope:scope.slice(page*6,(page+1)*6);
+ const merged=new Map((data.catalog||[]).map(r=>[r.id,r]));
+ for(const r of data.rows||[])merged.set(r.id??r.name,r);
+ const all=[...merged.values()];
+ const categories=[...new Set(all.map(r=>r.category))];
+ const hasQty=r=>group.some(e=>Number(r.events?.[e.id]?.qty)>0);
+ const rows=all.filter(r=>(view!=="section"||!category||r.category===category)&&(!allocatedOnly||hasQty(r)));
+ const positive=rows.filter(hasQty).length;
+ let out='<section class="ops-work-panel ops-blue-dispatch"><div class="ops-work-panel-head"><h3>Blue Zone · Saved PO warehouse allocations</h3><span>'+positive+' allocated / '+rows.length+' items</span></div>'+
+ blueNote("Saved warehouse PO quantities populate automatically. Blank (—) means no allocation, not zero stock. Supplier deliveries and Yellow Zone items are excluded from dispatch.")+
+ '<div class="ops-work-actions">'+buttons([["blue-filter:all","All warehouse products",!allocatedOnly],["blue-filter:allocated","Allocated items only",allocatedOnly]])+'</div>';
+ const outdated=scope.filter(e=>["Needs review","Needs reprint"].includes(e.dispatch)||e.drinksPOStatus==="Needs review");
+ if(outdated.length)out+='<div class="ops-blue-warning" role="alert"><strong>Warehouse dispatch review required</strong>'+outdated.map(e=>'<div>'+esc((e.no||e.id)+" · "+e.venue+" — "+(e.dispatch==="Needs reprint"?"Needs reprint: replace the previous packing sheet.":e.drinksPOStatus==="Needs review"?"Planning inputs changed: review and save the linked Drinks PO.":"Needs review: check the revised allocations and prepare again."))+'</div>').join("")+'</div>';
+ if(view==="section")out+='<div class="ops-work-tools"><label>Category <select data-ops-blue-category>'+opt("","All categories",category)+categories.map(c=>opt(c,c,category)).join("")+'</select></label></div>';
+ if(!group.length)out+=blueNote(view==="event"?"Select an event in this week.":"No events this week.");
+ else if(!positive){
+  out+=blueNote("No saved warehouse allocations for "+(view==="event"?"the selected event.":"this selection."));
+  if(view==="event"){
+   const e=group[0],status=e.drinksPOStatus||"Unknown";
+   out+=blueNote(status==="Not created"?"Drinks PO not created or not linked. Create or save the event's Drinks PO and assign warehouse quantities.":status==="Needs review"?"Saved Drinks PO inputs have changed. Review and save the PO before dispatch.":status==="Deleted"?"The linked Drinks PO was deleted.":status==="Unknown"?"No current allocation returned. Review the saved PO and its routing.":"Drinks PO: "+status+". Check whether items are supplier-routed or assigned to Yellow Zone.");
+  }
+ }
+ if(!all.length)out+=blueNote("No Blue Zone warehouse products configured. Review Product availability for Warehouse / Warehouse-ALC.");
+ const heads=view==="event"?["Product name","Unit","Hall allocation","Combined Qty","Stock picked","Still due in"]:["Product name","Unit",...group.map(compactDispatchEventHeader),"Combined Qty"];
+ const body=[];
+ for(const cat of [...new Set(rows.map(r=>r.category))]){
+  body.push('<tr class="ops-blue-category"><td colspan="'+heads.length+'"><strong>'+esc(cat)+'</strong></td></tr>');
+  for(const r of rows.filter(r=>r.category===cat)){
+   const lead='<td>'+esc(r.name)+'</td><td>'+esc(blueUnit(r))+'</td>';
+   if(view==="event"){
+    const l=r.events?.[group[0]?.id];
+    body.push('<tr>'+lead+'<td>'+(blueHalls(l)||"—")+'</td><td class="num"><strong>'+esc(blueQty(l?.qty))+'</strong></td><td class="num">'+esc(l&&r.stockTracked&&l.topupKnown!==false?blueQty(l.picked):"—")+'</td><td>'+esc(!l||!r.stockTracked?"—":l.topupKnown===false?"Not counted":blueQty(l.topup))+'</td></tr>');
+   }else{
+    const cells=group.map(e=>{const l=r.events?.[e.id];return '<td class="num">'+(l?'<strong>'+esc(blueQty(l.qty))+'</strong>'+(r.stockTracked&&(l.topupKnown===false||l.topup>0)?'<small class="ops-blue-detail">'+esc(l.topupKnown===false?"Stock not counted":blueQty(l.topup)+" due")+'</small>':""):"—")+'</td>';}).join("");
+    body.push('<tr>'+lead+cells+'<td class="num"><strong>'+esc(hasQty(r)?group.reduce((n,e)=>n+(r.events?.[e.id]?.qty||0),0):"—")+'</strong></td></tr>');
+   }
+  }
+ }
+ out+=blueNote("Dispatch status: "+group.map(e=>(e.no||e.id)+" · "+e.dispatch).join(" | "))+table(heads,body,"ops-blue-table");
+ if(view!=="event")out+='<div class="ops-work-actions">'+buttons([["prev-blue-page","Previous six events",false],["next-blue-page","Next six events",false]])+'<span>Page '+(page+1)+' of '+Math.max(1,Math.ceil(scope.length/6))+'</span></div>';
+ return out+'</section>';
+}
+export function blueDispatchPrint(data,id=""){
+ if(!data?.ok)throw Error("Load Blue Zone allocations before printing.");
+ const events=blueEvents(data,id);
+ if(!events.length)throw Error("No Blue Zone items to print.");
+ if(events.some(e=>!["Prepared","Printed"].includes(e.dispatch)))throw Error("Prepare the affected Unit sheets before printing.");
+ let html="";
+ for(let i=0;i<events.length;i+=6){
+  const group=events.slice(i,i+6),rows=data.rows.filter(r=>group.some(e=>Number(r.events?.[e.id]?.qty)>0));
+  for(let j=0;j<rows.length;j+=18){
+   const heads=["Product name","Unit",...group.map(compactDispatchEventHeader)];
+   const body=rows.slice(j,j+18).map(r=>'<tr><td class="ops-print-name">'+esc(r.name)+'</td><td class="ops-print-unit">'+esc(blueUnit(r))+'</td>'+group.map(e=>{const l=r.events?.[e.id];return '<td class="num">'+(l?'<strong>'+esc(blueQty(l.qty))+'</strong> <span class="ops-porter-square" aria-label="Manual check"></span>'+(l.halls?.length?'<small class="ops-blue-detail">'+blueHalls(l)+'</small>':"")+(r.stockTracked&&(l.topupKnown===false||l.topup>0)?'<small class="ops-blue-detail">'+esc(l.topupKnown===false?"Stock not counted":blueQty(l.topup)+" due")+'</small>':""):"")+'</td>';}).join("")+'</tr>');
+   html+='<section class="ops-a3-page ops-blue-print"><header><strong>Ragasaan · Blue Zone — Drinks &amp; Bar</strong><span>Week '+esc(data.week)+'</span></header><div class="ops-a3-meta">'+group.map(e=>'<div>'+esc(compactDispatchEventHeader(e))+' · '+esc(e.venue)+'</div>').join("")+'</div>'+table(heads,body,"ops-a3-table")+'<footer><span>Packing list prepared by: ___________________</span><span>Porter manual check</span></footer></section>';
+  }
+ }
+ return html;
+}
+
 export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
   copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
- let busy=false,eventLoadEpoch=0;
+ let busy=false,eventLoadEpoch=0,blueEpoch=0,blueBusy=false;
  const host=()=>$("ops-"+state.mode+"-workspace");
  const event=()=>state.events.find(e=>e.id===state.eventId);
  const items=()=>state.catalog.filter(i=>i.zone===state.zone);
@@ -192,6 +260,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  }
  async function refresh(){
   if(state.mode==="dispatch"){
+   if(state.zone==="BLUE"&&state.view!=="settings"){
+    const epoch=++blueEpoch,week=state.week,profile=getProfile(),root=host();
+    state.blueData=null;
+    if(root)root.innerHTML='<p class="notice" role="status">Loading Blue Zone PO allocations…</p>';
+    try{
+     const data=await call("/api/ops/blue-zone?week="+encodeURIComponent(week));
+     if(epoch!==blueEpoch||state.zone!=="BLUE"||state.mode!=="dispatch"||state.week!==week||getProfile()!==profile||root.hidden)return;
+     state.blueData=data;
+     if(!data.events?.some(e=>e.id===state.eventId))state.eventId=data.events?.[0]?.id||"";
+     render();
+    }catch(e){if(epoch===blueEpoch&&state.zone==="BLUE"&&state.mode==="dispatch"&&state.week===week&&getProfile()===profile&&!root.hidden){state.blueData=null;render();showError(e);}}
+    return;
+   }
    if(state.view==="settings")await loadZoneSettings();
    if(state.zone==="YELLOW")state.yellowWeek=await call("/api/ops/yellow/week?week="+encodeURIComponent(state.week));
    else if(state.zone!=="BLUE"){await loadCatalog();await loadKitchen();}
@@ -274,7 +355,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    return out+renderYellowDispatch({data:state.yellowWeek,view:state.view,category:state.yellowCategory,
     filter:state.yellowFilter,page:state.page,eventId:state.eventId});
   }
-  if(state.zone==="BLUE")return out+'<section class="ops-work-panel"><h3>Blue Zone · Warehouse allocations from Drinks &amp; CCLG</h3><p>Warehouse-routed Drinks PO and CCLG items remain visible in their original POs, but feed this consolidated Blue Zone event/weekly dispatch directly. No separate Warehouse Word PO is generated. Saved Drinks drafts appear here for review; prepare and print only after confirming quantities. Supplier items stay with supplier orders. Existing stock and shortage calculations are preserved.</p>'+buttons([["legacy-blue","Open existing Blue Zone dispatch",false],["legacy-stock","Open stock & shortages",false]])+'</section>';
+  if(state.zone==="BLUE"){
+   out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["view:section","Category-wise",state.view==="section"],["blue-prepare",state.view==="event"?"Prepare event":"Prepare week",false],["blue-print-event","Print event A3",false],["blue-print-week","Print weekly A3",false],["blue-printed",state.view==="event"?"Mark event printed":"Mark week printed",false]])+'</div>';
+   return out+blueDispatchMarkup(state.blueData,state.view,state.eventId,state.blueCategory||"",state.page,!!state.blueAllocatedOnly);
+  }
   out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise input",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["view:section","Section-wise",state.view==="section"],["print-a3","Print weekly A3",false]])+'</div>';
   out+='<div class="ops-work-tools"><label>Kitchen department <select data-ops-dept>'+depts.map(d=>opt(d,d,state.department)).join("")+'</select></label><span>'+count+" "+(state.zone==="GREEN"?"food-prep":"kitchen equipment")+' items · All manual quantities</span></div>';
   const rows=items().filter(i=>i.department===state.department);
@@ -326,7 +410,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  }
  async function printA3(){
   const es=eventsThisWeek(),catalog=state.catalog.filter(i=>i.zone===state.zone);
-  if(state.zone==="BLUE")return navigate("blue");
+  if(state.zone==="BLUE")throw Error("Use the Blue Zone print controls.");
   if(!es.length)throw Error("No events in the selected week.");
   const chunks=[];for(let n=0;n<es.length;n+=6)chunks.push(es.slice(n,n+6));
   const data=new Map();
@@ -842,8 +926,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    if(couple)couple.hidden=!["Wedding","Sangeet","Engagement"].includes(t.value);
    return;
   }
-  if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(state.zone==="YELLOW"&&state.mode==="dispatch")await refresh();else render();return;}
-  if(t.matches("[data-ops-event]")){state.eventId=t.value;try{await refresh();}catch(e){showError(e)}return;}
+  if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(["YELLOW","BLUE"].includes(state.zone)&&state.mode==="dispatch")await refresh();else render();return;}
+  if(t.matches("[data-ops-event]")){state.eventId=t.value;if(state.mode==="dispatch"&&state.zone==="BLUE"){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
+  if(t.matches("[data-ops-blue-category]")){state.blueCategory=t.value;state.page=0;render();return;}
   if(t.matches("[data-ops-dept]")){state.department=t.value;render();return;}
   if(t.matches("[data-ops-settings-dept]")){state.zoneSettingDepartment=t.value;render();return;}
   if(t.matches("[data-ops-yellow-category]")){state.yellowCategory=t.value;state.page=0;render();return;}
@@ -1007,12 +1092,36 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    }
    if(a==="refresh"){await loadEvents();await refresh();return;}
    if(a.startsWith("zone:")){state.zone=a.split(":")[1];state.view="event";state.department="";state.zoneSettingDepartment="";state.zoneGuidance=null;await refresh();return;}
-   if(a.startsWith("view:")){state.view=a.split(":")[1];state.page=0;if(state.view==="settings")await loadZoneSettings();render();return;}
+   if(a.startsWith("view:")){state.view=a.split(":")[1];state.page=0;if(state.view==="settings"){blueEpoch++;await loadZoneSettings();render();}else if(state.zone==="BLUE"){await refresh();}else render();return;}
    if(a==="prev-page"){state.page=Math.max(0,state.page-1);render();return;}
    if(a==="next-page"){state.page=Math.min(Math.max(0,Math.ceil(eventsThisWeek().length/6)-1),state.page+1);render();return;}
-   if(a==="legacy-blue"){navigate("blue");return;}
+   if(a.startsWith("blue-filter:")){state.blueAllocatedOnly=a==="blue-filter:allocated";render();return;}
+   if(a==="prev-blue-page"){state.page=Math.max(0,state.page-1);render();return;}
+   if(a==="next-blue-page"){state.page=Math.min(Math.max(0,Math.ceil((state.blueData?.events||[]).length/6)-1),state.page+1);render();return;}
+   if(["blue-prepare","blue-printed","blue-print-event","blue-print-week"].includes(a)){
+    if(blueBusy)return;
+    if(!state.blueData?.ok)throw Error("Load Blue Zone allocations first.");
+    const week=state.week,profile=getProfile(),root=host(),shown=state.blueData,view=state.view,selected=state.eventId;
+    const single=a==="blue-print-event"||(!a.startsWith("blue-print")&&view==="event");
+    const eventId=single?selected:"";
+    if(single&&!eventId)throw Error("Select an event first.");
+    const active=()=>state.mode==="dispatch"&&state.zone==="BLUE"&&state.week===week&&state.eventId===selected&&state.view===view&&getProfile()===profile&&root===host()&&!root.hidden;
+    blueBusy=true;b.disabled=true;
+    try{
+     const path="/api/ops/blue-zone?week="+encodeURIComponent(week);
+     const latest=await call(path);
+     if(!active())return;
+     if(latest.reviewKey!==shown.reviewKey){state.blueData=latest;render();throw Error("PO allocations changed. Review the refreshed quantities before continuing.");}
+     if(a.startsWith("blue-print")){
+      root.querySelector(".ops-print-root").innerHTML=blueDispatchPrint(latest,eventId);window.print();return;
+     }
+     if(!window.confirm(a==="blue-prepare"?"Confirm saved PO quantities for "+(single?"this event":"all Blue Zone events this week")+"?":"Confirm the "+(single?"event sheet has":"weekly sheets have")+" been printed?"))return;
+     await call(path,"POST",{action:a==="blue-prepare"?"prepare":"printed",eventId,reviewKey:latest.reviewKey});
+     if(active()){await refresh();say("Blue Zone status updated.",true);}
+    }finally{blueBusy=false;b.disabled=false;}
+    return;
+   }
    if(a==="open-routing"){navigate("routing");return;}
-   if(a==="legacy-stock"){navigate("stock");return;}
    if(["client-review-create","client-review-select","client-review-receipts","client-review-revoke"].includes(a)){
     const id=state.eventId,region=host()?.querySelector('[data-ops-client-review-result]');if(!id||!region)return;
     const action=a==='client-review-select'?'create':a.slice('client-review-'.length),input={action};
@@ -1320,5 +1429,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    }
   }catch(e){showError(e);}finally{busy=false;}
  }
+ // Existing PO save channel: refresh an open Blue Zone in another same-origin tab.
+ const dispatchUpdates=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
+ const refreshVisibleBlue=()=>{
+  if(state.mode==="dispatch"&&state.zone==="BLUE"&&state.view!=="settings"&&getProfile()&&host()&&!host().hidden&&!blueBusy)refresh().catch(showError);
+ };
+ if(dispatchUpdates)dispatchUpdates.onmessage=e=>{if(e.data==="po-saved")refreshVisibleBlue();};
+ if(typeof window!=="undefined")window.addEventListener("focus",refreshVisibleBlue);
  return {open};
 }
