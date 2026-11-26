@@ -316,7 +316,7 @@ const proofNote=document.createElement('span');proofNote.hidden=true;saveStatus.
 const servicePrint=()=>productionPrintAllowed(new URL(location.href).origin,printReviewOnly)&&proofReview?.productionPrintReady===true&&new URLSearchParams(location.search).get('production-print')==='1';
 const proofEnabled=()=>servicePrint()||stagingProofAllowed(new URL(location.href).origin,printReviewOnly)&&new URLSearchParams(location.search).get('staging-proof')==='1';
 function resetProof(){proofPending='';proofVerified='';proofExpires=0;proofButton.disabled=false;proofButton.textContent=servicePrint()?'Verify approved service print':'Verify staging print proof';}
-function proofControls(){const entry=proofFormatEntry(proofReview,selector.value);proofButton.hidden=!proofEnabled()||!entry;proofNote.hidden=!proofEnabled();if(proofEnabled()&&!entry)proofNote.textContent='Select a non-empty service format with complete saved assignments.';if(!proofPending&&!proofVerified)proofButton.textContent=servicePrint()?'Verify approved service print':'Verify staging print proof';}
+function proofControls(){const entry=proofFormatEntry(proofReview,selector.value),enabled=proofEnabled();proofButton.hidden=!printStudio&&!enabled;proofNote.hidden=!printStudio&&!enabled;proofButton.disabled=!enabled||!entry||!!proofPending;if(!enabled){proofButton.textContent='Print menu / labels (approval required)';proofNote.textContent='Save the design and obtain both approvals before service printing.';}else if(!entry){proofButton.textContent='Print selected format';proofNote.textContent='Select a non-empty service format with complete saved assignments.';}else if(!proofPending&&!proofVerified){proofButton.textContent=servicePrint()?'Verify approved service print':'Verify staging print proof';proofNote.textContent='Verify this saved format before printing or saving PDF.';}}
 function printStagingProof(){
  const fmt=selector.value,entry=proofFormatEntry(proofReview,fmt);
  if(!proofEnabled()||!entry||proofVerified!==fmt||Date.now()>proofExpires)throw Error('Verify the approved snapshot again.');
@@ -436,7 +436,7 @@ if(peer&&validNonce(nonce)){
      lastFormat=formats.find(eligible)||formats[0]||'a4';
      const summaryOption=Array.from(selector.options).find(o=>o.value==='summary');if(summaryOption)summaryOption.hidden=true;
      saveButton.textContent='Save print design';saveStatus.textContent='Saved Event Sheet menu · styling and print assignments only';
-     workSelect('style');
+     workSelect('style');proofControls();
     }
    }
    reply('rendered');

@@ -5,8 +5,14 @@ const btn=(a,label,attrs="")=>'<button type="button" class="secondary" data-ops-
 const scopes=e=>[...new Map((e.sessions||[]).map(s=>{const a=[s.name,s.hall||e.hall||""];return [JSON.stringify(a),a]})).values()];
 const scopeSelect=(e,t)=>'<select data-seat-field="scope" aria-label="Meal and hall">'+[...new Map([[JSON.stringify([t.session,t.hall]),[t.session,t.hall]],...scopes(e).map(a=>[JSON.stringify(a),a])]).values()].map(a=>'<option value="'+esc(JSON.stringify(a))+'"'+(a[0]===t.session&&a[1]===t.hall?' selected':'')+'>'+esc(a.filter(Boolean).join(" · "))+'</option>').join("")+'</select>';
 export function renderSeatingEditor(e,tables=[]){
- const rows=tables.map(t=>'<fieldset data-seat-table="'+esc(t.id)+'" style="margin:8px 0;padding:8px;border:1px solid #aaa"><legend>Table '+esc(t.number)+' · <span data-seat-count>'+affectedSeats(t)+'</span> dietary seats</legend><div class="ops-work-fields"><label>Meal / hall'+scopeSelect(e,t)+'</label><label>Table number'+field("number",t.number,20,"Table number")+'</label><label>Seats<input type="number" data-seat-field="capacity" min="1" max="100" value="'+esc(t.capacity)+'"></label><label>Shape<select data-seat-field="shape"><option value="round"'+(t.layout?.shape!=="rectangle"?" selected":"")+'>Round</option><option value="rectangle"'+(t.layout?.shape==="rectangle"?" selected":"")+'>Rectangle</option></select></label><input type="hidden" data-seat-field="x" value="'+esc(t.layout?.x??"")+'"><input type="hidden" data-seat-field="y" value="'+esc(t.layout?.y??"")+'"><input type="hidden" data-seat-field="rotation" value="'+esc(t.layout?.rotation??"")+'"></div><div class="ops-work-grid"><table><thead><tr><th>Seat (0 = all)</th><th>Guest (optional)</th><th>Dietary requirement(s)</th><th>Allergy details</th><th>Instructions</th><th></th></tr></thead><tbody>'+t.requirements.map((r,i)=>'<tr data-seat-requirement><td><input type="number" data-seat-field="seat" min="0" max="'+t.capacity+'" value="'+r.seat+'" aria-label="Seat number"></td><td>'+field("guestName",r.guestName||"",100,"Guest name")+'</td><td>'+field("diet",r.diet,120,"Dietary requirement")+'</td><td>'+field("allergy",r.allergy,180,"Allergy details")+'</td><td>'+field("notes",r.notes,240,"Instructions")+'</td><td>'+btn("remove-requirement","Remove",'data-table-id="'+esc(t.id)+'" data-index="'+i+'"')+'</td></tr>').join("")+'</tbody></table></div><div class="ops-work-actions">'+btn("add-requirement","+ Dietary requirement",'data-table-id="'+esc(t.id)+'"')+btn("duplicate-table","Duplicate empty table",'data-table-id="'+esc(t.id)+'"')+btn("remove-table","Remove table",'data-table-id="'+esc(t.id)+'"')+'</div></fieldset>').join("");
- return '<section class="ops-work-panel" data-seating-editor><h3>Floor Plan Studio · Dietary Requirements &amp; Labels</h3>'+floorEditor(e)+'<p class="ops-work-note">Choose meal and hall for each table. Seat 0 applies to all seats; individual instructions are additional, not a replacement. Confirm every allergy with Kitchen. Save the Event Sheet to retain changes; print uses the saved revision.</p>'+rows+'<div class="ops-work-actions">'+btn("add-table","+ Add table")+'</div></section>';
+ const rows=tables.map(t=>'<fieldset class="ops-seat-table" data-seat-table="'+esc(t.id)+'"><legend>Table '+esc(t.number)+' · <span data-seat-count>'+affectedSeats(t)+'</span> dietary seats</legend>'+
+  '<div class="ops-work-fields ops-seat-primary"><label class="ops-seat-scope">Meal / hall'+scopeSelect(e,t)+'</label><label class="ops-seat-number">No.'+field("number",t.number,20,"Table number")+'</label><label class="ops-seat-capacity">Seats<input type="number" data-seat-field="capacity" min="1" max="100" value="'+esc(t.capacity)+'"></label><label class="ops-seat-shape">Shape<select data-seat-field="shape"><option value="round"'+(t.layout?.shape!=="rectangle"?" selected":"")+'>Round</option><option value="rectangle"'+(t.layout?.shape==="rectangle"?" selected":"")+'>Rectangle</option></select></label>'+
+  '<input type="hidden" data-seat-field="x" value="'+esc(t.layout?.x??"")+'"><input type="hidden" data-seat-field="y" value="'+esc(t.layout?.y??"")+'"><input type="hidden" data-seat-field="rotation" value="'+esc(t.layout?.rotation??"")+'">'+
+  '<div class="ops-work-actions ops-seat-table-actions">'+btn("duplicate-table","Duplicate",'data-table-id="'+esc(t.id)+'" title="Duplicate empty table" aria-label="Duplicate empty table"')+btn("remove-table","Remove",'data-table-id="'+esc(t.id)+'" title="Remove table" aria-label="Remove table"')+'</div></div>'+
+  '<details data-seat-dietary><summary>Dietary instructions</summary><div class="ops-work-grid ops-seat-diet-grid"><table><thead><tr><th>Seat (0 = all)</th><th>Guest (optional)</th><th>Dietary requirement(s)</th><th>Allergy details</th><th>Instructions</th><th></th></tr></thead><tbody>'+
+  t.requirements.map((r,i)=>'<tr data-seat-requirement><td data-label="Seat (0 = all)"><input type="number" data-seat-field="seat" min="0" max="'+t.capacity+'" value="'+r.seat+'" aria-label="Seat number"></td><td data-label="Guest">'+field("guestName",r.guestName||"",100,"Guest name")+'</td><td data-label="Dietary requirement">'+field("diet",r.diet,120,"Dietary requirement")+'</td><td data-label="Allergy details">'+field("allergy",r.allergy,180,"Allergy details")+'</td><td data-label="Instructions">'+field("notes",r.notes,240,"Instructions")+'</td><td class="ops-seat-remove">'+btn("remove-requirement","×",'data-table-id="'+esc(t.id)+'" data-index="'+i+'" title="Remove dietary requirement" aria-label="Remove dietary requirement"')+'</td></tr>').join("")+
+  '</tbody></table></div><div class="ops-work-actions ops-seat-diet-actions">'+btn("add-requirement","+ Dietary requirement",'data-table-id="'+esc(t.id)+'"')+'</div></details></fieldset>').join("");
+ return '<section class="ops-work-panel" data-seating-editor><h3>Floor Plan Studio · Dietary Requirements &amp; Labels</h3>'+floorEditor(e)+'<p class="ops-work-note">Choose meal and hall for each table. Seat 0 applies to all seats; individual instructions are additional, not a replacement. Confirm every allergy with Kitchen. Save the Event Sheet to retain changes; print uses the saved revision.</p><div class="ops-seat-table-list">'+rows+'</div><div class="ops-work-actions ops-seat-add-actions">'+btn("add-table","+ Add table")+'</div></section>';
 }
 export function readSeating(form){
  const value=(el,k)=>el.querySelector('[data-seat-field="'+k+'"]')?.value??"";
@@ -42,7 +48,7 @@ function filtered(tables,scope,number){
  return seatingReport(tables).filter(t=>(!scope||JSON.stringify([t.session,t.hall])===scope)&&(!number||t.number===number));
 }
 export function seatingPrintControls(tables=[],status="Draft"){
- if(!tables.length)return '<p class="ops-work-note">No saved table seating records.</p>';
+ if(!tables.length)return '<section class="ops-work-panel" data-seating-print><h3>Floor plan, dietary labels &amp; table numbers</h3><div class="ops-work-actions"><button type="button" disabled>Print Floor Plan (A4)</button><button type="button" disabled>Print Dietary Report (A4)</button><button type="button" disabled>Print Dietary Labels</button><button type="button" disabled>Print Table Numbers</button></div><p class="ops-work-note">No saved table seating records. Add tables and save the Event Sheet to enable these prints.</p></section>';
  const options=(values)=>values.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join("");
  const groups=[...new Map(tables.map(t=>[JSON.stringify([t.session,t.hall]),[JSON.stringify([t.session,t.hall]),t.session+" · "+t.hall]])).values()];
  const nums=[...new Set(tables.map(t=>t.number))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -71,7 +77,7 @@ function categorySummary(tables){
  return scopes.map(([session,hall])=>{const cats=dietaryTotals(tables.filter(t=>t.session===session&&t.hall===hall));return cats.length?'<p>'+esc(session)+' · '+esc(hall)+' — dietary categories: '+cats.map(c=>esc(c.label)+": "+c.count).join(" | ")+' (categories may overlap)</p>':"";}).join("");
 }
 function floorEditor(e){
- return '<div data-floor-editor><div class="ops-work-fields"><label>Floor plan · meal / hall<select data-floor-scope>'+scopes(e).map(a=>'<option value="'+esc(JSON.stringify(a))+'">'+esc(a.filter(Boolean).join(" · "))+'</option>').join("")+'</select></label></div><div class="ops-work-actions"><button type="button" data-floor-rotate>Rotate selected 45°</button><button type="button" data-floor-move="-25,0" aria-label="Move selected table left">←</button><button type="button" data-floor-move="25,0" aria-label="Move selected table right">→</button><button type="button" data-floor-move="0,-25" aria-label="Move selected table up">↑</button><button type="button" data-floor-move="0,25" aria-label="Move selected table down">↓</button><button type="button" data-floor-add>Add table here</button></div><p class="ops-work-note">Drag a numbered table or select it and use arrows. Click a numbered seat to enter dietary instructions. This is a schematic layout, not a scale venue drawing. Tables over 20 seats use the editor below.</p><div data-floor-summary aria-live="polite"></div><div data-floor-canvas></div></div>';
+ return '<div data-floor-editor><div class="ops-seat-floor-controls"><div class="ops-work-fields"><label>Meal / hall<select data-floor-scope>'+scopes(e).map(a=>'<option value="'+esc(JSON.stringify(a))+'">'+esc(a.filter(Boolean).join(" · "))+'</option>').join("")+'</select></label></div><div class="ops-work-actions"><button type="button" data-floor-rotate title="Rotate selected table 45 degrees">Rotate 45°</button><button type="button" data-floor-move="-25,0" aria-label="Move selected table left">←</button><button type="button" data-floor-move="25,0" aria-label="Move selected table right">→</button><button type="button" data-floor-move="0,-25" aria-label="Move selected table up">↑</button><button type="button" data-floor-move="0,25" aria-label="Move selected table down">↓</button><button type="button" data-floor-add>+ Add table here</button></div></div><p class="ops-work-note">Drag a numbered table or select it and use arrows. Click a numbered seat to expand its dietary instructions, or expand its Dietary instructions section below. This is a schematic layout, not a scale venue drawing. Tables over 20 seats use the editor below.</p><div data-floor-summary aria-live="polite"></div><div data-floor-canvas></div></div>';
 }
 function layouts(tables){return tables.map((t,i)=>({...t,layout:t.layout||defaultLayout(i,tables.length)}));}
 function svgFloor(tables,interactive=false,selected=""){
@@ -111,9 +117,10 @@ export function bindFloorEditor(root,remembered={},onScope=()=>{}){
  const clamp=n=>Math.max(40,Math.min(960,Math.round(n)));
  const seatClick=(id,seat)=>{
   const el=fields(id);if(!el)return;
+  const details=el.querySelector("[data-seat-dietary]");if(details)details.open=true;
   const existing=[...el.querySelectorAll("[data-seat-requirement]")].find(r=>Number(r.querySelector('[data-seat-field="seat"]').value)===seat);
   if(existing){existing.querySelector('[data-seat-field="diet"]').focus();return;}
-  const add=el.querySelector('[data-ops-action="seating-add-requirement"]');if(add){add.dataset.requestedSeat=String(seat);add.click();const fresh=[...root.querySelectorAll("[data-seat-table]")].find(x=>x.dataset.seatTable===id);[...(fresh?.querySelectorAll("[data-seat-requirement]")||[])].find(r=>Number(r.querySelector('[data-seat-field="seat"]').value)===seat)?.querySelector('[data-seat-field="diet"]').focus();}
+  const add=el.querySelector('[data-ops-action="seating-add-requirement"]');if(add){add.dataset.requestedSeat=String(seat);add.click();const fresh=[...root.querySelectorAll("[data-seat-table]")].find(x=>x.dataset.seatTable===id);const expanded=fresh?.querySelector("[data-seat-dietary]");if(expanded)expanded.open=true;[...(fresh?.querySelectorAll("[data-seat-requirement]")||[])].find(r=>Number(r.querySelector('[data-seat-field="seat"]').value)===seat)?.querySelector('[data-seat-field="diet"]').focus();}
  };
  selector.addEventListener("change",()=>{selected="";redraw();});
  floor.querySelector("[data-floor-add]").addEventListener("click",()=>{const add=editor.querySelector('[data-ops-action="seating-add-table"]');if(add){add.dataset.scope=selector.value;add.click();}});
@@ -126,4 +133,61 @@ export function bindFloorEditor(root,remembered={},onScope=()=>{}){
  canvas.addEventListener("pointermove",ev=>{if(!drag)return;const x=clamp(drag.x+(ev.clientX-drag.px)*1000/drag.w),y=clamp(drag.y+(ev.clientY-drag.py)*1000/drag.h);update(drag.id,{x,y});const el=[...canvas.querySelectorAll("[data-floor-table]")].find(g=>g.dataset.floorTable===drag.id);el?.setAttribute("transform","translate("+x+" "+y+")");});
  const end=()=>{if(drag){drag=null;redraw();}};canvas.addEventListener("pointerup",end);canvas.addEventListener("pointercancel",end);
  redraw();
+}
+
+// Explicit, recipient-specific projections of saved Event Sheet data.
+// No finance, commercial rates, guest names or raw client approval evidence.
+export function eventSheetPrintDocument(kind,event,sheet){
+ if(!['planner','client','venue','operations','staffing'].includes(kind))throw Error("Unknown Event Sheet print version.");
+ if(!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");
+ const d=sheet.data||{},info=d.eventInfo||{},rows=v=>Array.isArray(v)?v:[];
+ const final=sheet.status==="Final"&&sheet.plannerApproved===true&&sheet.clientApproved===true;
+ if(kind==='staffing'&&!final)throw Error("Final Client and Planner approval is required for staffing handover.");
+ const preliminary=kind==='operations'&&!final;
+ const planner=kind==='planner',internal=planner||kind==='operations'||kind==='staffing',client=kind==='client',venue=kind==='venue';
+ const table=(title,head,data)=>'<section><h2>'+esc(title)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+data.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??"")+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
+ const para=(title,value)=>value?'<p><strong>'+esc(title)+':</strong> '+esc(value)+'</p>':'';
+ const sections=[];
+ const sessions=Array.isArray(info.sessions)?info.sessions:rows(event.sessions);
+ const label=kind.charAt(0).toUpperCase()+kind.slice(1);
+ const status=final?"FINAL — approved Event Sheet":preliminary?"PRELIMINARY — Event Overview & Run Sheet only":"DRAFT / UNDER REVIEW — NOT APPROVED FOR SERVICE";
+ sections.push('<h1>Event Sheet · '+esc(label)+' version</h1><p><strong>'+esc(status)+'</strong> · Revision '+esc(sheet.revision)+'</p>'+para("Event",[info.eventNo||event.no,info.title||event.title,info.date||event.date,info.venueName||event.venue].filter(Boolean).join(" · "))+para("Arrival",info.arrivalTime)+para("Event type",d.eventType));
+ if(internal&&!preliminary)sections.push(para("Contact on the day",[info.dayName,info.dayPhone].filter(Boolean).join(" · ")));
+ sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall"],sessions.map(x=>[x.name,x.pax,x.hall])));
+ sections.push(table("Itinerary / run sheet",["Start","End","Activity","Meal / hall",...(internal?["Team"]:[])],rows(d.itinerary).map(x=>[x.start,x.end,x.activity,[x.session,x.hall].filter(Boolean).join(" / "),...(internal?[x.team]:[])])));
+ if(internal)sections.push(para("Run sheet",d.runSheet));
+ if(!preliminary){
+  sections.push(table("Hall setup",["Meal / hall","Tables","Layout","Seating","Stage / bar","Equipment"],rows(d.hallSetup).map(x=>[[x.session,x.hall].filter(Boolean).join(" / "),x.tables,x.layout,x.seating,x.stage,x.equipment])));
+  const seating=rows(d.seating);if(seating.length)sections.push('<section><h2>Floor plan · saved schematic</h2>'+floorPrint(seatingReport(seating))+'</section>');
+  if(internal||venue)sections.push(para("Setup instructions",d.venueNotes),para("Seating instructions",d.seatingNotes));
+  if(internal||client){
+   const reviewed=sheet.menuReview;
+   const current=reviewed?.sourceRevision===sheet.revision&&reviewed.saved?.snapshot&&(!reviewed.stale);
+   if(current){
+    const s=reviewed.saved.snapshot;
+    sections.push(table("Menu / course information",["Meal","Dish","Course","Declared","May contain"],rows(s.items).map(i=>[rows(s.sessions).find(m=>m.id===i.sessionId)?.name,i.name,i.menuCourse,rows(i.allergens).join(", ")||"Verify — no entries recorded",rows(i.mayContain).join(", ")||"Verify — no entries recorded"])));
+   }else sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")])));
+   sections.push('<p>Use the existing Menu &amp; Allergen Summary and approved Print Studio formats separately. Empty declarations are not proof of allergen-free status.</p>');
+   if(internal)sections.push(para("Chef / dietary instructions",d.specialRequests));
+   if(client)sections.push(para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & ")));
+  }
+  if(internal||client)sections.push(table("Drinks package",["Meal","Guests","Package"],sessions.map(x=>[x.name,x.pax,x.pack])));
+  if(internal){sections.push(para("Packages / service",d.packageNotes),para("Staff briefing",d.staffingBriefing),para("Staffing / transport",d.staffingNotes));}
+  if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Status","Arrival","Collection"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,x.status,x.arrival,x.collection])));
+  if(venue)sections.push('<p>Use the separate Venue Mis-en-place Sheet for venue-provided CCLG equipment and quantities.</p>');
+ }
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title><style>@page{size:A4 portrait;margin:12mm}body{font:12px Arial,sans-serif;color:#111}h1{font-size:22px}h2{font-size:15px;break-after:avoid}table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{border:1px solid #999;padding:5px;vertical-align:top;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}p{white-space:pre-wrap;overflow-wrap:anywhere}svg{max-width:100%;max-height:235mm;height:auto}@media print{button{display:none}}</style><body>'+sections.join("")+'<button id="print-event-sheet">Print / Save PDF</button></body></html>';
+}
+export function eventSectionPrintDocument(kind,event,sheet){
+ if(!['hall-setup','drinks-package'].includes(kind)||!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");
+ const d=sheet.data||{},info=d.eventInfo||{},sessions=Array.isArray(info.sessions)?info.sessions:(event.sessions||[]),final=sheet.status==='Final'&&sheet.plannerApproved===true&&sheet.clientApproved===true;
+ const title=kind==='hall-setup'?'Hall setup':'Drinks package';
+ const head=kind==='hall-setup'?['Hall','Tables','Layout / seating','Stage / bar','Equipment / setup']:['Hall','Guests','Package'];
+ const group=(name,rows)=>'<section><h2>'+esc(name)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
+ const body=kind==='hall-setup'?[...new Set([...(sessions.map(s=>s.name)),...(Array.isArray(d.hallSetup)?d.hallSetup:[]).map(x=>x.session)].filter(Boolean))].map(name=>group(name,(Array.isArray(d.hallSetup)?d.hallSetup:[]).filter(x=>x.session===name).map(x=>[x.hall,x.tables,[x.layout,x.seating].filter(Boolean).join(' · '),x.stage,[x.equipment,x.notes].filter(Boolean).join(' · ')]))).join(''):sessions.map(s=>group(s.name,[[s.hall,s.pax,s.pack||'Not recorded']])).join('');
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>@page{size:A4 portrait;margin:12mm}body{font:12px Arial,sans-serif;color:#111}h1{font-size:22px}h2{font-size:15px;break-after:avoid}table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{border:1px solid #999;padding:5px;vertical-align:top;overflow-wrap:anywhere}thead{display:table-header-group}tr,section{break-inside:avoid}.two-col{column-count:2;column-gap:8mm}@media print{button{display:none}}</style><body><h1>'+title+'</h1><p>'+esc([event.no||event.id,event.date,event.venue].filter(Boolean).join(' · '))+' · Revision '+sheet.revision+'</p><p><strong>'+(final?'FINAL — approved Event Sheet':'DRAFT — not approved for service')+'</strong></p><div class="'+(kind==='drinks-package'&&sessions.length>2?'two-col':'')+'">'+body+'</div><p>'+(kind==='drinks-package'?'Package selections only. Use the linked Drinks PO for quantities and procurement.':'Use the separate Venue Mis-en-place Sheet for venue equipment quantities.')+'</p><button id="print-event-sheet">Print / Save PDF</button></body></html>';
+}
+export function openEventSheetPrint(kind,event,sheet,popup){
+ const markup=['hall-setup','drinks-package'].includes(kind)?eventSectionPrintDocument(kind,event,sheet):eventSheetPrintDocument(kind,event,sheet);
+ popup.opener=null;popup.document.open();popup.document.write(markup);popup.document.close();popup.document.getElementById("print-event-sheet")?.addEventListener("click",()=>popup.print());
 }
