@@ -548,7 +548,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+tools()+eventBanner()+
    '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>';
   out+=reusePastEventSheet();
-  if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
+  if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
   out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Approve the exact saved menu with the Event Sheet; use Print Studio to verify an approved snapshot before printing.</p>';
   out+='<section class="ops-work-panel"><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
@@ -959,14 +959,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    if(a==="legacy-blue"){navigate("blue");return;}
    if(a==="open-routing"){navigate("routing");return;}
    if(a==="legacy-stock"){navigate("stock");return;}
-   if(["client-review-create","client-review-receipts","client-review-revoke"].includes(a)){
+   if(["client-review-create","client-review-select","client-review-receipts","client-review-revoke"].includes(a)){
     const id=state.eventId,region=host()?.querySelector('[data-ops-client-review-result]');if(!id||!region)return;
-    const action=a.slice('client-review-'.length),input={action};
+    const action=a==='client-review-select'?'create':a.slice('client-review-'.length),input={action};
+    if(a==='client-review-select')input.shareCatalogue=true;
     if(action==='create'){
      const current=state.menuApprovalReview,revision=state.sheet?.sheet?.revision;
      if(!current||current.id!==id||current.revision!==revision||!current.result?.saved||current.result.stale||current.result.locked)throw Error('Save and review the current Pro menu before creating a link.');
      input.sheetRevision=revision;input.menuRevision=current.result.revision;
-     if(!window.confirm('Create a confidential review link for this exact revision? Verify the intended recipient and share the access code separately.'))return;
+     if(!window.confirm(input.shareCatalogue?'Share the active client-safe dish catalogue for this event? Names, categories, dietary labels and declarations are shared; no prices or internal notes. Verify the recipient and share the access code separately. Client selections remain requests.':'Create a confidential review link for this exact revision? Verify the intended recipient and share the access code separately.'))return;
     }
     if(action==='revoke'&&!window.confirm('Revoke all active review links for this event?'))return;
     b.disabled=true;
