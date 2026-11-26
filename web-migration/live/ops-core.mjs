@@ -420,6 +420,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     !["Awaiting selection","Received - review","Planner verified","Finalised"].includes(c.status)||
     !limited(c.reference,300)||!limited(c.notes,1500)||!limited(c.sourceId,100)))return fail("INVALID_CLIENT_MENU_REFERENCE");
   const previousData=JSON.parse(prev?.payload||"{}");
+  if((x.plannerApproved===true||x.clientApproved===true)&&JSON.stringify(previousData.seating||[])!==JSON.stringify(x.data.seating||[]))return fail("SAVE_SEATING_BEFORE_APPROVAL",409);
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
   const plannerApproved=x.plannerApproved===true||(!revised&&!!prev?.planner_approved_at);

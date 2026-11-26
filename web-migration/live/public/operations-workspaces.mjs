@@ -103,6 +103,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  async function loadSheet(){
   if(!state.eventId)return state.sheet=null;
   state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId));
+  state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);
  }
  async function loadMenuSources(){
   if(!state.eventId){state.dishCatalog=[];state.linkedMenu=null;return;}
@@ -562,7 +563,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes">Save &amp; Sync to Weekly Planning</button><button type="submit" class="secondary">Save Event Sheet Draft (without syncing)</button></div></form>'+
    '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
    '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
-  out+=seatingPrintControls(state.sheet?.sheet?.data?.seating||[],sheet.status);
+  out+=seatingPrintControls(state.savedSeating||[],sheet.status);
   const isAdmin=getProfile()?.policyRole==="Admin"||getProfile()?.role==="Admin";
   out+='<section class="ops-work-panel"><h3>Event Sheet approval / department handover</h3>'+
    '<p>Planner and Client must both approve the same material revision. Finance may review individually accepted extras earlier.</p>'+
@@ -731,9 +732,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   try{
    if(a.startsWith("seating-print-")){
     const sheet=state.sheet?.sheet;if(!sheet)throw Error("Save the Event Sheet first.");
-    const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId));
-    const panel=b.closest("[data-seating-print]");
-    openSeatingPrint(a.slice("seating-print-".length),saved.sheet?.data?.seating||[],event(),saved.sheet,panel?.querySelector("[data-seating-print-scope]")?.value||"",panel?.querySelector("[data-seating-print-number]")?.value||"");return;
+    const panel=b.closest("[data-seating-print]"),scope=panel?.querySelector("[data-seating-print-scope]")?.value||"",number=panel?.querySelector("[data-seating-print-number]")?.value||"",selectedEvent=event();
+    const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups to preview the print report.");popup.opener=null;
+    try{const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(selectedEvent.id));
+     if(!saved.sheet)throw Error("Save the Event Sheet first.");
+     openSeatingPrint(a.slice("seating-print-".length),saved.sheet.data?.seating||[],selectedEvent,saved.sheet,scope,number,popup);
+    }catch(err){popup.close();throw err;}return;
    }
    if(a.startsWith("seating-")){
     if(!state.sheet?.source||state.sheet?.sheet?.status==="Final")throw Error("Seating changes are not permitted.");
@@ -972,12 +976,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
      state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
      render();say("Kitchen Yellow handover status updated.",true);
     }else if(kind==="planner-approve"){
+    const seatingForm=host()?.querySelector('[data-ops-form="event"]');
+    if(seatingForm?.querySelector("[data-seating-editor]")&&JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[]))throw Error("Save seating changes before approving.");
     if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before approving.");
     await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.sheet.sheet.revision,data:state.sheet.sheet.data,
       plannerApproved:true,clientApproved:false});
     await done("Planner approval recorded. Awaiting client acceptance verification.");
    }else if(kind==="client-approve"){
+    const seatingForm=host()?.querySelector('[data-ops-form="event"]');
+    if(seatingForm?.querySelector("[data-seating-editor]")&&JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[]))throw Error("Save seating changes before recording acceptance.");
     if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before recording client acceptance.");
     await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.sheet.sheet.revision,
