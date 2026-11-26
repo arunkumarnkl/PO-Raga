@@ -377,9 +377,10 @@ function specialistShift(e,role){
  const clock=n=>[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,"0")).join(":");
  return {role,count,start:clock(start),end:clock(end),minutes,reason:cloak?"Until bar close/end of event":"Through dessert service; maximum 6 hours"};
 }
-function staffingSuggestions(s,e){
+function staffingSuggestions(s,e,calculated=null){
  const matrix=cleanStaffMatrix(s.staffMatrix);
- const result=staffCalc(s,{...e,waiterShifts:[]});
+ // Reuse a calculation only within the same synchronous render, never across state changes.
+ const result=calculated||staffCalc(s,{...e,waiterShifts:[]});
  const sessions=(e.sessions||[]).map(x=>[norm(x.name),Number(x.pax)||0]);
  const pax=Math.max(0,...sessions.filter(([name])=>["reception","dinner","evening","late night snack"].includes(name)).map(([,n])=>n));
  const barCount=pax>0&&pax<=matrix.barFirstGuests?matrix.barFirstCount:pax>0&&pax<=matrix.barSecondGuests?matrix.barSecondCount:null;

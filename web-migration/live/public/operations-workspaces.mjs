@@ -1049,10 +1049,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
      try{
       const draftPath="/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id);
       await openIntegratedRenderer(async()=>{
-       const result=await call("/api/ops/menu/designer-handoff?eventId="+encodeURIComponent(id)+"&format=designer-draft&catalog=1");
+       const [result,saved]=await Promise.all([
+        call("/api/ops/menu/designer-handoff?eventId="+encodeURIComponent(id)+"&format=designer-draft&catalog=1"),
+        call(draftPath)
+       ]);
        if(state.eventId!==id||result.source?.revision!==revision)throw Error("Saved Event Sheet revision changed. Review again before opening.");
        const fresh=makeRendererPreviewPackage(result);
-       const saved=await call(draftPath);
        if(saved.sourceRevision!==revision)throw Error("Event Sheet changed. Review again before opening.");
        if(saved.locked)throw Error("This menu is locked for approval. Review the Event Sheet summary instead.");
        if(saved.stale&&!window.confirm("A saved designer draft belongs to an older Event Sheet revision. Open the fresh Event Sheet instead? Saving it will replace that older draft."))throw Error("Older saved designer draft preserved. Opening cancelled.");
