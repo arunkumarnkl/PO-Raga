@@ -268,12 +268,15 @@ async function verifyPlanningHandoff(page,base){
   fields:["Ice","Linen"],people:[{id:"11",name:"Event Lead"}],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
  const priorCreates=creates,priorUpdates=updates;
  const openPackages=async()=>{
+  const returning=await page.locator("#po-workspace").isVisible();
   if(!await page.locator("#planning-workspace").isVisible()){
-   if(await page.locator("#po-workspace").isVisible())await page.locator("#close-po").click();
+   if(returning)await page.locator("#close-po").click();
    else await page.goto(base+"/?workspace=planning");
   }
-  // Returning from a linked PO now reopens the selected event's task drawer.
+  // Return navigation refreshes Planning asynchronously before restoring its
+  // event task drawer. Wait for that actual state rather than clicking behind it.
   const drawer=page.locator("#drawer[open]");
+  if(returning)await drawer.waitFor({state:"visible"});
   if(await drawer.isVisible())await drawer.getByRole("button",{name:"Close",exact:true}).click();
   await page.locator('[data-op="drinks-package"]').click();
  };
