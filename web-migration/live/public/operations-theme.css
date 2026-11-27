@@ -1044,3 +1044,34 @@ body.ops-unified #workspace #recipe-catalogue .food-menu-line{padding:4px!import
 body.ops-unified #workspace #recipe-catalogue .food-recipe-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,175px),1fr));gap:6px}
 body.ops-unified #workspace #recipe-catalogue :is(.food-recipe-card,.food-menu-collection) button{border:1px solid transparent!important;background:transparent!important;padding:3px 5px!important;text-decoration:underline;color:#111!important}
 body.ops-unified #workspace #recipe-catalogue :is(.food-menu-cover,button):focus-visible{outline:2px solid #555;outline-offset:2px}
+
+/* Shared planner/client package selector. */
+
+.drinks-picker{color:#111;background:#fff;font:13px/1.4 Arial,sans-serif}
+.drinks-picker h3{font-size:15px;margin:8px 0}.drinks-picker h4{font-size:13px;margin:5px 0}
+.drinks-picker p{margin:5px 0}.drinks-picker small{font-size:11px}
+.drinks-picker .dp-tier-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:6px;margin:5px 0}
+.drinks-picker button.dp-tier{background:#fff!important;color:#111!important;border:1px solid #b9ab95!important;border-radius:4px!important;padding:8px!important;margin:0!important;min-width:0;display:flex;flex-direction:column;gap:3px;align-items:center;text-align:center;font-size:12px;box-shadow:none!important}
+.drinks-picker button.dp-tier[aria-pressed=true]{border:2px solid #88672f!important;padding:7px!important;font-weight:700}
+.drinks-picker .dp-tier strong{font-family:Georgia,serif;font-size:15px}.drinks-picker .dp-tier-status{font-size:10px;color:#555}
+.drinks-picker .dp-section{border:1px solid #d1c9bc;border-radius:4px;padding:7px;margin:7px 0}
+.drinks-picker .dp-meal-row{display:grid;grid-template-columns:minmax(90px,1fr) minmax(120px,1fr) minmax(110px,2fr);align-items:center;gap:6px;border-bottom:1px solid #ddd;padding:4px 0}
+.drinks-picker .dp-meal-row label{margin:0!important;display:block}.drinks-picker .dp-meal-row select{max-width:100%!important;margin:0!important;width:100%;min-width:0!important}
+.drinks-picker .dp-meal-details{grid-column:1/-1}.drinks-picker .dp-meal-details[hidden]{display:none!important}
+.drinks-picker .dp-group{border:0;border-bottom:1px solid #ddd;padding:5px 0;margin:0}
+.drinks-picker .dp-group summary,.drinks-picker .dp-meal-details summary{cursor:pointer;font-size:12px;font-weight:600;display:flex;gap:6px;justify-content:space-between;align-items:center;padding:4px 2px}
+.drinks-picker .dp-group summary::before,.drinks-picker .dp-meal-details summary::before{content:'+';font-weight:bold}
+.drinks-picker .dp-group[open]>summary::before,.drinks-picker .dp-meal-details[open]>summary::before{content:'−'}
+.drinks-picker .dp-group-name{flex:1}.drinks-picker .dp-count{font-size:11px;font-weight:400;color:#555}.drinks-picker .dp-count[data-complete=yes]{color:#176438}
+.drinks-picker .dp-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:2px 8px;padding:3px 5px}
+.drinks-picker .dp-choice-grid label,.drinks-picker .dp-table-wine{display:flex!important;align-items:center;gap:5px;margin:2px 0!important;font-size:12px;overflow-wrap:anywhere}
+.drinks-picker .dp-choice-grid input{flex:none}.drinks-picker .dp-coverage{font-size:11px;color:#555}
+.drinks-picker .dp-progress{font-size:11px;color:#333;border-bottom:1px solid #ddd;padding:3px 0}
+.drinks-picker .dp-fixed{font-size:12px;margin:3px 0 5px!important}.drinks-picker .dp-request-list{display:grid;gap:4px}
+.drinks-picker .drinks-package-request{display:flex;flex-wrap:wrap;gap:5px;align-items:end;border-bottom:1px solid #ddd;padding:4px 0}
+.drinks-picker .drinks-package-request label{font-size:11px;margin:0!important;flex:1 1 120px}
+.drinks-picker .drinks-package-request :is(select,input){width:100%;max-width:100%!important;min-width:0!important;margin:0!important}
+.drinks-picker :is(select,input:not([type=checkbox]),button:not(.dp-tier)){background:#fff!important;color:#111!important;border:1px solid #c6c6c6!important;border-radius:3px!important;min-height:25px;padding:3px 5px;font-size:12px;box-sizing:border-box}
+.drinks-picker :is(button,select,input,summary):focus-visible{outline:2px solid #805b2a;outline-offset:2px}
+.drinks-picker [hidden]{display:none!important}
+@media(max-width:550px){.drinks-picker .dp-meal-row{grid-template-columns:1fr 1fr}.drinks-picker .dp-coverage{grid-column:1/-1}.drinks-picker .dp-tier-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
