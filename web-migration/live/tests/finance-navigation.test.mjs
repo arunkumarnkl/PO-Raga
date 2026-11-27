@@ -34,6 +34,6 @@ test("The backend protects Finance ledger, contracts and totals",()=>{
  assert.match(api,/\/api\/ops\/finance\/ledger/);
 });
 
-test("Finance shares the Weekly Planning home while explicit finance routes remain role gated",()=>{
- const app=read("../public/app.mjs");assert.match(app,/else await openPlanningHome\(\)/);assert.match(app,/if\(!\$\("open-planning"\)\.hidden\)\{await openPlanningPanel\("Plan"\);return;\}/);
+test("Finance shares the common dashboard home while explicit finance routes remain role gated",()=>{
+ const app=read("../public/app.mjs");assert.match(app,/else openDashboardHome\(\)/);assert.match(app,/if\(workspace==="finance"&&!\$\("open-ops-finance"\)\.hidden\)/);
 });

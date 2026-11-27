@@ -1001,3 +1001,11 @@ body.ops-unified .ops-menu-original-link:hover{text-decoration:underline}
 .ops-progress-row progress{width:100%;height:9px;accent-color:#b7791f}.ops-progress-row progress.advanced{accent-color:#2563eb}.ops-progress-row progress.complete{accent-color:#15803d}
 .ops-progress-row ul{padding-left:18px;margin:5px 0}.ops-progress-complete{color:#166534}.ops-progress-needs-review{color:#9a3412}.ops-progress-row li{overflow-wrap:anywhere}
 @media(max-width:700px){.ops-progress-row>summary{grid-template-columns:1fr 65px}.ops-progress-row>summary progress{grid-row:2}.ops-progress-row>summary small{grid-row:2}}
+
+#dashboard-portfolio-root[hidden]{display:none!important}
+#dashboard-portfolio-root{min-width:0;scroll-margin-top:12px}
+#dashboard-portfolio-root .ops-work-header{padding:4px 0;background:transparent;color:inherit}
+#dashboard-portfolio-root .ops-work-grid{overflow-x:auto;max-width:100%}
+#dashboard-portfolio-root .ops-portfolio-queue{margin:5px 0}
+#dashboard-portfolio-root .ops-portfolio-queue summary{cursor:pointer;font-weight:600;font-size:12px}
+#dashboard-portfolio-root .ops-portfolio-summary{padding:5px 0;display:flex;gap:10px;flex-wrap:wrap}

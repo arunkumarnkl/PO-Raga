@@ -25,6 +25,10 @@ async function planning(db){
  return row?JSON.parse(row.payload):{events:[],venues:[]};
 }
 const eventList=d=>Array.isArray(d.events)?d.events:[];
+// Personal work queue: shared role queue plus direct assignment and reviewer duties.
+export function isMyPortfolioTask(role,userId,rule,record={}){
+ return role==="Admin"||rule.reviewerRole===role||rule.ownerRole===role&&(!record.assignedUserId||record.assignedUserId===userId);
+}
 async function visible(db,s,role,data,e){
  if(!e)return false;
  if(["Admin","Management","Finance"].includes(role))return true;
@@ -107,7 +111,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   const data=await planning(db),out=[];
   const rows=eventList(data).sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
   const active=(await allRules(db)).filter(r=>r.enabled&&(role==="Admin"||role==="Management"||r.ownerRole===role||r.reviewerRole===role));
-  const taskStatuses=(await db.prepare("SELECT event_id,task_key,status FROM ops_portfolio_event_tasks").all()).results||[];
+  const taskStatuses=(await db.prepare("SELECT event_id,task_key,status,assigned_user_id AS assignedUserId FROM ops_portfolio_event_tasks").all()).results||[];
   const byEvent=new Map();
   for(const row of taskStatuses){if(!byEvent.has(row.event_id))byEvent.set(row.event_id,[]);byEvent.get(row.event_id).push(row);}
   const finalEvents=["Operations","Kitchen"].includes(role)?
@@ -116,8 +120,10 @@ export async function portfolioRoute(request,env,session,csrfOkay){
    const canSee=finalEvents?finalEvents.has(e.id):await visible(db,session,role,data,e);
    if(!canSee)continue;
    const assignments=byEvent.get(e.id)||[];
-   const map=new Map(assignments.map(x=>[x.task_key,x.status]));
-   out.push({...eventInfo(e,data),pending:active.filter(r=>!["Completed","Not required"].includes(map.get(r.taskKey)||"Not started")).length,records:assignments.length});
+   const map=new Map(assignments.map(x=>[x.task_key,x]));
+   const mine=active.filter(r=>isMyPortfolioTask(role,session.id,r,map.get(r.taskKey)));
+   const done=mine.filter(r=>["Completed","Not required"].includes(map.get(r.taskKey)?.status)).length;
+   out.push({...eventInfo(e,data),pending:mine.length-done,total:mine.length,done,records:assignments.length});
   }
   return response({ok:true,role,events:out});
  }
@@ -130,7 +136,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
     role==="Planner"||role==="Management"||role==="Finance"));
   const tasks=await taskRows(db,e.id),map=new Map(tasks.map(x=>[x.taskKey,x]));
   return response({ok:true,event:eventInfo(e,data),role,
-    tasks:rules.map(x=>({...x,record:map.get(x.taskKey)||{status:"Not started",assignedUserId:null,note:"",revision:0}}))});
+    tasks:rules.map(x=>{const record=map.get(x.taskKey)||{status:"Not started",assignedUserId:null,note:"",revision:0};return {...x,record,isMine:isMyPortfolioTask(role,session.id,x,record),canEdit:isMyPortfolioTask(role,session.id,x,record)};})});
  }
  if(p==="/api/portfolio/task"&&method==="POST"){
   let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
