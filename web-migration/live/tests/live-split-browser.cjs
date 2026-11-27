@@ -366,6 +366,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await barCount.inputValue(),"");
  await agency.getByRole("button",{name:"Use and confirm Bar Staff count",exact:true}).click();
  assert.equal(await barCount.inputValue(),"2");
+ await agency.getByRole("button",{name:"Staff & Shifts",exact:true}).click();
  await agency.getByRole("button",{name:"+ Add bar shift",exact:true}).click();
  assert.equal(await agency.getByLabel("Bar start",{exact:true}).inputValue(),"00:05");
  await agency.getByLabel("Bar start",{exact:true}).fill("20:00");
