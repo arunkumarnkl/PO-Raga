@@ -700,3 +700,15 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .staff-live-table .staff-suggestion-cell button{font-size:11px;min-height:24px;padding:2px 4px;white-space:normal}
 .staff-live-table .staff-suggestion-cell strong{display:none}
 .staff-live-table .staff-required-row input{max-width:75px}
+
+.staff-compact-header{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:5px 0}
+.staff-compact-header label{flex:0 1 240px}
+.staff-planner-wide .additional-manager-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px;margin:4px 0}
+.staff-planner-wide .additional-manager-row label{display:flex;align-items:center;gap:5px}
+.staff-planner-wide .additional-manager-row select,.staff-planner-wide .additional-manager-row input{width:auto;max-width:240px;min-height:28px}
+.staff-planner-wide .additional-manager-row input[type=number]{width:66px}
+.staff-live-table{min-width:900px}
+.staff-live-table .staff-group-heading th{border-top:3px solid currentColor;text-align:left;padding:5px}
+.staff-group-heading button{float:right;min-height:26px;font-size:12px}
+.staff-live-table .staff-suggestion-cell{text-align:center;font-variant-numeric:tabular-nums;min-width:100px;max-width:150px}
+.staff-live-table [name^=roleAgency]{min-width:145px}
