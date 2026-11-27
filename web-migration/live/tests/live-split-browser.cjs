@@ -139,14 +139,17 @@ const server=http.createServer(async(req,res)=>{
     const next=data.state.events.find(e=>e.id===plannedEventId);
     planningWrites++;
     planningState.events[0]={...planningState.events[0],...next};
-    planningState.teams=data.state.teams;
+    if(data.staffingDirectoryEdit===true){
+     planningState.teams=data.state.teams;
+     planningState.staffRecords=data.state.staffRecords;
+    }
     planningState.gridDefaults=data.state.gridDefaults||{};
     planningState.staffMatrix=data.state.staffMatrix||{};
     planningState.stock=data.state.stock;
     planningState.venueProfiles=data.state.venueProfiles||{};
     planningState.venues=planningState.venues.map(v=>({...v,...planningState.venueProfiles[v.id],facilities:{...v.facilities,...planningState.venueProfiles[v.id]?.facilities}}));
    }
-   return json({role:"OPM",csrf:"local",revision:planningWrites,state:planningState});
+   return json({role:"OPM",csrf:"local",revision:planningWrites,rights:{edit:true,add:true,delete:true,staffView:true,staffEdit:true,reportView:true},state:{...planningState,reportEventIds:planningState.events.map(e=>e.id)}});
   }
   if(p==="/api/planning/event/"+plannedEventId)return json({
    event:planningState.events[0],venue:planningState.venues[0],stamp:"current-test-stamp",
@@ -408,9 +411,14 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"Print planning sheet",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.planningSheetPrinted),true);
  await page.getByRole("button",{name:"View report",exact:true}).click();
- await page.getByRole("heading",{name:"Planning Report",exact:true}).waitFor();
- assert.match(await page.locator("#screen .planning-report").innerText(),/WP-21.*Example Agency/s);
- await page.evaluate(()=>{window.print=()=>{window.planningPrinted=document.body.classList.contains("printing-planning")&&document.querySelector("#planning-host").shadowRoot.getElementById("print-area").textContent.includes("Planning Report");};});
+ await page.getByRole("heading",{name:"Reports",exact:true}).waitFor();
+ const reportPicker=page.getByLabel("Group by",{exact:true});
+ assert.deepEqual(await reportPicker.locator("option").evaluateAll(nodes=>nodes.map(n=>n.value)),
+  ["packages","suppliers","planners","venues","event-types","staffing","managers","agency-labour"],"Only dedicated report views, no duplicate Planning Sheet report");
+ await reportPicker.selectOption("staffing");
+ await page.locator("#screen").getByRole("heading",{name:/Example Agency/}).waitFor();
+ assert.match(await page.locator("#screen .planning-report").innerText(),/WP-21/);
+ await page.evaluate(()=>{window.print=()=>{window.planningPrinted=document.body.classList.contains("printing-planning")&&document.querySelector("#planning-host").shadowRoot.getElementById("print-area").textContent.includes("Ragasaan · Reports");};});
  await page.getByRole("button",{name:"Print planning report",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.planningPrinted),true);
  await page.getByLabel("Report period",{exact:true}).selectOption("month");
@@ -470,7 +478,7 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Floor staff finish",{exact:true}).fill("02:00");
  assert.equal(await agency.getByLabel("Break start",{exact:true}).count(),0);
  assert.equal(await agency.getByLabel("Break end",{exact:true}).count(),0);
- await agency.getByLabel("Break duration (minutes)",{exact:true}).fill("30");
+ await agency.locator("[data-live-shift]").filter({has:agency.getByLabel("Floor staff actual staff",{exact:true})}).getByLabel("Break duration (minutes)",{exact:true}).fill("30");
  assert.match(await agency.locator("#staff-live-totals").innerText(),/^22 \/ /);
  await agency.getByRole("button",{name:"Calculate and save",exact:true}).click();
  await agency.getByText("Calculation saved.",{exact:true}).waitFor();
