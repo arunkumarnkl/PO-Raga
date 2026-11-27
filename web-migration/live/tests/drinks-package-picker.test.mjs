@@ -25,8 +25,6 @@ test("Shared selector preserves per-meal saves, card changes, selection limits a
  const diamond=buttons().find(b=>b.children[0].textContent==="Diamond");
  diamond.onclick();assert.equal(collect().alcohol.packageId,"diamond");assert.deepEqual(collect().alcohol.selected.beer,[]);
  gold.onclick();assert.deepEqual(collect().alcohol.selected.beer,["A"]);assert.equal(collect().alcohol.tableWine,true);
- const choices=walk(root).filter(x=>x.className==="dp-choice-grid")[2];
- const alcoholGrid=walk(root.children.at(-3)).find(x=>x.className==="dp-choice-grid");
  assert.ok(walk(root).filter(x=>x.type==="checkbox").some(x=>x.disabled===true));
  const no=buttons().find(b=>b.children[0].textContent==="No alcohol package");no.onclick();assert.equal(collect().alcohol,null);assert.deepEqual(collect("Reception").soft[0].selected.beer,["C"]);
 });
