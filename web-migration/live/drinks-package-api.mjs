@@ -1,0 +1,60 @@
+import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,normalizePackageRequest} from "./public/drinks-package-master.mjs";
+import {can} from "./public/permissions.mjs";
+import {loadMasters} from "./po-api.mjs";
+import {records,indexIngredients,recipeMatrix} from "./po-engine.mjs";
+import {plannerOwnsEvent} from "./weekly-planning.mjs";
+const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+const fail=(error,status=422)=>json({ok:false,error},status);
+export async function packageMaster(db){
+ const row=await db.prepare("SELECT payload,revision FROM ops_drinks_package_master WHERE singleton=1").first();
+ return {packages:row?normalizePackageMaster(JSON.parse(row.payload)):structuredClone(DEFAULT_PACKAGES),revision:row?.revision||0};
+}
+export async function packageOptions(db){
+ const data=await loadMasters(db),products=indexIngredients(records(data.ingredients));
+ const productOptions=Object.entries(products).map(([id,x])=>({id:"product:"+id,label:String(x.item||""),category:String(x.category||"")}));
+ const recipeOptions=recipeMatrix(data.recipe,products).recipes.map(x=>({id:"recipe:"+x.name,label:x.name,category:x.category}));
+ return {products:productOptions,recipes:recipeOptions};
+}
+export async function drinksPackageRoute(request,env,session,csrfOkay,access){
+ const db=env.DB,method=request.method,admin=session.role==="Admin",editor=admin||access.role==="Planner"&&can(session,"eventSheets","edit");
+ if(!admin&&!can(session,"recipeBook")&&!editor)return fail("ROLE_FORBIDDEN",403);
+ if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
+ try{
+  const path=new URL(request.url).pathname;
+  const master=await packageMaster(db);
+  if(path==="/api/drinks-packages"){
+   if(method==="GET"){
+    const options=editor?await packageOptions(db):{products:[],recipes:[]};
+    const packages=admin?master.packages:packageProjection(master.packages,true);
+    for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>g.id==="shooters"||String(r.category).toLowerCase()===(g.id==="mocktails"?"mocktail":"cocktail")||String(r.category).toLowerCase()===(g.id==="mocktails"?"mocktails":"cocktails")).map(r=>({label:r.label,...(admin?{ref:r.id}:{})}));
+    return json({ok:true,packages,revision:master.revision,canEdit:admin,canSelect:editor,options});
+   }
+   if(method!=="POST"||!admin)return fail("ROLE_FORBIDDEN",403);
+   const input=await request.json();if(input.expectedRevision!==master.revision)return fail("REVISION_CONFLICT",409);
+   const packages=normalizePackageMaster(input.packages),options=await packageOptions(db);
+   for(const p of packages)for(const g of p.groups)for(const c of g.choices)if(c.ref&&!(g.kind==="product"?options.products:options.recipes).some(x=>x.id===c.ref))return fail("UNKNOWN_PRODUCT_OR_RECIPE_REFERENCE");
+   const payload=JSON.stringify(packages);if(payload.length>250000)return fail("PACKAGE_MASTER_TOO_LARGE");
+   const r=await db.prepare("INSERT INTO ops_drinks_package_master(singleton,payload,revision,updated_by) VALUES(1,?,1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload,revision=ops_drinks_package_master.revision+1,updated_by=excluded.updated_by WHERE ops_drinks_package_master.revision=?").bind(payload,session.id,master.revision).run();
+   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
+   return json({ok:true,revision:master.revision+1});
+  }
+  const eventId=path.match(/^\/api\/drinks-packages\/event\/([a-z0-9-]{1,64})$/i)?.[1];
+  if(!eventId||!editor)return fail("ROLE_FORBIDDEN",403);
+  const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first(),event=JSON.parse(row?.payload||"{}").events?.find(e=>e.id===eventId);
+  if(!event||!admin&&!plannerOwnsEvent(session,event))return fail("EVENT_NOT_FOUND",404);
+  const current=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
+  if(method==="GET")return json({ok:true,event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,revision:current?.revision||0});
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
+  if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
+  const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
+  const options=await packageOptions(db),packages=structuredClone(master.packages);
+  for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>g.id==="shooters"||String(r.category).toLowerCase().replace(/s$/,"")===(g.id==="mocktails"?"mocktail":"cocktail")).map(r=>({label:r.label,ref:r.id}));
+  const selection=normalizePackageRequest(input.selection,packages,event.sessions.map(s=>s.name),options.products.concat(options.recipes));
+  if(typeof input.shareWithClient!=="boolean"||typeof input.showPrices!=="boolean")return fail("INVALID_CLIENT_OPTIONS");
+  const payload=JSON.stringify({selection,masterRevision:master.revision,shareWithClient:input.shareWithClient,showPrices:input.showPrices,status:"Draft"});
+  const r=await db.prepare("INSERT INTO ops_drinks_package_requests(event_id,payload,revision,updated_by) VALUES(?,?,1,?) ON CONFLICT(event_id) DO UPDATE SET payload=excluded.payload,revision=ops_drinks_package_requests.revision+1,updated_by=excluded.updated_by WHERE ops_drinks_package_requests.revision=?").bind(eventId,payload,session.id,current?.revision||0).run();
+  if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
+  return json({ok:true,revision:(current?.revision||0)+1,status:"Draft"});
+ }catch(e){return fail(/^([A-Z][A-Z_]+)$/.test(e.message||"")?e.message:"PACKAGE_REQUEST_FAILED");}
+}

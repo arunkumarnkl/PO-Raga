@@ -8,6 +8,7 @@ const recipeAtlases=[recipeAtlas0,recipeAtlas1,recipeAtlas2,recipeAtlas3,recipeA
 import {planningAccess,planningRoute} from "./weekly-planning.mjs";
 import {operationsRoute} from "./ops-core.mjs";
 import {adminExtraRecordsRoute} from "./admin-extra-records.mjs";
+import {drinksPackageRoute} from "./drinks-package-api.mjs";
 import {portfolioRoute} from "./portfolio-allocation.mjs";
 import {PLANNING_ASSETS} from "./planning-embedded.mjs";
 import {EMBEDDED_ASSETS} from "./static-embedded.mjs";
@@ -300,6 +301,7 @@ async function route(request,env){
  if(path==="/api/admin/extra-records"||path.startsWith("/api/admin/extra-records/"))return adminExtraRecordsRoute(request,env,session,csrfOkay);
  const access=await planningAccess(env.DB,session);
  session.planningRole=access.role;
+ if(path==="/api/drinks-packages"||path.startsWith("/api/drinks-packages/"))return drinksPackageRoute(request,env,session,csrfOkay,access);
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
  if(path.startsWith("/api/ops/"))return operationsRoute(request,env,session,csrfOkay,access);
  if(access.exclusive&&(method!=="GET"||!["/api/po/workspace-settings","/api/po/email-routing","/api/po/company-logo","/api/po/titles"].includes(path)))return fault(403,"ROLE_FORBIDDEN");
