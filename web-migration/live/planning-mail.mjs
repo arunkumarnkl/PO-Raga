@@ -45,11 +45,10 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  const floorBar=[["Floor waiter","floor",ev.waiterShifts||[],"Floor staff"],["Bar staff","bar",ev.barShifts||[],"Bar staff"]];
  for(const [role,kind,rows,label] of floorBar){
   if(M.staffingReviewState(staff,suggested[kind],kind)==="stale"){warnings.push(shortEvent(ev,venue)+" · "+label+" needs review; not emailed.");continue;}
-  if(rows.length){for(const row of rows)if(Number(row.count)>0)addShift(row.agencyId||roleAgency(row.role||role),E.canonicalStaffRole(row.role||label),row);}
-  else{
-   for(const r of kind==="bar"?["Bar staff","Mixologist"]:[role]){
-    const count=E.staffCount(staff,r);if(count)addUntimed(roleAgency(r),r==="Floor waiter"?"Floor staff":r,count);
-   }
+  for(const r of kind==="bar"?["Bar staff","Mixologist"]:[role]){
+   const shifts=rows.filter(row=>E.canonicalStaffRole(row.role||role)===r&&Number(row.count)>0);
+   if(shifts.length)for(const row of shifts)addShift(row.agencyId||roleAgency(r),r==="Floor waiter"?"Floor staff":r,row);
+   else{const count=E.staffCount(staff,r);if(count)addUntimed(roleAgency(r),r==="Floor waiter"?"Floor staff":r,count);}
   }
  }
  const counted=new Set(["Floor waiter","Bar staff","Bartender","Mixologist","Event Manager","Chef"]);
