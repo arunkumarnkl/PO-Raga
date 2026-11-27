@@ -1,3 +1,10 @@
+const CATEGORY_ORDER=["Event Sheet","Menu","Venue","Staffing","Orders","Warehouse","Finance"];
+export function groupPortfolioTasks(tasks){
+ const groups=new Map();
+ for(const task of tasks){const key=String(task.category||"Other");if(!groups.has(key))groups.set(key,[]);groups.get(key).push(task);}
+ const order=key=>CATEGORY_ORDER.includes(key)?CATEGORY_ORDER.indexOf(key):CATEGORY_ORDER.length;
+ return [...groups.entries()].sort(([a],[b])=>order(a)-order(b)||a.localeCompare(b)).map(([category,items])=>({category,items,resolved:items.filter(t=>["Completed","Not required"].includes(t.record?.status)).length}));
+}
 export function mountPortfolioUI({call,$,say,getProfile=()=>null}){
  const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const roles=["Planner","Operations","Kitchen","Finance","Management"], statuses=["Not started","In progress","Ready for review","Completed","Blocked","Not required"];
@@ -78,7 +85,10 @@ export function mountPortfolioUI({call,$,say,getProfile=()=>null}){
  }
  async function openEvent(){
   const id=eventId,token=++epoch,current=profile;
-  if(!id){view=null;return renderTasks();}
+  view=null;
+  if(!id)return renderTasks();
+  // Remove old event controls before loading another event.
+  const root=$("dashboard-portfolio-root");if(root)root.textContent="Loading selected event deliverables…";
   try{const result=await call("/api/portfolio/event/"+encodeURIComponent(id));if(token!==epoch||current!==getProfile()||id!==eventId)return;view=result;renderTasks();}catch(e){if(token===epoch&&current===getProfile())fail(e);}
  }
  function renderTasks(){
@@ -88,28 +98,29 @@ export function mountPortfolioUI({call,$,say,getProfile=()=>null}){
   const count=mine.filter(t=>t.record.status==="Completed").length;
   const pending=events.reduce((n,e)=>n+Number(e.pending||0),0),assigned=events.filter(e=>e.pending>0);
   const eventRows=assigned.map(e=>'<tr><td><button type="button" data-portfolio-event="'+esc(e.id)+'">'+esc(e.no)+'</button></td><td>'+esc(e.date)+'</td><td>'+esc(e.venue)+'</td><td>'+Number(e.pending||0)+'</td><td>'+Number(e.done||0)+' / '+Number(e.total||0)+'</td></tr>').join("");
-  const rows=filtered.map(t=>{
+  const renderRow=t=>{
    const rec=t.record,owns=role==="Admin"||role===t.ownerRole,review=role==="Admin"||!!t.reviewerRole&&role===t.reviewerRole;
    const readOnly=t.canEdit!==true||rec.status==="Completed"&&!review;
    const allowed=statuses.filter(v=>v!=="Completed"||review||rec.status==="Completed").filter(v=>v!=="Not required"||owns||review);
    const people=role==="Admin"?(config?.accounts||[]).filter(u=>u.portfolioRole===t.ownerRole):[];
    const assignedTo=role==="Admin"?'<select data-portfolio-assignee="'+esc(t.taskKey)+'"><option value="">Role queue (unassigned)</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(u.id===rec.assignedUserId?' selected':'')+'>'+esc(u.username)+'</option>').join("")+'</select>':rec.assignedUserId?"Assigned team member":"Role queue";
    return `<tr data-portfolio-task="${esc(t.taskKey)}">
-    <td><strong>${esc(t.label)}</strong><small>${esc(t.category)}</small></td><td>${esc(t.ownerRole)}</td>
-    <td>${esc(t.reviewerRole||"Admin")}</td><td>${esc(t.dueLabel)}</td>
+    <td><strong>${esc(t.label)}</strong></td><td><span>${esc(t.ownerRole)}</span><small>Review: ${esc(t.reviewerRole||"Admin")}</small></td><td>${esc(t.dueLabel)}</td>
     <td><select data-portfolio-status="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"}>${options(allowed,rec.status)}</select></td>
     <td>${assignedTo}</td><td><input data-portfolio-note="${esc(t.taskKey)}" value="${esc(rec.note)}" maxlength="1000" placeholder="Reason / evidence"${(owns||review)&&!readOnly?"":" disabled"}></td>
-    <td><button type="button" data-portfolio-update="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"}>Update</button></td></tr>`;
-  }).join("");
-  root.innerHTML=`<div class="ops-work-header"><div><h3>My Tasks &amp; Allocations</h3><p>Role: <strong>${esc(role||"Not assigned")}</strong> · Owner prepares; Reviewer confirms completion after checking.</p></div></div>
+    <td><button type="button" data-portfolio-update="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"} aria-label="Save ${esc(t.label)}">Save</button></td></tr>`;
+  };
+  const groups=groupPortfolioTasks(filtered);
+  const rows=groups.map(g=>'<tbody data-portfolio-category="'+esc(g.category)+'"><tr class="ops-portfolio-category"><th colspan="7" scope="rowgroup">'+esc(g.category)+' <small>'+g.resolved+'/'+g.items.length+' resolved</small></th></tr>'+g.items.map(renderRow).join("")+'</tbody>').join("");
+  root.innerHTML=`<div class="ops-work-header"><div><h3>My Portfolio · Event Deliverables</h3><p>Role: <strong>${esc(role||"Not assigned")}</strong> · Owner prepares; Reviewer confirms completion after checking.</p></div></div>
     <div class="ops-portfolio-summary"><strong>${pending} outstanding tasks</strong><span>${assigned.length} event(s) requiring action · ${esc(role)}</span></div>
     <details class="ops-portfolio-queue"${assigned.length?" open":""}><summary>My event activity list</summary><div class="ops-work-grid"><table class="ops-portfolio-table"><thead><tr><th>Event</th><th>Date</th><th>Venue</th><th>Outstanding</th><th>Resolved / total</th></tr></thead><tbody>${eventRows||'<tr><td colspan="5">No outstanding portfolio tasks.</td></tr>'}</tbody></table></div></details>
     <div class="ops-work-tools"><label>Event<select id="portfolio-event-select">${eventOptions}</select></label>
     <label><input id="portfolio-show-all" type="checkbox"${showAll?" checked":""}> Show other tasks</label>
     <button type="button" id="portfolio-refresh">Refresh</button></div>
     <div class="ops-portfolio-summary"><strong>${count} of ${mine.length} personal tasks verified complete</strong><span>${esc(view?.event?.no||"")} · ${esc(view?.event?.venue||"")} · ${esc(view?.event?.date||"")}</span></div>
-    <div class="ops-work-grid"><table class="ops-portfolio-table"><thead><tr><th>Task</th><th>Owner</th><th>Reviewer</th><th>Target</th><th>Status</th><th>Assigned to</th><th>Notes</th><th></th></tr></thead>
-    <tbody>${rows||'<tr><td colspan="8">No assigned tasks for this event.</td></tr>'}</tbody></table></div>
+    <div class="ops-work-grid"><table class="ops-portfolio-table ops-portfolio-deliverables"><thead><tr><th>Task</th><th>Owner / Reviewer</th><th>Target</th><th>Status</th><th>Assigned to</th><th>Notes</th><th></th></tr></thead>
+    ${rows||'<tbody><tr><td colspan="7">No assigned tasks for this event.</td></tr></tbody>'}</table></div>
     <p id="portfolio-live-status" class="ops-work-note" role="status"></p>
     <p class="ops-work-note">Not started means no completion is verified. Optional tasks can be marked Not required with a reason. Saved-PO auto completion is not enabled.</p>`;
   root.querySelectorAll("[data-portfolio-event]").forEach(b=>b.addEventListener("click",()=>{eventId=b.dataset.portfolioEvent;openEvent();}));
@@ -117,15 +128,15 @@ export function mountPortfolioUI({call,$,say,getProfile=()=>null}){
   $("portfolio-show-all")?.addEventListener("change",e=>{showAll=e.target.checked;renderTasks();});
   $("portfolio-refresh")?.addEventListener("click",()=>open());
   root.querySelectorAll("[data-portfolio-update]").forEach(b=>b.addEventListener("click",async()=>{
-   const t=tasks.find(x=>x.taskKey===b.dataset.portfolioUpdate),tr=b.closest("tr");
+   const t=tasks.find(x=>x.taskKey===b.dataset.portfolioUpdate),tr=b.closest("tr"),current=profile,selected=eventId;
    const status=tr.querySelector("[data-portfolio-status]").value,note=tr.querySelector("[data-portfolio-note]").value;
    if(["Blocked","Not required"].includes(status)&&!note.trim())return fail(new Error("Add a reason for "+status+"."));
    b.disabled=true; $("portfolio-live-status").textContent="Saving "+t.label+"…";try{
     const payload={eventId,taskKey:t.taskKey,status,note,expectedRevision:t.record.revision};
     if(role==="Admin")payload.assignedUserId=tr.querySelector("[data-portfolio-assignee]").value||null;
     await call("/api/portfolio/task","POST",payload);
-    if(profile!==getProfile())return;await open();if($("portfolio-live-status"))$("portfolio-live-status").textContent=t.label+" · "+status+" saved.";
-   }catch(e){fail(e);b.disabled=false;}
+    if(current!==getProfile()||selected!==eventId)return;await open();if(current===getProfile()&&selected===eventId&&$("portfolio-live-status"))$("portfolio-live-status").textContent=t.label+" · "+status+" saved.";
+   }catch(e){if(current===getProfile()&&selected===eventId){fail(e);b.disabled=false;}}
   }));
  }
  return {open,adminOpen,clear};

@@ -1009,3 +1009,21 @@ body.ops-unified .ops-menu-original-link:hover{text-decoration:underline}
 #dashboard-portfolio-root .ops-portfolio-queue{margin:5px 0}
 #dashboard-portfolio-root .ops-portfolio-queue summary{cursor:pointer;font-weight:600;font-size:12px}
 #dashboard-portfolio-root .ops-portfolio-summary{padding:5px 0;display:flex;gap:10px;flex-wrap:wrap}
+
+/* Compact, white/black dashboard portfolio. Do not alter Admin rule editing. */
+body.ops-unified #workspace #dashboard-portfolio-root{background:transparent!important;color:#111!important;padding:8px!important}
+body.ops-unified #workspace #dashboard-portfolio-root :is(.ops-work-header,.ops-portfolio-summary,.ops-work-tools){background:transparent!important;color:#111!important;border:0!important;box-shadow:none!important;padding:3px 0!important;margin:2px 0!important;gap:5px}
+body.ops-unified #workspace #dashboard-portfolio-root :is(h3,p,small,label,span,strong,summary,td,th){color:#111!important}
+body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table{width:100%;font-size:11px;table-layout:auto;border-collapse:collapse}
+body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table :is(td,th){padding:3px 5px!important;vertical-align:middle;border:0!important;border-bottom:1px solid #e2e2e2!important;background:transparent!important}
+body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table td small{display:block;font-size:10px;font-weight:400;white-space:normal}
+body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table .ops-portfolio-category th{font-weight:700;font-size:12px;text-align:left;padding:5px 5px 3px!important;border-bottom:1px solid #888!important}
+body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-category small{display:inline;margin-left:8px;font-weight:400;font-size:10px}
+body.ops-unified #workspace #dashboard-portfolio-root :is(button,select,input:not([type=checkbox])){border:1px solid transparent!important;border-radius:2px!important;background:transparent!important;color:#111!important;box-shadow:none!important;font-size:11px!important;min-height:24px!important;padding:2px 4px!important;max-width:100%}
+body.ops-unified #workspace #dashboard-portfolio-root :is(button,select,input:not([type=checkbox])):hover:not(:disabled){border-color:#aaa!important}
+body.ops-unified #workspace #dashboard-portfolio-root :is(button,select,input):focus-visible{outline:2px solid #444!important;outline-offset:1px}
+body.ops-unified #workspace #dashboard-portfolio-root button:not(:disabled){font-weight:600;text-decoration:underline;text-underline-offset:2px}
+body.ops-unified #workspace #dashboard-portfolio-root :disabled{opacity:.65;cursor:default}
+body.ops-unified #workspace #dashboard-portfolio-root [data-portfolio-note]{width:100%;min-width:100px}
+body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-deliverables{min-width:670px}
+body.ops-unified #workspace #dashboard-portfolio-root #portfolio-event-select{max-width:min(75vw,540px)}
