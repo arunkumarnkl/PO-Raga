@@ -1,3 +1,4 @@
+import {mergeSection,sectionModels,readSectionRows,progressForEvent,departmentScope} from "./event-section-progress.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
@@ -195,6 +196,31 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ const sectionMatch=path.match(/^\/api\/ops\/event-sections(?:\/([a-z0-9-]{1,64}))?$/i);
+ if(sectionMatch){
+  const scope=departmentScope(session,access,kitchen,permitted);
+  if(!scope.length)return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db),id=sectionMatch[1];
+  const visible=(rec.data.events||[]).filter(e=>allowedEvent(session,access,e,kitchen)&&(!id||e.id===id));
+  if(id&&!visible.length)return fail("EVENT_NOT_FOUND",404);
+  // Kitchen receives only explicit departmental releases; production remains final-only.
+  const maps=await readSectionRows(db,visible.map(e=>e.id));
+  if(method==="GET"){
+   const events=await Promise.all(visible.map(e=>progressForEvent(e,maps.sheets.get(e.id),maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id),scope,canPlannerEdit(session,access,e))));
+   return reply({ok:true,events:events.filter(e=>!(kitchen&&!access.role)||e.final||e.sections.some(s=>s.status!=="Pending"))});
+  }
+  if(method!=="POST"||!id)return fail("METHOD_NOT_ALLOWED",405);
+  const event=visible[0];if(!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);
+  const x=await body(request),sheet=maps.sheets.get(id);
+  if(!sheet||x?.expectedRevision!==sheet.revision)return fail("SAVE_SECTION_FIRST_OR_REVISION_CONFLICT",409);
+  const model=(await sectionModels(event,sheet,maps.drafts.get(id),maps.releases.filter(r=>r.event_id===id))).find(s=>s.id===x.section);
+  if(!model||model.hash!==x.expectedHash)return fail("SECTION_CHANGED_RELOAD",409);
+  const reason=text(x.reason||"",500);
+  if(reason===null||model.blocked||(!model.contentPresent&&!reason))return fail(model.blocked?"CURRENT_MENU_ALLERGEN_SUMMARY_REQUIRED":"REVIEW_REASON_REQUIRED");
+  const r=await db.prepare("INSERT INTO ops_event_section_release(event_id,section_id,fingerprint,state,reason,updated_by) SELECT ?,?,?,'released',?,? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=?) AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(event_id,section_id) DO UPDATE SET fingerprint=excluded.fingerprint,state='released',reason=excluded.reason,updated_by=excluded.updated_by,updated_at=unixepoch()").bind(id,model.id,model.hash,reason,session.id,id,sheet.revision,rec.revision).run();
+  if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
+  return reply({ok:true,section:model.id,status:"Complete"});
+ }
  if(path==="/api/ops/zone-settings"){
   if(access.role!=="OPM")return fail("ROLE_FORBIDDEN",403);
   if(method==="GET"){
@@ -560,6 +586,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(prev?.status==="Final")return fail("FINAL_EVENT_LOCKED",409);
   if(!obj(x?.data)||!whole(x.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||
     JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
+  // Derived package data is never stored from the browser.
+  delete x.data.approvedDrinksPackages;
+  if(x.sectionSave!==undefined){try{x.data=mergeSection(sheetData(JSON.parse(prev?.payload||"{}")),x.data,x.sectionSave);}catch{return fail("INVALID_SECTION_SAVE");}if(x.plannerApproved===true||x.clientApproved===true)return fail("SECTION_SAVE_CANNOT_APPROVE");}
   const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
   if(x.data.eventInfo!==undefined){
@@ -593,6 +622,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
   const approving=x.plannerApproved===true||x.clientApproved===true;
+  if(x.sectionSave!==undefined&&prev&&!revised)return reply({ok:true,revision:prev.revision,status:prev.status});
   const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
   if(x.clientApproved===true&&(!isManager(access)||!clientEvidence))return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
   if(previousRaw[PIN]&&x.clientApproved!==true&&(x.data.clientApprovalEvidence||"")!==(previousData.clientApprovalEvidence||"")&&!revised)return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
@@ -614,9 +644,16 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   // Snapshot is server-generated; the 80 KB client-input limit still applies.
   if(JSON.stringify(payload).length>1150000||JSON.stringify(sheetData(payload)).length>80000)return fail("PRO_MENU_SNAPSHOT_TOO_LARGE",413);
   const rev=(prev?.revision||0)+1;
-  const result=await db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) VALUES(?,?,?,?,?,?,?) "+
+  const write=db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) VALUES(?,?,?,?,?,?,?) "+
     "ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,status=excluded.status,payload=excluded.payload,planner_approved_at=excluded.planner_approved_at,client_approved_at=excluded.client_approved_at,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_event_sheet.revision=?"+guard.sql)
-   .bind(es[1],rev,status,JSON.stringify(payload),plannerApproved?Math.floor(Date.now()/1000):null,clientApproved?Math.floor(Date.now()/1000):null,session.id,x.expectedRevision,...guard.args).run();
+   .bind(es[1],rev,status,JSON.stringify(payload),plannerApproved?Math.floor(Date.now()/1000):null,clientApproved?Math.floor(Date.now()/1000):null,session.id,x.expectedRevision,...guard.args);
+  let result;
+  if(revised&&prev){
+   const rows=await readSectionRows(db,[es[1]]),old=await sectionModels(found.event,prev,rows.drafts.get(es[1]),[]),next=await sectionModels(found.event,{...prev,revision:rev,status,payload:JSON.stringify(payload),planner_approved_at:plannerApproved?1:null,client_approved_at:clientApproved?1:null},rows.drafts.get(es[1]),[]);
+   const changed=old.filter(m=>next.find(n=>n.id===m.id)?.hash!==m.hash).map(m=>m.id);
+   const guards=changed.map(section=>db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND section_id=? AND EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND payload=?)").bind(es[1],section,es[1],rev,JSON.stringify(payload)));
+   [result]=await db.batch([write,...guards]);
+  }else result=await write.run();
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
   await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status,...(pin?{proMenuRevision:pin.revision,proMenuSourceRevision:pin.sourceRevision}:{})});
   return reply({ok:true,revision:rev,status});
