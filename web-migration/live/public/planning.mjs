@@ -1104,8 +1104,8 @@ function staffShifts(f,kind="floor"){
 }
 function staffCalcPanel(e,{legacy=false}={}){
   if(rights.staffView===false)return eventDetails(e);
-  const s=e.staffing,c=e.calc||{},p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
-  const title="Staffing Planner · "+eventLabel(e),roles=E.staffRoles(s),timingFields=Object.entries(eventTimes);
+  const s=e.staffing,c=M.staffingTimingConfig(e.calc||{}),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
+  const title="Staffing Planner · "+eventLabel(e),roles=E.staffRoles(s),timingFields=Object.entries(eventTimes).filter(([key])=>key!=="canapeStart").map(([key,label])=>[key,key==="receptionStart"?"Reception / Canapé starts":label]);
   const header=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>${html(p?.name||"Venue not set")}</strong> · ${html(dateText(e.date,true))} · ${html(e.sessions.map(row=>row.name+" "+row.pax+" guests").join(" / "))}</div>`;
   const times=timingFields.filter(([key])=>key==="arrivalTime"?e.arrivalTime:c[key]).map(([key,label])=>`<span><strong>${html(label)}</strong> ${html((key==="arrivalTime"?e.arrivalTime:c[key])==="00:00"&&key==="eventFinish"?"00:00 next day":key==="arrivalTime"?e.arrivalTime:c[key])}</span>`).join("");
   const timingSummary=times?`<div class="legend">${times}</div>`:"";
@@ -1128,7 +1128,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     return;
   }
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
-  const configFrom=f=>({...c,...Object.fromEntries(timingFields.filter(([key])=>key!=="arrivalTime").map(([key])=>[key,val(f,key)])),
+  const configFrom=f=>M.staffingTimingConfig({...c,...Object.fromEntries(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key)).map(([key])=>[key,val(f,key)])),
    tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")});
   const suggestionCell=(key,candidate)=>{
     if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),{},key);
@@ -1138,8 +1138,8 @@ function staffCalcPanel(e,{legacy=false}={}){
    '<h3>Staffing allocations</h3>'+staffingControls(e,suggestionCell)+
    '<details class="staff-live-settings"><summary>Event timings &amp; calculation settings</summary>'+
    '<p class="muted">These inputs recalculate suggestions. They do not approve headcounts or replace actual shifts.</p>'+
-   '<div class="staff-planner-settings-grid">'+fields(timingFields.filter(([key])=>key!=="arrivalTime")
-     .map(([key,label])=>field(key,label,c[key]||"","time")).join(""))+'</div>'+
+   '<div class="staff-planner-settings-grid">'+fields(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key))
+     .map(([key,label])=>field(key,label,c[key]||"","time")).join("")+'<label>Dinner finishes (automatic)<output id="staff-auto-dinner-finish">'+html(c.dinnerFinish||"Enter dessert finish")+'</output></label>')+'</div>'+
    '<div class="checks">'+check("tableService","Table service",c.tableService)+
     check("lunchBuffet","Lunch buffet",c.lunchBuffet!==false)+'</div>'+
    '<div class="staff-planner-settings-grid">'+fields(select("guestsPerTable","Guests per table",[12,10],c.guestsPerTable||12)+
@@ -1171,6 +1171,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   const frm=$("active-form");bindStaffingControls(frm);refreshStaffLabour(frm);
   const refresh=()=>{
     const candidate={...e,calc:configFrom(new FormData(frm))};
+    const finish=$("staff-auto-dinner-finish");if(finish)finish.textContent=candidate.calc.dinnerFinish||"Enter dessert finish";
     for(const node of frm.querySelectorAll("[data-staff-suggestion]"))node.innerHTML=suggestionCell(node.dataset.staffSuggestion,candidate);
    };
   frm.addEventListener("input",ev=>{
@@ -1748,7 +1749,7 @@ host.addEventListener("click",ev=>{
     if($(target)?.children.length>=150){failure("This event can hold up to 150 actual staffing rows.");break;}
     const targetRole=sub==="bar"?"Bar staff":sub==="kitchen"?"Kitchen Porter":"Floor waiter";
     const selectedAgency=frm?.elements["roleAgency"+E.staffRoles(e.staffing).indexOf(targetRole)]?.value||"";
-    const row=M.suggestedShift({...e,calc:{...e.calc,...Object.fromEntries(["eventFinish","barClose","dinnerFinish"].map(key=>[key,frm?.elements[key]?.value]))}},sub==="bar"?"bar":"floor",count===""||count==null?"":Number(count));
+    const row=M.suggestedShift({...e,calc:{...e.calc,...Object.fromEntries(["eventFinish","barClose","dessertEnd"].map(key=>[key,frm?.elements[key]?.value??e.calc?.[key]??""]))}},sub==="bar"?"bar":"floor",count===""||count==null?"":Number(count));
     $(target)?.insertAdjacentHTML("beforeend",staffShiftRow({...row,role:targetRole,agencyId:selectedAgency}));refreshStaffLabour(frm);break;
    }
    case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.contains("shift-row");node?.remove();if(wasShift)refreshStaffLabour($("active-form"));break;}
