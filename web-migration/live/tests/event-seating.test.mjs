@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {eventMenuSummary,resolveEventMenuSummary} from "../public/menu-event-summary.mjs";
 import {validateSeating,seatingReport,dietaryTotals,defaultLayout,withoutGuestNames} from "../public/event-seating.mjs";
 import {seatingPrintDocument,seatingPrintControls,eventSheetPrintDocument,eventSectionPrintDocument,renderSeatingEditor} from "../public/event-seating-ui.mjs";
 const sessions=[{name:"Dinner",hall:"Hall A"},{name:"Lunch",hall:"Hall B"}];
@@ -50,4 +51,19 @@ test("Event Sheet and standalone section prints keep content white and colour li
  for(const h of [eventSheetPrintDocument("planner",e,sheet),eventSectionPrintDocument("drinks-package",e,sheet),eventSectionPrintDocument("hall-setup",e,sheet)]){
   assert.match(h,/body\{[^}]*background:#fff/);assert.match(h,/section\{[^}]*background:#fff/);assert.match(h,/tbody tr,tbody td\{background:#fff;color:#111\}/);assert.match(h,/\.event-heading\{background:#fff/);assert.match(h,/\.event-heading h1\{background:#142c43/);assert.match(h,/\.event-note-box\{background:#fff/);assert.match(h,/\.ops-inline-meal-total\{background:#fff/);assert.match(h,/h2\{[^}]*background:var\(--section-ink\)/);assert.doesNotMatch(h,/tbody tr:nth-child\(even\)\{background:/);
  }
+});
+
+
+test("Current source preview restores draft Event Sheet allergen details without impersonating approval",async()=>{
+ const fresh={"readyForDesignerDraft":true,"printApproval":false,"issues":[],"source":{"saved":true,"revision":4},"snapshot":{"format":"ragasaan-event-v2","sessions":[{"id":"l","name":"Lunch","serviceMode":"Buffet","time":"12:00"}],"items":[{"id":"d","sessionId":"l","name":"Sample dish","allergens":["Milk"],"mayContain":["Sesame"],"dietaryType":"vegetarian","menuCourse":"Other"}]}};
+ const stale={ok:true,revision:8,sourceRevision:4,stale:true,saved:null};
+ const preview=await resolveEventMenuSummary(async()=>fresh,"e",4,stale,{allowSourcePreview:true});
+ assert.equal(eventMenuSummary(preview,4).state,"preview");
+ const event={id:"e",sessions:[{name:"Lunch"}]},sheet={revision:4,status:"Draft",data:{},menuReview:preview};
+ const draft=eventSheetPrintDocument("planner",event,sheet);
+ assert.match(draft,/Sample dish/);assert.match(draft,/Declared: Milk/);assert.match(draft,/May contain: Sesame/);assert.match(draft,/DRAFT SOURCE PREVIEW/);
+ const final=eventSheetPrintDocument("planner",event,{...sheet,status:"Final",plannerApproved:true,clientApproved:true});
+ assert.doesNotMatch(final,/Sample dish/);assert.match(final,/summary unavailable/);
+ assert.equal(await resolveEventMenuSummary(()=>{throw Error("Must not fetch");},"e",4,stale),stale);
+ await assert.rejects(resolveEventMenuSummary(async()=>({...fresh,source:{saved:true,revision:3}}),"e",4,stale,{allowSourcePreview:true}),/revision changed/);
 });
