@@ -63,6 +63,23 @@ export function normalizeSavedDraft(value){
  return {...clean,designs:draftDesigns(value.designs)};
 }
 
+// Meal-only saves retain the last server-acknowledged baseline for all other
+// meals and for shared print design. The API still checks the full draft revision.
+export function mergeSavedMenuMeal(previous,submitted,sessionId){
+ const base=normalizeSavedDraft(previous),next=normalizeSavedDraft(submitted);
+ if(base.sourceRevision!==next.sourceRevision)throw Error('Event Sheet revision changed; reopen the menu');
+ const oldMeal=base.snapshot.sessions.find(s=>s.id===sessionId),newMeal=next.snapshot.sessions.find(s=>s.id===sessionId);
+ if(!oldMeal||!newMeal)throw Error('Save all meals after adding or removing meal sections');
+ const sessions=base.snapshot.sessions.map(s=>s.id===sessionId?newMeal:s);
+ const replacement=next.snapshot.items.filter(i=>i.sessionId===sessionId);
+ const keep=base.snapshot.items.filter(i=>i.sessionId!==sessionId);
+ // Insert the selected meal at its original position; leave other meals in order.
+ const first=base.snapshot.items.findIndex(i=>i.sessionId===sessionId);
+ const offset=first<0?keep.length:base.snapshot.items.slice(0,first).filter(i=>i.sessionId!==sessionId).length;
+ const items=[...keep.slice(0,offset),...replacement,...keep.slice(offset)];
+ return normalizeSavedDraft({...base,snapshot:{...base.snapshot,sessions,items}});
+}
+
 // Only draft fields exposed by this local editor are writable. The renderer
 // mutates its session defaults as it renders each format; those are not edits.
 export function prepareRendererDraft(active, snapshot, designs){

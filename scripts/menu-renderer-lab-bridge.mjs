@@ -1,15 +1,16 @@
 import {validateRendererPreviewPackage} from '/menu-renderer-preview-package.mjs';
 import {MAIN,PROTOCOL,validNonce,match,stagingProofAllowed,productionPrintAllowed,proofFormatEntry} from '/menu-renderer-direct.mjs';
-import {prepareRendererDraft,draftDesigns,quickDesignPatch,buildDraftCatalog,searchDraftCatalog,builderCourses,builderCourseService,createBuilderDish,changeDraftMeal,draftPrintPlan,reorderPrintItems,AI_ART_FORMATS,validFramePng} from '/menu-saved-draft.mjs';
+import {prepareRendererDraft,mergeSavedMenuMeal,normalizeSavedDraft,draftDesigns,quickDesignPatch,buildDraftCatalog,searchDraftCatalog,builderCourses,builderCourseService,createBuilderDish,changeDraftMeal,draftPrintPlan,reorderPrintItems,AI_ART_FORMATS,validFramePng} from '/menu-saved-draft.mjs';
 import {chooseMealFormats} from '/menu-master-defaults.mjs';
 // All rendering uses the original functions, not a replacement print template.
 const $=id=>document.getElementById(id);
 const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-output');
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
-let masterDefaults=null;
+let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
 let printStudio=false,menuBuildOnly=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
 const saveButton=$('lab-save-draft'),saveStatus=$('lab-save-status');
+const saveMealButton=document.createElement('button');saveMealButton.type='button';saveMealButton.textContent='Save selected meal only';saveMealButton.hidden=true;saveButton.after(saveMealButton);
 const workspace=$('lab-workspace'),editor=$('lab-editor'),toggle=$('lab-edit-toggle');
 const summarySlot=$('lab-summary-editor-slot'),styleSlot=$('lab-style-editor-slot');
 const summaryRail=document.querySelector('.summary-editor-rail'),styleControls=$('contextual-format-controls');
@@ -421,6 +422,8 @@ if(peer&&validNonce(nonce)){
    }else{basic.hidden=true;pro.hidden=false;designMode='pro';}
    if(Number.isSafeInteger(envelope?.draftRevision)&&envelope.draftRevision>=0){
     linkedRevision=envelope.draftRevision;saveButton.disabled=false;$('lab-file').disabled=true;
+    savedBaseline=normalizeSavedDraft({...validateRendererPreviewPackage(saved||envelope),designs:saved?.designs||{}});
+    saveMealButton.hidden=!menuBuildOnly;
     masterDefaults=envelope.catalog?.defaults||null;
     const defaultsNotice=document.createElement('p');defaultsNotice.className='lab-defaults-note';defaultsNotice.textContent=masterDefaults?.status==='configured'?'Master Settings meal defaults loaded · revision '+masterDefaults.revision+' · New dishes only unless you apply defaults to all.':masterDefaults?.status==='unavailable'?'Master Settings unavailable — original print defaults are used.':'No shared meal defaults configured — original print defaults are used.';printBox.prepend(defaultsNotice);
     const catalog=buildDraftCatalog(envelope.catalog?.items||[]);dishCatalogue=catalog.items;catalogueExcluded=(envelope.catalog?.excluded||0)+catalog.excluded;editing=true;refreshBuilder();showEditors();fitWorkingSummary();
@@ -456,8 +459,8 @@ if(peer&&validNonce(nonce)){
  });
  window.addEventListener('message',e=>{
   if(match(e,MAIN,peer,nonce,'saved')){
-   linkedRevision=e.data.result.revision;if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveStatus.textContent='Saved to unified D1 · draft revision '+linkedRevision+' · not approved.';
-  }else if(match(e,MAIN,peer,nonce,'save-error')){saveButton.disabled=false;saveStatus.textContent='Save failed: '+e.data.message;}
+   linkedRevision=e.data.result.revision;if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveStatus.textContent=(pendingMeal?pendingMeal+' saved · other meal edits remain unsaved. ':'All meals saved. ')+'Draft revision '+linkedRevision+' · not approved.';pendingMeal='';
+  }else if(match(e,MAIN,peer,nonce,'save-error')){pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;saveStatus.textContent='Save failed: '+e.data.message;}
  });
  aiGenerate.addEventListener('click',()=>{if(!stagingProofAllowed(new URL(location.href).origin,true)&&!productionPrintAllowed(new URL(location.href).origin,true)){artMessage.textContent='AI generation requires an enabled HTTPS deployment.';return;}if(!canEditCanvas()||!AI_ART_FORMATS.includes(selector.value)||aiPending||saveButton.disabled)return;const prompt=aiPrompt.value.trim();if(prompt.length<3){artMessage.textContent='Describe your theme first.';return;}aiPending=true;aiGenerate.disabled=true;saveButton.disabled=true;aiChoices.replaceChildren();artMessage.textContent='Generating artwork…';peer.postMessage({protocol:PROTOCOL,nonce,type:'ai-generate',prompt,format:selector.value,expectedRevision:linkedRevision},MAIN);});
  window.addEventListener('message',async e=>{
@@ -467,14 +470,21 @@ if(peer&&validNonce(nonce)){
   try{const fmt=e.data.format,styles=await frameVariants(e.data.image);if(!canEditCanvas()||selector.value!==fmt)throw Error('Format changed. Generate again on the selected format.');for(const v of styles){const b=button(v.name),img=document.createElement('img');img.src=v.png;img.alt=v.name;img.style.cssText='width:80px;height:80px;object-fit:contain';b.prepend(img);b.addEventListener('click',()=>{if(selector.value!==fmt||saveButton.disabled)return;applyImportedArt(v.png);Object.assign(state.designs[fmt],{accentColor:v.color,aiFrameBandMm:v.band});draw();});aiChoices.append(b);}artMessage.textContent='Choose a frame, then save the print design to retain it privately.';}
   catch(error){artMessage.textContent=error.message;}finally{aiPending=false;aiGenerate.disabled=false;saveButton.disabled=false;}
  });
- saveButton.addEventListener('click',()=>{
-  if(printReviewOnly||!active||linkedRevision===null||peer.closed||aiPending)return;
+ const saveDraft=(onlyMeal=false)=>{
+  if(printReviewOnly||!active||linkedRevision===null||peer.closed||aiPending||saveButton.disabled)return;
   try{
-   const draft=prepareRendererDraft(active,eventSnapshot(),state.designs);if(printStudio&&logoChange)draft.logoChange=logoChange;
-   saveButton.disabled=true;saveStatus.textContent='Saving through the authenticated Operations Studio…';
+   let draft=prepareRendererDraft(active,eventSnapshot(),state.designs);
+   if(onlyMeal){
+    if(!menuBuildOnly||!savedBaseline||!mealPick.value)throw Error('Select an existing meal in the menu builder');
+    const name=active.snapshot.sessions.find(m=>m.id===mealPick.value)?.name;
+    draft=mergeSavedMenuMeal(savedBaseline,draft,mealPick.value);pendingMeal=name||'Selected meal';
+   }else{pendingMeal='';if(printStudio&&logoChange)draft.logoChange=logoChange;}
+   pendingDraft=structuredClone(draft);saveButton.disabled=true;saveMealButton.disabled=true;saveStatus.textContent='Saving through the authenticated Operations Studio…';
    peer.postMessage({protocol:PROTOCOL,nonce,type:'save',draft,expectedRevision:linkedRevision},MAIN);
-  }catch(error){saveStatus.textContent='Cannot save (v3): '+error.message;}
- });
+  }catch(error){pendingDraft=null;pendingMeal='';saveStatus.textContent='Cannot save (v3): '+error.message;}
+ };
+ saveButton.addEventListener('click',()=>saveDraft());
+ saveMealButton.addEventListener('click',()=>saveDraft(true));
  reply('ready');
 }
 selector.addEventListener('change',()=>{resetProof();proofControls();try{if(linkedRevision!==null){if(menuBuildOnly)selector.value='summary';workView=selector.value==='summary'?(printStudio?'print':editing?'build':'summary'):(printStudio&&workView==='print'?'print':'style');if(selector.value!=='summary')lastFormat=selector.value;}draw();}catch(e){status.textContent='Renderer error: '+e.message;}});
