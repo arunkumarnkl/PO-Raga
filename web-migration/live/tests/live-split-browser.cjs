@@ -443,6 +443,7 @@ async function verifyPlanningHandoff(page,base){
 
  await page.getByRole("button",{name:"Staffing Details",exact:true}).click();
  await page.locator('[data-op="staff-calc"]').first().click();
+ await agency.getByRole("button",{name:"Staff & Shifts",exact:true}).click();
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();
  await agency.getByLabel("Actual floor waiters",{exact:true}).fill("4");
  await agency.getByLabel("Start",{exact:true}).fill("20:00");
