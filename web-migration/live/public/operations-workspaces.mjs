@@ -125,7 +125,7 @@ export function blueDispatchPrint(data,id=""){
  return html;
 }
 
-export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
+export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEventTask,canEventTask=()=>false}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
   copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
@@ -299,7 +299,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    if(!active())return;
    state.createOptions=data.options;
    if(!creating){
-    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.eventSectionView="overview";}
+    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.floorStudioOpen=false;state.eventSectionView="overview";}
     state.sheet=data.sheet;
     state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
     state.savedDrinksEventId=id;
@@ -872,21 +872,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
   let foodBox=null;
   function showSection(which){
-   state.eventSectionView=which;panel.hidden=which!=='menu';
-   for(const n of detailNodes)n.hidden=!!previous.get(n)||!(which==='overview'?n!==floorPrintPanel&&n!==summary:which==='details'?n===main:which==='summary'?n===summary:which==='floor'?n===main||n===floorPrintPanel:false);
-   if(summary&&foodBox){if(which==='details'){foodBox.append(summary);summary.hidden=false;}else{layout.append(summary);summary.hidden=which!=='summary';}}
-   if(main){main.classList.toggle('ops-event-floor-only',which==='floor');main.classList.toggle('ops-event-overview-only',which==='overview');main.classList.toggle('ops-event-document-only',which==='details');}
-   if(floorContent)floorContent.hidden=which!=='floor';
-   for(const btn of [overview,details,menu,allergens,floor])btn.setAttribute('aria-pressed',String(btn.dataset.opsProTab===which));
+   state.eventSectionView=which;
+   const anchor=which==='overview'?banner:which==='details'?main?.querySelector('[data-doc-section="information"]'):which==='menu'?panel:which==='summary'?summary:which==='floor'?floorContent:null;
+   anchor?.scrollIntoView({block:'start',behavior:'auto'});
+   for(const btn of nav.querySelectorAll('[data-ops-pro-tab]'))btn.setAttribute('aria-current',btn.dataset.opsProTab===which?'location':'false');
   }
-  function leaveMenu(which){
-   const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}
-   showSection(which);
-  }
-  overview.addEventListener('click',()=>leaveMenu('overview'));
-  details.addEventListener('click',()=>leaveMenu('details'));
-  allergens.addEventListener('click',()=>leaveMenu('summary'));
-  floor.addEventListener('click',()=>leaveMenu('floor'));
+  function leaveMenu(which){showSection(which);}
+  overview.addEventListener('click',()=>showSection('overview'));
+  details.addEventListener('click',()=>showSection('details'));
+  allergens.addEventListener('click',()=>showSection('summary'));
+  floor.addEventListener('click',()=>showSection('floor'));
   menu.addEventListener('click',()=>{
    showSection('menu');if(mount.firstElementChild)return;
    if(state.menuApprovalReview?.result?.locked){
@@ -944,7 +939,54 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    for(const n of [...form.children])if(!n.dataset.docPage&&!n.hasAttribute('data-event-floor-only'))n.dataset.docPage='details';
    if(save)form.append(save);
   }
-  showSection(['overview','details','floor','summary'].includes(state.eventSectionView)?state.eventSectionView:'overview');
+  // Fixed sections retain the original form and all delegated save handlers.
+  panel.hidden=false;
+  main?.classList.remove('ops-event-overview-only','ops-event-document-only','ops-event-floor-only');
+  if(summary)summary.hidden=false;
+  if(floorContent){
+   floorContent.hidden=false;floorContent.classList.add('ops-event-document-section');floorContent.style.setProperty('--doc-ink','#0e7490');
+   floorContent.querySelector('h3').textContent='Floor Plan & Dietary Documents';
+   const editor=floorContent.querySelector('[data-seating-editor]'),saveButton=floorContent.querySelector('button[type="submit"]');
+   if(editor){
+    const dialog=document.createElement('dialog');dialog.className='ops-floor-studio-dialog';dialog.setAttribute('aria-label','Floor Plan Studio');
+    const bar=document.createElement('header');const title=document.createElement('strong');title.textContent='Floor Plan Studio · '+(event()?.no||'Event');
+    const close=document.createElement('button');close.type='button';close.textContent='Close studio';close.onclick=()=>{state.floorStudioOpen=false;dialog.close();};bar.append(title,close);
+    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan & Event Sheet draft';dialog.append(saveButton);}
+    const open=document.createElement('button');open.type='button';open.textContent='Create / Edit Plan ↗';open.onclick=()=>{state.floorStudioOpen=true;dialog.showModal();};
+    const note=document.createElement('p');note.textContent='Session-wise schematic layout. Existing table positions are retained when adding missing capacity. Save changes before printing.';
+    dialog.addEventListener('cancel',()=>{state.floorStudioOpen=false;});floorContent.append(note,open,dialog);
+    if(state.floorStudioOpen)queueMicrotask(()=>{if(dialog.isConnected&&!dialog.open)dialog.showModal();});
+   }
+   if(floorPrintPanel){floorPrintPanel.hidden=false;floorContent.append(floorPrintPanel);}
+  }
+  if(form){
+   const section=(id)=>form.querySelector('[data-doc-section="'+id+'"]');
+   const food=section('food');if(food){food.append(panel);if(summary)food.append(summary);}
+   const save=form.querySelector('.ops-event-document-toolbar');
+   if(save){const back=[...save.querySelectorAll('button')].find(b=>b.textContent==='Back to Event Overview');back?.remove();}
+   const headingFor=(target,caption,colour)=>{if(!target)return;target.classList.add('ops-event-fixed-card');target.style.setProperty('--doc-ink',colour);if(!target.querySelector(':scope > h3')){const h=document.createElement('h3');h.textContent=caption;target.prepend(h);}};
+   const action=(target,label,task)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsAction='event-workspace-task:'+task;if(canEventTask(task,event()))target.append(b);};
+   action(section('drinks'),'Open Drinks Packages','packages');action(section('drinks'),'Open Drinks PO','drinks-po');
+   action(section('staffing'),'Open Staffing Planner','staffing');
+   const extra=(id,title,colour)=>{const n=document.createElement('section');n.dataset.docSection=id;n.className='ops-event-document-section';n.style.setProperty('--doc-ink',colour);const h=document.createElement('h3');h.textContent=title;n.append(h);form.insertBefore(n,save||null);return n;};
+   const orders=extra('orders','Purchase Orders','#475569');for(const [label,task] of [['CCLG PO','cclg'],['Linen PO','linen'],['Furniture PO','furniture'],['Ice PO','ice']])action(orders,label,task);
+   const kitchen=extra('kitchen','Kitchen & Warehouse Dispatch','#21634c');action(kitchen,'Kitchen Team','kitchen');action(kitchen,'Warehouse Dispatch · All zones','dispatch');
+   const finance=extra('finance','Finance & Event Ledger','#9d4564');action(finance,'Open Event Ledger','finance');
+   const info=section('information');action(info,'Edit planning event','edit-event');action(info,'Upload Event Sheet','upload-event');action(info,'Move to another plan','move-event');action(info,'Remove event','remove-event');
+   const anchor=(label,target,colour)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.style.setProperty('--nav-ink',colour);b.onclick=()=>target.scrollIntoView({block:'start'});nav.append(b);};
+   nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Open Menu Studio (Pro)';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
+   for(const [label,id,colour] of [['Meal sessions','sessions','#24527a'],['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen / Dispatch','kitchen','#21634c'],['Finance','finance','#9d4564'],['Suppliers','suppliers','#3d5368'],['Personalisation','personalisation','#24527a'],['Client menu & tasting','client','#21634c']])anchor(label,section(id),colour);
+   const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=extra('prints','Print Studio & Event Sheet Documents','#46458a');p.append(printOptions);anchor('Print documents',p,'#46458a');}
+   const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section')||[...layout.children].find(n=>n.querySelector(':scope > h3')?.textContent==='Event Sheet approval / department handover');
+   anchor('Client approvals',approval,'#24527a');
+   const collaboration=[...layout.children].find(n=>n.querySelector('[data-ops-client-review-result]'));anchor('Client collaboration',collaboration,'#0369a1');
+   const content=document.createElement('div');content.className='ops-event-fixed-content';
+   const shell=document.createElement('div');shell.className='ops-event-fixed-shell';const below=[...layout.children].slice([...layout.children].indexOf(nav)+1);
+   // Put the main fixed document first; keep other independent forms outside it.
+   shell.append(nav,content);layout.append(shell);content.append(main);for(const node of below)if(node!==main&&node!==panel&&node!==summary&&node!==floorPrintPanel&&node!==printOptions&&node.parentElement===layout)content.append(node);
+  }
+  if(state.eventSectionView&&state.eventSectionView!=='overview')queueMicrotask(()=>showSection(state.eventSectionView));
+
  }
  function render(){
   const root=host();if(!root)return;
@@ -1114,6 +1156,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a.startsWith("event-workspace-task:")){
+    if(!event()||!canEventTask(a.slice(21),event())||!openEventTask)throw Error("Event task unavailable for this account.");
+    await openEventTask(a.slice(21),event());return;
+   }
    if(a.startsWith("section-save:")||a.startsWith("section-release:")){
     if(busy)return;busy=true;
     const id=state.eventId,section=a.split(":")[1],root=host(),form=root.querySelector('[data-ops-form="event"]'),release=a.startsWith("section-release:"),profile=getProfile(),unitKey=b.dataset.unitKey;
