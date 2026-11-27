@@ -43,7 +43,10 @@ export function groupPlanningEvents(events,kind,{people=[],venues=[],teams=[],se
   const entries=kind==="packages"?packages(event):kind==="suppliers"?suppliers(event,service,supplierNames):
    kind==="planners"?assigned(kind,event.plannerId,plannerNames):kind==="venues"?assigned(kind,event.venueId,venueNames):
    kind==="event-types"?(label(event.eventType)?[group(event.eventType)]:fallback(kind)):
-   kind==="staffing"?assigned(kind,event.staffing?.teamId,teamNames):[];
+   kind==="staffing"?(()=>{
+    const staff=event.staffing||{},ids=[staff.teamId,...Object.values(staff.roleAgencies||{}),...(event.waiterShifts||[]).map(x=>x.agencyId),...(event.barShifts||[]).map(x=>x.agencyId),...(event.specialShifts||[]).map(x=>x.agencyId),...(staff.chefAssignments||[]).map(x=>x.agencyId)].filter(Boolean);
+    return ids.length?[...new Set(ids)].flatMap(id=>assigned(kind,id,teamNames)):fallback(kind);
+   })():[];
   for(const {id,label,detail} of entries){
    if(!groups.has(id))groups.set(id,{id,label,rows:new Map()});
    const rows=groups.get(id).rows;
