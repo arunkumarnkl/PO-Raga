@@ -213,7 +213,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  async function loadSheet(){
   if(!state.eventId)return state.sheet=null;
   const drinksLoadedEventId=state.eventId;
-  if(state.floorEvent!==drinksLoadedEventId){state.floorEvent=drinksLoadedEventId;state.floorScope={};}
+  if(state.floorEvent!==drinksLoadedEventId){state.floorEvent=drinksLoadedEventId;state.floorScope={};state.eventSectionView="details";}
   state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(drinksLoadedEventId));
   state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
   state.savedDrinksEventId=drinksLoadedEventId;
@@ -298,7 +298,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    if(!active())return;
    state.createOptions=data.options;
    if(!creating){
-    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};}
+    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.eventSectionView="details";}
     state.sheet=data.sheet;
     state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
     state.savedDrinksEventId=id;
@@ -564,15 +564,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    table(["Start","End","Activity / itinerary","Meal","Hall","Team","Instructions",""],itineraryRows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'</div></details></section>'+
-   '<section class="ops-work-panel ops-event-logistics"><details><summary>Floor Plan, Seating &amp; Hall Setup</summary>'+
+   '<section class="ops-work-panel ops-event-logistics"><details><summary>Hall Setup &amp; Venue Instructions</summary>'+
    '<p class="ops-work-note">Hall names are prefilled from Planning. Only enter additional layout information; existing CCLG/venue routes remain unchanged.</p>'+
-   '<div class="ops-work-fields"><label>Floor plan / drawing reference<input name="floorPlanRef" maxlength="400" placeholder="Existing file reference or document URL" value="'+esc(data.floorPlanRef||"")+'"></label>'+
-   '<label>Seating plan / table chart reference<input name="seatingPlanRef" maxlength="400" placeholder="Existing file reference" value="'+esc(data.seatingPlanRef||"")+'"></label>'+
-   '<label class="ops-work-full">Seating and table layout instructions<textarea name="seatingNotes" rows="2" maxlength="1800">'+esc(data.seatingNotes||"")+'</textarea></label></div>'+
+   '<div class="ops-work-fields"><label class="ops-work-full">Seating and table layout instructions<textarea name="seatingNotes" rows="2" maxlength="1800">'+esc(data.seatingNotes||"")+'</textarea></label></div>'+
    table(["Meal","Hall","Tables","Layout","Seating","Stage / bar","Equipment","Notes",""],hallRows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-hall","+ Add hall setup",false]])+'<button type="button" data-ops-action="print-event-sheet:hall-setup"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Hall Setup (A4)</button></div>'+
    '<label class="ops-work-full">Venue setup / access / restrictions<textarea name="venueNotes" maxlength="1800" rows="2">'+esc(data.venueNotes||"")+'</textarea></label>'+
-   '<p class="ops-work-note">References are saved as text; secure floor-plan upload and distribution are not enabled yet.</p></details></section>'+
+   '</details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
    '<p class="ops-work-note">Confirmed planning bookings are shown below. Extra coordination entries are Event Sheet notes, not supplier purchase orders or automatic booking changes.</p>'+
    table(["Booking type","Planning status","Assigned supplier"],bookingRows)+
@@ -675,7 +673,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-drinks","Create menu + drinks selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
   out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Approve the exact saved menu with the Event Sheet; use Print Studio to verify an approved snapshot before printing.</p>';
-  out+='<section class="ops-work-panel"><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
+  out+='<section class="ops-work-panel" data-event-main-form><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
    '<div class="ops-work-fields"><label>Event type<select name="eventType" required aria-label="Choose event type">'+opt("","Choose event type",eventType)+EVENT_TYPES.map(t=>opt(t,t,eventType)).join("")+'</select></label>'+
    '<div class="ops-event-template-controls"><strong data-ops-event-type-desc>'+esc(eventType?eventTypeDescription(eventType):"Select an event type to receive suggested activities")+'</strong>'+
    '<button type="button" data-ops-action="apply-event-template" class="secondary">Apply suggested itinerary &amp; hall setup</button>'+
@@ -688,8 +686,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<details class="ops-work-advanced"><summary>Advanced print wording (optional)</summary><p class="ops-work-note">Optional wording for the print designer; not a second wedding welcome message.</p><textarea name="printWording" rows="2" aria-label="Additional print wording">'+esc(d.printWording||"")+'</textarea></details>'+
    eventMasterEditor(e,d)+
    eventSheetLogistics(e,d,state.sheet?.source||{})+
+   '<section class="ops-work-panel" data-event-floor-only hidden><h3>Floor Plan — separate document</h3><div class="ops-work-fields"><label>Floor plan / drawing reference<input name="floorPlanRef" maxlength="400" placeholder="Existing file reference or document URL" value="'+esc(d.floorPlanRef||"")+'"></label><label>Seating plan / table chart reference<input name="seatingPlanRef" maxlength="400" placeholder="Existing file reference" value="'+esc(d.seatingPlanRef||"")+'"></label></div><p class="ops-work-note">References are stored as text. The saved floor plan is printed separately; no schematic is embedded in Event Sheet PDFs.</p>'+
    (state.sheet?.source&&sheet.status!=="Final"?renderSeatingEditor(e,d.seating||[]):"")+
    '<div class="ops-work-actions" data-floor-print-shortcuts>'+["floor","report","labels","numbers"].map((k,i)=>'<button type="button" data-ops-action="seating-print-'+k+'"'+(state.savedSeating?.length?'':' disabled')+'>'+["Print Floor Plan (A4)","Print Dietary Report","Print Dietary Labels","Print Table Numbers"][i]+'</button>').join("")+'</div><p class="ops-work-note">Independent prints use saved tables. Save floor plan changes first.</p>'+
+   (state.sheet?.source&&sheet.status!=="Final"?'<button type="submit" class="primary">Save Floor Plan (Event Sheet revision)</button>':"")+'</section>'+
    '<h4>Meal / Course Setup</h4><p>Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search dishes from the Menu Studio master or type lines manually.</p>'+
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
    '<datalist id="ops-menu-dishes">'+state.dishCatalog.map(x=>'<option value="'+esc(x.name)+'">'+esc([x.category,x.subcategory].filter(Boolean).join(" · "))+'</option>').join("")+'</datalist>'+
@@ -836,9 +836,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   // Move (not clone) the existing menu panel. The legacy Event Sheet form retains
   // its source values; the Pro editor owns its own revision-protected draft.
   const nav=document.createElement('nav');nav.className='ops-event-menu-tabs';nav.setAttribute('aria-label','Event Sheet sections');
-  const details=document.createElement('button'),menu=document.createElement('button');
-  details.type=menu.type='button';details.textContent='Event Sheet details';menu.textContent='Menu Studio (Pro)';
-  details.dataset.opsProTab='details';menu.dataset.opsProTab='menu';nav.append(details,menu);
+  const details=document.createElement('button'),menu=document.createElement('button'),allergens=document.createElement('button'),floor=document.createElement('button');
+  details.type=menu.type=allergens.type=floor.type='button';details.textContent='Event Sheet details';menu.textContent='Menu Studio (Pro)';allergens.textContent='Menu & Allergen Summary';floor.textContent='Floor Plan / Dietary Documents';
+  details.dataset.opsProTab='details';menu.dataset.opsProTab='menu';allergens.dataset.opsProTab='summary';floor.dataset.opsProTab='floor';nav.append(details,menu,allergens,floor);
   const print=document.createElement('button');print.type='button';print.textContent='Menu / Label Print Studio';print.hidden=!!document.getElementById('open-event-print-studio')?.hidden;print.addEventListener('click',()=>{const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}const target=document.getElementById('open-event-print-studio');if(target&&!target.hidden&&state.eventId){target.dataset.requestedEventId=state.eventId;target.click();}});nav.append(print);
   const panel=document.createElement('section');panel.className='ops-event-pro-panel';panel.hidden=true;
   const mount=document.createElement('div');mount.dataset.opsProEditor='';panel.append(review,mount);
@@ -847,16 +847,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const children=[...layout.children];const after=children.indexOf(banner);
   const retained=new Set(children.slice(0,after+1));const detailNodes=children.filter(n=>!retained.has(n));
   const previous=new Map(detailNodes.map(n=>[n,n.hidden]));banner.after(nav,panel);
-  function showMenu(on){
-   panel.hidden=!on;for(const n of detailNodes)n.hidden=on||previous.get(n);
-   details.setAttribute('aria-pressed',String(!on));menu.setAttribute('aria-pressed',String(on));
+  const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
+  function showSection(which){
+   state.eventSectionView=which;panel.hidden=which!=='menu';
+   for(const n of detailNodes)n.hidden=!!previous.get(n)||!(which==='details'?n!==floorPrintPanel:which==='summary'?n===summary:which==='floor'?n===main||n===floorPrintPanel:false);
+   if(main)main.classList.toggle('ops-event-floor-only',which==='floor');
+   if(floorContent)floorContent.hidden=which!=='floor';
+   for(const btn of [details,menu,allergens,floor])btn.setAttribute('aria-pressed',String(btn.dataset.opsProTab===which));
   }
-  details.addEventListener('click',()=>{
+  function leaveMenu(which){
    const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}
-   showMenu(false);
-  });
+   showSection(which);
+  }
+  details.addEventListener('click',()=>leaveMenu('details'));
+  allergens.addEventListener('click',()=>leaveMenu('summary'));
+  floor.addEventListener('click',()=>leaveMenu('floor'));
   menu.addEventListener('click',()=>{
-   showMenu(true);if(mount.firstElementChild)return;
+   showSection('menu');if(mount.firstElementChild)return;
    if(state.menuApprovalReview?.result?.locked){
     const current=state.menuApprovalReview;
     if(current.result.approvalStatus!=='Final'){mount.textContent='Menu locked while approvals are collected. Original format review becomes available in Print Studio after both approvals.';return;}
@@ -879,13 +886,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   if(table){const tableWrap=table.closest('.ops-table-scroll')||table;const heading=[...root.querySelectorAll('h4')].find(n=>n.textContent==='Meal / Course Setup');
    if(heading&&heading.parentElement===tableWrap.parentElement){const source=document.createElement('details');source.className='ops-menu-source';const label=document.createElement('summary');label.textContent='Initial Event Sheet menu source / repair';source.append(label);heading.before(source);let n=heading;while(n&&n!==tableWrap){const next=n.nextSibling;source.append(n);n=next;}source.append(tableWrap);const actions=source.nextElementSibling;if(actions?.classList.contains('ops-work-actions'))source.append(actions);}
   }
-  showMenu(false);
+  showSection(['floor','summary'].includes(state.eventSectionView)?state.eventSectionView:'details');
  }
  function render(){
   const root=host();if(!root)return;
   let html=state.mode==="dispatch"?dispatch():state.mode==="kitchen"?kitchen():state.mode==="event"?eventSheet():state.mode==="finance"?finance():routing();
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
-  root.innerHTML='<div class="ops-work-layout">'+html+'</div>';
+  root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'">'+html+'</div>';
   if(state.mode==="event")installProMenuTab(root);
   root.onclick=click;root.onchange=change;root.onsubmit=submit;
   if(state.mode==="event")void refreshInlineMenuSummary();
@@ -1010,7 +1017,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     try{const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
      if(state.eventId!==id||saved.sheet?.revision!==revision)throw Error("Saved Event Sheet changed. Refresh before printing.");
      if(!saved.source)throw Error("Planner or Admin access required to prepare recipient versions.");
-     openEventSheetPrint(a.slice("print-event-sheet:".length),saved.event||selectedEvent,saved.sheet,popup);
+     const kind=a.slice("print-event-sheet:".length);
+     if(!saved.sheet.menuReview&&saved.sheet.status!=="Final"&&["planner","client","operations","staffing"].includes(kind)){
+      try{const menu=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id));if(menu?.sourceRevision===revision&&!menu.stale)saved.sheet.menuReview=menu;}catch{/* retain explicit unavailable warning */}
+     }
+     if(state.eventId!==id||state.sheet?.sheet?.revision!==revision)throw Error("Event selection changed. Reopen the print preview.");
+     openEventSheetPrint(kind,saved.event||selectedEvent,saved.sheet,popup);
     }catch(err){popup.close();throw err;}return;
    }
    if(a==="print-menu-formats"){

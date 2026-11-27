@@ -1,4 +1,5 @@
 import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements} from "./event-seating.mjs";
+import {eventMenuSummary,eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const field=(k,v,max,placeholder="")=>'<input data-seat-field="'+k+'" maxlength="'+max+'" value="'+esc(v)+'" placeholder="'+esc(placeholder)+'" aria-label="'+esc(placeholder||k)+'">';
 const btn=(a,label,attrs="")=>'<button type="button" class="secondary" data-ops-action="seating-'+a+'" '+attrs+'>'+esc(label)+'</button>';
@@ -160,16 +161,17 @@ export function eventSheetPrintDocument(kind,event,sheet){
  if(internal)sections.push(para("Run sheet",d.runSheet));
  if(!preliminary){
   sections.push(table("Hall setup",["Meal / hall","Tables","Layout","Seating","Stage / bar","Equipment"],rows(d.hallSetup).map(x=>[[x.session,x.hall].filter(Boolean).join(" / "),x.tables,x.layout,x.seating,x.stage,x.equipment])));
-  const seating=rows(d.seating);if(seating.length)sections.push('<section><h2>Floor plan · saved schematic</h2>'+floorPrint(seatingReport(seating))+'</section>');
+  if(rows(d.seating).length)sections.push('<p class="document-reference">Floor Plan — separate document. Use the Floor Plan tab to print the saved schematic for this event.</p>');
   if(internal||venue)sections.push(para("Setup instructions",d.venueNotes),para("Seating instructions",d.seatingNotes));
   if(internal||client){
    const reviewed=sheet.menuReview;
-   const current=reviewed?.sourceRevision===sheet.revision&&reviewed.saved?.snapshot&&(!reviewed.stale);
-   if(current){
-    const s=reviewed.saved.snapshot;
-    sections.push(table("Menu / course information",["Meal","Dish","Course","Declared","May contain"],rows(s.items).map(i=>[rows(s.sessions).find(m=>m.id===i.sessionId)?.name,i.name,i.menuCourse,rows(i.allergens).join(", ")||"Verify — no entries recorded",rows(i.mayContain).join(", ")||"Verify — no entries recorded"])));
-   }else sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")])));
-   sections.push('<p>Use the existing Menu &amp; Allergen Summary and approved Print Studio formats separately. Empty declarations are not proof of allergen-free status.</p>');
+   const current=eventMenuSummary(reviewed,sheet.revision);
+   if(current.state==='draft'&&(!final||reviewed.locked===true&&reviewed.approvalStatus==='Final')){
+    sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2>'+eventMenuSummaryMarkup(reviewed,sheet.revision,"",null)+'</section>');
+   }else{
+    sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")])));
+    sections.push('<section><h2>Menu &amp; Allergen Summary</h2><p>Current revision-linked allergen summary unavailable. Verify the approved Menu Studio record before service. Empty declarations are not proof of allergen-free status.</p></section>');
+   }
    if(internal)sections.push(para("Chef / dietary instructions",d.specialRequests));
    if(client)sections.push(para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & ")));
   }
@@ -178,7 +180,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
   if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Status","Arrival","Collection"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,x.status,x.arrival,x.collection])));
   if(venue)sections.push('<p>Use the separate Venue Mis-en-place Sheet for venue-provided CCLG equipment and quantities.</p>');
  }
- return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title><style>@page{size:A4 portrait;margin:12mm}body{font:12px Arial,sans-serif;color:#111}h1{font-size:22px}h2{font-size:15px;break-after:avoid}table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{border:1px solid #999;padding:5px;vertical-align:top;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}p{white-space:pre-wrap;overflow-wrap:anywhere}svg{max-width:100%;max-height:235mm;height:auto}@media print{button{display:none}}</style><body>'+sections.join("")+'<button id="print-event-sheet">Print / Save PDF</button></body></html>';
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title><style>@page{size:A4 portrait;margin:11mm}*{box-sizing:border-box}body{font:11px/1.35 Arial,sans-serif;color:#111;margin:0}h1{font-size:22px;margin:0 0 5px}h2{font-size:14px;margin:0 0 6px;padding-bottom:4px;border-bottom:1px solid #888;break-after:avoid}h4{font-size:12px;margin:0 0 4px;break-after:avoid}section{border:1px solid #888;border-radius:3px;padding:7px;margin:0 0 8px;min-width:0}table{width:100%;border-collapse:collapse;margin:0}th,td{border:1px solid #bbb;padding:4px 5px;vertical-align:top;overflow-wrap:anywhere;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 7px}body>p{border:1px solid #aaa;border-radius:3px;padding:5px 7px}.event-menu-summary{break-before:auto}.ops-inline-menu-head,.ops-inline-meal-total{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:baseline}.ops-inline-menu-meal{margin:6px 0;border:1px solid #aaa;padding:5px}.ops-inline-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}.ops-inline-menu-dish{display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid #ccc;min-width:0;overflow-wrap:anywhere;break-inside:avoid}.ops-inline-menu-dish small,.ops-inline-meal-total small,.ops-work-note{font-size:10px}.ops-inline-meal-total{margin-top:5px;break-inside:avoid}.ops-inline-meal-total strong{flex-basis:100%}.ops-menu-declared,.ops-menu-may{color:#111}.document-reference{font-size:10px}@media print{button{display:none}}</style><body>'+sections.join("")+'<button id="print-event-sheet">Print / Save PDF</button></body></html>';
 }
 export function eventSectionPrintDocument(kind,event,sheet){
  if(!['hall-setup','drinks-package'].includes(kind)||!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");

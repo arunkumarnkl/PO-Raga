@@ -322,3 +322,21 @@
 @media print{.ops-dispatch-category{break-after:avoid;page-break-after:avoid}.ops-dispatch-category td{background:#eee!important;color:#111!important}.ops-dispatch-category-content{display:block}}
 
 .ops-blue-qty{width:66px!important;max-width:100%;text-align:right}.ops-blue-table [data-ops-action="blue-reset-quantity"]{font-size:10px;padding:1px 4px;min-height:18px}.ops-blue-warning [data-ops-action="blue-reset-overrides"]{margin-left:6px}
+
+/* Event Sheet: neutral, compact bordered sections; the floor editor remains in
+   the shared form so switching document views does not discard unsaved edits. */
+.ops-event-sheet-layout{gap:9px}
+.ops-event-sheet-layout :is(.ops-work-header,.ops-work-event,.ops-work-panel,.ops-work-subpanel){border:1px solid var(--ui-border,#b8b8b8)!important;border-radius:5px!important;background:var(--ui-surface,#fff)!important;color:var(--ui-text,#111)!important;min-width:0}
+.ops-event-sheet-layout :is(.ops-work-panel,.ops-work-subpanel){padding:10px!important;margin:0}
+.ops-event-sheet-layout [data-event-main-form]>.ops-work-note,.ops-event-sheet-layout [data-event-main-form]>p{margin:5px 0 8px}
+.ops-event-sheet-layout [data-ops-form="event"]{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ops-event-sheet-layout .ops-work-panel h3,.ops-event-sheet-layout .ops-work-panel h4,.ops-event-sheet-layout .ops-event-logistics summary,.ops-event-sheet-layout .ops-event-master summary{color:var(--ui-text,#111)!important;font-weight:700}
+.ops-event-sheet-layout .ops-event-logistics details[open]>summary,.ops-event-sheet-layout .ops-event-master details[open]>summary{border-bottom:1px solid var(--ui-border,#bbb);padding-bottom:6px;margin-bottom:6px}
+.ops-event-sheet-layout .ops-work-fields{gap:6px 9px}
+.ops-event-sheet-layout .ops-inline-menu-dish{border:1px solid var(--ui-border,#ccc);padding:6px;border-radius:3px}
+.ops-event-sheet-layout .ops-inline-meal-total{border:1px solid var(--ui-border,#aaa);padding:6px;border-radius:3px}
+.ops-event-sheet-layout .ops-inline-menu-grid{gap:6px}
+.ops-event-sheet-layout [data-event-floor-only][hidden],.ops-event-sheet-layout > [hidden]{display:none!important}
+.ops-event-sheet-layout .ops-event-floor-only>:not(form),.ops-event-sheet-layout .ops-event-floor-only form>:not([data-event-floor-only]){display:none!important}
+.ops-event-sheet-layout .ops-event-menu-tabs{gap:5px;flex-wrap:wrap}
+.ops-event-sheet-layout .ops-event-menu-tabs button{border-radius:4px;min-height:28px}
