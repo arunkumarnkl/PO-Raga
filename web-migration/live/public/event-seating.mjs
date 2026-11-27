@@ -53,3 +53,17 @@ export function generateSessionTables(existing,sessions,session,hall,capacity,sh
  for(let i=0;i<count;i++){while(used.has(String(n)))n++;const number=String(n++);used.add(number);const layout={...defaultLayout(scoped.length+i,scoped.length+count),shape};next.push({id:idFactory(),session,hall,number,capacity:Math.min(capacity,needed-i*capacity),requirements:[],layout});}
  return next;
 }
+
+export const FLOOR_FIXTURE_TYPES=["Stage","Buffet table","Bar","Live counter","Dance floor","Entrance","DJ / AV","Cake table","Service station"];
+export function validateFloorFixtures(value,sessions=[],defaultHall=""){
+ if(value===undefined)return true;
+ if(!Array.isArray(value)||value.length>120)return false;
+ const scopes=new Set(sessions.map(s=>JSON.stringify([s.name,s.hall||defaultHall||""])));
+ const ids=new Set();
+ return value.every(o=>{
+  if(!o||typeof o!=="object"||Array.isArray(o)||Object.keys(o).some(k=>!["id","session","hall","type","label","x","y","width","height","rotation"].includes(k)))return false;
+  if(typeof o.id!=="string"||! /^[a-z0-9-]{1,64}$/i.test(o.id)||ids.has(o.id)||!scopes.has(JSON.stringify([o.session,o.hall]))||!FLOOR_FIXTURE_TYPES.includes(o.type)||typeof o.label!=="string"||o.label.length>80||/[\x00-\x1f]/.test(o.label))return false;
+  if(!["x","y","width","height","rotation"].every(k=>Number.isInteger(o[k]))||o.x<40||o.x>960||o.y<40||o.y>960||o.width<20||o.width>900||o.height<20||o.height>900||o.rotation<0||o.rotation>=360)return false;
+  ids.add(o.id);return true;
+ });
+}
