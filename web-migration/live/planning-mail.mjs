@@ -18,7 +18,7 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
  const staff=ev.staffing||{},suggested=M.staffingSuggestions(data,ev),groups=new Map(),warnings=[];
  const managerDirectory=[...(data.staffRecords||[]),...(data.teams||[]).flatMap(t=>(t.managerProfiles||[]).map(m=>({...m,agencyId:t.id,agency:t.name})))];
- const people=masters.contacts||data.people||[];
+ const people=masters.people||masters.contacts||data.people||[];
  const planner=people.find(p=>String(p.id)===String(ev.plannerId));
  const contactLabel=p=>[p?.name||p?.contact_name||p?.contactName,p?.phone||p?.contact_phone||p?.contactPhone].filter(Boolean).join(" · ");
  const plannerName=contactLabel(planner)||"Not assigned";
