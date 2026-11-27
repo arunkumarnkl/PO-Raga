@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {eventMenuSummary,resolveEventMenuSummary} from "../public/menu-event-summary.mjs";
-import {validateSeating,seatingReport,dietaryTotals,defaultLayout,withoutGuestNames} from "../public/event-seating.mjs";
+import {validateSeating,seatingReport,dietaryTotals,defaultLayout,withoutGuestNames,generateSessionTables} from "../public/event-seating.mjs";
 import {seatingPrintDocument,seatingPrintControls,eventSheetPrintDocument,eventSectionPrintDocument,renderSeatingEditor} from "../public/event-seating-ui.mjs";
 const sessions=[{name:"Dinner",hall:"Hall A"},{name:"Lunch",hall:"Hall B"}];
 const row={id:"table-1",session:"Dinner",hall:"Hall A",number:"1",capacity:8,requirements:[{seat:0,diet:"Vegan",allergy:"",notes:""},{seat:2,diet:"",allergy:"Nut",notes:"<script>unsafe</script>"}]};
@@ -66,4 +66,15 @@ test("Current source preview restores draft Event Sheet allergen details without
  assert.doesNotMatch(final,/Sample dish/);assert.match(final,/summary unavailable/);
  assert.equal(await resolveEventMenuSummary(()=>{throw Error("Must not fetch");},"e",4,stale),stale);
  await assert.rejects(resolveEventMenuSummary(async()=>({...fresh,source:{saved:true,revision:3}}),"e",4,stale,{allowSourcePreview:true}),/revision changed/);
+});
+
+
+test("Floor Plan Studio generates exact capacity per session without replacing manually arranged tables",()=>{
+ const sessions=[{name:"Lunch",pax:23,hall:"A"},{name:"Dinner",pax:100,hall:"A"}];let n=0;const id=()=>"auto-"+(++n);
+ let tables=generateSessionTables([],sessions,"Lunch","A",10,"round",id);
+ assert.equal(tables.length,3);assert.equal(tables.reduce((sum,t)=>sum+t.capacity,0),23);tables[0].layout.x=555;
+ tables=generateSessionTables(tables,sessions,"Dinner","A",10,"rectangle",id);
+ assert.equal(tables.length,13);assert.equal(tables[0].layout.x,555);assert.ok(validateSeating(tables,sessions));
+ assert.deepEqual(generateSessionTables(tables,sessions,"Lunch","A",10,"round",id),tables);
+ assert.throws(()=>generateSessionTables(tables,sessions,"Missing","A",10,"round",id),/guest count/);
 });
