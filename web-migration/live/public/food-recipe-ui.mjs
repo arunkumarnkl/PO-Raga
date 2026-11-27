@@ -24,7 +24,6 @@ export function mountFoodRecipeBook({call,$,say}){
   for(const d of list){
    const card=node("article","recipe-card food-recipe-card");
    card.append(detail(d));
-   if(d.masterUid)card.append(node("small",null,d.masterUid));
    if(d.category)card.append(node("small","food-recipe-course",d.category+(d.subcategory?" · "+d.subcategory:"")));
    grid.append(card);
   }
@@ -34,10 +33,6 @@ export function mountFoodRecipeBook({call,$,say}){
  function button(label,action){
   const b=node("button","secondary",label);b.type="button";b.addEventListener("click",action);return b;
  }
- async function refreshCards(){
-  const data=await call("/api/menu/food-collections");
-  menus=data.menus||[];canEdit=data.canEdit;render();
- }
  function editCardItem(menu,item={}){
   const dialog=node("dialog"),form=node("form");dialog.append(form);
   form.append(node("h3",null,item.entryId?"Edit menu item":"Add menu item"));
@@ -46,20 +41,24 @@ export function mountFoodRecipeBook({call,$,say}){
   }
   const name=field("Guest dish wording",item.name,500);name.required=true;
   const section=field("Section",item.section,180),sub=field("Subsection",item.subsection,180);
-  const uid=field("Master dish ID",item.masterUid,20),options=node("datalist");options.id="food-master-options";
-  for(const d of dishes.filter(d=>d.masterUid)){const opt=node("option",null,d.name+" · "+d.category);opt.value=d.masterUid;options.append(opt);}
-  uid.setAttribute("list",options.id);form.append(options);
+  const recipeLabel=node("label",null,"Recipe Book dish"),recipe=node("select");
+  recipe.append(new Option(item.entryId?"Keep current recipe":"Create recipe for this card",""));
+  for(const d of dishes){
+   const option=new Option([d.name,d.category,d.subcategory].filter(Boolean).join(" · "),d.id);
+   recipe.append(option);
+  }
+  recipe.value=item.dishId||"";recipeLabel.append(recipe);form.append(recipeLabel);
   const verify=node("input");verify.type="checkbox";verify.checked=confirmed(item);
   const label=node("label");label.append(verify,document.createTextNode(" I have verified this recipe match"));form.append(label);
-  uid.addEventListener("input",()=>{verify.checked=false;});
+  recipe.addEventListener("change",()=>{verify.checked=false;if(!name.value&&recipe.value)name.value=dishes.find(d=>d.id===recipe.value)?.name||"";});
   const error=node("p");error.setAttribute("role","alert");form.append(error);
   const path="/api/menu/admin/food-cards/"+menu.code+"/items"+(item.entryId?"/"+item.entryId:"");
   let busy=false;
   async function save(method){
    if(busy)return;busy=true;
    try{
-    await call(path,method,{name:name.value,section:section.value,subsection:sub.value,masterUid:uid.value.trim(),confirmed:verify.checked,revision:item.revision});
-    dialog.close();await refreshCards();
+    await call(path,method,{name:name.value,section:section.value,subsection:sub.value,recipeId:recipe.value,confirmed:verify.checked,revision:item.revision});
+    dialog.close();loaded=false;await open();
    }catch(e){if(dialog.open)error.textContent=e.message;else say(e.message);}finally{busy=false;}
   }
   const submit=node("button",null,"Save item");submit.type="submit";form.append(submit,button("Cancel",()=>dialog.close()));
@@ -91,7 +90,6 @@ export function mountFoodRecipeBook({call,$,say}){
    if(group&&group!==previous)card.append(node("h4",null,group));previous=group;
    const line=node("div","food-menu-line"),d=lookup.get(r.dishId);
    if(confirmed(r)&&d)line.append(detail({...d,name:r.name}));else line.append(node("strong",null,r.name),node("small",null,"Recipe match requires review"));
-   if(r.masterUid)line.append(node("small",null,r.masterUid));
    if(canEdit)line.append(button("Edit",()=>editCardItem(menu,r)));card.append(line);
   }
   return card;
@@ -100,7 +98,7 @@ export function mountFoodRecipeBook({call,$,say}){
   const target=root();if(!target)return;target.replaceChildren();switchMode();
   const term=search.toLocaleLowerCase("en-GB");
   if(mode==="dishes"){
-   const matched=dishes.filter(d=>[d.masterUid,d.name,d.category,d.subcategory,d.desc].join(" ").toLocaleLowerCase("en-GB").includes(term));
+   const matched=dishes.filter(d=>[d.name,d.category,d.subcategory,d.desc].join(" ").toLocaleLowerCase("en-GB").includes(term));
    text("food-recipe-count",matched.length+" unique Food dishes · One record shared across menus");
    target.append(dishList(matched));
    if(!matched.length)target.append(node("p","ops-work-note","No matching dishes in the connected Menu Studio master. Import and reconciliation are still required."));
@@ -109,7 +107,7 @@ export function mountFoodRecipeBook({call,$,say}){
    const lookup=new Map(dishes.map(d=>[d.id,d]));
    for(const menu of menus){
     if(menu.code){
-     if(![menu.title,...menu.dishes.flatMap(r=>[r.name,r.section,r.masterUid])].join(" ").toLocaleLowerCase("en-GB").includes(term))continue;
+     if(![menu.title,...menu.dishes.flatMap(r=>[r.name,r.section])].join(" ").toLocaleLowerCase("en-GB").includes(term))continue;
      target.append(workbookMenu(menu,lookup));shown++;continue;
     }
     const refs=(menu.dishes||[]).map(x=>({ref:x,dish:lookup.get(x.dishId)})).filter(x=>x.dish);
