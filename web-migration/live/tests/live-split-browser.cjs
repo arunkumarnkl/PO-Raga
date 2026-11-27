@@ -519,6 +519,10 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"Print order-to-Unit shortages",exact:true}).click();
  await page.getByText("No Unit shortages for this period.",{exact:true}).waitFor();
 }
+async function openPurchaseTab(page,target){
+ await page.locator('.ops-side-nav [data-ops-target="open-purchase-group"]').click();
+ await page.locator('[data-workspace-target="'+target+'"]').click();
+}
 async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.PO_TEST_CHROMIUM||undefined,args:["--no-sandbox"]});
@@ -585,7 +589,7 @@ async function verify(){
 
 
 
-  await page.locator('.ops-side-nav [data-ops-target="open-po"]').click();
+  await openPurchaseTab(page,"open-po");
   await upToDate();
   assert.equal(await $(".po-table-scroller").count(),0,"no nested table scroller");
   assert.equal(await $("#po-name").count(),0);
@@ -863,7 +867,7 @@ async function verify(){
   await warehouseCard.getByText("Delivery time: 18:30",{exact:true}).waitFor();
   assert.equal(creates,1);assert.equal(updates,1);
   await $("#po-save-status").getByText(order.number,{exact:false}).waitFor();
-  await page.locator('.ops-side-nav [data-ops-target="po-history-open"]').click();
+  await openPurchaseTab(page,"po-history-open");
   await $("#po-history").waitFor();
   await $("#po-workspace").waitFor({state:"hidden"});
   assert.equal(await $(".po-history-workspace").evaluate(el=>{
@@ -916,7 +920,7 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
   assert.equal(await $("#po-workspace").isVisible(),false);
-  await page.locator('.ops-side-nav [data-ops-target="open-po"]').click();
+  await openPurchaseTab(page,"open-po");
   await $("#po-workspace").waitFor();
   assert.equal(await $("#po-venue").inputValue(),"","Build PO starts a blank order");
   assert.equal(await $("#po-b").inputValue(),"0");
@@ -935,7 +939,7 @@ async function verify(){
   await context.addCookies([{name:"test-admin",value:"1",url:"http://127.0.0.1:"+server.address().port}]);
   const adminPage=await context.newPage();adminPage.setDefaultTimeout(8000);
   await adminPage.goto("http://127.0.0.1:"+server.address().port);
-  await adminPage.locator('.ops-side-nav [data-ops-target="po-history-open"]').click();
+  await openPurchaseTab(adminPage,"po-history-open");
   await openFolders(adminPage);
   adminPage.once("dialog",dialog=>dialog.accept());
   await adminPage.getByRole("button",{name:"Delete "+order.number}).click();
@@ -1088,7 +1092,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-po"]').click();
+  await openPurchaseTab(adminPage,"open-po");
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"sage");
   assert.equal(await adminPage.locator("#po-build-tabs").isVisible(),false);
@@ -1105,7 +1109,7 @@ async function verify(){
   await adminPage.locator("#admin-po-theme").selectOption("gold");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
   await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-po"]').click();
+  await openPurchaseTab(adminPage,"open-po");
   await adminPage.locator("#po-ribbon").waitFor();
   await adminPage.locator("#po-live-main").waitFor();
   assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"gold");
