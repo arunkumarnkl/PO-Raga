@@ -415,7 +415,7 @@ async function verifyPlanningHandoff(page,base){
  assert.match(print,/Planners.*Event Lead.*WP-21/s);
  await page.getByLabel("Report period",{exact:true}).selectOption("week");
  await page.getByRole("button",{name:"Back to Planning Sheet",exact:true}).click();
- await page.getByRole("button",{name:"CCLG PO",exact:true}).click();
+ await openPurchaseTab(page,"open-cclg");
  await agency.getByRole("heading",{name:"New CCLG PO",exact:true}).waitFor();
  await agency.getByLabel("Event name",{exact:true}).fill("Standalone browser order");
  await agency.getByLabel("Other venue",{exact:true}).fill("Example Hall");
