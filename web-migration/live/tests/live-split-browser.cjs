@@ -1073,7 +1073,8 @@ async function verify(){
   await adminPage.getByText("Recipe image updated.",{exact:true}).waitFor();
   assert.equal(photoSave.fingerprint,"52:12");
   assert.match(photoSave.data,/^data:image\/jpeg;base64,/);
-  await adminPage.getByRole("button",{name:"Recipe Book",exact:true}).click();
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
+  await adminPage.locator('[data-workspace-target="open-recipes"]').click();
   const card=adminPage.locator(".recipe-card").filter({hasText:"Virgin Mojito"});
   await card.getByText("Glassware",{exact:true}).waitFor();
   await card.getByText("Garnish",{exact:true}).waitFor();
