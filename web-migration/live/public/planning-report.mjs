@@ -12,8 +12,8 @@ function packages(event){
   const meal=label(session.name),mealKey=key(meal),entry=saved.get(mealKey)??(["breakfast","lunch"].includes(mealKey)?saved.get("breakfast + lunch"):null);
   if(!entry||!meal)continue;
   const base=label(entry.base);
-  if(base&&base!=="No drinks")rows.push(group(base,meal));
-  if(entry.alcohol===true)rows.push(group("Alcohol Package",meal));
+  if(base&&base!=="No drinks"&&(!entry.alcohol||!entry.tier))rows.push(group(entry.softTier||base,meal));
+  if(entry.alcohol===true)rows.push(group(entry.tier?"Alcohol · "+entry.tier:"Alcohol Package",meal));
   if(base==="No drinks"&&!entry.alcohol)rows.push(group("No package selected",meal));
  }
  return rows.length?rows:fallback("packages");

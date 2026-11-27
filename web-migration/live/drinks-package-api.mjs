@@ -1,4 +1,4 @@
-import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,normalizePackageRequest} from "./public/drinks-package-master.mjs";
+import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,normalizePackageRequest,buildApprovedPackagePlan} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix} from "./po-engine.mjs";
@@ -53,15 +53,30 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   }
   const eventId=path.match(/^\/api\/drinks-packages\/event\/([a-z0-9-]{1,64})$/i)?.[1];
   if(!eventId||!editor)return fail("ROLE_FORBIDDEN",403);
-  const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first(),event=JSON.parse(row?.payload||"{}").events?.find(e=>e.id===eventId);
+  const row=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first(),event=JSON.parse(row?.payload||"{}").events?.find(e=>e.id===eventId);
   if(!event||!admin&&!plannerOwnsEvent(session,event))return fail("EVENT_NOT_FOUND",404);
   const current=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
-  if(method==="GET")return json({ok:true,event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,revision:current?.revision||0});
+  if(method==="GET")return json({ok:true,event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,revision:current?.revision||0});
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
   if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
   const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
   const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
+  if(input.action==="approve"){
+   if(!current)return fail("SAVE_PACKAGE_DRAFT_FIRST",409);
+   const draft=JSON.parse(current.payload);if(draft.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);
+   const plan=buildApprovedPackagePlan(draft.selection,packages,event.sessions,{...options,requests:requestItems(options)});
+   if(plan.missing.length)return json({ok:false,error:"PACKAGE_MAPPING_OR_SELECTION_INCOMPLETE",details:plan.missing},422);
+   if(plan.selection.special.length&&input.reviewedSpecial!==true)return fail("REVIEW_SPECIAL_REQUESTS_FIRST");
+   const snapshot={...plan,missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision};
+   const state=JSON.parse(row.payload),target=state.events.find(e=>e.id===eventId);
+   target.approvedDrinksPackages=snapshot;
+   target.drinkPackages=Object.fromEntries((target.sessions||[]).map(s=>{const soft=plan.scopes.find(x=>x.type==="soft"&&x.sessions.includes(s.name)),alc=plan.scopes.find(x=>x.type==="alcohol"&&x.sessions.includes(s.name));return [s.name,{base:soft||alc?"Soft Drink Package":"No drinks",alcohol:!!alc,...(soft?{softTier:soft.name}:{}),...(alc?{tier:alc.name}:{})}];}));
+   target.readyRevision=0;target.readyStamp="";if(target.dispatch==="Printed")target.dispatch="Needs reprint";else if(target.dispatch==="Prepared")target.dispatch="Needs review";
+   const r=await db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=?").bind(JSON.stringify(state),session.id,row.revision,eventId,current.revision,current.payload,eventId,master.revision).run();
+   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
+   return json({ok:true,status:"Approved",warnings:plan.warnings});
+  }
   let raw=input.selection;
   if(input.receiptId){const receipt=await db.prepare("SELECT design_json FROM ms_design_submissions WHERE id=? AND menu_event_id=?").bind(input.receiptId,"unified-draft:"+eventId).first();if(!receipt)return fail("CLIENT_RECEIPT_NOT_FOUND",404);const evidence=JSON.parse(receipt.design_json);if(!evidence.proposals?.drinks||evidence.proposals.drinksRevision!==(current?.revision||0)||evidence.proposals.drinksMasterRevision!==master.revision)return fail("CLIENT_DRINKS_REQUEST_STALE",409);raw=evidence.proposals.drinks;}
   const selection=normalizePackageRequest(raw,packages,event.sessions.map(s=>s.name),requestItems(options));

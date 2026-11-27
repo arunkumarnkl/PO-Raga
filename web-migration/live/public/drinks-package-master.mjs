@@ -1571,7 +1571,7 @@ export function packageProjection(packages,showPrices=false){
 // A custom request is descriptive evidence, never a Product ID or quantity.
 export function normalizePackageRequest(raw,packages,sessions,requests=[]){
  if(!obj(raw)||!Array.isArray(raw.soft)||raw.soft.length>20||!Array.isArray(raw.special)||raw.special.length>30)throw Error("INVALID_PACKAGE_REQUEST");
- const available=packages.filter(p=>p.enabled),allowedSessions=new Set(sessions);
+ const available=packages.filter(p=>p.enabled!==false),allowedSessions=new Set(sessions);
  const pick=(x,type)=>{
   if(!obj(x)||!obj(x.selected))throw Error("INVALID_SELECTION");
   const p=available.find(p=>p.id===x.packageId&&p.type===type);if(!p)throw Error("INVALID_PACKAGE");
@@ -1594,4 +1594,67 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
   return {kind:x.kind,session:x.session,itemId:item.id,label:item.label,note};
  });
  return {alcohol,soft,special};
+}
+
+const normalizedName=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+const serviceMeal=s=>s==="Reception"||s==="Dinner";
+export function buildApprovedPackagePlan(selection,packages,sessions,options){
+ const sessionNames=sessions.map(s=>s.name),selected=normalizePackageRequest(selection,packages,sessionNames,options.requests||[]);
+ const items=[],scopes=[],warnings=[],missing=[];
+ const push=(choice,type,sessionList)=>{
+  const p=packages.find(x=>x.id===choice.packageId);
+  if(!p||!sessionList.length)throw Error("PACKAGE_SESSION_REQUIRED");
+  scopes.push({packageId:p.id,name:p.name,type,sessions:sessionList,price:p.price,tableWine:choice.tableWine===true});
+  for(const g of p.groups){
+   const labels=g.fixed?g.choices.map(c=>c.label):choice.selected[g.id]||[];
+   if(!g.fixed&&g.limit!==null&&labels.length!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
+   for(const label of labels){
+    const c=g.choices.find(x=>x.label===label);
+    const pool=g.kind==="recipe"?options.recipes:options.products;
+    const found=c.ref?pool.filter(x=>x.id===c.ref):pool.filter(x=>normalizedName(x.label)===normalizedName(label));
+    if(found.length!==1){missing.push(p.name+" / "+g.name+" / "+label+": map to an existing "+g.kind);continue;}
+    const target=found[0],item={packageId:p.id,groupId:g.id,group:g.name,kind:g.kind,label,ref:target.id,productName:target.label,category:target.category,sessions:sessionList,formula:g.formula,tableWine:choice.tableWine===true};
+    items.push(item);
+    if(g.formula.method==="manual-review"||g.kind==="recipe"&&g.formula.method!=="servings-per-guest")warnings.push(label+": review quantities / recipe servings in Drinks PO.");
+   }
+  }
+ };
+ if(selected.alcohol)push(selected.alcohol,"alcohol",sessionNames.filter(serviceMeal));
+ const covered=[];
+ for(const s of selected.soft){
+  if(selected.alcohol&&serviceMeal(s.session)){covered.push({session:s.session,packageId:s.packageId});continue;}
+  push(s,"soft",[s.session]);
+ }
+ if(selected.special.length)warnings.push("Special requests are recorded for review only; no extra purchase quantities are created automatically.");
+ return {selection:selected,scopes,items,covered,missing,warnings};
+}
+export function approvedPackageSummary(plan){
+ return (plan?.scopes||[]).map(s=>({name:s.name,sessions:s.sessions,tableWine:s.tableWine,items:(plan.items||[]).filter(i=>i.packageId===s.packageId&&i.sessions.some(x=>s.sessions.includes(x))).map(i=>({label:i.label,group:i.group}))}));
+}
+export function packagePOPrefill(plan,sessions,options){
+ const alcohol=[],drinks=[],juiceIds={},warnings=[...(plan?.warnings||[])],seen=new Set();
+ if(!plan)return {alcohol,drinks,juiceIds,warnings};
+ for(const i of plan.items||[]){
+  if(i.kind==="recipe"){
+   if(i.formula?.method!=="servings-per-guest")continue;
+   const servingSession=i.sessions.includes("Reception")?"Reception":i.sessions.includes("Dinner")?"Dinner":"";
+   const recipe=(options.recipes||[]).find(r=>r.name===i.productName),guest=sessions.find(s=>s.name===servingSession)?.pax;
+   if(!servingSession||!recipe||!Number.isFinite(guest)){warnings.push(i.label+": recipe/session needs review.");continue;}
+   const servings=Math.ceil(guest*i.formula.servingsPerGuest);if(servings>0)drinks.push({name:recipe.name,session:servingSession,servings});
+   continue;
+  }
+  const id=i.ref.replace(/^product:/,""),product=(options.alcohol||[]).find(p=>String(p.id)===id);
+  if(["welcome","beer","wine-red","wine-white","wine-rose","spirits","shots","shots-0","shots-1"].includes(i.groupId)){
+   if(!product){warnings.push(i.label+": not supported by current alcohol calculation catalogue.");continue;}
+   if(seen.has(id))continue;seen.add(id);
+   alcohol.push({id,service:i.groupId==="welcome"?"Reception Only":i.groupId.startsWith("wine-")?(i.tableWine?"On Table":"From Bar"):"Bar",override:null});
+  }else if(i.groupId==="table-juice"){
+   for(const meal of i.sessions)if(["Breakfast","Lunch","Dinner"].includes(meal)){
+    if((options.juices||[]).some(p=>String(p.id)===id))juiceIds[meal]=id;
+    else warnings.push(i.label+": no matching table juice option.");
+   }
+  }
+ }
+ warnings.push("Review soft drinks, water and mixers against selected products; existing meal formulas may include default brands. No arbitrary extra quantity has been added.");
+ return {alcohol,drinks,juiceIds,warnings:[...new Set(warnings)]};
 }

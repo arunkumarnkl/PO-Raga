@@ -84,9 +84,11 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       let share=saved.shareWithClient===true,prices=saved.showPrices===true;
       input(controls,"Enable client package selection",share,v=>share=v,"checkbox");input(controls,"Show client prices",prices,v=>prices=v,"checkbox");
       const collect=renderPackagePicker(picker,{packages:data.packages,sessions:event.event.sessions,requests:data.requests},saved.selection);
-      const status=make("p",saved.status||"Not saved");area.append(status);
+      const status=make("p",event.approved?.draftRevision===event.revision?"Approved":saved.status||"Not saved");area.append(status);
       if(receiptId&&id===requestedEventId)button(area,"Load client request into planner draft",async()=>{if(!window.confirm("Replace the current unapproved package draft with the client request?"))return;try{await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{receiptId,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});await loadEvent(id);}catch(e){status.textContent=e.message;}});
       button(area,"Save planner draft",async()=>{try{const selection=collect();const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{selection,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});event.revision=r.revision;status.textContent="Draft saved. Not released to PO.";}catch(e){status.textContent=e.message;}});
+      button(area,"Approve saved package draft",async()=>{if(!window.confirm("Approve the saved package selections for Event Sheet and PO review? Save any changes first. Special requests must be reviewed separately; they do not automatically create extra quantities."))return;try{const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{action:"approve",expectedRevision:event.revision,masterRevision:data.revision,reviewedSpecial:true});status.textContent="Approved. Linked PO requires review. "+(r.warnings||[]).join(" ");}catch(e){status.textContent=e.message+" — check saved selection limits and Admin product/recipe mappings.";}});
+
      }catch(e){if(turn===generation)area.replaceChildren(make("p",e.message));}}
      if(eventControl.value)await loadEvent(eventControl.value);
     }catch(e){body.replaceChildren(make("p",e.message));}

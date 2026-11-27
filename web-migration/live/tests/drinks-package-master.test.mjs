@@ -11,3 +11,5 @@ test("Per-meal soft choices and one alcohol tier; special requests cannot inject
  assert.throws(()=>normalizePackageRequest({...input,soft:[...input.soft,...input.soft]},DEFAULT_PACKAGES,["Lunch"]));
 });
 test("Admin master validates formula configuration and mapping shape",()=>{const p=structuredClone(DEFAULT_PACKAGES);p[0].groups[0].limit=100;assert.throws(()=>normalizePackageMaster(p));const q=structuredClone(DEFAULT_PACKAGES);q[0].groups[0].formula={method:"servings-per-guest",servingsPerGuest:2};assert.throws(()=>normalizePackageMaster(q));});
+
+test("Client-safe package projection can be selected without exposing internal product mappings",()=>{const result=normalizePackageRequest({alcohol:{packageId:"gold",selected:{beer:["Corona"]}},soft:[],special:[]},packageProjection(DEFAULT_PACKAGES),["Dinner"]);assert.equal(result.alcohol.packageId,"gold");});
