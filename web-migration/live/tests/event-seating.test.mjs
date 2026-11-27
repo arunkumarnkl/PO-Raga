@@ -28,3 +28,11 @@ test("Event Sheet prints the same revision-linked dish and meal allergen summary
  const stale=eventSheetPrintDocument("planner",e,{...sheet,menuReview:{...sheet.menuReview,sourceRevision:1}});assert.doesNotMatch(stale,/Sample dish/);assert.match(stale,/summary unavailable/);
  assert.doesNotMatch(eventSheetPrintDocument("operations",e,{...sheet,status:"Draft"}),/Sample dish/);
 });
+
+test("Session-wise package lists deduplicate labels and do not show other session choices",()=>{
+ const e={id:"e",sessions:[{name:"Lunch",pax:100},{name:"Dinner",pax:200}]},sheet={revision:1,status:"Draft",data:{approvedDrinksPackages:[{name:"Diamond",sessions:["Dinner"],items:[{group:"Beer",label:"Peroni"},{group:"Beer",label:"Peroni"}]}],hallSetup:[{session:"",activity:"Stage rehearsal",notes:"Check microphones"}],supplierPlan:[{kind:"DJ",supplier:"Example DJ",contact:"Contact",phone:"01234 567890",email:"dj@example.invalid"}]}};
+ const h=eventSheetPrintDocument("planner",e,sheet);assert.match(h,/Stage rehearsal/);assert.match(h,/Check microphones/);assert.match(h,/Example DJ/);assert.match(h,/01234 567890/);assert.equal((h.match(/Peroni/g)||[]).length,1);
+ assert.match(h,/Lunch[^]*No approved item list recorded[^]*Dinner[^]*Peroni/);
+ const client=eventSheetPrintDocument("client",e,sheet);assert.doesNotMatch(client,/dj@example.invalid/);
+ assert.match(eventSectionPrintDocument("hall-setup",e,sheet),/Stage rehearsal/);
+});

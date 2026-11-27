@@ -139,8 +139,8 @@ function validEventSheetLogistics(data){
    return text(v,spec)!==null;
   })));
  return rowSet("itinerary",80,{start:"time",end:"time",activity:180,session:80,hall:100,team:80,notes:500})&&
-  rowSet("hallSetup",40,{session:80,hall:100,tables:"int",layout:80,seating:140,stage:140,equipment:200,notes:400})&&
-  rowSet("supplierPlan",80,{kind:80,supplier:160,status:80,arrival:"time",collection:"time",contact:160,notes:400});
+  rowSet("hallSetup",40,{session:80,activity:180,hall:100,tables:"int",layout:80,seating:140,stage:140,equipment:200,notes:400})&&
+  rowSet("supplierPlan",80,{kind:80,supplier:160,supplierId:80,status:80,arrival:"time",collection:"time",contact:160,phone:50,email:180,notes:400});
 }
 function sheetPlanningSource(found){
  const event=found.event,data=found.data;
@@ -545,7 +545,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(!canPlannerEdit(session,access,found.event)){
     if(access.role==="GM"&&prev?.status==="Final")projected.seating=withoutGuestNames(projected.seating||[]);else delete projected.seating;
    }
-   return reply({ok:true,event:await details(db,found.event),source:canPlannerEdit(session,access,found.event)?sheetPlanningSource(found):null,sheet:prev?{revision:prev.revision,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
+   let source=null;
+   if(canPlannerEdit(session,access,found.event)){
+    source=sheetPlanningSource(found);
+    const lookup=await loadLookupMasters(db);
+    const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
+    source.supplierDirectory=(lookup.vendors||[]).filter(v=>v.vendor_name&&v.id!=null).map(v=>({id:clean("vendor-"+String(v.id).replace(/\.0+$/,""),80),name:clean(v.vendor_name,160),contact:clean(v.contact1_name||v.contact2_name,160),phone:clean(v.contact1_phone||v.contact2_phone,50),email:clean(v.contact1_email||v.contact2_email,180)}));
+   }
+   return reply({ok:true,event:await details(db,found.event),source,sheet:prev?{revision:prev.revision,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);

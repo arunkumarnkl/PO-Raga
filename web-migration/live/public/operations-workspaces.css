@@ -340,3 +340,13 @@
 .ops-event-sheet-layout .ops-event-floor-only>:not(form),.ops-event-sheet-layout .ops-event-floor-only form>:not([data-event-floor-only]){display:none!important}
 .ops-event-sheet-layout .ops-event-menu-tabs{gap:5px;flex-wrap:wrap}
 .ops-event-sheet-layout .ops-event-menu-tabs button{border-radius:4px;min-height:28px}
+
+/* Structured sheet: editable cells look like text until focused. */
+.ops-event-sheet-layout [data-ops-form="event"] :is(input:not([type=checkbox]),select,textarea){border:1px solid transparent!important;border-radius:2px!important;background:transparent!important;box-shadow:none!important;color:var(--ui-text,#111)!important;min-height:26px}
+.ops-event-sheet-layout [data-ops-form="event"] :is(input:not([type=checkbox]),select,textarea):hover{border-color:var(--ui-border,#bbb)!important}
+.ops-event-sheet-layout [data-ops-form="event"] :is(input:not([type=checkbox]),select,textarea):focus{outline:2px solid var(--ui-text,#222);outline-offset:1px;border-color:var(--ui-border,#bbb)!important}
+.ops-event-sheet-layout .ops-event-line-table td{white-space:normal;vertical-align:top}
+.ops-event-sheet-layout .ops-event-contact-cell input{display:block;max-width:185px!important;width:100%;margin-bottom:2px}
+.ops-event-sheet-layout .ops-drinks-session{border:1px solid var(--ui-border,#aaa);border-radius:4px;padding:8px;margin:6px 0}
+.ops-drinks-session ul{margin:4px 0;padding-left:18px;overflow-wrap:anywhere}
+.ops-drinks-session li{margin:2px 0}

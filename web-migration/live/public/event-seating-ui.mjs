@@ -140,6 +140,16 @@ export function bindFloorEditor(root,remembered={},onScope=()=>{}){
 
 // Explicit, recipient-specific projections of saved Event Sheet data.
 // No finance, commercial rates, guest names or raw client approval evidence.
+export function drinksSessionList(sessions,packages){
+ const rows=Array.isArray(sessions)?sessions:[],plans=Array.isArray(packages)?packages:[];
+ return rows.map(s=>{
+  const chosen=plans.filter(p=>Array.isArray(p.sessions)&&p.sessions.includes(s.name));
+  const groups=new Map();
+  for(const p of chosen)for(const i of p.items||[]){if(!groups.has(i.group))groups.set(i.group,new Set());groups.get(i.group).add(i.label);}
+  const details=[...groups].map(([group,items])=>'<li><strong>'+esc(group)+':</strong> '+[...items].map(esc).join(', ')+'</li>').join('');
+  return '<section class="ops-drinks-session"><h4>'+esc(s.name)+' · '+esc(s.pax??0)+' guests'+(s.hall?' · '+esc(s.hall):'')+'</h4><p><strong>'+esc(chosen.map(p=>p.name).join(' + ')||s.pack||'Not recorded')+'</strong>'+(chosen.some(p=>p.tableWine)?' · Wine on tables':'')+'</p>'+(details?'<ul>'+details+'</ul>':'<p>No approved item list recorded for this session.</p>')+'</section>';
+ }).join('');
+}
 export function eventSheetPrintDocument(kind,event,sheet){
  if(!['planner','client','venue','operations','staffing'].includes(kind))throw Error("Unknown Event Sheet print version.");
  if(!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");
@@ -160,7 +170,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
  sections.push(table("Itinerary / run sheet",["Start","End","Activity","Meal / hall",...(internal?["Team"]:[])],rows(d.itinerary).map(x=>[x.start,x.end,x.activity,[x.session,x.hall].filter(Boolean).join(" / "),...(internal?[x.team]:[])])));
  if(internal)sections.push(para("Run sheet",d.runSheet));
  if(!preliminary){
-  sections.push(table("Hall setup",["Meal / hall","Tables","Layout","Seating","Stage / bar","Equipment"],rows(d.hallSetup).map(x=>[[x.session,x.hall].filter(Boolean).join(" / "),x.tables,x.layout,x.seating,x.stage,x.equipment])));
+  sections.push(table("Setup instructions — meal / activity",["Meal / activity","Hall","Tables","Layout / seating","Stage / bar","Equipment / instructions"],rows(d.hallSetup).map(x=>[[x.session,x.activity].filter(Boolean).join(" / "),x.hall,x.tables,[x.layout,x.seating].filter(Boolean).join(" · "),x.stage,[x.equipment,x.notes].filter(Boolean).join(" · ")])));
   if(rows(d.seating).length)sections.push('<p class="document-reference">Floor Plan — separate document. Use the Floor Plan tab to print the saved schematic for this event.</p>');
   if(internal||venue)sections.push(para("Setup instructions",d.venueNotes),para("Seating instructions",d.seatingNotes));
   if(internal||client){
@@ -175,9 +185,9 @@ export function eventSheetPrintDocument(kind,event,sheet){
    if(internal)sections.push(para("Chef / dietary instructions",d.specialRequests));
    if(client)sections.push(para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & ")));
   }
-  if(internal||client)sections.push(table("Drinks package",["Meal","Guests","Package"],sessions.map(x=>[x.name,x.pax,x.pack])));
+  if(internal||client)sections.push('<section><h2>Drinks packages — selected items by session</h2>'+drinksSessionList(sessions,d.approvedDrinksPackages)+'</section>');
   if(internal){sections.push(para("Packages / service",d.packageNotes),para("Staff briefing",d.staffingBriefing),para("Staffing / transport",d.staffingNotes));}
-  if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Status","Arrival","Collection"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,x.status,x.arrival,x.collection])));
+  if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Contact","Status","Arrival","Collection","Instructions"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,[x.contact,x.phone,x.email].filter(Boolean).join(" · "),x.status,x.arrival,x.collection,x.notes])));
   if(venue)sections.push('<p>Use the separate Venue Mis-en-place Sheet for venue-provided CCLG equipment and quantities.</p>');
  }
  return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title><style>@page{size:A4 portrait;margin:11mm}*{box-sizing:border-box}body{font:11px/1.35 Arial,sans-serif;color:#111;margin:0}h1{font-size:22px;margin:0 0 5px}h2{font-size:14px;margin:0 0 6px;padding-bottom:4px;border-bottom:1px solid #888;break-after:avoid}h4{font-size:12px;margin:0 0 4px;break-after:avoid}section{border:1px solid #888;border-radius:3px;padding:7px;margin:0 0 8px;min-width:0}table{width:100%;border-collapse:collapse;margin:0}th,td{border:1px solid #bbb;padding:4px 5px;vertical-align:top;overflow-wrap:anywhere;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 7px}body>p{border:1px solid #aaa;border-radius:3px;padding:5px 7px}.event-menu-summary{break-before:auto}.ops-inline-menu-head,.ops-inline-meal-total{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:baseline}.ops-inline-menu-meal{margin:6px 0;border:1px solid #aaa;padding:5px}.ops-inline-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}.ops-inline-menu-dish{display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid #ccc;min-width:0;overflow-wrap:anywhere;break-inside:avoid}.ops-inline-menu-dish small,.ops-inline-meal-total small,.ops-work-note{font-size:10px}.ops-inline-meal-total{margin-top:5px;break-inside:avoid}.ops-inline-meal-total strong{flex-basis:100%}.ops-menu-declared,.ops-menu-may{color:#111}.document-reference{font-size:10px}@media print{button{display:none}}</style><body>'+sections.join("")+'<button id="print-event-sheet">Print / Save PDF</button></body></html>';
@@ -186,10 +196,9 @@ export function eventSectionPrintDocument(kind,event,sheet){
  if(!['hall-setup','drinks-package'].includes(kind)||!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");
  const d=sheet.data||{},info=d.eventInfo||{},sessions=Array.isArray(info.sessions)?info.sessions:(event.sessions||[]),final=sheet.status==='Final'&&sheet.plannerApproved===true&&sheet.clientApproved===true;
  const title=kind==='hall-setup'?'Hall setup':'Drinks package';
- const head=kind==='hall-setup'?['Hall','Tables','Layout / seating','Stage / bar','Equipment / setup']:['Hall','Guests','Package'];
+ const head=kind==='hall-setup'?['Activity','Hall','Tables','Layout / seating','Stage / bar','Equipment / setup']:['Hall','Guests','Package'];
  const group=(name,rows)=>'<section><h2>'+esc(name)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
- let body=kind==='hall-setup'?[...new Set([...(sessions.map(s=>s.name)),...(Array.isArray(d.hallSetup)?d.hallSetup:[]).map(x=>x.session)].filter(Boolean))].map(name=>group(name,(Array.isArray(d.hallSetup)?d.hallSetup:[]).filter(x=>x.session===name).map(x=>[x.hall,x.tables,[x.layout,x.seating].filter(Boolean).join(' · '),x.stage,[x.equipment,x.notes].filter(Boolean).join(' · ')]))).join(''):sessions.map(s=>group(s.name,[[s.hall,s.pax,s.pack||'Not recorded']])).join('');
- if(kind==='drinks-package'&&Array.isArray(d.approvedDrinksPackages))for(const p of d.approvedDrinksPackages)body+='<section><h2>'+esc(p.name+' · '+p.sessions.join(', '))+'</h2><p>'+esc(p.items.map(i=>i.group+': '+i.label).join(' · '))+'</p></section>';
+ let body=kind==='hall-setup'?[...new Set([...(sessions.map(s=>s.name)),...(Array.isArray(d.hallSetup)?d.hallSetup:[]).map(x=>x.session||'General / activity')].filter(Boolean))].map(name=>group(name,(Array.isArray(d.hallSetup)?d.hallSetup:[]).filter(x=>(x.session||'General / activity')===name).map(x=>[x.activity,x.hall,x.tables,[x.layout,x.seating].filter(Boolean).join(' · '),x.stage,[x.equipment,x.notes].filter(Boolean).join(' · ')]))).join(''):drinksSessionList(sessions,d.approvedDrinksPackages);
  return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>@page{size:A4 portrait;margin:12mm}body{font:12px Arial,sans-serif;color:#111}h1{font-size:22px}h2{font-size:15px;break-after:avoid}table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{border:1px solid #999;padding:5px;vertical-align:top;overflow-wrap:anywhere}thead{display:table-header-group}tr,section{break-inside:avoid}.two-col{column-count:2;column-gap:8mm}@media print{button{display:none}}</style><body><h1>'+title+'</h1><p>'+esc([event.no||event.id,event.date,event.venue].filter(Boolean).join(' · '))+' · Revision '+sheet.revision+'</p><p><strong>'+(final?'FINAL — approved Event Sheet':'DRAFT — not approved for service')+'</strong></p><div class="'+(kind==='drinks-package'&&sessions.length>2?'two-col':'')+'">'+body+'</div><p>'+(kind==='drinks-package'?'Package selections only. Use the linked Drinks PO for quantities and procurement.':'Use the separate Venue Mis-en-place Sheet for venue equipment quantities.')+'</p><button id="print-event-sheet">Print / Save PDF</button></body></html>';
 }
 export function openEventSheetPrint(kind,event,sheet,popup){

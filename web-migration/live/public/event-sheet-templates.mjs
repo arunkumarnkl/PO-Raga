@@ -128,7 +128,7 @@ export function reuseEventSheetSections(source,active,selected=[]){
  }
  if(selected.includes("hallSetup")){
   result.hallSetup=cleanRows("hallSetup",40).map(row=>({
-   session:String(row.session||"").slice(0,80),hall:"",tables:"",layout:String(row.layout||"").slice(0,80),
+   session:String(row.session||"").slice(0,80),...(row.activity?{activity:String(row.activity).slice(0,180)}:{}),hall:"",tables:"",layout:String(row.layout||"").slice(0,80),
    seating:"",stage:String(row.stage||"").slice(0,140),equipment:String(row.equipment||"").slice(0,200),
    notes:"Review layout and venue facilities"
   }));

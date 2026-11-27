@@ -2,6 +2,7 @@ import {makeRendererPreviewPackage} from "./menu-renderer-preview-package.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
+import {drinksSessionList} from "./event-seating-ui.mjs";
 import {drinksReconciliationMarkup} from "./drinks-reconciliation.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {renderSeatingEditor,readSeating,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
@@ -513,7 +514,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),sessions:namedSessions};
  }
  function eventSheetLogistics(e,data,source={}){
-  const origin=Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[];
+  const origin=Array.isArray(data.eventInfo?.sessions)?data.eventInfo.sessions:Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[];
   const sessionNames=[...new Set(origin.map(x=>x.name).filter(Boolean))];
   const optionList=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
   const rowsOr=(key,fallback)=>Array.isArray(data[key])?data[key]:fallback;
@@ -521,7 +522,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const itinerary=rowsOr("itinerary",suggested.itinerary);
   const halls=rowsOr("hallSetup",suggested.hallSetup);
   const suppliers=rowsOr("supplierPlan",[]);
-  const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","Other"];
+  const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
   const itineraryRows=itinerary.map((x,i)=>'<tr data-itinerary-row="'+i+'">'+
    '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"></td>'+
@@ -533,7 +534,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes||"")+'"></td>'+
    '<td><button type="button" data-ops-action="remove-itinerary" data-index="'+i+'" aria-label="Remove itinerary row">×</button></td></tr>');
   const hallRows=halls.map((x,i)=>'<tr data-hall-row="'+i+'">'+
-   '<td><select name="hallSession" aria-label="Hall meal">'+optionList(sessionNames,x.session)+'</select></td>'+
+   '<td><select name="hallSession" aria-label="Hall meal">'+opt("","General / activity",x.session||"")+optionList(sessionNames,x.session)+'</select></td>'+
+   '<td><input name="hallActivity" list="ops-setup-activities" maxlength="180" value="'+esc(x.activity||"")+'" placeholder="e.g. Stage setup" aria-label="Setup activity"></td>'+
    '<td><input name="hallName" list="ops-event-hall-list" maxlength="100" value="'+esc(x.hall||"")+'" aria-label="Hall name"></td>'+
    '<td><input name="hallTables" type="number" min="0" max="3000" step="1" placeholder="Not set" value="'+esc(x.tables??"")+'" aria-label="Number of tables"></td>'+
    '<td><select name="hallLayout" aria-label="Hall layout">'+opt("","Choose",x.layout||"")+optionList(["Banquet","Round tables","Long tables","Theatre","Standing","Mixed","Other"],x.layout)+'</select></td>'+
@@ -544,13 +546,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<td><button type="button" data-ops-action="remove-hall" data-index="'+i+'" aria-label="Remove hall setup row">×</button></td></tr>');
   const bookingRows=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.status||"Not set")+'</td><td>'+esc(x.supplier||"Not assigned")+'</td></tr>');
   if(source.drinkSupplier||source.drinkOrder)bookingRows.push('<tr><td>Drinks PO</td><td>'+esc(source.drinkOrder||"Not set")+'</td><td>'+esc(source.drinkSupplier||"Not assigned")+'</td></tr>');
+  const directory=Array.isArray(source.supplierDirectory)?source.supplierDirectory:[];
   const supplierRows=suppliers.map((x,i)=>'<tr data-supplier-row="'+i+'">'+
    '<td><select name="supplierKind">'+optionList(types,x.kind||"Other")+'</select></td>'+
-   '<td><input name="supplierName" list="ops-event-supplier-list" maxlength="160" placeholder="Search supplier name" value="'+esc(x.supplier||"")+'"></td>'+
+   '<td><select name="supplierId" aria-label="Choose supplier from master">'+opt("","Manual / existing name",x.supplierId||"")+(x.supplierId&&!directory.some(v=>v.id===x.supplierId)?opt(x.supplierId,(x.supplier||"Saved supplier")+" (unavailable)",x.supplierId):"")+directory.map(v=>opt(v.id,v.name,x.supplierId||"")).join("")+'</select><input name="supplierName" list="ops-event-supplier-list" maxlength="160" placeholder="Supplier name" value="'+esc(x.supplier||"")+'"></td>'+
    '<td><select name="supplierStatus">'+optionList(statuses,x.status||"To confirm")+'</select></td>'+
    '<td><input name="supplierArrival" type="time" value="'+esc(x.arrival||"")+'" aria-label="Supplier delivery time"></td>'+
    '<td><input name="supplierCollection" type="time" value="'+esc(x.collection||"")+'" aria-label="Supplier collection time"></td>'+
-   '<td><input name="supplierContact" maxlength="160" value="'+esc(x.contact||"")+'" aria-label="Supplier contact"></td>'+
+   '<td class="ops-event-contact-cell"><input name="supplierContact" maxlength="160" value="'+esc(x.contact||"")+'" placeholder="Contact name" aria-label="Supplier contact"><input name="supplierPhone" maxlength="50" value="'+esc(x.phone||"")+'" placeholder="Telephone" aria-label="Supplier phone"><input name="supplierEmail" maxlength="180" value="'+esc(x.email||"")+'" placeholder="Email" aria-label="Supplier email"></td>'+
    '<td><input name="supplierNotes" maxlength="400" value="'+esc(x.notes||"")+'" aria-label="Supplier notes"></td>'+
    '<td><button type="button" data-ops-action="remove-supplier" data-index="'+i+'" aria-label="Remove supplier entry">×</button></td></tr>');
   const previewSessions=origin.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.pax??0)+'</td><td>'+esc(x.hall||e.hall||"Not set")+'</td><td>'+esc(x.pack||"Not recorded")+'</td></tr>');
@@ -564,24 +567,25 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    table(["Start","End","Activity / itinerary","Meal","Hall","Team","Instructions",""],itineraryRows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'</div></details></section>'+
-   '<section class="ops-work-panel ops-event-logistics"><details><summary>Hall Setup &amp; Venue Instructions</summary>'+
+   '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
    '<p class="ops-work-note">Hall names are prefilled from Planning. Only enter additional layout information; existing CCLG/venue routes remain unchanged.</p>'+
    '<div class="ops-work-fields"><label class="ops-work-full">Seating and table layout instructions<textarea name="seatingNotes" rows="2" maxlength="1800">'+esc(data.seatingNotes||"")+'</textarea></label></div>'+
-   table(["Meal","Hall","Tables","Layout","Seating","Stage / bar","Equipment","Notes",""],hallRows,"ops-event-line-table")+
+   '<datalist id="ops-setup-activities">'+[...new Set(itinerary.map(x=>x.activity).filter(Boolean))].map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
+   table(["Meal","Activity / setup","Hall","Tables","Layout","Seating","Stage / bar","Equipment","Instructions",""],hallRows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-hall","+ Add hall setup",false]])+'<button type="button" data-ops-action="print-event-sheet:hall-setup"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Hall Setup (A4)</button></div>'+
    '<label class="ops-work-full">Venue setup / access / restrictions<textarea name="venueNotes" maxlength="1800" rows="2">'+esc(data.venueNotes||"")+'</textarea></label>'+
    '</details></section>'+
-   '<section class="ops-work-panel ops-event-logistics"><details><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
+   '<section class="ops-work-panel ops-event-logistics"><details open><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
    '<p class="ops-work-note">Confirmed planning bookings are shown below. Extra coordination entries are Event Sheet notes, not supplier purchase orders or automatic booking changes.</p>'+
    table(["Booking type","Planning status","Assigned supplier"],bookingRows)+
    '<datalist id="ops-event-supplier-list">'+(source.suppliers||[]).map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    table(["Type","Supplier","Status","Delivery","Collection","Contact","Instructions",""],supplierRows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-supplier","+ Add supplier / delivery",false]])+'</div>'+
    '<label class="ops-work-full">Supplier handover notes<textarea name="supplierNotes" maxlength="1800" rows="2">'+esc(data.supplierNotes||"")+'</textarea></label></details></section>'+
-   '<section class="ops-work-panel ops-event-logistics"><details><summary>Packages, Staffing &amp; Department Handover</summary>'+
+   '<section class="ops-work-panel ops-event-logistics"><details open><summary>Packages, Staffing &amp; Department Handover</summary>'+
    '<p class="ops-work-note">Guest counts, drink packages and staffing status are already held in Planning. Editing the notes below does not change the linked Drinks/CCLG POs or staffing calculations.</p>'+
    table(["Meal","Guests","Hall","Drinks package"],previewSessions)+
-   (data.approvedDrinksPackages||[]).map(p=>'<section class="ops-work-subpanel"><h4>'+esc(p.name+' · '+p.sessions.join(', '))+'</h4><p>'+esc(p.items.map(i=>i.group+': '+i.label).join(' · '))+'</p></section>').join("")+
+   drinksSessionList(origin,data.approvedDrinksPackages)+
    '<button type="button" data-ops-action="open-drinks-package-planner">Plan / approve drinks packages</button>'+
    '<div class="ops-work-actions"><button type="button" data-ops-action="print-event-sheet:drinks-package"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Drinks Package (A4)</button></div>'+
    '<p class="ops-work-note"><strong>Staffing status:</strong> '+esc(source.staffing?.status||"Not set")+(counts?' · '+counts:"")+'</p>'+
@@ -598,14 +602,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    hall:value(tr,"itinHall"),team:value(tr,"itinTeam"),notes:value(tr,"itinNotes")
   })).filter(x=>x.activity||x.start||x.end||x.notes);
   const hallSetup=[...form.querySelectorAll("[data-hall-row]")].map(tr=>({
-   session:value(tr,"hallSession"),hall:value(tr,"hallName"),tables:value(tr,"hallTables")===""?"":Number(value(tr,"hallTables")),
+   session:value(tr,"hallSession"),activity:value(tr,"hallActivity"),hall:value(tr,"hallName"),tables:value(tr,"hallTables")===""?"":Number(value(tr,"hallTables")),
    layout:value(tr,"hallLayout"),seating:value(tr,"hallSeating"),stage:value(tr,"hallStage"),
    equipment:value(tr,"hallEquipment"),notes:value(tr,"hallNotes")
-  })).filter(x=>x.session||x.hall||x.notes);
+  })).filter(x=>x.session||x.activity||x.hall||x.notes||x.equipment||x.stage||x.seating);
   const supplierPlan=[...form.querySelectorAll("[data-supplier-row]")].map(tr=>({
-   kind:value(tr,"supplierKind"),supplier:value(tr,"supplierName"),status:value(tr,"supplierStatus"),
+   kind:value(tr,"supplierKind"),supplier:value(tr,"supplierName"),supplierId:value(tr,"supplierId"),status:value(tr,"supplierStatus"),
    arrival:value(tr,"supplierArrival"),collection:value(tr,"supplierCollection"),
-   contact:value(tr,"supplierContact"),notes:value(tr,"supplierNotes")
+   contact:value(tr,"supplierContact"),phone:value(tr,"supplierPhone"),email:value(tr,"supplierEmail"),notes:value(tr,"supplierNotes")
   })).filter(x=>x.supplier||x.notes);
   return {itinerary,hallSetup,supplierPlan,floorPlanRef:field("floorPlanRef"),seatingPlanRef:field("seatingPlanRef"),
    seatingNotes:field("seatingNotes"),venueNotes:field("venueNotes"),supplierNotes:field("supplierNotes"),
@@ -965,6 +969,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  async function change(ev){
   const t=ev.target;
   if(t.matches("[data-blue-qty]")){await saveBlueQuantity(t);return;}
+  if(t.matches('[name="supplierId"]')){
+   const row=t.closest("[data-supplier-row]"),v=state.sheet?.source?.supplierDirectory?.find(x=>x.id===t.value);
+   if(row&&v)for(const [field,key] of [["supplierName","name"],["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]])row.querySelector('[name="'+field+'"]').value=v[key]||"";
+   return;
+  }
+  if(t.matches('[name="supplierName"]')){
+   const row=t.closest("[data-supplier-row]"),matches=(state.sheet?.source?.supplierDirectory||[]).filter(v=>v.name.toLowerCase()===t.value.trim().toLowerCase());
+   if(row){const pick=row.querySelector('[name="supplierId"]');if(matches.length===1){pick.value=matches[0].id;for(const [field,key] of [["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]]){const input=row.querySelector('[name="'+field+'"]');if(!input.value)input.value=matches[0][key]||"";}}else pick.value="";}
+   return;
+  }
   if(t.matches('[name="eventType"]')){
    const root=host(),display=root?.querySelector("[data-ops-event-type-desc]");
    if(display)display.textContent=t.value?eventTypeDescription(t.value):"Select an event type to receive suggested activities";
@@ -1283,8 +1297,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
      const list=a.includes("itinerary")?draft.itinerary:a.includes("hall")?draft.hallSetup:draft.supplierPlan;
      if(a.startsWith("add-")){
       if(a==="add-itinerary")list.push({start:"",end:"",activity:"",session:"",hall:e?.hall||"",team:"Operations",notes:""});
-      if(a==="add-hall")list.push({session:e?.sessions?.[0]?.name||"",hall:e?.hall||"",tables:"",layout:"",seating:"",stage:"",equipment:"",notes:""});
-      if(a==="add-supplier")list.push({kind:"Other",supplier:"",status:"To confirm",arrival:"",collection:"",contact:"",notes:""});
+      if(a==="add-hall")list.push({session:draft.eventInfo?.sessions?.[0]?.name||"",activity:"",hall:draft.eventInfo?.hall||e?.hall||"",tables:"",layout:"",seating:"",stage:"",equipment:"",notes:""});
+      if(a==="add-supplier")list.push({kind:"Other",supplier:"",supplierId:"",status:"To confirm",arrival:"",collection:"",contact:"",phone:"",email:"",notes:""});
      }else{
       const index=Number(b.dataset.index);
       if(!Number.isSafeInteger(index)||index<0||index>=list.length)return;
