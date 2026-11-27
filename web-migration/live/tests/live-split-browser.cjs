@@ -383,13 +383,13 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await barCount.inputValue(),"");
  await agency.getByRole("button",{name:"Use and confirm Bar Staff count",exact:true}).click();
  assert.equal(await barCount.inputValue(),"2");
- await agency.getByRole("button",{name:"Staff & Shifts",exact:true}).click();
+ assert.equal(await agency.locator("[data-staff-tab]").count(),0,"No separate staffing tabs");
  await agency.getByRole("button",{name:"+ Add bar shift",exact:true}).click();
  assert.equal(await agency.getByLabel("Bar start",{exact:true}).inputValue(),"00:05");
  await agency.getByLabel("Bar start",{exact:true}).fill("20:00");
  await agency.getByLabel("Bar finish",{exact:true}).fill("00:00");
  await agency.locator('select[name="agency"]').selectOption({label:"Example Agency"});
- await agency.getByText("Other staffing roles",{exact:true}).click();
+ assert.equal(await agency.locator(".staff-live-table").count(),1,"All staffing rows use one table");
  await agency.getByLabel("Bartender required",{exact:true}).fill("3");
  await agency.getByRole("button",{name:"Save staffing",exact:true}).click();
  await page.getByText("Staffing updated.",{exact:true}).waitFor();
