@@ -11,23 +11,54 @@ const replies=(data,status=200)=>new Response(JSON.stringify(data),{status,heade
 const dateLabel=date=>date.split("-").reverse().join("/");
 const shortEvent=(ev,venue)=>[dateLabel(ev.date),ev.no?"Event "+ev.no:"",venue?.name,ev.title].filter(Boolean).join(" · ");
 const digest=async route=>sha256Hex(JSON.stringify(route));
-function staffEventText(ev,data,venue){
+// Route each saved staffing allocation to its own agency. Never include another
+// agency's staffing counts or shifts in the recipient's draft.
+export function staffingAgencyAllocations(ev,data,venue,masters={}){
  const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
- const suggested=M.staffingSuggestions(data,ev);
- const roles=E.staffRoles(ev.staffing).flatMap(role=>{
-  const kind=Object.keys(M.staffingRoles).find(key=>M.staffingRoles[key]===role);
-  if(kind&&M.staffingReviewState(ev.staffing,suggested[kind],kind)==="stale")return [role+" needs review"];
-  const count=E.staffCount(ev.staffing,role);
-  return count?[role+" "+count]:[];
- });
- const sessions=ev.sessions.map(s=>s.name+" "+s.pax+" guests").join(", ");
- const manager=data.staffRecords?.find(r=>r.id===ev.staffing?.managerId)?.name;
- const shifts=[["Floor staff",ev.waiterShifts||[]],["Bar staff",ev.barShifts||[]]].flatMap(([role,rows])=>{
-  const kind=role==="Bar staff"?"bar":"floor";
-  if(M.staffingReviewState(ev.staffing,suggested[kind],kind)==="stale")return [];
-  return rows.map(s=>role+" "+s.count+" · "+s.start+"–"+s.end+" · "+M.actualShift(s).breakMinutes+" min break");
- });
- return [shortEvent(ev,venue),sessions,roles.join(", ")||"Staff numbers not entered",...shifts,manager?"Manager: "+manager:""].filter(Boolean).join("\n");
+ const staff=ev.staffing||{},suggested=M.staffingSuggestions(data,ev),groups=new Map(),warnings=[];
+ const managerDirectory=[...(data.staffRecords||[]),...(data.teams||[]).flatMap(t=>(t.managerProfiles||[]).map(m=>({...m,agencyId:t.id,agency:t.name})))];
+ const people=masters.contacts||data.people||[];
+ const planner=people.find(p=>String(p.id)===String(ev.plannerId));
+ const plannerName=planner?.name||planner?.contact_name||planner?.contactName||"Not assigned";
+ const managerEntries=[...(staff.managerId?[{managerId:staff.managerId,managerShift:staff.managerShift||"Single"}]:[]),...(staff.managerAssignments||[])];
+ const managerNames=managerEntries.map(x=>managerDirectory.find(m=>m.id===x.managerId)?.name).filter(Boolean);
+ const assignedAgency=record=>record?.agencyId||(record?.agency?(data.teams||[]).find(t=>M.norm(t.name)===M.norm(record.agency))?.id:"");
+ const add=(agencyId,line)=>{
+  if(!(data.teams||[]).some(t=>t.id===agencyId)){warnings.push(shortEvent(ev,venue)+" · "+line+" has no valid staffing agency; not emailed.");return;}
+  if(!groups.has(agencyId))groups.set(agencyId,[]);
+  groups.get(agencyId).push(line);
+ };
+ const shiftLine=(role,s)=>role+" "+s.count+" · "+s.start+"–"+s.end+" · "+M.actualShift(s).breakMinutes+" min break";
+ const floorBar=[["Floor waiter","floor",ev.waiterShifts||[],"Floor staff"],["Bar staff","bar",ev.barShifts||[],"Bar staff"]];
+ for(const [role,kind,rows,label] of floorBar){
+  if(M.staffingReviewState(staff,suggested[kind],kind)==="stale"){warnings.push(shortEvent(ev,venue)+" · "+label+" needs review; not emailed.");continue;}
+  if(rows.length){for(const row of rows)if(Number(row.count)>0)add(row.agencyId||staff.teamId,shiftLine(label,row));}
+  else{
+   const count=kind==="bar"?M.barStaffTotal(staff):E.staffCount(staff,role);
+   if(count)add(staff.teamId,label+" "+count+" · timing to confirm");
+  }
+ }
+ const counted=new Set(["Floor waiter","Bar staff","Bartender","Mixologist","Event Manager"]);
+ const special=ev.specialShifts||[];
+ for(const row of special){if(Number(row.count)>0){
+  const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,row.role));
+  add(row.agencyId||assignedAgency(record)||staff.teamId,shiftLine(row.role,row));counted.add(row.role);
+ }}
+ for(const role of E.staffRoles(staff)){
+  if(counted.has(role))continue;
+  const count=E.staffCount(staff,role);
+  if(count){const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,role));add(assignedAgency(record)||staff.teamId,role+" "+count+" · timing to confirm");}
+ }
+ for(const entry of managerEntries){
+  const manager=managerDirectory.find(m=>m.id===entry.managerId);
+  if(!manager){warnings.push(shortEvent(ev,venue)+" · Event Manager record missing; not emailed.");continue;}
+  const agency=assignedAgency(manager)||(data.teams||[]).find(t=>t.managers?.includes(manager.id))?.id;
+  // Independent managers are listed as event contacts, not ordered from an agency.
+  if(agency)add(agency,"Event Manager: "+manager.name+" · "+(entry.managerShift||"Single")+" shift");
+ }
+ if(!groups.size&&!warnings.length)warnings.push(shortEvent(ev,venue)+" has no assigned staffing to email.");
+ const header=[shortEvent(ev,venue),ev.sessions.map(s=>s.name+" "+s.pax+" guests").join(", "),"Planner: "+plannerName,"Event Manager(s): "+(managerNames.join(", ")||"Not assigned")];
+ return {groups:new Map([...groups].map(([id,lines])=>[id,[...header,...lines].filter(Boolean).join("\n")])),warnings};
 }
 export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_ROUTES,templates=DEFAULT_TEMPLATES){
  const ids=input.eventIds;
@@ -39,17 +70,20 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
  if(input.kind==="staffing"){
   const groups=new Map();
   for(const ev of events){
-   const agency=data.teams.find(a=>a.id===ev.staffing?.teamId);
-   if(!agency){warnings.push(shortEvent(ev,venue(ev))+" has no assigned staffing agency.");continue;}
-   if(!groups.has(agency.id))groups.set(agency.id,{agency,events:[]});
-   groups.get(agency.id).events.push(ev);
+   const result=staffingAgencyAllocations(ev,staffingState,venue(ev),masters);
+   warnings.push(...result.warnings);
+   for(const [id,details] of result.groups){
+    const agency=data.teams.find(a=>a.id===id);
+    if(!groups.has(id))groups.set(id,{agency,events:[],details:new Map()});
+    groups.get(id).events.push(ev);groups.get(id).details.set(ev.id,details);
+   }
   }
-  for(const {agency,events} of groups.values()){
+  for(const {agency,events,details:byEvent} of groups.values()){
    const sorted=[...events].sort((a,b)=>(a.date+"|"+a.id).localeCompare(b.date+"|"+b.id));
    const to=externalMailGroup(agency.mailGroup,routes),cc=routes.staffingCc;
    if(!to){warnings.push(agency.name+" has no valid recipient group in Staffing Agencies.");continue;}
    const range=dateLabel(sorted[0].date)+(sorted.at(-1).date!==sorted[0].date?" to "+dateLabel(sorted.at(-1).date):"");
-   const details=sorted.map(ev=>staffEventText(ev,staffingState,venue(ev))).join("\n\n");
+   const details=sorted.map(ev=>byEvent.get(ev.id)).join("\n\n");
    drafts.push({kind:"staffing",id:agency.id,label:agency.name,from:routes.gmailSender||"",replyTo:routes.staffingFrom,to,cc,
     eventIds:sorted.map(e=>e.id),...renderMail(templates,"staffing",{recipient:agency.name,date:range,details})});
   }
