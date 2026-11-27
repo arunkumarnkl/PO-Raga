@@ -204,6 +204,42 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
  order.routingUpdates=changes.length?changes:prev?.routingUpdates||[];
  if(changes.length&&["Printed","Prepared"].includes(event.dispatch))event.dispatch=event.dispatch==="Printed"?"Needs reprint":"Needs review";
 }
+// Directory diagnostics preserve identifiers; never infer or recreate a missing agency.
+export function staffingDirectoryDiagnostics(data){
+ const teams=Array.isArray(data.teams)?data.teams:[],staff=Array.isArray(data.staffRecords)?data.staffRecords:[],events=data.events||[];
+ const ids=new Set(teams.map(t=>t.id)),managerIds=new Set([...staff.map(s=>s.id),...teams.flatMap(t=>(t.managerProfiles||[]).map(m=>m.id))]);
+ const unresolved=new Map(),managerRefs=new Map();
+ const add=(map,id,source)=>{if(!id)return;if(!map.has(id))map.set(id,new Set());map.get(id).add(source);};
+ const check=(id,source)=>{if(id&&!ids.has(id))add(unresolved,id,source);};
+ const checkManager=(id,source)=>{if(id&&!managerIds.has(id))add(managerRefs,id,source);};
+ for(const e of events){
+  const label=e.no||e.id,s=e.staffing||{};
+  check(s.teamId,label);checkManager(s.managerId,label);
+  for(const m of s.managerAssignments||[])checkManager(m.managerId,label);
+  for(const shift of [...(e.waiterShifts||[]),...(e.barShifts||[]),...(e.specialShifts||[])])check(shift.agencyId,label);
+ }
+ const legacy=staff.filter(s=>s.agencyId||s.agency).map(s=>{
+  check(s.agencyId,"Staffing directory");
+  const matches=s.agency?teams.filter(t=>M.norm(t.name)===M.norm(s.agency)):[];
+  const mapped=s.agencyId?teams.find(t=>t.id===s.agencyId):matches.length===1?matches[0]:null;
+  return {id:s.id,name:s.name,role:s.role,agency:s.agency||"",agencyId:s.agencyId||"",mappedAgency:mapped?.name||"",resolved:!!mapped};
+ });
+ const format=map=>[...map].map(([id,refs])=>({id,references:refs.size,examples:[...refs].slice(0,5)}));
+ return {agencyCount:teams.length,staffCount:staff.length,legacy,missingAgencies:format(unresolved),missingManagers:format(managerRefs)};
+}
+function preserveStaffingDirectory(prior,incoming,explicit){
+ // Ordinary workbook saves cannot modify agency masters. Only a dedicated
+ // staffing-directory edit can change them, and existing agency IDs survive.
+ if(!explicit)return {teams:prior.teams||[],staffRecords:prior.staffRecords||[]};
+ if(!Array.isArray(incoming.teams)||!Array.isArray(incoming.staffRecords))bad("Staffing directory is incomplete. Reload before saving.");
+ const ids=new Set(incoming.teams.map(t=>t.id));
+ if((prior.teams||[]).some(t=>!ids.has(t.id)))bad("Existing agency IDs must be retained. Do not overwrite or delete the agency directory.");
+ const old=staffingDirectoryDiagnostics(prior),next=staffingDirectoryDiagnostics({...prior,teams:incoming.teams,staffRecords:incoming.staffRecords});
+ const previous=new Set(old.missingManagers.map(m=>m.id));
+ if(next.missingManagers.some(m=>!previous.has(m.id)))bad("Reassign existing Event Manager allocations before removing a manager.");
+ return {teams:incoming.teams,staffRecords:incoming.staffRecords};
+}
+
 function cleanState(raw,prior,masters,admin){
  const x=dict(raw),before=new Map(prior.events.map(v=>[v.id,v]));
  const plans=admin?unique(array(x.plans,270).map(p=>{
@@ -242,8 +278,8 @@ function cleanState(raw,prior,masters,admin){
   facilities:Object.fromEntries(fields.flatMap(f=>r.facilities&&Object.hasOwn(r.facilities,f)?[[f,{status:select(r.facilities[f].status,E.FACILITY_STATES),amount:r.facilities[f].amount===""||r.facilities[f].amount==null?"":q(r.facilities[f].amount)}]]:[]))
  }])):prior.venueProfiles;
  const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
- const staffRecords=admin?unique(array(x.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.VALID_ROLES),phone:txt(r.phone,35),...(r.email?{email:normalizeEmailList(txt(r.email,254))?.includes(",")?bad("Enter one staff email address."):normalizeEmailList(r.email)||bad("Enter a valid staff email address.")}:{}),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)}))):prior.staffRecords;
- const teams=admin?unique(array(x.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),mailGroup:r.mailGroup?(normalizeEmailList(r.mailGroup)||bad("Enter valid email addresses for the staffing agency.")):"",managers:array(r.managers,100).map(key),
+ const staffRecords=admin?unique(array(x.staffRecords??prior.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(r.role,M.VALID_ROLES),phone:txt(r.phone,35),...(r.email?{email:normalizeEmailList(txt(r.email,254))?.includes(",")?bad("Enter one staff email address."):normalizeEmailList(r.email)||bad("Enter a valid staff email address.")}:{}),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)}))):prior.staffRecords;
+ const teams=admin?unique(array(x.teams??prior.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),mailGroup:r.mailGroup?(normalizeEmailList(r.mailGroup)||bad("Enter valid email addresses for the staffing agency.")):"",managers:array(r.managers,100).map(key),
   managerProfiles:unique(array(r.managerProfiles,60).map(m=>({id:key(m.id),name:txt(m.name,90)||bad("Enter an Event Manager name."),singleShiftRate:dec(m.singleShiftRate,100000),doubleShiftRate:dec(m.doubleShiftRate,100000)})),m=>m.id),
   roles:[...new Set(array(r.roles,20).map(x=>select(x,M.ROLES)))]}))):prior.teams;
  const suppliers=admin?unique(array(x.suppliers,500).map(r=>{const types=[...new Set(array(r.types, M.TYPES.length).map(v=>select(v,M.TYPES)))];const type=select(r.type,M.TYPES,types[0]||M.TYPES[0]);return {id:key(r.id),name:txt(r.name,150)||bad(),type,types:types.length?types:[type]};})):prior.suppliers;
@@ -370,7 +406,7 @@ async function projected(db,rec,access,masters){
   return {id:x.id,name:x.name,master:true,type:types[0]||"",types};
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
- return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>x.source==="Unit"?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),locations:(locations[id]||[]).map(x=>x.source==="Unit"?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),venues,people:masters.people,teams:admin||finance?d.teams:d.teams.map(({mailGroup,managerProfiles,...agency})=>agency),managers,
+ return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>x.source==="Unit"?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),locations:(locations[id]||[]).map(x=>x.source==="Unit"?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:admin||finance?d.teams:d.teams.map(({mailGroup,managerProfiles,...agency})=>agency),managers,
   staffRecords:!can(access.session,"staffTiming")?[]:admin||finance?d.staffRecords:d.staffRecords.map(({rate,singleShiftRate,doubleShiftRate,email,...x})=>x),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:admin?unitInventoryCatalog(masters.productRows||[]):{},
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
@@ -1177,7 +1213,9 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   const before=new Map(rec.data.events.map(e=>[e.id,e])),nextIds=new Set((raw.state?.events||[]).map(e=>e.id));
   if(!can(session,"planning","add")&&(raw.state.events||[]).some(e=>!before.has(e.id)))return fail("ROLE_FORBIDDEN",403);
   if(!can(session,"planning","delete")&&rec.data.events.some(e=>!nextIds.has(e.id)))return fail("ROLE_FORBIDDEN",403);
-  if(!can(session,"staffTiming","edit")){raw.state.staffRecords=rec.data.staffRecords;raw.state.teams=rec.data.teams;raw.state.staffMatrix=rec.data.staffMatrix;}
+  if(raw.staffingDirectoryEdit===true&&(!admin||!can(session,"staffTiming","edit")))return fail("ROLE_FORBIDDEN",403);
+  Object.assign(raw.state,preserveStaffingDirectory(rec.data,raw.state,raw.staffingDirectoryEdit===true));
+  if(!can(session,"staffTiming","edit"))raw.state.staffMatrix=rec.data.staffMatrix;
   raw.state.events=(raw.state.events||[]).map(e=>{
    const old=before.get(e.id),safe=staffingGuard(e,old,session);
    if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture","ice"])safe[key]=old?.[key];
