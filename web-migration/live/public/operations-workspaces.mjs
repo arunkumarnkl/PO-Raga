@@ -1,7 +1,7 @@
 import {makeRendererPreviewPackage} from "./menu-renderer-preview-package.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
-import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks} from "./menu-event-summary.mjs";
+import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList} from "./event-seating-ui.mjs";
 import {drinksReconciliationMarkup} from "./drinks-reconciliation.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
@@ -819,16 +819,22 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   region.textContent="Loading saved Pro menu and allergen declarations…";
   try{
    const result=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id));
+   if(!active())return;
+   state.menuApprovalReview={id,revision,result};
+   let display=result;
+   if(!state.sheet.sheet.plannerApproved&&!state.sheet.sheet.clientApproved&&state.sheet.sheet.status!=="Final"){
+    try{display=await resolveEventMenuSummary(call,id,revision,result,{allowSourcePreview:true});}catch{/* Preserve exact saved-draft status. */}
+   }
    if(active()){
-    region.innerHTML=eventMenuSummaryMarkup(result,revision,id);state.menuApprovalReview={id,revision,result};
-    if(eventMenuSummary(result,revision).state==="draft"){
+    region.innerHTML=eventMenuSummaryMarkup(display,revision,id);
+    if(["draft","preview"].includes(eventMenuSummary(display,revision).state)){
      const fallback=document.createElement("div");while(region.firstChild)fallback.append(region.firstChild);
      const native=document.createElement("div");native.className="ops-native-summary-mount";region.append(native,fallback);
      try{await openIntegratedRenderer(async()=>{
       if(!active())throw Error("Event selection changed.");
-      return {savedDraft:result.saved,summaryFinal:result.locked===true&&result.approvalStatus==="Final"};
+      return {savedDraft:display.saved,summaryFinal:display.locked===true&&display.approvalStatus==="Final"};
      },window,null,{mount:native,summaryOnly:true});
-     if(active()){fallback.innerHTML=approvedSummaryLinks(result,revision,id,window.location.origin);}
+     if(active()){fallback.innerHTML=(display.sourcePreview?'<p class="ops-work-note">Current Event Sheet source preview — not a saved or approved Menu Studio revision. Review all declarations and save the menu before service.</p>':"")+approvedSummaryLinks(result,revision,id,window.location.origin);}
      }catch{native.remove();/* Preserve the validated text summary if native rendering is unavailable. */}
     }
    }
@@ -1150,7 +1156,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
      if(!saved.source)throw Error("Planner or Admin access required to prepare recipient versions.");
      const kind=a.slice("print-event-sheet:".length);
      if(!saved.sheet.menuReview&&saved.sheet.status!=="Final"&&["planner","client","operations","staffing"].includes(kind)){
-      try{const menu=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id));if(menu?.sourceRevision===revision&&!menu.stale)saved.sheet.menuReview=menu;}catch{/* retain explicit unavailable warning */}
+      try{
+       const menu=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id));
+       saved.sheet.menuReview=await resolveEventMenuSummary(call,id,revision,menu,{allowSourcePreview:!saved.sheet.plannerApproved&&!saved.sheet.clientApproved});
+      }catch{/* retain explicit unavailable warning */}
      }
      if(state.eventId!==id||state.sheet?.sheet?.revision!==revision)throw Error("Event selection changed. Reopen the print preview.");
      openEventSheetPrint(kind,saved.event||selectedEvent,saved.sheet,popup);
