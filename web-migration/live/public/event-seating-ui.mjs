@@ -1,4 +1,4 @@
-import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements} from "./event-seating.mjs";
+import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables} from "./event-seating.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const field=(k,v,max,placeholder="")=>'<input data-seat-field="'+k+'" maxlength="'+max+'" value="'+esc(v)+'" placeholder="'+esc(placeholder)+'" aria-label="'+esc(placeholder||k)+'">';
@@ -24,6 +24,11 @@ export function readSeating(form){
  });
 }
 export function editSeating(action,tables,e,button,confirmRemove){
+ if(action==="generate-tables"){
+  const [session,hall]=JSON.parse(button.dataset.scope||"[]");
+  const next=generateSessionTables(tables,e.sessions||[],session,hall,Number(button.dataset.capacity),button.dataset.shape,()=>crypto.randomUUID(),e.hall||"");
+  tables.splice(0,tables.length,...next);return;
+ }
  if(action==="add-table"){
   const [session,hall]=button.dataset.scope?JSON.parse(button.dataset.scope):scopes(e)[0]||[];if(!session)throw Error("Add a meal session in Weekly Planning first.");
   const used=new Set(tables.filter(t=>t.session===session&&t.hall===hall).map(t=>t.number.toLowerCase()));
@@ -78,7 +83,7 @@ function categorySummary(tables){
  return scopes.map(([session,hall])=>{const cats=dietaryTotals(tables.filter(t=>t.session===session&&t.hall===hall));return cats.length?'<p>'+esc(session)+' · '+esc(hall)+' — dietary categories: '+cats.map(c=>esc(c.label)+": "+c.count).join(" | ")+' (categories may overlap)</p>':"";}).join("");
 }
 function floorEditor(e){
- return '<div data-floor-editor><div class="ops-seat-floor-controls"><div class="ops-work-fields"><label>Meal / hall<select data-floor-scope>'+scopes(e).map(a=>'<option value="'+esc(JSON.stringify(a))+'">'+esc(a.filter(Boolean).join(" · "))+'</option>').join("")+'</select></label></div><div class="ops-work-actions"><button type="button" data-floor-rotate title="Rotate selected table 45 degrees">Rotate 45°</button><button type="button" data-floor-move="-25,0" aria-label="Move selected table left">←</button><button type="button" data-floor-move="25,0" aria-label="Move selected table right">→</button><button type="button" data-floor-move="0,-25" aria-label="Move selected table up">↑</button><button type="button" data-floor-move="0,25" aria-label="Move selected table down">↓</button><button type="button" data-floor-add>+ Add table here</button></div></div><p class="ops-work-note">Drag a numbered table or select it and use arrows. Click a numbered seat to expand its dietary instructions, or expand its Dietary instructions section below. This is a schematic layout, not a scale venue drawing. Tables over 20 seats use the editor below.</p><div data-floor-summary aria-live="polite"></div><div data-floor-canvas></div></div>';
+ return '<div data-floor-editor><div class="ops-seat-floor-controls"><div class="ops-work-fields"><label>Meal / hall<select data-floor-scope>'+scopes(e).map(a=>'<option value="'+esc(JSON.stringify(a))+'">'+esc(a.filter(Boolean).join(" · "))+'</option>').join("")+'</select></label></div><div class="ops-work-actions"><button type="button" data-floor-rotate title="Rotate selected table 45 degrees">Rotate 45°</button><button type="button" data-floor-move="-25,0" aria-label="Move selected table left">←</button><button type="button" data-floor-move="25,0" aria-label="Move selected table right">→</button><button type="button" data-floor-move="0,-25" aria-label="Move selected table up">↑</button><button type="button" data-floor-move="0,25" aria-label="Move selected table down">↓</button><label>Seating type<select data-floor-generate-shape><option value="round">Round</option><option value="rectangle">Rectangular</option></select></label><label>Guests per table<input type="number" data-floor-generate-capacity min="1" max="20" value="10"></label><button type="button" data-ops-action="seating-generate-tables" data-floor-generate>Generate missing tables</button><button type="button" data-floor-add>+ Add table here</button></div></div><p class="ops-work-note">Drag a numbered table or select it and use arrows. Click a numbered seat to expand its dietary instructions, or expand its Dietary instructions section below. This is a schematic layout, not a scale venue drawing. Tables over 20 seats use the editor below.</p><div data-floor-summary aria-live="polite"></div><div data-floor-canvas></div></div>';
 }
 function layouts(tables){return tables.map((t,i)=>({...t,layout:t.layout||defaultLayout(i,tables.length)}));}
 function svgFloor(tables,interactive=false,selected=""){
@@ -126,6 +131,7 @@ export function bindFloorEditor(root,remembered={},onScope=()=>{}){
   const add=el.querySelector('[data-ops-action="seating-add-requirement"]');if(add){add.dataset.requestedSeat=String(seat);add.click();const fresh=[...root.querySelectorAll("[data-seat-table]")].find(x=>x.dataset.seatTable===id);const expanded=fresh?.querySelector("[data-seat-dietary]");if(expanded)expanded.open=true;[...(fresh?.querySelectorAll("[data-seat-requirement]")||[])].find(r=>Number(r.querySelector('[data-seat-field="seat"]').value)===seat)?.querySelector('[data-seat-field="diet"]').focus();}
  };
  selector.addEventListener("change",()=>{selected="";redraw();});
+ floor.querySelector("[data-floor-generate]")?.addEventListener("click",ev=>{const b=ev.currentTarget;b.dataset.scope=selector.value;b.dataset.capacity=floor.querySelector("[data-floor-generate-capacity]").value;b.dataset.shape=floor.querySelector("[data-floor-generate-shape]").value;});
  floor.querySelector("[data-floor-add]").addEventListener("click",()=>{const add=editor.querySelector('[data-ops-action="seating-add-table"]');if(add){add.dataset.scope=selector.value;add.click();}});
  floor.querySelector("[data-floor-rotate]").addEventListener("click",()=>{if(selected){update(selected,{rotation:(current(selected).layout.rotation+45)%360});redraw();}});
  for(const btn of floor.querySelectorAll("[data-floor-move]"))btn.addEventListener("click",()=>{if(selected){const [dx,dy]=btn.dataset.floorMove.split(",").map(Number),p=current(selected).layout;update(selected,{x:clamp(p.x+dx),y:clamp(p.y+dy)});redraw();}});
