@@ -15,7 +15,8 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
   if(module==="dashboard")return true;
   if(module==="printStudio")return linkedMenuAccess(profile,can,location.origin);
   if(module==="portfolio")return !!profile.portfolioRole;
-  if(module==="planning"||module==="reports")return can(profile,"planning");
+  if(module==="planning")return can(profile,"planning");
+  if(module==="reports")return can(profile,"planning")&&can(profile,"reports");
   if(module==="purchaseGroup")return can(profile,"orders");
   if(module==="menuGroup")return can(profile,"recipeBook")||can(profile,"recipes")||can(profile,"eventSheets","edit")||["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
   if(module==="orders")return can(profile,"orders","add");
