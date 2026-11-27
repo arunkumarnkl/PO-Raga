@@ -67,6 +67,10 @@ body>:not(#po-raga-lab):not(script):not(style){display:none!important}
 #po-raga-lab>header{padding:4px 0!important;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;position:sticky;top:0}
 #po-raga-lab>header h1{font-size:15px!important;margin:0!important}
 #po-raga-lab>header p{font-size:11px!important;margin:0!important}#lab-save-status,#lab-status{flex-basis:100%}
+#po-raga-lab .lab-format-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px 0}
+#po-raga-lab .lab-format-actions[hidden]{display:none}
+#po-raga-lab .lab-format-actions button{padding:4px 7px;font-size:11px;background:#fff;color:#111;border:1px solid #aaa;border-radius:3px}
+#po-raga-lab .lab-format-actions button[aria-pressed="true"]{border:2px solid #222;font-weight:700}
 #po-raga-lab .lab-toolbar{gap:4px!important}#po-raga-lab .lab-toolbar select{margin:0!important;font-size:12px;padding:3px}
 #po-raga-lab-output{padding:6px!important;background:#f5f5f5!important;min-height:0!important;min-width:0;max-height:calc(100vh - 90px);overflow:auto!important}
 #lab-workspace[data-editing=yes]{grid-template-columns:minmax(0,58fr) minmax(0,42fr)!important;gap:6px}
