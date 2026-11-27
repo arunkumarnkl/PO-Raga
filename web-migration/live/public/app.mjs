@@ -50,8 +50,8 @@ const purchaseTabs=[
  ["po-history-open","Saved POs"]
 ];
 const menuTabs=[
- ["open-food-recipes","Food Recipes & Menu Cards"],
- ["open-recipes","Drinks Recipes"],["open-drinks-packages","Drinks Packages"]
+ ["open-food-recipes","Food Menu"],
+ ["open-recipes","Cocktails & Mocktails"],["open-drinks-packages","Drinks Packages"]
 ];
 function showWorkspaceTabs(group,activeId=""){
  const nav=$("ops-workspace-tabs");if(!nav)return;
@@ -120,7 +120,7 @@ function showWorkspaceTabs(group,activeId=""){
   if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
   else if(active==="menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("menu");}
-  else if(active==="recipe-catalogue"){const target=recipeWorkspaceView==="food"?"open-food-recipes":recipeWorkspaceView==="packages"?"open-drinks-packages":"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
+  else if(active==="recipe-catalogue"){const heading=$("recipe-workspace-heading"),description=$("recipe-workspace-description");if(heading)heading.textContent=recipeWorkspaceView==="food"?"Food Menu":recipeWorkspaceView==="packages"?"Drinks Packages":"Cocktails & Mocktails";if(description)description.textContent=recipeWorkspaceView==="food"?"Browse cuisine menu cards and the linked dish master.":recipeWorkspaceView==="packages"?"Browse and compare available drinks packages.":"Drink recipes and ingredients; supplier prices excluded.";const target=recipeWorkspaceView==="food"?"open-food-recipes":recipeWorkspaceView==="packages"?"open-drinks-packages":"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else showWorkspaceTabs(null);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
   renderRelatedSettings(active);

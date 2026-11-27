@@ -1027,3 +1027,20 @@ body.ops-unified #workspace #dashboard-portfolio-root :disabled{opacity:.65;curs
 body.ops-unified #workspace #dashboard-portfolio-root [data-portfolio-note]{width:100%;min-width:100px}
 body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-deliverables{min-width:670px}
 body.ops-unified #workspace #dashboard-portfolio-root #portfolio-event-select{max-width:min(75vw,540px)}
+
+/* Menu catalogue: compact menu-card covers, full detail on expansion. */
+body.ops-unified #workspace #recipe-catalogue :is(.food-menu-gallery,.drinks-package-gallery){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,175px),1fr));gap:7px;align-items:start}
+body.ops-unified #workspace #recipe-catalogue :is(.food-menu-collection,.drinks-package-menu-card){min-width:0;margin:0!important;border:1px solid #b9ab95!important;background:#fff!important;color:#111!important;padding:7px!important;box-shadow:none!important;border-radius:3px!important}
+body.ops-unified #workspace #recipe-catalogue :is(.food-menu-collection,.drinks-package-menu-card)[open]{grid-column:1/-1}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;min-height:125px;padding:4px;cursor:pointer;list-style:none;color:#111!important}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover::-webkit-details-marker{display:none}
+body.ops-unified #workspace #recipe-catalogue .food-menu-brand{font:9px Arial,sans-serif;letter-spacing:2px;color:#79582d!important}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover strong{font:600 15px Georgia,serif;line-height:1.2;color:#111!important}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover-preview{border-top:1px solid #c9b79b;border-bottom:1px solid #c9b79b;width:100%;padding:4px;display:flex;flex-direction:column;gap:2px;font-size:11px}
+body.ops-unified #workspace #recipe-catalogue .food-menu-view{font-size:11px;text-decoration:underline}
+body.ops-unified #workspace #recipe-catalogue .food-menu-collection[open] .food-menu-cover{min-height:0;border-bottom:1px solid #bbb}
+body.ops-unified #workspace #recipe-catalogue .food-menu-collection[open] .food-menu-cover-preview{display:none}
+body.ops-unified #workspace #recipe-catalogue .food-menu-line{padding:4px!important;border:0!important;border-bottom:1px solid #ddd!important}
+body.ops-unified #workspace #recipe-catalogue .food-recipe-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,175px),1fr));gap:6px}
+body.ops-unified #workspace #recipe-catalogue :is(.food-recipe-card,.food-menu-collection) button{border:1px solid transparent!important;background:transparent!important;padding:3px 5px!important;text-decoration:underline;color:#111!important}
+body.ops-unified #workspace #recipe-catalogue :is(.food-menu-cover,button):focus-visible{outline:2px solid #555;outline-offset:2px}

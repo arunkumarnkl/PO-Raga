@@ -71,7 +71,26 @@ export function mountDrinksPackages({call,$,getProfile,say}){
    const data=await call("/api/drinks-packages");if(token!==serial||profile!==getProfile()||host.hidden)return;
    host.replaceChildren(make("h2","Drinks Packages"));
    const actions=make("div"),body=make("div");host.append(actions,body);
-   function browse(){body.replaceChildren();for(const p of data.packages.filter(p=>p.enabled!==false)){const c=make("section");c.className="drinks-package-card";c.append(make("h3",p.name+(typeof p.price==="number"?" · £"+p.price.toFixed(2)+" + VAT":"")),make("p",p.duration/60+" hours · minimum "+p.minGuests+" guests"),make("p",p.notes||""));for(const g of p.groups)c.append(make("p",g.name+(g.fixed?" · Included":g.limit===null?"":" · Choose "+g.limit)+": "+(g.choices.map(x=>x.label).join(", ")||"Recipe Book selection")));body.append(c);}}
+   function browse(){
+    body.replaceChildren();
+    for(const type of ["soft","alcohol"]){
+     const packages=data.packages.filter(p=>p.enabled!==false&&p.type===type);if(!packages.length)continue;
+     body.append(make("h3",type==="soft"?"Soft Drinks Packages":"Alcohol Packages"));
+     const gallery=make("div");gallery.className="drinks-package-gallery";body.append(gallery);
+     for(const p of packages){
+      const c=make("details");c.className="drinks-package-card drinks-package-menu-card";
+      const cover=make("summary");cover.className="food-menu-cover";
+      const brand=make("small","RAGASAAN");brand.className="food-menu-brand";
+      cover.append(brand,make("strong",p.name),make("small",typeof p.price==="number"?"£"+p.price.toFixed(2)+" + VAT":"Price not shown"),make("small",p.duration/60+" hours · minimum "+p.minGuests+" guests"));
+      const groups=make("div");groups.className="food-menu-cover-preview";for(const g of p.groups.filter(g=>!g.fixed).slice(0,5))groups.append(make("span",g.name+(g.limit===null?"":" · Choose "+g.limit)));
+      cover.append(groups,make("span","View package"));c.append(cover);
+      if(p.notes)c.append(make("p",p.notes));
+      for(const g of p.groups)c.append(make("p",g.name+(g.fixed?" · Included":g.limit===null?"":" · Choose "+g.limit)+": "+(g.choices.map(x=>x.label).join(", ")||"Recipe Book selection")));
+      if(p.included?.length)c.append(make("p","Included extras: "+p.included.join(", ")));
+      gallery.append(c);
+     }
+    }
+   }
    button(actions,"Package list",browse);
    if(data.canSelect)button(actions,"Plan event packages",async()=>{
     body.replaceChildren(make("p","Loading assigned events…"));try{

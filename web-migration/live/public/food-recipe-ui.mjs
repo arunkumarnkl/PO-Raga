@@ -2,7 +2,7 @@
    Menu collections hold references, never copied dish/allergen values. */
 export function mountFoodRecipeBook({call,$,say}){
  let canEdit=false,expanded="";
- let dishes=[],menus=[],loaded=false,mode="dishes",search="";
+ let dishes=[],menus=[],loaded=false,mode="menus",search="";
  const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=String(text);return e;};
  const root=()=>$("food-recipe-results");
  const filter=()=>$("food-recipe-filter");
@@ -79,10 +79,14 @@ export function mountFoodRecipeBook({call,$,say}){
   for(const r of menu.dishes){const group=[r.section,r.subsection].filter(Boolean).join(" · ");if(group&&group!==last)page.append(make("h2",group));last=group;page.append(make("p",r.name));}
   doc.body.append(print,page);
  }
+ function menuCover(menu,entries){
+  const cover=node("summary","food-menu-cover");cover.append(node("small","food-menu-brand","RAGASAAN"),node("strong","food-menu-title",menu.title),node("small","food-menu-size",entries.length+" dishes"));
+  const preview=node("div","food-menu-cover-preview");for(const name of [...new Set(entries.map(r=>r.section||r.course).filter(Boolean))].slice(0,4))preview.append(node("span",null,name));cover.append(preview,node("span","food-menu-view","View menu"));return cover;
+ }
  function workbookMenu(menu,lookup){
   const card=node("details","food-menu-collection");card.open=menu.code===expanded;
   card.addEventListener("toggle",()=>{if(card.open)expanded=menu.code;});
-  card.append(node("summary",null,menu.title+" ("+menu.dishes.length+")"),button("Guest preview / print",()=>guestPreview(menu)));
+  card.append(menuCover(menu,menu.dishes),button("Guest preview / print",()=>guestPreview(menu)));
   if(canEdit)card.append(button("Add menu item",()=>editCardItem(menu)));
   let previous="";
   for(const r of menu.dishes){
@@ -104,16 +108,16 @@ export function mountFoodRecipeBook({call,$,say}){
    if(!matched.length)target.append(node("p","ops-work-note","No matching dishes in the connected Menu Studio master. Import and reconciliation are still required."));
   }else{
    let shown=0;
+   const gallery=node("div","food-menu-gallery");target.append(gallery);
    const lookup=new Map(dishes.map(d=>[d.id,d]));
    for(const menu of menus){
     if(menu.code){
      if(![menu.title,...menu.dishes.flatMap(r=>[r.name,r.section])].join(" ").toLocaleLowerCase("en-GB").includes(term))continue;
-     target.append(workbookMenu(menu,lookup));shown++;continue;
+     gallery.append(workbookMenu(menu,lookup));shown++;continue;
     }
     const refs=(menu.dishes||[]).map(x=>({ref:x,dish:lookup.get(x.dishId)})).filter(x=>x.dish);
     if(![menu.title,menu.menuType,menu.sourceReference,...refs.map(x=>x.dish.name)].join(" ").toLocaleLowerCase("en-GB").includes(term))continue;
-    const card=node("article","food-menu-collection");
-    card.append(node("h3",null,menu.title));
+    const card=node("details","food-menu-collection");card.append(menuCover(menu,refs.map(x=>x.ref)));
     card.append(node("small",null,menu.menuType+(menu.sourceReference?" · "+menu.sourceReference:"")));
     const ordered=refs.sort((a,b)=>a.ref.order-b.ref.order);
     for(const {ref,dish} of ordered){
@@ -121,7 +125,7 @@ export function mountFoodRecipeBook({call,$,say}){
      row.append(node("small",null,ref.course||dish.category));
      card.append(row);
     }
-    target.append(card);shown++;
+    gallery.append(card);shown++;
    }
    text("food-recipe-count",shown+" menu cards, linked to "+dishes.length+" unique dish records");
    if(!shown)target.append(node("p","ops-work-note",(location.hostname==="127.0.0.1"||location.hostname==="localhost"?"Local test database: no Menu Card collections are imported here. This does not confirm whether live Menu Studio records exist. ":"")+"No menu collections imported yet. Imported menus will reference canonical dishes rather than duplicate allergens."));
