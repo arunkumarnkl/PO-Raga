@@ -111,10 +111,10 @@ function cleanEvent(raw,old,admin,workflow,masters){
  const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>[
   select(k,["Breakfast + Lunch",...sessions]),{base:select(v.base,["No drinks","Soft Drink Package","Table Drink Package"]),alcohol:v.alcohol===true}
  ]));
- const cleanShifts=(rows,label)=>array(rows,50).map(row=>{
+ const cleanShifts=(rows,label,roles=[])=>array(rows,50).map(row=>{
    const shift={label:txt(row.label,65)||label,count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5),...(row.agencyId?{agencyId:optionalKey(row.agencyId)}:{})};
    const input=row.breakMinutes==null?{...shift,breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:{...shift,breakMinutes:row.breakMinutes};
-   return {...shift,breakMinutes:M.actualShift(input).breakMinutes};
+   return {...shift,...(roles.length?{role:select(row.role,roles,roles[0])}:{}),breakMinutes:M.actualShift(input).breakMinutes};
  });
  const countReview=Object.fromEntries(Object.keys(M.staffingRoles).flatMap(kind=>{
   const r=dict((s.countReview??old?.staffing?.countReview)?.[kind]);
@@ -137,8 +137,8 @@ function cleanEvent(raw,old,admin,workflow,masters){
     status:status("staffing",s.status,old?.staffing?.status,"To plan"),
    counts:Object.fromEntries(E.staffRoles(s).map(k=>[k,q(E.staffCount(s,k),1000)])),assignments:Object.fromEntries(E.staffRoles(s).flatMap(k=>E.staffAssignment(s,k)?[[k,key(E.staffAssignment(s,k))]]:[])),countReview},
   waiterShifts:cleanShifts(x.waiterShifts??old?.waiterShifts,"Floor-waiter shift"),
-  barShifts:cleanShifts(x.barShifts??old?.barShifts,"Bar staff shift"),
-  specialShifts:array(x.specialShifts??old?.specialShifts,15).filter(row=>["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant"].includes(row.role)).map(row=>({...cleanShifts([row],row.role+" shift")[0],role:row.role})),
+  barShifts:cleanShifts(x.barShifts??old?.barShifts,"Bar staff shift",["Bar staff","Bartender","Mixologist"]),
+  specialShifts:array(x.specialShifts??old?.specialShifts,50).filter(row=>["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant"].includes(row.role)).map(row=>({...cleanShifts([row],row.role+" shift")[0],role:row.role})),
   calc:Object.fromEntries(Object.entries(c).flatMap(([k,v])=>/^[a-zA-Z]{1,32}$/.test(k)&&["number","boolean","string"].includes(typeof v)?[[k,typeof v==="string"?txt(v,32):typeof v==="number"?dec(v):v]]:[]).slice(0,40)),
   bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:(!b[k]?.userSet&&b[k]?.status==="Not required")?"Not required":status("booking",b[k]?.status,old?.bookings?.[k]?.userSet?old.bookings[k].status:M.bookingDefault(masters,x,k),"Not required"),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true,...(k==="Ice"?{unitQty:q(b[k]?.unitQty,100000)}:{}),...(k==="Linen"?{supplierOverridden:b[k]?.supplierOverridden===false?false:b[k]?.supplierOverridden===true?true:!!(old?.bookings?.Linen?.supplier&&old?.bookings?.Linen?.supplier!==old?.bookings?.CCG?.supplier)}:{})}])),
   ...(old?.approvedDrinksPackages?{approvedDrinksPackages:old.approvedDrinksPackages}:{}),
@@ -727,7 +727,7 @@ async function standaloneCCLG(request,env,session,access,path){
 function staffingGuard(input,old,session){
  if(can(session,"staffTiming","edit"))return input;
  const safe={...input};
- for(const key of ["staffing","staffNote","waiterShifts","barShifts","calc"])safe[key]=old?.[key];
+ for(const key of ["staffing","staffNote","waiterShifts","barShifts","specialShifts","calc"])safe[key]=old?.[key];
  return safe;
 }
 
