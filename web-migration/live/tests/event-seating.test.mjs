@@ -36,3 +36,11 @@ test("Session-wise package lists deduplicate labels and do not show other sessio
  const client=eventSheetPrintDocument("client",e,sheet);assert.doesNotMatch(client,/dj@example.invalid/);
  assert.match(eventSectionPrintDocument("hall-setup",e,sheet),/Stage rehearsal/);
 });
+test("Colour-coded Event Sheet boxes preserve recipient-specific content and print colours",()=>{
+ const e={id:"e",no:"EV-101",sessions:[{name:"Dinner",pax:200}]},sheet={revision:1,status:"Draft",data:{staffingBriefing:"Briefing",supplierPlan:[{kind:"DJ",supplier:"Private supplier"}],specialRequests:"Verify ingredients"}};
+ const h=eventSheetPrintDocument("planner",e,sheet);
+ for(const c of ["event-heading","event-overview","event-itinerary","event-setup","event-food","event-menu-summary","event-drinks","event-staffing","event-supplier","event-notes"])assert.match(h,new RegExp('class="'+c+'(?: |")'));
+ assert.match(h,/print-color-adjust:exact/);assert.match(h,/DRAFT \/ UNDER REVIEW/);assert.doesNotMatch(h,/<svg/);
+ const client=eventSheetPrintDocument("client",e,sheet);assert.doesNotMatch(client,/Private supplier|Briefing/);
+ assert.match(eventSectionPrintDocument("hall-setup",e,sheet),/class="event-setup"/);
+});

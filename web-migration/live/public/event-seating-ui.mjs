@@ -150,6 +150,53 @@ export function drinksSessionList(sessions,packages){
   return '<section class="ops-drinks-session"><h4>'+esc(s.name)+' · '+esc(s.pax??0)+' guests'+(s.hall?' · '+esc(s.hall):'')+'</h4><p><strong>'+esc(chosen.map(p=>p.name).join(' + ')||s.pack||'Not recorded')+'</strong>'+(chosen.some(p=>p.tableWine)?' · Wine on tables':'')+'</p>'+(details?'<ul>'+details+'</ul>':'<p>No approved item list recorded for this session.</p>')+'</section>';
  }).join('');
 }
+const EVENT_PRINT_STYLE=`
+@page{size:A4 portrait;margin:11mm}
+*{box-sizing:border-box}
+html{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body{font:11px/1.4 Arial,sans-serif;color:#18212b;background:#fff;margin:0}
+h1{font-size:23px;line-height:1.15;margin:0 0 4px}
+h2{font-size:13px;margin:-8px -8px 7px;padding:6px 8px;background:var(--section-ink);color:white;border-bottom:1px solid var(--section-ink);break-after:avoid}
+h4{font-size:12px;margin:0 0 4px;break-after:avoid}
+section{--section-ink:#334155;--section-tint:#f1f5f9;--section-line:#94a3b8;border:1px solid var(--section-line);border-radius:4px;padding:8px;margin:0 0 8px;min-width:0}
+.event-heading{background:#142c43;color:#fff;border:1px solid #142c43;border-radius:5px;padding:12px;margin:0 0 9px;break-inside:avoid}
+.event-heading .brand{color:#f5d89e;font-size:11px;font-weight:bold;letter-spacing:2px;margin:0 0 5px}
+.event-heading p{margin:3px 0;color:#fff}
+.event-heading .event-approval{display:block;padding:5px 7px;background:#fef3c7;color:#713f12;font-size:10px;font-weight:bold;border-radius:2px;margin:6px 0}
+.event-heading .event-approval.is-final{background:#dcfce7;color:#14532d}
+.event-overview{--section-ink:#24527a;--section-tint:#eaf2f9;--section-line:#94b5d0}
+.event-itinerary{--section-ink:#315e8d;--section-tint:#edf4fc;--section-line:#a6bfd8}
+.event-setup{--section-ink:#8a531b;--section-tint:#fff3e0;--section-line:#d2b184}
+.event-menu-summary,.event-food{--section-ink:#21634c;--section-tint:#e8f5ed;--section-line:#9ac6b1}
+.event-drinks{--section-ink:#60438b;--section-tint:#f1eafa;--section-line:#bdabd5}
+.event-staffing{--section-ink:#176b70;--section-tint:#e5f5f5;--section-line:#91c7c9}
+.event-supplier{--section-ink:#3d5368;--section-tint:#ebf0f5;--section-line:#a6b5c4}
+.event-notes{--section-ink:#80452e;--section-tint:#fff2e9;--section-line:#d5b09e}
+table{width:100%;border-collapse:collapse;margin:0;table-layout:auto}
+th,td{border:1px solid var(--section-line,#bcc6d0);padding:4px 5px;vertical-align:top;overflow-wrap:anywhere;text-align:left}
+th{background:var(--section-tint,#f1f5f9);color:var(--section-ink,#334155);font-weight:bold}
+tbody tr:nth-child(even){background:#f8fafc}
+thead{display:table-header-group}tr{break-inside:avoid}
+p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 6px}
+.event-note-box{background:var(--section-tint);break-inside:avoid}
+.event-note-box p:last-child{margin-bottom:0}
+.document-reference{font-size:10px;border:1px dashed #8193a6;padding:6px 8px;margin:0 0 8px;color:#334155}
+.ops-inline-menu-head,.ops-inline-meal-total{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:baseline}
+.ops-inline-menu-meal{margin:6px 0;border:1px solid #9ac6b1;padding:6px;background:#fff}
+.ops-inline-menu-meal h4,.ops-drinks-session h4{background:var(--section-tint);color:var(--section-ink);padding:5px 6px;border-bottom:1px solid var(--section-line)}
+.ops-inline-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+.ops-inline-menu-dish{display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid #ccd8d1;min-width:0;overflow-wrap:anywhere;break-inside:avoid}
+.ops-inline-menu-dish small,.ops-inline-meal-total small,.ops-work-note{font-size:10px}
+.ops-inline-meal-total{background:#fff3dc;border:1px solid #d7b777;padding:5px;margin-top:5px;break-inside:avoid}
+.ops-inline-meal-total strong{flex-basis:100%}
+.ops-menu-declared,.ops-menu-may{color:#111}
+.ops-drinks-session{--section-ink:#60438b;--section-tint:#f1eafa;--section-line:#bdabd5;margin:5px 0;padding:6px;break-inside:avoid}
+.ops-drinks-session ul{margin:4px 0;padding-left:17px;overflow-wrap:anywhere}
+.ops-drinks-session li{margin:2px 0}
+.two-col{column-count:2;column-gap:7mm}
+@media screen{body{max-width:210mm;margin:12px auto;padding:11mm;border:1px solid #d1d5db}button{padding:8px 14px}}
+@media print{button{display:none}}
+`;
 export function eventSheetPrintDocument(kind,event,sheet){
  if(!['planner','client','venue','operations','staffing'].includes(kind))throw Error("Unknown Event Sheet print version.");
  if(!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");
@@ -158,48 +205,48 @@ export function eventSheetPrintDocument(kind,event,sheet){
  if(kind==='staffing'&&!final)throw Error("Final Client and Planner approval is required for staffing handover.");
  const preliminary=kind==='operations'&&!final;
  const planner=kind==='planner',internal=planner||kind==='operations'||kind==='staffing',client=kind==='client',venue=kind==='venue';
- const table=(title,head,data)=>'<section><h2>'+esc(title)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+data.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??"")+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
+ const table=(title,head,data,style="event-overview")=>'<section class="'+style+'"><h2>'+esc(title)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+data.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??"")+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
  const para=(title,value)=>value?'<p><strong>'+esc(title)+':</strong> '+esc(value)+'</p>':'';
+ const boxNotes=(title,style,parts)=>{const body=parts.filter(Boolean).join("");return body?'<section class="'+style+' event-note-box"><h2>'+esc(title)+'</h2>'+body+'</section>':'';};
  const sections=[];
  const sessions=Array.isArray(info.sessions)?info.sessions:rows(event.sessions);
  const label=kind.charAt(0).toUpperCase()+kind.slice(1);
  const status=final?"FINAL — approved Event Sheet":preliminary?"PRELIMINARY — Event Overview & Run Sheet only":"DRAFT / UNDER REVIEW — NOT APPROVED FOR SERVICE";
- sections.push('<h1>Event Sheet · '+esc(label)+' version</h1><p><strong>'+esc(status)+'</strong> · Revision '+esc(sheet.revision)+'</p>'+para("Event",[info.eventNo||event.no,info.title||event.title,info.date||event.date,info.venueName||event.venue].filter(Boolean).join(" · "))+para("Arrival",info.arrivalTime)+para("Event type",d.eventType));
- if(internal&&!preliminary)sections.push(para("Contact on the day",[info.dayName,info.dayPhone].filter(Boolean).join(" · ")));
+ sections.push('<header class="event-heading"><p class="brand">RAGASAAN</p><h1>Event Sheet · '+esc(label)+' version</h1><p class="event-approval'+(final?' is-final':'')+'">'+esc(status)+' · Revision '+esc(sheet.revision)+'</p>'+para("Event",[info.eventNo||event.no,info.title||event.title,info.date||event.date,info.venueName||event.venue].filter(Boolean).join(" · "))+para("Arrival",info.arrivalTime)+para("Event type",d.eventType)+(internal&&!preliminary?para("Contact on the day",[info.dayName,info.dayPhone].filter(Boolean).join(" · ")):'')+'</header>');
  sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall"],sessions.map(x=>[x.name,x.pax,x.hall])));
- sections.push(table("Itinerary / run sheet",["Start","End","Activity","Meal / hall",...(internal?["Team"]:[])],rows(d.itinerary).map(x=>[x.start,x.end,x.activity,[x.session,x.hall].filter(Boolean).join(" / "),...(internal?[x.team]:[])])));
- if(internal)sections.push(para("Run sheet",d.runSheet));
+ sections.push(table("Itinerary / run sheet",["Start","End","Activity","Meal / hall",...(internal?["Team"]:[])],rows(d.itinerary).map(x=>[x.start,x.end,x.activity,[x.session,x.hall].filter(Boolean).join(" / "),...(internal?[x.team]:[])]),"event-itinerary"));
+ if(internal)sections.push(boxNotes("Run sheet notes","event-itinerary",[para("Run sheet",d.runSheet)]));
  if(!preliminary){
-  sections.push(table("Setup instructions — meal / activity",["Meal / activity","Hall","Tables","Layout / seating","Stage / bar","Equipment / instructions"],rows(d.hallSetup).map(x=>[[x.session,x.activity].filter(Boolean).join(" / "),x.hall,x.tables,[x.layout,x.seating].filter(Boolean).join(" · "),x.stage,[x.equipment,x.notes].filter(Boolean).join(" · ")])));
+  sections.push(table("Setup instructions — meal / activity",["Meal / activity","Hall","Tables","Layout / seating","Stage / bar","Equipment / instructions"],rows(d.hallSetup).map(x=>[[x.session,x.activity].filter(Boolean).join(" / "),x.hall,x.tables,[x.layout,x.seating].filter(Boolean).join(" · "),x.stage,[x.equipment,x.notes].filter(Boolean).join(" · ")]),"event-setup"));
   if(rows(d.seating).length)sections.push('<p class="document-reference">Floor Plan — separate document. Use the Floor Plan tab to print the saved schematic for this event.</p>');
-  if(internal||venue)sections.push(para("Setup instructions",d.venueNotes),para("Seating instructions",d.seatingNotes));
+  if(internal||venue)sections.push(boxNotes("Venue instructions","event-setup",[para("Setup instructions",d.venueNotes),para("Seating instructions",d.seatingNotes)]));
   if(internal||client){
    const reviewed=sheet.menuReview;
    const current=eventMenuSummary(reviewed,sheet.revision);
    if(current.state==='draft'&&(!final||reviewed.locked===true&&reviewed.approvalStatus==='Final')){
     sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2>'+eventMenuSummaryMarkup(reviewed,sheet.revision,"",null)+'</section>');
    }else{
-    sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")])));
-    sections.push('<section><h2>Menu &amp; Allergen Summary</h2><p>Current revision-linked allergen summary unavailable. Verify the approved Menu Studio record before service. Empty declarations are not proof of allergen-free status.</p></section>');
+    sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")]),"event-food"));
+    sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2><p>Current revision-linked allergen summary unavailable. Verify the approved Menu Studio record before service. Empty declarations are not proof of allergen-free status.</p></section>');
    }
-   if(internal)sections.push(para("Chef / dietary instructions",d.specialRequests));
-   if(client)sections.push(para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & ")));
+   if(internal)sections.push(boxNotes("Chef / dietary instructions","event-notes",[para("Special requests",d.specialRequests)]));
+   if(client)sections.push(boxNotes("Personalisation","event-overview",[para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & "))]));
   }
-  if(internal||client)sections.push('<section><h2>Drinks packages — selected items by session</h2>'+drinksSessionList(sessions,d.approvedDrinksPackages)+'</section>');
-  if(internal){sections.push(para("Packages / service",d.packageNotes),para("Staff briefing",d.staffingBriefing),para("Staffing / transport",d.staffingNotes));}
-  if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Contact","Status","Arrival","Collection","Instructions"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,[x.contact,x.phone,x.email].filter(Boolean).join(" · "),x.status,x.arrival,x.collection,x.notes])));
+  if(internal||client)sections.push('<section class="event-drinks"><h2>Drinks packages — selected items by session</h2>'+drinksSessionList(sessions,d.approvedDrinksPackages)+'</section>');
+  if(internal){sections.push(boxNotes("Packages / service","event-drinks",[para("Service instructions",d.packageNotes)]),boxNotes("Staffing & briefing","event-staffing",[para("Staff briefing",d.staffingBriefing),para("Staffing / transport",d.staffingNotes)]));}
+  if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Contact","Status","Arrival","Collection","Instructions"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,[x.contact,x.phone,x.email].filter(Boolean).join(" · "),x.status,x.arrival,x.collection,x.notes]),"event-supplier"));
   if(venue)sections.push('<p>Use the separate Venue Mis-en-place Sheet for venue-provided CCLG equipment and quantities.</p>');
  }
- return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title><style>@page{size:A4 portrait;margin:11mm}*{box-sizing:border-box}body{font:11px/1.35 Arial,sans-serif;color:#111;margin:0}h1{font-size:22px;margin:0 0 5px}h2{font-size:14px;margin:0 0 6px;padding-bottom:4px;border-bottom:1px solid #888;break-after:avoid}h4{font-size:12px;margin:0 0 4px;break-after:avoid}section{border:1px solid #888;border-radius:3px;padding:7px;margin:0 0 8px;min-width:0}table{width:100%;border-collapse:collapse;margin:0}th,td{border:1px solid #bbb;padding:4px 5px;vertical-align:top;overflow-wrap:anywhere;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 7px}body>p{border:1px solid #aaa;border-radius:3px;padding:5px 7px}.event-menu-summary{break-before:auto}.ops-inline-menu-head,.ops-inline-meal-total{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:baseline}.ops-inline-menu-meal{margin:6px 0;border:1px solid #aaa;padding:5px}.ops-inline-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}.ops-inline-menu-dish{display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid #ccc;min-width:0;overflow-wrap:anywhere;break-inside:avoid}.ops-inline-menu-dish small,.ops-inline-meal-total small,.ops-work-note{font-size:10px}.ops-inline-meal-total{margin-top:5px;break-inside:avoid}.ops-inline-meal-total strong{flex-basis:100%}.ops-menu-declared,.ops-menu-may{color:#111}.document-reference{font-size:10px}@media print{button{display:none}}</style><body>'+sections.join("")+'<button id="print-event-sheet">Print / Save PDF</button></body></html>';
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title><style>'+EVENT_PRINT_STYLE+'</style><body>'+sections.join("")+'<button id="print-event-sheet">Print / Save PDF</button></body></html>';
 }
 export function eventSectionPrintDocument(kind,event,sheet){
  if(!['hall-setup','drinks-package'].includes(kind)||!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");
  const d=sheet.data||{},info=d.eventInfo||{},sessions=Array.isArray(info.sessions)?info.sessions:(event.sessions||[]),final=sheet.status==='Final'&&sheet.plannerApproved===true&&sheet.clientApproved===true;
  const title=kind==='hall-setup'?'Hall setup':'Drinks package';
  const head=kind==='hall-setup'?['Activity','Hall','Tables','Layout / seating','Stage / bar','Equipment / setup']:['Hall','Guests','Package'];
- const group=(name,rows)=>'<section><h2>'+esc(name)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
+ const group=(name,rows)=>'<section class="event-setup"><h2>'+esc(name)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
  let body=kind==='hall-setup'?[...new Set([...(sessions.map(s=>s.name)),...(Array.isArray(d.hallSetup)?d.hallSetup:[]).map(x=>x.session||'General / activity')].filter(Boolean))].map(name=>group(name,(Array.isArray(d.hallSetup)?d.hallSetup:[]).filter(x=>(x.session||'General / activity')===name).map(x=>[x.activity,x.hall,x.tables,[x.layout,x.seating].filter(Boolean).join(' · '),x.stage,[x.equipment,x.notes].filter(Boolean).join(' · ')]))).join(''):drinksSessionList(sessions,d.approvedDrinksPackages);
- return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>@page{size:A4 portrait;margin:12mm}body{font:12px Arial,sans-serif;color:#111}h1{font-size:22px}h2{font-size:15px;break-after:avoid}table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{border:1px solid #999;padding:5px;vertical-align:top;overflow-wrap:anywhere}thead{display:table-header-group}tr,section{break-inside:avoid}.two-col{column-count:2;column-gap:8mm}@media print{button{display:none}}</style><body><h1>'+title+'</h1><p>'+esc([event.no||event.id,event.date,event.venue].filter(Boolean).join(' · '))+' · Revision '+sheet.revision+'</p><p><strong>'+(final?'FINAL — approved Event Sheet':'DRAFT — not approved for service')+'</strong></p><div class="'+(kind==='drinks-package'&&sessions.length>2?'two-col':'')+'">'+body+'</div><p>'+(kind==='drinks-package'?'Package selections only. Use the linked Drinks PO for quantities and procurement.':'Use the separate Venue Mis-en-place Sheet for venue equipment quantities.')+'</p><button id="print-event-sheet">Print / Save PDF</button></body></html>';
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>'+EVENT_PRINT_STYLE+'</style><body><header class="event-heading"><p class="brand">RAGASAAN</p><h1>'+title+'</h1><p>'+esc([event.no||event.id,event.date,event.venue].filter(Boolean).join(' · '))+' · Revision '+sheet.revision+'</p><p class="event-approval'+(final?' is-final':'')+'">'+(final?'FINAL — approved Event Sheet':'DRAFT — not approved for service')+'</p></header><div class="'+(kind==='drinks-package'&&sessions.length>2?'two-col':'')+'">'+body+'</div><p>'+(kind==='drinks-package'?'Package selections only. Use the linked Drinks PO for quantities and procurement.':'Use the separate Venue Mis-en-place Sheet for venue equipment quantities.')+'</p><button id="print-event-sheet">Print / Save PDF</button></body></html>';
 }
 export function openEventSheetPrint(kind,event,sheet,popup){
  const markup=['hall-setup','drinks-package'].includes(kind)?eventSectionPrintDocument(kind,event,sheet):eventSheetPrintDocument(kind,event,sheet);
