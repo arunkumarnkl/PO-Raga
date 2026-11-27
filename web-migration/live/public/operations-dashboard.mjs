@@ -183,7 +183,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
  $("ops-search").addEventListener("input",render);
  $("ops-period").addEventListener("change",render);
  $("ops-venue").addEventListener("change",render);
- $("ops-priorities-toggle").addEventListener("click",()=>{open("open-dashboard");$("dashboard-home").classList.add("ops-show-priorities");$("ops-priorities").scrollIntoView({behavior:"smooth",block:"center"});});
+ $("ops-priorities-toggle").addEventListener("click",()=>{open("open-dashboard");$("ops-priorities").scrollIntoView({behavior:"smooth",block:"center"});});
  $("ops-user-menu").addEventListener("click",()=>document.getElementById("open-password")?.click());
  for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
  return {

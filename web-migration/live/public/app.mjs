@@ -104,7 +104,6 @@ function showWorkspaceTabs(group,activeId=""){
   }
  }
  function showTool(active){
-  $("dashboard-home").classList.remove("ops-planning-home-summary");
   $("selected-event-return").hidden=!active||active==="dashboard-home"||active==="planning-workspace"||!selectedPlanningEvent;
   if(selectedPlanningEvent)$("selected-event-caption").textContent=[selectedPlanningEvent.no,selectedPlanningEvent.date,selectedPlanningEvent.venue].filter(Boolean).join(" · ");
   if(active!=="po-workspace")poUI.leave();
@@ -250,9 +249,6 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
  const epoch=planningEpoch;
  try{
   showTool("planning-workspace");
-  if(tab==="Plan"){
-   $("dashboard-home").hidden=false;$("dashboard-home").classList.add("ops-planning-home-summary");dashboard.open(signedIn);
-  }
   const poTab=tab==="CCLG"?"open-cclg":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":"";
   if(poTab){lastPurchaseTab=poTab;showWorkspaceTabs("purchase",poTab);}
   else if(tab==="Staff")showWorkspaceTabs("staffing","open-staffing");
@@ -278,7 +274,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
       onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
       historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
-      onPlanningTab:(next)=>{$("dashboard-home").hidden=next!=="Plan";$("dashboard-home").classList.toggle("ops-planning-home-summary",next==="Plan");if(next==="Plan")dashboard.open(signedIn);for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
+      onPlanningTab:(next)=>{for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
       onOpenPO:async(event,options={})=>{
        rememberPlanningEvent(event);
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
@@ -314,9 +310,8 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
 }
 let openedWorkspace=false,selectedPlanningEvent=null;
 function rememberPlanningEvent(e){selectedPlanningEvent=e?{id:e.id,planId:e.planId||null,no:e.no||e.id,date:e.date||"",venue:e.venue||e.venueName||""}:null;}
-async function openPlanningHome(){
+function openDashboardHome(){
  if(!signedIn)return;
- if(!$("open-planning").hidden){await openPlanningPanel("Plan");return;}
  showTool("dashboard-home");dashboard.open(signedIn);
 }
 async function openSelectedEventTask(task,e){
@@ -334,7 +329,7 @@ async function returnToSelectedPlanningEvent(){
  const selected=selectedPlanningEvent;
  if(!signedIn)return;
  if(!$("open-planning").hidden){await openPlanningPanel("Plan",selected?.planId||null);if(selected)await planningUI?.selectEvent(selected.id);}
- else await openPlanningHome();
+ else openDashboardHome();
 }
 async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
@@ -422,8 +417,8 @@ async function showProfile(profile){
   else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
-  // Weekly Planning is the default home for all accounts permitted to view it.
-  else await openPlanningHome();
+  // One common landing page for every authenticated role. Explicit deep links remain supported.
+  else openDashboardHome();
  }
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
@@ -566,7 +561,7 @@ $("logout").addEventListener("click",async()=>{
  try{await call("/api/auth/logout","POST",{});showTool(null);resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
-$("open-dashboard").addEventListener("click",()=>openPlanningHome());
+$("open-dashboard").addEventListener("click",()=>openDashboardHome());
 $("selected-event-return").addEventListener("click",()=>returnToSelectedPlanningEvent().catch(e=>say(e.message)));
 $("open-portfolio").addEventListener("click",()=>{showTool("ops-portfolio-workspace");portfolioUI.open();});
 $("open-purchase-group").addEventListener("click",()=>{
@@ -600,7 +595,7 @@ $("stored-po-type").addEventListener("change",e=>{if(e.target.value!=="Drinks"){
 $("open-planning-report").addEventListener("click",()=>openPlanningPanel("Report"));
 $("open-stock").addEventListener("click",()=>{showTool("ops-dispatch-workspace");operations.open("dispatch");});
 $("open-ops-kitchen").addEventListener("click",()=>{showTool("ops-kitchen-workspace");operations.open("kitchen");});
-$("open-ops-event-sheet").addEventListener("click",async()=>{if($("open-ops-event-sheet").hidden)return;await openPlanningHome();say("Select an event and open Event Sheet from its actions.",true);});
+$("open-ops-event-sheet").addEventListener("click",async()=>{if($("open-ops-event-sheet").hidden)return;if(!$("open-planning").hidden){await openPlanningPanel("Plan");say("Select an event and open Event Sheet from its actions.",true);}else{showTool("ops-event-workspace");await operations.open("event");}});
 $("open-ops-finance").addEventListener("click",()=>{showTool("ops-finance-workspace");operations.open("finance");});
 $("open-ops-routing").addEventListener("click",()=>{$("open-admin-studio").click();document.querySelector('[data-admin-tab="ingredients"]')?.click();document.querySelector('[data-product-view="routing"]')?.click();});
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));

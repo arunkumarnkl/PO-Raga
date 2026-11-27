@@ -267,6 +267,12 @@ async function verifyPlanningHandoff(page,base){
   venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{Ice:{status:"Provided"}}}],
   fields:["Ice","Linen"],people:[{id:"11",name:"Event Lead"}],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
  const priorCreates=creates,priorUpdates=updates;
+ await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
+ await page.locator("#planning-workspace").waitFor({state:"visible"});
+ assert.equal(await page.locator("#dashboard-home").isVisible(),false,"Planning never embeds the home dashboard");
+ await page.locator('.ops-side-nav [data-ops-target="open-dashboard"]').click();
+ await page.locator("#dashboard-home").waitFor({state:"visible"});
+ assert.equal(await page.locator("#planning-workspace").isVisible(),false,"Home hides the Planning workspace");
  const openPackages=async()=>{
   const returning=await page.locator("#po-workspace").isVisible();
   if(!await page.locator("#planning-workspace").isVisible()){
@@ -557,8 +563,8 @@ async function verify(){
    throw e;
   }
   assert.equal(await $(".topbar .logo").count(),0);
-  assert.equal(await $("#dashboard-home").isVisible(),true,"Dashboard summary must be visible on the post-login home");
-  await $("#planning-workspace").waitFor({state:"visible"});
+  assert.equal(await $("#dashboard-home").isVisible(),true,"Dashboard is the post-login home");
+  assert.equal(await $("#planning-workspace").isVisible(),false,"Weekly Planning is a separate workspace");
   assert.equal(await $(".ops-side-nav").isVisible(),true,"Unified module navigation should be visible");
   assert.equal(await $("#ops-kpi-events").isVisible(),true,"Dashboard KPIs render from role-scoped data");
   assert.ok(await $("#ops-period").evaluate(node=>node.getBoundingClientRect().height)<=32,

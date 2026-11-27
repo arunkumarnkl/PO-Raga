@@ -990,17 +990,9 @@ body.ops-unified .ops-menu-original-link:hover{text-decoration:underline}
 #drinks-package-panel[hidden],#drinks-package-panel [hidden]{display:none!important}
 .drinks-package-card{border:1px solid var(--ui-border,#ccc);border-radius:4px;padding:10px;margin:8px 0}.drinks-package-card fieldset{margin:6px 0;border:1px solid var(--ui-border,#ccc);padding:6px}.drinks-package-card label{display:inline-flex;align-items:center;gap:5px;margin:3px 8px 3px 0;font-size:13px}.drinks-package-card input:not([type=checkbox]),.drinks-package-card select{max-width:260px;min-width:70px}.drinks-package-request{display:flex;align-items:center;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--ui-border,#ccc);padding:4px 0}.drinks-package-card small{display:block}
 
-/* Shared home: keep KPI counts above the actual weekly planning table. */
-#dashboard-home.ops-planning-home-summary .ops-module-grid,#dashboard-home.ops-planning-home-summary .ops-bottom-grid{display:none!important}
-#dashboard-home.ops-planning-home-summary .ops-hero{padding-block:8px;min-height:0}
-#dashboard-home.ops-planning-home-summary .ops-hero h2{font-size:16px}
-#dashboard-home.ops-planning-home-summary .ops-hero p{display:none}
-#dashboard-home.ops-planning-home-summary{margin-bottom:4px}
 #selected-event-return[hidden]{display:none!important}
 #selected-event-return{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--ui-border,#bbb);border-radius:4px;color:var(--ui-text,#111);font-size:12px}
 
-#dashboard-home.ops-planning-home-summary.ops-show-priorities .ops-bottom-grid{display:grid!important}
-#dashboard-home.ops-planning-home-summary.ops-show-priorities .ops-bottom-grid>.ops-events,#dashboard-home.ops-planning-home-summary.ops-show-priorities .ops-bottom-grid>.ops-activity{display:none!important}
 @media print{#selected-event-return{display:none!important}}
 
 #ops-event-progress{margin:6px 0;padding:8px!important;background:transparent!important;color:var(--ops-text,#111)!important}
