@@ -371,7 +371,7 @@ async function showProfile(profile){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
   if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}return;}
-  if((workspace==="finance"||(!workspace&&financeOps&&!adminOps))&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
+  if(workspace==="finance"&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
   if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
   if(workspace==="planning"&&!$("open-planning").hidden){
    const section=query.get("section")||"Plan",tab=({report:"Report",cclg:"CCLG",stock:"Stock",dispatch:"Dispatch",admin:"Admin",plan:"Plan"})[section.toLowerCase()]||"Plan";
@@ -389,7 +389,8 @@ async function showProfile(profile){
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
   // Approved Operations dashboard is the default landing page; preserve explicit deep links.
-  else showTool("dashboard-home");
+  else if(financeOps&&!adminOps&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance");}
+   else showTool("dashboard-home");
  }
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
