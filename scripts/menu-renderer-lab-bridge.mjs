@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-output');
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
 let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
-let printStudio=false,menuBuildOnly=false,summaryOnly=false;
+let printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
 const saveButton=$('lab-save-draft'),saveStatus=$('lab-save-status');
 const saveMealButton=document.createElement('button');saveMealButton.type='button';saveMealButton.textContent='Save selected meal only';saveMealButton.hidden=true;saveButton.after(saveMealButton);
@@ -314,10 +314,50 @@ window.print=()=>{status.textContent='Printing disabled in local QA preview.';};
 let proofReview=null,proofPending='',proofVerified='',proofExpires=0;
 const proofButton=document.createElement('button');proofButton.type='button';proofButton.hidden=true;proofButton.textContent='Verify staging print proof';saveStatus.after(proofButton);
 const proofNote=document.createElement('span');proofNote.hidden=true;saveStatus.after(proofNote);
+const formatActions=document.createElement('div');formatActions.className='lab-format-actions';formatActions.hidden=true;formatActions.setAttribute('aria-label','Print menu formats');proofNote.after(formatActions);
+const draftProofEnabled=()=>draftProof&&printStudio&&!printReviewOnly&&productionPrintAllowed(new URL(location.href).origin,true)&&new URLSearchParams(location.search).get('draft-proof')==='1';
+const currentFormatHasDishes=()=>selector.value!=='summary'&&(state.formatMenus?.[selector.value]||[]).length>0;
+const selectedFormatName=()=>selector.selectedOptions[0]?.textContent||'selected format';
+function showFormatActions(){
+ formatActions.hidden=!printStudio;if(!printStudio)return;
+ formatActions.replaceChildren();
+ const label=document.createElement('strong');label.textContent='Menu print formats';formatActions.append(label);
+ for(const option of selector.options){
+  if(option.value==='summary')continue;
+  const b=button(option.textContent);b.dataset.printFormat=option.value;
+  b.setAttribute('aria-pressed',String(option.value===selector.value));
+  b.addEventListener('click',()=>{selector.value=option.value;selector.dispatchEvent(new Event('change'));});
+  formatActions.append(b);
+ }
+}
 const servicePrint=()=>productionPrintAllowed(new URL(location.href).origin,printReviewOnly)&&proofReview?.productionPrintReady===true&&new URLSearchParams(location.search).get('production-print')==='1';
 const proofEnabled=()=>servicePrint()||stagingProofAllowed(new URL(location.href).origin,printReviewOnly)&&new URLSearchParams(location.search).get('staging-proof')==='1';
 function resetProof(){proofPending='';proofVerified='';proofExpires=0;proofButton.disabled=false;proofButton.textContent=servicePrint()?'Verify approved service print':'Verify staging print proof';}
-function proofControls(){const entry=proofFormatEntry(proofReview,selector.value),enabled=proofEnabled();proofButton.hidden=!printStudio&&!enabled;proofNote.hidden=!printStudio&&!enabled;proofButton.disabled=!enabled||!entry||!!proofPending;if(!enabled){proofButton.textContent='Print menu / labels (approval required)';proofNote.textContent='Save the design and obtain both approvals before service printing.';}else if(!entry){proofButton.textContent='Print selected format';proofNote.textContent='Select a non-empty service format with complete saved assignments.';}else if(!proofPending&&!proofVerified){proofButton.textContent=servicePrint()?'Verify approved service print':'Verify staging print proof';proofNote.textContent='Verify this saved format before printing or saving PDF.';}}
+function proofControls(){
+ const entry=proofFormatEntry(proofReview,selector.value),enabled=proofEnabled(),draft=draftProofEnabled();
+ proofButton.hidden=!printStudio&&!enabled;proofNote.hidden=!printStudio&&!enabled;showFormatActions();
+ proofButton.disabled=draft?!currentFormatHasDishes():!enabled||!entry||!!proofPending;
+ if(draft){proofButton.textContent='Print '+selectedFormatName()+' — draft proof / PDF';proofNote.textContent='Watermarked DRAFT — NOT FOR SERVICE. Save the design and obtain both approvals for clean service printing.';}
+ else if(!enabled){proofButton.textContent='Print '+selectedFormatName()+' (approval required)';proofNote.textContent='Save the design and obtain both approvals before service printing.';}
+ else if(!entry){proofButton.textContent='Print '+selectedFormatName();proofNote.textContent='Select a non-empty service format with complete saved assignments.';}
+ else if(!proofPending&&!proofVerified){proofButton.textContent=(servicePrint()?'Verify & print ':'Verify proof: ')+selectedFormatName();proofNote.textContent='Verify this saved format before printing or saving PDF.';}
+}
+function printDraftProof(){
+ if(!draftProofEnabled()||!currentFormatHasDishes())throw Error('Choose a non-empty draft format.');
+ draw();
+ const root=document.createElement('div');root.id='raga-single-print-root';document.getElementById(root.id)?.remove();document.body.append(root);document.body.classList.add('lab-staging-proof-print');
+ const cleanup=()=>{root.remove();document.body.classList.remove('lab-staging-proof-print');window.removeEventListener('afterprint',cleanup);proofControls();};
+ try{
+  renderPreview(root);
+  const sheets=[...root.querySelectorAll(':scope > .print-sheet')];
+  if(!sheets.length||hasMenuPrintOverflow(root))throw Error('Original layout is empty or overflows. Correct the design before printing a proof.');
+  const cards=[...root.querySelectorAll('.paper-a8-single,.paper-foldtags-single,.paper-a6-single,.paper-canape-single')];
+  for(const node of [...sheets,...cards]){
+   const stamp=document.createElement('span');stamp.className='lab-proof-stamp';stamp.textContent='DRAFT — NOT FOR SERVICE';node.style.position='relative';node.append(stamp);
+  }
+  readOnly(root);proofButton.disabled=true;window.addEventListener('afterprint',cleanup,{once:true});nativeProofPrint();
+ }catch(e){cleanup();throw e;}
+}
 function printStagingProof(){
  const fmt=selector.value,entry=proofFormatEntry(proofReview,fmt);
  if(!proofEnabled()||!entry||proofVerified!==fmt||Date.now()>proofExpires)throw Error('Verify the approved snapshot again.');
@@ -379,6 +419,7 @@ function draw(){
  const n=eventRecords.filter(x=>x.printFormats.includes(fmt)).length;
  status.textContent=n?('Original '+selector.selectedOptions[0].text+' · '+n+' selected / eligible dishes'+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT')):'No dishes in this saved menu are eligible for this format. Choose another menu or format.';
  if(!n&&!printStudio)output.replaceChildren();
+ if(printStudio)proofControls();
 }
 function loadDraft(value,designs={}){
  if(!initialDesigns)initialDesigns=structuredClone(state.designs);
@@ -401,7 +442,7 @@ if(peer&&validNonce(nonce)){
   try{
    const envelope=e.data.draft;
    const saved=envelope?.savedDraft;
-   summaryOnly=envelope?.summaryOnly===true;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;
+   summaryOnly=envelope?.summaryOnly===true;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;
    if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
    artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
    loadDraft(validateRendererPreviewPackage(saved||envelope),saved?.designs||{});
@@ -463,13 +504,17 @@ if(peer&&validNonce(nonce)){
  };
  window.addEventListener('message',receive);
  proofButton.addEventListener('click',()=>{
+  if(draftProofEnabled()){
+   try{printDraftProof();proofNote.textContent='Watermarked draft proof. Review the physical layout; not approved for service.';}catch(error){proofNote.textContent=error.message;}
+   return;
+  }
   if(!proofEnabled()||!proofFormatEntry(proofReview,selector.value))return;
   if(proofVerified===selector.value&&Date.now()<=proofExpires){try{printStagingProof();proofNote.textContent=servicePrint()?'Approved snapshot sent to print dialogue. Verify physical layout.':'Watermarked staging proof only. Check the PDF or physical layout.';}catch(error){resetProof();proofNote.textContent=error.message;}return;}
   resetProof();proofPending=selector.value;proofButton.disabled=true;proofNote.textContent='Rechecking approved revision and print manifest…';peer.postMessage({protocol:PROTOCOL,nonce,type:'proof-check',format:proofPending},MAIN);const requested=proofPending;setTimeout(()=>{if(proofPending===requested){resetProof();proofNote.textContent='Verification timed out. Try again.';}},15000);
  });
  window.addEventListener('message',e=>{
   if(!proofEnabled())return;
-  if(match(e,MAIN,peer,nonce,'proof-checked')&&proofPending&&e.data.format===proofPending&&selector.value===proofPending){proofVerified=proofPending;proofPending='';proofExpires=Date.now()+30000;proofButton.disabled=false;proofButton.textContent=servicePrint()?'Print approved menu / Save as PDF':'Print watermarked proof / Save as PDF';proofNote.textContent=servicePrint()?'Verified. Print within 30 seconds.':'Verified. Print within 30 seconds; proof is not for service.';}
+  if(match(e,MAIN,peer,nonce,'proof-checked')&&proofPending&&e.data.format===proofPending&&selector.value===proofPending){proofVerified=proofPending;proofPending='';proofExpires=Date.now()+30000;proofButton.disabled=false;proofButton.textContent=servicePrint()?'Print '+selectedFormatName()+' / Save as PDF':'Print '+selectedFormatName()+' watermarked proof / PDF';proofNote.textContent=servicePrint()?'Verified. Print within 30 seconds.':'Verified. Print within 30 seconds; proof is not for service.';}
   if(match(e,MAIN,peer,nonce,'proof-error')){resetProof();proofNote.textContent=String(e.data.message||'Proof verification failed');}
  });
  window.addEventListener('message',e=>{
