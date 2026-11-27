@@ -901,8 +901,10 @@ async function verify(){
   assert.equal(await $("#po-history-venue").inputValue(),"Sample Hall");
   const folders=target=>target.locator("#po-history-body summary");
   const openFolders=async target=>{
-   for(const label of ["2026","November","Week of 16 Nov","Sat, 21 Nov","Sample Hall"]){
-    const folder=folders(target).filter({hasText:new RegExp("^"+label+"$")});
+   // The en-GB date label may include or omit a comma after the weekday,
+   // depending on the browser's ICU/CLDR version. Keep the actual date assertion.
+   for(const label of [/^2026$/,/^November$/,/^Week of 16 Nov$/,/^Sat,?\s+21\s+Nov$/,/^Sample Hall$/]){
+    const folder=folders(target).filter({hasText:label});
     if(await folder.evaluate(node=>!node.parentElement.open))await folder.click();
    }
   };
