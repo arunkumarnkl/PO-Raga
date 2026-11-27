@@ -162,11 +162,22 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
    if(method==="DELETE"){
     result=await env.DB.prepare("DELETE FROM ms_workbook_card_items WHERE code=? AND entry_id=? AND revision=?").bind(code,entry,body.revision).run();
    }else{
-    const name=safe(body.name,500),section=safe(body.section,180),subsection=safe(body.subsection,180),uid=safe(body.masterUid,20);
+    const name=safe(body.name,500),section=safe(body.section,180),subsection=safe(body.subsection,180);
     if(!name)return fail("DISH_NAME_REQUIRED");
-    if(uid && !await env.DB.prepare("SELECT id FROM ms_dishes WHERE master_uid=? AND archived=0").bind(uid).first())return fail("MASTER_UID_NOT_FOUND");
-    if(body.confirmed && !uid)return fail("MASTER_UID_REQUIRED");
-    const status=body.confirmed?"Admin confirmed":"Review";
+    const selected=body.recipeId?await env.DB.prepare("SELECT master_uid FROM ms_dishes WHERE id=? AND archived=0").bind(body.recipeId).first():null;
+    if(body.recipeId&&!selected)return fail("RECIPE_UNAVAILABLE",409);
+    if(body.confirmed&&!selected)return fail("SELECT_RECIPE_TO_CONFIRM");
+    let uid=selected?.master_uid||null;
+    let status=selected?(body.confirmed?"Admin confirmed":"Review"):"Create recipe";
+    if(!entry&&!selected){
+     const matches=await env.DB.prepare("SELECT master_uid FROM ms_dishes WHERE archived=0 AND name=? COLLATE NOCASE LIMIT 2").bind(name).all();
+     if(matches.results.length>1)return fail("Choose the matching Recipe Book dish by name and category.",409);
+     if(matches.results.length===1){uid=matches.results[0].master_uid;status="Review";}
+    }
+    if(entry&&!selected){
+     const prior=await env.DB.prepare("SELECT master_uid,match_status FROM ms_workbook_card_items WHERE code=? AND entry_id=?").bind(code,entry).first();
+     if(prior?.master_uid){uid=prior.master_uid;status=prior.match_status;}
+    }
     if(entry){
      result=await env.DB.prepare("UPDATE ms_workbook_card_items SET display_name=?,section=?,subsection=?,master_uid=?,match_status=?,revision=revision+1 WHERE code=? AND entry_id=? AND revision=?")
       .bind(name,section,subsection,uid||null,status,code,entry,body.revision).run();
