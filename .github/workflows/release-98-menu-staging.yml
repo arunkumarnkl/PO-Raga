@@ -1,0 +1,64 @@
+name: Release 98 cuisine cards to isolated staging
+on:
+  push:
+    branches: [release/cuisine-cards-98]
+    paths: [.github/workflows/release-98-menu-staging.yml]
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-menu-staging-release
+  cancel-in-progress: false
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: PO-Raga-Menu-Staging-Candidate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: PO-Raga-Menu-Staging-Candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci && npm test
+      - run: |
+          cp wrangler.staging.example.json wrangler.staging.json
+          node scripts/prepare-menu-staging.mjs https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          npm run build:unified -- staging
+          npx wrangler deploy --config wrangler.staging.json --dry-run
+      - name: Verify staging database, rehearse migrations, and release
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN"
+          node -e "const c=require('./wrangler.staging.json');if(c.name!=='ragasaan-po-menu-staging'||c.d1_databases[0].database_id!=='1df63a46-8d9f-4062-a3ba-49b82d43743b')throw Error('Wrong staging target')"
+          backup=$(mktemp)
+          trap 'rm -f "$backup"' EXIT
+          wr=(./node_modules/.bin/wrangler)
+          "${wr[@]}" d1 export MENU_STAGING_DB --remote --config wrangler.staging.json --output "$backup"
+          python - "$backup" <<'PY'
+          import sqlite3,sys,pathlib
+          db=sqlite3.connect(':memory:')
+          db.executescript(pathlib.Path(sys.argv[1]).read_text())
+          assert db.execute('pragma integrity_check').fetchone()==('ok',)
+          for f in sorted(pathlib.Path('web-migration/live/migrations').glob('20261127*sql')):
+              db.executescript(f.read_text())
+          assert db.execute('select count(*) from ms_workbook_cards').fetchone()==(21,)
+          assert db.execute('select count(*) from ms_workbook_card_items').fetchone()==(1233,)
+          print('Verified isolated staging backup and rehearsed both migrations.')
+          PY
+          for migration in web-migration/live/migrations/20261127*.sql; do
+            "${wr[@]}" d1 execute MENU_STAGING_DB --config wrangler.staging.json --remote --file "$migration" > /dev/null
+          done
+          "${wr[@]}" deploy --config wrangler.staging.json --keep-vars
+          host=https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          curl -fSs --retry 3 "$host/" >/dev/null
+          for path in /api/menu/food-catalog /api/menu/food-collections; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "$host$path")" = 401
+          done
