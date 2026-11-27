@@ -218,7 +218,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(drinksLoadedEventId));
   state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
   state.savedDrinksEventId=drinksLoadedEventId;
-  state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);
+  state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(state.sheet?.sheet?.data?.floorFixtures||[]);
  }
  async function loadExtras(){
   if(!state.eventId)return state.extras=[];
@@ -303,7 +303,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     state.sheet=data.sheet;
     state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
     state.savedDrinksEventId=id;
-    state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);
+    state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(state.sheet?.sheet?.data?.floorFixtures||[]);
     state.dishCatalog=data.dishes.items||[];
     state.linkedMenu=data.linked;
     state.menuLookupStatus=id&&!data.dishes.available?"Menu Studio dish master unavailable in this database. Course names can still be entered manually.":"";
@@ -692,7 +692,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    eventSheetLogistics(e,d,state.sheet?.source||{})+
    '<section class="ops-work-panel" data-event-floor-only hidden><h3>Floor Plan — separate document</h3><div class="ops-work-fields"><label>Floor plan / drawing reference<input name="floorPlanRef" maxlength="400" placeholder="Existing file reference or document URL" value="'+esc(d.floorPlanRef||"")+'"></label><label>Seating plan / table chart reference<input name="seatingPlanRef" maxlength="400" placeholder="Existing file reference" value="'+esc(d.seatingPlanRef||"")+'"></label></div><p class="ops-work-note">References are stored as text. The saved floor plan is printed separately; no schematic is embedded in Event Sheet PDFs.</p>'+
    (state.sheet?.source&&sheet.status!=="Final"?renderSeatingEditor(e,d.seating||[],d.floorFixtures||[]):"")+
-   '<div class="ops-work-actions" data-floor-print-shortcuts>'+["floor","report","labels","numbers"].map((k,i)=>'<button type="button" data-ops-action="seating-print-'+k+'"'+((state.savedSeating?.length||k==="floor"&&d.floorFixtures?.length)?'':' disabled')+'>'+["Print Floor Plan (A4)","Print Dietary Report","Print Dietary Labels","Print Table Numbers"][i]+'</button>').join("")+'</div><p class="ops-work-note">Independent prints use saved tables. Save floor plan changes first.</p>'+
+   '<div class="ops-work-actions" data-floor-print-shortcuts>'+["floor","report","labels","numbers"].map((k,i)=>'<button type="button" data-ops-action="seating-print-'+k+'"'+((state.savedSeating?.length||k==="floor"&&state.savedFloorFixtures?.length)?'':' disabled')+'>'+["Print Floor Plan (A4)","Print Dietary Report","Print Dietary Labels","Print Table Numbers"][i]+'</button>').join("")+'</div><p class="ops-work-note">Independent prints use saved tables. Save floor plan changes first.</p>'+
    (state.sheet?.source&&sheet.status!=="Final"?'<button type="submit" class="primary">Save Floor Plan (Event Sheet revision)</button>':"")+'</section>'+
    '<h4>Meal / Course Setup</h4><p>Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search dishes from the Menu Studio master or type lines manually.</p>'+
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
@@ -719,7 +719,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes">Save &amp; Sync to Weekly Planning</button><button type="submit" class="secondary">Save Event Sheet Draft (without syncing)</button></div></form>'+
    '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
    '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
-  out+=seatingPrintControls(state.savedSeating||[],sheet.status);
+  out+=seatingPrintControls(state.savedSeating||[],sheet.status,state.savedFloorFixtures||[]);
   const isAdmin=getProfile()?.policyRole==="Admin"||getProfile()?.role==="Admin";
   out+='<section class="ops-work-panel"><h3>Event Sheet approval / department handover</h3>'+
    '<p>Planner and Client must both approve the same material revision. Finance may review individually accepted extras earlier.</p>'+
@@ -1176,7 +1176,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       if(!active())return;
       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
       if(!active())return;
-      state.sheet=fresh;state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);
+      state.sheet=fresh;state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);
       await loadSectionProgress(root);
       if(!active())return;
       if(!release){say("Section saved. Other unsaved inputs remain on screen.",true);return;}
@@ -1440,7 +1440,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      b.disabled=true;region.textContent="Checking the saved Event Sheet revision…";
      try{
       const result=await call("/api/ops/menu/designer-handoff?eventId="+encodeURIComponent(id)+"&format=designer-draft");
-      if(state.eventId===id&&region.isConnected){region.innerHTML=designerReviewMarkup(result);if(host()?.querySelector('[data-ops-pro-tab="menu"][aria-pressed="true"]'))region.querySelector('[data-ops-action="open-local-renderer"]')?.click();}
+      if(state.eventId===id&&region.isConnected){region.innerHTML=designerReviewMarkup(result);if(host()?.querySelector('[data-ops-pro-tab="menu"][aria-current="location"]'))region.querySelector('[data-ops-action="open-local-renderer"]')?.click();}
      }catch(e){if(region.isConnected)region.textContent="Menu review unavailable: "+(e.message||String(e));}
      finally{b.disabled=false;}
      return;
@@ -1580,7 +1580,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      render();say("Kitchen Yellow handover status updated.",true);
     }else if(kind==="planner-approve"){
     const seatingForm=host()?.querySelector('[data-ops-form="event"]');
-    if(seatingForm?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(seatingForm))!==JSON.stringify(state.sheet?.sheet?.data?.floorFixtures||[])))throw Error("Save seating changes before approving.");
+    if(seatingForm?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(seatingForm))!==JSON.stringify(state.savedFloorFixtures||[])))throw Error("Save seating changes before approving.");
     if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before approving.");
     await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.sheet.sheet.revision,data:state.sheet.sheet.data,
@@ -1588,7 +1588,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     await done("Planner approval recorded. Awaiting client acceptance verification.");
    }else if(kind==="client-approve"){
     const seatingForm=host()?.querySelector('[data-ops-form="event"]');
-    if(seatingForm?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(seatingForm))!==JSON.stringify(state.sheet?.sheet?.data?.floorFixtures||[])))throw Error("Save seating changes before recording acceptance.");
+    if(seatingForm?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(seatingForm))!==JSON.stringify(state.savedFloorFixtures||[])))throw Error("Save seating changes before recording acceptance.");
     if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before recording client acceptance.");
     await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.sheet.sheet.revision,
