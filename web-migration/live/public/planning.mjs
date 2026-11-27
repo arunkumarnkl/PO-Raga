@@ -294,6 +294,7 @@ function readExtraRows(f){
 // never send events to a second login via an unreliable cross-origin popup.
 function sendEventToMenuStudio(e){
  if(!e?.id)return say("Select a Planning event first.");
+ if(workspaceMode&&cfg.onEventTask){close();void cfg.onEventTask("menu",e).catch(error=>say(error.message));return;}
  const url=new URL("/",window.location.origin);
  url.searchParams.set("workspace","event-sheet");
  url.searchParams.set("planningEvent",e.id);
@@ -301,11 +302,11 @@ function sendEventToMenuStudio(e){
  window.location.assign(url.toString());
 }
 function eventDetails(e) {
-  const venue=E.venueFor(state,e);
+  const venue=E.venueFor(state,e),tasks=cfg.eventTasks?.()||{};
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <div class="actions">${button("Pro Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Open Event Sheet","open-event-sheet",e.id,"primary")+button("Edit event","edit-event",e.id)+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <h3>Event actions</h3><div class="actions event-task-actions">${(tasks.event||!workspaceMode)?button("Pro Menu Studio","menu-studio",e.id)+button("Open Event Sheet","open-event-sheet",e.id,"primary")+button("Floor Plan","event-task",e.id+"|floor"):""}${tasks.packages&&canEditEvent(e)?button("Drinks Packages","event-task",e.id+"|packages"):""}${rights.staffView!==false?button("Staffing Planner","staffing",e.id):""}${tasks.finance?button("Finance","event-task",e.id+"|finance"):""}${tasks.kitchen?button("Kitchen","event-task",e.id+"|kitchen"):""}${tasks.dispatch?button("Warehouse Dispatch","event-task",e.id+"|dispatch"):""}${tasks.print?button("Menu / Label Print Studio","event-task",e.id+"|print"):""}${canEditEvent(e)?button("Edit event","edit-event",e.id)+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${(role==="OPM"||editOwn(e))&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Create Drinks PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
   if (!canEditEvent(existing)) return;
@@ -1704,10 +1705,11 @@ host.addEventListener("click",ev=>{
    case "bar-staffing":case "staffing":if(e)staffCalcPanel(e);break;
    case "booking":if(e)bookingV2(e,sub);break;
    case "import":importPanel();break;
-   case "open-event-sheet":if(e&&canEditEvent(e))location.href="/?workspace=event-sheet&planningEvent="+encodeURIComponent(e.id);break;
+   case "open-event-sheet":if(e&&(cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))){if(cfg.onEventTask){close();void cfg.onEventTask("event",e).catch(error=>say(error.message));}else location.href="/?workspace=event-sheet&planningEvent="+encodeURIComponent(e.id);}break;
+   case "event-task":if(e&&cfg.onEventTask){close();void cfg.onEventTask(sub,e).catch(error=>say(error.message));}break;
    case "event-sheet":eventSheetPanel(e);break;
    case "staff-calc":if(e)staffCalcPanel(e,{legacy:true});break;
-   case "drinks-package":if(e)drinkPackages(e);break;
+   case "drinks-package":if(e){if(cfg.eventTasks?.().packages&&canEditEvent(e)&&cfg.onEventTask){close();void cfg.onEventTask("packages",e).catch(error=>say(error.message));}else drinkPackages(e);}break;
    case "add-ccg-unit":$("ccg-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
    case "add-register":registerEdit(id);break;
    case "remove-staff":{
@@ -1840,6 +1842,7 @@ if(!embedded&&href.searchParams.get("returned")==="saved")say("Purchase order sa
 return {
  dispose(){lifecycle.abort();changes?.close();close();},
  startOrder(kind){if(cfg.createCCLG)openStandalone(null,kind);},
+ async selectEvent(id){close();await refreshPlanning();const e=event(id);if(!e){say("Event is no longer accessible.");return;}if(byId(state.plans,e.planId)){state.selected=e.planId;PMode="week";month=e.date.slice(0,7);year=month.slice(0,4);render();}eventDetails(e);},
  async show(section){
   if(!allowed("unit:manage"))throw Error("Your role cannot open Planning administration.");
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();

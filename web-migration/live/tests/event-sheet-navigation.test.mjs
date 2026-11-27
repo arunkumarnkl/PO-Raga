@@ -19,7 +19,7 @@ test("dashboard refresh respects Event Sheet role visibility instead of hiding i
  assert.match(dash,/profile\.role==="Admin"/);
  const app=text("../public/app.mjs");
  assert.match(app,/\["open-ops-event-sheet",eventOps\]/);
- assert.match(app,/operations\.open\("event"\)/);
+ assert.match(app,/operations\.open\("event",e\.id\)/);
 });
 
 test("assigned Event Sheet deep link selects the specific Planning event",()=>{
@@ -77,3 +77,5 @@ test("Event and dispatch asynchronous responses are guarded before painting",()=
  assert.match(ops,/root\.firstElementChild!==layout/);
  assert.match(ops,/if\(!active\(\)\)return;/);
 });
+
+test("Event actions preserve exact event ID and return to selected planning event",()=>{const app=text("../public/app.mjs"),plan=text("../public/planning.mjs");assert.match(app,/onEventTask:openSelectedEventTask/);assert.match(app,/drinksPackages\.open\(e\.id\)/);assert.match(app,/operations\.open\("finance",e\.id\)/);assert.match(app,/planningUI\?\.selectEvent\(selected\.id\)/);assert.match(plan,/async selectEvent\(id\)/);});

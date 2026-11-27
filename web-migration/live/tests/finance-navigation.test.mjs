@@ -34,7 +34,6 @@ test("The backend protects Finance ledger, contracts and totals",()=>{
  assert.match(api,/\/api\/ops\/finance\/ledger/);
 });
 
-test("Finance default landing preserves explicit role-gated deep links",()=>{
- const app=read("../public/app.mjs");
- assert.match(app,/else if\(financeOps&&!adminOps&&!\$\("open-ops-finance"\)\.hidden\)\{showTool\("ops-finance-workspace"\);await operations\.open\("finance"\);\}/);
+test("Finance shares the Weekly Planning home while explicit finance routes remain role gated",()=>{
+ const app=read("../public/app.mjs");assert.match(app,/else await openPlanningHome\(\)/);assert.match(app,/if\(!\$\("open-planning"\)\.hidden\)\{await openPlanningPanel\("Plan"\);return;\}/);
 });

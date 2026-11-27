@@ -1,7 +1,7 @@
 import {linkedMenuAccess} from "./menu-linked-library.mjs";
 // Operations dashboard — reads only role-filtered existing Planning / PO API results.
 // Never builds its own cross-role list or displays invented metrics.
-export function mountOperationsDashboard({call,$,can,navigate}){
+export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
  let profile=null,events=[],orders=[],menu=null,pending=false,activeMetric="",metricRows={};
  const el=(tag,label)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=String(label);return n;};
  const londonDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -77,12 +77,13 @@ export function mountOperationsDashboard({call,$,can,navigate}){
   };
   if(activeMetric)renderMetric();
   const rows=$("ops-upcoming-events");rows.replaceChildren();
-  const upcoming=relevant.filter(e=>e.date>=now).slice(0,5);
+  const upcoming=accessible("planning")?relevant.filter(e=>e.date>=now).slice(0,5):relevant;
   if(!upcoming.length){const row=el("tr"),cell=el("td",events.length?"No matching upcoming events.":"No accessible event records.");cell.colSpan=4;row.append(cell);rows.append(row);}
   for(const e of upcoming){
    const row=el("tr"),title=el("td",e.title||"Event "+(e.no||"")),v=el("td",e.dashboardVenue||"—"),date=el("td",dateFormat(e.date));
    title.className="ops-event-title";
-   const statusCell=el("td"),pill=el("span",e.po?.status||e.status||"In planning");
+   if(selectEvent&&(accessible("planning")||can(profile,"kitchenDashboard"))){const button=el("button",title.textContent);button.type="button";button.className="secondary";button.addEventListener("click",()=>selectEvent(e));title.replaceChildren(button);}
+   const statusCell=el("td"),pill=el("span",e.po?.status||e.sheetStatus||e.status||"In planning");
    pill.className="ops-status-pill "+(/ready|confirmed|approved/i.test(pill.textContent)?"good":/planning|draft/i.test(pill.textContent)?"info":"");
    statusCell.append(pill);row.append(title,v,date,statusCell);rows.append(row);
   }
@@ -117,7 +118,7 @@ export function mountOperationsDashboard({call,$,can,navigate}){
  async function refresh(){
   if(!profile||pending)return;const current=profile;pending=true;status("Refreshing records for your current account…");
   const tasks=[
-   accessible("planning")?call("/api/planning"):Promise.resolve(null),
+   accessible("planning")?call("/api/planning"):can(profile,"kitchenDashboard")?call("/api/ops/events"):Promise.resolve(null),
    can(profile,"orders")?call("/api/po/orders?offset=0"):Promise.resolve(null),
    can(profile,"menuAdmin")?call("/api/menu/admin/overview"):Promise.resolve(null)
   ];
@@ -125,7 +126,7 @@ export function mountOperationsDashboard({call,$,can,navigate}){
   if(profile!==current)return;
   let failures=0;
   if(done[0].status==="fulfilled"&&done[0].value){
-   const data=done[0].value.state||{},vs=new Map((data.venues||[]).map(v=>[String(v.id),v.name]));
+   const data=done[0].value.state||{events:done[0].value.events||[]},vs=new Map((data.venues||[]).map(v=>[String(v.id),v.name]));
    events=(data.events||[]).map(e=>({...e,dashboardVenue:vs.get(String(e.venueId))||e.venueName||e.venue||""}));
   }else if(done[0].status==="rejected")failures++;
   if(done[1].status==="fulfilled"&&done[1].value)orders=done[1].value.orders||[];
