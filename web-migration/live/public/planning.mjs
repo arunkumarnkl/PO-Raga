@@ -387,7 +387,7 @@ function specialistSuggestion(e){
  }).join("");
 }
 
-function staffingControls(e) {
+function staffingControls(e,suggestionCell) {
   const s=e.staffing,roles=E.staffRoles(s);
   const rows=roles.map((k,i)=>{
     const kind=Object.keys(M.staffingRoles).find(key=>M.staffingRoles[key]===k);
@@ -396,7 +396,8 @@ function staffingControls(e) {
     const eligible=state.staffRecords.filter(r=>M.roleFits(k,r.role)),assigned=E.staffAssignment(s,k);
     const values=[["","Unassigned"],...eligible.map(r=>[r.id,r.name+(r.agency?" · "+r.agency:"")])];
     if(assigned&&!values.some(x=>x[0]===assigned))values.push([assigned,nameOf(state.staffRecords,assigned)]);
-    return '<tr class="staff-required-row">'+td(html(label))+td('<span class="muted">Required</span>')+
+    return '<tr class="staff-required-row">'+td('<span class="muted">Requirement</span>')+td(html(label))+
+       td('<div data-staff-suggestion="'+html(kind||k)+'">'+suggestionCell(kind||k,e)+'</div>','staff-suggestion-cell')+
        td('<input aria-label="'+html(label)+' required" '+(kind?'data-role-count="'+kind+'"':"")+' type="number" name="staff'+i+'" min="0" max="1000" step="1" value="'+(unrecorded?"":count)+'">',"num compact")+
        td("—")+td("—")+td("—")+td("—")+td('<select name="assignment'+i+'" aria-label="'+html(label)+' assigned">'+options(values,assigned)+'</select>',"compact")+td("")+'</tr>';
   }).join("");
@@ -406,11 +407,11 @@ function staffingControls(e) {
     select("managerShift","Manager shift",["Single","Double"],s.managerShift||"Single",'aria-label="Manager shift"')+
     select("status","Staffing status",workflowOptions("staffing",s.status),s.status))+
     '<p id="manager-rate" class="muted" aria-live="polite"></p><div id="additional-event-managers">'+(s.managerAssignments||[]).map(additionalManagerRow).join("")+'</div>'+
-    '<div class="tools">'+button("+ Add Event Manager","add-event-manager",e.id)+button("+ Add staffing row","add-staff-shift",e.id+"|floor")+button("+ Add bar shift","add-staff-shift",e.id+"|bar")+'</div>'+
+    '<div class="tools">'+button("+ Add Event Manager","add-event-manager",e.id)+button("+ Add shift","add-staff-shift",e.id+"|floor")+button("+ Add bar shift","add-staff-shift",e.id+"|bar")+'</div>'+
     '<p class="muted">Required headcounts remain separate from actual shift allocations. Choose a role and an agency on each actual row. Staff without a valid agency are not emailed.</p>'+
-    '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Role","Agency / Type","Staff Nos","Start","Finish","Break (min)","Staff hours","Named assignment",""].map(x=>'<th>'+html(x)+'</th>').join("")+'</tr></thead>'+
+    '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Agency","Role","Suggested qty","Required / Staff nos","Opening","Closing","Break (min)","Hours","Named assignment",""].map(x=>'<th>'+html(x)+'</th>').join("")+'</tr></thead>'+
     '<tbody>'+rows+'</tbody><tbody id="staff-allocation-rows">'+shifts.map(staffShiftRow).join("")+'</tbody>'+
-    '<tfoot><tr><td colspan="6">Actual floor / bar / total labour</td><td colspan="3"><strong id="staff-live-totals" aria-live="polite">—</strong></td></tr></tfoot></table></div>';
+    '<tfoot><tr><td colspan="7">Actual floor / bar / total labour</td><td colspan="3"><strong id="staff-live-totals" aria-live="polite">—</strong></td></tr></tfoot></table></div>';
 }
 function bindStaffingControls(frm){
   function managers(){
@@ -1062,8 +1063,8 @@ function staffShiftRow(shift={}){
  const roleText=shiftRole==="Floor waiter"?"Floor staff":shiftRole;
  const input=(key,label,value,type="text",attrs="")=>'<input aria-label="'+html(label)+'" name="allocation'+key+'" type="'+type+'" value="'+html(value??"")+'" '+attrs+'>';
  return '<tr class="entry shift-row" data-live-shift>'+
-  td('<select name="allocationRole" aria-label="Staff role">'+options(liveShiftRoles,shiftRole)+'</select><input type="hidden" name="allocationLabel" value="'+html(shift.label||roleText+' shift')+'">')+
-  td('<select name="allocationAgency" aria-label="Agency for this shift">'+options([["","Unassigned / use default agency"],...lookup(state.teams)],shift.agencyId||"")+'</select>')+
+  td('<select name="allocationAgency" aria-label="Agency for this shift">'+options([["","Use default agency"],...lookup(state.teams),...(shift.agencyId&&!byId(state.teams,shift.agencyId)?[[shift.agencyId,"Unresolved agency ("+shift.agencyId+")"]]:[])],shift.agencyId||"")+'</select>')+
+  td('<select name="allocationRole" aria-label="Staff role">'+options(liveShiftRoles,shiftRole)+'</select><input type="hidden" name="allocationLabel" value="'+html(shift.label||(shiftRole==="Floor waiter"?"Floor-waiter shift":roleText+" shift"))+'">')+td('<span class="muted">—</span>')+
   td(input("Count",roleText+" actual staff",shift.count,"number",'min="0" max="1000" step="1" required'))+
   td(input("Start",shiftRole==="Bar staff"?"Bar start":roleText+" start",shift.start,"time","required"))+
   td(input("End",shiftRole==="Bar staff"?"Bar finish":roleText+" finish",shift.end,"time","required"))+
@@ -1091,8 +1092,8 @@ function staffCalcPanel(e,{legacy=false}={}){
   const header=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>${html(p?.name||"Venue not set")}</strong> · ${html(dateText(e.date,true))} · ${html(e.sessions.map(row=>row.name+" "+row.pax+" guests").join(" / "))}</div>`;
   const times=timingFields.filter(([key])=>key==="arrivalTime"?e.arrivalTime:c[key]).map(([key,label])=>`<span><strong>${html(label)}</strong> ${html((key==="arrivalTime"?e.arrivalTime:c[key])==="00:00"&&key==="eventFinish"?"00:00 next day":key==="arrivalTime"?e.arrivalTime:c[key])}</span>`).join("");
   const timingSummary=times?`<div class="legend">${times}</div>`:"";
-  const suggestionMarkup=(preview,staged={})=>{
-    return Object.entries(preview).map(([kind,r])=>{
+  const suggestionMarkup=(preview,staged={},onlyKind="")=>{
+    return Object.entries(preview).filter(([kind])=>!onlyKind||kind===onlyKind).map(([kind,r])=>{
       const label=kind==="bar"?"Bar Staff":"Floor Staff",review=M.staffingReviewState(s,r,kind);
       const formula=kind==="bar"?(r.pax?r.pax+" evening guests":"No evening guest count"):(r.rows||[]).map(row=>row.name+" "+row.staff).join(" · ");
       const stateLabel=staged[kind]?.source==="manual"||staged[kind]?.basis===r.basis?"Reviewed · save to apply":review==="confirmed"?"Formula count confirmed":review==="set"?"Saved count kept · confirm before replacing it":review==="stale"?"Previously confirmed formula changed · review required":"Review and confirm before use";
@@ -1116,10 +1117,13 @@ function staffCalcPanel(e,{legacy=false}={}){
   const configFrom=f=>({...c,...Object.fromEntries(timingFields.filter(([key])=>key!=="arrivalTime").map(([key])=>[key,val(f,key)])),
    tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")});
   const staged={};
+  const suggestionCell=(key,candidate)=>{
+    if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),staged,key);
+    const timing=M.specialistShift(candidate,key);
+    return timing?html(timing.start&&timing.end?timing.start+"–"+timing.end:timing.reason||"—"):"—";
+  };
   form(title,header+timingSummary+
-   '<div class="staff-live-suggestions"><h3>Headcount suggestions</h3><div id="staff-suggestions" aria-live="polite">'+suggestionMarkup(M.staffingSuggestions(state,e))+'</div>'+
-   '<details><summary>Specialist timing suggestions</summary><div id="specialist-suggestions">'+table(["Role","Staff","Suggested time"],specialistSuggestion(e),"compact-matrix")+'</div></details></div>'+
-   '<h3>Staffing allocations</h3>'+staffingControls(e)+
+   '<h3>Staffing allocations</h3>'+staffingControls(e,suggestionCell)+
    '<details class="staff-live-settings"><summary>Event timings &amp; calculation settings</summary>'+
    '<p class="muted">These inputs recalculate suggestions. They do not approve headcounts or replace actual shifts.</p>'+
    '<div class="staff-planner-settings-grid">'+fields(timingFields.filter(([key])=>key!=="arrivalTime")
@@ -1156,9 +1160,8 @@ function staffCalcPanel(e,{legacy=false}={}){
   const frm=$("active-form");bindStaffingControls(frm);refreshStaffLabour(frm);
   const current=()=>M.staffingSuggestions(state,{...e,calc:configFrom(new FormData(frm))});
   const refresh=()=>{
-    $("staff-suggestions").innerHTML=suggestionMarkup(current(),staged);
     const candidate={...e,calc:configFrom(new FormData(frm))};
-    $("specialist-suggestions").innerHTML=table(["Role","Staff","Suggested time"],specialistSuggestion(candidate),"compact-matrix");
+    for(const node of frm.querySelectorAll("[data-staff-suggestion]"))node.innerHTML=suggestionCell(node.dataset.staffSuggestion,candidate);
    };
   frm.addEventListener("click",ev=>{
     const override=ev.target.dataset.manualCount;
@@ -1188,7 +1191,7 @@ function refreshStaffLabour(frm){
    const role=value("Role"),r=M.actualShift({count:value("Count")===""?NaN:Number(value("Count")),start:value("Start"),end:value("End"),breakMinutes:Number(value("Break")||0)});
    const hours=r.minutes/60;out.textContent=hour(hours);total+=hours;
    if(role==="Floor waiter")floor+=hours;
-   if(liveBarRoles.includes(role))bar+=hours;
+   if(liveBarRoles.includes(role)||role==="Flairtender")bar+=hours;
   }catch{out.textContent="—";incomplete=true;}
  }
  shown.textContent=hour(floor)+" / "+hour(bar)+" / "+hour(total)+" hrs"+(incomplete?" · incomplete row":"");
