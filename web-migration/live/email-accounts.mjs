@@ -180,7 +180,7 @@ function encodedSubject(subject){
  if(chunk)parts.push(chunk);
  return parts.map(part=>"=?UTF-8?B?"+base64(text.encode(part))+"?=").join("\r\n ");
 }
-export async function sendConnectedGmail(env,{to,cc,replyTo,subject,body,expectedSender}){
+export async function sendConnectedGmail(env,{to,cc,replyTo,subject,body,htmlBody,attachments,expectedSender}){
  const row=await connectedAccount(env);
  if(!row)throw error("MAILBOX_CONNECTION_REQUIRED",409);
  const sender=row.gmail_address;
@@ -189,10 +189,20 @@ export async function sendConnectedGmail(env,{to,cc,replyTo,subject,body,expecte
  if(!recipients||(cc&&!copies)||(replyTo&&!reply))throw error("INVALID_MAIL_ROUTE");
  const refresh_token=await unseal(env,sender,row.gmail_refresh_sealed);
  const token=await googleToken(env,{grant_type:"refresh_token",refresh_token});
- const header=["From: "+sender,"To: "+recipients,...(copies?["Cc: "+copies]:[]),...(reply?["Reply-To: "+reply]:[]),
-  "Subject: "+encodedSubject(subject),"MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64"];
- const encoded=base64(text.encode(body.replace(/\r?\n/g,"\r\n"))).match(/.{1,76}/g)?.join("\r\n")||"";
- const raw=b64(text.encode([...header,"",encoded,""].join("\r\n")));
+ const header=["From: "+sender,"To: "+recipients,...(copies?["Cc: "+copies]:[]),...(reply?["Reply-To: "+reply]:[]),"Subject: "+encodedSubject(subject),"MIME-Version: 1.0"];
+ const lines=value=>value.match(/.{1,76}/g)?.join("\r\n")||"";
+ const encode=value=>lines(base64(text.encode(value.replace(/\r?\n/g,"\r\n"))));
+ let mime;
+ if(htmlBody!==undefined||attachments!==undefined){
+  if(typeof htmlBody!=="string"||htmlBody.length>1000000||!Array.isArray(attachments)||attachments.length!==1||
+   attachments.some(a=>a.contentType!=="application/pdf"||!/^Ragasaan-Staffing-[a-zA-Z0-9_-]+\.pdf$/.test(a.name)||typeof a.contentBytes!=="string"||a.contentBytes.length>2000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(a.contentBytes)))throw error("INVALID_MAIL_ROUTE");
+  const mixed="raga-mixed-"+crypto.randomUUID(),alt="raga-alt-"+crypto.randomUUID(),attachment=attachments[0];
+  mime=[...header,'Content-Type: multipart/mixed; boundary="'+mixed+'"',"","--"+mixed,'Content-Type: multipart/alternative; boundary="'+alt+'"',"",
+   "--"+alt,"Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",encode(body),
+   "--"+alt,"Content-Type: text/html; charset=UTF-8","Content-Transfer-Encoding: base64","",encode(htmlBody),"--"+alt+"--",
+   "--"+mixed,'Content-Type: application/pdf; name="'+attachment.name+'"','Content-Disposition: attachment; filename="'+attachment.name+'"',"Content-Transfer-Encoding: base64","",lines(attachment.contentBytes),"--"+mixed+"--",""];
+ }else mime=[...header,"Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",encode(body),""];
+ const raw=b64(text.encode(mime.join("\r\n")));
  const response=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{
   method:"POST",redirect:"error",headers:{Authorization:"Bearer "+token.access_token,"Content-Type":"application/json"},
   body:JSON.stringify({raw})});
