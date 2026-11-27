@@ -44,3 +44,10 @@ test("Colour-coded Event Sheet boxes preserve recipient-specific content and pri
  const client=eventSheetPrintDocument("client",e,sheet);assert.doesNotMatch(client,/Private supplier|Briefing/);
  assert.match(eventSectionPrintDocument("hall-setup",e,sheet),/class="event-setup"/);
 });
+
+test("Event Sheet and standalone section prints keep content white and colour limited to headings",()=>{
+ const e={id:"e",sessions:[{name:"Dinner",pax:100}]},sheet={revision:1,status:"Draft",data:{staffingBriefing:"Briefing"}};
+ for(const h of [eventSheetPrintDocument("planner",e,sheet),eventSectionPrintDocument("drinks-package",e,sheet),eventSectionPrintDocument("hall-setup",e,sheet)]){
+  assert.match(h,/body\{[^}]*background:#fff/);assert.match(h,/section\{[^}]*background:#fff/);assert.match(h,/tbody tr,tbody td\{background:#fff;color:#111\}/);assert.match(h,/\.event-heading\{background:#fff/);assert.match(h,/\.event-heading h1\{background:#142c43/);assert.match(h,/\.event-note-box\{background:#fff/);assert.match(h,/\.ops-inline-meal-total\{background:#fff/);assert.match(h,/h2\{[^}]*background:var\(--section-ink\)/);assert.doesNotMatch(h,/tbody tr:nth-child\(even\)\{background:/);
+ }
+});
