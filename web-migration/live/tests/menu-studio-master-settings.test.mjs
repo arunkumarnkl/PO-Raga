@@ -6,10 +6,11 @@ import {menuAdminRoute} from "../menu-admin.mjs";
 import {defaults,normalizePermissions,can} from "../public/permissions.mjs";
 const read=name=>fs.readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8");
 const ROOT="https://ragasaan.example";
-function fixture(){
+function fixture({recipes=false}={}){
  const sql=new DatabaseSync(":memory:");
  sql.exec("PRAGMA foreign_keys=ON");
  for(const file of ["0001_auth.sql","0019_menu_studio_foundation.sql","0020_menu_master_settings.sql"])sql.exec(read(file));
+ if(recipes)for(const file of ["20261127_recipe_book_master_uids.sql","20261127b_automatic_menu_recipe_ids.sql"])sql.exec(read(file));
  sql.prepare("INSERT INTO auth_users(id,username,password_hash,role,must_reset,created_at) VALUES(?,?,?,?,?,?)")
   .run("admin-test","admin-test","fixture","Admin",0,1);
  const DB={prepare(query){
@@ -39,7 +40,7 @@ test("Menu Studio roles are in unified matrix and Admin keeps all rights with ol
  assert.throws(()=>normalizePermissions({menuAdmin:["view"]},"Planner"),/INVALID_PERMISSIONS/);
 });
 test("Protected Menu dish database supports create, search, edit and archive with revision checks",async()=>{
- const f=fixture();
+ const f=fixture({recipes:true});
  try{
   let r=await f.send("/api/menu/admin/dishes",f.planner);
   assert.equal(r.status,403);
