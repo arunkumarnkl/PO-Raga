@@ -1058,7 +1058,7 @@ test("Staffing master changes require an explicit admin directory edit; normal s
   assert.equal(doc.state.teams[0].id,"protect-agency");
   assert.equal(doc.state.staffRecords[0].id,"protect-staff");
   doc.state.teams=[];
-  assert.equal((await save(request,doc,ROOT,true)).status,400);
+  assert.equal((await save(request,doc,ROOT,true)).status,422);
   doc=await load(request);
   assert.equal(doc.state.teams[0].id,"protect-agency");
  }finally{sql.close();}
