@@ -1130,9 +1130,8 @@ function staffCalcPanel(e,{legacy=false}={}){
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
   const configFrom=f=>({...c,...Object.fromEntries(timingFields.filter(([key])=>key!=="arrivalTime").map(([key])=>[key,val(f,key)])),
    tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")});
-  const staged={};
   const suggestionCell=(key,candidate)=>{
-    if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),staged,key);
+    if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),{},key);
     return "—";
   };
   form(title,header+timingSummary+
@@ -1150,15 +1149,11 @@ function staffCalcPanel(e,{legacy=false}={}){
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
       const floor=actual.filter(r=>r.role==="Floor waiter"),bar=actual.filter(r=>liveBarRoles.includes(r.role)),specialties=actual.filter(r=>M.specialistRoles.includes(r.role));
       if([floor,bar,specialties].some(rows=>rows.length>50))throw Error("Up to 50 actual shifts per staffing group are supported.");
-      const calc=configFrom(f),suggestions=M.staffingSuggestions(state,{...e,calc});
+      const calc=configFrom(f);
       const countReview={...s.countReview},counts=Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(s,k):E.quantity(val(f,"staff"+i))]));
       for(const [kind,key] of Object.entries(M.staffingRoles)){
         const raw=val(f,"staff"+roles.indexOf(key));
-        if(staged[kind]){
-          if(staged[kind].source==="formula"&&(staged[kind].basis!==suggestions[kind].basis||counts[key]!==suggestions[kind].count))throw Error("A staffing suggestion has changed. Review the headcount again.");
-          countReview[kind]=staged[kind];
-        }else if(raw==="")delete countReview[kind];
-        else if(counts[key]!==E.staffCount(s,key)||!countReview[kind]&&counts[key]===0)countReview[kind]={source:"manual"};
+        if(raw==="")delete countReview[kind];else countReview[kind]={source:"manual"};
       }
       const managerAssignments=f.getAll("additionalManagerId").map((managerId,i)=>({managerId:String(managerId),managerShift:String(f.getAll("additionalManagerShift")[i]||"Single")})).filter(m=>m.managerId);
        const managerIds=[val(f,"manager"),...managerAssignments.map(m=>m.managerId)].filter(Boolean);
@@ -1174,13 +1169,12 @@ function staffCalcPanel(e,{legacy=false}={}){
       if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
     },{save:legacy?"Calculate and save":"Save staffing",extra:button("Upload event sheet","event-sheet",e.id)});
   const frm=$("active-form");bindStaffingControls(frm);refreshStaffLabour(frm);
-  const current=()=>M.staffingSuggestions(state,{...e,calc:configFrom(new FormData(frm))});
   const refresh=()=>{
     const candidate={...e,calc:configFrom(new FormData(frm))};
     for(const node of frm.querySelectorAll("[data-staff-suggestion]"))node.innerHTML=suggestionCell(node.dataset.staffSuggestion,candidate);
    };
   frm.addEventListener("input",ev=>{
-    if(ev.target.dataset.roleCount){delete staged[ev.target.dataset.roleCount];refresh();}
+    if(ev.target.dataset.roleCount){refresh();}
     else if(["tableService","lunchBuffet","guestsPerTable","tables","receptionStart","canapeStart","dessertEnd","dinnerFinish","barClose","eventFinish"].includes(ev.target.name))refresh();
     refreshStaffLabour(frm);
   });
@@ -1472,8 +1466,8 @@ function registerEdit(kind,id){
     select("role","Role",M.ROLES.includes(E.canonicalStaffRole(person.role))?M.ROLES:[...M.ROLES,E.canonicalStaffRole(person.role)],E.canonicalStaffRole(person.role))+
     field("phone","Phone",person.phone||"","tel",'maxlength="35"')+field("email","Email",person.email||"","email",'maxlength="254"')+
     field("rate","Hourly pay rate · £",person.rate,"number",'min="0" step=".01"')+
-    field("single","Manager single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
-    field("double","Manager double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
+    field("single","Manager / Chef single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
+    field("double","Manager / Chef double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
     `</div>`;
   form(isNew?"Add staffing contact":"Edit staffing contact",`<div class="contact-compact">${content}</div>`,f=>{
     const type=val(f,"contactType");
