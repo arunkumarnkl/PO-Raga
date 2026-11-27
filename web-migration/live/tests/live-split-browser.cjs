@@ -272,6 +272,9 @@ async function verifyPlanningHandoff(page,base){
    if(await page.locator("#po-workspace").isVisible())await page.locator("#close-po").click();
    else await page.goto(base+"/?workspace=planning");
   }
+  // Returning from a linked PO now reopens the selected event's task drawer.
+  const drawer=page.locator("#drawer[open]");
+  if(await drawer.isVisible())await drawer.locator('[data-op="close"]').click();
   await page.locator('[data-op="drinks-package"]').click();
  };
  const toBuilder=async()=>{
