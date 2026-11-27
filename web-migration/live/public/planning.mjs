@@ -36,7 +36,7 @@ const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"
 async function api(path="/api/planning",input,method="POST"){
   const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
   const j=await r.json();
-  if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",MAILBOX_CONNECTION_REQUIRED:"Connect Gmail in Email Configuration before sending.",GMAIL_RECONNECT_REQUIRED:"Reconnect Gmail in Email Configuration before sending.",PO_ALREADY_SUBMITTED_OR_PENDING:"This email was already submitted or is pending. Check Gmail Sent.",LOGIN_REQUIRED:"Sign in to the PO workspace to open planning.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
+  if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",MAILBOX_CONNECTION_REQUIRED:"Connect Gmail in Email Configuration before sending.",GMAIL_RECONNECT_REQUIRED:"Reconnect Gmail in Email Configuration before sending.",PO_ALREADY_SUBMITTED_OR_PENDING:"This email was already submitted or is pending. Check Gmail Sent.",LOGIN_REQUIRED:"Sign in to the PO workspace to open planning.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",BATCH_PREVIEW_CHANGED:"The allocations or approvals changed after preview. Open Batch Assign and preview again.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
   return j;
 }
 function load(j,selected) {
@@ -943,6 +943,50 @@ function orderSummary(e,kind){
  return `<div class="po-status-cell">${button(name,kind==="Drinks"?"drinks-package":"booking",where,"quiet")}${message?`<small>${message}</small>`:""}</div>`;
 }
 
+
+function batchAssign(){
+ const names={plannerId:"Planner",managerId:"Event Manager",teamId:"Staffing agency",drinkSupplier:"Drinks supplier",CCG:"CCLG supplier",Linen:"Linen supplier",Ice:"Ice supplier",Furniture:"Furniture supplier"};
+ const fields=rights.batchFields||[];
+ if(!fields.length)return;
+ const events=visiblePlanEvents(filteredPeriodEvents(viewPeriod())).filter(canEditEvent);
+ if(!events.length){say("No editable events in this planning view.");return;}
+ const choices=k=>k==="plannerId"?lookup(state.people):k==="managerId"?lookup(state.managers||[]):k==="teamId"?lookup(state.teams):M.contactsFor(state,M.supplierType(k==="drinkSupplier"?"Drinks":k)).map(x=>[x.name,x.name]);
+ const initialRevision=revision;
+ const eventRows=events.map(e=>'<tr>'+td('<input type="checkbox" name="batchEvent" value="'+html(e.id)+'" aria-label="Select event '+html(e.no)+'">')+td(html(dateText(e.date)))+td(html(e.no))+td(html(E.venueFor(state,e)?.name||""))+td(html(byId(state.people,e.plannerId)?.name||"Unassigned"))+'</tr>').join("");
+ const markup='<p>Select events in the current filtered planning view (up to 200), then choose one or more allocations. Blank allocation controls leave the field unchanged.</p><div class="tools"><label><input type="checkbox" id="batch-select-all"> Select all visible events</label></div>'+
+ table(["Select","Date","Event No","Venue","Planner"],eventRows,"compact-weekly")+
+ '<h3>Allocation fields</h3>'+fields.map(k=>select("batch_"+k,names[k],[["","No change"],...choices(k)],"")).join("")+
+ '<p class="notice">Fill empty allocations only by default. Confirmed bookings, saved supplier POs and approved events are protected.</p>'+
+ (rights.batchOverwrite?'<label><input type="checkbox" name="batchOverwrite"> Replace existing unlocked allocations</label>':"");
+ form("Batch Assign · Weekly Planning",markup,async f=>{
+  const eventIds=f.getAll("batchEvent"),allocations=Object.fromEntries(fields.map(k=>[k,val(f,"batch_"+k)]).filter(([,v])=>v));
+  if(!eventIds.length||eventIds.length>200||!Object.keys(allocations).length)throw Error("Select 1–200 events and at least one allocation.");
+  const input={revision:initialRevision,eventIds,allocations,overwrite:f.has("batchOverwrite")};
+  busy=true;
+  let result;
+  try{result=await api("/api/planning/batch-assign",{...input,action:"preview"});}
+  finally{busy=false;}
+  if(!$("active-form")||!$("drawer").open)return;
+  const preview='<p><strong>'+html(result.changedEvents)+'</strong> events · '+html(result.changedFields)+' field changes · '+html(result.skippedFields)+' skipped. No changes saved yet.</p>'+
+    table(["Event","Allocation","Current","Proposed","Result"],result.rows.map(r=>'<tr>'+td(html(r.date+" · "+r.eventNo+" · "+r.venue))+td(html(r.label))+td(html(r.before))+td(html(r.after))+td(html(r.reason||"Will update"))+'</tr>').join(""),"compact-weekly")+
+    '<p class="notice">Only rows marked Will update will be saved. No PO, staffing confirmation, approval or email will be submitted.</p>';
+  if(!result.changedFields){show("Batch Assign · Preview",preview+'<div class="actions">'+button("Back to selection","batch-assign")+button("Close","close")+'</div>');return;}
+  form("Batch Assign · Preview",preview,async ()=>{
+   busy=true;
+   try{
+    const selected=state.selected;
+    const saved=await api("/api/planning/batch-assign",{...input,action:"apply",reviewKey:result.reviewKey});
+    load(saved,selected);close();await renderSelected();say(saved.changedEvents+" events updated · "+saved.changedFields+" allocation changes.");changes?.postMessage("planning-updated");
+   }catch(e){failure(e.message);}
+   finally{busy=false;}
+  },{save:"Apply "+result.changedFields+" changes",extra:button("Back to selection","batch-assign")});
+ },{save:"Preview allocations"});
+ $("batch-select-all").addEventListener("change",e=>{
+  const checkboxes=[...$("active-form").querySelectorAll('[name="batchEvent"]')];
+  checkboxes.forEach((c,i)=>{c.checked=e.target.checked&&i<200;});
+ });
+}
+
 function planViewV2() {
   const p=plan(),active=viewPeriod(),periodEvents=filteredPeriodEvents(active),es=visiblePlanEvents(periodEvents);
   const planById=new Map(state.plans.map(x=>[x.id,x])),peopleById=new Map(state.people.map(x=>[x.id,x.name]));
@@ -954,7 +998,7 @@ function planViewV2() {
     ${allowed("plan:manage")?'<details class="plan-actions"><summary>Week options</summary><div class="tools">'+button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import")+'</div></details>':""}
     ${canReport()?button("View report","tab","Report"):""}${printButton("Print planning sheet","print-planning")}
     ${role==="Finance"?button("View staffing rates","finance-rates"):""}
-    ${allowed("plan:edit")?button("Upload event sheet","event-sheet")+button("Email staffing plan","email-staffing") :""}${rights.add?button("+ Add event","add-event","","primary"):""}
+    ${allowed("plan:edit")?button("Upload event sheet","event-sheet")+button("Email staffing plan","email-staffing") :""}${rights.batchFields?.length?button("Batch Assign","batch-assign"):""}${rights.add?button("+ Add event","add-event","","primary"):""}
   </div></div>
   <div class="milestones"><strong>Fri · Staffing</strong><strong>Mon · Drinks</strong><strong>Tue · Unit list</strong>
    <label><input id="show-calc" type="checkbox" ${showCalc?"checked":""}> Staff calculation</label>
@@ -1666,6 +1710,7 @@ host.addEventListener("click",ev=>{
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
    case "share":share();break;case "add-event":if(rights.add!==false)editEvent();break;
+   case "batch-assign":batchAssign();break;
    case "email-staffing":emailStaffingPlan();break;
    case "finance-rates":viewFinanceRates();break;
    case "new-cclg":openStandalone(null,id==="Linen"?"Linen":id==="Furniture"?"Furniture":id==="Ice"?"Ice":"CCLG");break;
