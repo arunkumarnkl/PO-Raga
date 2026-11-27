@@ -1596,6 +1596,14 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
  return {alcohol,soft,special};
 }
 
+// A session draft save changes only that session's soft package and requests.
+// Alcohol is event-wide and must be saved explicitly as a shared selection.
+export function mergePackageSession(previous,submitted,session,sessions){
+ if(!sessions.includes(session)||!obj(submitted)||!Array.isArray(submitted.soft)||!Array.isArray(submitted.special))throw Error("INVALID_SESSION");
+ if(submitted.soft.some(x=>x.session!==session)||submitted.special.some(x=>x.session!==session))throw Error("INVALID_SESSION");
+ const prior=previous||{alcohol:null,soft:[],special:[]};
+ return {alcohol:prior.alcohol||null,soft:[...(prior.soft||[]).filter(x=>x.session!==session),...submitted.soft],special:[...(prior.special||[]).filter(x=>x.session!==session),...submitted.special]};
+}
 const normalizedName=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const serviceMeal=s=>s==="Reception"||s==="Dinner";
 export function buildApprovedPackagePlan(selection,packages,sessions,options){

@@ -274,7 +274,7 @@ async function verifyPlanningHandoff(page,base){
   }
   // Returning from a linked PO now reopens the selected event's task drawer.
   const drawer=page.locator("#drawer[open]");
-  if(await drawer.isVisible())await drawer.locator('[data-op="close"]').click();
+  if(await drawer.isVisible())await drawer.getByRole("button",{name:"Close",exact:true}).click();
   await page.locator('[data-op="drinks-package"]').click();
  };
  const toBuilder=async()=>{
@@ -289,10 +289,10 @@ async function verifyPlanningHandoff(page,base){
   assert.equal(await page.locator("#planning-workspace").isVisible(),false,"PO workspace replaces Planning in the same shell");
  };
  await openPackages();
- await page.locator('[data-op="close"]').click();
+ await page.getByRole("button",{name:"Close",exact:true}).click();
  await page.getByRole("button",{name:"Tasks",exact:true}).click();
  await page.getByRole("button",{name:"Staffing Planner",exact:true}).waitFor();
- await page.locator('[data-op="close"]').click();
+ await page.getByRole("button",{name:"Close",exact:true}).click();
  await openPackages();
  await page.getByLabel("Breakfast + Lunch drinks",{exact:true}).selectOption("Soft Drink Package");
  await page.getByLabel("Dinner drinks",{exact:true}).selectOption("Table Drink Package");

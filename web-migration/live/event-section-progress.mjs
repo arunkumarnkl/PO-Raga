@@ -112,18 +112,18 @@ export async function sectionModels(event,sheet,draft,releases=[]){
    const v=scopedValue(s.id,value,name),key=s.id+":"+(name===null?"general":"meal:"+encodeURIComponent(name)),guest=values.sessions.sessions.find(x=>x.name===name),planGuest=list(event.sessions).find(x=>x.name===name);
    const h=await digest([v,guest||null,planGuest||null,values.information.date,values.information.venue,s.id==="food"?!!value.meals:null]);
    const r=releases.find(r=>r.section_id===key);
-   const current=r?r.state==="review"||r.fingerprint!==h?"Needs review":"Complete":"Pending";
+   const current=r?r.state==="review"||r.fingerprint!==h?"Needs review":"Complete":sheet&&contentPresent(s.id,v)?"Draft / not released":"Pending";
    return {key,session:name,label:name===null?"General / activity":name,hash:h,status:current,contentPresent:contentPresent(s.id,v),blocked:s.id==="food"&&!list(v.meals).length&&v.legacyCourses.some(m=>list(m.dishes).length),value:v,releasedAt:r?.updated_at||null,reason:r?.reason||""};
   }));
-  const aggregate=units.length?units.every(u=>u.status==="Complete")?"Complete":units.some(u=>u.status==="Needs review")?"Needs review":units.some(u=>u.status==="Complete")?"Partially complete":"Pending":status;
+  const aggregate=units.length?units.every(u=>u.status==="Complete")?"Complete":units.some(u=>u.status==="Needs review")?"Needs review":units.some(u=>u.status==="Complete")?"Partially complete":units.some(u=>u.status==="Draft / not released")?"Draft / not released":"Pending":status==="Pending"&&sheet&&contentPresent(s.id,value)?"Draft / not released":status;
   return {...s,hash,status:aggregate,units,contentPresent:contentPresent(s.id,value),blocked,value,releasedAt:release?.updated_at||null,reason:release?.reason||""};
  }));
 }
 export function completion(models){const complete=models.filter(s=>s.status==="Complete").length,earned=models.reduce((n,s)=>n+(s.units?.length?s.units.filter(u=>u.status==="Complete").length/s.units.length:s.status==="Complete"?1:0),0);return {complete,total:SECTIONS.length,percent:Math.round(100*earned/SECTIONS.length)};}
 export function departmentScope(session,access,kitchen,permitted){
  if(kitchen&&!access.role)return permitted(session,"kitchenDashboard")?["Kitchen"]:[];
- if(session.policyRole==="Bartenders")return ["Bar"];
- if(access.role==="Finance")return ["Finance"];
+ if(session.policyRole==="Bartenders")return permitted(session,"planning")&&access.role==="Planner"?["Bar"]:[];
+ if(access.role==="Finance")return permitted(session,"planning")?["Finance"]:[];
  if(["OPM","GM","Planner"].includes(access.role)&&permitted(session,"planning"))return ["Operations","Kitchen","Staffing","Bar","Warehouse","Finance","Venue"];
  return [];
 }

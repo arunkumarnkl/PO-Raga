@@ -51,9 +51,9 @@ export function renderPackagePicker(root,model,initial={}){
  };
  const addButton=make("button","+ Add request");addButton.type="button";addButton.onclick=()=>{if(special.length<30)addRequest();};requestsHost.append(addButton);
  for(const x of initial.special||[])addRequest(x);
- return ()=>{const result={alcohol:null,soft:[],special:[]};
-  for(const p of picks){if(!p.select.value)continue;const selected=Object.fromEntries(p.groups.map(g=>[g.id,g.checked.filter(x=>x.cb.checked).map(x=>x.label)]));const value={packageId:p.select.value,selected};if(p.type==="alcohol")result.alcohol={...value,tableWine:p.tableWine?.checked===true};else result.soft.push({session:p.session,...value});}
-  for(const s of special){if(s.kind.value==="catalogue"&&!s.list.value||s.kind.value==="custom"&&!s.custom.value.trim())throw Error("Complete or remove each special request.");result.special.push({session:s.session.value,kind:s.kind.value,...(s.kind.value==="catalogue"?{itemId:s.list.value}:{label:s.custom.value.trim()}),note:s.note.value.trim()});}
+ return (onlySession)=>{const result={alcohol:null,soft:[],special:[]};
+  for(const p of picks){if(onlySession!==undefined&&(p.type!=="soft"||p.session!==onlySession))continue;if(!p.select.value)continue;const selected=Object.fromEntries(p.groups.map(g=>[g.id,g.checked.filter(x=>x.cb.checked).map(x=>x.label)]));const value={packageId:p.select.value,selected};if(p.type==="alcohol")result.alcohol={...value,tableWine:p.tableWine?.checked===true};else result.soft.push({session:p.session,...value});}
+  for(const s of special){if(onlySession!==undefined&&s.session.value!==onlySession)continue;if(s.kind.value==="catalogue"&&!s.list.value||s.kind.value==="custom"&&!s.custom.value.trim())throw Error("Complete or remove each special request.");result.special.push({session:s.session.value,kind:s.kind.value,...(s.kind.value==="catalogue"?{itemId:s.list.value}:{label:s.custom.value.trim()}),note:s.note.value.trim()});}
   return result;
  };
 }
@@ -86,7 +86,10 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       const collect=renderPackagePicker(picker,{packages:data.packages,sessions:event.event.sessions,requests:data.requests},saved.selection);
       const status=make("p",event.approved?.draftRevision===event.revision?"Approved":saved.status||"Not saved");area.append(status);
       if(receiptId&&id===requestedEventId)button(area,"Load client request into planner draft",async()=>{if(!window.confirm("Replace the current unapproved package draft with the client request?"))return;try{await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{receiptId,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});await loadEvent(id);}catch(e){status.textContent=e.message;}});
-      button(area,"Save planner draft",async()=>{try{const selection=collect();const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{selection,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});event.revision=r.revision;status.textContent="Draft saved. Not released to PO.";}catch(e){status.textContent=e.message;}});
+      const saveDraft=async(sessionName)=>{try{const selection=collect(sessionName);const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{selection,...(sessionName!==undefined?{sessionSave:sessionName}:{}),expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});event.revision=r.revision;status.textContent=(sessionName?sessionName+" draft saved. Other sessions retained.":"Draft saved.")+" Not released to PO.";}catch(e){status.textContent=e.message;}};
+      const sessionBar=make("div");sessionBar.className="ops-work-actions";area.append(sessionBar);
+      for(const sessionName of event.event.sessions)button(sessionBar,"Save "+sessionName+" draft",()=>saveDraft(sessionName));
+      button(area,"Save planner draft (all sessions & shared alcohol)",()=>saveDraft());
       button(area,"Approve saved package draft",async()=>{if(!window.confirm("Approve the saved package selections for Event Sheet and PO review? Save any changes first. Special requests must be reviewed separately; they do not automatically create extra quantities."))return;try{const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{action:"approve",expectedRevision:event.revision,masterRevision:data.revision,reviewedSpecial:true});status.textContent="Approved. Linked PO requires review. "+(r.warnings||[]).join(" ");}catch(e){status.textContent=e.message+" — check saved selection limits and Admin product/recipe mappings.";if(e.details?.length){const list=make("ul");for(const detail of e.details)list.append(make("li",detail));status.append(list);}}});
 
      }catch(e){if(turn===generation)area.replaceChildren(make("p",e.message));}}

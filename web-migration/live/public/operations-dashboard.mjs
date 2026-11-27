@@ -127,8 +127,8 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
    if(selectEvent&&events.some(e=>e.id===p.id)){const b=el("button","Open selected event");b.type="button";b.addEventListener("click",()=>selectEvent(events.find(e=>e.id===p.id)));row.append(b);}
    const ul=el("ul");
    for(const s of p.sections){
-    const li=el("li",s.label+" — "+s.status+(s.status==="Needs review"?" · changed information requires review":""));li.className="ops-progress-"+s.status.toLowerCase().replace(/ /g,"-");releaseDetails(li,s);
-    if(s.units?.length){const sub=el("ul");for(const u of s.units){const unit=el("li",u.label+" — "+u.status);unit.className="ops-progress-"+u.status.toLowerCase().replace(/ /g,"-");releaseDetails(unit,u);sub.append(unit);}li.append(sub);}
+    const li=el("li",s.label+" — "+s.status+(s.status==="Needs review"?" · changed information requires review":""));li.className="ops-progress-"+s.status.toLowerCase().replace(/[^a-z0-9]+/g,"-");releaseDetails(li,s);
+    if(s.units?.length){const sub=el("ul");for(const u of s.units){const unit=el("li",u.label+" — "+u.status);unit.className="ops-progress-"+u.status.toLowerCase().replace(/[^a-z0-9]+/g,"-");releaseDetails(unit,u);sub.append(unit);}li.append(sub);}
     ul.append(li);
    }row.append(ul);body.append(row);
   }

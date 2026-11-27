@@ -1,4 +1,4 @@
-import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,normalizePackageRequest,buildApprovedPackagePlan} from "./public/drinks-package-master.mjs";
+import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct} from "./po-engine.mjs";
@@ -78,6 +78,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    return json({ok:true,status:"Approved",warnings:plan.warnings});
   }
   let raw=input.selection;
+  if(input.sessionSave!==undefined){if(input.receiptId)return fail("INVALID_SESSION");const previous=current?JSON.parse(current.payload):null;if(previous&&previous.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);raw=mergePackageSession(previous?.selection,raw,input.sessionSave,event.sessions.map(s=>s.name));}
   if(input.receiptId){const receipt=await db.prepare("SELECT design_json FROM ms_design_submissions WHERE id=? AND menu_event_id=?").bind(input.receiptId,"unified-draft:"+eventId).first();if(!receipt)return fail("CLIENT_RECEIPT_NOT_FOUND",404);const evidence=JSON.parse(receipt.design_json);if(!evidence.proposals?.drinks||evidence.proposals.drinksRevision!==(current?.revision||0)||evidence.proposals.drinksMasterRevision!==master.revision)return fail("CLIENT_DRINKS_REQUEST_STALE",409);raw=evidence.proposals.drinks;}
   const selection=normalizePackageRequest(raw,packages,event.sessions.map(s=>s.name),requestItems(options));
   if(typeof input.shareWithClient!=="boolean"||typeof input.showPrices!=="boolean")return fail("INVALID_CLIENT_OPTIONS");

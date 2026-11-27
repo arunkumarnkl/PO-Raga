@@ -207,7 +207,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const maps=await readSectionRows(db,visible.map(e=>e.id));
   if(method==="GET"){
    const events=await Promise.all(visible.map(e=>progressForEvent(e,maps.sheets.get(e.id),maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id),scope,canPlannerEdit(session,access,e))));
-   return reply({ok:true,events:events.filter(e=>!(kitchen&&!access.role)||e.final||e.sections.some(s=>s.status!=="Pending"))});
+   return reply({ok:true,events:events.filter(e=>!(kitchen&&!access.role)||e.final||e.sections.some(s=>s.releasedAt||s.units.some(u=>u.releasedAt)))});
   }
   if(method!=="POST"||!id)return fail("METHOD_NOT_ALLOWED",405);
   const event=visible[0];if(!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);
