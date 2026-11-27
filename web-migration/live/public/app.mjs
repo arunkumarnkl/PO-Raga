@@ -371,7 +371,7 @@ async function showProfile(profile){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
   if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}return;}
-  if(workspace==="finance"&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
+  if((workspace==="finance"||(!workspace&&financeOps&&!adminOps))&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
   if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
   if(workspace==="planning"&&!$("open-planning").hidden){
    const section=query.get("section")||"Plan",tab=({report:"Report",cclg:"CCLG",stock:"Stock",dispatch:"Dispatch",admin:"Admin",plan:"Plan"})[section.toLowerCase()]||"Plan";
@@ -532,7 +532,7 @@ $("logout").addEventListener("click",async()=>{
  try{await call("/api/auth/logout","POST",{});showTool(null);resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
-$("open-dashboard").addEventListener("click",()=>{showTool("dashboard-home");dashboard.open(signedIn);});
+$("open-dashboard").addEventListener("click",()=>{if(signedIn&&(signedIn.finance||signedIn.policyRole==="Finance")&&signedIn.role!=="Admin"){if(!$("open-ops-finance").hidden)$("open-ops-finance").click();return;}showTool("dashboard-home");dashboard.open(signedIn);});
 $("open-portfolio").addEventListener("click",()=>{showTool("ops-portfolio-workspace");portfolioUI.open();});
 $("open-purchase-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="purchase")return;

@@ -2,7 +2,7 @@ import {linkedMenuAccess} from "./menu-linked-library.mjs";
 // Operations dashboard — reads only role-filtered existing Planning / PO API results.
 // Never builds its own cross-role list or displays invented metrics.
 export function mountOperationsDashboard({call,$,can,navigate}){
- let profile=null,events=[],orders=[],menu=null,pending=false;
+ let profile=null,events=[],orders=[],menu=null,pending=false,activeMetric="",metricRows={};
  const el=(tag,label)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=String(label);return n;};
  const londonDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  const dateFormat=iso=>{if(!/^\d{4}-\d{2}-\d{2}/.test(String(iso||"")))return iso||"—";const d=new Date(String(iso).slice(0,10)+"T12:00:00Z");return new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(d);};
@@ -68,6 +68,14 @@ export function mountOperationsDashboard({call,$,can,navigate}){
   const staffingEvents=events.filter(e=>e.staffing?.status||e.staffingStatus||e.bookings?.Staffing?.status);
   const incomplete=staffingEvents.filter(e=>!/(complete|confirmed|finalis|booked|approved)/i.test(String(e.staffing?.status||e.staffingStatus||e.bookings?.Staffing?.status)));
   text("ops-kpi-staff",staffingEvents.length?incomplete.length:"—");
+  const eventLabel=e=>[e.no||e.title||"Event",e.dashboardVenue,dateFormat(e.date)].filter(Boolean).join(" · ");
+  metricRows={
+   events:{title:"Events this week",rows:week.map(eventLabel),target:accessible("planning")?"open-planning":""},
+   orders:{title:"Saved purchase orders",rows:orders.map(o=>[o.poNumber||o.po_number||"Saved PO",o.venue,o.eventDate||o.event_date].filter(Boolean).join(" · ")),target:accessible("history")?"po-history-open":""},
+   menus:{title:"Menus awaiting approval",rows:null,target:accessible("menu")?"open-menu-studio":""},
+   staff:{title:"Staffing to finalise",rows:incomplete.map(eventLabel),target:accessible("staffing")?"open-staffing":""}
+  };
+  if(activeMetric)renderMetric();
   const rows=$("ops-upcoming-events");rows.replaceChildren();
   const upcoming=relevant.filter(e=>e.date>=now).slice(0,5);
   if(!upcoming.length){const row=el("tr"),cell=el("td",events.length?"No matching upcoming events.":"No accessible event records.");cell.colSpan=4;row.append(cell);rows.append(row);}
@@ -88,6 +96,24 @@ export function mountOperationsDashboard({call,$,can,navigate}){
   for(const o of recent)activity.append(card("▢",(o.poNumber||o.po_number||"Saved PO")+" · "+(o.venue||"Venue"),(o.eventName||o.event_name||"")+(o.eventDate||o.event_date?" · "+dateFormat(o.eventDate||o.event_date):"")));
   if(!recent.length){const p=el("p","No accessible recent saved orders.");p.className="ops-empty";activity.append(p);}
  }
+ function renderMetric(){
+  const panel=$("ops-kpi-detail"),list=$("ops-kpi-detail-list"),item=metricRows[activeMetric];
+  if(!panel||!list)return;
+  panel.hidden=!item;
+  for(const node of document.querySelectorAll("[data-kpi-detail]"))node.setAttribute("aria-expanded",String(!!item&&node.dataset.kpiDetail===activeMetric));
+  list.replaceChildren();
+  if(!item)return;
+  text("ops-kpi-detail-title",item.title);
+  if(item.rows?.length){const ul=el("ul");for(const label of item.rows)ul.append(el("li",label));list.append(ul);}
+  else list.append(el("p",item.rows===null?"Event-level approval records are not available in the dashboard response. Open the authorised menu workspace to review.":"No matching records in the current accessible data."));
+  if(item.target){const button=el("button","Open workspace");button.type="button";button.addEventListener("click",()=>open(item.target));list.append(button);}
+ }
+ for(const node of document.querySelectorAll("[data-kpi-detail]")){
+  const activate=()=>{activeMetric=activeMetric===node.dataset.kpiDetail?"":node.dataset.kpiDetail;renderMetric();};
+  node.addEventListener("click",activate);
+  node.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activate();}});
+ }
+ $("ops-kpi-detail-close")?.addEventListener("click",()=>{const previous=activeMetric;activeMetric="";renderMetric();document.querySelector('[data-kpi-detail="'+previous+'"]')?.focus();});
  async function refresh(){
   if(!profile||pending)return;const current=profile;pending=true;status("Refreshing records for your current account…");
   const tasks=[
@@ -122,9 +148,9 @@ export function mountOperationsDashboard({call,$,can,navigate}){
  $("ops-user-menu").addEventListener("click",()=>document.getElementById("open-password")?.click());
  for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
  return {
-  open(next){if(profile!==next){pending=false;events=[];orders=[];menu=null;}profile=next;applyAccess();refresh();},
+  open(next){if(profile!==next){pending=false;events=[];orders=[];menu=null;activeMetric="";metricRows={};renderMetric();}profile=next;applyAccess();refresh();},
   refresh,
-  clear(){profile=null;pending=false;events=[];orders=[];menu=null;},
+  clear(){profile=null;pending=false;events=[];orders=[];menu=null;activeMetric="";metricRows={};renderMetric();},
   highlight(module){for(const b of document.querySelectorAll(".ops-side-nav [data-ops-module]"))b.setAttribute("aria-current",String(b.dataset.opsModule===module?"page":"false"));}
  };
 }

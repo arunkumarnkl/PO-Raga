@@ -89,9 +89,9 @@ export function mountPortfolioUI({call,$,say}){
    return `<tr data-portfolio-task="${esc(t.taskKey)}">
     <td><strong>${esc(t.label)}</strong><small>${esc(t.category)}</small></td><td>${esc(t.ownerRole)}</td>
     <td>${esc(t.reviewerRole||"Admin")}</td><td>${esc(t.dueLabel)}</td>
-    <td><select data-portfolio-status="${esc(t.taskKey)}"${owns||review&&!readOnly?"":" disabled"}>${options(allowed,rec.status)}</select></td>
-    <td>${assignedTo}</td><td><input data-portfolio-note="${esc(t.taskKey)}" value="${esc(rec.note)}" maxlength="1000" placeholder="Reason / evidence"${owns||review&&!readOnly?"":" disabled"}></td>
-    <td><button type="button" data-portfolio-update="${esc(t.taskKey)}"${owns||review&&!readOnly?"":" disabled"}>Update</button></td></tr>`;
+    <td><select data-portfolio-status="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"}>${options(allowed,rec.status)}</select></td>
+    <td>${assignedTo}</td><td><input data-portfolio-note="${esc(t.taskKey)}" value="${esc(rec.note)}" maxlength="1000" placeholder="Reason / evidence"${(owns||review)&&!readOnly?"":" disabled"}></td>
+    <td><button type="button" data-portfolio-update="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"}>Update</button></td></tr>`;
   }).join("");
   root.innerHTML=`<div class="ops-work-header"><div><h2>My Portfolio · Event Deliverables</h2><p>Role: <strong>${esc(role||"Not assigned")}</strong> · Owner prepares; Reviewer confirms completion after checking.</p></div></div>
     <div class="ops-work-tools"><label>Event<select id="portfolio-event-select">${eventOptions}</select></label>
@@ -109,7 +109,7 @@ export function mountPortfolioUI({call,$,say}){
    const t=tasks.find(x=>x.taskKey===b.dataset.portfolioUpdate),tr=b.closest("tr");
    const status=tr.querySelector("[data-portfolio-status]").value,note=tr.querySelector("[data-portfolio-note]").value;
    if(["Blocked","Not required"].includes(status)&&!note.trim())return fail(new Error("Add a reason for "+status+"."));
-   b.disabled=true;try{
+   b.disabled=true; $("portfolio-live-status").textContent="Saving "+t.label+"…";try{
     const payload={eventId,taskKey:t.taskKey,status,note,expectedRevision:t.record.revision};
     if(role==="Admin")payload.assignedUserId=tr.querySelector("[data-portfolio-assignee]").value||null;
     await call("/api/portfolio/task","POST",payload);
