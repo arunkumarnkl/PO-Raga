@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {eventMenuSummary,resolveEventMenuSummary} from "../public/menu-event-summary.mjs";
-import {validateSeating,seatingReport,dietaryTotals,defaultLayout,withoutGuestNames,generateSessionTables} from "../public/event-seating.mjs";
+import {validateSeating,seatingReport,dietaryTotals,defaultLayout,withoutGuestNames,generateSessionTables,validateFloorFixtures} from "../public/event-seating.mjs";
 import {seatingPrintDocument,seatingPrintControls,eventSheetPrintDocument,eventSectionPrintDocument,renderSeatingEditor} from "../public/event-seating-ui.mjs";
 const sessions=[{name:"Dinner",hall:"Hall A"},{name:"Lunch",hall:"Hall B"}];
 const row={id:"table-1",session:"Dinner",hall:"Hall A",number:"1",capacity:8,requirements:[{seat:0,diet:"Vegan",allergy:"",notes:""},{seat:2,diet:"",allergy:"Nut",notes:"<script>unsafe</script>"}]};
@@ -77,4 +77,13 @@ test("Floor Plan Studio generates exact capacity per session without replacing m
  assert.equal(tables.length,13);assert.equal(tables[0].layout.x,555);assert.ok(validateSeating(tables,sessions));
  assert.deepEqual(generateSessionTables(tables,sessions,"Lunch","A",10,"round",id),tables);
  assert.throws(()=>generateSessionTables(tables,sessions,"Missing","A",10,"round",id),/guest count/);
+});
+
+
+test("Floor layout objects validate by session and appear in saved floor plan print",()=>{
+ const sessions=[{name:"Dinner",hall:"A"}],stage={id:"stage-1",session:"Dinner",hall:"A",type:"Stage",label:"Wedding Stage",x:500,y:100,width:300,height:70,rotation:0};
+ assert.ok(validateFloorFixtures([stage],sessions));assert.equal(validateFloorFixtures([{...stage,hall:"B"}],sessions),false);assert.equal(validateFloorFixtures([stage,stage],sessions),false);assert.equal(validateFloorFixtures([{...stage,width:1000}],sessions),false);
+ const sheet={revision:2,status:"Draft",data:{floorFixtures:[stage]}};
+ const printed=seatingPrintDocument("floor",[],{id:"e",venue:"Sample venue",date:"2026-12-05"},sheet,JSON.stringify(["Dinner","A"]));
+ assert.match(printed,/Wedding Stage/);assert.match(printed,/DRAFT — NOT APPROVED FOR SERVICE/);
 });
