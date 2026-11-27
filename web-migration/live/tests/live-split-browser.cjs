@@ -824,7 +824,7 @@ async function verify(){
   if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
   assert.equal(await $("#po-live-main").isVisible(),false);
   assert.equal(await $("#po-save-draft").isVisible(),false);
-  await page.getByText("Warehouse PO",{exact:true}).waitFor();
+  await page.getByText("WAREHOUSE → BLUE ZONE DISPATCH",{exact:true}).waitFor();
   assert.deepEqual(savedPlan.mealPackages,{Breakfast:"Full",Lunch:"TableOnly",Dinner:"Full"});
   assert.equal(savedPlan.eventName,undefined);assert.equal(savedPlan.review.water,"no");assert.equal(savedPlan.review.juices.Breakfast,"72");assert.equal(savedPlan.review.tables.Breakfast,"140:8");assert.equal(savedPlan.guestsPerTable,8);assert.equal(savedPlan.halls.Reception,"Garden hall");assert.deepEqual(savedPlan.drinks.map(x=>[x.session,x.servings]),[["Reception",15],["Dinner",35]]);assert.equal(savedPlan.contactOnDayId,"11");assert.equal(savedPlan.manualItems[0].quantity,1.4);
   assert.equal(creates,1);assert.equal(updates,0);
@@ -858,9 +858,7 @@ async function verify(){
   assert.doesNotMatch(await warehouseCard.innerText(),/RAG-2026-/);
   assert.deepEqual(await warehouseCard.locator("th").allTextContents(),["Item Name","Garden hall","Main hall","Remarks"]);
   assert.deepEqual(await warehouseCard.locator("tr").last().locator("td").allTextContents(),["Extra boxes","","2 boxes",""]);
-  const filePromise=page.waitForEvent("download");
-  await warehouseCard.getByRole("button",{name:"Download Word"}).click();
-  assert.equal((await filePromise).suggestedFilename(),"warehouse.docx");
+  assert.equal(await warehouseCard.getByRole("button",{name:"Download Word"}).count(),0);
   await $("#po-edit-delivery-time").click();await $("#po-delivery-hour").selectOption("18");
   await $("#po-tab-preview").click();
   if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
@@ -891,9 +889,7 @@ async function verify(){
   await historyPreview.getByText("Extra boxes",{exact:true}).waitFor();
   await historyPreview.getByText("Delivery time: 18:30",{exact:true}).last().waitFor();
   assert.equal(await $("#po-workspace").isVisible(),false);
-  const archiveFile=page.waitForEvent("download");
-  await historyPreview.getByRole("button",{name:"Download Warehouse Word"}).click();
-  assert.equal((await archiveFile).suggestedFilename(),"warehouse.docx");
+  assert.equal(await historyPreview.getByRole("button",{name:"Download Warehouse Word"}).count(),0);
   assert.equal(creates,1);assert.equal(updates,1);
   page.once("dialog",dialog=>dialog.accept());
   await page.getByRole("button",{name:"Delete "+order.number}).click();
@@ -914,7 +910,8 @@ async function verify(){
   await calc();
   await $("#po-order-table").getByText("Extra boxes",{exact:false}).waitFor();
   await page.getByText("Saved quantities shown",{exact:true}).waitFor();
-  await page.getByRole("button",{name:"Recipe Book",exact:true}).click();
+  await page.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
+  await page.locator('[data-workspace-target="open-recipes"]').click();
   await $("#recipe-catalogue").waitFor();
   await $("#recipe-results details").first().waitFor();
   await page.setViewportSize({width:1280,height:900});
