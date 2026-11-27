@@ -94,6 +94,11 @@ body>:not(#po-raga-lab):not(script):not(style){display:none!important}
 @media(max-width:800px){#lab-workspace[data-editing=yes]{grid-template-columns:minmax(0,1fr)!important}#lab-editor{position:static!important;max-height:none!important;grid-row:1}#po-raga-lab-output{max-height:none!important}}
 
 @media print{body>*{display:none!important}body::before{content:'DRAFT PREVIEW ONLY — PRINTING NOT APPROVED';display:block!important;color:#111!important;font:20pt sans-serif}}
+/* Table Menu Cards are guest-facing: internal meal identifiers must not print.
+   Keep other service formats, visible menu headings and proof watermarks intact. */
+@media print{
+ .paper-half-a4 .raga-tag-sheet-session{display:none!important}
+}
 /* Only an isolated staging proof action may expose the original sheets. */
 body.lab-staging-proof-print #raga-single-print-root{display:block!important;position:fixed;left:-10000px;top:0;width:210mm;visibility:visible!important;background:white;pointer-events:none}
 .lab-proof-stamp{position:absolute!important;top:1mm!important;left:1mm!important;right:1mm!important;z-index:99999!important;font:700 7pt/1 Arial,sans-serif!important;color:#a00000!important;text-align:center!important;pointer-events:none!important;background:#fff!important;white-space:normal!important}
