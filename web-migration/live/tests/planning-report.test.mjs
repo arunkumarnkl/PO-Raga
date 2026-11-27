@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {groupPlanningEvents} from "../public/planning-report.mjs";
+import {groupPlanningEvents,REPORT_VIEWS} from "../public/planning-report.mjs";
 const idList=group=>group.rows.map(row=>row.event.id);
 const event=(id,date,data={})=>({id,date,no:id,sessions:[],...data});
 test("Drinks reports group by actual sessions without counting an event twice in one package",()=>{
@@ -52,3 +52,5 @@ test("Supplier report includes actual ice delivery allocation without duplicate 
  const a=event("a","2026-11-04",{bookings:{Ice:{supplier:"Ice Co"}},ice:{deliveries:[{source:"Ice Co"},{source:"Warehouse"}]}});
  assert.deepEqual(groupPlanningEvents([a],"suppliers",{service:"Ice"}).map(g=>[g.label,idList(g),g.rows[0].details]),[["Ice Co",["a"],["Ice"]],["Warehouse / Unit",["a"],["Ice"]]]);
 });
+
+test("Reports exclude the duplicate weekly planning overview",()=>{assert.equal(REPORT_VIEWS.length,8);assert.equal(REPORT_VIEWS[0][0],"packages");assert.ok(!REPORT_VIEWS.some(([key])=>key==="overview"));});

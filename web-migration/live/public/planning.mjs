@@ -773,7 +773,7 @@ function visiblePlanEvents(periodEvents){
     return found.some(x=>!["Confirmed","Ready","Issued","Printed","Supplier assigned","Not required"].includes(x));
   });
 }
-let reportKind="overview",reportGroup="",reportService="",reportEventType="",reportStatus="";
+let reportKind="packages",reportGroup="",reportService="",reportEventType="",reportStatus="";
 
 function managerShiftReport(events){
  const groups=new Map();
@@ -849,34 +849,14 @@ function reportData(){
  if(!types.includes(reportEventType))reportEventType="";
  if(!statuses.includes(reportStatus))reportStatus="";
  const events=base.filter(e=>(!reportEventType||e.eventType===reportEventType)&&(!reportStatus||reportStatusList(e).includes(reportStatus)));
- const groups=["overview","managers","agency-labour"].includes(reportKind)?[]:groupPlanningEvents(events,reportKind,{people:state.people,venues:state.venues,teams:state.teams,service:reportService,supplierDirectory:state.suppliers});
+ const groups=["managers","agency-labour"].includes(reportKind)?[]:groupPlanningEvents(events,reportKind,{people:state.people,venues:state.venues,teams:state.teams,service:reportService,supplierDirectory:state.suppliers});
  if(!groups.some(g=>g.id===reportGroup))reportGroup="";
  return {active,events,groups,types,statuses};
 }
 function reportBody({active,events,groups}=reportData(),print=false){
  const lines=values=>values.filter(Boolean).map(v=>`<div>${html(v)}</div>`).join("")||"—";
  const filterText=[venueFilter&&nameOf(state.venues,venueFilter),plannerFilter&&nameOf(state.people,plannerFilter),attention&&"Needs attention only",reportEventType&&"Event type: "+reportEventType,reportStatus&&"Status: "+reportStatus].filter(Boolean).join(" · ");
- const heads=["Date / venue","Planner / manager","Sessions","Floor shifts","Bar shifts","Other staff","Drinks / CCLG suppliers","Other suppliers / status"];
- const shift=(rows,count)=>rows?.length?lines(rows.map(x=>x.count+" staff · "+x.start+"–"+x.end+(x.breakMinutes?" · "+x.breakMinutes+"m break":""))):count?lines([count+" staff · time not set"]):"—";
- const supplier=(label,names,status)=>label+" · "+([...new Set(names.filter(Boolean))].join(", ")||"Supplier not set")+(status?" · "+status:"");
- const renderRows=rows=>table(heads,rows.map(e=>{
-  const status=statusRow(e,byId(state.plans,e.planId)||plan()),venue=E.venueFor(state,e);
-  const title=[e.no&&"Event "+e.no,e.title].filter(Boolean).join(" · ");
-  const staffing=E.staffRoles(e.staffing).filter(r=>!["Floor waiter","Bar staff","Bartender","Mixologist","Flairtender"].includes(r)).flatMap(r=>E.staffCount(e.staffing,r)?[r+" "+E.staffCount(e.staffing,r)]:[]);
-  const drinks=(e.reportDrinkRoutes||[]).filter(Boolean).map(sourceLabel);
-  const cc=e.cclg?.deliveries?.length?"PO saved":status.bookings[0];
-  const namedDeliveries=(e.cclg?.deliveries||[]).map(x=>x.source).filter(Boolean);
-  const manager=byId(state.managers||[],e.staffing?.managerId)?.name||byId(state.staffRecords||[],e.staffing?.managerId)?.name;
-  return "<tr>"+td(lines([dateText(e.date,true),venue?.name])+(title?(print?lines([title]):button(title,"event",e.id,"row-title")):""))+
-   td(lines([byId(state.people,e.plannerId)?.name,manager&&"Manager · "+manager]))+
-   td(lines(e.sessions.map(x=>x.name+" · "+x.pax+(x.hall?" · "+x.hall:""))))+
-   td(shift(e.waiterShifts,E.staffCount(e.staffing,"Floor waiter")))+td(shift(e.barShifts,E.staffCount(e.staffing,"Bar staff")))+
-   td(lines([byId(state.teams,e.staffing.teamId)?.name,...staffing]))+
-   td(lines([supplier("Drinks",[e.drinkSupplier,...drinks],status.ordering||status.po),supplier("CCLG",[e.bookings.CCG?.supplier,...namedDeliveries],cc)]))+
-   td(lines([supplier("Linen",[e.bookings.Linen?.supplier,...(e.linen?.deliveries||[]).map(d=>d.source)],status.bookings[1]),supplier("Ice",[e.bookings.Ice?.supplier,...(e.ice?.deliveries||[]).map(d=>d.source)],e.ice?.deliveries?.length?"PO saved":status.bookings[2]),supplier("Furniture",[e.bookings.Furniture?.supplier,...(e.furniture?.deliveries||[]).map(d=>d.source)],e.furniture?.deliveries?.length?"PO saved":status.bookings[3]),"Unit · "+status.unit]))+"</tr>";
- }).join("")||empty("No events match this view.",heads.length),"planning-report");
  const scope=`<p><strong>${html(range(active))}</strong>${filterText?" · "+html(filterText):""}</p>`;
- if(reportKind==="overview")return scope+renderRows(events);
   if(reportKind==="managers")return scope+managerShiftReport(events);
   if(reportKind==="agency-labour")return scope+agencyStaffReport(events);
  const displayed=groups.filter(g=>!reportGroup||g.id===reportGroup),count=new Set(displayed.flatMap(g=>g.rows.map(r=>r.event.id))).size;
@@ -909,9 +889,9 @@ function viewFilters(compact=false){
 function reportView(){
  const data=reportData();
  const services=reportKind==="suppliers"?select("report-service","Supplier service",[["","All services"],...SUPPLIER_SERVICES],reportService,'id="report-service" aria-label="Supplier service"'):"";
- const groups=!["overview","managers","agency-labour"].includes(reportKind)?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
- return `<div class="bar"><h1>Planning Report</h1><div class="tools">${button("Back to Planning Sheet","tab","Plan")}${printButton("Print planning report","print-planning")}</div></div>
-  <div class="tools report-controls">${dateControls("Report period")}${select("report-kind","Group by",REPORT_VIEWS,reportKind,'id="report-kind" aria-label="Group by"')}${services}${groups}${viewFilters(true)}${select("report-event-type","Event type",[["","All event types"],...data.types],reportEventType,'id="report-event-type"')}${select("report-status","Status",[["","All statuses"],...data.statuses],reportStatus,'id="report-status"')}
+ const groups=!["managers","agency-labour"].includes(reportKind)?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
+ return `<div class="bar"><h1>Reports</h1><div class="tools">${button("Back to Planning Sheet","tab","Plan")}${printButton("Print planning report","print-planning")}</div></div>
+  <div class="tools report-controls">${dateControls("Report period")}${select("report-kind","Report",REPORT_VIEWS,reportKind,'id="report-kind" aria-label="Group by"')}${services}${groups}${viewFilters(true)}${select("report-event-type","Event type",[["","All event types"],...data.types],reportEventType,'id="report-event-type"')}${select("report-status","Status",[["","All statuses"],...data.statuses],reportStatus,'id="report-status"')}
    ${PMode==="week"?`<label><input id="browse-days" type="checkbox" ${browse?"checked":""}> By date</label>`:""}
    <label><input id="attention" type="checkbox" ${attention?"checked":""}> Needs attention</label></div>`+reportBody(data);
 }
@@ -926,7 +906,7 @@ function printPlanning(){
   for(const head of grid.querySelectorAll("th"))head.style.removeProperty("min-width");
   area.innerHTML='<section class="print-page"><h2>Ragasaan · Planning Sheet</h2><p>'+html(range(viewPeriod()))+'</p></section>';
   area.firstElementChild.append(grid);
- }else area.innerHTML='<section class="print-page"><h2>Ragasaan · Planning Report</h2>'+reportBody(reportData(),true)+"</section>";
+ }else area.innerHTML='<section class="print-page"><h2>Ragasaan · Reports</h2>'+reportBody(reportData(),true)+"</section>";
  if(workspaceMode)document.body.classList.add("printing-planning");
  try{window.print();}finally{document.body.classList.remove("printing-planning");}
 }
