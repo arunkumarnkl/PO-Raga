@@ -15,6 +15,20 @@ export async function packageOptions(db){
  const recipeOptions=recipeMatrix(data.recipe,products).recipes.map(x=>({id:"recipe:"+x.name,label:x.name,category:x.category}));
  return {products:productOptions,recipes:recipeOptions};
 }
+function addRecipeChoices(packages,options){
+ for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>String(r.category).toLowerCase().replace(/s$/,"")===(g.id==="mocktails"?"mocktail":"cocktail")).map(r=>({label:r.label,ref:r.id}));
+ return packages;
+}
+const requestItems=options=>options.products.filter(x=>/^(water|juices?|soft drinks?|mixers?|beer[s]?|wines?|spirits?|liqueurs?|tequila|sparkling.*|champagne|syrups?|pur[eé]es?)$/i.test(x.category)).concat(options.recipes);
+export async function clientDrinksModel(db,eventId,sessions){
+ const draft=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
+ if(!draft)return null;
+ const saved=JSON.parse(draft.payload);if(!saved.shareWithClient)return null;
+ const master=await packageMaster(db);if(saved.masterRevision!==master.revision)throw Error("DRINKS_MASTER_CHANGED");
+ const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
+ const requests=requestItems(options).map(({id,label,category})=>({id,label,category}));
+ return {packages:packageProjection(packages,saved.showPrices===true),sessions,requests,revision:draft.revision,masterRevision:master.revision,initial:saved.selection};
+}
 export async function drinksPackageRoute(request,env,session,csrfOkay,access){
  const db=env.DB,method=request.method,admin=session.role==="Admin",editor=admin||access.role==="Planner"&&can(session,"eventSheets","edit");
  if(!admin&&!can(session,"recipeBook")&&!editor)return fail("ROLE_FORBIDDEN",403);
@@ -24,10 +38,9 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const master=await packageMaster(db);
   if(path==="/api/drinks-packages"){
    if(method==="GET"){
-    const options=editor?await packageOptions(db):{products:[],recipes:[]};
-    const packages=admin?master.packages:packageProjection(master.packages,true);
-    for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>g.id==="shooters"||String(r.category).toLowerCase()===(g.id==="mocktails"?"mocktail":"cocktail")||String(r.category).toLowerCase()===(g.id==="mocktails"?"mocktails":"cocktails")).map(r=>({label:r.label,...(admin?{ref:r.id}:{})}));
-    return json({ok:true,packages,revision:master.revision,canEdit:admin,canSelect:editor,options});
+    const options=await packageOptions(db);
+    const expanded=addRecipeChoices(structuredClone(master.packages),options),packages=admin?expanded:packageProjection(expanded,true);
+    return json({ok:true,packages,revision:master.revision,canEdit:admin,canSelect:editor,options:editor?options:{products:[],recipes:[]},requests:editor?requestItems(options):[]});
    }
    if(method!=="POST"||!admin)return fail("ROLE_FORBIDDEN",403);
    const input=await request.json();if(input.expectedRevision!==master.revision)return fail("REVISION_CONFLICT",409);
@@ -48,9 +61,10 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
   if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
   const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
-  const options=await packageOptions(db),packages=structuredClone(master.packages);
-  for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>g.id==="shooters"||String(r.category).toLowerCase().replace(/s$/,"")===(g.id==="mocktails"?"mocktail":"cocktail")).map(r=>({label:r.label,ref:r.id}));
-  const selection=normalizePackageRequest(input.selection,packages,event.sessions.map(s=>s.name),options.products.concat(options.recipes));
+  const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
+  let raw=input.selection;
+  if(input.receiptId){const receipt=await db.prepare("SELECT design_json FROM ms_design_submissions WHERE id=? AND menu_event_id=?").bind(input.receiptId,"unified-draft:"+eventId).first();if(!receipt)return fail("CLIENT_RECEIPT_NOT_FOUND",404);const evidence=JSON.parse(receipt.design_json);if(!evidence.proposals?.drinks||evidence.proposals.drinksRevision!==(current?.revision||0)||evidence.proposals.drinksMasterRevision!==master.revision)return fail("CLIENT_DRINKS_REQUEST_STALE",409);raw=evidence.proposals.drinks;}
+  const selection=normalizePackageRequest(raw,packages,event.sessions.map(s=>s.name),requestItems(options));
   if(typeof input.shareWithClient!=="boolean"||typeof input.showPrices!=="boolean")return fail("INVALID_CLIENT_OPTIONS");
   const payload=JSON.stringify({selection,masterRevision:master.revision,shareWithClient:input.shareWithClient,showPrices:input.showPrices,status:"Draft"});
   const r=await db.prepare("INSERT INTO ops_drinks_package_requests(event_id,payload,revision,updated_by) VALUES(?,?,1,?) ON CONFLICT(event_id) DO UPDATE SET payload=excluded.payload,revision=ops_drinks_package_requests.revision+1,updated_by=excluded.updated_by WHERE ops_drinks_package_requests.revision=?").bind(eventId,payload,session.id,current?.revision||0).run();

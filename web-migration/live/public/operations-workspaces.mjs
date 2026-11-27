@@ -670,7 +670,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
    '<button type="button" data-ops-action="print-menu-formats">Menu / Label Print Studio</button></div><p class="ops-work-note">'+(sheet.revision>0?'Prints the saved revision. Save changes first. Operations preview is limited to overview and run sheet until final approval. Staffing handover requires both approvals.':'Save the Event Sheet to enable its PDF versions.')+'</p></section>';
   out+=reusePastEventSheet();
-  if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
+  if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-drinks","Create menu + drinks selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
   out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Approve the exact saved menu with the Event Sheet; use Print Studio to verify an approved snapshot before printing.</p>';
   out+='<section class="ops-work-panel"><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
@@ -1157,14 +1157,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     return;
    }
    if(a==="open-routing"){navigate("routing");return;}
-   if(["client-review-create","client-review-select","client-review-receipts","client-review-revoke"].includes(a)){
+   if(["client-review-create","client-review-select","client-review-drinks","client-review-receipts","client-review-revoke"].includes(a)){
     const id=state.eventId,region=host()?.querySelector('[data-ops-client-review-result]');if(!id||!region)return;
-    const action=a==='client-review-select'?'create':a.slice('client-review-'.length),input={action};
-    if(a==='client-review-select')input.shareCatalogue=true;
+    const action=['client-review-select','client-review-drinks'].includes(a)?'create':a.slice('client-review-'.length),input={action};
+    if(['client-review-select','client-review-drinks'].includes(a))input.shareCatalogue=true;
+    if(a==='client-review-drinks')input.shareDrinks=true;
     if(action==='create'){
      const current=state.menuApprovalReview,revision=state.sheet?.sheet?.revision;
      if(!current||current.id!==id||current.revision!==revision||!current.result?.saved||current.result.stale||current.result.locked)throw Error('Save and review the current Pro menu before creating a link.');
      input.sheetRevision=revision;input.menuRevision=current.result.revision;
+     if(input.shareDrinks&&!window.confirm('Share the enabled drinks package selection and its saved price visibility setting?'))return;
      if(!window.confirm(input.shareCatalogue?'Share the active client-safe dish catalogue for this event? Names, categories, dietary labels and declarations are shared; no prices or internal notes. Verify the recipient and share the access code separately. Client selections remain requests.':'Create a confidential review link for this exact revision? Verify the intended recipient and share the access code separately.'))return;
     }
     if(action==='revoke'&&!window.confirm('Revoke all active review links for this event?'))return;
@@ -1181,7 +1183,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
       region.append(notice,link,codeLabel,code);link.focus();link.select();
      }else if(action==='receipts'){
       if(!response.receipts?.length)region.textContent='No client responses recorded.';
-      for(const receipt of response.receipts||[]){const p=document.createElement('p');p.textContent=[receipt.decision,receipt.submittedAt,'Sheet revision '+receipt.sheetRevision,'Menu revision '+receipt.menuRevision,receipt.note,receipt.proposalSummary?'Requested changes: '+receipt.proposalSummary:'','Receipt '+receipt.id].join(' · ');region.append(p);}
+      for(const receipt of response.receipts||[]){const p=document.createElement('p');p.textContent=[receipt.decision,receipt.submittedAt,'Sheet revision '+receipt.sheetRevision,'Menu revision '+receipt.menuRevision,receipt.note,receipt.proposalSummary?'Requested changes: '+receipt.proposalSummary:'','Receipt '+receipt.id].join(' · ');region.append(p);if(receipt.proposals?.drinks){const link=document.createElement('button');link.type='button';link.textContent='Review drinks request in package planner';link.onclick=()=>navigate('drinksPackages:'+id+':'+receipt.id);region.append(link);}}
      }else region.textContent='Review links revoked.';
     }finally{b.disabled=false;}
     return;

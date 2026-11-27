@@ -624,7 +624,8 @@ $("open-event-print-studio").addEventListener("click",()=>{if(!signedIn||$("open
 $("recipe-tab-food").addEventListener("click",()=>{recipeWorkspaceView="food";lastMenuTab="open-food-recipes";showWorkspaceTabs("menu","open-food-recipes");});
 $("recipe-tab-drinks").addEventListener("click",()=>{recipeWorkspaceView="drinks";lastMenuTab="open-recipes";showWorkspaceTabs("menu","open-recipes");});
 const operations=mountOperationsWorkspaces({call,say,$,getProfile:()=>signedIn,navigate:mode=>{
- if(mode==="blue")openPlanningPanel("Dispatch");
+ if(mode.startsWith("drinksPackages:")){const [,id,...receipt]=mode.split(":");if(!$("open-drinks-packages").hidden){recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;void drinksPackages.open(id,receipt.join(":"));}}
+ else if(mode==="blue")openPlanningPanel("Dispatch");
  else if(mode==="stock")openPlanningPanel("Stock");
  else if(mode==="menu")$("open-menu-studio").click();
  else if(mode==="dispatch")$("open-stock").click();

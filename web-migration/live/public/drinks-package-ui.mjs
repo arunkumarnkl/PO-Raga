@@ -10,7 +10,7 @@ export function renderPackagePicker(root,model,initial={}){
  const note=make("p","One alcohol package per event. Soft packages are selectable by meal. Included alcohol-package soft drinks replace overlapping requirements at approval.");root.append(note);
  const addPicker=(type,session,prior)=>{
   const area=make("section");area.className="drinks-package-card";root.append(area);
-  const s=select(area,type==="alcohol"?"Alcohol package":session,[["","Not selected"],...packages.filter(p=>p.type===type).map(p=>[p.id,p.name+(typeof p.price==="number"?" · £"+p.price.toFixed(2)+" + VAT":"")])],prior?.packageId);
+  const s=select(area,type==="alcohol"?"Alcohol package":session,[["","Not selected"],...packages.filter(p=>p.type===type&&p.enabled!==false).map(p=>[p.id,p.name+(typeof p.price==="number"?" · £"+p.price.toFixed(2)+" + VAT":"")])],prior?.packageId);
   const content=make("div");area.append(content);
   const entry={type,session,select:s,groups:[],tableWine:null};picks.push(entry);
   function render(old={}){
@@ -65,7 +65,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
  const input=(parent,label,value,change,type="text")=>{const n=make("input");n.type=type;if(type==="checkbox")n.checked=!!value;else n.value=value??"";n.onchange=()=>change(type==="checkbox"?n.checked:type==="number"?Number(n.value):n.value);field(parent,label,n);return n;};
  const select=(parent,label,items,value,change)=>{const n=make("select");for(const [v,t] of items){const o=make("option",t);o.value=v;n.append(o);}n.value=value??"";n.onchange=()=>change(n.value);field(parent,label,n);return n;};
  let serial=0;
- async function open(requestedEventId=""){
+ async function open(requestedEventId="",receiptId=""){
   const token=++serial,profile=getProfile();host.hidden=false;host.replaceChildren(make("p","Loading drinks packages…"));
   try{
    const data=await call("/api/drinks-packages");if(token!==serial||profile!==getProfile()||host.hidden)return;
@@ -83,8 +83,9 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       const saved=event.draft||{},controls=make("div"),picker=make("div");area.append(controls,picker);
       let share=saved.shareWithClient===true,prices=saved.showPrices===true;
       input(controls,"Enable client package selection",share,v=>share=v,"checkbox");input(controls,"Show client prices",prices,v=>prices=v,"checkbox");
-      const collect=renderPackagePicker(picker,{packages:data.packages,sessions:event.event.sessions,requests:data.options.products.concat(data.options.recipes)},saved.selection);
+      const collect=renderPackagePicker(picker,{packages:data.packages,sessions:event.event.sessions,requests:data.requests},saved.selection);
       const status=make("p",saved.status||"Not saved");area.append(status);
+      if(receiptId&&id===requestedEventId)button(area,"Load client request into planner draft",async()=>{if(!window.confirm("Replace the current unapproved package draft with the client request?"))return;try{await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{receiptId,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});await loadEvent(id);}catch(e){status.textContent=e.message;}});
       button(area,"Save planner draft",async()=>{try{const selection=collect();const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{selection,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});event.revision=r.revision;status.textContent="Draft saved. Not released to PO.";}catch(e){status.textContent=e.message;}});
      }catch(e){if(turn===generation)area.replaceChildren(make("p",e.message));}}
      if(eventControl.value)await loadEvent(eventControl.value);
