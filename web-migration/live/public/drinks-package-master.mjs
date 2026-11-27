@@ -1635,6 +1635,7 @@ export function packagePOPrefill(plan,sessions,options){
  const alcohol=[],drinks=[],juiceIds={},warnings=[...(plan?.warnings||[])],seen=new Set();
  if(!plan)return {alcohol,drinks,juiceIds,warnings};
  for(const i of plan.items||[]){
+  if(i.formula?.method==="manual-review"){warnings.push(i.label+": manual procurement review required.");continue;}
   if(i.kind==="recipe"){
    if(i.formula?.method!=="servings-per-guest")continue;
    const servingSession=i.sessions.includes("Reception")?"Reception":i.sessions.includes("Dinner")?"Dinner":"";

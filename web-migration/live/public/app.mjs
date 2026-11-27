@@ -206,7 +206,7 @@ async function call(path,method="GET",data=null,extra={},signal){
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
  const response=await fetch(path,{method,signal,credentials:"same-origin",headers,body:data===null?undefined:JSON.stringify(data),cache:"no-store"});
  let result;try{result=await response.json();}catch{throw Error("Invalid server response");}
- if(!response.ok)throw Error(errorText[result.error]||(result.error==="INVALID_INPUT"&&result.message?result.message:result.error)||"Request failed");
+ if(!response.ok){const reason=errorText[result.error]||(result.error==="INVALID_INPUT"&&result.message?result.message:result.error)||"Request failed";const e=Error(reason);if(Array.isArray(result.details))e.details=result.details.filter(x=>typeof x==="string").slice(0,200);throw e;}
  return result;
 }
 const fields=form=>Object.fromEntries(new FormData(form).entries());

@@ -412,7 +412,7 @@ async function verifyPlanningHandoff(page,base){
  await page.getByLabel("Show group",{exact:true}).selectOption("id:11");
  await page.getByRole("button",{name:"Print planning report",exact:true}).click();
  const print=await page.evaluate(()=>document.querySelector("#planning-host").shadowRoot.getElementById("print-area").textContent);
- assert.match(print,/Planners.*Event Lead.*WP-21/s);
+ assert.match(print,/Planner-wise event allotment.*Event Lead.*WP-21/s);
  await page.getByLabel("Report period",{exact:true}).selectOption("week");
  await page.getByRole("button",{name:"Back to Planning Sheet",exact:true}).click();
  await openPurchaseTab(page,"open-cclg");

@@ -1,7 +1,7 @@
 import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,normalizePackageRequest,buildApprovedPackagePlan} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadMasters} from "./po-api.mjs";
-import {records,indexIngredients,recipeMatrix} from "./po-engine.mjs";
+import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct} from "./po-engine.mjs";
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(error,status=422)=>json({ok:false,error},status);
@@ -19,7 +19,7 @@ function addRecipeChoices(packages,options){
  for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>String(r.category).toLowerCase().replace(/s$/,"")===(g.id==="mocktails"?"mocktail":"cocktail")).map(r=>({label:r.label,ref:r.id}));
  return packages;
 }
-const requestItems=options=>options.products.filter(x=>/^(water|juices?|soft drinks?|mixers?|beer[s]?|wines?|spirits?|liqueurs?|tequila|sparkling.*|champagne|syrups?|pur[eé]es?)$/i.test(x.category)).concat(options.recipes);
+const requestItems=options=>options.products.filter(x=>isSoftPackageProduct(x)||["Beer","Wines","Spirits","Liqueur","Puree & Syrups"].includes(categoryLabel(x))||/^(spirits?|champagne|sparkling.*|cocktail juices)$/i.test(x.category)).concat(options.recipes);
 export async function clientDrinksModel(db,eventId,sessions){
  const draft=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
  if(!draft)return null;
