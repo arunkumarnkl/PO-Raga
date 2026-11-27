@@ -213,11 +213,13 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const event=visible[0];if(!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request),sheet=maps.sheets.get(id);
   if(!sheet||x?.expectedRevision!==sheet.revision)return fail("SAVE_SECTION_FIRST_OR_REVISION_CONFLICT",409);
-  const model=(await sectionModels(event,sheet,maps.drafts.get(id),maps.releases.filter(r=>r.event_id===id))).find(s=>s.id===x.section);
+  const section=(await sectionModels(event,sheet,maps.drafts.get(id),maps.releases.filter(r=>r.event_id===id))).find(s=>s.id===x.section);
+  const model=x.unitKey?section?.units.find(u=>u.key===x.unitKey):section;
   if(!model||model.hash!==x.expectedHash)return fail("SECTION_CHANGED_RELOAD",409);
+  if(!x.unitKey&&section.units.length)return fail("COMPLETE_EACH_SESSION",409);
   const reason=text(x.reason||"",500);
   if(reason===null||model.blocked||(!model.contentPresent&&!reason))return fail(model.blocked?"CURRENT_MENU_ALLERGEN_SUMMARY_REQUIRED":"REVIEW_REASON_REQUIRED");
-  const r=await db.prepare("INSERT INTO ops_event_section_release(event_id,section_id,fingerprint,state,reason,updated_by) SELECT ?,?,?,'released',?,? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=?) AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(event_id,section_id) DO UPDATE SET fingerprint=excluded.fingerprint,state='released',reason=excluded.reason,updated_by=excluded.updated_by,updated_at=unixepoch()").bind(id,model.id,model.hash,reason,session.id,id,sheet.revision,rec.revision).run();
+  const r=await db.prepare("INSERT INTO ops_event_section_release(event_id,section_id,fingerprint,state,reason,updated_by) SELECT ?,?,?,'released',?,? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=?) AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(event_id,section_id) DO UPDATE SET fingerprint=excluded.fingerprint,state='released',reason=excluded.reason,updated_by=excluded.updated_by,updated_at=unixepoch()").bind(id,model.key||model.id,model.hash,reason,session.id,id,sheet.revision,rec.revision).run();
   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
   return reply({ok:true,section:model.id,status:"Complete"});
  }
@@ -588,7 +590,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
   // Derived package data is never stored from the browser.
   delete x.data.approvedDrinksPackages;
-  if(x.sectionSave!==undefined){try{x.data=mergeSection(sheetData(JSON.parse(prev?.payload||"{}")),x.data,x.sectionSave);}catch{return fail("INVALID_SECTION_SAVE");}if(x.plannerApproved===true||x.clientApproved===true)return fail("SECTION_SAVE_CANNOT_APPROVE");}
+  if(x.sectionSave!==undefined){try{x.data=mergeSection(sheetData(JSON.parse(prev?.payload||"{}")),x.data,x.sectionSave,x.sessionSave,found.event);}catch{return fail("INVALID_SECTION_SAVE");}if(x.plannerApproved===true||x.clientApproved===true)return fail("SECTION_SAVE_CANNOT_APPROVE");}
   const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
   if(x.data.eventInfo!==undefined){
@@ -650,7 +652,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   let result;
   if(revised&&prev){
    const rows=await readSectionRows(db,[es[1]]),old=await sectionModels(found.event,prev,rows.drafts.get(es[1]),[]),next=await sectionModels(found.event,{...prev,revision:rev,status,payload:JSON.stringify(payload),planner_approved_at:plannerApproved?1:null,client_approved_at:clientApproved?1:null},rows.drafts.get(es[1]),[]);
-   const changed=old.filter(m=>next.find(n=>n.id===m.id)?.hash!==m.hash).map(m=>m.id);
+   const flatten=xs=>xs.flatMap(m=>m.units.length?m.units.map(u=>({id:u.key,hash:u.hash})):[m]);
+   const nextKeys=flatten(next);const changed=flatten(old).filter(m=>nextKeys.find(n=>n.id===m.id)?.hash!==m.hash).map(m=>m.id);
    const guards=changed.map(section=>db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND section_id=? AND EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND payload=?)").bind(es[1],section,es[1],rev,JSON.stringify(payload)));
    [result]=await db.batch([write,...guards]);
   }else result=await write.run();

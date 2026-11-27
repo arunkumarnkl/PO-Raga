@@ -15,7 +15,25 @@ export const SECTIONS=[
  ["suppliers","Suppliers & deliveries",["supplierPlan","supplierNotes"],["Operations","Warehouse"]],
  ["instructions","Special instructions",["specialRequests"],["Operations","Kitchen","Staffing","Bar","Warehouse","Venue"]]
 ].map(([id,label,fields,departments])=>({id,label,fields,departments}));
-export function mergeSection(previous,submitted,id){
+export const SESSION_SECTIONS=["sessions","itinerary","setup","food","drinks"];
+export function mergeSection(previous,submitted,id,session,event={}){
+ if(session!==undefined&&session!==null){
+  const before=obj(previous),input=obj(submitted),names=new Set([...list(before.eventInfo?.sessions),...list(event.sessions),...list(input.eventInfo?.sessions)].map(s=>s.name));
+  if(!SESSION_SECTIONS.includes(id)||typeof session!=="string"||!names.has(session))throw Error("UNKNOWN_SESSION");
+  const next={...before};
+  if(id==="sessions"){
+   const base=obj(before.eventInfo),newInfo=obj(input.eventInfo),old=list(base.sessions).length?list(base.sessions):list(event.sessions).map(s=>({name:s.name,pax:Number(s.pax||0),hall:s.hall||event.hall||"",pack:["Full","Table drinks","Reception","No drinks"].includes(s.pack)?s.pack:"No drinks"}));
+   const row=list(newInfo.sessions).find(s=>s.name===session);if(!row)throw Error("SESSION_SAVE_ROW_REQUIRED");
+   next.eventInfo={...(Object.keys(base).length?base:newInfo),sessions:[...old.filter(s=>s.name!==session),row].sort((a,b)=>[...names].indexOf(a.name)-[...names].indexOf(b.name))};
+  }else if(id==="itinerary"||id==="setup"){
+   const key=id==="itinerary"?"itinerary":"hallSetup";
+   next[key]=[...list(before[key]).filter(r=>r.session!==session),...list(input[key]).filter(r=>r.session===session)];
+  }else if(id==="food"){
+   // Menu Studio owns the linked menu; this only edits the legacy source rows.
+   next.menus=[...list(before.menus).filter(r=>r.session!==session),...list(input.menus).filter(r=>r.session===session)];
+  }else throw Error("USE_DRINKS_PACKAGE_PLANNER");
+  delete next.approvedDrinksPackages;return next;
+ }
  const section=SECTIONS.find(s=>s.id===id);if(!section)throw Error("UNKNOWN_SECTION");
  const before=obj(previous),input=obj(submitted),next={...before,...pick(input,section.fields)};
  if(id==="information"||id==="sessions"){
@@ -73,16 +91,33 @@ function contentPresent(id,v){
  if(id==="staffing")return v.status==="Confirmed"||v.status==="Not required"||validStr(v.briefing)||validStr(v.notes);
  return validStr(v.notes);
 }
+function scopedValue(id,v,name){
+ if(id==="sessions")return {sessions:v.sessions.filter(s=>s.name===name)};
+ if(id==="itinerary"||id==="setup")return {rows:v.rows.filter(r=>name===null?!r.session:r.session===name),...(name===null?pick(v,["notes","venueNotes","seatingNotes"]):{})};
+ if(id==="food")return {meals:list(v.meals).filter(m=>m.name===name),legacyCourses:v.legacyCourses.filter(m=>m.session===name)};
+ if(id==="drinks")return {packages:v.packages.filter(p=>list(p.sessions).includes(name)),legacyPackages:obj(v.legacyPackages)[name]||{},notes:v.notes};
+ return v;
+}
 export async function sectionModels(event,sheet,draft,releases=[]){
  const raw=sheet?JSON.parse(sheet.payload||"{}"):{}, {values,deps}=views(event,raw,sheet,draft);
  return Promise.all(SECTIONS.map(async s=>{
   const value=values[s.id],hash=await digest([value,deps[s.id]]),release=releases.find(r=>r.section_id===s.id);
   const status=!release?"Pending":release.state==="review"||release.fingerprint!==hash?"Needs review":"Complete";
   const blocked=s.id==="food"&&!value.meals&&value.legacyCourses.some(m=>list(m.dishes).length);
-  return {...s,hash,status,contentPresent:contentPresent(s.id,value),blocked,value,releasedAt:release?.updated_at||null,reason:release?.reason||""};
+  const names=[...new Set(values.sessions.sessions.map(x=>x.name).filter(Boolean))];
+  const sessionScopes=SESSION_SECTIONS.includes(s.id)&&names.length?[...names,...(["itinerary","setup"].includes(s.id)?[null]:[])]:[];
+  const units=await Promise.all(sessionScopes.map(async name=>{
+   const v=scopedValue(s.id,value,name),key=s.id+":"+(name===null?"general":encodeURIComponent(name)),guest=values.sessions.sessions.find(x=>x.name===name),planGuest=list(event.sessions).find(x=>x.name===name);
+   const h=await digest([v,guest||null,planGuest||null,values.information.date,values.information.venue,s.id==="food"?!!value.meals:null]);
+   const r=releases.find(r=>r.section_id===key);
+   const current=r?r.state==="review"||r.fingerprint!==h?"Needs review":"Complete":"Pending";
+   return {key,session:name,label:name===null?"General / activity":name,hash:h,status:current,contentPresent:contentPresent(s.id,v),blocked:s.id==="food"&&(!value.meals||!v.meals.length)&&v.legacyCourses.some(m=>list(m.dishes).length),value:v,releasedAt:r?.updated_at||null,reason:r?.reason||""};
+  }));
+  const aggregate=units.length?units.every(u=>u.status==="Complete")?"Complete":units.some(u=>u.status==="Needs review")?"Needs review":units.some(u=>u.status==="Complete")?"Partially complete":"Pending":status;
+  return {...s,hash,status:aggregate,units,contentPresent:contentPresent(s.id,value),blocked,value,releasedAt:release?.updated_at||null,reason:release?.reason||""};
  }));
 }
-export function completion(models){const complete=models.filter(s=>s.status==="Complete").length;return {complete,total:SECTIONS.length,percent:Math.round(100*complete/SECTIONS.length)};}
+export function completion(models){const complete=models.filter(s=>s.status==="Complete").length,earned=models.reduce((n,s)=>n+(s.units?.length?s.units.filter(u=>u.status==="Complete").length/s.units.length:s.status==="Complete"?1:0),0);return {complete,total:SECTIONS.length,percent:Math.round(100*earned/SECTIONS.length)};}
 export function departmentScope(session,access,kitchen,permitted){
  if(kitchen&&!access.role)return permitted(session,"kitchenDashboard")?["Kitchen"]:[];
  if(session.policyRole==="Bartenders")return ["Bar"];
@@ -113,6 +148,6 @@ export async function readSectionRows(db,ids){
 export async function progressForEvent(event,sheet,draft,releases,scope,editor){
  const models=await sectionModels(event,sheet,draft,releases);
  const final=sheet?.status==="Final"&&!!sheet.planner_approved_at&&!!sheet.client_approved_at;
- const sections=models.filter(m=>editor||m.departments.some(d=>scope.includes(d))).map(m=>({id:m.id,label:m.label,status:m.status,departments:m.departments.filter(d=>editor||scope.includes(d)),...(editor?{hash:m.hash,contentPresent:m.contentPresent,blocked:m.blocked,reason:m.reason}:{}),releasedAt:m.releasedAt,...(m.status==="Complete"?{value:departmentValue(m,scope)}:{})}));
+ const sections=models.filter(m=>editor||m.departments.some(d=>scope.includes(d))).map(m=>({id:m.id,label:m.label,status:m.status,departments:m.departments.filter(d=>editor||scope.includes(d)),...(editor?{hash:m.hash,contentPresent:m.contentPresent,blocked:m.blocked,reason:m.reason}:{}),releasedAt:m.releasedAt,...(m.status==="Complete"&&!m.units.length?{value:departmentValue(m,scope)}:{}),units:m.units.map(u=>({key:u.key,session:u.session,label:u.label,status:u.status,releasedAt:u.releasedAt,...(editor?{hash:u.hash,contentPresent:u.contentPresent,blocked:u.blocked,reason:u.reason}:{}),...(u.status==="Complete"?{value:departmentValue({...m,value:u.value},scope)}:{})}))}));
  return {id:event.id,no:event.no||"",title:event.title||"",date:event.date||"",planId:event.planId||"",revision:sheet?.revision||0,final,canEdit:editor,...completion(models),sections};
 }
