@@ -1,12 +1,17 @@
 (function (root) {
   "use strict";
 
-  const STAFF = ["Floor waiter","Bar staff","Bartender","Flairtender","Hostess","Butler","Wine waiter","Mixologist","Event Manager","Cloakroom attendant"];
+  const STAFF = ["Floor waiter","Hostess","Butler","Wine waiter","Cloakroom attendant","Bar staff","Mixologist","Flairtender","Kitchen Porter","Chef","Event Manager"];
   const LEGACY_STAFF = ["Cloakroom attendant"];
-  const ROLE_ALIASES = {"Floor waiter":["Floor staff","Waiter","Porter"],"Event Manager":["Floor manager","Manager","Supervisor"],"Bar staff":["Bar Back"],"Flairtender":["Flair Bartender"]};
+  const ROLE_ALIASES = {"Floor waiter":["Floor staff","Waiter","Porter"],"Event Manager":["Floor manager","Manager","Supervisor"],"Bar staff":["Bartender","Bar Back"],"Flairtender":["Flair Bartender"]};
   const roleKeys = role => [role,...(Object.hasOwn(ROLE_ALIASES,role)?ROLE_ALIASES[role]:[])];
-  const staffCount = (staff,role) => Math.max(0,Number(roleKeys(role).map(k=>staff?.counts?.[k]).find(v=>v!==undefined)||0));
-  const staffAssignment = (staff,role) => roleKeys(role).map(k=>staff?.assignments?.[k]).find(Boolean)||"";
+  const canonicalStaffRole=role=>role==="Bartender"?"Bar staff":role;
+  const staffCount = (staff,role) => {
+    const canonical=canonicalStaffRole(role),counts=staff?.counts||{};
+    if(canonical==="Bar staff")return Math.max(0,Number(counts["Bar staff"]||0))+Math.max(0,Number(counts.Bartender||0))+(!Object.hasOwn(counts,"Bar staff")&&!Object.hasOwn(counts,"Bartender")?Math.max(0,Number(counts["Bar Back"]||0)):0);
+    return Math.max(0,Number(roleKeys(canonical).map(k=>counts[k]).find(v=>v!==undefined)||0));
+  };
+  const staffAssignment = (staff,role) => roleKeys(canonicalStaffRole(role)).map(k=>staff?.assignments?.[k]).find(Boolean)||"";
   const staffRoles = staff => [...new Set([...STAFF,...LEGACY_STAFF.filter(k=>staffCount(staff,k)||staffAssignment(staff,k))])];
   const DRINKS = ["Water", "Juice", "Fizzy drinks", "Mixers", "Alcohol", "Garnishes", "Syrups and purées", "Other drinks"];
   const ACCESSORIES = "Accessories and equipment";
@@ -333,7 +338,7 @@
     if (day && now > day && /^(To plan|To order|To prepare|Not printed)$/.test(status)) return status + " · Overdue";
     return status;
   }
-  const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
+  const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, canonicalStaffRole, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
     itemList, venueFor, facilityProfile, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
   root.WeeklyPlanning = api;
