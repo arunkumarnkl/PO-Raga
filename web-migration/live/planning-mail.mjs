@@ -36,26 +36,32 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  };
  const addShift=(agencyId,role,shift)=>{const row=shiftLine(role,shift);add(agencyId,row.line,row);};
  const addUntimed=(agencyId,role,count)=>add(agencyId,role+" "+count+" · timing to confirm",{role:role+" (timing to confirm)",count});
- const roleAgency=role=>staff.roleAgencies?.[E.canonicalStaffRole(role)]||staff.teamId;
+ const roleAgency=role=>{
+  const canonical=E.canonicalStaffRole(role);
+  if(Object.hasOwn(staff.roleAgencies||{},canonical))return staff.roleAgencies[canonical]||staff.teamId;
+  const id=E.staffAssignment(staff,canonical),record=(data.staffRecords||[]).find(r=>r.id===id);
+  return (canonical==="Bar staff"?staff.roleAgencies?.Bartender:"")||assignedAgency(record)||(data.teams||[]).find(t=>t.id===id)?.id||staff.teamId;
+ };
  const floorBar=[["Floor waiter","floor",ev.waiterShifts||[],"Floor staff"],["Bar staff","bar",ev.barShifts||[],"Bar staff"]];
  for(const [role,kind,rows,label] of floorBar){
   if(M.staffingReviewState(staff,suggested[kind],kind)==="stale"){warnings.push(shortEvent(ev,venue)+" · "+label+" needs review; not emailed.");continue;}
   if(rows.length){for(const row of rows)if(Number(row.count)>0)addShift(row.agencyId||roleAgency(row.role||role),E.canonicalStaffRole(row.role||label),row);}
   else{
-   const count=kind==="bar"?["Bar staff","Mixologist"].reduce((sum,k)=>sum+E.staffCount(staff,k),0):E.staffCount(staff,role);
-   if(count)addUntimed(roleAgency(role),label,count);
+   for(const r of kind==="bar"?["Bar staff","Mixologist"]:[role]){
+    const count=E.staffCount(staff,r);if(count)addUntimed(roleAgency(r),r==="Floor waiter"?"Floor staff":r,count);
+   }
   }
  }
  const counted=new Set(["Floor waiter","Bar staff","Bartender","Mixologist","Event Manager","Chef"]);
  const special=ev.specialShifts||[];
  for(const row of special){if(Number(row.count)>0){
   const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,row.role));
-  addShift(row.agencyId||(record?assignedAgency(record):roleAgency(row.role)),row.role,row);counted.add(row.role);
+  addShift(row.agencyId||roleAgency(row.role),row.role,row);counted.add(row.role);
  }}
  for(const role of E.staffRoles(staff)){
   if(counted.has(role))continue;
   const count=E.staffCount(staff,role);
-  if(count){const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,role));addUntimed(record?assignedAgency(record):roleAgency(role),role,count);}
+  if(count){const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,role));addUntimed(roleAgency(role),role,count);}
  }
  for(const chef of staff.chefAssignments||[])if(chef.count)add(chef.agencyId||roleAgency("Chef"),"Chef "+chef.count+" · "+chef.shift+" shift"+(chef.name?" · "+chef.name:""),{role:"Chef ("+chef.shift+" shift)",count:chef.count});
  for(const entry of managerEntries){
