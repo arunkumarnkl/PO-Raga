@@ -650,7 +650,28 @@ $("open-event-print-studio").addEventListener("click",()=>{if(!signedIn||$("open
  $("open-drinks-packages").addEventListener("click",()=>{if(!signedIn||$("open-drinks-packages").hidden)return;recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;void drinksPackages.open();});
 $("recipe-tab-food").addEventListener("click",()=>{recipeWorkspaceView="food";lastMenuTab="open-food-recipes";showWorkspaceTabs("menu","open-food-recipes");});
 $("recipe-tab-drinks").addEventListener("click",()=>{recipeWorkspaceView="drinks";lastMenuTab="open-recipes";showWorkspaceTabs("menu","open-recipes");});
-const operations=mountOperationsWorkspaces({call,say,$,getProfile:()=>signedIn,navigate:mode=>{
+function eventWorkspaceTaskAllowed(task,e){
+ if(!signedIn||!e?.id)return false;
+ if(task==="packages")return !$( "open-drinks-packages").hidden&&can(signedIn,"eventSheets","edit");
+ if(task==="finance")return !$( "open-ops-finance").hidden;
+ if(task==="kitchen")return !$( "open-ops-kitchen").hidden;
+ if(task==="dispatch")return !$( "open-stock").hidden;
+ if(task==="staffing")return can(signedIn,"staffTiming");
+ if(["cclg","linen","furniture","ice"].includes(task))return can(signedIn,"planning","edit")&&can(signedIn,"orders","edit")&&!signedIn.planningOnly;
+ if(task==="drinks-po")return can(signedIn,"orders")&&!signedIn.planningOnly&&can(signedIn,"planning","edit");
+ if(["edit-event","upload-event"].includes(task))return can(signedIn,"planning","edit");
+ if(["move-event","remove-event"].includes(task))return signedIn.role==="Admin"&&can(signedIn,"planning","edit");
+ return false;
+}
+async function eventWorkspaceTask(task,e){
+ if(!eventWorkspaceTaskAllowed(task,e))throw Error("Event action unavailable.");
+ rememberPlanningEvent(e);
+ if(["packages","finance","kitchen","dispatch"].includes(task)){await openSelectedEventTask(task,e);return;}
+ await openPlanningPanel("Plan",e.planId||null);
+ if(!planningUI)throw Error("Planning editor unavailable.");
+ await planningUI.openEventAction(e.id,task);
+}
+const operations=mountOperationsWorkspaces({call,say,$,getProfile:()=>signedIn,openEventTask:eventWorkspaceTask,canEventTask:eventWorkspaceTaskAllowed,navigate:mode=>{
  if(mode.startsWith("drinksPackages:")){const [,id,...receipt]=mode.split(":");if(!$("open-drinks-packages").hidden){recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;void drinksPackages.open(id,receipt.join(":"));}}
  else if(mode==="blue")openPlanningPanel("Dispatch");
  else if(mode==="stock")openPlanningPanel("Stock");
