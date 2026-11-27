@@ -985,7 +985,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    // Put the main fixed document first; keep other independent forms outside it.
    shell.append(nav,content);layout.append(shell);content.append(main);for(const node of below)if(node!==main&&node!==panel&&node!==summary&&node!==floorPrintPanel&&node!==printOptions&&node.parentElement===layout)content.append(node);
   }
-  if(state.eventSectionView&&state.eventSectionView!=='overview')queueMicrotask(()=>showSection(state.eventSectionView));
+  // Preserve focus for section navigation; do not jump on a background refresh.
+  for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.style.setProperty('--nav-ink',({overview:'#24527a',details:'#24527a',menu:'#21634c',summary:'#21634c',floor:'#0e7490'})[b.dataset.opsProTab]||'#24527a');
 
  }
  function render(){
