@@ -401,10 +401,10 @@ function roleAgency(staff,role){
  return assigned?.agencyId||byId(state.teams,E.staffAssignment(staff,role))?.id||state.teams.find(t=>assigned?.agency&&M.norm(t.name)===M.norm(assigned.agency))?.id||"";
 }
 function chefRow(entry={}){
- return '<div class="entry panel additional-manager-row">'+select("chefAgency","Chef agency",agencyChoices(entry.agencyId),entry.agencyId)+
-  field("chefName","Chef name (optional)",entry.name||"","text",'maxlength="90"')+
-  field("chefCount","Chefs",entry.count??1,"number",'min="1" max="1000" step="1" required')+
-  select("chefShift","Pay shift",["Single","Double"],entry.shift||"Single")+button("Remove","remove-entry")+'</div>';
+ return '<div class="entry panel additional-manager-row" data-chef-row>'+select("chefAgency","Chef agency",agencyChoices(entry.agencyId),entry.agencyId,'aria-label="Chef agency"')+
+  field("chefName","Chef name (optional)",entry.name||"","text",'maxlength="90" aria-label="Chef name (optional)"')+
+  field("chefCount","Chefs",entry.count??1,"number",'min="1" max="1000" step="1" required aria-label="Chefs"')+
+  select("chefShift","Pay shift",["Single","Double"],entry.shift||"Single",'aria-label="Pay shift"')+button("Remove","remove-entry")+'</div>';
 }
 function staffingControls(e,suggestionCell) {
  const s=e.staffing,roles=E.staffRoles(s);
