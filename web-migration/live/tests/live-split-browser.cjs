@@ -474,7 +474,7 @@ async function verifyPlanningHandoff(page,base){
  assert.match(await agency.locator("#staff-live-totals").innerText(),/^22 \/ /);
  await agency.getByRole("button",{name:"Calculate and save",exact:true}).click();
  await agency.getByText("Calculation saved.",{exact:true}).waitFor();
- assert.deepEqual(planningState.events[0].waiterShifts[0],{label:"Floor-waiter shift",count:4,start:"20:00",end:"02:00",breakMinutes:30,agencyId:""});
+ assert.deepEqual(planningState.events[0].waiterShifts[0],{label:"Floor-waiter shift",count:4,start:"20:00",end:"02:00",breakMinutes:30});
  assert.match(await agency.locator("#staff-calc-result").innerText(),/Calculation saved/);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
  await page.reload();
