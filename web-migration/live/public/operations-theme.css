@@ -986,3 +986,6 @@ body.ops-unified .ops-menu-original-entry p{flex:1 1 340px;max-width:800px;margi
 body.ops-unified .ops-menu-original-entry small{flex:1 1 100%;font-size:11px;opacity:.8}
 body.ops-unified .ops-menu-original-link{display:inline-block;font-size:12px;font-weight:700;padding:8px 12px;border:1px solid var(--ops-line,#94a3b8);border-radius:6px;text-decoration:none;background:var(--ops-surface-2,#f8fafc);color:inherit;white-space:normal}
 body.ops-unified .ops-menu-original-link:hover{text-decoration:underline}
+
+#drinks-package-panel[hidden],#drinks-package-panel [hidden]{display:none!important}
+.drinks-package-card{border:1px solid var(--ui-border,#ccc);border-radius:4px;padding:10px;margin:8px 0}.drinks-package-card fieldset{margin:6px 0;border:1px solid var(--ui-border,#ccc);padding:6px}.drinks-package-card label{display:inline-flex;align-items:center;gap:5px;margin:3px 8px 3px 0;font-size:13px}.drinks-package-card input:not([type=checkbox]),.drinks-package-card select{max-width:260px;min-width:70px}.drinks-package-request{display:flex;align-items:center;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--ui-border,#ccc);padding:4px 0}.drinks-package-card small{display:block}

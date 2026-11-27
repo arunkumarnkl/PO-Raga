@@ -6,6 +6,7 @@ import {mountMenuArchive} from "./operations-menu-archive.mjs";
 import {mountEventPrintStudio,linkedMenuAccess} from "./menu-linked-library.mjs";
 import {basicMenuAccess} from "./menu-basic-workspace.mjs";
 import {mountOperationsWorkspaces} from "./operations-workspaces.mjs";
+import {mountDrinksPackages} from "./drinks-package-ui.mjs";
 import {mountFoodRecipeBook} from "./food-recipe-ui.mjs";
 import {mountPortfolioUI} from "./portfolio-ui.mjs";
 import {mountAdditionalRecordsUI} from "./admin-additional-records-ui.mjs";
@@ -50,7 +51,7 @@ const purchaseTabs=[
 ];
 const menuTabs=[
  ["open-food-recipes","Food Recipes & Menu Cards"],
- ["open-recipes","Drinks Recipes"]
+ ["open-recipes","Drinks Recipes"],["open-drinks-packages","Drinks Packages"]
 ];
 function showWorkspaceTabs(group,activeId=""){
  const nav=$("ops-workspace-tabs");if(!nav)return;
@@ -104,6 +105,7 @@ function showWorkspaceTabs(group,activeId=""){
  }
  function showTool(active){
   if(active!=="po-workspace")poUI.leave();
+  if(active!=="recipe-catalogue")drinksPackages.close();
   toolPanels.forEach((id,i)=>{
    $(id).hidden=id!==active;
    if(id===active)$(toolButtons[i]).setAttribute("aria-current","page");
@@ -116,7 +118,7 @@ function showWorkspaceTabs(group,activeId=""){
   if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
   else if(active==="menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("menu");}
-  else if(active==="recipe-catalogue"){const target=recipeWorkspaceView==="food"?"open-food-recipes":"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
+  else if(active==="recipe-catalogue"){const target=recipeWorkspaceView==="food"?"open-food-recipes":recipeWorkspaceView==="packages"?"open-drinks-packages":"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else showWorkspaceTabs(null);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
   renderRelatedSettings(active);
@@ -333,10 +335,11 @@ async function showProfile(profile){
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
  const adminOps=profile.role==="Admin"||profile.policyRole==="Admin";
  const purchaseEnabled=can(profile,"orders");
- const menuEnabled=can(profile,"recipeBook")||can(profile,"recipes");
+ const menuEnabled=can(profile,"recipeBook")||can(profile,"recipes")||can(profile,"eventSheets","edit");
  $("open-purchase-group").hidden=!purchaseEnabled;
  $("open-menu-group").hidden=!menuEnabled;
  $("open-food-recipes").hidden=!can(profile,"recipeBook");
+ $("open-drinks-packages").hidden=!(can(profile,"recipeBook")||can(profile,"eventSheets","edit"));
  const kitchenOps=can(profile,"kitchenDashboard");
  const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance";
  const eventOps=adminOps||profile.policyRole==="Planner"||profile.planningRole==="Planner";
@@ -542,13 +545,13 @@ $("open-purchase-group").addEventListener("click",()=>{
 });
 $("open-menu-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="menu")return;
- const target=[lastMenuTab,"open-food-recipes","open-recipes"].find(id=>!$(id)?.hidden);
+ const target=[lastMenuTab,"open-food-recipes","open-recipes","open-drinks-packages"].find(id=>!$(id)?.hidden);
  if(target)$(target).click();
 });
 $("open-food-recipes").addEventListener("click",async()=>{
  if(!can(signedIn,"recipeBook"))return;
  try{
-  recipeWorkspaceView="food";showTool("recipe-catalogue");
+  drinksPackages.close();recipeWorkspaceView="food";showTool("recipe-catalogue");
   await foodBook.open();
  }catch(e){say(e.message);}
 });
@@ -572,7 +575,7 @@ $("open-ops-routing").addEventListener("click",()=>{$("open-admin-studio").click
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
 $("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin"));
 
-$("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}recipeWorkspaceView="drinks";showTool("recipe-catalogue");foodBook.drinks();recipeResults();}catch(e){say(e.message);}});
+$("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}drinksPackages.close();recipeWorkspaceView="drinks";showTool("recipe-catalogue");foodBook.drinks();recipeResults();}catch(e){say(e.message);}});
 $("close-recipes").addEventListener("click",()=>{const target=!$("open-menu-studio").hidden?"open-menu-studio":"open-dashboard";$(target).click();$(target).focus();});
 $("recipe-filter").addEventListener("input",recipeResults);
 const newUserForm=$("new-user-form");
@@ -616,6 +619,8 @@ const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
 const eventPrintStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn});
 $("open-event-print-studio").addEventListener("click",()=>{if(!signedIn||$("open-event-print-studio").hidden||!linkedMenuAccess(signedIn,can,location.origin))return;const id=$("open-event-print-studio").dataset.requestedEventId||"";delete $("open-event-print-studio").dataset.requestedEventId;showTool("ops-event-print-workspace");void eventPrintStudio.open(id);});
  const foodBook=mountFoodRecipeBook({call,$,say});
+ const drinksPackages=mountDrinksPackages({call,$,say,getProfile:()=>signedIn});
+ $("open-drinks-packages").addEventListener("click",()=>{if(!signedIn||$("open-drinks-packages").hidden)return;recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;void drinksPackages.open();});
 $("recipe-tab-food").addEventListener("click",()=>{recipeWorkspaceView="food";lastMenuTab="open-food-recipes";showWorkspaceTabs("menu","open-food-recipes");});
 $("recipe-tab-drinks").addEventListener("click",()=>{recipeWorkspaceView="drinks";lastMenuTab="open-recipes";showWorkspaceTabs("menu","open-recipes");});
 const operations=mountOperationsWorkspaces({call,say,$,getProfile:()=>signedIn,navigate:mode=>{
