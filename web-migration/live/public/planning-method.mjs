@@ -361,10 +361,10 @@ function staffCalc(s,e){
  return {rows,missing,total:rows.reduce((sum,x)=>sum+x.minutes,0),incomplete:missing.length>0,tables,actual,shifts};
 }
 const staffingRoles={floor:"Floor waiter",bar:"Bar staff"};
-const specialistRoles=["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant"];
-const barStaffTotal=staff=>["Bar staff","Bartender","Mixologist","Flairtender"].reduce((sum,role)=>sum+E.staffCount(staff,role),0);
+const specialistRoles=["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant","Kitchen Porter"];
+const barStaffTotal=staff=>["Bar staff","Mixologist","Flairtender"].reduce((sum,role)=>sum+E.staffCount(staff,role),0);
 function specialistShift(e,role){
- if(!specialistRoles.includes(role))return null;
+ if(!specialistRoles.includes(role)||role==="Kitchen Porter")return null;
  const timings=e.calc||{},startRaw=timings.receptionStart||timings.canapeStart||"";
  const reception=hm(startRaw);
  const count=E.staffCount(e.staffing,role);
