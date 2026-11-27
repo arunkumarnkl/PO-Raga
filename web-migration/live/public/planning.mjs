@@ -1128,7 +1128,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     return;
   }
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
-  const configFrom=f=>M.staffingTimingConfig({...c,...Object.fromEntries(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key)).map(([key])=>[key,val(f,key)])),
+  const configFrom=f=>M.staffingTimingConfig({...c,canapeStart:val(f,"receptionStart"),...Object.fromEntries(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key)).map(([key])=>[key,val(f,key)])),
    tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")});
   const suggestionCell=(key,candidate)=>{
     if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),{},key);
