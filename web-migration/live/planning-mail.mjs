@@ -3,6 +3,7 @@ import {sha256Hex} from "./auth.mjs";
 import {MAIL_ROUTES,getLiveMailSettings,externalMailGroup,sendRoutedMail,vendorMailGroup,warehouseMailGroup} from "./email-routing.mjs";
 import {DEFAULT_TEMPLATES,getMailTemplates,renderMail} from "./mail-templates.mjs";
 import {defaultCCLGLogistics,isWarehouseBlueRoute} from "./public/cclg-engine.mjs";
+import {staffingEmailHTML,staffingAttachment} from "./staffing-mail-format.mjs";
 
 const MAX_EVENTS=100;
 const invalid=(message)=>{throw Error(message);};
@@ -24,42 +25,52 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  const managerEntries=[...(staff.managerId?[{managerId:staff.managerId,managerShift:staff.managerShift||"Single"}]:[]),...(staff.managerAssignments||[])];
  const managerNames=managerEntries.map(x=>contactLabel(managerDirectory.find(m=>m.id===x.managerId))).filter(Boolean);
  const assignedAgency=record=>record?.agencyId||(record?.agency?(data.teams||[]).find(t=>M.norm(t.name)===M.norm(record.agency))?.id:"");
- const add=(agencyId,line)=>{
+ const add=(agencyId,line,row)=>{
   if(!(data.teams||[]).some(t=>t.id===agencyId)){warnings.push(shortEvent(ev,venue)+" · "+line+" has no valid staffing agency; not emailed.");return;}
   if(!groups.has(agencyId))groups.set(agencyId,[]);
-  groups.get(agencyId).push(line);
+  groups.get(agencyId).push({line,...row});
  };
- const shiftLine=(role,s)=>role+" "+s.count+" · "+s.start+"–"+s.end+" · "+M.actualShift(s).breakMinutes+" min break";
+ const shiftLine=(role,s)=>{
+  const actual=M.actualShift(s);
+  return {line:role+" "+s.count+" · "+s.start+"–"+s.end+" · "+actual.breakMinutes+" min break",role,count:s.count,start:s.start,end:s.end,breakMinutes:actual.breakMinutes,hours:String(Math.round(actual.minutes/60*100)/100)};
+ };
+ const addShift=(agencyId,role,shift)=>{const row=shiftLine(role,shift);add(agencyId,row.line,row);};
+ const addUntimed=(agencyId,role,count)=>add(agencyId,role+" "+count+" · timing to confirm",{role:role+" (timing to confirm)",count});
  const floorBar=[["Floor waiter","floor",ev.waiterShifts||[],"Floor staff"],["Bar staff","bar",ev.barShifts||[],"Bar staff"]];
  for(const [role,kind,rows,label] of floorBar){
   if(M.staffingReviewState(staff,suggested[kind],kind)==="stale"){warnings.push(shortEvent(ev,venue)+" · "+label+" needs review; not emailed.");continue;}
-  if(rows.length){for(const row of rows)if(Number(row.count)>0)add(row.agencyId||staff.teamId,shiftLine(label,row));}
+  if(rows.length){for(const row of rows)if(Number(row.count)>0)addShift(row.agencyId||staff.teamId,row.role||label,row);}
   else{
    const count=kind==="bar"?["Bar staff","Bartender","Mixologist"].reduce((sum,k)=>sum+E.staffCount(staff,k),0):E.staffCount(staff,role);
-   if(count)add(staff.teamId,label+" "+count+" · timing to confirm");
+   if(count)addUntimed(staff.teamId,label,count);
   }
  }
  const counted=new Set(["Floor waiter","Bar staff","Bartender","Mixologist","Event Manager"]);
  const special=ev.specialShifts||[];
  for(const row of special){if(Number(row.count)>0){
   const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,row.role));
-  add(row.agencyId||assignedAgency(record)||staff.teamId,shiftLine(row.role,row));counted.add(row.role);
+  addShift(row.agencyId||(record?assignedAgency(record):staff.teamId),row.role,row);counted.add(row.role);
  }}
  for(const role of E.staffRoles(staff)){
   if(counted.has(role))continue;
   const count=E.staffCount(staff,role);
-  if(count){const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,role));add(assignedAgency(record)||staff.teamId,role+" "+count+" · timing to confirm");}
+  if(count){const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,role));addUntimed(record?assignedAgency(record):staff.teamId,role,count);}
  }
  for(const entry of managerEntries){
   const manager=managerDirectory.find(m=>m.id===entry.managerId);
   if(!manager){warnings.push(shortEvent(ev,venue)+" · Event Manager record missing; not emailed.");continue;}
   const agency=assignedAgency(manager)||(data.teams||[]).find(t=>t.managers?.includes(manager.id))?.id;
   // Independent managers are listed as event contacts, not ordered from an agency.
-  if(agency)add(agency,"Event Manager: "+manager.name+" · "+(entry.managerShift||"Single")+" shift");
+  if(agency)add(agency,"Event Manager: "+manager.name+" · "+(entry.managerShift||"Single")+" shift",{role:"Event Manager: "+manager.name+" ("+(entry.managerShift||"Single")+" shift)",count:1});
  }
  if(!groups.size&&!warnings.length)warnings.push(shortEvent(ev,venue)+" has no assigned staffing to email.");
- const header=[shortEvent(ev,venue),ev.sessions.map(s=>s.name+" "+s.pax+" guests").join(", "),"Planner: "+plannerName,"Event Manager(s): "+(managerNames.join(", ")||"Not assigned")];
- return {groups:new Map([...groups].map(([id,lines])=>[id,[...header,...lines].filter(Boolean).join("\n")])),warnings};
+ const sessions=ev.sessions.map(s=>s.name+" "+s.pax+" guests"+(s.hall||ev.hall?" · Hall "+(s.hall||ev.hall):"")).join(", ");
+ const times=[["arrivalTime","Arrival"],["breakfastStart","Breakfast"],["lunchStart","Lunch"],["receptionStart","Reception"],["canapeStart","Canapés"],["dinnerStart","Dinner"],["dinnerFinish","Dinner finish"],["dessertEnd","Dessert end"],["barClose","Bar close"],["eventFinish","Event finish"]].flatMap(([key,label])=>{
+  const v=key==="arrivalTime"?ev.arrivalTime:ev.calc?.[key];return v?[label+" "+v]:[];
+ }).join(" · ");
+ const header=[sessions,"Planner: "+plannerName,"Event Manager(s): "+(managerNames.join(", ")||"Not assigned"),times?"Event timings: "+times:""].filter(Boolean);
+ const sections=new Map([...groups].map(([id,rows])=>[id,{title:shortEvent(ev,venue),details:header,rows}]));
+ return {groups:new Map([...sections].map(([id,section])=>[id,[section.title,...section.details,...section.rows.map(r=>r.line)].join("\n")])),sections,warnings};
 }
 export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_ROUTES,templates=DEFAULT_TEMPLATES){
  const ids=input.eventIds;
@@ -73,7 +84,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
   for(const ev of events){
    const result=staffingAgencyAllocations(ev,staffingState,venue(ev),masters);
    warnings.push(...result.warnings);
-   for(const [id,details] of result.groups){
+   for(const [id,details] of result.sections){
     const agency=data.teams.find(a=>a.id===id);
     if(!groups.has(id))groups.set(id,{agency,events:[],details:new Map()});
     groups.get(id).events.push(ev);groups.get(id).details.set(ev.id,details);
@@ -84,9 +95,12 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
    const to=externalMailGroup(agency.mailGroup,routes),cc=routes.staffingCc;
    if(!to){warnings.push(agency.name+" has no valid recipient group in Staffing Agencies.");continue;}
    const range=dateLabel(sorted[0].date)+(sorted.at(-1).date!==sorted[0].date?" to "+dateLabel(sorted.at(-1).date):"");
-   const details=sorted.map(ev=>byEvent.get(ev.id)).join("\n\n");
-   drafts.push({kind:"staffing",id:agency.id,label:agency.name,from:routes.gmailSender||"",replyTo:routes.staffingFrom,to,cc,
-    eventIds:sorted.map(e=>e.id),...renderMail(templates,"staffing",{recipient:agency.name,date:range,details})});
+   const sections=sorted.map(ev=>byEvent.get(ev.id));
+   const details=sections.map(section=>[section.title,...section.details,...section.rows.map(r=>r.line)].join("\n")).join("\n\n");
+   const template=renderMail(templates,"staffing",{recipient:agency.name,date:range,details:"{{details}}"}).body;
+   drafts.push({kind:"staffing",id:agency.id,label:agency.name,from:routes.staffingFrom,replyTo:routes.staffingFrom,to,cc,
+    eventIds:sorted.map(e=>e.id),...renderMail(templates,"staffing",{recipient:agency.name,date:range,details}),
+    htmlBody:staffingEmailHTML(template,sections),attachments:[staffingAttachment(agency.name,sections)]});
   }
  }else if(input.kind==="cclg"){
   if(events.length!==1)invalid("Choose one CCLG event.");
@@ -139,9 +153,10 @@ export async function planningMailRoute(request,env,session,data,venues,masters,
   if(scope.onlyKind&&scope.onlyKind!==input.kind)return replies({ok:false,error:"ROLE_FORBIDDEN"},403);
   const [routes,templates]=await Promise.all([getLiveMailSettings(env),getMailTemplates(env)]);
   const reviewed=await buildPlanningMail(input,data,venues,masters,routes,templates);
-  if(input.action==="review")return replies({ok:true,...reviewed,directMail:routes.directMail});
+  if(input.action==="review")return replies({ok:true,...reviewed,directMail:input.kind==="staffing"?routes.staffingDirectMail:routes.directMail});
   const route=reviewed.drafts.find(d=>d.id===input.recipientId&&d.reviewKey===input.reviewKey);
   if(!route)return replies({ok:false,error:"MAIL_RECIPIENTS_CHANGED_REFRESH",message:"The recipient group, template or order changed. Review the email again."},409);
+  if(route.kind==="staffing"&&!routes.staffingDirectMail)return replies({ok:false,error:"MAILBOX_CONNECTION_REQUIRED"},409);
   const dispatchKey=route.kind==="cclg"?"cclg:"+await digest([route.eventIds,route.id,route.orderKey]):"staffing:"+route.reviewKey;
   try{await sendRoutedMail(env,{...route,dispatchKey,actor:session.id});}
   catch(e){return replies({ok:false,error:/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS"},409);}
