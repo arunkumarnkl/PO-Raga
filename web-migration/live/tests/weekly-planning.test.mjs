@@ -53,7 +53,7 @@ const event=(state)=>({
  extras:[{itemId:"unit-ramekins",qty:16,hall:"Main Hall"}],
  staffing:{status:"Planned"},
 });
-const save=async(request,doc,id=ROOT)=>request("/api/planning",id,{revision:doc.revision,state:{...doc.state,suppliers:doc.state.supplierProfiles}});
+const save=async(request,doc,id=ROOT,staffingDirectoryEdit=false)=>request("/api/planning",id,{revision:doc.revision,state:{...doc.state,suppliers:doc.state.supplierProfiles},...(staffingDirectoryEdit?{staffingDirectoryEdit:true}:{})});
 test("Products combine named availability and warehouse aliases without changing PO or stock mappings",async()=>{
  const {sql,request}=await fixture();
  try{
@@ -314,7 +314,7 @@ test("agency roles, legacy staffing counts, calculator inputs and dry hire defau
   a.state.teams.push({id:"agency-a",name:"Test staff agency",roles:["Floor waiter","Bartender","Flairtender","Event Manager"],managers:[]});
   a.state.events.push({...event(a.state),staffing:{teamId:"agency-a",status:"Planned",counts:{"Floor staff":4,"Floor manager":1,"Bartender":2}},
    calc:{tableService:false},waiterShifts:[{label:"Late shift",count:4,start:"20:00",end:"02:00",breakStart:"23:45",breakEnd:"00:15"}]});
-  assert.equal((await save(request,a)).status,200);
+  assert.equal((await save(request,a,ROOT,true)).status,200);
   const state=(await load(request)).state,e=state.events[0],E=globalThis.WeeklyPlanning;
   assert.equal(state.teams[0].name,"Test staff agency");
   assert.deepEqual(state.teams[0].roles,["Floor waiter","Bartender","Flairtender","Event Manager"]);
@@ -398,7 +398,7 @@ test("Grid defaults, calculation matrix, agency managers and warehouse reference
   a.state.teams.push({id:"agency-1",name:"Agency",roles:["Floor waiter","Event Manager"],managers:["manager-1"]});
   a.state.staffRecords.push({id:"manager-1",name:"Example Lead",role:"Event Manager",agencyId:"agency-1",singleShiftRate:115,doubleShiftRate:200});
   a.state.warehouseMatches={coke1500ml:"54"};
-  assert.equal((await save(request,a)).status,200);
+  assert.equal((await save(request,a,ROOT,true)).status,200);
   const loaded=(await load(request)).state;
   assert.deepEqual(loaded.gridDefaults,{width:"Fit",spacing:"Compact"});
   assert.equal(loaded.staffMatrix.breakfastGuests,25);
@@ -621,7 +621,7 @@ test("staffing mail review groups saved events by agency, always CCs staffing an
    {id:"agency-3",name:"Not Configured",managers:[],roles:[]}
   ];
   doc.state.events=doc.state.teams.map((team,i)=>({...event(doc.state),id:"event-"+i,no:"TEST-"+i,manualNo:true,title:"Example "+i,staffing:{teamId:team.id,status:"Planned",counts:{"Bar staff":i+1}}}));
-  assert.equal((await save(request,doc)).status,200);
+  assert.equal((await save(request,doc,ROOT,true)).status,200);
   const input={action:"review",kind:"staffing",eventIds:doc.state.events.map(e=>e.id)};
   const response=await request("/api/planning/mail",ROOT,input);
   assert.equal(response.status,200,await response.clone().text());
@@ -634,13 +634,17 @@ test("staffing mail review groups saved events by agency, always CCs staffing an
   assert.match(one.body,/TEST-0/);assert.doesNotMatch(one.body,/TEST-1/);
   assert.match(two.body,/TEST-1/);assert.doesNotMatch(two.body,/TEST-0/);
   assert.equal(two.to,"bookings@agency-two.example");
+  assert.match(one.body,/Planner: Test planner/);
+  assert.equal(one.attachments[0].contentType,"application/pdf");
+  assert.ok(one.htmlBody.includes("<table"));
+  assert.doesNotMatch(one.htmlBody,/TEST-1/);
   assert.match(opts.warnings.join(" "),/Not Configured/);
   assert.equal((await request("/api/planning/mail",PLANNER,input)).status,403);
   assert.equal((await request("/api/planning/mail",ROOT,input,"POST",false)).status,403);
   assert.equal((await load(request,DIRECTOR)).state.teams[0].mailGroup,undefined);
   const changed=await load(request);
   changed.state.teams[0].mailGroup="new@agency-one.example";
-  assert.equal((await save(request,changed)).status,200);
+  assert.equal((await save(request,changed,ROOT,true)).status,200);
   assert.equal((await request("/api/planning/mail",ROOT,{...input,action:"send",recipientId:one.id,reviewKey:one.reviewKey})).status,409);
  }finally{sql.close();}
 });
@@ -766,7 +770,7 @@ test("Finance reads staffing shifts, rates and all PO history without write acce
   e.waiterShifts=[{label:"Late shift",count:4,start:"20:00",end:"00:00",breakMinutes:15}];
   init.state.events.push(e);
   init.state.staffRecords=[{id:"finance-rate",name:"Example staff",role:"Floor waiter",rate:17.25}];
-  assert.equal((await save(request,init)).status,200);
+  assert.equal((await save(request,init,ROOT,true)).status,200);
   sql.prepare("INSERT INTO auth_staff_access(user_id,finance) VALUES (?,1)").run(BART);
   const id="88888888-8888-4888-8888-888888888888";
   sql.prepare("INSERT INTO po_orders(id,po_number,created_by,event_name,event_date,venue,status,plan_json,snapshot_json,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,'Draft','{}','{}',1,?,?)")
@@ -1037,5 +1041,25 @@ test("Integrated Blue Zone uses saved warehouse PO quantities and revision-safe 
   assert.equal(added.qty,3);assert.equal(added.sourceQty,null);assert.equal(added.manual,true);
   assert.equal((await request(path,ROOT,{...edit,itemId:blank.id,quantity:0,halls:[],reviewKey:manual.reviewKey})).status,200);
   const zero=await read();assert.equal(zero.rows.find(r=>r.id===blank.id).events[id].qty,0);
+ }finally{sql.close();}
+});
+
+test("Staffing master changes require an explicit admin directory edit; normal saves preserve agency IDs",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  let doc=await load(request);
+  doc.state.teams=[{id:"protect-agency",name:"Protected agency",managers:[],roles:["Floor waiter"]}];
+  doc.state.staffRecords=[{id:"protect-staff",name:"Protected staff",role:"Floor waiter",agencyId:"protect-agency"}];
+  assert.equal((await save(request,doc,ROOT,true)).status,200);
+  doc=await load(request);
+  doc.state.teams=[];doc.state.staffRecords=[];
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);
+  assert.equal(doc.state.teams[0].id,"protect-agency");
+  assert.equal(doc.state.staffRecords[0].id,"protect-staff");
+  doc.state.teams=[];
+  assert.equal((await save(request,doc,ROOT,true)).status,400);
+  doc=await load(request);
+  assert.equal(doc.state.teams[0].id,"protect-agency");
  }finally{sql.close();}
 });
