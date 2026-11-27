@@ -225,7 +225,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
   if(internal||client){
    const reviewed=sheet.menuReview;
    const current=eventMenuSummary(reviewed,sheet.revision);
-   if(current.state==='draft'&&(!final||reviewed.locked===true&&reviewed.approvalStatus==='Final')){
+   if((current.state==='draft'&&(!final||reviewed.locked===true&&reviewed.approvalStatus==='Final'))||(!final&&current.state==='preview')){
     sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2>'+eventMenuSummaryMarkup(reviewed,sheet.revision,"",null)+'</section>');
    }else{
     sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")]),"event-food"));
