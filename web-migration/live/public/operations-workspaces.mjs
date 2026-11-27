@@ -214,7 +214,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  async function loadSheet(){
   if(!state.eventId)return state.sheet=null;
   const drinksLoadedEventId=state.eventId;
-  if(state.floorEvent!==drinksLoadedEventId){state.floorEvent=drinksLoadedEventId;state.floorScope={};state.eventSectionView="details";}
+  if(state.floorEvent!==drinksLoadedEventId){state.floorEvent=drinksLoadedEventId;state.floorScope={};state.eventSectionView="overview";}
   state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(drinksLoadedEventId));
   state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
   state.savedDrinksEventId=drinksLoadedEventId;
@@ -299,7 +299,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    if(!active())return;
    state.createOptions=data.options;
    if(!creating){
-    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.eventSectionView="details";}
+    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.eventSectionView="overview";}
     state.sheet=data.sheet;
     state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
     state.savedDrinksEventId=id;
@@ -840,9 +840,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   // Move (not clone) the existing menu panel. The legacy Event Sheet form retains
   // its source values; the Pro editor owns its own revision-protected draft.
   const nav=document.createElement('nav');nav.className='ops-event-menu-tabs';nav.setAttribute('aria-label','Event Sheet sections');
-  const details=document.createElement('button'),menu=document.createElement('button'),allergens=document.createElement('button'),floor=document.createElement('button');
-  details.type=menu.type=allergens.type=floor.type='button';details.textContent='Event Sheet details';menu.textContent='Menu Studio (Pro)';allergens.textContent='Menu & Allergen Summary';floor.textContent='Floor Plan / Dietary Documents';
-  details.dataset.opsProTab='details';menu.dataset.opsProTab='menu';allergens.dataset.opsProTab='summary';floor.dataset.opsProTab='floor';nav.append(details,menu,allergens,floor);
+  const overview=document.createElement('button'),details=document.createElement('button'),menu=document.createElement('button'),allergens=document.createElement('button'),floor=document.createElement('button');
+  overview.type=details.type=menu.type=allergens.type=floor.type='button';overview.textContent='Event Overview';details.textContent='Event Sheet details';menu.textContent='Menu Studio (Pro)';allergens.textContent='Menu & Allergen Summary';floor.textContent='Floor Plan / Dietary Documents';
+  overview.dataset.opsProTab='overview';details.dataset.opsProTab='details';menu.dataset.opsProTab='menu';allergens.dataset.opsProTab='summary';floor.dataset.opsProTab='floor';nav.append(overview,details,menu,allergens,floor);
   const print=document.createElement('button');print.type='button';print.textContent='Menu / Label Print Studio';print.hidden=!!document.getElementById('open-event-print-studio')?.hidden;print.addEventListener('click',()=>{const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}const target=document.getElementById('open-event-print-studio');if(target&&!target.hidden&&state.eventId){target.dataset.requestedEventId=state.eventId;target.click();}});nav.append(print);
   const panel=document.createElement('section');panel.className='ops-event-pro-panel';panel.hidden=true;
   const mount=document.createElement('div');mount.dataset.opsProEditor='';panel.append(review,mount);
@@ -852,17 +852,20 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   const retained=new Set(children.slice(0,after+1));const detailNodes=children.filter(n=>!retained.has(n));
   const previous=new Map(detailNodes.map(n=>[n,n.hidden]));banner.after(nav,panel);
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
+  let foodBox=null;
   function showSection(which){
    state.eventSectionView=which;panel.hidden=which!=='menu';
-   for(const n of detailNodes)n.hidden=!!previous.get(n)||!(which==='details'?n!==floorPrintPanel:which==='summary'?n===summary:which==='floor'?n===main||n===floorPrintPanel:false);
-   if(main)main.classList.toggle('ops-event-floor-only',which==='floor');
+   for(const n of detailNodes)n.hidden=!!previous.get(n)||!(which==='overview'?n!==floorPrintPanel&&n!==summary:which==='details'?n===main:which==='summary'?n===summary:which==='floor'?n===main||n===floorPrintPanel:false);
+   if(summary&&foodBox){if(which==='details'){foodBox.append(summary);summary.hidden=false;}else{layout.append(summary);summary.hidden=which!=='summary';}}
+   if(main){main.classList.toggle('ops-event-floor-only',which==='floor');main.classList.toggle('ops-event-overview-only',which==='overview');main.classList.toggle('ops-event-document-only',which==='details');}
    if(floorContent)floorContent.hidden=which!=='floor';
-   for(const btn of [details,menu,allergens,floor])btn.setAttribute('aria-pressed',String(btn.dataset.opsProTab===which));
+   for(const btn of [overview,details,menu,allergens,floor])btn.setAttribute('aria-pressed',String(btn.dataset.opsProTab===which));
   }
   function leaveMenu(which){
    const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}
    showSection(which);
   }
+  overview.addEventListener('click',()=>leaveMenu('overview'));
   details.addEventListener('click',()=>leaveMenu('details'));
   allergens.addEventListener('click',()=>leaveMenu('summary'));
   floor.addEventListener('click',()=>leaveMenu('floor'));
@@ -890,7 +893,40 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   if(table){const tableWrap=table.closest('.ops-table-scroll')||table;const heading=[...root.querySelectorAll('h4')].find(n=>n.textContent==='Meal / Course Setup');
    if(heading&&heading.parentElement===tableWrap.parentElement){const source=document.createElement('details');source.className='ops-menu-source';const label=document.createElement('summary');label.textContent='Initial Event Sheet menu source / repair';source.append(label);heading.before(source);let n=heading;while(n&&n!==tableWrap){const next=n.nextSibling;source.append(n);n=next;}source.append(tableWrap);const actions=source.nextElementSibling;if(actions?.classList.contains('ops-work-actions'))source.append(actions);}
   }
-  showSection(['floor','summary'].includes(state.eventSectionView)?state.eventSectionView:'details');
+  // Reuse the same fields and selectors. Never clone inputs or recreate the
+  // form when moving between overview and the print-style document.
+  const form=main?.querySelector('[data-ops-form="event"]');
+  if(form){
+   const makeBox=(id,title,colour,page='details')=>{const box=document.createElement('section');box.className='ops-event-document-section';box.dataset.docSection=id;box.dataset.docPage=page;box.style.setProperty('--doc-ink',colour);const h=document.createElement('h3');h.textContent=title;box.append(h);return box;};
+   const field=name=>form.querySelector('[name="'+name+'"]');
+   const move=(box,node)=>{if(node&&node!==box)box.append(node);};
+   const groups=[...form.querySelectorAll(':scope > .ops-work-fields')];
+   const logistics=[...form.querySelectorAll(':scope > .ops-event-logistics')];
+   const getLogistics=title=>logistics.find(n=>n.querySelector('summary')?.textContent.includes(title));
+   const master=form.querySelector('.ops-event-master'),masterDetails=master?.querySelector('details'),masterFields=masterDetails?.querySelector('.ops-work-fields');
+   const info=makeBox('information','01 · Event information','#24527a'),sessions=makeBox('sessions','02 · Meal sessions & guest counts','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Drinks packages & selected items','#60438b'),staff=makeBox('staffing','07 · Staffing & briefing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
+   const personal=makeBox('personalisation','Menu card personalisation','#24527a','overview'),client=makeBox('client','Client menu selection & food tasting','#21634c','overview');
+   move(info,groups.find(n=>n.querySelector('[name="eventType"]')));move(info,form.querySelector('[data-ops-couple-fields]'));move(info,masterFields);
+   if(masterDetails){const table=masterDetails.querySelector('table');const tableWrap=table?.closest('.ops-table-scroll')||table;move(sessions,masterDetails.querySelector('datalist'));move(sessions,tableWrap);move(sessions,masterDetails.querySelector('.ops-work-actions'));for(const n of [...masterDetails.querySelectorAll(':scope > p')])move(sessions,n);master.remove();}
+   const notes=field('runSheet')?.closest('label');move(itinerary,notes);const personalGroup=field('welcomeNote')?.closest('.ops-work-fields');move(personal,personalGroup);move(personal,form.querySelector('.ops-work-advanced'));
+   const flatten=(box,node)=>{if(!node)return;const body=node.querySelector('details');for(const child of [...(body?.children||[])])if(child.tagName!=='SUMMARY')move(box,child);node.remove();};
+   flatten(itinerary,getLogistics('Event Overview'));flatten(setup,getLogistics('Hall Setup'));flatten(suppliers,getLogistics('Suppliers, Bookings'));
+   const packageGroup=getLogistics('Packages, Staffing');
+   if(packageGroup){const group=field('staffingBriefing')?.closest('.ops-work-fields'),staffNote=field('staffingNotes')?.closest('label'),brief=field('staffingBriefing')?.closest('label'),packageNote=field('packageNotes')?.closest('label');const status=[...packageGroup.querySelectorAll('p')].find(n=>n.textContent.startsWith('Staffing status:'));move(staff,status);move(staff,brief);move(staff,staffNote);move(drinks,packageNote);if(group&&!group.children.length)group.remove();flatten(drinks,packageGroup);}
+   move(food,form.querySelector('.ops-menu-source'));
+   // If the source panel could not be collapsed, retain every remaining field.
+   for(const n of [...form.children])if(n.matches('section.ops-work-subpanel'))move(client,n);
+   move(instructions,field('specialRequests')?.closest('label'));
+   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const preview=document.createElement('button');preview.type='button';preview.dataset.opsAction='print-event-sheet:planner';preview.textContent='Print saved preview';const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(preview,back);}
+   const title=document.createElement('div');title.className='ops-event-document-title';title.dataset.docPage='details';title.textContent='RAGASAAN · EVENT SHEET';
+   const mainHeading=main.querySelector(':scope > h3');if(mainHeading)mainHeading.hidden=true;const mainNote=main.querySelector(':scope > p');if(mainNote)mainNote.hidden=true;
+   form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,instructions,personal,client);
+   foodBox=food;
+   // Any ungrouped source controls are still available in the Details view.
+   for(const n of [...form.children])if(!n.dataset.docPage&&!n.hasAttribute('data-event-floor-only'))n.dataset.docPage='details';
+   if(save)form.append(save);
+  }
+  showSection(['overview','details','floor','summary'].includes(state.eventSectionView)?state.eventSectionView:'overview');
  }
  function render(){
   const root=host();if(!root)return;
@@ -1023,10 +1059,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
  function installSectionActions(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
   const group=(name)=>[...form.querySelectorAll("summary,h4")].find(n=>n.textContent.includes(name));
-  const slots=[["information",group("Editable Event Information")],["sessions",form.querySelector("[data-event-session-row]")?.closest("table")||group("Editable Event Information")],["itinerary",group("Event Overview & Itinerary")],["setup",group("Hall Setup & Venue Instructions")],["food",group("Meal / Course Setup")||group("Initial Event Sheet menu source")],["drinks",form.querySelector('[data-ops-action="open-drinks-package-planner"]')],["staffing",form.querySelector('[name="staffingNotes"]')?.closest("label")],["suppliers",group("Suppliers, Bookings")],["instructions",form.querySelector('[name="specialRequests"]')?.closest("label")]];
+  const slots=["information","sessions","itinerary","setup","food","drinks","staffing","suppliers","instructions"].map(id=>[id,form.querySelector('[data-doc-section="'+id+'"]')]);
+  // Fallback for the existing form when the print-layout organiser is unavailable.
+  if(!slots.some(x=>x[1]))return;
   for(const [id,target] of slots){
    const bar=document.createElement("div");bar.className="ops-section-release-actions";bar.dataset.sectionActions=id;bar.textContent="Loading completion…";
-   if(target)target.after(bar);else form.append(bar);
+   if(target)target.append(bar);else form.append(bar);
   }
  }
  async function loadSectionProgress(root){

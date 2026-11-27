@@ -290,7 +290,7 @@ async function verifyPlanningHandoff(page,base){
  };
  await openPackages();
  await page.getByRole("button",{name:"Close",exact:true}).click();
- await page.getByRole("button",{name:"Tasks",exact:true}).click();
+ await page.locator('[data-op="event"][data-id="'+plannedEventId+'"]:visible').first().click();
  await page.getByRole("button",{name:"Staffing Planner",exact:true}).waitFor();
  await page.getByRole("button",{name:"Close",exact:true}).click();
  await openPackages();
