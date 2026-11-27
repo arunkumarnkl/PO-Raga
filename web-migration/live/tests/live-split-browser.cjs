@@ -994,7 +994,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
-  await adminPage.getByRole("button",{name:/Products/}).click();
+  await adminPage.locator('[data-admin-tab="ingredients"]').click();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
   await productEditor.getByRole("columnheader",{name:"Warehouse-ALC",exact:true}).waitFor();
   await productEditor.getByRole("columnheader",{name:"Example Drinks Ltd",exact:true}).waitFor();
