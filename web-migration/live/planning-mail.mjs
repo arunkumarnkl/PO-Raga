@@ -98,7 +98,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
    const sections=sorted.map(ev=>byEvent.get(ev.id));
    const details=sections.map(section=>[section.title,...section.details,...section.rows.map(r=>r.line)].join("\n")).join("\n\n");
    const template=renderMail(templates,"staffing",{recipient:agency.name,date:range,details:"{{details}}"}).body;
-   drafts.push({kind:"staffing",id:agency.id,label:agency.name,from:routes.staffingFrom,replyTo:routes.staffingFrom,to,cc,
+   drafts.push({kind:"staffing",id:agency.id,label:agency.name,from:routes.gmailSender||"",replyTo:routes.staffingFrom,to,cc,
     eventIds:sorted.map(e=>e.id),...renderMail(templates,"staffing",{recipient:agency.name,date:range,details}),
     htmlBody:staffingEmailHTML(template,sections),attachments:[staffingAttachment(agency.name,sections)]});
   }
@@ -153,10 +153,10 @@ export async function planningMailRoute(request,env,session,data,venues,masters,
   if(scope.onlyKind&&scope.onlyKind!==input.kind)return replies({ok:false,error:"ROLE_FORBIDDEN"},403);
   const [routes,templates]=await Promise.all([getLiveMailSettings(env),getMailTemplates(env)]);
   const reviewed=await buildPlanningMail(input,data,venues,masters,routes,templates);
-  if(input.action==="review")return replies({ok:true,...reviewed,directMail:input.kind==="staffing"?routes.staffingDirectMail:routes.directMail});
+  if(input.action==="review")return replies({ok:true,...reviewed,directMail:routes.directMail});
   const route=reviewed.drafts.find(d=>d.id===input.recipientId&&d.reviewKey===input.reviewKey);
   if(!route)return replies({ok:false,error:"MAIL_RECIPIENTS_CHANGED_REFRESH",message:"The recipient group, template or order changed. Review the email again."},409);
-  if(route.kind==="staffing"&&!routes.staffingDirectMail)return replies({ok:false,error:"MAILBOX_CONNECTION_REQUIRED"},409);
+  if(route.kind==="staffing"&&!routes.directMail)return replies({ok:false,error:"MAILBOX_CONNECTION_REQUIRED"},409);
   const dispatchKey=route.kind==="cclg"?"cclg:"+await digest([route.eventIds,route.id,route.orderKey]):"staffing:"+route.reviewKey;
   try{await sendRoutedMail(env,{...route,dispatchKey,actor:session.id});}
   catch(e){return replies({ok:false,error:/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS"},409);}
