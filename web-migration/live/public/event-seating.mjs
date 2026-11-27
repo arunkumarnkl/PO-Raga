@@ -42,3 +42,14 @@ export function defaultLayout(index,count){
  return {x:Math.round(70+860*((index%cols)+0.5)/cols),y:Math.round(70+860*(Math.floor(index/cols)+0.5)/rows),rotation:0,shape:"round"};
 }
 export function withoutGuestNames(tables=[]){return tables.map(t=>({...t,requirements:(t.requirements||[]).map(({guestName,...r})=>r)}));}
+
+export function generateSessionTables(existing,sessions,session,hall,capacity,shape,idFactory,defaultHall=""){
+ const source=sessions.find(s=>s.name===session&&(s.hall||defaultHall||"")===hall);
+ if(!source||!Number.isInteger(Number(source.pax))||Number(source.pax)<1)throw Error("Set the session guest count before generating tables.");
+ if(!Number.isInteger(capacity)||capacity<1||capacity>20||!["round","rectangle"].includes(shape))throw Error("Choose a seating type and 1–20 guests per table.");
+ const scoped=existing.filter(t=>t.session===session&&t.hall===hall),covered=scoped.reduce((n,t)=>n+t.capacity,0),needed=Math.max(0,Number(source.pax)-covered),count=Math.ceil(needed/capacity);
+ if(existing.length+count>250)throw Error("This event exceeds the current 250-table limit.");
+ const used=new Set(scoped.map(t=>t.number.toLowerCase())),next=[...existing];let n=1;
+ for(let i=0;i<count;i++){while(used.has(String(n)))n++;const number=String(n++);used.add(number);const layout={...defaultLayout(scoped.length+i,scoped.length+count),shape};next.push({id:idFactory(),session,hall,number,capacity:Math.min(capacity,needed-i*capacity),requirements:[],layout});}
+ return next;
+}
