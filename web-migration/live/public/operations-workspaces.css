@@ -350,3 +350,5 @@
 .ops-event-sheet-layout .ops-drinks-session{border:1px solid var(--ui-border,#aaa);border-radius:4px;padding:8px;margin:6px 0}
 .ops-drinks-session ul{margin:4px 0;padding-left:18px;overflow-wrap:anywhere}
 .ops-drinks-session li{margin:2px 0}
+
+.ops-section-release-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:5px 0;padding:4px 6px;border:1px solid var(--ui-border,#bbb);border-radius:3px}.ops-section-release-actions span,.ops-section-release-actions strong{font-size:12px}.ops-section-release-actions button{min-height:25px;padding:3px 7px;font-size:11px}.ops-section-release-unit{display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex:1 1 100%;padding-top:3px;border-top:1px solid #ddd}.ops-section-release-unit span{flex:1 1 150px}

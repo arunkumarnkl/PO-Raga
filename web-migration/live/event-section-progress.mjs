@@ -95,7 +95,7 @@ function scopedValue(id,v,name){
  if(id==="sessions")return {sessions:v.sessions.filter(s=>s.name===name)};
  if(id==="itinerary"||id==="setup")return {rows:v.rows.filter(r=>name===null?!r.session:r.session===name),...(name===null?pick(v,["notes","venueNotes","seatingNotes"]):{})};
  if(id==="food")return {meals:list(v.meals).filter(m=>m.name===name),legacyCourses:v.legacyCourses.filter(m=>m.session===name)};
- if(id==="drinks")return {packages:v.packages.filter(p=>list(p.sessions).includes(name)),legacyPackages:obj(v.legacyPackages)[name]||{},notes:v.notes};
+ if(id==="drinks")return {packages:v.packages.filter(p=>list(p.sessions).includes(name)).map(p=>({...p,sessions:[name]})),legacyPackages:obj(v.legacyPackages)[name]||{},notes:v.notes};
  return v;
 }
 export async function sectionModels(event,sheet,draft,releases=[]){
@@ -111,7 +111,7 @@ export async function sectionModels(event,sheet,draft,releases=[]){
    const h=await digest([v,guest||null,planGuest||null,values.information.date,values.information.venue,s.id==="food"?!!value.meals:null]);
    const r=releases.find(r=>r.section_id===key);
    const current=r?r.state==="review"||r.fingerprint!==h?"Needs review":"Complete":"Pending";
-   return {key,session:name,label:name===null?"General / activity":name,hash:h,status:current,contentPresent:contentPresent(s.id,v),blocked:s.id==="food"&&(!value.meals||!v.meals.length)&&v.legacyCourses.some(m=>list(m.dishes).length),value:v,releasedAt:r?.updated_at||null,reason:r?.reason||""};
+   return {key,session:name,label:name===null?"General / activity":name,hash:h,status:current,contentPresent:contentPresent(s.id,v),blocked:s.id==="food"&&!list(v.meals).length&&v.legacyCourses.some(m=>list(m.dishes).length),value:v,releasedAt:r?.updated_at||null,reason:r?.reason||""};
   }));
   const aggregate=units.length?units.every(u=>u.status==="Complete")?"Complete":units.some(u=>u.status==="Needs review")?"Needs review":units.some(u=>u.status==="Complete")?"Partially complete":"Pending":status;
   return {...s,hash,status:aggregate,units,contentPresent:contentPresent(s.id,value),blocked,value,releasedAt:release?.updated_at||null,reason:release?.reason||""};

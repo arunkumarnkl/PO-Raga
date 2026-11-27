@@ -1002,3 +1002,10 @@ body.ops-unified .ops-menu-original-link:hover{text-decoration:underline}
 #dashboard-home.ops-planning-home-summary.ops-show-priorities .ops-bottom-grid{display:grid!important}
 #dashboard-home.ops-planning-home-summary.ops-show-priorities .ops-bottom-grid>.ops-events,#dashboard-home.ops-planning-home-summary.ops-show-priorities .ops-bottom-grid>.ops-activity{display:none!important}
 @media print{#selected-event-return{display:none!important}}
+
+#ops-event-progress{margin:6px 0;padding:8px!important;background:transparent!important;color:var(--ops-text,#111)!important}
+.ops-progress-row{border:1px solid var(--ops-border,#bbb);border-radius:3px;margin:4px 0;padding:5px 8px}
+.ops-progress-row>summary{display:grid;grid-template-columns:minmax(150px,2fr) minmax(75px,1fr) 48px minmax(120px,1fr);gap:8px;align-items:center;cursor:pointer;font-size:12px}
+.ops-progress-row progress{width:100%;height:9px;accent-color:#b7791f}.ops-progress-row progress.advanced{accent-color:#2563eb}.ops-progress-row progress.complete{accent-color:#15803d}
+.ops-progress-row ul{padding-left:18px;margin:5px 0}.ops-progress-complete{color:#166534}.ops-progress-needs-review{color:#9a3412}.ops-progress-row li{overflow-wrap:anywhere}
+@media(max-width:700px){.ops-progress-row>summary{grid-template-columns:1fr 65px}.ops-progress-row>summary progress{grid-row:2}.ops-progress-row>summary small{grid-row:2}}

@@ -2,7 +2,7 @@ import {linkedMenuAccess} from "./menu-linked-library.mjs";
 // Operations dashboard — reads only role-filtered existing Planning / PO API results.
 // Never builds its own cross-role list or displays invented metrics.
 export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
- let profile=null,events=[],orders=[],menu=null,pending=false,activeMetric="",metricRows={};
+ let profile=null,events=[],orders=[],menu=null,progress=[],progressError=false,pending=false,activeMetric="",metricRows={};
  const el=(tag,label)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=String(label);return n;};
  const londonDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  const dateFormat=iso=>{if(!/^\d{4}-\d{2}-\d{2}/.test(String(iso||"")))return iso||"—";const d=new Date(String(iso).slice(0,10)+"T12:00:00Z");return new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(d);};
@@ -76,6 +76,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
    staff:{title:"Staffing to finalise",rows:incomplete.map(eventLabel),eventRows:incomplete,target:accessible("staffing")?"open-staffing":""}
   };
   if(activeMetric)renderMetric();
+  renderProgress(relevant,monday,sunday,now,after30,term,venue,period);
   const rows=$("ops-upcoming-events");rows.replaceChildren();
   const upcoming=accessible("planning")?relevant.filter(e=>e.date>=now).slice(0,5):relevant;
   if(!upcoming.length){const row=el("tr"),cell=el("td",events.length?"No matching upcoming events.":"No accessible event records.");cell.colSpan=4;row.append(cell);rows.append(row);}
@@ -96,6 +97,41 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
    .sort((a,b)=>Number(b.updatedAt??b.updated_at??b.created_at??0)-Number(a.updatedAt??a.updated_at??a.created_at??0)).slice(0,5);
   for(const o of recent)activity.append(card("▢",(o.poNumber||o.po_number||"Saved PO")+" · "+(o.venue||"Venue"),(o.eventName||o.event_name||"")+(o.eventDate||o.event_date?" · "+dateFormat(o.eventDate||o.event_date):"")));
   if(!recent.length){const p=el("p","No accessible recent saved orders.");p.className="ops-empty";activity.append(p);}
+ }
+ function renderProgress(relevant,monday,sunday,now,after30,term,venue,period){
+  const body=$("ops-event-progress-list");if(!body)return;body.replaceChildren();
+  const visible=progress.filter(p=>{
+   const e=events.find(e=>e.id===p.id);if(e)return relevant.some(r=>r.id===p.id);
+   return !venue&&(!term||[p.no,p.title,p.date].join(" ").toLowerCase().includes(term))&&(period==="all"||period==="week"&&p.date>=monday&&p.date<=sunday||period==="30"&&p.date>=now&&p.date<=after30);
+  });
+  if(progressError){body.append(el("p","Event Sheet progress unavailable."));return;}
+  if(!visible.length){body.append(el("p","No event completion records in this period."));return;}
+  const human=k=>String(k).replace(/([a-z])([A-Z])/g,"$1 $2").replace(/_/g," ");
+  function valueTree(v,depth=0){
+   if(v==null||v==="")return el("span","Not recorded");
+   if(typeof v!=="object")return el("span",String(v));
+   const ul=el("ul");
+   const pairs=Array.isArray(v)?v.map(x=>["",x]):Object.entries(v);
+   for(const [k,x] of pairs){const li=el("li");if(k)li.append(el("b",human(k)+": "));li.append(valueTree(x,depth+1));ul.append(li);}
+   if(!pairs.length)ul.append(el("li","No entries recorded — verify if applicable."));return ul;
+  }
+  function releaseDetails(parent,s){
+   if(s.status!=="Complete"||!s.value)return;
+   const d=el("details");d.append(el("summary","Released planning information"),valueTree(s.value));parent.append(d);
+  }
+  for(const p of visible){
+   const row=el("details");row.className="ops-progress-row";
+   const summary=el("summary"),caption=el("span",[p.no||p.id,p.title,dateFormat(p.date)].filter(Boolean).join(" · ")),meter=el("progress"),label=el("strong",p.percent+"%");
+   meter.max=100;meter.value=p.percent;meter.setAttribute("aria-label",p.complete+" of "+p.total+" whole sections complete; partial sessions included");meter.className=p.percent===100?"complete":p.percent>=70?"advanced":"pending";
+   summary.append(caption,meter,label,el("small",p.complete+"/"+p.total+" · "+(p.final?"Final approved":"Preliminary planning")));row.append(summary);
+   if(selectEvent&&events.some(e=>e.id===p.id)){const b=el("button","Open selected event");b.type="button";b.addEventListener("click",()=>selectEvent(events.find(e=>e.id===p.id)));row.append(b);}
+   const ul=el("ul");
+   for(const s of p.sections){
+    const li=el("li",s.label+" — "+s.status+(s.status==="Needs review"?" · changed information requires review":""));li.className="ops-progress-"+s.status.toLowerCase().replace(/ /g,"-");releaseDetails(li,s);
+    if(s.units?.length){const sub=el("ul");for(const u of s.units){const unit=el("li",u.label+" — "+u.status);unit.className="ops-progress-"+u.status.toLowerCase().replace(/ /g,"-");releaseDetails(unit,u);sub.append(unit);}li.append(sub);}
+    ul.append(li);
+   }row.append(ul);body.append(row);
+  }
  }
  function renderMetric(){
   const panel=$("ops-kpi-detail"),list=$("ops-kpi-detail-list"),item=metricRows[activeMetric];
@@ -120,7 +156,8 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
   const tasks=[
    accessible("planning")?call("/api/planning"):can(profile,"kitchenDashboard")?call("/api/ops/events"):Promise.resolve(null),
    can(profile,"orders")?call("/api/po/orders?offset=0"):Promise.resolve(null),
-   can(profile,"menuAdmin")?call("/api/menu/admin/overview"):Promise.resolve(null)
+   can(profile,"menuAdmin")?call("/api/menu/admin/overview"):Promise.resolve(null),
+   (accessible("planning")||can(profile,"kitchenDashboard"))?call("/api/ops/event-sections"):Promise.resolve(null)
   ];
   const done=await Promise.allSettled(tasks);
   if(profile!==current)return;
@@ -133,6 +170,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
   else if(done[1].status==="rejected")failures++;
   if(done[2].status==="fulfilled")menu=done[2].value;
   else if(done[2].status==="rejected")failures++;
+  progressError=done[3].status==="rejected";progress=done[3].status==="fulfilled"?done[3].value?.events||[]:[];
   const select=$("ops-venue"),selected=select.value;select.replaceChildren();
   const any=el("option","All venues");any.value="";select.append(any);
   for(const v of [...new Set(events.map(e=>e.dashboardVenue).filter(Boolean))].sort()){
@@ -149,9 +187,9 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
  $("ops-user-menu").addEventListener("click",()=>document.getElementById("open-password")?.click());
  for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
  return {
-  open(next){if(profile!==next){pending=false;events=[];orders=[];menu=null;activeMetric="";metricRows={};renderMetric();}profile=next;applyAccess();refresh();},
+  open(next){if(profile!==next){pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();}profile=next;applyAccess();refresh();},
   refresh,
-  clear(){profile=null;pending=false;events=[];orders=[];menu=null;activeMetric="";metricRows={};renderMetric();},
+  clear(){profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
   highlight(module){for(const b of document.querySelectorAll(".ops-side-nav [data-ops-module]"))b.setAttribute("aria-current",String(b.dataset.opsModule===module?"page":"false"));}
  };
 }

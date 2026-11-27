@@ -897,7 +897,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   let html=state.mode==="dispatch"?dispatch():state.mode==="kitchen"?kitchen():state.mode==="event"?eventSheet():state.mode==="finance"?finance():routing();
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'">'+html+'</div>';
-  if(state.mode==="event")installProMenuTab(root);
+  if(state.mode==="event"){installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);}
   root.onclick=click;root.onchange=change;root.onsubmit=submit;
   if(state.mode==="event")void refreshInlineMenuSummary();
   if(state.mode==="event")bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
@@ -1020,10 +1020,77 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    try{await call("/api/ops/kitchen/packing","POST",{eventId:state.eventId,itemId,required,prepareQty,reason});await loadKitchen();render();}catch(e){showError(e);render();}
   }
  }
+ function installSectionActions(root){
+  const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
+  const group=(name)=>[...form.querySelectorAll("summary,h4")].find(n=>n.textContent.includes(name));
+  const slots=[["information",group("Editable Event Information")],["sessions",form.querySelector("[data-event-session-row]")?.closest("table")||group("Editable Event Information")],["itinerary",group("Event Overview & Itinerary")],["setup",group("Hall Setup & Venue Instructions")],["food",group("Meal / Course Setup")||group("Initial Event Sheet menu source")],["drinks",form.querySelector('[data-ops-action="open-drinks-package-planner"]')],["staffing",form.querySelector('[name="staffingNotes"]')?.closest("label")],["suppliers",group("Suppliers, Bookings")],["instructions",form.querySelector('[name="specialRequests"]')?.closest("label")]];
+  for(const [id,target] of slots){
+   const bar=document.createElement("div");bar.className="ops-section-release-actions";bar.dataset.sectionActions=id;bar.textContent="Loading completion…";
+   if(target)target.after(bar);else form.append(bar);
+  }
+ }
+ async function loadSectionProgress(root){
+  const id=state.eventId,profile=getProfile(),revision=state.sheet?.sheet?.revision||0;if(!id)return;
+  state.sectionProgress=null;
+  try{
+   const r=await call("/api/ops/event-sections/"+encodeURIComponent(id));
+   if(state.eventId!==id||profile!==getProfile()||root!==host()||(state.sheet?.sheet?.revision||0)!==revision)return;
+   const p=r.events?.[0];state.sectionProgress=p;
+   for(const bar of root.querySelectorAll("[data-section-actions]")){
+    bar.replaceChildren();const m=p?.sections?.find(s=>s.id===bar.dataset.sectionActions);
+    const label=document.createElement("strong");label.textContent=m?m.label+" · "+m.status:"Progress unavailable";bar.append(label);
+    if(!m||!p.canEdit)continue;
+    const locked=state.sheet?.sheet?.status==="Final";
+    const add=(parent,action,caption,unit)=>{
+     const b=document.createElement("button");b.type="button";b.textContent=caption;b.dataset.opsAction=action+":"+m.id;if(unit)b.dataset.unitKey=unit.key;parent.append(b);
+    };
+    if(!locked)add(bar,"section-save","Save section");
+    if(!m.units?.length)add(bar,"section-release","Complete & Release");
+    for(const u of m.units||[]){
+     const row=document.createElement("div");row.className="ops-section-release-unit";const name=document.createElement("span");name.textContent=u.label+" · "+u.status;row.append(name);
+     if(!locked&&u.session!==null&&m.id!=="drinks")add(row,"section-save","Save "+u.label,u);
+     add(row,"section-release","Complete & Release",u);bar.append(row);
+    }
+   }
+  }catch(e){if(state.eventId===id&&root===host())for(const bar of root.querySelectorAll("[data-section-actions]"))bar.textContent="Progress unavailable — reload after migration.";}
+ }
  async function click(ev){
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a.startsWith("section-save:")||a.startsWith("section-release:")){
+    if(busy)return;busy=true;
+    const id=state.eventId,section=a.split(":")[1],root=host(),form=root.querySelector('[data-ops-form="event"]'),release=a.startsWith("section-release:"),profile=getProfile(),unitKey=b.dataset.unitKey;
+    const active=()=>state.eventId===id&&root===host()&&profile===getProfile();
+    try{
+     const previous=state.sectionProgress,m0=previous?.sections?.find(s=>s.id===section),u0=m0?.units?.find(u=>u.key===unitKey);
+     if(!form||!previous?.canEdit||!m0||unitKey&&!u0)throw Error("Section editing unavailable.");
+     // Linked food and drinks choices are saved in their source workspaces.
+     // Release those saved snapshots without re-saving the legacy menu source.
+     const save=!release||(!["food","drinks"].includes(section)&&state.sheet?.sheet?.status!=="Final");
+     if(save){
+      const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,sectionSave:section,...(u0?.session?{sessionSave:u0.session}:{}),data:readEventForm(form),plannerApproved:false,clientApproved:false});
+      if(!active())return;
+      const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
+      if(!active())return;
+      state.sheet=fresh;state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);
+      await loadSectionProgress(root);
+      if(!active())return;
+      if(!release){say("Section saved. Other unsaved inputs remain on screen.",true);return;}
+      if(saved.revision!==fresh.sheet?.revision)throw Error("Saved revision changed. Review the section again.");
+     }
+     const p=state.sectionProgress,m=p?.sections?.find(s=>s.id===section),target=unitKey?m?.units?.find(u=>u.key===unitKey):m;
+     if(!target||p.revision!==state.sheet?.sheet?.revision)throw Error("Reload section progress before release.");
+     if(target.blocked)throw Error("Save the current linked Menu Studio allergen summary before releasing food.");
+     let reason="";
+     if(!target.contentPresent){reason=window.prompt("Record why this section/session has no additional requirements. It will still count as a completed review.","")||"";if(!reason.trim())return;}
+     if(!window.confirm("Complete and release "+m.label+(unitKey?" · "+target.label:"")+" to "+m.departments.join(", ")+"? Preliminary planning only until both event approvals."))return;
+     await call("/api/ops/event-sections/"+encodeURIComponent(id),"POST",{expectedRevision:p.revision,section,...(unitKey?{unitKey}:{}),expectedHash:target.hash,reason});
+     if(!active())return;
+     await loadSectionProgress(root);say("Saved planning information released for the selected section/session.",true);
+    }finally{busy=false;}
+    return;
+   }
    if(a.startsWith("print-event-sheet:")){
     const selectedEvent=event(),id=selectedEvent?.id,revision=state.sheet?.sheet?.revision;
     if(!id||!revision)throw Error("Save the Event Sheet first.");
