@@ -55,13 +55,13 @@ export function normalizePermissions(input,role=""){
  if(!Object.hasOwn(input,"planning"))out.planning=defaults(role).planning;
  if(!Object.hasOwn(input,"eventSheets"))out.eventSheets=defaults(role).eventSheets;
  if(!Object.hasOwn(input,"staffTiming"))out.staffTiming=defaults(role).staffTiming;
- if(!Object.hasOwn(input,"reports"))out.reports=out.planning.includes("view")?defaults(role).reports:[];
- for(const [key,actions] of Object.entries(input)){
+  for(const [key,actions] of Object.entries(input)){
   const feature=Object.hasOwn(FEATURES,key)?FEATURES[key]:null;
   if(!feature||!Array.isArray(actions)||new Set(actions).size!==actions.length||actions.some(x=>!feature.actions.includes(x))||feature.adminOnly&&actions.length&&role!=="Admin")throw Error("INVALID_PERMISSIONS");
   if(actions.length&&!actions.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
   out[key]=ACTIONS.filter(x=>actions.includes(x));
  }
+ if(!Object.hasOwn(input,"reports"))out.reports=out.planning.includes("view")?defaults(role).reports:[];
  if(!Object.hasOwn(input,"batchAssign"))out.batchAssign=out.planning.includes("edit")?defaults(role).batchAssign:[];
  if(!Object.hasOwn(input,"batchAssignOverwrite"))out.batchAssignOverwrite=out.batchAssign.includes("edit")?defaults(role).batchAssignOverwrite:[];
  if(role==="Admin"){
