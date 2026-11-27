@@ -317,7 +317,8 @@ test("agency roles, legacy staffing counts, calculator inputs and dry hire defau
   assert.equal((await save(request,a,ROOT,true)).status,200);
   const state=(await load(request)).state,e=state.events[0],E=globalThis.WeeklyPlanning;
   assert.equal(state.teams[0].name,"Test staff agency");
-  assert.deepEqual(state.teams[0].roles,["Floor waiter","Bartender","Flairtender","Event Manager"]);
+  assert.deepEqual(state.teams[0].roles,["Floor waiter","Bar staff","Flairtender","Event Manager"]);
+  assert.equal(e.staffing.counts["Bar staff"],2);assert.equal(e.staffing.counts.Bartender,undefined);
   assert.equal(e.staffing.counts["Floor waiter"],4);assert.equal(e.staffing.counts["Event Manager"],1);
   assert.deepEqual(e.waiterShifts,[{label:"Late shift",count:4,start:"20:00",end:"02:00",breakMinutes:30}]);
   const calc=globalThis.WeeklyMethod.staffCalc(state,e);
@@ -1061,5 +1062,41 @@ test("Staffing master changes require an explicit admin directory edit; normal s
   assert.equal((await save(request,doc,ROOT,true)).status,422);
   doc=await load(request);
   assert.equal(doc.state.teams[0].id,"protect-agency");
+ }finally{sql.close();}
+});
+
+test("Agency rates, multiple kitchen shifts and canonical bar allocations survive saves and stay private",async()=>{
+ const {sql,request}=await fixture(),M=globalThis.WeeklyMethod;
+ try{
+  await planners(request);
+  let doc=await load(request);
+  doc.state.teams=[{id:"floor-agency",name:"Floor agency",mailGroup:"floor@example.test",roles:["Floor waiter"],hourlyRate:13.50,managers:[]},{id:"bar-agency",name:"Bar and kitchen agency",mailGroup:"bar@example.test",roles:["Bartender","Kitchen Porter","Chef"],hourlyRate:16.25,chefSingleShiftRate:180,chefDoubleShiftRate:320,managers:[]}];
+  const e={...event(doc.state),staffing:{teamId:"floor-agency",status:"Planned",counts:{"Bar staff":2,Bartender:3,"Kitchen Porter":2,Chef:2},roleAgencies:{"Bar staff":"bar-agency","Kitchen Porter":"bar-agency"},chefAssignments:[{agencyId:"bar-agency",count:1,name:"",shift:"Single"},{agencyId:"bar-agency",count:1,name:"",shift:"Double"}]},barShifts:[{label:"Legacy bar",role:"Bartender",count:5,start:"17:00",end:"23:00",breakMinutes:30}],specialShifts:[{label:"Kitchen 1",role:"Kitchen Porter",count:1,agencyId:"bar-agency",start:"12:00",end:"18:00",breakMinutes:30},{label:"Kitchen 2",role:"Kitchen Porter",count:1,agencyId:"bar-agency",start:"18:00",end:"00:00",breakMinutes:30}]};
+  doc.state.events.push(e);
+  assert.equal((await save(request,doc,ROOT,true)).status,200);
+  doc=await load(request);
+  const bar=doc.state.teams.find(t=>t.id==="bar-agency"),saved=doc.state.events[0];
+  assert.deepEqual(bar.roles,["Bar staff","Kitchen Porter","Chef"]);
+  assert.equal(bar.hourlyRate,16.25);
+  assert.equal(bar.chefDoubleShiftRate,320);
+  assert.equal(saved.staffing.counts["Bar staff"],5);
+  assert.equal(saved.staffing.counts.Bartender,undefined);
+  assert.equal(saved.staffing.roleAgencies["Bar staff"],"bar-agency");
+  assert.equal(saved.barShifts[0].role,"Bar staff");
+  assert.equal(saved.staffing.chefAssignments.length,2);
+  assert.equal(saved.specialShifts.length,2);
+  assert.equal(saved.specialShifts.reduce((n,x)=>n+M.actualShift(x).minutes,0),660);
+  const planner=await load(request,PLANNER);
+  assert.equal(planner.state.teams.find(t=>t.id==="bar-agency").hourlyRate,undefined);
+  assert.equal(planner.state.teams.find(t=>t.id==="bar-agency").chefSingleShiftRate,undefined);
+  sql.prepare("INSERT INTO auth_staff_access(user_id,finance) VALUES (?,1)").run(BART);
+  const finance=await load(request,BART);
+  assert.equal(finance.state.teams.find(t=>t.id==="bar-agency").hourlyRate,16.25);
+  assert.equal(finance.state.teams.find(t=>t.id==="bar-agency").chefDoubleShiftRate,320);
+  const response=await request("/api/planning/mail",ROOT,{action:"review",kind:"staffing",eventIds:[e.id]});
+  assert.equal(response.status,200);
+  const drafts=(await response.json()).drafts;
+  const draft=drafts.find(d=>d.id==="bar-agency");
+  assert.ok(draft);assert.match(draft.body,/Bar staff 5/);assert.match(draft.body,/Kitchen Porter/);assert.match(draft.body,/Chef 1.*Double shift/);assert.doesNotMatch(draft.body,/16\.25|320/);
  }finally{sql.close();}
 });
