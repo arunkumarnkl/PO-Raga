@@ -390,6 +390,9 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Bar finish",{exact:true}).fill("00:00");
  await agency.locator('select[name="agency"]').selectOption({label:"Example Agency"});
  assert.equal(await agency.locator(".staff-live-table").count(),1,"All staffing rows use one table");
+ assert.equal(await agency.locator(".staff-live-table th").filter({hasText:"Suggested qty"}).count(),1);
+ assert.equal(await agency.locator('select[name="allocationRole"]').count(),1);
+ assert.equal(await agency.locator('select[name="allocationAgency"]').count(),1);
  await agency.getByLabel("Bartender required",{exact:true}).fill("3");
  await agency.getByRole("button",{name:"Save staffing",exact:true}).click();
  await page.getByText("Staffing updated.",{exact:true}).waitFor();
@@ -460,15 +463,15 @@ async function verifyPlanningHandoff(page,base){
 
  await page.getByRole("button",{name:"Staffing Details",exact:true}).click();
  await page.locator('[data-op="staff-calc"]').first().click();
- await agency.getByRole("button",{name:"Staff & Shifts",exact:true}).click();
+ assert.equal(await agency.locator("[data-staff-tab]").count(),0);
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();
- await agency.getByLabel("Actual floor waiters",{exact:true}).fill("4");
- await agency.getByLabel("Start",{exact:true}).fill("20:00");
- await agency.getByLabel("End",{exact:true}).fill("02:00");
+ await agency.getByLabel("Floor staff actual staff",{exact:true}).fill("4");
+ await agency.getByLabel("Floor staff start",{exact:true}).fill("20:00");
+ await agency.getByLabel("Floor staff finish",{exact:true}).fill("02:00");
  assert.equal(await agency.getByLabel("Break start",{exact:true}).count(),0);
  assert.equal(await agency.getByLabel("Break end",{exact:true}).count(),0);
  await agency.getByLabel("Break duration (minutes)",{exact:true}).fill("30");
- assert.equal(await agency.locator("#waiter-actual").innerText(),"22 hrs");
+ assert.match(await agency.locator("#staff-live-totals").innerText(),/^22 \/ /);
  await agency.getByRole("button",{name:"Calculate and save",exact:true}).click();
  await agency.getByText("Calculation saved.",{exact:true}).waitFor();
  assert.deepEqual(planningState.events[0].waiterShifts[0],{label:"Floor-waiter shift",count:4,start:"20:00",end:"02:00",breakMinutes:30,agencyId:""});
