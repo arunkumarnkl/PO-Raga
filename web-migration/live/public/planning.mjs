@@ -302,7 +302,7 @@ function sendEventToMenuStudio(e){
  window.location.assign(url.toString());
 }
 function eventDetails(e) {
-  const venue=E.venueFor(state,e),tasks=cfg.eventTasks?.()||{};
+  const venue=E.venueFor(state,e),tasks=cfg.eventTasks?.()||{};cfg.onSelectEvent?.({...e,venue:venue?.name||""});
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
@@ -988,7 +988,7 @@ function planViewV2() {
     const barCount=M.barStaffTotal(e.staffing),bar=(barReview==="pending"?staffRec.bar.count+" suggested":barReview==="missing"?"Needs input":String(barCount));
     const barBadge=["pending","stale"].includes(barReview)?'<span class="sub badge amber">Review required</span>':"";
     return `<tr>${td(html(dateText(e.date))+button(e.no,"event",e.id,"row-title")+(other?'<span class="sub">Other plan</span>':""))}
-      ${td(button(e.no,"event",e.id,"row-title"))}${td(button(v?.name||"Not set","event",e.id,"row-title")+`<span class="sub">${html(plannerName)}</span>`)}
+      ${td(button(e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet"))}${td(button(v?.name||"Not set","event",e.id,"row-title")+`<span class="sub">${html(plannerName)}</span>`)}
       ${td(html(plannerName))}${td(sessionPax(e))}
       ${td(sessionStaff(e)+button("Edit floor","staffing",e.id,"quiet"))}
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}

@@ -275,10 +275,10 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      const mounted=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
       plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),
       eventTasks:()=>({event:!$("open-ops-event-sheet").hidden,packages:!$("open-drinks-packages").hidden&&can(signedIn,"eventSheets","edit"),finance:!$("open-ops-finance").hidden,kitchen:!$("open-ops-kitchen").hidden,dispatch:!$("open-stock").hidden,print:!$("open-event-print-studio").hidden}),
-      onEventTask:openSelectedEventTask,
+      onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
       historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
-      onPlanningTab:(next)=>{for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
+      onPlanningTab:(next)=>{$("dashboard-home").hidden=next!=="Plan";$("dashboard-home").classList.toggle("ops-planning-home-summary",next==="Plan");if(next==="Plan")dashboard.open(signedIn);for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
       onOpenPO:async(event,options={})=>{
        rememberPlanningEvent(event);
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
@@ -636,7 +636,7 @@ newUserForm.addEventListener("submit",async(event)=>{
   form.reset();newPlannerPO.checked=true;showNewRoleDescription();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
-const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:(plan,marker)=>openPlanningPanel("Plan",plan,marker)});
+const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:async(plan,marker)=>{const selected=selectedPlanningEvent;await openPlanningPanel("Plan",plan,marker);if(selected&&plan===selected.planId)await planningUI?.selectEvent(selected.id);}});
 const portfolioUI=mountPortfolioUI({call,$,say});
 const additionalRecordsUI=mountAdditionalRecordsUI({call,$,say});
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRoutingOpen:()=>operations.open("routing"),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});

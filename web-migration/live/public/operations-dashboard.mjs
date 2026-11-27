@@ -70,10 +70,10 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
   text("ops-kpi-staff",staffingEvents.length?incomplete.length:"—");
   const eventLabel=e=>[e.no||e.title||"Event",e.dashboardVenue,dateFormat(e.date)].filter(Boolean).join(" · ");
   metricRows={
-   events:{title:"Events this week",rows:week.map(eventLabel),target:accessible("planning")?"open-planning":""},
+   events:{title:"Events this week",rows:week.map(eventLabel),eventRows:week,target:accessible("planning")?"open-planning":""},
    orders:{title:"Saved purchase orders",rows:orders.map(o=>[o.poNumber||o.po_number||"Saved PO",o.venue,o.eventDate||o.event_date].filter(Boolean).join(" · ")),target:accessible("history")?"po-history-open":""},
    menus:{title:"Menus awaiting approval",rows:null,target:accessible("menu")?"open-menu-studio":""},
-   staff:{title:"Staffing to finalise",rows:incomplete.map(eventLabel),target:accessible("staffing")?"open-staffing":""}
+   staff:{title:"Staffing to finalise",rows:incomplete.map(eventLabel),eventRows:incomplete,target:accessible("staffing")?"open-staffing":""}
   };
   if(activeMetric)renderMetric();
   const rows=$("ops-upcoming-events");rows.replaceChildren();
@@ -105,7 +105,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
   list.replaceChildren();
   if(!item)return;
   text("ops-kpi-detail-title",item.title);
-  if(item.rows?.length){const ul=el("ul");for(const label of item.rows)ul.append(el("li",label));list.append(ul);}
+  if(item.rows?.length){const ul=el("ul");for(const [index,label] of item.rows.entries()){const li=el("li"),event=item.eventRows?.[index];if(event&&selectEvent&&(accessible("planning")||can(profile,"kitchenDashboard"))){const b=el("button",label);b.type="button";b.className="secondary";b.addEventListener("click",()=>selectEvent(event));li.append(b);}else li.textContent=label;ul.append(li);}list.append(ul);}
   else list.append(el("p",item.rows===null?"Event-level approval records are not available in the dashboard response. Open the authorised menu workspace to review.":"No matching records in the current accessible data."));
   if(item.target){const button=el("button","Open workspace");button.type="button";button.addEventListener("click",()=>open(item.target));list.append(button);}
  }
@@ -145,7 +145,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
  $("ops-search").addEventListener("input",render);
  $("ops-period").addEventListener("change",render);
  $("ops-venue").addEventListener("change",render);
- $("ops-priorities-toggle").addEventListener("click",()=>{open("open-dashboard");$("ops-priorities").scrollIntoView({behavior:"smooth",block:"center"});});
+ $("ops-priorities-toggle").addEventListener("click",()=>{open("open-dashboard");$("dashboard-home").classList.add("ops-show-priorities");$("ops-priorities").scrollIntoView({behavior:"smooth",block:"center"});});
  $("ops-user-menu").addEventListener("click",()=>document.getElementById("open-password")?.click());
  for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
  return {

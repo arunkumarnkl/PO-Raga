@@ -998,3 +998,7 @@ body.ops-unified .ops-menu-original-link:hover{text-decoration:underline}
 #dashboard-home.ops-planning-home-summary{margin-bottom:4px}
 #selected-event-return[hidden]{display:none!important}
 #selected-event-return{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--ui-border,#bbb);border-radius:4px;color:var(--ui-text,#111);font-size:12px}
+
+#dashboard-home.ops-planning-home-summary.ops-show-priorities .ops-bottom-grid{display:grid!important}
+#dashboard-home.ops-planning-home-summary.ops-show-priorities .ops-bottom-grid>.ops-events,#dashboard-home.ops-planning-home-summary.ops-show-priorities .ops-bottom-grid>.ops-activity{display:none!important}
+@media print{#selected-event-return{display:none!important}}
