@@ -919,7 +919,10 @@ async function verify(){
   assert.equal(await $("#po-workspace").isVisible(),false);
   await openPurchaseTab(page,"open-po");
   await $("#po-workspace").waitFor();
-  assert.equal(await $("#po-venue").inputValue(),"","Build PO starts a blank order");
+  assert.equal(await $("#po-venue").inputValue(),order.venue,"Returning to Drinks PO resumes the saved order");
+  await $("#po-start-new").click();
+  await upToDate();
+  assert.equal(await $("#po-venue").inputValue(),"","Start new opens a blank order");
   assert.equal(await $("#po-b").inputValue(),"0");
   assert.equal(await $("#po-soft-Lunch").inputValue(),"yes");
   await $("#po-b").fill("120");
