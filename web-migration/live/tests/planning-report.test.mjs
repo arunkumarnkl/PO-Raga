@@ -43,3 +43,12 @@ test("Planner, venue and staffing groupings distinguish identities and use only 
  assert.deepEqual(groupPlanningEvents([a,b],"venues",directory).map(g=>[g.label,idList(g)]),[["Example Hall",["a","b"]]]);
  assert.deepEqual(groupPlanningEvents([a,b],"staffing",directory).map(g=>[g.label,idList(g)]),[["Agency A",["a"]],["No staffing agency assigned",["b"]]]);
 });
+
+test("Event type report groups saved categories and preserves missing data",()=>{
+ const a=event("a","2026-11-04",{eventType:"Wedding"}),b=event("b","2026-11-05",{eventType:"Wedding"}),c=event("c","2026-11-06");
+ assert.deepEqual(groupPlanningEvents([a,b,c],"event-types").map(g=>[g.label,idList(g)]),[["Wedding",["a","b"]],["Event type not set",["c"]]]);
+});
+test("Supplier report includes actual ice delivery allocation without duplicate events",()=>{
+ const a=event("a","2026-11-04",{bookings:{Ice:{supplier:"Ice Co"}},ice:{deliveries:[{source:"Ice Co"},{source:"Warehouse"}]}});
+ assert.deepEqual(groupPlanningEvents([a],"suppliers",{service:"Ice"}).map(g=>[g.label,idList(g),g.rows[0].details]),[["Ice Co",["a"],["Ice"]],["Warehouse / Unit",["a"],["Ice"]]]);
+});

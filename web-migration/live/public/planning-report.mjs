@@ -1,9 +1,9 @@
-export const REPORT_VIEWS=[["overview","Overview"],["packages","Drinks packages"],["suppliers","Suppliers"],["planners","Planners"],["venues","Venues"],["staffing","Staffing agencies"],["managers","Event Manager shifts"],["agency-labour","Agency staffing hours"]];
+export const REPORT_VIEWS=[["overview","Overview"],["packages","Drinks package-wise events"],["suppliers","Supplier-wise event allotment"],["planners","Planner-wise event allotment"],["venues","Venue-wise events"],["event-types","Event type-wise events"],["staffing","Staffing agency-wise events"],["managers","Event Manager shifts"],["agency-labour","Agency staffing hours"]];
 export const SUPPLIER_SERVICES=["Drinks","CCLG","Linen","Ice","Furniture"];
 const order=new Intl.Collator("en-GB",{numeric:true,sensitivity:"base"});
 const label=value=>String(value??"").trim().replace(/\s+/g," ");
 const key=value=>label(value).toLowerCase();
-const missing={packages:"Package not set",suppliers:"No supplier recorded",planners:"Unassigned planner",venues:"Venue not set",staffing:"No staffing agency assigned"};
+const missing={packages:"Package not set",suppliers:"No supplier recorded",planners:"Unassigned planner",venues:"Venue not set",staffing:"No staffing agency assigned","event-types":"Event type not set"};
 const fallback=kind=>[{id:"missing",label:missing[kind]}];
 const group=(name,detail)=>({id:"name:"+key(name),label:label(name),detail});
 function packages(event){
@@ -23,7 +23,7 @@ function suppliers(event,service,directory){
  const pairs=[
   ["Drinks",event.drinkSupplier],...(event.reportDrinkRoutes||[]).map(src=>["Drinks",src==="Unit"?"Warehouse / Unit":src==="warehouse-alc"?"Warehouse-ALC":src==="Supplier"?"Champers":src.startsWith("vendor:")?directory.get("vendor-"+src.slice(7)):src]),["CCLG",bookings.CCG?.supplier],
   ["Linen",bookings.Linen?.supplier],["Ice",bookings.Ice?.supplier],["Furniture",bookings.Furniture?.supplier],
-  ...(event.cclg?.deliveries||[]).map(line=>["CCLG",line.source]),...(event.linen?.deliveries||[]).map(line=>["Linen",line.source]),...(event.furniture?.deliveries||[]).map(line=>["Furniture",line.source])
+  ...(event.cclg?.deliveries||[]).map(line=>["CCLG",line.source]),...(event.linen?.deliveries||[]).map(line=>["Linen",line.source]),...(event.furniture?.deliveries||[]).map(line=>["Furniture",line.source]),...(event.ice?.deliveries||[]).map(line=>["Ice",line.source])
  ];
  const selected=pairs.filter(([kind,name])=>label(name)&&!["venue provided","unassigned"].includes(key(name))&&(!service||service===kind))
   .map(([kind,name])=>group(["warehouse","warehouse / unit"].includes(key(name))?"Warehouse / Unit":name,kind));
@@ -42,6 +42,7 @@ export function groupPlanningEvents(events,kind,{people=[],venues=[],teams=[],se
  for(const event of events){
   const entries=kind==="packages"?packages(event):kind==="suppliers"?suppliers(event,service,supplierNames):
    kind==="planners"?assigned(kind,event.plannerId,plannerNames):kind==="venues"?assigned(kind,event.venueId,venueNames):
+   kind==="event-types"?(label(event.eventType)?[group(event.eventType)]:fallback(kind)):
    kind==="staffing"?assigned(kind,event.staffing?.teamId,teamNames):[];
   for(const {id,label,detail} of entries){
    if(!groups.has(id))groups.set(id,{id,label,rows:new Map()});
@@ -62,9 +63,9 @@ export function renderGroupedReport(groups,{kind,html,table,td,dateText,eventLab
   const content=rows.map(({event:e,details})=>{
    const sessions=(e.sessions||[]).map(s=>s.name+" · "+s.pax);
    return "<tr>"+td(html(dateText(e.date,true)))+td(eventLabel(e))+td(html(venueName(e)))+td(html(plannerName(e)))+
-    td((["packages","suppliers"].includes(kind)?details:sessions).map(s=>"<div>"+html(s)+"</div>").join("")||"—")+td(statusLabel(e,details).map(s=>"<div>"+html(s)+"</div>").join("")||"—")+"</tr>";
+    td(html(e.eventType||"—"))+td((["packages","suppliers"].includes(kind)?details:sessions).map(s=>"<div>"+html(s)+"</div>").join("")||"—")+td(statusLabel(e,details).map(s=>"<div>"+html(s)+"</div>").join("")||"—")+"</tr>";
   }).join("");
   return '<section class="report-group"><h2>'+html(label)+' <small>'+rows.length+(rows.length===1?" event":" events")+'</small></h2>'+
-   table(["Date","Event","Venue","Planner",detail,"Status"],content,"planning-report")+"</section>";
+   table(["Date","Event","Venue","Planner","Event type",detail,"Status"],content,"planning-report")+"</section>";
  }).join("")||"<p>No events match this report.</p>";
 }

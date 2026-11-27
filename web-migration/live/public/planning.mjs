@@ -3,7 +3,7 @@ import "./planning-engine.mjs";
 import "./planning-method.mjs";
 import "./planning-import.mjs";
 import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
-import {REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents} from "./planning-report.mjs";
+import {REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents,renderGroupedReport} from "./planning-report.mjs";
 
 export async function mountPlanning(cfg={}) {
 const host=cfg.host||document;
@@ -772,7 +772,7 @@ function visiblePlanEvents(periodEvents){
     return found.some(x=>!["Confirmed","Ready","Issued","Printed","Supplier assigned","Not required"].includes(x));
   });
 }
-let reportKind="overview",reportGroup="",reportService="";
+let reportKind="overview",reportGroup="",reportService="",reportEventType="",reportStatus="";
 
 function managerShiftReport(events){
  const groups=new Map();
@@ -837,15 +837,24 @@ function agencyStaffReport(events){
   '<p class="muted">Staff Nos totals role assignments per event; a person working multiple events is counted in each event. Hours are allocated to the agency selected on each shift; Staff Nos counts recorded shift assignments. Specialist hours are included where recorded. Manager Single/Double shifts are counted separately because their hours are not recorded.</p>';
 }
 
+function reportStatusList(e){
+ const s=statusRow(e,byId(state.plans,e.planId)||plan());
+ return [...new Set([e.staffing?.status,e.po?.status,e.drinkOrder,e.dispatch,s.staff,s.po,s.ordering,s.unit,...s.bookings].filter(Boolean))];
+}
 function reportData(){
- const active=viewPeriod(),events=visiblePlanEvents(filteredPeriodEvents(active));
+ const active=viewPeriod(),base=visiblePlanEvents(filteredPeriodEvents(active));
+ const types=[...new Set(base.map(e=>e.eventType).filter(Boolean))].sort();
+ const statuses=[...new Set(base.flatMap(reportStatusList))].sort();
+ if(!types.includes(reportEventType))reportEventType="";
+ if(!statuses.includes(reportStatus))reportStatus="";
+ const events=base.filter(e=>(!reportEventType||e.eventType===reportEventType)&&(!reportStatus||reportStatusList(e).includes(reportStatus)));
  const groups=["overview","managers","agency-labour"].includes(reportKind)?[]:groupPlanningEvents(events,reportKind,{people:state.people,venues:state.venues,teams:state.teams,service:reportService,supplierDirectory:state.suppliers});
  if(!groups.some(g=>g.id===reportGroup))reportGroup="";
- return {active,events,groups};
+ return {active,events,groups,types,statuses};
 }
 function reportBody({active,events,groups}=reportData(),print=false){
  const lines=values=>values.filter(Boolean).map(v=>`<div>${html(v)}</div>`).join("")||"—";
- const filterText=[venueFilter&&nameOf(state.venues,venueFilter),plannerFilter&&nameOf(state.people,plannerFilter),attention&&"Needs attention only"].filter(Boolean).join(" · ");
+ const filterText=[venueFilter&&nameOf(state.venues,venueFilter),plannerFilter&&nameOf(state.people,plannerFilter),attention&&"Needs attention only",reportEventType&&"Event type: "+reportEventType,reportStatus&&"Status: "+reportStatus].filter(Boolean).join(" · ");
  const heads=["Date / venue","Planner / manager","Sessions","Floor shifts","Bar shifts","Other staff","Drinks / CCLG suppliers","Other suppliers / status"];
  const shift=(rows,count)=>rows?.length?lines(rows.map(x=>x.count+" staff · "+x.start+"–"+x.end+(x.breakMinutes?" · "+x.breakMinutes+"m break":""))):count?lines([count+" staff · time not set"]):"—";
  const supplier=(label,names,status)=>label+" · "+([...new Set(names.filter(Boolean))].join(", ")||"Supplier not set")+(status?" · "+status:"");
@@ -871,7 +880,19 @@ function reportBody({active,events,groups}=reportData(),print=false){
   if(reportKind==="agency-labour")return scope+agencyStaffReport(events);
  const displayed=groups.filter(g=>!reportGroup||g.id===reportGroup),count=new Set(displayed.flatMap(g=>g.rows.map(r=>r.event.id))).size;
  const kind=REPORT_VIEWS.find(([value])=>value===reportKind)?.[1]||"Report";
- return scope+'<p><strong>'+html(kind)+'</strong> · '+count+' unique '+(count===1?"event":"events")+'</p>'+displayed.map(g=>`<section class="report-group"><h2>${html(g.label)} <small>${g.rows.length} events</small></h2>${renderRows(g.rows.map(r=>r.event))}</section>`).join("");
+ return scope+'<p><strong>'+html(kind)+'</strong> · '+count+' unique '+(count===1?"event":"events")+'</p>'+renderGroupedReport(displayed,{
+  kind:reportKind,html,table,td,dateText,
+  eventLabel:e=>{const label=[e.no&&"Event "+e.no,e.title].filter(Boolean).join(" · ")||"Event";return print?html(label):button(label,"event",e.id,"row-title");},
+  venueName:e=>E.venueFor(state,e)?.name||e.venueName||"Venue not set",
+  plannerName:e=>byId(state.people,e.plannerId)?.name||"Unassigned / unavailable",
+  statusLabel:(e,details)=>{
+   const s=statusRow(e,byId(state.plans,e.planId)||plan());
+   if(reportKind==="packages")return [s.ordering||s.po].filter(Boolean);
+   if(reportKind==="suppliers")return details.map(service=>service+" · "+(service==="Drinks"?s.ordering||s.po:s.bookings[E.BOOKING_TYPES.indexOf(service==="CCLG"?"CCG":service)]||"Status not set"));
+   if(reportKind==="staffing")return [s.staff].filter(Boolean);
+   return ["Staffing · "+s.staff,"Drinks PO · "+s.po];
+  }
+ });
 }
 function dateControls(label){
  const p=plan();
@@ -889,7 +910,7 @@ function reportView(){
  const services=reportKind==="suppliers"?select("report-service","Supplier service",[["","All services"],...SUPPLIER_SERVICES],reportService,'id="report-service" aria-label="Supplier service"'):"";
  const groups=!["overview","managers","agency-labour"].includes(reportKind)?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
  return `<div class="bar"><h1>Planning Report</h1><div class="tools">${button("Back to Planning Sheet","tab","Plan")}${printButton("Print planning report","print-planning")}</div></div>
-  <div class="tools report-controls">${dateControls("Report period")}${select("report-kind","Group by",REPORT_VIEWS,reportKind,'id="report-kind" aria-label="Group by"')}${services}${groups}${viewFilters(true)}
+  <div class="tools report-controls">${dateControls("Report period")}${select("report-kind","Group by",REPORT_VIEWS,reportKind,'id="report-kind" aria-label="Group by"')}${services}${groups}${viewFilters(true)}${select("report-event-type","Event type",[["","All event types"],...data.types],reportEventType,'id="report-event-type"')}${select("report-status","Status",[["","All statuses"],...data.statuses],reportStatus,'id="report-status"')}
    ${PMode==="week"?`<label><input id="browse-days" type="checkbox" ${browse?"checked":""}> By date</label>`:""}
    <label><input id="attention" type="checkbox" ${attention?"checked":""}> Needs attention</label></div>`+reportBody(data);
 }
@@ -1783,6 +1804,8 @@ host.addEventListener("change",async ev=>{
   else if(t.id==="report-kind"&&REPORT_VIEWS.some(([value])=>value===t.value)){reportKind=t.value;reportGroup="";render();}
   else if(t.id==="report-service"){reportService=t.value;reportGroup="";render();}
   else if(t.id==="report-group"){reportGroup=t.value;render();}
+  else if(t.id==="report-event-type"){reportEventType=t.value;reportGroup="";render();}
+  else if(t.id==="report-status"){reportStatus=t.value;reportGroup="";render();}
   else if(t.id==="plan-mode"){PMode=t.value;if(PMode==="month"&&month.slice(0,4)!==year)month=year+month.slice(4);render();}
   else if(t.id==="active-month"&&/^\d{4}-\d{2}$/.test(t.value)){month=t.value;year=t.value.slice(0,4);render();}
   else if(t.id==="active-year"&&/^\d{4}$/.test(t.value)&&Number(t.value)>=2000&&Number(t.value)<=2100){year=t.value;render();}
