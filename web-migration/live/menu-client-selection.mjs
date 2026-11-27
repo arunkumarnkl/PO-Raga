@@ -6,8 +6,8 @@ const labels=v=>Array.isArray(v)&&v.length<=30&&v.every(s=>validText(s,110));
 const obj=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const allowed=(v,keys)=>obj(v)&&Object.keys(v).every(k=>keys.includes(k));
 const invalid=()=>{throw Error('INVALID_CLIENT_SELECTION');};
-export async function clientCatalogue(db){
- const rows=(await db.prepare("SELECT id,name,category,subcategory,data_json,revision FROM ms_dishes WHERE archived=0 ORDER BY id LIMIT ?").bind(2501).all()).results||[];
+export async function clientCatalogue(db,includeCards=false){
+ const rows=(await db.prepare("SELECT id,name,category,subcategory,data_json,revision FROM ms_dishes WHERE archived=0 AND id NOT GLOB 'card-recipe-[0-9]*' ORDER BY id LIMIT ?").bind(2501).all()).results||[];
  if(rows.length>2500)throw Error('CLIENT_CATALOGUE_LIMIT');
  const counts=new Map();
  for(const row of rows){const k=canonicalDishKey(row.name);counts.set(k,(counts.get(k)||0)+1);}
@@ -18,7 +18,24 @@ export async function clientCatalogue(db){
   if(!k||counts.get(k)!==1||!validId(row.id)||!validText(row.name,180)||!validText(row.category,100)||typeof row.subcategory!=='string'||row.subcategory.length>100||!Number.isSafeInteger(row.revision)||row.revision<1||!labels(d?.allergens)||!labels(d?.mayContain)||!['vegetarian','vegan','not_specified'].includes(d.dietaryType))continue;
   result.push({id:row.id,revision:row.revision,name:row.name,category:row.category,subcategory:row.subcategory,declared:[...d.allergens],may:[...d.mayContain],dietary:d.dietaryType});
  }
- return result;
+ if(!includeCards)return result;
+ const items=(await db.prepare(`SELECT c.title,i.entry_id,i.section,i.subsection,i.display_name,i.revision AS itemRevision,
+  i.match_status,d.id AS recipeId,d.revision AS recipeRevision,d.data_json
+  FROM ms_workbook_cards c JOIN ms_workbook_card_items i ON i.code=c.code
+  LEFT JOIN ms_dishes d ON d.master_uid=i.master_uid AND d.archived=0
+  ORDER BY c.position,i.position`).all()).results||[];
+ if(!items.length)return result;
+ const placements=items.map(i=>{
+  let data;
+  try{data=JSON.parse(i.data_json);}catch{data=null;}
+  const verified=["Exact Match","Admin confirmed"].includes(i.match_status)&&validId(i.recipeId)
+   &&labels(data?.allergens)&&labels(data?.mayContain)&&["vegetarian","vegan","not_specified"].includes(data?.dietaryType);
+  return {id:"card:"+i.entry_id,revision:i.itemRevision,recipeRevision:i.recipeRevision||0,
+   recipeId:verified?i.recipeId:null,cuisine:i.title,name:i.display_name,category:i.section||"",subcategory:i.subsection||"",
+   pending:!verified,declared:verified?data.allergens:[],may:verified?data.mayContain:[],dietary:verified?data.dietaryType:"not_specified"};
+ });
+ const listed=new Set(placements.map(row=>row.recipeId));
+ return [...placements,...result.filter(row=>!listed.has(row.id)).map(row=>({...row,cuisine:"Other Recipe Book dishes"}))];
 }
 export function normalizeClientSelection(input,model){
  if(input===undefined)return undefined;
@@ -34,9 +51,9 @@ export function normalizeClientSelection(input,model){
  });
  const additions=add.map(x=>{
   if(!allowed(x,['mealIndex','course','dishId','dishRevision'])||!Number.isSafeInteger(x.mealIndex)||x.mealIndex<0||!validId(x.dishId)||!validText(x.course,180))invalid();
-  const meal=model.menu[x.mealIndex],d=byId.get(x.dishId),key=x.mealIndex+':'+x.course+':'+x.dishId;
-  if(!meal||!d||d.revision!==x.dishRevision||!meal.dishes.some(i=>i.course===x.course)||added.has(key)||meal.dishes.some((i,n)=>i.course===x.course&&canonicalDishKey(i.name)===canonicalDishKey(d.name)&&!removed.has(x.mealIndex+':'+n)))invalid();
-  added.add(key);return {mealIndex:x.mealIndex,meal:meal.name,course:x.course,dishId:d.id,dishRevision:d.revision,name:d.name,declared:d.declared,may:d.may,dietary:d.dietary};
+  const meal=model.menu[x.mealIndex],d=byId.get(x.dishId),key=x.mealIndex+':'+x.course+':'+(d?.recipeId||d?.id);
+  if(!meal||!d||d.revision!==x.dishRevision||!(meal.dishes.some(i=>i.course===x.course)||(!meal.dishes.length&&x.course===(d.category||'Menu')))||added.has(key)||meal.dishes.some((i,n)=>i.course===x.course&&canonicalDishKey(i.name)===canonicalDishKey(d.name)&&!removed.has(x.mealIndex+':'+n)))invalid();
+  added.add(key);return {mealIndex:x.mealIndex,meal:meal.name,course:x.course,dishId:d.recipeId||d.id,dishRevision:d.recipeRevision||d.revision,...(d.cuisine?{cuisine:d.cuisine,selectionId:d.id,pending:!!d.pending}:{}),name:d.name,declared:d.declared,may:d.may,dietary:d.dietary};
  });
  const preferences={};
  for(const [k,max] of Object.entries({bride:90,groom:90,welcome:300,dietaryNotes:400,designNotes:400})){
@@ -48,5 +65,5 @@ export function normalizeClientSelection(input,model){
 export function selectionSummary(s){
  if(!s)return [];
  const labels={bride:'Bride name',groom:'Groom name',welcome:'Table Menu Card welcome message',dietaryNotes:'Dietary requirements (verify with catering team)',designNotes:'Design / logo preferences'};
- return [...(s.remove||[]).map(x=>x.meal+' / '+x.course+': remove '+x.name),...(s.add||[]).map(x=>x.meal+' / '+x.course+': add '+x.name+' (master revision '+x.dishRevision+'; verify current declarations)'),...Object.entries(s.preferences||{}).map(([k,v])=>(labels[k]||k)+': '+v)];
+ return [...(s.remove||[]).map(x=>x.meal+' / '+x.course+': remove '+x.name),...(s.add||[]).map(x=>x.meal+' / '+x.course+': add '+x.name+(x.pending?' (recipe and allergen review required)':' (verify current declarations)')),...Object.entries(s.preferences||{}).map(([k,v])=>(labels[k]||k)+': '+v)];
 }
