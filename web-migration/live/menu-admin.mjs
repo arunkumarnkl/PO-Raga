@@ -46,7 +46,7 @@ export function cleanMenuDish(raw){
 }
 const dishView=row=>({
  id:row.id,name:row.name,category:row.category,subcategory:row.subcategory,
- ...JSON.parse(row.data_json),revision:row.revision,archived:row.archived===1,
+ ...JSON.parse(row.data_json),masterUid:row.master_uid,revision:row.revision,archived:row.archived===1,
  updatedAt:row.updated_at
 });
 function validId(id){return typeof id==="string"&&/^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,127}$/.test(id);}
@@ -64,7 +64,7 @@ async function dishes(request,db,session,path,csrfOkay){
   if(path!=="/api/menu/admin/dishes")return fail("METHOD_NOT_ALLOWED",405);
   const url=new URL(request.url),term=safe(url.searchParams.get("q")||"",100),category=safe(url.searchParams.get("category")||"",100);
   const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit"))||50)),offset=Math.min(10000,Math.max(0,Number(url.searchParams.get("offset"))||0));
-  const rows=await db.prepare("SELECT id,name,category,subcategory,data_json,revision,archived,updated_at FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ? OR subcategory LIKE ?) AND (?='' OR category=?) ORDER BY category,name LIMIT ? OFFSET ?")
+  const rows=await db.prepare("SELECT id,master_uid,name,category,subcategory,data_json,revision,archived,updated_at FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ? OR subcategory LIKE ?) AND (?='' OR category=?) ORDER BY category,name LIMIT ? OFFSET ?")
    .bind(term,"%"+term+"%","%"+term+"%","%"+term+"%",category,category,limit,offset).all();
   return response({ok:true,dishes:(rows.results||[]).map(dishView),limit,offset});
  }
@@ -149,12 +149,41 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
   return fail("MENU_STUDIO_IMPORT_PENDING",423);
  const path=new URL(request.url).pathname;
  try{
+  const cardPath=/^\/api\/menu\/admin\/food-cards\/([A-Z0-9]+)\/items(?:\/([a-zA-Z0-9-]+))?$/.exec(path);
+  if(cardPath){
+   if(denied(session,"menuMaster","edit"))return fail("ROLE_FORBIDDEN",403);
+   if(!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
+   const [,code,entry]=cardPath, method=request.method;
+   if(!(entry?["PATCH","DELETE"].includes(method):method==="POST"))return fail("METHOD_NOT_ALLOWED",405);
+   const body=await inputJson(request);
+   const card=await env.DB.prepare("SELECT code FROM ms_workbook_cards WHERE code=?").bind(code).first();
+   if(!card)return fail("CARD_NOT_FOUND",404);
+   let result;
+   if(method==="DELETE"){
+    result=await env.DB.prepare("DELETE FROM ms_workbook_card_items WHERE code=? AND entry_id=? AND revision=?").bind(code,entry,body.revision).run();
+   }else{
+    const name=safe(body.name,500),section=safe(body.section,180),subsection=safe(body.subsection,180),uid=safe(body.masterUid,20);
+    if(!name)return fail("DISH_NAME_REQUIRED");
+    if(uid && !await env.DB.prepare("SELECT id FROM ms_dishes WHERE master_uid=? AND archived=0").bind(uid).first())return fail("MASTER_UID_NOT_FOUND");
+    if(body.confirmed && !uid)return fail("MASTER_UID_REQUIRED");
+    const status=body.confirmed?"Admin confirmed":"Review";
+    if(entry){
+     result=await env.DB.prepare("UPDATE ms_workbook_card_items SET display_name=?,section=?,subsection=?,master_uid=?,match_status=?,revision=revision+1 WHERE code=? AND entry_id=? AND revision=?")
+      .bind(name,section,subsection,uid||null,status,code,entry,body.revision).run();
+    }else{
+     result=await env.DB.prepare("INSERT INTO ms_workbook_card_items(entry_id,code,position,section,subsection,source_name,display_name,master_uid,match_status) SELECT ?,?,coalesce(max(position),0)+1,?,?,?,?,?,? FROM ms_workbook_card_items WHERE code=?")
+      .bind(crypto.randomUUID(),code,section,subsection,name,name,uid||null,status,code).run();
+    }
+   }
+   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
+   return response({ok:true});
+  }
   if(path==="/api/menu/food-catalog"&&request.method==="GET"){
    if(denied(session,"recipeBook")&&denied(session,"menuMaster"))return fail("ROLE_FORBIDDEN",403);
    const u=new URL(request.url),q=safe(u.searchParams.get("q")||"",100);
    const limit=Math.max(1,Math.min(150,Number(u.searchParams.get("limit"))||100));
    const offset=Math.max(0,Math.min(10000,Number(u.searchParams.get("offset"))||0));
-   const rows=await env.DB.prepare("SELECT id,name,category,subcategory,data_json,revision,updated_at FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ?) ORDER BY category,name,id LIMIT ? OFFSET ?")
+   const rows=await env.DB.prepare("SELECT id,master_uid,name,category,subcategory,data_json,revision,updated_at FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ?) ORDER BY category,name,id LIMIT ? OFFSET ?")
     .bind(q,"%"+q+"%","%"+q+"%",limit,offset).all();
    const total=await env.DB.prepare("SELECT COUNT(*) AS total FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ?)").bind(q,"%"+q+"%","%"+q+"%").first();
    return response({ok:true,items:(rows.results||[]).map(dishView),total:total?.total||0,offset,limit});
@@ -167,7 +196,18 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
     if(!map.has(row.menuId))map.set(row.menuId,{id:row.menuId,title:row.title,menuType:row.menuType,sourceReference:row.sourceReference,revision:row.revision,dishes:[]});
     if(row.dishId)map.get(row.menuId).dishes.push({dishId:row.dishId,course:row.course,order:row.displayOrder,note:row.cardNote});
    }
-   return response({ok:true,menus:[...map.values()]});
+   const workbook=await env.DB.prepare(`SELECT c.code,c.title,c.source,i.entry_id AS entryId,
+    i.section,i.subsection,i.position AS displayOrder,i.display_name AS name,i.master_uid AS masterUid,
+    i.match_status AS matchStatus,i.revision,d.id AS dishId FROM ms_workbook_cards c
+    LEFT JOIN ms_workbook_card_items i ON i.code=c.code
+    LEFT JOIN ms_dishes d ON d.master_uid=i.master_uid AND d.archived=0
+    ORDER BY c.position,i.position`).all();
+   const cards=new Map();
+   for(const r of workbook.results||[]){
+    if(!cards.has(r.code))cards.set(r.code,{code:r.code,title:r.title,menuType:"Cuisine menu",sourceReference:r.source,dishes:[]});
+    if(r.entryId)cards.get(r.code).dishes.push(r);
+   }
+   return response({ok:true,canEdit:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuMaster","edit"),menus:[...cards.values(),...map.values()]});
   }
   if(path==="/api/menu/admin/overview"){
    if(request.method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
