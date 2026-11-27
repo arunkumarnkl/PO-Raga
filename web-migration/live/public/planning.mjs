@@ -1896,6 +1896,20 @@ return {
  dispose(){lifecycle.abort();changes?.close();close();},
  startOrder(kind){if(cfg.createCCLG)openStandalone(null,kind);},
  async selectEvent(id){close();await refreshPlanning();const e=event(id);if(!e){say("Event is no longer accessible.");return;}if(byId(state.plans,e.planId)){state.selected=e.planId;PMode="week";month=e.date.slice(0,7);year=month.slice(0,4);render();}eventDetails(e);},
+ async openEventAction(id,task){
+  close();await refreshPlanning();const e=event(id);if(!e)throw Error("Event is no longer accessible.");
+  if(task==="staffing"&&rights.staffView!==false){staffCalcPanel(e);return;}
+  if(task==="drinks-po"&&(role==="OPM"||editOwn(e))&&cfg.plannerPO){po(e);return;}
+  const kinds={cclg:"CCLG",linen:"Linen",furniture:"Furniture",ice:"Ice"};
+  if(Object.hasOwn(kinds,task)&&canEditEvent(e)&&canCCLG(e)){openEventOrder(e,kinds[task]);return;}
+  if(task==="edit-event"&&canEditEvent(e)){editEvent(e);return;}
+  if(task==="upload-event"&&canEditEvent(e)){eventSheetPanel(e);return;}
+  if(task==="move-event"&&allowed("plan:manage")){move(e);return;}
+  if(task==="remove-event"&&rights.delete&&canEditEvent(e)){
+   form("Remove event?",`<p>Remove ${html(eventLabel(e))}? Its saved PO will remain in Stored POs.</p>`,()=>{state.events=state.events.filter(x=>x.id!==e.id);M.autoNumbers(state);store("Event removed.");},{save:"Remove event"});return;
+  }
+  throw Error("This event action is not permitted for your account.");
+ },
  async show(section){
   if(!allowed("unit:manage"))throw Error("Your role cannot open Planning administration.");
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
