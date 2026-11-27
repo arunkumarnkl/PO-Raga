@@ -207,7 +207,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(p!=="/" && (!/^\\/[a-zA-Z0-9_-]+\\.(?:mjs|css|html)$/.test(p) || !fs.existsSync(path.join(root,p)))){res.statusCode=404;return res.end();}
+  if(p!=="/" && (!/^[a-zA-Z0-9_-]+[.](mjs|css|html)$/.test(p.slice(1)) || !fs.existsSync(path.join(root,p)))){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
