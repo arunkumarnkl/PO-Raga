@@ -119,7 +119,7 @@ function say(message = "") {
   const n = $("notice"); n.textContent = message; n.hidden = !message;
 }
 function close() { if ($("drawer").open) $("drawer").close(); }
-async function store(message = "", finish = true) {
+async function store(message = "", finish = true, staffingDirectoryEdit = false) {
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
@@ -140,7 +140,7 @@ async function store(message = "", finish = true) {
       if(changed.length!==1||removed.length||!editOwn(event(changed[0].id)))throw Error("Save one event assigned to you at a time.");
       load(await api("/api/planning/event/"+encodeURIComponent(changed[0].id),{revision,event:changed[0]},"PATCH"),selected);
      }
-    }else load(await api("/api/planning",{revision,state:clean}),selected);
+    }else load(await api("/api/planning",{revision,state:clean,...(staffingDirectoryEdit?{staffingDirectoryEdit:true}:{})}),selected);
     if(finish)close();await renderSelected();say(message);changes?.postMessage("planning-updated");return true;
   }catch(e){
     state=E.clone(stable);
@@ -1396,10 +1396,15 @@ function register(kind){
       table(["Account","Existing role","Planning access"],state.users.map(x=>`<tr>${td(html(x.username))}${td(html(x.role))}${td(x.role==="Standard user"?`<select aria-label="Planning role for ${html(x.username)}" data-member="${html(x.id)}">${options([["","Planner · Planning + PO"],["GM","Director · Planning only"],["Planner","Planner · Planning only (no PO)"]],x.planning_role)}</select>`:x.role==="Admin"?"Operations Manager":"No planning access")}</tr>`).join(""));
   }
   if(kind==="Staff"){
+    const audit=state.staffingDirectoryAudit||{missingAgencies:[],missingManagers:[],legacy:[]};
+    const unresolved=[...(audit.missingAgencies||[]).map(x=>["Agency",x]),...(audit.missingManagers||[]).map(x=>["Event Manager",x])];
+    const auditMarkup=unresolved.length?'<div class="notice warning"><strong>Directory mapping needs review.</strong> Saved allocations reference missing IDs. Do not recreate agencies with new IDs. '+table(["Type","Saved ID","References","Examples"],unresolved.map(([kind,x])=>"<tr>"+[kind,x.id,x.references,x.examples.join(", ")].map(v=>td(html(v))).join("")+"</tr>").join(""))+"</div>":"";
+    const legacy=(audit.legacy||[]).filter(x=>!x.resolved);
+    const legacyMarkup=legacy.length?'<details><summary>Unmapped legacy agency contacts ('+legacy.length+')</summary>'+table(["Saved contact","Role","Saved agency","Agency ID"],legacy.map(x=>"<tr>"+[x.name,x.role,x.agency,x.agencyId].map(v=>td(html(v))).join("")+"</tr>").join(""))+"</details>":"";
     const agencies=state.teams.map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.mailGroup||"Email not set")}</div>`)}${td(html(x.roles?.join(", ")||"All roles"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
     const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html([x.phone,x.email].filter(Boolean).join(" · ")||"Contact details not set")}</div>`)}${td(html(x.role))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
     return `<div class="bar"><h1>Staffing Contacts</h1><div class="tools">${button("+ Add contact","add-register","Contact","primary")}</div></div>
-      <p class="muted">Agency contacts only; no agency worker names are collected.</p>
+      <p class="muted">Agency contacts only; no agency worker names are collected.</p>${auditMarkup}${legacyMarkup}
       ${(window.location.hostname==="127.0.0.1"||window.location.hostname==="localhost")&&!state.teams.length&&!state.staffRecords.length?
        '<p class="notice warning" role="status">Local test database: no staffing contacts were imported here. This does not mean your production contacts are missing. Do not overwrite the live Planning database with this local test data.</p>':""}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px;align-items:start">
@@ -1476,7 +1481,7 @@ function registerEdit(kind,id){
         rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")});
       if(!oldPerson)state.staffRecords.push(person);
     }
-    store("Staffing contact saved.");
+    store("Staffing contact saved.",true,true);
   });
   const selector=$("active-form").elements.namedItem("contactType");
   const toggle=()=>{
@@ -1758,7 +1763,7 @@ host.addEventListener("click",ev=>{
     if(!confirm("Remove "+person.name+" from the staffing directory?"))break;
     state.staffRecords=state.staffRecords.filter(r=>r.id!==id);
     for(const team of state.teams)team.managers=team.managers.filter(v=>v!==id);
-    store("Staff contact removed.");break;
+    store("Staff contact removed.",true,true);break;
    }
    case "edit-register":registerEdit(id,sub);break;
    case "po":if(e)po(e);break;
