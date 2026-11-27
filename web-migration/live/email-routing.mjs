@@ -49,14 +49,14 @@ export async function getLiveMailSettings(env){
  const [routes,gmailSender]=await Promise.all([getMailRoutes(env),connectedGmailSender(env)]);
  return {...routes,gmailSender,directMail:!!gmailSender};
 }
-export async function sendRoutedMail(env,{kind,dispatchKey,to,cc="",replyTo="",subject,body,from,actor}){
+export async function sendRoutedMail(env,{kind,dispatchKey,to,cc="",replyTo="",subject,body,htmlBody,attachments,from,actor}){
  if(!["staffing","drinks","cclg"].includes(kind)||!normalizeEmailList(to))throw Error("INVALID_MAIL_ROUTE");
  if(!from)throw Error("MAILBOX_CONNECTION_REQUIRED");
  const dispatch=await env.DB.prepare("INSERT OR IGNORE INTO po_mail_dispatch(dispatch_key,sender,recipients,actor,state) VALUES(?,?,?,?,'pending')")
   .bind(dispatchKey,from,to,actor).run();
  if(!dispatch.meta?.changes)throw Error("PO_ALREADY_SUBMITTED_OR_PENDING");
  try{
-  const sender=await sendConnectedGmail(env,{to,cc,replyTo,subject,body,expectedSender:from});
+  const sender=await sendConnectedGmail(env,{to,cc,replyTo,subject,body,...(kind==="staffing"?{htmlBody,attachments}:{}),expectedSender:from});
   await env.DB.prepare("UPDATE po_mail_dispatch SET state='submitted',sender=? WHERE dispatch_key=?").bind(sender,dispatchKey).run();
  }catch(e){
   // Preserve pending state if the provider may already have accepted the email.
