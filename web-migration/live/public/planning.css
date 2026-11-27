@@ -692,3 +692,11 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .staff-live-settings,.staff-live-suggestions{margin:7px 0;padding:7px 9px;border:1px solid var(--line,#ddd);border-radius:5px}
 .staff-live-suggestions h3{margin:0 0 4px}
 .staff-live-suggestions p{margin:3px 0}
+
+/* PO-style staffing table: inline formula review and editable allocation rows. */
+.staff-live-table{min-width:1050px}
+.staff-live-table .staff-suggestion-cell{white-space:normal;min-width:150px;max-width:240px}
+.staff-live-table .staff-suggestion-cell p{margin:0;padding:3px 4px;font-size:11px;line-height:1.25}
+.staff-live-table .staff-suggestion-cell button{font-size:11px;min-height:24px;padding:2px 4px;white-space:normal}
+.staff-live-table .staff-suggestion-cell strong{display:none}
+.staff-live-table .staff-required-row input{max-width:75px}
