@@ -773,6 +773,8 @@ function visiblePlanEvents(periodEvents){
     return found.some(x=>!["Confirmed","Ready","Issued","Printed","Supplier assigned","Not required"].includes(x));
   });
 }
+const canReport=()=>rights.reportView===true;
+const reportViews=()=>REPORT_VIEWS.filter(([id])=>rights.staffView!==false||!["staffing","managers","agency-labour"].includes(id));
 let reportKind="packages",reportGroup="",reportService="",reportEventType="",reportStatus="";
 
 function managerShiftReport(events){
@@ -843,7 +845,9 @@ function reportStatusList(e){
  return [...new Set([e.staffing?.status,e.po?.status,e.drinkOrder,e.dispatch,s.staff,s.po,s.ordering,s.unit,...s.bookings].filter(Boolean))];
 }
 function reportData(){
- const active=viewPeriod(),base=visiblePlanEvents(filteredPeriodEvents(active));
+ const allowedIds=new Set(canReport()&&Array.isArray(state.reportEventIds)?state.reportEventIds:[]);
+ if(!reportViews().some(([id])=>id===reportKind))reportKind="packages";
+ const active=viewPeriod(),base=visiblePlanEvents(filteredPeriodEvents(active)).filter(e=>allowedIds.has(e.id));
  const types=[...new Set(base.map(e=>e.eventType).filter(Boolean))].sort();
  const statuses=[...new Set(base.flatMap(reportStatusList))].sort();
  if(!types.includes(reportEventType))reportEventType="";
@@ -887,15 +891,17 @@ function viewFilters(compact=false){
   (role==="Planner"?"":select("planner-filter",compact?"Planner":"Filter by planner",[["","All planners"],...lookup(state.people)],plannerFilter,'id="plan-planner-filter"'));
 }
 function reportView(){
+ if(!canReport())return '<p class="notice warning">Your account does not have Reports access.</p>';
  const data=reportData();
  const services=reportKind==="suppliers"?select("report-service","Supplier service",[["","All services"],...SUPPLIER_SERVICES],reportService,'id="report-service" aria-label="Supplier service"'):"";
  const groups=!["managers","agency-labour"].includes(reportKind)?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
  return `<div class="bar"><h1>Reports</h1><div class="tools">${button("Back to Planning Sheet","tab","Plan")}${printButton("Print planning report","print-planning")}</div></div>
-  <div class="tools report-controls">${dateControls("Report period")}${select("report-kind","Report",REPORT_VIEWS,reportKind,'id="report-kind" aria-label="Group by"')}${services}${groups}${viewFilters(true)}${select("report-event-type","Event type",[["","All event types"],...data.types],reportEventType,'id="report-event-type"')}${select("report-status","Status",[["","All statuses"],...data.statuses],reportStatus,'id="report-status"')}
+  <div class="tools report-controls">${dateControls("Report period")}${select("report-kind","Report",reportViews(),reportKind,'id="report-kind" aria-label="Group by"')}${services}${groups}${viewFilters(true)}${select("report-event-type","Event type",[["","All event types"],...data.types],reportEventType,'id="report-event-type"')}${select("report-status","Status",[["","All statuses"],...data.statuses],reportStatus,'id="report-status"')}
    ${PMode==="week"?`<label><input id="browse-days" type="checkbox" ${browse?"checked":""}> By date</label>`:""}
    <label><input id="attention" type="checkbox" ${attention?"checked":""}> Needs attention</label></div>`+reportBody(data);
 }
 function printPlanning(){
+ if(tab==="Report"&&!canReport())return;
  const area=$("print-area");
  if(tab==="Plan"){
   const grid=$("screen").querySelector("table.weekly")?.cloneNode(true);
@@ -946,7 +952,7 @@ function planViewV2() {
     ${dateControls("Planning view")}
     ${PMode==="week"?button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"):""}
     ${allowed("plan:manage")?'<details class="plan-actions"><summary>Week options</summary><div class="tools">'+button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import")+'</div></details>':""}
-    ${button("View report","tab","Report")}${printButton("Print planning sheet","print-planning")}
+    ${canReport()?button("View report","tab","Report"):""}${printButton("Print planning sheet","print-planning")}
     ${role==="Finance"?button("View staffing rates","finance-rates"):""}
     ${allowed("plan:edit")?button("Upload event sheet","event-sheet")+button("Email staffing plan","email-staffing") :""}${rights.add?button("+ Add event","add-event","","primary"):""}
   </div></div>
@@ -1637,7 +1643,7 @@ function resizePlanningColumns(){
  }
 }
 function render() {
-  const menus=[["Plan","Planning Sheet"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
+  const menus=[["Plan","Planning Sheet"],...(canReport()?[["Report","Reports"]]:[]),...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
@@ -1654,7 +1660,7 @@ host.addEventListener("click",ev=>{
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";render();}break;
    case "cclg-rule-pick":formulaScope.item=id;render();break;
    case "cclg-rule-reset":{const next={...state.cclgRules};delete next[formulaKey()];state.cclgRules=next;store("Built-in CCLG rule restored.",false);break;}
-   case "tab":if(!["Plan","Report"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
+   case "tab":if(id==="Report"&&!canReport())return;if(!["Plan","Report"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
    case "close":close();break;
    case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
@@ -1788,7 +1794,7 @@ host.addEventListener("change",async ev=>{
   else if(t.id==="ops-archive-kind"){if(t.value==="Drinks")cfg.onDrinksHistory?.();else{archiveKind=t.value;render();}}
   else if(t.id==="plan-venue-filter"){venueFilter=t.value;render();}
   else if(t.id==="plan-planner-filter"){plannerFilter=t.value;render();}
-  else if(t.id==="report-kind"&&REPORT_VIEWS.some(([value])=>value===t.value)){reportKind=t.value;reportGroup="";render();}
+  else if(t.id==="report-kind"&&canReport()&&reportViews().some(([value])=>value===t.value)){reportKind=t.value;reportGroup="";render();}
   else if(t.id==="report-service"){reportService=t.value;reportGroup="";render();}
   else if(t.id==="report-group"){reportGroup=t.value;render();}
   else if(t.id==="report-event-type"){reportEventType=t.value;reportGroup="";render();}
@@ -1835,6 +1841,7 @@ return {
  async openTab(next,selectedPlan){
   const allowedTabs=["Plan","Report","Build","CCLG","Linen","Furniture","Ice","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
+  if(next==="Report"&&!canReport())throw Error("Your account does not have Reports access.");
   if(!["Plan","Report"].includes(next)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
   close();if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },

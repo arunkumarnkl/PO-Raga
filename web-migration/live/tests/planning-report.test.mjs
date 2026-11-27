@@ -54,3 +54,7 @@ test("Supplier report includes actual ice delivery allocation without duplicate 
 });
 
 test("Reports exclude the duplicate weekly planning overview",()=>{assert.equal(REPORT_VIEWS.length,8);assert.equal(REPORT_VIEWS[0][0],"packages");assert.ok(!REPORT_VIEWS.some(([key])=>key==="overview"));});
+
+import {reportEventIds} from "../weekly-planning.mjs";
+import {defaults} from "../public/permissions.mjs";
+test("Planner reports are server-scoped to explicit assignments, excluding drafts owned but not allotted",()=>{const rows=[{id:"mine",plannerId:"p"},{id:"other",plannerId:"q",ownerAccountId:"u"},{id:"draft",ownerAccountId:"u"}];const session={id:"u",role:"Standard user",policyRole:"Standard user",planner_contact_id:"p",permissions:defaults("Standard user")};assert.deepEqual(reportEventIds(rows,{role:"Planner",session}),["mine"]);assert.deepEqual(reportEventIds(rows,{role:"Planner",session:{...session,planner_contact_id:""}}),[]);assert.deepEqual(reportEventIds(rows,{role:"Planner",session:{...session,permissions:{...session.permissions,reports:[]}}}),[]);const admin={role:"Admin",policyRole:"Admin",permissions:defaults("Admin")};assert.deepEqual(reportEventIds(rows,{role:"OPM",session:admin}),["mine","other","draft"]);});

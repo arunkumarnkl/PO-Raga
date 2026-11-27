@@ -9,9 +9,10 @@ export const ROLE_DESCRIPTIONS={
 export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","Finance","Kitchen"];
 // Planner has two access profiles under one visible role. The planning-only
 // profile is capped server-side, even if a stale policy tries to grant PO access.
-export const PLANNING_ONLY_FEATURES=["planning","eventSheets","staffTiming"];
+export const PLANNING_ONLY_FEATURES=["planning","eventSheets","staffTiming","reports"];
 export const FEATURES={
  planning:{label:"Weekly Planning",description:"View, add, edit or delete planning events.",scope:"Planner access stays assignment-scoped",actions:ACTIONS},
+ reports:{label:"Reports",description:"View and print event-related reports. Planners see allotted events only; staffing reports require Staffing Planner view.",scope:"Planner: strictly assigned events only · no all-event override",actions:["view"]},
  eventSheets:{label:"Event Sheets",description:"Create, reuse and edit Event Sheets, with assigned-event scope and safe Planning handoff.",scope:"Planner only sees their assigned events; Admin manages approvals",actions:["view","add","edit"]},
  kitchenDashboard:{label:"Kitchen · Approved event dashboard",description:"Read confirmed event calendar, assigned Planner, meals, pax, menus and allergen summary.",scope:"Only final-approved Event Sheets; no client finance data",actions:["view"]},
  kitchenPacking:{label:"Kitchen · Green/Purple packing",description:"View session-wise quantities, enter manual quantities and review required departments. Porter checks stay on paper.",scope:"Approved events; no Blue Zone purchasing controls",actions:["view","edit"]},
@@ -39,6 +40,7 @@ export const DATASET_FEATURE={
 export function defaults(role){
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
   role==="Kitchen"&&["kitchenDashboard","kitchenPacking"].includes(key)?[...feature.actions]:
+  key==="reports"&&["GM","Planner","Standard user","Finance"].includes(role)?["view"]:
   key==="eventSheets"&&["Planner","Standard user","GM"].includes(role)?role==="GM"?["view"]:["view","add","edit"]:
   ["GM","Planner","Standard user","Finance"].includes(role)&&["planning","staffTiming"].includes(key)?role==="Finance"?["view"]:key==="planning"&&role==="GM"?["view","add","edit"]:["view","edit"]:
   role==="Finance"&&["orders","word"].includes(key)?["view"]:
@@ -51,6 +53,7 @@ export function normalizePermissions(input,role=""){
  if(!Object.hasOwn(input,"planning"))out.planning=defaults(role).planning;
  if(!Object.hasOwn(input,"eventSheets"))out.eventSheets=defaults(role).eventSheets;
  if(!Object.hasOwn(input,"staffTiming"))out.staffTiming=defaults(role).staffTiming;
+ if(!Object.hasOwn(input,"reports"))out.reports=out.planning.includes("view")?defaults(role).reports:[];
  for(const [key,actions] of Object.entries(input)){
   const feature=Object.hasOwn(FEATURES,key)?FEATURES[key]:null;
   if(!feature||!Array.isArray(actions)||new Set(actions).size!==actions.length||actions.some(x=>!feature.actions.includes(x))||feature.adminOnly&&actions.length&&role!=="Admin")throw Error("INVALID_PERMISSIONS");
@@ -62,6 +65,7 @@ export function normalizePermissions(input,role=""){
   // Preserve full Admin control when loading an older saved policy.
   for(const name of ["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"])out[name]=[...FEATURES[name].actions];
  }
+ if(out.reports.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(out.staffTiming.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(role==="Kitchen"&&Object.entries(out).some(([feature,actions])=>actions.length&&!["kitchenDashboard","kitchenPacking"].includes(feature)))throw Error("INVALID_PERMISSIONS");
  if(out.kitchenPacking?.length&&!out.kitchenDashboard?.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
@@ -76,7 +80,7 @@ export function can(profile,feature,action="view"){
  if(!POLICY_ROLES.includes(role))return false;
  if(role==="Planner"&&!PLANNING_ONLY_FEATURES.includes(feature))return false;
  const matrix=profile.permissions??defaults(role);
- const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:feature==="eventSheets"?defaults(role).eventSheets:[];
- return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"));
+ const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:["eventSheets","reports"].includes(feature)?defaults(role)[feature]:[];
+ return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"))&&(feature!=="reports"||can(profile,"planning"));
 }
 export const canManage=profile=>["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuClients","menuAdmin","accounts"].some(feature=>can(profile,feature));

@@ -245,6 +245,7 @@ function resetPlanningWorkspace(){
  fresh.id=old.id;old.replaceWith(fresh);
 }
 async function openPlanningPanel(tab="Plan",planId=null,marker=null){
+ if(tab==="Report"&&!can(signedIn,"reports")){say("Your account does not have Reports access.");return;}
  if(tab==="Admin"){if(signedIn?.role==="Admin")document.querySelector('[data-admin-tab="users"]').click();return;}
  const epoch=planningEpoch;
  try{
@@ -357,7 +358,7 @@ async function showProfile(profile){
  $("open-menu-studio").hidden=!("menuEvents" in (profile.permissions||{}))||!["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
  $("open-staffing").hidden=!can(profile,"staffTiming");
  $("open-planning").hidden=!can(profile,"planning");
- $("open-planning-report").hidden=$("open-planning").hidden;
+ $("open-planning-report").hidden=!can(profile,"reports");
  $("open-planning-admin").hidden=true;
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
  const adminOps=profile.role==="Admin"||profile.policyRole==="Admin";

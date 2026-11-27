@@ -256,3 +256,5 @@ test("Merged Planner role card retains two selectable profiles and per-user PO s
  assert.match(appUI,/effectiveLevel\(\)/);
  assert.match(appUI,/values\.role==="Planner"&&!newPlannerPO\.checked/);
 });
+
+test("Reports have an independent view permission without widening Planning access",()=>{for(const role of ["Standard user","Planner","GM","Finance"]){const profile={role,policyRole:role,permissions:defaults(role)};assert.equal(can(profile,"reports"),true);assert.equal(can({...profile,permissions:{...profile.permissions,reports:[]}},"reports"),false);assert.equal(can({...profile,permissions:{...profile.permissions,planning:[]}},"reports"),false);}assert.equal(can({role:"Bartenders",permissions:defaults("Bartenders")},"reports"),false);const old=defaults("Planner");delete old.reports;assert.deepEqual(normalizePermissions(old,"Planner").reports,["view"]);assert.throws(()=>normalizePermissions({...defaults("Planner"),planning:[],staffTiming:[]},"Planner"),/VIEW_PERMISSION_REQUIRED/);});
