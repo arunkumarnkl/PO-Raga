@@ -11,7 +11,7 @@ import {approvedPackageSummary} from "./public/drinks-package-master.mjs";
 import {projectDrinksPO} from "./public/drinks-reconciliation.mjs";
 import {logoRequest,checkLogoReferences} from "./menu-logo-storage.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
-import {validateSeating,withoutGuestNames} from "./public/event-seating.mjs";
+import {validateSeating,validateFloorFixtures,withoutGuestNames} from "./public/event-seating.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
@@ -594,7 +594,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   // Derived package data is never stored from the browser.
   delete x.data.approvedDrinksPackages;
   if(x.sectionSave!==undefined){try{x.data=mergeSection(sheetData(JSON.parse(prev?.payload||"{}")),x.data,x.sectionSave,x.sessionSave,found.event);}catch{return fail("INVALID_SECTION_SAVE");}if(x.plannerApproved===true||x.clientApproved===true)return fail("SECTION_SAVE_CANNOT_APPROVE");}
-  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating"];
+  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating","floorFixtures"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
   if(x.data.eventInfo!==undefined){
    const info=x.data.eventInfo;
@@ -612,6 +612,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(x.data.eventType!==undefined&&!["",...EVENT_TYPES].includes(x.data.eventType))return fail("INVALID_EVENT_TYPE");
   if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");
   if(!validateSeating(x.data.seating,found.event.sessions||[],found.event.hall||""))return fail("INVALID_SEATING_REQUIREMENTS");
+  if(!validateFloorFixtures(x.data.floorFixtures,found.event.sessions||[],found.event.hall||""))return fail("INVALID_FLOOR_FIXTURES");
+  if(prev&&JSON.parse(prev.payload||"{}").floorFixtures?.length&&x.data.floorFixtures===undefined)return fail("FLOOR_FIXTURES_MISSING");
   if(prev&&JSON.parse(prev.payload||"{}").seating?.length&&x.data.seating===undefined)return fail("SEATING_DATA_MISSING");
   const t=x.data.tasting,c=x.data.clientMenu;
   const limited=(v,max)=>v===undefined||typeof v==="string"&&v.length<=max;
@@ -623,7 +625,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     !limited(c.reference,300)||!limited(c.notes,1500)||!limited(c.sourceId,100)))return fail("INVALID_CLIENT_MENU_REFERENCE");
   const previousRaw=JSON.parse(prev?.payload||"{}");
   const previousData=sheetData(previousRaw);
-  if((x.plannerApproved===true||x.clientApproved===true)&&JSON.stringify(previousData.seating||[])!==JSON.stringify(x.data.seating||[]))return fail("SAVE_SEATING_BEFORE_APPROVAL",409);
+  if((x.plannerApproved===true||x.clientApproved===true)&&(JSON.stringify(previousData.seating||[])!==JSON.stringify(x.data.seating||[])||JSON.stringify(previousData.floorFixtures||[])!==JSON.stringify(x.data.floorFixtures||[])))return fail("SAVE_SEATING_BEFORE_APPROVAL",409);
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
   const approving=x.plannerApproved===true||x.clientApproved===true;
