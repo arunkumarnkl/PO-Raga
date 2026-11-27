@@ -396,12 +396,20 @@ function staffingReviewState(staff,recommendation,kind){
  if(review?.source==="manual"||review?.source==="sheet"||count>0)return "set";
  return recommendation.count==null?"missing":"pending";
 }
+// One reception/canapé start, and dinner clearance begins after dessert.
+function staffingTimingConfig(raw={}){
+ const receptionStart=raw.receptionStart||raw.canapeStart||"";
+ const dessert=hm(raw.dessertEnd||"");
+ const end=dessert===null?null:(dessert+30)%1440;
+ const dinnerFinish=end===null?"":[Math.floor(end/60),end%60].map(n=>String(n).padStart(2,"0")).join(":");
+ return {...raw,receptionStart,canapeStart:receptionStart,dinnerFinish};
+}
 function suggestedShift(e,kind,count){
- const times=e.calc||{};
+ const times=staffingTimingConfig(e.calc||{});
  const finish=times.eventFinish||times.barClose||(kind==="floor"?times.dinnerFinish:"")||"";
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);
