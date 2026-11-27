@@ -676,3 +676,19 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
   background:#fff!important;opacity:.5
  }
 }
+
+/* Compact PO-style staffing grid; scrolling stays within the grid. */
+.staff-live-table-wrap{overflow:auto;max-width:100%;margin:8px 0}
+.staff-live-table{border-collapse:collapse;width:100%;min-width:950px;table-layout:auto;font-size:12px}
+.staff-live-table :is(th,td){padding:3px 5px;vertical-align:middle;white-space:nowrap;border-bottom:1px solid var(--line,#ddd)}
+.staff-live-table :is(input,select){width:100%;min-width:65px;max-width:205px;height:28px;min-height:28px;padding:2px 5px;font-size:12px}
+.staff-live-table input[type=number]{width:70px;text-align:right}
+.staff-live-table input[type=time]{width:105px}
+.staff-live-table [name=allocationAgency]{min-width:165px}
+.staff-live-table [name=allocationRole]{min-width:125px}
+.staff-live-table .staff-required-row td{font-size:12px}
+.staff-live-table [data-shift-hours]{font-variant-numeric:tabular-nums}
+.staff-live-table tfoot{font-weight:700}
+.staff-live-settings,.staff-live-suggestions{margin:7px 0;padding:7px 9px;border:1px solid var(--line,#ddd);border-radius:5px}
+.staff-live-suggestions h3{margin:0 0 4px}
+.staff-live-suggestions p{margin:3px 0}
