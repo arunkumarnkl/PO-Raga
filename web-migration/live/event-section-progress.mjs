@@ -17,9 +17,9 @@ export const SECTIONS=[
 ].map(([id,label,fields,departments])=>({id,label,fields,departments}));
 export const SESSION_SECTIONS=["sessions","itinerary","setup","food","drinks"];
 export function mergeSection(previous,submitted,id,session,event={}){
- if(session!==undefined&&session!==null){
+ if(session!==undefined){
   const before=obj(previous),input=obj(submitted),names=new Set([...list(before.eventInfo?.sessions),...list(event.sessions),...list(input.eventInfo?.sessions)].map(s=>s.name));
-  if(!SESSION_SECTIONS.includes(id)||typeof session!=="string"||!names.has(session))throw Error("UNKNOWN_SESSION");
+  if(!SESSION_SECTIONS.includes(id)||!(session===null&&["itinerary","setup"].includes(id))&&(typeof session!=="string"||!names.has(session)))throw Error("UNKNOWN_SESSION");
   const next={...before};
   if(id==="sessions"){
    const base=obj(before.eventInfo),newInfo=obj(input.eventInfo),old=list(base.sessions).length?list(base.sessions):list(event.sessions).map(s=>({name:s.name,pax:Number(s.pax||0),hall:s.hall||event.hall||"",pack:["Full","Table drinks","Reception","No drinks"].includes(s.pack)?s.pack:"No drinks"}));
@@ -27,7 +27,9 @@ export function mergeSection(previous,submitted,id,session,event={}){
    next.eventInfo={...(Object.keys(base).length?base:newInfo),sessions:[...old.filter(s=>s.name!==session),row].sort((a,b)=>[...names].indexOf(a.name)-[...names].indexOf(b.name))};
   }else if(id==="itinerary"||id==="setup"){
    const key=id==="itinerary"?"itinerary":"hallSetup";
-   next[key]=[...list(before[key]).filter(r=>r.session!==session),...list(input[key]).filter(r=>r.session===session)];
+   const match=r=>session===null?!r.session:r.session===session;
+   next[key]=[...list(before[key]).filter(r=>!match(r)),...list(input[key]).filter(match)];
+   if(session===null)Object.assign(next,pick(input,id==="itinerary"?["runSheet"]:["venueNotes","seatingNotes"]));
   }else if(id==="food"){
    // Menu Studio owns the linked menu; this only edits the legacy source rows.
    next.menus=[...list(before.menus).filter(r=>r.session!==session),...list(input.menus).filter(r=>r.session===session)];
@@ -107,7 +109,7 @@ export async function sectionModels(event,sheet,draft,releases=[]){
   const names=[...new Set(values.sessions.sessions.map(x=>x.name).filter(Boolean))];
   const sessionScopes=SESSION_SECTIONS.includes(s.id)&&names.length?[...names,...(["itinerary","setup"].includes(s.id)?[null]:[])]:[];
   const units=await Promise.all(sessionScopes.map(async name=>{
-   const v=scopedValue(s.id,value,name),key=s.id+":"+(name===null?"general":encodeURIComponent(name)),guest=values.sessions.sessions.find(x=>x.name===name),planGuest=list(event.sessions).find(x=>x.name===name);
+   const v=scopedValue(s.id,value,name),key=s.id+":"+(name===null?"general":"meal:"+encodeURIComponent(name)),guest=values.sessions.sessions.find(x=>x.name===name),planGuest=list(event.sessions).find(x=>x.name===name);
    const h=await digest([v,guest||null,planGuest||null,values.information.date,values.information.venue,s.id==="food"?!!value.meals:null]);
    const r=releases.find(r=>r.section_id===key);
    const current=r?r.state==="review"||r.fingerprint!==h?"Needs review":"Complete":"Pending";
@@ -148,6 +150,6 @@ export async function readSectionRows(db,ids){
 export async function progressForEvent(event,sheet,draft,releases,scope,editor){
  const models=await sectionModels(event,sheet,draft,releases);
  const final=sheet?.status==="Final"&&!!sheet.planner_approved_at&&!!sheet.client_approved_at;
- const sections=models.filter(m=>editor||m.departments.some(d=>scope.includes(d))).map(m=>({id:m.id,label:m.label,status:m.status,departments:m.departments.filter(d=>editor||scope.includes(d)),...(editor?{hash:m.hash,contentPresent:m.contentPresent,blocked:m.blocked,reason:m.reason}:{}),releasedAt:m.releasedAt,...(m.status==="Complete"&&!m.units.length?{value:departmentValue(m,scope)}:{}),units:m.units.map(u=>({key:u.key,session:u.session,label:u.label,status:u.status,releasedAt:u.releasedAt,...(editor?{hash:u.hash,contentPresent:u.contentPresent,blocked:u.blocked,reason:u.reason}:{}),...(u.status==="Complete"?{value:departmentValue({...m,value:u.value},scope)}:{})}))}));
+ const sections=models.filter(m=>editor||m.departments.some(d=>scope.includes(d))).map(m=>({id:m.id,label:m.label,status:m.status,departments:m.departments.filter(d=>editor||scope.includes(d)),...(editor?{hash:m.hash,contentPresent:m.contentPresent,blocked:m.blocked,reason:m.reason}:{}),releasedAt:m.releasedAt,...(m.status==="Complete"&&!m.units.length?{value:departmentValue(m,scope),reviewNote:m.reason||""}:{}),units:m.units.map(u=>({key:u.key,session:u.session,label:u.label,status:u.status,releasedAt:u.releasedAt,...(editor?{hash:u.hash,contentPresent:u.contentPresent,blocked:u.blocked,reason:u.reason}:{}),...(u.status==="Complete"?{value:departmentValue({...m,value:u.value},scope),reviewNote:u.reason||""}:{})}))}));
  return {id:event.id,no:event.no||"",title:event.title||"",date:event.date||"",planId:event.planId||"",revision:sheet?.revision||0,final,canEdit:editor,...completion(models),sections};
 }

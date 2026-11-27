@@ -1048,7 +1048,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     if(!m.units?.length)add(bar,"section-release","Complete & Release");
     for(const u of m.units||[]){
      const row=document.createElement("div");row.className="ops-section-release-unit";const name=document.createElement("span");name.textContent=u.label+" · "+u.status;row.append(name);
-     if(!locked&&u.session!==null&&m.id!=="drinks")add(row,"section-save","Save "+u.label,u);
+     if(!locked&&m.id!=="drinks")add(row,"section-save","Save "+u.label,u);
      add(row,"section-release","Complete & Release",u);bar.append(row);
     }
    }
@@ -1069,7 +1069,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
      // Release those saved snapshots without re-saving the legacy menu source.
      const save=!release||(!["food","drinks"].includes(section)&&state.sheet?.sheet?.status!=="Final");
      if(save){
-      const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,sectionSave:section,...(u0?.session?{sessionSave:u0.session}:{}),data:readEventForm(form),plannerApproved:false,clientApproved:false});
+      const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,sectionSave:section,...(u0?{sessionSave:u0.session}:{}),data:readEventForm(form),plannerApproved:false,clientApproved:false});
       if(!active())return;
       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
       if(!active())return;

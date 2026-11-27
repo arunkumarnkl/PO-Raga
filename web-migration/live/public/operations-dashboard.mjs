@@ -117,7 +117,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
   }
   function releaseDetails(parent,s){
    if(s.status!=="Complete"||!s.value)return;
-   const d=el("details");d.append(el("summary","Released planning information"),valueTree(s.value));parent.append(d);
+   const d=el("details");d.append(el("summary","Released planning information"),valueTree(s.value));if(s.reviewNote)d.append(el("p","Planner review note: "+s.reviewNote));parent.append(d);
   }
   for(const p of visible){
    const row=el("details");row.className="ops-progress-row";

@@ -219,7 +219,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!x.unitKey&&section.units.length)return fail("COMPLETE_EACH_SESSION",409);
   const reason=text(x.reason||"",500);
   if(reason===null||model.blocked||(!model.contentPresent&&!reason))return fail(model.blocked?"CURRENT_MENU_ALLERGEN_SUMMARY_REQUIRED":"REVIEW_REASON_REQUIRED");
-  const r=await db.prepare("INSERT INTO ops_event_section_release(event_id,section_id,fingerprint,state,reason,updated_by) SELECT ?,?,?,'released',?,? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=?) AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(event_id,section_id) DO UPDATE SET fingerprint=excluded.fingerprint,state='released',reason=excluded.reason,updated_by=excluded.updated_by,updated_at=unixepoch()").bind(id,model.key||model.id,model.hash,reason,session.id,id,sheet.revision,rec.revision).run();
+  const menuDraft=maps.drafts.get(id);
+  const menuGuard=x.section==="food"?(menuDraft?" AND EXISTS(SELECT 1 FROM ms_events WHERE id=? AND revision=? AND event_json=?)":" AND NOT EXISTS(SELECT 1 FROM ms_events WHERE id=?)"):"";
+  const menuArgs=x.section==="food"?(menuDraft?["unified-draft:"+id,menuDraft.revision,menuDraft.event_json]:["unified-draft:"+id]):[];
+  const r=await db.prepare("INSERT INTO ops_event_section_release(event_id,section_id,fingerprint,state,reason,updated_by) SELECT ?,?,?,'released',?,? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=?) AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)"+menuGuard+" ON CONFLICT(event_id,section_id) DO UPDATE SET fingerprint=excluded.fingerprint,state='released',reason=excluded.reason,updated_by=excluded.updated_by,updated_at=unixepoch()").bind(id,model.key||model.id,model.hash,reason,session.id,id,sheet.revision,rec.revision,...menuArgs).run();
   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
   return reply({ok:true,section:model.id,status:"Complete"});
  }
