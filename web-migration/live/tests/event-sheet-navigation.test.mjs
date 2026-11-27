@@ -82,7 +82,19 @@ test("Event actions preserve exact event ID and return to selected planning even
 
 test("Legacy PO preparation and the approved package planner are separate event tasks",()=>{const plan=text("../public/planning.mjs");assert.match(plan,/case "drinks-package":if\(e\)drinkPackages\(e\)/);assert.match(plan,/button\("Drinks Packages","event-task",e\.id\+"\|packages"\)/);assert.match(plan,/older package editor cannot overwrite approved selections/);});
 
-test("Event overview and print-style details share a single live form",()=>{const ops=text("../public/operations-workspaces.mjs");assert.match(ops,/overview\.dataset\.opsProTab='overview'/);assert.match(ops,/data-doc-section/);assert.match(ops,/foodBox\.append\(summary\)/);assert.match(ops,/ops-event-overview-only/);assert.match(ops,/ops-event-document-only/);assert.match(ops,/state\.eventSectionView="overview"/);});
+test("Fixed Event Sheet navigation scrolls to sections while retaining one live form and inline summary",()=>{
+ const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-workspaces.css");
+ assert.match(ops,/overview\.dataset\.opsProTab='overview'/);
+ assert.match(ops,/data-doc-section/);
+ assert.match(ops,/anchor\?\.scrollIntoView\(/);
+ assert.match(ops,/main\?\.classList\.remove\('ops-event-overview-only','ops-event-document-only','ops-event-floor-only'\)/);
+ assert.match(ops,/if\(food\)\{food\.append\(panel\);if\(summary\)food\.append\(summary\);\}/);
+ assert.match(ops,/shell\.append\(nav,content\)/);
+ assert.match(ops,/content\.append\(main\)/);
+ assert.doesNotMatch(ops,/n\.hidden=!!previous\.get\(n\)/);
+ assert.match(css,/\.ops-event-fixed-nav\{position:sticky/);
+ assert.match(css,/\.ops-event-fixed-content \[data-ops-form="event"\]\{display:grid!important/);
+});
 
 test("All normal logins open a single dashboard; Planning tabs never embed it",()=>{const app=text("../public/app.mjs"),css=text("../public/operations-theme.css");assert.match(app,/function openDashboardHome\(\)\{[\s\S]*?showTool\("dashboard-home"\);dashboard\.open\(signedIn\)/);assert.match(app,/else openDashboardHome\(\);/);assert.match(app,/\$\("open-dashboard"\)\.addEventListener\("click",\(\)=>openDashboardHome\(\)\)/);assert.doesNotMatch(app,/ops-planning-home-summary|\$\("dashboard-home"\)\.hidden\s*=/);assert.doesNotMatch(css,/ops-planning-home-summary/);});
 
