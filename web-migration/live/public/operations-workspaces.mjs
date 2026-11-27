@@ -1,7 +1,7 @@
 import {makeRendererPreviewPackage} from "./menu-renderer-preview-package.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
-import {eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
+import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks} from "./menu-event-summary.mjs";
 import {drinksSessionList} from "./event-seating-ui.mjs";
 import {drinksReconciliationMarkup} from "./drinks-reconciliation.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
@@ -819,7 +819,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
   region.textContent="Loading saved Pro menu and allergen declarations…";
   try{
    const result=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id));
-   if(active()){region.innerHTML=eventMenuSummaryMarkup(result,revision,id);state.menuApprovalReview={id,revision,result};}
+   if(active()){
+    region.innerHTML=eventMenuSummaryMarkup(result,revision,id);state.menuApprovalReview={id,revision,result};
+    if(eventMenuSummary(result,revision).state==="draft"){
+     const fallback=document.createElement("div");while(region.firstChild)fallback.append(region.firstChild);
+     const native=document.createElement("div");native.className="ops-native-summary-mount";region.append(native,fallback);
+     try{await openIntegratedRenderer(async()=>{
+      if(!active())throw Error("Event selection changed.");
+      return {savedDraft:result.saved,summaryFinal:result.locked===true&&result.approvalStatus==="Final"};
+     },window,null,{mount:native,summaryOnly:true});
+     if(active()){fallback.innerHTML=approvedSummaryLinks(result,revision,id,window.location.origin);}
+     }catch{native.remove();/* Preserve the validated text summary if native rendering is unavailable. */}
+    }
+   }
   }catch(e){if(active())region.textContent="Saved menu summary unavailable. Review the Event Sheet menu and permissions.";}
  }
  function menuApprovalArgs(client=false){

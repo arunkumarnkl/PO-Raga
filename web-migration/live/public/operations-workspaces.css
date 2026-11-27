@@ -362,3 +362,5 @@
 .ops-event-sheet-layout .ops-event-document-section .ops-work-note{font-size:11px;margin:3px 0}
 .ops-event-sheet-layout .ops-event-document-toolbar{position:sticky;bottom:0;background:#fff!important;border-top:1px solid #bbb;padding:8px;z-index:2}
 .ops-event-sheet-layout .ops-event-document-section .ops-inline-menu-meal h4,.ops-event-sheet-layout .ops-event-document-section .ops-drinks-session h4{background:var(--doc-ink);color:#fff!important;padding:5px 6px}
+
+.ops-original-event-summary{border:0!important;background:#fff!important}.ops-original-event-summary .ops-menu-integrated-bar[hidden]{display:none!important}.ops-native-summary-mount{width:100%;min-width:0}.ops-original-event-summary iframe{max-width:100%;border:0;display:block;background:#fff}

@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-output');
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
 let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
-let printStudio=false,menuBuildOnly=false;
+let printStudio=false,menuBuildOnly=false,summaryOnly=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
 const saveButton=$('lab-save-draft'),saveStatus=$('lab-save-status');
 const saveMealButton=document.createElement('button');saveMealButton.type='button';saveMealButton.textContent='Save selected meal only';saveMealButton.hidden=true;saveButton.after(saveMealButton);
@@ -374,7 +374,7 @@ function draw(){
   status.textContent='Original summary · revision '+active.sourceRevision+' · '+($('summary-page-count')?.textContent||'fit not checked')+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT');return;
  }
  // Only render dishes eligible for the selected format according to original rules.
- for(const item of eventRecords){const meal=eventSessions.find(s=>s.id===item.sessionId);item.printFormats=meal&&ragaAllowedFormats(meal,item.menuCourse).includes(fmt)&&(!Array.isArray(item.draftPrintFormats)||item.draftPrintFormats.includes(fmt))?[fmt]:[];item.tagCopies={...(item.draftTagCopies||{})};}
+ for(const item of eventRecords){const meal=eventSessions.find(s=>s.id===item.sessionId);item.printFormats=meal&&ragaAllowedFormats(meal,item.menuCourse).includes(fmt)&&(printReviewOnly?Array.isArray(item.draftPrintFormats)&&item.draftPrintFormats.includes(fmt):!Array.isArray(item.draftPrintFormats)||item.draftPrintFormats.includes(fmt))?[fmt]:[];item.tagCopies={...(item.draftTagCopies||{})};}
  normalizeEventFormatRecords();output.append(paper);applyLogoPreview();setLayout(fmt);if(canEditCanvas())enableDraftCanvas();else readOnly(paper);showEditors();syncLogoPanel();if(printStudio)requestAnimationFrame(fitPrintCanvas);
  const n=eventRecords.filter(x=>x.printFormats.includes(fmt)).length;
  status.textContent=n?('Original '+selector.selectedOptions[0].text+' · '+n+' selected / eligible dishes'+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT')):'No dishes in this saved menu are eligible for this format. Choose another menu or format.';
@@ -388,7 +388,7 @@ function loadDraft(value,designs={}){
  if(!restoreEventSnapshot(candidate))throw Error('Draft loading cancelled');
  state.event.planningEventNo=value.snapshot.planningEventNo||'';
  state.masterDB=structuredClone(value.snapshot.items);
- active=structuredClone(value);editing=false;toggle.disabled=false;selector.disabled=false;selector.value='summary';draw();
+ active=structuredClone(value);editing=false;toggle.disabled=false;selector.disabled=false;selector.value=printStudio?'a4':'summary';draw();
 }
 const nonce=new URLSearchParams(location.hash.slice(1)).get('handoff');
 const peer=window.opener;
@@ -401,10 +401,22 @@ if(peer&&validNonce(nonce)){
   try{
    const envelope=e.data.draft;
    const saved=envelope?.savedDraft;
-   printReviewOnly=envelope?.printReviewOnly===true;printStudio=envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio;
-   if(printReviewOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
+   summaryOnly=envelope?.summaryOnly===true;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;
+   if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
    artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
    loadDraft(validateRendererPreviewPackage(saved||envelope),saved?.designs||{});
+   if(summaryOnly){
+    linkedRevision=null;editing=false;toggle.disabled=true;saveButton.disabled=true;
+    const header=document.querySelector('#po-raga-lab > header');if(header)header.hidden=true;
+    document.documentElement.dataset.eventSummaryOnly='yes';
+    const style=document.createElement('style');style.textContent='html[data-event-summary-only] #po-raga-lab{min-height:0!important;height:auto!important;padding:0!important}html[data-event-summary-only] #po-raga-lab-output{max-height:none!important;overflow:visible!important;background:white!important;align-items:center!important;padding:0!important}html[data-event-summary-only] #lab-workspace{display:block!important}html[data-event-summary-only] #po-raga-lab>header{display:none!important}html[data-event-summary-only] .summary-a4-page{box-shadow:none!important}';document.head.append(style);
+    if(envelope.summaryFinal===true){const finalStyle=document.createElement('style');finalStyle.textContent='#po-raga-lab-output .summary-a4-page::after{content:"FINAL SNAPSHOT — VERIFY INGREDIENTS" !important;color:#176438}';document.head.append(finalStyle);}
+    selector.value='summary';draw();fitWorkingSummary();
+    const totalsNote=liveTotals.lastElementChild;if(totalsNote&&envelope.summaryFinal===true)totalsNote.textContent='Approved snapshot. Empty or missing declarations must still be verified; not confirmation of absence.';
+    let height=0;const resize=()=>{fitWorkingSummary();const next=Math.ceil(output.getBoundingClientRect().bottom+8);if(next>0&&next!==height){height=next;peer.postMessage({protocol:PROTOCOL,nonce,type:'summary-size',height},MAIN);}};
+    if(typeof ResizeObserver==='function')new ResizeObserver(resize).observe(output);window.addEventListener('resize',resize);
+    reply('rendered');requestAnimationFrame(resize);return;
+   }
    if(printReviewOnly){
     linkedRevision=null;editing=false;toggle.hidden=true;toggle.disabled=true;saveButton.hidden=true;saveButton.disabled=true;$('lab-file').disabled=true;$('lab-file').closest('label').hidden=true;
     const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Original Print Studio · approved snapshot review';
@@ -412,7 +424,10 @@ if(peer&&validNonce(nonce)){
     const manifest=document.createElement('section');manifest.className='lab-print-manifest';const label=document.createElement('strong');label.textContent='Saved format assignments';manifest.append(label);
     for(const f of envelope.manifest.formats){const row=document.createElement('p');row.textContent=f.name+': '+f.dishes+' dish(es)'+(f.tagCopies===null?'':' · '+f.tagCopies+' tag copies');manifest.append(row);}
     const missing=envelope.manifest.unassigned||[];if(missing.length){const info=document.createElement('p');info.textContent=missing.length+' dish(es) have no explicit print assignments. They will not appear in the original service format previews.';manifest.append(info);const detail=document.createElement('details');const sum=document.createElement('summary');sum.textContent='Review missing assignments';detail.append(sum);for(const item of missing){const row=document.createElement('p');row.textContent=[item.meal,item.course,item.dish,item.reason].join(' · ');detail.append(row);}manifest.append(detail);}
-    saveStatus.after(manifest);proofReview=structuredClone(envelope);delete proofReview.printStudio;selector.value=printStudio?(envelope.manifest.formats.find(f=>f.dishes>0)?.id||'summary'):'summary';if(![...selector.options].some(o=>o.value===selector.value))selector.value='summary';draw();proofControls();reply('rendered');return;
+    saveStatus.after(manifest);proofReview=structuredClone(envelope);delete proofReview.printStudio;
+    if(printStudio){selector.querySelector('option[value="summary"]')?.remove();selector.value=envelope.manifest.formats.find(f=>f.dishes>0)?.id||'a4';if(!envelope.manifest.formats.some(f=>f.dishes>0)){const warning=document.createElement('p');warning.textContent='No saved service-format assignments. This final snapshot is locked; use a controlled amendment and reapprove before printing.';manifest.append(warning);}}
+    else selector.value='summary';
+    draw();proofControls();reply('rendered');return;
    }
    const standalone=typeof envelope.standaloneFormat==='string'&&[...selector.options].some(o=>o.value===envelope.standaloneFormat&&o.value!=='summary');
    if(standalone){
@@ -437,7 +452,7 @@ if(peer&&validNonce(nonce)){
      const formats=Array.from(selector.options).map(o=>o.value).filter(f=>f!=='summary');
      const eligible=f=>eventRecords.some(i=>{const m=eventSessions.find(x=>x.id===i.sessionId);return m&&ragaAllowedFormats(m,i.menuCourse).includes(f)&&(!Array.isArray(i.draftPrintFormats)||i.draftPrintFormats.includes(f));});
      lastFormat=formats.find(eligible)||formats[0]||'a4';
-     const summaryOption=Array.from(selector.options).find(o=>o.value==='summary');if(summaryOption)summaryOption.hidden=true;
+     const summaryOption=Array.from(selector.options).find(o=>o.value==='summary');if(summaryOption)summaryOption.remove();
      saveButton.textContent='Save print design';saveStatus.textContent='Saved Event Sheet menu · styling and print assignments only';
      workSelect('style');proofControls();
     }
