@@ -9,9 +9,11 @@ export const ROLE_DESCRIPTIONS={
 export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","Finance","Kitchen"];
 // Planner has two access profiles under one visible role. The planning-only
 // profile is capped server-side, even if a stale policy tries to grant PO access.
-export const PLANNING_ONLY_FEATURES=["planning","eventSheets","staffTiming","reports"];
+export const PLANNING_ONLY_FEATURES=["planning","eventSheets","staffTiming","reports","batchAssign","batchAssignOverwrite"];
 export const FEATURES={
  planning:{label:"Weekly Planning",description:"View, add, edit or delete planning events.",scope:"Planner access stays assignment-scoped",actions:ACTIONS},
+ batchAssign:{label:"Weekly Planning · Batch Assign",description:"Preview and apply multiple allocations to selected events; existing event and departmental permissions still apply.",scope:"Assigned-event scope; approved events and locked allocations protected",actions:["view","edit"]},
+ batchAssignOverwrite:{label:"Weekly Planning · Batch Assign overwrite",description:"Allow explicit replacement of existing unlocked allocations after preview.",scope:"Requires Batch Assign edit; never overrides approval locks",actions:["view","edit"]},
  reports:{label:"Reports",description:"View and print event-related reports. Planners see allotted events only; staffing reports require Staffing Planner view.",scope:"Planner: strictly assigned events only · no all-event override",actions:["view"]},
  eventSheets:{label:"Event Sheets",description:"Create, reuse and edit Event Sheets, with assigned-event scope and safe Planning handoff.",scope:"Planner only sees their assigned events; Admin manages approvals",actions:["view","add","edit"]},
  kitchenDashboard:{label:"Kitchen · Approved event dashboard",description:"Read confirmed event calendar, assigned Planner, meals, pax, menus and allergen summary.",scope:"Only final-approved Event Sheets; no client finance data",actions:["view"]},
@@ -60,11 +62,15 @@ export function normalizePermissions(input,role=""){
   if(actions.length&&!actions.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
   out[key]=ACTIONS.filter(x=>actions.includes(x));
  }
+ if(!Object.hasOwn(input,"batchAssign"))out.batchAssign=out.planning.includes("edit")?defaults(role).batchAssign:[];
+ if(!Object.hasOwn(input,"batchAssignOverwrite"))out.batchAssignOverwrite=out.batchAssign.includes("edit")?defaults(role).batchAssignOverwrite:[];
  if(role==="Admin"){
   out.accounts=[...ACTIONS];
   // Preserve full Admin control when loading an older saved policy.
   for(const name of ["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"])out[name]=[...FEATURES[name].actions];
  }
+ if(out.batchAssign.length&&(!out.planning.includes("view")||out.batchAssign.includes("edit")&&!out.planning.includes("edit")))throw Error("VIEW_PERMISSION_REQUIRED");
+ if(out.batchAssignOverwrite.length&&!out.batchAssign.includes("edit"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(out.reports.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(out.staffTiming.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(role==="Kitchen"&&Object.entries(out).some(([feature,actions])=>actions.length&&!["kitchenDashboard","kitchenPacking"].includes(feature)))throw Error("INVALID_PERMISSIONS");
@@ -80,7 +86,7 @@ export function can(profile,feature,action="view"){
  if(!POLICY_ROLES.includes(role))return false;
  if(role==="Planner"&&!PLANNING_ONLY_FEATURES.includes(feature))return false;
  const matrix=profile.permissions??defaults(role);
- const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:["eventSheets","reports"].includes(feature)?defaults(role)[feature]:[];
- return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"))&&(feature!=="reports"||can(profile,"planning"));
+ const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:["eventSheets","reports","batchAssign","batchAssignOverwrite"].includes(feature)?defaults(role)[feature]:[];
+ return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"))&&(feature!=="reports"||can(profile,"planning"))&&(feature!=="batchAssign"||can(profile,"planning",action))&&(feature!=="batchAssignOverwrite"||can(profile,"batchAssign","edit"));
 }
 export const canManage=profile=>["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuClients","menuAdmin","accounts"].some(feature=>can(profile,feature));
