@@ -1,4 +1,5 @@
 import {can} from "./permissions.mjs";
+import {packagePOPrefill} from "./drinks-package-master.mjs";
 import "./planning-engine.mjs";
 // Live Split purchase workspace. All purchasing decisions are calculated by the Worker.
 export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
@@ -1426,6 +1427,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    button.addEventListener("click",refreshPlanningDraft);
    panel.append(el("p","Planning details changed since this PO was linked. Saved quantities are unchanged until you apply the new details and save."),button);
   }
+  for(const warning of planningContext.packageWarnings||[])panel.append(el("p",warning));
   if(planningContext.order?.stale&&planningContext.apply)panel.append(el("p","Latest planning details and packages loaded for review. Existing PO items and manual overrides are retained. The saved PO is unchanged until you choose Preview & Save."));
  }
  function refreshPlanningDraft(){
@@ -1464,15 +1466,24 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    if(meal==="Default"||meal==="Reception")continue;
    const id={Breakfast:"po-b",Lunch:"po-l",Dinner:"po-d"}[meal];
    $(id).value=session?.pax||0;
-   const pkg=e.drinkPackages?.[packageKey(meal)];
+   const pkg=e.drinkPackages?.[meal]||e.drinkPackages?.[packageKey(meal)];
    const mode=pkg?.base==="Soft Drink Package"?"Full":pkg?.base==="Table Drink Package"?"TableOnly":"None";
    if(mode!==packageMode(meal))delete reviewedJuices[meal];
    $("po-soft-"+meal).value=mode==="Full"?"yes":"no";
    $("po-table-only-"+meal).value=mode==="TableOnly"?"yes":"no";
   }
-  const alcPax=e.sessions.filter(x=>e.drinkPackages?.[packageKey(x.name)]?.alcohol).map(x=>x.pax);
+  const alcPax=e.sessions.filter(x=>(e.drinkPackages?.[x.name]||e.drinkPackages?.[packageKey(x.name)])?.alcohol).map(x=>x.pax);
   $("po-alcohol-enabled").value=alcPax.length?"yes":"no";
   $("po-alcohol-guests").value=alcPax.length?Math.max(...alcPax):"";
+  if(e.approvedDrinksPackages){
+   const prefill=packagePOPrefill(e.approvedDrinksPackages,e.sessions,options);
+   if(!planningContext?.order||window.confirm("Apply approved package alcohol products and recipe servings to this draft? Existing manual lines and quantity overrides are retained; review old product selections.")){
+    if(!planningContext?.order){alcohol=prefill.alcohol;drinks=prefill.drinks;}
+    else{for(const a of prefill.alcohol)if(!alcohol.some(x=>x.id===a.id))alcohol.push(a);for(const d of prefill.drinks)if(!drinks.some(x=>x.name===d.name&&x.session===d.session))drinks.push(d);}
+    for(const [meal,id] of Object.entries(prefill.juiceIds)){$("po-juice-"+meal).value=id;delete reviewedJuices[meal];}
+   }
+   planningContext.packageWarnings=prefill.warnings;
+  }
   updateHallControls();showSoftPackage();showAlcohol();updateReview();
  }
  async function openNew(context=null){

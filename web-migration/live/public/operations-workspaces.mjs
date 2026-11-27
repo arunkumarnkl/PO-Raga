@@ -583,6 +583,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
    '<section class="ops-work-panel ops-event-logistics"><details><summary>Packages, Staffing &amp; Department Handover</summary>'+
    '<p class="ops-work-note">Guest counts, drink packages and staffing status are already held in Planning. Editing the notes below does not change the linked Drinks/CCLG POs or staffing calculations.</p>'+
    table(["Meal","Guests","Hall","Drinks package"],previewSessions)+
+   (data.approvedDrinksPackages||[]).map(p=>'<section class="ops-work-subpanel"><h4>'+esc(p.name+' · '+p.sessions.join(', '))+'</h4><p>'+esc(p.items.map(i=>i.group+': '+i.label).join(' · '))+'</p></section>').join("")+
+   '<button type="button" data-ops-action="open-drinks-package-planner">Plan / approve drinks packages</button>'+
    '<div class="ops-work-actions"><button type="button" data-ops-action="print-event-sheet:drinks-package"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Drinks Package (A4)</button></div>'+
    '<p class="ops-work-note"><strong>Staffing status:</strong> '+esc(source.staffing?.status||"Not set")+(counts?' · '+counts:"")+'</p>'+
    '<div class="ops-work-fields"><label>Staff briefing time<input name="staffingBriefing" type="time" value="'+esc(data.staffingBriefing||"")+'"></label>'+
@@ -1156,6 +1158,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile}){
     }finally{blueBusy=false;b.disabled=false;}
     return;
    }
+   if(a==="open-drinks-package-planner"){navigate("drinksPackages:"+state.eventId);return;}
    if(a==="open-routing"){navigate("routing");return;}
    if(["client-review-create","client-review-select","client-review-drinks","client-review-receipts","client-review-revoke"].includes(a)){
     const id=state.eventId,region=host()?.querySelector('[data-ops-client-review-result]');if(!id||!region)return;

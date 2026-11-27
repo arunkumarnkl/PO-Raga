@@ -6,6 +6,7 @@ import {serverMenuOriginAllowed,eventArtworkStorageEnabled,clientCollaborationEn
 import {manageClientReview} from "./menu-client-review.mjs";
 import {buildDraftCatalog} from "./public/menu-saved-draft.mjs";
 import {readMealDefaults} from "./public/menu-master-defaults.mjs";
+import {approvedPackageSummary} from "./public/drinks-package-master.mjs";
 import {projectDrinksPO} from "./public/drinks-reconciliation.mjs";
 import {logoRequest,checkLogoReferences} from "./menu-logo-storage.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
@@ -540,6 +541,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:{menus,mealSetup,courses,specialRequests,seating:withoutGuestNames(seating)},menuReview:menuReview?.approvalStatus==="Final"?menuReview:null}:null});
    }
    const projected={...sheetData(raw)};
+   if(found.event.approvedDrinksPackages)projected.approvedDrinksPackages=approvedPackageSummary(found.event.approvedDrinksPackages);
    if(!canPlannerEdit(session,access,found.event)){
     if(access.role==="GM"&&prev?.status==="Final")projected.seating=withoutGuestNames(projected.seating||[]);else delete projected.seating;
    }
