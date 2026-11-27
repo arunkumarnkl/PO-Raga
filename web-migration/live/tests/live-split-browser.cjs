@@ -286,6 +286,11 @@ async function verifyPlanningHandoff(page,base){
   assert.equal(await page.locator("#planning-workspace").isVisible(),false,"PO workspace replaces Planning in the same shell");
  };
  await openPackages();
+ await page.locator('[data-op="close"]').click();
+ await page.getByRole("button",{name:"Tasks",exact:true}).click();
+ await page.getByRole("button",{name:"Staffing Planner",exact:true}).waitFor();
+ await page.locator('[data-op="close"]').click();
+ await openPackages();
  await page.getByLabel("Breakfast + Lunch drinks",{exact:true}).selectOption("Soft Drink Package");
  await page.getByLabel("Dinner drinks",{exact:true}).selectOption("Table Drink Package");
  await page.getByLabel("Reception alcohol",{exact:true}).check();
@@ -546,7 +551,8 @@ async function verify(){
    throw e;
   }
   assert.equal(await $(".topbar .logo").count(),0);
-  assert.equal(await $("#dashboard-home").isVisible(),true,"Approved Operations dashboard must be the post-login home");
+  assert.equal(await $("#dashboard-home").isVisible(),true,"Dashboard summary must be visible on the post-login home");
+  await $("#planning-workspace").waitFor({state:"visible"});
   assert.equal(await $(".ops-side-nav").isVisible(),true,"Unified module navigation should be visible");
   assert.equal(await $("#ops-kpi-events").isVisible(),true,"Dashboard KPIs render from role-scoped data");
   assert.ok(await $("#ops-period").evaluate(node=>node.getBoundingClientRect().height)<=32,

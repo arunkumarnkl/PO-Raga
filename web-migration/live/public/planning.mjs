@@ -1161,6 +1161,11 @@ function refreshStaffLabour(frm){
   }
 }
 function drinkPackages(e) {
+  if(e.approvedDrinksPackages){
+   const actions=(cfg.eventTasks?.().packages&&canEditEvent(e)?button("Review approved package","event-task",e.id+"|packages"):"")+((role==="OPM"||editOwn(e))&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Create Drinks PO","po",e.id):"");
+   show("Drinks · "+eventLabel(e),'<p class="notice">This event has approved package selections. Change them through Drinks Packages; the older package editor cannot overwrite approved selections.</p><div class="actions">'+actions+'</div>');
+   return;
+  }
   const p=e.drinkPackages||{}, slots=[...new Set(["Breakfast + Lunch",...e.sessions.map(x=>x.name).filter(n=>["Reception","Dinner"].includes(n))])];
   const title="Drinks Pkg · "+eventLabel(e), levels=["No drinks","Soft Drink Package","Table Drink Package"];
   const selected=k=>p[k]||{base:"No drinks",alcohol:false};
@@ -1171,7 +1176,7 @@ function drinkPackages(e) {
   }
   const deleted=e.po?.status==="Deleted";
   const actions=deleted?'<p class="notice warning">Restore the linked draft in Stored POs before reopening it.</p>':e.po?`<div class="actions">${button("Open saved PO as-is","po",e.id)}${e.po.status==="Draft"?button("Confirm current PO for Unit","unit-confirm",e.id):""}</div>`:"";
-  form(title,text+actions+
+  form(title,text+actions+(cfg.eventTasks?.().packages&&canEditEvent(e)?'<div class="actions">'+button("Choose / approve drinks package","event-task",e.id+"|packages")+'</div>':"")+
     table(["Session","Drinks package","Alcohol Package"],slots.map((k,i)=>`<tr>${td(html(k))}${td(k==="Reception"?"Choose recipes in Build PO":`<select name="pkg${i}" aria-label="${html(k)} drinks">${options(levels,selected(k).base)}</select>`)}
      ${td(`<input name="alc${i}" aria-label="${html(k)} alcohol" type="checkbox" ${selected(k).alcohol?"checked":""}>`)}</tr>`).join(""))+
     fields(select("supplier","Drinks supplier",[["","Unassigned"],...M.contactsFor(state,"DRINKS").map(x=>[x.name,x.name]),...(e.drinkSupplier&&!M.contactsFor(state,"DRINKS").some(x=>x.name===e.drinkSupplier)?[[e.drinkSupplier,e.drinkSupplier+" (saved)"]]:[])],e.drinkSupplier)+
@@ -1709,7 +1714,7 @@ host.addEventListener("click",ev=>{
    case "event-task":if(e&&cfg.onEventTask){close();void cfg.onEventTask(sub,e).catch(error=>say(error.message));}break;
    case "event-sheet":eventSheetPanel(e);break;
    case "staff-calc":if(e)staffCalcPanel(e,{legacy:true});break;
-   case "drinks-package":if(e){if(cfg.eventTasks?.().packages&&canEditEvent(e)&&cfg.onEventTask){close();void cfg.onEventTask("packages",e).catch(error=>say(error.message));}else drinkPackages(e);}break;
+   case "drinks-package":if(e)drinkPackages(e);break;
    case "add-ccg-unit":$("ccg-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
    case "add-register":registerEdit(id);break;
    case "remove-staff":{

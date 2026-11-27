@@ -79,3 +79,5 @@ test("Event and dispatch asynchronous responses are guarded before painting",()=
 });
 
 test("Event actions preserve exact event ID and return to selected planning event",()=>{const app=text("../public/app.mjs"),plan=text("../public/planning.mjs");assert.match(app,/onEventTask:openSelectedEventTask/);assert.match(app,/drinksPackages\.open\(e\.id\)/);assert.match(app,/operations\.open\("finance",e\.id\)/);assert.match(app,/planningUI\?\.selectEvent\(selected\.id\)/);assert.match(plan,/async selectEvent\(id\)/);});
+
+test("Legacy PO preparation and the approved package planner are separate event tasks",()=>{const plan=text("../public/planning.mjs");assert.match(plan,/case "drinks-package":if\(e\)drinkPackages\(e\)/);assert.match(plan,/button\("Drinks Packages","event-task",e\.id\+"\|packages"\)/);assert.match(plan,/older package editor cannot overwrite approved selections/);});
