@@ -151,7 +151,7 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
  try{
   const cardPath=/^\/api\/menu\/admin\/food-cards\/([A-Z0-9]+)\/items(?:\/([a-zA-Z0-9-]+))?$/.exec(path);
   if(cardPath){
-   if(denied(session,"menuMaster","edit"))return fail("ROLE_FORBIDDEN",403);
+   if(denied(session,"menuAdmin","edit"))return fail("ROLE_FORBIDDEN",403);
    if(!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
    const [,code,entry]=cardPath, method=request.method;
    if(!(entry?["PATCH","DELETE"].includes(method):method==="POST"))return fail("METHOD_NOT_ALLOWED",405);
@@ -207,7 +207,7 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
     if(!cards.has(r.code))cards.set(r.code,{code:r.code,title:r.title,menuType:"Cuisine menu",sourceReference:r.source,dishes:[]});
     if(r.entryId)cards.get(r.code).dishes.push(r);
    }
-   return response({ok:true,canEdit:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuMaster","edit"),menus:[...cards.values(),...map.values()]});
+   return response({ok:true,canEdit:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuAdmin","edit"),menus:[...cards.values(),...map.values()]});
   }
   if(path==="/api/menu/admin/overview"){
    if(request.method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
