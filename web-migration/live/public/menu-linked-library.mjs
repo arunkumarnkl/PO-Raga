@@ -183,7 +183,7 @@ export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=wi
 export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
  const d=w.document,host=$('ops-event-print-workspace');
  const el=(tag,label)=>{const n=d.createElement(tag);if(label!==undefined)n.textContent=label;return n;};
- const heading=el('h2','Print Studio'),hint=el('p','Choose a saved event. Styling & Graphics opens directly using Event Sheet and Pro Menu data. Draft designs are not approved for service.');hint.className='po-hint';
+ const heading=el('h2','Print Studio'),hint=el('p','Choose a saved event, then select a service format. Draft proofs are not for service; approved menus can be printed format by format after revision verification.');hint.className='po-hint';
  const search=el('input');search.type='search';search.placeholder='Search event no, date or venue';search.setAttribute('aria-label','Search events');
  const select=el('select');select.setAttribute('aria-label','Select event for Print Studio');
  const reload=el('button','Refresh events'),open=el('button','Open Styling & Graphics / Menu & Label Printing'),repair=el('button','Go to Event Sheet');for(const b of [reload,open,repair])b.type='button';
