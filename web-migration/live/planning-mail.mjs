@@ -19,9 +19,10 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  const managerDirectory=[...(data.staffRecords||[]),...(data.teams||[]).flatMap(t=>(t.managerProfiles||[]).map(m=>({...m,agencyId:t.id,agency:t.name})))];
  const people=masters.contacts||data.people||[];
  const planner=people.find(p=>String(p.id)===String(ev.plannerId));
- const plannerName=planner?.name||planner?.contact_name||planner?.contactName||"Not assigned";
+ const contactLabel=p=>[p?.name||p?.contact_name||p?.contactName,p?.phone||p?.contact_phone||p?.contactPhone].filter(Boolean).join(" · ");
+ const plannerName=contactLabel(planner)||"Not assigned";
  const managerEntries=[...(staff.managerId?[{managerId:staff.managerId,managerShift:staff.managerShift||"Single"}]:[]),...(staff.managerAssignments||[])];
- const managerNames=managerEntries.map(x=>managerDirectory.find(m=>m.id===x.managerId)?.name).filter(Boolean);
+ const managerNames=managerEntries.map(x=>contactLabel(managerDirectory.find(m=>m.id===x.managerId))).filter(Boolean);
  const assignedAgency=record=>record?.agencyId||(record?.agency?(data.teams||[]).find(t=>M.norm(t.name)===M.norm(record.agency))?.id:"");
  const add=(agencyId,line)=>{
   if(!(data.teams||[]).some(t=>t.id===agencyId)){warnings.push(shortEvent(ev,venue)+" · "+line+" has no valid staffing agency; not emailed.");return;}
@@ -34,7 +35,7 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
   if(M.staffingReviewState(staff,suggested[kind],kind)==="stale"){warnings.push(shortEvent(ev,venue)+" · "+label+" needs review; not emailed.");continue;}
   if(rows.length){for(const row of rows)if(Number(row.count)>0)add(row.agencyId||staff.teamId,shiftLine(label,row));}
   else{
-   const count=kind==="bar"?M.barStaffTotal(staff):E.staffCount(staff,role);
+   const count=kind==="bar"?["Bar staff","Bartender","Mixologist"].reduce((sum,k)=>sum+E.staffCount(staff,k),0):E.staffCount(staff,role);
    if(count)add(staff.teamId,label+" "+count+" · timing to confirm");
   }
  }
