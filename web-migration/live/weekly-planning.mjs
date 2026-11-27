@@ -910,6 +910,134 @@ export async function createPlanningEventFromSheet(db,session,access,input){
  }catch(error){return {ok:false,error:error.message||"INVALID_EVENT",status:422};}
 }
 
+
+const BATCH_FIELDS={plannerId:"Planner",managerId:"Event Manager",teamId:"Staffing agency",drinkSupplier:"Drinks supplier",CCG:"CCLG supplier",Linen:"Linen supplier",Ice:"Ice supplier",Furniture:"Furniture supplier"};
+function batchFieldRights(session,role){
+ if(!["OPM","GM","Planner"].includes(role)||!can(session,"planning","edit")||!can(session,"batchAssign","edit"))return [];
+ return Object.keys(BATCH_FIELDS).filter(k=>k==="plannerId"?role!=="Planner":
+  ["managerId","teamId"].includes(k)?can(session,"staffTiming","edit"):
+  k==="drinkSupplier"?role==="OPM"&&can(session,"orders","edit"):can(session,"orders","edit"));
+}
+function batchRights(session,role){
+ const batchFields=batchFieldRights(session,role);
+ return {batchFields,batchOverwrite:batchFields.length>0&&can(session,"batchAssignOverwrite","edit")};
+}
+function batchChoices(view,k){
+ if(k==="plannerId")return view.people.map(x=>[x.id,x.name]);
+ if(k==="managerId")return view.managers.map(x=>[x.id,x.name]);
+ if(k==="teamId")return view.teams.map(x=>[x.id,x.name]);
+ return M.contactsFor(view,M.supplierType(k==="drinkSupplier"?"Drinks":k)).map(x=>[x.name,x.name]);
+}
+const bookingEditable=new Set(["Check availability","To assign","Supplier assigned"]);
+const staffingEditable=new Set(["To plan","Planned"]);
+function effectiveBooking(view,e,k){
+ const b=e.bookings?.[k];
+ return b?.userSet||b?.status&&b.status!=="Not required"?b.status:M.bookingDefault(view,e,k);
+}
+export function buildBatchAssignments(events,allocations,{view,overwrite=false,locked=new Set(),linked=new Set()}){
+ const rows=[],updates=new Map();
+ for(const old of events){
+  const e=E.clone(old);
+  const add=(field,before,after,reason="")=>rows.push({eventId:e.id,field,before:before||"",after:after||"",status:reason?"skipped":"change",reason});
+  const consider=(k,before,after,reason,apply)=>{
+   if(reason){add(k,before,after,reason);return false;}
+   if(before===after){add(k,before,after,"Already assigned");return false;}
+   if(before&&!overwrite){add(k,before,after,"Existing allocation retained");return false;}
+   apply();add(k,before,after);return true;
+  };
+  const eventLocked=locked.has(e.id)||!!e.approvedDrinksPackages;
+  const general=eventLocked?"Event approval or release requires individual review":"";
+  let changed=false;
+  // Explicit Linen allocation first, so a CCLG change cannot overwrite it.
+  const ordered=Object.keys(allocations).sort((a,b)=>Number(b==="Linen")-Number(a==="Linen"));
+  for(const k of ordered){
+   const value=allocations[k];
+   if(k==="plannerId"){
+    changed=consider(k,e.plannerId,value,general,()=>{e.plannerId=value;})||changed;
+   }else if(k==="teamId"||k==="managerId"){
+    const s=e.staffing||{};
+    const reason=general||(!staffingEditable.has(s.status)?"Staffing already confirmed, awaiting confirmation or not editable":"");
+    changed=consider(k,s[k],value,reason,()=>{e.staffing={...s,[k]:value};})||changed;
+   }else if(k==="drinkSupplier"){
+    const reason=general||(linked.has(e.id)?"Saved Drinks PO requires individual review":!["To order"].includes(e.drinkOrder)?"Drinks order not editable":"");
+    changed=consider(k,e.drinkSupplier,value,reason,()=>{e.drinkSupplier=value;})||changed;
+   }else{
+    const b=e.bookings?.[k]||{},order=e[({CCG:"cclg",Linen:"linen",Ice:"ice",Furniture:"furniture"})[k]];
+    const status=effectiveBooking(view,e,k);
+    const before=k==="Linen"&&!b.supplierOverridden?(e.bookings?.CCG?.supplier||b.supplier):b.supplier;
+    let reason=general||(!bookingEditable.has(status)?"Booking not required, sent, confirmed or not editable":order?.finalised||order?.deliveries?.length?"Saved supplier PO requires individual review":"");
+    const linen=e.bookings?.Linen||{},linenStatus=effectiveBooking(view,e,"Linen");
+    const inherited=k==="CCG"&&!linen.supplierOverridden&&linenStatus!=="Not required";
+    const linenBefore=e.bookings?.CCG?.supplier||linen.supplier||"";
+    if(inherited&&linenBefore!==value){
+     if(!bookingEditable.has(linenStatus)||e.linen?.finalised||e.linen?.deliveries?.length)reason||="Inherited Linen booking requires individual review";
+     if(linenBefore&&!overwrite)reason||="Existing inherited Linen allocation retained";
+    }
+    changed=consider(k,before,value,reason,()=>{
+     e.bookings={...e.bookings,[k]:{...b,status,supplier:value,userSet:true,...(k==="Linen"?{supplierOverridden:true}:{})}};
+     if(inherited&&linenBefore!==value){
+      e.bookings.Linen={...linen,supplier:value};
+      add("Linen",linenBefore,value);
+     }
+    })||changed;
+   }
+  }
+  if(changed){
+   E.markChange(e,old.plannerId!==e.plannerId);
+   updates.set(e.id,e);
+  }
+ }
+ return {rows,updates};
+}
+async function batchAssignRoute(request,db,session,access){
+ const fields=batchFieldRights(session,access.role);
+ if(!fields.length)return fail("ROLE_FORBIDDEN",403);
+ if(request.method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+ let input;
+ try{
+  if(!String(request.headers.get("Content-Type")).includes("application/json"))return fail("JSON_REQUIRED",415);
+  const raw=await request.text();if(raw.length>32000)return fail("BATCH_TOO_LARGE",413);
+  input=JSON.parse(raw);
+ }catch{return fail("INVALID_BATCH");}
+ if(!input||!["preview","apply"].includes(input.action)||!Array.isArray(input.eventIds)||!input.eventIds.length||input.eventIds.length>200||
+  new Set(input.eventIds).size!==input.eventIds.length||input.eventIds.some(id=>typeof id!=="string"||!idPattern.test(id))||
+  !input.allocations||typeof input.allocations!=="object"||Array.isArray(input.allocations))return fail("INVALID_BATCH");
+ const allocations=Object.fromEntries(Object.entries(input.allocations));
+ if(!Object.keys(allocations).length||Object.keys(allocations).some(k=>!fields.includes(k))||
+  Object.values(allocations).some(v=>typeof v!=="string"||!v.trim()||v.length>160))return fail("INVALID_BATCH_ALLOCATION");
+ if(input.overwrite!==undefined&&typeof input.overwrite!=="boolean")return fail("INVALID_BATCH");
+ const overwrite=input.overwrite===true;
+ if(overwrite&&!can(session,"batchAssignOverwrite","edit"))return fail("ROLE_FORBIDDEN",403);
+ const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
+ if(input.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+ const selected=input.eventIds.map(id=>rec.data.events.find(e=>e.id===id));
+ if(selected.some(e=>!e||access.role==="Planner"&&!plannerOwnsEvent(session,e)))return fail("ROLE_FORBIDDEN",403);
+ const view=await projected(db,rec,access,masters);
+ for(const [k,v] of Object.entries(allocations))if(!batchChoices(view,k).some(([id])=>id===v))return fail("INVALID_BATCH_ALLOCATION");
+ const lockSQL="SELECT event_id FROM ops_event_sheet WHERE status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL UNION SELECT event_id FROM ops_event_section_release WHERE state='released' UNION SELECT planning_event_id AS event_id FROM ms_events WHERE status='approved'";
+ const locked=new Set(((await db.prepare(lockSQL).all()).results||[]).map(x=>x.event_id));
+ const linked=new Set((await links(db,selected)).keys());
+ const {rows,updates}=buildBatchAssignments(selected,allocations,{view,overwrite,locked,linked});
+ const displayRows=rows.map(r=>{
+  const e=selected.find(x=>x.id===r.eventId),choices=batchChoices(view,r.field);
+  const display=v=>choices.find(([id])=>id===v)?.[1]||v||"Unassigned";
+  return {...r,label:BATCH_FIELDS[r.field],eventNo:e.no,date:e.date,venue:view.venues.find(v=>v.id===e.venueId)?.name||"",before:display(r.before),after:display(r.after)};
+ });
+ const reviewKey=await sha256Hex(JSON.stringify([session.id,rec.revision,input.eventIds,allocations,overwrite,rows,displayRows]));
+ const summary={ok:true,reviewKey,rows:displayRows,changedEvents:updates.size,changedFields:rows.filter(x=>x.status==="change").length,skippedFields:rows.filter(x=>x.status==="skipped").length};
+ if(input.action==="preview")return json(summary);
+ if(input.reviewKey!==reviewKey)return fail("BATCH_PREVIEW_CHANGED",409);
+ if(!updates.size)return fail("NO_BATCH_CHANGES",409);
+ const data={...rec.data,events:rec.data.events.map(e=>updates.get(e.id)||e)};
+ const changedIds=JSON.stringify([...updates.keys()]);
+ const drinkIds=JSON.stringify(rows.filter(r=>r.field==="drinkSupplier"&&r.status==="change").map(r=>r.eventId));
+ // Compare-and-swap the workbook and recheck concurrent releases/PO creation in the same write.
+ const result=await db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=? WHERE singleton=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM ("+lockSQL+") locks WHERE locks.event_id IN (SELECT value FROM json_each(?))) AND NOT EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE event_id IN (SELECT value FROM json_each(?)))")
+  .bind(JSON.stringify(data),session.id,Math.floor(Date.now()/1000),rec.revision,changedIds,drinkIds).run();
+ if(!result.meta?.changes)return fail("BATCH_PREVIEW_CHANGED",409);
+ return json({...summary,applied:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+}
+
 export async function planningRoute(request,env,session,csrfOkay,access){
  const u=new URL(request.url),db=env.DB,method=request.method;
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
@@ -918,6 +1046,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  const cclgPath=u.pathname.match(/^\/api\/planning\/cclg(?:\/([a-z0-9-]{1,64})(\/mail)?)?$/i);
  if(cclgPath)return standaloneCCLG(request,env,session,access,cclgPath);
  if(!access.role||!can(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+ if(u.pathname==="/api/planning/batch-assign")return batchAssignRoute(request,db,session,access);
  if(u.pathname==="/api/planning/mail"){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!can(session,"planning","edit")&&!can(session,"orders","edit"))return fail("ROLE_FORBIDDEN",403);
@@ -953,7 +1082,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    }
    const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
    if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
-   return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports")},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)},create?201:200);
+   return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)},create?201:200);
   }catch(e){return fail(e.message||"INVALID_EVENT");}
  }
  if(eventPath&&method==="PATCH"){
@@ -979,7 +1108,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
     const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
     if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
-    return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports")},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+    return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
    }catch(e){return fail(e.message||"INVALID_EVENT");}
  }
  if(eventPath&&method==="GET"){
@@ -1036,7 +1165,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
  if(method==="POST"&&(!["OPM","GM"].includes(access.role)||!can(session,"planning","edit")))return fail("ROLE_FORBIDDEN",403);
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
- if(method==="GET")return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports")},revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters)});
+ if(method==="GET")return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters)});
  let raw,data,payload;
  try{
   if(!String(request.headers.get("Content-Type")).includes("application/json"))return fail("JSON_REQUIRED",415);
@@ -1062,5 +1191,5 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  const epoch=Math.floor(Date.now()/1000);
  const result=await db.prepare("INSERT INTO weekly_planning_state(singleton,revision,payload,updated_by,updated_at) SELECT 1,?,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE weekly_planning_state.revision=?").bind(rec.revision+1,payload,session.id,epoch,rec.revision,rec.revision,rec.revision).run();
  if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
- return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports")},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+ return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
