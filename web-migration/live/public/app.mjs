@@ -104,7 +104,10 @@ function showWorkspaceTabs(group,activeId=""){
   }
  }
  function showTool(active){
-  $("selected-event-return").hidden=!active||active==="dashboard-home"||active==="planning-workspace"||!selectedPlanningEvent;
+  if(active==="dashboard-home"||!active||active==="ops-event-workspace")eventWorkspaceReturnId="";
+  $("selected-event-return").hidden=!active||active==="dashboard-home"||(!eventWorkspaceReturnId&&active==="planning-workspace")||!selectedPlanningEvent;
+  const returnButton=$("selected-event-return").querySelector("button");
+  if(returnButton)returnButton.textContent=eventWorkspaceReturnId?"← Return to Event Sheet":"← Return to Weekly Planning / selected event";
   if(selectedPlanningEvent)$("selected-event-caption").textContent=[selectedPlanningEvent.no,selectedPlanningEvent.date,selectedPlanningEvent.venue].filter(Boolean).join(" · ");
   if(active!=="po-workspace")poUI.leave();
   if(active!=="recipe-catalogue")drinksPackages.close();
@@ -309,7 +312,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   say("Planning workspace: "+e.message);
  }
 }
-let openedWorkspace=false,selectedPlanningEvent=null;
+let openedWorkspace=false,selectedPlanningEvent=null,eventWorkspaceReturnId="";
 function rememberPlanningEvent(e){selectedPlanningEvent=e?{id:e.id,planId:e.planId||null,no:e.no||e.id,date:e.date||"",venue:e.venue||e.venueName||""}:null;}
 function openDashboardHome(){
  if(!signedIn)return;
@@ -329,6 +332,7 @@ async function openSelectedEventTask(task,e){
 async function returnToSelectedPlanningEvent(){
  const selected=selectedPlanningEvent;
  if(!signedIn)return;
+ if(eventWorkspaceReturnId&&selected?.id===eventWorkspaceReturnId&&!$("open-ops-event-sheet").hidden){const id=eventWorkspaceReturnId;eventWorkspaceReturnId="";showTool("ops-event-workspace");await operations.open("event",id);return;}
  if(!$("open-planning").hidden){await openPlanningPanel("Plan",selected?.planId||null);if(selected)await planningUI?.selectEvent(selected.id);}
  else openDashboardHome();
 }
@@ -665,7 +669,7 @@ function eventWorkspaceTaskAllowed(task,e){
 }
 async function eventWorkspaceTask(task,e){
  if(!eventWorkspaceTaskAllowed(task,e))throw Error("Event action unavailable.");
- rememberPlanningEvent(e);
+ rememberPlanningEvent(e);eventWorkspaceReturnId=e.id;
  if(["packages","finance","kitchen","dispatch"].includes(task)){await openSelectedEventTask(task,e);return;}
  await openPlanningPanel("Plan",e.planId||null);
  if(!planningUI)throw Error("Planning editor unavailable.");
