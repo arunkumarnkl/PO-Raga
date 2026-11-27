@@ -973,7 +973,7 @@ async function verify(){
   assert.equal(await deletePermission.isChecked(),false);
   adminPage.once("dialog",d=>d.accept());
   await adminPage.getByRole("button",{name:"Save permissions",exact:true}).click();
-  await adminPage.getByText("Permissions saved for Planner.",{exact:true}).waitFor();
+  await adminPage.getByText("Permissions saved for Planner · Planning + PO.",{exact:true}).waitFor();
   assert.equal(roleSave.role,"Standard user");
   assert.ok(!roleSave.permissions.orders.includes("delete"));
   await adminPage.locator('[data-admin-tab="users"]').click();
