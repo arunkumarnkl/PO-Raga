@@ -28,7 +28,7 @@ export function combineTaskSummaries(pages){
  return {counts,owners:[...owners.values()].sort((a,b)=>b.overdue-a.overdue||b.open-a.open||a.key.localeCompare(b.key))};
 }
 export function sameSummaryScope(first,next,expectedPage){
- return next.page===expectedPage&&first.view===next.view&&first.scope===next.scope&&first.range.from===next.range.from&&first.range.to===next.range.to&&first.totalEvents===next.totalEvents&&first.planningRevision===next.planningRevision&&first.deadlineRevision===next.deadlineRevision&&first.today===next.today;
+ return next.page===expectedPage&&first.view===next.view&&first.scope===next.scope&&first.range.from===next.range.from&&first.range.to===next.range.to&&first.totalEvents===next.totalEvents&&first.planningRevision===next.planningRevision&&first.deadlineRevision===next.deadlineRevision&&first.ownerDeadlineRevision===next.ownerDeadlineRevision&&first.today===next.today;
 }
 export function taskMatchesStatus(task,status){
  return status==="all"||status==="overdue"&&task.overdue===true||status==="today"&&task.dueToday===true||status==="review"&&task.status==="Needs review"||status==="no-deadline"&&!task.dueDate;
