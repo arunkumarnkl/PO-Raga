@@ -399,7 +399,7 @@ const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol
 // Restricted caller supplies already authorised, paged events. Return only task status inputs.
 export async function operationalTaskSources(db,rec,events){
  if(!events.length)return new Map();
- const d=rec.data,masters=await loadLookupMasters(db),linked=await links(db,events);
+ const d=rec.data,masters=await masterData(db),linked=await links(db,events);
  const venues=[...masters.venues,...(d.temporaryVenues||[])].map(v=>pickVenue(v,d));
  const view={...d,venues};
  return new Map(await Promise.all(events.map(async e=>{
