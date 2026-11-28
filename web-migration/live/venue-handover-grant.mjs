@@ -66,3 +66,21 @@ export async function revokeVenueGrant(db,{eventId,expectedGrantRevision,actor})
  const [result]=await db.batch([write,audit]);
  return result.meta?.changes?{ok:true,revision,revoked:true}:{ok:false,error:"REVISION_CONFLICT",status:409};
 }
+
+ // Keep issuance closed until the public reader is integrated and reviewed.
+export const VENUE_PUBLIC_READER_READY=false;
+export function venueSharingEnabled(env,origin){
+ return VENUE_PUBLIC_READER_READY&&venueGrantOriginAllowed(env.VENUE_HANDOVER_ORIGIN,origin);
+}
+export async function readVenueGrant(db,eventId){
+ return db.prepare("SELECT event_id,revision,recipient_revision,sheet_revision,snapshot_hash,expires_at,revoked_at FROM ops_venue_handover_grant WHERE event_id=?").bind(eventId).first();
+}
+export function venueGrantManagementView(row,context,enabled,now=Math.floor(Date.now()/1000)){
+ const current=venueGrantCurrent(row,context,now);
+ const status=!row?"not-issued":row.revoked_at!=null?"revoked":row.expires_at<=now?"expired":current?"current":"review-required";
+ const eligible=!!context.snapshot&&context.sheet?.status==="Final"&&!!context.sheet.planner_approved_at&&!!context.sheet.client_approved_at&&recipientStatus(context.recipient,context.snapshot,context.sheet.revision)==="reviewed"&&!!venueGrantExpiry(context.eventDate,now);
+ return {revision:row?.revision||0,status,expiresAt:row?.expires_at||null,sharingEnabled:enabled===true,canIssue:enabled===true&&eligible,canRevoke:!!row&&row.revoked_at==null,recipientRevision:context.recipient?.revision||0,snapshotHash:context.snapshot?.snapshotHash||null};
+}
+export function validVenueGrantRevocation(input){
+ return !!input&&typeof input==="object"&&!Array.isArray(input)&&Object.keys(input).length===3&&input.action==="revoke"&&input.confirm===true&&int(input.expectedGrantRevision)&&input.expectedGrantRevision>0;
+}
