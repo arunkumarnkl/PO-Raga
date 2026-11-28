@@ -1,3 +1,4 @@
+import {taskEventScope,taskDateRange,projectEventTasks} from "./event-task-overview.mjs";
 import {validVenueMailInput,venueMailReview,submitVenueMail} from "./venue-handover-email.mjs";
 import {venueSharingEnabled,readVenueGrant,venueGrantManagementView,validVenueGrantRevocation,issueVenueGrant,revokeVenueGrant} from "./venue-handover-grant.mjs";
 import {venueReviewSnapshot,readVenueRecipient,venueRecipientView,saveVenueRecipient,revokeVenueRecipient} from "./venue-handover-recipient.mjs";
@@ -214,6 +215,27 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ if(path==="/api/ops/tasks"){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  const view=u.searchParams.get("view")||"planner";
+  const plannerView=view==="planner",financeView=view==="finance";
+  if(!permitted(session,"planning")||!(plannerView&&["Planner","OPM","GM"].includes(access.role)&&session.policyRole!=="Bartenders"&&permitted(session,"eventSheets")||financeView&&isFinance(access)))return fail("ROLE_FORBIDDEN",403);
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const range=taskDateRange(today,u.searchParams.get("from"),u.searchParams.get("to"));
+  const pageRaw=u.searchParams.get("page")||"0";
+  if(!range||!/^\d{1,6}$/.test(pageRaw))return fail("INVALID_TASK_RANGE");
+  const page=Number(pageRaw),rec=await state(db),pageSize=40;
+  const events=taskEventScope(rec.data.events,access.role,session).filter(e=>typeof e.date==="string"&&e.date>=range.from&&e.date<=range.to).sort((a,b)=>a.date.localeCompare(b.date)||String(a.no||a.id).localeCompare(String(b.no||b.id))||a.id.localeCompare(b.id));
+  const visible=events.slice(page*pageSize,(page+1)*pageSize),ids=visible.map(e=>e.id);
+  const maps=plannerView?await readSectionRows(db,ids):null;
+  const extras=financeView&&ids.length?(await db.prepare("SELECT id,event_id,client_status,billing_status FROM ops_finance_extras WHERE event_id IN ("+ids.map(()=>"?").join(",")+") AND (client_status IN ('Draft','Sent') OR (client_status='Accepted' AND billing_status='Unbilled'))").bind(...ids).all()).results||[]:[];
+  const tasks=(await Promise.all(visible.map(async e=>{
+   const sheet=maps?.sheets.get(e.id)||null,models=plannerView&&sheet?await sectionModels(e,sheet,maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id)):[];
+   return projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView});
+  }))).flat();
+  return reply({ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,tasks,readOnly:true});
+ }
+
  const venueMailPath=path.match(/^\/api\/ops\/venue-handover-mail\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,9})$/i);
  if(venueMailPath){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
