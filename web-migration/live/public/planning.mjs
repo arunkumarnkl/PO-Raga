@@ -654,17 +654,18 @@ function print(kind,e) {
 }
 const venueSymbol=x=>({"Provided":"Y","Not provided":"X","Limited":"LTD","Unknown":"N/A"})[x]||"N/A";
 function venueView(){
-  const heads=["Venue","Hire type","Staffing tier","Halls","Hall profiles",...state.fields];
+  const displayFields=E.venueDisplayFields(state.fields);
+  const heads=["Venue","Hire type","Staffing tier","Halls","Hall profiles",...displayFields];
   const hallNames=[...new Set(state.venues.flatMap(v=>v.halls||[]))].sort((a,b)=>a.localeCompare(b,"en-GB"));
   const filters={1:["hire",[["","All hire types"],...E.HIRE.filter(Boolean)]],2:["tier",[["","All staffing tiers"],"Regular","Premium"]],3:["hall",[["","All halls"],...hallNames]]};
   const body=state.venues.filter(v=>
     (!venueFilters["@hire"]||v.hire===venueFilters["@hire"]||v.hallProfiles?.some(h=>h.hire===venueFilters["@hire"]))&&
     (!venueFilters["@tier"]||v.band===venueFilters["@tier"]||v.hallProfiles?.some(h=>h.band===venueFilters["@tier"]))&&
     (!venueFilters["@hall"]||v.halls.includes(venueFilters["@hall"]))&&
-    E.facilityProfile(v,state.fields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
+    E.facilityProfile(v,displayFields).facilities.every(f=>!venueFilters[f.name]||venueFilters[f.name]===f.status)).map(v=>{
     const data=(op,key)=>`data-venue-id="${html(v.id)}" data-venue-edit="${op}"${key?` data-facility="${html(key)}"`:""}`;
     const selector=(choices,value,op,label,key)=>`<select ${data(op,key)} aria-label="${html(v.name+" "+label)}">${options(choices,value)}</select>`;
-    const facets=E.facilityProfile(v,state.fields).facilities;
+    const facets=E.facilityProfile(v,displayFields).facilities;
     return `<tr>${td(`<strong>${html(v.name)}</strong>`)}${td(selector(E.HIRE,v.hire,"hire","hire type"))}
       ${td(selector(["","Regular","Premium"],v.band,"band","staffing tier"))}
       ${td(`<input ${data("halls")} aria-label="${html(v.name+" halls")}" maxlength="200" value="${html(v.halls.join(", "))}">`)}
@@ -712,7 +713,8 @@ function editHallProfile(v,hallName=""){
   });
 }
 function batchVenue(){
-  const columns=[["hire","Hire type"],["band","Staffing tier"],["halls","Halls"],...state.fields.map(f=>["status|"+f,f+" availability"]),...state.fields.map(f=>["amount|"+f,f+" quantity"])];
+  const displayFields=E.venueDisplayFields(state.fields);
+  const columns=[["hire","Hire type"],["band","Staffing tier"],["halls","Halls"],...displayFields.map(f=>["status|"+f,f+" availability"]),...displayFields.map(f=>["amount|"+f,f+" quantity"])];
   form("Batch edit a venue column",fields(select("column","Column",columns,"hire",'aria-label="Column"'))+
     '<div id="venue-batch-value"></div><label><input type="checkbox" id="venue-all"> Select all venues</label>'+
     state.venues.map(v=>`<label class="sub"><input type="checkbox" name="venue" value="${html(v.id)}"> ${html(v.name)}</label>`).join(""),f=>{
