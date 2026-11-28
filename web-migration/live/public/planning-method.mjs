@@ -329,12 +329,13 @@ function actualShift(row){
  if(pause>length)throw Error("Break duration cannot be longer than the shift.");
  return {clockMinutes:length,breakMinutes:pause,minutes:(length-pause)*count};
 }
-function staffCalc(s,e){
+const usesSessionStaffBasis=e=>Array.isArray(e.floorBasis)&&e.floorBasis.some(x=>!x.synced||x.hasLayout||x.configuredTables>0||!!x.style);
+ function staffCalc(s,e){
  const opts=e.calc||{},v=E.venueFor(s,e),band=v?.band||"",m=cleanStaffMatrix(s.staffMatrix);
  const paxBy=k=>e.sessions.find(x=>norm(x.name)===norm(k))?.pax||0;
  const dinner=paxBy("Dinner"),lunch=paxBy("Lunch"),bf=paxBy("Breakfast");
  const rows=[],missing=[];
- if(Array.isArray(e.floorBasis)){
+ if(usesSessionStaffBasis(e)){
   let tables=0;
   for(const basis of e.floorBasis){
    if(!basis.pax)continue;
@@ -342,7 +343,8 @@ function staffCalc(s,e){
    if(!basis.synced){missing.push(basis.session+": sync Event Sheet guest/hall changes to Planning.");continue;}
    if(["table service","plated"].includes(style)){
     const n=basis.complete&&basis.tables>0?basis.tables:!basis.hasLayout&&basis.configuredTables>0?basis.configuredTables:0;
-    if(!band||!n){missing.push(basis.session+": confirm venue staffing tier and session table count.");continue;}
+    if(basis.complete&&basis.hasLayout&&basis.tables===0){missing.push(basis.session+": table service conflicts with a theatre-only layout. Confirm service style or dining tables.");continue;}
+     if(!band||!n){missing.push(basis.session+": confirm venue staffing tier and session table count.");continue;}
     const near=Math.floor(n/2),far=n-near,premium=band==="Premium",staff=Math.ceil(premium?n*m.premiumRatio:near*m.regularNearRatio+far*m.regularFarRatio);
     tables+=n;rows.push({name:basis.session+" table service",session:basis.session,staff,minutes:staff*m.dinnerServiceMinutes+n*((premium?m.premiumSetupMinutes:m.regularSetupMinutes)+(premium?m.premiumClearMinutes:m.regularClearMinutes)),formula:n+" session tables · existing table-service matrix"});
    }else if(name==="lunch"&&style==="buffet"){const staff=Math.ceil(basis.pax/m.lunchGuests);rows.push({name:"Lunch buffet",session:basis.session,staff,minutes:staff*m.lunchMinutes,formula:basis.pax+" guests ÷ "+m.lunchGuests});}
@@ -428,6 +430,6 @@ function suggestedShift(e,kind,count){
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,actualShift,usesSessionStaffBasis,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);
