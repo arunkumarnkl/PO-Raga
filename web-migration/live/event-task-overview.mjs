@@ -56,9 +56,24 @@ export function projectOperationalTasks(event,source){
  }
  // Supplier flags are saved operational declarations, not proof of mail delivery.
  for(const [kind,booking] of [["Drinks",null],["CCLG","CCG"],["Linen","Linen"],["Furniture","Furniture"],["Ice","Ice"]]){
-  if(source.externalOrders?.[kind]!==true)continue;
   const status=booking?source.bookingStatus?.[booking]:event.drinkOrder;
   const key=kind.toLowerCase();
+  // Individual evidence applies to finalised non-Drinks orders. Legacy category flags
+  // remain unchanged and cannot complete a supplier task without current evidence.
+  if(kind!=="Drinks"&&source.supplierTasks){
+   if(source.supplierTasks.unresolved.includes(kind))add("supplier-send:"+key+":unresolved","Resolve "+kind+" supplier routing","Needs review");
+   for(const row of source.supplierTasks.orders.filter(o=>o.kind===kind)){
+    if(row.status==="confirmed")continue;
+    const suffix=key+":"+encodeURIComponent(row.supplierKey),label=kind+" · "+row.supplier;
+    const uncertain=["ambiguous","pending-review"].includes(row.mailState);
+    if(row.status==="revoked"||uncertain)add("supplier-confirmation:"+suffix,"Review confirmation · "+label,"Needs review");
+    else if(row.mailState==="submitted")add("supplier-confirmation:"+suffix,"Follow up confirmation · "+label,"Pending");
+    else if(["Order sent","Confirmed"].includes(status))add("supplier-confirmation:"+suffix,"Verify current supplier confirmation · "+label,"Needs review");
+    else add("supplier-send:"+suffix,"Submit supplier order · "+label,status==="Supplier assigned"?"Pending":"Needs review");
+   }
+   continue;
+  }
+  if(source.externalOrders?.[kind]!==true)continue;
   if(status==="Confirmed")continue;
   if(status==="Order sent")add("supplier-confirmation:"+key,"Follow up "+kind+" supplier confirmation","Pending");
   else if(status==="Not required"||!["To order","Supplier assigned","To assign","Check availability"].includes(status))add("supplier-send:"+key,"Review "+kind+" supplier order status","Needs review");
