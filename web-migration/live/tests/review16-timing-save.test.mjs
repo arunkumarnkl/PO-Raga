@@ -14,9 +14,9 @@ test("confirmed draft meal timing changes both sources without changing manual a
 });
 test("ambiguous sessions, invalid times and incomplete overnight mappings are rejected",()=>{
  assert.equal(prepareMealTiming(event,{itinerary:[sheet.itinerary[0],sheet.itinerary[0]]},input).error,"DUPLICATE_MEAL_TIMINGS");
- assert.equal(prepareMealTiming(event,sheet,{...input,endDay:1}).error,"OVERNIGHT_SAVE_NOT_READY");
+ assert.equal(prepareMealTiming(event,sheet,{...input,endDay:1}).error,"INVALID_MEAL_TIMING");
  assert.equal(prepareMealTiming(event,sheet,{...input,end:"11:00"}).error,"INVALID_MEAL_TIMING");
- assert.equal(prepareMealTiming(event,sheet,{...input,session:"Dinner"}).error,"SESSION_TIMING_MAPPING_NOT_READY");
+ assert.equal(prepareMealTiming(event,sheet,{...input,session:"Dinner"}).error,"MEAL_SESSION_NOT_UNIQUE");
 });
 test("stale and approved drafts reject before database writes",async()=>{
  const db={prepare(){throw Error("unexpected DB access")}};

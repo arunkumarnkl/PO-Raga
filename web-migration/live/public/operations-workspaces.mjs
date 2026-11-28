@@ -572,7 +572,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
   const itineraryRows=itinerary.map((x,i)=>'<tr data-itinerary-row="'+i+'">'+
    '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"></td>'+
-   '<td><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"></td>'+
+   '<td><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"><label><input name="itinNextDay" type="checkbox" aria-label="Itinerary finish next day"'+(x.endDay===1?' checked':'')+'> +1 day</label></td>'+
    '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"></td>'+
    '<td><select name="itinSession" aria-label="Related meal">'+opt("","General",x.session||"")+optionList(sessionNames,x.session)+'</select></td>'+
    '<td><input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"></td>'+
@@ -606,14 +606,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const counts=Object.entries(source.staffing?.counts||{}).filter(([k,v])=>Number(v)>0).map(([k,v])=>esc(k)+": "+esc(v)).join(" · ");
   const hallsKnown=[...new Set([e.hall,...origin.map(s=>s.hall)].filter(Boolean))];
   const timing=source.sharedTiming, timingLabels={valid:"Ready for review",missing:"Missing start / finish","confirm-next-day":"Confirm next-day finish",conflict:"Different saved timings — review both",invalid:"Invalid timing — review"};
-  const timingText=x=>[x?.start||"—",x?.end||"—"].join(" – ");
+  const timingText=x=>[x?.start||"—",x?.end||"—"].join(" – ")+(x?.endDay===1?" (+1 day)":"");
   const timingRows=(timing?.sessions||[]).map(x=>{
-   const editable=timing.canSave&&["Breakfast","Lunch"].includes(x.session)&&x.matchCount<=1;
+   const editable=timing.canSave&&x.supported&&x.matchCount<=1;
    const start=x.candidate?.start||"",end=x.candidate?.end||"";
-   const edit=editable?'<div class="ops-shared-timing-controls" data-shared-timing-row="'+esc(x.session)+'"><input type="time" data-shared-start aria-label="'+esc(x.session+" start")+'" value="'+esc(start)+'"><input type="time" data-shared-end aria-label="'+esc(x.session+" finish")+'" value="'+esc(end)+'"><button type="button" class="secondary" data-ops-action="save-shared-timing">Save both</button></div>':"";
+   const edit=editable?'<div class="ops-shared-timing-controls" data-shared-timing-row="'+esc(x.session)+'"><input type="time" data-shared-start aria-label="'+esc(x.session+" start")+'" value="'+esc(start)+'"><input type="time" data-shared-end aria-label="'+esc(x.session+" finish")+'" value="'+esc(end)+'"><label><input type="checkbox" data-shared-next-day aria-label="Finish next day"'+(x.candidate?.endDay===1?' checked':'')+'> +1 day</label><button type="button" class="secondary" data-ops-action="save-shared-timing">Save both</button></div>':"";
    return '<tr><td>'+esc(x.session)+'</td><td>'+esc(x.hall)+'</td><td>'+esc(timingText(x.planning))+'</td><td>'+esc(x.matchCount>1?"Multiple service rows":timingText(x.itinerary))+'</td><td>'+esc(timingLabels[x.status]||x.status)+'</td><td>'+edit+'</td></tr>';
   });
-  const timingReview=timingRows.length?'<details><summary>Shared timing review (saved values)</summary><p class="ops-work-note">Compare saved Planning and itinerary values. Same-day Breakfast and Lunch can be saved to both draft records. Save other Event Sheet changes first. For conflicts, enter both confirmed times. Other meals and next-day finishes remain review-only. Existing shifts and issued documents are not changed.</p>'+table(["Meal","Hall","Planning","Itinerary","Review","Confirmed start / finish"],timingRows)+'<p role="status" data-shared-timing-status></p></details>':"";
+  const timingReview=timingRows.length?'<details><summary>Shared timing review (saved values)</summary><p class="ops-work-note">Compare saved Planning and itinerary values. All six standard meals can be saved to both draft records. Save other Event Sheet changes first. For conflicts, enter both confirmed times; select +1 day for a finish after midnight. Dinner service is separate from main course and clearance. Overnight downstream calculations and issued document reissue still require review.</p>'+table(["Meal","Hall","Planning","Itinerary","Review","Confirmed start / finish"],timingRows)+'<p role="status" data-shared-timing-status></p></details>':"";
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
    '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
    '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingReview+
@@ -653,7 +653,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const value=(row,name)=>row.querySelector('[name="'+name+'"]')?.value||"";
   const field=name=>form.elements.namedItem(name)?.value||"";
   const itinerary=[...form.querySelectorAll("[data-itinerary-row]")].map(tr=>({
-   start:value(tr,"itinStart"),end:value(tr,"itinEnd"),activity:value(tr,"itinActivity"),session:value(tr,"itinSession"),
+   start:value(tr,"itinStart"),end:value(tr,"itinEnd"),...(tr.querySelector('[name="itinNextDay"]')?.checked?{endDay:1}:{}),activity:value(tr,"itinActivity"),session:value(tr,"itinSession"),
    hall:value(tr,"itinHall"),team:value(tr,"itinTeam"),notes:value(tr,"itinNotes")
   })).filter(x=>x.activity||x.start||x.end||x.notes);
   const hallSetup=[...form.querySelectorAll("[data-hall-row]")].map(tr=>({
@@ -1248,12 +1248,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const active=()=>state.mode==="event"&&state.eventId===id&&profile===getProfile()&&epoch===eventLoadEpoch&&root===host()&&!root.hidden;
     if(!active()||!form||!row||!timing?.canSave||!timingClean||timingClean.id!==id||timingClean.profile!==profile||timingClean.epoch!==epoch||timingClean.sheet!==JSON.stringify(state.sheet)||timingClean.form!==JSON.stringify(readEventForm(form)))throw Error("Save other Event Sheet changes and reopen the event before saving shared timings.");
     const session=row.dataset.sharedTimingRow,start=row.querySelector("[data-shared-start]").value,end=row.querySelector("[data-shared-end]").value;
-    if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)||start>=end)throw Error("Enter a valid same-day start and finish. Next-day saving is not available yet.");
+    const endDay=row.querySelector("[data-shared-next-day]").checked?1:0;
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start===end||(endDay===0?start>end:end>=start))throw Error("Enter a valid start and finish; confirm +1 day for an overnight finish.");
     busy=true;b.disabled=true;const layout=root.querySelector(".ops-work-layout"),wasInert=layout?.inert;
     if(layout)layout.inert=true;
     let saved=false;
     try{
-     const result=await call("/api/ops/shared-timing/"+encodeURIComponent(id),"POST",{session,start,end,endDay:0,confirm:true,expectedPlanningRevision:timing.planningRevision,expectedSheetRevision:state.sheet.sheet.revision});
+     const result=await call("/api/ops/shared-timing/"+encodeURIComponent(id),"POST",{session,start,end,endDay,confirm:true,expectedPlanningRevision:timing.planningRevision,expectedSheetRevision:state.sheet.sheet.revision});
      saved=true;timingClean=null;
      if(!active())return;
      await refresh();

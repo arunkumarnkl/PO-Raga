@@ -7,7 +7,7 @@ test("shared timing control uses matching server revisions and explicit eligible
  assert.ok(ops.includes("planningRevision:rec.revision"));
  assert.ok(ops.includes("source.sharedTiming.planningRevision=found.planningRevision"));
  assert.ok(ops.includes("!raw[PIN]&&!timingReleased"));
- assert.ok(ui.includes('timing.canSave&&["Breakfast","Lunch"].includes(x.session)&&x.matchCount<=1'));
+ assert.ok(ui.includes('timing.canSave&&x.supported&&x.matchCount<=1'));
  assert.ok(ui.includes("expectedPlanningRevision:timing.planningRevision,expectedSheetRevision:state.sheet.sheet.revision"));
 });
 test("shared timing save checks both form and source snapshot before write and guards re-render",()=>{
