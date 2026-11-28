@@ -315,6 +315,24 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const result=await recordTimingReview(db,event.id,rec.revision,await body(request),session.id);
   return reply(result,result.status||200);
  }
+ async function notifyReleasedAmendment(release,eventId){
+  if(!release?.released)return;
+  try{
+   const settings=await readHandoverSettings(db),affected=release.handover?.affectedDepartments||[];
+   const enabled=settings.automaticDepartments.filter(d=>affected.includes(d));
+   if(!enabled.length){release.email={enabled:0,submitted:0,review:0};return;}
+   const latest=await eventContext(db,session,access,eventId,false),maps=await readSectionRows(db,[eventId]),sheet=maps.sheets.get(eventId);
+   if(!latest||!canPlannerEdit(session,access,latest.event)||latest.planningRevision!==release.planningRevision||sheet?.revision!==release.sheetRevision||sheet.status!=="Final"){
+    release.email={enabled:enabled.length,submitted:0,review:enabled.length,reason:"HANDOVER_CHANGED_REVIEW_REQUIRED"};return;
+   }
+   const p=await progressForEvent(latest.event,sheet,maps.drafts.get(eventId),maps.releases,departmentScope(session,access,kitchen,permitted),false);
+   const [current]=await attachHandoverNotices(db,[p]);
+   if(current.handoverNotice?.kind!=="amendment"||current.handoverNotice.revision!==sheet.revision){
+    release.email={enabled:enabled.length,submitted:0,review:enabled.length,reason:"HANDOVER_CHANGED_REVIEW_REQUIRED"};return;
+   }
+   release.email=await automaticHandoverEmails(env,{eventId,sheet,planningRevision:latest.planningRevision,settings:{...settings,automaticDepartments:enabled},releaseRows:maps.releases,progress:current,actor:session.id,origin:u.origin});
+  }catch{release.email={reason:"HANDOVER_EMAIL_REVIEW_REQUIRED"};}
+ }
  const amendmentRetryPath=path.match(/^\/api\/ops\/event-amendment-release-retry\/([a-z0-9-]{1,64})$/i);
  if(amendmentRetryPath){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
@@ -323,6 +341,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const input=await body(request);
   if(!obj(input)||Object.keys(input).length!==2||!positive(input.baseRevision,100000)||!positive(input.expectedRevision,100000))return fail("INVALID_AMENDMENT_REVISION");
   const release=await tryReleaseAmendment(db,found.event,found.planningRevision,input.baseRevision,input.expectedRevision,session.id,{allowTiming:permitted(session,"planning","edit")&&permitted(session,"staffTiming","edit"),planningData:found.data});
+  await notifyReleasedAmendment(release,found.event.id);
   return reply({ok:true,release,message:release.released?"Approved amendment automatically released.":"Existing release retained: "+release.reason});
  }
  const amendmentApprovalPath=path.match(/^\/api\/ops\/event-amendment-approval\/([a-z0-9-]{1,64})$/i);
@@ -336,6 +355,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    // Approval receipt is durable even if the release attempt fails; never claim release without success.
    try{result.release=await tryReleaseAmendment(db,found.event,found.planningRevision,input.baseRevision,input.expectedRevision,session.id,{allowTiming:permitted(session,"planning","edit")&&permitted(session,"staffTiming","edit"),planningData:found.data});}
    catch{result.release={released:false,reason:"RELEASE_VALIDATION_UNAVAILABLE"};}
+   await notifyReleasedAmendment(result.release,found.event.id);
    result.message=result.release.released?"Approved amendment automatically released. Review affected staffing and issued documents before reissue.":"Both approvals recorded. Existing release retained: "+result.release.reason;
   }
   return reply(result,result.status||200);
