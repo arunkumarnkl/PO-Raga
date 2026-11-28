@@ -89,3 +89,18 @@ test("Planning and staffing display preserve zero dining tables from saved theat
  assert.ok(ui.includes('td(x.hasLayout?x.tables:x.configuredTables||"—")'));
  assert.ok(ui.includes("M.usesSessionStaffBasis(e)"));
 });
+
+test("Floor editor retains selection and layout history across draft redraws",()=>{
+ const ui=readFileSync(new URL("../public/event-seating-ui.mjs",import.meta.url),"utf8");
+ assert.ok(ui.includes("remembered.multi||[]"));
+ assert.ok(ui.includes("remembered.undo||[]"));
+ assert.ok(ui.includes("moveGroup(drag.positions"));
+ assert.ok(ui.includes('canvas.addEventListener("lostpointercapture",end)'));
+});
+test("Floor studio prints the saved revision only and clears draft history on reload",()=>{
+ const ui=readFileSync(new URL("../public/operations-workspaces.mjs",import.meta.url),"utf8");
+ assert.ok(ui.includes("Save the Floor Plan draft before printing."));
+ assert.ok(ui.includes("saved.sheet.revision!==sheet.revision"));
+ assert.ok(ui.includes("selected:\"\",undo:[],redo:[]"));
+ assert.ok(ui.includes("printPlan.dataset.floorStudioPrint"));
+});
