@@ -58,3 +58,42 @@ export async function venueAccessApi(request,env){
   return json(data,data.ok?200:404);
  }catch{return json(unavailable(),404);}
 }
+
+export function venueAccessPage(request,env){
+ const u=new URL(request.url);
+ if(request.method!=="GET"||!venueSharingEnabled(env,u.origin)||!env.DB)return json(unavailable(),404);
+ const nonce=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,"0")).join("");
+ const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ragasaan venue handover</title><style nonce="'+nonce+'">body{font:14px system-ui,sans-serif;margin:24px auto;padding:0 18px;max-width:1000px;color:#181818}h1{font-size:24px}h2{font-size:18px}label,input,button{display:block;margin:8px 0}input{width:min(100%,360px);padding:8px;box-sizing:border-box}button{padding:8px 14px}table{width:100%;border-collapse:collapse}td,th{padding:6px;text-align:left;border-bottom:1px solid #bbb;overflow-wrap:anywhere}section{overflow-x:auto}@media print{form,#status{display:none}}</style><h1>Ragasaan · Venue handover</h1><p>Enter the separate access code provided by your event planner.</p><form id="access" autocomplete="off"><label for="code">Access code</label><input id="code" type="password" required maxlength="39" autocomplete="off" spellcheck="false"><button type="submit">Open approved document</button></form><p id="status" role="status"></p><main id="document" hidden></main><script nonce="'+nonce+'">'+venuePageScript+'</script></html>';
+ return new Response(html,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
+}
+const venuePageScript=`
+"use strict";
+const token=location.hash.slice(1);history.replaceState(null,"",location.pathname);
+const form=document.getElementById("access"),code=document.getElementById("code"),status=document.getElementById("status"),output=document.getElementById("document"),submit=form.querySelector("button");
+function node(tag,value){const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value??"");return n;}
+function table(title,rows,columns){
+ if(!Array.isArray(rows)||!rows.length)return;
+ const section=node("section"),t=node("table"),head=node("thead"),hr=node("tr"),body=node("tbody");section.append(node("h2",title),t);t.append(head,body);head.append(hr);
+ for(const [,label] of columns)hr.append(node("th",label));
+ for(const r of rows){const tr=node("tr");for(const [key] of columns)tr.append(node("td",key==="endDay"?(r[key]===1?"Next day":""):r[key]));body.append(tr);}
+ output.append(section);
+}
+function show(p,expires){
+ output.replaceChildren(node("h2","Approved Event Sheet · Revision "+p.revision),node("p",[p.event.no,p.event.date,p.event.venue].join(" · ")),node("p",[p.event.type,"Arrival: "+(p.event.arrival||"Not recorded")].join(" · ")),node("p","Only approved venue information is shown. This is not the Venue Mis-en-place Sheet."));
+ table("Meal sessions",p.sessions,[["name","Meal"],["pax","Guests"],["hall","Hall"],["style","Service"]]);
+ table("Itinerary",p.itinerary,[["session","Meal"],["hall","Hall"],["activity","Activity"],["start","Start"],["end","Finish"],["endDay","Day"]]);
+ table("Hall setup",p.setup,[["session","Meal"],["hall","Hall"],["activity","Activity"],["tables","Tables"],["layout","Layout"]]);
+ output.hidden=false;status.textContent="Document opened. Access expires "+new Date(expires*1000).toLocaleString()+". Reopen for the latest approved revision.";
+}
+if(!/^[a-f0-9]{64}$/.test(token)){submit.disabled=true;status.textContent="This venue link is unavailable. Contact your event planner.";}
+form.addEventListener("submit",async e=>{
+ e.preventDefault();if(submit.disabled)return;
+ output.hidden=true;output.replaceChildren();submit.disabled=true;status.textContent="Checking access…";
+ const accessCode=code.value;code.value="";
+ try{
+  const r=await fetch("/api/venue-handover",{method:"POST",credentials:"omit",cache:"no-store",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({accessCode})});
+  const data=await r.json();if(!r.ok||!data.ok)throw Error("unavailable");show(data.document,data.expiresAt);
+ }catch{status.textContent="Venue access unavailable. Check the link and code or contact your event planner.";}finally{submit.disabled=false;}
+});
+window.addEventListener("pagehide",()=>{output.hidden=true;output.replaceChildren();code.value="";});
+`;
