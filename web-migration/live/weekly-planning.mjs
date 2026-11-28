@@ -1,3 +1,4 @@
+import {findVenueRegistration,retainRegisteredVenues,visiblePlanningVenues} from "./venue-registration.mjs";
 import {floorSessionBasis} from "./public/event-seating.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
@@ -73,8 +74,7 @@ export function reportEventIds(events,access){
  return [];
 }
 function temporaryFor(temporary=[],events){
- const visible=new Set(events.map(e=>e.venueId));
- return temporary.filter(v=>visible.has(v.id));
+ return visiblePlanningVenues(temporary,events);
 }
 // The archive must restrict rows and venue facets before paging. This is the
 // same assignment-first rule as plannerOwnsEvent, including owner fallback.
@@ -256,11 +256,12 @@ function cleanState(raw,prior,masters,admin){
  })):prior.plans;
  if(!plans.length)bad("Keep at least one planning period.");
  const previous=prior.temporaryVenues||[];
- const temporaryVenues=admin?unique(array(x.temporaryVenues??previous,1300).map(v=>({
+ const submittedVenues=admin?unique(array(x.temporaryVenues??previous,1300).map(v=>({
   id:key(v.id),name:txt(v.name,150)||bad("Enter a venue name."),halls:array(v.halls,30).map(s=>txt(s,65)),
   hire:select(v.hire,E.HIRE,""),temporary:true,facilities:{}
  }))):previous;
- if(temporaryVenues.some(v=>!v.id.startsWith("temp-")||masters.venues.some(m=>m.id===v.id)))bad("Invalid one-time venue.");
+ const temporaryVenues=retainRegisteredVenues(submittedVenues,previous,[...prior.events,...array(x.events,1300)]);
+ if(temporaryVenues.length>1300||temporaryVenues.some(v=>!v.id.startsWith("temp-")||masters.venues.some(m=>m.id===v.id)))bad("Invalid registered or one-time venue.");
  const allVenues=[...masters.venues,...temporaryVenues];
  const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(allVenues.map(v=>v.id));
  const workflow=cleanWorkflow(admin?(x.workflow??prior.workflow):prior.workflow,prior.workflow);
@@ -300,7 +301,7 @@ function cleanState(raw,prior,masters,admin){
  const gridRaw=dict(x.gridDefaults??prior.gridDefaults);
  const gridDefaults=admin?{width:select(gridRaw.width,["Fit","Standard","Wide"],"Standard"),spacing:select(gridRaw.spacing,["Compact","Standard","Roomy"],"Standard")}:prior.gridDefaults;
 
- return {cclgRules:admin?cleanCCLGRules(x.cclgRules??prior.cclgRules):prior.cclgRules||{},workflow,temporaryVenues:temporaryVenues.filter(v=>events.some(e=>e.venueId===v.id)),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
+ return {cclgRules:admin?cleanCCLGRules(x.cclgRules??prior.cclgRules):prior.cclgRules||{},workflow,temporaryVenues:retainRegisteredVenues(temporaryVenues,previous,events),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
 }
 async function masterData(db){
  const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
@@ -810,11 +811,12 @@ function chooseSheetVenue(data,masters,{venueId="",venueName=""}){
   return {venueId:found.id};
  }
  if(!name)bad("Choose an existing venue or enter a new one.");
- const same=existing.find(v=>sheetName(v.name)===sheetName(name));
- if(same)return {venueId:same.id};
+ const match=findVenueRegistration(existing,venueId,name);
+ if(match.error)bad(match.error);
+ if(match.venue)return {venueId:match.venue.id};
  if((data.temporaryVenues||[]).length>=1300)bad("TOO_MANY_TEMPORARY_VENUES");
  const id="temp-"+crypto.randomUUID();
- const newVenue={id,name,halls:[],hire:"",temporary:true,facilities:{}};
+ const newVenue={id,name,halls:[],hire:"",temporary:true,registered:true,facilities:{}};
  data.temporaryVenues=[...(data.temporaryVenues||[]),newVenue];
  return {venueId:id,temporaryVenue:newVenue};
 }
@@ -1119,9 +1121,9 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(create){
     const raw=input.event;
     if(!raw||rec.data.events.length>=1300||rec.data.events.some(e=>e.id===raw.id))return fail("INVALID_EVENT");
-    if(!rec.data.plans.some(p=>p.id===raw.planId)||!masters.venues.some(v=>v.id===raw.venueId))return fail("INVALID_EVENT");
+    const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,visible)].map(v=>pickVenue(v,rec.data));
+    if(!rec.data.plans.some(p=>p.id===raw.planId)||!venues.some(v=>v.id===raw.venueId))return fail("INVALID_EVENT");
     const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
-    const venues=masters.venues.map(v=>pickVenue(v,rec.data));
     const next=cleanEvent(staffingGuard({...raw,plannerId:access.role==="Planner"?session.planner_contact_id||"":raw.plannerId,cclg:undefined,linen:undefined},null,session),null,admin,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     if(next.manualNo&&rec.data.events.some(e=>String(e.no||"").toLowerCase()===String(next.no||"").toLowerCase()))return fail("EVENT_NUMBER_IN_USE");
     next.ownerAccountId=session.id;
