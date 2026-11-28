@@ -3,15 +3,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
+import {partitionPlanningAssets} from "./planning-asset-budget.mjs";
 const root=fileURLToPath(new URL("../public/",import.meta.url));
 const allowed=["index.html","app.mjs","admin-ui.mjs","hybrid-ui.mjs","po-ui.mjs","permissions.mjs","style.css",...["negroni","rob-roy","white-russian","espresso"].map(name=>"recipe-photos/"+name+".jpg")];
 const planning=["planning.html","planning-redirect.mjs","planning.css","planning.mjs","planning-engine.mjs","planning-method.mjs","planning-import.mjs"];
-const planningEncoded=JSON.stringify(Object.fromEntries(planning.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])));
-// Keep a bounded source-character budget for the public Planning inventory.
-// Staffing V2 measures 324603 encoded characters with LF line endings.
-// Allow a modest 330k cap; the Cloudflare deployment-size check is separate.
-const planningLimit=330000;
-if(planningEncoded.length>planningLimit)throw Error("Public Planning assets exceed Worker embedding limit ("+planningEncoded.length+" / "+planningLimit+" encoded characters)");
+const {coreEncoded,workspaceEncoded,sizes}=partitionPlanningAssets(Object.fromEntries(planning.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])));
 const internal=process.argv.includes("--internal");
 const output=process.argv.slice(2).find(arg=>arg!=="--internal");
 const map={};
@@ -34,7 +30,8 @@ const encoded=JSON.stringify(map);
 // than disabling it or removing existing assets.
 if(encoded.length>540000)throw Error("Public assets exceed Worker embedding limit (540k source cap)");
 fs.writeFileSync(output ? path.resolve(output) : fileURLToPath(new URL("../static-embedded.mjs",import.meta.url)),"// Generated from PUBLIC UI only; no private master data.\nexport const EMBEDDED_ASSETS="+encoded+";\nEMBEDDED_ASSETS[\"/\"]=EMBEDDED_ASSETS[\"/index.html\"];\n",{mode:0o600});
-if(!output)fs.writeFileSync(fileURLToPath(new URL("../planning-embedded.mjs",import.meta.url)),"// Public planning assets only.\nexport const PLANNING_ASSETS="+planningEncoded+";\n",{mode:0o600});
+if(!output)fs.writeFileSync(fileURLToPath(new URL("../planning-embedded.mjs",import.meta.url)),"// Public planning assets only.\nconst PLANNING_CORE="+coreEncoded+";\nconst PLANNING_WORKSPACE="+workspaceEncoded+";\nexport const PLANNING_ASSETS={...PLANNING_CORE,...PLANNING_WORKSPACE};\n",{mode:0o600});
 const admin=["appearance-preferences.mjs","price-import.mjs","products.css","email-config-ui.mjs","products-ui.mjs","cclg-engine.mjs","cclg-rules.mjs","cclg-ui.mjs","planning-report.mjs","drinks-package-master.mjs","drinks-package-ui.mjs","operations-theme.css","operations-dashboard.mjs","operations-menu-archive.mjs","menu-linked-library.mjs","menu-basic-workspace.mjs","menu-event-summary.mjs","drinks-reconciliation.mjs","admin-menu-ui.mjs","operations-workspaces.mjs","menu-designer-review.mjs","menu-renderer-preview-package.mjs","menu-renderer-direct.mjs","menu-staging-origin.mjs","menu-saved-draft.mjs","operations-workspaces.css","event-sheet-templates.mjs","event-seating.mjs","event-seating-ui.mjs","run-sheet-model.mjs","warehouse-guidance.mjs","yellow-zone.mjs","yellow-ui.mjs","food-recipe-ui.mjs","portfolio-ui.mjs","admin-additional-records-ui.mjs"];
 if(!output)fs.writeFileSync(fileURLToPath(new URL("../email-assets-embedded.mjs",import.meta.url)),"// Public Admin modules.\nexport const ADMIN_MODULE_ASSETS="+JSON.stringify(Object.fromEntries(admin.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])) )+";\n",{mode:0o600});
+console.log("Planning asset budget: core "+sizes.core+"/150000; workspace "+sizes.workspace+"/230000; combined "+sizes.total+"/380000.");
 console.log("Embedded "+allowed.length+" public UI files in Worker bundle; no data-master files included.");

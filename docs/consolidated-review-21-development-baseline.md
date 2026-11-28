@@ -112,3 +112,6 @@ Detect changed venue profile values server-side; calculate prior/new existing bo
 
 ## Review 21 hall facility inheritance
 Missing hall facility values inherit venue defaults; explicit Unknown and existing overrides retained; normalized duplicate hall names rejected on save. Booking defaults evaluate all occupied halls with To assign / Check availability priority. Existing Dry Hire rules remain authoritative. Nine isolated inheritance assertions passed; integration tests not run. Planning encoded asset size 329937 / 330000. Automatic booking defaults only; per-hall PO line routing and staffing tier calculations remain pending. No production operations.
+
+## Planning asset capacity
+Partition the existing seven public Planning assets into a 150k core and 230k workspace budget (380k combined). Keep original generated file, exported PLANNING_ASSETS map, URL keys, exact source bytes and Worker route/security behavior. Current encoded sizes: core 130772, workspace 199166, combined 329937. Six isolated byte-preservation and budget assertions passed; full build, compressed Worker size and browser tests remain pending. This is build-time grouping, not a runtime code-splitting or compression claim. No deployment.
