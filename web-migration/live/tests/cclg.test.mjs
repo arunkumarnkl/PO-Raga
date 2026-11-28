@@ -154,7 +154,8 @@ test("Linen PO opens with every linen product even when no quantity was calculat
  assert.match(html,/<th scope="col">Item<\/th><th scope="col">Product \/ variety<\/th><th scope="col">Route<\/th>/);
  for(const id of Object.keys(items).filter(id=>items[id][0]==="Linen"))
   assert.ok(html.includes('data-qty="'+id+'"'),"Linen row absent when there is no calculated quantity: "+id);
- assert.match(html,/value="UKLinen" selected>UKLinen<\/option>/);
+ assert.match(html,/value="__venue_profile__" selected>Auto · UKLinen<\/option>/);
+ assert.match(html,/value="UKLinen">UKLinen<\/option>/);
  assert.match(html,/value="Celebration">Celebration<\/option>/);
  assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Warehouse \/ Unit<\/option>/);
  assert.match(html,/placeholder="e.g. White, Damask"/);
@@ -179,7 +180,8 @@ test("CCLG glass selection is mapped internally to the correct SKU and routes li
  assert.match(html,/<th scope="col">Product \/ variety<\/th>/);
  assert.doesNotMatch(html,/Choose supplier|Choose glass SKU|Glass product and crate size/);
  assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Warehouse \/ Unit<\/option>/);
- assert.match(html,/value="Celebration" selected>Celebration<\/option>/);
+ assert.match(html,/value="__venue_profile__" selected>Auto · Celebration<\/option>/);
+ assert.match(html,/value="Celebration">Celebration<\/option>/);
  assert.match(html,/value="Second Hire" disabled>Second Hire<\/option>/);
  assert.match(html,/placeholder="e.g. Gold, Silver, Black"/);
  root.oninput({target:{tagName:"INPUT",type:"text",dataset:{id:"G100",line:"variety"},value:"Gold",checkValidity:()=>true,hasAttribute:()=>false}});
@@ -226,7 +228,8 @@ test("Dedicated Ice PO opens from a Planning event, prefills Unit bags and saves
  await click({step:"2"});
  assert.match(markup,/data-qty="IC10"/);
  assert.doesNotMatch(markup,/data-qty="LN10"|data-qty="FR14"/);
- assert.match(markup,/value="Warehouse \/ Unit" selected/);
+ assert.match(markup,/value="__venue_profile__" selected>Auto · Warehouse \/ Unit<\/option>/);
+ assert.match(markup,/value="Warehouse \/ Unit">Warehouse \/ Unit<\/option>/);
  await click({step:"3"});
  assert.match(markup,/Supplier \/ dispatch source/);
  await click({final:true});
