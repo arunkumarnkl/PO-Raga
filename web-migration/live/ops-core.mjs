@@ -6,6 +6,7 @@ import {listEventReleases,readEventRelease} from "./event-release-history.mjs";
 import {readAmendment,saveAmendment} from "./event-amendment-draft.mjs";
 import {recordAmendmentApproval} from "./event-amendment-approval.mjs";
 import {tryReleaseAmendment} from "./event-amendment-release.mjs";
+import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
@@ -247,6 +248,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,amendment:await readAmendment(db,found.event.id,base)});
   }
   const result=await saveAmendment(db,found.event.id,await body(request),session.id,found.planningRevision);
+  if(result.ok){
+   const base=await db.prepare("SELECT revision,payload FROM ops_event_sheet WHERE event_id=?").bind(found.event.id).first();
+   if(base?.revision===result.amendment.baseRevision)result.amendment.timingPreview=previewAmendmentTiming(found.event,JSON.parse(base.payload),result.amendment);
+  }
   return reply(result,result.status||200);
  }
  const releaseHistoryPath=path.match(/^\/api\/ops\/event-release-history\/([a-z0-9-]{1,64})(?:\/([1-9][0-9]{0,9}))?$/i);
@@ -722,6 +727,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     source.timingReview=await pendingTimingAlerts(db,found.event.id);
     source.releaseHistory=await listEventReleases(db,found.event.id);
     source.amendment=await readAmendment(db,found.event.id,prev);
+    if(source.amendment&&!source.amendment.stale)source.amendment.timingPreview=previewAmendmentTiming(found.event,raw,source.amendment);
     source.sharedTiming.canSave=!!prev&&prev.status==="Draft"&&prev.planner_approved_at==null&&prev.client_approved_at==null&&!raw[PIN]&&!timingReleased&&permitted(session,"planning","edit")&&permitted(session,"staffTiming","edit");
     const lookup=await loadLookupMasters(db);
     const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
