@@ -1137,7 +1137,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const p=r.events?.[0];state.sectionProgress=p;
    for(const bar of root.querySelectorAll("[data-section-actions]")){
     bar.replaceChildren();const m=p?.sections?.find(s=>s.id===bar.dataset.sectionActions);
-    const label=document.createElement("strong");label.textContent=m?m.label+" · "+m.status:"Progress unavailable";bar.append(label);
+    const label=document.createElement("strong");label.textContent=m?m.label+" · "+(m.status==="Complete"?"Y":"N"):"Progress unavailable";if(m){label.title=m.status;label.dataset.completion=m.status==="Complete"?"Y":"N";}bar.append(label);
     if(!m||!p.canEdit)continue;
     const locked=state.sheet?.sheet?.status==="Final";
     const add=(parent,action,caption,unit)=>{
@@ -1146,7 +1146,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(!locked)add(bar,"section-save","Save section");
     if(!m.units?.length)add(bar,"section-release","Complete & Release");
     for(const u of m.units||[]){
-     const row=document.createElement("div");row.className="ops-section-release-unit";const name=document.createElement("span");name.textContent=u.label+" · "+u.status;row.append(name);
+     const row=document.createElement("div");row.className="ops-section-release-unit";const name=document.createElement("span");name.textContent=u.label+" · "+(u.status==="Complete"?"Y":"N");name.title=u.status;name.dataset.completion=u.status==="Complete"?"Y":"N";row.append(name);
      if(!locked&&m.id!=="drinks")add(row,"section-save","Save "+u.label,u);
      add(row,"section-release","Complete & Release",u);bar.append(row);
     }
