@@ -22,7 +22,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  for(const s of sessions){
   const basis=event.cclgInputs?.floorBasis?.find(x=>x.session===s.name&&x.synced);
   const settings=order.sessions[s.name]||={style:["Table service","Plated","Thali"].includes(basis?.style)?"Table service":"Buffet",hall:"",qty:{}};
-  if(settings.tables==null)settings.tables=(basis?.complete&&basis.tables>0?basis.tables:null)??glassInputs.tables?.[s.name]??(Number(event.calc?.tables)||Math.ceil(s.pax/(Number(event.calc?.guestsPerTable)||12)));
+  if(settings.tables==null)settings.tables=(basis?.complete&&basis.hasLayout?basis.tables:null)??glassInputs.tables?.[s.name]??(Number(event.calc?.tables)||Math.ceil(s.pax/(Number(event.calc?.guestsPerTable)||12)));
  }
  const rows=categories.filter(c=>singleCategory?c===kind:c!=="Ice").flatMap(category=>Object.entries(items).filter(([,row])=>row[0]===category));
  for(const [id,[cat,,varieties,reusable]] of rows){
@@ -220,7 +220,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const f=venueFacility(venue,k);
    return `<span class="cclg-facility" title="${esc(f.note||"")}"><strong>${esc(k)}</strong> ${esc(f.status==="Unknown"?"Not recorded":f.status)}${f.amount?" · "+esc(f.amount):""}</span>`;
   }).join("")}</div></section>`;
-  const eventSetup=logisticsEditor()+table(["Session","Delivery hall","Guests","Tables"],sessions.map(row=>`<tr><th scope="row">${esc(row.name)}</th><td>${esc(hall(row)||"Not set")}</td><td class="num">${esc(row.pax)}</td><td class="num">${esc(col(row).tables)}</td></tr>`).join(""));
+  const eventSetup=logisticsEditor()+table(["Session","Delivery hall","Guests","PO tables","Saved floor plan"],sessions.map((row,j)=>{const f=event.cclgInputs?.floorBasis?.find(x=>x.session===row.name);return `<tr><th scope="row">${esc(row.name)}</th><td>${esc(hall(row)||"Not set")}</td><td class="num">${esc(row.pax)}</td><td class="num">${esc(col(row).tables)}</td><td>${f?.complete&&f.hasLayout?`${esc(f.chairs)} seats · ${esc(f.roundTables)} round/cabaret · ${esc(f.rectangularTables)} rectangular${!ice&&Number(col(row).tables)!==f.tables?` <button type="button" data-apply-floor-basis="${j}">Apply ${esc(f.tables)} tables</button>`:""}`:f?.hasLayout?"Review guest/hall mismatch or incomplete seating":"No complete saved layout"}</td></tr>`;}).join(""))+`<p class="muted">Floor plan counts are references for equipment and linen. Confirm table dimensions, chair type and supplier availability before ordering. Existing manual quantities are retained.</p>`;
   const services=ice?facilities+switcher+`<div class="cclg-form"><label>Delivery hall${field(i,"hall",hall(s),"text")}</label></div>`:facilities+switcher+`<div class="cclg-form"><label>Service style<select data-i="${i}" data-p="style">${options(Object.keys(rules).map(k=>[k,k]),c.style)}</select></label><label>Tables${field(i,"tables",c.tables)}</label><label>Delivery hall${field(i,"hall",hall(s),"text")}</label></div><div class="cclg-toggles">${check(i,"coffee","Tea & coffee",c.coffee)}${check(i,"dessert","Dessert crockery & cutlery",c.dessert)}${check(i,"lassi","Lassi",c.lassi)}${c.style==="Table service"?check(i,"buffetDessert","Buffet dessert",c.buffetDessert):""}${c.style==="Buffet"&&/lunch|dinner/i.test(s.name)?check(i,"thali","Thali service",c.thali)+(c.thali?`<label>Thali type<select data-i="${i}" data-p="thaliType">${options(thaliTypes.map(t=>[t,t]),c.thaliType||"Steel")}</select></label><label>Katoris per Thali (editable)${field(i,"katori",c.katori??defaultKatoriPerThali(c.thaliType||"Steel"))}</label>`:""):""}${c.style==="Bowl food"?"<label>White bowls"+field(i,"white",c.white||0)+"</label><label>Coloured bowls"+field(i,"colour",c.colour||0)+"</label>":""}</div><div class="cclg-reuse-settings"><label><input type="checkbox" data-reuse-service ${order.reuseService?"checked":""}> Service equipment re-used for all sessions</label><p class="muted">For approved items such as water jugs, trays and tubs in the same hall. Different halls are ordered separately.</p></div>`;
   const quantities=step===2?calculate():null;
   if(!quantities)calculate(false);
@@ -323,6 +323,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   root.onclick=async ev=>{
    const t=ev.target.closest("button");
    if(!t||busy||!valid())return;
+   if(t.hasAttribute("data-apply-floor-basis")){const row=sessions[Number(t.dataset.applyFloorBasis)],f=event.cclgInputs?.floorBasis?.find(x=>x.session===row?.name&&x.complete&&x.hasLayout);if(f&&confirm("Apply the saved floor plan table count to this draft? Review calculated quantities before saving. Manual quantities are retained.")){col(row).tables=f.tables;render();}return;}
    if(t.hasAttribute("data-add-category")){
     const category=t.dataset.addCategory;
     if(!categories.includes(category)||singleCategory&&category!==kind||!singleCategory&&category==="Ice")return;
