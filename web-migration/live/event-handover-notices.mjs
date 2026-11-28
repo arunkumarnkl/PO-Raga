@@ -11,7 +11,10 @@ export function projectHandoverNotice(progress,receipt){
  const review=new Set(released.filter(id=>visible.get(id).status!=="Complete"));
  for(const r of data.withheld)if(r?.reason==="REVIEW_REQUIRED"&&visible.has(r.id)&&visible.get(r.id).status!=="Complete")review.add(r.id);
  if(!current.length&&!review.size)return null;
- return {revision:progress.revision,releasedAt:receipt.recorded_at,sections:current.length,review:review.size};
+ const amendment=data.kind==="amendment"&&Number.isSafeInteger(data.baseRevision)&&data.baseRevision===progress.revision-1;
+ const allowed=new Set((progress.sections||[]).flatMap(s=>s.departments||[]));
+ const affectedDepartments=amendment&&Array.isArray(data.affectedDepartments)?[...new Set(data.affectedDepartments.filter(d=>allowed.has(d)))]:[];
+ return {revision:progress.revision,releasedAt:receipt.recorded_at,sections:current.length,review:review.size,...(amendment?{kind:"amendment",baseRevision:data.baseRevision,affectedDepartments}: {})};
 }
 export async function attachHandoverNotices(db,progress){
  const ids=progress.filter(p=>p.final).map(p=>p.id),receipts=new Map();
