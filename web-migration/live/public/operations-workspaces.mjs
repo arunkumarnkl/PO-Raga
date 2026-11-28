@@ -1197,7 +1197,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
        if(!data.orders?.length)supplierPanel.append(element("p","No current individually resolved supplier orders."));
        for(const row of data.orders||[]){
         const section=element("section"),message=element("p");section.className="ops-work-panel";
-        section.append(element("strong",row.kind+" · "+row.supplier),element("p","Email: "+(row.mailState==="submitted"?"Submitted — delivery not verified":row.mailState==="pending-review"?"Submission uncertain — check Sent Items":"No matching submission recorded")+" · Confirmation: "+row.status));
+        section.append(element("strong",row.kind+" · "+row.supplier),element("p","Email: "+(row.mailState==="submitted"?"Submitted — delivery not verified":row.mailState==="pending-review"?"Submission uncertain — check Sent Items":row.mailState==="ambiguous"?"Ambiguous legacy receipt — review Sent Items":"No matching submission recorded")+" · Confirmation: "+row.status));
         if(row.evidence)section.append(element("p","Recorded evidence: "+row.evidence));
         if(data.canEdit){
          const evidence=element("input"),button=element("button",row.status==="confirmed"?"Revoke confirmation":"Record supplier confirmation");evidence.maxLength=500;evidence.placeholder=row.status==="confirmed"?"Reason for revocation":"Supplier reply reference or confirmation evidence";evidence.setAttribute("aria-label",evidence.placeholder);button.type="button";
