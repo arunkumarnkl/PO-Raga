@@ -817,14 +817,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
    '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
   out+=seatingPrintControls(state.savedSeating||[],sheet.status,state.savedFloorFixtures||[]);
-  const isAdmin=getProfile()?.policyRole==="Admin"||getProfile()?.role==="Admin";
+  const canVerifyClient=!!state.sheet?.source&&!!sheet.revision;
   out+='<section class="ops-work-panel"><h3>Event Sheet approval / department handover</h3>'+
    '<p>Planner and Client must both approve the same material revision. Finance may review individually accepted extras earlier.</p>'+
    '<div class="ops-work-actions"><span>Planner: <strong>'+esc(sheet.plannerApproved?"Approved":"Pending")+'</strong></span>'+
    '<span>Client: <strong>'+esc(sheet.clientApproved?"Verified acceptance":"Pending")+'</strong></span></div>'+
    (sheet.status==="Final"?'<p class="ops-work-note">Final revision locked; controlled amendment needed for future changes.</p>':
    '<form data-ops-form="planner-approve"><button type="submit" class="secondary">Planner: Approve Current Revision</button></form>'+
-   (isAdmin?'<form data-ops-form="client-approve" class="ops-work-fields"><label>Client written acceptance evidence (reference / date)<input required maxlength="500" name="evidence" placeholder="Signed approval or email reference"></label><button type="submit">Admin: Verify Client Acceptance</button></form>':''))+'</section>';
+   (canVerifyClient?'<form data-ops-form="client-approve" class="ops-work-fields"><label>Client written acceptance evidence (reference / date)<input required maxlength="500" name="evidence" placeholder="Signed approval or dated email reference"></label><button type="submit">Verify Client Acceptance</button></form>':''))+'</section>';
   if(state.venuePrep?.fullHire){
    const v=state.venuePrep,existing=v.sheet?.data?.lines,lines=existing?.length?existing:v.calculated||[];
    out+='<section class="ops-work-panel"><h3>Venue Mis-en-place Sheet — Full Hire</h3>'+

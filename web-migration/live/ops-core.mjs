@@ -6,6 +6,7 @@ import {listEventReleases,readEventRelease} from "./event-release-history.mjs";
 import {readAmendment,saveAmendment} from "./event-amendment-draft.mjs";
 import {recordAmendmentApproval} from "./event-amendment-approval.mjs";
 import {tryReleaseAmendment} from "./event-amendment-release.mjs";
+import {validateClientAcceptance} from "./event-client-acceptance.mjs";
 import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
@@ -794,7 +795,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const approving=x.plannerApproved===true||x.clientApproved===true;
   if(x.sectionSave!==undefined&&prev&&!revised)return reply({ok:true,revision:prev.revision,status:prev.status});
   const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
-  if(x.clientApproved===true&&(!isManager(access)||!clientEvidence))return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
+  const acceptance=validateClientAcceptance({approved:x.clientApproved===true,previous:prev,revised,evidence:clientEvidence,canEdit:canPlannerEdit(session,access,found.event)});
+  if(acceptance)return fail(acceptance.error,acceptance.status);
+  if(x.clientApproved===true)x.data.clientApprovalEvidence=clientEvidence;
   if(previousRaw[PIN]&&x.clientApproved!==true&&(x.data.clientApprovalEvidence||"")!==(previousData.clientApprovalEvidence||"")&&!revised)return fail("CLIENT_APPROVAL_EVIDENCE_REQUIRED",403);
   let pin=previousRaw[PIN]&&!revised?previousRaw[PIN]:null,guard={sql:"",args:[]},newPin=false;
   if(approving){
@@ -826,7 +829,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    [result]=await db.batch([write,...guards]);
   }else result=await write.run();
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
-  await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status,...(pin?{proMenuRevision:pin.revision,proMenuSourceRevision:pin.sourceRevision}:{})});
+  await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status,...(x.clientApproved===true?{clientAcceptanceVerified:true,acceptedMaterialRevision:prev.revision}:{}),...(pin?{proMenuRevision:pin.revision,proMenuSourceRevision:pin.sourceRevision}:{})});
   return reply({ok:true,revision:rev,status});
  }
  const venuePath=path.match(/^\/api\/ops\/venue-prep\/([a-z0-9-]{1,64})$/i);
