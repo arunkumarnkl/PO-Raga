@@ -22,9 +22,16 @@ export function scopedHandoverDrafts(progress,recipientMap,origin){
  return departments.flatMap(department=>{
   const sections=(progress.sections||[]).filter(s=>s.departments.includes(department));
   const count=sections.reduce((n,s)=>n+(s.units?.length?s.units.filter(u=>u.status==="Complete"&&u.value).length:s.status==="Complete"&&s.value?1:0),0);
-  if(!count||!recipientMap[department])return [];
-  const path=handoverDocumentPath(progress.id,progress.revision,department);
-  return [{department,to:recipientMap[department],subject:"Ragasaan · "+(amendment?"Revised":"Final")+" Event Sheet handover · "+department+" · "+(progress.no||progress.id)+" · revision "+progress.revision,body:(amendment?"An approved amendment replaces revision "+progress.handoverNotice.baseRevision+". Review affected staffing and issued documents before reissue.\n\n":"")+"The approved Event Sheet is available for "+department+".\nEvent: "+(progress.no||progress.id)+"\nEvent date: "+(progress.date||"")+"\nRevision: "+progress.revision+"\nSign in to Ragasaan and open the revision-specific document:\n"+origin+path+"\nExisting issued orders are not reissued by this notice.",path}];
+  if(!recipientMap[department]||!count&&!amendment)return [];
+  const reviewOnly=!count;
+  const path=reviewOnly?null:handoverDocumentPath(progress.id,progress.revision,department);
+  const subject="Ragasaan · "+(reviewOnly?"Action required — revised Event Sheet":amendment?"Revised Event Sheet handover":"Final Event Sheet handover")+" · "+department+" · "+(progress.no||progress.id)+" · revision "+progress.revision;
+  const body=(amendment?"An approved amendment replaces revision "+progress.handoverNotice.baseRevision+". Review affected staffing and issued documents before reissue.\n\n":"")+
+   (reviewOnly?"No current released departmental document is available. Do not rely on the superseded release; contact your event planner to review the affected requirements.":"The approved Event Sheet is available for "+department+".")+
+   "\nEvent: "+(progress.no||progress.id)+"\nEvent date: "+(progress.date||"")+"\nRevision: "+progress.revision+
+   (path?"\nSign in to Ragasaan and open the revision-specific document:\n"+origin+path:"")+
+   "\nExisting issued orders are not reissued by this notice.";
+  return [{department,to:recipientMap[department],subject,body,path,...(reviewOnly?{reviewOnly:true}:{})}];
  });
 }
 export function cleanAutomaticDepartments(raw,recipients){
