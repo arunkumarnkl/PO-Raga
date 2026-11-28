@@ -1,7 +1,7 @@
 // Calendar dates, not elapsed hours. Unconfigured rules never make tasks overdue.
-export const TASK_DEADLINE_KEYS=Object.freeze(["event-sheet","information","sessions","itinerary","setup","food","drinks","staffing","suppliers","instructions","approval","extra-review","extra-invoice"]);
+export const TASK_DEADLINE_KEYS=Object.freeze(["event-sheet","information","sessions","itinerary","setup","food","drinks","staffing","suppliers","instructions","approval","extra-review","extra-invoice","drinks-po","cclg-po","linen-po","furniture-po","ice-po","unit-list"]);
 const financeKeys=new Set(["extra-review","extra-invoice"]);
-export const DEFAULT_TASK_DEADLINES=Object.freeze(Object.fromEntries(TASK_DEADLINE_KEYS.map(k=>[k,k==="staffing"?Object.freeze({basis:"week-friday",days:0}):null])));
+export const DEFAULT_TASK_DEADLINES=Object.freeze(Object.fromEntries(TASK_DEADLINE_KEYS.map(k=>[k,k==="staffing"?Object.freeze({basis:"week-friday",days:0}):k==="drinks-po"?Object.freeze({basis:"week-monday",days:0}):k==="unit-list"?Object.freeze({basis:"week-tuesday",days:0}):null])));
 const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+"T00:00:00Z"))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
 export function cleanTaskDeadlineRules(raw){
  if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!TASK_DEADLINE_KEYS.includes(k)))return null;
@@ -10,7 +10,8 @@ export function cleanTaskDeadlineRules(raw){
   const value=Object.hasOwn(raw,key)?raw[key]:DEFAULT_TASK_DEADLINES[key];
   if(value===null){out[key]=null;continue;}
   if(!value||typeof value!=="object"||Array.isArray(value)||Object.keys(value).length!==2||!Number.isSafeInteger(value.days)||value.days<0||value.days>365)return null;
-  if(financeKeys.has(key)?value.basis!=="submission":!(["event","week-friday"].includes(value.basis))||value.basis==="week-friday"&&(key!=="staffing"||value.days!==0))return null;
+  const specific={"staffing":"week-friday","drinks-po":"week-monday","unit-list":"week-tuesday"}[key];
+  if(financeKeys.has(key)?value.basis!=="submission":value.basis!=="event"&&!(specific&&value.basis===specific&&value.days===0))return null;
   out[key]={basis:value.basis,days:value.days};
  }
  return out;
@@ -25,6 +26,10 @@ export function taskDeadline(task,rules,today,{submissionDate=null,operationalWe
  if(rule?.basis==="week-friday"&&date(operationalWeekStart)){
   const dow=new Date(operationalWeekStart+"T00:00:00Z").getUTCDay();
   dueDate=offset(operationalWeekStart,-((dow+2)%7||7));
+ }
+ if(["week-monday","week-tuesday"].includes(rule?.basis)&&date(operationalWeekStart)){
+  const dow=new Date(operationalWeekStart+"T00:00:00Z").getUTCDay();
+  dueDate=offset(operationalWeekStart,-((dow+6)%7)+(rule.basis==="week-tuesday"?1:0));
  }
  return {...task,dueDate,overdue:!!dueDate&&date(today)&&dueDate<today,dueToday:!!dueDate&&dueDate===today};
 }
