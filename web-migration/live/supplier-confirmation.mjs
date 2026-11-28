@@ -52,3 +52,46 @@ export async function saveSupplierConfirmation(db,{eventId,orders,input,planning
  const [result]=await db.batch([write,audit]);
  return result.meta?.changes?{ok:true,revision:rev}:{ok:false,error:"REVISION_CONFLICT",status:409};
 }
+
+/** Current supplier tasks, including unresolved routes which must never be treated as confirmed. */
+export async function supplierTaskSource(event,venue,vendors){
+ const orders=await currentSupplierOrders(event,venue,vendors),unresolved=[];
+ for(const kind of kinds){
+  const order=event[kind.toLowerCase()];
+  if(!order?.finalised||(order.routingUpdates||[]).length)continue;
+  for(const line of order.deliveries||[]){
+   if(!(Number(line.qty)>0))continue;
+   const source=line.source,n=norm(source);
+   if(n==="venue provided"||isWarehouseBlueRoute(source))continue;
+   const matches=vendors.filter(v=>norm(v.vendor_name)===n);
+   if(!n||n==="unassigned"||matches.length!==1||!matches[0].id||!orders.some(o=>o.kind===kind&&o.supplierKey===String(matches[0].id))){
+    if(!unresolved.includes(kind))unresolved.push(kind);
+   }
+  }
+ }
+ return {eventId:event.id,orders,unresolved};
+}
+export async function readSupplierTaskStates(db,sources){
+ const current=sources.flatMap(s=>s.orders.map(o=>({eventId:s.eventId,...o})));
+ if(!current.length)return new Map(sources.map(s=>[s.eventId,{orders:[],unresolved:s.unresolved}]));
+ // Query exact current tuples in small bounded chunks; do not load private evidence or old history.
+ const confirmations=new Map(),receipts=new Map(),tuple=(eventId,kind,supplierKey,orderHash)=>JSON.stringify([eventId,kind,supplierKey,orderHash]);
+ for(let i=0;i<current.length;i+=100){
+  const batch=current.slice(i,i+100);
+  const [records,mail]=await Promise.all([
+   db.prepare("SELECT c.event_id,c.kind,c.supplier_key,c.order_hash,c.status FROM ops_supplier_confirmation c JOIN json_each(?) j ON c.event_id=json_extract(j.value,'$.eventId') AND c.kind=json_extract(j.value,'$.kind') AND c.supplier_key=json_extract(j.value,'$.supplierKey') AND c.order_hash=json_extract(j.value,'$.orderHash')").bind(JSON.stringify(batch.map(({eventId,kind,supplierKey,orderHash})=>({eventId,kind,supplierKey,orderHash})))).all(),
+   db.prepare("SELECT dispatch_key,state FROM po_mail_dispatch WHERE dispatch_key IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...new Set(batch.map(o=>o.dispatchKey))])).all()
+  ]);
+  for(const row of records.results||[])confirmations.set(tuple(row.event_id,row.kind,row.supplier_key,row.order_hash),row.status);
+  for(const row of mail.results||[])receipts.set(row.dispatch_key,row.state);
+ }
+ const result=new Map();
+ for(const source of sources){
+  const orders=source.orders.map(o=>{
+   const status=confirmations.get(tuple(source.eventId,o.kind,o.supplierKey,o.orderHash))||"not-recorded",mail=receipts.get(o.dispatchKey);
+   return {kind:o.kind,supplierKey:o.supplierKey,supplier:o.supplier,status,mailState:source.orders.filter(x=>x.dispatchKey===o.dispatchKey).length!==1?"ambiguous":mail==="submitted"?"submitted":mail==="pending"?"pending-review":"not-recorded"};
+  });
+  result.set(source.eventId,{orders,unresolved:source.unresolved});
+ }
+ return result;
+}
