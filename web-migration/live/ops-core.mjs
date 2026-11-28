@@ -1,3 +1,4 @@
+import {readCustomTasks,saveCustomTask,projectCustomTasks} from "./event-custom-tasks.mjs";
 import {cleanDeadlineOverride,applyDeadlineOverride,readDeadlineOverrides,saveDeadlineOverride} from "./task-deadline-overrides.mjs";
 import {readTaskDeadlines,writeTaskDeadlines,taskDeadline} from "./task-deadline-settings.mjs";
 import {taskEventScope,taskDateRange,projectEventTasks,projectOperationalTasks} from "./event-task-overview.mjs";
@@ -223,6 +224,17 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const result=await writeTaskDeadlines(db,await body(request),session.id);return reply(result,result.ok?200:result.status||422);
  }
+ const customTaskPath=path.match(/^\/api\/ops\/custom-tasks\/([a-z0-9-]{1,64})$/i);
+ if(customTaskPath){
+  const id=customTaskPath[1],found=await eventContext(db,session,access,id,false);
+  if(!found||!permitted(session,"planning")||!permitted(session,"eventSheets")||!["Planner","OPM","GM"].includes(access.role)||!taskEventScope([found.event],access.role,session).length)return fail("ROLE_FORBIDDEN",403);
+  const canEdit=canPlannerEdit(session,access,found.event);
+  if(method==="GET")return reply({ok:true,canEdit,tasks:await readCustomTasks(db,[id],{includeCompleted:true})});
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!canEdit)return fail("ROLE_FORBIDDEN",403);
+  const result=await saveCustomTask(db,{eventId:id,input:await body(request),planningRevision:found.planningRevision,actor:session.id});
+  return reply(result,result.ok?200:result.status||422);
+ }
  const deadlineOverridePath=path.match(/^\/api\/ops\/task-deadline-override\/([a-z0-9-]{1,64})$/i);
  if(deadlineOverridePath){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
@@ -253,10 +265,12 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const settings=await readTaskDeadlines(db);
   const operational=plannerView?await operationalTaskSources(db,rec,visible):new Map();
   const overrides=plannerView?await readDeadlineOverrides(db,ids):new Map();
+  const custom=plannerView?await readCustomTasks(db,ids):[];
   const tasks=(await Promise.all(visible.map(async e=>{
    const sheet=maps?.sheets.get(e.id)||null,models=plannerView&&sheet?await sectionModels(e,sheet,maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id)):[];
    const plan=(rec.data.plans||[]).find(p=>p.id===e.planId);
-   return [...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>taskDeadline(task,settings.rules,today,{operationalWeekStart:plan?.start})).map(task=>applyDeadlineOverride(task,overrides.get(task.id),today,plannerView&&canPlannerEdit(session,access,e)));
+   const automatic=[...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>taskDeadline(task,settings.rules,today,{operationalWeekStart:plan?.start})).map(task=>applyDeadlineOverride(task,overrides.get(task.id),today,plannerView&&canPlannerEdit(session,access,e)));
+   return [...automatic,...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e))];
   }))).flat();
   return reply({ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,tasks,overdueOnPage:tasks.filter(t=>t.overdue).length,canConfigureDeadlines:session.role==="Admin"&&access.role==="OPM",readOnly:true});
  }
