@@ -10,7 +10,7 @@ import {validateClientAcceptance} from "./event-client-acceptance.mjs";
 import {finalDepartmentStatements} from "./event-final-handover.mjs";
 import {attachHandoverNotices} from "./event-handover-notices.mjs";
 import {HANDOVER_DEPARTMENTS,readHandoverSettings,handoverDocument} from "./event-handover-email.mjs";
-import {reviewedHandoverEmails,submitHandoverEmail} from "./event-handover-mail-dispatch.mjs";
+import {reviewedHandoverEmails,submitHandoverEmail,automaticHandoverEmails} from "./event-handover-mail-dispatch.mjs";
 import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
@@ -860,6 +860,20 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }else result=await write.run();
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
   await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status,...(x.clientApproved===true?{clientAcceptanceVerified:true,acceptedMaterialRevision:prev.revision}:{}),...(pin?{proMenuRevision:pin.revision,proMenuSourceRevision:pin.sourceRevision}:{})});
+  if(handover){
+   // Approval is already durably committed. Email errors must never undo or disguise it.
+   try{
+    const settings=await readHandoverSettings(db);
+    if(settings.automaticDepartments.length){
+     const latest=await eventContext(db,session,access,es[1],false),maps=await readSectionRows(db,[es[1]]),sheet=maps.sheets.get(es[1]);
+     if(latest&&latest.planningRevision===found.planningRevision&&sheet?.revision===rev&&sheet.status==="Final"){
+      const progress=await progressForEvent(latest.event,sheet,maps.drafts.get(es[1]),maps.releases,departmentScope(session,access,kitchen,permitted),false);
+      const [current]=await attachHandoverNotices(db,[progress]);
+      handover.email=await automaticHandoverEmails(env,{eventId:es[1],sheet,planningRevision:latest.planningRevision,settings,releaseRows:maps.releases,progress:current,actor:session.id,origin:u.origin});
+     }else handover.email={review:settings.automaticDepartments.length,reason:"HANDOVER_CHANGED_REVIEW_REQUIRED"};
+    }
+   }catch{handover.email={reason:"HANDOVER_EMAIL_REVIEW_REQUIRED"};}
+  }
   return reply({ok:true,revision:rev,status,...(handover?{handover}:{})});
  }
  const venuePath=path.match(/^\/api\/ops\/venue-prep\/([a-z0-9-]{1,64})$/i);

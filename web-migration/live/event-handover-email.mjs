@@ -26,16 +26,23 @@ export function scopedHandoverDrafts(progress,recipientMap,origin){
   return [{department,to:recipientMap[department],subject:"Ragasaan · Final Event Sheet handover · "+department+" · "+(progress.no||progress.id)+" · revision "+progress.revision,body:"The approved Event Sheet is available for "+department+".\nEvent: "+(progress.no||progress.id)+"\nEvent date: "+(progress.date||"")+"\nRevision: "+progress.revision+"\nSign in to Ragasaan and open the revision-specific document:\n"+origin+path+"\nExisting issued orders are not reissued by this notice.",path}];
  });
 }
+export function cleanAutomaticDepartments(raw,recipients){
+ if(raw===undefined)return [];
+ const departments=["Operations","Kitchen","Staffing","Bar","Warehouse","Finance","Venue"];
+ if(!Array.isArray(raw)||raw.length>departments.length||new Set(raw).size!==raw.length||raw.some(d=>!departments.includes(d)||!recipients[d]))throw Error("INVALID_HANDOVER_AUTOMATIC_DEPARTMENTS");
+ return departments.filter(d=>raw.includes(d));
+}
 export async function readHandoverSettings(db){
- const row=await db.prepare("SELECT revision,recipients FROM ops_handover_email_settings WHERE singleton=1").first();
- return {revision:row?.revision||0,recipients:cleanHandoverRecipients(row?JSON.parse(row.recipients):{})};
+ const row=await db.prepare("SELECT revision,recipients,automatic_departments FROM ops_handover_email_settings WHERE singleton=1").first();
+ const recipients=cleanHandoverRecipients(row?JSON.parse(row.recipients):{});
+ return {revision:row?.revision||0,recipients,automaticDepartments:cleanAutomaticDepartments(row?JSON.parse(row.automatic_departments):[],recipients)};
 }
 export async function writeHandoverSettings(db,input,actor){
- if(!input||!Number.isSafeInteger(input.revision)||input.revision<0||Object.keys(input).some(k=>!["revision","recipients"].includes(k)))throw Error("INVALID_HANDOVER_SETTINGS");
- const recipients=cleanHandoverRecipients(input.recipients),payload=JSON.stringify(recipients),id=crypto.randomUUID();
- const write=db.prepare("INSERT INTO ops_handover_email_settings(singleton,revision,recipients,updated_by) SELECT 1,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM ops_handover_email_settings WHERE singleton=1 AND revision=?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,recipients=excluded.recipients,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_handover_email_settings.revision=?").bind(input.revision+1,payload,actor,input.revision,input.revision,input.revision);
- const [result]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(id,"","handover-settings","recipients","updated",JSON.stringify({revision:input.revision+1,configured:HANDOVER_DEPARTMENTS.filter(d=>recipients[d])}),actor)]);
- return result.meta?.changes?{revision:input.revision+1,recipients}:null;
+ if(!input||!Number.isSafeInteger(input.revision)||input.revision<0||Object.keys(input).some(k=>!["revision","recipients","automaticDepartments"].includes(k)))throw Error("INVALID_HANDOVER_SETTINGS");
+ const recipients=cleanHandoverRecipients(input.recipients),automaticDepartments=cleanAutomaticDepartments(input.automaticDepartments,recipients),payload=JSON.stringify(recipients),id=crypto.randomUUID();
+ const write=db.prepare("INSERT INTO ops_handover_email_settings(singleton,revision,recipients,automatic_departments,updated_by) SELECT 1,?,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM ops_handover_email_settings WHERE singleton=1 AND revision=?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,recipients=excluded.recipients,automatic_departments=excluded.automatic_departments,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_handover_email_settings.revision=?").bind(input.revision+1,payload,JSON.stringify(automaticDepartments),actor,input.revision,input.revision,input.revision);
+ const [result]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(id,"","handover-settings","recipients","updated",JSON.stringify({revision:input.revision+1,configured:HANDOVER_DEPARTMENTS.filter(d=>recipients[d]),automaticDepartments}),actor)]);
+ return result.meta?.changes?{revision:input.revision+1,recipients,automaticDepartments}:null;
 }
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 function tree(value){

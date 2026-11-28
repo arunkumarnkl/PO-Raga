@@ -43,3 +43,24 @@ export async function submitHandoverEmail(env,{input,eventId,sheet,planningRevis
   return {ok:false,error:"HANDOVER_STATUS_UNKNOWN_CHECK_SENT_ITEMS",status:409};
  }
 }
+
+export function automaticHandoverAllowed(configuredOrigin,requestOrigin){
+ if(typeof configuredOrigin!=="string"||typeof requestOrigin!=="string"||!configuredOrigin.startsWith("https://"))return false;
+ return configuredOrigin===requestOrigin;
+}
+export async function automaticHandoverEmails(env,{eventId,sheet,planningRevision,settings,releaseRows,progress,actor,origin},submit=submitHandoverEmail,review=reviewedHandoverEmails){
+ const enabled=settings.automaticDepartments||[];
+ if(!enabled.length)return {enabled:0,submitted:0,review:0};
+ if(!automaticHandoverAllowed(env.HANDOVER_AUTOMATIC_MAIL_ORIGIN,origin))return {enabled:enabled.length,submitted:0,review:enabled.length,reason:"AUTOMATIC_HANDOVER_ORIGIN_NOT_ENABLED"};
+ const drafts=await review(env,{progress,settings,origin,planningRevision,releaseRows});
+ let submitted=0,needsReview=0;
+ for(const draft of drafts.filter(d=>enabled.includes(d.department))){
+  if(draft.state==="submitted"){submitted++;continue;}
+  if(draft.state!=="not-sent"||!draft.from){needsReview++;continue;}
+  try{
+   const result=await submit(env,{input:{department:draft.department,reviewKey:draft.reviewKey,confirm:true},eventId,sheet,planningRevision,settings,releaseRows,drafts,actor,origin});
+   if(result.ok)submitted++;else needsReview++;
+  }catch{needsReview++;}
+ }
+ return {enabled:enabled.length,submitted,review:needsReview};
+}

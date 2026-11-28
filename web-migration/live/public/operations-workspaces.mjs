@@ -1,3 +1,4 @@
+function approvalResultMessage(result,fallback){if(result?.status!=="Final")return fallback;const email=result.handover?.email;return "Final Event Sheet approved."+(email?.submitted?" "+email.submitted+" departmental email(s) submitted to Gmail.":"")+(email?.review||email?.reason?" Review departmental email status.":"");}
 import {makeRendererPreviewPackage} from "./menu-renderer-preview-package.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
@@ -1860,19 +1861,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const seatingForm=host()?.querySelector('[data-ops-form="event"]');
     if(seatingForm?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(seatingForm))!==JSON.stringify(state.savedFloorFixtures||[])||JSON.stringify(state.sheet?.sheet?.data?.floorAttachments||[])!==JSON.stringify(state.savedFloorAttachments||[])))throw Error("Save seating changes before approving.");
     if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before approving.");
-    await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
+    const approved=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.sheet.sheet.revision,data:state.sheet.sheet.data,
       plannerApproved:true,clientApproved:false,...menuApprovalArgs(false)});
-    await done("Planner approval recorded. Awaiting client acceptance verification.");
+    await done(approvalResultMessage(approved,"Planner approval recorded. Awaiting client acceptance verification."));
    }else if(kind==="client-approve"){
     const seatingForm=host()?.querySelector('[data-ops-form="event"]');
     if(seatingForm?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(seatingForm))!==JSON.stringify(state.savedFloorFixtures||[])||JSON.stringify(state.sheet?.sheet?.data?.floorAttachments||[])!==JSON.stringify(state.savedFloorAttachments||[])))throw Error("Save seating changes before recording acceptance.");
     if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before recording client acceptance.");
-    await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
+    const approved=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.sheet.sheet.revision,
       data:{...state.sheet.sheet.data,clientApprovalEvidence:x.evidence},
       plannerApproved:false,clientApproved:true,...menuApprovalArgs(true)});
-    await done("Written client acceptance evidence recorded for this revision.");
+    await done(approvalResultMessage(approved,"Written client acceptance evidence recorded for this revision."));
    }else if(kind==="new-event"){
     const draft=readNewEventForm(form);
     if(!draft.venueId&&!draft.venueName.trim())throw Error("Select an existing venue or enter a new venue name.");
