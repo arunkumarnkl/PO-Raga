@@ -1,3 +1,5 @@
+import {reminderAccount} from "./account-policy.mjs";
+import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
 import {cleanFinanceDeadlineRule,readFinanceDeadlineRule,readFinanceDeadlineRules,saveFinanceDeadlineRule,financeCustomDueDate,financeCustomDeadlineProjection,setFinanceDeadlineMode} from "./finance-custom-deadlines.mjs";
 import {financeTaskOwners,financeOwnerView,assignFinanceTask} from "./finance-task-owner.mjs";
 import {ownerDeadlineKeys,cleanOwnerDeadline,effectiveOwnerDeadlines,readOwnerDeadline,readOwnerDeadlines,writeOwnerDeadline} from "./task-owner-deadlines.mjs";
@@ -225,6 +227,26 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ if(path==="/api/ops/task-email-reminders"){
+  if(session.role!=="Admin"||access.role!=="OPM"||!permitted(session,"planning"))return fail("ADMIN_REQUIRED",403);
+  if(method!=="GET"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(method==="GET"&&u.searchParams.get("targets")==="1"){
+   const users=(await db.prepare("SELECT u.id,u.username FROM auth_users u WHERE u.must_reset=0 AND NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username").all()).results||[];
+   return reply({ok:true,users,mailEnabled:reminderMailEnabled(env)});
+  }
+  const input=method==="POST"?cleanReminderInput(await body(request)):null;
+  if(method==="POST"&&!input)return fail("INVALID_REMINDER_SETTINGS");
+  const userId=input?.userId??u.searchParams.get("userId"),view=input?.view??u.searchParams.get("view");
+  if(typeof userId!=="string"||!userId||userId.length>128||!["planner","finance"].includes(view))return fail("INVALID_REMINDER_TARGET");
+  const account=await reminderAccount(db,userId,view);
+  if(!account)return fail("REMINDER_TARGET_NOT_AUTHORISED",403);
+  if(method==="GET"&&u.searchParams.get("preview")==="1"){
+   try{return reply({ok:true,...await reminderDigest(account,view,(a,v,p,range)=>reminderTaskPage(env,a,v,p,range))});}
+   catch{return fail("REMINDER_PREVIEW_INCOMPLETE",409);}
+  }
+  if(method==="GET")return reply({ok:true,...await readReminder(db,userId,view,account.binding),mailEnabled:reminderMailEnabled(env)});
+  const result=await saveReminder(db,input,account.binding,session.id);return reply(result,result.ok?200:result.status||422);
+ }
  if(path==="/api/ops/finance-custom-deadlines"){
   if(session.role!=="Admin"||access.role!=="OPM"||!permitted(session,"planning"))return fail("ADMIN_REQUIRED",403);
   if(method!=="GET"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
@@ -1288,4 +1310,15 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   return reply({ok:true});
  }
  return fail("NOT_FOUND",404);
+}
+
+// Internal read-only task projection for reminder previews and scheduled runs.
+// The account is resolved server-side from current role policy; never supplied by a browser.
+export async function reminderTaskPage(env,account,view,page,range){
+ const url=new URL("https://ragasaan-po-live.arunkumarnkl.workers.dev/api/ops/tasks");
+ url.searchParams.set("view",view);url.searchParams.set("page",String(page));url.searchParams.set("notifications","1");
+ if(range){url.searchParams.set("from",range.from);url.searchParams.set("to",range.to);}
+ const result=await operationsRoute(new Request(url),env,account.session,()=>false,account.access);
+ if(!result.ok)throw Error("REMINDER_TASK_SCOPE_UNAVAILABLE");
+ return result.json();
 }
