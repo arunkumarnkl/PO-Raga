@@ -1,3 +1,4 @@
+import {floorSessionBasis} from "./public/event-seating.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
 import {eventSheetConflicts,eventSheetConflictSummary} from "./event-sheet-lifecycle.mjs";
@@ -375,6 +376,9 @@ async function projected(db,rec,access,masters){
  const locations=poLocations(masters.productRows||[],masters.vendorRows||[],d.warehouseMatches);
  const smartRoutingRules=admin||planner?(await db.prepare("SELECT product_sku,venue_id,hire_type,source,priority FROM ops_routing_rules WHERE enabled=1 ORDER BY priority DESC").all()).results||[]:[];
  const visible=planner?plannerEvents(d.events,access.session):d.events,linked=await links(db,visible);
+ const sheetRows=[];
+ for(const ids of batches(visible.map(e=>e.id))){const r=await db.prepare("SELECT event_id,status,revision,payload FROM ops_event_sheet WHERE event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();sheetRows.push(...(r.results||[]));}
+ const savedSheets=new Map(sheetRows.map(r=>[r.event_id,r]));
  const temporary=planner?temporaryFor(d.temporaryVenues,visible):d.temporaryVenues||[];
  const venues=[...masters.venues,...temporary].map(v=>pickVenue(v,d));
  const events=await Promise.all(visible.map(async e=>{
@@ -394,9 +398,13 @@ async function projected(db,rec,access,masters){
    return {id:String(row.id),sessions:Object.fromEntries(Object.entries(row.sessionQuantities||{}).map(([k,v])=>[k,Math.ceil(v*factor-1e-8)]))};
   });
   const {ownerAccountId,blueDispatchOverrides,...event}=e;
+  const sheet=savedSheets.get(e.id),floorBasis=sheet?floorSessionBasis(e,JSON.parse(sheet.payload||"{}")):null;
+  if(floorBasis&&can(access.session,"staffTiming"))event.floorBasis=floorBasis;
+  if(sheet&&(admin||planner||access.role==="GM"))event.sheetStatus=sheet.status;
+  const floorTables=Object.fromEntries((floorBasis||[]).filter(x=>x.complete&&x.tables>0).map(x=>[x.session,x.tables]));
   const eventBookings={...event.bookings,Furniture:event.bookings?.Furniture||{status:M.bookingDefault({...d,venues},event,"Furniture"),supplier:"",userSet:false}};
   if(!can(access.session,"staffTiming"))for(const key of ["staffNote","waiterShifts","barShifts","specialShifts","calc","staffing"])event[key]=key==="staffing"?{status:"Not required",counts:{}}:key.endsWith("Shifts")?[]:undefined;
-  return {...event,bookings:eventBookings,...(admin||planner?{smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:snapshot?.meta?.tableCount||{}}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
+  return {...event,bookings:eventBookings,...(admin||planner?{smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:{...(snapshot?.meta?.tableCount||{}),...floorTables},floorBasis:floorBasis||[]}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    reportDrinkRoutes:[...new Set(allLines.map(line=>line.source))],
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
