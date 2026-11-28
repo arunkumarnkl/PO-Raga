@@ -712,3 +712,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .staff-group-heading button{float:right;min-height:26px;font-size:12px}
 .staff-live-table .staff-suggestion-cell{text-align:center;font-variant-numeric:tabular-nums;min-width:100px;max-width:150px}
 .staff-live-table [name^=roleAgency]{min-width:145px}
+
+/* Compact status codes retain legacy detail in editor views. */
+.po-status-cell>.badge{align-self:flex-start;min-width:24px;text-align:center}
