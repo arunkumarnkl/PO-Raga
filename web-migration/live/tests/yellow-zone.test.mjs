@@ -131,5 +131,21 @@ test("Yellow dispatch uses the selected event's revision and refreshes totals af
  assert.ok(ui.includes("eventDetail:state.yellowEvent,mealSessions:event()?.sessions||[]"));
  assert.ok(ui.includes("detail?.eventId!==eventId||detail.editable!==true"));
  assert.ok(ui.includes('{eventId,itemId:id,session,quantity:value,expectedRevision:prior?.revision||0}'));
- assert.ok(ui.includes('if(active()){await refresh();if(active())say("Yellow Zone session quantity saved."'));
+ assert.ok(ui.includes('if(active()){await refresh();if(active())say("Yellow Zone quantities saved."'));
+ assert.ok(ui.includes('if(a==="yellow-save-quantities"){await saveYellowDraft(b);return;}'));
+ assert.ok(ui.includes('if(t.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}'));
+});
+
+
+test("Yellow event detail supplies authoritative sessions and the entry grid uses them",async()=>{
+ const response=await run(database(),req("/api/ops/yellow/event/event-1"));
+ assert.equal(response.status,200);
+ const detail=await response.json();
+ assert.deepEqual(detail.sessions,[{name:"Dinner"},{name:"Reception"}]);
+ const data={ok:true,events:[{id:"event-1"}],categories:YELLOW_CATEGORIES,rows:detail.items.map(item=>({...item,source:"Kitchen",events:{}}))};
+ const markup=renderYellowDispatch({data,view:"event",eventId:"event-1",eventDetail:detail,mealSessions:[]});
+ assert.match(markup,/data-yellow-session="Dinner"/);
+ assert.match(markup,/data-yellow-session="Reception"/);
+ assert.match(markup,/data-ops-action="yellow-save-quantities"/);
+ assert.match(markup,/data-yellow-save-status/);
 });
