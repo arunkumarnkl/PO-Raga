@@ -8,7 +8,8 @@ import recipeAtlas4 from "./generated-recipe-assets-4.mjs";
 const recipeAtlases=[recipeAtlas0,recipeAtlas1,recipeAtlas2,recipeAtlas3,recipeAtlas4];
 import {planningAccess,planningRoute} from "./weekly-planning.mjs";
 import {appearanceRoute} from "./appearance-settings.mjs";
-import {operationsRoute} from "./ops-core.mjs";
+import {operationsRoute,reminderTaskPage} from "./ops-core.mjs";
+import {runTaskEmailReminders} from "./task-email-reminders.mjs";
 import {adminExtraRecordsRoute} from "./admin-extra-records.mjs";
 import {drinksPackageRoute} from "./drinks-package-api.mjs";
 import {portfolioRoute} from "./portfolio-allocation.mjs";
@@ -404,7 +405,12 @@ async function route(request,env){
  }
  return fault(404,"NOT_FOUND");
 }
-export default {async fetch(request,env){
+export default {
+ async scheduled(controller,env){
+  // Missing opt-in/domain or a staging binding keeps this inert.
+  return runTaskEmailReminders(env,{resolveAccount:(userId,view)=>reminderAccount(env.DB,userId,view),getPage:(account,view,page,range)=>reminderTaskPage(env,account,view,page,range)});
+ },
+ async fetch(request,env){
  const path=new URL(request.url).pathname;
  if(!path.startsWith("/api/")){
   const asset=path==="/"?"/index.html":path;
