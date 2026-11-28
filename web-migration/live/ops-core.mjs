@@ -1,3 +1,4 @@
+import {financeTaskOwners,financeOwnerView,assignFinanceTask} from "./finance-task-owner.mjs";
 import {ownerDeadlineKeys,cleanOwnerDeadline,effectiveOwnerDeadlines,readOwnerDeadline,readOwnerDeadlines,writeOwnerDeadline} from "./task-owner-deadlines.mjs";
 import {TASK_VIEW_ROLES,TASK_VIEW_CATEGORIES,validPreferenceTarget,cleanTaskViewPreference,effectiveTaskView,readTaskViewPreference,writeTaskViewPreference} from "./task-view-preferences.mjs";
 import {summariseTaskPage} from "./public/task-overview-summary.mjs";
@@ -285,9 +286,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!isFinance(access)||!permitted(session,"planning"))return fail("FINANCE_ROLE_REQUIRED",403);
   const id=financeCustomTaskPath[1],found=await eventContext(db,session,access,id,false);
   if(!found)return fail("EVENT_NOT_FOUND",404);
-  if(method==="GET")return reply({ok:true,canEdit:true,tasks:await readCustomTasks(db,[id],{includeCompleted:true,scope:"finance"})});
+  if(method==="GET"){const owners=await financeTaskOwners(db),tasks=await readCustomTasks(db,[id],{includeCompleted:true,scope:"finance"});return reply({ok:true,canEdit:true,owners,tasks:tasks.map(t=>({...t,...financeOwnerView(t,owners)}))});}
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
-  const result=await saveCustomTask(db,{eventId:id,input:await body(request),planningRevision:found.planningRevision,actor:session.id,scope:"finance"});
+  const input=await body(request);
+  const result=input?.action==="assign"?await assignFinanceTask(db,{eventId:id,input,planningRevision:found.planningRevision,actor:session.id}):await saveCustomTask(db,{eventId:id,input,planningRevision:found.planningRevision,actor:session.id,scope:"finance"});
   return reply(result,result.ok?200:result.status||422);
  }
  const customTaskPath=path.match(/^\/api\/ops\/custom-tasks\/([a-z0-9-]{1,64})$/i);
@@ -337,13 +339,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const overrides=plannerView?await readDeadlineOverrides(db,ids):new Map();
   const custom=plannerView?await readCustomTasks(db,ids):[];
   const financeCustom=financeView?await readCustomTasks(db,ids,{scope:"finance"}):[];
+  const financeOwners=financeView?await financeTaskOwners(db):[];
   const visits=plannerView?await readVenueVisits(db,ids):new Map();
   const tasks=(await Promise.all(visible.map(async e=>{
    const sheet=maps?.sheets.get(e.id)||null,models=plannerView&&sheet?await sectionModels(e,sheet,maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id)):[];
    const plan=(rec.data.plans||[]).find(p=>p.id===e.planId);
    const rules=effectiveOwnerDeadlines(settings.rules,ownerRules.get(JSON.stringify(["role",financeView?"Finance":"Planner"])),plannerView?ownerRules.get(JSON.stringify(["planner",e.plannerId])):null,financeView?"Finance":"Planner");
    const automatic=[...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>taskDeadline(task,rules,today,{operationalWeekStart:plan?.start})).map(task=>applyDeadlineOverride(task,overrides.get(task.id),today,plannerView&&canPlannerEdit(session,access,e)));
-   return [...automatic,...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance"):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
+   return [...automatic,...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance").map(t=>({...t,...financeOwnerView(financeCustom.find(r=>r.event_id===e.id&&r.id===t.customId)||{},financeOwners)})):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
   }))).flat();
   const overviewMeta={ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,planningRevision:rec.revision,deadlineRevision:settings.revision,ownerDeadlineRevision:ownerRevisionAfter.n+":"+ownerRevisionAfter.rev,readOnly:true};
   if(u.searchParams.get("summary")==="1")return reply({...overviewMeta,summary:summariseTaskPage(tasks)});
