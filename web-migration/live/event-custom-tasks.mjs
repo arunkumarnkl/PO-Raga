@@ -21,7 +21,7 @@ const columns="event_id,id,revision,title,note,due_date,status,completion_eviden
 export async function readCustomTasks(db,ids,{includeCompleted=false,scope="planner"}={}){
  if(!ids.length)return [];
  const table=taskTable(scope);
- const result=await db.prepare("SELECT "+columns+" FROM "+table+" WHERE event_id IN ("+ids.map(()=>"?").join(",")+")"+(includeCompleted?"":" AND status='pending'")+" ORDER BY event_id,created_at,id").bind(...ids).all();
+ const result=await db.prepare("SELECT "+columns+(scope==="finance"?",assignee_user_id":"")+" FROM "+table+" WHERE event_id IN ("+ids.map(()=>"?").join(",")+")"+(includeCompleted?"":" AND status='pending'")+" ORDER BY event_id,created_at,id").bind(...ids).all();
  return result.results||[];
 }
 export function projectCustomTasks(event,rows,today,canEdit=false,scope="planner"){
