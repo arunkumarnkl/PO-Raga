@@ -340,14 +340,14 @@ function staffCalc(s,e){
    if(!basis.pax)continue;
    const name=norm(basis.session),style=norm(basis.style);
    if(!basis.synced){missing.push(basis.session+": sync Event Sheet guest/hall changes to Planning.");continue;}
-   if(["table service","plated","thali"].includes(style)){
+   if(["table service","plated"].includes(style)){
     const n=basis.complete&&basis.tables>0?basis.tables:!basis.hasLayout&&basis.configuredTables>0?basis.configuredTables:0;
     if(!band||!n){missing.push(basis.session+": confirm venue staffing tier and session table count.");continue;}
     const near=Math.floor(n/2),far=n-near,premium=band==="Premium",staff=Math.ceil(premium?n*m.premiumRatio:near*m.regularNearRatio+far*m.regularFarRatio);
     tables+=n;rows.push({name:basis.session+" table service",session:basis.session,staff,minutes:staff*m.dinnerServiceMinutes+n*((premium?m.premiumSetupMinutes:m.regularSetupMinutes)+(premium?m.premiumClearMinutes:m.regularClearMinutes)),formula:n+" session tables · existing table-service matrix"});
    }else if(name==="lunch"&&style==="buffet"){const staff=Math.ceil(basis.pax/m.lunchGuests);rows.push({name:"Lunch buffet",session:basis.session,staff,minutes:staff*m.lunchMinutes,formula:basis.pax+" guests ÷ "+m.lunchGuests});}
    else if(name==="breakfast"&&style==="buffet"){const staff=Math.ceil(basis.pax/m.breakfastGuests);rows.push({name:"Breakfast",session:basis.session,staff,minutes:staff*m.breakfastMinutes,formula:basis.pax+" guests ÷ "+m.breakfastGuests});}
-   else if(!["reception","canapés","canapes"].includes(name))missing.push(basis.session+": no confirmed staffing matrix for "+(basis.style||"unspecified service")+".");
+   else if(!["reception","canapes"].includes(name))missing.push(basis.session+": no confirmed staffing matrix for "+(basis.style||"unspecified service")+".");
   }
   let actual=0;const shifts=(e.waiterShifts||[]).map(shift=>{const r=actualShift(shift);actual+=r.minutes;return {...shift,...r};});
   return {rows,missing,total:rows.reduce((n,r)=>n+r.minutes,0),incomplete:missing.length>0,tables,actual,shifts};
