@@ -85,8 +85,8 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
    const row=el("tr"),title=el("td",e.title||"Event "+(e.no||"")),v=el("td",e.dashboardVenue||"—"),date=el("td",dateFormat(e.date));
    title.className="ops-event-title";
    if(selectEvent&&(accessible("planning")||can(profile,"kitchenDashboard"))){const button=el("button",title.textContent);button.type="button";button.className="secondary";button.addEventListener("click",()=>selectEvent(e));title.replaceChildren(button);}
-   const statusCell=el("td"),pill=el("span",e.po?.status||e.sheetStatus||e.status||"In planning");
-   pill.className="ops-status-pill "+(/ready|confirmed|approved/i.test(pill.textContent)?"good":/planning|draft/i.test(pill.textContent)?"info":"");
+   const statusCell=el("td"),code=e.sheetStatus==="Final"?"Y":"N",pill=el("span",code);pill.title=e.sheetStatus||"Event Sheet not final";
+   pill.className="ops-status-pill "+(code==="Y"?"good":"info");
    statusCell.append(pill);row.append(title,v,date,statusCell);rows.append(row);
   }
   const priorities=$("ops-priority-list");priorities.replaceChildren();
