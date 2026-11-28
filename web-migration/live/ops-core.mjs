@@ -1,5 +1,5 @@
 import {readTaskDeadlines,writeTaskDeadlines,taskDeadline} from "./task-deadline-settings.mjs";
-import {taskEventScope,taskDateRange,projectEventTasks} from "./event-task-overview.mjs";
+import {taskEventScope,taskDateRange,projectEventTasks,projectOperationalTasks} from "./event-task-overview.mjs";
 import {validVenueMailInput,venueMailReview,submitVenueMail} from "./venue-handover-email.mjs";
 import {venueSharingEnabled,readVenueGrant,venueGrantManagementView,validVenueGrantRevocation,issueVenueGrant,revokeVenueGrant} from "./venue-handover-grant.mjs";
 import {venueReviewSnapshot,readVenueRecipient,venueRecipientView,saveVenueRecipient,revokeVenueRecipient} from "./venue-handover-recipient.mjs";
@@ -34,7 +34,7 @@ import {validateSeating,validateFloorFixtures,withoutGuestNames} from "./public/
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
-import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet,blueZoneDispatchView} from "./weekly-planning.mjs";
+import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet,blueZoneDispatchView,operationalTaskSources} from "./weekly-planning.mjs";
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
@@ -237,10 +237,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const maps=plannerView?await readSectionRows(db,ids):null;
   const extras=financeView&&ids.length?(await db.prepare("SELECT id,event_id,client_status,billing_status FROM ops_finance_extras WHERE event_id IN ("+ids.map(()=>"?").join(",")+") AND (client_status IN ('Draft','Sent') OR (client_status='Accepted' AND billing_status='Unbilled'))").bind(...ids).all()).results||[]:[];
   const settings=await readTaskDeadlines(db);
+  const operational=plannerView?await operationalTaskSources(db,rec,visible):new Map();
   const tasks=(await Promise.all(visible.map(async e=>{
    const sheet=maps?.sheets.get(e.id)||null,models=plannerView&&sheet?await sectionModels(e,sheet,maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id)):[];
    const plan=(rec.data.plans||[]).find(p=>p.id===e.planId);
-   return projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}).map(task=>taskDeadline(task,settings.rules,today,{operationalWeekStart:plan?.start}));
+   return [...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>taskDeadline(task,settings.rules,today,{operationalWeekStart:plan?.start}));
   }))).flat();
   return reply({ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,tasks,overdueOnPage:tasks.filter(t=>t.overdue).length,canConfigureDeadlines:session.role==="Admin"&&access.role==="OPM",readOnly:true});
  }
