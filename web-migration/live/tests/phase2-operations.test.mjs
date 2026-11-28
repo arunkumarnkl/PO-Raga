@@ -4,6 +4,8 @@ import {readFileSync} from "node:fs";
 import {convertScopeSeating} from "../public/event-seating-ui.mjs";
 import {floorSessionBasis,generateSessionTables,validateSeating} from "../public/event-seating.mjs";
 import "../public/planning-engine.mjs";
+import "../public/planning-method.mjs";
+const M=globalThis.WeeklyMethod;
 const E=globalThis.WeeklyPlanning;
 const event={venueId:"v",hall:"H",sessions:[{name:"Lunch",pax:43,hall:"H"},{name:"Dinner",pax:30,hall:"H"}]};
 test("Cabaret and theatre preserve exact capacity; theatre contributes seats but no dining tables",()=>{
@@ -54,4 +56,36 @@ test("Floor Plan seating type control converts and redraws existing rows",()=>{
  assert.ok(ui.includes('querySelector("[data-floor-generate-shape]").addEventListener("change"'));
  assert.ok(ui.includes("convertScopeSeating(list,selector.value,shape)"));
  assert.ok(ui.includes('["x","y","rotation","shape"]'));
+});
+
+test("An empty Event Sheet does not disable existing staffing calculation settings",()=>{
+ const state={venues:[{id:"v",band:"Regular"}]};
+ const legacy={...event,calc:{tableService:true,lunchBuffet:true,tables:3}};
+ const blank={...legacy,floorBasis:floorSessionBasis(event,{})};
+ assert.equal(M.usesSessionStaffBasis(blank),false);
+ assert.deepEqual(M.staffCalc(state,blank),M.staffCalc(state,legacy));
+});
+test("Staffing uses saved session table counts and warns about theatre table-service conflicts",()=>{
+ const state={venues:[{id:"v",band:"Regular"}]};
+ let n=0;
+ const seating=generateSessionTables([],event.sessions,"Dinner","H",10,"theatre",()=>`theatre-${++n}`);
+ const data={seating,menus:[{session:"Lunch",servingType:"Buffet"},{session:"Dinner",servingType:"Plated"}],hallSetup:[{session:"Dinner",hall:"H",tables:3}]};
+ const basis=floorSessionBasis(event,data);
+ const result=M.staffCalc(state,{...event,floorBasis:basis});
+ assert.ok(M.usesSessionStaffBasis({...event,floorBasis:basis}));
+ assert.equal(result.rows.find(r=>r.session==="Lunch").staff,3);
+ assert.equal(result.rows.some(r=>r.session==="Dinner"),false);
+ assert.ok(result.missing.some(x=>x.includes("theatre-only")));
+ const corrected=convertScopeSeating(seating,JSON.stringify(["Dinner","H"]),"round");
+ const confirmed=M.staffCalc(state,{...event,floorBasis:floorSessionBasis(event,{...data,seating:corrected})});
+ assert.equal(confirmed.tables,3);
+ assert.equal(confirmed.incomplete,false);
+ assert.ok(confirmed.rows.find(r=>r.session==="Dinner").staff>0);
+});
+test("Planning and staffing display preserve zero dining tables from saved theatre layouts",()=>{
+ const server=readFileSync(new URL("../weekly-planning.mjs",import.meta.url),"utf8");
+ const ui=readFileSync(new URL("../public/planning.mjs",import.meta.url),"utf8");
+ assert.ok(server.includes("filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables])"));
+ assert.ok(ui.includes('td(x.hasLayout?x.tables:x.configuredTables||"—")'));
+ assert.ok(ui.includes("M.usesSessionStaffBasis(e)"));
 });
