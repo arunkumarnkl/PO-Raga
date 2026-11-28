@@ -5,7 +5,7 @@ import {floorSessionBasis} from "./public/event-seating.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
 import {eventSheetConflicts,eventSheetConflictSummary} from "./event-sheet-lifecycle.mjs";
-import {cleanCCLGRules,cleanOrder,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
+import {isWarehouseBlueRoute,cleanCCLGRules,cleanOrder,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
 import {can} from "./public/permissions.mjs";
@@ -412,7 +412,13 @@ export async function operationalTaskSources(db,rec,events){
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
   const bookingStatus=Object.fromEntries(["CCG","Linen","Furniture","Ice"].map(k=>[k,effectiveBooking(view,e,k)]));
   const drinkStatus=po?(po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":po.status==="Draft"?"Draft":"Needs review"):null;
-  return [e.id,{bookingStatus,drinkStatus,hasUnit,dispatch}];
+  // Only saved positive external deliveries qualify; warehouse and venue supply are internal.
+  const externalSource=s=>typeof s==="string"&&s.trim()&&!["Venue provided","Unassigned"].includes(s)&&!isWarehouseBlueRoute(s);
+  const externalOrders={Drinks:current&&po?.status==="Draft"&&allLines.some(x=>Number(x.qty)>0&&!x.toUnit&&externalSource(x.source))};
+  for(const [kind,field] of [["CCLG","cclg"],["Linen","linen"],["Furniture","furniture"],["Ice","ice"]]){
+   const order=e[field];externalOrders[kind]=!!order?.finalised&&!(order.routingUpdates||[]).length&&(order.deliveries||[]).some(x=>Number(x.qty)>0&&externalSource(x.source));
+  }
+  return [e.id,{bookingStatus,drinkStatus,hasUnit,dispatch,externalOrders}];
  })));
 }
 async function projected(db,rec,access,masters){
