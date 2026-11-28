@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {venueGrantOriginAllowed,venueGrantExpiry,validVenueGrantRequest,venueGrantCurrent,createVenueCredentials,verifyVenueCredentials,issueVenueGrant,revokeVenueGrant} from "../venue-handover-grant.mjs";
+const now=Date.parse("2026-11-28T12:00:00Z")/1000,hash="a".repeat(64);
+const ctx={eventId:"event-1",eventDate:"2026-12-10",sheet:{revision:3,status:"Final",planner_approved_at:1,client_approved_at:1,payload:"{}"},recipient:{revision:2,sheet_revision:3,snapshot_hash:hash,status:"reviewed"},snapshot:{snapshotHash:hash},planningRevision:8,releaseRows:[],actor:"planner",origin:"https://example.test"};
+const row={event_id:ctx.eventId,recipient_revision:2,sheet_revision:3,snapshot_hash:hash,expires_at:now+60,revoked_at:null};
+const input={confirm:true,expectedGrantRevision:0,recipientRevision:2,snapshotHash:hash};
+test("venue grants require an explicit trusted HTTPS origin and bounded expiry",()=>{
+ assert.equal(venueGrantOriginAllowed(undefined,ctx.origin),false);
+ assert.equal(venueGrantOriginAllowed(ctx.origin,ctx.origin),true);
+ assert.equal(venueGrantOriginAllowed(ctx.origin,"https://staging.example.test"),false);
+ assert.equal(venueGrantOriginAllowed("https://example.test/path","https://example.test/path"),false);
+ assert.equal(venueGrantOriginAllowed("http://localhost","http://localhost"),false);
+ assert.equal(venueGrantExpiry(ctx.eventDate,now),now+7*86400);
+ assert.equal(venueGrantExpiry("2026-11-28",now),Date.parse("2026-11-28T23:00:00Z")/1000);
+ for(const date of ["2026-02-30","2026-11-27","invalid"])assert.equal(venueGrantExpiry(date,now),null);
+ assert.equal(validVenueGrantRequest(input),true);
+ assert.equal(validVenueGrantRequest({...input,confirm:false}),false);
+ assert.equal(validVenueGrantRequest({...input,recipientRevision:0}),false);
+});
+test("event, approval, recipient, snapshot, revocation and expiry must all match",()=>{
+ assert.equal(venueGrantCurrent(row,ctx,now),true);
+ for(const change of [{event_id:"other"},{sheet_revision:2},{recipient_revision:1},{snapshot_hash:"b".repeat(64)},{expires_at:now},{revoked_at:now}])assert.equal(venueGrantCurrent({...row,...change},ctx,now),false);
+ assert.equal(venueGrantCurrent(row,{...ctx,sheet:{...ctx.sheet,status:"Draft"}},now),false);
+ assert.equal(venueGrantCurrent(row,{...ctx,recipient:{...ctx.recipient,status:"revoked"}},now),false);
+});
+test("real Web Crypto credentials require both independently generated secrets",async()=>{
+ const a=await createVenueCredentials(),b=await createVenueCredentials();
+ assert.match(a.token,/^[a-f0-9]{64}$/);assert.match(a.accessCode,/^(?:[a-f0-9]{4}-){7}[a-f0-9]{4}$/);
+ assert.notEqual(a.token,b.token);assert.notEqual(a.accessCode,b.accessCode);
+ const stored={...row,token_hash:a.tokenHash,code_hash:a.codeHash};
+ assert.equal(await verifyVenueCredentials(stored,a.token,a.accessCode,ctx,now),true);
+ assert.equal(await verifyVenueCredentials(stored,a.token,b.accessCode,ctx,now),false);
+ assert.equal(await verifyVenueCredentials(stored,b.token,a.accessCode,ctx,now),false);
+ assert.equal(await verifyVenueCredentials(stored,a.token,a.accessCode,ctx,now+60),false);
+});
+test("issue stores only digests, is opt-in, and rejects stale writes",async()=>{
+ const statements=[];let changes=1;
+ const db={prepare(sql){return {bind(...args){return {sql,args}}}},async batch(rows){statements.push(...rows);return [{meta:{changes}}]}};
+ assert.equal((await issueVenueGrant({DB:db},{...ctx,input},now)).error,"VENUE_SHARING_DISABLED");
+ assert.equal(statements.length,0);
+ const env={DB:db,VENUE_HANDOVER_ORIGIN:ctx.origin};
+ const issued=await issueVenueGrant(env,{...ctx,input},now);
+ assert.equal(issued.ok,true);assert.equal(issued.revision,1);
+ assert.ok(!JSON.stringify(statements).includes(issued.token));assert.ok(!JSON.stringify(statements).includes(issued.accessCode));
+ assert.ok(statements[0].sql.includes("ops_venue_handover_grant.revision=?"));
+ assert.ok(statements[0].sql.includes("ops_venue_handover_recipient"));
+ assert.ok(statements[0].sql.includes("weekly_planning_state"));
+ assert.ok(statements[1].sql.includes("WHERE changes()=1"));
+ changes=0;
+ assert.deepEqual(await issueVenueGrant(env,{...ctx,input},now),{ok:false,error:"REVISION_CONFLICT",status:409});
+ assert.equal((await revokeVenueGrant(db,{eventId:ctx.eventId,expectedGrantRevision:1,actor:ctx.actor})).error,"REVISION_CONFLICT");
+ changes=1;
+ assert.deepEqual(await revokeVenueGrant(db,{eventId:ctx.eventId,expectedGrantRevision:1,actor:ctx.actor}),{ok:true,revision:2,revoked:true});
+});
