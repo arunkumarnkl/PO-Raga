@@ -1,3 +1,4 @@
+import {venueExternalPreviewDocument} from "./venue-external-handover.mjs";
 import {mergeSection,sectionModels,readSectionRows,progressForEvent,departmentScope} from "./event-section-progress.mjs";
 import {projectSharedTimings} from "./event-timing-model.mjs";
 import {saveDraftMealTiming} from "./event-timing-save.mjs";
@@ -210,6 +211,17 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ const venueHandoverPreviewPath=path.match(/^\/api\/ops\/venue-handover-preview\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,9})$/i);
+ if(venueHandoverPreviewPath){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  const [,id,rev]=venueHandoverPreviewPath,found=await eventContext(db,session,access,id,kitchen);
+  if(!found||!canPlannerEdit(session,access,found.event)||!departmentScope(session,access,kitchen,permitted).includes("Venue"))return fail("ROLE_FORBIDDEN",403);
+  const maps=await readSectionRows(db,[id]),sheet=maps.sheets.get(id);
+  if(!sheet||sheet.status!=="Final"||!sheet.planner_approved_at||!sheet.client_approved_at||sheet.revision!==Number(rev))return fail("HANDOVER_REVISION_NOT_CURRENT",409);
+  const p=await progressForEvent(found.event,sheet,maps.drafts.get(id),maps.releases,["Venue"],false);
+  const [current]=await attachHandoverNotices(db,[p]);
+  return venueExternalPreviewDocument(current)||fail("HANDOVER_NOT_RELEASED",409);
+ }
  const handoverPath=path.match(/^\/api\/ops\/(handover-document|handover-email-preview|handover-email-send)\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,9})(?:\/([A-Za-z]+))?$/i);
  if(handoverPath){
   const sending=handoverPath[1]==="handover-email-send";
