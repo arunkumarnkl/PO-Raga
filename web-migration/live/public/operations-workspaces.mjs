@@ -1185,12 +1185,36 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       }catch(e){if(current()){visitPanel.append(element("p",e.message));manage.disabled=false;}}
      };
     }
+    const supplierPanel=element("div");
+    if(mode==="event"&&state.eventId&&!state.creatingEvent){
+     const manage=element("button","Supplier confirmations for selected event");manage.type="button";supplierPanel.append(manage);
+     const eventId=state.eventId,endpoint="/api/ops/supplier-confirmation/"+encodeURIComponent(eventId);
+     const current=()=>active()&&state.eventId===eventId&&ticket===epoch&&supplierPanel.isConnected;
+     manage.onclick=async()=>{if(!current()||manage.disabled)return;manage.disabled=true;
+      try{
+       const data=await call(endpoint);if(!current())return;
+       supplierPanel.append(element("p","Current supplier-specific CCLG, Linen, Furniture and Ice orders. Email submission is not supplier acceptance. Drinks and unresolved supplier routes remain category-level."));
+       if(!data.orders?.length)supplierPanel.append(element("p","No current individually resolved supplier orders."));
+       for(const row of data.orders||[]){
+        const section=element("section"),message=element("p");section.className="ops-work-panel";
+        section.append(element("strong",row.kind+" · "+row.supplier),element("p","Email: "+(row.mailState==="submitted"?"Submitted — delivery not verified":row.mailState==="pending-review"?"Submission uncertain — check Sent Items":"No matching submission recorded")+" · Confirmation: "+row.status));
+        if(row.evidence)section.append(element("p","Recorded evidence: "+row.evidence));
+        if(data.canEdit){
+         const evidence=element("input"),button=element("button",row.status==="confirmed"?"Revoke confirmation":"Record supplier confirmation");evidence.maxLength=500;evidence.placeholder=row.status==="confirmed"?"Reason for revocation":"Supplier reply reference or confirmation evidence";evidence.setAttribute("aria-label",evidence.placeholder);button.type="button";
+         button.onclick=async()=>{if(!current()||button.disabled)return;if(!evidence.value.trim()){message.textContent="Enter evidence or a reason.";return;}button.disabled=evidence.disabled=true;try{await call(endpoint,"POST",{kind:row.kind,supplierKey:row.supplierKey,orderHash:row.orderHash,expectedRevision:row.revision,action:row.status==="confirmed"?"revoke":"confirm",evidence:evidence.value});if(current())void load();}catch(e){if(current())message.textContent=e.message+" · Refresh before retrying.";}};
+         section.append(evidence,button,message);
+        }
+        supplierPanel.append(section);
+       }
+      }catch(e){if(current()){supplierPanel.append(element("p",e.message));manage.disabled=false;}}
+     };
+    }
     const grid=element("div");grid.className="ops-work-grid";const t=element("table"),head=element("thead"),hr=element("tr"),tb=element("tbody");head.append(hr);t.append(head,tb);grid.append(t);
     for(const name of ["Event date","Event no.","Task","Due date","Status","Open"])hr.append(element("th",name));
     for(const task of data.tasks||[]){const tr=element("tr");for(const value of [task.eventDate,task.eventNo,task.label+(task.appointmentTime?" · "+task.appointmentTime:""),task.dueDate||"Not set",task.status+(task.overdue?" · Overdue":task.dueToday?" · Due today":"")])tr.append(element("td",value));const td=element("td"),btn=element("button","Open event");btn.type="button";btn.onclick=async()=>{if(!active()||btn.disabled)return;if(!window.confirm("Open the saved event record? Any unsaved changes in this workspace will be discarded."))return;await open(mode,task.eventId);};td.append(btn);if(task.canEditDeadline){const edit=element("button","Deadline");edit.type="button";td.append(edit);edit.onclick=()=>{if(!active()||edit.disabled)return;edit.disabled=true;const current=task.deadlineOverride||{revision:0,mode:"inherit"},form=element("div"),modeSelect=element("select"),dateInput=element("input"),daysInput=element("input"),save=element("button","Save"),cancel=element("button","Cancel"),status=element("p");for(const [value,label] of [["inherit","Company default"],["fixed","Fixed date"],["relative","Days before event"],["none","No deadline"]]){const opt=element("option",label);opt.value=value;modeSelect.append(opt);}modeSelect.setAttribute("aria-label","Deadline mode");modeSelect.value=current.mode;dateInput.type="date";dateInput.setAttribute("aria-label","Fixed deadline date");dateInput.value=current.dueDate||task.dueDate||"";daysInput.type="number";daysInput.min="0";daysInput.max="365";daysInput.step="1";daysInput.setAttribute("aria-label","Days before event");daysInput.value=String(current.daysBefore??0);save.type=cancel.type="button";const sync=()=>{dateInput.hidden=modeSelect.value!=="fixed";daysInput.hidden=modeSelect.value!=="relative";};modeSelect.onchange=sync;sync();cancel.onclick=()=>{form.remove();edit.disabled=false;};save.onclick=async()=>{if(!active()||!form.isConnected||save.disabled)return;const mode=modeSelect.value,dueDate=mode==="fixed"?dateInput.value:null,daysBefore=mode==="relative"?Number(daysInput.value):null;if(mode==="fixed"&&!dueDate||mode==="relative"&&(!daysInput.value||!Number.isInteger(daysBefore)||daysBefore<0||daysBefore>365)){status.textContent="Enter a valid deadline.";return;}save.disabled=cancel.disabled=modeSelect.disabled=dateInput.disabled=daysInput.disabled=true;try{await call("/api/ops/task-deadline-override/"+encodeURIComponent(task.eventId),"POST",{key:task.key,expectedRevision:current.revision,mode,dueDate,daysBefore});if(active()&&form.isConnected)void load();}catch(e){if(active()&&form.isConnected){status.textContent=e.message+" · Refresh before retrying.";cancel.disabled=false;}}};form.append(modeSelect,dateInput,daysInput,save,cancel,status);td.append(form);};}tr.append(td);tb.append(tr);}
     const nav=element("div");nav.className="ops-work-actions";const previous=element("button","Previous"),next=element("button","Next"),refresh=element("button","Refresh");for(const b of [previous,next,refresh])b.type="button";
     previous.disabled=page===0;next.disabled=!data.hasMore;previous.onclick=()=>{if(!previous.disabled&&active()){page--;void load();}};next.onclick=()=>{if(!next.disabled&&active()){page++;void load();}};refresh.onclick=()=>{if(active())void load();};nav.append(previous,element("span","Page "+(page+1)+" · "+data.totalEvents+" events in range"),next,refresh);
-    body.replaceChildren(title,hint,element("p",(data.tasks||[]).length+" open task(s) · "+data.overdueOnPage+" overdue on this page."),config,customPanel,visitPanel,grid,nav);
+    body.replaceChildren(title,hint,element("p",(data.tasks||[]).length+" open task(s) · "+data.overdueOnPage+" overdue on this page."),config,customPanel,visitPanel,supplierPanel,grid,nav);
    }catch(e){if(active()&&ticket===epoch&&!body.hidden)body.replaceChildren(element("p",e.message));}
   }
   toggle.onclick=()=>{if(!active())return;body.hidden=!body.hidden;toggle.setAttribute("aria-expanded",String(!body.hidden));if(!body.hidden)void load();else{epoch++;body.replaceChildren();}};
