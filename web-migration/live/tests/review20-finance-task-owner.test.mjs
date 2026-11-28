@@ -26,5 +26,5 @@ test("assignment verifies active Finance role and current task/planning revision
 test("assignment remains behind Finance gate and is not exposed through planner task reads",()=>{
  const api=readFileSync(new URL("../ops-core.mjs",import.meta.url),"utf8"),store=readFileSync(new URL("../event-custom-tasks.mjs",import.meta.url),"utf8");
  const route=api.slice(api.indexOf("const financeCustomTaskPath"),api.indexOf("const customTaskPath"));
- assert.ok(route.includes("!isFinance(access)"));assert.ok(route.includes("assignFinanceTask"));assert.ok(store.includes('scope==="finance"?",assignee_user_id":""'));
+ assert.ok(route.includes("!isFinance(access)"));assert.ok(route.includes("assignFinanceTask"));assert.ok(store.includes('scope==="finance"?",assignee_user_id,created_at,deadline_mode":""'));
 });
