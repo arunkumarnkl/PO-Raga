@@ -1,5 +1,6 @@
 import {mergeSection,sectionModels,readSectionRows,progressForEvent,departmentScope} from "./event-section-progress.mjs";
 import {projectSharedTimings} from "./event-timing-model.mjs";
+import {saveDraftMealTiming} from "./event-timing-save.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
@@ -197,6 +198,15 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ const timingPath=path.match(/^\/api\/ops\/shared-timing\/([a-z0-9-]{1,64})$/i);
+ if(timingPath){
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const rec=await state(db),event=(rec.data.events||[]).find(e=>e.id===timingPath[1]);
+  if(!event||!canPlannerEdit(session,access,event)||!permitted(session,"planning","edit")||!permitted(session,"staffTiming","edit"))return fail("ROLE_FORBIDDEN",403);
+  const prior=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(event.id).first();
+  const result=await saveDraftMealTiming(db,rec,event,prior,await body(request),session.id);
+  return reply(result,result.status||200);
+ }
  const sectionMatch=path.match(/^\/api\/ops\/event-sections(?:\/([a-z0-9-]{1,64}))?$/i);
  if(sectionMatch){
   const scope=departmentScope(session,access,kitchen,permitted);

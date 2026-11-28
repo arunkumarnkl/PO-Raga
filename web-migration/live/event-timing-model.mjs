@@ -42,3 +42,26 @@ export function projectSharedTimings(event,sheet={}){
   eventFinish:calc.eventFinish||"",clearanceFinish:calc.dinnerFinish||"",
   manualShiftCount:["waiterShifts","barShifts","specialShifts"].reduce((n,k)=>n+(Array.isArray(event?.[k])?event[k].length:0),0)};
 }
+
+
+// Explicit, narrow draft synchronization. Do not infer dinner main-course/meal equivalence.
+export function prepareMealTiming(event,sheet,input){
+ const invalid=error=>({ok:false,error});
+ if(!input||typeof input!=="object"||Array.isArray(input))return invalid("INVALID_TIMING");
+ if(!["Breakfast","Lunch"].includes(input.session))return invalid("SESSION_TIMING_MAPPING_NOT_READY");
+ if(input.endDay!==0)return invalid("OVERNIGHT_SAVE_NOT_READY");
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.start||"")||!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.end||"")||input.start>=input.end)return invalid("INVALID_MEAL_TIMING");
+ const norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ");
+ const name=norm(input.session),sessions=(event.sessions||[]).filter(s=>norm(s.name)===name);
+ if(sessions.length!==1)return invalid("MEAL_SESSION_NOT_UNIQUE");
+ const session=sessions[0],hall=session.hall||event.hall||"";
+ if(!Array.isArray(sheet.itinerary??[]))return invalid("INVALID_ITINERARY");
+ const rows=sheet.itinerary||[],matches=rows.map((r,i)=>({r,i})).filter(({r})=>norm(r.session)===name&&(!r.hall||norm(r.hall)===norm(hall))&&[name,name+" service"].includes(norm(r.activity)));
+ if(matches.length>1)return invalid("DUPLICATE_MEAL_TIMINGS");
+ const keys=[name+"Start",name+"End"],calc={...event.calc,[keys[0]]:input.start,[keys[1]]:input.end};
+ if(Object.keys(calc).length>40)return invalid("LEGACY_TIMING_CAPACITY");
+ const itinerary=rows.map((r,i)=>matches[0]?.i===i?{...r,start:input.start,end:input.end}:r);
+ if(!matches.length){if(rows.length>=80)return invalid("ITINERARY_CAPACITY");itinerary.push({activity:session.name+" service",session:session.name,hall,start:input.start,end:input.end,team:"Kitchen",notes:""});}
+ const changed=JSON.stringify(calc)!==JSON.stringify(event.calc||{})||JSON.stringify(itinerary)!==JSON.stringify(rows);
+ return {ok:true,changed,event:{...event,calc},sheet:{...sheet,itinerary}};
+}
