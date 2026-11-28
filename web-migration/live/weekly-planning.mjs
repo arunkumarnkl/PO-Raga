@@ -199,7 +199,13 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
     options[id];
   if(!valid.includes(line.source)&&line.source!==venueRoute)bad("Product unavailable at "+line.source+" for "+cclgItems[id][1]+". Update Products availability first.");
  }
+ const splitLines=allLines.filter(x=>x.line.hallRoutes?.length||x.prior?.hallRoutes?.length);
+ // Future split-route clients must not bypass the existing single-source validation.
+ // Permit byte-identical archived split snapshots only; new/changed split routing is
+ // gated until trusted server-side venue, routing rules and quantities are resolved.
+ if(splitLines.some(x=>JSON.stringify(x.line.hallRoutes||[])!==JSON.stringify(x.prior?.hallRoutes||[])))bad("HALL_ROUTE_RELEASE_NOT_READY");
  const replacing=JSON.stringify(order.deliveries)!==JSON.stringify(prev?.deliveries||[])||!!order.finalised!==!!prev?.finalised;
+ if(replacing&&splitLines.length)bad("HALL_ROUTE_RELEASE_NOT_READY");
  if(replacing&&order.deliveries.some(d=>findLine(order,d)?.source!==d.source||d.source===venueRoute))
   bad("Review the CCLG delivery routes before saving.");
  const oldRoutes=prev?.deliveries?.length?prev.deliveries:order.deliveries.flatMap(d=>{

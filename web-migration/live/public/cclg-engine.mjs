@@ -102,6 +102,38 @@ export function renderCCLGPrintDocument({kind="CCLG",event={},venue={},order={},
  }).join("")||(blueOnly?'<section class="po-document print-page"><h2>No external supplier items to print</h2><p>Warehouse items are routed to Blue Zone dispatch.</p></section>':'<section class="po-document print-page"><h2>No supplier items to print</h2></section>');
 }
 
+export function cleanHallRoutes(raw,automatic){
+ if(raw==null)return [];
+ if(!Array.isArray(raw)||raw.length>20)throw Error("Invalid hall routes.");
+ if(!raw.length)return [];
+ if(automatic!==true)throw Error("Hall routes require automatic routing.");
+ const rows=raw.map(r=>{
+  if(!r||typeof r!=="object"||Array.isArray(r)||Object.keys(r).length!==2||typeof r.hall!=="string"||typeof r.source!=="string"||!r.hall.trim()||!r.source.trim()||r.hall.length>65||r.source.length>160||/[\x00-\x1f]/.test(r.hall+r.source))throw Error("Invalid hall route.");
+  return {hall:r.hall.trim(),source:r.source.trim()};
+ });
+ const norm=h=>h.toLowerCase().replace(/\s+/g," ");
+ if(new Set(rows.map(r=>norm(r.hall))).size!==rows.length||new Set(rows.map(r=>r.source)).size<2)throw Error("Hall routes must be distinct by hall and contain mixed sources.");
+ return rows;
+}
+export function savedHallRoute(line,hall){
+ if(!line)return "";
+ return line.hallRoutes?.length?line.hallRoutes.find(r=>r.hall===hall)?.source||"":line.source||"";
+}
+export function validateHallRouteDeliveries(order,expected){
+ const errors=[];
+ const entries=[...Object.entries(order.lines||{}).map(([id,line])=>({id,line,key:""})),...(order.extraLines||[]).map(line=>({id:line.baseId,line,key:line.key}))];
+ for(const {id,line,key} of entries){
+  if(!line.hallRoutes?.length)continue;
+  const hallRows=order.deliveries.filter(d=>d.id===id&&(d.lineKey||"")===key);
+  for(const r of line.hallRoutes){
+   if(expected(id,line,r.hall)!==r.source)errors.push("Hall routing changed: "+r.hall+" / "+id);
+   const matching=hallRows.filter(d=>d.hall===r.hall);
+   if(r.source==="Venue provided"?matching.length!==0:matching.length!==1||matching[0].source!==r.source||!(matching[0].qty>0)||!(matching[0].pack>0)||matching[0].order!==Math.ceil(matching[0].qty/matching[0].pack))errors.push("Invalid hall delivery: "+r.hall+" / "+id);
+  }
+  if(hallRows.some(d=>savedHallRoute(line,d.hall)!==d.source||d.source==="Venue provided"))errors.push("Unexpected hall delivery: "+id);
+ }
+ return errors;
+}
 export function cleanOrder(raw,kind="CCLG"){
  if(!raw)return null;
  const sessions=Object.fromEntries(entries(raw.sessions,20).map(([k,s])=>{
@@ -119,7 +151,8 @@ export function cleanOrder(raw,kind="CCLG"){
  }));
  const lines=Object.fromEntries(entries(raw.lines,100).map(([id,l])=>{
   if(!Object.hasOwn(items,id))throw Error("Unknown CCLG item.");
-  return [id,{source:cleanText(l.source,160),variety:cleanText(l.variety),sku:cleanText(l.sku,64),reuse:l.reuse===true,...(typeof l.autoRoute==="boolean"?{autoRoute:l.autoRoute}:{})}];
+  const hallRoutes=cleanHallRoutes(l.hallRoutes,l.autoRoute);
+  return [id,{source:cleanText(l.source,160),variety:cleanText(l.variety),sku:cleanText(l.sku,64),reuse:l.reuse===true,...(typeof l.autoRoute==="boolean"?{autoRoute:l.autoRoute}:{}),...(hallRoutes.length?{hallRoutes}:{})}];
  }));
  const extraLines=(Array.isArray(raw.extraLines)?raw.extraLines:[]).map(x=>{
   if(!x||typeof x!=="object"||Array.isArray(x))throw Error("Invalid additional PO line.");
@@ -128,8 +161,9 @@ export function cleanOrder(raw,kind="CCLG"){
   if(baseId&&(!Object.hasOwn(items,baseId)||items[baseId][0]!==category))throw Error("Additional item does not belong to the selected category.");
   const qty=Object.fromEntries(entries(x.qty,20).map(([session,q])=>[cleanText(session,48),number(q)]));
   if(!baseId&&Object.values(qty).some(q=>q>0))throw Error("Choose an item for each additional variety.");
+  const hallRoutes=cleanHallRoutes(x.hallRoutes,x.autoRoute);
   return {key,category,baseId,variety:cleanText(x.variety),source:cleanText(x.source,160),sku:cleanText(x.sku,64),
-   reuse:x.reuse===true,autoRoute:x.autoRoute!==false,qty};
+   reuse:x.reuse===true,autoRoute:x.autoRoute!==false,qty,...(hallRoutes.length?{hallRoutes}:{})};
  });
  if(extraLines.length>100||new Set(extraLines.map(x=>x.key)).size!==extraLines.length)throw Error("Too many or duplicate additional PO lines.");
  if(["Linen","Furniture","Ice"].includes(kind)&&[...Object.keys(lines),...Object.values(sessions).flatMap(s=>Object.keys(s.qty)),...(raw.deliveries||[]).map(d=>d.id),...extraLines.map(x=>x.baseId)].filter(Boolean).some(id=>items[id]?.[0]!==kind))throw Error(kind+" orders can only contain "+kind.toLowerCase()+" items.");
