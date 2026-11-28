@@ -65,7 +65,7 @@ export async function tryReleaseAmendment(db,event,planningRevision,baseRevision
  if(rows.sheets.get(event.id)?.revision!==baseRevision||rows.sheets.get(event.id)?.payload!==base.payload)return hold("AMENDMENT_REVISION_CONFLICT");
  const oldModels=await sectionModels(event,base,rows.drafts.get(event.id),rows.releases);
  const models=await sectionModels(c.nextEvent,next,rows.drafts.get(event.id),rows.releases);
- const handoverPlan=amendmentHandoverPlan(models,oldModels);
+ const handoverPlan=amendmentHandoverPlan(models,oldModels,{structured});
  const targets=handoverPlan.promote;
  const releaseProof=JSON.stringify(rows.releases.map(r=>({id:r.section_id,fingerprint:r.fingerprint,state:r.state})));
  // Guard both the proposal and exact receipt bytes, current Planning revision, and archived base.
