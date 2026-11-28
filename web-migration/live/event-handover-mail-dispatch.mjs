@@ -52,9 +52,15 @@ export async function automaticHandoverEmails(env,{eventId,sheet,planningRevisio
  const enabled=settings.automaticDepartments||[];
  if(!enabled.length)return {enabled:0,submitted:0,review:0};
  if(!automaticHandoverAllowed(env.HANDOVER_AUTOMATIC_MAIL_ORIGIN,origin))return {enabled:enabled.length,submitted:0,review:enabled.length,reason:"AUTOMATIC_HANDOVER_ORIGIN_NOT_ENABLED"};
- const drafts=await review(env,{progress,settings,origin,planningRevision,releaseRows});
+ let drafts;
+ try{drafts=await review(env,{progress,settings,origin,planningRevision,releaseRows});}
+ catch{return {enabled:enabled.length,submitted:0,review:enabled.length,reason:"HANDOVER_EMAIL_REVIEW_REQUIRED"};}
  let submitted=0,needsReview=0;
- for(const draft of drafts.filter(d=>enabled.includes(d.department))){
+ // Every enabled department must be accounted for, even when no document is released.
+ for(const department of enabled){
+  const matches=drafts.filter(d=>d.department===department);
+  if(matches.length!==1){needsReview++;continue;}
+  const draft=matches[0];
   if(draft.state==="submitted"){submitted++;continue;}
   if(draft.state!=="not-sent"||!draft.from){needsReview++;continue;}
   try{
