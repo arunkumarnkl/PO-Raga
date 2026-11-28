@@ -3,6 +3,7 @@ import {projectSharedTimings} from "./event-timing-model.mjs";
 import {saveDraftMealTiming} from "./event-timing-save.mjs";
 import {pendingTimingAlerts,recordTimingReview} from "./timing-revision-alerts.mjs";
 import {listEventReleases,readEventRelease} from "./event-release-history.mjs";
+import {readAmendment,saveAmendment} from "./event-amendment-draft.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
@@ -207,6 +208,18 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const rec=await state(db),event=(rec.data.events||[]).find(e=>e.id===reviewTimingPath[1]);
   if(!event||!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);
   const result=await recordTimingReview(db,event.id,rec.revision,await body(request),session.id);
+  return reply(result,result.status||200);
+ }
+ const amendmentPath=path.match(/^\/api\/ops\/event-amendment\/([a-z0-9-]{1,64})$/i);
+ if(amendmentPath){
+  if(method!=="GET"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const found=await eventContext(db,session,access,amendmentPath[1],false);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+  if(method==="GET"){
+   const base=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(found.event.id).first();
+   return reply({ok:true,amendment:await readAmendment(db,found.event.id,base)});
+  }
+  const result=await saveAmendment(db,found.event.id,await body(request),session.id,found.planningRevision);
   return reply(result,result.status||200);
  }
  const releaseHistoryPath=path.match(/^\/api\/ops\/event-release-history\/([a-z0-9-]{1,64})(?:\/([1-9][0-9]{0,9}))?$/i);
@@ -681,6 +694,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     source.sharedTiming.planningRevision=found.planningRevision;
     source.timingReview=await pendingTimingAlerts(db,found.event.id);
     source.releaseHistory=await listEventReleases(db,found.event.id);
+    source.amendment=await readAmendment(db,found.event.id,prev);
     source.sharedTiming.canSave=!!prev&&prev.status==="Draft"&&prev.planner_approved_at==null&&prev.client_approved_at==null&&!raw[PIN]&&!timingReleased&&permitted(session,"planning","edit")&&permitted(session,"staffTiming","edit");
     const lookup=await loadLookupMasters(db);
     const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);

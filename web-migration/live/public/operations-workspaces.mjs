@@ -745,6 +745,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const releaseRows=history.releases.map(r=>'<tr><td>'+esc(r.revision)+'</td><td>'+esc(r.provenance==="legacy-capture"?"Legacy capture":"At final approval")+'</td><td>'+esc(r.capturedAt?new Date(r.capturedAt*1000).toLocaleString("en-GB",{timeZone:"Europe/London"}):"")+'</td><td><button type="button" data-ops-action="preview-archived-release" data-release-revision="'+esc(r.revision)+'">View saved revision</button></td></tr>');
    out+='<section class="ops-work-panel"><details><summary>Approved revision history</summary><p class="ops-work-note">Historical copies only — not a new issue or permission to use for service. Legacy capture contains Planning details as captured at migration, not proof of their original state.</p>'+table(["Revision","Capture type","Captured (UK)","Preview"],releaseRows)+(history.more?'<p>Showing latest 100 revisions.</p>':'')+'</details></section>';
   }
+  const amend=state.sheet?.source?.amendment;
+  if(amend){
+   const amendRows=(amend.itinerary||[]).map(x=>'<tr data-amendment-row><td><input data-amend-field="start" type="time" aria-label="Proposed start" value="'+esc(x.start||"")+'"></td><td><input data-amend-field="end" type="time" aria-label="Proposed finish" value="'+esc(x.end||"")+'"><label><input type="checkbox" data-amend-next'+(x.endDay===1?' checked':'')+'> +1 day</label></td><td><input data-amend-field="activity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"></td><td>'+esc(x.session||"")+' / '+esc(x.hall||"")+'<input type="hidden" data-amend-field="session" value="'+esc(x.session||"")+'"><input type="hidden" data-amend-field="hall" value="'+esc(x.hall||"")+'"><input type="hidden" data-amend-field="team" value="'+esc(x.team||"")+'"></td><td><input data-amend-field="notes" maxlength="500" aria-label="Activity instructions" value="'+esc(x.notes||"")+'"></td></tr>');
+   out+='<section class="ops-work-panel" data-event-amendment><details><summary>Amendment draft — approved revision '+esc(amend.baseRevision)+'</summary><p class="ops-work-note">Current approved service revision remains active. This separate proposal supports existing itinerary rows and run-sheet notes. No approval, reissue or departmental release occurs here.</p>'+(amend.stale?'<p>Approved base has changed. This proposal is locked pending reconciliation.</p>':'<label>Reason for proposed change<input data-amend-reason maxlength="500" value="'+esc(amend.reason||"")+'"></label>'+table(["Start","Finish","Activity","Meal / hall","Instructions"],amendRows)+'<label>Proposed run-sheet notes<textarea data-amend-notes maxlength="1800" rows="3">'+esc(amend.runSheet||"")+'</textarea></label><button type="button" data-ops-action="save-event-amendment">Save amendment draft</button><p data-amend-status role="status">'+(amend.revision?'Draft revision '+esc(amend.revision):'Not saved')+'</p>')+'</details></section>';
+  }
   out+=reusePastEventSheet();
   if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-drinks","Create menu + drinks selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
@@ -1371,6 +1376,22 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      await loadSectionProgress(root);say("Saved planning information released for the selected section/session.",true);
     }finally{busy=false;}
     return;
+   }
+   if(a==="save-event-amendment"){
+    if(busy)return;
+    const root=host(),id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,panel=b.closest("[data-event-amendment]"),draft=state.sheet?.source?.amendment;
+    if(!panel||!draft||draft.stale)throw Error("Reload the amendment draft.");
+    const itinerary=[...panel.querySelectorAll("[data-amendment-row]")].map(row=>({...Object.fromEntries([...row.querySelectorAll("[data-amend-field]")].map(n=>[n.dataset.amendField,n.value])),...(row.querySelector("[data-amend-next]").checked?{endDay:1}:{})}));
+    const reason=panel.querySelector("[data-amend-reason]").value,runSheet=panel.querySelector("[data-amend-notes]").value;
+    if(!reason.trim())throw Error("Enter a reason for the amendment.");
+    busy=true;b.disabled=true;const wasInert=panel.inert;panel.inert=true;
+    try{
+     const result=await call("/api/ops/event-amendment/"+encodeURIComponent(id),"POST",{baseRevision:draft.baseRevision,expectedRevision:draft.revision,reason,itinerary,runSheet});
+     if(state.mode!=="event"||state.eventId!==id||getProfile()!==profile||epoch!==eventLoadEpoch||root!==host()||root.hidden)return;
+     state.sheet.source.amendment=result.amendment;
+     panel.querySelector("[data-amend-status]").textContent="Draft revision "+result.amendment.revision+" saved. Approved service revision unchanged.";
+     timingClean=null;say(result.message,true);
+    }finally{panel.inert=wasInert;busy=false;b.disabled=false;}return;
    }
    if(a==="preview-archived-release"){
     const id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,rev=Number(b.dataset.releaseRevision);
