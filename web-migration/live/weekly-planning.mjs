@@ -396,6 +396,25 @@ function pickVenue(v,data){
  return {...venue,facilities,archived:venueArchived(data,v.id)};
 }
 const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
+// Restricted caller supplies already authorised, paged events. Return only task status inputs.
+export async function operationalTaskSources(db,rec,events){
+ if(!events.length)return new Map();
+ const d=rec.data,masters=await loadLookupMasters(db),linked=await links(db,events);
+ const venues=[...masters.venues,...(d.temporaryVenues||[])].map(v=>pickVenue(v,d));
+ const view={...d,venues};
+ return new Map(await Promise.all(events.map(async e=>{
+  const po=linked.get(e.id),stamp=await inputStamp(e,venues.find(v=>v.id===e.venueId)),current=po?.input_stamp===stamp;
+  const ready=po?.status==="Draft"&&current&&e.readyRevision===po.revision&&e.readyStamp===stamp;
+  const allLines=po?.status==="Draft"?snapshotLines(po,masters.ingredients):[];
+  const hasUnit=allLines.some(x=>x.toUnit&&x.qty)||E.cclgUnitLines(e).length>0||[...(e.extras||[]),...(e.cclg?.finalised||e.cclg?.deliveries?.length?[]:e.ccgUnit||[])].some(x=>x.qty);
+  const sourceProof=await sha256Hex(JSON.stringify([po?.status==="Draft"&&current?po.revision:0,e.extras,e.ccgUnit,e.bookings?.CCG,e.planId,e.no,e.date,e.venueId,e.hall,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[E.cclgUnitLines(e)]:[])]));
+  const overrides=e.blueDispatchOverrides||{},proof=Object.keys(overrides).length?await sha256Hex(JSON.stringify([sourceProof,overrides])):sourceProof;
+  const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
+  const bookingStatus=Object.fromEntries(["CCG","Linen","Furniture","Ice"].map(k=>[k,effectiveBooking(view,e,k)]));
+  const drinkStatus=po?(po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":po.status==="Draft"?"Draft":"Needs review"):null;
+  return [e.id,{bookingStatus,drinkStatus,hasUnit,dispatch}];
+ })));
+}
 async function projected(db,rec,access,masters){
  const d=rec.data,admin=access.role==="OPM",finance=access.role==="Finance",planner=access.role==="Planner";
  const locations=poLocations(masters.productRows||[],masters.vendorRows||[],d.warehouseMatches);
