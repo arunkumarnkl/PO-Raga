@@ -8,7 +8,7 @@ export function validateSeating(value,sessions=[],defaultHall=""){
  const shape=(v,keys)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
  for(const t of value){
   if(!shape(t,["id","session","hall","number","capacity","requirements","layout"])||!str(t.id,64,true)||!/^[a-z0-9-]+$/i.test(t.id)||ids.has(t.id)||!str(t.session,80,true)||!str(t.hall,100)||!scopes.has(JSON.stringify([t.session,t.hall]))||!str(t.number,20,true)||!Number.isInteger(t.capacity)||t.capacity<1||t.capacity>100||!Array.isArray(t.requirements)||t.requirements.length>t.capacity+1)return false;
-  if(t.layout!==undefined&&(!shape(t.layout,["x","y","rotation","shape"])||!["x","y","rotation"].every(k=>Number.isInteger(t.layout[k]))||t.layout.x<40||t.layout.x>960||t.layout.y<40||t.layout.y>960||t.layout.rotation<0||t.layout.rotation>=360||!["round","rectangle"].includes(t.layout.shape)))return false;
+  if(t.layout!==undefined&&(!shape(t.layout,["x","y","rotation","shape"])||!["x","y","rotation"].every(k=>Number.isInteger(t.layout[k]))||t.layout.x<40||t.layout.x>960||t.layout.y<40||t.layout.y>960||t.layout.rotation<0||t.layout.rotation>=360||!["round","rectangle","cabaret","theatre"].includes(t.layout.shape)))return false;
   const key=JSON.stringify([t.session,t.hall,t.number.trim().toLowerCase()]);if(numbers.has(key))return false;ids.add(t.id);numbers.add(key);
   const seats=new Set();
   for(const r of t.requirements){
@@ -46,11 +46,11 @@ export function withoutGuestNames(tables=[]){return tables.map(t=>({...t,require
 export function generateSessionTables(existing,sessions,session,hall,capacity,shape,idFactory,defaultHall=""){
  const source=sessions.find(s=>s.name===session&&(s.hall||defaultHall||"")===hall);
  if(!source||!Number.isInteger(Number(source.pax))||Number(source.pax)<1)throw Error("Set the session guest count before generating tables.");
- if(!Number.isInteger(capacity)||capacity<1||capacity>20||!["round","rectangle"].includes(shape))throw Error("Choose a seating type and 1–20 guests per table.");
+ if(!Number.isInteger(capacity)||capacity<1||capacity>20||!["round","rectangle","cabaret","theatre"].includes(shape))throw Error("Choose a seating type and 1–20 guests per table.");
  const scoped=existing.filter(t=>t.session===session&&t.hall===hall),covered=scoped.reduce((n,t)=>n+t.capacity,0),needed=Math.max(0,Number(source.pax)-covered),count=Math.ceil(needed/capacity);
  if(existing.length+count>250)throw Error("This event exceeds the current 250-table limit.");
  const used=new Set(scoped.map(t=>t.number.toLowerCase())),next=[...existing];let n=1;
- for(let i=0;i<count;i++){while(used.has(String(n)))n++;const number=String(n++);used.add(number);const layout={...defaultLayout(scoped.length+i,scoped.length+count),shape};next.push({id:idFactory(),session,hall,number,capacity:Math.min(capacity,needed-i*capacity),requirements:[],layout});}
+ for(let i=0;i<count;i++){while(used.has(String(n)))n++;const number=String(n++);used.add(number);const layout={...(shape==="theatre"?{x:500,y:Math.round(70+860*(scoped.length+i+0.5)/(scoped.length+count)),rotation:0}:defaultLayout(scoped.length+i,scoped.length+count)),shape};next.push({id:idFactory(),session,hall,number,capacity:Math.min(capacity,needed-i*capacity),requirements:[],layout});}
  return next;
 }
 
@@ -74,8 +74,9 @@ export function floorSessionBasis(event,data={}){
  return (event.sessions||[]).map(s=>{
   const hall=s.hall||event.hall||"",pax=Number(s.pax)||0,source=info.find(x=>x.name===s.name);
   const synced=!source||Number(source.pax)===pax&&(source.hall||data.eventInfo?.hall||event.hall||"")===hall;
-  const types=[...new Set(menus.filter(m=>m.session===s.name&&m.servingType&&!["Drinks","Canapés"].includes(m.course)).map(m=>String(m.servingType)))];
-  const style=types.length===1?types[0]:types.length>1?"Mixed":s.style||"";
+  const types=[...new Set(menus.filter(m=>m.session===s.name&&m.servingType&&!["Drinks","Canapés","Canapé"].includes(m.course)).map(m=>String(m.servingType)))];
+  const mapped=[...new Set(types.map(t=>["Plated Service","Plated","Table service"].includes(t)?"Table service":t))];
+  const style=mapped.length===1?mapped[0]:mapped.length>1?"Mixed":s.style||"";
   const layout=(data.seating||[]).filter(t=>t.session===s.name&&t.hall===hall),chairs=layout.reduce((n,t)=>n+t.capacity,0),dining=layout.filter(t=>t.layout?.shape!=="theatre");
   const row=setup.find(r=>r.session===s.name&&(r.hall||hall)===hall);
   return {session:s.name,hall,pax,style,synced,chairs,tables:dining.length,roundTables:dining.filter(t=>!t.layout?.shape||["round","cabaret"].includes(t.layout.shape)).length,rectangularTables:dining.filter(t=>t.layout?.shape==="rectangle").length,configuredTables:Number(row?.tables)||0,guestsPerTable:dining.length?Math.ceil(chairs/dining.length):0,complete:synced&&pax>0&&chairs===pax,hasLayout:layout.length>0};
