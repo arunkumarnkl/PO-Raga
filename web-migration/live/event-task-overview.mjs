@@ -40,3 +40,22 @@ export function projectEventTasks(event,sheet,models,extras,{includePlanner=fals
  }
  return result;
 }
+
+export function projectOperationalTasks(event,source){
+ if(!source)return [];
+ const result=[],base={eventId:event.id,eventNo:event.no||event.id,eventDate:event.date,plannerId:event.plannerId||"",owner:"Planner",workspace:"event",dueDate:null};
+ const add=(key,label,status)=>result.push({...base,id:JSON.stringify([event.id,key]),key,label,status});
+ const packages=Object.values(event.drinkPackages||{});
+ const drinksRequired=packages.some(p=>p?.alcohol===true||["Soft Drink Package","Table Drink Package"].includes(p?.base))||(event.sessions||[]).some(s=>Number(s.pax)>0&&["Full","Table drinks","Reception"].includes(s.pack));
+ if(source.drinkStatus==="Needs review"||source.drinkStatus==="Deleted")add("drinks-po","Review Drinks PO","Needs review");
+ else if(!source.drinkStatus&&drinksRequired&&event.drinkOrder!=="Not required")add("drinks-po","Prepare Drinks PO","Pending");
+ for(const [booking,field,label] of [["CCG","cclg","CCLG"],["Linen","linen","Linen"],["Furniture","furniture","Furniture"],["Ice","ice","Ice"]]){
+  const status=source.bookingStatus?.[booking],order=event[field];
+  if(order?.routingUpdates?.length)add(field+"-po","Review "+label+" PO routing","Needs review");
+  else if(!order?.finalised&&(order||status&&status!=="Not required"))add(field+"-po","Prepare "+label+" PO",status==="Check availability"?"Needs review":"Pending");
+ }
+ if(source.hasUnit&&!["Prepared","Printed"].includes(source.dispatch))add("unit-list","Prepare UNIT List",["Needs review","Needs reprint"].includes(source.dispatch)?"Needs review":"Pending");
+ else if(source.hasUnit&&source.dispatch==="Prepared")add("unit-list","Print UNIT List","Pending");
+ else if(["Needs review","Needs reprint"].includes(source.dispatch))add("unit-list","Review previous UNIT List","Needs review");
+ return result;
+}
