@@ -17,13 +17,14 @@ export function handoverDocumentPath(id,revision,department){
 }
 export function scopedHandoverDrafts(progress,recipientMap,origin){
  if(!progress?.final||!progress.handoverNotice||progress.handoverNotice.revision!==progress.revision)return [];
- const departments=["Operations","Kitchen","Staffing","Bar","Warehouse","Finance","Venue"];
+ const amendment=progress.handoverNotice.kind==="amendment";
+ const departments=HANDOVER_DEPARTMENTS.filter(d=>!amendment||progress.handoverNotice.affectedDepartments?.includes(d));
  return departments.flatMap(department=>{
   const sections=(progress.sections||[]).filter(s=>s.departments.includes(department));
   const count=sections.reduce((n,s)=>n+(s.units?.length?s.units.filter(u=>u.status==="Complete"&&u.value).length:s.status==="Complete"&&s.value?1:0),0);
   if(!count||!recipientMap[department])return [];
   const path=handoverDocumentPath(progress.id,progress.revision,department);
-  return [{department,to:recipientMap[department],subject:"Ragasaan · Final Event Sheet handover · "+department+" · "+(progress.no||progress.id)+" · revision "+progress.revision,body:"The approved Event Sheet is available for "+department+".\nEvent: "+(progress.no||progress.id)+"\nEvent date: "+(progress.date||"")+"\nRevision: "+progress.revision+"\nSign in to Ragasaan and open the revision-specific document:\n"+origin+path+"\nExisting issued orders are not reissued by this notice.",path}];
+  return [{department,to:recipientMap[department],subject:"Ragasaan · "+(amendment?"Revised":"Final")+" Event Sheet handover · "+department+" · "+(progress.no||progress.id)+" · revision "+progress.revision,body:(amendment?"An approved amendment replaces revision "+progress.handoverNotice.baseRevision+". Review affected staffing and issued documents before reissue.\n\n":"")+"The approved Event Sheet is available for "+department+".\nEvent: "+(progress.no||progress.id)+"\nEvent date: "+(progress.date||"")+"\nRevision: "+progress.revision+"\nSign in to Ragasaan and open the revision-specific document:\n"+origin+path+"\nExisting issued orders are not reissued by this notice.",path}];
  });
 }
 export function cleanAutomaticDepartments(raw,recipients){
@@ -55,5 +56,5 @@ export function handoverDocument(progress,department){
  const sections=(progress.sections||[]).filter(s=>s.departments.includes(department));
  const body=sections.flatMap(s=>(s.units?.length?s.units:[s]).filter(u=>u.status==="Complete"&&u.value).map(u=>"<section><h2>"+esc(s.label)+(u.key?" · "+esc(u.label):"")+"</h2>"+tree(u.value)+"</section>")).join("");
  if(!body)return null;
- return new Response("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Approved departmental handover</title><style>body{font:14px system-ui,sans-serif;max-width:900px;margin:30px auto;padding:0 18px;color:#17212a}h2{font-size:18px;border-bottom:1px solid #ccc}li{margin:4px 0}section{break-inside:avoid}</style><h1>"+esc(department)+" · Final Event Sheet handover</h1><p>"+esc(progress.no)+" · "+esc(progress.date)+" · Revision "+esc(progress.revision)+"</p><p>Only currently released information is shown. Verify ingredients and cross-contact before food service. Existing issued orders are unchanged.</p>"+body+"</html>",{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}});
+ return new Response("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Approved departmental handover</title><style>body{font:14px system-ui,sans-serif;max-width:900px;margin:30px auto;padding:0 18px;color:#17212a}h2{font-size:18px;border-bottom:1px solid #ccc}li{margin:4px 0}section{break-inside:avoid}</style><h1>"+esc(department)+" · "+(progress.handoverNotice?.kind==="amendment"?"Revised":"Final")+" Event Sheet handover</h1><p>"+esc(progress.no)+" · "+esc(progress.date)+" · Revision "+esc(progress.revision)+"</p><p>Only currently released information is shown. Verify ingredients and cross-contact before food service. Existing issued orders are unchanged.</p>"+body+"</html>",{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}});
 }
