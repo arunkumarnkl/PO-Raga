@@ -276,6 +276,39 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const r=await db.prepare("SELECT item_id AS id,zone,department,item_name AS name,unit,product_sku AS productSku,active FROM ops_kitchen_items WHERE active=1 AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY zone,department,item_id").all();
   return reply({ok:true,items:r.results||[]});
  }
+ const reviewPath=path.match(/^\/api\/ops\/kitchen\/zone-review\/([a-z0-9-]{1,64})$/i);
+ if(reviewPath){
+  const id=reviewPath[1],zone=u.searchParams.get("zone"),found=await eventContext(db,session,access,id,kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  if(!canKitchenEdit(session,access,kitchen))return fail("ROLE_FORBIDDEN",403);
+  if(!["GREEN","PURPLE"].includes(zone))return fail("INVALID_ZONE");
+  const [catalog,quantities,packs,sections,sheet,receipt]=await Promise.all([
+   db.prepare("SELECT item_id AS itemId,department,item_name AS name,unit FROM ops_kitchen_items WHERE zone=? AND active=1 AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY item_id").bind(zone).all(),
+   db.prepare("SELECT item_id AS itemId,session_name AS session,quantity,revision FROM ops_kitchen_session_qty WHERE event_id=? ORDER BY item_id,session_name").bind(id).all(),
+   db.prepare("SELECT item_id AS itemId,required,prepare_qty AS prepareQty,override_reason AS reason FROM ops_kitchen_event_packing WHERE event_id=? ORDER BY item_id").bind(id).all(),
+   db.prepare("SELECT department,required FROM ops_kitchen_section_review WHERE event_id=? AND zone=? ORDER BY department").bind(id,zone).all(),
+   db.prepare("SELECT revision FROM ops_event_sheet WHERE event_id=?").bind(id).first(),
+   db.prepare("SELECT fingerprint,printed_at AS printedAt FROM ops_dispatch_review_receipts WHERE event_id=? AND zone=?").bind(id,zone).first()
+  ]);
+  const items=catalog.results||[],ids=new Set(items.map(x=>x.itemId)),qty=(quantities.results||[]).filter(x=>ids.has(x.itemId)),pack=(packs.results||[]).filter(x=>ids.has(x.itemId)),dept=sections.results||[];
+  const e=found.event,scope=new Set((e.sessions||[]).map(x=>x.name)),activeQty=qty.filter(x=>scope.has(x.session));
+  const assessed=item=>activeQty.some(q=>q.itemId===item.itemId&&q.quantity!==null)||pack.some(p=>p.itemId===item.itemId&&(p.required===0||p.prepareQty!==null));
+  const missing=items.filter(item=>pack.some(p=>p.itemId===item.itemId&&p.required===1)&&!assessed(item)).map(x=>x.name);
+  const conflict=items.filter(item=>qty.some(q=>q.itemId===item.itemId&&!scope.has(q.session)&&q.quantity>0)||((dept.some(d=>d.department===item.department&&d.required===0)||pack.some(p=>p.itemId===item.itemId&&p.required===0))&&(activeQty.some(q=>q.itemId===item.itemId&&q.quantity>0)||pack.some(p=>p.itemId===item.itemId&&p.prepareQty>0)))).map(x=>x.name);
+  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([id,zone,e.date,e.venueId,e.hall,e.sessions,sheet?.revision||0,items,qty,pack,dept]))))).map(x=>x.toString(16).padStart(2,"0")).join("");
+  const current=receipt?.fingerprint===fingerprint,ready=!missing.length&&!conflict.length;
+  const status=current&&ready?(receipt.printedAt?"PE":"Y"):"N";
+  if(method==="GET")return reply({ok:true,status,fingerprint,missing,conflict});
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const x=await body(request);
+  if(!["save","printed"].includes(x?.action)||x.fingerprint!==fingerprint)return fail("REVISION_CONFLICT",409);
+  if(!ready)return fail("DISPATCH_REVIEW_REQUIRED",409);
+  if(x.action==="printed"){
+   if(!current)return fail("DISPATCH_REVIEW_REQUIRED",409);
+   await db.prepare("UPDATE ops_dispatch_review_receipts SET printed_at=unixepoch(),printed_by=? WHERE event_id=? AND zone=? AND fingerprint=?").bind(session.id,id,zone,fingerprint).run();
+  }else await db.prepare("INSERT INTO ops_dispatch_review_receipts(event_id,zone,fingerprint,prepared_at,prepared_by) VALUES(?,?,?,unixepoch(),?) ON CONFLICT(event_id,zone) DO UPDATE SET fingerprint=excluded.fingerprint,prepared_at=excluded.prepared_at,prepared_by=excluded.prepared_by,printed_at=CASE WHEN fingerprint=excluded.fingerprint THEN printed_at ELSE NULL END,printed_by=CASE WHEN fingerprint=excluded.fingerprint THEN printed_by ELSE NULL END").bind(id,zone,fingerprint,session.id).run();
+  return reply({ok:true});
+ }
  if(itemPath&&method==="GET"){
   const found=await eventContext(db,session,access,itemPath[1],kitchen);
   if(!found)return fail("EVENT_NOT_FOUND",404);
@@ -571,7 +604,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const ref=(JSON.parse(sheet?.payload||"{}").floorAttachments||[]).find(a=>a.id===assetId);
    if(!ref)return fail("FLOOR_ATTACHMENT_NOT_FOUND",404);
    const file=await env.EVENT_LOGOS.get(key(assetId));if(!file)return fail("FLOOR_ATTACHMENT_NOT_FOUND",404);
-   return new Response(file.body,{headers:{"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(ref.name),"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});
+   return new Response(file.body,{headers:{"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(ref.name).replace(/[!\x27()*]/g,c=>"%"+c.charCodeAt(0).toString(16)),"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});
   }
   if(method!=="POST"||assetId)return fail("METHOD_NOT_ALLOWED",405);
   if(sheet?.status==="Final")return fail("FINAL_EVENT_LOCKED",409);
