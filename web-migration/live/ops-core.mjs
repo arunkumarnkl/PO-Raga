@@ -1,3 +1,4 @@
+import {summariseTaskPage} from "./public/task-overview-summary.mjs";
 import {currentSupplierOrders,supplierConfirmationView,saveSupplierConfirmation} from "./supplier-confirmation.mjs";
 import {projectAppointmentTasks,readVenueVisits,saveVenueVisit} from "./event-appointment-tasks.mjs";
 import {readCustomTasks,saveCustomTask,projectCustomTasks} from "./event-custom-tasks.mjs";
@@ -310,7 +311,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const automatic=[...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>taskDeadline(task,settings.rules,today,{operationalWeekStart:plan?.start})).map(task=>applyDeadlineOverride(task,overrides.get(task.id),today,plannerView&&canPlannerEdit(session,access,e)));
    return [...automatic,...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance"):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
   }))).flat();
-  return reply({ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,tasks,overdueOnPage:tasks.filter(t=>t.overdue).length,canConfigureDeadlines:session.role==="Admin"&&access.role==="OPM",readOnly:true});
+  const overviewMeta={ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,planningRevision:rec.revision,deadlineRevision:settings.revision,readOnly:true};
+  if(u.searchParams.get("summary")==="1")return reply({...overviewMeta,summary:summariseTaskPage(tasks)});
+  return reply({...overviewMeta,tasks,overdueOnPage:tasks.filter(t=>t.overdue).length,summary:summariseTaskPage(tasks),canConfigureDeadlines:session.role==="Admin"&&access.role==="OPM"});
  }
 
  const venueMailPath=path.match(/^\/api\/ops\/venue-handover-mail\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,9})$/i);
