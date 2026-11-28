@@ -7,10 +7,11 @@ const root=fileURLToPath(new URL("../public/",import.meta.url));
 const allowed=["index.html","app.mjs","admin-ui.mjs","hybrid-ui.mjs","po-ui.mjs","permissions.mjs","style.css",...["negroni","rob-roy","white-russian","espresso"].map(name=>"recipe-photos/"+name+".jpg")];
 const planning=["planning.html","planning-redirect.mjs","planning.css","planning.mjs","planning-engine.mjs","planning-method.mjs","planning-import.mjs"];
 const planningEncoded=JSON.stringify(Object.fromEntries(planning.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])));
-// Planning includes the new staffing and agency reports. Keep a bounded source-embedding budget.
-// Fixed Event Sheet actions and staffing timings expand the current measured 311.3k source.
- // Keep a bounded 320k budget; Cloudflare's deployment-size check remains separate.
-if(planningEncoded.length>320000)throw Error("Public Planning assets exceed Worker embedding limit");
+// Keep a bounded source-character budget for the public Planning inventory.
+// Staffing V2 measures 324603 encoded characters with LF line endings.
+// Allow a modest 330k cap; the Cloudflare deployment-size check is separate.
+const planningLimit=330000;
+if(planningEncoded.length>planningLimit)throw Error("Public Planning assets exceed Worker embedding limit ("+planningEncoded.length+" / "+planningLimit+" encoded characters)");
 const internal=process.argv.includes("--internal");
 const output=process.argv.slice(2).find(arg=>arg!=="--internal");
 const map={};
