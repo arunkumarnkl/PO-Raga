@@ -1,4 +1,4 @@
-// Yellow Zone display only. Quantity authority: Kitchen inputs or saved PO.
+// Yellow Zone quantity authority: editable Kitchen inputs or read-only saved PO.
 // These are separate columns/sources; never silently sum matching PO items.
 import {compactDispatchEventHeader,dispatchGroups,dispatchHeading} from "./warehouse-guidance.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -8,7 +8,8 @@ const table=(heads,rows,cls="ops-yellow-table")=>'<div class="ops-work-grid"><ta
 const categoryChoices=(list,selected,field)=>'<select '+field+'>'+[["","All Yellow categories"],...list.map(x=>[x,x])].map(([id,label])=>'<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(label)+'</option>').join("")+'</select>';
 const num=x=>x===null||x===undefined?"—":String(x);
 const sum=(row,events)=>{const values=events.map(e=>row.events?.[e.id]?.qty??null);return values.some(x=>x!==null)?values.reduce((n,x)=>n+(Number(x)||0),0):null;};
-export function renderYellowDispatch({data,view="weekly",category="",filter="all",page=0,eventId=""}){
+const quantityInput=(item,session,value,editable)=>'<input type="number" min="0" max="1000000" step="1" class="ops-qty-input" data-yellow-qty="'+esc(item.id)+'" data-yellow-session="'+esc(session)+'" value="'+esc(value??"")+'" placeholder="—" aria-label="'+esc(item.name+" "+session+" quantity")+'"'+(editable?"":" disabled")+'>';
+export function renderYellowDispatch({data,view="weekly",category="",filter="all",page=0,eventId="",eventDetail=null,mealSessions=[]}){
  if(!data?.ok)return '<section class="ops-work-panel"><p>Loading Yellow Zone dispatch…</p></section>';
  const events=data.events||[],catalog=data.rows||[],cats=data.categories||[];
  let rows=catalog.slice();
@@ -39,13 +40,23 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
   out+='<div class="ops-work-actions"><button type="button" data-ops-action="prev-page">Previous six events</button>'+
    '<button type="button" data-ops-action="next-page">Next six events</button></div>';
  }else{
-  const event=events.find(x=>x.id===eventId)||events[0],headers=["ID / SKU","Item / Product","Source","Unit","Event Qty","Review"];
-  const body=dispatchGroups(rows,"category",cats).flatMap(([cat,matching])=>[dispatchHeading(cat,headers.length),...matching.map(item=>tr([esc(item.id),esc(item.name),esc(item.source),esc(item.unit),
-   '<strong>'+esc(num(item.events?.[event?.id]?.qty??null))+'</strong>',
-   item.possibleDuplicate?'<span class="ops-warning">Review overlapping sources</span>':""]))]);
-  out+='<p><strong>Event:</strong> '+esc(event?(event.no||event.id)+" · "+event.venue:"No event this week")+'</p>'+table(headers,body);
+  const event=events.find(x=>x.id===eventId)||events[0];
+  const detail=eventDetail?.ok&&eventDetail.eventId===event?.id?eventDetail:null;
+  const sessions=detail?[...new Set(mealSessions.map(s=>s.name).filter(Boolean))]:[];
+  const headers=["ID / SKU","Item / Product","Source","Unit",...sessions,"Event Qty","Review"];
+  const body=dispatchGroups(rows,"category",cats).flatMap(([cat,matching])=>[dispatchHeading(cat,headers.length),...matching.map(item=>{
+   const kitchen=item.source==="Kitchen",known=kitchen&&detail?.items?.some(x=>x.id===item.id);
+   const quantities=(detail?.quantities||[]).filter(q=>q.itemId===item.id);
+   const cells=sessions.map(name=>known?quantityInput(item,name,quantities.find(q=>q.session===name)?.quantity,detail.editable===true):"—");
+   return tr([esc(item.id),esc(item.name),esc(item.source),esc(item.unit),...cells,
+    '<strong>'+esc(num(item.events?.[event?.id]?.qty??null))+'</strong>',
+    item.possibleDuplicate?'<span class="ops-warning">Review overlapping sources</span>':""]);
+  })]);
+  out+='<p><strong>Event:</strong> '+esc(event?(event.no||event.id)+" · "+event.venue:"No event this week")+'</p>';
+  if(detail&&sessions.length)out+='<p class="ops-work-note">'+(detail.editable===true?'Edit Kitchen quantities by meal; each change saves to the selected event.':'Read-only access: Kitchen packing edit permission is required.')+'</p>';
+  out+=table(headers,body);
  }
- return out+'<p class="ops-work-note">Blank = no confirmed quantity. 0 = explicit none. Existing CCLG/Drinks PO calculations are read-only here. Use the Kitchen Yellow Input page for manual quantities, then review matching sources before dispatch or printing.</p></section>';
+ return out+'<p class="ops-work-note">Blank = no confirmed quantity. 0 = explicit none. Existing CCLG/Drinks PO calculations are read-only here. Edit Kitchen quantities in Event-wise view or the Kitchen Yellow Input page; review matching sources before dispatch or printing.</p></section>';
 }
 export function renderYellowKitchen({data,event}){
  if(!event)return '<section class="ops-work-panel"><p>Select an event to edit Yellow Zone Kitchen requirements.</p></section>';
@@ -61,7 +72,7 @@ export function renderYellowKitchen({data,event}){
     values.reduce((n,x)=>n+(x?.quantity||0),0):null;
    grouped.push('<tr data-yellow-search-row="'+esc((item.name+" "+item.id+" "+cat).toLowerCase())+'">'+
     [esc(item.productSku||item.id),esc(item.name),esc(item.unit),
-      ...sessions.map((ss,i)=>'<input type="number" min="0" max="1000000" step="1" class="ops-qty-input" data-yellow-qty="'+esc(item.id)+'" data-yellow-session="'+esc(ss.name)+'" value="'+esc(values[i]?.quantity??"")+'" placeholder="—" aria-label="'+esc(item.name+" "+ss.name+' quantity')+'">'),
+      ...sessions.map((ss,i)=>quantityInput(item,ss.name,values[i]?.quantity,data.editable===true)),
       esc(num(total)),item.id.startsWith("YEL-")?'<button type="button" data-ops-action="yellow-edit:'+esc(item.id)+'">Edit</button>':'Master item'
     ].map(x=>'<td>'+x+'</td>').join("")+'</tr>');
   }
