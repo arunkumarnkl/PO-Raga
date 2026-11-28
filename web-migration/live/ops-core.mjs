@@ -1,3 +1,4 @@
+import {currentSupplierOrders,supplierConfirmationView,saveSupplierConfirmation} from "./supplier-confirmation.mjs";
 import {projectAppointmentTasks,readVenueVisits,saveVenueVisit} from "./event-appointment-tasks.mjs";
 import {readCustomTasks,saveCustomTask,projectCustomTasks} from "./event-custom-tasks.mjs";
 import {cleanDeadlineOverride,applyDeadlineOverride,readDeadlineOverrides,saveDeadlineOverride} from "./task-deadline-overrides.mjs";
@@ -224,6 +225,19 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method==="GET")return reply({ok:true,...await readTaskDeadlines(db)});
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const result=await writeTaskDeadlines(db,await body(request),session.id);return reply(result,result.ok?200:result.status||422);
+ }
+ const supplierConfirmationPath=path.match(/^\/api\/ops\/supplier-confirmation\/([a-z0-9-]{1,64})$/i);
+ if(supplierConfirmationPath){
+  const id=supplierConfirmationPath[1],found=await eventContext(db,session,access,id,false);
+  if(!found||!permitted(session,"planning")||!permitted(session,"eventSheets")||!["Planner","OPM","GM"].includes(access.role)||!taskEventScope([found.event],access.role,session).length)return fail("ROLE_FORBIDDEN",403);
+  const canEdit=canPlannerEdit(session,access,found.event);
+  if(method!=="GET"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(method==="POST"&&!canEdit)return fail("ROLE_FORBIDDEN",403);
+  const lookup=await loadLookupMasters(db),venue=[...lookup.venues,...(found.data.temporaryVenues||[])].map(v=>({...v,...found.data.venueProfiles?.[v.id]})).find(v=>v.id===found.event.venueId);
+  const orders=await currentSupplierOrders(found.event,venue,lookup.vendors);
+  if(method==="GET")return reply({ok:true,canEdit,orders:await supplierConfirmationView(db,id,orders)});
+  const result=await saveSupplierConfirmation(db,{eventId:id,orders,input:await body(request),planningRevision:found.planningRevision,actor:session.id});
+  return reply(result,result.ok?200:result.status||422);
  }
  const venueVisitPath=path.match(/^\/api\/ops\/venue-visit\/([a-z0-9-]{1,64})$/i);
  if(venueVisitPath){
