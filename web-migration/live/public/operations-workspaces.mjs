@@ -740,6 +740,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<section class="ops-work-panel" data-event-print-options><h3>Print / Save PDF · Event Sheet versions</h3><div class="ops-work-actions">'+
    [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
    '<button type="button" data-ops-action="print-menu-formats">Menu / Label Print Studio</button></div><p class="ops-work-note">'+(sheet.revision>0?'Prints the saved revision. Save changes first. Operations preview is limited to overview and run sheet until final approval. Staffing handover requires both approvals.':'Save the Event Sheet to enable its PDF versions.')+'</p></section>';
+  const history=state.sheet?.source?.releaseHistory;
+  if(history?.releases?.length){
+   const releaseRows=history.releases.map(r=>'<tr><td>'+esc(r.revision)+'</td><td>'+esc(r.provenance==="legacy-capture"?"Legacy capture":"At final approval")+'</td><td>'+esc(r.capturedAt?new Date(r.capturedAt*1000).toLocaleString("en-GB",{timeZone:"Europe/London"}):"")+'</td><td><button type="button" data-ops-action="preview-archived-release" data-release-revision="'+esc(r.revision)+'">View saved revision</button></td></tr>');
+   out+='<section class="ops-work-panel"><details><summary>Approved revision history</summary><p class="ops-work-note">Historical copies only — not a new issue or permission to use for service. Legacy capture contains Planning details as captured at migration, not proof of their original state.</p>'+table(["Revision","Capture type","Captured (UK)","Preview"],releaseRows)+(history.more?'<p>Showing latest 100 revisions.</p>':'')+'</details></section>';
+  }
   out+=reusePastEventSheet();
   if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-drinks","Create menu + drinks selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
@@ -1366,6 +1371,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      await loadSectionProgress(root);say("Saved planning information released for the selected section/session.",true);
     }finally{busy=false;}
     return;
+   }
+   if(a==="preview-archived-release"){
+    const id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,rev=Number(b.dataset.releaseRevision);
+    if(!state.sheet?.source?.releaseHistory?.releases?.some(r=>r.revision===rev))throw Error("Refresh the release history.");
+    const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups to preview the saved revision.");popup.opener=null;
+    try{
+     const archived=await call("/api/ops/event-release-history/"+encodeURIComponent(id)+"/"+rev);
+     if(state.mode!=="event"||state.eventId!==id||getProfile()!==profile||eventLoadEpoch!==epoch||archived.event?.id!==id||archived.sheet?.revision!==rev||!archived.sheet?.archive)throw Error("Event selection or archived revision changed.");
+     openEventSheetPrint("planner",archived.event,archived.sheet,popup);
+    }catch(error){popup.close();throw error;}return;
    }
    if(a.startsWith("print-event-sheet:")){
     const selectedEvent=event(),id=selectedEvent?.id,revision=state.sheet?.sheet?.revision;
