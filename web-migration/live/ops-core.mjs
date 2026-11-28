@@ -1,3 +1,4 @@
+import {TASK_VIEW_ROLES,TASK_VIEW_CATEGORIES,validPreferenceTarget,cleanTaskViewPreference,effectiveTaskView,readTaskViewPreference,writeTaskViewPreference} from "./task-view-preferences.mjs";
 import {summariseTaskPage} from "./public/task-overview-summary.mjs";
 import {currentSupplierOrders,supplierConfirmationView,saveSupplierConfirmation} from "./supplier-confirmation.mjs";
 import {projectAppointmentTasks,readVenueVisits,saveVenueVisit} from "./event-appointment-tasks.mjs";
@@ -221,6 +222,21 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ if(path==="/api/ops/task-view-preferences"){
+  if(session.role!=="Admin"||access.role!=="OPM"||!permitted(session,"planning"))return fail("ADMIN_REQUIRED",403);
+  if(method==="GET"&&u.searchParams.get("targets")==="1"){
+   const users=(await db.prepare("SELECT id,username FROM auth_users u WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY username").all()).results||[];
+   return reply({ok:true,roles:TASK_VIEW_ROLES,users,categories:TASK_VIEW_CATEGORIES});
+  }
+  if(method!=="GET"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const input=method==="POST"?cleanTaskViewPreference(await body(request)):null;
+  if(method==="POST"&&!input)return fail("INVALID_TASK_VIEW_PREFERENCE");
+  const scope=input?.scope??u.searchParams.get("scope"),subject=input?.subject??u.searchParams.get("subject"),view=input?.view??u.searchParams.get("view");
+  if(!validPreferenceTarget(scope,subject,view))return fail("INVALID_TASK_VIEW_TARGET");
+  if(scope==="user"&&!await db.prepare("SELECT id FROM auth_users u WHERE id=? AND NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(subject).first())return fail("USER_NOT_FOUND",404);
+  if(method==="GET")return reply({ok:true,...await readTaskViewPreference(db,scope,subject,view)});
+  const result=await writeTaskViewPreference(db,input,session.id);return reply(result,result.ok?200:result.status||422);
+ }
  if(path==="/api/ops/task-deadlines"){
   if(session.role!=="Admin"||access.role!=="OPM"||!permitted(session,"planning"))return fail("ADMIN_REQUIRED",403);
   if(method==="GET")return reply({ok:true,...await readTaskDeadlines(db)});
@@ -313,7 +329,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }))).flat();
   const overviewMeta={ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,planningRevision:rec.revision,deadlineRevision:settings.revision,readOnly:true};
   if(u.searchParams.get("summary")==="1")return reply({...overviewMeta,summary:summariseTaskPage(tasks)});
-  return reply({...overviewMeta,tasks,overdueOnPage:tasks.filter(t=>t.overdue).length,summary:summariseTaskPage(tasks),canConfigureDeadlines:session.role==="Admin"&&access.role==="OPM"});
+  const [rolePreference,userPreference]=await Promise.all([readTaskViewPreference(db,"role",access.role,view),readTaskViewPreference(db,"user",session.id,view)]);
+  return reply({...overviewMeta,tasks,overdueOnPage:tasks.filter(t=>t.overdue).length,summary:summariseTaskPage(tasks),viewPreference:effectiveTaskView(rolePreference,userPreference),canConfigureDeadlines:session.role==="Admin"&&access.role==="OPM"});
  }
 
  const venueMailPath=path.match(/^\/api\/ops\/venue-handover-mail\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,9})$/i);
