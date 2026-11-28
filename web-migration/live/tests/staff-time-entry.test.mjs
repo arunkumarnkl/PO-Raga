@@ -20,7 +20,7 @@ const api=Function(...Object.keys(deps),"$","hour",
  extract("function staffRoleLabel(","function staffShifts(")+
  extract("function staffingControls(","function bindStaffingControls(")+
  extract("function refreshStaffLabour(","function drinkPackages(")+
- "\nreturn {staffTimeSuggestion,staffRowRecord,readLiveStaffRows,staffShiftRow,staffingControls,staffRowState,updatePendingStaffRows,refreshStaffLabour};"
+ "\nreturn {staffTimeSuggestion,staffTimingProjection,staffTimingProjectionHTML,staffRowRecord,readLiveStaffRows,staffShiftRow,staffingControls,staffRowState,updatePendingStaffRows,refreshStaffLabour};"
 )(...Object.values(deps),()=>totals,String);
 const FIELDS=["Role","Agency","Label","Count","Start","End","Break","Draft"];
 const makeForm=rows=>{
@@ -118,4 +118,33 @@ test("First Add Shift activates the primary; failed-save retry uses current even
  assert.match(source,/staffRowState\(primary,"active"\);refreshStaffLabour\(frm\);staffRowField\(primary,"Count"\)\.focus\(\);break;/);
  assert.match(source,/const current=event\(e\.id\)/);
  assert.match(source,/current\.waiterShifts=floor;current\.barShifts=bar;current\.specialShifts=specialties;/);
+});
+
+const timingEvent={...synthetic,venueId:"v",sessions:[{name:"Lunch",pax:100},{name:"Dinner",pax:120}],calc:{...synthetic.calc,lunchStart:"12:00",lunchEnd:"14:00",dinnerStart:"19:00",tableService:true,tables:12}};
+const timingState={venues:[{id:"v",band:"Regular"}]};
+test("Changing itinerary time recalculates session and role labour immediately without altering saved allocations",()=>{
+ const saved={...timingEvent,waiterShifts:[{count:10,start:"14:00",end:"23:00",breakMinutes:30}]};
+ const before=JSON.stringify(saved),old=api.staffTimingProjection(timingState,saved);
+ const draft={...saved,calc:{...saved.calc,lunchEnd:"15:00",dessertEnd:"23:00",barClose:"01:30",eventFinish:"02:00"}};
+ const next=api.staffTimingProjection(timingState,draft);
+ assert.equal(old.sessions.find(r=>r.name==="Lunch").labourMinutes,600);
+ assert.equal(next.sessions.find(r=>r.name==="Lunch").labourMinutes,900);
+ assert.equal(next.sessions.find(r=>r.name==="Dinner").end,"23:30");
+ assert.equal(next.roles.find(r=>r.role==="Floor waiter").minutes-old.roles.find(r=>r.role==="Floor waiter").minutes,600);
+ assert.equal(next.roles.find(r=>r.role==="Bar staff").minutes-old.roles.find(r=>r.role==="Bar staff").minutes,180);
+ assert.equal(JSON.stringify(saved),before);
+ assert.equal(M.actualShift(saved.waiterShifts[0]).minutes,5100);
+ assert.match(api.staffTimingProjectionHTML(timingState,draft),/15 service labour hrs/);
+});
+test("Unrecorded headcounts use matrix advice, explicit zero stays zero",()=>{
+ const e={...timingEvent,staffing:{counts:{},countReview:{}}};
+ assert.equal(api.staffTimingProjection(timingState,e).roles.find(r=>r.role==="Floor waiter").count,7);
+ const zero={...e,staffing:{counts:{"Floor waiter":0},countReview:{floor:{source:"manual"}}}};
+ assert.equal(api.staffTimingProjection(timingState,zero).roles.find(r=>r.role==="Floor waiter").count,0);
+});
+test("Timing projection is refreshed on input and change, separately from actual shift totals",()=>{
+ assert.match(source,/const preview=\$\("staff-timing-preview"\);if\(preview\)preview\.innerHTML=staffTimingProjectionHTML\(state,candidate\)/);
+ assert.match(source,/frm\.addEventListener\("input",onEdit\);frm\.addEventListener\("change",onEdit\);refresh\(\)/);
+ assert.match(source,/updatePendingStaffRows\(frm,candidate\)/);
+ assert.match(source,/timingFields\.map\(\(\[k\]\)=>k\)/);
 });
