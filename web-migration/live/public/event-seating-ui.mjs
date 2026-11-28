@@ -1,5 +1,6 @@
 import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables,FLOOR_FIXTURE_TYPES} from "./event-seating.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
+import {combinedRunSheet,runSheetFinish} from "./run-sheet-model.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const field=(k,v,max,placeholder="")=>'<input data-seat-field="'+k+'" maxlength="'+max+'" value="'+esc(v)+'" placeholder="'+esc(placeholder)+'" aria-label="'+esc(placeholder||k)+'">';
 const btn=(a,label,attrs="")=>'<button type="button" class="secondary" data-ops-action="seating-'+a+'" '+attrs+'>'+esc(label)+'</button>';
@@ -302,7 +303,9 @@ export function eventSheetPrintDocument(kind,event,sheet){
  const status=final?"FINAL — approved Event Sheet":preliminary?"PRELIMINARY — Event Overview & Run Sheet only":"DRAFT / UNDER REVIEW — NOT APPROVED FOR SERVICE";
  sections.push('<header class="event-heading"><p class="brand">RAGASAAN</p><h1>Event Sheet · '+esc(label)+' version</h1><p class="event-approval'+(final?' is-final':'')+'">'+esc(status)+' · Revision '+esc(sheet.revision)+'</p>'+para("Event",[info.eventNo||event.no,info.title||event.title,info.date||event.date,info.venueName||event.venue].filter(Boolean).join(" · "))+para("Arrival",info.arrivalTime)+para("Event type",d.eventType)+(internal&&!preliminary?para("Contact on the day",[info.dayName,info.dayPhone].filter(Boolean).join(" · ")):'')+'</header>');
  sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall"],sessions.map(x=>[x.name,x.pax,x.hall])));
- sections.push(table("Itinerary / run sheet",["Start","End","Activity","Meal / hall",...(internal?["Team"]:[])],rows(d.itinerary).map(x=>[x.start,x.end,x.activity,[x.session,x.hall].filter(Boolean).join(" / "),...(internal?[x.team]:[])]),"event-itinerary"));
+ const timeline=combinedRunSheet(event,sheet,{includeCourses:!venue,menuState:eventMenuSummary(sheet.menuReview,sheet.revision).state});
+ sections.push(table("Itinerary / run sheet",["Start","End","Activity","Meal / hall",...(internal?["Team"]:[])],timeline.rows.map(x=>[x.start,runSheetFinish(x),x.activity+(x.source!=="Itinerary"?" · "+x.source:"")+(x.review?" · Review":""),[x.session,x.hall].filter(Boolean).join(" / "),...(internal?[x.team]:[])]),"event-itinerary"));
+ if(timeline.warnings.length)sections.push(boxNotes("Timing review","event-itinerary",timeline.warnings.map(w=>para("Review",w))));
  if(internal)sections.push(boxNotes("Run sheet notes","event-itinerary",[para("Run sheet",d.runSheet)]));
  if(!preliminary){
   sections.push(table("Setup instructions — meal / activity",["Meal / activity","Hall","Tables","Layout / seating","Stage / bar","Equipment / instructions"],rows(d.hallSetup).map(x=>[[x.session,x.activity].filter(Boolean).join(" / "),x.hall,x.tables,[x.layout,x.seating].filter(Boolean).join(" · "),x.stage,[x.equipment,x.notes].filter(Boolean).join(" · ")]),"event-setup"));

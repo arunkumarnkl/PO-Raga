@@ -3,6 +3,7 @@ import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList} from "./event-seating-ui.mjs";
+import {combinedRunSheet,runSheetFinish} from "./run-sheet-model.mjs";
 import {drinksReconciliationMarkup} from "./drinks-reconciliation.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
@@ -624,6 +625,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
    '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
    '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingReview+barReview+
+   '<details><summary>Chronological run sheet (saved preview)</summary><div data-ops-chronology>'+chronologyMarkup(e,state.sheet?.sheet)+'</div></details>'+
    (state.sheet?.event?.id===e.id?drinksReconciliationMarkup(e,source,state.savedDrinksEventId===e.id?state.savedDrinksInfo:null):"")+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
@@ -870,6 +872,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<button type="submit">Add rule</button></form></section>';
   return out;
  }
+ function chronologyMarkup(e,sheet){
+  if(!sheet?.revision)return '<p>Save the Event Sheet first.</p>';
+  const timeline=combinedRunSheet(e,sheet,{menuState:eventMenuSummary(sheet.menuReview,sheet.revision).state});
+  const rows=timeline.rows.map(r=>'<tr>'+[r.start||"—",runSheetFinish(r)||"—",r.activity,[r.session,r.hall].filter(Boolean).join(" / "),r.source+(r.review?" · Review":"")].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>');
+  return '<p class="ops-work-note">Saved timings only. Course finish is not assumed. Edit the original itinerary or Menu Studio to change source values.</p>'+table(["Start","Finish","Activity","Meal / hall","Source"],rows)+timeline.warnings.map(w=>'<p class="ops-work-note">'+esc(w)+'</p>').join("");
+ }
  let menuSummaryEpoch=0;
  async function refreshInlineMenuSummary(){
   const region=state.mode==="event"?host()?.querySelector("[data-ops-inline-menu-summary]"):null;
@@ -889,6 +897,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
    if(active()){
     region.innerHTML=eventMenuSummaryMarkup(display,revision,id);
+    const chronology=host()?.querySelector("[data-ops-chronology]");if(chronology)chronology.innerHTML=chronologyMarkup(event(),{...state.sheet.sheet,menuReview:display});
     if(["draft","preview"].includes(eventMenuSummary(display,revision).state)){
      const fallback=document.createElement("div");while(region.firstChild)fallback.append(region.firstChild);
      const native=document.createElement("div");native.className="ops-native-summary-mount";region.append(native,fallback);
