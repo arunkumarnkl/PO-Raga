@@ -6,8 +6,8 @@ export function amendmentHandoverPlan(models,previousModels,{structured=false}={
  for(const u of units(models)){
   const before=previous.get(u.id);
   const changed=!before||before.hash!==u.hash;
-  const canPromote=u.section==="itinerary"&&u.contentPresent&&!u.blocked;
-  if(canPromote){release.push(u);promote.push(u);if(changed||before?.status!=="Complete")u.departments.forEach(d=>affected.add(d));continue;}
+  const canPromote=u.section==="itinerary"&&changed&&u.contentPresent&&!u.blocked;
+  if(canPromote){release.push(u);promote.push(u);u.departments.forEach(d=>affected.add(d));continue;}
   if(u.section==="itinerary"&&!u.contentPresent){withheld.push({...u,reason:"NO_CONTENT"});if(before?.status==="Complete"){withdraw.push(u);u.departments.forEach(d=>affected.add(d));}continue;}
   if(structured&&u.section==="staffing"){
    withheld.push({...u,reason:"REVIEW_REQUIRED"});withdraw.push(u);u.departments.forEach(d=>affected.add(d));continue;
