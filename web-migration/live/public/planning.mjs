@@ -962,9 +962,9 @@ function orderSummary(e,kind){
  const name=b?.status==="Not required"&&!po&&!supplier?"Not required":supplier||"Not Assigned";
  const sent=kind==="Drinks"?e.drinkOrder==="Order sent"||po?.status==="Issued":b?.status==="Order sent";
  const saved=kind==="Drinks"?po&&po.status!=="Deleted":po&&(po.finalised||po.deliveries?.length||po.lines);
- const message=sent?"PO sent":saved?"PO saved":"";
+ const message=E.orderCompletion(e,kind);
  const where=kind==="Drinks"?e.id:e.id+"|"+(kind==="CCLG"?"CCG":kind);
- return `<div class="po-status-cell">${button(name,kind==="Drinks"?"drinks-package":"booking",where,"quiet")}${message?`<small>${message}</small>`:""}</div>`;
+ return `<div class="po-status-cell">${button(name,kind==="Drinks"?"drinks-package":"booking",where,"quiet")}${flag(message)}</div>`;
 }
 
 
@@ -1044,13 +1044,13 @@ function planViewV2() {
     return `<tr>${td(html(dateText(e.date))+button(e.no,"event",e.id,"row-title")+(other?'<span class="sub">Other plan</span>':""))}
       ${td(button(e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet"))}${td(button(v?.name||"Not set","event",e.id,"row-title")+`<span class="sub">${html(plannerName)}</span>`)}
       ${td(html(plannerName))}${td(sessionPax(e))}
-      ${td(sessionStaff(e)+button("Edit floor","staffing",e.id,"quiet"))}
+      ${td(sessionStaff(e)+flag(E.staffingCompletion(e))+button("Edit floor","staffing",e.id,"quiet"))}
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
       ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
-      ${td(orderSummary(e,"Drinks"))}${td(orderSummary(e,"CCLG"))}${td(flag(s.unit,"event-dispatch",e.id))}
+      ${td(orderSummary(e,"Drinks"))}${td(orderSummary(e,"CCLG"))}${td(flag(E.dispatchCompletion({...e,hasUnit:hasUnitRows(e)}),"event-dispatch",e.id))}
        ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
   }).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",15),"weekly compact-weekly "+planDetailView+"-view")}
-  <div class="legend" aria-label="Status key">${["Overdue","Needs review","Awaiting confirmation","Confirmed","Not required"].map(x=>flag(x)).join("")}</div>`;
+  <div class="legend" aria-label="Status key">${["N","Y","PE","—"].map(x=>flag(x)).join("")+" <small>N · Pending / review · Y · Saved · PE · Print or email recorded · — Not required</small>"}</div>`;
 }
 function bookingV2(e,k) {
   const b=e.bookings[k];if(!b)return;
