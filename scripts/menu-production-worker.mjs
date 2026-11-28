@@ -6,6 +6,7 @@ import {clientReviewPage,clientReviewApi} from '../web-migration/live/menu-clien
 import {MENU_LOCAL_ASSETS} from './menu-local-assets.generated.mjs';
 
 export default {
+ scheduled(controller,env,ctx){return worker.scheduled(controller,env,ctx);},
  fetch(request,env,ctx){
   const u=new URL(request.url);
   if(u.pathname==='/venue-handover'||u.pathname==='/api/venue-handover'){
