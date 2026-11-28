@@ -329,7 +329,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const maps=plannerView?await readSectionRows(db,ids):null;
   const extras=financeView&&ids.length?(await db.prepare("SELECT id,event_id,client_status,billing_status FROM ops_finance_extras WHERE event_id IN ("+ids.map(()=>"?").join(",")+") AND (client_status IN ('Draft','Sent') OR (client_status='Accepted' AND billing_status='Unbilled'))").bind(...ids).all()).results||[]:[];
   const settings=await readTaskDeadlines(db);
+  const ownerRevisionBefore=await db.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(revision),0) AS rev FROM ops_task_owner_deadline").first();
   const ownerRules=await readOwnerDeadlines(db,plannerView?visible.map(e=>e.plannerId):[]);
+  const ownerRevisionAfter=await db.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(revision),0) AS rev FROM ops_task_owner_deadline").first();
+  if(ownerRevisionBefore.n!==ownerRevisionAfter.n||ownerRevisionBefore.rev!==ownerRevisionAfter.rev)return fail("TASK_OWNER_RULES_CHANGED",409);
   const operational=plannerView?await operationalTaskSources(db,rec,visible):new Map();
   const overrides=plannerView?await readDeadlineOverrides(db,ids):new Map();
   const custom=plannerView?await readCustomTasks(db,ids):[];
@@ -342,7 +345,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const automatic=[...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>taskDeadline(task,rules,today,{operationalWeekStart:plan?.start})).map(task=>applyDeadlineOverride(task,overrides.get(task.id),today,plannerView&&canPlannerEdit(session,access,e)));
    return [...automatic,...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance"):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
   }))).flat();
-  const overviewMeta={ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,planningRevision:rec.revision,deadlineRevision:settings.revision,readOnly:true};
+  const overviewMeta={ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,planningRevision:rec.revision,deadlineRevision:settings.revision,ownerDeadlineRevision:ownerRevisionAfter.n+":"+ownerRevisionAfter.rev,readOnly:true};
   if(u.searchParams.get("summary")==="1")return reply({...overviewMeta,summary:summariseTaskPage(tasks)});
   const [rolePreference,userPreference]=await Promise.all([readTaskViewPreference(db,"role",access.role,view),readTaskViewPreference(db,"user",session.id,view)]);
   return reply({...overviewMeta,tasks,overdueOnPage:tasks.filter(t=>t.overdue).length,summary:summariseTaskPage(tasks),viewPreference:effectiveTaskView(rolePreference,userPreference),canConfigureDeadlines:session.role==="Admin"&&access.role==="OPM"});
