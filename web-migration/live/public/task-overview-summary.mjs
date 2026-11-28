@@ -33,3 +33,19 @@ export function sameSummaryScope(first,next,expectedPage){
 export function taskMatchesStatus(task,status){
  return status==="all"||status==="overdue"&&task.overdue===true||status==="today"&&task.dueToday===true||status==="review"&&task.status==="Needs review"||status==="no-deadline"&&!task.dueDate;
 }
+
+// Derive notifications from authorised open tasks, not a separate completion flag.
+export function taskAlertPage(tasks,{view,role,userId,today}){
+ const rows=[];
+ for(const t of tasks){
+  if(view==="finance"&&role==="Finance"&&t.assigneeUserId&&!t.assignmentNeedsReview&&t.assigneeUserId!==userId)continue;
+  if(!t.dueDate||!(t.overdue===true||t.dueToday===true))continue;
+  rows.push({id:t.id,eventId:t.eventId,eventNo:t.eventNo,workspace:view==="finance"?"finance":"event",label:t.label,dueDate:t.dueDate,severity:t.overdue?"overdue":"today"});
+ }
+ rows.sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||String(a.id).localeCompare(String(b.id)));
+ return {today,total:rows.length,overdue:rows.filter(t=>t.severity==="overdue").length,dueToday:rows.filter(t=>t.severity==="today").length,rows:rows.slice(0,20)};
+}
+export function combineTaskAlerts(pages){
+ const rows=pages.flatMap(p=>p.rows).sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||String(a.id).localeCompare(String(b.id)));
+ return {total:pages.reduce((n,p)=>n+p.total,0),overdue:pages.reduce((n,p)=>n+p.overdue,0),dueToday:pages.reduce((n,p)=>n+p.dueToday,0),rows:rows.slice(0,20)};
+}
