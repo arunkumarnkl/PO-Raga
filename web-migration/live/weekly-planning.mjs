@@ -1,3 +1,4 @@
+import {supplierTaskSource,readSupplierTaskStates} from "./supplier-confirmation.mjs";
 import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-propagation.mjs";
 import {hasSplitRoutes,reconcileNewSplitCCLG} from "./cclg-split-reconcile.mjs";
 import {findVenueRegistration,retainRegisteredVenues,visiblePlanningVenues,venueArchived,venueAssignmentAllowed,archiveVenueChange} from "./venue-registration.mjs";
@@ -402,6 +403,11 @@ export async function operationalTaskSources(db,rec,events){
  const d=rec.data,masters=await masterData(db),linked=await links(db,events);
  const venues=[...masters.venues,...(d.temporaryVenues||[])].map(v=>pickVenue(v,d));
  const view={...d,venues};
+ // Use the same venue/overlay source as the confirmation and Planning mail routes.
+ const lookup=await loadLookupMasters(db);
+ const mailVenues=[...lookup.venues,...(d.temporaryVenues||[])].map(v=>({...v,...d.venueProfiles?.[v.id]}));
+ const supplierSources=await Promise.all(events.map(e=>supplierTaskSource(e,mailVenues.find(v=>v.id===e.venueId),lookup.vendors)));
+ const supplierStates=await readSupplierTaskStates(db,supplierSources);
  return new Map(await Promise.all(events.map(async e=>{
   const po=linked.get(e.id),stamp=await inputStamp(e,venues.find(v=>v.id===e.venueId)),current=po?.input_stamp===stamp;
   const ready=po?.status==="Draft"&&current&&e.readyRevision===po.revision&&e.readyStamp===stamp;
@@ -418,7 +424,7 @@ export async function operationalTaskSources(db,rec,events){
   for(const [kind,field] of [["CCLG","cclg"],["Linen","linen"],["Furniture","furniture"],["Ice","ice"]]){
    const order=e[field];externalOrders[kind]=!!order?.finalised&&!(order.routingUpdates||[]).length&&(order.deliveries||[]).some(x=>Number(x.qty)>0&&externalSource(x.source));
   }
-  return [e.id,{bookingStatus,drinkStatus,hasUnit,dispatch,externalOrders}];
+  return [e.id,{bookingStatus,drinkStatus,hasUnit,dispatch,externalOrders,supplierTasks:supplierStates.get(e.id)}];
  })));
 }
 async function projected(db,rec,access,masters){
