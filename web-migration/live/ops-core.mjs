@@ -7,6 +7,7 @@ import {readAmendment,saveAmendment} from "./event-amendment-draft.mjs";
 import {recordAmendmentApproval} from "./event-amendment-approval.mjs";
 import {tryReleaseAmendment} from "./event-amendment-release.mjs";
 import {validateClientAcceptance} from "./event-client-acceptance.mjs";
+import {finalDepartmentStatements} from "./event-final-handover.mjs";
 import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
@@ -817,11 +818,16 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   // Snapshot is server-generated; the 80 KB client-input limit still applies.
   if(JSON.stringify(payload).length>1150000||JSON.stringify(sheetData(payload)).length>80000)return fail("PRO_MENU_SNAPSHOT_TOO_LARGE",413);
   const rev=(prev?.revision||0)+1;
+  // A Final handover must be built from exactly the Planning snapshot being approved.
+  if(status==="Final"){guard={sql:guard.sql+" AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)",args:[...guard.args,found.planningRevision]};}
   const write=db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) VALUES(?,?,?,?,?,?,?) "+
     "ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,status=excluded.status,payload=excluded.payload,planner_approved_at=excluded.planner_approved_at,client_approved_at=excluded.client_approved_at,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_event_sheet.revision=?"+guard.sql)
    .bind(es[1],rev,status,JSON.stringify(payload),plannerApproved?Math.floor(Date.now()/1000):null,clientApproved?Math.floor(Date.now()/1000):null,session.id,x.expectedRevision,...guard.args);
-  let result;
-  if(revised&&prev){
+  let result,handover=null;
+  if(status==="Final"){
+   const prepared=await finalDepartmentStatements(db,{event:found.event,sheet:{event_id:es[1],revision:rev,status,payload:JSON.stringify(payload),planner_approved_at:1,client_approved_at:1},planningRevision:found.planningRevision,actor:session.id});
+   [result]=await db.batch([write,...prepared.statements]);handover=prepared.summary;
+  }else if(revised&&prev){
    const rows=await readSectionRows(db,[es[1]]),old=await sectionModels(found.event,prev,rows.drafts.get(es[1]),[]),next=await sectionModels(found.event,{...prev,revision:rev,status,payload:JSON.stringify(payload),planner_approved_at:plannerApproved?1:null,client_approved_at:clientApproved?1:null},rows.drafts.get(es[1]),[]);
    const flatten=xs=>xs.flatMap(m=>m.units.length?m.units.map(u=>({id:u.key,hash:u.hash})):[m]);
    const nextKeys=flatten(next);const changed=flatten(old).filter(m=>nextKeys.find(n=>n.id===m.id)?.hash!==m.hash).map(m=>m.id);
@@ -830,7 +836,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }else result=await write.run();
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
   await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status,...(x.clientApproved===true?{clientAcceptanceVerified:true,acceptedMaterialRevision:prev.revision}:{}),...(pin?{proMenuRevision:pin.revision,proMenuSourceRevision:pin.sourceRevision}:{})});
-  return reply({ok:true,revision:rev,status});
+  return reply({ok:true,revision:rev,status,...(handover?{handover}:{})});
  }
  const venuePath=path.match(/^\/api\/ops\/venue-prep\/([a-z0-9-]{1,64})$/i);
  if(venuePath){
