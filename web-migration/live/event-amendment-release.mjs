@@ -1,4 +1,5 @@
-import {sectionModels} from "./event-section-progress.mjs";
+import {amendmentHandoverPlan,amendmentHandoverProof} from "./event-amendment-handover.mjs";
+import {sectionModels,readSectionRows} from "./event-section-progress.mjs";
 import {amendmentApprovalId} from "./event-amendment-approval.mjs";
 import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 // Narrow automatic promotion: notes and explicitly mapped same-day Breakfast/Lunch timing.
@@ -60,12 +61,16 @@ export async function tryReleaseAmendment(db,event,planningRevision,baseRevision
  if(structured&&(!Array.isArray(planningData?.events)||planningData.events.filter(e=>e.id===event.id).length!==1))return hold("PLANNING_SNAPSHOT_REQUIRED");
  const payload=JSON.stringify(c.payload),releaseId=crypto.randomUUID();
  const next={...base,revision:c.revision,payload,planner_approved_at:c.planner.recorded_at,client_approved_at:c.client.recorded_at};
- const models=await sectionModels(c.nextEvent,next,null,[]);
- const itinerary=models.find(m=>m.id==="itinerary");
- const targets=itinerary.units.length?itinerary.units.map(u=>({id:u.key,hash:u.hash})):[{id:itinerary.id,hash:itinerary.hash}];
+ const rows=await readSectionRows(db,[event.id]);
+ if(rows.sheets.get(event.id)?.revision!==baseRevision||rows.sheets.get(event.id)?.payload!==base.payload)return hold("AMENDMENT_REVISION_CONFLICT");
+ const oldModels=await sectionModels(event,base,rows.drafts.get(event.id),rows.releases);
+ const models=await sectionModels(c.nextEvent,next,rows.drafts.get(event.id),rows.releases);
+ const handoverPlan=amendmentHandoverPlan(models,oldModels);
+ const targets=handoverPlan.promote;
+ const releaseProof=JSON.stringify(rows.releases.map(r=>({id:r.section_id,fingerprint:r.fingerprint,state:r.state})));
  // Guard both the proposal and exact receipt bytes, current Planning revision, and archived base.
- const sheetGuard="event_id=? AND status='Final' AND revision=? AND payload=? AND planner_approved_at IS NOT NULL AND client_approved_at IS NOT NULL AND EXISTS(SELECT 1 FROM ops_event_amendment_drafts WHERE event_id=? AND base_revision=? AND revision=? AND patch=? AND reason=?) AND EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=? AND event_id=? AND payload=?) AND EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=? AND event_id=? AND payload=?) AND NOT EXISTS(SELECT 1 FROM ops_event_release_history WHERE event_id=? AND sheet_revision=?)";
- const guardArgs=[event.id,baseRevision,base.payload,event.id,baseRevision,revision,draft.patch,draft.reason,c.planner.id,event.id,c.planner.payload,c.client.id,event.id,c.client.payload,event.id,c.revision];
+ const sheetGuard="event_id=? AND status='Final' AND revision=? AND payload=? AND planner_approved_at IS NOT NULL AND client_approved_at IS NOT NULL AND EXISTS(SELECT 1 FROM ops_event_amendment_drafts WHERE event_id=? AND base_revision=? AND revision=? AND patch=? AND reason=?) AND EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=? AND event_id=? AND payload=?) AND EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=? AND event_id=? AND payload=?) AND NOT EXISTS(SELECT 1 FROM ops_event_release_history WHERE event_id=? AND sheet_revision=?) AND (SELECT COUNT(*) FROM ops_event_section_release WHERE event_id=?)=json_array_length(?) AND NOT EXISTS(SELECT 1 FROM ops_event_section_release x WHERE x.event_id=? AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE json_extract(j.value,\'$.id\')=x.section_id AND json_extract(j.value,\'$.fingerprint\')=x.fingerprint AND json_extract(j.value,\'$.state\')=x.state))";
+ const guardArgs=[event.id,baseRevision,base.payload,event.id,baseRevision,revision,draft.patch,draft.reason,c.planner.id,event.id,c.planner.payload,c.client.id,event.id,c.client.payload,event.id,c.revision,event.id,releaseProof,event.id,releaseProof];
  const nextPlanningRevision=planningRevision+(structured?1:0);
  const planningPayload=structured?JSON.stringify({...planningData,events:planningData.events.map(e=>e.id===event.id?c.nextEvent:e)}):null;
  // Planning first, so the existing final-sheet history trigger captures the new Planning bytes.
@@ -78,8 +83,9 @@ export async function tryReleaseAmendment(db,event,planningRevision,baseRevision
  const mark=targets.map(t=>db.prepare("INSERT INTO ops_event_section_release(event_id,section_id,fingerprint,state,reason,updated_by) SELECT ?,?,?,'released',?,? WHERE EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=?) ON CONFLICT(event_id,section_id) DO UPDATE SET fingerprint=excluded.fingerprint,state='released',reason=excluded.reason,updated_by=excluded.updated_by,updated_at=unixepoch()").bind(event.id,t.id,t.hash,"Dual-approved run-sheet amendment",actor,releaseId));
  const remove=db.prepare("DELETE FROM ops_event_amendment_drafts WHERE event_id=? AND base_revision=? AND revision=? AND EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=?)").bind(event.id,baseRevision,revision,releaseId);
  const alerts=c.timingChanges.map(t=>db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=?)").bind(crypto.randomUUID(),event.id,"shared-timing",event.id,"approved-meal-timing-confirmed",JSON.stringify({session:t.session,...t.after,planningRevision:nextPlanningRevision,sheetRevision:c.revision,operationalReviewRequired:true}),actor,releaseId));
- const review=structured?[db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND section_id='staffing' AND EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=?)").bind(event.id,releaseId)]:[];
- const writes=await db.batch([...(planningWrite?[planningWrite]:[]),update,receipt,...(atomicGuard?[atomicGuard]:[]),...mark,...alerts,...review,remove]);
+ const review=handoverPlan.withdraw.map(t=>db.prepare("UPDATE ops_event_section_release SET state='review',reason=?,updated_at=unixepoch() WHERE event_id=? AND section_id=? AND EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=?)").bind("Amendment requires departmental review",event.id,t.id,releaseId));
+ const handover=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=?)").bind(crypto.randomUUID(),event.id,"event-handover",event.id,"final-department-release",JSON.stringify(amendmentHandoverProof(handoverPlan,{revision:c.revision,baseRevision,planningRevision:nextPlanningRevision})),actor,releaseId);
+ const writes=await db.batch([...(planningWrite?[planningWrite]:[]),update,receipt,...(atomicGuard?[atomicGuard]:[]),...mark,...alerts,...review,handover,remove]);
  const written=writes[structured?1:0];
- return written.meta?.changes===1?{released:true,sheetRevision:c.revision,planningRevision:nextPlanningRevision,timingChanges:c.timingChanges.length}:{released:false,reason:"AMENDMENT_REVISION_CONFLICT"};
+ return written.meta?.changes===1?{released:true,sheetRevision:c.revision,planningRevision:nextPlanningRevision,timingChanges:c.timingChanges.length,handover:{affectedDepartments:handoverPlan.affectedDepartments,released:handoverPlan.release.length,withheld:handoverPlan.withheld.length,emailSent:false}}:{released:false,reason:"AMENDMENT_REVISION_CONFLICT"};
 }
