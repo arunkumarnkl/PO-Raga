@@ -1093,7 +1093,10 @@ function staffTimeSuggestion(e,role,count){
 // Read-only timing projection; never writes to actual allocations or matrix.
 function staffTimingProjection(state,event){
  const t=M.staffingTimingConfig(event.calc||{}),recommendation=M.staffingSuggestions(state,event);
- const count=(role,kind)=>E.staffCount(event.staffing,role)||recommendation[kind]?.count||0;
+ const count=(role,kind)=>{
+  const required=E.staffCount(event.staffing,role);
+  return required>0||event.staffing?.countReview?.[kind]?required:recommendation[kind]?.count||0;
+ };
  const roles=liveShiftRoles.map(role=>{
   const kind=Object.keys(M.staffingRoles).find(k=>M.staffingRoles[k]===role);
   const n=count(role,kind),shift=staffTimeSuggestion(event,role,n);
@@ -1112,7 +1115,7 @@ function staffTimingProjectionHTML(state,event){
  const clock=x=>html(x||"Not set"),duration=n=>n==null?"Needs timings":hour(n/60)+" hrs";
  return '<p class="muted">Live estimates from current itinerary (before breaks). Headcounts use entered requirements or the existing formula suggestion. Saved and manually edited shifts are unchanged.</p>'+
  '<div class="staff-timing-projection">'+projection.sessions.filter(r=>r.start||r.end).map(r=>'<span><strong>'+html(r.name)+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+duration(r.minutes)+'</span>').join("")+'</div>'+
- '<div class="staff-timing-projection">'+projection.roles.filter(r=>r.count>0||["Floor waiter","Bar staff"].includes(r.role)).map(r=>'<span><strong>'+html(staffRoleLabel(r.role))+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+(r.count?r.count+" staff · ":"Set staff count · ")+duration(r.minutes)+'</span>').join("")+'</div>';
+ '<div class="staff-timing-projection">'+projection.roles.filter(r=>r.count>0||["Floor waiter","Bar staff"].includes(r.role)).map(r=>'<span><strong>'+html(staffRoleLabel(r.role))+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+(r.count?r.count+" staff · "+(r.minutes==null?"Needs timings":hour(r.minutes/60)+" labour hrs"):"No staff count")+'</span>').join("")+'</div>';
 }
 function staffShiftRow(shift={},primary=null,status="saved"){
  const canonical=E.canonicalStaffRole(shift.role),shiftRole=liveShiftRoles.includes(canonical)?canonical:"Floor waiter";
@@ -1243,8 +1246,11 @@ function staffCalcPanel(e,{legacy=false}={}){
     },{save:legacy?"Calculate and save":"Save staffing",extra:button("Upload event sheet","event-sheet",e.id)});
   const frm=$("active-form");frm.dataset.staffEventId=e.id;bindStaffingControls(frm);refreshStaffLabour(frm);
    const refresh=()=>{
-     const draft=new FormData(frm);
-     const candidate={...e,calc:configFrom(draft),staffing:{...e.staffing,counts:Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(e.staffing,k):E.quantity(val(draft,"staff"+i))]))}};
+     const draft=new FormData(frm),countReview={...e.staffing.countReview};
+     for(const [kind,key] of Object.entries(M.staffingRoles)){
+      if(val(draft,"staff"+roles.indexOf(key))==="")delete countReview[kind];else countReview[kind]={source:"manual"};
+     }
+     const candidate={...e,calc:configFrom(draft),staffing:{...e.staffing,countReview,counts:Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(e.staffing,k):E.quantity(val(draft,"staff"+i))]))}};
      const preview=$("staff-timing-preview");if(preview)preview.innerHTML=staffTimingProjectionHTML(state,candidate);
      const finish=$("staff-auto-dinner-finish");if(finish)finish.textContent=candidate.calc.dinnerFinish||"Enter dessert finish";
      for(const node of frm.querySelectorAll("[data-staff-suggestion]"))node.innerHTML=suggestionCell(node.dataset.staffSuggestion,candidate);
