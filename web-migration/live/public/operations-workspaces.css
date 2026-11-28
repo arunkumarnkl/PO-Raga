@@ -382,3 +382,5 @@
 @media(max-width:650px){.ops-event-fixed-shell{display:block}.ops-event-fixed-nav{position:relative;max-height:none;display:grid;grid-template-columns:repeat(2,1fr)}}
 
 [data-completion="Y"]{color:#166534!important}[data-completion="N"]{color:#b91c1c!important}[data-completion="PE"]{color:#1d4ed8!important}
+
+.ops-kitchen-nav{position:sticky;top:0;background:#fff;padding:5px 0;z-index:3}.ops-allocation-changed{background:#fef3c7!important;color:#111!important}.ops-allocation-changed input{background:#fff4cf!important;color:#111!important}
