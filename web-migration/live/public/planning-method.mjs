@@ -334,8 +334,16 @@ function actualShift(row){
  return {clockMinutes:length,breakMinutes:pause,minutes:(length-pause)*count};
 }
 const usesSessionStaffBasis=e=>Array.isArray(e.floorBasis)&&e.floorBasis.some(x=>!x.synced||x.hasLayout||x.configuredTables>0||!!x.style);
+ function tableServiceRequirement(n,band,m){
+ const near=Math.floor(n/2),far=n-near,premium=band==="Premium";
+ const staff=Math.ceil(premium?n*m.premiumRatio:near*m.regularNearRatio+far*m.regularFarRatio);
+ return {staff,minutes:staff*m.dinnerServiceMinutes+n*((premium?m.premiumSetupMinutes:m.regularSetupMinutes)+(premium?m.premiumClearMinutes:m.regularClearMinutes))};
+}
  function staffCalc(s,e){
- const opts=e.calc||{},v=E.venueFor(s,e),band=v?.band||"",m=cleanStaffMatrix(s.staffMatrix);
+ const opts=e.calc||{},v=E.venueFor(s,e),m=cleanStaffMatrix(s.staffMatrix);
+ const sessionHall=name=>e.sessions.find(x=>norm(x.name)===norm(name))?.hall||e.hall||"";
+ const hallBand=hall=>E.hallVenue(v,hall)?.band||"";
+ const tierNote=band=>band!==v?.band?" · "+band+" hall tier":"";
  const paxBy=k=>e.sessions.find(x=>norm(x.name)===norm(k))?.pax||0;
  const dinner=paxBy("Dinner"),lunch=paxBy("Lunch"),bf=paxBy("Breakfast");
  const rows=[],missing=[];
@@ -343,14 +351,13 @@ const usesSessionStaffBasis=e=>Array.isArray(e.floorBasis)&&e.floorBasis.some(x=
   let tables=0;
   for(const basis of e.floorBasis){
    if(!basis.pax)continue;
-   const name=norm(basis.session),style=norm(basis.style);
+   const name=norm(basis.session),style=norm(basis.style),band=hallBand(basis.hall||sessionHall(basis.session));
    if(!basis.synced){missing.push(basis.session+": sync Event Sheet guest/hall changes to Planning.");continue;}
    if(["table service","plated"].includes(style)){
     const n=basis.complete&&basis.tables>0?basis.tables:!basis.hasLayout&&basis.configuredTables>0?basis.configuredTables:0;
     if(basis.complete&&basis.hasLayout&&basis.tables===0){missing.push(basis.session+": table service conflicts with a theatre-only layout. Confirm service style or dining tables.");continue;}
      if(!band||!n){missing.push(basis.session+": confirm venue staffing tier and session table count.");continue;}
-    const near=Math.floor(n/2),far=n-near,premium=band==="Premium",staff=Math.ceil(premium?n*m.premiumRatio:near*m.regularNearRatio+far*m.regularFarRatio);
-    tables+=n;rows.push({name:basis.session+" table service",session:basis.session,staff,minutes:staff*m.dinnerServiceMinutes+n*((premium?m.premiumSetupMinutes:m.regularSetupMinutes)+(premium?m.premiumClearMinutes:m.regularClearMinutes)),formula:n+" session tables · existing table-service matrix"});
+    tables+=n;rows.push({name:basis.session+" table service",session:basis.session,...tableServiceRequirement(n,band,m),formula:n+" session tables · existing table-service matrix"+tierNote(band)});
    }else if(name==="lunch"&&style==="buffet"){const staff=Math.ceil(basis.pax/m.lunchGuests);rows.push({name:"Lunch buffet",session:basis.session,staff,minutes:staff*m.lunchMinutes,formula:basis.pax+" guests ÷ "+m.lunchGuests});}
    else if(name==="breakfast"&&style==="buffet"){const staff=Math.ceil(basis.pax/m.breakfastGuests);rows.push({name:"Breakfast",session:basis.session,staff,minutes:staff*m.breakfastMinutes,formula:basis.pax+" guests ÷ "+m.breakfastGuests});}
    else if(!["reception","canapes"].includes(name))missing.push(basis.session+": no confirmed staffing matrix for "+(basis.style||"unspecified service")+".");
@@ -358,17 +365,15 @@ const usesSessionStaffBasis=e=>Array.isArray(e.floorBasis)&&e.floorBasis.some(x=
   let actual=0;const shifts=(e.waiterShifts||[]).map(shift=>{const r=actualShift(shift);actual+=r.minutes;return {...shift,...r};});
   return {rows,missing,total:rows.reduce((n,r)=>n+r.minutes,0),incomplete:missing.length>0,tables,actual,shifts};
  }
- const tablePax=dinner||lunch||bf;
+ const tablePax=dinner||lunch||bf,band=hallBand(sessionHall(dinner?"Dinner":lunch?"Lunch":"Breakfast"));
  const ratio=Number(opts.guestsPerTable)===10?10:12;
  const tables=opts.tables!==""&&opts.tables!=null?E.quantity(opts.tables):Math.ceil(tablePax/ratio);
  if(opts.tableService&&tablePax>0){
   if(!band)missing.push("Set Regular or Premium on the venue profile.");
   else if(!tables)missing.push("Enter a positive table count or a guest count.");
   else{
-   const near=Math.floor(tables/2),far=tables-near,premium=band==="Premium";
-   const staff=Math.ceil(premium?tables*m.premiumRatio:near*m.regularNearRatio+far*m.regularFarRatio);
-   const setup=tables*(premium?m.premiumSetupMinutes:m.regularSetupMinutes),clear=tables*(premium?m.premiumClearMinutes:m.regularClearMinutes);
-   rows.push({name:"Table service",staff,minutes:staff*m.dinnerServiceMinutes+setup+clear,formula:staff+" suggested floor waiters · includes setup and clearance"});
+   const req=tableServiceRequirement(tables,band,m);
+   rows.push({name:"Table service",...req,formula:req.staff+" suggested floor waiters · includes setup and clearance"+tierNote(band)});
   }
  }
  if(lunch>0&&opts.lunchBuffet!==false&&!(opts.tableService&&!dinner)){

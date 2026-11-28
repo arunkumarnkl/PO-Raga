@@ -115,3 +115,6 @@ Missing hall facility values inherit venue defaults; explicit Unknown and existi
 
 ## Planning asset capacity
 Partition the existing seven public Planning assets into a 150k core and 230k workspace budget (380k combined). Keep original generated file, exported PLANNING_ASSETS map, URL keys, exact source bytes and Worker route/security behavior. Current encoded sizes: core 130772, workspace 199166, combined 329937. Six isolated byte-preservation and budget assertions passed; full build, compressed Worker size and browser tests remain pending. This is build-time grouping, not a runtime code-splitting or compression claim. No deployment.
+
+## Review 21 / 17 hall staffing matrix integration
+Existing table service formula now uses occupied session hall tier (legacy primary meal hall when no session basis); absent overrides inherit venue tier. Preserve old formula text/basis when venue tier unchanged; changed tier affects recommendation basis and existing stale-formula review, not manual counts or shift records. Shared table service calculation preserves rounding and setup/clearance rules. Six isolated arithmetic checks passed using default matrix; new regression tests not executed. Planning asset combined 330084 / 380000. Mixed concurrent session coverage and per-hall PO routing remain pending. No production operations.
