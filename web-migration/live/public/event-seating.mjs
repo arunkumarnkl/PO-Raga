@@ -67,3 +67,17 @@ export function validateFloorFixtures(value,sessions=[],defaultHall=""){
   ids.add(o.id);return true;
  });
 }
+
+// Read-only operational projection; never alters a saved PO or shift.
+export function floorSessionBasis(event,data={}){
+ const info=data.eventInfo?.sessions||[],menus=Array.isArray(data.menus)?data.menus:[],setup=Array.isArray(data.hallSetup)?data.hallSetup:[];
+ return (event.sessions||[]).map(s=>{
+  const hall=s.hall||event.hall||"",pax=Number(s.pax)||0,source=info.find(x=>x.name===s.name);
+  const synced=!source||Number(source.pax)===pax&&(source.hall||data.eventInfo?.hall||event.hall||"")===hall;
+  const types=[...new Set(menus.filter(m=>m.session===s.name&&m.servingType&&!["Drinks","Canapés"].includes(m.course)).map(m=>String(m.servingType)))];
+  const style=types.length===1?types[0]:types.length>1?"Mixed":s.style||"";
+  const layout=(data.seating||[]).filter(t=>t.session===s.name&&t.hall===hall),chairs=layout.reduce((n,t)=>n+t.capacity,0),dining=layout.filter(t=>t.layout?.shape!=="theatre");
+  const row=setup.find(r=>r.session===s.name&&(r.hall||hall)===hall);
+  return {session:s.name,hall,pax,style,synced,chairs,tables:dining.length,roundTables:dining.filter(t=>!t.layout?.shape||["round","cabaret"].includes(t.layout.shape)).length,rectangularTables:dining.filter(t=>t.layout?.shape==="rectangle").length,configuredTables:Number(row?.tables)||0,guestsPerTable:dining.length?Math.ceil(chairs/dining.length):0,complete:synced&&pax>0&&chairs===pax,hasLayout:layout.length>0};
+ });
+}
