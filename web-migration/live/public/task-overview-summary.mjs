@@ -3,8 +3,8 @@ export function summariseTaskPage(tasks){
  const counts={open:0,overdue:0,dueToday:0,review:0,noDeadline:0},owners=new Map();
  for(const task of tasks){
   const finance=task.owner==="Finance";
-  const key=finance?"finance":task.plannerId?"planner:"+task.plannerId:"unassigned";
-  if(!owners.has(key))owners.set(key,{key,exampleEventId:task.eventId,open:0,overdue:0,dueToday:0,review:0,noDeadline:0});
+  const key=finance?(task.assigneeUserId&&!task.assignmentNeedsReview?"finance:"+task.assigneeUserId:task.assignmentNeedsReview?"finance-review":"finance"):task.plannerId?"planner:"+task.plannerId:"unassigned";
+  if(!owners.has(key))owners.set(key,{key,ownerName:finance&&task.assigneeName?task.assigneeName:"",exampleEventId:task.eventId,open:0,overdue:0,dueToday:0,review:0,noDeadline:0});
   for(const target of [counts,owners.get(key)]){
    target.open++;
    if(task.overdue)target.overdue++;
