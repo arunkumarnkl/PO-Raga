@@ -1098,6 +1098,31 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.style.setProperty('--nav-ink',({overview:'#24527a',details:'#24527a',menu:'#21634c',summary:'#21634c',floor:'#0e7490'})[b.dataset.opsProTab]||'#24527a');
 
  }
+ function installTaskOverview(root){
+  if(state.mode!=="event"&&state.mode!=="finance")return;
+  const mode=state.mode,profile=getProfile(),layout=root.querySelector(".ops-work-layout");if(!layout)return;
+  const panel=document.createElement("section"),toggle=document.createElement("button"),body=document.createElement("div");
+  panel.className="ops-work-panel";toggle.type="button";toggle.textContent=mode==="finance"?"Finance tasks":"My Tasks / Event task overview";toggle.setAttribute("aria-expanded","false");body.hidden=true;panel.append(toggle,body);layout.prepend(panel);
+  let page=0,epoch=0;
+  const active=()=>state.mode===mode&&getProfile()===profile&&root===host()&&!root.hidden&&panel.isConnected;
+  const element=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value??"");return n;};
+  async function load(){
+   const ticket=++epoch;body.replaceChildren(element("p","Loading tasks…"));
+   try{
+    const data=await call("/api/ops/tasks?view="+(mode==="finance"?"finance":"planner")+"&page="+page);
+    if(!active()||ticket!==epoch||body.hidden)return;
+    const title=element("h3",data.scope==="assigned"?"My allotted event tasks":mode==="finance"?"Finance task overview":"Management event task overview");
+    const hint=element("p",data.range.from+" to "+data.range.to+" · Linked completion from saved records. Deadlines and custom tasks are not configured yet.");
+    const grid=element("div");grid.className="ops-work-grid";const t=element("table"),head=element("thead"),hr=element("tr"),tb=element("tbody");head.append(hr);t.append(head,tb);grid.append(t);
+    for(const name of ["Event date","Event no.","Task","Status","Open"])hr.append(element("th",name));
+    for(const task of data.tasks||[]){const tr=element("tr");for(const value of [task.eventDate,task.eventNo,task.label,task.status])tr.append(element("td",value));const td=element("td"),btn=element("button","Open event");btn.type="button";btn.onclick=async()=>{if(!active()||btn.disabled)return;if(state.creatingEvent||state.mode==="event"&&state.eventId!==task.eventId){if(!window.confirm("Open this event? Save any unfinished edits before switching."))return;}await open(mode,task.eventId);};td.append(btn);tr.append(td);tb.append(tr);}
+    const nav=element("div");nav.className="ops-work-actions";const previous=element("button","Previous"),next=element("button","Next"),refresh=element("button","Refresh");for(const b of [previous,next,refresh])b.type="button";
+    previous.disabled=page===0;next.disabled=!data.hasMore;previous.onclick=()=>{if(!previous.disabled&&active()){page--;void load();}};next.onclick=()=>{if(!next.disabled&&active()){page++;void load();}};refresh.onclick=()=>{if(active())void load();};nav.append(previous,element("span","Page "+(page+1)+" · "+data.totalEvents+" events in range"),next,refresh);
+    body.replaceChildren(title,hint,element("p",(data.tasks||[]).length+" open task(s) on this page."),grid,nav);
+   }catch(e){if(active()&&ticket===epoch&&!body.hidden)body.replaceChildren(element("p",e.message));}
+  }
+  toggle.onclick=()=>{if(!active())return;body.hidden=!body.hidden;toggle.setAttribute("aria-expanded",String(!body.hidden));if(!body.hidden)void load();else{epoch++;body.replaceChildren();}};
+ }
  function render(){
   const root=host();if(!root)return;
   let html=state.mode==="dispatch"?dispatch():state.mode==="kitchen"?kitchen():state.mode==="event"?eventSheet():state.mode==="finance"?finance():routing();
@@ -1105,6 +1130,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'">'+html+'</div>';
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
   if(state.mode==="event"){installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);}
+  installTaskOverview(root);
   root.onclick=click;root.onchange=change;root.onsubmit=submit;
   if(state.mode==="event")void refreshInlineMenuSummary();
   if(state.mode==="event")bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
