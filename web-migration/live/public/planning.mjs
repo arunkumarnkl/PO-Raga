@@ -1106,15 +1106,18 @@ function staffTimingProjection(state,event){
  });
  const time=(v)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v||"")?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
  const sessions=[["Breakfast",t.breakfastStart,t.breakfastEnd],["Lunch",t.lunchStart,t.lunchEnd],["Reception",t.receptionStart,t.dinnerStart],["Dinner",t.dinnerStart,t.dinnerFinish],["Event",event.arrivalTime,t.eventFinish]].map(([name,start,end])=>{
-  const a=time(start),b=time(end);return {name,start:start||"",end:end||"",minutes:a==null||b==null||a===b?null:(b-a+1440)%1440};
+  const a=time(start),b=time(end),minutes=a==null||b==null||a===b?null:(b-a+1440)%1440;
+  const row=recommendation.floor.rows.find(r=>r.session===name||r.name===({Breakfast:"Breakfast",Lunch:"Lunch buffet",Dinner:"Table service"})[name]);
+  const staff=row?.staff??null;
+  return {name,start:start||"",end:end||"",minutes,staff,labourMinutes:minutes==null||staff==null?null:minutes*staff};
  });
  return {roles,sessions};
 }
 function staffTimingProjectionHTML(state,event){
  const projection=staffTimingProjection(state,event);
  const clock=x=>html(x||"Not set"),duration=n=>n==null?"Needs timings":hour(n/60)+" hrs";
- return '<p class="muted">Live estimates from current itinerary (before breaks). Headcounts use entered requirements or the existing formula suggestion. Saved and manually edited shifts are unchanged.</p>'+
- '<div class="staff-timing-projection">'+projection.sessions.filter(r=>r.start||r.end).map(r=>'<span><strong>'+html(r.name)+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+duration(r.minutes)+'</span>').join("")+'</div>'+
+ return '<p class="muted">Live estimates from current itinerary, before breaks or extra setup/clearance allowances. Session labour uses matrix headcounts; role labour uses entered requirements or the formula suggestion. Do not add session and role estimates together. Saved and manually edited shifts are unchanged.</p>'+
+ '<div class="staff-timing-projection">'+projection.sessions.filter(r=>r.start||r.end).map(r=>'<span><strong>'+html(r.name)+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+duration(r.minutes)+(r.labourMinutes==null?"":" · "+r.staff+" floor staff · "+hour(r.labourMinutes/60)+" service labour hrs")+'</span>').join("")+'</div>'+
  '<div class="staff-timing-projection">'+projection.roles.filter(r=>r.count>0||["Floor waiter","Bar staff"].includes(r.role)).map(r=>'<span><strong>'+html(staffRoleLabel(r.role))+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+(r.count?r.count+" staff · "+(r.minutes==null?"Needs timings":hour(r.minutes/60)+" labour hrs"):"No staff count")+'</span>').join("")+'</div>';
 }
 function staffShiftRow(shift={},primary=null,status="saved"){
