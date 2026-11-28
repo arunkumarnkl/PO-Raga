@@ -325,7 +325,7 @@ async function openSelectedEventTask(task,e){
  if(task==="packages"&&allowed("open-drinks-packages")&&can(signedIn,"eventSheets","edit")){recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;await drinksPackages.open(e.id);return;}
  if(task==="finance"&&allowed("open-ops-finance")){showTool("ops-finance-workspace");await operations.open("finance",e.id);return;}
  if(task==="kitchen"&&allowed("open-ops-kitchen")){showTool("ops-kitchen-workspace");await operations.open("kitchen",e.id);return;}
- if(task==="dispatch"&&allowed("open-stock")){showTool("ops-dispatch-workspace");await operations.open("dispatch",e.id);return;}
+ if(task==="dispatch"&&allowed("open-stock")){showTool("ops-kitchen-workspace");await operations.open("dispatch",e.id);return;}
  if(task==="print"&&allowed("open-event-print-studio")){$("open-event-print-studio").dataset.requestedEventId=e.id;$("open-event-print-studio").click();return;}
  say("This event task is not available for your account.");
 }
@@ -598,8 +598,8 @@ $("open-ice").addEventListener("click",()=>openPlanningPanel("Ice",null,"fresh-o
 $("po-history-open").addEventListener("click",()=>{$("stored-po-type").value="Drinks";});
 $("stored-po-type").addEventListener("change",e=>{if(e.target.value!=="Drinks"){selectedHistoryKind=e.target.value;openPlanningPanel("Order history");}});
 $("open-planning-report").addEventListener("click",()=>openPlanningPanel("Report"));
-$("open-stock").addEventListener("click",()=>{showTool("ops-dispatch-workspace");operations.open("dispatch");});
-$("open-ops-kitchen").addEventListener("click",()=>{showTool("ops-kitchen-workspace");operations.open("kitchen");});
+$("open-stock").addEventListener("click",()=>{if($("open-stock").hidden)return;showTool("ops-kitchen-workspace");operations.open("dispatch");});
+$("open-ops-kitchen").addEventListener("click",()=>{if($("open-ops-kitchen").hidden){if(!$("open-stock").hidden)$("open-stock").click();return;}showTool("ops-kitchen-workspace");operations.open("kitchen");});
 $("open-ops-event-sheet").addEventListener("click",async()=>{if($("open-ops-event-sheet").hidden)return;if(!$("open-planning").hidden){await openPlanningPanel("Plan");say("Select an event and open Event Sheet from its actions.",true);}else{showTool("ops-event-workspace");await operations.open("event");}});
 $("open-ops-finance").addEventListener("click",()=>{showTool("ops-finance-workspace");operations.open("finance");});
 $("open-ops-routing").addEventListener("click",()=>{$("open-admin-studio").click();document.querySelector('[data-admin-tab="ingredients"]')?.click();document.querySelector('[data-product-view="routing"]')?.click();});
