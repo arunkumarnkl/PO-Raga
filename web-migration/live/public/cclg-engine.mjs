@@ -134,6 +134,32 @@ export function validateHallRouteDeliveries(order,expected){
  }
  return errors;
 }
+export function compareSplitDeliveries(order,expectedLines){
+ const errors=[];
+ const keyOf=d=>JSON.stringify([d.id,d.lineKey||"",d.hall]);
+ const expected=new Map(),actual=new Map();
+ for(const line of expectedLines){
+  const a=line.hallRoutes||[],b=line.saved?.hallRoutes||[];
+  const sort=x=>JSON.stringify([...x].sort((r,s)=>r.hall.localeCompare(s.hall)));
+  if(sort(a)!==sort(b))errors.push("Hall route map mismatch: "+line.id);
+  for(const d of line.deliveries){
+   if(d.source==="Venue provided")continue;
+   const row={id:line.id,lineKey:line.lineKey||"",hall:d.hall,source:d.source,qty:d.qty,pack:d.pack,order:d.order};
+   const key=keyOf(row);
+   if(expected.has(key))errors.push("Duplicate expected hall delivery.");
+   expected.set(key,row);
+  }
+ }
+ for(const d of order.deliveries||[]){
+  const row={id:d.id,lineKey:d.lineKey||"",hall:d.hall,source:d.source,qty:d.qty,pack:d.pack,order:d.order};
+  const key=keyOf(row);
+  if(actual.has(key))errors.push("Duplicate saved hall delivery.");
+  actual.set(key,row);
+ }
+ if(actual.size!==expected.size)errors.push("Delivery count changed.");
+ for(const [key,row] of expected)if(JSON.stringify(actual.get(key))!==JSON.stringify(row))errors.push("Delivery quantity or route changed: "+row.id+" / "+row.hall);
+ return errors;
+}
 export function cleanOrder(raw,kind="CCLG"){
  if(!raw)return null;
  const sessions=Object.fromEntries(entries(raw.sessions,20).map(([k,s])=>{
@@ -232,7 +258,7 @@ export function suggestedRoute(id,event,venue,line={}){
  if(["Warehouse","Service Gears","Coffee/Tea"].includes(category))return unitRoute;
  return (category==="Linen"?event.bookings?.Linen?.supplier:category==="Furniture"?event.bookings?.Furniture?.supplier:category==="Ice"?event.bookings?.Ice?.supplier:event.bookings?.CCG?.supplier)||"";
 }
-// Keep the single-source saved PO format; mixed automatic routes require review.
+// Identify distinct automatic sources before generating delivery rows.
 export function hallRouteDecision(cells,routeForHall){
  const halls=[...new Set(cells.filter(c=>c.qty>0).map(c=>c.hall))];
  const routes=halls.map(hall=>({hall,source:routeForHall(hall)}));

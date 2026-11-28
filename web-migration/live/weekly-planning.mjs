@@ -1,10 +1,11 @@
 import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-propagation.mjs";
+import {hasSplitRoutes,reconcileNewSplitCCLG} from "./cclg-split-reconcile.mjs";
 import {findVenueRegistration,retainRegisteredVenues,visiblePlanningVenues,venueArchived,venueAssignmentAllowed,archiveVenueChange} from "./venue-registration.mjs";
 import {floorSessionBasis} from "./public/event-seating.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
 import {eventSheetConflicts,eventSheetConflictSummary} from "./event-sheet-lifecycle.mjs";
-import {cleanCCLGRules,cleanOrder,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
+import {cleanCCLGRules,cleanOrder,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
 import {can} from "./public/permissions.mjs";
@@ -199,15 +200,18 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
     options[id];
   if(!valid.includes(line.source)&&line.source!==venueRoute)bad("Product unavailable at "+line.source+" for "+cclgItems[id][1]+". Update Products availability first.");
  }
- const splitLines=allLines.filter(x=>x.line.hallRoutes?.length||x.prior?.hallRoutes?.length);
- // Future split-route clients must not bypass the existing single-source validation.
- // Permit byte-identical archived split snapshots only; new/changed split routing is
- // gated until trusted server-side venue, routing rules and quantities are resolved.
- if(splitLines.some(x=>JSON.stringify(x.line.hallRoutes||[])!==JSON.stringify(x.prior?.hallRoutes||[])))bad("HALL_ROUTE_RELEASE_NOT_READY");
  const replacing=JSON.stringify(order.deliveries)!==JSON.stringify(prev?.deliveries||[])||!!order.finalised!==!!prev?.finalised;
- if(replacing&&splitLines.length)bad("HALL_ROUTE_RELEASE_NOT_READY");
- if(replacing&&order.deliveries.some(d=>findLine(order,d)?.source!==d.source||d.source===venueRoute))
-  bad("Review the CCLG delivery routes before saving.");
+ const split=hasSplitRoutes(order),priorSplit=hasSplitRoutes(prev);
+ if(priorSplit&&JSON.stringify(cleanOrder(prev,key==="cclg"?"CCLG":key==="linen"?"Linen":key==="furniture"?"Furniture":"Ice"))!==JSON.stringify(order))bad("SAVED_SPLIT_ORDER_REVIEW_REQUIRED");
+ if(split&&!priorSplit){
+  const ctx=masters.splitContext,base=ctx?.events.get(event.id);
+  if(key!=="cclg"||!base||ctx.linked.has(event.id)||prev?.finalised||!order.finalised||["Prepared","Printed","Needs review","Needs reprint"].includes(base.dispatch)||JSON.stringify([base.venueId,base.date,base.hall,base.sessions,base.bookings])!==JSON.stringify([event.venueId,event.date,event.hall,event.sessions,event.bookings]))bad("HALL_ROUTE_RELEASE_NOT_READY");
+  const venue=ctx.venues.find(v=>v.id===event.venueId);
+  const errors=reconcileNewSplitCCLG(event,order,venue,{rules:ctx.rules,routingRules:ctx.routingRules,ingredients:masters.ingredients});
+  if(errors.length)bad(errors[0]);
+  ctx.validated.add(event.id);
+ }
+ if(replacing&&order.deliveries.some(d=>savedHallRoute(findLine(order,d),d.hall)!==d.source||d.source===venueRoute))bad("Review the CCLG delivery routes before saving.");
  const oldRoutes=prev?.deliveries?.length?prev.deliveries:order.deliveries.flatMap(d=>{
   const source=findLine(prev,d)?.source;return source?[{...d,source}]:[];
  });
@@ -371,6 +375,16 @@ export function inputStamp(e,v){
  if(e.approvedDrinksPackages)inputs.push(e.approvedDrinksPackages);
  if(e.arrivalTime||(!e.dayContactId&&!e.dayName&&e.plannerId))inputs.push(e.arrivalTime||"",e.dayContactId||e.dayName?"":e.plannerId||"");
  return sha256Hex(JSON.stringify(inputs));
+}
+async function splitContext(db,rec,masters,events){
+ const candidates=events.filter(e=>hasSplitRoutes(e.cclg));
+ if(!candidates.length)return null;
+ const routingRules=(await db.prepare("SELECT product_sku,venue_id,hire_type,source,priority FROM ops_routing_rules WHERE enabled=1 ORDER BY priority DESC").all()).results||[];
+ return {events:new Map(rec.data.events.map(e=>[e.id,e])),linked:await links(db,candidates),venues:[...masters.venues,...(rec.data.temporaryVenues||[])].map(v=>pickVenue(v,rec.data)),rules:rec.data.cclgRules||{},routingRules,validated:new Set()};
+}
+function guardedSplitWrite(db,rec,payload,actor,context){
+ const ids=JSON.stringify([...context.validated]);
+ return db.prepare("UPDATE weekly_planning_state SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE event_id IN (SELECT value FROM json_each(?)))").bind(payload,actor,rec.revision,ids);
 }
 function pickVenue(v,data){
  const overlay=data.venueProfiles[v.id],venue={...v,...overlay};
@@ -1174,6 +1188,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(!input.event||input.event.id!==old.id||input.event.planId!==old.planId||input.event.plannerId!==old.plannerId)return fail("ROLE_FORBIDDEN",403);
    try{
     const masters=await masterData(db),workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
+    masters.splitContext=await splitContext(db,rec,masters,[input.event]);
     const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,plannerEvents(rec.data.events,session))].map(v=>pickVenue(v,rec.data));
     const saved=cleanEvent(staffingGuard(input.event,old,session),old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     for(const key of ["cclg","linen","furniture","ice"]){
@@ -1185,7 +1200,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(saved.manualNo&&String(saved.no||"").toLowerCase()!==String(old.no||"").toLowerCase()&&rec.data.events.some(e=>e.id!==old.id&&String(e.no||"").toLowerCase()===String(saved.no||"").toLowerCase()))bad("That event number already exists across Ragasaan events.");
     if(!saved.manualNo)saved.no=old.no;
     const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
-    const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
+    const result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,JSON.stringify(data),session.id,masters.splitContext):stateWrite(db,rec,JSON.stringify(data),session.id)).run();
     if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
     return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
    }catch(e){return fail(e.message||"INVALID_EVENT");}
@@ -1264,7 +1279,9 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
    if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture","ice"])safe[key]=old?.[key];
    return safe;
   });
+  masters.splitContext=await splitContext(db,rec,masters,raw.state.events||[]);
   data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin);
+  if(masters.splitContext?.validated.size&&(changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles).length||JSON.stringify(rec.data.cclgRules||{})!==JSON.stringify(data.cclgRules||{})))bad("Save master settings separately before finalising split CCLG.");
   venueChanges=changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles);
   if(admin&&venueChanges.length){
    const ids=new Set(venueChanges),affected=data.events.filter(e=>ids.has(e.venueId));
@@ -1293,7 +1310,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   const write=db.prepare("UPDATE weekly_planning_state SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM (SELECT event_id FROM ops_event_sheet WHERE status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL UNION SELECT event_id FROM ops_event_section_release WHERE state='released' UNION SELECT planning_event_id AS event_id FROM ms_events WHERE status='approved' UNION SELECT event_id FROM weekly_planning_po_links) locks WHERE locks.event_id IN (SELECT value FROM json_each(?)))").bind(payload,session.id,rec.revision,ids);
   const auditPayload=JSON.stringify({venueIds:venueChanges,planningRevision:rec.revision+1,review:venueReview});
   [result]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","venue-master","planning-profiles","profiles-updated",auditPayload,session.id)]);
- }else result=await stateWrite(db,rec,payload,session.id).run();
+ }else result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,payload,session.id,masters.splitContext):stateWrite(db,rec,payload,session.id)).run();
  if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
  return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }

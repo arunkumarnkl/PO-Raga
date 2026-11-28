@@ -81,10 +81,11 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   const d=routeDecision(id,line,cells);
   return d.routes.length?d.source:autoRouteForHall(id,line,event.hall||"");
  };
+ const splitEligible=!standalone&&kind==="CCLG"&&!order.finalised&&!event.po?.id&&!glassInputs.drinksReady&&!(glassInputs.glassDemand||[]).length&&!["Prepared","Printed","Needs review","Needs reprint"].includes(event.dispatch);
  const checkHallRoute=(id,line,cells,name,issues)=>{
   if(line.autoRoute){
    const d=routeDecision(id,line,cells);
-   if(d.mixed)issues.add(name+": split hall preview ready ("+d.routes.map(r=>(r.hall||"Unspecified hall")+": "+r.source).join("; ")+"). Split-source finalisation is not enabled yet; existing saved deliveries are unchanged.");
+   if(d.mixed&&!splitEligible)issues.add(name+": split hall preview ready ("+d.routes.map(r=>(r.hall||"Unspecified hall")+": "+r.source).join("; ")+"). Split-source finalisation is not enabled yet; existing saved deliveries are unchanged.");
   }
   if(!ice&&effective(id,line,cells)===venueRoute&&cells.some(c=>c.qty>0&&isDryHire(hallProfile(c.hall))))issues.add(name+": Venue provided is not valid for an occupied Dry Hire hall.");
  };
@@ -372,11 +373,14 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    calculate(false);
    if(problems.some(p=>p.includes("Split-source finalisation is not enabled yet"))){status.textContent="Split-source preview only. Existing saved order is unchanged. Resolve split routes before saving.";return;}
    if(!t.hasAttribute("data-save")&&(problems.length||!deliverySnapshot.length&&!venueSnapshot.length)){status.textContent=problems[0]||"No warehouse or supplier quantities to order.";return;}
+   const splitRequested=[...Object.entries(order.lines).map(([id,line])=>({id,line})),...order.extraLines.filter(l=>l.baseId).map(line=>({id:line.baseId,line}))].some(({id,line})=>line.autoRoute&&routeDecision(id,line).mixed);
+   if(splitRequested&&t.hasAttribute("data-save")){status.textContent="Split routes require Finalise so the server can verify all deliveries. Draft save has not changed the order.";return;}
    busy=true;t.disabled=true;
    try{
+    const saveLine=(id,line)=>{const {hallRoutes,...rest}=line;const d=id&&line.autoRoute?routeDecision(id,line):null;return {...rest,source:id?effective(id,line)||"":"",...(d?.mixed?{hallRoutes:d.routes}:{})};};
     const payload=cleanOrder({...order,
-     lines:Object.fromEntries(Object.entries(order.lines).map(([id,line])=>[id,{...line,source:effective(id,line)||""}])),
-     extraLines:order.extraLines.map(x=>({...x,source:x.baseId?effective(x.baseId,x)||"":""}))
+     lines:Object.fromEntries(Object.entries(order.lines).map(([id,line])=>[id,saveLine(id,line)])),
+     extraLines:order.extraLines.map(x=>saveLine(x.baseId,x))
     },kind);
     if(t.hasAttribute("data-final")){
      payload.deliveries=deliverySnapshot;payload.finalised=true;
