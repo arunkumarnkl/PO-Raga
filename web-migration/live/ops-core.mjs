@@ -1,6 +1,7 @@
 import {mergeSection,sectionModels,readSectionRows,progressForEvent,departmentScope} from "./event-section-progress.mjs";
 import {projectSharedTimings} from "./event-timing-model.mjs";
 import {saveDraftMealTiming} from "./event-timing-save.mjs";
+import {pendingTimingAlerts,recordTimingReview} from "./timing-revision-alerts.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
@@ -199,6 +200,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ const reviewTimingPath=path.match(/^\/api\/ops\/timing-review\/([a-z0-9-]{1,64})$/i);
+ if(reviewTimingPath){
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const rec=await state(db),event=(rec.data.events||[]).find(e=>e.id===reviewTimingPath[1]);
+  if(!event||!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);
+  const result=await recordTimingReview(db,event.id,rec.revision,await body(request),session.id);
+  return reply(result,result.status||200);
+ }
  const timingPath=path.match(/^\/api\/ops\/shared-timing\/([a-z0-9-]{1,64})$/i);
  if(timingPath){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
@@ -660,6 +669,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     source.sharedTiming=projectSharedTimings(found.event,raw);
     const timingReleased=prev?await db.prepare("SELECT 1 FROM ops_event_section_release WHERE event_id=? AND state='released' LIMIT 1").bind(found.event.id).first():null;
     source.sharedTiming.planningRevision=found.planningRevision;
+    source.timingReview=await pendingTimingAlerts(db,found.event.id);
     source.sharedTiming.canSave=!!prev&&prev.status==="Draft"&&prev.planner_approved_at==null&&prev.client_approved_at==null&&!raw[PIN]&&!timingReleased&&permitted(session,"planning","edit")&&permitted(session,"staffTiming","edit");
     const lookup=await loadLookupMasters(db);
     const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);

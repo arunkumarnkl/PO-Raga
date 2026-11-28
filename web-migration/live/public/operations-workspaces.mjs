@@ -606,6 +606,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const previewSessions=origin.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.pax??0)+'</td><td>'+esc(x.hall||e.hall||"Not set")+'</td><td>'+esc(x.pack||"Not recorded")+'</td></tr>');
   const counts=Object.entries(source.staffing?.counts||{}).filter(([k,v])=>Number(v)>0).map(([k,v])=>esc(k)+": "+esc(v)).join(" · ");
   const hallsKnown=[...new Set([e.hall,...origin.map(s=>s.hall)].filter(Boolean))];
+  const notice=source.timingReview;
+  const alertRows=(notice?.alerts||[]).map(x=>'<tr><td>'+esc(x.session+" · "+x.kind)+'</td><td>'+esc(x.start+" – "+x.end+(x.endDay===1?" (+1 day)":""))+'</td><td>'+esc(x.sheetRevision)+'</td><td><button type="button" data-ops-action="record-timing-review" data-alert-id="'+esc(x.id)+'">Record review note</button></td></tr>');
+  const timingNotices=alertRows.length?'<section data-timing-notices><h4>Timing changes — operational review</h4><p class="ops-work-note">Review affected staffing, orders and dispatch before reissue. Recording a note does not approve, reissue or release a document.</p>'+table(["Changed session","Confirmed time","Revision","Review"],alertRows)+(notice.more?'<p>More outstanding records are available after reviewing the newest entries.</p>':'')+'</section>':"";
   const timing=source.sharedTiming, timingLabels={valid:"Ready for review",missing:"Missing start / finish","confirm-next-day":"Confirm next-day finish",conflict:"Different saved timings — review both",invalid:"Invalid timing — review"};
   const timingText=x=>[x?.start||"—",x?.end||"—"].join(" – ")+(x?.endDay===1?" (+1 day)":"");
   const timingRows=(timing?.sessions||[]).map(x=>{
@@ -624,7 +627,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const timingReview=timingRows.length?'<details><summary>Shared timing review (saved values)</summary><p class="ops-work-note">Compare saved Planning and itinerary values. All six standard meals can be saved to both draft records. Save other Event Sheet changes first. For conflicts, enter both confirmed times; select +1 day for a finish after midnight. Dinner service is separate from main course and clearance. Overnight downstream calculations and issued document reissue still require review.</p>'+table(["Meal","Hall","Planning","Itinerary","Review","Confirmed start / finish"],timingRows)+'<p role="status" data-shared-timing-status></p></details>':"";
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
    '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
-   '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingReview+barReview+
+   '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingNotices+timingReview+barReview+
    '<details><summary>Chronological run sheet (saved preview)</summary><div data-ops-chronology>'+chronologyMarkup(e,state.sheet?.sheet)+'</div></details>'+
    (state.sheet?.event?.id===e.id?drinksReconciliationMarkup(e,source,state.savedDrinksEventId===e.id?state.savedDrinksInfo:null):"")+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
@@ -1258,6 +1261,28 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a==="record-timing-review"){
+    if(busy)return;
+    const root=host(),id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,alertId=b.dataset.alertId;
+    if(!state.sheet?.source?.timingReview?.alerts?.some(x=>x.id===alertId))throw Error("Reload the current timing notices.");
+    const note=window.prompt("Record an operational review note. This does not approve or reissue documents.","");
+    if(note===null)return;
+    if(!note.trim()||note.length>500)throw Error("Enter a review note of 1–500 characters.");
+    busy=true;b.disabled=true;
+    try{
+     const result=await call("/api/ops/timing-review/"+encodeURIComponent(id),"POST",{alertId,note:note.trim()});
+     if(state.mode!=="event"||state.eventId!==id||profile!==getProfile()||epoch!==eventLoadEpoch||root!==host()||root.hidden)return;
+     // Never reload the form or overwrite unrelated unsaved edits for a note.
+     const notices=state.sheet.source.timingReview;
+     notices.alerts=notices.alerts.filter(x=>x.id!==alertId);
+     b.closest("tr")?.remove();
+     if(!notices.alerts.length)root.querySelector("[data-timing-notices]")?.remove();
+     // Snapshot changed; next shared timing edit must reload the saved event.
+     timingClean=null;
+     say(result.message||"Operational review note recorded.",true);
+    }finally{busy=false;b.disabled=false;}
+    return;
+   }
    if(a==="save-shared-timing"){
     if(busy)return;
     const root=host(),id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,form=root?.querySelector('[data-ops-form="event"]'),row=b.closest("[data-shared-timing-row]"),timing=state.sheet?.source?.sharedTiming;
