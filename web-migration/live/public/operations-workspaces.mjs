@@ -1168,6 +1168,42 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       preferencePanel.append(element("p","Display defaults only. User values override role values; inherit restores the parent default. Show all tasks remains available. No permission or completion changes."),target,read,fields,message);
      }catch(e){if(active()&&preferencePanel.isConnected){preferencePanel.append(element("p",e.message));manage.disabled=false;}}};
     }
+    const ownerDeadlinePanel=element("div");
+    if(data.canConfigureDeadlines){
+     const manage=element("button","Role / planner deadline rules");manage.type="button";ownerDeadlinePanel.append(manage);
+     manage.onclick=async()=>{if(!active()||manage.disabled)return;manage.disabled=true;
+      try{
+       const targets=await call("/api/ops/task-owner-deadlines?targets=1");if(!active()||ticket!==epoch||!ownerDeadlinePanel.isConnected)return;
+       const target=element("select"),read=element("button","Load rules"),fields=element("div"),message=element("p");read.type="button";target.setAttribute("aria-label","Task owner");
+       for(const role of targets.roles){const o=element("option","Role: "+role);o.value=JSON.stringify(["role",role]);target.append(o);}
+       for(const p of targets.planners||[]){const o=element("option","Planner contact: "+p.name);o.value=JSON.stringify(["planner",p.id]);target.append(o);}
+       let generation=0;target.onchange=()=>{generation++;fields.replaceChildren();message.textContent="Load rules for the selected owner.";};
+       read.onclick=async()=>{if(!active()||!target.value||!fields.isConnected)return;const seq=++generation,[scope,subject]=JSON.parse(target.value);fields.replaceChildren(element("p","Loading rules…"));
+        try{
+         const p=await call("/api/ops/task-owner-deadlines?scope="+encodeURIComponent(scope)+"&subject="+encodeURIComponent(subject));if(!active()||seq!==generation||!fields.isConnected)return;
+         const inputs=[],save=element("button","Save owner deadline rules");save.type="button";
+         const controls=element("div");controls.className="ops-work-fields";
+         for(const key of p.keys){
+          const label=element("label",key.replaceAll("-"," ")),basis=element("select"),days=element("input");days.type="number";days.min="0";days.max="365";days.step="1";
+          const stored=p.rules[key];
+          const options=[["inherit","Inherit"],["none","No deadline"],...(key.startsWith("extra-")?[["submission","Days after submission (source pending)"]]:[["event","Days before event"],...(key==="staffing"?[["week-friday","Friday before operational week"]]:key==="drinks-po"?[["week-monday","Monday of operational week"]]:key==="unit-list"?[["week-tuesday","Tuesday of operational week"]]:[])])];
+          for(const [value,caption] of options){const o=element("option",caption);o.value=value;basis.append(o);}
+          basis.value=Object.hasOwn(p.rules,key)?stored?.basis||"none":"inherit";days.value=String(stored?.days??0);
+          const sync=()=>{days.disabled=!["event","submission"].includes(basis.value);if(basis.value.startsWith("week-"))days.value="0";};basis.onchange=sync;sync();
+          label.append(basis,days);controls.append(label);inputs.push({key,basis,days});
+         }
+         save.onclick=async()=>{if(!active()||seq!==generation||!fields.isConnected||save.disabled)return;
+          const rules={};for(const {key,basis,days} of inputs){if(basis.value==="inherit")continue;if(basis.value==="none"){rules[key]=null;continue;}const n=basis.value.startsWith("week-")?0:Number(days.value);if(!days.value||!Number.isInteger(n)||n<0||n>365){message.textContent="Enter a whole number from 0 to 365.";return;}rules[key]={basis:basis.value,days:n};}
+          if(!window.confirm("Apply these rules to tasks belonging to the selected owner?"))return;
+          save.disabled=true;try{await call("/api/ops/task-owner-deadlines","POST",{scope,subject,revision:p.revision,rules});if(active()&&seq===generation){message.textContent="Saved. Refresh the task overview to recalculate deadlines.";read.click();}}catch(e){if(active()&&seq===generation)message.textContent=e.message+" · Reload rules before retrying.";}
+         };
+         fields.replaceChildren(controls,save);
+        }catch(e){if(active()&&seq===generation&&fields.isConnected)fields.textContent=e.message;}
+       };
+       ownerDeadlinePanel.append(element("p","Company rules → task owner role → assigned planner contact → event-specific override. The viewer never changes the deadline. Finance currently uses team-level rules."),target,read,fields,message);
+      }catch(e){if(active()&&ownerDeadlinePanel.isConnected){ownerDeadlinePanel.append(element("p",e.message));manage.disabled=false;}}
+     };
+    }
     const config=element("div");
     if(data.canConfigureDeadlines){
      const manage=element("button","Configure task deadlines");manage.type="button";config.append(manage);
@@ -1269,7 +1305,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     for(const task of (data.tasks||[]).filter(t=>taskMatchesStatus(t,statusFilter)&&(showAllCategories||preferredCategories===null||preferredCategories.includes(t.key.split(":")[0])))){const tr=element("tr");for(const value of [task.eventDate,task.eventNo,task.owner==="Finance"?"Finance team":state.events.find(e=>e.id===task.eventId)?.planner||"Unassigned",task.label+(task.appointmentTime?" · "+task.appointmentTime:""),task.dueDate||"Not set",task.status+(task.overdue?" · Overdue":task.dueToday?" · Due today":"")])tr.append(element("td",value));const td=element("td"),btn=element("button","Open event");btn.type="button";btn.onclick=async()=>{if(!active()||btn.disabled)return;if(!window.confirm("Open the saved event record? Any unsaved changes in this workspace will be discarded."))return;await open(mode,task.eventId);};td.append(btn);if(task.canEditDeadline){const edit=element("button","Deadline");edit.type="button";td.append(edit);edit.onclick=()=>{if(!active()||edit.disabled)return;edit.disabled=true;const current=task.deadlineOverride||{revision:0,mode:"inherit"},form=element("div"),modeSelect=element("select"),dateInput=element("input"),daysInput=element("input"),save=element("button","Save"),cancel=element("button","Cancel"),status=element("p");for(const [value,label] of [["inherit","Company default"],["fixed","Fixed date"],["relative","Days before event"],["none","No deadline"]]){const opt=element("option",label);opt.value=value;modeSelect.append(opt);}modeSelect.setAttribute("aria-label","Deadline mode");modeSelect.value=current.mode;dateInput.type="date";dateInput.setAttribute("aria-label","Fixed deadline date");dateInput.value=current.dueDate||task.dueDate||"";daysInput.type="number";daysInput.min="0";daysInput.max="365";daysInput.step="1";daysInput.setAttribute("aria-label","Days before event");daysInput.value=String(current.daysBefore??0);save.type=cancel.type="button";const sync=()=>{dateInput.hidden=modeSelect.value!=="fixed";daysInput.hidden=modeSelect.value!=="relative";};modeSelect.onchange=sync;sync();cancel.onclick=()=>{form.remove();edit.disabled=false;};save.onclick=async()=>{if(!active()||!form.isConnected||save.disabled)return;const mode=modeSelect.value,dueDate=mode==="fixed"?dateInput.value:null,daysBefore=mode==="relative"?Number(daysInput.value):null;if(mode==="fixed"&&!dueDate||mode==="relative"&&(!daysInput.value||!Number.isInteger(daysBefore)||daysBefore<0||daysBefore>365)){status.textContent="Enter a valid deadline.";return;}save.disabled=cancel.disabled=modeSelect.disabled=dateInput.disabled=daysInput.disabled=true;try{await call("/api/ops/task-deadline-override/"+encodeURIComponent(task.eventId),"POST",{key:task.key,expectedRevision:current.revision,mode,dueDate,daysBefore});if(active()&&form.isConnected)void load();}catch(e){if(active()&&form.isConnected){status.textContent=e.message+" · Refresh before retrying.";cancel.disabled=false;}}};form.append(modeSelect,dateInput,daysInput,save,cancel,status);td.append(form);};}tr.append(td);tb.append(tr);}
     const nav=element("div");nav.className="ops-work-actions";const previous=element("button","Previous"),next=element("button","Next"),refresh=element("button","Refresh");for(const b of [previous,next,refresh])b.type="button";
     previous.disabled=page===0;next.disabled=!data.hasMore;previous.onclick=()=>{if(!previous.disabled&&active()){page--;void load();}};next.onclick=()=>{if(!next.disabled&&active()){page++;void load();}};refresh.onclick=()=>{if(active())void load();};nav.append(previous,element("span","Page "+(page+1)+" · "+data.totalEvents+" events in range"),next,refresh);
-    body.replaceChildren(title,hint,filters,period,preferencePanel,element("p",(data.tasks||[]).length+" open task(s) · "+data.overdueOnPage+" overdue on this page."),config,customPanel,visitPanel,supplierPanel,grid,nav);
+    body.replaceChildren(title,hint,filters,period,preferencePanel,ownerDeadlinePanel,element("p",(data.tasks||[]).length+" open task(s) · "+data.overdueOnPage+" overdue on this page."),config,customPanel,visitPanel,supplierPanel,grid,nav);
    }catch(e){if(active()&&ticket===epoch&&!body.hidden)body.replaceChildren(element("p",e.message));}
   }
   toggle.onclick=()=>{if(!active())return;body.hidden=!body.hidden;toggle.setAttribute("aria-expanded",String(!body.hidden));if(!body.hidden)void load();else{epoch++;body.replaceChildren();}};
