@@ -331,7 +331,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     state.sheet=data.sheet;
     state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
     state.savedDrinksEventId=id;
-    state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(state.sheet?.sheet?.data?.floorFixtures||[]);
+    state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(state.sheet?.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(state.sheet?.sheet?.data?.floorAttachments||[]);
     state.dishCatalog=data.dishes.items||[];
     state.linkedMenu=data.linked;
     state.menuLookupStatus=id&&!data.dishes.available?"Menu Studio dish master unavailable in this database. Course names can still be entered manually.":"";
@@ -1047,7 +1047,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  async function open(mode,requestedEventId=""){
   const epoch=++eventLoadEpoch,profile=getProfile();
-  state.mode=mode;
+  clearInterval(bluePoll);if(state.openProfile!==profile){state.blueData=null;state.blueChanged=new Set();state.openProfile=profile;state.eventId="";}
+  state.mode=mode;if(mode==="kitchen")state.kitchenYellow=false;
   if(requestedEventId)state.eventId=requestedEventId;
   if(mode==="dispatch"&&state.zone==="BLUE"&&!blueAllowed())state.zone="GREEN";
   const root=host();if(!root)return;
