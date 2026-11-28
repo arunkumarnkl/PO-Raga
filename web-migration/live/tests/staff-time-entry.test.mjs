@@ -138,7 +138,7 @@ test("Changing itinerary time recalculates session and role labour immediately w
 });
 test("Unrecorded headcounts use matrix advice, explicit zero stays zero",()=>{
  const e={...timingEvent,staffing:{counts:{},countReview:{}}};
- assert.equal(api.staffTimingProjection(timingState,e).roles.find(r=>r.role==="Floor waiter").count,7);
+ assert.equal(api.staffTimingProjection(timingState,e).roles.find(r=>r.role==="Floor waiter").count,M.staffingSuggestions(timingState,e).floor.count);
  const zero={...e,staffing:{counts:{"Floor waiter":0},countReview:{floor:{source:"manual"}}}};
  assert.equal(api.staffTimingProjection(timingState,zero).roles.find(r=>r.role==="Floor waiter").count,0);
 });
