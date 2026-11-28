@@ -714,6 +714,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
   state.sheet.sheet.data={...state.sheet.sheet.data,...readEventForm(form)};
  }
+ function amendmentApprovalMarkup(draft){
+  const a=draft.approvals||{};
+  return '<p class="ops-work-note">Planner: '+(a.planner?"Recorded":"Pending")+' · Client acceptance: '+(a.client?"Recorded":"Pending")+(a.bothRecorded?' · Both recorded; release pending.':'')+'</p><div class="ops-work-actions">'+
+   '<button type="button" data-ops-action="approve-amendment-planner"'+(!draft.revision||a.planner?' disabled':'')+'>Planner: approve saved proposal</button>'+
+   '<button type="button" data-ops-action="approve-amendment-client"'+(!draft.revision||a.client?' disabled':'')+'>Record verified client acceptance</button></div>';
+ }
+ function readAmendmentEditor(panel){
+  return {reason:panel.querySelector("[data-amend-reason]").value.trim(),runSheet:panel.querySelector("[data-amend-notes]").value,itinerary:[...panel.querySelectorAll("[data-amendment-row]")].map(row=>({...Object.fromEntries([...row.querySelectorAll("[data-amend-field]")].map(n=>[n.dataset.amendField,n.value])),...(row.querySelector("[data-amend-next]").checked?{endDay:1}:{})}))};
+ }
+ function amendmentMatches(draft,edited){
+  const fields=["start","end","activity","session","hall","team","notes","endDay"];
+  return draft.reason===edited.reason&&draft.runSheet===edited.runSheet&&draft.itinerary.length===edited.itinerary.length&&draft.itinerary.every((r,i)=>fields.every(k=>(r[k]??"")===(edited.itinerary[i][k]??"")));
+ }
  function eventSheet(){
   if(state.creatingEvent||!event())return newEventSheet();
   const e=event(),sheet=state.sheet?.sheet||{revision:0,data:{},status:"Draft",plannerApproved:false,clientApproved:false};
@@ -748,7 +761,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const amend=state.sheet?.source?.amendment;
   if(amend){
    const amendRows=(amend.itinerary||[]).map(x=>'<tr data-amendment-row><td><input data-amend-field="start" type="time" aria-label="Proposed start" value="'+esc(x.start||"")+'"></td><td><input data-amend-field="end" type="time" aria-label="Proposed finish" value="'+esc(x.end||"")+'"><label><input type="checkbox" data-amend-next'+(x.endDay===1?' checked':'')+'> +1 day</label></td><td><input data-amend-field="activity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"></td><td>'+esc(x.session||"")+' / '+esc(x.hall||"")+'<input type="hidden" data-amend-field="session" value="'+esc(x.session||"")+'"><input type="hidden" data-amend-field="hall" value="'+esc(x.hall||"")+'"><input type="hidden" data-amend-field="team" value="'+esc(x.team||"")+'"></td><td><input data-amend-field="notes" maxlength="500" aria-label="Activity instructions" value="'+esc(x.notes||"")+'"></td></tr>');
-   out+='<section class="ops-work-panel" data-event-amendment><details><summary>Amendment draft — approved revision '+esc(amend.baseRevision)+'</summary><p class="ops-work-note">Current approved service revision remains active. This separate proposal supports existing itinerary rows and run-sheet notes. No approval, reissue or departmental release occurs here.</p>'+(amend.stale?'<p>Approved base has changed. This proposal is locked pending reconciliation.</p>':'<label>Reason for proposed change<input data-amend-reason maxlength="500" value="'+esc(amend.reason||"")+'"></label>'+table(["Start","Finish","Activity","Meal / hall","Instructions"],amendRows)+'<label>Proposed run-sheet notes<textarea data-amend-notes maxlength="1800" rows="3">'+esc(amend.runSheet||"")+'</textarea></label><button type="button" data-ops-action="save-event-amendment">Save amendment draft</button><p data-amend-status role="status">'+(amend.revision?'Draft revision '+esc(amend.revision):'Not saved')+'</p>')+'</details></section>';
+   out+='<section class="ops-work-panel" data-event-amendment><details><summary>Amendment draft — approved revision '+esc(amend.baseRevision)+'</summary><p class="ops-work-note">Current approved service revision remains active. This separate proposal supports existing itinerary rows and run-sheet notes. Record planner approval and verified external client acceptance for the saved proposal. No reissue or departmental release occurs here.</p>'+(amend.stale?'<p>Approved base has changed. This proposal is locked pending reconciliation.</p>':'<label>Reason for proposed change<input data-amend-reason maxlength="500" value="'+esc(amend.reason||"")+'"></label>'+table(["Start","Finish","Activity","Meal / hall","Instructions"],amendRows)+'<label>Proposed run-sheet notes<textarea data-amend-notes maxlength="1800" rows="3">'+esc(amend.runSheet||"")+'</textarea></label><button type="button" data-ops-action="save-event-amendment">Save amendment draft</button><p data-amend-status role="status">'+(amend.revision?'Draft revision '+esc(amend.revision):'Not saved')+'</p><div data-amend-approval>'+amendmentApprovalMarkup(amend)+'</div>')+'</details></section>';
   }
   out+=reusePastEventSheet();
   if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-drinks","Create menu + drinks selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
@@ -1377,6 +1390,24 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     }finally{busy=false;}
     return;
    }
+   if(a==="approve-amendment-planner"||a==="approve-amendment-client"){
+    if(busy)return;
+    const root=host(),id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,panel=b.closest("[data-event-amendment]"),draft=state.sheet?.source?.amendment,side=a.endsWith("client")?"client":"planner";
+    if(!panel||!draft||!draft.revision||draft.stale||!amendmentMatches(draft,readAmendmentEditor(panel)))throw Error("Save the exact amendment proposal before recording approval.");
+    let evidence="";
+    if(side==="client"){
+     const note=window.prompt("Enter verified written client acceptance for this exact saved amendment (reference / date).","");
+     if(note===null)return;evidence=note.trim();if(!evidence||evidence.length>500)throw Error("Enter a valid acceptance reference.");
+    }
+    if(!window.confirm("Record "+(side==="client"?"verified client acceptance":"planner approval")+" for amendment revision "+draft.revision+"? The existing service revision will remain active."))return;
+    busy=true;const wasInert=panel.inert;panel.inert=true;
+    try{
+     const r=await call("/api/ops/event-amendment-approval/"+encodeURIComponent(id),"POST",{baseRevision:draft.baseRevision,expectedRevision:draft.revision,side,confirm:true,evidence});
+     if(state.mode!=="event"||state.eventId!==id||getProfile()!==profile||epoch!==eventLoadEpoch||root!==host()||root.hidden)return;
+     draft.approvals=r.approvals;panel.querySelector("[data-amend-approval]").innerHTML=amendmentApprovalMarkup(draft);
+     timingClean=null;say(r.message,true);
+    }finally{panel.inert=wasInert;busy=false;}return;
+   }
    if(a==="save-event-amendment"){
     if(busy)return;
     const root=host(),id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,panel=b.closest("[data-event-amendment]"),draft=state.sheet?.source?.amendment;
@@ -1389,6 +1420,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      const result=await call("/api/ops/event-amendment/"+encodeURIComponent(id),"POST",{baseRevision:draft.baseRevision,expectedRevision:draft.revision,reason,itinerary,runSheet});
      if(state.mode!=="event"||state.eventId!==id||getProfile()!==profile||epoch!==eventLoadEpoch||root!==host()||root.hidden)return;
      state.sheet.source.amendment=result.amendment;
+     panel.querySelector("[data-amend-approval]").innerHTML=amendmentApprovalMarkup(result.amendment);
      panel.querySelector("[data-amend-status]").textContent="Draft revision "+result.amendment.revision+" saved. Approved service revision unchanged.";
      timingClean=null;say(result.message,true);
     }finally{panel.inert=wasInert;busy=false;b.disabled=false;}return;

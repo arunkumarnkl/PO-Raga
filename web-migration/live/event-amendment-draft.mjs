@@ -1,3 +1,4 @@
+import {readAmendmentApprovals} from "./event-amendment-approval.mjs";
 // Draft-only amendment store. Current approved Event Sheet and issued documents are never written here.
 export function cleanAmendment(input){
  if(!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).some(k=>!["baseRevision","expectedRevision","reason","itinerary","runSheet"].includes(k)))return null;
@@ -29,7 +30,8 @@ export async function readAmendment(db,eventId,base){
  const captured=await db.prepare("SELECT 1 FROM ops_event_release_history WHERE event_id=? AND sheet_revision=?").bind(eventId,base.revision).first();
  if(!captured)return null;
  const row=await db.prepare("SELECT base_revision,revision,reason,patch FROM ops_event_amendment_drafts WHERE event_id=?").bind(eventId).first();
- return projectAmendment(base,row);
+ const proposal=projectAmendment(base,row);
+ return {...proposal,approvals:await readAmendmentApprovals(db,eventId,proposal.baseRevision,proposal.stale?0:proposal.revision)};
 }
 export async function saveAmendment(db,eventId,input,actor,planningRevision){
  const fail=(error,status=422)=>({ok:false,error,status});
@@ -42,5 +44,5 @@ export async function saveAmendment(db,eventId,input,actor,planningRevision){
  const next=x.expectedRevision+1;
  const [result]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),eventId,"event-amendment",eventId,"draft-saved",JSON.stringify({baseRevision:x.baseRevision,revision:next,reason:x.reason}),actor)]);
  if(result.meta?.changes!==1)return fail("AMENDMENT_REVISION_CONFLICT",409);
- return {ok:true,amendment:{baseRevision:x.baseRevision,revision:next,reason:x.reason,...x.patch,stale:false},message:"Amendment draft saved. Approved service revision is unchanged."};
+ return {ok:true,amendment:{baseRevision:x.baseRevision,revision:next,reason:x.reason,...x.patch,stale:false,approvals:{planner:false,client:false,bothRecorded:false}},message:"Amendment draft saved. Approved service revision is unchanged."};
 }
