@@ -43,7 +43,8 @@
  <div class="ops-top-actions">
   <label class="ops-search"><span>⌕</span><input id="ops-search" type="search" aria-label="Search visible dashboard events" placeholder="Search visible events and POs…"></label>
   <button type="button" id="ops-priorities-toggle" title="View priorities" aria-label="View priorities">♧</button>
-  <label class="ops-personal-appearance"><span>Appearance</span><select id="personal-appearance" aria-label="Personal appearance on this device"><option value="inherit">Admin default</option><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  <label class="ops-personal-appearance"><span>Appearance</span><select id="personal-appearance" aria-label="Personal appearance"><option value="inherit">Admin default</option><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  <label class="ops-personal-appearance"><span>Density</span><select id="personal-density" aria-label="Personal layout density" disabled><option value="inherit">Admin default</option><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select></label>
   <button type="button" id="ops-user-menu" title="Open account settings">RS</button>
  </div>
 </div>
@@ -396,6 +397,10 @@
     <h3>Appearance</h3>
     <p>Choose the layout and colours for everyone using Ragasaan PO. These settings do not change purchase order data or Word files.</p>
     <div class="po-compact-appearance">
+      <label>App default <select id="admin-review-appearance" disabled><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option><option value="legacy">Legacy palette settings</option></select></label>
+      <label>Density <select id="admin-review-density" disabled><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select></label>
+      <label>Accent <input type="color" id="admin-review-accent" value="#293c50" disabled></label><button type="button" id="admin-review-appearance-save" disabled>Save app defaults</button><p id="admin-review-appearance-status" role="status"></p>
+    </div><div class="po-compact-appearance">
       <label>Navigation <select id="admin-po-navigation" aria-label="Navigation"><option value="tabs">Top Tabs</option><option value="wizard">Guided Wizard</option><option value="workbench">Workbench</option></select></label>
       <label>Applies to <select id="admin-theme-scope" aria-label="Applies to"><option value="workspace">Entire app</option><option value="planning">Weekly Planning</option><option value="drinks">Drinks PO</option><option value="cclg">CCLG PO</option><option value="linen">Linen PO</option><option value="staffing">Staffing settings</option></select></label><label>Colour theme <select id="admin-po-theme" aria-label="Colour theme">
        <option value="inherit">Use app theme</option><option value="plum">Classic Plum</option><option value="sage">Sage Linen</option><option value="gold">Signature Gold</option><option value="grey">Plain White · Black Text (Default)</option><option value="dark">Dark</option>

@@ -20,3 +20,12 @@ export function saveAppearance(storage,username,value){
  const key=preferenceKey(username);if(!key||!modes.has(value))return false;
  try{if(!storage)return false;if(value==="inherit")storage.removeItem(key);else storage.setItem(key,value);return true;}catch{return false;}
 }
+
+export function resolvedAppearance(legacy,scope,account,deviceDark,localChoice="inherit"){
+ const defaults=account?.defaults,personal=account?.personal;
+ const choice=appearanceChoice(personal?.mode??localChoice);
+ const effective=choice==="inherit"&&defaults&&defaults.mode!=="legacy"?appearanceChoice(defaults.mode):choice;
+ const density=personal?.density==="comfortable"||personal?.density==="compact"?personal.density:defaults?.density==="comfortable"?"comfortable":"compact";
+ const accent=typeof defaults?.accent==="string"&&/^#[0-9a-f]{6}$/i.test(defaults.accent)?defaults.accent:"#293c50";
+ return {theme:resolvedPalette(legacy,scope,effective,deviceDark),density,accent};
+}

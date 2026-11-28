@@ -108,7 +108,7 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
 }
 
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
-export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onWorkspaceAppearance=()=>{},onPortfolioOpen=()=>{},onAdditionalOpen=async()=>{},onRoutingOpen=async()=>{}}){
+export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onAccountAppearance=()=>{},onWorkspaceAppearance=()=>{},onPortfolioOpen=()=>{},onAdditionalOpen=async()=>{},onRoutingOpen=async()=>{}}){
  const EDITABLE={
   ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","unit_inventory_qty"],
   po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
@@ -800,6 +800,21 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const navDescriptions={tabs:"Jump directly to any step. Tabs stay visible as you scroll.",wizard:"Follow three screens in order using Next and Back.",workbench:"Keep the calculation table visible with fold-away event details and an inline preview."};
  const themeChoice=$("admin-po-theme"),themeScope=$("admin-theme-scope");
  let appearanceData=null;
+ const reviewMode=$("admin-review-appearance"),reviewDensity=$("admin-review-density"),reviewAccent=$("admin-review-accent"),reviewSave=$("admin-review-appearance-save"),reviewStatus=$("admin-review-appearance-status");
+ function lockReview(locked){for(const node of [reviewMode,reviewDensity,reviewAccent,reviewSave])node.disabled=locked;}
+ function showReview(data){reviewMode.value=data.defaults.mode;reviewDensity.value=data.defaults.density;reviewAccent.value=data.defaults.accent;onAccountAppearance(data);}
+ async function loadReviewAppearance(){
+  lockReview(true);reviewStatus.textContent="Loading app defaults…";
+  try{const data=await call("/api/appearance");if(!data?.defaults)throw Error("App defaults unavailable");showReview(data);reviewStatus.textContent="";lockReview(false);}
+  catch(e){reviewStatus.textContent=e.message;}
+ }
+ reviewSave.addEventListener("click",async()=>{
+  if(!paneAllowed("appearance")||getProfile()?.role!=="Admin")return;
+  lockReview(true);reviewStatus.textContent="Saving app defaults…";
+  try{const data=await call("/api/appearance/defaults","POST",{mode:reviewMode.value,density:reviewDensity.value,accent:reviewAccent.value});showReview(data);reviewStatus.textContent="App defaults saved.";}
+  catch(e){reviewStatus.textContent=e.message;}
+  finally{lockReview(false);}
+ });
  function applyAppearanceChoice(){
   const global=themeScope.value==="workspace";
   themeChoice.options[0].disabled=global;
@@ -811,6 +826,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  navChoice.addEventListener("change",showNavDescription);
  function lockAppearance(locked){for(const field of [navChoice,themeChoice,themeScope,appearanceSave])field.disabled=locked;}
  async function showAppearanceSettings(){
+  void loadReviewAppearance();
   lockAppearance(true);appearanceStatus.textContent="Loading workspace appearance…";
   try{
    const state=await call("/api/po/workspace-settings");

@@ -6,6 +6,7 @@ import recipeAtlas3 from "./generated-recipe-assets-3.mjs";
 import recipeAtlas4 from "./generated-recipe-assets-4.mjs";
 const recipeAtlases=[recipeAtlas0,recipeAtlas1,recipeAtlas2,recipeAtlas3,recipeAtlas4];
 import {planningAccess,planningRoute} from "./weekly-planning.mjs";
+import {appearanceRoute} from "./appearance-settings.mjs";
 import {operationsRoute} from "./ops-core.mjs";
 import {adminExtraRecordsRoute} from "./admin-extra-records.mjs";
 import {drinksPackageRoute} from "./drinks-package-api.mjs";
@@ -290,6 +291,7 @@ async function route(request,env){
  if(path==="/api/auth/password"&&method==="POST")return changePassword(request,env.DB,session);
  if(!session)return anonymous();
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
+ if(path==="/api/appearance"||path==="/api/appearance/defaults")return appearanceRoute(request,env.DB,session,{json,fault,body,csrfOkay,now});
  if(path==="/api/menu/admin"||path.startsWith("/api/menu/admin/"))return menuAdminRoute(request,env,session,csrfOkay);
  if((path==="/api/menu/food-catalog"||path==="/api/menu/food-collections")&&request.method==="GET")return menuAdminRoute(request,env,session,csrfOkay);
  if(path==="/api/admin/email-config"||path.startsWith("/api/admin/email-config/")){

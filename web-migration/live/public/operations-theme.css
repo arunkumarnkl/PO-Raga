@@ -1083,3 +1083,15 @@ body.ops-unified #workspace #recipe-catalogue :is(.food-menu-cover,button):focus
  body.ops-unified .ops-personal-appearance select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
  @media(max-width:700px){body.ops-unified .ops-personal-appearance>span{display:none}}
 }
+
+/* Review 15 density/accent — screen only, preserve print canvases. */
+@media screen {
+ body.ops-unified .ops-personal-appearance{flex-shrink:0}
+ body.ops-unified .ops-personal-appearance select:focus-visible{outline:2px solid var(--review-accent,#293c50);outline-offset:2px}
+ :root[data-po-density="comfortable"] body.ops-unified :is(.ops-side-nav button,.ops-work-header button,.ops-top-actions button){min-height:36px}
+ :root[data-po-density="comfortable"] body.ops-unified .ops-work-grid :is(th,td){padding-block:8px}
+ :root[data-po-density="compact"] body.ops-unified .ops-work-grid :is(th,td){padding-block:4px}
+ body.ops-unified .ops-side-nav button[aria-current="page"]{border-left:3px solid var(--review-accent,#293c50)!important}
+ :root[data-po-theme="grey"] body.ops-unified .ops-work-grid tbody>tr:nth-child(even)>td{background:#f3f5f7!important}
+ :root[data-po-theme="dark"] body.ops-unified .ops-work-grid tbody>tr:nth-child(even)>td{background:#273c47!important}
+}
