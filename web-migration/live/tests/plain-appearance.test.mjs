@@ -1,14 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {resolvedPalette,resolvedAppearance} from "../public/appearance-preferences.mjs";
+import {defaultAppearance,defaultPersonalAppearance} from "../appearance-settings.mjs";
 const src=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("Plain white and black is the default app palette, not Sage",()=>{
+test("System is the default and resolves to the plain white / black light palette, not Sage",()=>{
  const app=src("../public/app.mjs");
  const worker=src("../worker.mjs");
  const admin=src("../public/admin-ui.mjs");
  const html=src("../public/index.html");
- assert.match(app,/includes\(current\)\?current:"grey"/);
+ assert.equal(defaultAppearance.mode,"system");
+ const account={defaults:defaultAppearance,personal:defaultPersonalAppearance};
+ assert.equal(resolvedAppearance({theme:"sage"},"workspace",account,false).theme,"grey");
+ assert.equal(resolvedAppearance({theme:"sage"},"workspace",account,true).theme,"dark");
+ assert.equal(resolvedAppearance({theme:"sage"},"workspace",{...account,personal:{mode:"light",density:"inherit"}},true).theme,"grey");
+ assert.equal(resolvedPalette({theme:"unknown"},"workspace","inherit",false),"grey");
+ assert.equal(resolvedAppearance({theme:"sage"},"workspace",{...account,defaults:{...defaultAppearance,mode:"legacy"}},false).theme,"sage");
+ assert.match(app,/resolvedAppearance\(appearanceSettings,scope,accountAppearance,deviceAppearance\.matches,personalAppearance\)/);
+ assert.match(app,/page\.dataset\.poTheme=theme/);
+ assert.match(app,/host\.dataset\.poTheme=theme/);
+ assert.match(app,/deviceAppearance\.addEventListener\("change"/);
  assert.match(app,/host\.dataset\.poTheme=document\.documentElement\.dataset\.poTheme\|\|"grey"/);
  assert.match(worker,/theme:sectionThemes\.workspace\|\|legacy\?\.theme\|\|"grey"/);
  assert.match(admin,/appearanceData\?\.theme\|\|"grey"/);

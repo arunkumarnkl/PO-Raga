@@ -48,7 +48,14 @@ test("Event Sheet remains the existing role-scoped form, and missing Planning da
 
 test("Independent startup reads run concurrently and account changes discard responses",()=>{
  const app=text("../public/app.mjs");
- assert.match(app,/const \[appearance,portfolioRole,opsAccess\]=await Promise\.all/);
+ const start=app.indexOf("const [appearance,portfolioRole,opsAccess,accountPrefs]=await Promise.all([");
+ assert.ok(start>=0,"All four independent startup reads must begin concurrently");
+ const finish=app.indexOf("]);",start);
+ assert.ok(finish>start);
+ const batch=app.slice(start,finish);
+ for(const endpoint of ["/api/po/workspace-settings","/api/portfolio/events","/api/ops/events","/api/appearance"])assert.ok(batch.includes('call("'+endpoint+'")'),endpoint);
+ assert.ok(batch.includes('call("/api/appearance").catch(()=>null)'),"Optional appearance preference failure must not prevent login");
+ assert.ok(app.indexOf("if(signedIn!==profile)return;",finish)<app.indexOf("showAccountAppearance(accountPrefs)",finish));
  assert.match(app,/if\(signedIn!==profile\)return;/);
  assert.match(text("../public/operations-dashboard.mjs"),/if\(profile!==current\)return;/);
 });
