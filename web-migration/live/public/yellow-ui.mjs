@@ -42,7 +42,7 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
  }else{
   const event=events.find(x=>x.id===eventId)||events[0];
   const detail=eventDetail?.ok&&eventDetail.eventId===event?.id?eventDetail:null;
-  const sessions=detail?[...new Set(mealSessions.map(s=>s.name).filter(Boolean))]:[];
+  const sessions=detail?[...new Set((detail.sessions||mealSessions).map(s=>s.name).filter(Boolean))]:[];
   const headers=["ID / SKU","Item / Product","Source","Unit",...sessions,"Event Qty","Review"];
   const body=dispatchGroups(rows,"category",cats).flatMap(([cat,matching])=>[dispatchHeading(cat,headers.length),...matching.map(item=>{
    const kitchen=item.source==="Kitchen",known=kitchen&&detail?.items?.some(x=>x.id===item.id);
@@ -53,7 +53,8 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
     item.possibleDuplicate?'<span class="ops-warning">Review overlapping sources</span>':""]);
   })]);
   out+='<p><strong>Event:</strong> '+esc(event?(event.no||event.id)+" · "+event.venue:"No event this week")+'</p>';
-  if(detail&&sessions.length)out+='<p class="ops-work-note">'+(detail.editable===true?'Edit Kitchen quantities by meal; each change saves to the selected event.':'Read-only access: Kitchen packing edit permission is required.')+'</p>';
+  if(detail&&sessions.length)out+='<p class="ops-work-note">'+(detail.editable===true?'Edit Kitchen quantities by meal, then select Save quantities. Saved PO allocations remain separate.':'Read-only access: Kitchen packing edit permission is required.')+'</p>';
+  if(detail?.editable&&sessions.length)out+='<div class="ops-work-actions"><button type="button" class="primary" data-ops-action="yellow-save-quantities">Save quantities</button><span data-yellow-save-status role="status">No unsaved changes</span></div>';
   out+=table(headers,body);
  }
  return out+'<p class="ops-work-note">Blank = no confirmed quantity. 0 = explicit none. Existing CCLG/Drinks PO calculations are read-only here. Edit Kitchen quantities in Event-wise view or the Kitchen Yellow Input page; review matching sources before dispatch or printing.</p></section>';
@@ -62,7 +63,7 @@ export function renderYellowKitchen({data,event}){
  if(!event)return '<section class="ops-work-panel"><p>Select an event to edit Yellow Zone Kitchen requirements.</p></section>';
  if(!data?.ok)return '<section class="ops-work-panel"><p>Loading Kitchen Yellow items…</p></section>';
  const categories=data.items.reduce((o,x)=>(o[x.category]??=[],o[x.category].push(x),o),{});
- const sessions=event.sessions||[],quantities=data.quantities||[],grouped=[];
+ const sessions=data.sessions||event.sessions||[],quantities=data.quantities||[],grouped=[];
  const heads=["ID / SKU","Item / Product","Unit",...sessions.map(x=>x.name),"Combined","Edit"];
  for(const [cat,items] of Object.entries(categories)){
   grouped.push(dispatchHeading(cat,heads.length));
@@ -78,11 +79,11 @@ export function renderYellowKitchen({data,event}){
   }
  }
  return '<section class="ops-work-panel ops-yellow-kitchen"><h3>Kitchen Input · Yellow Zone</h3>'+
-  '<p class="ops-work-note">Separate Kitchen add/edit screen. Changes are saved per event and meal session; no PO item is overwritten. Source Product IDs remain fixed. Blank = not entered; 0 = none.</p>'+
+  '<p class="ops-work-note">Separate Kitchen add/edit screen. Enter quantities per event and meal session, then select Save quantities. No PO item is overwritten. Source Product IDs remain fixed. Blank = not entered; 0 = none.</p>'+
   '<p><strong>'+esc(event.no||event.id)+' · '+esc(event.venue)+'</strong> · '+esc(event.date)+
    ' · Handover: '+esc(data.handover?.status||"Draft")+'</p>'+
   '<div class="ops-work-tools"><label>Search item <input type="search" data-ops-yellow-search placeholder="Name, SKU or category"></label></div>'+
-  table(heads,grouped)+
+  (data.editable?'<div class="ops-work-actions"><button type="button" class="primary" data-ops-action="yellow-save-quantities">Save quantities</button><span data-yellow-save-status role="status">No unsaved changes</span></div>':"")+table(heads,grouped)+
   '<section class="ops-work-subpanel"><h4>Add a Kitchen Yellow item</h4>'+
   '<form data-ops-form="yellow-item" class="ops-work-fields"><label>Category'+categoryChoices(data.items.length?[...new Set(data.items.map(x=>x.category))]:["Warehouse CCLG & service equipment","Tea, coffee & creams","Canapé & Service Accessories","Glassware"],"",'name="category" required')+'</label>'+
   '<label>Item name<input name="name" required maxlength="160" placeholder="Additional service item"></label>'+
