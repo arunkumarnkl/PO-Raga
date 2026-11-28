@@ -133,6 +133,8 @@ function cleanEvent(raw,old,admin,workflow,masters){
   ...(x.ice||old?.ice?{ice:cleanOrder(x.ice??old.ice,"Ice")}:{}),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
   ...(old?.blueDispatchOverrides?{blueDispatchOverrides:old.blueDispatchOverrides}:{}),
+  // Session bar timings are server-managed through the revision-checked shared timing endpoint.
+  ...(Array.isArray(old?.barSessionTimings)?{barSessionTimings:old.barSessionTimings}:{}),
   staffNote:txt(x.staffNote,240),staffing:{teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),
     managerAssignments:unique(array(s.managerAssignments??old?.staffing?.managerAssignments,20).map(a=>({managerId:optionalKey(a.managerId),managerShift:select(a.managerShift,["Single","Double"],"Single")})).filter(a=>a.managerId),a=>a.managerId),
     roleAgencies:Object.fromEntries(Object.entries(dict(s.roleAgencies??old?.staffing?.roleAgencies)).filter(([k])=>E.STAFF.includes(E.canonicalStaffRole(k))).map(([k,v])=>[E.canonicalStaffRole(k),optionalKey(v)])),

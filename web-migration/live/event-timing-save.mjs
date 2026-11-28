@@ -1,9 +1,9 @@
-import {prepareMealTiming} from "./event-timing-model.mjs";
+import {prepareMealTiming,prepareBarTiming} from "./event-timing-model.mjs";
 import {PIN} from "./menu-approval-lock.mjs";
 // Two existing records, one D1 batch; no issued snapshots or released sections edited.
 export async function saveDraftMealTiming(db,rec,event,prior,input,actor){
  const fail=(error,status=422)=>({ok:false,error,status});
- const keys=["expectedPlanningRevision","expectedSheetRevision","session","start","end","endDay","confirm"];
+ const keys=["expectedPlanningRevision","expectedSheetRevision","session","start","end","endDay","confirm","kind"];
  if(!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).some(k=>!keys.includes(k))||input.confirm!==true)return fail("TIMING_CONFIRMATION_REQUIRED");
  if(!Number.isSafeInteger(input.expectedPlanningRevision)||!Number.isSafeInteger(input.expectedSheetRevision)||input.expectedPlanningRevision!==rec.revision||!prior||input.expectedSheetRevision!==prior.revision)return fail("TIMING_REVISION_CONFLICT",409);
  if(prior.status!=="Draft"||prior.planner_approved_at!=null||prior.client_approved_at!=null)return fail("TIMING_APPROVED_REVISION_LOCKED",409);
@@ -11,7 +11,8 @@ export async function saveDraftMealTiming(db,rec,event,prior,input,actor){
  if(raw[PIN])return fail("TIMING_MENU_PIN_LOCKED",409);
  const released=await db.prepare("SELECT 1 FROM ops_event_section_release WHERE event_id=? AND state='released' LIMIT 1").bind(event.id).first();
  if(released)return fail("TIMING_RELEASED_SECTION_LOCKED",409);
- const result=prepareMealTiming(event,raw,input);if(!result.ok)return fail(result.error);
+ if(input.kind!==undefined&&!["meal","bar"].includes(input.kind))return fail("INVALID_TIMING_KIND");
+ const bar=input.kind==="bar",result=bar?prepareBarTiming(event,raw,input):prepareMealTiming(event,raw,input);if(!result.ok)return fail(result.error);
  if(!result.changed)return {ok:true,unchanged:true,planningRevision:rec.revision,sheetRevision:prior.revision};
  const payload=JSON.stringify(result.sheet);if(payload.length>80000)return fail("EVENT_SHEET_TOO_LARGE",413);
  const data={...rec.data,events:rec.data.events.map(e=>e.id===event.id?result.event:e)};
@@ -21,8 +22,8 @@ export async function saveDraftMealTiming(db,rec,event,prior,input,actor){
  const writes=await db.batch([
   db.prepare("UPDATE ops_event_sheet SET revision=?,payload=?,updated_by=?,updated_at=? WHERE event_id=? AND revision=? AND payload=? AND status='Draft' AND planner_approved_at IS NULL AND client_approved_at IS NULL AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND NOT EXISTS(SELECT 1 FROM ops_event_section_release WHERE event_id=? AND state='released')").bind(nextSheet,payload,actor,stamp,event.id,prior.revision,prior.payload,rec.revision,event.id),
   db.prepare("UPDATE weekly_planning_state SET revision=?,payload=?,updated_by=?,updated_at=? WHERE singleton=1 AND revision=? AND changes()=1").bind(nextPlan,JSON.stringify(data),actor,stamp,rec.revision),
-  db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),event.id,"shared-timing",event.id,"draft-meal-timing-confirmed",JSON.stringify({session:input.session,start:input.start,end:input.end,endDay:input.endDay,planningRevision:nextPlan,sheetRevision:nextSheet,operationalReviewRequired:true}),actor)
+  db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),event.id,"shared-timing",event.id,bar?"draft-bar-timing-confirmed":"draft-meal-timing-confirmed",JSON.stringify({session:input.session,start:input.start,end:input.end,endDay:input.endDay,planningRevision:nextPlan,sheetRevision:nextSheet,operationalReviewRequired:true}),actor)
  ]);
  if(!writes[0]?.meta?.changes||!writes[1]?.meta?.changes)return fail("TIMING_REVISION_CONFLICT",409);
- return {ok:true,planningRevision:nextPlan,sheetRevision:nextSheet,operationalReviewRequired:true,message:"Meal timing saved in both drafts. Review staffing suggestions and any issued operational documents before reissue."};
+ return {ok:true,planningRevision:nextPlan,sheetRevision:nextSheet,operationalReviewRequired:true,message:(bar?"Session bar":"Meal")+" timing saved in both drafts. Review staffing suggestions and any issued operational documents before reissue."};
 }

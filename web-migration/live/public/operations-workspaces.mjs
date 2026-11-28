@@ -613,10 +613,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const edit=editable?'<div class="ops-shared-timing-controls" data-shared-timing-row="'+esc(x.session)+'"><input type="time" data-shared-start aria-label="'+esc(x.session+" start")+'" value="'+esc(start)+'"><input type="time" data-shared-end aria-label="'+esc(x.session+" finish")+'" value="'+esc(end)+'"><label><input type="checkbox" data-shared-next-day aria-label="Finish next day"'+(x.candidate?.endDay===1?' checked':'')+'> +1 day</label><button type="button" class="secondary" data-ops-action="save-shared-timing">Save both</button></div>':"";
    return '<tr><td>'+esc(x.session)+'</td><td>'+esc(x.hall)+'</td><td>'+esc(timingText(x.planning))+'</td><td>'+esc(x.matchCount>1?"Multiple service rows":timingText(x.itinerary))+'</td><td>'+esc(timingLabels[x.status]||x.status)+'</td><td>'+edit+'</td></tr>';
   });
+  const barRows=(timing?.barSessions||[]).map(x=>{
+   const editable=timing.canSave&&x.matchCount<=1&&x.recordCount<=1;
+   const start=x.candidate?.start||"",end=x.candidate?.end||"";
+   const edit=editable?'<div class="ops-shared-timing-controls" data-shared-timing-kind="bar" data-shared-timing-row="'+esc(x.session)+'"><input type="time" data-shared-start aria-label="'+esc(x.session+" bar opening")+'" value="'+esc(start)+'"><input type="time" data-shared-end aria-label="'+esc(x.session+" bar closing")+'" value="'+esc(end)+'"><label><input type="checkbox" data-shared-next-day aria-label="Bar closes next day"'+(x.candidate?.endDay===1?' checked':'')+'> +1 day</label><button type="button" class="secondary" data-ops-action="save-shared-timing">Save both</button></div>':"";
+   return '<tr><td>'+esc(x.session)+'</td><td>'+esc(x.hall)+'</td><td>'+esc(timingText(x.planning))+'</td><td>'+esc(timingText(x.itinerary))+'</td><td>'+esc(timingLabels[x.status]||({"not-set":"Not configured",unlinked:"One source only — review"}[x.status])||x.status)+'</td><td>'+edit+'</td></tr>';
+  });
+  const barReview=barRows.length?'<details><summary>Meal-wise bar opening &amp; closing</summary><p class="ops-work-note">Optional per-session bar service. No bar service is assumed from a package or meal. Legacy event-wide bar opening: '+esc(timing.eventBar?.opening||"Not set")+' · closing: '+esc(timing.eventBar?.closing||"Not set")+'. These legacy values and actual shifts remain unchanged. Review staffing and issued documents separately.</p>'+table(["Session","Hall","Planning","Itinerary","Review","Opening / closing"],barRows)+'</details>':"";
   const timingReview=timingRows.length?'<details><summary>Shared timing review (saved values)</summary><p class="ops-work-note">Compare saved Planning and itinerary values. All six standard meals can be saved to both draft records. Save other Event Sheet changes first. For conflicts, enter both confirmed times; select +1 day for a finish after midnight. Dinner service is separate from main course and clearance. Overnight downstream calculations and issued document reissue still require review.</p>'+table(["Meal","Hall","Planning","Itinerary","Review","Confirmed start / finish"],timingRows)+'<p role="status" data-shared-timing-status></p></details>':"";
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
    '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
-   '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingReview+
+   '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingReview+barReview+
    (state.sheet?.event?.id===e.id?drinksReconciliationMarkup(e,source,state.savedDrinksEventId===e.id?state.savedDrinksInfo:null):"")+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
@@ -1254,11 +1261,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(layout)layout.inert=true;
     let saved=false;
     try{
-     const result=await call("/api/ops/shared-timing/"+encodeURIComponent(id),"POST",{session,start,end,endDay,confirm:true,expectedPlanningRevision:timing.planningRevision,expectedSheetRevision:state.sheet.sheet.revision});
+     const result=await call("/api/ops/shared-timing/"+encodeURIComponent(id),"POST",{session,start,end,endDay,kind:row.dataset.sharedTimingKind==="bar"?"bar":"meal",confirm:true,expectedPlanningRevision:timing.planningRevision,expectedSheetRevision:state.sheet.sheet.revision});
      saved=true;timingClean=null;
      if(!active())return;
      await refresh();
-     if(state.mode==="event"&&state.eventId===id&&profile===getProfile()&&root===host()&&!root.hidden)say(result.unchanged?"Meal timings already match.":result.message||"Shared timing saved. Review dependent staffing and issued documents.",true);
+     if(state.mode==="event"&&state.eventId===id&&profile===getProfile()&&root===host()&&!root.hidden)say(result.unchanged?"Shared timings already match.":result.message||"Shared timing saved. Review dependent staffing and issued documents.",true);
     }catch(error){
      if(active()||saved&&state.mode==="event"&&state.eventId===id&&profile===getProfile()&&root===host()&&!root.hidden){
       if(saved)throw Error("Shared timing was saved, but the refreshed view could not load. Reopen the event before editing.");

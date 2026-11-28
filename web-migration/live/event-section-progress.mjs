@@ -82,6 +82,8 @@ function views(event,raw,sheet,draft){
   food:[planSessions,raw.clientMenu||{},raw.tasting||{}],drinks:[planSessions,packages?.masterRevision??null,packages?.draftRevision??null,list(packages?.selection?.special)],
   staffing:[planSessions,event.waiterShifts||[],event.barShifts||[]],suppliers:[identity.date,identity.venue,event.drinkSupplier||"",event.drinkOrder||""],instructions:[planSessions]
  };
+ // Only extend fingerprints for events with configured bar timings; preserve legacy hashes.
+ if(list(event.barSessionTimings).length){deps.drinks.push(event.barSessionTimings);deps.staffing.push(event.barSessionTimings);}
  return {values,deps};
 }
 function contentPresent(id,v){

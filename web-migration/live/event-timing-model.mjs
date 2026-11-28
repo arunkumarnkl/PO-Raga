@@ -38,7 +38,7 @@ export function projectSharedTimings(event,sheet={}){
   const endDay=planning.endDay===1&&itinerary?.endDay===1?1:null;
   return {session:s.name,hall,planning,itinerary,matchCount:matches.length,supported:keys.length>0,status:conflict?"conflict":timingInterval(start,end,endDay).status,candidate:conflict?null:{start,end,...(endDay===1?{endDay:1}:{})}};
  });
- return {timezone:"Europe/London",eventDate:event?.date||"",accessTime:event?.arrivalTime||"",sessions,eventBar:{opening:calc.barOpen||"",lastOrders:calc.barLastOrders||"",closing:calc.barClose||"",status:timingInterval(calc.barOpen||"",calc.barClose||"").status},dinnerMainCourse:calc.dinnerStart||"",eventFinish:calc.eventFinish||"",clearanceFinish:calc.dinnerFinish||"",manualShiftCount:["waiterShifts","barShifts","specialShifts"].reduce((n,k)=>n+(Array.isArray(event?.[k])?event[k].length:0),0)};
+ return {timezone:"Europe/London",eventDate:event?.date||"",accessTime:event?.arrivalTime||"",sessions,barSessions:projectBarSessionTimings(event,sheet),eventBar:{opening:calc.barOpen||"",lastOrders:calc.barLastOrders||"",closing:calc.barClose||"",status:timingInterval(calc.barOpen||"",calc.barClose||"").status},dinnerMainCourse:calc.dinnerStart||"",eventFinish:calc.eventFinish||"",clearanceFinish:calc.dinnerFinish||"",manualShiftCount:["waiterShifts","barShifts","specialShifts"].reduce((n,k)=>n+(Array.isArray(event?.[k])?event[k].length:0),0)};
 }
 
 export function prepareMealTiming(event,sheet,input){
@@ -63,4 +63,46 @@ export function prepareMealTiming(event,sheet,input){
  if(!matches.length){if(rows.length>=80)return invalid("ITINERARY_CAPACITY");itinerary.push(interval({activity:session.name+" service",session:session.name,hall,team:"Kitchen",notes:""}));}
  const changed=JSON.stringify(calc)!==JSON.stringify(event.calc||{})||JSON.stringify(itinerary)!==JSON.stringify(rows);
  return {ok:true,changed,event:{...event,calc},sheet:{...sheet,itinerary}};
+}
+
+// Independent per-session bar service; never change legacy event-wide bar times.
+function barTimingValid(start,end,endDay){
+ const a=clockMinutes(start),b=clockMinutes(end);
+ return a!==null&&b!==null&&[0,1].includes(endDay)&&(endDay===1?b<a:b>a);
+}
+function matchingBarRows(rows,name,hall){
+ return rows.map((r,i)=>({r,i})).filter(({r})=>norm(r.session)===name&&(!r.hall||norm(r.hall)===norm(hall))&&norm(r.activity)==="bar service");
+}
+export function projectBarSessionTimings(event,sheet={}){
+ const saved=Array.isArray(event?.barSessionTimings)?event.barSessionTimings:[],rows=Array.isArray(sheet.itinerary)?sheet.itinerary:[];
+ return (event?.sessions||[]).filter(s=>Object.hasOwn(mealFields,norm(s.name))).map(s=>{
+  const name=norm(s.name),hall=s.hall||event.hall||"",records=saved.filter(r=>norm(r.session)===name),matches=matchingBarRows(rows,name,hall);
+  const planning=records.length===1?{start:records[0].start,end:records[0].end,endDay:records[0].endDay}:null;
+  const itinerary=matches.length===1?{start:matches[0].r.start||"",end:matches[0].r.end||"",endDay:matches[0].r.endDay===1?1:0}:null;
+  const conflict=records.length>1||matches.length>1||!!records[0]&&norm(records[0].hall)!==norm(hall)||!!planning&&!!itinerary&&["start","end","endDay"].some(k=>planning[k]!==itinerary[k])||rows.some(r=>norm(r.session)===name&&norm(r.activity)==="bar service"&&r.hall&&norm(r.hall)!==norm(hall));
+  const candidate=conflict?null:planning||itinerary;
+  return {session:s.name,hall,planning,itinerary,matchCount:matches.length,recordCount:records.length,candidate,status:conflict?"conflict":!candidate?"not-set":!barTimingValid(candidate.start,candidate.end,candidate.endDay)?(candidate.end<candidate.start&&!candidate.endDay?"confirm-next-day":"invalid"):!planning||!itinerary?"unlinked":"valid"};
+ });
+}
+export function prepareBarTiming(event,sheet,input){
+ const invalid=error=>({ok:false,error});
+ if(!input||typeof input!=="object"||Array.isArray(input))return invalid("INVALID_BAR_TIMING");
+ const name=norm(input.session);
+ if(!Object.hasOwn(mealFields,name))return invalid("SESSION_TIMING_MAPPING_NOT_READY");
+ if(!barTimingValid(input.start,input.end,input.endDay))return invalid("INVALID_BAR_TIMING");
+ const sessions=(event.sessions||[]).filter(s=>norm(s.name)===name);
+ if(sessions.length!==1)return invalid("MEAL_SESSION_NOT_UNIQUE");
+ const session=sessions[0],hall=session.hall||event.hall||"";
+ if(!Array.isArray(sheet.itinerary??[])||!Array.isArray(event.barSessionTimings??[]))return invalid("INVALID_BAR_TIMING_RECORDS");
+ const rows=sheet.itinerary||[],saved=event.barSessionTimings||[],matches=matchingBarRows(rows,name,hall),records=saved.filter(r=>norm(r.session)===name);
+ if(matches.length>1||records.length>1)return invalid("DUPLICATE_BAR_TIMINGS");
+ if(rows.some(r=>norm(r.session)===name&&norm(r.activity)==="bar service"&&r.hall&&norm(r.hall)!==norm(hall)))return invalid("BAR_HALL_REVIEW_REQUIRED");
+ const entry={session:session.name,hall,start:input.start,end:input.end,endDay:input.endDay};
+ const barSessionTimings=records.length?saved.map(r=>r===records[0]?entry:r):[...saved,entry];
+ if(barSessionTimings.length>20)return invalid("BAR_TIMING_CAPACITY");
+ const interval=row=>{const next={...row,start:input.start,end:input.end};if(input.endDay===1)next.endDay=1;else delete next.endDay;return next};
+ const itinerary=rows.map((r,i)=>matches[0]?.i===i?interval(r):r);
+ if(!matches.length){if(rows.length>=80)return invalid("ITINERARY_CAPACITY");itinerary.push(interval({activity:"Bar service",session:session.name,hall,team:"Bar",notes:""}));}
+ const changed=JSON.stringify(barSessionTimings)!==JSON.stringify(saved)||JSON.stringify(itinerary)!==JSON.stringify(rows);
+ return {ok:true,changed,event:{...event,barSessionTimings},sheet:{...sheet,itinerary}};
 }
