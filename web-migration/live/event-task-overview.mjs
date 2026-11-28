@@ -1,0 +1,42 @@
+// Read-only task projection; saved source records determine status, never a duplicate task flag.
+const day=/^\d{4}-\d{2}-\d{2}$/;
+const date=v=>typeof v==="string"&&day.test(v)&&Number.isFinite(Date.parse(v+"T00:00:00Z"))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
+export function taskEventScope(events,role,session){
+ if(!Array.isArray(events))return [];
+ if(role==="Planner")return session?.planner_contact_id?events.filter(e=>!!e.plannerId&&e.plannerId===session.planner_contact_id):[];
+ return ["OPM","GM","Finance"].includes(role)?events:[];
+}
+export function taskDateRange(today,from,to){
+ if(!date(today))return null;
+ const offset=(d,n)=>new Date(Date.parse(d+"T00:00:00Z")+n*86400000).toISOString().slice(0,10);
+ from=from??offset(today,-30);to=to??offset(today,90);
+ if(!date(from)||!date(to)||from>to||(Date.parse(to)-Date.parse(from))/86400000>366)return null;
+ return {from,to};
+}
+export function projectEventTasks(event,sheet,models,extras,{includePlanner=false,includeFinance=false}={}){
+ const result=[],eventId=event.id,base={eventId,eventNo:event.no||eventId,eventDate:event.date,plannerId:event.plannerId||""};
+ const add=(key,label,status,owner,workspace)=>result.push({...base,id:JSON.stringify([eventId,key]),key,label,status,owner,workspace,dueDate:null});
+ if(includePlanner){
+  if(!sheet)add("event-sheet","Create Event Sheet","Pending","Planner","event");
+  else{
+   for(const section of models||[]){
+    if(!["information","sessions","itinerary","setup","food","drinks","staffing","suppliers","instructions"].includes(section.id))continue;
+    for(const unit of section.units?.length?section.units:[section]){
+     const required=["information","sessions"].includes(section.id);
+     const review=unit.status==="Needs review"||unit.blocked||section.blocked;
+     if(!review&&(unit.status==="Complete"||!required&&!unit.contentPresent))continue;
+     // Final sheets only expose actual review issues, not optional unfilled draft fields.
+     if(sheet.status==="Final"&&!review)continue;
+     add(unit.key||section.id,section.label+(unit.key?" · "+unit.label:""),review?"Needs review":"Pending","Planner","event");
+    }
+   }
+   if(sheet.status!=="Final"||!sheet.planner_approved_at||!sheet.client_approved_at)add("approval","Final client and planner approval","Pending","Planner","event");
+  }
+ }
+ if(includeFinance)for(const extra of extras||[]){
+  if(extra.event_id!==eventId)continue;
+  if(extra.client_status==="Draft"||extra.client_status==="Sent")add("extra-review:"+extra.id,"Review client extra","Pending","Finance","finance");
+  else if(extra.client_status==="Accepted"&&extra.billing_status==="Unbilled")add("extra-invoice:"+extra.id,"Invoice accepted extra","Pending","Finance","finance");
+ }
+ return result;
+}
