@@ -384,3 +384,9 @@
 [data-completion="Y"]{color:#166534!important}[data-completion="N"]{color:#b91c1c!important}[data-completion="PE"]{color:#1d4ed8!important}
 
 .ops-kitchen-nav{position:sticky;top:0;background:#fff;padding:5px 0;z-index:3}.ops-allocation-changed{background:#fef3c7!important;color:#111!important}.ops-allocation-changed input{background:#fff4cf!important;color:#111!important}
+
+@media screen {
+ .ops-shared-timing-controls{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+ .ops-shared-timing-controls input[type="time"]{width:7em;min-width:0;max-width:100%;padding:3px 4px;font:inherit}
+ .ops-shared-timing-controls button{padding:4px 7px;white-space:nowrap}
+}

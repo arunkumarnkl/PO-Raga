@@ -60,7 +60,7 @@ async function eventContext(db,session,access,id,kitchen){
   const status=await db.prepare("SELECT status FROM ops_event_sheet WHERE event_id=?").bind(id).first();
   if(status?.status!=="Final")return null;
  }
- return {event,data:rec.data};
+ return {event,data:rec.data,planningRevision:rec.revision};
 }
 const evMeta=(event,venues,people)=>({
  id:event.id,no:event.no||"",date:event.date||"",venueId:event.venueId||"",
@@ -657,6 +657,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(canPlannerEdit(session,access,found.event)){
     source=sheetPlanningSource(found);
     source.sharedTiming=projectSharedTimings(found.event,raw);
+    const timingReleased=prev?await db.prepare("SELECT 1 FROM ops_event_section_release WHERE event_id=? AND state='released' LIMIT 1").bind(found.event.id).first():null;
+    source.sharedTiming.planningRevision=found.planningRevision;
+    source.sharedTiming.canSave=!!prev&&prev.status==="Draft"&&prev.planner_approved_at==null&&prev.client_approved_at==null&&!raw[PIN]&&!timingReleased&&permitted(session,"planning","edit")&&permitted(session,"staffTiming","edit");
     const lookup=await loadLookupMasters(db);
     const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
     source.supplierDirectory=(lookup.vendors||[]).filter(v=>v.vendor_name&&v.id!=null).map(v=>({id:clean("vendor-"+String(v.id).replace(/\.0+$/,""),80),name:clean(v.vendor_name,160),contact:clean(v.contact1_name||v.contact2_name,160),phone:clean(v.contact1_phone||v.contact2_phone,50),email:clean(v.contact1_email||v.contact2_email,180)}));

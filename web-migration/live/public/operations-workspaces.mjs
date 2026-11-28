@@ -129,7 +129,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
   copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
- let busy=false,eventLoadEpoch=0,blueEpoch=0,blueBusy=false;
+ let busy=false,eventLoadEpoch=0,blueEpoch=0,blueBusy=false,timingClean=null;
  const host=()=>$("ops-"+(state.mode==="dispatch"?"kitchen":state.mode)+"-workspace");
  const kitchenAllowed=()=>!$("open-ops-kitchen")?.hidden;
  const dispatchAllowed=()=>!$("open-stock")?.hidden;
@@ -352,7 +352,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     state.venuePrep=data.venuePrep;
     state.extras=data.extras;
    }
-   render();return;
+   render();
+   const timingForm=host()?.querySelector('[data-ops-form="event"]');
+   timingClean=null;
+   if(!creating&&timingForm&&state.sheet?.sheet?.revision){try{timingClean={id,profile,epoch,sheet:JSON.stringify(state.sheet),form:JSON.stringify(readEventForm(timingForm))};}catch{}}
+   return;
   }
   if(state.mode==="finance")await loadFinance();
   if(state.mode==="routing")await loadRouting();
@@ -603,8 +607,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const hallsKnown=[...new Set([e.hall,...origin.map(s=>s.hall)].filter(Boolean))];
   const timing=source.sharedTiming, timingLabels={valid:"Ready for review",missing:"Missing start / finish","confirm-next-day":"Confirm next-day finish",conflict:"Different saved timings — review both",invalid:"Invalid timing — review"};
   const timingText=x=>[x?.start||"—",x?.end||"—"].join(" – ");
-  const timingRows=(timing?.sessions||[]).map(x=>'<tr><td>'+esc(x.session)+'</td><td>'+esc(x.hall)+'</td><td>'+esc(timingText(x.planning))+'</td><td>'+esc(x.matchCount>1?"Multiple service rows":timingText(x.itinerary))+'</td><td>'+esc(timingLabels[x.status]||x.status)+'</td></tr>');
-  const timingReview=timingRows.length?'<details><summary>Shared timing review (saved values)</summary><p class="ops-work-note">Planning and itinerary values are compared without changing allocations. Conflicts and overnight finishes require review. Dinner clearance is not assumed to be meal finish.</p>'+table(["Meal","Hall","Planning","Itinerary","Review"],timingRows)+'</details>':"";
+  const timingRows=(timing?.sessions||[]).map(x=>{
+   const editable=timing.canSave&&["Breakfast","Lunch"].includes(x.session)&&x.matchCount<=1;
+   const start=x.candidate?.start||"",end=x.candidate?.end||"";
+   const edit=editable?'<div class="ops-shared-timing-controls" data-shared-timing-row="'+esc(x.session)+'"><input type="time" data-shared-start aria-label="'+esc(x.session+" start")+'" value="'+esc(start)+'"><input type="time" data-shared-end aria-label="'+esc(x.session+" finish")+'" value="'+esc(end)+'"><button type="button" class="secondary" data-ops-action="save-shared-timing">Save both</button></div>':"";
+   return '<tr><td>'+esc(x.session)+'</td><td>'+esc(x.hall)+'</td><td>'+esc(timingText(x.planning))+'</td><td>'+esc(x.matchCount>1?"Multiple service rows":timingText(x.itinerary))+'</td><td>'+esc(timingLabels[x.status]||x.status)+'</td><td>'+edit+'</td></tr>';
+  });
+  const timingReview=timingRows.length?'<details><summary>Shared timing review (saved values)</summary><p class="ops-work-note">Compare saved Planning and itinerary values. Same-day Breakfast and Lunch can be saved to both draft records. Save other Event Sheet changes first. For conflicts, enter both confirmed times. Other meals and next-day finishes remain review-only. Existing shifts and issued documents are not changed.</p>'+table(["Meal","Hall","Planning","Itinerary","Review","Confirmed start / finish"],timingRows)+'<p role="status" data-shared-timing-status></p></details>':"";
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
    '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
    '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingReview+
@@ -1233,6 +1242,30 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a==="save-shared-timing"){
+    if(busy)return;
+    const root=host(),id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,form=root?.querySelector('[data-ops-form="event"]'),row=b.closest("[data-shared-timing-row]"),timing=state.sheet?.source?.sharedTiming;
+    const active=()=>state.mode==="event"&&state.eventId===id&&profile===getProfile()&&epoch===eventLoadEpoch&&root===host()&&!root.hidden;
+    if(!active()||!form||!row||!timing?.canSave||!timingClean||timingClean.id!==id||timingClean.profile!==profile||timingClean.epoch!==epoch||timingClean.sheet!==JSON.stringify(state.sheet)||timingClean.form!==JSON.stringify(readEventForm(form)))throw Error("Save other Event Sheet changes and reopen the event before saving shared timings.");
+    const session=row.dataset.sharedTimingRow,start=row.querySelector("[data-shared-start]").value,end=row.querySelector("[data-shared-end]").value;
+    if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)||start>=end)throw Error("Enter a valid same-day start and finish. Next-day saving is not available yet.");
+    busy=true;b.disabled=true;const layout=root.querySelector(".ops-work-layout"),wasInert=layout?.inert;
+    if(layout)layout.inert=true;
+    let saved=false;
+    try{
+     const result=await call("/api/ops/shared-timing/"+encodeURIComponent(id),"POST",{session,start,end,endDay:0,confirm:true,expectedPlanningRevision:timing.planningRevision,expectedSheetRevision:state.sheet.sheet.revision});
+     saved=true;timingClean=null;
+     if(!active())return;
+     await refresh();
+     if(state.mode==="event"&&state.eventId===id&&profile===getProfile()&&root===host()&&!root.hidden)say(result.unchanged?"Meal timings already match.":result.message||"Shared timing saved. Review dependent staffing and issued documents.",true);
+    }catch(error){
+     if(active()||saved&&state.mode==="event"&&state.eventId===id&&profile===getProfile()&&root===host()&&!root.hidden){
+      if(saved)throw Error("Shared timing was saved, but the refreshed view could not load. Reopen the event before editing.");
+      throw error;
+     }
+    }finally{if(layout)layout.inert=wasInert;busy=false;b.disabled=false;}
+    return;
+   }
    if(a==="yellow-save-quantities"){await saveYellowDraft(b);return;}
    if(host()?.querySelector("[data-yellow-save-status]")&&busy)return;
    if(yellowDraftInputs().length)throw Error("Save Yellow Zone quantities before changing view, printing or using another action.");
