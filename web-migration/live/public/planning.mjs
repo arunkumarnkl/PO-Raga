@@ -314,7 +314,7 @@ function editEvent(existing) {
   if (!canEditEvent(existing)) return;
   const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
   const people=[["","Not set"],...lookup(state.people)];
-  const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>!v.temporary||v.id===x.venueId))];
+  const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>v.id===x.venueId||!v.archived&&(!v.temporary||v.registered)))];
   const body=fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
    field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Event name",x.title,"text",'maxlength="100"')+select("eventType","Event type",[["","Choose event type"],...EVENT_TYPES.map(t=>[t,t])],x.eventType||"")+select("venue","Venue",venueOptions,x.venueId,"required")+
    field("brideName","Bride name",x.brideName,"text",'maxlength="90"')+field("groomName","Groom name",x.groomName,"text",'maxlength="90"')+select("planner","Planner",people,x.plannerId,role==="Planner"?"disabled":"")+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
@@ -667,7 +667,7 @@ function venueView(){
     const data=(op,key)=>`data-venue-id="${html(v.id)}" data-venue-edit="${op}"${key?` data-facility="${html(key)}"`:""}`;
     const selector=(choices,value,op,label,key)=>`<select ${data(op,key)} aria-label="${html(v.name+" "+label)}">${options(choices,value)}</select>`;
     const facets=E.facilityProfile(v,displayFields).facilities;
-    return `<tr>${td(`<strong>${html(v.name)}</strong>`)}${td(selector(E.HIRE,v.hire,"hire","hire type"))}
+    return `<tr>${td(`<strong>${html(v.name)}</strong> ${!v.temporary||v.registered?button(v.archived?"Restore":"Archive","venue-archive",v.id):""}`)}${td(selector(E.HIRE,v.hire,"hire","hire type"))}
       ${td(selector(["","Regular","Premium"],v.band,"band","staffing tier"))}
       ${td(`<input ${data("halls")} aria-label="${html(v.name+" halls")}" maxlength="200" value="${html(v.halls.join(", "))}">`)}
       ${td(`${(state.venueProfiles[v.id]?.hallProfiles||[]).map(h=>`<div>${html(h.name)} · ${html(h.hire||"Venue default")} · ${html(h.band||"Default")} ${button("Edit","edit-hall",v.id+"|"+encodeURIComponent(h.name))}</div>`).join("")}${button("+ Add hall details","add-hall",v.id)}`)}
@@ -1430,7 +1430,7 @@ function renderImport(rows){
     ${r.venueSuggestions.length?`<p class="muted">Venue suggestions: ${html(r.venueSuggestions.join(", "))}</p>`:""}
     ${r.plannerText?`<p class="muted">Original planner: ${html(r.plannerText)}${r.plannerSuggestions.length?" · Suggested: "+html(r.plannerSuggestions.join(", ")):""}</p>`:""}
     ${fields(field("source-venue","Source venue",r.venueText)+
-     select("venue","Match venue",[["","Choose"],...lookup(state.venues.filter(v=>!v.temporary)),["__new__","Add to venue master"],["__once__","One-time venue"]],r.venueId)+
+     select("venue","Match venue",[["","Choose"],...lookup(state.venues.filter(v=>!v.archived&&(!v.temporary||v.registered))),["__new__","Add to venue master"],["__once__","One-time venue"]],r.venueId)+
      field("date","Event date · original "+r.dateRaw,r.date,"date")+field("hall","Hall",r.hall)+
      select("planner","Planner",[["","Unassigned"],...lookup(state.people)],r.plannerId)+
      field("title","Client / event name",r.title)+field("arrivalTime","Event arrival time",r.arrivalTime,"time")+
@@ -1917,6 +1917,7 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
    case "print-stock-requirements":if(allowed("unit:manage"))printStockRequirements();break;
    case "print-shortages":printShortages();break;case "print-weekly-po":printWeeklyPO();break;
    case "print-matrix":print("matrix");break;case "print-all":print("all");break;case "print-event":if(e)print("event",e);break;
+   case "venue-archive":{const v=state.venues.find(x=>x.id===id);if(!v||!allowed("venue:manage")||!confirm((v.archived?"Restore ":"Archive ")+v.name+"?"))break;busy=true;(async()=>{try{await api("/api/planning/venue-archive",{venueId:id,archive:!v.archived,revision});load(await api(),state.selected);render();say("Venue status saved.");changes?.postMessage("planning-updated");}catch(e){failure(e.message);}finally{busy=false;}})();break;}
    case "batch-venue":if(allowed("venue:manage"))batchVenue();break;
     case "add-hall":{const v=state.venues.find(x=>x.id===id);if(v&&allowed("venue:manage"))editHallProfile(v);break;}
     case "edit-hall":{const v=state.venues.find(x=>x.id===id);if(v&&allowed("venue:manage"))editHallProfile(v,decodeURIComponent(sub));break;}

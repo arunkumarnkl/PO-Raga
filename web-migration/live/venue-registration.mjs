@@ -17,3 +17,15 @@ export function visiblePlanningVenues(venues,events){
  const used=new Set(events.map(e=>e.venueId));
  return venues.filter(v=>v.registered===true||used.has(v.id));
 }
+
+export function venueArchived(data,id){return Object.hasOwn(data?.venueArchive||{},id)&&data.venueArchive[id]===true}
+export function venueAssignmentAllowed(data,id,old,date){return !venueArchived(data,id)||old?.venueId===id&&old.date===date}
+export function archiveVenueChange(data,venue,archive,today){
+ if(!venue||venue.temporary&&venue.registered!==true)return {ok:false,error:"VENUE_NOT_REGISTERED"};
+ if(typeof archive!=="boolean")return {ok:false,error:"INVALID_ARCHIVE_STATUS"};
+ if(archive&&(data.events||[]).some(e=>e.venueId===venue.id&&(!e.date||e.date>=today)))return {ok:false,error:"VENUE_HAS_CURRENT_OR_FUTURE_EVENTS"};
+ if(venueArchived(data,venue.id)===archive)return {ok:true,unchanged:true};
+ const next={...data.venueArchive};
+ if(archive)Object.defineProperty(next,venue.id,{value:true,enumerable:true,configurable:true,writable:true});else delete next[venue.id];
+ return {ok:true,data:{...data,venueArchive:next}};
+}

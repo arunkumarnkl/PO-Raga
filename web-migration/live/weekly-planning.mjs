@@ -1,4 +1,4 @@
-import {findVenueRegistration,retainRegisteredVenues,visiblePlanningVenues} from "./venue-registration.mjs";
+import {findVenueRegistration,retainRegisteredVenues,visiblePlanningVenues,venueArchived,venueAssignmentAllowed,archiveVenueChange} from "./venue-registration.mjs";
 import {floorSessionBasis} from "./public/event-seating.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
@@ -270,6 +270,7 @@ function cleanState(raw,prior,masters,admin){
  const events=unique(array(x.events,1300).map(y=>{
   const old=before.get(y.id),ev=cleanEvent(y,old,admin,workflow,statusMasters);
   if(!planIds.has(ev.planId)||!venueIds.has(ev.venueId)&&old?.venueId!==ev.venueId)bad("Choose an existing plan and venue.");
+  if(!venueAssignmentAllowed(prior,ev.venueId,old,ev.date))bad("VENUE_ARCHIVED");
   for(const key of ["cclg","linen","furniture","ice"]){
    if(!admin){if(old?.[key])ev[key]=old[key];else delete ev[key];}
    else if(y[key])updateCCLGRouting(ev,old,masters,statusMasters.locations,key);
@@ -301,7 +302,7 @@ function cleanState(raw,prior,masters,admin){
  const gridRaw=dict(x.gridDefaults??prior.gridDefaults);
  const gridDefaults=admin?{width:select(gridRaw.width,["Fit","Standard","Wide"],"Standard"),spacing:select(gridRaw.spacing,["Compact","Standard","Roomy"],"Standard")}:prior.gridDefaults;
 
- return {cclgRules:admin?cleanCCLGRules(x.cclgRules??prior.cclgRules):prior.cclgRules||{},workflow,temporaryVenues:retainRegisteredVenues(temporaryVenues,previous,events),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
+ return {venueArchive:prior.venueArchive||{},cclgRules:admin?cleanCCLGRules(x.cclgRules??prior.cclgRules):prior.cclgRules||{},workflow,temporaryVenues:retainRegisteredVenues(temporaryVenues,previous,events),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
 }
 async function masterData(db){
  const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
@@ -371,7 +372,7 @@ function pickVenue(v,data){
  if(facilities.CCLG?.status==="Not provided")for(const field of ["Linen","Cutlery","Crockery","Glassware"]){
    if(!facilities[field]||facilities[field].status==="Unknown")facilities[field]={status:"Not provided",amount:""};
  }
- return {...venue,facilities};
+ return {...venue,facilities,archived:venueArchived(data,v.id)};
 }
 const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
 async function projected(db,rec,access,masters){
@@ -689,6 +690,7 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",plann
      return {status:"review",message:"More than one planning event may match, or an Event No. differs. Select the correct event before linking.",candidates:candidates.map(e=>candidateSummary(e,venue,candidateLinks.get(e.id)))};
     }
    } }else{
+  if(venueArchived(rec.data,venue.id))return {status:"review",message:"Venue is archived. Restore it before creating a new Planning event."};
   const id=crypto.randomUUID(),planId=E.datePlan(rec.data,date,rec.data.events.map(e=>e.date),prefix=>prefix+crypto.randomUUID().slice(0,8)).id;
   const created=E.blankEvent(id,planId,date,rec.data.workflow);
   created.ownerAccountId=actor;
@@ -801,19 +803,20 @@ const sheetInputSessions=input=>{
   return {name,pax,hall,pack};
  });
 };
-function chooseSheetVenue(data,masters,{venueId="",venueName=""}){
+function chooseSheetVenue(data,masters,{venueId="",venueName=""},old=null,date=""){
  const existing=[...masters.venues,...(data.temporaryVenues||[])];
  const name=txt(venueName,150);
  if(venueName&&name===null)bad("INVALID_EVENT_VENUE_NAME");
  if(!name&&venueId){
   const found=existing.find(v=>v.id===venueId);
   if(!found)bad("UNKNOWN_EVENT_VENUE");
+  if(!venueAssignmentAllowed(data,found.id,old,date))bad("VENUE_ARCHIVED");
   return {venueId:found.id};
  }
  if(!name)bad("Choose an existing venue or enter a new one.");
  const match=findVenueRegistration(existing,venueId,name);
  if(match.error)bad(match.error);
- if(match.venue)return {venueId:match.venue.id};
+ if(match.venue){if(!venueAssignmentAllowed(data,match.venue.id,old,date))bad("VENUE_ARCHIVED");return {venueId:match.venue.id};}
  if((data.temporaryVenues||[]).length>=1300)bad("TOO_MANY_TEMPORARY_VENUES");
  const id="temp-"+crypto.randomUUID();
  const newVenue={id,name,halls:[],hire:"",temporary:true,registered:true,facilities:{}};
@@ -828,7 +831,7 @@ export async function eventSheetCreationOptions(db,session,access){
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
  const visible=access.role==="Planner"?plannerEvents(rec.data.events,session):rec.data.events;
  const temporary=temporaryFor(rec.data.temporaryVenues||[],visible);
- return {ok:true,venues:[...masters.venues,...temporary].map(v=>({id:v.id,name:v.name,halls:v.halls||[]})),
+ return {ok:true,venues:[...masters.venues,...temporary].filter(v=>!venueArchived(rec.data,v.id)).map(v=>({id:v.id,name:v.name,halls:v.halls||[]})),
   canCreate:true,eventTypes:EVENT_TYPES,revision:rec.revision};
 }
 export async function checkEventSheetDuplicate(db,session,access,input,{excludeId=""}={}){
@@ -836,7 +839,7 @@ export async function checkEventSheetDuplicate(db,session,access,input,{excludeI
  try{
   const rec=await stored(db),masters=await masterData(db);
   const dateValue=cleanDate(input?.date);
-  const probe=structuredClone(rec.data),venue=chooseSheetVenue(probe,masters,input||{});
+  const probe=structuredClone(rec.data),venue=chooseSheetVenue(probe,masters,input||{},rec.data.events.find(e=>e.id===excludeId),dateValue);
   const sessions=sheetInputSessions(input?.sessions||[]);
   const candidate={date:dateValue,venueId:venue.venueId,sessions,hall:txt(input?.hall||"",65)};
   const conflicts=eventSheetConflicts(rec.data.events,candidate,{excludeId,
@@ -863,7 +866,7 @@ export async function syncPlanningEventFromSheet(db,session,access,input){
   const eventNo=txt(master.eventNo??old.no,48);
   if(eventNo&&rec.data.events.some(e=>e.id!==old.id&&String(e.no||"").toLowerCase()===eventNo.toLowerCase()))
    return {ok:false,error:"EVENT_NUMBER_IN_USE",status:409};
-  const venue=chooseSheetVenue(data,masters,master);
+  const venue=chooseSheetVenue(data,masters,master,old,dateValue);
   const candidate={date:dateValue,venueId:venue.venueId,sessions,hall};
   const conflicts=eventSheetConflicts(rec.data.events,candidate,{excludeId:old.id,
    canView:e=>sheetVisibleConflict(session,access,e)});
@@ -1099,6 +1102,21 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  const cclgPath=u.pathname.match(/^\/api\/planning\/cclg(?:\/([a-z0-9-]{1,64})(\/mail)?)?$/i);
  if(cclgPath)return standaloneCCLG(request,env,session,access,cclgPath);
  if(!access.role||!can(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+ if(u.pathname==="/api/planning/venue-archive"){
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!admin||!can(session,"planning","edit"))return fail("ROLE_FORBIDDEN",403);
+  const input=await request.json().catch(()=>null);
+  if(!input||Object.keys(input).length!==3||typeof input.venueId!=="string"||typeof input.archive!=="boolean"||!Number.isSafeInteger(input.revision))return fail("INVALID_VENUE_ARCHIVE");
+  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
+  if(input.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+  const venue=[...masters.venues,...(rec.data.temporaryVenues||[])].find(v=>v.id===input.venueId);
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const changed=archiveVenueChange(rec.data,venue,input.archive,today);
+  if(!changed.ok)return fail(changed.error,409);
+  if(changed.unchanged)return json({ok:true,revision:rec.revision});
+  const [write]=await db.batch([stateWrite(db,rec,JSON.stringify(changed.data),session.id),db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),null,"venue-master",venue.id,input.archive?"archived":"restored",JSON.stringify({venueId:venue.id,name:venue.name,archived:input.archive}),session.id)]);
+  return write.meta?.changes?json({ok:true,revision:rec.revision+1}):fail("PLANNING_REVISION_CONFLICT",409);
+ }
  if(u.pathname==="/api/planning/batch-assign")return batchAssignRoute(request,db,session,access);
  if(u.pathname==="/api/planning/mail"){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
@@ -1122,7 +1140,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const raw=input.event;
     if(!raw||rec.data.events.length>=1300||rec.data.events.some(e=>e.id===raw.id))return fail("INVALID_EVENT");
     const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,visible)].map(v=>pickVenue(v,rec.data));
-    if(!rec.data.plans.some(p=>p.id===raw.planId)||!venues.some(v=>v.id===raw.venueId))return fail("INVALID_EVENT");
+    if(!rec.data.plans.some(p=>p.id===raw.planId)||!venues.some(v=>v.id===raw.venueId&&!v.archived))return fail("INVALID_EVENT");
     const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     const next=cleanEvent(staffingGuard({...raw,plannerId:access.role==="Planner"?session.planner_contact_id||"":raw.plannerId,cclg:undefined,linen:undefined},null,session),null,admin,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     if(next.manualNo&&rec.data.events.some(e=>String(e.no||"").toLowerCase()===String(next.no||"").toLowerCase()))return fail("EVENT_NUMBER_IN_USE");
@@ -1156,6 +1174,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
      else if(input.event[key])updateCCLGRouting(saved,old,masters,poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches),key);
     }
     if(!venues.some(v=>v.id===saved.venueId)&&saved.venueId!==old.venueId)bad("Choose an existing venue.");
+    if(!venueAssignmentAllowed(rec.data,saved.venueId,old,saved.date))bad("VENUE_ARCHIVED");
     if(saved.manualNo&&String(saved.no||"").toLowerCase()!==String(old.no||"").toLowerCase()&&rec.data.events.some(e=>e.id!==old.id&&String(e.no||"").toLowerCase()===String(saved.no||"").toLowerCase()))bad("That event number already exists across Ragasaan events.");
     if(!saved.manualNo)saved.no=old.no;
     const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
