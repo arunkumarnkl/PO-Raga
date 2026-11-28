@@ -49,9 +49,12 @@ export function automaticHandoverAllowed(configuredOrigin,requestOrigin){
  return configuredOrigin===requestOrigin;
 }
 export async function automaticHandoverEmails(env,{eventId,sheet,planningRevision,settings,releaseRows,progress,actor,origin},submit=submitHandoverEmail,review=reviewedHandoverEmails){
- const enabled=settings.automaticDepartments||[];
+ const amendment=progress?.handoverNotice?.kind==="amendment";
+ const enabled=(settings.automaticDepartments||[]).filter(d=>!amendment||progress.handoverNotice.affectedDepartments?.includes(d));
  if(!enabled.length)return {enabled:0,submitted:0,review:0};
  if(!automaticHandoverAllowed(env.HANDOVER_AUTOMATIC_MAIL_ORIGIN,origin))return {enabled:enabled.length,submitted:0,review:enabled.length,reason:"AUTOMATIC_HANDOVER_ORIGIN_NOT_ENABLED"};
+ // Separate deployment opt-in; existing automatic final-mail settings alone do not enable amendment mail.
+ if(amendment&&!automaticHandoverAllowed(env.HANDOVER_AUTOMATIC_AMENDMENT_ORIGIN,origin))return {enabled:enabled.length,submitted:0,review:enabled.length,reason:"AUTOMATIC_AMENDMENT_ORIGIN_NOT_ENABLED"};
  let drafts;
  try{drafts=await review(env,{progress,settings,origin,planningRevision,releaseRows});}
  catch{return {enabled:enabled.length,submitted:0,review:enabled.length,reason:"HANDOVER_EMAIL_REVIEW_REQUIRED"};}
