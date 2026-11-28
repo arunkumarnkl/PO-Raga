@@ -21,7 +21,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const sourceList=[unitRoute,...supplierNames,...(allowVenueSource?[venueRoute]:[])];
  for(const s of sessions){
   const basis=event.cclgInputs?.floorBasis?.find(x=>x.session===s.name&&x.synced);
-  const settings=order.sessions[s.name]||={style:["Table service","Plated","Thali"].includes(basis?.style)?"Table service":"Buffet",hall:"",qty:{}};
+  const settings=order.sessions[s.name]||={style:["Table service","Plated"].includes(basis?.style)?"Table service":"Buffet",hall:"",qty:{}};
+  if(!event.cclg?.sessions?.[s.name]&&basis?.style==="Thali")settings.thali=true;
   if(settings.tables==null)settings.tables=(basis?.complete&&basis.hasLayout?basis.tables:null)??glassInputs.tables?.[s.name]??(Number(event.calc?.tables)||Math.ceil(s.pax/(Number(event.calc?.guestsPerTable)||12)));
  }
  const rows=categories.filter(c=>singleCategory?c===kind:c!=="Ice").flatMap(category=>Object.entries(items).filter(([,row])=>row[0]===category));
