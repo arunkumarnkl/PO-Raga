@@ -47,10 +47,15 @@ function create(host,call){
     <button type="submit">Save email settings</button>
    </fieldset>
    <p role="status" aria-live="polite" data-mail="notice"></p>
-  </form>`;
+  </form><form data-handover-settings><fieldset class="po-appearance-options"><legend>Event Sheet handover recipients</legend><p class="po-hint">Internal Ragasaan addresses only. Separate multiple addresses with commas. Blank disables the department. Saving does not send emails.</p><label>Operations<input name="Operations" maxlength="2540" autocomplete="off" placeholder="department@ragasaan.com"></label><label>Kitchen<input name="Kitchen" maxlength="2540" autocomplete="off" placeholder="department@ragasaan.com"></label><label>Staffing<input name="Staffing" maxlength="2540" autocomplete="off" placeholder="department@ragasaan.com"></label><label>Bar<input name="Bar" maxlength="2540" autocomplete="off" placeholder="department@ragasaan.com"></label><label>Warehouse<input name="Warehouse" maxlength="2540" autocomplete="off" placeholder="department@ragasaan.com"></label><label>Finance<input name="Finance" maxlength="2540" autocomplete="off" placeholder="department@ragasaan.com"></label><label>Venue<input name="Venue" maxlength="2540" autocomplete="off" placeholder="department@ragasaan.com"></label><button type="submit" disabled>Save handover recipients</button><p role="status" data-handover-status></p></fieldset></form>`;
  const form=host.querySelector("form"),input=name=>form.elements.namedItem(name),
   node=name=>host.querySelector('[data-mail="'+name+'"]'),button=action=>host.querySelector('[data-action="'+action+'"]');
  let data=null,busy=false;
+ const handover=host.querySelector("[data-handover-settings]"),handoverStatus=handover.querySelector("[data-handover-status]");let handoverData=null,handoverBusy=false;
+ const handoverFields=["Operations","Kitchen","Staffing","Bar","Warehouse","Finance","Venue"];
+ const enableHandover=()=>{for(const field of handover.elements)field.disabled=!handoverData||handoverBusy;};
+ async function loadHandover(){try{handoverData=await call(endpoint+"/handover");for(const name of handoverFields)handover.elements.namedItem(name).value=handoverData.recipients[name]||"";handoverStatus.textContent="";}catch(e){handoverStatus.textContent=e.message;}enableHandover();}
+ handover.addEventListener("submit",async e=>{e.preventDefault();if(!handoverData||handoverBusy)return;handoverBusy=true;enableHandover();try{handoverData=await call(endpoint+"/handover","POST",{revision:handoverData.revision,recipients:Object.fromEntries(handoverFields.map(name=>[name,handover.elements.namedItem(name).value]))});for(const name of handoverFields)handover.elements.namedItem(name).value=handoverData.recipients[name]||"";handoverStatus.textContent="Handover recipients saved. No emails sent.";}catch(e){handoverStatus.textContent=e.message;}finally{handoverBusy=false;enableHandover();}});
  const changed=()=>data&&[["gmail","gmailAddress"],["outlook","outlookAddress"],["recipient","internalTo"]]
   .some(([field,key])=>input(field).value.trim().toLowerCase()!==data[key]);
  function update(){
@@ -109,6 +114,7 @@ function create(host,call){
  });
  return async()=>request(async()=>{
   render(await call(endpoint));
+  await loadHandover();
   const url=new URL(window.location.href),result=url.searchParams.get("gmail");
   node("notice").textContent=Object.hasOwn(outcomes,result)?outcomes[result]:"";
   if(result){url.searchParams.delete("gmail");history.replaceState(history.state,"",url);}

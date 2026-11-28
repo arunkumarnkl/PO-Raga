@@ -1,4 +1,5 @@
 import {cookieValue,randomToken,sha256Hex} from "./auth.mjs";
+import {readHandoverSettings,writeHandoverSettings} from "./event-handover-email.mjs";
 import {graphAccessToken,mailConfigured,normalizeEmailList,postGraphMail} from "./email-routing.mjs";
 
 const root="/api/admin/email-config",callbackPath=root+"/google/callback",cookieName="ragasaan_google_link";
@@ -87,7 +88,15 @@ export async function googleMailCallback(request,env){
  }catch{return response("failed");}
 }
 export async function emailAccountRoute(request,env,session,{json,body,audit}){
- const db=env.DB,row=await config(db),path=new URL(request.url).pathname;
+ const db=env.DB,path=new URL(request.url).pathname;
+ if(path===root+"/handover"){
+  if(request.method==="GET")return json({ok:true,...await readHandoverSettings(db)});
+  if(request.method!=="POST")throw error("METHOD_NOT_ALLOWED",405);
+  let result;try{result=await writeHandoverSettings(db,await body(request),session.id);}catch(e){if(/^(INVALID_HANDOVER|INTERNAL_HANDOVER)/.test(e.message))throw error(e.message,422);throw e;}
+  if(!result)throw error("REVISION_CONFLICT",409);
+  return json({ok:true,...result});
+ }
+ const row=await config(db);
  if(!row)throw error("EMAIL_CONFIGURATION_UNAVAILABLE",503);
  if(path===root&&request.method==="GET")return json(publicConfig(env,row,request));
  if(request.method!=="POST")throw error("METHOD_NOT_ALLOWED",405);

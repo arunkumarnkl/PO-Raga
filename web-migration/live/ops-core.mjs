@@ -9,6 +9,7 @@ import {tryReleaseAmendment} from "./event-amendment-release.mjs";
 import {validateClientAcceptance} from "./event-client-acceptance.mjs";
 import {finalDepartmentStatements} from "./event-final-handover.mjs";
 import {attachHandoverNotices} from "./event-handover-notices.mjs";
+import {HANDOVER_DEPARTMENTS,readHandoverSettings,scopedHandoverDrafts,handoverDocument} from "./event-handover-email.mjs";
 import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
@@ -208,6 +209,22 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ const handoverPath=path.match(/^\/api\/ops\/(handover-document|handover-email-preview)\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,9})(?:\/([A-Za-z]+))?$/i);
+ if(handoverPath){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  const [,kind,id,rev,department]=handoverPath,found=await eventContext(db,session,access,id,kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  const scope=departmentScope(session,access,kitchen,permitted),preview=kind==="handover-email-preview";
+  if(preview?department||!canPlannerEdit(session,access,found.event):!HANDOVER_DEPARTMENTS.includes(department)||!scope.includes(department))return fail("ROLE_FORBIDDEN",403);
+  const maps=await readSectionRows(db,[id]),sheet=maps.sheets.get(id);
+  if(!sheet||sheet.status!=="Final"||!sheet.planner_approved_at||!sheet.client_approved_at||sheet.revision!==Number(rev))return fail("HANDOVER_REVISION_NOT_CURRENT",409);
+  const p=await progressForEvent(found.event,sheet,maps.drafts.get(id),maps.releases,preview?scope:[department],false);
+  const [current]=await attachHandoverNotices(db,[p]);
+  if(!current.handoverNotice)return fail("HANDOVER_NOT_RELEASED",409);
+  if(!preview)return handoverDocument(current,department)||fail("HANDOVER_NOT_RELEASED",409);
+  const settings=await readHandoverSettings(db);
+  return reply({ok:true,revision:sheet.revision,drafts:scopedHandoverDrafts(current,settings.recipients,u.origin),previewOnly:true});
+ }
  const reviewTimingPath=path.match(/^\/api\/ops\/timing-review\/([a-z0-9-]{1,64})$/i);
  if(reviewTimingPath){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
