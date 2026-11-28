@@ -380,3 +380,5 @@
 .ops-floor-studio-dialog::backdrop{background:#142c4377}.ops-floor-studio-dialog>header{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:#fff;padding:8px;z-index:5;border-bottom:1px solid #ccc}
 @media(max-width:1000px){.ops-event-fixed-shell{grid-template-columns:minmax(120px,150px) minmax(0,1fr)}.ops-event-fixed-content [data-ops-form="event"]{grid-template-columns:1fr}}
 @media(max-width:650px){.ops-event-fixed-shell{display:block}.ops-event-fixed-nav{position:relative;max-height:none;display:grid;grid-template-columns:repeat(2,1fr)}}
+
+[data-completion="Y"]{color:#166534!important}[data-completion="N"]{color:#b91c1c!important}[data-completion="PE"]{color:#1d4ed8!important}
