@@ -46,3 +46,6 @@ Status: development only; no production deployment or remote D1 migration author
 5. No main merge, remote migration or production deployment until final UAT and explicit release approval. Record code/database rollback compatibility; manual local PowerShell/Wrangler path retained.
 
 Every review remains open for implementation/acceptance until supported by tests and UAT; this file is not a completion certificate.
+
+## Baseline reconciliation — 28 November 2026
+Main advanced to `26af5e6f5a12b92285362d2a0756e4b875c41755` (Phase 2 plus staffing hotfix). Latest deployment SAFE report records Worker `ed80bff9-1453-4602-88fa-043ca6f04387`, deployed without another SQL migration, awaiting live staffing acceptance. Phase 2 SAFE deployment report records the dispatch receipt migration applied. These records supersede the initial baseline; independent read-only verification and local full regression are still required. Reconcile on development only: preserve main's complete tree plus the isolated venue display projection, baseline document and regression test. Planning embedded source characters 328252 before / 328783 after, within the current main cap 330000. No changes to production, main or remote D1 from this reconciliation.
