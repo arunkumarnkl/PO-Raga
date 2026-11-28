@@ -1131,14 +1131,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      }catch(e){if(active()&&config.isConnected)config.append(element("p",e.message));manage.disabled=false;}};
     }
     const customPanel=element("div");
-    if(mode==="event"&&state.eventId&&!state.creatingEvent){
-     const manage=element("button","Custom tasks for selected event");manage.type="button";customPanel.append(manage);
-     const eventId=state.eventId,endpoint="/api/ops/custom-tasks/"+encodeURIComponent(eventId);
+    if(["event","finance"].includes(mode)&&state.eventId&&!state.creatingEvent){
+     const manage=element("button",mode==="finance"?"Finance custom tasks for selected event":"Custom tasks for selected event");manage.type="button";customPanel.append(manage);
+     const eventId=state.eventId,endpoint="/api/ops/"+(mode==="finance"?"finance-custom-tasks/":"custom-tasks/")+encodeURIComponent(eventId);
      const current=()=>active()&&state.eventId===eventId&&ticket===epoch&&customPanel.isConnected;
      manage.onclick=async()=>{if(!current()||manage.disabled)return;manage.disabled=true;
       try{
        const data=await call(endpoint);if(!current())return;
-       const list=element("div"),status=element("p");list.append(element("h3","Custom tasks · "+(event()?.no||eventId)),element("p","Manual tasks do not change Event Sheet approval, purchase orders or automatic task completion."));
+       const list=element("div"),status=element("p");list.append(element("h3",(mode==="finance"?"Finance custom tasks · ":"Custom tasks · ")+(event()?.no||eventId)),element("p",mode==="finance"?"Finance manual tasks are separate from planner tasks. Completing one does not post an invoice, payment or credit, or change the financial ledger.":"Manual tasks do not change Event Sheet approval, purchase orders or automatic task completion."));
        const write=async(payload,controls)=>{if(!current())return;for(const b of controls)b.disabled=true;try{await call(endpoint,"POST",payload);if(current())void load();}catch(e){if(current())status.textContent=e.message+" · Refresh before retrying.";}};
        function editor(row){
         const section=element("div"),title=element("input"),note=element("input"),due=element("input"),save=element("button",row?"Save changes":"Add task");
