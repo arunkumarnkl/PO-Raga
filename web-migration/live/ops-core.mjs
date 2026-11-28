@@ -558,6 +558,38 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(access.role==="Planner"&&!permitted(session,"eventSheets")&&!permitted(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
   return menuExportResponse(request,db,session,access,kitchen,menuExport[1],menuExport[2],eventContext,env);
  }
+ // Floor-plan attachments live in the existing private event-assets bucket, under a separate prefix.
+ // A document is downloadable only after its exact event sheet reference is saved.
+ const floorAsset=path.match(/^\/api\/ops\/floor-attachment\/([a-z0-9-]{1,64})(?:\/([a-f0-9-]{36}))?$/i);
+ if(floorAsset){
+  if(!eventArtworkStorageEnabled(u.origin,env))return fail("FLOOR_ATTACHMENT_STORAGE_UNAVAILABLE",503);
+  const [,id,assetId]=floorAsset,found=await eventContext(db,session,access,id,kitchen);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+  const sheet=await db.prepare("SELECT revision,status,payload FROM ops_event_sheet WHERE event_id=?").bind(id).first();
+  const key=asset=>"floor-plans/"+id+"/"+asset;
+  if(method==="GET"&&assetId){
+   const ref=(JSON.parse(sheet?.payload||"{}").floorAttachments||[]).find(a=>a.id===assetId);
+   if(!ref)return fail("FLOOR_ATTACHMENT_NOT_FOUND",404);
+   const file=await env.EVENT_LOGOS.get(key(assetId));if(!file)return fail("FLOOR_ATTACHMENT_NOT_FOUND",404);
+   return new Response(file.body,{headers:{"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(ref.name),"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});
+  }
+  if(method!=="POST"||assetId)return fail("METHOD_NOT_ALLOWED",405);
+  if(sheet?.status==="Final")return fail("FINAL_EVENT_LOCKED",409);
+  if(Number(request.headers.get("Content-Length"))>7100000)return fail("FLOOR_ATTACHMENT_TOO_LARGE",413);
+  const raw=await request.text();if(raw.length>7100000)return fail("FLOOR_ATTACHMENT_TOO_LARGE",413);
+  let x;try{x=JSON.parse(raw)}catch{return fail("INVALID_FLOOR_ATTACHMENT")}
+  const name=typeof x?.name==="string"?x.name.trim():"",scope=(found.event.sessions||[]).find(s=>s.name===x?.session&&(s.hall||found.event.hall||"")===x?.hall);
+  if(!scope||!name||name.length>150||/[\\/\x00-\x1f]/.test(name)||typeof x.base64!=="string"||x.base64.length>6990512||x.expectedRevision!==(sheet?.revision||0))return fail("INVALID_FLOOR_ATTACHMENT");
+  let bytes;try{bytes=Uint8Array.from(atob(x.base64),c=>c.charCodeAt(0))}catch{return fail("INVALID_FLOOR_ATTACHMENT")}
+  if(!bytes.length||bytes.length>5242880)return fail("FLOOR_ATTACHMENT_TOO_LARGE",413);
+  const pdf=name.toLowerCase().endsWith(".pdf")&&[37,80,68,70,45].every((v,i)=>bytes[i]===v);
+  const png=name.toLowerCase().endsWith(".png")&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+  const jpg=/\.jpe?g$/i.test(name)&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+  if(!pdf&&!png&&!jpg)return fail("FLOOR_ATTACHMENT_TYPE_INVALID",415);
+  const ref={id:crypto.randomUUID(),name,session:x.session,hall:x.hall,size:bytes.length};
+  await env.EVENT_LOGOS.put(key(ref.id),bytes,{httpMetadata:{contentType:"application/octet-stream"},customMetadata:{eventId:id,name,session:x.session,hall:x.hall,size:String(bytes.length)}});
+  return reply({ok:true,attachment:ref});
+ }
  const es=path.match(/^\/api\/ops\/event-sheet\/([a-z0-9-]{1,64})$/i);
  if(es){
   const found=await eventContext(db,session,access,es[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
@@ -574,6 +606,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const projected={...sheetData(raw)};
    if(found.event.approvedDrinksPackages)projected.approvedDrinksPackages=approvedPackageSummary(found.event.approvedDrinksPackages);
    if(!canPlannerEdit(session,access,found.event)){
+    delete projected.floorAttachments;
     if(access.role==="GM"&&prev?.status==="Final")projected.seating=withoutGuestNames(projected.seating||[]);else delete projected.seating;
    }
    let source=null;
@@ -594,7 +627,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   // Derived package data is never stored from the browser.
   delete x.data.approvedDrinksPackages;
   if(x.sectionSave!==undefined){try{x.data=mergeSection(sheetData(JSON.parse(prev?.payload||"{}")),x.data,x.sectionSave,x.sessionSave,found.event);}catch{return fail("INVALID_SECTION_SAVE");}if(x.plannerApproved===true||x.clientApproved===true)return fail("SECTION_SAVE_CANNOT_APPROVE");}
-  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating","floorFixtures"];
+  const allowed=["brideName","groomName","welcomeNote","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating","floorFixtures","floorAttachments"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
   if(x.data.eventInfo!==undefined){
    const info=x.data.eventInfo;
@@ -615,6 +648,19 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!validateFloorFixtures(x.data.floorFixtures,found.event.sessions||[],found.event.hall||""))return fail("INVALID_FLOOR_FIXTURES");
   if(prev&&JSON.parse(prev.payload||"{}").floorFixtures?.length&&x.data.floorFixtures===undefined)return fail("FLOOR_FIXTURES_MISSING");
   if(prev&&JSON.parse(prev.payload||"{}").seating?.length&&x.data.seating===undefined)return fail("SEATING_DATA_MISSING");
+  const priorAttachments=JSON.parse(prev?.payload||"{}").floorAttachments||[];
+  if(x.data.floorAttachments===undefined&&priorAttachments.length)x.data.floorAttachments=priorAttachments;
+  if(x.data.floorAttachments!==undefined){
+   const list=x.data.floorAttachments;
+   if(!Array.isArray(list)||list.length>20||new Set(list.map(a=>a?.id)).size!==list.length)return fail("INVALID_FLOOR_ATTACHMENTS");
+   for(const a of list){
+    if(!obj(a)||Object.keys(a).some(k=>!["id","name","session","hall","size"].includes(k))||typeof a.id!=="string"||! /^[a-f0-9-]{36}$/i.test(a.id)||text(a.name,150)===null||!whole(a.size,5242880)||!(found.event.sessions||[]).some(s=>s.name===a.session&&(s.hall||found.event.hall||"")===a.hall))return fail("INVALID_FLOOR_ATTACHMENTS");
+    if(priorAttachments.some(b=>JSON.stringify(a)===JSON.stringify(b)))continue;
+    if(!eventArtworkStorageEnabled(u.origin,env))return fail("FLOOR_ATTACHMENT_STORAGE_UNAVAILABLE",503);
+    const file=await env.EVENT_LOGOS.head("floor-plans/"+es[1]+"/"+a.id),m=file?.customMetadata;
+    if(!m||m.eventId!==es[1]||m.name!==a.name||m.session!==a.session||m.hall!==a.hall||Number(m.size)!==a.size)return fail("INVALID_FLOOR_ATTACHMENT_REFERENCE");
+   }
+  }
   const t=x.data.tasting,c=x.data.clientMenu;
   const limited=(v,max)=>v===undefined||typeof v==="string"&&v.length<=max;
   if(t!==undefined&&(!obj(t)||Object.keys(t).some(k=>!["status","date","time","venue","clientNotes","followupDate","followupNote","finalisedDate"].includes(k))||
@@ -625,7 +671,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     !limited(c.reference,300)||!limited(c.notes,1500)||!limited(c.sourceId,100)))return fail("INVALID_CLIENT_MENU_REFERENCE");
   const previousRaw=JSON.parse(prev?.payload||"{}");
   const previousData=sheetData(previousRaw);
-  if((x.plannerApproved===true||x.clientApproved===true)&&(JSON.stringify(previousData.seating||[])!==JSON.stringify(x.data.seating||[])||JSON.stringify(previousData.floorFixtures||[])!==JSON.stringify(x.data.floorFixtures||[])))return fail("SAVE_SEATING_BEFORE_APPROVAL",409);
+  if((x.plannerApproved===true||x.clientApproved===true)&&(JSON.stringify(previousData.seating||[])!==JSON.stringify(x.data.seating||[])||JSON.stringify(previousData.floorFixtures||[])!==JSON.stringify(x.data.floorFixtures||[])||JSON.stringify(previousData.floorAttachments||[])!==JSON.stringify(x.data.floorAttachments||[])))return fail("SAVE_SEATING_BEFORE_APPROVAL",409);
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
   const approving=x.plannerApproved===true||x.clientApproved===true;
