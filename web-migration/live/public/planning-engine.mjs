@@ -324,7 +324,37 @@
     }
     return matches.sort((a,b)=>b.score-a.score||b.movable-a.movable||a.event.date.localeCompare(b.event.date));
   }
+  // Presentation only: keep all underlying workflow/approval/routing states intact.
+  function completionCode(complete,dispatched=false,applicable=true){return !applicable?"—":!complete?"N":dispatched?"PE":"Y";}
+  function staffingCompletion(e){
+   const s=e.staffing||{},counts=s.counts||{};
+   if(!Object.values(counts).some(n=>Number(n)>0))return completionCode(false,false,s.status!=="Not required");
+   const shifts=[...(e.waiterShifts||[]),...(e.barShifts||[]),...(e.specialShifts||[])];
+   const canonical=k=>canonicalStaffRole(k);
+   const matches=(k,r)=>canonical(r.role||"Floor waiter")===canonical(k);
+   const ready=Object.entries(counts).every(([k,n])=>{
+    if(!Number(n))return true;
+    if(k==="Event Manager")return Number(n)===(s.managerId?1:0)+(s.managerAssignments||[]).length;
+    if(k==="Chef")return Number(n)===(s.chefAssignments||[]).reduce((sum,r)=>sum+Number(r.count||0),0)&&(s.chefAssignments||[]).every(r=>r.agencyId||s.teamId);
+    const actual=shifts.filter(r=>matches(k,r));
+    return actual.length>0&&actual.reduce((sum,r)=>sum+Number(r.count||0),0)===Number(n)&&actual.every(r=>r.start&&r.end&&(r.agencyId||s.roleAgencies?.[canonical(k)]||s.teamId));
+   });
+   return completionCode(ready);
+  }
+  function orderCompletion(e,kind){
+   const key=({CCLG:"cclg",Linen:"linen",Furniture:"furniture",Ice:"ice"})[kind];
+   const po=kind==="Drinks"?e.po:e[key],booking=e.bookings?.[kind==="CCLG"?"CCG":kind];
+   if(!po)return completionCode(false,false,booking?.status!=="Not required");
+   const complete=kind==="Drinks"?["Draft","Ready","Issued"].includes(po.status):!!po.finalised&&!(po.routingUpdates||[]).length;
+   // Legacy booking flags do not constitute a successful print or mail receipt.
+   return completionCode(complete);
+  }
+  function dispatchCompletion(e){return completionCode(["Prepared","Printed"].includes(e.dispatch),e.dispatch==="Printed",!!e.hasUnit||!!e.blueItemCount||!!e.manualCount);}
   function taskTone(label) {
+    if(label==="N")return "red";
+    if(label==="Y")return "green";
+    if(label==="PE")return "blue";
+    if(label==="—")return "grey";
     if (/overdue/i.test(label)) return "red";
     if (["Not required", "Not recorded"].includes(label)) return "grey";
     if (["Confirmed", "Ready", "Issued", "Printed", "Supplier assigned"].includes(label)) return "green";
@@ -340,6 +370,6 @@
   }
   const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, canonicalStaffRole, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
-    itemList, venueFor, facilityProfile, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel };
+    itemList, venueFor, facilityProfile, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel,completionCode,staffingCompletion,orderCompletion,dispatchCompletion };
   root.WeeklyPlanning = api;
 })(globalThis);
