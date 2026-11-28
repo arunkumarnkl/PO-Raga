@@ -54,6 +54,16 @@ export function projectOperationalTasks(event,source){
   if(order?.routingUpdates?.length)add(field+"-po","Review "+label+" PO routing","Needs review");
   else if(!order?.finalised&&(order||status&&status!=="Not required"))add(field+"-po","Prepare "+label+" PO",status==="Check availability"?"Needs review":"Pending");
  }
+ // Supplier flags are saved operational declarations, not proof of mail delivery.
+ for(const [kind,booking] of [["Drinks",null],["CCLG","CCG"],["Linen","Linen"],["Furniture","Furniture"],["Ice","Ice"]]){
+  if(source.externalOrders?.[kind]!==true)continue;
+  const status=booking?source.bookingStatus?.[booking]:event.drinkOrder;
+  const key=kind.toLowerCase();
+  if(status==="Confirmed")continue;
+  if(status==="Order sent")add("supplier-confirmation:"+key,"Follow up "+kind+" supplier confirmation","Pending");
+  else if(status==="Not required"||!["To order","Supplier assigned","To assign","Check availability"].includes(status))add("supplier-send:"+key,"Review "+kind+" supplier order status","Needs review");
+  else add("supplier-send:"+key,"Submit "+kind+" supplier order",["Check availability","To assign"].includes(status)?"Needs review":"Pending");
+ }
  if(source.hasUnit&&!["Prepared","Printed"].includes(source.dispatch))add("unit-list","Prepare UNIT List",["Needs review","Needs reprint"].includes(source.dispatch)?"Needs review":"Pending");
  else if(source.hasUnit&&source.dispatch==="Prepared")add("unit-list","Print UNIT List","Pending");
  else if(["Needs review","Needs reprint"].includes(source.dispatch))add("unit-list","Review previous UNIT List","Needs review");
