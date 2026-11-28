@@ -21,7 +21,7 @@ const columns="event_id,id,revision,title,note,due_date,status,completion_eviden
 export async function readCustomTasks(db,ids,{includeCompleted=false,scope="planner"}={}){
  if(!ids.length)return [];
  const table=taskTable(scope);
- const result=await db.prepare("SELECT "+columns+(scope==="finance"?",assignee_user_id":"")+" FROM "+table+" WHERE event_id IN ("+ids.map(()=>"?").join(",")+")"+(includeCompleted?"":" AND status='pending'")+" ORDER BY event_id,created_at,id").bind(...ids).all();
+ const result=await db.prepare("SELECT "+columns+(scope==="finance"?",assignee_user_id,created_at,deadline_mode":"")+" FROM "+table+" WHERE event_id IN ("+ids.map(()=>"?").join(",")+")"+(includeCompleted?"":" AND status='pending'")+" ORDER BY event_id,created_at,id").bind(...ids).all();
  return result.results||[];
 }
 export function projectCustomTasks(event,rows,today,canEdit=false,scope="planner"){
@@ -40,7 +40,7 @@ export async function saveCustomTask(db,{eventId,input,planningRevision,actor,sc
  if(v.action==="create"){
   write=db.prepare("INSERT OR IGNORE INTO "+table+"(event_id,id,revision,title,note,due_date,status,created_by,updated_by) SELECT ?,?,1,?,?,?,'pending',?,? WHERE (SELECT COUNT(*) FROM "+table+" WHERE event_id=?)<100"+guard).bind(eventId,v.id,v.title,v.note,v.dueDate,actor,actor,eventId,planningRevision);
  }else if(v.action==="edit"){
-  write=db.prepare("UPDATE "+table+" SET revision=?,title=?,note=?,due_date=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND id=? AND revision=? AND status='pending'"+guard).bind(next,v.title,v.note,v.dueDate,actor,eventId,v.id,v.expectedRevision,planningRevision);
+  write=db.prepare("UPDATE "+table+" SET revision=?,title=?,note=?,due_date=?"+(scope==="finance"?",deadline_mode='fixed'":"")+",updated_by=?,updated_at=unixepoch() WHERE event_id=? AND id=? AND revision=? AND status='pending'"+guard).bind(next,v.title,v.note,v.dueDate,actor,eventId,v.id,v.expectedRevision,planningRevision);
  }else if(v.action==="complete"){
   write=db.prepare("UPDATE "+table+" SET revision=?,status='completed',completion_evidence=?,completed_by=?,completed_at=unixepoch(),updated_by=?,updated_at=unixepoch() WHERE event_id=? AND id=? AND revision=? AND status='pending'"+guard).bind(next,v.evidence,actor,actor,eventId,v.id,v.expectedRevision,planningRevision);
  }else{
