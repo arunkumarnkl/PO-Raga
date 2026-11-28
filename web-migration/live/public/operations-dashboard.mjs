@@ -1,7 +1,8 @@
+import {sameSummaryScope,combineTaskAlerts} from "./task-overview-summary.mjs";
 import {linkedMenuAccess} from "./menu-linked-library.mjs";
 // Operations dashboard — reads only role-filtered existing Planning / PO API results.
 // Never builds its own cross-role list or displays invented metrics.
-export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
+export function mountOperationsDashboard({call,$,can,navigate,selectEvent,selectTask,getProfile=()=>profile}){
  let profile=null,events=[],orders=[],menu=null,progress=[],progressError=false,pending=false,activeMetric="",metricRows={};
  const el=(tag,label)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=String(label);return n;};
  const londonDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -153,6 +154,43 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
   node.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activate();}});
  }
  $("ops-kpi-detail-close")?.addEventListener("click",()=>{const previous=activeMetric;activeMetric="";renderMetric();document.querySelector('[data-kpi-detail="'+previous+'"]')?.focus();});
+ let alertEpoch=0;
+ const clearAlerts=()=>{alertEpoch++;$("ops-task-alerts")?.replaceChildren();if($("ops-task-alerts"))$("ops-task-alerts").hidden=true;};
+ async function refreshTaskAlerts(){
+  const box=$("ops-task-alerts"),current=profile,ticket=++alertEpoch;
+  if(!box)return;
+  box.replaceChildren();box.hidden=true;
+  const active=()=>ticket===alertEpoch&&profile===current&&getProfile()===current&&!$("dashboard-home")?.hidden;
+  if(!current||!active()||!can(current,"planning"))return;
+  const role=current.policyRole||current.role,views=[];
+  if(["Admin","Planner","GM","Standard user"].includes(role)&&can(current,"eventSheets"))views.push("planner");
+  if(role==="Admin"||role==="Finance"||current.finance===true)views.push("finance");
+  if(!views.length)return;
+  box.hidden=false;const head=el("b","Task notifications"),message=el("p","Checking current task deadlines…"),retry=el("button","Refresh alerts");retry.type="button";retry.disabled=true;retry.addEventListener("click",()=>{if(active())void refreshTaskAlerts();});
+  box.append(head,message,retry);
+  try{
+   const results=await Promise.allSettled(views.map(async view=>{
+    const pages=[];let first=null,last=null;
+    for(let page=0;page<5;page++){
+     if(!active())return null;
+     const result=await call("/api/ops/tasks?view="+view+"&notifications=1&page="+page+(first?"&from="+encodeURIComponent(first.range.from)+"&to="+encodeURIComponent(first.range.to):""));
+     if(!active())return null;
+     if(first&&!sameSummaryScope(first,result,page))throw Error("Task scope changed; refresh alerts.");
+     first??=result;last=result;pages.push(result.alerts);if(!result.hasMore)break;
+    }
+    return {view,range:first.range,complete:!last.hasMore,scanned:Math.min(first.totalEvents,pages.length*first.pageSize),totalEvents:first.totalEvents,...combineTaskAlerts(pages)};
+   }));
+   if(!active())return;
+   const success=results.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
+   const failed=views.length-success.length,totals=combineTaskAlerts(success),partial=failed>0||success.some(x=>!x.complete);
+   message.textContent=success.length?(partial?"Partial results · ":"")+totals.overdue+" overdue · "+totals.dueToday+" due today":"Task alerts unavailable. Refresh to retry.";
+   for(const v of success){const caption=el("small",(v.view==="finance"?"Finance":"Planner")+" · "+v.range.from+" to "+v.range.to+" · "+v.scanned+"/"+v.totalEvents+" events checked");box.append(caption);}
+   if(partial)box.append(el("p","Some task records were not checked. Open the task workspace for the full overview."));
+   for(const task of totals.rows){const row=el("div"),button=el("button",task.label+" · "+task.eventNo);button.type="button";button.className="secondary";button.addEventListener("click",()=>{if(active())void selectTask?.(task.workspace,{id:task.eventId});});row.className="ops-panel-row";row.append(el("span",task.severity==="overdue"?"!":"•"),button,el("small",(task.severity==="overdue"?"Overdue":"Due today")+" · "+dateFormat(task.dueDate)));box.append(row);}
+   if(totals.total>totals.rows.length)box.append(el("small","Showing earliest "+totals.rows.length+" alerts. Open My Tasks for the remainder."));
+  }catch(e){if(active())message.textContent="Task alerts unavailable. Refresh to retry.";}
+  finally{if(active())retry.disabled=false;}
+ }
  async function refresh(){
   if(!profile||pending)return;const current=profile;pending=true;status("Refreshing records for your current account…");
   const tasks=[
@@ -189,9 +227,9 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
  $("ops-user-menu").addEventListener("click",()=>document.getElementById("open-password")?.click());
  for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
  return {
-  open(next){if(profile!==next){pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();}profile=next;applyAccess();refresh();},
+  open(next){if(profile!==next){pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();}profile=next;applyAccess();refresh();void refreshTaskAlerts();},
   refresh,
-  clear(){profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
+  clear(){clearAlerts();profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
   highlight(module){for(const b of document.querySelectorAll(".ops-side-nav [data-ops-module]"))b.setAttribute("aria-current",String(b.dataset.opsModule===module?"page":"false"));}
  };
 }
