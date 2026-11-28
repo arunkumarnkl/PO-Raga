@@ -716,3 +716,14 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 
 /* Compact status codes retain legacy detail in editor views. */
 .po-status-cell>.badge{align-self:flex-start;min-width:24px;text-align:center}
+
+/* One role row contains its actual shift; split rows remain separate table rows. */
+.staff-live-table{min-width:1180px}
+.staff-live-table tr.shift-row{display:table-row}
+.staff-live-table tr.shift-row>td{display:table-cell;vertical-align:middle}
+.staff-live-table tr.shift-row input[type=time]{box-sizing:border-box;width:125px;min-width:125px;max-width:125px;pointer-events:auto}
+.staff-live-table .staff-required-row input[type=number]{width:68px;max-width:68px}
+.staff-live-table .staff-row-status,.staff-live-table tr.shift-row td:first-child>small{display:block;font-size:10px;white-space:normal}
+.staff-live-table [data-staff-apply],.staff-live-table [data-staff-clear]{white-space:nowrap;font-size:11px;padding:3px 6px}
+.staff-live-table [data-shift-hours]{display:block;min-width:70px}
+.staff-live-table [hidden]{display:none!important}
