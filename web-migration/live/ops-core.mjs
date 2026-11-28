@@ -1,3 +1,4 @@
+import {venueSharingEnabled,readVenueGrant,venueGrantManagementView,validVenueGrantRevocation,issueVenueGrant,revokeVenueGrant} from "./venue-handover-grant.mjs";
 import {venueReviewSnapshot,readVenueRecipient,venueRecipientView,saveVenueRecipient,revokeVenueRecipient} from "./venue-handover-recipient.mjs";
 import {venueExternalPreviewDocument} from "./venue-external-handover.mjs";
 import {mergeSection,sectionModels,readSectionRows,progressForEvent,departmentScope} from "./event-section-progress.mjs";
@@ -212,6 +213,31 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ const venueGrantPath=path.match(/^\/api\/ops\/venue-handover-grant\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,9})$/i);
+ if(venueGrantPath){
+  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+  const [,id,rev]=venueGrantPath,found=await eventContext(db,session,access,id,kitchen);
+  if(!found||!canPlannerEdit(session,access,found.event)||!departmentScope(session,access,kitchen,permitted).includes("Venue"))return fail("ROLE_FORBIDDEN",403);
+  const input=method==="POST"?await body(request):null;
+  if(input?.action==="revoke"){
+   if(!validVenueGrantRevocation(input))return fail("INVALID_VENUE_GRANT_REVOCATION");
+   const result=await revokeVenueGrant(db,{eventId:id,expectedGrantRevision:input.expectedGrantRevision,actor:session.id});return reply(result,result.ok?200:result.status||422);
+  }
+  const enabled=venueSharingEnabled(env,u.origin);
+  if(method==="POST"&&!enabled)return fail("VENUE_SHARING_DISABLED",403);
+  const maps=await readSectionRows(db,[id]),sheet=maps.sheets.get(id);
+  let snapshot=null;
+  if(sheet?.status==="Final"&&sheet.planner_approved_at&&sheet.client_approved_at&&sheet.revision===Number(rev)){
+   const p=await progressForEvent(found.event,sheet,maps.drafts.get(id),maps.releases,["Venue"],false);
+   const [current]=await attachHandoverNotices(db,[p]);snapshot=await venueReviewSnapshot(id,current);
+  }
+  const recipient=await readVenueRecipient(db,id),context={eventId:id,sheet,recipient,snapshot,eventDate:found.event.date};
+  if(method==="GET")return reply({ok:true,...venueGrantManagementView(await readVenueGrant(db,id),context,enabled)});
+  if(!snapshot)return fail("HANDOVER_REVISION_NOT_CURRENT",409);
+  const result=await issueVenueGrant(env,{...context,input,planningRevision:found.planningRevision,releaseRows:maps.releases,actor:session.id,origin:u.origin});
+  if(!result.ok)return reply(result,result.status||422);
+  return reply({ok:true,revision:result.revision,expiresAt:result.expiresAt,url:u.origin+"/venue-handover#"+result.token,accessCode:result.accessCode});
+ }
  const venueRecipientPath=path.match(/^\/api\/ops\/venue-handover-recipient\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,9})$/i);
  if(venueRecipientPath){
   if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
