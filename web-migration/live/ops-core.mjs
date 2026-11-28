@@ -8,6 +8,7 @@ import {recordAmendmentApproval} from "./event-amendment-approval.mjs";
 import {tryReleaseAmendment} from "./event-amendment-release.mjs";
 import {validateClientAcceptance} from "./event-client-acceptance.mjs";
 import {finalDepartmentStatements} from "./event-final-handover.mjs";
+import {attachHandoverNotices} from "./event-handover-notices.mjs";
 import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
@@ -285,7 +286,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const maps=await readSectionRows(db,visible.map(e=>e.id));
   if(method==="GET"){
    const events=await Promise.all(visible.map(e=>progressForEvent(e,maps.sheets.get(e.id),maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id),scope,canPlannerEdit(session,access,e))));
-   return reply({ok:true,events:events.filter(e=>!(kitchen&&!access.role)||e.final||e.sections.some(s=>s.releasedAt||s.units.some(u=>u.releasedAt)))});
+   const permittedEvents=events.filter(e=>!(kitchen&&!access.role)||e.final||e.sections.some(s=>s.releasedAt||s.units.some(u=>u.releasedAt)));
+   return reply({ok:true,events:await attachHandoverNotices(db,permittedEvents)});
   }
   if(method!=="POST"||!id)return fail("METHOD_NOT_ALLOWED",405);
   const event=visible[0];if(!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);

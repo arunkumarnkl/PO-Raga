@@ -125,6 +125,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent}){
    const summary=el("summary"),caption=el("span",[p.no||p.id,p.title,dateFormat(p.date)].filter(Boolean).join(" · ")),meter=el("progress"),label=el("strong",p.percent+"%");
    meter.max=100;meter.value=p.percent;meter.setAttribute("aria-label",p.complete+" of "+p.total+" whole sections complete; partial sessions included");meter.className=p.percent===100?"complete":p.percent>=70?"advanced":"pending";
    summary.append(caption,meter,label,el("small",p.complete+"/"+p.total+" · "+(p.final?"Final approved":"Preliminary planning")));row.append(summary);
+   if(p.handoverNotice){const n=p.handoverNotice;const notice=el("p","Final handover · Revision "+n.revision+" · "+n.sections+" released section(s) / meal(s)"+(n.review?" · "+n.review+" require review":""));notice.className="ops-work-note";row.append(notice);}
    if(selectEvent&&events.some(e=>e.id===p.id)){const b=el("button","Open selected event");b.type="button";b.addEventListener("click",()=>selectEvent(events.find(e=>e.id===p.id)));row.append(b);}
    const ul=el("ul");
    for(const s of p.sections){

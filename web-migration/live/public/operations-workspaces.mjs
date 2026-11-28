@@ -1239,6 +1239,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const r=await call("/api/ops/event-sections/"+encodeURIComponent(id));
    if(state.eventId!==id||profile!==getProfile()||root!==host()||(state.sheet?.sheet?.revision||0)!==revision)return;
    const p=r.events?.[0];state.sectionProgress=p;
+   const approval=[...root.querySelectorAll("h3")].find(h=>h.textContent==="Event Sheet approval / department handover")?.closest("section");
+   if(approval){approval.querySelector("[data-handover-notice]")?.remove();const n=p?.handoverNotice;if(n){const note=document.createElement("p");note.dataset.handoverNotice="yes";note.className="ops-work-note";note.textContent="Final handover · Revision "+n.revision+" · "+n.sections+" released section(s) / meal(s)"+(n.review?" · "+n.review+" require review":"")+". Existing issued orders are not reissued.";approval.append(note);}}
    for(const bar of root.querySelectorAll("[data-section-actions]")){
     bar.replaceChildren();const m=p?.sections?.find(s=>s.id===bar.dataset.sectionActions);
     const label=document.createElement("strong");label.textContent=m?m.label+" · "+(m.status==="Complete"?"Y":"N"):"Progress unavailable";if(m){label.title=m.status;label.dataset.completion=m.status==="Complete"?"Y":"N";}bar.append(label);
