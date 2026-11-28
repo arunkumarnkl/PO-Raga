@@ -705,10 +705,10 @@ function editHallProfile(v,hallName=""){
   const content=field("name","Hall name",old?.name||"","text",'required maxlength="65"')+
     select("hire","Hall hire type",[["","Use venue default"],...E.HIRE.filter(Boolean)],old?.hire||"")+
     select("band","Hall staffing tier",[["","Use venue default"],"Regular","Premium"],old?.band||"")+
-    state.fields.map(name=>select("facility|"+name,name+" availability",E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]),old?.facilities?.[name]?.status||"Unknown")).join("");
+    state.fields.map(name=>select("facility|"+name,name+" availability",[["","Venue default"],...E.FACILITY_STATES.map(x=>[x,venueSymbol(x)])],old?.facilities?.[name]?.status||"")).join("");
   form((old?"Edit ":"Add ")+v.name+" · Hall details",`<div class="contact-compact">${content}</div>`,f=>{
     const name=val(f,"name").trim();if(!name)throw Error("Enter a hall name.");
-    const facilities=Object.fromEntries(state.fields.map(key=>[key,{status:val(f,"facility|"+key)||"Unknown"}]));
+    const facilities=Object.fromEntries(state.fields.filter(k=>val(f,"facility|"+k)).map(k=>[k,{status:val(f,"facility|"+k)}]));
     const next={...stored,halls:[...new Set([...(stored.halls||v.halls||[]),name])],hallProfiles:[...profiles.filter(x=>M.norm(x.name)!==M.norm(old?.name||"")),{name,hire:val(f,"hire"),band:val(f,"band"),facilities}]};
     state.venueProfiles[v.id]=next;store("Hall profile saved for "+v.name+".");
   });

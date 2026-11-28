@@ -15,8 +15,7 @@
   const staffRoles = staff => [...new Set([...STAFF,...LEGACY_STAFF.filter(k=>staffCount(staff,k)||staffAssignment(staff,k))])];
   const DRINKS = ["Water", "Juice", "Fizzy drinks", "Mixers", "Alcohol", "Garnishes", "Syrups and purées", "Other drinks"];
   const ACCESSORIES = "Accessories and equipment";
-  // Reusable service equipment, ice and garnishes are dispatched from Unit without stock counts.
-  // Mixers belong to the soft-drinks family and continue to use stock counts.
+  // Equipment, ice and garnishes: no stock counts. Mixers: soft-drink stock.
   const STOCK_CATEGORIES = new Set(["Water","Juice","Fizzy drinks","Mixers","Alcohol","Syrups and purées"]);
   const countsStock = item => STOCK_CATEGORIES.has(typeof item==="string"?item:item?.category);
   const CATEGORIES = [...DRINKS, ACCESSORIES];
@@ -144,13 +143,18 @@
   }
   const itemList = state => state.customItems;
   const venueFor = (state, event) => state.venues.find(v => v.id === event.venueId);
-  // Display projection only. Facility configuration and calculation inputs remain intact.
+  // Hide columns only; retain calculation data.
   function venueDisplayFields(fields) {
     return fields.filter(name => {
       const labels=String(name).trim().toLowerCase().split(/[\s,/&+-]+/).filter(Boolean);
       return !labels.length || !labels.every(label => /^(?:thalis?|katoris?|trolleys?|trollys?)$/.test(label));
     });
   }
+  function hallVenue(v,hall){
+ const norm=x=>String(x||"").trim().toLowerCase().replace(/\s+/g," "),m=(v?.hallProfiles||[]).filter(h=>norm(h.name)===norm(hall));
+ if(!hall||m.length!==1)return v;
+ const h=m[0];return {...v,hire:h.hire||v.hire,band:h.band||v.band,facilities:{...v.facilities,...h.facilities}};
+}
   function facilityProfile(venue, fields = FACILITIES) {
     if (!venue) return { hire: "", cclgToOrder: false, facilities: [] };
     const hire = venue.hire || "";
@@ -377,6 +381,6 @@
   }
   const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, canonicalStaffRole, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
-    itemList, venueFor, facilityProfile, venueDisplayFields, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel,completionCode,staffingCompletion,orderCompletion,dispatchCompletion };
+    itemList, venueFor, hallVenue, facilityProfile, venueDisplayFields, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel,completionCode,staffingCompletion,orderCompletion,dispatchCompletion };
   root.WeeklyPlanning = api;
 })(globalThis);

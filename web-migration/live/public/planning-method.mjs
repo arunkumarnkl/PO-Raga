@@ -24,7 +24,11 @@ function init(s) {
 function supplierType(k) { return ({CCG:"CCLG",Linen:"LINEN",Ice:"ICE",Furniture:"FURNITURE",Drinks:"DRINKS"})[k]; }
 function bookingDefault(s,e,k) {return E.statusDefault(s.workflow,"booking",venueBookingDefault(s,e,k));}
 function venueBookingDefault(s,e,k) {
-  const v=E.venueFor(s,e),p=E.facilityProfile(v,s.fields);
+ const v=E.venueFor(s,e),r=(e.sessions||[]).filter(x=>x.pax>0).map(x=>hallBooking(s,E.hallVenue(v,x.hall||e.hall),k));
+ return r.includes("To assign")?"To assign":r.includes("Check availability")?"Check availability":r.length?"Not required":hallBooking(s,E.hallVenue(v,e.hall),k);
+}
+function hallBooking(s,v,k){
+  const p=E.facilityProfile(v,s.fields);
   if(k==="Linen"){const st=p.facilities.find(x=>x.name==="Linen")?.status;return st==="Provided"?"Not required":st==="Not provided"?"To assign":"Check availability";}
   if(k==="Furniture"){const st=p.facilities.find(x=>x.name==="Furniture")?.status;return st==="Provided"?"Not required":st==="Not provided"?"To assign":"Check availability";}
   if(k==="CCG"){

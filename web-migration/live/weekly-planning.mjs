@@ -284,7 +284,7 @@ function cleanState(raw,prior,masters,admin){
  const fields=admin?[...new Set([...baseFields,...array(x.fields,55).map(s=>txt(s,48)).filter(s=>s&&!["__proto__","prototype","constructor"].includes(s))])]:prior.fields;
  const profiles=admin?Object.fromEntries(Object.entries(dict(x.venueProfiles)).filter(([k])=>venueIds.has(k)).map(([k,r])=>[k,{
   hire:select(r.hire,E.HIRE),band:select(r.band,["","Regular","Premium"]),halls:array(r.halls,30).map(s=>txt(s,65)).filter(Boolean),
-  hallProfiles:array(r.hallProfiles,30).map(h=>({name:txt(h.name,65)||bad(),hire:select(h.hire,E.HIRE),band:select(h.band,["","Regular","Premium"]),facilities:Object.fromEntries(fields.map(f=>[f,{status:select(h.facilities?.[f]?.status,E.FACILITY_STATES,"Unknown")}]))})),
+  hallProfiles:unique(array(r.hallProfiles,30).map(h=>({name:txt(h.name,65)||bad(),hire:select(h.hire,E.HIRE),band:select(h.band,["","Regular","Premium"]),facilities:Object.fromEntries(fields.filter(f=>Object.hasOwn(h.facilities||{},f)).map(f=>[f,{status:select(h.facilities[f].status,E.FACILITY_STATES,"Unknown")}]))})),h=>M.norm(h.name)),
   facilities:Object.fromEntries(fields.flatMap(f=>r.facilities&&Object.hasOwn(r.facilities,f)?[[f,{status:select(r.facilities[f].status,E.FACILITY_STATES),amount:r.facilities[f].amount===""||r.facilities[f].amount==null?"":q(r.facilities[f].amount)}]]:[]))
  }])):prior.venueProfiles;
  const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
