@@ -1112,13 +1112,30 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const data=await call("/api/ops/tasks?view="+(mode==="finance"?"finance":"planner")+"&page="+page);
     if(!active()||ticket!==epoch||body.hidden)return;
     const title=element("h3",data.scope==="assigned"?"My allotted event tasks":mode==="finance"?"Finance task overview":"Management event task overview");
-    const hint=element("p",data.range.from+" to "+data.range.to+" · Linked completion from saved records. Deadlines and custom tasks are not configured yet.");
+    const hint=element("p",data.range.from+" to "+data.range.to+" · Linked completion from saved records. Blank deadlines are not counted as overdue.");
+    const config=element("div");
+    if(data.canConfigureDeadlines){
+     const manage=element("button","Configure task deadlines");manage.type="button";config.append(manage);
+     manage.onclick=async()=>{if(!active()||manage.disabled)return;manage.disabled=true;try{
+      const settings=await call("/api/ops/task-deadlines");if(!active()||ticket!==epoch||!config.isConnected)return;
+      const fields=element("div"),status=element("p"),save=element("button","Save deadline rules");save.type="button";
+      const labels={"event-sheet":"Create Event Sheet",information:"Event information",sessions:"Meal setup",itinerary:"Itinerary",setup:"Hall setup",food:"Food menu",drinks:"Drinks selection",staffing:"Staffing",suppliers:"Suppliers",instructions:"Instructions",approval:"Final approval","extra-review":"Finance extra review","extra-invoice":"Finance extra invoice"};
+      const inputs=[];
+      for(const [key,rule] of Object.entries(settings.rules)){
+       const label=element("label",labels[key]||key),basis=element("select"),days=element("input");days.type="number";days.min="0";days.max="365";days.step="1";days.value=String(rule?.days??0);
+       const finance=key.startsWith("extra-");for(const [value,caption] of [["","No deadline"],...(finance?[["submission","Days after submission (awaiting submission source)"]]:[["event","Days before event"],...(key==="staffing"?[["week-friday","Friday before operational week"]]:[])])]){const o=element("option",caption);o.value=value;basis.append(o);}
+       basis.value=rule?.basis||"";const sync=()=>{days.disabled=!basis.value||basis.value==="week-friday";if(basis.value==="week-friday")days.value="0";};basis.onchange=sync;sync();label.append(basis,days);fields.append(label);inputs.push({key,basis,days,sync});
+      }
+      fields.className="ops-work-fields";status.textContent="Rules apply to current open tasks. Finance deadlines require a recorded submission date; no date is guessed.";
+      save.onclick=async()=>{if(!active()||!config.isConnected||save.disabled)return;const rules={};for(const {key,basis,days} of inputs){if(basis.value&&(!days.value||!Number.isInteger(Number(days.value))||Number(days.value)<0||Number(days.value)>365)){status.textContent="Enter a whole number between 0 and 365.";return;}rules[key]=basis.value?{basis:basis.value,days:Number(days.value)}:null;}if(!window.confirm("Apply these deadline rules to all relevant open tasks?"))return;save.disabled=true;for(const {basis,days} of inputs)basis.disabled=days.disabled=true;try{await call("/api/ops/task-deadlines","POST",{revision:settings.revision,rules});if(active()&&config.isConnected)void load();}catch(e){if(active()&&config.isConnected)status.textContent=e.message+" · Refresh before retrying.";}};config.append(fields,status,save);
+     }catch(e){if(active()&&config.isConnected)config.append(element("p",e.message));manage.disabled=false;}};
+    }
     const grid=element("div");grid.className="ops-work-grid";const t=element("table"),head=element("thead"),hr=element("tr"),tb=element("tbody");head.append(hr);t.append(head,tb);grid.append(t);
-    for(const name of ["Event date","Event no.","Task","Status","Open"])hr.append(element("th",name));
-    for(const task of data.tasks||[]){const tr=element("tr");for(const value of [task.eventDate,task.eventNo,task.label,task.status])tr.append(element("td",value));const td=element("td"),btn=element("button","Open event");btn.type="button";btn.onclick=async()=>{if(!active()||btn.disabled)return;if(!window.confirm("Open the saved event record? Any unsaved changes in this workspace will be discarded."))return;await open(mode,task.eventId);};td.append(btn);tr.append(td);tb.append(tr);}
+    for(const name of ["Event date","Event no.","Task","Due date","Status","Open"])hr.append(element("th",name));
+    for(const task of data.tasks||[]){const tr=element("tr");for(const value of [task.eventDate,task.eventNo,task.label,task.dueDate||"Not set",task.status+(task.overdue?" · Overdue":task.dueToday?" · Due today":"")])tr.append(element("td",value));const td=element("td"),btn=element("button","Open event");btn.type="button";btn.onclick=async()=>{if(!active()||btn.disabled)return;if(!window.confirm("Open the saved event record? Any unsaved changes in this workspace will be discarded."))return;await open(mode,task.eventId);};td.append(btn);tr.append(td);tb.append(tr);}
     const nav=element("div");nav.className="ops-work-actions";const previous=element("button","Previous"),next=element("button","Next"),refresh=element("button","Refresh");for(const b of [previous,next,refresh])b.type="button";
     previous.disabled=page===0;next.disabled=!data.hasMore;previous.onclick=()=>{if(!previous.disabled&&active()){page--;void load();}};next.onclick=()=>{if(!next.disabled&&active()){page++;void load();}};refresh.onclick=()=>{if(active())void load();};nav.append(previous,element("span","Page "+(page+1)+" · "+data.totalEvents+" events in range"),next,refresh);
-    body.replaceChildren(title,hint,element("p",(data.tasks||[]).length+" open task(s) on this page."),grid,nav);
+    body.replaceChildren(title,hint,element("p",(data.tasks||[]).length+" open task(s) · "+data.overdueOnPage+" overdue on this page."),config,grid,nav);
    }catch(e){if(active()&&ticket===epoch&&!body.hidden)body.replaceChildren(element("p",e.message));}
   }
   toggle.onclick=()=>{if(!active())return;body.hidden=!body.hidden;toggle.setAttribute("aria-expanded",String(!body.hidden));if(!body.hidden)void load();else{epoch++;body.replaceChildren();}};
