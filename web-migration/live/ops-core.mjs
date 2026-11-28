@@ -5,6 +5,7 @@ import {pendingTimingAlerts,recordTimingReview} from "./timing-revision-alerts.m
 import {listEventReleases,readEventRelease} from "./event-release-history.mjs";
 import {readAmendment,saveAmendment} from "./event-amendment-draft.mjs";
 import {recordAmendmentApproval} from "./event-amendment-approval.mjs";
+import {tryReleaseAmendment} from "./event-amendment-release.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
@@ -211,12 +212,29 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const result=await recordTimingReview(db,event.id,rec.revision,await body(request),session.id);
   return reply(result,result.status||200);
  }
+ const amendmentRetryPath=path.match(/^\/api\/ops\/event-amendment-release-retry\/([a-z0-9-]{1,64})$/i);
+ if(amendmentRetryPath){
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const found=await eventContext(db,session,access,amendmentRetryPath[1],false);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+  const input=await body(request);
+  if(!obj(input)||Object.keys(input).length!==2||!positive(input.baseRevision,100000)||!positive(input.expectedRevision,100000))return fail("INVALID_AMENDMENT_REVISION");
+  const release=await tryReleaseAmendment(db,found.event,found.planningRevision,input.baseRevision,input.expectedRevision,session.id);
+  return reply({ok:true,release,message:release.released?"Approved run-sheet amendment automatically released.":"Existing release retained: "+release.reason});
+ }
  const amendmentApprovalPath=path.match(/^\/api\/ops\/event-amendment-approval\/([a-z0-9-]{1,64})$/i);
  if(amendmentApprovalPath){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const found=await eventContext(db,session,access,amendmentApprovalPath[1],false);
   if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
-  const result=await recordAmendmentApproval(db,found.event.id,await body(request),session.id,found.planningRevision);
+  const input=await body(request);
+  const result=await recordAmendmentApproval(db,found.event.id,input,session.id,found.planningRevision);
+  if(result.ok&&result.approvals.bothRecorded){
+   // Approval receipt is durable even if the release attempt fails; never claim release without success.
+   try{result.release=await tryReleaseAmendment(db,found.event,found.planningRevision,input.baseRevision,input.expectedRevision,session.id);}
+   catch{result.release={released:false,reason:"RELEASE_VALIDATION_UNAVAILABLE"};}
+   result.message=result.release.released?"Approved run-sheet amendment automatically released. Review affected issued documents before reissue.":"Both approvals recorded. Existing release retained: "+result.release.reason;
+  }
   return reply(result,result.status||200);
  }
  const amendmentPath=path.match(/^\/api\/ops\/event-amendment\/([a-z0-9-]{1,64})$/i);
