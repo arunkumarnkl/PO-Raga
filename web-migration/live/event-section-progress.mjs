@@ -78,7 +78,7 @@ function views(event,raw,sheet,draft){
  const deps={
   information:[pick(event,["date","no","title","venueId","hall","eventType","arrivalTime","dayName","dayPhone"]),pick(raw,SECTIONS[0].fields)],
   sessions:[planSessions,raw.mealSetup||{}],
-  itinerary:[identity.date,planSessions],setup:[identity.date,identity.venue,planSessions,raw.floorPlanRef||"",raw.seatingPlanRef||"",raw.seating||[],raw.floorFixtures||[]],
+  itinerary:[identity.date,planSessions],setup:[identity.date,identity.venue,planSessions,raw.floorPlanRef||"",raw.seatingPlanRef||"",raw.seating||[],raw.floorFixtures||[],raw.floorAttachments||[]],
   food:[planSessions,raw.clientMenu||{},raw.tasting||{}],drinks:[planSessions,packages?.masterRevision??null,packages?.draftRevision??null,list(packages?.selection?.special)],
   staffing:[planSessions,event.waiterShifts||[],event.barShifts||[]],suppliers:[identity.date,identity.venue,event.drinkSupplier||"",event.drinkOrder||""],instructions:[planSessions]
  };
