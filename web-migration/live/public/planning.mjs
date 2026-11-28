@@ -1090,6 +1090,30 @@ function staffTimeSuggestion(e,role,count){
  const end=specialist?specialist.end:(bar?[times.barClose,times.eventFinish].find(valid)||"":finish);
  return {label:staffRoleLabel(role)+" shift",count:Number(count)>0?count:"",start,end,breakMinutes:0};
 }
+// Read-only timing projection; never writes to actual allocations or matrix.
+function staffTimingProjection(state,event){
+ const t=M.staffingTimingConfig(event.calc||{}),recommendation=M.staffingSuggestions(state,event);
+ const count=(role,kind)=>E.staffCount(event.staffing,role)||recommendation[kind]?.count||0;
+ const roles=liveShiftRoles.map(role=>{
+  const kind=Object.keys(M.staffingRoles).find(k=>M.staffingRoles[k]===role);
+  const n=count(role,kind),shift=staffTimeSuggestion(event,role,n);
+  let minutes=null;
+  try{if(n>0)minutes=M.actualShift({...shift,count:n}).minutes;}catch{}
+  return {role,count:n,start:shift.start,end:shift.end,minutes};
+ });
+ const time=(v)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v||"")?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
+ const sessions=[["Breakfast",t.breakfastStart,t.breakfastEnd],["Lunch",t.lunchStart,t.lunchEnd],["Reception",t.receptionStart,t.dinnerStart],["Dinner",t.dinnerStart,t.dinnerFinish],["Event",event.arrivalTime,t.eventFinish]].map(([name,start,end])=>{
+  const a=time(start),b=time(end);return {name,start:start||"",end:end||"",minutes:a==null||b==null||a===b?null:(b-a+1440)%1440};
+ });
+ return {roles,sessions};
+}
+function staffTimingProjectionHTML(state,event){
+ const projection=staffTimingProjection(state,event);
+ const clock=x=>html(x||"Not set"),duration=n=>n==null?"Needs timings":hour(n/60)+" hrs";
+ return '<p class="muted">Live estimates from current itinerary (before breaks). Headcounts use entered requirements or the existing formula suggestion. Saved and manually edited shifts are unchanged.</p>'+
+ '<div class="staff-timing-projection">'+projection.sessions.filter(r=>r.start||r.end).map(r=>'<span><strong>'+html(r.name)+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+duration(r.minutes)+'</span>').join("")+'</div>'+
+ '<div class="staff-timing-projection">'+projection.roles.filter(r=>r.count>0||["Floor waiter","Bar staff"].includes(r.role)).map(r=>'<span><strong>'+html(staffRoleLabel(r.role))+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+(r.count?r.count+" staff · ":"Set staff count · ")+duration(r.minutes)+'</span>').join("")+'</div>';
+}
 function staffShiftRow(shift={},primary=null,status="saved"){
  const canonical=E.canonicalStaffRole(shift.role),shiftRole=liveShiftRoles.includes(canonical)?canonical:"Floor waiter";
  const label=staffRoleLabel(shiftRole);
@@ -1183,7 +1207,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   form(title,header+timingSummary+
    '<h3>Staffing allocations</h3>'+staffingControls(e,suggestionCell)+
    '<details class="staff-live-settings"><summary>Event timings &amp; calculation settings</summary>'+
-   '<p class="muted">These inputs recalculate suggestions. They do not approve headcounts or replace actual shifts.</p>'+
+   '<p class="muted">These inputs recalculate suggestions immediately. They do not approve headcounts or replace actual shifts.</p>'+
    '<div class="staff-planner-settings-grid">'+fields(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key))
      .map(([key,label])=>field(key,label,c[key]||"","time")).join("")+'<label>Dinner finishes (automatic)<output id="staff-auto-dinner-finish">'+html(c.dinnerFinish||"Enter dessert finish")+'</output></label>')+'</div>'+
    (M.usesSessionStaffBasis(e)?'<h4>Session-wise saved Event Sheet calculation inputs</h4>'+table(["Session","Service","Guests","Tables","Chairs","Review"],e.floorBasis.map(x=>"<tr>"+td(html(x.session))+td(html(x.style||"Not set"))+td(x.pax)+td(x.hasLayout?x.tables:x.configuredTables||"—")+td(x.hasLayout?x.chairs:"—")+td(html(!x.synced?"Sync required":x.complete?"Matched layout":x.hasLayout?"Check capacity":"Confirm floor plan"))+"</tr>").join(""))+ '<p class="muted">'+html(M.staffCalc(state,e).missing.join(" · "))+'</p>':
@@ -1192,6 +1216,7 @@ function staffCalcPanel(e,{legacy=false}={}){
    '<div class="staff-planner-settings-grid">'+fields(select("guestsPerTable","Guests per table",[12,10],c.guestsPerTable||12)+
     field("tables","Actual tables · optional",c.tables??"","number",'min="1" step="1"'))+'</div>')+
    '<p class="muted">Blank times mean not confirmed. Global calculation matrices remain in Admin settings.</p></details>'+
+   '<section class="panel staff-timing-preview"><h3>Live timing calculation · suggested</h3><div id="staff-timing-preview" aria-live="polite">'+staffTimingProjectionHTML(state,e)+'</div></section>'+
    '<p class="muted">Save Staffing to retain all allocations and timings. Suggested numbers are advisory only; enter actual requirements manually.</p>',async f=>{
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
       const floor=actual.filter(r=>r.role==="Floor waiter"),bar=actual.filter(r=>liveBarRoles.includes(r.role)),specialties=actual.filter(r=>M.specialistRoles.includes(r.role));
@@ -1218,7 +1243,9 @@ function staffCalcPanel(e,{legacy=false}={}){
     },{save:legacy?"Calculate and save":"Save staffing",extra:button("Upload event sheet","event-sheet",e.id)});
   const frm=$("active-form");frm.dataset.staffEventId=e.id;bindStaffingControls(frm);refreshStaffLabour(frm);
    const refresh=()=>{
-     const candidate={...e,calc:configFrom(new FormData(frm))};
+     const draft=new FormData(frm);
+     const candidate={...e,calc:configFrom(draft),staffing:{...e.staffing,counts:Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(e.staffing,k):E.quantity(val(draft,"staff"+i))]))}};
+     const preview=$("staff-timing-preview");if(preview)preview.innerHTML=staffTimingProjectionHTML(state,candidate);
      const finish=$("staff-auto-dinner-finish");if(finish)finish.textContent=candidate.calc.dinnerFinish||"Enter dessert finish";
      for(const node of frm.querySelectorAll("[data-staff-suggestion]"))node.innerHTML=suggestionCell(node.dataset.staffSuggestion,candidate);
      updatePendingStaffRows(frm,candidate);
@@ -1230,7 +1257,7 @@ function staffCalcPanel(e,{legacy=false}={}){
      if(target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
      refreshStaffLabour(frm);
    };
-   frm.addEventListener("input",onEdit);frm.addEventListener("change",onEdit);
+   frm.addEventListener("input",onEdit);frm.addEventListener("change",onEdit);refresh();
  }
 function refreshStaffLabour(frm){
  if(!frm)return;
