@@ -247,7 +247,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(drinksLoadedEventId));
   state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
   state.savedDrinksEventId=drinksLoadedEventId;
-  state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(state.sheet?.sheet?.data?.floorFixtures||[]);
+  state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(state.sheet?.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(state.sheet?.sheet?.data?.floorAttachments||[]);
  }
  async function loadExtras(){
   if(!state.eventId)return state.extras=[];
@@ -969,6 +969,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(floorContent){
    floorContent.hidden=false;floorContent.classList.add('ops-event-document-section');floorContent.style.setProperty('--doc-ink','#0e7490');
    floorContent.querySelector('h3').textContent='Floor Plan & Dietary Documents';
+   const attachments=state.sheet?.sheet?.data?.floorAttachments||[],canAttach=!!state.sheet?.source&&state.sheet?.sheet?.status!=="Final";
+   const attached=document.createElement("div");attached.className="ops-floor-attachments";
+   attached.innerHTML='<h4>Session-wise floor plan files</h4>'+attachments.map(a=>'<div class="ops-work-actions"><span>'+esc(a.session+" · "+a.hall+" · "+a.name)+'</span>'+((state.savedFloorAttachments||[]).some(v=>v.id===a.id)?'<a href="/api/ops/floor-attachment/'+encodeURIComponent(state.eventId)+'/'+encodeURIComponent(a.id)+'" download>Download</a>':'<small>Save Event Sheet to keep attachment</small>')+(canAttach?'<button type="button" data-ops-action="floor-attachment-remove" data-attachment-id="'+esc(a.id)+'">Remove</button>':'')+'</div>').join("")+(canAttach?'<div class="ops-work-fields"><label>Meal / hall<select data-floor-attachment-scope>'+event().sessions.map(s=>'<option value="'+esc(JSON.stringify([s.name,s.hall||event().hall||""]))+'">'+esc(s.name+" · "+(s.hall||event().hall||""))+'</option>').join("")+'</select></label><label>Attach floor plan (PDF, PNG, JPG · up to 5 MB)<input type="file" accept=".pdf,.png,.jpg,.jpeg" data-floor-attachment-file></label><button type="button" data-ops-action="floor-attachment-upload">Attach file</button></div>':'');
+   floorContent.append(attached);
    const editor=floorContent.querySelector('[data-seating-editor]'),saveButton=floorContent.querySelector('button[type="submit"]');
    if(editor){
     const dialog=document.createElement('dialog');dialog.className='ops-floor-studio-dialog';dialog.setAttribute('aria-label','Floor Plan Studio');
@@ -1183,6 +1187,25 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a==="floor-attachment-upload"||a==="floor-attachment-remove"){
+    if(busy||!state.sheet?.source||state.sheet?.sheet?.status==="Final")return;
+    const id=state.eventId,profile=getProfile(),root=host(),form=root.querySelector('[data-ops-form="event"]'),current=state.sheet?.sheet?.data?.floorAttachments||[];
+    if(!form)return;const draft=readEventForm(form);busy=true;b.disabled=true;
+    try{
+     let attachments=current;
+     if(a==="floor-attachment-remove"){if(!window.confirm("Remove this file reference from the next saved Event Sheet revision?"))return;attachments=current.filter(x=>x.id!==b.dataset.attachmentId);}
+     else{
+      const file=root.querySelector("[data-floor-attachment-file]")?.files?.[0],scope=root.querySelector("[data-floor-attachment-scope]")?.value;
+      if(!file||!scope||file.size>5242880||current.length>=20)throw Error("Choose a PDF, PNG or JPEG up to 5 MB. Maximum 20 attachments.");
+      const [session,hall]=JSON.parse(scope),bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
+      const result=await call("/api/ops/floor-attachment/"+encodeURIComponent(id),"POST",{name:file.name,session,hall,base64:btoa(binary),expectedRevision:state.sheet?.sheet?.revision||0});
+      attachments=[...current,result.attachment];
+     }
+     if(state.eventId!==id||root!==host()||profile!==getProfile()||root.hidden)return;
+     if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
+     state.sheet.sheet.data={...state.sheet.sheet.data,...draft,floorAttachments:attachments};render();say("Floor plan attachment draft updated. Save the Event Sheet to retain it.",true);
+    }finally{busy=false;b.disabled=false;}return;
+   }
    if(a.startsWith("event-workspace-task:")){
     if(!event()||!canEventTask(a.slice(21),event())||!openEventTask)throw Error("Event task unavailable for this account.");
     await openEventTask(a.slice(21),event());return;
@@ -1202,7 +1225,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       if(!active())return;
       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
       if(!active())return;
-      state.sheet=fresh;state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);
+      state.sheet=fresh;state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
       await loadSectionProgress(root);
       if(!active())return;
       if(!release){say("Section saved. Other unsaved inputs remain on screen.",true);return;}
@@ -1565,6 +1588,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    clientMenu:{status:input("clientMenuStatus")||"Awaiting selection",reference:input("clientMenuReference"),
     notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
    ...readEventSheetLogistics(form),
+   ...(state.sheet?.sheet?.data?.floorAttachments!==undefined?{floorAttachments:state.sheet.sheet.data.floorAttachments}:{}),
    ...(form.querySelector("[data-seating-editor]")?{seating:readSeating(form),floorFixtures:readFloorFixtures(form)}:{}),
    tasting:{status:input("tastingStatus")||"Not booked",date:input("tastingDate"),time:input("tastingTime"),
     venue:input("tastingVenue"),clientNotes:input("tastingClientNotes"),followupDate:input("tastingFollowupDate"),
@@ -1610,7 +1634,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      render();say("Kitchen Yellow handover status updated.",true);
     }else if(kind==="planner-approve"){
     const seatingForm=host()?.querySelector('[data-ops-form="event"]');
-    if(seatingForm?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(seatingForm))!==JSON.stringify(state.savedFloorFixtures||[])))throw Error("Save seating changes before approving.");
+    if(seatingForm?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(seatingForm))!==JSON.stringify(state.savedFloorFixtures||[])||JSON.stringify(state.sheet?.sheet?.data?.floorAttachments||[])!==JSON.stringify(state.savedFloorAttachments||[])))throw Error("Save seating changes before approving.");
     if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before approving.");
     await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.sheet.sheet.revision,data:state.sheet.sheet.data,
@@ -1618,7 +1642,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     await done("Planner approval recorded. Awaiting client acceptance verification.");
    }else if(kind==="client-approve"){
     const seatingForm=host()?.querySelector('[data-ops-form="event"]');
-    if(seatingForm?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(seatingForm))!==JSON.stringify(state.savedFloorFixtures||[])))throw Error("Save seating changes before recording acceptance.");
+    if(seatingForm?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(seatingForm))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(seatingForm))!==JSON.stringify(state.savedFloorFixtures||[])||JSON.stringify(state.sheet?.sheet?.data?.floorAttachments||[])!==JSON.stringify(state.savedFloorAttachments||[])))throw Error("Save seating changes before recording acceptance.");
     if(!state.sheet?.sheet?.revision)throw Error("Save the Event Sheet draft before recording client acceptance.");
     await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.sheet.sheet.revision,
