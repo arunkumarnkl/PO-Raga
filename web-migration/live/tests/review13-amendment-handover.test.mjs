@@ -32,8 +32,9 @@ test("revision-specific notice and manual email previews are restricted to affec
  const notice=projectHandoverNotice(progress,receipt);
  assert.equal(notice.kind,"amendment");assert.equal(notice.baseRevision,3);assert.equal(notice.sections,2);assert.equal(notice.review,1);
  const drafts=scopedHandoverDrafts({...progress,handoverNotice:notice},{Operations:"ops@ragasaan.com",Venue:"venue@ragasaan.com",Kitchen:"kitchen@ragasaan.com",Staffing:"staffing@ragasaan.com"},"https://example.test");
- assert.deepEqual(drafts.map(d=>d.department),["Operations","Venue"]);
- assert.ok(drafts.every(d=>d.subject.includes("Revised")&&d.body.includes("replaces revision 3")));
+ assert.deepEqual(drafts.map(d=>d.department),["Operations","Staffing","Venue"]);
+ assert.ok(drafts.every(d=>d.body.includes("replaces revision 3")));
+ const staffing=drafts.find(d=>d.department==="Staffing");assert.equal(staffing.reviewOnly,true);assert.equal(staffing.path,null);assert.ok(!staffing.body.includes("/api/"));assert.ok(staffing.subject.includes("Action required"));
  assert.equal(projectHandoverNotice({...progress,revision:5},receipt),null);
  const restricted=projectHandoverNotice({...progress,sections:[progress.sections[0]]},receipt);
  assert.deepEqual(restricted.affectedDepartments,["Operations","Venue"]);
