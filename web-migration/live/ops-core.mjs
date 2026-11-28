@@ -2,7 +2,7 @@ import {cleanFinanceDeadlineRule,readFinanceDeadlineRule,readFinanceDeadlineRule
 import {financeTaskOwners,financeOwnerView,assignFinanceTask} from "./finance-task-owner.mjs";
 import {ownerDeadlineKeys,cleanOwnerDeadline,effectiveOwnerDeadlines,readOwnerDeadline,readOwnerDeadlines,writeOwnerDeadline} from "./task-owner-deadlines.mjs";
 import {TASK_VIEW_ROLES,TASK_VIEW_CATEGORIES,validPreferenceTarget,cleanTaskViewPreference,effectiveTaskView,readTaskViewPreference,writeTaskViewPreference} from "./task-view-preferences.mjs";
-import {summariseTaskPage} from "./public/task-overview-summary.mjs";
+import {summariseTaskPage,taskAlertPage} from "./public/task-overview-summary.mjs";
 import {currentSupplierOrders,supplierConfirmationView,saveSupplierConfirmation} from "./supplier-confirmation.mjs";
 import {projectAppointmentTasks,readVenueVisits,saveVenueVisit} from "./event-appointment-tasks.mjs";
 import {readCustomTasks,saveCustomTask,projectCustomTasks} from "./event-custom-tasks.mjs";
@@ -363,6 +363,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return [...automatic,...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance").map(t=>{const row=financeCustom.find(r=>r.event_id===e.id&&r.id===t.customId)||{};return {...financeCustomDeadlineProjection(t,row,financeDeadlineRules,financeOwners,today),...financeOwnerView(row,financeOwners)};}):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
   }))).flat();
   const overviewMeta={ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,planningRevision:rec.revision,deadlineRevision:settings.revision,ownerDeadlineRevision:ownerRevisionAfter.n+":"+ownerRevisionAfter.rev,readOnly:true};
+  if(u.searchParams.get("notifications")==="1")return reply({...overviewMeta,alerts:taskAlertPage(tasks,{view,role:access.role,userId:session.id,today})});
   if(u.searchParams.get("summary")==="1")return reply({...overviewMeta,summary:summariseTaskPage(tasks)});
   const [rolePreference,userPreference]=await Promise.all([readTaskViewPreference(db,"role",access.role,view),readTaskViewPreference(db,"user",session.id,view)]);
   return reply({...overviewMeta,tasks,overdueOnPage:tasks.filter(t=>t.overdue).length,summary:summariseTaskPage(tasks),viewPreference:effectiveTaskView(rolePreference,userPreference),canConfigureDeadlines:session.role==="Admin"&&access.role==="OPM"});
