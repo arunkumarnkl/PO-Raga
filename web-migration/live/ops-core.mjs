@@ -218,7 +218,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const [,id,rev]=venueRecipientPath,found=await eventContext(db,session,access,id,kitchen);
   if(!found||!canPlannerEdit(session,access,found.event)||!departmentScope(session,access,kitchen,permitted).includes("Venue"))return fail("ROLE_FORBIDDEN",403);
   const input=method==="POST"?await body(request):null;
-  if(input?.action==="revoke"){const result=await revokeVenueRecipient(db,{eventId:id,input,actor:session.id});return reply(result,result.status||200);}
+  if(input?.action==="revoke"){const result=await revokeVenueRecipient(db,{eventId:id,input,actor:session.id});return reply(result,result.ok?200:result.status||422);}
   const maps=await readSectionRows(db,[id]),sheet=maps.sheets.get(id);
   let snapshot=null;
   if(sheet?.status==="Final"&&sheet.planner_approved_at&&sheet.client_approved_at&&sheet.revision===Number(rev)){
@@ -229,7 +229,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method==="GET")return reply({ok:true,...venueRecipientView(await readVenueRecipient(db,id),snapshot,sheet?.revision)});
   if(!snapshot)return fail("HANDOVER_REVISION_NOT_CURRENT",409);
   const result=await saveVenueRecipient(db,{eventId:id,input,sheet,planningRevision:found.planningRevision,snapshot,releaseRows:maps.releases,actor:session.id});
-  return reply(result,result.status||200);
+  return reply(result,result.ok?200:result.status||422);
  }
  const venueHandoverPreviewPath=path.match(/^\/api\/ops\/venue-handover-preview\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,9})$/i);
  if(venueHandoverPreviewPath){
