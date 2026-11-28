@@ -168,7 +168,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   '<label>Event <select data-ops-event>'+opt("","Select event…",state.eventId)+state.events.map(e=>opt(e.id,(e.no||e.id)+" · "+(e.date||"")+" · "+e.venue,state.eventId)).join("")+'</select></label></div>';
  const eventBanner=()=>{const e=event();return e?'<div class="ops-work-event"><strong>'+esc(e.no||e.id)+' · '+esc(e.venue)+'</strong><span>'+esc(e.date)+' · Planner: '+esc(e.planner||"Not assigned")+'</span><span>'+e.sessions.map(s=>esc(s.name)+": "+Number(s.pax||0)).join(" | ")+'</span><small>Event Sheet: '+esc(statusText(e.sheetStatus))+'</small></div>':'<p class="notice">Select an event from Weekly Planning.</p>';};
  const notes=message=>'<p class="ops-work-note" role="status">'+esc(message)+'</p>';
- const showError=e=>{say(e.message||String(e));const region=host()?.querySelector("[data-ops-status]");if(region)region.textContent=e.message||String(e);};
+ const showError=e=>{const message=e.message||String(e);say(message);const region=host()?.querySelector("[data-ops-status]");if(region)region.textContent=message;const studio=host()?.querySelector("dialog.ops-floor-studio-dialog[open] [data-floor-studio-status]");if(studio)studio.textContent=message;};
  async function loadEvents(){
   const x=await call("/api/ops/events");state.events=x.events||[];
   if(!state.events.some(e=>e.id===state.eventId))state.eventId=eventsThisWeek()[0]?.id||state.events[0]?.id||"";
@@ -997,7 +997,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const dialog=document.createElement('dialog');dialog.className='ops-floor-studio-dialog';dialog.setAttribute('aria-label','Floor Plan Studio');
     const bar=document.createElement('header');const title=document.createElement('strong');title.textContent='Floor Plan Studio · '+(event()?.no||'Event');
     const close=document.createElement('button');close.type='button';close.textContent='Close studio';close.onclick=()=>{state.floorStudioOpen=false;dialog.close();};bar.append(title,close);
-    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan & Event Sheet draft';saveButton.formNoValidate=true;dialog.append(saveButton);}const printPlan=document.createElement('button');printPlan.type='button';printPlan.dataset.opsAction='seating-print-floor';printPlan.dataset.floorStudioPrint='';printPlan.textContent='Print saved Floor Plan (A4)';bar.append(printPlan);
+    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan & Event Sheet draft';saveButton.formNoValidate=true;dialog.append(saveButton);}const printPlan=document.createElement('button');printPlan.type='button';printPlan.dataset.opsAction='seating-print-floor';printPlan.dataset.floorStudioPrint='';printPlan.textContent='Print saved Floor Plan (A4)';bar.append(printPlan);const studioStatus=document.createElement("p");studioStatus.dataset.floorStudioStatus="";studioStatus.setAttribute("role","status");studioStatus.setAttribute("aria-live","polite");dialog.insertBefore(studioStatus,editor);
     const open=document.createElement('button');open.type='button';open.textContent='Create / Edit Plan ↗';open.onclick=()=>{state.floorStudioOpen=true;dialog.showModal();};
     const note=document.createElement('p');note.textContent='Session-wise schematic layout. Existing table positions are retained when adding missing capacity. Save changes before printing.';
     dialog.addEventListener('cancel',()=>{state.floorStudioOpen=false;});floorContent.append(note,open,dialog);
