@@ -1114,7 +1114,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   const changed=archiveVenueChange(rec.data,venue,input.archive,today);
   if(!changed.ok)return fail(changed.error,409);
   if(changed.unchanged)return json({ok:true,revision:rec.revision});
-  const [write]=await db.batch([stateWrite(db,rec,JSON.stringify(changed.data),session.id),db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),null,"venue-master",venue.id,input.archive?"archived":"restored",JSON.stringify({venueId:venue.id,name:venue.name,archived:input.archive}),session.id)]);
+  const [write]=await db.batch([stateWrite(db,rec,JSON.stringify(changed.data),session.id),db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","venue-master",venue.id,input.archive?"archived":"restored",JSON.stringify({venueId:venue.id,name:venue.name,archived:input.archive}),session.id)]);
   return write.meta?.changes?json({ok:true,revision:rec.revision+1}):fail("PLANNING_REVISION_CONFLICT",409);
  }
  if(u.pathname==="/api/planning/batch-assign")return batchAssignRoute(request,db,session,access);
