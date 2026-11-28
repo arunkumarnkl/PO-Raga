@@ -51,7 +51,7 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    yellowCatalog(db),quantities(db,eventMatch[1]),
    db.prepare("SELECT status,version,note FROM ops_blue_accessory_handover WHERE event_id=?").bind(eventMatch[1]).first()
   ]);
-  return out({ok:true,eventId:eventMatch[1],items,quantities:saved,
+  return out({ok:true,eventId:eventMatch[1],items,quantities:saved,sessions:(found.event.sessions||[]).map(s=>({name:s.name})),
    handover:stamp||{status:"Draft",version:0,note:""},editable:editor});
  }
  if(path==="/api/ops/yellow/week"&&method==="GET"){
