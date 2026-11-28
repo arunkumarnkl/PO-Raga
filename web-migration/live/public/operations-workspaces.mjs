@@ -311,7 +311,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     return;
    }
    if(state.view==="settings")await loadZoneSettings();
-   if(state.zone==="YELLOW")state.yellowWeek=await call("/api/ops/yellow/week?week="+encodeURIComponent(state.week));
+   if(state.zone==="YELLOW"){
+    const week=state.week,profile=getProfile(),data=await call("/api/ops/yellow/week?week="+encodeURIComponent(week));
+    if(state.mode!=="dispatch"||state.zone!=="YELLOW"||state.week!==week||getProfile()!==profile)return;
+    state.yellowWeek=data;
+    if(!data.events?.some(e=>e.id===state.eventId))state.eventId=data.events?.[0]?.id||"";
+    const id=state.eventId;
+    state.yellowEvent=null;
+    if(id){
+     const detail=await call("/api/ops/yellow/event/"+encodeURIComponent(id));
+     if(state.mode!=="dispatch"||state.zone!=="YELLOW"||state.week!==week||state.eventId!==id||getProfile()!==profile)return;
+     state.yellowEvent=detail;
+    }
+   }
    else if(state.zone!=="BLUE"){await loadCatalog();await loadKitchen();}
   }
   if(state.mode==="kitchen"){
@@ -383,7 +395,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     ["yellow-open-kitchen","Edit kitchen quantities",false],
     ["yellow-print","Print selected event A3",false]])+'</div>';
    return out+renderYellowDispatch({data:state.yellowWeek,view:state.view,
-    filter:state.yellowFilter,page:state.page,eventId:state.eventId});
+    filter:state.yellowFilter,page:state.page,eventId:state.eventId,eventDetail:state.yellowEvent,mealSessions:event()?.sessions||[]});
   }
   if(state.zone==="BLUE"){
    out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["blue-prepare","Save selected event",false],["blue-print-event","Print selected event A3",false]])+'</div>';
@@ -1122,18 +1134,21 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    return;
   }
   if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(["YELLOW","BLUE"].includes(state.zone)&&state.mode==="dispatch")await refresh();else render();return;}
-  if(t.matches("[data-ops-event]")){state.eventId=t.value;if(state.mode==="dispatch"&&state.zone==="BLUE"){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
+  if(t.matches("[data-ops-event]")){state.eventId=t.value;if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
   if(t.matches("[data-ops-settings-dept]")){state.zoneSettingDepartment=t.value;render();return;}
   if(t.hasAttribute("data-yellow-qty")){
-   if(busy)return;busy=true;
+   const eventId=state.eventId,detail=state.yellowEvent,profile=getProfile(),mode=state.mode,zone=state.zone;
+   const active=()=>state.eventId===eventId&&state.mode===mode&&state.zone===zone&&getProfile()===profile;
+   if(busy){t.value=String(detail?.quantities?.find(x=>x.itemId===t.dataset.yellowQty&&x.session===t.dataset.yellowSession)?.quantity??"");return;}
+   if(!eventId||detail?.eventId!==eventId||detail.editable!==true){showError(Error("Yellow Zone editing permission is required. Refresh and select the event."));return;}
+   busy=true;t.disabled=true;
    try{
-    const id=t.dataset.yellowQty,session=t.dataset.yellowSession,prior=state.yellowEvent?.quantities?.find(x=>x.itemId===id&&x.session===session);
+    const id=t.dataset.yellowQty,session=t.dataset.yellowSession,prior=detail.quantities?.find(x=>x.itemId===id&&x.session===session);
     const value=t.value===""?null:Number(t.value);
-    if(value!==null&&(!Number.isSafeInteger(value)||value<0||value>1000000))throw Error("Enter a whole quantity from 0 to 1,000,000.");
-    await call("/api/ops/yellow/quantity","POST",{eventId:state.eventId,itemId:id,session,quantity:value,expectedRevision:prior?.revision||0});
-    state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
-    render();say("Yellow Zone session quantity saved.",true);
-   }catch(e){showError(e);await refresh();}finally{busy=false;}
+    if(t.validity?.badInput||value!==null&&(!Number.isSafeInteger(value)||value<0||value>1000000))throw Error("Enter a whole quantity from 0 to 1,000,000.");
+    await call("/api/ops/yellow/quantity","POST",{eventId,itemId:id,session,quantity:value,expectedRevision:prior?.revision||0});
+    if(active()){await refresh();if(active())say("Yellow Zone session quantity saved.",true);}
+   }catch(e){if(active()){try{await refresh();}finally{showError(e);}}}finally{busy=false;t.disabled=false;}
    return;
   }
   if(t.hasAttribute("data-ops-qty")){
