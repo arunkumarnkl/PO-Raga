@@ -250,6 +250,16 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const result=await saveVenueVisit(db,{event:found.event,planningRevision:found.planningRevision,input:await body(request),actor:session.id});
   return reply(result,result.ok?200:result.status||422);
  }
+ const financeCustomTaskPath=path.match(/^\/api\/ops\/finance-custom-tasks\/([a-z0-9-]{1,64})$/i);
+ if(financeCustomTaskPath){
+  if(!isFinance(access)||!permitted(session,"planning"))return fail("FINANCE_ROLE_REQUIRED",403);
+  const id=financeCustomTaskPath[1],found=await eventContext(db,session,access,id,false);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  if(method==="GET")return reply({ok:true,canEdit:true,tasks:await readCustomTasks(db,[id],{includeCompleted:true,scope:"finance"})});
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const result=await saveCustomTask(db,{eventId:id,input:await body(request),planningRevision:found.planningRevision,actor:session.id,scope:"finance"});
+  return reply(result,result.ok?200:result.status||422);
+ }
  const customTaskPath=path.match(/^\/api\/ops\/custom-tasks\/([a-z0-9-]{1,64})$/i);
  if(customTaskPath){
   const id=customTaskPath[1],found=await eventContext(db,session,access,id,false);
@@ -292,12 +302,13 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const operational=plannerView?await operationalTaskSources(db,rec,visible):new Map();
   const overrides=plannerView?await readDeadlineOverrides(db,ids):new Map();
   const custom=plannerView?await readCustomTasks(db,ids):[];
+  const financeCustom=financeView?await readCustomTasks(db,ids,{scope:"finance"}):[];
   const visits=plannerView?await readVenueVisits(db,ids):new Map();
   const tasks=(await Promise.all(visible.map(async e=>{
    const sheet=maps?.sheets.get(e.id)||null,models=plannerView&&sheet?await sectionModels(e,sheet,maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id)):[];
    const plan=(rec.data.plans||[]).find(p=>p.id===e.planId);
    const automatic=[...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>taskDeadline(task,settings.rules,today,{operationalWeekStart:plan?.start})).map(task=>applyDeadlineOverride(task,overrides.get(task.id),today,plannerView&&canPlannerEdit(session,access,e)));
-   return [...automatic,...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
+   return [...automatic,...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance"):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
   }))).flat();
   return reply({ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,tasks,overdueOnPage:tasks.filter(t=>t.overdue).length,canConfigureDeadlines:session.role==="Admin"&&access.role==="OPM",readOnly:true});
  }
