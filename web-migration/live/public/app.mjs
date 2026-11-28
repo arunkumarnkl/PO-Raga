@@ -665,7 +665,7 @@ const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlan
 const portfolioUI=mountPortfolioUI({call,$,say,getProfile:()=>signedIn});
 const additionalRecordsUI=mountAdditionalRecordsUI({call,$,say});
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onAccountAppearance:showAccountAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRoutingOpen:()=>operations.open("routing"),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
-const dashboard=mountOperationsDashboard({call,$,can,navigate:id=>$(id)?.click(),selectEvent:async e=>{rememberPlanningEvent(e);if(!$("open-planning").hidden){await openPlanningPanel("Plan",e.planId||null);await planningUI?.selectEvent(e.id);}else if(can(signedIn,"kitchenDashboard"))await openSelectedEventTask("kitchen",e);}});
+const dashboard=mountOperationsDashboard({call,$,can,getProfile:()=>signedIn,selectTask:(workspace,e)=>openSelectedEventTask(workspace,e),navigate:id=>$(id)?.click(),selectEvent:async e=>{rememberPlanningEvent(e);if(!$("open-planning").hidden){await openPlanningPanel("Plan",e.planId||null);await planningUI?.selectEvent(e.id);}else if(can(signedIn,"kitchenDashboard"))await openSelectedEventTask("kitchen",e);}});
 $("ops-products-link").addEventListener("click",()=>{
  if(!can(signedIn,"ingredients","view"))return;
  document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"ingredients",view:"catalogue"}}));
