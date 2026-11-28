@@ -1113,7 +1113,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     const floor=preview.floor?.rows||[],byName=n=>floor.find(r=>r.name===n)?.staff??"—";
     const table=byName("Table service"),has=n=>e.sessions.some(s=>s.name===n&&s.pax>0);
     const b=byName("Breakfast"),l=byName("Lunch buffet"),d=has("Dinner")?table:"—";
-    const floorValues=[table!=="—"&&!has("Lunch")&&!has("Dinner")?Math.max(Number(b)||0,Number(table)||0):b,table!=="—"&&!has("Dinner")&&has("Lunch")?Math.max(Number(l)||0,Number(table)||0):l,d];
+    const floorValues=Array.isArray(e.floorBasis)?["Breakfast","Lunch","Dinner"].map(n=>floor.find(r=>r.session===n)?.staff??"—"):[table!=="—"&&!has("Lunch")&&!has("Dinner")?Math.max(Number(b)||0,Number(table)||0):b,table!=="—"&&!has("Dinner")&&has("Lunch")?Math.max(Number(l)||0,Number(table)||0):l,d];
     const barValues=["—","—",preview.bar?.count??"—"];
     return onlyKind?html((onlyKind==="floor"?floorValues:barValues).join(" / ")):'<p>Floor B / L / D: '+html(floorValues.join(" / "))+' · Bar B / L / D: '+html(barValues.join(" / "))+'</p>';
   };
@@ -1129,7 +1129,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   }
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
   const configFrom=f=>M.staffingTimingConfig({...c,canapeStart:val(f,"receptionStart"),...Object.fromEntries(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key)).map(([key])=>[key,val(f,key)])),
-   tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")});
+   ...(Array.isArray(e.floorBasis)?{}:{tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")})});
   const suggestionCell=(key,candidate)=>{
     if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),{},key);
     return "—";
@@ -1140,10 +1140,11 @@ function staffCalcPanel(e,{legacy=false}={}){
    '<p class="muted">These inputs recalculate suggestions. They do not approve headcounts or replace actual shifts.</p>'+
    '<div class="staff-planner-settings-grid">'+fields(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key))
      .map(([key,label])=>field(key,label,c[key]||"","time")).join("")+'<label>Dinner finishes (automatic)<output id="staff-auto-dinner-finish">'+html(c.dinnerFinish||"Enter dessert finish")+'</output></label>')+'</div>'+
+   (Array.isArray(e.floorBasis)?'<h4>Session-wise saved Event Sheet calculation inputs</h4>'+table(["Session","Service","Guests","Tables","Chairs","Review"],e.floorBasis.map(x=>"<tr>"+td(html(x.session))+td(html(x.style||"Not set"))+td(x.pax)+td(x.tables||x.configuredTables||"—")+td(x.chairs||"—")+td(html(!x.synced?"Sync required":x.complete?"Matched layout":x.hasLayout?"Check capacity":"Confirm floor plan"))+"</tr>").join(""))+ '<p class="muted">'+html(M.staffCalc(state,e).missing.join(" · "))+'</p>':
    '<div class="checks">'+check("tableService","Table service",c.tableService)+
     check("lunchBuffet","Lunch buffet",c.lunchBuffet!==false)+'</div>'+
    '<div class="staff-planner-settings-grid">'+fields(select("guestsPerTable","Guests per table",[12,10],c.guestsPerTable||12)+
-    field("tables","Actual tables · optional",c.tables??"","number",'min="1" step="1"'))+'</div>'+
+    field("tables","Actual tables · optional",c.tables??"","number",'min="1" step="1"'))+'</div>')+
    '<p class="muted">Blank times mean not confirmed. Global calculation matrices remain in Admin settings.</p></details>'+
    '<p class="muted">Save Staffing to retain all allocations and timings. Suggested numbers are advisory only; enter actual requirements manually.</p>',async f=>{
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
