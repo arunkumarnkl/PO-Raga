@@ -1,4 +1,5 @@
-import {cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument,isWarehouseBlueRoute,thaliTypes,defaultKatoriPerThali} from "./cclg-engine.mjs";
+import "./planning-engine.mjs";
+import {hallRouteDecision,cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument,isWarehouseBlueRoute,thaliTypes,defaultKatoriPerThali} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(values,current)=>values.map(([value,label,disabled])=>`<option value="${esc(value)}"${value===current?" selected":""}${disabled?" disabled":""}>${esc(label)}</option>`).join("");
 const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/champagne|flute/i,/lassi/i,/coupe/i,/rock/i,/mule/i,/hurricane/i,/sling/i,/martini/i,/whisk/i,/shot/i,/pint/i];
@@ -65,11 +66,27 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const table=(heads,body)=>`<div class="grid"><table><thead><tr>${heads.map(h=>"<th>"+esc(h)+"</th>").join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
  const field=(i,p,v,type="number")=>`<input aria-label="${esc(p)}" data-i="${i}" data-p="${p}" type="${type}" ${type==="number"?'min="0" max="1000000" step="1"':'maxlength="65"'} value="${esc(v)}">`;
  const check=(i,p,label,v)=>`<label><input type="checkbox" data-i="${i}" data-p="${p}" ${v?"checked":""}>${esc(label)}</label>`;
- const effective=(id,line)=>{
-  if(!line.autoRoute)return line.source;
-  const candidate=suggestedRoute(id,event,venue,line);
+ const occupiedCells=(id,line)=>sessions.map(s=>({hall:hall(s),qty:line.key?Number(line.qty?.[s.name])||0:total(id,s)}));
+ const hallProfile=h=>globalThis.WeeklyPlanning.hallVenue(venue,h);
+ const autoRouteForHall=(id,line,h)=>{
+  const profile=hallProfile(h);
+  const candidate=suggestedRoute(id,event,profile,line);
   const assigned=linen?(event.bookings?.Linen?.supplier||event.bookings?.CCG?.supplier):furniture?event.bookings?.Furniture?.supplier:ice?event.bookings?.Ice?.supplier:event.bookings?.CCG?.supplier;
-  return candidate||assigned||unitRoute;
+  // Do not offer a venue route prohibited by the existing Dry Hire rules.
+  return candidate===venueRoute&&(!allowVenueSource||(!ice&&isDryHire(profile)))?unitRoute:candidate||assigned||unitRoute;
+ };
+ const routeDecision=(id,line,cells=occupiedCells(id,line))=>hallRouteDecision(cells,h=>autoRouteForHall(id,line,h));
+ const effective=(id,line,cells)=>{
+  if(!line.autoRoute)return line.source;
+  const d=routeDecision(id,line,cells);
+  return d.routes.length?d.source:autoRouteForHall(id,line,event.hall||"");
+ };
+ const checkHallRoute=(id,line,cells,name,issues)=>{
+  if(line.autoRoute){
+   const d=routeDecision(id,line,cells);
+   if(d.mixed)issues.add(name+": different automatic routes by hall ("+d.routes.map(r=>(r.hall||"Unspecified hall")+": "+r.source).join("; ")+"). Choose a common valid manual supplier/warehouse route or resolve the hall requirements before finalising.");
+  }
+  if(!ice&&effective(id,line,cells)===venueRoute&&cells.some(c=>c.qty>0&&isDryHire(hallProfile(c.hall))))issues.add(name+": Venue provided is not valid for an occupied Dry Hire hall.");
  };
  function recommended(id,s){
   const c=col(s);
@@ -84,6 +101,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(allowVenueSource&&route===venueRoute?[venueRoute]:[]),...(route&&!sourceList.includes(route)?[route]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])]
   .filter(v=>allowVenueSource||v!==venueRoute)
   .map(v=>[v,v,available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
+ const automaticChoice=route=>[auto,"Auto · "+(route||"Review hall routes")];
  function calculate(includeRows=true){
   const output=[],groups=new Map(),issues=new Set();
   const summaries=new Map(),candidateRows=new Map();
@@ -98,7 +116,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const counts=sessions.map(s=>({qty:total(id,s),hall:hall(s)}));
    const requiredTotal=counts.reduce((sum,c)=>sum+c.qty,0);
    const active=counts.some(c=>c.qty>0);
-   const route=effective(id,line),provided=route===venueRoute;
+   const route=effective(id,line,counts),provided=route===venueRoute;
+   checkHallRoute(id,line,counts,name,issues);
    const deliveries=deliveryRows(counts,provided?1:pack,reuseWithinHall(id,line,order));
    const source=route||unitRoute;
    if(active&&!route)issues.add("Choose a route for "+name+".");
@@ -129,7 +148,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     const override=col(meal).qty[id];
     return `<td class="num cclg-meal-cell"><input aria-label="${esc(name+" · "+meal.name+" quantity")}" type="number" min="0" max="1000000" step="1" data-i="${j}" data-qty="${esc(id)}" placeholder="${esc(recommended(id,meal))}" value="${override??""}" title="${esc(meal.name+" · "+meal.pax+" guests · blank uses formula")}"></td>`;
    }).join("");
-   candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td>${detail}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options(routeOptions,route)}</select></td>${baseSessionInputs}${mealMatrix?`<td class="num cclg-required" data-required="${esc(id)}">${requiredTotal}</td>`:""}<td class="num cclg-order-total" data-summary="${esc(id)}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
+   candidateRows.get(category).push(`<tr><td><strong>${esc(name)}</strong> <small>${esc(id)}</small><button type="button" class="quiet" data-receipt="${id}" aria-label="Why this quantity for ${esc(name)}?" title="Why this quantity?">ⓘ</button></td><td>${detail}</td><td><select aria-label="${esc(name+" route")}" data-id="${id}" data-line="source">${options([automaticChoice(route),...routeOptions],line.autoRoute?auto:route)}</select></td>${baseSessionInputs}${mealMatrix?`<td class="num cclg-required" data-required="${esc(id)}">${requiredTotal}</td>`:""}<td class="num cclg-order-total" data-summary="${esc(id)}">${esc(summary)}</td><td class="cclg-reuse">${reusable||glass?`<input type="checkbox" aria-label="${esc("Reuse "+name+" in the same hall")}" data-id="${id}" data-line="reuse" ${line.reuse?"checked":""} ${order.reuseService?"":"disabled"}>`:"—"}</td></tr>`);
   }
 
   if(!singleCategory&&order.lines.THALI){
@@ -152,7 +171,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const pack=glass&&Number.isSafeInteger(product?.pack)&&product.pack>1?product.pack:1;
    const counts=sessions.map(sess=>({hall:hall(sess),qty:Number(extra.qty?.[sess.name])||0}));
    const requiredTotal=counts.reduce((sum,c)=>sum+c.qty,0);
-   const active=counts.some(c=>c.qty>0),route=selected?effective(id,extra):unitRoute;
+   const active=counts.some(c=>c.qty>0),route=selected?effective(id,extra,counts):unitRoute;
+   if(selected)checkHallRoute(id,extra,counts,name+" (additional row)",issues);
    const provided=route===venueRoute;
    const deliveries=selected?deliveryRows(counts,provided?1:pack,reuseWithinHall(id,extra,order)):[];
    if(active&&!selected)issues.add("Choose an item for the added "+(categoryName[category]||category)+" row.");
@@ -179,7 +199,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const extraTypes=typed?equipmentProducts.filter(p=>String(p.name||"").toLowerCase().includes(id==="THALI"?"thali":"katori")):[];
    const extraSku=typed?`<select data-extra-key="${esc(key)}" data-extra-line="sku" aria-label="Additional ${esc(name)} Products SKU">${options([["","Choose existing Products SKU"],...extraTypes.map(p=>[String(p.id),p.name+" · "+p.id])],extra.sku)}</select>`:"";
    const variety=extraSku+`<input data-extra-key="${esc(key)}" data-extra-line="variety" aria-label="Additional ${esc(name||category)} variety" value="${esc(extra.variety)}" maxlength="120" placeholder="e.g. Gold, Silver, Black">`;
-   const routeSelect=`<select data-extra-key="${esc(key)}" data-extra-line="source" aria-label="Additional ${esc(name||category)} route" ${selected?"":"disabled"}>${options(routeOptions,route)}</select>`;
+   const routeSelect=`<select data-extra-key="${esc(key)}" data-extra-line="source" aria-label="Additional ${esc(name||category)} route" ${selected?"":"disabled"}>${options([automaticChoice(route),...routeOptions],extra.autoRoute?auto:route)}</select>`;
    const extraSessionInputs=(mealMatrix?sessions:[sessions[sessionIndex]]).map(meal=>{
     const mealQty=extra.qty?.[meal.name];
     return `<td class="num cclg-meal-cell"><input data-extra-key="${esc(key)}" data-extra-qty data-extra-session="${esc(meal.name)}" type="number" min="0" max="1000000" step="1" aria-label="Additional ${esc(name||category)} · ${esc(meal.name)} quantity" value="${mealQty??""}" placeholder="0" ${selected?"":"disabled"}></td>`;
@@ -259,7 +279,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     if(t.value==="")delete extra.qty[session];else extra.qty[session]=Number(t.value);
    }else if(t.dataset.extraLine){
     const extra=extraLine(t.dataset.extraKey);if(!extra)return;
-    if(t.dataset.extraLine==="source"){extra.source=t.value;extra.autoRoute=false;}
+    if(t.dataset.extraLine==="source"){extra.autoRoute=t.value===auto;if(!extra.autoRoute)extra.source=t.value;}
     else extra[t.dataset.extraLine]=t.type==="checkbox"?t.checked:t.value;
    }else if(t.hasAttribute("data-logistics"))order.logistics[t.dataset.logistics]=t.value;
    else if(t.hasAttribute("data-filter"))filter=t.value;

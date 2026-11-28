@@ -198,6 +198,13 @@ export function suggestedRoute(id,event,venue,line={}){
  if(["Warehouse","Service Gears","Coffee/Tea"].includes(category))return unitRoute;
  return (category==="Linen"?event.bookings?.Linen?.supplier:category==="Furniture"?event.bookings?.Furniture?.supplier:category==="Ice"?event.bookings?.Ice?.supplier:event.bookings?.CCG?.supplier)||"";
 }
+// Keep the single-source saved PO format; mixed automatic routes require review.
+export function hallRouteDecision(cells,routeForHall){
+ const halls=[...new Set(cells.filter(c=>c.qty>0).map(c=>c.hall))];
+ const routes=halls.map(hall=>({hall,source:routeForHall(hall)}));
+ const distinct=[...new Set(routes.map(r=>r.source))];
+ return {routes,mixed:distinct.length>1,source:distinct.length===1?distinct[0]:""};
+}
 export function reuseWithinHall(id,line,order){
  return order.reuseService!==false&&line.reuse===true&&(items[id][3]||items[id][0]==="Glass Ware");
 }
