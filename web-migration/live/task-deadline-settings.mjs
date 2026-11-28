@@ -1,5 +1,5 @@
 // Calendar dates, not elapsed hours. Unconfigured rules never make tasks overdue.
-export const TASK_DEADLINE_KEYS=Object.freeze(["event-sheet","information","sessions","itinerary","setup","food","drinks","staffing","suppliers","instructions","approval","extra-review","extra-invoice","drinks-po","cclg-po","linen-po","furniture-po","ice-po","unit-list"]);
+export const TASK_DEADLINE_KEYS=Object.freeze(["event-sheet","information","sessions","itinerary","setup","food","drinks","staffing","suppliers","instructions","approval","extra-review","extra-invoice","drinks-po","cclg-po","linen-po","furniture-po","ice-po","unit-list","supplier-send","supplier-confirmation"]);
 const financeKeys=new Set(["extra-review","extra-invoice"]);
 export const DEFAULT_TASK_DEADLINES=Object.freeze(Object.fromEntries(TASK_DEADLINE_KEYS.map(k=>[k,k==="staffing"?Object.freeze({basis:"week-friday",days:0}):k==="drinks-po"?Object.freeze({basis:"week-monday",days:0}):k==="unit-list"?Object.freeze({basis:"week-tuesday",days:0}):null])));
 const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+"T00:00:00Z"))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
