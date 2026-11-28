@@ -109,3 +109,27 @@ test("Kitchen and Operations screens keep Yellow separate from the legacy Blue p
 
 import {renderYellowDispatch,yellowPrintMarkup} from "../public/yellow-ui.mjs";
 test("Yellow event, weekly and print retain all category headings and separate PO/Kitchen quantities",()=>{const data={ok:true,categories:YELLOW_CATEGORIES,events:[{id:"a",no:"1",date:"2026-11-26",venue:"Test venue"}],rows:[{id:"1",category:YELLOW_CATEGORIES[0],name:"Thali",source:"Saved PO",unit:"Each",events:{a:{qty:4}}},{id:"2",category:YELLOW_CATEGORIES[0],name:"Thali",source:"Kitchen",unit:"Each",events:{a:{qty:2}},possibleDuplicate:true},{id:"3",category:YELLOW_CATEGORIES[3],name:"Glass",source:"Saved PO",unit:"Crate",events:{a:{qty:1}}}]};for(const markup of [renderYellowDispatch({data,view:"event",eventId:"a",category:YELLOW_CATEGORIES[0]}),renderYellowDispatch({data,view:"weekly"}),yellowPrintMarkup(data,YELLOW_CATEGORIES[0])]){assert.equal((markup.match(/class="ops-dispatch-category"/g)||[]).length,2);assert.match(markup,/Glass/);assert.match(markup,/Saved PO/);assert.match(markup,/Kitchen/);assert.doesNotMatch(markup,/<th>Category<\/th>|data-ops-yellow-category/);} });
+
+test("Event-wise Yellow Kitchen quantities are editable only with server permission; saved PO remains read-only",()=>{
+ const event={id:"a",no:"1",date:"2026-11-26",venue:"Test venue"};
+ const item={id:"YPR-10001",name:"Thali",category:YELLOW_CATEGORIES[0],unit:"Each"};
+ const data={ok:true,events:[event],categories:YELLOW_CATEGORIES,rows:[{...item,source:"Kitchen",events:{a:{qty:5}}},{...item,id:"po-1",source:"Saved PO",events:{a:{qty:20}}}]};
+ const eventDetail={ok:true,eventId:"a",editable:true,items:[item],quantities:[{itemId:item.id,session:"Dinner",quantity:5,revision:1}]};
+ const args={data,view:"event",eventId:"a",eventDetail,mealSessions:[{name:"Dinner"},{name:"Lunch"}]};
+ const markup=renderYellowDispatch(args);
+ assert.equal((markup.match(/data-yellow-qty=/g)||[]).length,2);
+ assert.match(markup,/data-yellow-qty="YPR-10001" data-yellow-session="Dinner" value="5"/);
+ assert.doesNotMatch(markup,/data-yellow-qty="po-1"/);
+ assert.doesNotMatch(markup,/<input[^>]* disabled>/);
+ const readonly=renderYellowDispatch({...args,eventDetail:{...eventDetail,editable:false}});
+ assert.equal((readonly.match(/<input[^>]* disabled>/g)||[]).length,2);
+ assert.doesNotMatch(renderYellowDispatch({...args,eventDetail:{...eventDetail,eventId:"other"}}),/data-yellow-qty=/);
+ assert.doesNotMatch(renderYellowDispatch({...args,view:"weekly"}),/data-yellow-qty=/);
+});
+test("Yellow dispatch uses the selected event's revision and refreshes totals after a save",()=>{
+ const ui=read("../public/operations-workspaces.mjs");
+ assert.ok(ui.includes("eventDetail:state.yellowEvent,mealSessions:event()?.sessions||[]"));
+ assert.ok(ui.includes("detail?.eventId!==eventId||detail.editable!==true"));
+ assert.ok(ui.includes('{eventId,itemId:id,session,quantity:value,expectedRevision:prior?.revision||0}'));
+ assert.ok(ui.includes('if(active()){await refresh();if(active())say("Yellow Zone session quantity saved."'));
+});
