@@ -1,4 +1,5 @@
 import {can,canManage,ROLE_DESCRIPTIONS} from "./permissions.mjs";
+import {appearanceChoice,resolvedPalette,readAppearance,saveAppearance} from "./appearance-preferences.mjs";
 import {mountPoUI} from "./po-ui.mjs";
 import {mountAdminUI} from "./admin-ui.mjs";
 import {mountOperationsDashboard} from "./operations-dashboard.mjs";
@@ -226,11 +227,12 @@ async function start(){
  try{const status=await call("/api/setup/status");show(status.needsSetup?"setup":"login");}
  catch(e){say(e.message);}
 }
-let appearanceSettings=null,themeScope="workspace";
+let appearanceSettings=null,themeScope="workspace",personalAppearance="inherit";
+const deviceAppearance=window.matchMedia("(prefers-color-scheme: dark)");
+const appearanceStorage=()=>{try{return window.localStorage;}catch{return null;}};
 function setThemeScope(scope=themeScope){
  themeScope=scope;
- const current=appearanceSettings?.sectionThemes?.[scope]||appearanceSettings?.theme;
- const theme=["plum","sage","gold","grey","dark"].includes(current)?current:"grey";
+ const theme=resolvedPalette(appearanceSettings,scope,personalAppearance,deviceAppearance.matches);
  document.documentElement.dataset.poTheme=theme;
  const host=$("planning-host");if(host){host.dataset.poTheme=theme;host.dataset.opsUnified="true";}
 }
@@ -239,6 +241,13 @@ function applyWorkspaceAppearance(settings){
  poUI.setNavigation(settings?.navigation);
  setThemeScope();
 }
+deviceAppearance.addEventListener("change",()=>{if(signedIn)setThemeScope();});
+$("personal-appearance")?.addEventListener("change",event=>{
+ if(!signedIn)return;
+ personalAppearance=appearanceChoice(event.target.value);
+ const saved=saveAppearance(appearanceStorage(),signedIn.username,personalAppearance);
+ setThemeScope();if(!saved)say("Appearance applied for this session. Browser storage unavailable.");
+});
 let selectedHistoryKind="CCLG",planningUI=null,planningMountPromise=null,planningEpoch=0;
 function resetPlanningWorkspace(){
  planningEpoch++;
@@ -350,6 +359,8 @@ async function showProfile(profile){
   call("/api/ops/events").then(()=>true,()=>false)
  ]);
  if(signedIn!==profile)return;
+ personalAppearance=readAppearance(appearanceStorage(),profile.username);
+ if($("personal-appearance"))$("personal-appearance").value=personalAppearance;
  applyWorkspaceAppearance(appearance);
  profile.portfolioRole=portfolioRole;
  $("open-portfolio").hidden=!portfolioRole;
@@ -557,13 +568,13 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  showTool(null);portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;personalAppearance="inherit";appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
 $("logout").addEventListener("click",async()=>{
- try{await call("/api/auth/logout","POST",{});showTool(null);portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
+ try{await call("/api/auth/logout","POST",{});showTool(null);portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;personalAppearance="inherit";appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
 $("open-dashboard").addEventListener("click",()=>openDashboardHome());

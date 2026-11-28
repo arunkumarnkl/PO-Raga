@@ -1075,3 +1075,11 @@ body.ops-unified #workspace #recipe-catalogue :is(.food-menu-cover,button):focus
 .drinks-picker :is(button,select,input,summary):focus-visible{outline:2px solid #805b2a;outline-offset:2px}
 .drinks-picker [hidden]{display:none!important}
 @media(max-width:550px){.drinks-picker .dp-meal-row{grid-template-columns:1fr 1fr}.drinks-picker .dp-coverage{grid-column:1/-1}.drinks-picker .dp-tier-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Review 15: account-local appearance selector; screen only. */
+@media screen {
+ body.ops-unified .ops-personal-appearance{display:flex;align-items:center;gap:5px;margin:0;min-width:0;font-size:12px;color:inherit}
+ body.ops-unified .ops-personal-appearance select{width:auto;max-width:130px;margin:0;padding:3px 6px;min-height:28px;background:var(--ui-input);color:var(--ui-input-text);border:1px solid var(--ui-input-border);border-radius:4px;font:inherit}
+ body.ops-unified .ops-personal-appearance select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+ @media(max-width:700px){body.ops-unified .ops-personal-appearance>span{display:none}}
+}
