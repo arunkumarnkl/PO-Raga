@@ -329,7 +329,7 @@
   function staffingCompletion(e){
    const s=e.staffing||{},counts=s.counts||{};
    if(!Object.values(counts).some(n=>Number(n)>0))return completionCode(false,false,s.status!=="Not required");
-   const shifts=[...(e.waiterShifts||[]),...(e.barShifts||[]),...(e.specialShifts||[])];
+   const shifts=[...(e.waiterShifts||[]).map(r=>({...r,role:r.role||"Floor waiter"})),...(e.barShifts||[]).map(r=>({...r,role:r.role||"Bar staff"})),...(e.specialShifts||[])];
    const canonical=k=>canonicalStaffRole(k);
    const matches=(k,r)=>canonical(r.role||"Floor waiter")===canonical(k);
    const ready=Object.entries(counts).every(([k,n])=>{
