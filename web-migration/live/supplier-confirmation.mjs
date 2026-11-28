@@ -30,10 +30,10 @@ export async function supplierConfirmationView(db,eventId,orders){
  for(const order of orders){
   const [record,mail]=await Promise.all([
    db.prepare("SELECT revision,status,evidence FROM ops_supplier_confirmation WHERE event_id=? AND kind=? AND supplier_key=? AND order_hash=?").bind(eventId,order.kind,order.supplierKey,order.orderHash).first(),
-   db.prepare("SELECT state FROM po_mail_dispatch WHERE dispatch_key=?").bind(order.dispatchKey).first()
+   orders.filter(o=>o.dispatchKey===order.dispatchKey).length===1?db.prepare("SELECT state FROM po_mail_dispatch WHERE dispatch_key=?").bind(order.dispatchKey).first():Promise.resolve(null)
   ]);
   const {dispatchKey,...safe}=order;
-  result.push({...safe,revision:record?.revision||0,status:record?.status==="confirmed"?"confirmed":record?.status==="revoked"?"revoked":"not-recorded",evidence:record?.evidence||"",mailState:mail?.state==="submitted"?"submitted":mail?.state==="pending"?"pending-review":"not-recorded"});
+  result.push({...safe,revision:record?.revision||0,status:record?.status==="confirmed"?"confirmed":record?.status==="revoked"?"revoked":"not-recorded",evidence:record?.evidence||"",mailState:orders.filter(o=>o.dispatchKey===order.dispatchKey).length!==1?"ambiguous":mail?.state==="submitted"?"submitted":mail?.state==="pending"?"pending-review":"not-recorded"});
  }
  return result;
 }
