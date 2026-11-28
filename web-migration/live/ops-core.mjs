@@ -220,8 +220,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const input=await body(request);
   if(!obj(input)||Object.keys(input).length!==2||!positive(input.baseRevision,100000)||!positive(input.expectedRevision,100000))return fail("INVALID_AMENDMENT_REVISION");
-  const release=await tryReleaseAmendment(db,found.event,found.planningRevision,input.baseRevision,input.expectedRevision,session.id);
-  return reply({ok:true,release,message:release.released?"Approved run-sheet amendment automatically released.":"Existing release retained: "+release.reason});
+  const release=await tryReleaseAmendment(db,found.event,found.planningRevision,input.baseRevision,input.expectedRevision,session.id,{allowTiming:permitted(session,"planning","edit")&&permitted(session,"staffTiming","edit"),planningData:found.data});
+  return reply({ok:true,release,message:release.released?"Approved amendment automatically released.":"Existing release retained: "+release.reason});
  }
  const amendmentApprovalPath=path.match(/^\/api\/ops\/event-amendment-approval\/([a-z0-9-]{1,64})$/i);
  if(amendmentApprovalPath){
@@ -232,9 +232,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const result=await recordAmendmentApproval(db,found.event.id,input,session.id,found.planningRevision);
   if(result.ok&&result.approvals.bothRecorded){
    // Approval receipt is durable even if the release attempt fails; never claim release without success.
-   try{result.release=await tryReleaseAmendment(db,found.event,found.planningRevision,input.baseRevision,input.expectedRevision,session.id);}
+   try{result.release=await tryReleaseAmendment(db,found.event,found.planningRevision,input.baseRevision,input.expectedRevision,session.id,{allowTiming:permitted(session,"planning","edit")&&permitted(session,"staffTiming","edit"),planningData:found.data});}
    catch{result.release={released:false,reason:"RELEASE_VALIDATION_UNAVAILABLE"};}
-   result.message=result.release.released?"Approved run-sheet amendment automatically released. Review affected issued documents before reissue.":"Both approvals recorded. Existing release retained: "+result.release.reason;
+   result.message=result.release.released?"Approved amendment automatically released. Review affected staffing and issued documents before reissue.":"Both approvals recorded. Existing release retained: "+result.release.reason;
   }
   return reply(result,result.status||200);
  }
