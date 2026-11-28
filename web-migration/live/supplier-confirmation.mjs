@@ -1,7 +1,7 @@
 import {sha256Hex} from "./auth.mjs";
 import {defaultCCLGLogistics,isWarehouseBlueRoute} from "./public/cclg-engine.mjs";
 const kinds=["CCLG","Linen","Furniture","Ice"];
-const norm=s=>String(s||"").trim().toLowerCase().replace(/\s+/g," ");
+const norm=s=>String(s??"").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
 const digest=value=>sha256Hex(JSON.stringify(value));
 const external=s=>typeof s==="string"&&s.trim()&&!["venue provided","unassigned"].includes(norm(s))&&!isWarehouseBlueRoute(s);
 export async function currentSupplierOrders(event,venue,vendors){
