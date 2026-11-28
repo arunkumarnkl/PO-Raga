@@ -601,9 +601,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const previewSessions=origin.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.pax??0)+'</td><td>'+esc(x.hall||e.hall||"Not set")+'</td><td>'+esc(x.pack||"Not recorded")+'</td></tr>');
   const counts=Object.entries(source.staffing?.counts||{}).filter(([k,v])=>Number(v)>0).map(([k,v])=>esc(k)+": "+esc(v)).join(" · ");
   const hallsKnown=[...new Set([e.hall,...origin.map(s=>s.hall)].filter(Boolean))];
+  const timing=source.sharedTiming, timingLabels={valid:"Ready for review",missing:"Missing start / finish","confirm-next-day":"Confirm next-day finish",conflict:"Different saved timings — review both",invalid:"Invalid timing — review"};
+  const timingText=x=>[x?.start||"—",x?.end||"—"].join(" – ");
+  const timingRows=(timing?.sessions||[]).map(x=>'<tr><td>'+esc(x.session)+'</td><td>'+esc(x.hall)+'</td><td>'+esc(timingText(x.planning))+'</td><td>'+esc(x.matchCount>1?"Multiple service rows":timingText(x.itinerary))+'</td><td>'+esc(timingLabels[x.status]||x.status)+'</td></tr>');
+  const timingReview=timingRows.length?'<details><summary>Shared timing review (saved values)</summary><p class="ops-work-note">Planning and itinerary values are compared without changing allocations. Conflicts and overnight finishes require review. Dinner clearance is not assumed to be meal finish.</p>'+table(["Meal","Hall","Planning","Itinerary","Review"],timingRows)+'</details>':"";
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
    '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
-   '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+
+   '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingReview+
    (state.sheet?.event?.id===e.id?drinksReconciliationMarkup(e,source,state.savedDrinksEventId===e.id?state.savedDrinksInfo:null):"")+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+

@@ -1,4 +1,5 @@
 import {mergeSection,sectionModels,readSectionRows,progressForEvent,departmentScope} from "./event-section-progress.mjs";
+import {projectSharedTimings} from "./event-timing-model.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
@@ -645,6 +646,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    let source=null;
    if(canPlannerEdit(session,access,found.event)){
     source=sheetPlanningSource(found);
+    source.sharedTiming=projectSharedTimings(found.event,raw);
     const lookup=await loadLookupMasters(db);
     const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
     source.supplierDirectory=(lookup.vendors||[]).filter(v=>v.vendor_name&&v.id!=null).map(v=>({id:clean("vendor-"+String(v.id).replace(/\.0+$/,""),80),name:clean(v.vendor_name,160),contact:clean(v.contact1_name||v.contact2_name,160),phone:clean(v.contact1_phone||v.contact2_phone,50),email:clean(v.contact1_email||v.contact2_email,180)}));
