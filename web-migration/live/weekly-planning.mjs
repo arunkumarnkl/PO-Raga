@@ -1,3 +1,4 @@
+import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-propagation.mjs";
 import {findVenueRegistration,retainRegisteredVenues,visiblePlanningVenues,venueArchived,venueAssignmentAllowed,archiveVenueChange} from "./venue-registration.mjs";
 import {floorSessionBasis} from "./public/event-seating.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
@@ -1238,7 +1239,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  if(method==="POST"&&(!["OPM","GM"].includes(access.role)||!can(session,"planning","edit")))return fail("ROLE_FORBIDDEN",403);
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
  if(method==="GET")return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters)});
- let raw,data,payload;
+ let raw,data,payload,venueChanges=[],venueReview=[],refreshedIds=[];
  try{
   if(!String(request.headers.get("Content-Type")).includes("application/json"))return fail("JSON_REQUIRED",415);
   const size=935000;
@@ -1258,12 +1259,35 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
    return safe;
   });
   data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin);
+  venueChanges=changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles);
+  if(admin&&venueChanges.length){
+   const ids=new Set(venueChanges),affected=data.events.filter(e=>ids.has(e.venueId));
+   const lockSQL="SELECT event_id FROM ops_event_sheet WHERE status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL UNION SELECT event_id FROM ops_event_section_release WHERE state='released' UNION SELECT planning_event_id AS event_id FROM ms_events WHERE status='approved'";
+   const locked=new Set(((await db.prepare(lockSQL).all()).results||[]).map(r=>r.event_id)),linked=await links(db,affected);
+   const oldView={...rec.data,venues:[...masters.venues,...(rec.data.temporaryVenues||[])].map(v=>pickVenue(v,rec.data))};
+   const newView={...data,venues:[...masters.venues,...(data.temporaryVenues||[])].map(v=>pickVenue(v,data))};
+   const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+   data.events=data.events.map(e=>{
+    if(!ids.has(e.venueId))return e;
+    const old=before.get(e.id);
+    const result=refreshVenueBookingDefaults(old,e,{today,locked:locked.has(e.id),linked:linked.has(e.id),
+     oldDefault:k=>M.bookingDefault(oldView,old,k),newDefault:k=>M.bookingDefault(newView,e,k)});
+    if(result.changes.length)refreshedIds.push(e.id);
+    venueReview.push({eventId:e.id,venueId:e.venueId,reason:result.reason,changes:result.changes});
+    return result.event;
+   });
+  }
   const previous=new Set(rec.data.events.map(e=>e.id));
   for(const e of data.events)if(!previous.has(e.id))e.ownerAccountId=session.id;
   payload=JSON.stringify(data);
  }catch(e){return fail(e.message||"INVALID_PLANNING_DATA");}
- const epoch=Math.floor(Date.now()/1000);
- const result=await db.prepare("INSERT INTO weekly_planning_state(singleton,revision,payload,updated_by,updated_at) SELECT 1,?,?,?,? WHERE ?=0 OR EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE weekly_planning_state.revision=?").bind(rec.revision+1,payload,session.id,epoch,rec.revision,rec.revision,rec.revision).run();
+ let result;
+ if(venueChanges.length&&rec.revision>0){
+  const ids=JSON.stringify(refreshedIds);
+  const write=db.prepare("UPDATE weekly_planning_state SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM (SELECT event_id FROM ops_event_sheet WHERE status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL UNION SELECT event_id FROM ops_event_section_release WHERE state='released' UNION SELECT planning_event_id AS event_id FROM ms_events WHERE status='approved' UNION SELECT event_id FROM weekly_planning_po_links) locks WHERE locks.event_id IN (SELECT value FROM json_each(?)))").bind(payload,session.id,rec.revision,ids);
+  const auditPayload=JSON.stringify({venueIds:venueChanges,planningRevision:rec.revision+1,review:venueReview});
+  [result]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","venue-master","planning-profiles","profiles-updated",auditPayload,session.id)]);
+ }else result=await stateWrite(db,rec,payload,session.id).run();
  if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
  return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
