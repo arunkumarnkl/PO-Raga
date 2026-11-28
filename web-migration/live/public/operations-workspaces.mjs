@@ -249,7 +249,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(drinksLoadedEventId));
   state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
   state.savedDrinksEventId=drinksLoadedEventId;
-  state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(state.sheet?.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(state.sheet?.sheet?.data?.floorAttachments||[]);
+  state.floorScope={scope:state.floorScope?.scope||"",selected:"",undo:[],redo:[]};state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(state.sheet?.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(state.sheet?.sheet?.data?.floorAttachments||[]);
  }
  async function loadExtras(){
   if(!state.eventId)return state.extras=[];
@@ -997,7 +997,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const dialog=document.createElement('dialog');dialog.className='ops-floor-studio-dialog';dialog.setAttribute('aria-label','Floor Plan Studio');
     const bar=document.createElement('header');const title=document.createElement('strong');title.textContent='Floor Plan Studio · '+(event()?.no||'Event');
     const close=document.createElement('button');close.type='button';close.textContent='Close studio';close.onclick=()=>{state.floorStudioOpen=false;dialog.close();};bar.append(title,close);
-    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan & Event Sheet draft';dialog.append(saveButton);}
+    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan & Event Sheet draft';saveButton.formNoValidate=true;dialog.append(saveButton);}const printPlan=document.createElement('button');printPlan.type='button';printPlan.dataset.opsAction='seating-print-floor';printPlan.dataset.floorStudioPrint='';printPlan.textContent='Print saved Floor Plan (A4)';bar.append(printPlan);
     const open=document.createElement('button');open.type='button';open.textContent='Create / Edit Plan ↗';open.onclick=()=>{state.floorStudioOpen=true;dialog.showModal();};
     const note=document.createElement('p');note.textContent='Session-wise schematic layout. Existing table positions are retained when adding missing capacity. Save changes before printing.';
     dialog.addEventListener('cancel',()=>{state.floorStudioOpen=false;});floorContent.append(note,open,dialog);
@@ -1046,6 +1046,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode==="event")void refreshInlineMenuSummary();
   if(state.mode==="event")bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
   root.oninput=ev=>{
+    if(ev.target?.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}
    if(ev.target?.hasAttribute("data-ops-dish-filter")){
     const row=ev.target.closest("[data-menu-row]");
     const select=row?.querySelector("[data-ops-dish-select]"),notice=row?.querySelector("[data-ops-dish-count]");
@@ -1133,25 +1134,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(couple)couple.hidden=!["Wedding","Sangeet","Engagement"].includes(t.value);
    return;
   }
-  if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(["YELLOW","BLUE"].includes(state.zone)&&state.mode==="dispatch")await refresh();else render();return;}
+  if(t.matches("[data-ops-week]")&&yellowDraftInputs().length){t.value=state.week;showError(Error("Save Yellow Zone quantities before changing week."));return;}
+   if(t.matches("[data-ops-event]")&&yellowDraftInputs().length){t.value=state.eventId;showError(Error("Save Yellow Zone quantities before changing event."));return;}
+   if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(["YELLOW","BLUE"].includes(state.zone)&&state.mode==="dispatch")await refresh();else render();return;}
   if(t.matches("[data-ops-event]")){state.eventId=t.value;if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
   if(t.matches("[data-ops-settings-dept]")){state.zoneSettingDepartment=t.value;render();return;}
-  if(t.hasAttribute("data-yellow-qty")){
-   const eventId=state.eventId,detail=state.yellowEvent,profile=getProfile(),mode=state.mode,zone=state.zone;
-   const active=()=>state.eventId===eventId&&state.mode===mode&&state.zone===zone&&getProfile()===profile;
-   if(busy){t.value=String(detail?.quantities?.find(x=>x.itemId===t.dataset.yellowQty&&x.session===t.dataset.yellowSession)?.quantity??"");return;}
-   if(!eventId||detail?.eventId!==eventId||detail.editable!==true){showError(Error("Yellow Zone editing permission is required. Refresh and select the event."));return;}
-   busy=true;t.disabled=true;
-   try{
-    const id=t.dataset.yellowQty,session=t.dataset.yellowSession,prior=detail.quantities?.find(x=>x.itemId===id&&x.session===session);
-    const value=t.value===""?null:Number(t.value);
-    if(t.validity?.badInput||value!==null&&(!Number.isSafeInteger(value)||value<0||value>1000000))throw Error("Enter a whole quantity from 0 to 1,000,000.");
-    await call("/api/ops/yellow/quantity","POST",{eventId,itemId:id,session,quantity:value,expectedRevision:prior?.revision||0});
-    if(active()){await refresh();if(active())say("Yellow Zone session quantity saved.",true);}
-   }catch(e){if(active()){try{await refresh();}finally{showError(e);}}}finally{busy=false;t.disabled=false;}
-   return;
-  }
-  if(t.hasAttribute("data-ops-qty")){
+  if(t.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}
+   if(t.hasAttribute("data-ops-qty")){
    if(busy)return;busy=true;
    try{
     const itemId=t.dataset.opsQty,session=t.dataset.opsSession,old=state.detail?.quantities?.find(r=>r.itemId===itemId&&r.session===session);
@@ -1206,10 +1195,43 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
   }catch(e){if(state.eventId===id&&root===host())for(const bar of root.querySelectorAll("[data-section-actions]"))bar.textContent="Progress unavailable — reload after migration.";}
  }
+ function yellowDraftInputs(){
+  const detail=state.yellowEvent;if(!detail?.editable||detail.eventId!==state.eventId)return [];
+  return [...(host()?.querySelectorAll("[data-yellow-qty]:not(:disabled)")||[])].filter(t=>{
+   const prior=detail.quantities?.find(x=>x.itemId===t.dataset.yellowQty&&x.session===t.dataset.yellowSession);
+   return t.validity?.badInput||t.value!==String(prior?.quantity??"");
+  });
+ }
+ function updateYellowDraftStatus(){
+  const n=yellowDraftInputs().length,region=host()?.querySelector("[data-yellow-save-status]");if(region)region.textContent=n?n+" unsaved quantity changes":"No unsaved changes";
+ }
+ async function saveYellowDraft(button){
+  if(busy)return;
+  const eventId=state.eventId,detail=state.yellowEvent,profile=getProfile(),mode=state.mode,zone=state.zone,root=host();
+  const active=()=>state.eventId===eventId&&state.mode===mode&&state.zone===zone&&getProfile()===profile&&host()===root;
+  if(!eventId||detail?.eventId!==eventId||detail.editable!==true)throw Error("Yellow Zone editing permission is required. Refresh and select the event.");
+  const edits=yellowDraftInputs().map(t=>{const id=t.dataset.yellowQty,session=t.dataset.yellowSession,prior=detail.quantities?.find(x=>x.itemId===id&&x.session===session),value=t.value===""?null:Number(t.value);
+   if(t.validity?.badInput||value!==null&&(!Number.isSafeInteger(value)||value<0||value>1000000))throw Error("Enter a whole quantity from 0 to 1,000,000.");
+   return {t,id,session,prior,value};});
+  if(!edits.length){say("No quantity changes to save.",true);return;}
+  busy=true;button.disabled=true;const inputs=[...root.querySelectorAll("[data-yellow-qty]:not(:disabled)")];for(const t of inputs)t.disabled=true;
+  let saved=0;try{
+   for(const {id,session,prior,value} of edits){
+    if(!active())throw Error("Selected event changed. Remaining quantities were not saved.");
+    const result=await call("/api/ops/yellow/quantity","POST",{eventId,itemId:id,session,quantity:value,expectedRevision:prior?.revision||0});
+    detail.quantities=[...(detail.quantities||[]).filter(q=>q.itemId!==id||q.session!==session),{eventId,itemId:id,session,quantity:value,revision:result.revision}];saved++;
+   }
+   if(active()){await refresh();if(active())say("Yellow Zone quantities saved.",true);}
+  }catch(e){if(active())throw Error(saved+" of "+edits.length+" changes saved. Remaining entries retained; "+(e.message||e)+". Review conflicts before refreshing.");}
+  finally{busy=false;button.disabled=false;for(const t of inputs)t.disabled=false;if(active())updateYellowDraftStatus();}
+ }
  async function click(ev){
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a==="yellow-save-quantities"){await saveYellowDraft(b);return;}
+   if(host()?.querySelector("[data-yellow-save-status]")&&busy)return;
+   if(yellowDraftInputs().length)throw Error("Save Yellow Zone quantities before changing view, printing or using another action.");
    if(a==="floor-attachment-upload"||a==="floor-attachment-remove"){
     if(busy||!state.sheet?.source||state.sheet?.sheet?.status==="Final")return;
     const id=state.eventId,profile=getProfile(),root=host(),form=root.querySelector('[data-ops-form="event"]'),current=state.sheet?.sheet?.data?.floorAttachments||[];
@@ -1290,10 +1312,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
    if(a.startsWith("seating-print-")){
     const sheet=state.sheet?.sheet;if(!sheet)throw Error("Save the Event Sheet first.");
-    const panel=b.closest("[data-seating-print]"),scope=panel?.querySelector("[data-seating-print-scope]")?.value||(b.closest("[data-floor-print-shortcuts]")?host()?.querySelector("[data-floor-scope]")?.value:"")||"",number=panel?.querySelector("[data-seating-print-number]")?.value||"",includeNames=!!panel?.querySelector("[data-seating-print-names]")?.checked,selectedEvent=event();
+    const form=host()?.querySelector('[data-ops-form="event"]');if(form?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(form))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(form))!==JSON.stringify(state.savedFloorFixtures||[])))throw Error("Save the Floor Plan draft before printing. The saved revision has not been changed.");
+    const panel=b.closest("[data-seating-print]"),scope=panel?.querySelector("[data-seating-print-scope]")?.value||((b.closest("[data-floor-print-shortcuts]")||b.hasAttribute("data-floor-studio-print"))?host()?.querySelector("[data-floor-scope]")?.value:"")||"",number=panel?.querySelector("[data-seating-print-number]")?.value||"",includeNames=!!panel?.querySelector("[data-seating-print-names]")?.checked,selectedEvent=event();
     const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups to preview the print report.");popup.opener=null;
     try{const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(selectedEvent.id));
      if(!saved.sheet)throw Error("Save the Event Sheet first.");
+     if(saved.sheet.revision!==sheet.revision)throw Error("The saved revision changed. Refresh before printing.");
      openSeatingPrint(a.slice("seating-print-".length),saved.sheet.data?.seating||[],selectedEvent,saved.sheet,scope,number,popup,includeNames);
     }catch(err){popup.close();throw err;}return;
    }
@@ -1643,7 +1667,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  async function submit(ev){
   const form=ev.target;if(!form.matches("[data-ops-form]"))return;
-  ev.preventDefault();if(busy)return;busy=true;
+  ev.preventDefault();if(busy)return;if(yellowDraftInputs().length){showError(Error("Save Yellow Zone quantities first."));return;}busy=true;
   const x=Object.fromEntries(new FormData(form).entries()),kind=form.dataset.opsForm;
   const done=async(msg)=>{await refresh();say(msg,true);const region=host().querySelector("[data-ops-status]");if(region)region.textContent=msg;};
   try{
