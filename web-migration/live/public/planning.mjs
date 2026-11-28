@@ -1079,15 +1079,15 @@ const liveShiftRoles=["Floor waiter",...liveBarRoles,...M.specialistRoles];
 function staffRoleLabel(role){return role==="Floor waiter"?"Floor Staff":role==="Bar staff"?"Bar Staff":role;}
 function staffTimeSuggestion(e,role,count){
  const times=M.staffingTimingConfig(e.calc||{});
- const valid=x=>typeof x==="string"&&/^([01]\\d|2[0-3]):[0-5]\\d$/.test(x);
+ const valid=x=>typeof x==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
  const clock=(x,offset)=>{if(!valid(x))return "";const [h,m]=x.split(":").map(Number),n=(h*60+m+offset+1440)%1440;return [Math.floor(n/60),n%60].map(v=>String(v).padStart(2,"0")).join(":");};
  const bar=staffGroup(role)==="bar",special=M.specialistRoles.includes(role)&&!["Kitchen Porter","Flairtender"].includes(role);
  const first=[e.arrivalTime,times.breakfastStart,times.lunchStart,times.receptionStart,times.dinnerStart].find(valid)||"";
  const finish=[times.eventFinish,times.barClose,times.dinnerFinish,times.lunchEnd,times.breakfastEnd].find(valid)||"";
  const existing=M.suggestedShift(e,bar?"bar":"floor",count);
  const specialist=special?M.specialistShift(e,role):null;
- const start=specialist?.start||(bar?existing.start||clock(times.receptionStart,-15)||clock(first,-15):clock(first,-30));
- const end=specialist?.end||(bar?[times.barClose,times.eventFinish].find(valid)||"":finish);
+ const start=specialist?specialist.start:(bar?existing.start||clock(times.receptionStart,-15)||clock(first,-15):clock(first,-30));
+ const end=specialist?specialist.end:(bar?[times.barClose,times.eventFinish].find(valid)||"":finish);
  return {label:staffRoleLabel(role)+" shift",count:Number(count)>0?count:"",start,end,breakMinutes:0};
 }
 function staffShiftRow(shift={},primary=null,status="saved"){
@@ -1114,7 +1114,7 @@ function staffShiftRow(shift={},primary=null,status="saved"){
 }
 function staffRowRecord(value){
  const role=value("Role"),status=value("Draft");
- if(status==="pending")return null;
+ if(status==="pending"||status==="cleared")return null;
  if(!["active","saved"].includes(status)||!liveShiftRoles.includes(role))throw Error("Invalid staffing shift.");
  const count=value("Count")===""?NaN:Number(value("Count"));
  if(status==="active"&&!(count>0))throw Error("Enter a positive staff count for the new "+staffRoleLabel(role)+" shift.");
@@ -1132,9 +1132,9 @@ function readLiveStaffRows(f){
 function staffRowField(row,key){return row.querySelector('[name="allocation'+key+'"]');}
 function staffRowState(row,status){
  staffRowField(row,"Draft").value=status;
- const note=row.querySelector("[data-staff-row-status]");if(note)note.textContent=status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New / edited shift";
+ const note=row.querySelector("[data-staff-row-status]");if(note)note.textContent=status==="cleared"?"Cleared · not saved":status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New / edited shift";
  const apply=row.querySelector("[data-staff-apply]"),clear=row.querySelector("[data-staff-clear]");
- if(apply)apply.hidden=status!=="pending";if(clear)clear.hidden=status==="pending";
+ if(apply)apply.hidden=!["pending","cleared"].includes(status);if(clear)clear.hidden=["pending","cleared"].includes(status);
 }
 function updatePendingStaffRows(frm,e){
  for(const row of frm.querySelectorAll("[data-staff-primary]")){
@@ -1142,7 +1142,7 @@ function updatePendingStaffRows(frm,e){
   const i=row.dataset.staffPrimary,count=frm.elements["staff"+i]?.value??"";
   const suggestion=staffTimeSuggestion(e,staffRowField(row,"Role").value,count);
   for(const [key,v] of Object.entries({Count:suggestion.count,Start:suggestion.start,End:suggestion.end,Break:suggestion.breakMinutes}))staffRowField(row,key).value=v;
-  staffRowField(row,"Agency").value=frm.elements["roleAgency"+i]?.value||"";
+  if(row.dataset.agencyEdited!=="yes")staffRowField(row,"Agency").value=frm.elements["roleAgency"+i]?.value||"";
  }
 }
 function staffShifts(f,kind="floor"){
@@ -1168,7 +1168,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     const rates=role==="Finance"?table(["Agency contact","Role","Hourly rate","Single shift","Double shift"],
      state.staffRecords.filter(x=>x.id===s.managerId||Object.values(s.assignments||{}).includes(x.id)||s.teamId&&(x.agencyId===s.teamId||x.agency&&M.norm(x.agency)===M.norm(agencyName(s))))
       .map(x=>`<tr>${td(html(x.name))}${td(html(x.role))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}</tr>`).join("")||empty("No applicable rates are recorded.",5)):"";
-    show(title,header+timingSummary+rates+`<p>${flag(s.status)} · ${html(agencyName(s)||"No staffing agency assigned")}</p>`+
+    show(title,header+timingSummary+'<p class="notice">Read-only staffing view: your account cannot edit staffing for this event.</p>'+rates+`<p>${flag(s.status)} · ${html(agencyName(s)||"No staffing agency assigned")}</p>`+
       table(["Role","Required","Agency"],roles.filter(k=>E.staffCount(s,k)||roleAgency(s,k)).map(k=>`<tr>${td(html(k))}${td(E.staffCount(s,k))}${td(html(nameOf(state.teams,roleAgency(s,k)||s.teamId)))}</tr>`).join("")||empty("No staffing roles recorded for this event.",3))+
       suggestionMarkup(M.staffingSuggestions(state,e))+"<h3>Floor Staff shifts</h3>"+shiftTable(e.waiterShifts||[])+"<h3>Bar Staff shifts</h3>"+shiftTable(e.barShifts||[])+"<h3>Other and kitchen hourly shifts</h3>"+shiftTable(e.specialShifts||[])+"<h3>Chef pay shifts</h3>"+table(["Agency","Chef","Staff","Pay shift"],(s.chefAssignments||[]).map(x=>"<tr>"+td(html(nameOf(state.teams,x.agencyId||s.teamId)))+td(html(x.name||"—"))+td(x.count)+td(html(x.shift))+"</tr>").join("")||empty("No chef shifts recorded.",4)));
     return;
@@ -1216,7 +1216,7 @@ function staffCalcPanel(e,{legacy=false}={}){
       $("staff-calc-result").textContent="Calculating and saving…";
       if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
     },{save:legacy?"Calculate and save":"Save staffing",extra:button("Upload event sheet","event-sheet",e.id)});
-  const frm=$("active-form");bindStaffingControls(frm);refreshStaffLabour(frm);
+  const frm=$("active-form");frm.dataset.staffEventId=e.id;bindStaffingControls(frm);refreshStaffLabour(frm);
    const refresh=()=>{
      const candidate={...e,calc:configFrom(new FormData(frm))};
      const finish=$("staff-auto-dinner-finish");if(finish)finish.textContent=candidate.calc.dinnerFinish||"Enter dessert finish";
@@ -1225,8 +1225,9 @@ function staffCalcPanel(e,{legacy=false}={}){
    };
    const onEdit=ev=>{
      const target=ev.target,row=target.closest("[data-live-shift]");
-     if(row&&/^allocation(?:Count|Start|End|Break)$/.test(target.name||"")&&staffRowField(row,"Draft").value==="pending")staffRowState(row,"active");
-     if(target.hasAttribute("data-required-index")||/^roleAgency\\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
+     if(row&&target.name==="allocationAgency")row.dataset.agencyEdited="yes";
+     if(row&&/^allocation(?:Count|Start|End|Break)$/.test(target.name||"")&&["pending","cleared"].includes(staffRowField(row,"Draft").value))staffRowState(row,"active");
+     if(target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
      refreshStaffLabour(frm);
    };
    frm.addEventListener("input",onEdit);frm.addEventListener("change",onEdit);
@@ -1795,19 +1796,32 @@ host.addEventListener("click",ev=>{
     case "add-chef":if(e&&canEditEvent(e))$("chef-rows")?.insertAdjacentHTML("beforeend",chefRow());break;
     case "staff-use-suggestion":{
      const row=b.closest("[data-live-shift]"),frm=$("active-form");if(!row||!frm)break;
+     if(staffRowField(row,"Draft").value==="cleared"){
+      staffRowState(row,"pending");
+      const active=state.events.find(x=>x.id===frm.dataset.staffEventId);
+      if(active){
+       const calc={...active.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(k=>frm.elements[k]).map(k=>[k,frm.elements[k].value]))};
+       updatePendingStaffRows(frm,{...active,calc});
+      }
+     }
      staffRowState(row,"active");refreshStaffLabour(frm);staffRowField(row,"Count").focus();break;
     }
     case "staff-clear-shift":{
      const row=b.closest("[data-staff-primary]"),frm=$("active-form");if(!row||!frm)break;
      if(!confirm("Clear this primary shift from the draft? Required headcount and other shifts stay unchanged. Save staffing to confirm."))break;
      for(const k of ["Count","Start","End","Break"])staffRowField(row,k).value="";
-     staffRowState(row,"pending");refreshStaffLabour(frm);break;
+     staffRowState(row,"cleared");refreshStaffLabour(frm);break;
     }
     case "add-staff-shift":{
      if(!e||!canEditEvent(e)||rights.staffEdit===false||!["floor","bar","kitchen"].includes(sub))break;
      const frm=$("active-form"),targetRole=sub==="bar"?"Bar staff":sub==="kitchen"?"Kitchen Porter":"Floor waiter";
      const i=E.staffRoles(e.staffing).indexOf(targetRole),primary=frm?.querySelector('[data-staff-primary="'+i+'"]');
-     if(primary&&staffRowField(primary,"Draft").value==="pending"){
+     if(primary&&["pending","cleared"].includes(staffRowField(primary,"Draft").value)){
+      if(staffRowField(primary,"Draft").value==="cleared"){
+       staffRowState(primary,"pending");
+       const calc={...e.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(k=>frm.elements[k]).map(k=>[k,frm.elements[k].value]))};
+       updatePendingStaffRows(frm,{...e,calc});
+      }
       staffRowState(primary,"active");refreshStaffLabour(frm);staffRowField(primary,"Count").focus();break;
      }
      const target="staff-allocation-"+sub;
