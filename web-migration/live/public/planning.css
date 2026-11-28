@@ -700,6 +700,7 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .staff-live-table .staff-suggestion-cell button{font-size:11px;min-height:24px;padding:2px 4px;white-space:normal}
 .staff-live-table .staff-suggestion-cell strong{display:none}
 .staff-live-table .staff-required-row input{max-width:75px}
+.staff-live-table .staff-required-row input[type=time]{width:105px;min-width:105px;max-width:105px}
 
 .staff-compact-header{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:5px 0}
 .staff-compact-header label{flex:0 1 240px}
