@@ -239,6 +239,13 @@ export function hallRouteDecision(cells,routeForHall){
  const distinct=[...new Set(routes.map(r=>r.source))];
  return {routes,mixed:distinct.length>1,source:distinct.length===1?distinct[0]:""};
 }
+// Preview each hall independently, keeping venue quantities out of external order totals.
+export function routedHallDeliveries(cells,pack,reuse,sourceForHall){
+ return deliveryRows(cells,1,reuse).map(d=>{
+  const source=sourceForHall(d.hall),size=source==="Venue provided"?1:pack;
+  return {...d,source,pack:size,order:size>0?Math.ceil(d.qty/size):null};
+ });
+}
 export function reuseWithinHall(id,line,order){
  return order.reuseService!==false&&line.reuse===true&&(items[id][3]||items[id][0]==="Glass Ware");
 }
