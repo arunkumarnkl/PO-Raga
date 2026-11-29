@@ -222,7 +222,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td><input name="newSessionName" list="ops-create-session-options" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Dinner / Reception / custom" aria-label="Meal session name"></td>'+
    '<td><input name="newSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Number of guests"></td>'+
    '<td><input name="newSessionHall" maxlength="65" placeholder="Hall / room" value="'+esc(x.hall||"")+'"></td>'+
-   '<td><select name="newSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(y=>opt(y,y,x.pack||"No drinks")).join("")+'</select></td>'+
+   '<td><select name="newSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(y=>opt(y,({"No drinks":"No Drinks","Full":"Standard Soft","Table drinks":"Table Only","Reception":"Alcohol tier review required"})[y],x.pack||"No drinks")).join("")+'</select></td>'+
    '<td><button type="button" data-ops-action="remove-create-session" data-index="'+i+'" aria-label="Remove session">×</button></td></tr>');
   return header("New Event Sheet","Create directly without importing a Planning Sheet · Auto-synchronised with Weekly Planning")+
    '<div class="ops-work-actions">'+buttons([["cancel-new-event","Back to Event Sheet",false]])+'</div>'+
@@ -526,7 +526,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td><input name="eventSessionName" list="ops-event-session-master" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Session name" aria-label="Meal/session name"></td>'+
    '<td><input name="eventSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Guest quantity"></td>'+
    '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
-   '<td><select name="eventSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(v=>opt(v,v,x.pack||"No drinks")).join("")+'</select></td>'+
+   '<td><select name="eventSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(v=>opt(v,({"No drinks":"No Drinks","Full":"Standard Soft","Table drinks":"Table Only","Reception":"Alcohol tier review required"})[v],x.pack||"No drinks")).join("")+'</select></td>'+
    '<td><button type="button" data-ops-action="remove-event-session" data-index="'+i+'" aria-label="Remove meal session">×</button></td></tr>');
   const savedVenue=details.venueId??e.venueId??"";
   const options=state.createOptions?.venues||[];
