@@ -403,7 +403,7 @@ async function showProfile(profile){
  $("open-drinks-packages").hidden=!(can(profile,"recipeBook")||can(profile,"eventSheets","edit"));
  const kitchenOps=can(profile,"kitchenDashboard");
  const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance";
- const eventOps=adminOps||profile.policyRole==="Planner"||profile.planningRole==="Planner";
+ const eventOps=opsAccess&&can(profile,"eventSheets");
  $("open-menu-studio").hidden=!(can(profile,"menuAdmin","view")||(opsAccess&&basicMenuAccess(profile,can,location.origin)));
  for(const side of document.querySelectorAll('[data-ops-target="open-menu-studio"]'))side.hidden=$("open-menu-studio").hidden;
  $("open-event-print-studio").hidden=!(opsAccess&&linkedMenuAccess(profile,can,location.origin));
@@ -631,7 +631,7 @@ $("stored-po-type").addEventListener("change",e=>{if(e.target.value!=="Drinks"){
 $("open-planning-report").addEventListener("click",()=>openPlanningPanel("Report"));
 $("open-stock").addEventListener("click",()=>{if($("open-stock").hidden)return;showTool("ops-kitchen-workspace");operations.open("dispatch");});
 $("open-ops-kitchen").addEventListener("click",()=>{if($("open-ops-kitchen").hidden){if(!$("open-stock").hidden)$("open-stock").click();return;}showTool("ops-kitchen-workspace");operations.open("kitchen");});
-$("open-ops-event-sheet").addEventListener("click",async()=>{if($("open-ops-event-sheet").hidden)return;if(!$("open-planning").hidden){await openPlanningPanel("Plan");say("Select an event and open Event Sheet from its actions.",true);}else{showTool("ops-event-workspace");await operations.open("event");}});
+$("open-ops-event-sheet").addEventListener("click",async()=>{if($("open-ops-event-sheet").hidden)return;showTool("ops-event-workspace");await operations.open("event");});
 $("open-ops-finance").addEventListener("click",()=>{showTool("ops-finance-workspace");operations.open("finance");});
 $("open-ops-routing").addEventListener("click",()=>{$("open-admin-studio").click();document.querySelector('[data-admin-tab="ingredients"]')?.click();document.querySelector('[data-product-view="routing"]')?.click();});
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
