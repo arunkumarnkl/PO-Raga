@@ -614,7 +614,7 @@ $("open-food-recipes").addEventListener("click",async()=>{
  if(!can(signedIn,"recipeBook"))return;
  try{
   drinksPackages.close();recipeWorkspaceView="food";showTool("recipe-catalogue");
-  await foodBook.open();
+  foodBook.invalidate();await foodBook.open();
  }catch(e){say(e.message);}
 });
 
