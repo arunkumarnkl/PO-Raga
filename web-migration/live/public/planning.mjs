@@ -56,6 +56,7 @@ try{
   }
   if(role==="OPM")tab=workspaceMode?(cfg.initialTab||"Plan"):embedded?(adminPanels[cfg.section]||"Staff"):({report:"Report",stock:"Stock",dispatch:"Dispatch",build:"Build"})[section]||"Plan";
   if(workspaceMode&&cfg.initialTab==="Staffing"&&rights.staffView===true)tab="Staffing";
+  if(workspaceMode&&cfg.initialTab==="Build"&&cfg.plannerPO)tab="Build";
   if(workspaceMode&&(cfg.initialTab==="Report"||["CCLG","Linen","Furniture","Ice","Order history"].includes(cfg.initialTab)&&cfg.standaloneCCLG))tab=cfg.initialTab;
   if(!embedded)api("/api/po/workspace-settings").then(settings=>{document.documentElement.dataset.poTheme=["plum","sage","gold","grey","dark"].includes(settings.theme)?settings.theme:"grey";}).catch(()=>{});
 }
@@ -1646,10 +1647,41 @@ function printWeeklyPO(only=null){
   }).join("");
   window.print();
 }
+let poQueueSearch="",poQueueStatus="ready",poQueueKind="all";
+function poQueueReadiness(e,venue){
+ const missing=[];
+ if(!venue?.name||!e.venueId)missing.push("Venue");
+ if(!(e.sessions||[]).some(s=>Number(s.pax)>0))missing.push("Guest counts");
+ return {ready:missing.length===0,missing};
+}
+function poQueueTypes(e){
+ const kinds=[["Drinks",e.po,e.po?.status||"Not created"],...["CCLG","Linen","Furniture","Ice"].map(kind=>{const order=e[kind.toLowerCase()];return [kind,order,order?.finalised||order?.deliveries?.length?"Ready":order?"Draft":"Not created"];})];
+ return kinds.filter(([kind])=>poQueueKind==="all"||kind===poQueueKind);
+}
 function poList(){
-  const p=plan(),list=E.eventList(state,p);
-  return `<div class="bar"><h1>Build Drinks PO</h1><div class="tools"><a class="workspace-link" href="/?workspace=build">New PO without a planning event</a>${button("Print all saved weekly POs","print-weekly-po")}</div></div><p>${html(range(p))} · All calculations, overrides and supplier exports use the existing PO builder.</p>`+
-    table(["Date","Event","Status","Open"],list.map(e=>`<tr>${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}${td(flag(e.po?.status||"Not created"))}${td(button("Review packages","drinks-package",e.id))}</tr>`).join("")||empty("No events in this period.",4));
+ if(PMode==="year")PMode="month";
+ const period=viewPeriod(),events=E.eventList(state,period,true).filter(e=>role==="OPM"||editOwn(e));
+ const rows=events.map(e=>{const venue=E.venueFor(state,e),{ready,missing}=poQueueReadiness(e,venue),types=poQueueTypes(e),pending=types.some(x=>x[2]==="Not created"),review=types.some(x=>["Draft","Needs review","Deleted"].includes(x[2]));return {e,venue,ready,missing,types,pending,review};});
+ const q=poQueueSearch.toLowerCase(),matches=rows.filter(x=>(poQueueStatus==="all"||poQueueStatus==="ready"&&x.ready&&x.pending||poQueueStatus==="review"&&x.review||poQueueStatus==="waiting"&&!x.ready&&x.pending||poQueueStatus==="saved"&&!x.pending&&!x.review)&&(!q||[x.e.title,x.e.eventType,x.venue?.name].some(v=>String(v||"").toLowerCase().includes(q))));
+ const control=select("queue-kind","PO type",[["all","All PO types"],...["Drinks","CCLG","Linen","Furniture","Ice"].map(x=>[x,x])],poQueueKind,'id="po-queue-kind"');
+ const counts=[["ready","Ready to create",rows.filter(x=>x.ready&&x.pending).length],["review","Draft / review",rows.filter(x=>x.review).length],["waiting","Awaiting inputs",rows.filter(x=>!x.ready&&x.pending).length],["saved","Saved POs",rows.filter(x=>!x.pending&&!x.review).length],["all","All events",rows.length]];
+ const cards=matches.map(({e,venue,ready,missing,types})=>{
+  const title=e.title||e.eventType||venue?.name||"Event";
+  const actions=types.map(([kind,order,status])=>{
+   const allowed=kind==="Drinks"?cfg.plannerPO&&((role==="OPM"||editOwn(e))):canCCLG(e);
+   const actionable=allowed&&(order||ready)&&status!=="Deleted";
+   const label=order?"Open "+kind+" PO":"Create "+kind+" PO";
+   const action=actionable?(kind==="Drinks"?button(label,"po",e.id,"secondary"):button(label,"match-cclg",e.id+"|"+kind,"secondary")):"";
+   return '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><strong>'+html(kind)+'</strong> '+flag(status)+' '+action+(kind==="Drinks"&&!order&&ready&&cfg.eventTasks?.().packages&&canEditEvent(e)?button("Review packages","event-task",e.id+"|packages","quiet"):"")+'</div>';
+  }).join("");
+  return '<article style="padding:10px 0;border-bottom:1px solid var(--line,#d4d4d4);display:grid;grid-template-columns:minmax(170px,1fr) minmax(220px,2fr);gap:12px"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:3px 0">'+html(title)+'</h3><div>'+html(venue?.name||"Venue not set")+'</div><small>'+html((e.sessions||[]).map(s=>s.name+" · "+s.pax).join(" / "))+'</small><div>'+html(ready?"Planning inputs ready":"Awaiting "+missing.join(", "))+'</div></div><div style="display:grid;gap:4px">'+actions+'</div></article>';
+ }).join("");
+ const independent=cfg.createCCLG||cfg.createDrinks?'<section class="panel" style="padding:12px"><h2>Standalone PO</h2><p class="muted">Create a separate order without selecting an event. Existing matching and reconciliation rules still apply.</p><div class="tools">'+(cfg.createDrinks?button("Drinks","new-standalone-drinks","","primary"):"")+(cfg.createCCLG&&cfg.standaloneCCLG?["CCLG","Linen","Furniture","Ice"].map(kind=>button(kind,"new-cclg",kind)).join(""):"")+'</div></section>':"";
+ return '<div class="bar"><h1>Purchase Orders</h1><div class="tools"><select id="plan-mode" aria-label="PO period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="PO week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","po-queue-refresh")+'</div></div>'+
+ '<p class="muted">Review planning inputs before saving a PO. Package approval, quantities, routing and supplier checks remain in the existing calculators.</p>'+
+ '<div class="tools">'+counts.map(([key,label,count])=>button(label+" ("+count+")","po-queue-status",key,poQueueStatus===key?"primary":"secondary")).join("")+'</div>'+
+ '<div class="tools">'+control+'<label>Search <input type="search" id="po-queue-search" value="'+html(poQueueSearch)+'" placeholder="Event or venue"></label></div>'+
+ '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start"><section class="panel" style="padding:12px;min-width:0"><h2>Available events · '+matches.length+'</h2>'+(cards||'<p class="muted">No events match. Choose another period or status.</p>')+'</section>'+independent+'</div>';
 }
 async function loadStandalone(){
  if(!cfg.standaloneCCLG)return;
@@ -1722,6 +1754,7 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furnitur
    },{save:"Continue to calculation"});
 }
 function cclgList(){
+ if(workspaceMode&&tab!=="Order history"){poQueueKind=tab;return poList();}
  const p=plan(),history=tab==="Order history",kind=history?archiveKind:tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":tab==="Ice"?"Ice":"CCLG",key=kind==="Linen"?"linen":kind==="Furniture"?"furniture":kind==="Ice"?"ice":"cclg";
  const list=(history?state.events.filter(e=>e[key]):E.eventList(state,p)).filter(e=>!history||!archiveVenue||M.norm(E.venueFor(state,e)?.name)===archiveVenue);
  const orders=(standaloneOrders||[]).filter(o=>(o.kind||"CCLG")===kind&&(!history||!archiveVenue||M.norm(o.venue)===archiveVenue));
@@ -1839,6 +1872,9 @@ host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
   const op=b.dataset.op, [id,sub]=String(b.dataset.id||"").split("|"), e=event(id);
   switch(op){
+   case "po-queue-refresh":void refreshPlanning();break;
+   case "po-queue-status":if(["all","ready","review","waiting","saved"].includes(id)){poQueueStatus=id;render();}break;
+   case "new-standalone-drinks":if(cfg.createDrinks)cfg.onStandaloneDrinks?.();break;
    case "staffing-refresh":void refreshPlanning();break;
     case "staffing-filter":if(["ready","planned","waiting","all"].includes(id)){staffingFilter=id;render();}break;
     case "staffing-profiles":if(["agency","kitchen","managers"].includes(id)){staffingProfiles=id;staffingProfileSearch="";render();}break;
@@ -2009,6 +2045,8 @@ host.addEventListener("change",async ev=>{
     try{await api("/api/planning/access",{userId:t.dataset.member,role:t.value});load(await api(),current);render();say("Account access updated.");}
     catch(e){render();say(e.message);}finally{busy=false;}
   }
+  else if(t.id==="po-queue-kind"){poQueueKind=t.value;render();}
+  else if(t.id==="po-queue-search"){poQueueSearch=t.value;render();}
   else if(t.id==="staffing-search"){staffingSearch=t.value;render();}
   else if(t.id==="staffing-profile-search"){staffingProfileSearch=t.value;render();}
   else if(t.id==="active-plan"&&byId(state.plans,t.value)){state.selected=t.value;stable.selected=t.value;month=plan().start.slice(0,7);year=month.slice(0,4);render();}
@@ -2079,8 +2117,9 @@ return {
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
   if(next==="Report"&&!canReport())throw Error("Your account does not have Reports access.");
   if(next==="Staffing"&&rights.staffView!==true)throw Error("Your account does not have Staffing access.");
-  if(!["Plan","Report","Staffing"].includes(next)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
-  close();if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
+  if(next==="Build"&&!cfg.plannerPO)throw Error("Your account does not have Purchase Orders access.");
+  if(!["Plan","Report","Staffing"].includes(next)&&!(next==="Build"&&cfg.plannerPO)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
+  close();if(next==="Build")poQueueKind="all";if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
   close();await refreshPlanning(selectedPlan||state.selected);
