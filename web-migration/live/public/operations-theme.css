@@ -1121,3 +1121,37 @@ body.ops-unified #workspace #recipe-catalogue .food-menu-section .food-menu-line
 /* Three-column desktop menu view; avoid clipping on narrow screens. */
 @media(max-width:1000px){body.ops-unified #workspace #recipe-catalogue :is(.food-menu-gallery,.food-menu-sections){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){body.ops-unified #workspace #recipe-catalogue :is(.food-menu-gallery,.food-menu-sections){grid-template-columns:minmax(0,1fr)}}
+
+/* Calculation-first PO workspace: table remains the primary work surface. */
+body.ops-unified #workspace #po-build-tabs button{min-height:30px;padding:5px 8px!important;border-radius:4px!important;font-weight:600}
+body.ops-unified #workspace #po-build-tabs button[aria-selected=true]{background:#24547b!important;color:white!important}
+body.ops-unified #workspace #po-build-tabs button span{margin-right:5px;font-size:14px}
+body.ops-unified #workspace #po-live-main .po-session-workbench{display:flex;align-items:center;gap:8px;margin-bottom:6px;padding:5px 0;border-bottom:1px solid #cbd5e1;flex-wrap:wrap}
+body.ops-unified #workspace #po-package-session-summary{flex:1 1 560px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+body.ops-unified #workspace .po-session-mini{min-width:0;padding:4px 7px;border-left:3px solid #7199ba;line-height:1.25}
+body.ops-unified #workspace .po-session-mini strong,body.ops-unified #workspace .po-session-mini small{display:block;overflow-wrap:anywhere;font-size:11px}
+body.ops-unified #workspace #po-calc-input-panel[hidden]{display:none!important}
+body.ops-unified #workspace .po-session-filters{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+body.ops-unified #workspace .po-session-filters button{padding:4px 8px!important;font-size:11px}
+body.ops-unified #workspace .po-session-filters button[aria-pressed=true]{background:#24547b!important;color:#fff!important;border-color:#24547b!important}
+body.ops-unified #workspace #po-order-table{grid-template-columns:minmax(0,1fr)!important;gap:5px;min-width:0}
+body.ops-unified #workspace #po-order-table .po-category-table{overflow-x:auto;min-width:0}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table{display:table!important;table-layout:fixed;min-width:790px;width:100%;border-collapse:collapse}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table thead{display:table-header-group!important}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table tbody{display:table-row-group!important}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table tr{display:table-row!important}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table :is(th,td){display:table-cell!important;padding:3px 5px!important;vertical-align:middle;border-bottom:1px solid #d8dde4}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table td:before{content:none!important}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-product-col{width:auto;min-width:160px;white-space:normal}
+body.ops-unified #workspace #po-live-main #po-order-table .po-product-line{display:block}
+body.ops-unified #workspace #po-live-main #po-order-table .po-product-name{white-space:normal;overflow-wrap:anywhere}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-num{width:52px;text-align:right}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-calculated-total{width:66px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-order-qty{width:68px}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-unit-col{width:58px;font-size:11px}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-source-col{width:126px}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-row-action{width:76px}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-category-header th{width:auto;background:#e1eaf3!important;color:#132d43!important}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-category-header button{color:#132d43!important}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table input[type=number]{min-height:23px!important;height:23px!important;font-size:12px}
+@media(max-width:720px){body.ops-unified #workspace #po-package-session-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
