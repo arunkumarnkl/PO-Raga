@@ -1,7 +1,69 @@
 /* Food Recipe Book reads ms_dishes (Menu Studio canonical dish IDs).
    Menu collections hold references, never copied dish/allergen values. */
+// Both Dish Master screens share one category-grouped, revision-safe spreadsheet view.
+export function dishGridGroups(rows,category=""){
+ const groups=new Map();
+ for(const d of rows){const name=d.category||"Uncategorised";if(category&&name!==category)continue;if(!groups.has(name))groups.set(name,[]);groups.get(name).push(d);}
+ return [...groups].sort(([a],[b])=>a.localeCompare(b,"en-GB")).map(([category,items])=>({category,items:items.slice().sort((a,b)=>String(a.subcategory||"").localeCompare(String(b.subcategory||""),"en-GB")||String(a.name||"").localeCompare(String(b.name||""),"en-GB")||String(a.id).localeCompare(String(b.id)))}));
+}
+export function renderDishGrid(rows,{canEdit=false,canDelete=false,onSave,onDelete}={}){
+ const make=(tag,value)=>{const e=document.createElement(tag);if(value!=null)e.textContent=String(value);return e;};
+ const btn=(label,fn)=>{const b=make("button",label);b.type="button";b.className="secondary";b.addEventListener("click",fn);return b;};
+ const root=make("section"),toolbar=make("div"),category=make("select"),pageText=make("small"),region=make("div"),notice=make("p");
+ root.className="dish-master-grid";toolbar.className="ops-work-actions";region.style.overflowX="auto";notice.setAttribute("role","status");
+ category.setAttribute("aria-label","Dish category");category.append(new Option("All categories",""));
+ for(const g of dishGridGroups(rows))category.append(new Option(g.category+" ("+g.items.length+")",g.category));
+ let page=0,editing="",busy=false;const size=100;
+ const cols=[["name","Dish name"],["category","Category"],["subcategory","Subcategory"],["desc","Description"],["dietaryType","Dietary"],["allergens","Allergens"],["mayContain","May contain"],["additionalDietaryLabels","Additional dietary labels"],["otherDietaryDetails","Dietary notes"]];
+ const arrayFields=new Set(["allergens","mayContain","additionalDietaryLabels"]);
+ const value=(d,k)=>arrayFields.has(k)?(d[k]||[]).join(", "):String(d[k]??"");
+ const previous=btn("Previous",()=>{if(!editing&&!busy){page--;draw();}}),next=btn("Next",()=>{if(!editing&&!busy){page++;draw();}});
+ toolbar.append(category,previous,pageText,next);root.append(toolbar,notice,region);
+ category.addEventListener("change",()=>{if(editing||busy)return;page=0;draw();});
+ function draw(){
+  region.replaceChildren();const groups=dishGridGroups(rows,category.value),total=groups.reduce((sum,g)=>sum+g.items.length,0),pages=Math.max(1,Math.ceil(total/size));page=Math.max(0,Math.min(page,pages-1));
+  pageText.textContent=total+" dishes · Page "+(page+1)+" of "+pages;previous.disabled=!!editing||busy||page===0;next.disabled=!!editing||busy||page+1>=pages;category.disabled=!!editing||busy;
+  const table=make("table");table.style.cssText="border-collapse:collapse;width:100%;min-width:1320px;font-size:12px;text-align:left;";const head=make("thead"),hr=make("tr");
+  for(const label of ["#",...cols.map(x=>x[1]),"Actions"]){const th=make("th",label);th.scope="col";th.style.cssText="position:sticky;top:0;background:var(--panel,#fff);border:1px solid #b7c0ca;padding:5px;white-space:nowrap;";hr.append(th);}
+  head.append(hr);table.append(head);let index=0;
+  const cell=(v)=>{const td=make("td",v);td.style.cssText="border:1px solid #b7c0ca;padding:4px 6px;vertical-align:top;";return td;};
+  for(const group of groups){
+   const offset=index;index+=group.items.length;const visible=group.items.slice(Math.max(0,page*size-offset),Math.max(0,Math.min(group.items.length,(page+1)*size-offset)));
+   if(!visible.length)continue;
+   const body=make("tbody"),heading=make("tr"),th=make("th",group.category+" · "+group.items.length+" dishes");th.colSpan=cols.length+2;th.scope="rowgroup";th.style.cssText="background:#e1e9f4;color:#18263b;text-align:left;padding:6px;border:1px solid #b7c0ca;";heading.append(th);body.append(heading);
+   visible.forEach((d,i)=>{
+    const row=make("tr"),active=editing===d.id,inputs={};row.append(cell(offset+Math.max(0,page*size-offset)+i+1));
+    for(const [key,label] of cols){
+     const td=cell(active?"":key==="dietaryType"?(value(d,key)||"not_specified").replaceAll("_"," "):value(d,key));
+     if(active){let input;if(key==="dietaryType"){input=make("select");for(const v of ["not_specified","vegetarian","vegan"])input.append(new Option(v.replaceAll("_"," "),v));input.value=d[key]||"not_specified";}else{input=make(key==="desc"||arrayFields.has(key)?"textarea":"input");if(input.tagName==="TEXTAREA")input.rows=2;input.value=value(d,key);input.maxLength=key==="name"?180:key==="category"||key==="subcategory"?100:key==="otherDietaryDetails"?400:3000;}input.setAttribute("aria-label",label+" for "+d.name);input.style.cssText="width:100%;min-width:95px;box-sizing:border-box;font:inherit;";input.disabled=busy;inputs[key]=input;td.append(input);}
+     row.append(td);
+    }
+    const actions=cell("");actions.style.whiteSpace="nowrap";
+    if(active){
+     actions.append(btn("Save",async()=>{
+      if(busy)return;const dish={...d};for(const [key] of cols)dish[key]=arrayFields.has(key)?inputs[key].value.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean):inputs[key].value.trim();
+      if(!dish.name||!dish.category){notice.textContent="Dish name and category are required.";return;}
+      busy=true;for(const control of row.querySelectorAll("button,input,textarea,select"))control.disabled=true;
+      try{await onSave(d,dish);editing="";notice.textContent="Dish saved.";if(root.isConnected)draw();}
+      catch(e){notice.textContent=e.message||"Dish could not be saved.";for(const control of row.querySelectorAll("button,input,textarea,select"))control.disabled=false;}
+      finally{busy=false;if(root.isConnected&&!editing)draw();}
+     }),btn("Cancel",()=>{if(!busy){editing="";notice.textContent="";draw();}}));
+    }else{
+     if(canEdit&&onSave){const edit=btn("Edit",()=>{if(!editing&&!busy){editing=d.id;notice.textContent="Editing "+d.name;draw();}});edit.disabled=!!editing||busy;actions.append(edit);}
+     if(canDelete&&onDelete){const del=btn("Delete",async()=>{if(editing||busy||!window.confirm("Delete "+d.name+" from the active Dish Master? It will be archived; historical event menu copies remain."))return;busy=true;del.disabled=true;try{await onDelete(d);notice.textContent="Dish archived.";}catch(e){notice.textContent=e.message||"Dish could not be deleted.";}finally{busy=false;if(root.isConnected)draw();}});del.disabled=!!editing||busy;actions.append(del);}
+     if(!canEdit&&!canDelete)actions.append(make("small","View only"));
+    }
+    row.append(actions);body.append(row);
+   });
+   table.append(body);
+  }
+  if(total)region.append(table);else region.append(make("p","No dishes match this category."));
+ }
+ draw();return root;
+}
+
 export function mountFoodRecipeBook({call,$,say}){
- let canEdit=false,expanded="";
+ let canEdit=false,expanded="",dishAccess={canEdit:false,canDelete:false},loadEpoch=0;
  let dishes=[],menus=[],loaded=false,mode="menus",search="";
  const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=String(text);return e;};
  const root=()=>$("food-recipe-results");
@@ -20,14 +82,11 @@ export function mountFoodRecipeBook({call,$,say}){
   return section;
  };
  function dishList(list){
-  const grid=node("div","food-recipe-grid");
-  for(const d of list){
-   const card=node("article","recipe-card food-recipe-card");
-   card.append(detail(d));
-   if(d.category)card.append(node("small","food-recipe-course",d.category+(d.subcategory?" · "+d.subcategory:"")));
-   grid.append(card);
-  }
-  return grid;
+  return renderDishGrid(list,{...dishAccess,onSave:async(d,dish)=>{
+   await call("/api/menu/admin/dishes/"+encodeURIComponent(d.id),"PATCH",{expectedRevision:d.revision,dish});loaded=false;await open();
+  },onDelete:async d=>{
+   await call("/api/menu/admin/dishes/"+encodeURIComponent(d.id),"DELETE",{expectedRevision:d.revision});loaded=false;await open();
+  }});
  }
  const confirmed=r=>["Exact Match","Admin confirmed"].includes(r.matchStatus)&&!!r.dishId;
  function button(label,action){
@@ -135,17 +194,21 @@ export function mountFoodRecipeBook({call,$,say}){
   $("recipe-drinks-panel").hidden=true;
   $("recipe-food-panel").hidden=false;
   if(!loaded){
+   const ticket=++loadEpoch;dishAccess={canEdit:false,canDelete:false};
    try{
     const first=await call("/api/menu/food-catalog?limit=150&offset=0");
-    dishes=[...(first.items||[])];
+    if(ticket!==loadEpoch)return;
+    const fresh=[...(first.items||[])];
     const total=Math.min(10000,first.total||0);
-    while(dishes.length<total){
-     const next=await call("/api/menu/food-catalog?limit=150&offset="+dishes.length);
-     if(!(next.items||[]).length)break;
-     dishes.push(...next.items);
+    while(fresh.length<total){
+     const next=await call("/api/menu/food-catalog?limit=150&offset="+fresh.length);
+     if(ticket!==loadEpoch)return;
+     if(!(next.items||[]).length)throw Error("Incomplete Dish Master; refresh before editing.");
+     fresh.push(...next.items);
     }
     const joined=await call("/api/menu/food-collections");
-    menus=joined.menus||[];canEdit=joined.canEdit;
+    if(ticket!==loadEpoch)return;
+    dishes=fresh;dishAccess={canEdit:first.dishAccess?.canEdit===true,canDelete:first.dishAccess?.canDelete===true};menus=joined.menus||[];canEdit=joined.canEdit;
     loaded=true;
    }catch(e){say("Food Dish Master: "+e.message);text("food-recipe-count","Cannot load the linked Food Dish Master.");return;}
   }
@@ -158,5 +221,5 @@ export function mountFoodRecipeBook({call,$,say}){
  filter()?.addEventListener("input",e=>{search=e.target.value.trim();render();});
  $("recipe-tab-food")?.addEventListener("click",open);
  $("recipe-tab-drinks")?.addEventListener("click",drinks);
- return {open,drinks,invalidate:()=>{loaded=false;dishes=[];menus=[];}};
+ return {open,drinks,invalidate:()=>{loadEpoch++;loaded=false;dishes=[];menus=[];canEdit=false;dishAccess={canEdit:false,canDelete:false};root()?.replaceChildren();}};
 }
