@@ -105,4 +105,27 @@ test("Fixed Event Sheet navigation scrolls to sections while retaining one live 
 
 test("All normal logins open a single dashboard; Planning tabs never embed it",()=>{const app=text("../public/app.mjs"),css=text("../public/operations-theme.css");assert.match(app,/function openDashboardHome\(\)\{[\s\S]*?showTool\("dashboard-home"\);dashboard\.open\(signedIn\)/);assert.match(app,/else openDashboardHome\(\);/);assert.match(app,/\$\("open-dashboard"\)\.addEventListener\("click",\(\)=>openDashboardHome\(\)\)/);assert.doesNotMatch(app,/ops-planning-home-summary|\$\("dashboard-home"\)\.hidden\s*=/);assert.doesNotMatch(css,/ops-planning-home-summary/);});
 
-test("Portfolio is hosted once within the main dashboard, never in an independent workspace",()=>{const page=text("../public/index.html"),app=text("../public/app.mjs");assert.ok(page.indexOf('id="dashboard-portfolio-root"')>page.indexOf('id="dashboard-home"'));assert.ok(page.indexOf('id="dashboard-portfolio-root"')<page.indexOf('id="ops-event-progress"'));assert.doesNotMatch(page,/id="ops-portfolio-workspace"/);assert.match(app,/dashboard\.open\(signedIn\);portfolioUI\.open\(signedIn\)/);});
+test("Event deliverables are hosted once within Weekly Planning and legacy navigation redirects",()=>{
+ const page=text("../public/index.html"),app=text("../public/app.mjs"),dash=text("../public/operations-dashboard.mjs");
+ assert.equal((page.match(/id="dashboard-portfolio-root"/g)||[]).length,1);
+ assert.match(page,/<section id="planning-workspace"[^>]*><div id="planning-host"><\/div><section id="dashboard-portfolio-root"/);
+ assert.doesNotMatch(page,/data-ops-module="portfolio"|id="ops-portfolio-workspace"/);
+ assert.match(app,/if\(tab==="Plan"&&signedIn\?\.portfolioRole\)/);
+ assert.match(app,/if\(!can\(signedIn,"planning"\)&&signedIn\.portfolioRole\)/);
+ assert.match(app,/if\(\["portfolio","tasks","my-tasks","allocation"\]\.includes\(workspace\)\)/);
+ assert.match(dash,/if\(module==="portfolio"\)return false/);
+});
+test("Dedicated staffing entry retains the permission-checked event shift editor and profile sources",()=>{
+ const app=text("../public/app.mjs"),planning=text("../public/planning.mjs");
+ assert.match(app,/\$\("open-staffing"\)\.addEventListener\("click",async\(\)=>\{if\(\$\("open-staffing"\)\.hidden\)return;await openPlanningPanel\("Staffing"\)/);
+ assert.match(planning,/tab==="Staffing"\?staffingWorkspace\(\)/);
+ assert.match(planning,/if\(next==="Staffing"&&rights\.staffView!==true\)throw Error/);
+ assert.match(planning,/api\("\/api\/ops\/event-sections"\)/);
+ assert.match(planning,/const ready=saved&&validSessions\.length>0/);
+ assert.match(planning,/E\.staffingCompletion\(e\)/);
+ assert.match(planning,/case "bar-staffing":case "staffing":if\(e&&rights\.staffView!==false\)/);
+ assert.match(planning,/state\.teams\|\|\[\]/);
+ assert.match(planning,/state\.staffRecords\|\|\[\]/);
+ assert.match(planning,/state\.managers\|\|\[\]/);
+ assert.match(planning,/Availability is not confirmed by this list/);
+});
