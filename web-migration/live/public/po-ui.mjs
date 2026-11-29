@@ -2,7 +2,7 @@ import {can} from "./permissions.mjs";
 import {packagePOPrefill} from "./drinks-package-master.mjs";
 import "./planning-engine.mjs";
 // Live Split purchase workspace. All purchasing decisions are calculated by the Worker.
-export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
+export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onOpenQueue}){
  const permitted=(feature,action)=>can(getProfile(),feature,action);
  const canSave=()=>!readOnlyOrder&&permitted("orders",savedDraft?"edit":"add");
  let readOnlyOrder=false;
@@ -1509,7 +1509,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    else renderPlanningContext();
   }else await openNew(context);
  }
- $("open-po").addEventListener("click",()=>openNew());
+ $("open-po").addEventListener("click",()=>onOpenQueue?onOpenQueue():openNew());
  $("po-start-new").addEventListener("click",()=>{
   if(dirty&&options&&!window.confirm("Start a new Drinks PO? Save the current draft before continuing to avoid losing unsaved changes."))return;
   openNew();
@@ -1693,7 +1693,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    liveStatus("Ready to calculate");showAlcohol();showSoftPackage();updateHallControls();
  }
  window.addEventListener("pageshow",event=>{if(event.persisted){resetWorkspace();showTool(null);}});
- return {reset:resetWorkspace,setNavigation,openPlanning,
+ return {reset:resetWorkspace,setNavigation,openPlanning,openNew,
   resume(){
    if(!options)return openNew();
    showTool("po-workspace");
