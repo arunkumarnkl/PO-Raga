@@ -14,8 +14,7 @@ test("Event Sheet is offered in sidebar and dashboard with role-gated links",()=
 test("dashboard refresh respects Event Sheet role visibility instead of hiding it",()=>{
  const dash=text("../public/operations-dashboard.mjs");
  assert.match(dash,/module==="event"/);
- assert.match(dash,/profile\.policyRole==="Planner"/);
- assert.match(dash,/profile\.planningRole==="Planner"/);
+ assert.match(dash,/if\(module==="event"\)return can\(profile,"eventSheets"\)/);
  assert.match(dash,/profile\.role==="Admin"/);
  const app=text("../public/app.mjs");
  assert.match(app,/\["open-ops-event-sheet",eventOps\]/);
@@ -128,4 +127,19 @@ test("Dedicated staffing entry retains the permission-checked event shift editor
  assert.match(planning,/state\.staffRecords\|\|\[\]/);
  assert.match(planning,/state\.managers\|\|\[\]/);
  assert.match(planning,/Availability is not confirmed by this list/);
+});
+
+test("Event Sheet and Purchase Orders open dedicated permission-scoped queues",()=>{
+ const app=text("../public/app.mjs"),ops=text("../public/operations-workspaces.mjs"),api=text("../ops-core.mjs"),planning=text("../public/planning.mjs");
+ assert.match(app,/\$\("open-ops-event-sheet"\)\.addEventListener\("click",async\(\)=>\{if\(\$\("open-ops-event-sheet"\)\.hidden\)return;showTool\("ops-event-workspace"\);await operations\.open\("event"\)/);
+ assert.match(ops,/call\("\/api\/ops\/event-queue"\)/);
+ assert.match(api,/if\(!permitted\(session,"eventSheets"\)\|\|!/);
+ assert.match(api,/canEdit:canPlannerEdit\(session,access,e\)/);
+ assert.match(api,/canStaff=permitted\(session,"staffTiming"\)/);
+ assert.match(ops,/Staffing alerts &amp; activity/);
+ assert.match(app,/void openPlanningPanel\("Build"\)/);
+ assert.match(planning,/tab==="Build"\?poList\(\)/);
+ assert.match(planning,/E\.eventList\(state,period,true\)\.filter\(e=>role==="OPM"\|\|editOwn\(e\)\)/);
+ assert.match(planning,/case "new-standalone-drinks":if\(cfg\.createDrinks\)/);
+ assert.match(planning,/function poQueueReadiness/);
 });
