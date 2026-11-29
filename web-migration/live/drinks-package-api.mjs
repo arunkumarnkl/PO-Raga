@@ -15,7 +15,7 @@ export async function packageOptions(db){
  const recipeOptions=recipeMatrix(data.recipe,products).recipes.map(x=>({id:"recipe:"+x.name,label:x.name,category:x.category}));
  return {products:productOptions,recipes:recipeOptions};
 }
-function addRecipeChoices(packages,options){
+export function addRecipeChoices(packages,options){
  for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>String(r.category).toLowerCase().replace(/s$/,"")===(g.id==="mocktails"?"mocktail":"cocktail")).map(r=>({label:r.label,ref:r.id}));
  return packages;
 }
@@ -31,7 +31,8 @@ export async function clientDrinksModel(db,eventId,sessions){
 }
 export async function drinksPackageRoute(request,env,session,csrfOkay,access){
  const db=env.DB,method=request.method,admin=session.role==="Admin",editor=admin||access.role==="Planner"&&can(session,"eventSheets","edit");
- if(!admin&&!can(session,"recipeBook")&&!editor)return fail("ROLE_FORBIDDEN",403);
+ const poReader=method==="GET"&&new URL(request.url).pathname==="/api/drinks-packages"&&can(session,"orders");
+ if(!admin&&!can(session,"recipeBook")&&!editor&&!poReader)return fail("ROLE_FORBIDDEN",403);
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  try{
   const path=new URL(request.url).pathname;
