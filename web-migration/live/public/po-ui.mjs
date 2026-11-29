@@ -1,8 +1,8 @@
 import {can} from "./permissions.mjs";
-import {packagePOPrefill} from "./drinks-package-master.mjs";
+import {packagePOPrefill,eventPackageRows} from "./drinks-package-master.mjs";
 import "./planning-engine.mjs";
 // Live Split purchase workspace. All purchasing decisions are calculated by the Worker.
-export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onOpenQueue}){
+export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onOpenQueue,onOpenPackages}){
  const permitted=(feature,action)=>can(getProfile(),feature,action);
  const canSave=()=>!readOnlyOrder&&permitted("orders",savedDraft?"edit":"add");
  let readOnlyOrder=false;
@@ -1419,6 +1419,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const link=el("a","Back to this planning period");link.href="/planning.html?plan="+encodeURIComponent(event.planId);
   panel.append(link,el("p",(planningContext.syncMessage?planningContext.syncMessage+" ":"")+"Planning event "+(event.no||"—")+" · "+venue.name+(venue.hire?" · "+venue.hire:"")));
   if(event.sessions?.length)panel.append(el("p","Planning headcounts: "+event.sessions.map(s=>s.name+" · "+s.pax+" pax").join(" | ")));
+  panel.append(el("p","Shared package selection: "+eventPackageRows(event).map(s=>s.session+" · "+s.label).join(" | ")));
+  if(!event.approvedDrinksPackages)panel.append(el("p","Package selection has not been approved. Legacy service modes are retained for compatibility; confirm the named package before issue."));
+  if(onOpenPackages){const b=el("button","Review unified Drinks Packages");b.type="button";b.className="secondary";b.onclick=()=>{if(dirty&&!window.confirm("Open package selection? Save current PO edits first to retain them."))return;onOpenPackages(event);};panel.append(b);}
+  if(event.approvedDrinksPackages?.items?.length)panel.append(el("p","Named package procurement requires product and quantity reconciliation. Generic formulas may include different default items; review before issue."));
   const facilities=Object.entries(venue.facilities||{}).filter(([,v])=>v.status&&v.status!=="Unknown");
   if(facilities.length)panel.append(el("p",facilities.map(([key,v])=>key+" — "+v.status+(v.amount!==null&&v.amount!==undefined&&v.amount!==""?" ("+v.amount+")":"")).join(" · ")));
   if(["Dry Hire","Only Linen"].includes(venue.hire)||venue.facilities?.CCLG?.status==="Not provided")panel.append(el("p","CCLG to order. Check the planning sheet for the assigned supplier."));
@@ -1458,7 +1462,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   $("po-contact-phone").value=e.dayPhone||(!e.dayName||e.dayContactId?assignedContact?.phone:"")||"";
   $("po-contact-status").textContent=value("po-contact-name")?"Contact prefilled from Planning.":"Select a planner/contact or enter the details manually.";
   $("po-export-contact").value=contactText();
-  const packageKey=meal=>meal==="Breakfast"||meal==="Lunch"?"Breakfast + Lunch":meal;
+  const packageRows=eventPackageRows(e);
   for(const meal of ["Default","Breakfast","Lunch","Reception","Dinner"]){
    const session=e.sessions.find(x=>x.name.toLowerCase()===meal.toLowerCase()),input=$("po-hall-"+meal);
    // The planning record may include separate halls and guest counts per meal.
@@ -1466,13 +1470,12 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(meal==="Default"||meal==="Reception")continue;
    const id={Breakfast:"po-b",Lunch:"po-l",Dinner:"po-d"}[meal];
    $(id).value=session?.pax||0;
-   const pkg=e.drinkPackages?.[meal]||e.drinkPackages?.[packageKey(meal)];
-   const mode=pkg?.base==="Soft Drink Package"?"Full":pkg?.base==="Table Drink Package"?"TableOnly":"None";
+   const mode=packageRows.find(x=>x.session===meal)?.mode||"None";
    if(mode!==packageMode(meal))delete reviewedJuices[meal];
    $("po-soft-"+meal).value=mode==="Full"?"yes":"no";
    $("po-table-only-"+meal).value=mode==="TableOnly"?"yes":"no";
   }
-  const alcPax=e.sessions.filter(x=>(e.drinkPackages?.[x.name]||e.drinkPackages?.[packageKey(x.name)])?.alcohol).map(x=>x.pax);
+  const alcPax=packageRows.filter(x=>x.alcohol).map(x=>x.pax);
   $("po-alcohol-enabled").value=alcPax.length?"yes":"no";
   $("po-alcohol-guests").value=alcPax.length?Math.max(...alcPax):"";
   if(e.approvedDrinksPackages){
