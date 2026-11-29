@@ -131,7 +131,7 @@ export function blueDispatchPrint(data,id=""){
 export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEventTask,canEventTask=()=>false}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
-  copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
+  eventQueue:false,queueEvents:[],queueCanCreate:false,queuePeriod:"week",queueDate:currentDate(),queueFilter:"all",queueSearch:"",queuePage:0,copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
  let busy=false,eventLoadEpoch=0,blueEpoch=0,blueBusy=false,timingClean=null;
  const host=()=>$("ops-"+(state.mode==="dispatch"?"kitchen":state.mode)+"-workspace");
  const kitchenAllowed=()=>!$("open-ops-kitchen")?.hidden;
@@ -300,6 +300,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(count)count.textContent=matches.length?"Showing "+Math.min(matches.length,65)+" of "+matches.length+(matches.length>65?" · Refine search":"")+" matching records":"No matching saved records";
  }
  async function refresh(){
+  if(state.mode==="event"&&state.eventQueue)return loadEventQueue();
   if(state.mode==="dispatch"){
    if(state.zone==="BLUE"&&state.view!=="settings"){
     const epoch=++blueEpoch,week=state.week,profile=getProfile(),root=host();
@@ -736,7 +737,36 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const fields=["start","end","activity","session","hall","team","notes","endDay"];
   return draft.reason===edited.reason&&draft.runSheet===edited.runSheet&&draft.itinerary.length===edited.itinerary.length&&draft.itinerary.every((r,i)=>fields.every(k=>(r[k]??"")===(edited.itinerary[i][k]??"")));
  }
+ function eventQueueView(){
+  const start=state.queuePeriod==="month"?state.queueDate.slice(0,7)+"-01":monday(state.queueDate),end=new Date(start+"T12:00:00Z");
+  if(state.queuePeriod==="month")end.setUTCMonth(end.getUTCMonth()+1);else end.setUTCDate(end.getUTCDate()+7);
+  const until=end.toISOString().slice(0,10),events=state.queueEvents.filter(e=>e.date>=start&&e.date<until);
+  const q=state.queueSearch.toLowerCase(),status=e=>e.sheetStatus==="Not started"?"new":e.sheetStatus==="Final approved"?"final":e.sheetStatus==="Draft"?"draft":"approval";
+  const filters=[["all","All events"],["new","Ready to start"],["draft","In planning"],["approval","Awaiting approval"],["final","Final approved"]];
+  const filtered=events.filter(e=>(state.queueFilter==="all"||status(e)===state.queueFilter)&&(!q||[e.title,e.eventType,e.venue,e.planner].some(x=>String(x||"").toLowerCase().includes(q))));
+  const pages=Math.max(1,Math.ceil(filtered.length/30));state.queuePage=Math.max(0,Math.min(state.queuePage,pages-1));
+  const title=e=>e.title||e.eventType||e.venue||"Event";
+  const action=(id,label,eventId)=>'<button type="button" data-ops-action="'+esc(id)+'" data-event-id="'+esc(eventId)+'">'+esc(label)+'</button>';
+  const alerts=events.flatMap(e=>(e.staffing?.notices||[]).map(n=>({e,n}))).sort((a,b)=>({review:0,pending:1,activity:2}[a.n.kind]??3)-({review:0,pending:1,activity:2}[b.n.kind]??3)||a.e.date.localeCompare(b.e.date));
+  return header("Event Sheets","Available and allotted events · select an event to begin or continue planning")+
+   '<div class="ops-work-tools"><label>View<select data-event-queue-period>'+opt("week","Weekly",state.queuePeriod)+opt("month","Monthly",state.queuePeriod)+'</select></label><label>Period date<input type="date" data-event-queue-date value="'+esc(state.queueDate)+'"></label><label>Search<input type="search" data-event-queue-search value="'+esc(state.queueSearch)+'" placeholder="Event, venue or planner"></label>'+(state.queueCanCreate?action("queue-create","New Event Sheet",""):"")+'</div>'+
+   '<div class="ops-work-actions">'+filters.map(([key,label])=>'<button type="button" data-ops-action="queue-filter:'+key+'" aria-pressed="'+(state.queueFilter===key)+'">'+esc(label)+' ('+events.filter(e=>key==="all"||status(e)===key).length+')</button>').join("")+'</div>'+
+   '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start"><section class="ops-work-panel"><h3>Available Event Sheets</h3><p class="ops-work-note">'+filtered.length+' matching events</p>'+
+   (filtered.slice(state.queuePage*30,(state.queuePage+1)*30).map(e=>'<article style="display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line,#d4d4d4)"><div><small>'+esc(e.date)+'</small><h4 style="margin:4px 0">'+esc(title(e))+'</h4><div>'+esc(e.venue)+'</div><small>Planner: '+esc(e.planner||"Unassigned")+'</small><div>'+esc(e.sessions.map(s=>s.name+" · "+s.pax).join(" / "))+'</div><strong>'+esc(e.sheetStatus)+'</strong>'+(e.staffing?' · Staffing: '+esc(e.staffing.status):"")+'</div><div class="ops-work-actions">'+(e.canEdit?action("queue-open",e.revision?"Open Event Sheet":"Start Event Sheet",e.id):'<small>Read-only summary</small>')+'</div></article>').join("")||'<p class="ops-work-note">No allotted or permitted events match this period. Choose a different week or month.</p>')+
+   '<div class="ops-work-actions"><button type="button" data-ops-action="queue-page:prev"'+(state.queuePage===0?' disabled':'')+'>Previous</button><small>Page '+(state.queuePage+1)+' of '+pages+'</small><button type="button" data-ops-action="queue-page:next"'+(state.queuePage+1>=pages?' disabled':'')+'>Next</button></div></section>'+
+   (events.some(e=>e.staffing)?'<section class="ops-work-panel"><h3>Staffing alerts &amp; activity</h3><p class="ops-work-note" role="status">'+alerts.filter(x=>x.n.kind!=="activity").length+' require attention · '+alerts.filter(x=>x.n.kind==="activity").length+' staffing status updates</p>'+
+    (alerts.slice(0,30).map(({e,n})=>'<article style="padding:10px 0;border-bottom:1px solid var(--line,#d4d4d4)"><strong>'+esc(n.label)+(n.count?' ('+n.count+')':'')+'</strong><div>'+esc(title(e))+' · '+esc(e.date)+'</div>'+(n.recordedAt?'<small>Recorded '+esc(new Date(Number(n.recordedAt)*1000).toLocaleString("en-GB",{timeZone:"Europe/London"}))+'</small>':'')+(canEventTask("staffing",e)?'<div>'+action("queue-staffing","Open Staffing Planner",e.id)+'</div>':'')+(n.kind==="review"&&e.canEdit?'<div>'+action("queue-open","Review Event Sheet",e.id)+'</div>':'')+'</article>').join("")||'<p>No staffing alerts or activity for this period.</p>')+(alerts.length>30?'<p>Showing first 30 records; narrow the period to review the remainder.</p>':'')+'</section>':'')+'</div>';
+ }
+ async function loadEventQueue(){
+  const epoch=++eventLoadEpoch,profile=getProfile(),root=host();
+  state.queueEvents=[];state.queueCanCreate=false;
+  if(root)root.innerHTML='<p class="notice" role="status">Loading available Event Sheets…</p>';
+  const data=await call("/api/ops/event-queue");
+  if(epoch!==eventLoadEpoch||profile!==getProfile()||state.mode!=="event"||!state.eventQueue||root!==host()||root.hidden)return;
+  state.queueEvents=data.events||[];state.queueCanCreate=data.canCreate===true;render();
+ }
  function eventSheet(){
+  if(state.eventQueue)return eventQueueView();
   if(state.creatingEvent||!event())return newEventSheet();
   const e=event(),sheet=state.sheet?.sheet||{revision:0,data:{},status:"Draft",plannerApproved:false,clientApproved:false};
   if(!e)return header("Event Sheet","Planner master event information")+tools()+'<section class="ops-work-panel"><p>No planning event is available to select. First create or assign the event in Weekly Planning, then return to Event Sheet.</p></section>';
@@ -757,7 +787,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<div class="ops-menu-add-dish" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center"><input type="search" data-ops-dish-filter placeholder="Filter dishes…" aria-label="Search Menu Studio master dishes" style="min-width:0;max-width:100%"><select data-ops-dish-select aria-label="Choose master dish" style="min-width:0;max-width:100%">'+menuDishOptions(state.dishCatalog).html+'</select><small data-ops-dish-count style="flex-basis:100%">'+esc(state.dishCatalog.length?"Showing up to 80 of "+state.dishCatalog.length+" dishes. Type to filter.":"No active master dishes — ask Admin to import the master.")+'</small>'+
    '<button type="button" data-ops-action="add-dish" data-index="'+i+'" title="Add matching master dish to this course">Add dish</button></div></td>'+
    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'" aria-label="Remove course">×</button></td></tr>');
-  let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+tools()+eventBanner()+
+  let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+'<div class="ops-work-actions"><button type="button" data-ops-action="queue-back">← All Event Sheets</button></div>'+tools()+eventBanner()+
    '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>'+
    '<section class="ops-work-panel" data-event-print-options><h3>Print / Save PDF · Event Sheet versions</h3><div class="ops-work-actions">'+
    [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
@@ -1406,11 +1436,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'">'+html+'</div>';
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
-  if(state.mode==="event"){installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);}
+  if(state.mode==="event"&&!state.eventQueue){installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);}
   installTaskOverview(root);
   root.onclick=click;root.onchange=change;root.onsubmit=submit;
-  if(state.mode==="event")void refreshInlineMenuSummary();
-  if(state.mode==="event")bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
+  if(state.mode==="event"&&!state.eventQueue)void refreshInlineMenuSummary();
+  if(state.mode==="event"&&!state.eventQueue)bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
   root.oninput=ev=>{
     if(ev.target?.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}
    if(ev.target?.hasAttribute("data-ops-dish-filter")){
@@ -1434,12 +1464,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  async function open(mode,requestedEventId=""){
   const epoch=++eventLoadEpoch,profile=getProfile();
   clearInterval(bluePoll);if(state.openProfile!==profile){state.blueData=null;state.blueChanged=new Set();state.openProfile=profile;state.eventId="";}
-  state.mode=mode;if(mode==="kitchen")state.kitchenYellow=false;
+  state.mode=mode;state.eventQueue=mode==="event"&&!requestedEventId;if(mode==="event")state.creatingEvent=false;if(mode==="kitchen")state.kitchenYellow=false;
   if(requestedEventId)state.eventId=requestedEventId;
   if(mode==="dispatch"&&state.zone==="BLUE"&&!blueAllowed())state.zone="GREEN";
   const root=host();if(!root)return;
   root.innerHTML='<p class="notice">Loading '+esc(mode)+'…</p>';
   try{
+   if(state.eventQueue){await loadEventQueue();return;}
    const x=await call("/api/ops/events");
    if(epoch!==eventLoadEpoch||state.mode!==mode||getProfile()!==profile||root.hidden)return;
    state.events=x.events||[];
@@ -1500,7 +1531,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(couple)couple.hidden=!["Wedding","Sangeet","Engagement"].includes(t.value);
    return;
   }
-  if(t.matches("[data-ops-week]")&&yellowDraftInputs().length){t.value=state.week;showError(Error("Save Yellow Zone quantities before changing week."));return;}
+  if(state.mode==="event"&&state.eventQueue){if(t.hasAttribute("data-event-queue-period")&&["week","month"].includes(t.value))state.queuePeriod=t.value;else if(t.hasAttribute("data-event-queue-date")&&/^\d{4}-\d{2}-\d{2}$/.test(t.value)&&Number.isFinite(Date.parse(t.value)))state.queueDate=t.value;else if(t.hasAttribute("data-event-queue-search"))state.queueSearch=t.value;else return;state.queuePage=0;render();return;}
+   if(t.matches("[data-ops-week]")&&yellowDraftInputs().length){t.value=state.week;showError(Error("Save Yellow Zone quantities before changing week."));return;}
    if(t.matches("[data-ops-event]")&&yellowDraftInputs().length){t.value=state.eventId;showError(Error("Save Yellow Zone quantities before changing event."));return;}
    if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(["YELLOW","BLUE"].includes(state.zone)&&state.mode==="dispatch")await refresh();else render();return;}
   if(t.matches("[data-ops-event]")){state.eventId=t.value;if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
@@ -1597,6 +1629,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   try{
+   if(a==="queue-back"){if(host()?.querySelector('[data-ops-form="event"]')&&!window.confirm("Return to Event Sheets? Unsaved edits will be discarded."))return;await open("event");return;}
+   if(state.mode==="event"&&state.eventQueue){
+    if(a==="refresh"){await loadEventQueue();return;}
+    if(a.startsWith("queue-filter:")){const key=a.split(":")[1];if(["all","new","draft","approval","final"].includes(key)){state.queueFilter=key;state.queuePage=0;render();}return;}
+    if(a.startsWith("queue-page:")){state.queuePage+=a.endsWith(":next")?1:-1;render();return;}
+    if(a==="queue-open"||a==="queue-staffing"){const e=state.queueEvents.find(x=>x.id===b.dataset.eventId);if(!e)return;if(a==="queue-open"&&e.canEdit)await open("event",e.id);else if(a==="queue-staffing"&&canEventTask("staffing",e))await openEventTask("staffing",e);return;}
+    if(a==="queue-create"&&state.queueCanCreate){state.eventQueue=false;state.eventId="";state.events=[];state.creatingEvent=true;state.createDraft=null;state.createOptions=null;await refresh();return;}
+    return;
+   }
    if(a==="record-timing-review"){
     if(busy)return;
     const root=host(),id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,alertId=b.dataset.alertId;
@@ -1825,6 +1866,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
    if(a==="cancel-new-event"){
     state.creatingEvent=false;state.createDraft=null;
+    if(!state.eventId){await open("event");return;}
     await refresh();return;
    }
    if(a==="add-create-session"||a==="remove-create-session"){
