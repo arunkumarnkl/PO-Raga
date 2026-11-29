@@ -588,7 +588,7 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;personalAppearance="inherit";accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();foodBook.invalidate();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;personalAppearance="inherit";accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
