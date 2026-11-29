@@ -1027,7 +1027,7 @@ function staffingWorkspace(){
  const matching=list.map(e=>{
   const sheet=staffingProgress?.get(e.id),venue=E.venueFor(state,e)?.name||"Venue not set",title=sheet?.title||e.title||e.eventType||venue;
   const validSessions=(e.sessions||[]).filter(s=>Number(s.pax)>0),saved=Number(sheet?.revision)>0;
-  const ready=saved&&validSessions.length>0,completion=E.staffingCompletion(e),done=completion==="Y"||completion==="PE",notRequired=completion==="—";
+  const ready=saved&&validSessions.length>0,completion=E.staffingCompletion(e),needsReview=/review|stale/i.test(String(e.staffing?.status||"")),done=(completion==="Y"||completion==="PE")&&!needsReview,notRequired=completion==="—";
   const status=notRequired?"Not required":done?"Planned":ready?"Ready for planning":staffingProgressError||!staffingProgress?"Sheet status unavailable":!saved?"Awaiting saved Event Sheet":"Guest counts required";
   return {e,venue,title,sheet,validSessions,ready,done,notRequired,status};
  });
@@ -1036,19 +1036,19 @@ function staffingWorkspace(){
  const rows=matching.filter(x=>(staffingFilter==="all"||staffingFilter==="ready"&&x.ready&&!x.done&&!x.notRequired||staffingFilter==="planned"&&x.done||staffingFilter==="waiting"&&!x.ready&&!x.done&&!x.notRequired)&&(!q||[x.title,x.venue,x.e.date].some(v=>String(v).toLowerCase().includes(q))));
  const agencies=(state.teams||[]).map(x=>({name:x.name,detail:x.roles?.join(" · ")||"Agency contact",contact:x.mailGroup||"",id:x.id,kind:"Agency"}));
  const kitchen=(state.staffRecords||[]).filter(x=>/chef|kitchen porter/i.test(x.role||"")).map(x=>({name:x.name,detail:[x.role,byId(state.teams||[],x.agencyId)?.name||x.agency].filter(Boolean).join(" · "),contact:x.email||x.phone||"",id:x.id,kind:"Staff"}));
- const managers=(state.managers||[]).map(x=>({name:x.name,detail:byId(state.teams||[],x.agencyId)?.name||x.agency||"Independent",contact:x.email||x.phone||"",id:x.id,kind:"Manager"}));
+ const managers=(state.managers||[]).map(x=>({name:x.name,detail:byId(state.teams||[],x.agencyId)?.name||x.agency||"Independent",contact:x.email||x.phone||"",id:x.agencyId&&byId(state.teams||[],x.agencyId)?x.agencyId:x.id,kind:x.agencyId&&byId(state.teams||[],x.agencyId)?"Agency":"Manager",editable:!!(byId(state.staffRecords||[],x.id)||x.agencyId&&byId(state.teams||[],x.agencyId))}));
  const groups=[["agency","Agencies",agencies],["kitchen","Kitchen Staff",kitchen],["managers","Event Managers",managers]];
  const profiles=(groups.find(x=>x[0]===staffingProfiles)||groups[0])[2].filter(x=>[x.name,x.detail].some(v=>String(v).toLowerCase().includes(staffingProfileSearch.toLowerCase())));
- const canManageDirectory=allowed("unit:manage")&&role==="OPM";
+ const canManageDirectory=allowed("plan:manage")&&role==="OPM";
  return '<div class="bar"><h1>Staffing</h1><div class="tools"><select id="plan-mode" aria-label="Staffing period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="Staffing week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","staffing-refresh")+'</div></div>'+
  '<p class="muted">Select a saved Event Sheet to plan shifts. Staffing is independent of final client approval; existing shift and agency rules apply.</p>'+
  '<div class="tools" role="group" aria-label="Staffing status">'+counts.map(([key,label,count])=>button(label+" ("+count+")","staffing-filter",key,staffingFilter===key?"primary":"secondary")).join("")+'</div>'+
  (staffingProgressError?'<p class="notice warning">Event Sheet readiness could not be verified. Refresh or view all events; no unverified sheet is marked ready.</p>':'')+
  '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start">'+
  '<section class="panel" style="min-width:0;padding:12px"><div class="bar"><h2>Event Sheets</h2><label>Search<input id="staffing-search" type="search" value="'+html(staffingSearch)+'" placeholder="Event or venue"></label></div>'+
- (rows.map(({e,venue,title,validSessions,status,done,notRequired,sheet})=>'<article style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line,#d4d4d4)"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:4px 0">'+html(title)+'</h3><div>'+html(venue)+'</div><small>'+html(validSessions.map(s=>(s.meal||s.session||s.kind||s.type||"Meal")+" · "+s.pax).join(" / ")||"No guest counts")+'</small><div><strong>'+html(status)+'</strong>'+(sheet?.final?' · Final Event Sheet':'')+'</div></div><div class="tools">'+(!notRequired?button(done?"Review staffing":"Plan staffing","staffing",e.id,"primary"):"")+(cfg.eventTasks?.().event?button("Event Sheet","open-event-sheet",e.id,"quiet"):"")+'</div></article>').join("")||'<p class="muted">No events match this period and status. Select All events to include incomplete sheets.</p>')+'</section>'+
+ (rows.map(({e,venue,title,validSessions,status,done,notRequired,sheet})=>'<article style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line,#d4d4d4)"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:4px 0">'+html(title)+'</h3><div>'+html(venue)+'</div><small>'+html(validSessions.map(s=>(s.name||"Meal")+" · "+s.pax).join(" / ")||"No guest counts")+'</small><div><strong>'+html(status)+'</strong>'+(sheet?.final?' · Final Event Sheet':'')+'</div></div><div class="tools">'+(!notRequired?button(done?"Review staffing":"Plan staffing","staffing",e.id,"primary"):"")+(cfg.eventTasks?.().event?button("Event Sheet","open-event-sheet",e.id,"quiet"):"")+'</div></article>').join("")||'<p class="muted">No events match this period and status. Select All events to include incomplete sheets.</p>')+'</section>'+
  '<section class="panel" style="min-width:0;padding:12px"><h2>Staff Profiles</h2><div class="tools" role="group" aria-label="Profile category">'+groups.map(([key,label,items])=>button(label+" ("+items.length+")","staffing-profiles",key,staffingProfiles===key?"primary":"secondary")).join("")+'</div><label>Search profiles<input id="staffing-profile-search" type="search" value="'+html(staffingProfileSearch)+'"></label><p class="muted">Directory records only. Availability is not confirmed by this list.</p>'+
- (profiles.map(x=>'<article style="padding:10px 0;border-bottom:1px solid var(--line,#d4d4d4)"><strong>'+html(x.name)+'</strong><div>'+html(x.detail)+'</div>'+(x.contact?'<small>'+html(x.contact)+'</small>':'')+(canManageDirectory?'<div>'+button("Edit profile","edit-register",x.kind+"|"+x.id,"quiet")+'</div>':'')+'</article>').join("")||'<p class="muted">No matching profiles.</p>')+(canManageDirectory?button("+ Add contact","add-register","Contact","secondary"):"")+'</section></div>';
+ (profiles.map(x=>'<article style="padding:10px 0;border-bottom:1px solid var(--line,#d4d4d4)"><strong>'+html(x.name)+'</strong><div>'+html(x.detail)+'</div>'+(x.contact?'<small>'+html(x.contact)+'</small>':'')+(canManageDirectory&&x.editable!==false?'<div>'+button("Edit profile","edit-register",x.kind+"|"+x.id,"quiet")+'</div>':'')+'</article>').join("")||'<p class="muted">No matching profiles.</p>')+(canManageDirectory?button("+ Add contact","add-register","Contact","secondary"):"")+'</section></div>';
 }
 function planViewV2() {
   const p=plan(),active=viewPeriod(),periodEvents=filteredPeriodEvents(active),es=visiblePlanEvents(periodEvents);
@@ -1839,7 +1839,7 @@ host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
   const op=b.dataset.op, [id,sub]=String(b.dataset.id||"").split("|"), e=event(id);
   switch(op){
-   case "staffing-refresh":void refreshPlanning().then(()=>say("Staffing records refreshed.",true));break;
+   case "staffing-refresh":void refreshPlanning();break;
     case "staffing-filter":if(["ready","planned","waiting","all"].includes(id)){staffingFilter=id;render();}break;
     case "staffing-profiles":if(["agency","kitchen","managers"].includes(id)){staffingProfiles=id;staffingProfileSearch="";render();}break;
     case "plan-detail":if(["overview","staffing","orders"].includes(id)){planDetailView=id;render();}break;
@@ -2011,7 +2011,7 @@ host.addEventListener("change",async ev=>{
   }
   else if(t.id==="staffing-search"){staffingSearch=t.value;render();}
   else if(t.id==="staffing-profile-search"){staffingProfileSearch=t.value;render();}
-  else if(t.id==="active-plan"&&byId(state.plans,t.value)){state.selected=t.value;stable.selected=t.value;render();}
+  else if(t.id==="active-plan"&&byId(state.plans,t.value)){state.selected=t.value;stable.selected=t.value;month=plan().start.slice(0,7);year=month.slice(0,4);render();}
   else if(t.id==="ops-archive-venue"){archiveVenue=t.value;render();}
   else if(t.id==="ops-archive-kind"){if(t.value==="Drinks")cfg.onDrinksHistory?.();else{archiveKind=t.value;render();}}
   else if(t.id==="plan-venue-filter"){venueFilter=t.value;render();}
