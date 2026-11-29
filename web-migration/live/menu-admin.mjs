@@ -64,7 +64,7 @@ async function dishes(request,db,session,path,csrfOkay){
   if(path!=="/api/menu/admin/dishes")return fail("METHOD_NOT_ALLOWED",405);
   const url=new URL(request.url),term=safe(url.searchParams.get("q")||"",100),category=safe(url.searchParams.get("category")||"",100);
   const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit"))||50)),offset=Math.min(10000,Math.max(0,Number(url.searchParams.get("offset"))||0));
-  const rows=await db.prepare("SELECT id,master_uid,name,category,subcategory,data_json,revision,archived,updated_at FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ? OR subcategory LIKE ?) AND (?='' OR category=?) ORDER BY category,name LIMIT ? OFFSET ?")
+  const rows=await db.prepare("SELECT id,master_uid,name,category,subcategory,data_json,revision,archived,updated_at FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ? OR subcategory LIKE ?) AND (?='' OR category=?) ORDER BY category,name,id LIMIT ? OFFSET ?")
    .bind(term,"%"+term+"%","%"+term+"%","%"+term+"%",category,category,limit,offset).all();
   return response({ok:true,dishes:(rows.results||[]).map(dishView),limit,offset});
  }
@@ -197,7 +197,7 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
    const rows=await env.DB.prepare("SELECT id,master_uid,name,category,subcategory,data_json,revision,updated_at FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ?) ORDER BY category,name,id LIMIT ? OFFSET ?")
     .bind(q,"%"+q+"%","%"+q+"%",limit,offset).all();
    const total=await env.DB.prepare("SELECT COUNT(*) AS total FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ?)").bind(q,"%"+q+"%","%"+q+"%").first();
-   return response({ok:true,items:(rows.results||[]).map(dishView),total:total?.total||0,offset,limit});
+   return response({ok:true,items:(rows.results||[]).map(dishView),total:total?.total||0,offset,limit,dishAccess:{canEdit:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuMaster","edit"),canDelete:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuMaster","delete")}});
   }
   if(path==="/api/menu/food-collections"&&request.method==="GET"){
    if(denied(session,"recipeBook")&&denied(session,"menuMaster"))return fail("ROLE_FORBIDDEN",403);
