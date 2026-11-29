@@ -756,3 +756,15 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  @media(max-width:900px){:host([data-ops-unified="true"]) :is(.ops-staffing-queue,.ops-po-queue,.staff-workbench-summary){grid-template-columns:minmax(0,1fr)}}
  @media(max-width:540px){:host([data-ops-unified="true"]) :is(.ops-queue-row,.ops-po-queue-row){grid-template-columns:minmax(0,1fr)} :host([data-ops-unified="true"]) .cclg-layout>nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 }
+
+/* Review 22 borderless screen tables and compact role allocations. */
+@media screen{
+ :host([data-ops-unified="true"]) :is(table,thead,tbody,tfoot,tr,th,td){border:0!important;box-shadow:none!important}
+ :host([data-ops-unified="true"]) :is(.staff-live-table-wrap,.tablewrap){border:0!important}
+ :host([data-ops-unified="true"]) .staff-compact-header{align-items:center;justify-content:flex-start;gap:8px}
+ :host([data-ops-unified="true"]) .staff-allocation-label{min-width:130px;font-weight:600}
+ :host([data-ops-unified="true"]) .additional-manager-row{background:transparent!important;border:0!important;box-shadow:none!important;padding:3px 0!important;margin:2px 0!important;justify-content:flex-start}
+ :host([data-ops-unified="true"]) .additional-manager-row label:first-child{display:grid;grid-template-columns:130px minmax(160px,240px);align-items:center;gap:5px}
+ :host([data-ops-unified="true"]) .staff-live-table .staff-group-heading th{padding:5px 4px!important}
+ @media(max-width:540px){:host([data-ops-unified="true"]) .additional-manager-row label:first-child{grid-template-columns:1fr;max-width:100%}}
+}
