@@ -1,3 +1,4 @@
+import {eventPackageRows} from "./drinks-package-master.mjs";
 const EVENT_TYPES=["Wedding","Sangeet","Gala Dinner","Corporate Event","Birthday Party","Business Lunch","House Party","Engagement","Awards Ceremony","Anniversary","Private Dining","Festival / Cultural Event","Other"];
 import "./planning-engine.mjs";
 import "./planning-method.mjs";
@@ -1326,9 +1327,10 @@ function refreshStaffLabour(frm){
  shown.textContent=hour(floor)+" / "+hour(bar)+" / "+hour(total)+" hrs"+(incomplete?" · incomplete row":"");
 }
 function drinkPackages(e) {
+  if(workspaceMode&&cfg.eventTasks?.().packages&&canEditEvent(e)){close();void cfg.onEventTask?.("packages",e).catch(error=>say(error.message));return;}
   if(e.approvedDrinksPackages){
    const actions=(cfg.eventTasks?.().packages&&canEditEvent(e)?button("Review approved package","event-task",e.id+"|packages"):"")+((role==="OPM"||editOwn(e))&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Create Drinks PO","po",e.id):"");
-   show("Drinks · "+eventLabel(e),'<p class="notice">This event has approved package selections. Change them through Drinks Packages; the older package editor cannot overwrite approved selections.</p><div class="actions">'+actions+'</div>');
+   show("Drinks · "+eventLabel(e),'<p class="notice">Approved selections are managed in Drinks Packages.</p>'+table(["Session","Approved package"],eventPackageRows(e).map(s=>"<tr>"+td(html(s.session))+td(html(s.label))+"</tr>").join(""))+'<div class="actions">'+actions+'</div>');
    return;
   }
   const p=e.drinkPackages||{}, slots=[...new Set(["Breakfast + Lunch",...e.sessions.map(x=>x.name).filter(n=>["Reception","Dinner"].includes(n))])];
