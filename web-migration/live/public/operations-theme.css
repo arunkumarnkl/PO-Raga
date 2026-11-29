@@ -1155,3 +1155,20 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-
 body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-category-header button{color:#132d43!important}
 body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table input[type=number]{min-height:23px!important;height:23px!important;font-size:12px}
 @media(max-width:720px){body.ops-unified #workspace #po-package-session-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Shared screen-only workbench design. Keep print canvases and custom palettes intact. */
+@media screen{
+ :root[data-po-theme="grey"] body.ops-unified #workspace .ops-side-nav button[aria-current="page"]{background:#e0ebf5!important;border-left:3px solid #24547b!important}
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(.ops-work-header h2,.ops-panel-heading h3,.ops-work-panel>h3,.po-live-title h3,.workspace-head h2){background:#e1eaf3!important;color:#111!important;padding:4px 7px!important;border-left:3px solid #7199ba}
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(.ops-work-tools,.ops-work-actions,.po-table-tools,.ops-workspace-tabs){gap:5px}
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(.ops-work-actions button[aria-pressed="true"],.ops-workspace-tabs button[aria-current="page"],#po-build-tabs button[aria-selected="true"],.po-session-filters button[aria-pressed="true"]){background:#d5e5f4!important;color:#111!important;-webkit-text-fill-color:#111!important;border-bottom:2px solid #24547b!important;font-weight:700}
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.dish-master-grid) thead th{background:#e1eaf3!important;color:#111!important}
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll) :is(th,td){padding:4px 6px!important;line-height:1.3}
+ :root[data-po-theme="grey"] body.ops-unified #workspace :is(.ops-work-panel,.ops-dashboard-panel){min-width:0;box-shadow:none!important}
+ :root[data-po-theme="grey"] body.ops-unified #workspace .ops-kpi{padding:7px 9px!important;min-height:0!important;border-left:3px solid #7199ba!important}
+ :root[data-po-theme="grey"] body.ops-unified #workspace .ops-work-header p{margin:2px 0;font-size:12px}
+ :root[data-po-theme="grey"] body.ops-unified #workspace .ops-work-grid{overflow-x:auto}
+ /* retain theme colours in the approved decorative menu gallery; other body text stays black */
+ :root[data-po-theme="grey"] body.ops-unified #workspace #recipe-catalogue .food-menu-cover{background:var(--food-paper,#fff)!important}
+ :root[data-po-theme="grey"] body.ops-unified #workspace #recipe-catalogue .food-menu-cover :is(.food-menu-title,.food-menu-brand,.food-menu-view){color:var(--food-ink,#111)!important;-webkit-text-fill-color:var(--food-ink,#111)!important}
+}
