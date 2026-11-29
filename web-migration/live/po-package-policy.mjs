@@ -8,7 +8,7 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
   if(!session||session.role!=="Admin"&&session.planningRole!=="Planner")throw Error("ROLE_FORBIDDEN");
   const link=await getPlanningEvent(db,String(body.planningEventId));
   if(!link||session.planningRole==="Planner"&&!plannerOwnsEvent(session,link.event))throw Error("PLANNING_EVENT_NOT_FOUND");
-  if(link.stamp!==body.planningInputStamp)throw Error("PLANNING_EVENT_CHANGED_OR_LINKED");
+  if(link.stamp!==body.planningInputStamp)throw Object.assign(Error("PLANNING_EVENT_CHANGED_OR_LINKED"),{status:409});
   approved=link.event.approvedDrinksPackages;sessions=link.event.sessions||[];
  }
  if(!approved&&body.standalonePackageSelection){
