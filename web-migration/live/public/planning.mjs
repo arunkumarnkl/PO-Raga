@@ -1331,7 +1331,7 @@ function drinkPackages(e) {
   if(workspaceMode&&cfg.eventTasks?.().packages&&canEditEvent(e)){close();void cfg.onEventTask?.("packages",e).catch(error=>say(error.message));return;}
   if(e.approvedDrinksPackages){
    const actions=(cfg.eventTasks?.().packages&&canEditEvent(e)?button("Review approved package","event-task",e.id+"|packages"):"")+((role==="OPM"||editOwn(e))&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Create Drinks PO","po",e.id):"");
-   show("Drinks · "+eventLabel(e),'<p class="notice">Approved selections are managed in Drinks Packages.</p>'+table(["Session","Approved package"],eventPackageRows(e).map(s=>"<tr>"+td(html(s.session))+td(html(s.label))+"</tr>").join(""))+'<div class="actions">'+actions+'</div>');
+   show("Drinks · "+eventLabel(e),'<p class="notice">Approved selections are managed in Drinks Packages; the older package editor cannot overwrite approved selections.</p>'+table(["Session","Approved package"],eventPackageRows(e).map(s=>"<tr>"+td(html(s.session))+td(html(s.label))+"</tr>").join(""))+'<div class="actions">'+actions+'</div>');
    return;
   }
   const p=e.drinkPackages||{}, slots=[...new Set(["Breakfast + Lunch",...e.sessions.map(x=>x.name).filter(n=>["Reception","Dinner"].includes(n))])];
