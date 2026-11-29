@@ -1095,3 +1095,25 @@ body.ops-unified #workspace #recipe-catalogue :is(.food-menu-cover,button):focus
  :root[data-po-theme="grey"] body.ops-unified .ops-work-grid tbody>tr:nth-child(even)>td{background:#f3f5f7!important}
  :root[data-po-theme="dark"] body.ops-unified .ops-work-grid tbody>tr:nth-child(even)>td{background:#273c47!important}
 }
+
+/* Food Menu collection covers only. Dish Master remains an Excel-style grid. */
+body.ops-unified #workspace #recipe-catalogue .food-menu-gallery{grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:10px}
+body.ops-unified #workspace #recipe-catalogue .food-menu-collection{padding:5px!important;border:1px solid #d2c5b5!important;border-radius:6px!important;overflow:hidden}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover{position:relative;box-sizing:border-box;min-height:200px;isolation:isolate;overflow:hidden;padding:15px 12px 12px;gap:5px;border:1px solid var(--food-accent,#b28a51);border-radius:3px;background:var(--food-paper,#fff4df);color:#111!important}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover:before,body.ops-unified #workspace #recipe-catalogue .food-menu-cover:after{content:"";position:absolute;width:67px;height:67px;pointer-events:none;z-index:-1;opacity:.27;border:1px solid var(--food-accent);background:repeating-radial-gradient(circle at center,transparent 0 6px,var(--food-accent) 7px 8px,transparent 9px 12px);transform:rotate(45deg)}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover:before{left:-32px;top:-32px}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover:after{right:-32px;bottom:-32px}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover[data-card-pattern="diamond"]:before,body.ops-unified #workspace #recipe-catalogue .food-menu-cover[data-card-pattern="diamond"]:after{background:repeating-linear-gradient(45deg,transparent 0 6px,var(--food-accent) 7px 8px,transparent 9px 12px)}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover[data-card-pattern="arch"]:before,body.ops-unified #workspace #recipe-catalogue .food-menu-cover[data-card-pattern="arch"]:after{border-radius:50%}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover .food-menu-brand{font-size:9px;letter-spacing:.26em;color:var(--food-ink)!important}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover .food-menu-title{font:600 18px/1.15 Georgia,serif;color:var(--food-ink)!important;text-wrap:balance;overflow-wrap:anywhere}
+body.ops-unified #workspace #recipe-catalogue .food-menu-ornament{font-size:22px;line-height:1;color:var(--food-accent)}
+body.ops-unified #workspace #recipe-catalogue .food-menu-cover-preview{border-color:var(--food-accent);margin:3px 0;padding:5px 0;flex:1;justify-content:center}
+body.ops-unified #workspace #recipe-catalogue .food-menu-view{font-size:11px;font-weight:600;color:var(--food-ink)!important;border-top:1px solid var(--food-accent);padding-top:4px}
+body.ops-unified #workspace #recipe-catalogue .food-menu-collection[open] .food-menu-cover{min-height:0;padding:8px 15px}
+body.ops-unified #workspace #recipe-catalogue .food-menu-collection[open] .food-menu-ornament{display:none}
+body.ops-unified #workspace #recipe-catalogue .food-menu-actions{display:flex;flex-wrap:wrap;gap:8px;padding:6px 4px}
+body.ops-unified #workspace #recipe-catalogue .food-menu-sections{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;align-items:start;padding:5px 0}
+body.ops-unified #workspace #recipe-catalogue .food-menu-section{min-width:0;border:1px solid #dfd8cc;border-radius:4px;padding:5px 8px;background:#fff;color:#111}
+body.ops-unified #workspace #recipe-catalogue .food-menu-section h4{margin:0 0 4px;padding:5px 2px;border-bottom:2px solid #b28a51;color:#111;font:600 14px Georgia,serif}
+body.ops-unified #workspace #recipe-catalogue .food-menu-section .food-menu-line:last-child{border-bottom:0!important}
