@@ -22,7 +22,7 @@ export function renderPackagePicker(root,model,initial={}){
   const {content,type}=entry;content.replaceChildren();entry.groups=[];entry.tableWine=null;
   const p=available(type).find(x=>x.id===entry.select.value);if(!p){content.hidden=true;return;}content.hidden=false;
   content.append(make("h4",p.name+" · category selections"));
-  const terms=[p.duration/60+" hours","Minimum "+p.minGuests+" guests"];
+  const terms=[...(p.duration?[p.duration/60+" hours"]:[]),...(p.minGuests?["Minimum "+p.minGuests+" guests"]:[])];
   if(typeof p.mealAddOn==="number"&&p.mealAddOn)terms.push("Breakfast/lunch add-on £"+p.mealAddOn.toFixed(2)+" + VAT");
   content.append(make("small",terms.join(" · ")));if(p.notes)content.append(make("p",p.notes));
   const progress=make("p");progress.className="dp-progress";progress.setAttribute("aria-live","polite");content.append(progress);
@@ -128,7 +128,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       const c=make("details");c.className="drinks-package-card drinks-package-menu-card";
       const cover=make("summary");cover.className="food-menu-cover";
       const brand=make("small","RAGASAAN");brand.className="food-menu-brand";
-      cover.append(brand,make("strong",p.name),make("small",typeof p.price==="number"?"£"+p.price.toFixed(2)+" + VAT":"Price not shown"),make("small",p.duration/60+" hours · minimum "+p.minGuests+" guests"));
+      cover.append(brand,make("strong",p.name),make("small",typeof p.price==="number"?"£"+p.price.toFixed(2)+" + VAT":"Price not shown"),make("small",[p.duration?p.duration/60+" hours":"",p.minGuests?"minimum "+p.minGuests+" guests":""].filter(Boolean).join(" · ")));
       const groups=make("div");groups.className="food-menu-cover-preview";for(const g of p.groups.filter(g=>!g.fixed).slice(0,5))groups.append(make("span",g.name+(g.limit===null?"":" · Choose "+g.limit)));
       cover.append(groups,make("span","View package"));c.append(cover);
       if(p.notes)c.append(make("p",p.notes));
@@ -149,7 +149,8 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       const saved=event.draft||{},controls=make("div"),picker=make("div");area.append(controls,picker);
       let share=saved.shareWithClient===true,prices=saved.showPrices===true;
       input(controls,"Enable client package selection",share,v=>share=v,"checkbox");input(controls,"Show client prices",prices,v=>prices=v,"checkbox");
-      const collect=renderPackagePicker(picker,{packages:data.packages,sessions:event.event.sessions,requests:data.requests},saved.selection);
+      const collect=renderPackagePicker(picker,{packages:data.packages,sessions:event.event.sessions,requests:data.requests},saved.selection||event.approved?.selection||event.legacySelection||{});
+      if(event.packageRows?.some(x=>!x.approved&&x.label.includes("Alcohol tier review required")))controls.append(make("p","Existing alcohol booking has no verified tier. Select its actual booked tier or explicitly confirm no alcohol before approval."));
       const status=make("p",event.approved?.draftRevision===event.revision?"Approved":saved.status||"Not saved");area.append(status);
       if(receiptId&&id===requestedEventId)button(area,"Load client request into planner draft",async()=>{if(!window.confirm("Replace the current unapproved package draft with the client request?"))return;try{await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{receiptId,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});await loadEvent(id);}catch(e){status.textContent=e.message;}});
       const saveDraft=async(sessionName)=>{try{const selection=collect(sessionName);const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{selection,...(sessionName!==undefined?{sessionSave:sessionName}:{}),expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});event.revision=r.revision;status.textContent=(sessionName?sessionName+" draft saved. Other sessions retained.":"Draft saved.")+" Not released to PO.";}catch(e){status.textContent=e.message;}};
