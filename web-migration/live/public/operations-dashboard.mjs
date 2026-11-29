@@ -27,7 +27,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(module==="staffing")return can(profile,"staffTiming");
   // Keep the Operations modules visible after every Dashboard refresh;
   // the login view also sets these links, but this filter previously hid them again.
-  if(module==="event")return profile.role==="Admin"||profile.policyRole==="Admin"||profile.policyRole==="Planner"||profile.planningRole==="Planner";
+  if(module==="event")return can(profile,"eventSheets");
   if(module==="kitchen")return profile.role==="Admin"||can(profile,"kitchenDashboard")||can(profile,"kitchenPacking");
   if(module==="finance")return profile.role==="Admin"||profile.finance===true||profile.policyRole==="Finance";
   if(module==="routing")return profile.role==="Admin";
