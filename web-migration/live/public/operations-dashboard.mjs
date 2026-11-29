@@ -15,7 +15,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(!profile)return false;
   if(module==="dashboard")return true;
   if(module==="printStudio")return linkedMenuAccess(profile,can,location.origin);
-  if(module==="portfolio")return !!profile.portfolioRole;
+  if(module==="portfolio")return false;
   if(module==="planning")return can(profile,"planning");
   if(module==="reports")return can(profile,"planning")&&can(profile,"reports");
   if(module==="purchaseGroup")return can(profile,"orders");
@@ -185,9 +185,9 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
    const failed=views.length-success.length,totals=combineTaskAlerts(success),partial=failed>0||success.some(x=>!x.complete);
    message.textContent=success.length?(partial?"Partial results · ":"")+totals.overdue+" overdue · "+totals.dueToday+" due today":"Task alerts unavailable. Refresh to retry.";
    for(const v of success){const caption=el("small",(v.view==="finance"?"Finance":"Planner")+" · "+v.range.from+" to "+v.range.to+" · "+v.scanned+"/"+v.totalEvents+" events checked");box.append(caption);}
-   if(partial)box.append(el("p","Some task records were not checked. Open the task workspace for the full overview."));
+   if(partial)box.append(el("p","Some task records were not checked. Open Weekly Planning or Finance for the full overview."));
    for(const task of totals.rows){const row=el("div"),button=el("button",task.label+" · "+task.eventNo);button.type="button";button.className="secondary";button.addEventListener("click",()=>{if(active())void selectTask?.(task.workspace,events.find(e=>e.id===task.eventId)||{id:task.eventId,no:task.eventNo});});row.className="ops-panel-row";row.append(el("span",task.severity==="overdue"?"!":"•"),button,el("small",(task.severity==="overdue"?"Overdue":"Due today")+" · "+dateFormat(task.dueDate)));box.append(row);}
-   if(totals.total>totals.rows.length)box.append(el("small","Showing earliest "+totals.rows.length+" alerts. Open My Tasks for the remainder."));
+   if(totals.total>totals.rows.length)box.append(el("small","Showing earliest "+totals.rows.length+" alerts. Open Weekly Planning or Finance for the remainder."));
   }catch(e){if(active())message.textContent="Task alerts unavailable. Refresh to retry.";}
   finally{if(active())retry.disabled=false;}
  }
