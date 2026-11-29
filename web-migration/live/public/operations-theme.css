@@ -1212,3 +1212,9 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table inpu
   :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-hero-filters{flex-wrap:wrap;justify-content:flex-start;max-width:100%}
  }
 }
+
+/* Review 22: borderless operational tables, never document/print layouts. */
+@media screen{
+ body.ops-unified #workspace :is(table,thead,tbody,tfoot,tr,th,td):not(:is(.po-document,.po-word-preview,.ops-a3-page,.menu-print-page,.menu-print-preview,.ops-menu-workspace) *){border:0!important;box-shadow:none!important}
+ body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.dish-master-grid,.po-category-table):not(:is(.po-document,.po-word-preview,.ops-a3-page,.menu-print-page,.menu-print-preview,.ops-menu-workspace) *){border:0!important;box-shadow:none!important}
+}
