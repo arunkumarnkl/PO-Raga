@@ -301,7 +301,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
       onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
       historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
-      onPlanningTab:(next)=>{for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
+      onPlanningTab:(next)=>{if(next!=="Plan")$("dashboard-portfolio-root").hidden=true;else if(signedIn?.portfolioRole){$("planning-workspace").append($("dashboard-portfolio-root"));void portfolioUI.open(signedIn);}for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
       onOpenPO:async(event,options={})=>{
        rememberPlanningEvent(event);
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
@@ -350,6 +350,7 @@ async function openSelectedEventTask(task,e){
  if(task==="packages"&&allowed("open-drinks-packages")&&can(signedIn,"eventSheets","edit")){recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;await drinksPackages.open(e.id);return;}
  if(task==="finance"&&allowed("open-ops-finance")){showTool("ops-finance-workspace");await operations.open("finance",e.id);return;}
  if(task==="kitchen"&&allowed("open-ops-kitchen")){showTool("ops-kitchen-workspace");await operations.open("kitchen",e.id);return;}
+ if(task==="staffing"&&allowed("open-staffing")){await openPlanningPanel("Staffing",e.planId||null);await planningUI?.openEventAction(e.id,"staffing");return;}
  if(task==="dispatch"&&allowed("open-stock")){showTool("ops-kitchen-workspace");await operations.open("dispatch",e.id);return;}
  if(task==="print"&&allowed("open-event-print-studio")){$("open-event-print-studio").dataset.requestedEventId=e.id;$("open-event-print-studio").click();return;}
  say("This event task is not available for your account.");
