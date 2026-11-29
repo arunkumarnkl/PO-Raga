@@ -1,0 +1,39 @@
+// Canonical policy is derived server-side for preview and persisted snapshots.
+import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
+import {buildApprovedPackagePlan,SERVICE_PACKAGE_MODES} from "./public/drinks-package-master.mjs";
+import {getPlanningEvent,plannerOwnsEvent} from "./weekly-planning.mjs";
+export async function resolvePOPackagePolicy(db,body,plan,session){
+ let approved=null,sessions=[];
+ if(body.planningEventId){
+  if(!session||session.role!=="Admin"&&session.planningRole!=="Planner")throw Error("ROLE_FORBIDDEN");
+  const link=await getPlanningEvent(db,String(body.planningEventId));
+  if(!link||session.planningRole==="Planner"&&!plannerOwnsEvent(session,link.event))throw Error("PLANNING_EVENT_NOT_FOUND");
+  if(link.stamp!==body.planningInputStamp)throw Error("PLANNING_EVENT_CHANGED_OR_LINKED");
+  approved=link.event.approvedDrinksPackages;sessions=link.event.sessions||[];
+ }else if(body.standalonePackageSelection){
+  const raw=body.standalonePackageSelection,master=await packageMaster(db),options=await packageOptions(db);
+  if(raw.masterRevision!==master.revision)throw Error("DRINKS_MASTER_CHANGED");
+  sessions=["Breakfast","Lunch","Dinner"].map(name=>({name,pax:plan.guests[name]})).filter(s=>s.pax>0);
+  if(plan.alcoholGuests>0)sessions.push({name:"Reception",pax:plan.alcoholGuests});
+  approved=buildApprovedPackagePlan(raw.selection,addRecipeChoices(master.packages,options),sessions,{...options,requests:[]});
+  if(approved.missing.length)throw Error("PACKAGE_MAPPING_OR_SELECTION_INCOMPLETE: "+approved.missing.join(" · "));
+  plan.standalonePackageSelection={selection:approved.selection,masterRevision:master.revision,sessions};
+ }
+ if(!approved)return;
+ plan.packagePolicy={scopes:approved.scopes||[],items:approved.items||[]};
+ plan.mealPackages=Object.fromEntries(["Breakfast","Lunch","Dinner"].map(name=>{
+  const scope=plan.packagePolicy.scopes.find(s=>s.sessions.includes(name));
+  return [name,scope?(scope.calculationMode||SERVICE_PACKAGE_MODES[scope.packageId]||"Full"):"None"];
+ }));
+ const tier=plan.packagePolicy.scopes.some(x=>x.type==="alcohol");
+ plan.alcoholPackage=tier;
+ if(tier&&body.planningEventId)plan.alcoholGuests=Math.max(0,...sessions.filter(s=>s.name==="Reception"||s.name==="Dinner").map(s=>Number(s.pax)||0));
+ // Preserve explicit guide overrides, and auto-select approved alcohol products.
+ const selectedAlcohol=plan.packagePolicy.items.filter(x=>x.kind==="product"&&/^(welcome|beer|wine-(red|white|rose)|spirits|shots(?:-\d+)?)$/.test(x.groupId));
+ for(const item of selectedAlcohol){
+  const id=item.ref.replace(/^product:/,"");
+  if(!plan.alcohol.some(a=>a.id===id))plan.alcohol.push({id,service:item.groupId==="welcome"?"Reception Only":item.groupId.startsWith("wine-")?(item.tableWine?"On Table":"From Bar"):"Bar",override:null});
+ }
+ for(const item of plan.packagePolicy.items.filter(x=>x.groupId==="table-juice"))for(const name of item.sessions)if(name!=="Reception")plan.juiceIds[name]=item.ref.replace(/^product:/,"");
+ return approved;
+}
