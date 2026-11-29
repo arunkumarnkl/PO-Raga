@@ -136,7 +136,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null,...(facets?{venues:(facets.results||[]).map(x=>x.venue)}:{})});
  }
  if(segments.length===2&&method==="POST"){
-  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input,session);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input,session);}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   if(!calculated.snapshot.order.length)return refuse("EMPTY_PURCHASE_ORDER",422);
   const id=crypto.randomUUID();
   let link=null,planningSync=null,planningStatements=[];
@@ -394,7 +394,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  }
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
-  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);const previous=JSON.parse(record.plan_json);if(previous.packagePolicy&&!input.planningEventId&&!input.standalonePackageSelection)return refuse("PACKAGE_SELECTION_REQUIRED",409);if(previous.standalonePackageSelection&&!input.standalonePackageSelection&&!input.planningEventId)return refuse("PACKAGE_SELECTION_REQUIRED",409);calculated=await calculateSnapshot(env,input,session);}catch(e){if(e?.status===503)return refuse(e.message,503);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);const previous=JSON.parse(record.plan_json);if(previous.packagePolicy&&!input.planningEventId&&!input.standalonePackageSelection)return refuse("PACKAGE_SELECTION_REQUIRED",409);if(previous.standalonePackageSelection&&!input.standalonePackageSelection&&!input.planningEventId)return refuse("PACKAGE_SELECTION_REQUIRED",409);calculated=await calculateSnapshot(env,input,session);}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
   const warehouseChanged=warehouseAllocationChanged(JSON.parse(record.snapshot_json),calculated.snapshot);
   let linked=null;
    if(input.planningEventId&&input.planningInputStamp){
