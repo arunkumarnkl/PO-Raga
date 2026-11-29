@@ -1124,7 +1124,7 @@ body.ops-unified #workspace #recipe-catalogue .food-menu-section .food-menu-line
 
 /* Calculation-first PO workspace: table remains the primary work surface. */
 body.ops-unified #workspace #po-build-tabs button{min-height:30px;padding:5px 8px!important;border-radius:4px!important;font-weight:600}
-body.ops-unified #workspace #po-build-tabs button[aria-selected=true]{background:#24547b!important;color:white!important}
+body.ops-unified #workspace #po-build-tabs button[aria-selected=true]{background:var(--ui-action,#24547b)!important;color:var(--ui-action-text,#fff)!important}
 body.ops-unified #workspace #po-build-tabs button span{margin-right:5px;font-size:14px}
 body.ops-unified #workspace #po-live-main .po-session-workbench{display:flex;align-items:center;gap:8px;margin-bottom:6px;padding:5px 0;border-bottom:1px solid #cbd5e1;flex-wrap:wrap}
 body.ops-unified #workspace #po-package-session-summary{flex:1 1 560px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
@@ -1133,7 +1133,7 @@ body.ops-unified #workspace .po-session-mini strong,body.ops-unified #workspace 
 body.ops-unified #workspace #po-calc-input-panel[hidden]{display:none!important}
 body.ops-unified #workspace .po-session-filters{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 body.ops-unified #workspace .po-session-filters button{padding:4px 8px!important;font-size:11px}
-body.ops-unified #workspace .po-session-filters button[aria-pressed=true]{background:#24547b!important;color:#fff!important;border-color:#24547b!important}
+body.ops-unified #workspace .po-session-filters button[aria-pressed=true]{background:var(--ui-action,#24547b)!important;color:var(--ui-action-text,#fff)!important;border-color:var(--ui-action,#24547b)!important}
 body.ops-unified #workspace #po-order-table{grid-template-columns:minmax(0,1fr)!important;gap:5px;min-width:0}
 body.ops-unified #workspace #po-order-table .po-category-table{overflow-x:auto;min-width:0}
 body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table{display:table!important;table-layout:fixed;min-width:790px;width:100%;border-collapse:collapse}
@@ -1151,8 +1151,8 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-
 body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-unit-col{width:58px;font-size:11px}
 body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-source-col{width:126px}
 body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-row-action{width:76px}
-body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-category-header th{width:auto;background:#e1eaf3!important;color:#132d43!important}
-body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-category-header button{color:#132d43!important}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-category-header th{width:auto;background:var(--ui-soft,#e1eaf3)!important;color:var(--ui-text,#132d43)!important}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-category-header button{color:var(--ui-text,#132d43)!important}
 body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table input[type=number]{min-height:23px!important;height:23px!important;font-size:12px}
 @media(max-width:720px){body.ops-unified #workspace #po-package-session-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
@@ -1171,4 +1171,44 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table inpu
  /* retain theme colours in the approved decorative menu gallery; other body text stays black */
  :root[data-po-theme="grey"] body.ops-unified #workspace #recipe-catalogue .food-menu-cover{background:var(--food-paper,#fff)!important}
  :root[data-po-theme="grey"] body.ops-unified #workspace #recipe-catalogue .food-menu-cover :is(.food-menu-title,.food-menu-brand,.food-menu-view){color:var(--food-ink,#111)!important;-webkit-text-fill-color:var(--food-ink,#111)!important}
+}
+
+/* Review 22 · compact screen workspaces. No changes to document/print canvases.
+   Density remains an account preference; colour overrides are confined to the neutral theme. */
+@media screen {
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-hero{margin-bottom:10px;gap:10px}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-kpis{gap:8px;margin-bottom:10px}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-kpi{min-height:62px;padding:7px 9px;grid-template-columns:32px minmax(0,1fr);gap:8px}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-kpi strong{font-size:23px}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-kpi-icon{font-size:22px;padding-right:6px}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-module-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:7px;margin-bottom:12px}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-module{height:auto;min-height:100px;padding:8px 9px 0;gap:3px;box-shadow:none}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-module .ops-module-icon{font-size:21px;margin:0}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-module strong{min-height:0;font-size:13px;overflow-wrap:anywhere}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-module>span:not(.ops-module-icon){font-size:11px;margin-top:0;flex:1}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-module small{min-height:0;margin:4px -9px 0;padding:4px 9px}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-dashboard-panel{padding:8px 10px}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-panel-heading{padding-bottom:5px}
+ :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-bottom-grid{gap:8px}
+ :root[data-po-density="compact"] body.ops-unified #workspace>.ops-operations-workspace{padding:10px 14px}
+ :root[data-po-density="compact"] body.ops-unified .ops-operations-workspace .ops-work-layout{gap:7px;min-width:0}
+ :root[data-po-density="compact"] body.ops-unified .ops-operations-workspace :is(.ops-work-header,.ops-work-panel,.ops-work-event){padding:7px 9px;border-radius:4px;min-width:0}
+ :root[data-po-density="compact"] body.ops-unified .ops-operations-workspace .ops-work-fields{gap:5px 8px;margin:5px 0}
+ :root[data-po-density="compact"] body.ops-unified .ops-operations-workspace .ops-work-panel-head{gap:5px}
+ :root[data-po-density="comfortable"] body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll) :is(th,td){padding-block:8px!important}
+ :root[data-po-density="comfortable"] body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table :is(th,td){padding-block:7px!important}
+ :root[data-po-density="comfortable"] body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table input[type=number]{min-height:30px!important;height:30px!important}
+ :root[data-po-theme="grey"] body.ops-unified #workspace .ops-operations-workspace .ops-work-event{background:#fff!important;color:#111!important}
+ :root[data-po-theme="grey"] body.ops-unified #workspace #po-build-tabs button[aria-selected=true],
+ :root[data-po-theme="grey"] body.ops-unified #workspace #po-session-filters button[aria-pressed=true]{background:#d5e5f4!important;color:#111!important;-webkit-text-fill-color:#111!important;border-color:#7199ba!important}
+ body.ops-unified #workspace #po-order-table .po-source-col select{width:100%!important;min-width:0!important;max-width:100%!important}
+ body.ops-unified #workspace #po-order-table .po-order-qty input[type=number]{width:100%!important;min-width:0!important;max-width:100%!important}
+ body.ops-unified #workspace #po-build-tabs{flex-wrap:wrap}
+ body.ops-unified #workspace .ops-operations-workspace .ops-work-header{flex-wrap:wrap}
+ @media(max-width:740px){
+  :root[data-po-density="compact"] body.ops-unified #workspace>.ops-operations-workspace{padding:7px 8px}
+  :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-hero{flex-wrap:wrap}
+  :root[data-po-density="compact"] body.ops-unified #dashboard-home .ops-hero-filters{flex-wrap:wrap;justify-content:flex-start;max-width:100%}
+ }
 }
