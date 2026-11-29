@@ -727,3 +727,32 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .staff-live-table [data-staff-apply],.staff-live-table [data-staff-clear]{white-space:nowrap;font-size:11px;padding:3px 6px}
 .staff-live-table [data-shift-hours]{display:block;min-width:70px}
 .staff-live-table [hidden]{display:none!important}
+
+/* Unified calculation-first styling, scoped to the embedded planning UI. */
+@media screen {
+ :host([data-ops-unified="true"]) .ops-staffing-queue,
+ :host([data-ops-unified="true"]) .ops-po-queue{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:10px;align-items:start}
+ :host([data-ops-unified="true"]) :is(.ops-queue-events,.ops-queue-profiles,.ops-queue-alerts){padding:7px 9px;margin:4px 0;min-width:0}
+ :host([data-ops-unified="true"]) :is(.ops-queue-row,.ops-po-queue-row){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center;padding:6px 0;border-bottom:1px solid #d8dee6}
+ :host([data-ops-unified="true"]) .ops-po-queue-row{grid-template-columns:minmax(145px,1fr) minmax(200px,1.7fr)}
+ :host([data-ops-unified="true"]) :is(.ops-queue-row,.ops-po-queue-row) h3{font-size:13px;margin:2px 0!important}
+ :host([data-ops-unified="true"]) .ops-profile-row{padding:6px 0;border-bottom:1px solid #d8dee6}
+ :host([data-ops-unified="true"]) .ops-queue-alerts .tools{gap:4px}
+ :host([data-ops-unified="true"]) .staff-workbench-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:6px 0}
+ :host([data-ops-unified="true"]) .staff-workbench-summary section{min-width:0;border:1px solid #d8dee6;padding:5px 7px}
+ :host([data-ops-unified="true"]) .staff-workbench-summary h3{font-size:12px;margin:0 0 4px}
+ :host([data-ops-unified="true"]) .staff-workbench-summary .grid{margin:0}
+ :host([data-ops-unified="true"]) .staff-workbench-links{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+ :host([data-ops-unified="true"]) .staff-workbench-links button{flex:1;font-size:12px;padding:5px 7px;border-bottom:2px solid #7199ba!important}
+ :host([data-ops-unified="true"]) dialog.ops-po-wide{width:min(1580px,calc(100vw - 22px));max-width:100%;margin:0 auto;left:0;right:0}
+ :host([data-ops-unified="true"]) .cclg-layout{grid-template-columns:minmax(0,1fr);gap:6px}
+ :host([data-ops-unified="true"]) .cclg-layout>nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ :host([data-ops-unified="true"]) .cclg-layout>nav button{text-align:center;min-height:30px;padding:5px 6px;font-size:12px}
+ :host([data-po-theme="grey"][data-ops-unified="true"]) :is(.staff-group-heading th,.cclg-category th,.staff-workbench-summary h3){background:#e1eaf3!important;color:#111!important}
+ :host([data-po-theme="grey"][data-ops-unified="true"]) :is(.cclg-layout>nav button[aria-current="step"],.cclg-session-tabs button[aria-pressed="true"]){background:#d5e5f4!important;color:#111!important;border-bottom:2px solid #24547b!important;font-weight:700}
+ :host([data-ops-unified="true"]) .staff-live-table :is(th,td){padding:3px 4px}
+ :host([data-ops-unified="true"]) .cclg-items{overflow-x:auto}
+ :host([data-ops-unified="true"]) .cclg-items table{min-width:780px}
+ @media(max-width:900px){:host([data-ops-unified="true"]) :is(.ops-staffing-queue,.ops-po-queue,.staff-workbench-summary){grid-template-columns:minmax(0,1fr)}}
+ @media(max-width:540px){:host([data-ops-unified="true"]) :is(.ops-queue-row,.ops-po-queue-row){grid-template-columns:minmax(0,1fr)} :host([data-ops-unified="true"]) .cclg-layout>nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+}
