@@ -1208,7 +1208,7 @@ function confirmStaffCells(row){for(const field of row.querySelectorAll("[data-s
 function updatePendingStaffRows(frm,e){
  for(const row of frm.querySelectorAll("[data-staff-primary]")){
   if(staffRowField(row,"Draft").value!=="pending")continue;
-  const i=row.dataset.staffPrimary,raw=frm.elements["staff"+i]?.value??"",kind=frm.elements["staff"+i]?.dataset.roleCount,count=raw===""&&kind?M.staffingSuggestions(state,e)[kind]?.count||"":raw;
+  const i=row.dataset.staffPrimary,raw=frm.elements["staff"+i]?.value??"",kind=frm.elements["staff"+i]?.dataset?.roleCount,count=raw===""&&kind?M.staffingSuggestions(state,e)[kind]?.count||"":raw;
   const suggestion=staffTimeSuggestion(e,staffRowField(row,"Role").value,count);
   for(const [key,v] of Object.entries({Count:suggestion.count,Start:suggestion.start,End:suggestion.end,Break:suggestion.breakMinutes})){const field=staffRowField(row,key);field.value=v;field.dataset.staffValue="suggested";}
   if(row.dataset.agencyEdited!=="yes")staffRowField(row,"Agency").value=frm.elements["roleAgency"+i]?.value||"";
@@ -1291,7 +1291,7 @@ function staffCalcPanel(e,{legacy=false}={}){
      const candidate={...e,arrivalTime:val(draft,"arrivalTime"),calc:configFrom(draft),staffing:{...e.staffing,countReview,counts:Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(e.staffing,k):E.quantity(val(draft,"staff"+i))]))}};
      const finish=$("staff-auto-dinner-finish");if(finish)finish.textContent=candidate.calc.dinnerFinish||"Enter dessert finish";
      for(const node of frm.querySelectorAll("[data-staff-suggestion]"))node.innerHTML=suggestionCell(node.dataset.staffSuggestion,candidate);
-     updatePendingStaffRows(frm,candidate);
+     updatePendingStaffRows(frm,candidate);refreshStaffLabour(frm);
    };
    const onEdit=ev=>{
      const target=ev.target,row=target.closest("[data-live-shift]");
