@@ -1,3 +1,4 @@
+import {renderDishGrid} from "./food-recipe-ui.mjs";
 // Unified Menu Studio master editor: same login, database, CSRF and role matrix as PO-Raga.
 // No calls to the old Menu Studio Worker; existing data stays untouched until migration.
 export function mountMenuMaster({call,allowed,$,openPermissions}){
@@ -22,35 +23,27 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
   list.replaceChildren();
   if(!permission("menuMaster")){list.append(el("p","Access restricted by role permissions."));return;}
   if(!dishes.length){const p=el("p","No imported Menu Studio dishes in this database yet.");p.className="po-hint";p.style.padding="12px";list.append(p);return;}
-  const table=el("table"),head=el("tr");
-  for(const name of ["Dish / allergens","Category","Dietary","Rev","Actions"])head.append(el("th",name));
-  const thead=el("thead");thead.append(head);table.append(thead);
-  const body=el("tbody");
-  for(const d of dishes){
-   const row=el("tr"),name=el("td");name.append(el("strong",d.name));
-   if(d.allergens?.length){const p=el("small",d.allergens.join(", "));p.style.display="block";name.append(p);}
-   row.append(name,el("td",d.category+(d.subcategory?" · "+d.subcategory:"")),el("td",String(d.dietaryType||"not specified").replaceAll("_"," ")),el("td",d.revision));
-   const actions=el("td");actions.className="ms-menu-item-actions";
-   if(writesEnabled&&permission("menuMaster","edit")){
-    const edit=el("button","Edit");edit.type="button";edit.className="secondary";
-    edit.addEventListener("click",()=>editDish(d));actions.append(edit);
-   }
-   if(writesEnabled&&permission("menuMaster","delete")){
-    const archive=el("button","Archive");archive.type="button";archive.className="secondary";
-    archive.addEventListener("click",async()=>{
-     if(!window.confirm("Archive "+d.name+"? Existing event menu copies will remain."))return;
-     try{await call("/api/menu/admin/dishes/"+encodeURIComponent(d.id),"DELETE",{expectedRevision:d.revision});notice(status,"Dish archived.");await loadDishes();}
-     catch(e){notice(status,e.message);}
-    });actions.append(archive);
-   }
-   row.append(actions);body.append(row);
-  }
-  table.append(body);list.append(table);
+  list.append(renderDishGrid(dishes,{canEdit:writesEnabled&&permission("menuMaster","edit"),canDelete:writesEnabled&&permission("menuMaster","delete"),onSave:async(d,dish)=>{
+   await call("/api/menu/admin/dishes/"+encodeURIComponent(d.id),"PATCH",{expectedRevision:d.revision,dish});notice(status,"Dish saved.");await loadDishes();
+  },onDelete:async d=>{
+   await call("/api/menu/admin/dishes/"+encodeURIComponent(d.id),"DELETE",{expectedRevision:d.revision});notice(status,"Dish archived.");await loadDishes();
+  }}));
  }
+ let dishLoadEpoch=0;
  async function loadDishes(){
+  const ticket=++dishLoadEpoch;dishes=[];
   if(!permission("menuMaster")){draw();return;}
-  try{const result=await call("/api/menu/admin/dishes?q="+encodeURIComponent($("admin-menu-search").value.trim())+"&limit=100");dishes=result.dishes||[];draw();}
-  catch(e){notice(status,"Dish database: "+e.message);}
+  const q=encodeURIComponent($("admin-menu-search").value.trim()),fresh=[];
+  try{
+   list.textContent="Loading Dish Master…";
+   for(let offset=0;offset<=10000;offset+=100){
+    const result=await call("/api/menu/admin/dishes?q="+q+"&limit=100&offset="+offset);
+    if(ticket!==dishLoadEpoch||!permission("menuMaster"))return;
+    const part=result.dishes||[];fresh.push(...part);
+    if(part.length<100){dishes=fresh;draw();return;}
+   }
+   throw Error("Dish result exceeds supported limit; narrow search before editing.");
+  }catch(e){if(ticket===dishLoadEpoch){dishes=[];list.textContent="Dish Master unavailable — refresh or narrow the search.";notice(status,"Dish database: "+e.message);}}
  }
  function renderSimpleSettings(data,editable){
   const host=$("admin-menu-settings-fields");host.replaceChildren();
@@ -119,7 +112,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
  form.addEventListener("submit",async e=>{
   e.preventDefault();if(!writesEnabled||!permission("menuMaster",editing?"edit":"add"))return;
   const value=name=>form.elements.namedItem(name).value;
-  const dish={name:value("name"),category:value("category"),subcategory:value("subcategory"),desc:value("desc"),
+  const dish={...(editing||{}),name:value("name"),category:value("category"),subcategory:value("subcategory"),desc:value("desc"),
    dietaryType:value("dietaryType"),allergens:csv(value("allergens")),mayContain:csv(value("mayContain")),
    additionalDietaryLabels:csv(value("additionalDietaryLabels")),otherDietaryDetails:value("otherDietaryDetails")};
   const save=$("admin-menu-save");save.disabled=true;
