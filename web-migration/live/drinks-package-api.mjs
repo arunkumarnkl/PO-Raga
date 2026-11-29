@@ -67,6 +67,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const draft=JSON.parse(current.payload);if(draft.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);
    const plan=buildApprovedPackagePlan(draft.selection,packages,event.sessions,{...options,requests:requestItems(options)});
    if(plan.missing.length)return json({ok:false,error:"PACKAGE_MAPPING_OR_SELECTION_INCOMPLETE",details:plan.missing},422);
+   if(!event.approvedDrinksPackages&&eventPackageRows(event).some(x=>x.label.includes("Alcohol tier review required"))&&!plan.selection.alcohol&&input.confirmNoAlcohol!==true)return fail("CONFIRM_LEGACY_ALCOHOL_REMOVAL",409);
    if(plan.selection.special.length&&input.reviewedSpecial!==true)return fail("REVIEW_SPECIAL_REQUESTS_FIRST");
    const snapshot={...plan,missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision};
    const state=JSON.parse(row.payload),target=state.events.find(e=>e.id===eventId);
