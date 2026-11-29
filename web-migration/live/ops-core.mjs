@@ -221,12 +221,44 @@ async function overview(db,session,access,kitchen){
  return reply({ok:true,events:rows});
 }
 
+export function eventQueueStaffing(event,timingCount=0,timingLatest=null){
+ const status=String(event.staffing?.status||"To plan"),notices=[];
+ if(timingCount>0&&status!=="Not required")notices.push({kind:"review",label:"Meal / bar timing changed — review staffing",count:timingCount,recordedAt:timingLatest});
+ if(/review|stale/i.test(status))notices.push({kind:"review",label:"Staffing plan needs review"});
+ else if(status==="To plan")notices.push({kind:"pending",label:"Staffing to plan"});
+ else if(status==="Awaiting confirmation")notices.push({kind:"pending",label:"Awaiting agency confirmation"});
+ else if(status==="Planned")notices.push({kind:"activity",label:"Staffing planned"});
+ else if(status==="Confirmed")notices.push({kind:"activity",label:"Staffing confirmed"});
+ return {status,notices};
+}
+async function eventQueue(db,session,access,kitchen){
+ if(!permitted(session,"eventSheets")||!["OPM","GM","Planner","Finance"].includes(access.role))return fail("ROLE_FORBIDDEN",403);
+ const {data}=await state(db),lookup=await loadLookupMasters(db);
+ const events=(data.events||[]).filter(e=>allowedEvent(session,access,e,kitchen));
+ const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
+ const canStaff=permitted(session,"staffTiming"),sheets=new Map(),timings=new Map();
+ for(let i=0;i<events.length;i+=50){
+  const ids=events.slice(i,i+50).map(e=>e.id),q=ids.map(()=>"?").join(",");
+  const result=await db.prepare("SELECT event_id,status,revision,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id IN ("+q+")").bind(...ids).all();
+  for(const row of result.results||[])sheets.set(row.event_id,row);
+  if(canStaff){
+   const result=await db.prepare("SELECT a.event_id,count(*) AS count,max(a.recorded_at) AS latest FROM ops_operations_audit a WHERE a.event_id IN ("+q+") AND a.record_type='shared-timing' AND a.action IN ('draft-meal-timing-confirmed','draft-bar-timing-confirmed','approved-meal-timing-confirmed') AND NOT EXISTS(SELECT 1 FROM ops_operations_audit r WHERE r.event_id=a.event_id AND r.record_type='shared-timing-review' AND r.record_id=a.id AND r.action='review-recorded') GROUP BY a.event_id").bind(...ids).all();
+   for(const row of result.results||[])timings.set(row.event_id,row);
+  }
+ }
+ return reply({ok:true,canCreate:["OPM","Planner"].includes(access.role)&&permitted(session,"eventSheets","add"),events:events.map(e=>{
+  const meta=evMeta(e,venues,people),sheet=sheets.get(e.id),timing=timings.get(e.id);
+  const final=sheet?.status==="Final"&&!!sheet.planner_approved_at&&!!sheet.client_approved_at;
+  return {id:e.id,planId:e.planId||"",date:meta.date,title:meta.title,eventType:meta.eventType,venue:meta.venue,planner:meta.planner,assigned:!!e.plannerId,sessions:meta.sessions.map(s=>({name:s.name,pax:s.pax})),sheetStatus:final?"Final approved":sheet?sheet.status==="Final"?"Approval review":sheet.planner_approved_at||sheet.client_approved_at?"Awaiting approval":"Draft":"Not started",revision:sheet?.revision||0,canEdit:canPlannerEdit(session,access,e),...(canStaff?{staffing:eventQueueStaffing(e,Number(timing?.count||0),timing?.latest??null)}:{})};
+ }).sort((a,b)=>a.date.localeCompare(b.date)||a.venue.localeCompare(b.venue))});
+}
 export async function operationsRoute(request,env,session,csrfOkay,access){
  const db=env.DB,u=new URL(request.url),path=u.pathname,method=request.method;
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const kitchen=await kitchenMember(db,session);
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
+ if(path==="/api/ops/event-queue"&&method==="GET")return eventQueue(db,session,access,kitchen);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
  if(path==="/api/ops/task-email-reminders"){
   if(session.role!=="Admin"||access.role!=="OPM"||!permitted(session,"planning"))return fail("ADMIN_REQUIRED",403);
