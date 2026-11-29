@@ -26,7 +26,6 @@
  <nav class="ops-side-nav" aria-label="Application modules">
   <button type="button" data-ops-target="open-dashboard" data-ops-module="dashboard"><span class="ops-icon" aria-hidden="true">▦</span>Dashboard</button>
   <button type="button" data-ops-target="open-planning" data-ops-module="planning"><span class="ops-icon" aria-hidden="true">▣</span>Weekly Planning</button>
-  <button type="button" data-ops-target="open-portfolio" data-ops-module="portfolio" hidden><span class="ops-icon" aria-hidden="true">☑</span>My Tasks &amp; Allocations</button>
   <button type="button" data-ops-target="open-purchase-group" data-ops-module="purchaseGroup"><span class="ops-icon" aria-hidden="true">▤</span>Purchase Orders</button>
   <button type="button" data-ops-target="open-staffing" data-ops-module="staffing"><span class="ops-icon" aria-hidden="true">♙</span>Staffing</button>
   <button type="button" data-ops-target="open-menu-studio" data-ops-module="menu" hidden><span class="ops-icon" aria-hidden="true">◒</span>Basic Menu Studio</button>
@@ -66,7 +65,6 @@
   <article class="ops-kpi" data-kpi-detail="staff" role="button" tabindex="0" aria-controls="ops-kpi-detail" aria-expanded="false"><div class="ops-kpi-icon">♙</div><div><span>Staffing To Finalise</span><strong id="ops-kpi-staff">—</strong><small>Based on event planning status</small></div></article>
  </div>
  <section id="ops-kpi-detail" class="ops-dashboard-panel" aria-label="Selected dashboard metric" hidden><div class="ops-panel-heading"><h3 id="ops-kpi-detail-title"></h3><button type="button" id="ops-kpi-detail-close">Close</button></div><div id="ops-kpi-detail-list"></div></section>
- <section id="dashboard-portfolio-root" class="ops-dashboard-panel" aria-label="My Tasks and Allocations" hidden></section>
  <section id="ops-event-progress" class="ops-dashboard-panel" aria-label="Event Sheet progress"><div class="ops-panel-heading"><h3>Event Sheet completion &amp; departmental activity</h3></div><p>Click an event for its activity checklist. Partial meal sessions contribute to progress; final approval remains separate.</p><div id="ops-event-progress-list"></div></section>
  <div class="ops-module-grid" aria-label="Applications">
   <button type="button" class="ops-module" data-ops-target="open-planning" data-ops-module="planning"><span class="ops-module-icon">▣</span><strong>Weekly Planning</strong><span>Plan and manage events, venues and requirements.</span><small>Open planning <b>→</b></small></button>
@@ -131,7 +129,7 @@
 <section id="ops-finance-workspace" class="panel ops-operations-workspace" hidden></section>
 
 
-<section id="planning-workspace" class="panel planning-workspace" hidden><div id="planning-host"></div></section>
+<section id="planning-workspace" class="panel planning-workspace" hidden><div id="planning-host"></div><section id="dashboard-portfolio-root" class="ops-dashboard-panel" aria-label="Event deliverables" hidden></section></section>
 <section class="panel po-live-workspace" id="po-workspace" hidden>
   <div class="po-live-head">
     <div><h2>Purchase Order Studio</h2><p class="po-hint">Set up the event, then review live quantities.</p></div>
