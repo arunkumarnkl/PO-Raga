@@ -1,3 +1,4 @@
+import {eventPackageRows} from "./public/drinks-package-master.mjs";
 import {supplierTaskSource,readSupplierTaskStates} from "./supplier-confirmation.mjs";
 import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-propagation.mjs";
 import {hasSplitRoutes,reconcileNewSplitCCLG} from "./cclg-split-reconcile.mjs";
@@ -396,7 +397,7 @@ function pickVenue(v,data){
  }
  return {...venue,facilities,archived:venueArchived(data,v.id)};
 }
-const potext=e=>e.drinkPackages?Object.values(e.drinkPackages).some(p=>p.alcohol)?"Alcohol package selected":"Packages set":"Not set";
+const potext=e=>eventPackageRows(e).map(s=>s.session+": "+s.label).join(" · ")||"Not set";
 // Restricted caller supplies already authorised, paged events. Return only task status inputs.
 export async function operationalTaskSources(db,rec,events){
  if(!events.length)return new Map();
