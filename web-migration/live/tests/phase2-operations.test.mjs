@@ -86,7 +86,7 @@ test("Planning and staffing display preserve zero dining tables from saved theat
  const server=readFileSync(new URL("../weekly-planning.mjs",import.meta.url),"utf8");
  const ui=readFileSync(new URL("../public/planning.mjs",import.meta.url),"utf8");
  assert.ok(server.includes("filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables])"));
- assert.ok(ui.includes('td(x.hasLayout?x.tables:x.configuredTables||"—")'));
+ assert.ok(ui.includes('td(b?.hasLayout?b.tables:b?.configuredTables||"—")'));
  assert.ok(ui.includes("M.usesSessionStaffBasis(e)"));
 });
 
