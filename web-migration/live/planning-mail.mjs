@@ -36,12 +36,8 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  };
  const addShift=(agencyId,role,shift)=>{const row=shiftLine(role,shift);add(agencyId,row.line,row);};
  const addUntimed=(agencyId,role,count)=>add(agencyId,role+" "+count+" · timing to confirm",{role:role+" (timing to confirm)",count});
- const roleAgency=role=>{
-  const canonical=E.canonicalStaffRole(role);
-  if(Object.hasOwn(staff.roleAgencies||{},canonical))return staff.roleAgencies[canonical]||staff.teamId;
-  const id=E.staffAssignment(staff,canonical),record=(data.staffRecords||[]).find(r=>r.id===id);
-  return (canonical==="Bar staff"?staff.roleAgencies?.Bartender:"")||assignedAgency(record)||(data.teams||[]).find(t=>t.id===id)?.id||staff.teamId;
- };
+ const roleAgency=role=>E.staffingRoleAgency(staff,role,data);
+ const kitchenRoute=(id,role)=>E.agencySuppliesRole((data.teams||[]).find(t=>t.id===id),role)?id:"";
  const floorBar=[["Floor waiter","floor",ev.waiterShifts||[],"Floor staff"],["Bar staff","bar",ev.barShifts||[],"Bar staff"]];
  for(const [role,kind,rows,label] of floorBar){
   if(M.staffingReviewState(staff,suggested[kind],kind)==="stale"){warnings.push(shortEvent(ev,venue)+" · "+label+" needs review; not emailed.");continue;}
@@ -55,14 +51,14 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  const special=ev.specialShifts||[];
  for(const row of special){if(Number(row.count)>0){
   const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,row.role));
-  addShift(row.agencyId||roleAgency(row.role),row.role,row);counted.add(row.role);
+  const id=row.agencyId||roleAgency(row.role);addShift(E.kitchenRole(row.role)?kitchenRoute(id,row.role):id,row.role,row);counted.add(row.role);
  }}
  for(const role of E.staffRoles(staff)){
   if(counted.has(role))continue;
   const count=E.staffCount(staff,role);
-  if(count){const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,role));addUntimed(roleAgency(role),role,count);}
+  if(count){const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,role));addUntimed(E.kitchenRole(role)?kitchenRoute(roleAgency(role),role):roleAgency(role),role,count);}
  }
- for(const chef of staff.chefAssignments||[])if(chef.count)add(chef.agencyId||roleAgency("Chef"),"Chef "+chef.count+" · "+chef.shift+" shift"+(chef.name?" · "+chef.name:""),{role:"Chef ("+chef.shift+" shift)",count:chef.count});
+ for(const chef of staff.chefAssignments||[])if(chef.count)add(kitchenRoute(chef.agencyId||roleAgency("Chef"),"Chef"),"Chef "+chef.count+" · "+chef.shift+" shift"+(chef.name?" · "+chef.name:""),{role:"Chef ("+chef.shift+" shift)",count:chef.count});
  for(const entry of managerEntries){
   const manager=managerDirectory.find(m=>m.id===entry.managerId);
   if(!manager){warnings.push(shortEvent(ev,venue)+" · Event Manager record missing; not emailed.");continue;}
