@@ -14,13 +14,13 @@ const liveShiftRoles=["Floor waiter","Bar staff","Mixologist",...M.specialistRol
 const staffGroup=r=>["Bar staff","Flairtender","Mixologist"].includes(r)?"bar":r==="Kitchen Porter"?"kitchen":"floor";
 const escapeHTML=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(list,current)=>list.map(entry=>{const [value,label]=Array.isArray(entry)?entry:[entry,entry];return '<option value="'+escapeHTML(value)+'"'+(String(value)===String(current??"")?' selected':'')+'>'+escapeHTML(label)+'</option>';}).join("");
-const deps={E,M,liveShiftRoles,staffGroup,roleAgency:(s,r)=>s.roleAgencies?.[r]||"",html:escapeHTML,td:(x,cls="")=>'<td class="'+cls+'">'+x+'</td>',options,agencyChoices:id=>[["","Default"],["a","Agency A"],["b","Agency B"],...(id&&!["a","b"].includes(id)?[[id,id]]:[])],select:()=>"",lookup:()=>[],state:{teams:[],managers:[]},workflowOptions:()=>[],additionalManagerRow:()=>"",button:(label,op)=>'<button data-op="'+op+'">'+label+'</button>',chefRow:()=>""};
+const deps={E,M,liveShiftRoles,staffGroup,roleAgency:(s,r)=>s.roleAgencies?.[r]||"",html:escapeHTML,td:(x,cls="")=>'<td class="'+cls+'">'+x+'</td>',options,agencyChoices:id=>[["","Default"],["a","Agency A"],["b","Agency B"],...(id&&!["a","b"].includes(id)?[[id,id]]:[])],select:()=>"",lookup:()=>[],state:{teams:[],managers:[],people:[],venues:[{id:"v",band:"Regular"}]},byId:(list,id)=>list.find(x=>x.id===id),table:(_heads,body,cls)=>'<table class="'+cls+'"><tbody>'+body+'</tbody></table>',workflowOptions:()=>[],additionalManagerRow:()=>"",button:(label,op)=>'<button data-op="'+op+'">'+label+'</button>',chefRow:()=>""};
 const totals={textContent:""};
 const api=Function(...Object.keys(deps),"$","hour",
  extract("function staffRoleLabel(","function staffShifts(")+
  extract("function staffingControls(","function bindStaffingControls(")+
  extract("function refreshStaffLabour(","function drinkPackages(")+
- "\nreturn {staffTimeSuggestion,staffTimingProjection,staffTimingProjectionHTML,staffRowRecord,readLiveStaffRows,staffShiftRow,staffingControls,staffRowState,updatePendingStaffRows,refreshStaffLabour};"
+ "\nreturn {staffTimeSuggestion,staffTimingInputs,staffRowRecord,readLiveStaffRows,staffShiftRow,staffingControls,staffRowState,updatePendingStaffRows,refreshStaffLabour};"
 )(...Object.values(deps),()=>totals,String);
 const FIELDS=["Role","Agency","Label","Count","Start","End","Break","Draft"];
 const makeForm=rows=>{
@@ -28,11 +28,11 @@ const makeForm=rows=>{
  for(const row of rows)for(const k of FIELDS)f.append("allocation"+k,row[k]??"");
  return f;
 };
-const synthetic={id:"e",arrivalTime:"14:30",calc:{receptionStart:"16:00",dessertEnd:"22:30",barClose:"00:30",eventFinish:"01:00"},staffing:{counts:{"Floor waiter":10,"Bar staff":3,"Kitchen Porter":2},roleAgencies:{"Floor waiter":"a"}}};
+const synthetic={id:"e",venueId:"v",sessions:[],arrivalTime:"14:30",calc:{receptionStart:"16:00",dessertEnd:"22:30",barClose:"00:30",eventFinish:"01:00"},staffing:{counts:{"Floor waiter":10,"Bar staff":3,"Kitchen Porter":2},roleAgencies:{"Floor waiter":"a"}}};
 const shift={Role:"Floor waiter",Draft:"saved",Label:"Floor Staff shift",Count:"10",Start:"14:00",End:"23:00",Break:"30",Agency:"a"};
 const rowMock=(data,index="0")=>{
- const fields=Object.fromEntries(FIELDS.map(k=>[k,{value:data[k]??""}]));
- const note={textContent:""},apply={hidden:false},clear={hidden:false},hours={textContent:""};
+ const fields=Object.fromEntries(FIELDS.map(k=>[k,{value:data[k]??"",dataset:{}}]));
+ const note={textContent:""},apply={hidden:false},clear={hidden:false},hours={textContent:"",classList:{toggle(){},remove(){}}};
  return {fields,note,apply,clear,hours,dataset:{staffPrimary:index},querySelector(selector){
   if(selector==="[data-shift-hours]")return hours;if(selector==="[data-staff-row-status]")return note;
   if(selector==="[data-staff-apply]")return apply;if(selector==="[data-staff-clear]")return clear;
@@ -110,7 +110,7 @@ test("Live labour totals use the same records and overnight calculation as save"
  const frm={querySelectorAll:()=>[floor,bar,kitchen,pending]};
  api.refreshStaffLabour(frm);
  assert.equal(floor.hours.textContent,"85");assert.equal(bar.hours.textContent,"24");assert.equal(kitchen.hours.textContent,"15");
- assert.equal(pending.hours.textContent,"Not allocated");assert.equal(totals.textContent,"85 / 24 / 124 hrs");
+ assert.equal(pending.hours.textContent,"85 (suggested)");assert.equal(totals.textContent,"85 / 24 / 124 hrs");
  bar.fields.End.value="";api.refreshStaffLabour(frm);assert.equal(bar.hours.textContent,"Check shift");assert.match(totals.textContent,/incomplete row/);
 });
 test("First Add Shift activates the primary; failed-save retry uses current event",()=>{
@@ -122,29 +122,39 @@ test("First Add Shift activates the primary; failed-save retry uses current even
 
 const timingEvent={...synthetic,venueId:"v",sessions:[{name:"Lunch",pax:100},{name:"Dinner",pax:120}],calc:{...synthetic.calc,lunchStart:"12:00",lunchEnd:"14:00",dinnerStart:"19:00",tableService:true,tables:12}};
 const timingState={venues:[{id:"v",band:"Regular"}]};
-test("Changing itinerary time recalculates session and role labour immediately without altering saved allocations",()=>{
+test("Changing itinerary recalculates opening and closing suggestions without altering saved allocations",()=>{
  const saved={...timingEvent,waiterShifts:[{count:10,start:"14:00",end:"23:00",breakMinutes:30}]};
- const before=JSON.stringify(saved),old=api.staffTimingProjection(timingState,saved);
+ const before=JSON.stringify(saved);
  const draft={...saved,calc:{...saved.calc,lunchEnd:"15:00",dessertEnd:"23:00",barClose:"01:30",eventFinish:"02:00"}};
- const next=api.staffTimingProjection(timingState,draft);
- assert.equal(old.sessions.find(r=>r.name==="Lunch").labourMinutes,600);
- assert.equal(next.sessions.find(r=>r.name==="Lunch").labourMinutes,900);
- assert.equal(next.sessions.find(r=>r.name==="Dinner").end,"23:30");
- assert.equal(next.roles.find(r=>r.role==="Floor waiter").minutes-old.roles.find(r=>r.role==="Floor waiter").minutes,600);
- assert.equal(next.roles.find(r=>r.role==="Bar staff").minutes-old.roles.find(r=>r.role==="Bar staff").minutes,180);
+ const oldFloor=api.staffTimeSuggestion(saved,"Floor waiter",10),newFloor=api.staffTimeSuggestion(draft,"Floor waiter",10);
+ const oldBar=api.staffTimeSuggestion(saved,"Bar staff",3),newBar=api.staffTimeSuggestion(draft,"Bar staff",3);
+ assert.equal(M.staffingTimingConfig(draft.calc).dinnerFinish,"23:30");
+ assert.equal(M.actualShift(newFloor).minutes-M.actualShift(oldFloor).minutes,600);
+ assert.equal(M.actualShift(newBar).minutes-M.actualShift(oldBar).minutes,180);
  assert.equal(JSON.stringify(saved),before);
  assert.equal(M.actualShift(saved.waiterShifts[0]).minutes,5100);
- assert.match(api.staffTimingProjectionHTML(timingState,draft),/15 service labour hrs/);
+ const fields=[["arrivalTime","Guest arrival"],["lunchStart","Lunch starts"],["lunchEnd","Lunch finishes"],["dinnerStart","Dinner starts"],["dessertEnd","Dessert finishes"],["dinnerFinish","Dinner finishes"],["barClose","Bar closes"],["eventFinish","Final carriages"]];
+ const markup=api.staffTimingInputs(draft,M.staffingTimingConfig(draft.calc),fields);
+ assert.match(markup,/<strong>15:00<\/strong><input type="hidden" name="lunchEnd" value="15:00">/);
+ assert.match(markup,/id="staff-auto-dinner-finish" class="staff-system-value">23:30/);
+ assert.match(markup,/name="barLastOrders" type="time"/);
+ assert.doesNotMatch(markup,/name="lunchEnd" type="time"/);
 });
-test("Unrecorded headcounts use matrix advice, explicit zero stays zero",()=>{
- const e={...timingEvent,staffing:{counts:{},countReview:{}}};
- assert.equal(api.staffTimingProjection(timingState,e).roles.find(r=>r.role==="Floor waiter").count,M.staffingSuggestions(timingState,e).floor.count);
- const zero={...e,staffing:{counts:{"Floor waiter":0},countReview:{floor:{source:"manual"}}}};
- assert.equal(api.staffTimingProjection(timingState,zero).roles.find(r=>r.role==="Floor waiter").count,0);
+test("Unrecorded headcounts use matrix advice in actual shift cells, explicit zero stays unallocated",()=>{
+ const event={...timingEvent,staffing:{counts:{},countReview:{}}};
+ const advice=M.staffingSuggestions(timingState,event).floor.count;
+ assert.ok(advice>0);
+ const markup=api.staffingControls(event,()=>"-");
+ assert.match(markup,new RegExp('aria-label="Floor Staff shift staff" name="allocationCount" type="number" value="'+advice+'" data-staff-value="suggested"'));
+ const zero={...event,staffing:{counts:{"Floor waiter":0},countReview:{floor:{source:"manual"}}}};
+ const empty=api.staffingControls(zero,()=>"-");
+ assert.match(empty,/data-required-index="0" type="number" name="staff0" min="0" max="1000" step="1" value="0"/);
+ assert.match(empty,/aria-label="Floor Staff shift staff" name="allocationCount" type="number" value="" data-staff-value="suggested"/);
 });
-test("Timing projection is refreshed on input and change, separately from actual shift totals",()=>{
- assert.match(source,/const preview=\$\("staff-timing-preview"\);if\(preview\)preview\.innerHTML=staffTimingProjectionHTML\(state,candidate\)/);
+test("Same-cell timing refresh preserves saved shift values and updates suggested labour",()=>{
+ assert.doesNotMatch(source,/staffTimingProjectionHTML|id="staff-timing-preview"/);
  assert.match(source,/frm\.addEventListener\("input",onEdit\);frm\.addEventListener\("change",onEdit\);refresh\(\)/);
- assert.match(source,/updatePendingStaffRows\(frm,candidate\)/);
+ assert.match(source,/updatePendingStaffRows\(frm,candidate\);refreshStaffLabour\(frm\)/);
  assert.match(source,/timingFields\.map\(\(\[k\]\)=>k\)/);
+ assert.match(source,/target\.dataset\.staffValue="edited"/);
 });
