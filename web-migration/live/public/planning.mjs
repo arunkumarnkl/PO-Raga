@@ -1028,11 +1028,12 @@ function staffingWorkspace(){
  const matching=list.map(e=>{
   const sheet=staffingProgress?.get(e.id),venue=E.venueFor(state,e)?.name||"Venue not set",title=sheet?.title||e.title||e.eventType||venue;
   const validSessions=(e.sessions||[]).filter(s=>Number(s.pax)>0),saved=Number(sheet?.revision)>0;
-  const ready=saved&&validSessions.length>0,completion=E.staffingCompletion(e),needsReview=/review|stale/i.test(String(e.staffing?.status||"")),done=(completion==="Y"||completion==="PE")&&!needsReview,notRequired=completion==="—";
-  const status=notRequired?"Not required":done?"Planned":ready?"Ready for planning":staffingProgressError||!staffingProgress?"Sheet status unavailable":!saved?"Awaiting saved Event Sheet":"Guest counts required";
-  return {e,venue,title,sheet,validSessions,ready,done,notRequired,status};
+  const ready=saved&&validSessions.length>0,completion=E.staffingCompletion(e),needsReview=/review|stale/i.test(String(e.staffing?.status||""))||/review/i.test(sheet?.sections?.find(s=>s.id==="staffing")?.status||""),done=(completion==="Y"||completion==="PE")&&!needsReview,notRequired=completion==="—";
+  const status=notRequired?"Not required":needsReview?"Needs review":done?"Planned":ready?"Ready for planning":staffingProgressError||!staffingProgress?"Sheet status unavailable":!saved?"Awaiting saved Event Sheet":"Guest counts required";
+  return {e,venue,title,sheet,validSessions,ready,done,notRequired,status,activity:needsReview?"Staffing review required":e.staffing?.status==="Awaiting confirmation"?"Awaiting agency confirmation":e.staffing?.status==="Confirmed"?"Staffing confirmed":done?"Staffing planned":ready&&!notRequired?"Staffing to plan":""};
  });
  const counts=[["ready","Ready for planning",matching.filter(x=>x.ready&&!x.done&&!x.notRequired).length],["planned","Planned",matching.filter(x=>x.done).length],["waiting","Awaiting inputs",matching.filter(x=>!x.ready&&!x.done&&!x.notRequired).length],["all","All events",matching.length]];
+ const activity=matching.filter(x=>x.activity&&!x.notRequired).sort((a,b)=>Number(b.status==="Needs review")-Number(a.status==="Needs review")||a.e.date.localeCompare(b.e.date));
  const q=staffingSearch.toLowerCase();
  const rows=matching.filter(x=>(staffingFilter==="all"||staffingFilter==="ready"&&x.ready&&!x.done&&!x.notRequired||staffingFilter==="planned"&&x.done||staffingFilter==="waiting"&&!x.ready&&!x.done&&!x.notRequired)&&(!q||[x.title,x.venue,x.e.date].some(v=>String(v).toLowerCase().includes(q))));
  const agencies=(state.teams||[]).map(x=>({name:x.name,detail:x.roles?.join(" · ")||"Agency contact",contact:x.mailGroup||"",id:x.id,kind:"Agency"}));
@@ -1045,6 +1046,7 @@ function staffingWorkspace(){
  '<p class="muted">Select a saved Event Sheet to plan shifts. Staffing is independent of final client approval; existing shift and agency rules apply.</p>'+
  '<div class="tools" role="group" aria-label="Staffing status">'+counts.map(([key,label,count])=>button(label+" ("+count+")","staffing-filter",key,staffingFilter===key?"primary":"secondary")).join("")+'</div>'+
  (staffingProgressError?'<p class="notice warning">Event Sheet readiness could not be verified. Refresh or view all events; no unverified sheet is marked ready.</p>':'')+
+ '<section class="panel" style="padding:10px;margin:8px 0"><h3>Staffing alerts &amp; activity</h3><div class="tools">'+(activity.slice(0,10).map(x=>button(x.activity+" · "+x.title+" · "+dateText(x.e.date),"staffing",x.e.id,"secondary")).join("")||'<span class="muted">No staffing activity in this period.</span>')+'</div>'+(activity.length>10?'<small>Showing first 10; use event filters for remaining events.</small>':"")+'</section>'+
  '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start">'+
  '<section class="panel" style="min-width:0;padding:12px"><div class="bar"><h2>Event Sheets</h2><label>Search<input id="staffing-search" type="search" value="'+html(staffingSearch)+'" placeholder="Event or venue"></label></div>'+
  (rows.map(({e,venue,title,validSessions,status,done,notRequired,sheet})=>'<article style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line,#d4d4d4)"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:4px 0">'+html(title)+'</h3><div>'+html(venue)+'</div><small>'+html(validSessions.map(s=>(s.name||"Meal")+" · "+s.pax).join(" / ")||"No guest counts")+'</small><div><strong>'+html(status)+'</strong>'+(sheet?.final?' · Final Event Sheet':'')+'</div></div><div class="tools">'+(!notRequired?button(done?"Review staffing":"Plan staffing","staffing",e.id,"primary"):"")+(cfg.eventTasks?.().event?button("Event Sheet","open-event-sheet",e.id,"quiet"):"")+'</div></article>').join("")||'<p class="muted">No events match this period and status. Select All events to include incomplete sheets.</p>')+'</section>'+
@@ -1647,7 +1649,7 @@ function printWeeklyPO(only=null){
   }).join("");
   window.print();
 }
-let poQueueSearch="",poQueueStatus="ready",poQueueKind="all";
+let poQueueSearch="",poQueueStatus="ready",poQueueKind=["CCLG","Linen","Furniture","Ice"].includes(tab)?tab:"all";
 function poQueueReadiness(e,venue){
  const missing=[];
  if(!venue?.name||!e.venueId)missing.push("Venue");
@@ -1678,7 +1680,7 @@ function poList(){
  }).join("");
  const independent=cfg.createCCLG||cfg.createDrinks?'<section class="panel" style="padding:12px"><h2>Standalone PO</h2><p class="muted">Create a separate order without selecting an event. Existing matching and reconciliation rules still apply.</p><div class="tools">'+(cfg.createDrinks?button("Drinks","new-standalone-drinks","","primary"):"")+(cfg.createCCLG&&cfg.standaloneCCLG?["CCLG","Linen","Furniture","Ice"].map(kind=>button(kind,"new-cclg",kind)).join(""):"")+'</div></section>':"";
  return '<div class="bar"><h1>Purchase Orders</h1><div class="tools"><select id="plan-mode" aria-label="PO period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="PO week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","po-queue-refresh")+'</div></div>'+
- '<p class="muted">Review planning inputs before saving a PO. Package approval, quantities, routing and supplier checks remain in the existing calculators.</p>'+
+ '<p class="muted">Ready means venue and guest counts are available; it does not mean every PO type is required or approved. Review package approval, quantities, routing and supplier checks in the existing calculators.</p>'+
  '<div class="tools">'+counts.map(([key,label,count])=>button(label+" ("+count+")","po-queue-status",key,poQueueStatus===key?"primary":"secondary")).join("")+'</div>'+
  '<div class="tools">'+control+'<label>Search <input type="search" id="po-queue-search" value="'+html(poQueueSearch)+'" placeholder="Event or venue"></label></div>'+
  '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start"><section class="panel" style="padding:12px;min-width:0"><h2>Available events · '+matches.length+'</h2>'+(cards||'<p class="muted">No events match. Choose another period or status.</p>')+'</section>'+independent+'</div>';
@@ -1754,7 +1756,7 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furnitur
    },{save:"Continue to calculation"});
 }
 function cclgList(){
- if(workspaceMode&&tab!=="Order history"){poQueueKind=tab;return poList();}
+ if(workspaceMode&&tab!=="Order history")return poList();
  const p=plan(),history=tab==="Order history",kind=history?archiveKind:tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":tab==="Ice"?"Ice":"CCLG",key=kind==="Linen"?"linen":kind==="Furniture"?"furniture":kind==="Ice"?"ice":"cclg";
  const list=(history?state.events.filter(e=>e[key]):E.eventList(state,p)).filter(e=>!history||!archiveVenue||M.norm(E.venueFor(state,e)?.name)===archiveVenue);
  const orders=(standaloneOrders||[]).filter(o=>(o.kind||"CCLG")===kind&&(!history||!archiveVenue||M.norm(o.venue)===archiveVenue));
@@ -2119,7 +2121,7 @@ return {
   if(next==="Staffing"&&rights.staffView!==true)throw Error("Your account does not have Staffing access.");
   if(next==="Build"&&!cfg.plannerPO)throw Error("Your account does not have Purchase Orders access.");
   if(!["Plan","Report","Staffing"].includes(next)&&!(next==="Build"&&cfg.plannerPO)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
-  close();if(next==="Build")poQueueKind="all";if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
+  close();if(next==="Build")poQueueKind="all";else if(["CCLG","Linen","Furniture","Ice"].includes(next))poQueueKind=next;if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
   close();await refreshPlanning(selectedPlan||state.selected);
