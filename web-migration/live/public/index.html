@@ -141,9 +141,9 @@
   </div>
   <form id="po-form" class="po-form po-tabbed" autocomplete="off">
     <div id="po-build-tabs" class="po-build-tabs" role="tablist" aria-label="Build purchase order">
-      <button type="button" id="po-tab-event" role="tab" aria-controls="po-ribbon" aria-selected="true">1 · Event &amp; sessions</button>
-      <button type="button" id="po-tab-calc" role="tab" aria-controls="po-live-main" aria-selected="false" tabindex="-1">2 · Calculation</button>
-      <button type="button" id="po-tab-preview" role="tab" aria-controls="po-save-export" aria-selected="false" tabindex="-1">3 · Preview &amp; Save</button>
+      <button type="button" id="po-tab-event" role="tab" aria-controls="po-ribbon" aria-selected="true"><span aria-hidden="true">①</span> Event &amp; packages</button>
+      <button type="button" id="po-tab-calc" role="tab" aria-controls="po-live-main" aria-selected="false" tabindex="-1"><span aria-hidden="true">②</span> Session calculation</button>
+      <button type="button" id="po-tab-preview" role="tab" aria-controls="po-save-export" aria-selected="false" tabindex="-1"><span aria-hidden="true">③</span> Review &amp; supplier orders</button>
     </div>
     <ol id="po-wizard-progress" class="po-wizard-progress" aria-label="Purchase order progress" hidden>
       <li data-po-step-label="event">1 · Event &amp; Sessions</li><li data-po-step-label="calc">2 · Calculation</li><li data-po-step-label="preview">3 · Preview &amp; Save</li>
@@ -232,7 +232,8 @@
       </section>
     </aside>
     <section id="po-live-main" class="po-live-main" role="tabpanel" aria-labelledby="po-tab-calc" hidden>
-      <div class="po-calc-inputs">
+      <div class="po-session-workbench" aria-label="Session and package summary"><div id="po-package-session-summary"></div><button type="button" id="po-show-calc-inputs" class="secondary" aria-expanded="false" aria-controls="po-calc-input-panel">Show calculation inputs</button></div>
+      <div id="po-calc-input-panel" class="po-calc-inputs" hidden>
         <div id="po-soft-options">
           <fieldset id="po-small-water-field" class="po-review-card">
             <legend>Small water bottles required for Breakfast/Lunch</legend>
@@ -284,6 +285,7 @@
         <div id="po-manual-list" class="po-selected"></div>
       </details>
   <div id="po-output">
+    <div id="po-session-filters" class="po-session-filters" role="group" aria-label="Filter products by session"><button type="button" class="secondary" data-po-session-filter="" aria-pressed="true">All Sessions</button><button type="button" class="secondary" data-po-session-filter="Breakfast" aria-pressed="false">Breakfast</button><button type="button" class="secondary" data-po-session-filter="Lunch" aria-pressed="false">Lunch</button><button type="button" class="secondary" data-po-session-filter="Reception" aria-pressed="false">Reception</button><button type="button" class="secondary" data-po-session-filter="Dinner" aria-pressed="false">Dinner</button></div>
     <div class="po-table-tools">
       <label>Source<select id="po-filter-supplier"><option value="">All sources</option></select></label>
       <label>Category<select id="po-filter-category"><option value="">All categories</option></select></label>
@@ -305,7 +307,7 @@
       <thead><tr>
         <th scope="col" class="po-product-col">Category / product</th>
         <th scope="col" class="po-num" title="Breakfast">Bf</th><th scope="col" class="po-num" title="Lunch">L</th><th scope="col" class="po-num" title="Reception">Rec</th><th scope="col" class="po-num" title="Dinner">Dinner</th>
-        <th scope="col" class="po-order-qty" title="Editable final purchase quantity">Order Qty</th>
+        <th scope="col" class="po-calculated-total" title="Calculated purchase quantity before final order override">Total Calc.</th><th scope="col" class="po-order-qty" title="Editable final purchase quantity">Order Qty</th><th scope="col" class="po-unit-col">Unit</th><th scope="col" class="po-source-col">Supplier / source</th>
         <th scope="col" class="po-row-action">Action</th>
       </tr></thead><tbody></tbody>
     </table></template>
