@@ -75,7 +75,7 @@ function showWorkspaceTabs(group,activeId=""){
   b.className="ops-workspace-tab"+(id===activeId?" is-active":"");
   b.textContent=label;b.dataset.workspaceTarget=id;
   b.setAttribute("aria-current",id===activeId?"page":"false");
-  b.addEventListener("click",()=>{if(activeWorkspaceGroup===group&&activeWorkspaceTab===id)return;id==="open-po"?poUI.resume():$(id)?.click();});
+  b.addEventListener("click",()=>{if(activeWorkspaceGroup===group&&activeWorkspaceTab===id)return;$(id)?.click();});
   nav.append(b);
  }
  nav.hidden=false;
@@ -276,7 +276,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
  try{
   showTool("planning-workspace");
   $("dashboard-portfolio-root").hidden=true;
-  const poTab=tab==="CCLG"?"open-cclg":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":"";
+  const poTab=tab==="Build"?"open-po":tab==="CCLG"?"open-cclg":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":"";
   if(poTab){lastPurchaseTab=poTab;showWorkspaceTabs("purchase",poTab);}
   else if(tab==="Staffing")showWorkspaceTabs("staffing","open-staffing");
   if(!planningUI){
@@ -296,7 +296,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      const module=await import("./planning.mjs");
      if(epoch!==planningEpoch)return;
      const mounted=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
-      plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),
+      plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),createDrinks:can(signedIn,"orders","add"),onStandaloneDrinks:()=>poUI.openNew(),
       eventTasks:()=>({event:!$("open-ops-event-sheet").hidden,packages:!$("open-drinks-packages").hidden&&can(signedIn,"eventSheets","edit"),finance:!$("open-ops-finance").hidden,kitchen:!$("open-ops-kitchen").hidden,dispatch:!$("open-stock").hidden,print:!$("open-event-print-studio").hidden}),
       onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
@@ -324,7 +324,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   if(epoch!==planningEpoch)return;
   if(poTab)showWorkspaceTabs("purchase",poTab);
   else if(tab==="Staffing")showWorkspaceTabs("staffing","open-staffing");
-  const activeButton=tab==="Staffing"?"open-staffing":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
+  const activeButton=tab==="Build"?"open-po":tab==="Staffing"?"open-staffing":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
   for(const id of ["open-planning","open-staffing","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
   $(activeButton)?.setAttribute("aria-current","page");
   setThemeScope(tab==="Staffing"?"staffing":tab==="CCLG"?"cclg":tab==="Linen"?"linen":tab==="Furniture"?"linen":tab==="Ice"?"linen":"planning");
@@ -602,8 +602,9 @@ $("selected-event-return").addEventListener("click",()=>returnToSelectedPlanning
 $("open-portfolio").addEventListener("click",async()=>{if(can(signedIn,"planning"))await openPlanningPanel("Plan");else openDashboardHome();$("dashboard-portfolio-root")?.scrollIntoView({block:"start",behavior:"smooth"});});
 $("open-purchase-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="purchase")return;
+ if(can(signedIn,"planning")&&can(signedIn,"orders")&&!signedIn.planningOnly){void openPlanningPanel("Build");return;}
  const target=[lastPurchaseTab,"open-po","po-history-open","open-cclg","open-linen","open-furniture","open-ice"].find(id=>!$(id)?.hidden);
- if(target)(target==="open-po"?poUI.resume():$(target).click());
+ if(target)$(target).click();
 });
 $("open-menu-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="menu")return;
@@ -622,10 +623,10 @@ $("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-s
 $("open-staffing").addEventListener("click",async()=>{if($("open-staffing").hidden)return;await openPlanningPanel("Staffing");});
 $("ops-menu-master-open").addEventListener("click",()=>{if($("open-admin-studio").hidden)return;$("open-admin-studio").click();document.querySelector('[data-admin-tab="menustudio"]')?.click();});
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
-$("open-cclg").addEventListener("click",()=>openPlanningPanel("CCLG",null,"fresh-order"));
-$("open-linen").addEventListener("click",()=>openPlanningPanel("Linen",null,"fresh-order"));
-$("open-furniture").addEventListener("click",()=>openPlanningPanel("Furniture",null,"fresh-order"));
-$("open-ice").addEventListener("click",()=>openPlanningPanel("Ice",null,"fresh-order"));
+$("open-cclg").addEventListener("click",()=>openPlanningPanel("CCLG"));
+$("open-linen").addEventListener("click",()=>openPlanningPanel("Linen"));
+$("open-furniture").addEventListener("click",()=>openPlanningPanel("Furniture"));
+$("open-ice").addEventListener("click",()=>openPlanningPanel("Ice"));
 $("po-history-open").addEventListener("click",()=>{$("stored-po-type").value="Drinks";});
 $("stored-po-type").addEventListener("change",e=>{if(e.target.value!=="Drinks"){selectedHistoryKind=e.target.value;openPlanningPanel("Order history");}});
 $("open-planning-report").addEventListener("click",()=>openPlanningPanel("Report"));
@@ -667,7 +668,7 @@ newUserForm.addEventListener("submit",async(event)=>{
   form.reset();newPlannerPO.checked=true;showNewRoleDescription();say("User created. The user must change the temporary password at first sign-in.",true);await loadUsers();
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
-const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onReturnToPlanning:async(plan,marker)=>{const selected=selectedPlanningEvent;await openPlanningPanel("Plan",plan,marker);if(selected&&plan===selected.planId)await planningUI?.selectEvent(selected.id);}});
+const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onOpenQueue:()=>can(signedIn,"planning")&&can(signedIn,"orders")&&!signedIn.planningOnly?openPlanningPanel("Build"):poUI.openNew(),onReturnToPlanning:async(plan,marker)=>{const selected=selectedPlanningEvent;await openPlanningPanel("Plan",plan,marker);if(selected&&plan===selected.planId)await planningUI?.selectEvent(selected.id);}});
 const portfolioUI=mountPortfolioUI({call,$,say,getProfile:()=>signedIn});
 const additionalRecordsUI=mountAdditionalRecordsUI({call,$,say});
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onAccountAppearance:showAccountAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRoutingOpen:()=>operations.open("routing"),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
