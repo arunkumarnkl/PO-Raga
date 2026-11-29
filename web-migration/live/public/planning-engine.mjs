@@ -12,6 +12,16 @@
     return Math.max(0,Number(roleKeys(canonical).map(k=>counts[k]).find(v=>v!==undefined)||0));
   };
   const staffAssignment = (staff,role) => roleKeys(canonicalStaffRole(role)).map(k=>staff?.assignments?.[k]).find(Boolean)||"";
+  const kitchenRole=role=>["Chef","Kitchen Porter"].includes(canonicalStaffRole(role));
+  const agencySuppliesRole=(agency,role)=>!!agency&&(agency.roles||[]).some(r=>roleKeys(canonicalStaffRole(role)).includes(r)||canonicalStaffRole(r)===canonicalStaffRole(role));
+  function staffingRoleAgency(staff,role,data={}){
+   const k=canonicalStaffRole(role),map=staff?.roleAgencies||{};
+   if(Object.hasOwn(map,k))return map[k]||"";
+   if(k==="Bar staff"&&Object.hasOwn(map,"Bartender"))return map.Bartender||"";
+   const id=staffAssignment(staff,k),record=(data.staffRecords||[]).find(x=>x.id===id),teams=data.teams||[];
+   const named=record?.agencyId||teams.find(t=>t.id===id)?.id||teams.find(t=>record?.agency&&String(t.name).trim().toLowerCase()===String(record.agency).trim().toLowerCase())?.id;
+   return named||(!kitchenRole(k)?staff?.teamId||"":"");
+  }
   const staffRoles = staff => [...new Set([...STAFF,...LEGACY_STAFF.filter(k=>staffCount(staff,k)||staffAssignment(staff,k))])];
   const DRINKS = ["Water", "Juice", "Fizzy drinks", "Mixers", "Alcohol", "Garnishes", "Syrups and purées", "Other drinks"];
   const ACCESSORIES = "Accessories and equipment";
@@ -346,9 +356,9 @@
    const ready=Object.entries(counts).every(([k,n])=>{
     if(!Number(n))return true;
     if(k==="Event Manager")return Number(n)===(s.managerId?1:0)+(s.managerAssignments||[]).length;
-    if(k==="Chef")return Number(n)===(s.chefAssignments||[]).reduce((sum,r)=>sum+Number(r.count||0),0)&&(s.chefAssignments||[]).every(r=>r.agencyId||s.teamId);
+    if(k==="Chef")return Number(n)===(s.chefAssignments||[]).reduce((sum,r)=>sum+Number(r.count||0),0)&&(s.chefAssignments||[]).every(r=>r.agencyId||staffingRoleAgency(s,"Chef"));
     const actual=shifts.filter(r=>matches(k,r));
-    return actual.length>0&&actual.reduce((sum,r)=>sum+Number(r.count||0),0)===Number(n)&&actual.every(r=>r.start&&r.end&&(r.agencyId||s.roleAgencies?.[canonical(k)]||s.teamId));
+    return actual.length>0&&actual.reduce((sum,r)=>sum+Number(r.count||0),0)===Number(n)&&actual.every(r=>r.start&&r.end&&(r.agencyId||staffingRoleAgency(s,canonical(k))));
    });
    return completionCode(ready);
   }
@@ -379,7 +389,7 @@
     if (day && now > day && /^(To plan|To order|To prepare|Not printed)$/.test(status)) return status + " · Overdue";
     return status;
   }
-  const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, canonicalStaffRole, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
+  const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, canonicalStaffRole, roleKeys, staffCount, staffAssignment, staffRoles, agencySuppliesRole, staffingRoleAgency, kitchenRole, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
     itemList, venueFor, hallVenue, facilityProfile, venueDisplayFields, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel,completionCode,staffingCompletion,orderCompletion,dispatchCompletion };
   root.WeeklyPlanning = api;
