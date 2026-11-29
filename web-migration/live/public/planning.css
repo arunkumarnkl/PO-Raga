@@ -768,3 +768,15 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  :host([data-ops-unified="true"]) .staff-live-table .staff-group-heading th{padding:5px 4px!important}
  @media(max-width:540px){:host([data-ops-unified="true"]) .additional-manager-row label:first-child{grid-template-columns:1fr;max-width:100%}}
 }
+
+/* Review 22: same-cell suggestion and manual timing states. */
+@media screen{
+ :host([data-ops-unified="true"]) .staff-source-timing-table{min-width:760px}
+ :host([data-ops-unified="true"]) .staff-source-timing-table input[type=time]{width:112px;min-width:100px;max-width:100%}
+ :host([data-ops-unified="true"]) .staff-source-timing-table .staff-timing-extra th{text-align:left;font-weight:600}
+ :host([data-ops-unified="true"]) .staff-value-legend{font-size:12px;margin:4px 0 6px}
+ :host([data-ops-unified="true"]) :is(.staff-system-value,[data-staff-value="suggested"]){color:#bd1717!important;-webkit-text-fill-color:#bd1717!important;font-weight:500}
+ :host([data-ops-unified="true"][data-po-theme="grey"]) :is([data-staff-value="edited"],[data-staff-value="confirmed"],.staff-value-legend strong){color:#111!important;-webkit-text-fill-color:#111!important;font-weight:700}
+ :host([data-ops-unified="true"]:not([data-po-theme="grey"])) :is([data-staff-value="edited"],[data-staff-value="confirmed"]){font-weight:700}
+ :host([data-ops-unified="true"]) .staff-missing-time{outline:1px solid #bd1717;outline-offset:0}
+}
