@@ -16,21 +16,22 @@ function legacyView(legacy){
  d.append(wrap,el("p","Legacy rows are shown for review, not added to labour totals."));return d;
 }
 function financeView(host,data){
- const {wrap,body}=grid(["Department / role","Qty","Pay shift","Reporting","Finish","Break (min)","Planned hours","Shift rate","Estimated shift pay"]);
+ const labour=data.labour;
+ if(!labour){host.replaceChildren(el("p","Finance labour calculation is unavailable. Refresh after updating."));return;}
+ const money=p=>p==null?"Review":"£"+(p/100).toFixed(2),hours=n=>n==null?"—":(n/60).toFixed(2);
+ const {wrap,body}=grid(["Department / role","Name / agency","Qty","Pay basis","Reporting","Finish","Break (min)","Planned hrs","Actual hrs","Rate","Estimated pay"]);
  const add=(...v)=>{const r=body.insertRow();v.forEach(x=>cell(r,x));};
- const ops=data.operations||{};
- for(const [role,n] of Object.entries(ops.staffing?.counts||{}))if(n)add("Operations · "+role,n,"—","—","—","—","See shifts","—","—");
- for(const [rows,role] of [[ops.waiterShifts,"Floor waiter"],[ops.barShifts,"Bar staff"],[ops.specialShifts,"Specialist"]])for(const r of rows||[])add("Operations shift · "+(r.role||role),r.count,"Hourly",r.start,r.end,r.breakMinutes??0,"—","—","—");
- const money=p=>p==null?"Rate / shift needs review":"£"+(p/100).toFixed(2);
- const planner=data.plannerPay;if(planner?.quantity)add("Operations · Planner · "+(planner.name||planner.plannerId),1,planner.shift||"Review","—","—","—","—",money(planner.ratePence),money(planner.totalPence));
- for(const r of data.kitchen?.rows||[])if(r.role==="Chef")add("Kitchen · Chef · "+(r.chefName||r.name||"Select profile"),r.quantity,r.shift||"Review","—","—","—","—",money(r.ratePence),money(r.totalPence));
- else add("Kitchen · "+r.role,r.quantity,"Hourly",r.start,r.finish,r.breakMinutes,r.plannedMinutes==null?"Not entered":(r.plannedMinutes/60).toFixed(2),"—","—");
- const chefRows=(data.kitchen?.rows||[]).filter(r=>r.role==="Chef");
- const chefTotal=chefRows.reduce((n,r)=>n+(r.totalPence??0),0),missing=chefRows.filter(r=>r.totalPence==null).length;
- host.replaceChildren(el("h3","Consolidated Staffing · Event"),el("p","Operations: "+(ops.staffing?.status||"Not planned")+" · Kitchen: "+(data.kitchen?.status||"Not planned")),wrap);
- if(chefRows.length)host.append(el("p","Chef estimated shift pay: "+money(chefTotal)+(missing?" · "+missing+" row(s) excluded pending rate / shift review":"")));
- if(data.legacyReviewRequired)host.append(el("p","Legacy Kitchen staffing requires reconciliation."),legacyView(data.legacyKitchen));
- host.append(el("p","Chef pay uses configured Single / Double rates, not hours. Full consolidated actual costs and Operations rate integration are pending."));
+ for(const department of ["operations","kitchen"]){
+  for(const r of labour.rows.filter(r=>r.department===department))add((department==="operations"?"Operations":"Kitchen")+" · "+r.role,r.name,r.quantity,r.payBasis==="shift"?r.shift||"Review":"Hourly",r.start||"—",r.finish||"—",r.breakMinutes??"—",hours(r.plannedMinutes),r.payBasis==="shift"?"—":"Not recorded",money(r.ratePence),money(r.totalPence));
+  const total=labour.totals[department];
+  add((department==="operations"?"Operations":"Kitchen")+" subtotal","Known costs only","—",total.singleShifts+" Single / "+total.doubleShifts+" Double","—","—","—",hours(total.plannedMinutes),"—","—",money(total.knownCostPence));
+ }
+ host.replaceChildren(el("h3","Consolidated Staffing & Labour Costs · Event"),el("p","Operations: "+(data.operations?.staffing?.status||"Not planned")+" · Kitchen: "+(data.kitchen?.status||"Not planned")),wrap);
+ host.append(el("strong",(labour.incomplete?"Known planned costs (incomplete): ":"Estimated event labour cost: ")+money(labour.knownCostPence)));
+ for(const warning of labour.warnings||[])host.append(el("p",warning));
+ if(labour.rows.some(r=>r.reviewRequired))host.append(el("p","Rows marked Review are excluded from the known-cost subtotal until the shift, rate or allocation is resolved."));
+ if(data.legacyReviewRequired)host.append(legacyView(data.legacyKitchen));
+ host.append(el("p","Planned estimates use current master rates. Actual attendance, historical rate snapshots, Finance finalisation and ledger posting are not yet integrated."));
 }
 export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
  const endpoint="/api/ops/department-staffing/"+encodeURIComponent(eventId)+"/"+mode;
