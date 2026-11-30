@@ -51,7 +51,7 @@ import {projectDrinksPO} from "./public/drinks-reconciliation.mjs";
 import {logoRequest,checkLogoReferences} from "./menu-logo-storage.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
 import {validateSeating,validateFloorFixtures,withoutGuestNames} from "./public/event-seating.mjs";
-import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
+import {sharedEventTemplate,EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
 import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet,blueZoneDispatchView,operationalTaskSources} from "./weekly-planning.mjs";
@@ -1076,14 +1076,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   return reply(result,result.status||201);
  }
  if(path==="/api/ops/event-sheet/copy-sources"&&method==="GET"){
-  if(!["Planner","OPM"].includes(access.role))return fail("ROLE_FORBIDDEN",403);
-  const rec=await state(db),events=new Map((rec.data.events||[])
-   .filter(e=>canPlannerEdit(session,access,e)).map(e=>[e.id,e]));
+  if(!["Planner","OPM"].includes(access.role)||!permitted(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db),events=new Map((rec.data.events||[]).map(e=>[e.id,e]));
   const lookup=await loadLookupMasters(db),venues=new Map((lookup.venues||[]).map(v=>[v.id,v.name]));
   for(const v of rec.data.temporaryVenues||[])venues.set(v.id,v.name);
   const q=String(u.searchParams.get("q")||"").trim().toLowerCase().slice(0,100);
   const exclude=u.searchParams.get("exclude")||"";
   const target=events.get(exclude);
+  if(!target||!canPlannerEdit(session,access,target))return fail("ROLE_FORBIDDEN",403);
   const normal=v=>String(v||"").trim().toLowerCase();
   const profile=e=>new Set((e?.sessions||[]).map(s=>normal(s.name)).filter(Boolean));
   const targetSessions=profile(target);
@@ -1092,7 +1092,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const e=events.get(row.event_id);
    if(!e||e.id===exclude)return [];
    const venue=venues.get(e.venueId)||"";
-   const label=[e.no,e.title,e.date,venue,e.eventType].join(" ").toLowerCase();
+   const own=canPlannerEdit(session,access,e);
+   const label=[own?e.no:"",own?e.title:"",e.date,venue,e.eventType,...(e.sessions||[]).map(s=>s.name)].join(" ").toLowerCase();
    if(q&&!label.includes(q))return [];
    if(!q&&target?.date&&e.date>=target.date)return [];
    const candidateSessions=profile(e),overlap=[...candidateSessions].filter(n=>targetSessions.has(n)).length;
@@ -1101,21 +1102,27 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const sameSessions=overlap>0&&overlap===targetSessions.size&&overlap===candidateSessions.size;
    const matchReasons=[sameType?"Same event type":"",sameVenue?"Same venue":"",sameSessions?"Same meal sessions":overlap?overlap+" matching meal(s)":""].filter(Boolean);
    const matchScore=(sameType?5:0)+(sameVenue?4:0)+(sameSessions?3:overlap?1:0);
-   return [{eventId:e.id,eventNo:e.no||"",date:e.date,title:e.title||"",
-    eventType:e.eventType||"",venue,status:row.status,revision:row.revision,matchScore,matchReasons}];
+   return [{eventId:e.id,eventNo:own?e.no||"":"",date:e.date,title:own?e.title||"":"Shared event template",
+    eventType:e.eventType||"",venue,status:row.status,revision:row.revision,matchScore,matchReasons,sharedTemplate:!own}];
   });
   if(!q&&target)matches.sort((a,b)=>b.matchScore-a.matchScore||String(b.date).localeCompare(String(a.date)));
   return reply({ok:true,sources:matches.slice(0,100)});
  }
  const copyPath=path.match(/^\/api\/ops\/event-sheet\/copy-source\/([a-z0-9-]{1,64})$/i);
  if(copyPath&&method==="GET"){
-  const found=await eventContext(db,session,access,copyPath[1],false);
-  if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+  if(!["Planner","OPM"].includes(access.role)||!permitted(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db),target=(rec.data.events||[]).find(e=>e.id===u.searchParams.get("target")),sourceEvent=(rec.data.events||[]).find(e=>e.id===copyPath[1]);
+  if(!target||!canPlannerEdit(session,access,target))return fail("ROLE_FORBIDDEN",403);
+  if(!sourceEvent||sourceEvent.id===target.id)return fail("EVENT_NOT_FOUND",404);
   const row=await db.prepare("SELECT payload,revision,status FROM ops_event_sheet WHERE event_id=?").bind(copyPath[1]).first();
   if(!row)return fail("SOURCE_EVENT_SHEET_NOT_FOUND",404);
-  const safe=reuseEventSheetSections(JSON.parse(row.payload||"{}"),{},REUSABLE_SHEET_SECTIONS.map(x=>x.key));
-  return reply({ok:true,source:{eventId:copyPath[1],eventNo:found.event.no||"",
-   date:found.event.date,title:found.event.title||"",status:row.status},
+  const own=canPlannerEdit(session,access,sourceEvent);
+  const original=JSON.parse(row.payload||"{}");
+  // Shared templates expose only structural, non-personal information.
+  const shared=sharedEventTemplate(original,sourceEvent);
+  const safe=reuseEventSheetSections(own?original:shared,{},REUSABLE_SHEET_SECTIONS.map(x=>x.key));
+  return reply({ok:true,source:{eventId:copyPath[1],eventNo:own?sourceEvent.no||"":"",
+   date:sourceEvent.date,title:own?sourceEvent.title||"":"Shared event template",status:row.status,sharedTemplate:!own},
    sections:REUSABLE_SHEET_SECTIONS,data:safe});
  }
  // Client collaboration uses a dedicated environment capability, assigned-event
