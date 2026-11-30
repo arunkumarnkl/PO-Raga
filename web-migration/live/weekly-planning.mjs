@@ -518,21 +518,7 @@ function bluePlanRows(view,plan,catalog){
  return {rows,stale};
 }
 
-export async function blueZoneDispatchView(db,session,access,week,action=null){
- if(access.role!=="OPM"||!can(session,"planning","view"))
-  return {ok:false,error:"ROLE_FORBIDDEN",status:403};
- if(typeof week!=="string"||!E.parseDay(week))
-  return {ok:false,error:"INVALID_WEEK",status:422};
- const from=new Date(week+"T12:00:00Z");
- const to=new Date(from);to.setUTCDate(to.getUTCDate()+6);
- const end=to.toISOString().slice(0,10);
- const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
- const view=await projected(db,rec,{...access,session},masters);
- const ev=view.events.filter(e=>e.date>=week&&e.date<=end);
- const allowedIds=new Set(ev.map(e=>e.id));
- const coveredPlans=view.plans.filter(p=>ev.some(e=>e.planId===p.id));
- const venues=new Map(view.venues.map(v=>[v.id,v.name]));
- // Catalogue rows are reference-only unless Operations explicitly saves a packing quantity.
+function blueCatalogueRows(rec,masters){
  const locations=poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches);
  const catalogue=[];
  for(const [id,master] of Object.entries(masters.ingredients)){
@@ -549,6 +535,28 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
   }
  }
  const catalog=splitWarehouseZoneRows(catalogue).blue.sort((a,b)=>E.CATEGORIES.indexOf(a.category)-E.CATEGORIES.indexOf(b.category)||a.name.localeCompare(b.name));
+ return catalog;
+}
+export async function kitchenBlueCatalogue(db){
+ const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
+ return blueCatalogueRows(rec,masters).map(({id,name,category,unit,pack})=>({id,name,category,unit,pack}));
+}
+export async function blueZoneDispatchView(db,session,access,week,action=null){
+ if(access.role!=="OPM"||!can(session,"planning","view"))
+  return {ok:false,error:"ROLE_FORBIDDEN",status:403};
+ if(typeof week!=="string"||!E.parseDay(week))
+  return {ok:false,error:"INVALID_WEEK",status:422};
+ const from=new Date(week+"T12:00:00Z");
+ const to=new Date(from);to.setUTCDate(to.getUTCDate()+6);
+ const end=to.toISOString().slice(0,10);
+ const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
+ const view=await projected(db,rec,{...access,session},masters);
+ const ev=view.events.filter(e=>e.date>=week&&e.date<=end);
+ const allowedIds=new Set(ev.map(e=>e.id));
+ const coveredPlans=view.plans.filter(p=>ev.some(e=>e.planId===p.id));
+ const venues=new Map(view.venues.map(v=>[v.id,v.name]));
+ // Catalogue rows are reference-only unless Operations explicitly saves a packing quantity.
+ const catalog=blueCatalogueRows(rec,masters);
  const blue=new Map(),yellow=new Map(),stale=new Map();
  const merge=(map,r)=>{
   if(!map.has(r.id))map.set(r.id,{...r,events:{}});

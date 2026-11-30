@@ -1,3 +1,4 @@
+import {kitchenRequirementsRoute} from './review22-kitchen-requirements.mjs';
 import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
 import {pettyCashRoute} from "./review22-petty-cash.mjs";
@@ -770,6 +771,18 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,revision:x.expectedRevision+1});
   }
   return fail("METHOD_NOT_ALLOWED",405);
+ }
+ const requirements=path.match(/^\/api\/ops\/kitchen-requirements\/([a-z0-9-]{1,64})$/i);
+ if(requirements){
+  const found=await eventContext(db,session,access,requirements[1],kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  const planner=permitted(session,"eventSheets")&&["OPM","Planner"].includes(access.role);
+  const kitchenView=kitchen&&permitted(session,"kitchenDashboard");
+  const warehouse=access.role==="OPM"&&permitted(session,"planning");
+  if(!planner&&!kitchenView&&!warehouse)return fail("ROLE_FORBIDDEN",403);
+  const kitchenEdit=kitchenView&&permitted(session,"kitchenPacking","edit");
+  const plannerEdit=!kitchenEdit&&planner&&canPlannerEdit(session,access,found.event);
+  return kitchenRequirementsRoute({db,request,found,session,canEdit:kitchenEdit||plannerEdit,plannerEdit});
  }
  if(path==="/api/ops/blue-zone"){
   if(method==="GET"){

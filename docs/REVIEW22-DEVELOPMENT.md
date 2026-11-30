@@ -136,3 +136,6 @@ Latest CI before this checkpoint: 821 passed / 1 failed, failure was a source-le
 
 ## Renderer transformation validation correction
 1bcf9f7: 821 passed, three failed because the two new original A4 transformation markers were required even for minimal synthetic HTML fixtures. Match the optional original renderer sections with replace (as with existing heading transforms); add a test using the actual retained original index.html proving both heading and printCategory transforms appear. Original source hash verification remains unchanged. CI rerun required. No deployment.
+
+## Kitchen item-only requirements checkpoint
+Added an additive, event-scoped r22_kitchen_requirements register with optimistic revision check, planning revision guard, draft-only Planner editing, Kitchen role checks and audit. Reuse actual Blue catalogue projection and Yellow catalogue; custom entries are local, no master mutation. Compact dropdown, search, custom item, quantity, optional meal/hall, edit/remove/save in Event Sheet and Kitchen; warehouse Blue/Yellow selected-event read-only request register. Requests deliberately separate from PO/packing quantities to prevent double-counting. Automatic reconciliation into matrix/print and dispatch reprint invalidation are NOT implemented. Requires migration rehearsal, route/browser tests, no deployment.

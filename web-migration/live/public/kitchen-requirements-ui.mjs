@@ -1,0 +1,44 @@
+export async function mountKitchenRequirements({host,eventId,call,active,readOnly=false,zoneFilter=''}){
+ const d=host.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const status=el('p','Loading item requirements…');status.setAttribute('role','status');host.replaceChildren(status);
+ const path='/api/ops/kitchen-requirements/'+encodeURIComponent(eventId);
+ let data;try{data=await call(path);}catch(e){if(active())status.textContent=e.message;return;}
+ if(!active())return;
+ let rows=structuredClone(data.rows||[]),dirty=false,busy=false;
+ const editable=data.editable&&!readOnly;
+ const list=el('div');list.className='ops-work-grid';host.append(list);
+ const actions=el('div');actions.className='ops-work-actions';host.append(actions);
+ const render=()=>{
+  list.replaceChildren();const t=el('table'),head=el('thead'),hr=el('tr'),body=el('tbody');
+  for(const name of ['Zone','Item','Unit','Quantity','Meal','Hall',...(editable?['Action']:[])])hr.append(el('th',name));head.append(hr);t.append(head,body);
+  for(const [i,row] of rows.entries()){if(zoneFilter&&row.zone!==zoneFilter)continue;const tr=el('tr');tr.append(el('td',row.zone),el('td',row.name+(row.itemId?'':' · Custom')),el('td',row.unit));
+   const qty=el('td');if(editable){const n=el('input');n.type='number';n.min='1';n.max='1000000';n.step='1';n.value=String(row.qty);n.setAttribute('aria-label',row.name+' quantity');n.oninput=()=>{row.qty=Number(n.value);dirty=true;save.disabled=busy;};qty.append(n);}else qty.textContent=String(row.qty);tr.append(qty,el('td',row.session||'All'),el('td',row.hall||'All'));
+   if(editable){const cell=el('td'),remove=el('button','Remove');remove.type='button';remove.onclick=()=>{rows.splice(i,1);dirty=true;render();};cell.append(remove);tr.append(cell);}body.append(tr);}
+  if(!body.children.length){const tr=el('tr'),td=el('td','No additional requirements.');td.colSpan=editable?7:6;tr.append(td);body.append(tr);}
+  list.append(t);if(editable)save.disabled=busy||!dirty;
+ };
+ const save=el('button','Save requirements');save.type='button';
+ if(editable){
+  const fields=el('div');fields.className='ops-work-fields';host.insertBefore(fields,list);
+  const field=(name,n)=>{const l=el('label',name);l.append(n);fields.append(l);return n;};
+  const fill=(s,items)=>{const old=s.value;s.replaceChildren();for(const [id,name] of items){const opt=el('option',name);opt.value=id;s.append(opt);}if(items.some(x=>x[0]===old))s.value=old;};
+  const zone=field('Zone',el('select'));fill(zone,[['BLUE','Blue Zone'],['YELLOW','Yellow Zone']]);
+  const search=field('Find item',el('input'));search.type='search';search.placeholder='Search catalogue';
+  const item=field('Item',el('select'));
+  const customName=field('Custom item name',el('input'));customName.maxLength=160;
+  const customUnit=field('Custom unit',el('input'));customUnit.maxLength=32;customUnit.value='Each';
+  const qty=field('Quantity',el('input'));qty.type='number';qty.min='1';qty.max='1000000';qty.step='1';qty.value='1';
+  const meal=field('Meal (optional)',el('select'));fill(meal,[['','All meals'],...data.sessions.map(x=>[x.name,x.name])]);
+  const hall=field('Hall (optional)',el('select'));
+  const refreshHall=()=>fill(hall,[['','All halls'],...[...new Set([data.hall,...data.sessions.filter(x=>!meal.value||x.name===meal.value).map(x=>x.hall)].filter(Boolean))].map(h=>[h,h])]);meal.onchange=refreshHall;refreshHall();
+  const items=()=>{const q=search.value.trim().toLowerCase();fill(item,[['','Choose item'],['custom','+ Custom item'],...data.catalogue.filter(x=>x.zone===zone.value&&(!q||[x.name,x.category].join(' ').toLowerCase().includes(q))).map(x=>[x.id,x.name+' · '+x.unit])]);toggle();};
+  const toggle=()=>{customName.parentElement.hidden=customUnit.parentElement.hidden=item.value!=='custom';};
+  zone.onchange=items;search.oninput=items;item.onchange=toggle;items();
+  const add=el('button','+ Add item');add.type='button';fields.append(add);
+  add.onclick=()=>{try{if(busy||!item.value)throw Error('Select an item');const master=data.catalogue.find(x=>x.zone===zone.value&&x.id===item.value),name=master?.name||customName.value.trim(),unit=master?.unit||customUnit.value.trim(),n=Number(qty.value);if(!name||!unit||!Number.isSafeInteger(n)||n<1||n>1000000)throw Error('Enter item and positive whole quantity');const row={zone:zone.value,itemId:master?.id||'',name,unit,qty:n,session:meal.value,hall:hall.value};if(rows.some(r=>r.zone===row.zone&&(r.itemId||r.name.toLowerCase())===(row.itemId||row.name.toLowerCase())&&r.session===row.session&&r.hall===row.hall))throw Error('Already listed — edit quantity in the table');rows.push(row);dirty=true;customName.value='';qty.value='1';render();status.textContent='Unsaved requirements';}catch(e){status.textContent=e.message;}};
+  actions.append(save);
+  save.onclick=async()=>{if(!active()||busy||!dirty)return;busy=true;save.disabled=true;fields.inert=list.inert=true;status.textContent='Saving requirements…';try{const r=await call(path,'POST',{expectedRevision:data.revision,rows});if(!active())return;data.revision=r.revision;rows=structuredClone(r.rows);dirty=false;status.textContent='Saved · Warehouse review required. Existing PO quantities unchanged.';}catch(e){if(active())status.textContent='Save failed: '+e.message;}finally{busy=false;if(active()){fields.inert=list.inert=false;render();}}};
+ }
+ status.textContent=readOnly?'Additional Kitchen requests · review separately from issued PO and packing quantities.':editable?'Add catalogue or custom items. Saved requests are visible to Warehouse for review; not automatically included in packing totals.':'Saved requirements · read-only.';
+ render();
+}
