@@ -783,3 +783,18 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  :host([data-ops-unified="true"]) :is(input,select,textarea):focus-visible{outline:2px solid var(--plan-action,#064E3B)!important;outline-offset:1px}
  :host([data-po-theme="sage"][data-ops-unified="true"]) :is(input,select,textarea):focus-visible{outline-color:#064E3B!important}
 }
+
+
+/* Borderless fields follow their actual canvas in explicit Dark mode. */
+@media screen{
+ :host([data-ops-unified="true"][data-po-theme="dark"]){
+  --plan-field:transparent;--plan-field-text:#f1f6f9;--plan-field-border:#55717f;
+ }
+ :host([data-ops-unified="true"][data-po-theme="dark"]) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]):not([type=hidden]),select,textarea){
+  color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important;caret-color:#f1f6f9;color-scheme:dark;
+ }
+ :host([data-ops-unified="true"][data-po-theme="dark"]) select option{background:#243945!important;color:#f1f6f9!important}
+ :host([data-ops-unified="true"][data-po-theme="dark"]) :is(input,textarea)::placeholder{color:#c3d2dc!important;-webkit-text-fill-color:#c3d2dc!important}
+ :host([data-ops-unified="true"][data-po-theme="dark"]) :is(input,select,textarea):focus-visible{outline-color:#addbbd!important}
+ :host([data-ops-unified="true"][data-po-theme="sage"]) select option{background:#FFFFFF!important;color:#111827!important}
+}
