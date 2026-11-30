@@ -15,10 +15,14 @@ test("session filtering retains editable zero quantities and missing guide revie
 test("PO layout retains editable quantity, supplier routing, and calculation totals",()=>{
  const html=text("../public/index.html"),ui=text("../public/po-ui.mjs");
  const template=html.match(/<template id="po-supplier-table-template">[\s\S]*?<\/template>/)[0];
- assert.equal((template.match(/<th /g)||[]).length,10);
- assert.match(ui,/label\.colSpan=10/);
+ assert.equal((template.match(/<th /g)||[]).length,9);
+ assert.match(ui,/label\.colSpan=9/);
+ assert.match(template,/class="po-product-col">Supplier \/ product<\/th>/);
+ assert.doesNotMatch(template,/class="po-source-col"/);
  assert.match(ui,/tr\.append\(makeInput\(row,"Order Qty",row\.quantity\)\)/);
- assert.match(ui,/sourceCell\.append\(select\)/);
+ assert.match(ui,/line\.append\(select,text\)/);
+ assert.doesNotMatch(ui,/sourceCell\.append\(select\)/);
+ assert.match(ui,/sourceOverrides\[row\.id\]=select\.value/);
  assert.match(ui,/order totals include all sessions/);
  assert.match(ui,/setCalcInputs\(true\)/);
 });

@@ -138,7 +138,8 @@ test("Small water and table juices belong on Calculation, with one editable Orde
   assert.ok(html.indexOf(id)>tab1&&html.indexOf(id)<tab2,id);
  }
  for(const label of ["Breakfast","Lunch","Reception","Dinner"])assert.ok(html.includes('title="'+label+'"'));
- assert.ok(html.includes('<th scope="col" class="po-product-col">Category / product</th>'));
+ assert.ok(html.includes('<th scope="col" class="po-product-col">Supplier / product</th>'));
+ assert.ok(js.includes("line.append(select,text)"));
  assert.equal(html.includes('<th>Calculated</th>'),false);
  assert.equal((html.match(/>Order Qty<\/th>/g)||[]).length,1);
  assert.ok(js.includes("juiceIds:Object.fromEntries"));
