@@ -1,3 +1,4 @@
+import {pettyCashRoute} from "./review22-petty-cash.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
@@ -262,6 +263,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  const kitchen=await kitchenMember(db,session);
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
+ if(path==="/api/ops/petty-cash"){
+  if(!["Finance","OPM"].includes(access.role)||!permitted(session,"pettyCash"))return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db);
+  return pettyCashRoute(request,db,session,rec.data.events||[],permitted(session,"pettyCash","edit"));
+ }
  const kitchenMail=path.match(/^\/api\/ops\/department-staffing\/([a-z0-9-]{1,64})\/kitchen\/mail$/i);
  if(kitchenMail){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);

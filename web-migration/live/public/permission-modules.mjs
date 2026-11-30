@@ -73,7 +73,7 @@ export const PERMISSION_MODULES=Object.freeze([
  [
   "finance",
   "Finance",
-  ["financeStaffing"]
+  ["financeStaffing","pettyCash"]
  ],
  [
   "eventSheet",
