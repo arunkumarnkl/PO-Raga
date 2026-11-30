@@ -847,10 +847,10 @@ async function verify(){
    const productRows=await $("#po-order-table [data-product-id]").evaluateAll(rows=>rows.map(row=>{
     const line=row.querySelector(".po-product-line"),source=line.firstElementChild,name=line.querySelector(".po-product-name");
     const a=source.getBoundingClientRect(),b=name.getBoundingClientRect();
-    return {sourceFirst:source.matches("select.po-row-source")&&name.matches(".po-product-name")&&a.right<=b.left,onSameLine:Math.max(a.top,b.top)<Math.min(a.bottom,b.bottom),sourceWidth:a.width};
+    return {id:row.dataset.productId,sourceFirst:source.matches("select.po-row-source")&&name.matches(".po-product-name")&&a.right<=b.left,onSameLine:Math.max(a.top,b.top)<Math.min(a.bottom,b.bottom),sourceWidth:a.width,layout:getComputedStyle(line).display};
    }));
    assert.ok(productRows.length>1);
-   assert.ok(productRows.every(row=>row.sourceFirst&&row.onSameLine&&row.sourceWidth===productRows[0].sourceWidth),"sources and names align uniformly");
+   assert.ok(productRows.every(row=>row.sourceFirst&&row.onSameLine&&row.sourceWidth===productRows[0].sourceWidth),"sources and names align uniformly: "+JSON.stringify(productRows));
   };
   await verifyProductRows();
   await $("#po-filter-supplier").selectOption("Supplier");

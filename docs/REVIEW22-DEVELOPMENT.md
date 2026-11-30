@@ -103,3 +103,6 @@ Finance event view now allows choosing current eligible offers for saved finalis
 
 ## Browser validation blocker correction
 Prior commercial snapshot CI: 818 unit tests passed, authentication, unified build and supplier Word validation succeeded. Chromium failed at juice confirmation because its test clicked a button inside the default-collapsed calculation inputs panel. Corrected the smoke test to activate the visible outstanding juice review link, assert the panel is opened and the juice field focused, then confirm selections. Existing calculation assertions retained; no production UI or data changed. Full browser rerun required; other failures may surface after this point.
+
+## Drinks PO source/name alignment correction
+Browser rerun after juice review correction progressed beyond the old timeout and failed at the existing uniform source/name alignment assertion (line 853). Unified theme had a high-specificity display:block override on .po-product-line, conflicting with the base two-column grid. Restored 84px source column and flexible single-line item name with truncation; kept overflow local to the existing table. Improved assertion diagnostics without weakening it. Full browser rerun required. No data, calculations, permissions or production deployment changed.
