@@ -76,7 +76,7 @@ export function suggestEventSheet(type,sessions=[],arrivalTime="",defaultHall=""
  const mainHall=defaultHall||meals[0]?.hall||"";
  const itinerary=[];
  const seen=new Set();
- const add=(activity,session="",hall=mainHall,team="Operations",start="",notes="Suggested · confirm timing and scope")=>{
+ const add=(activity,session="",hall=mainHall,team="Operations",start="",notes="")=>{
   const key=activity.trim().toLowerCase();
   if(!key||seen.has(key)||itinerary.length>=75)return;
   seen.add(key);
