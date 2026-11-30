@@ -1199,3 +1199,16 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table inpu
  body.ops-unified #workspace .ops-personal-appearance{flex:0 1 auto;min-width:0;max-width:100%;flex-wrap:wrap}
  body.ops-unified #workspace .ops-personal-appearance select{min-width:0;max-width:100%}
 }
+
+/* Keep foreground and background paired even when the grey theme forces text-fill. */
+@media screen{
+body.ops-unified #workspace .ops-event-sheet-layout :is(.ops-event-document-title,.ops-event-document-section>h3,.ops-event-section-head,.ops-inline-menu-meal h4,.ops-drinks-session h4){background:#e4edf5!important;color:#142c43!important;-webkit-text-fill-color:#142c43!important}
+body.ops-unified #workspace .ops-event-sheet-layout .ops-event-section-head :is(h3,strong,span){color:#142c43!important;-webkit-text-fill-color:#142c43!important}
+body.ops-unified #workspace .ops-event-sheet-layout .ops-event-section-head [data-completion="Y"]{color:#166534!important;-webkit-text-fill-color:#166534!important}
+body.ops-unified #workspace .ops-event-sheet-layout .ops-event-section-head [data-completion="N"]{color:#a32923!important;-webkit-text-fill-color:#a32923!important}
+body.ops-unified #workspace .ops-event-sheet-layout .ops-event-section-head button{background:#fff!important;color:#142c43!important;-webkit-text-fill-color:#142c43!important;border:1px solid #a9bac9!important}
+body.ops-unified #workspace .ops-event-sheet-layout .ops-event-section-head [data-ops-action^="section-release:"]{background:#e3eee6!important;color:#19442b!important;-webkit-text-fill-color:#19442b!important}
+body.ops-unified #workspace .ops-event-sheet-layout .ops-event-fixed-nav button{background:#f1f4f7!important;color:#142c43!important;-webkit-text-fill-color:#142c43!important}
+body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section :is(input:not([type=checkbox]),select,textarea){background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important}
+body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section :is(input,select,textarea,button):disabled{opacity:.75!important;color:#444!important;-webkit-text-fill-color:#444!important;background:#f3f4f6!important}
+}

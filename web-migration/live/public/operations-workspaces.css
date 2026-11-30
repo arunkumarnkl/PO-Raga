@@ -390,3 +390,31 @@
  .ops-shared-timing-controls input[type="time"]{width:7em;min-width:0;max-width:100%;padding:3px 4px;font:inherit}
  .ops-shared-timing-controls button{padding:4px 7px;white-space:nowrap}
 }
+
+/* Review 22: full-width fixed Event Sheet, no nested left navigation. */
+@media screen{
+.ops-event-fixed-shell{display:flex;flex-direction:column;gap:8px;width:100%;min-width:0;align-items:stretch}
+.ops-event-fixed-nav{position:sticky;top:0;max-height:none;display:flex;flex-direction:row;flex-wrap:wrap;overflow:visible;gap:4px;padding:4px 0;border:0;border-radius:0;background:#fff;align-items:center}
+.ops-event-fixed-content,.ops-event-fixed-content>[data-event-main-form]{width:100%;max-width:none;min-width:0;box-sizing:border-box;align-self:stretch}
+.ops-event-fixed-content{container-type:inline-size}
+.ops-event-fixed-content [data-ops-form="event"]{width:100%;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:10px}
+.ops-event-fixed-content [data-ops-form="event"]>*{grid-column:1/-1;min-width:0;max-width:100%;box-sizing:border-box}
+.ops-event-fixed-content [data-ops-form="event"]>:is([data-doc-section="information"],[data-doc-section="sessions"],[data-doc-section="drinks"],[data-doc-section="staffing"],[data-doc-section="instructions"],[data-doc-section="personalisation"],[data-doc-section="kitchen"],[data-doc-section="finance"]){grid-column:auto}
+.ops-event-fixed-content [data-doc-section="itinerary"]{grid-column:1/-1}
+.ops-event-fixed-content .ops-event-document-section{border:0!important;border-radius:0;box-shadow:none!important;background:#fff!important;color:#111!important;padding:8px 0;min-width:0}
+.ops-event-fixed-content .ops-event-document-section>h3,.ops-event-section-head{margin:0 0 6px!important;padding:6px 8px!important;background:#e4edf5!important;color:#142c43!important;border-left:3px solid var(--doc-ink,#24527a);border-radius:0}
+.ops-event-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px}
+.ops-event-section-head>h3{margin:0!important;padding:0!important;font-size:13px;flex:1 1 auto;color:#142c43!important;background:transparent!important}
+.ops-event-section-head .ops-section-release-actions{margin:0;padding:0;border:0;gap:4px;justify-content:flex-end;flex:0 1 auto;min-width:0}
+.ops-event-section-head .ops-section-release-unit{padding:3px 0;border:0;justify-content:flex-end}
+.ops-event-section-head .ops-section-release-actions button{min-height:25px!important;white-space:nowrap}
+.ops-event-action-status{color:#111!important;font-size:11px;margin:0 0 4px!important;overflow-wrap:anywhere}
+.ops-event-action-status:empty,[data-event-save-status]:empty{display:none}
+.ops-event-fixed-content .ops-work-grid{border:0!important;border-radius:0;max-width:100%;overflow-x:auto}
+.ops-event-fixed-content .ops-work-grid :is(th,td){border:0!important}
+.ops-event-fixed-content .ops-work-grid :is(input:not([type=checkbox]),select,textarea){border:0!important;border-radius:0;box-shadow:none;min-width:55px;max-width:100%}
+.ops-event-fixed-content .ops-work-grid :is(input,select,textarea):focus-visible{outline:2px solid #24527a!important;outline-offset:-2px}
+.ops-event-fixed-content .ops-event-document-toolbar{width:100%;display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.ops-event-fixed-content [data-event-save-status]{margin-right:auto;flex:1 1 160px;color:#111!important}
+@container (max-width:850px){.ops-event-fixed-content [data-ops-form="event"]{grid-template-columns:1fr}.ops-event-fixed-content [data-ops-form="event"]>*{grid-column:1/-1!important}}
+}
