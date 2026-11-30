@@ -1,16 +1,16 @@
 // Shared, deterministic agency-specific staffing document and HTML email.
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const breaks=v=>esc(v).replace(/\r?\n/g,"<br>");
-const headers=["Role / allocation","Staff","Start","Finish","Break (min)","Staff hours"];
-const rowValues=r=>[r.role,r.count??"—",r.start||"—",r.end||"—",r.breakMinutes??"—",r.hours??"—"];
+const headers=["Role / allocation","Staff","Reporting","Finish"];
+const rowValues=r=>[r.role,r.count??"—",r.start||"—",r.end||"—"];
 export function staffingEmailHTML(template,sections){
  const marker="{{details}}";
  if(typeof template!=="string"||template.split(marker).length!==2)throw Error("INVALID_MAIL_TEMPLATE");
  const [before,after]=template.split(marker);
  const cell='border:1px solid #b8b8b8;padding:4px 6px;font-family:Arial,sans-serif;font-size:12px;vertical-align:top;';
  const table=sections.map(section=>'<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%;margin:10px 0 14px;color:#111">'+
-  '<thead><tr><th colspan="6" style="'+cell+'text-align:left;font-size:13px;">'+esc(section.title)+'</th></tr>'+
-  section.details.map(line=>'<tr><td colspan="6" style="'+cell+'">'+esc(line)+'</td></tr>').join("")+
+  '<thead><tr><th colspan="4" style="'+cell+'text-align:left;font-size:13px;">'+esc(section.title)+'</th></tr>'+
+  section.details.map(line=>'<tr><td colspan="4" style="'+cell+'">'+esc(line)+'</td></tr>').join("")+
   '<tr>'+headers.map(h=>'<th scope="col" style="'+cell+'text-align:left;">'+esc(h)+'</th>').join("")+'</tr></thead>'+
   '<tbody>'+section.rows.map(r=>'<tr>'+rowValues(r).map(v=>'<td style="'+cell+'">'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>').join("");
  return '<div style="font:13px Arial,sans-serif;color:#111;">'+breaks(before)+table+breaks(after)+'</div>';
@@ -38,7 +38,7 @@ function wrap(value,width){
 export function staffingPdf(agency,sections){
  if(!Array.isArray(sections)||!sections.length||sections.length>100)throw Error("INVALID_STAFFING_DOCUMENT");
  const pages=[],left=36,right=559,bottom=46,width=523;
- const col=[168,40,64,64,84,103];
+ const col=[279,50,97,97];
  let ops=[],y=790;
  const text=(value,x,top,size=9,bold=false)=>ops.push("BT /"+(bold?"F2":"F1")+" "+size+" Tf 1 0 0 1 "+x+" "+top+" Tm <"+pdfHex(value)+"> Tj ET");
  const line=(x1,y1,x2,y2)=>ops.push("0.7 G 0.45 w "+x1+" "+y1+" m "+x2+" "+y2+" l S 0 G");

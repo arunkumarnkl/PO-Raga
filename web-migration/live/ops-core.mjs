@@ -1,3 +1,4 @@
+import {planningMailRoute} from "./planning-mail.mjs";
 import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
@@ -259,6 +260,17 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  const kitchen=await kitchenMember(db,session);
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
+ const kitchenMail=path.match(/^\/api\/ops\/department-staffing\/([a-z0-9-]{1,64})\/kitchen\/mail$/i);
+ if(kitchenMail){
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);
+  const found=await eventContext(db,session,access,kitchenMail[1],kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  const stored=await db.prepare("SELECT status,payload FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'").bind(found.event.id).first();
+  const plan=stored?{...JSON.parse(stored.payload),status:stored.status}:null;
+  const masters=await loadLookupMasters(db),venues=[...masters.venues,...(found.data.temporaryVenues||[])].map(v=>({...v,...found.data.venueProfiles?.[v.id]}));
+  return planningMailRoute(request,env,session,{...found.data,events:[found.event],kitchenPlan:plan},venues,masters,{onlyKind:"staffing",department:"kitchen"});
+ }
  const departmental=path.match(/^\/api\/ops\/department-staffing\/([a-z0-9-]{1,64})\/(kitchen|finance)$/i);
  if(departmental){
   const [_,eventId,department]=departmental;

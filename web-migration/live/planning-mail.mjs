@@ -1,3 +1,4 @@
+import {financeStaffingProjection} from "./review22-staffing.mjs";
 // Resolve routes from saved event assignments. Review tokens bind a send to the exact draft.
 import {sha256Hex} from "./auth.mjs";
 import {MAIL_ROUTES,getLiveMailSettings,externalMailGroup,sendRoutedMail,vendorMailGroup,warehouseMailGroup} from "./email-routing.mjs";
@@ -19,7 +20,8 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  const staff=ev.staffing||{},suggested=M.staffingSuggestions(data,ev),groups=new Map(),warnings=[];
  const managerDirectory=[...(data.staffRecords||[]),...(data.teams||[]).flatMap(t=>(t.managerProfiles||[]).map(m=>({...m,agencyId:t.id,agency:t.name})))];
  const people=masters.people||masters.contacts||data.people||[];
- const planner=people.find(p=>String(p.id)===String(ev.plannerId));
+ const onDay=staff.plannerPay&&!staff.plannerPay.useAssigned?staff.plannerPay.plannerId:ev.plannerId;
+ const planner=people.find(p=>String(p.id)===String(onDay));
  const contactLabel=p=>[p?.name||p?.contact_name||p?.contactName,p?.phone||p?.contact_phone||p?.contactPhone].filter(Boolean).join(" · ");
  const plannerName=contactLabel(planner)||"Not assigned";
  const managerEntries=[...(staff.managerId?[{managerId:staff.managerId,managerShift:staff.managerShift||"Single"}]:[]),...(staff.managerAssignments||[])];
@@ -31,8 +33,8 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
   groups.get(agencyId).push({line,...row});
  };
  const shiftLine=(role,s)=>{
-  const actual=M.actualShift(s);
-  return {line:role+" "+s.count+" · "+s.start+"–"+s.end+" · "+actual.breakMinutes+" min break",role,count:s.count,start:s.start,end:s.end,breakMinutes:actual.breakMinutes,hours:String(Math.round(actual.minutes/60*100)/100)};
+  M.actualShift(s);
+  return {line:role+" "+s.count+" · Reporting "+s.start+" · Finish "+s.end,role,count:s.count,start:s.start,end:s.end};
  };
  const addShift=(agencyId,role,shift)=>{const row=shiftLine(role,shift);add(agencyId,row.line,row);};
  const addUntimed=(agencyId,role,count)=>add(agencyId,role+" "+count+" · timing to confirm",{role:role+" (timing to confirm)",count});
@@ -75,9 +77,16 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  const times=[["arrivalTime","Arrival"],["breakfastStart","Breakfast"],["lunchStart","Lunch"],["receptionStart","Reception"],["canapeStart","Canapés"],["dinnerStart","Dinner"],["dinnerFinish","Dinner finish"],["dessertEnd","Dessert end"],["barClose","Bar close"],["eventFinish","Event finish"]].flatMap(([key,label])=>{
   const v=key==="arrivalTime"?ev.arrivalTime:ev.calc?.[key];return v?[label+" "+v]:[];
  }).join(" · ");
- const header=[sessions,"Planner: "+plannerName,"Event Manager(s): "+(managerNames.join(", ")||"Not assigned"),times?"Event timings: "+times:""].filter(Boolean);
+ const header=[sessions,"Planner: "+plannerName,"Event Manager(s): "+(managerNames.join(", ")||"Not assigned")].filter(Boolean);
  const sections=new Map([...groups].map(([id,rows])=>[id,{title:shortEvent(ev,venue),details:header,rows}]));
  return {groups:new Map([...sections].map(([id,section])=>[id,[section.title,...section.details,...section.rows.map(r=>r.line)].join("\n")])),sections,warnings};
+}
+// Kitchen agency booking contains confirmed Porter rows only. Named Chefs are
+// independent staff; never route them, their rates or legacy Kitchen rows to an agency.
+export function kitchenMailEvent(ev,plan){
+ if(!plan||!["confirmed","finance_finalised"].includes(plan.status))return null;
+ return {...ev,staffing:{status:"Confirmed",plannerPay:ev.staffing?.plannerPay,counts:{},managerId:ev.staffing?.managerId,managerAssignments:ev.staffing?.managerAssignments},
+  waiterShifts:[],barShifts:[],specialShifts:(plan.rows||[]).filter(r=>r.role==="Kitchen Porter"&&r.agencyId&&r.start&&r.finish).map(r=>({role:"Kitchen Porter",count:r.quantity,agencyId:r.agencyId,start:r.start,end:r.finish,breakMinutes:r.breakMinutes}))};
 }
 export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_ROUTES,templates=DEFAULT_TEMPLATES){
  const ids=input.eventIds;
@@ -88,8 +97,17 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
  const drafts=[],warnings=[],staffingState={...data,venues};
  if(input.kind==="staffing"){
   const groups=new Map();
+  const department=input.department==="kitchen"?"kitchen":"operations";
   for(const ev of events){
-   const result=staffingAgencyAllocations(ev,staffingState,venue(ev),masters);
+   const projection=financeStaffingProjection(ev,null);
+   const source=department==="kitchen"?kitchenMailEvent(ev,data.kitchenPlan):{...ev,...projection.operations};
+   if(!source){warnings.push(shortEvent(ev,venue(ev))+" · Confirm Kitchen staffing before reviewing emails.");continue;}
+   // Kitchen emails list managers as contacts, not agency orders.
+   const result=staffingAgencyAllocations(source,staffingState,venue(ev),masters);
+   if(department==="kitchen")for(const [id,section] of result.sections){
+    section.rows=section.rows.filter(r=>r.role==="Kitchen Porter");
+    if(!section.rows.length)result.sections.delete(id);
+   }
    warnings.push(...result.warnings);
    for(const [id,details] of result.sections){
     const agency=data.teams.find(a=>a.id===id);
@@ -105,7 +123,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
    const sections=sorted.map(ev=>byEvent.get(ev.id));
    const details=sections.map(section=>[section.title,...section.details,...section.rows.map(r=>r.line)].join("\n")).join("\n\n");
    const template=renderMail(templates,"staffing",{recipient:agency.name,date:range,details:"{{details}}"}).body;
-   drafts.push({kind:"staffing",id:agency.id,label:agency.name,from:routes.gmailSender||"",replyTo:routes.staffingFrom,to,cc,
+   drafts.push({kind:"staffing",department,id:agency.id,label:(department==="kitchen"?"Kitchen":"Operations")+" · "+agency.name,from:routes.gmailSender||"",replyTo:routes.staffingFrom,to,cc,
     eventIds:sorted.map(e=>e.id),...renderMail(templates,"staffing",{recipient:agency.name,date:range,details}),
     htmlBody:staffingEmailHTML(template,sections),attachments:[staffingAttachment(agency.name,sections)]});
   }
@@ -158,6 +176,11 @@ export async function planningMailRoute(request,env,session,data,venues,masters,
   input=JSON.parse(body);
   if(!input||!["review","send"].includes(input.action))invalid("Choose Review or Send.");
   if(scope.onlyKind&&scope.onlyKind!==input.kind)return replies({ok:false,error:"ROLE_FORBIDDEN"},403);
+  if(input.kind==="staffing"){
+   const dept=scope.department||"operations";
+   if(input.department!==undefined&&input.department!==dept)return replies({ok:false,error:"ROLE_FORBIDDEN"},403);
+   input.department=dept;
+  }
   const [routes,templates]=await Promise.all([getLiveMailSettings(env),getMailTemplates(env)]);
   const reviewed=await buildPlanningMail(input,data,venues,masters,routes,templates);
   if(input.action==="review")return replies({ok:true,...reviewed,directMail:routes.directMail});

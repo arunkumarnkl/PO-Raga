@@ -1112,6 +1112,6 @@ test("Agency rates and historical Kitchen rows stay private and protected from O
   assert.equal(response.status,200);
   const drafts=(await response.json()).drafts;
   const draft=drafts.find(d=>d.id==="bar-agency");
-  assert.ok(draft);assert.match(draft.body,/Bar staff 5/);assert.match(draft.body,/Kitchen Porter/);assert.match(draft.body,/Chef 1.*Double shift/);assert.doesNotMatch(draft.body,/16\.25|320/);
+  assert.ok(draft);assert.match(draft.body,/Bar staff 5/);assert.doesNotMatch(draft.body,/Kitchen Porter|Chef 1.*Double shift/);assert.doesNotMatch(draft.body,/16\.25|320/);
  }finally{sql.close();}
 });
