@@ -1,14 +1,11 @@
 // Review 15: device-aware appearance adapter. Legacy palette codes remain valid.
-const palettes=new Set(["plum","sage","gold","grey","dark"]);
+// One screen palette for all modules and accounts. "sage" is the existing
+// stored identifier, retained for schema and client compatibility only.
+export const UNIFIED_PALETTE="sage";
+export const UNIFIED_ACCENT="#5b348e";
 const modes=new Set(["inherit","system","light","dark"]);
 export function appearanceChoice(value){return modes.has(value)?value:"inherit";}
-export function resolvedPalette(settings,scope,choice,deviceDark){
- const mode=appearanceChoice(choice);
- const requested=mode==="inherit"?(settings?.sectionThemes?.[scope]||settings?.theme||"system"):mode;
- if(requested==="system")return deviceDark?"dark":"sage";
- if(requested==="light")return "sage";
- return palettes.has(requested)?requested:"sage";
-}
+export function resolvedPalette(){return UNIFIED_PALETTE;}
 export function preferenceKey(username){
  return typeof username==="string"&&username.trim()?"ragasaan.appearance.v1."+encodeURIComponent(username.trim().toLowerCase()):null;
 }
@@ -23,11 +20,6 @@ export function saveAppearance(storage,username,value){
 
 export function resolvedAppearance(legacy,scope,account,deviceDark,localChoice="inherit"){
  const defaults=account?.defaults,personal=account?.personal;
- const choice=appearanceChoice(personal?.mode??localChoice);
- // The shared default is the approved Violet light palette, even on
- // devices using dark OS chrome. System/Dark remain explicit personal choices.
- const effective=choice==="inherit"?(defaults?.mode==="legacy"?"inherit":defaults?.mode==="dark"?"dark":"light"):choice;
  const density=personal?.density==="comfortable"||personal?.density==="compact"?personal.density:defaults?.density==="comfortable"?"comfortable":"compact";
- const accent=typeof defaults?.accent==="string"&&/^#[0-9a-f]{6}$/i.test(defaults.accent)?defaults.accent:"#293c50";
- return {theme:resolvedPalette(legacy,scope,effective,deviceDark),density,accent};
+ return {theme:UNIFIED_PALETTE,density,accent:UNIFIED_ACCENT};
 }
