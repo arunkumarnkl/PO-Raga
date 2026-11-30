@@ -1083,6 +1083,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   for(const v of rec.data.temporaryVenues||[])venues.set(v.id,v.name);
   const q=String(u.searchParams.get("q")||"").trim().toLowerCase().slice(0,100);
   const exclude=u.searchParams.get("exclude")||"";
+  const target=events.get(exclude);
+  const normal=v=>String(v||"").trim().toLowerCase();
+  const profile=e=>new Set((e?.sessions||[]).map(s=>normal(s.name)).filter(Boolean));
+  const targetSessions=profile(target);
   const rows=(await db.prepare("SELECT event_id,revision,status FROM ops_event_sheet ORDER BY updated_at DESC LIMIT 1300").all()).results||[];
   const matches=rows.flatMap(row=>{
    const e=events.get(row.event_id);
@@ -1090,9 +1094,17 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const venue=venues.get(e.venueId)||"";
    const label=[e.no,e.title,e.date,venue,e.eventType].join(" ").toLowerCase();
    if(q&&!label.includes(q))return [];
+   if(!q&&target?.date&&e.date>=target.date)return [];
+   const candidateSessions=profile(e),overlap=[...candidateSessions].filter(n=>targetSessions.has(n)).length;
+   const sameType=!!normal(target?.eventType)&&normal(target.eventType)===normal(e.eventType);
+   const sameVenue=!!target?.venueId&&target.venueId===e.venueId;
+   const sameSessions=overlap>0&&overlap===targetSessions.size&&overlap===candidateSessions.size;
+   const matchReasons=[sameType?"Same event type":"",sameVenue?"Same venue":"",sameSessions?"Same meal sessions":overlap?overlap+" matching meal(s)":""].filter(Boolean);
+   const matchScore=(sameType?5:0)+(sameVenue?4:0)+(sameSessions?3:overlap?1:0);
    return [{eventId:e.id,eventNo:e.no||"",date:e.date,title:e.title||"",
-    eventType:e.eventType||"",venue,status:row.status,revision:row.revision}];
+    eventType:e.eventType||"",venue,status:row.status,revision:row.revision,matchScore,matchReasons}];
   });
+  if(!q&&target)matches.sort((a,b)=>b.matchScore-a.matchScore||String(b.date).localeCompare(String(a.date)));
   return reply({ok:true,sources:matches.slice(0,100)});
  }
  const copyPath=path.match(/^\/api\/ops\/event-sheet\/copy-source\/([a-z0-9-]{1,64})$/i);
