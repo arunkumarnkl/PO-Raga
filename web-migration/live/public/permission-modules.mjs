@@ -19,7 +19,8 @@ export const PERMISSION_MODULES=Object.freeze([
   "staffing",
   "Staffing",
   [
-   "staffTiming"
+   "staffTiming",
+   "kitchenStaffing"
   ]
  ],
  [
@@ -72,7 +73,7 @@ export const PERMISSION_MODULES=Object.freeze([
  [
   "finance",
   "Finance",
-  []
+  ["financeStaffing"]
  ],
  [
   "eventSheet",

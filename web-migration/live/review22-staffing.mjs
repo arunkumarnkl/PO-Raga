@@ -1,0 +1,44 @@
+import {staffingMinutes} from "./review22-domain.mjs";
+export const KITCHEN_ROLES=Object.freeze(["Chef","Kitchen Porter"]);
+const str=(x,n)=>typeof x==="string"&&x.length<=n&&!/[\x00-\x1f]/.test(x)?x.trim():null;
+export function cleanKitchenStaffing(input,teams=[]){
+ if(!input||!Array.isArray(input.rows)||input.rows.length>100||!["draft","confirmed"].includes(input.status))throw Error("INVALID_KITCHEN_STAFFING");
+ const ids=new Set();
+ const rows=input.rows.map(r=>{
+  const id=str(r.id,64),role=r.role,agencyId=str(r.agencyId??"",64),name=str(r.name??"",90);
+  if(!id||ids.has(id)||!KITCHEN_ROLES.includes(role)||agencyId===null||name===null||agencyId&&!teams.some(t=>t.id===agencyId)||!Number.isSafeInteger(r.quantity)||r.quantity<1||r.quantity>1000)throw Error("INVALID_KITCHEN_STAFFING_ROW");
+  ids.add(id);
+  const row={id,department:"kitchen",role,quantity:r.quantity,agencyId,name,start:r.start,finish:r.finish,breakMinutes:r.breakMinutes??0};
+  if(r.finishDayOffset!==undefined)row.finishDayOffset=r.finishDayOffset;
+  // Incomplete timings may be saved in draft, but never counted as zero confirmed hours.
+  let plannedMinutes=null;
+  if(row.start||row.finish||input.status==="confirmed"){
+   if(!row.start||!row.finish){if(input.status==="confirmed")throw Error("KITCHEN_TIMINGS_REQUIRED");}
+   else plannedMinutes=staffingMinutes(row);
+  }
+  if(!Number.isSafeInteger(row.breakMinutes)||row.breakMinutes<0||row.breakMinutes>1440)throw Error("INVALID_BREAK");
+  if(input.status==="confirmed"&&!agencyId&&!name)throw Error("KITCHEN_ASSIGNMENT_REQUIRED");
+  return {...row,plannedMinutes};
+ });
+ return {rows,status:input.status};
+}
+export function legacyKitchenStaffing(event){
+ const s=event.staffing||{},counts=s.counts||{},agencies=s.roleAgencies||{},assignments=s.assignments||{};
+ return {counts:Object.fromEntries(KITCHEN_ROLES.map(k=>[k,Number(counts[k]||0)])),
+  roleAgencies:Object.fromEntries(KITCHEN_ROLES.map(k=>[k,agencies[k]||""])),
+  assignments:Object.fromEntries(KITCHEN_ROLES.map(k=>[k,assignments[k]||""])),
+  chefAssignments:(s.chefAssignments||[]).map(r=>({name:r.name||"",agencyId:r.agencyId||"",count:r.count||0,shift:r.shift||""})),
+  porterShifts:(event.specialShifts||[]).filter(r=>r.role==="Kitchen Porter").map(r=>({count:r.count||0,start:r.start||"",end:r.end||"",breakMinutes:r.breakMinutes||0,agencyId:r.agencyId||""}))};
+}
+export function hasLegacyKitchenStaffing(legacy){
+ return Object.values(legacy.counts).some(n=>n>0)||legacy.chefAssignments.length>0||legacy.porterShifts.length>0;
+}
+// Finance sees the original operations record without kitchen rows. Legacy kitchen
+// stays a separate review source until reconciled; never add the two kitchen sources.
+export function financeStaffingProjection(event,kitchenPlan){
+ const s=event.staffing||{},withoutKitchen=obj=>Object.fromEntries(Object.entries(obj||{}).filter(([k])=>!KITCHEN_ROLES.includes(k)));
+ const legacy=legacyKitchenStaffing(event);
+ return {operations:{staffing:{...s,counts:withoutKitchen(s.counts),assignments:withoutKitchen(s.assignments),roleAgencies:withoutKitchen(s.roleAgencies),chefAssignments:[]},
+  waiterShifts:event.waiterShifts||[],barShifts:event.barShifts||[],specialShifts:(event.specialShifts||[]).filter(r=>!KITCHEN_ROLES.includes(r.role))},
+  kitchen:kitchenPlan||null,legacyKitchen:legacy,legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!kitchenPlan?.legacyAcknowledged};
+}

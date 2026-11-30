@@ -19,7 +19,7 @@ export function restrictUserPermissions(base,restrictions){
  if(!out.planning.includes("edit"))out.batchAssign=out.batchAssign.filter(a=>a!=="edit");
  if(!out.batchAssign.includes("edit"))out.batchAssignOverwrite=[];
  if(!out.orders.includes("view"))out.word=[];
- if(!out.kitchenDashboard.includes("view"))out.kitchenPacking=[];
+ if(!out.kitchenDashboard.includes("view")){out.kitchenPacking=[];out.kitchenStaffing=[];}
  return out;
 }
 export async function readUserRestriction(db,userId){

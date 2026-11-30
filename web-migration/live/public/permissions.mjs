@@ -18,6 +18,8 @@ export const FEATURES={
  eventSheets:{label:"Event Sheets",description:"Create, reuse and edit Event Sheets, with assigned-event scope and safe Planning handoff.",scope:"Planner only sees their assigned events; Admin manages approvals",actions:["view","add","edit"]},
  kitchenDashboard:{label:"Kitchen · Approved event dashboard",description:"Read confirmed event calendar, assigned Planner, meals, pax, menus and allergen summary.",scope:"Only final-approved Event Sheets; no client finance data",actions:["view"]},
  kitchenPacking:{label:"Kitchen · Green/Purple packing",description:"View session-wise quantities, enter manual quantities and review required departments. Porter checks stay on paper.",scope:"Approved events; no Blue Zone purchasing controls",actions:["view","edit"]},
+ kitchenStaffing:{label:"Kitchen staffing",description:"View and save independent Chef and Kitchen Porter staffing plans.",scope:"Kitchen team · approved events only",actions:["view","edit"]},
+ financeStaffing:{label:"Consolidated staffing",description:"View departmental staffing together.",scope:"Finance and authorised Admin only",actions:["view"]},
  staffTiming:{label:"Staffing Planner",description:"View or edit staffing headcounts and shifts.",scope:"Existing event scope applies",actions:["view","edit"]},
  orders:{label:"Purchase orders",description:"Create, open, edit, delete or restore drafts.",scope:"Own POs for Planners, all for Finance and Operations",actions:ACTIONS},
  word:{label:"Supplier Word orders",description:"Preview and download Word files for saved POs.",scope:"Requires PO view access",actions:["view"]},
@@ -41,7 +43,8 @@ export const DATASET_FEATURE={
 };
 export function defaults(role){
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
-  role==="Kitchen"&&["kitchenDashboard","kitchenPacking"].includes(key)?[...feature.actions]:
+  role==="Kitchen"&&["kitchenDashboard","kitchenPacking","kitchenStaffing"].includes(key)?[...feature.actions]:
+  role==="Finance"&&key==="financeStaffing"?["view"]:
   key==="reports"&&["GM","Planner","Standard user","Finance"].includes(role)?["view"]:
   key==="eventSheets"&&["Planner","Standard user","GM"].includes(role)?role==="GM"?["view"]:["view","add","edit"]:
   ["GM","Planner","Standard user","Finance"].includes(role)&&["planning","staffTiming"].includes(key)?role==="Finance"?["view"]:key==="planning"&&role==="GM"?["view","add","edit"]:["view","edit"]:
@@ -73,8 +76,8 @@ export function normalizePermissions(input,role=""){
  if(out.batchAssignOverwrite.length&&!out.batchAssign.includes("edit"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(out.reports.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(out.staffTiming.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
- if(role==="Kitchen"&&Object.entries(out).some(([feature,actions])=>actions.length&&!["kitchenDashboard","kitchenPacking"].includes(feature)))throw Error("INVALID_PERMISSIONS");
- if(out.kitchenPacking?.length&&!out.kitchenDashboard?.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
+ if(role==="Kitchen"&&Object.entries(out).some(([feature,actions])=>actions.length&&!["kitchenDashboard","kitchenPacking","kitchenStaffing"].includes(feature)))throw Error("INVALID_PERMISSIONS");
+ if((out.kitchenPacking?.length||out.kitchenStaffing?.length)&&!out.kitchenDashboard?.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(role==="Planner"&&Object.entries(out).some(([feature,actions])=>actions.length&&!PLANNING_ONLY_FEATURES.includes(feature)))throw Error("PLANNING_ONLY_ACCESS_RESTRICTED");
  if(out.word.length&&!out.orders.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  return out;
@@ -85,8 +88,10 @@ export function can(profile,feature,action="view"){
  const role=profile.policyRole||(profile.finance?"Finance":profile.role);
  if(!POLICY_ROLES.includes(role))return false;
  if(role==="Planner"&&!PLANNING_ONLY_FEATURES.includes(feature))return false;
+ if(feature==="financeStaffing"&&!["Admin","Finance"].includes(role))return false;
+ if(feature==="kitchenStaffing"&&!["Admin","Kitchen"].includes(role))return false;
  const matrix=profile.permissions??defaults(role);
  const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:["eventSheets","reports","batchAssign","batchAssignOverwrite"].includes(feature)?defaults(role)[feature]:[];
- return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"))&&(feature!=="reports"||can(profile,"planning"))&&(feature!=="batchAssign"||can(profile,"planning",action))&&(feature!=="batchAssignOverwrite"||can(profile,"batchAssign","edit"));
+ return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"))&&(feature!=="kitchenStaffing"||can(profile,"kitchenDashboard"))&&(feature!=="reports"||can(profile,"planning"))&&(feature!=="batchAssign"||can(profile,"planning",action))&&(feature!=="batchAssignOverwrite"||can(profile,"batchAssign","edit"));
 }
 export const canManage=profile=>["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuClients","menuAdmin","accounts"].some(feature=>can(profile,feature));

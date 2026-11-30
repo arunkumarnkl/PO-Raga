@@ -1,3 +1,4 @@
+import {cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
@@ -258,6 +259,38 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  const kitchen=await kitchenMember(db,session);
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
+ const departmental=path.match(/^\/api\/ops\/department-staffing\/([a-z0-9-]{1,64})\/(kitchen|finance)$/i);
+ if(departmental){
+  const [_,eventId,department]=departmental;
+  const kitchenView=department==="kitchen"&&["Kitchen","Admin"].includes(session.policyRole||session.role)&&permitted(session,"kitchenStaffing");
+  const financeView=department==="finance"&&["Finance","OPM"].includes(access.role)&&permitted(session,"financeStaffing")&&permitted(session,"planning");
+  if(!kitchenView&&!financeView)return fail("ROLE_FORBIDDEN",403);
+  const found=await eventContext(db,session,access,eventId,kitchenView&&kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  const row=await db.prepare("SELECT revision,status,payload FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'").bind(eventId).first();
+  const plan=row?{...JSON.parse(row.payload),revision:row.revision,status:row.status}:null;
+  const legacy=legacyKitchenStaffing(found.event);
+  if(method==="GET"){
+   if(financeView)return reply({ok:true,eventId,...financeStaffingProjection(found.event,plan)});
+   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
+  }
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!kitchenView||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);
+  if(row?.status==="finance_finalised")return fail("STAFFING_FINANCE_FINALISED",409);
+  const input=await body(request);
+  if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(row?.revision||0)||input.planningRevision!==found.planningRevision)return fail("REVISION_CONFLICT",409);
+  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[]);}catch(e){return fail(e.message);}
+  const legacyAcknowledged=hasLegacyKitchenStaffing(legacy)?input.legacyAcknowledged===true:false;
+  if(hasLegacyKitchenStaffing(legacy)&&!legacyAcknowledged&&cleaned.status==="confirmed")return fail("LEGACY_KITCHEN_REVIEW_REQUIRED",409);
+  const payload=JSON.stringify({rows:cleaned.rows,legacyAcknowledged});
+  const stamp=found.planningRevision;
+  const write=row?
+   db.prepare("UPDATE r22_staffing_plans SET payload=?,status=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND department='kitchen' AND revision=? AND status<>'finance_finalised' AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(payload,cleaned.status,session.id,eventId,row.revision,stamp):
+   db.prepare("INSERT OR IGNORE INTO r22_staffing_plans(event_id,department,revision,status,payload,updated_by) SELECT ?,'kitchen',1,?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(eventId,cleaned.status,payload,session.id,stamp);
+  const result=await db.batch([write,db.prepare("INSERT INTO r22_audit(id,actor_id,record_type,record_id,action) SELECT ?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"staffing",eventId,"kitchen_saved")]);
+  if(!result[0]?.meta?.changes)return fail("REVISION_CONFLICT",409);
+  return reply({ok:true,eventId,plan:{...JSON.parse(payload),revision:(row?.revision||0)+1,status:cleaned.status},planningRevision:stamp});
+ }
  if(path==="/api/ops/event-queue"&&method==="GET")return eventQueue(db,session,access,kitchen);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
  if(path==="/api/ops/task-email-reminders"){
