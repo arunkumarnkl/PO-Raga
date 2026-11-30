@@ -115,3 +115,6 @@ The 56b4440 checks stopped before browser execution: 816 unit tests passed and t
 
 ## Browser validation: unit-column selector
 Commit e56869c passed all 818 unit tests, unified build, authentication and Word layout validation. Chromium passed source/name alignment and warehouse rerouting, then timed out locating the obsolete .po-order-unit class. The actual dedicated Unit cell uses .po-unit-col. Updated only that selector, retaining the Case assertion after warehouse rerouting. No application code or data changed. Full browser acceptance remains pending. Production unchanged.
+
+## Browser validation: calculation-first table width
+Commit fa692fd passed 818 unit tests, build, authentication and supplier Word checks. Browser passed unit/warehouse routing, manual quantities and added item, then failed the old two-column calculation layout assertion at 1650px. Current unified calculation-first layout intentionally gives each nine-column supplier table full width with a 790px minimum; two such tables plus operations sidebar cannot fit at that viewport. Updated wide-desktop calculation assertion to one column plus document overflow and table minimum width checks. Kept separate saved PO preview's two-column desktop and single-column mobile assertions unchanged. No application code or data modified. Full browser rerun required; no deployment.

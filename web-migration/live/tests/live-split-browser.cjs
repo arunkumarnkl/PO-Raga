@@ -883,8 +883,15 @@ async function verify(){
   assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1,
    "At laptop width, supplier groups stack to preserve readable product names beside the operations sidebar");
   await page.setViewportSize({width:1650,height:900});
-  assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2,
-   "At wide desktop width, supplier and warehouse groups should display side by side");
+  // The calculation-first unified table has four editable meal columns,
+  // calculated total, order quantity, unit and actions. Keep each supplier
+  // group full-width rather than squeezing two 790px tables beside the sidebar.
+  assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1,
+   "Calculation-first supplier tables remain full width at wide desktop sizes");
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),true,
+   "Full-width calculation tables must not introduce document horizontal overflow");
+  assert.ok(await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.every(t=>t.getBoundingClientRect().width>=790)),
+   "Supplier calculation tables retain readable minimum width");
   await page.setViewportSize({width:1100,height:900});
   assert.equal(await $("#po-build-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");
   const still=page.getByRole("checkbox",{name:"Select Still Water to move supplier",exact:true});
