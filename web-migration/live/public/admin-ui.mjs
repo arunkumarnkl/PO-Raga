@@ -1,4 +1,5 @@
 import {mountPriceImport} from "./price-import.mjs";
+import {permissionModuleRows} from "./permission-modules.mjs";
 import {ACTIONS,FEATURES,ROLE_DESCRIPTIONS,DATASET_FEATURE,PLANNING_ONLY_FEATURES,defaults,can,canManage} from "./permissions.mjs";
 // Guided Option C editor. Converts simple business inputs to explicit individual-unit
 // rules; the server validates and applies these without changing legacy rules.
@@ -151,6 +152,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   roleSelected=wanted;roleDraft=structuredClone(roleSet().permissions);
   $("role-status").textContent="";updateRoleMatrix();
  });
+ const collapsedPermissionModules=new Set();
  function updateRoleMatrix(){
   const entry=roleSet();if(!entry)return;
   const protectedRole=entry.role==="Admin",cards=$("role-cards");cards.replaceChildren();
@@ -176,7 +178,22 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    "Full Planner profile: assigned-event access and own POs, subject to the switches below.":
    "Changes apply to everyone with this role. PO ownership does not change.";
   const body=$("role-permissions-body");body.replaceChildren();
-  for(const [key,feature] of Object.entries(FEATURES)){
+  for(const module of permissionModuleRows(FEATURES)){
+   const groupRow=el("tr"),groupCell=el("th");groupCell.colSpan=ACTIONS.length+2;
+   groupCell.style.border="0";groupCell.style.textAlign="left";
+   if(!module.entries.length){
+    groupCell.append(el("strong",module.label),el("small","No independent permission switches yet · existing access rules unchanged"));
+    groupRow.append(groupCell);body.append(groupRow);continue;
+   }
+   const toggle=el("button",module.label+" ("+module.entries.length+")");toggle.type="button";toggle.className="secondary";
+   toggle.style.border="0";toggle.style.background="transparent";toggle.style.textAlign="left";toggle.style.fontWeight="bold";
+   toggle.setAttribute("aria-expanded",String(!collapsedPermissionModules.has(module.id)));
+   toggle.addEventListener("click",()=>{
+    if(collapsedPermissionModules.has(module.id))collapsedPermissionModules.delete(module.id);else collapsedPermissionModules.add(module.id);
+    updateRoleMatrix();[...body.querySelectorAll("button")].find(b=>b.dataset.module===module.id)?.focus();
+   });toggle.dataset.module=module.id;groupCell.append(toggle);groupRow.append(groupCell);body.append(groupRow);
+   if(collapsedPermissionModules.has(module.id))continue;
+   for(const [key,feature] of module.entries){
    const row=el("tr"),heading=el("th");heading.scope="row";heading.append(el("strong",feature.label),el("small",feature.description));row.append(heading);
    for(const action of ACTIONS){
     const cell=el("td");row.append(cell);
@@ -198,6 +215,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     });cell.append(checkbox);
    }
    row.append(el("td",feature.scope));body.append(row);
+   }
   }
   $("role-reset").disabled=false;
   $("role-save").disabled=!entry.needsRepair&&JSON.stringify(roleDraft)===JSON.stringify(entry.permissions);
