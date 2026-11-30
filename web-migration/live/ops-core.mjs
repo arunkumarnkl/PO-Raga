@@ -1,4 +1,4 @@
-import {cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection} from "./review22-staffing.mjs";
+import {kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
@@ -272,7 +272,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const legacy=legacyKitchenStaffing(found.event);
   if(method==="GET"){
    if(financeView)return reply({ok:true,eventId,...financeStaffingProjection(found.event,plan)});
-   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
+   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,agencies:kitchenAgencyOptions(found.data.teams||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!kitchenView||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);

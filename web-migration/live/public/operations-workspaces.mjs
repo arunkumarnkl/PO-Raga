@@ -1,3 +1,4 @@
+import {can as staffingPermission} from "./permissions.mjs";
 import {combineTaskSummaries,sameSummaryScope,taskMatchesStatus} from "./task-overview-summary.mjs";
 function approvalResultMessage(result,fallback){if(result?.status!=="Final")return fallback;const email=result.handover?.email;return "Final Event Sheet approved."+(email?.submitted?" "+email.submitted+" departmental email(s) submitted to Gmail.":"")+(email?.review||email?.reason?" Review departmental email status.":"");}
 import {makeRendererPreviewPackage} from "./menu-renderer-preview-package.mjs";
@@ -512,6 +513,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     (sheet.menuReview?.approvalStatus==="Final"?eventMenuSummaryMarkup(sheet.menuReview,sheet.revision,state.eventId):'<p>Legacy event: approved allergen snapshot unavailable. Verify against the approved Menu Studio record before service.</p>')+'</section>';
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
+  if(staffingPermission(getProfile(),"kitchenStaffing"))out+='<section class="ops-work-panel" data-department-staffing="kitchen"></section>';
   if(dispatchAllowed())out+='<section class="ops-work-panel"><h3>Kitchen packing</h3>'+buttons([["yellow-kitchen-input","Yellow Zone · Add/Edit Items & Quantities",false]])+'</section>';
   return out;
  }
@@ -898,6 +900,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const rows=list.map(e=>'<tr><td>'+esc(e.no||e.id)+'</td><td>'+esc(e.date)+'</td><td>'+esc(e.venue)+'</td><td>'+esc(e.planner)+'</td><td>'+esc(e.originalSalePence==null?"Not entered":cash(e.originalSalePence))+'</td><td>'+cash(e.acceptedExtrasPence)+'</td><td>'+cash(e.revisedSalePence)+'</td><td>'+cash(e.outstandingPence)+'</td></tr>');
   out+='<section class="ops-work-panel"><h3>Event financial overview</h3>'+table(["Event No","Date","Venue","Planner","Original contract","Accepted extras","Revised sale","Outstanding"],rows)+'</section>';
   if(!event())return out;
+  if(staffingPermission(getProfile(),"financeStaffing"))out+='<section class="ops-work-panel" data-department-staffing="finance"></section>';
   out+='<section class="ops-work-panel"><h3>Planner additions for '+esc(event().no||event().id)+'</h3>'+extrasTable();
   out+='<form data-ops-form="approval" class="ops-work-fields"><label>Extra to review<select name="extraId">'+state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></label>'+
    '<label>Client status<select name="clientStatus">'+["Sent","Accepted","Rejected"].map(t=>opt(t,t,"Sent")).join("")+'</select></label>'+
@@ -1438,6 +1441,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
   if(state.mode==="event"&&!state.eventQueue){installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);}
   installTaskOverview(root);
+  const department=root.querySelector("[data-department-staffing]");
+  if(department&&state.eventId){
+   const id=state.eventId,mode=department.dataset.departmentStaffing,profile=getProfile();
+   const active=()=>department.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;
+   void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountDepartmentStaffing({host:department,eventId:id,mode,call,active});}).catch(e=>{if(active())department.textContent=e.message;});
+  }
   root.onclick=click;root.onchange=change;root.onsubmit=submit;
   if(state.mode==="event"&&!state.eventQueue)void refreshInlineMenuSummary();
   if(state.mode==="event"&&!state.eventQueue)bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
@@ -1535,7 +1544,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(t.matches("[data-ops-week]")&&yellowDraftInputs().length){t.value=state.week;showError(Error("Save Yellow Zone quantities before changing week."));return;}
    if(t.matches("[data-ops-event]")&&yellowDraftInputs().length){t.value=state.eventId;showError(Error("Save Yellow Zone quantities before changing event."));return;}
    if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(["YELLOW","BLUE"].includes(state.zone)&&state.mode==="dispatch")await refresh();else render();return;}
-  if(t.matches("[data-ops-event]")){state.eventId=t.value;if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
+  if(t.matches("[data-ops-event]")){if(host()?.querySelector("[data-department-staffing]")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.eventId;return;}state.eventId=t.value;if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
   if(t.matches("[data-ops-settings-dept]")){state.zoneSettingDepartment=t.value;render();return;}
   if(t.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}
    if(t.hasAttribute("data-ops-qty")){

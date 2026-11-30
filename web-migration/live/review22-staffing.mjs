@@ -1,14 +1,19 @@
 import {staffingMinutes} from "./review22-domain.mjs";
 export const KITCHEN_ROLES=Object.freeze(["Chef","Kitchen Porter"]);
 const str=(x,n)=>typeof x==="string"&&x.length<=n&&!/[\x00-\x1f]/.test(x)?x.trim():null;
+export function kitchenAgencyOptions(teams=[]){
+ return teams.filter(t=>Array.isArray(t.roles)&&t.roles.some(r=>KITCHEN_ROLES.includes(r))).map(t=>({id:t.id,name:t.name,roles:t.roles.filter(r=>KITCHEN_ROLES.includes(r))}));
+}
 export function cleanKitchenStaffing(input,teams=[]){
  if(!input||!Array.isArray(input.rows)||input.rows.length>100||!["draft","confirmed"].includes(input.status))throw Error("INVALID_KITCHEN_STAFFING");
  const ids=new Set();
  const rows=input.rows.map(r=>{
   const id=str(r.id,64),role=r.role,agencyId=str(r.agencyId??"",64),name=str(r.name??"",90);
-  if(!id||ids.has(id)||!KITCHEN_ROLES.includes(role)||agencyId===null||name===null||agencyId&&!teams.some(t=>t.id===agencyId)||!Number.isSafeInteger(r.quantity)||r.quantity<1||r.quantity>1000)throw Error("INVALID_KITCHEN_STAFFING_ROW");
+  if(!id||ids.has(id)||!KITCHEN_ROLES.includes(role)||agencyId===null||name===null||agencyId&&!teams.some(t=>t.id===agencyId&&Array.isArray(t.roles)&&t.roles.includes(role))||!Number.isSafeInteger(r.quantity)||r.quantity<1||r.quantity>1000)throw Error("INVALID_KITCHEN_STAFFING_ROW");
   ids.add(id);
-  const row={id,department:"kitchen",role,quantity:r.quantity,agencyId,name,start:r.start,finish:r.finish,breakMinutes:r.breakMinutes??0};
+  const start=r.start??"",finish=r.finish??"";
+  if(![start,finish].every(t=>typeof t==="string"&&(!t||/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t))))throw Error("INVALID_TIME");
+  const row={id,department:"kitchen",role,quantity:r.quantity,agencyId,name,start,finish,breakMinutes:r.breakMinutes??0};
   if(r.finishDayOffset!==undefined)row.finishDayOffset=r.finishDayOffset;
   // Incomplete timings may be saved in draft, but never counted as zero confirmed hours.
   let plannedMinutes=null;

@@ -1,0 +1,70 @@
+// Department staffing workspace. Finance read-only until cost integration.
+const el=(tag,text="")=>{const n=document.createElement(tag);n.textContent=text;return n;};
+const roles=["Chef","Kitchen Porter"];
+const button=text=>{const n=el("button",text);n.type="button";return n;};
+const select=(entries,value)=>{const n=el("select");for(const [k,v] of entries){const opt=el("option",v);opt.value=k;n.append(opt);}n.value=value??"";return n;};
+const input=(type,value,label)=>{const n=el("input");n.type=type;n.value=value??"";n.setAttribute("aria-label",label);return n;};
+const grid=labels=>{const wrap=el("div");wrap.className="ops-work-grid";const t=el("table"),head=t.createTHead().insertRow();for(const l of labels)head.append(el("th",l));wrap.append(t);return {wrap,body:t.createTBody()};};
+const cell=(row,value)=>{const c=row.insertCell();if(value instanceof Node)c.append(value);else c.textContent=String(value??"");};
+function legacyView(legacy){
+ const d=el("details");d.append(el("summary","Review existing Kitchen staffing"));
+ const {wrap,body}=grid(["Role","Quantity","Agency / name","Shift"]);
+ const add=(...v)=>{const r=body.insertRow();v.forEach(x=>cell(r,x));};
+ for(const [role,n] of Object.entries(legacy?.counts||{}))if(n)add(role,n,legacy.roleAgencies?.[role],"Existing count");
+ for(const x of legacy?.chefAssignments||[])add("Chef",x.count,x.name||x.agencyId,x.shift);
+ for(const x of legacy?.porterShifts||[])add("Kitchen Porter",x.count,x.agencyId,[x.start,x.end].filter(Boolean).join(" – "));
+ d.append(wrap,el("p","Legacy rows are shown for review, not added to labour totals."));return d;
+}
+function financeView(host,data){
+ const {wrap,body}=grid(["Department / role","Qty","Reporting","Finish","Break (min)","Planned hours"]);
+ const add=(...v)=>{const r=body.insertRow();v.forEach(x=>cell(r,x));};
+ const ops=data.operations||{};
+ for(const [role,n] of Object.entries(ops.staffing?.counts||{}))if(n)add("Operations · "+role,n,"—","—","—","See shifts");
+ for(const [rows,role] of [[ops.waiterShifts,"Floor waiter"],[ops.barShifts,"Bar staff"],[ops.specialShifts,"Specialist"]])for(const r of rows||[])add("Operations shift · "+(r.role||role),r.count,r.start,r.end,r.breakMinutes??0,"—");
+ for(const r of data.kitchen?.rows||[])add("Kitchen · "+r.role,r.quantity,r.start,r.finish,r.breakMinutes,r.plannedMinutes==null?"Not entered":(r.plannedMinutes/60).toFixed(2));
+ host.replaceChildren(el("h3","Consolidated Staffing · Event"),el("p","Operations: "+(ops.staffing?.status||"Not planned")+" · Kitchen: "+(data.kitchen?.status||"Not planned")),wrap);
+ if(data.legacyReviewRequired)host.append(el("p","Legacy Kitchen staffing requires reconciliation."),legacyView(data.legacyKitchen));
+ host.append(el("p","Operations hours and rate-based costs remain in the existing staffing reports; consolidated actual costs are not yet calculated here."));
+}
+export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
+ const endpoint="/api/ops/department-staffing/"+encodeURIComponent(eventId)+"/"+mode;
+ const status=el("p","Loading staffing…");status.setAttribute("role","status");host.replaceChildren(status);
+ let data;try{data=await call(endpoint);}catch(e){if(active())status.textContent=e.message;return;}
+ if(!active())return;
+ if(mode==="finance"){financeView(host,data);return;}
+ let rows=structuredClone(data.plan?.rows||[]),editable=data.editable===true,ack=!!data.plan?.legacyAcknowledged,busy=false,dirty=false;
+ const planStatus=el("p","Status: "+(data.plan?.status||"Not planned"));
+ const {wrap,body}=grid(["Role","Qty","Agency","Name / reference","Reporting","Finish","Break (min)",""]);
+ const check=input("checkbox","","Legacy Kitchen staffing reviewed");check.checked=ack;const review=el("label"," Legacy Kitchen staffing reviewed");review.prepend(check);check.onchange=()=>{ack=check.checked;dirty=true;};
+ const add=button("Add role"),save=button("Save Kitchen Staffing"),confirm=button("Confirm Kitchen Staffing");
+ const actions=el("div");actions.className="ops-work-actions";actions.append(add,save,confirm);
+ const draw=()=>{
+  body.replaceChildren();
+  for(const r of rows){
+   const tr=body.insertRow(),role=select(roles.map(x=>[x,x]),r.role),qty=input("number",r.quantity,"Quantity"),name=input("text",r.name,"Name / reference"),start=input("time",r.start,"Reporting time"),finish=input("time",r.finish,"Finish time"),pause=input("number",r.breakMinutes,"Break minutes"),remove=button("Remove");
+   role.setAttribute("aria-label","Kitchen role");qty.min="1";qty.max="1000";qty.step="1";pause.min="0";pause.max="1440";pause.step="1";
+   const agency=select([["","Select agency / named staff"],...(data.agencies||[]).filter(a=>a.roles.includes(r.role)).map(a=>[a.id,a.name])],r.agencyId);
+   agency.setAttribute("aria-label","Agency");
+   if(r.agencyId&&!agency.value){const old=el("option","Unavailable agency — review");old.value=r.agencyId;agency.append(old);agency.value=r.agencyId;}
+   role.onchange=()=>{r.role=role.value;r.agencyId="";dirty=true;draw();};
+   for(const [n,key,numeric] of [[qty,"quantity",true],[agency,"agencyId",false],[name,"name",false],[start,"start",false],[finish,"finish",false],[pause,"breakMinutes",true]])n.oninput=()=>{r[key]=numeric?Number(n.value):n.value;dirty=true;};
+   remove.onclick=()=>{rows=rows.filter(x=>x!==r);dirty=true;draw();};
+   for(const n of [role,qty,agency,name,start,finish,pause,remove]){n.disabled=!editable||busy;cell(tr,n);}
+  }
+  add.disabled=save.disabled=confirm.disabled=check.disabled=!editable||busy;
+ };
+ add.onclick=()=>{rows.push({id:crypto.randomUUID(),role:"Chef",quantity:1,agencyId:"",name:"",start:"",finish:"",breakMinutes:0});dirty=true;draw();};
+ const submit=async value=>{
+  if(!active()||busy||!editable)return;
+  if(value==="confirmed"&&!window.confirm("Confirm Kitchen staffing for this event?"))return;
+  busy=true;draw();status.textContent="Saving…";
+  try{const result=await call(endpoint,"POST",{expectedRevision:data.plan?.revision||0,planningRevision:data.planningRevision,status:value,rows,legacyAcknowledged:ack});
+   if(!active())return;data={...data,...result};rows=structuredClone(result.plan.rows);dirty=false;planStatus.textContent="Status: "+result.plan.status;status.textContent="Kitchen staffing "+(value==="confirmed"?"confirmed.":"saved.");
+  }catch(e){if(active())status.textContent=e.message+" · Review before retrying.";}
+  finally{busy=false;if(active())draw();}
+ };
+ save.onclick=()=>submit("draft");confirm.onclick=()=>submit("confirmed");
+ host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Chef and Kitchen Porter only. Agencies are filtered by supplied role."),planStatus);
+ if(data.legacyReviewRequired||data.plan?.legacyAcknowledged)host.append(legacyView(data.legacy),review);
+ host.append(wrap,actions,status);draw();host.hasUnsavedStaffing=()=>dirty;
+}
