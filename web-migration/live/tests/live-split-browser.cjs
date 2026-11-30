@@ -857,7 +857,7 @@ async function verify(){
   await source.selectOption("Unit");
   assert.equal(await $("#po-filter-supplier").inputValue(),"");
   await $(".po-live-warehouse tbody").filter({has:pickerFor("Water","Warehouse")}).getByText("Still Water",{exact:true}).waitFor();
-  assert.equal(await water.locator(".po-order-unit").innerText(),"Case");
+  assert.equal(await water.locator(".po-unit-col").innerText(),"Case");
   await source.selectOption("Majestics");
   await $('[data-po-group="Majestics"]').getByText("Still Water",{exact:true}).waitFor();
   await source.selectOption("Supplier");

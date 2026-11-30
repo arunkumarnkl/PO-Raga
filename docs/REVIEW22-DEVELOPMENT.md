@@ -112,3 +112,6 @@ Browser rerun confirmed grid, uniform 84px width and same-line geometry, but rev
 
 ## Align static layout tests with restored inline supplier selector
 The 56b4440 checks stopped before browser execution: 816 unit tests passed and two failed because compact-wizard and compact-workbench-design still required the separate ten-column supplier layout. Updated both contracts to assert the combined Supplier / product header, nine columns, matching category colspan, actual inline selector placement and existing source override assignment; assert the old separate column is absent. Quantity, total and review assertions retained. No application code, data or deployment changed. Full CI and browser acceptance still required.
+
+## Browser validation: unit-column selector
+Commit e56869c passed all 818 unit tests, unified build, authentication and Word layout validation. Chromium passed source/name alignment and warehouse rerouting, then timed out locating the obsolete .po-order-unit class. The actual dedicated Unit cell uses .po-unit-col. Updated only that selector, retaining the Case assertion after warehouse rerouting. No application code or data changed. Full browser acceptance remains pending. Production unchanged.
