@@ -5,7 +5,7 @@ import {resolvedPalette,resolvedAppearance} from "../public/appearance-preferenc
 import {defaultAppearance,defaultPersonalAppearance} from "../appearance-settings.mjs";
 const src=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("System is the default and resolves to Sage Emerald in light mode",()=>{
+test("Inherited default resolves to Sage Emerald independently of device appearance",()=>{
  const app=src("../public/app.mjs");
  const worker=src("../worker.mjs");
  const admin=src("../public/admin-ui.mjs");
@@ -13,7 +13,7 @@ test("System is the default and resolves to Sage Emerald in light mode",()=>{
  assert.equal(defaultAppearance.mode,"system");
  const account={defaults:defaultAppearance,personal:defaultPersonalAppearance};
  assert.equal(resolvedAppearance({theme:"sage"},"workspace",account,false).theme,"sage");
- assert.equal(resolvedAppearance({theme:"sage"},"workspace",account,true).theme,"dark");
+ assert.equal(resolvedAppearance({theme:"sage"},"workspace",account,true).theme,"sage");
  assert.equal(resolvedAppearance({theme:"sage"},"workspace",{...account,personal:{mode:"light",density:"inherit"}},true).theme,"sage");
  assert.equal(resolvedPalette({theme:"unknown"},"workspace","inherit",false),"sage");
  assert.equal(resolvedAppearance({theme:"sage"},"workspace",{...account,defaults:{...defaultAppearance,mode:"legacy"}},false).theme,"sage");
