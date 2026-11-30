@@ -1667,16 +1667,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const label=document.createElement("strong");label.textContent=m?m.label+" · "+(m.status==="Complete"?"Y":"N"):"Progress unavailable";if(m){label.textContent=m.status;label.title=m.status;label.dataset.completion=m.status==="Complete"?"Y":"N";}bar.append(label);
     if(!m||!p.canEdit)continue;
     const locked=state.sheet?.sheet?.status==="Final";
-    const add=(parent,action,caption,unit)=>{
-     const b=document.createElement("button");b.type="button";b.textContent=caption;b.dataset.opsAction=action+":"+m.id;if(unit)b.dataset.unitKey=unit.key;parent.append(b);
-    };
-    if(!locked)add(bar,"section-save","Save section");
-    if(!m.units?.length)add(bar,"section-release","Complete & Release");
-    for(const u of m.units||[]){
-     const row=document.createElement("div");row.className="ops-section-release-unit";const name=document.createElement("span");name.textContent=u.label+" · "+(u.status==="Complete"?"Y":"N");name.title=u.status;name.dataset.completion=u.status==="Complete"?"Y":"N";row.append(name);
-     if(!locked&&m.id!=="drinks")add(row,"section-save","Save "+u.label,u);
-     add(row,"section-release","Complete & Release",u);bar.append(row);
-    }
+    const names=(m.units||[]).map(u=>u.label+" · "+(u.status==="Complete"?"Y":"N"));
+    if(names.length){label.title=m.status+" — "+names.join("; ");label.setAttribute("aria-label",label.title);}
+    const release=document.createElement("button");release.type="button";release.dataset.opsAction="section-release:"+m.id;
+    release.textContent=m.status==="Complete"?"Released":"Complete & Release";
+    release.disabled=locked&&m.status==="Complete";bar.append(release);
    }
   }catch(e){if(state.eventId===id&&root===host())for(const bar of root.querySelectorAll("[data-section-actions]"))bar.textContent="Section actions unavailable: "+(e.message||String(e))+". Refresh the event.";}
  }
@@ -1820,11 +1815,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      }
      const p=state.sectionProgress,m=p?.sections?.find(s=>s.id===section),target=unitKey?m?.units?.find(u=>u.key===unitKey):m;
      if(!target||p.revision!==state.sheet?.sheet?.revision)throw Error("Reload section progress before release.");
-     if(target.blocked)throw Error("Save the current linked Menu Studio allergen summary before releasing food.");
+     const allUnits=!unitKey&&!!m.units?.length,targets=allUnits?m.units.filter(u=>u.status!=="Complete"):[target];
+     if(target.blocked||targets.some(u=>u.blocked))throw Error("Save the current linked Menu Studio allergen summary before releasing food.");
      let reason="";
-     if(!target.contentPresent){reason=window.prompt("Record why this section/session has no additional requirements. It will still count as a completed review.","")||"";if(!reason.trim()){status("Release cancelled. Enter a reason when reviewing an empty section.");return;}}
-     if(!window.confirm("Complete and release "+m.label+(unitKey?" · "+target.label:"")+" to "+m.departments.join(", ")+"? Preliminary planning only until both event approvals.")){status("Release cancelled. Any saved changes remain saved.");return;}status("Releasing section…");
-     await call("/api/ops/event-sections/"+encodeURIComponent(id),"POST",{expectedRevision:p.revision,section,...(unitKey?{unitKey}:{}),expectedHash:target.hash,reason});
+     const empty=targets.filter(u=>!u.contentPresent);
+     if(empty.length){reason=window.prompt("Record why no additional requirements apply to "+empty.map(u=>u.label||m.label).join(", ")+".","")||"";if(!reason.trim()){status("Release cancelled. Enter a reason when reviewing empty requirements.");return;}}
+     if(!window.confirm("Complete and release "+m.label+(allUnits?" · all meal sessions / activities":unitKey?" · "+target.label:"")+" to "+m.departments.join(", ")+"? Preliminary planning only until both event approvals.")){status("Release cancelled. Any saved changes remain saved.");return;}status("Releasing section…");
+     await call("/api/ops/event-sections/"+encodeURIComponent(id),"POST",{expectedRevision:p.revision,section,...(unitKey?{unitKey}:{}),...(allUnits?{allUnits:true,expectedUnits:m.units.map(u=>({key:u.key,hash:u.hash}))}:{}),expectedHash:target.hash,reason});
      if(!active())return;
      await loadSectionProgress(root);status("Section released successfully. Final handover still requires both approvals.");say("Saved planning information released for the selected section/session.",true);
     }catch(e){status("Action failed: "+(e.message||String(e)));throw e;}finally{busy=false;b.disabled=false;}
