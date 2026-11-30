@@ -24,7 +24,9 @@ export function saveAppearance(storage,username,value){
 export function resolvedAppearance(legacy,scope,account,deviceDark,localChoice="inherit"){
  const defaults=account?.defaults,personal=account?.personal;
  const choice=appearanceChoice(personal?.mode??localChoice);
- const effective=choice==="inherit"&&defaults&&defaults.mode!=="legacy"?appearanceChoice(defaults.mode):choice;
+ // The shared default is the approved Sage Emerald light palette, even on
+ // devices using dark OS chrome. System/Dark remain explicit personal choices.
+ const effective=choice==="inherit"?(defaults?.mode==="legacy"?"inherit":defaults?.mode==="dark"?"dark":"light"):choice;
  const density=personal?.density==="comfortable"||personal?.density==="compact"?personal.density:defaults?.density==="comfortable"?"comfortable":"compact";
  const accent=typeof defaults?.accent==="string"&&/^#[0-9a-f]{6}$/i.test(defaults.accent)?defaults.accent:"#293c50";
  return {theme:resolvedPalette(legacy,scope,effective,deviceDark),density,accent};
