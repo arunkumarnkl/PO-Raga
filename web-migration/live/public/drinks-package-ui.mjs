@@ -227,6 +227,10 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
   const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true},initial);
+  host.dataset.packagePending=event.draft&&!approved?"yes":"no";
+  const markPending=()=>{host.dataset.packagePending="yes";status.textContent="Package changes not approved";};
+  picker.addEventListener("change",markPending);
+  picker.addEventListener("click",e=>{if(e.target.closest("button"))markPending();});
   if(locked){for(const control of picker.querySelectorAll("button,input,select,textarea"))control.disabled=true;status.textContent="Event Sheet approval locks package editing. Reopen the Event Sheet before making changes.";return;}
   const sharing=make("div");sharing.className="ops-work-actions";host.insertBefore(sharing,actions);
   const checkbox=(label,value)=>{const l=make("label"),input=make("input");input.type="checkbox";input.checked=value===true;l.append(input,doc.createTextNode(label));sharing.append(l);return input;};
@@ -243,11 +247,11 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     pending=true;save.disabled=approve.disabled=true;
     const saved=await call(endpoint,"POST",{selection,expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
     if(!active())return;event.revision=saved.revision;
-    status.textContent="Package draft saved · not approved";
+    host.dataset.packagePending="yes";status.textContent="Package draft saved · not approved";
     if(!release)return;
     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol});
     if(!active())return;
-    status.textContent="Packages approved. Linked PO requires review. "+(result.warnings||[]).join(" ");
+    host.dataset.packagePending="no";status.textContent="Packages approved. Linked PO requires review. "+(result.warnings||[]).join(" ");
     await onApproved();if(active())say("Drinks packages approved.",true);
    }catch(e){if(active()){status.textContent=e.message;if(e.details?.length){const list=make("ul");for(const detail of e.details)list.append(make("li",detail));status.append(list);}}}
    finally{pending=false;if(active())save.disabled=approve.disabled=false;}
