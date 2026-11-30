@@ -26,6 +26,8 @@ export const FEATURES={
  word:{label:"Supplier Word orders",description:"Preview and download Word files for saved POs.",scope:"Requires PO view access",actions:["view"]},
  recipeBook:{label:"Recipe Book",description:"Browse ingredients, serving details and images.",scope:"Read only",actions:["view"]},
  recipes:{label:"Recipe Management",description:"Manage the recipe master and recipe images.",scope:"Shared master records",actions:ACTIONS},
+ supplierCatalogue:{label:"Supplier CCLG catalogue",description:"Manage supplier offers against existing common product SKUs.",scope:"Admin and authorised Finance; price access separately controlled",actions:["view","edit"]},
+ supplierCataloguePrices:{label:"Supplier catalogue commercial rates",description:"View or edit supplier pack prices and price history.",scope:"Requires supplier catalogue access",actions:["view","edit"]},
  ingredients:{label:"Ingredients",description:"Manage ingredients, pack sizes and prices.",scope:"Shared master records",actions:["view","add","edit"]},
  vendors:{label:"Vendors, venues and contacts",description:"Manage supplier and event contact records.",scope:"Shared master records",actions:ACTIONS},
  prices:{label:"Supplier prices",description:"Manage supplier price records.",scope:"Shared master records",actions:["view","add","edit"]},
@@ -45,7 +47,7 @@ export const DATASET_FEATURE={
 export function defaults(role){
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
   role==="Kitchen"&&["kitchenDashboard","kitchenPacking","kitchenStaffing"].includes(key)?[...feature.actions]:
-  role==="Finance"&&["financeStaffing","pettyCash"].includes(key)?["view","edit"]:
+  role==="Finance"&&["financeStaffing","pettyCash","supplierCatalogue","supplierCataloguePrices"].includes(key)?["view","edit"]:
   key==="reports"&&["GM","Planner","Standard user","Finance"].includes(role)?["view"]:
   key==="eventSheets"&&["Planner","Standard user","GM"].includes(role)?role==="GM"?["view"]:["view","add","edit"]:
   ["GM","Planner","Standard user","Finance"].includes(role)&&["planning","staffTiming"].includes(key)?role==="Finance"?["view"]:key==="planning"&&role==="GM"?["view","add","edit"]:["view","edit"]:
@@ -89,10 +91,10 @@ export function can(profile,feature,action="view"){
  const role=profile.policyRole||(profile.finance?"Finance":profile.role);
  if(!POLICY_ROLES.includes(role))return false;
  if(role==="Planner"&&!PLANNING_ONLY_FEATURES.includes(feature))return false;
- if(["financeStaffing","pettyCash"].includes(feature)&&!["Admin","Finance"].includes(role))return false;
+ if(["financeStaffing","pettyCash","supplierCatalogue","supplierCataloguePrices"].includes(feature)&&!["Admin","Finance"].includes(role))return false;
  if(feature==="kitchenStaffing"&&!["Admin","Kitchen"].includes(role))return false;
  const matrix=profile.permissions??defaults(role);
  const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:["eventSheets","reports","batchAssign","batchAssignOverwrite"].includes(feature)?defaults(role)[feature]:[];
- return allowed.includes("view")&&allowed.includes(action)&&(feature!=="word"||matrix.orders?.includes("view"))&&(feature!=="kitchenStaffing"||can(profile,"kitchenDashboard"))&&(feature!=="reports"||can(profile,"planning"))&&(feature!=="batchAssign"||can(profile,"planning",action))&&(feature!=="batchAssignOverwrite"||can(profile,"batchAssign","edit"));
+ return allowed.includes("view")&&allowed.includes(action)&&(feature!=="supplierCataloguePrices"||can(profile,"supplierCatalogue",action))&&(feature!=="word"||matrix.orders?.includes("view"))&&(feature!=="kitchenStaffing"||can(profile,"kitchenDashboard"))&&(feature!=="reports"||can(profile,"planning"))&&(feature!=="batchAssign"||can(profile,"planning",action))&&(feature!=="batchAssignOverwrite"||can(profile,"batchAssign","edit"));
 }
 export const canManage=profile=>["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuClients","menuAdmin","accounts"].some(feature=>can(profile,feature));

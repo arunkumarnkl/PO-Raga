@@ -67,7 +67,9 @@ export const PERMISSION_MODULES=Object.freeze([
   "Products",
   [
    "ingredients",
-   "prices"
+   "prices",
+   "supplierCatalogue",
+   "supplierCataloguePrices"
   ]
  ],
  [
