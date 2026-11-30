@@ -16,3 +16,8 @@ test("role mismatch fails closed; no existing override keeps original policy",as
  await applyUserRestriction(mock({policy_role:"Standard user",permissions_json:"{}"}),session);
  assert.equal(can(session,"planning"),false);
 });
+
+test("unexpected restriction storage errors propagate rather than granting access",async()=>{
+ const db={prepare:()=>({bind:()=>({first:async()=>{throw Error("storage unavailable");}})})};
+ await assert.rejects(()=>applyUserRestriction(db,{id:"u",role:"Standard user",policyRole:"Planner",permissions:defaults("Planner")}),/storage unavailable/);
+});

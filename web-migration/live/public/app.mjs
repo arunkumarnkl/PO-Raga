@@ -554,6 +554,18 @@ async function loadUsers(){
     dismiss.addEventListener("click",()=>{editor.remove();edit.focus();});
     const controls=accountNode("div");controls.className="po-live-actions";
     controls.append(loginLabel,roleLabel,plannerPOLabel,contactLabel,save,passLabel,reset,dismiss);td.append(controls,details);
+    if(canRole&&user.role!=="Admin"){
+     const permissions=accountNode("button","Individual permissions"),restrictionHost=accountNode("div");
+     permissions.type="button";permissions.className="secondary";
+     permissions.setAttribute("aria-label","Individual permissions for "+user.username);
+     permissions.addEventListener("click",async()=>{
+      permissions.disabled=true;
+      try{const module=await import("./user-restrictions-ui.mjs");await module.mountUserRestrictions({host:restrictionHost,user,call,notice});}
+      catch(e){notice.textContent=e.message;}
+      finally{permissions.disabled=false;}
+     });
+     controls.append(permissions);td.append(restrictionHost);
+    }
     (canRole?select:newPassword).focus();
    });
    remove.addEventListener("click",async()=>{

@@ -38,6 +38,7 @@ class FakeD1 {
   if(q.startsWith("INSERT INTO auth_events")){this.events.push(a);return {success:true};}
   if(q.startsWith("SELECT permissions_json FROM po_role_policies")||q.startsWith("SELECT role FROM weekly_planning_members"))return null;
   if(q.startsWith("SELECT permissions_json FROM auth_role_permissions"))return this.roleMatrix.get(a[0])||null;
+  if(q.startsWith("SELECT policy_role,permissions_json,revision FROM r22_user_policy_overrides"))return null;
   if(q.startsWith("SELECT failures,window_started FROM auth_login_attempts"))return this.attempts.get(a[0])||null;
   if(q.startsWith("INSERT INTO auth_login_attempts")){const old=this.attempts.get(a[0]);this.attempts.set(a[0],old?{failures:old.failures+1,window_started:old.window_started}:{failures:1,window_started:a[1]});return {success:true};}
   if(q.startsWith("DELETE FROM auth_login_attempts")){this.attempts.delete(a[0]);return {success:true};}
