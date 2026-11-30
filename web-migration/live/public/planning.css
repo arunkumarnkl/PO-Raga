@@ -758,30 +758,30 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 }
 
 
-/* Unified violet for the isolated Planning and Staffing workspace. */
+/* Unified Gold for the isolated Planning and Staffing workspace. */
 @media screen{
  :root[data-po-theme="sage"],:host([data-po-theme="sage"]){
-  --navy:#32145F;--blue:#5B348E;--pale:#E9DFF7;--grid:#A894C7;--line:#A894C7;
-  --text:#111827;--muted:#302440;--paper:#FFFFFF;background:#F4F1FA;color:#111827;
+  --navy:#C9A552;--blue:#D6B76A;--pale:#F4E8C8;--grid:#B69A58;--line:#B69A58;
+  --text:#111111;--muted:#171717;--paper:#FFFFFF;background:#FAF7EF;color:#111111;
  }
  :host([data-ops-unified="true"][data-po-theme="sage"]){
-  --plan-bg:#F4F1FA;--plan-surface:#FFFFFF;--plan-soft:#E9DFF7;--plan-border:#A894C7;
-  --plan-text:#111827;--plan-muted:#302440;--plan-action:#5B348E;--plan-action-text:#FFFFFF;
-  --plan-field:#FFFFFF;--plan-field-text:#111827;--plan-field-border:#A894C7;--ops-planning-accent:#5B348E;
-  --navy:#32145F;--blue:#5B348E;--pale:#E9DFF7;
+  --plan-bg:#FAF7EF;--plan-surface:#FFFFFF;--plan-soft:#F4E8C8;--plan-border:#B69A58;
+  --plan-text:#111111;--plan-muted:#171717;--plan-action:#D6B76A;--plan-action-text:#111111;
+  --plan-field:#FFFFFF;--plan-field-text:#111111;--plan-field-border:#B69A58;--ops-planning-accent:#D6B76A;
+  --navy:#C9A552;--blue:#D6B76A;--pale:#F4E8C8;
  }
- :host([data-po-theme="sage"][data-ops-unified="true"]) :is(h1,h2){color:#32145F!important}
- :host([data-po-theme="sage"][data-ops-unified="true"]) :is(h3,h4,h5,label,legend,summary){color:#302440!important}
- :host([data-po-theme="sage"][data-ops-unified="true"]) :is(.panel,.grid,.annual-month,dialog,.drawer-header,fieldset,.tablewrap){background:#FFFFFF!important;border-color:#A894C7!important}
- :host([data-po-theme="sage"][data-ops-unified="true"]) :is(th,.section td,.staff-group-heading th,.cclg-category th){background:#E9DFF7!important;color:#32145F!important;font-weight:700;border:0!important}
- :host([data-po-theme="sage"][data-ops-unified="true"]) tbody>tr>td{background:#FFFFFF!important;color:#111827!important;border:0!important}
- :host([data-po-theme="sage"][data-ops-unified="true"]) tbody>tr:nth-child(even)>td{background:#FAF8FD!important}
- :host([data-po-theme="sage"][data-ops-unified="true"]) tbody>tr:hover>td{background:#EDE5F8!important}
- :host([data-po-theme="sage"][data-ops-unified="true"]) :is(nav button,.staff-planner-tabs button,.cclg-session-tabs button){background:#FFFFFF!important;color:#374151!important;border-color:#A894C7!important}
- :host([data-po-theme="sage"][data-ops-unified="true"]) :is(button.primary,button[aria-current="page"],button[aria-current="step"],button[aria-pressed="true"],button[aria-selected="true"]){background:#5B348E!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;border-color:#5B348E!important;font-weight:700}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(h1,h2){color:#111111!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(h3,h4,h5,label,legend,summary){color:#171717!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(.panel,.grid,.annual-month,dialog,.drawer-header,fieldset,.tablewrap){background:#FFFFFF!important;border-color:#B69A58!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(th,.section td,.staff-group-heading th,.cclg-category th){background:#F4E8C8!important;color:#111111!important;font-weight:700;border:0!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) tbody>tr>td{background:#FFFFFF!important;color:#111111!important;border:0!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) tbody>tr:nth-child(even)>td{background:#FDFBF6!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) tbody>tr:hover>td{background:#F8EED8!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(nav button,.staff-planner-tabs button,.cclg-session-tabs button){background:#FFFFFF!important;color:#222222!important;border-color:#B69A58!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(button.primary,button[aria-current="page"],button[aria-current="step"],button[aria-pressed="true"],button[aria-selected="true"]){background:#D6B76A!important;color:#111111!important;-webkit-text-fill-color:#111111!important;border-color:#D6B76A!important;font-weight:700}
  :host([data-ops-unified="true"]) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]),select,textarea){border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;min-height:24px;padding:3px 5px!important;box-sizing:border-box}
- :host([data-ops-unified="true"]) :is(input,select,textarea):focus-visible{outline:2px solid var(--plan-action,#32145F)!important;outline-offset:1px}
- :host([data-po-theme="sage"][data-ops-unified="true"]) :is(input,select,textarea):focus-visible{outline-color:#32145F!important}
+ :host([data-ops-unified="true"]) :is(input,select,textarea):focus-visible{outline:2px solid var(--plan-action,#C9A552)!important;outline-offset:1px}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(input,select,textarea):focus-visible{outline-color:#111111!important}
 }
 
 
@@ -796,5 +796,5 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  :host([data-ops-unified="true"][data-po-theme="dark"]) select option{background:#243945!important;color:#f1f6f9!important}
  :host([data-ops-unified="true"][data-po-theme="dark"]) :is(input,textarea)::placeholder{color:#c3d2dc!important;-webkit-text-fill-color:#c3d2dc!important}
  :host([data-ops-unified="true"][data-po-theme="dark"]) :is(input,select,textarea):focus-visible{outline-color:#addbbd!important}
- :host([data-ops-unified="true"][data-po-theme="sage"]) select option{background:#FFFFFF!important;color:#111827!important}
+ :host([data-ops-unified="true"][data-po-theme="sage"]) select option{background:#FFFFFF!important;color:#111111!important}
 }
