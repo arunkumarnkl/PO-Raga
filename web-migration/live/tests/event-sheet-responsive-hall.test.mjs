@@ -52,3 +52,24 @@ test('Hall Setup is full-width with responsive inner grid rules',()=>{
  assert.ok(css.includes('@container event-sheet-section (min-width:480px)'));
  assert.ok(css.includes('@container event-sheet-section (min-width:760px)'));
 });
+
+test('compact Event Sheet sections use independent balanced columns; wide sections remain outside the stack',()=>{
+ const start=source.indexOf('// Wide sections retain their full width.');
+ const end=source.indexOf('if(floorContent)form.append(floorContent);',start);
+ assert.ok(start>=0&&end>start);
+ const markup=source.slice(start,end);
+ const ids=['information','sessions','itinerary','setup','suppliers','food','drinks','staffing','instructions','personalisation','client','orders','finance','kitchen'];
+ const nodes=Object.fromEntries(ids.map(id=>[id,{id}]));
+ const form={children:[],querySelector:()=>null,append(n){this.children.push(n)}};
+ const document={createElement:()=>({children:[],dataset:{},append(n){this.children.push(n)}})};
+ new Function('form','section','document',markup)(form,id=>nodes[id],document);
+ const stack=form.children.find(n=>n.className==='ops-event-compact-stack');
+ assert.ok(stack);
+ assert.deepEqual(stack.children.map(n=>n.id),['drinks','staffing','instructions','personalisation','client','orders','finance']);
+ assert.deepEqual(form.children.filter(n=>n!==stack).map(n=>n.id),['information','sessions','itinerary','setup','suppliers','food','kitchen']);
+ for(const n of [...form.children.filter(n=>n!==stack),...stack.children])assert.equal(n,nodes[n.id]);
+ assert.match(css,/\.ops-event-compact-stack\{column-count:1;column-gap:8px;column-fill:balance/);
+ assert.match(css,/@container \(min-width:850px\)\{\.ops-event-fixed-content \.ops-event-compact-stack\{column-count:2\}\}/);
+ assert.match(css,/@container \(min-width:1350px\)\{\.ops-event-fixed-content \.ops-event-compact-stack\{column-count:3\}\}/);
+ assert.match(css,/break-inside:avoid-column/);
+});
