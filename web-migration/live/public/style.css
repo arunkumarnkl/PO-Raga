@@ -691,33 +691,33 @@ button.secondary.po-delete{color:#842e31}
  --po-f8f4fb:#f3f6f5;
 }
 :root[data-po-theme="gold"]{
- --po-26283b:#3a250c;--po-f7f7fc:#f9f7f5;--po-e6e4ed:#ebe4dc;--po-7654d5:#8c6436;--po-818093:#9d7c55;--po-e7e6f2:#ede6df;
- --po-24194309:#2e1d0909;--po-716f84:#906a3d;--po-5e5b76:#805522;--po-ddd9ed:#e3dacf;--po-7453d3:#8b6334;--po-eeeafa:#f0ebe6;
- --po-6242b5:#7b4e1a;--po-dcd3f5:#e1d6ca;--po-efedf5:#f2ede8;--po-f7f5fb:#f8f6f3;--po-6d6580:#896132;--po-eee9f9:#f0ebe4;
- --po-493b72:#5f3c13;--po-f1ecfa:#f2eee8;--po-65548b:#7f5421;--po-7251d2:#896132;--po-eee8f7:#efeae3;--po-f1edf7:#f2eee9;
- --po-51427e:#6a4316;--po-f2eafd:#f1ede7;--po-f2effa:#f4f0eb;--po-e7e0f7:#eae2da;--po-5b5074:#784c18;--po-e0d5f5:#e2d9cd;
- --po-6245a6:#7a4e19;--po-736a84:#8d6739;--po-665a83:#825725;--po-e6e0f2:#e9e2d9;--po-f3effc:#f4f0ec;--po-514477:#6a4316;
- --po-f2eef7:#f3efea;--po-b0a8b9:#bea88d;--po-e9e4f1:#ece5dd;--po-eae3fa:#ece5de;--po-60479e:#794d19;--po-f1edfa:#f3eee9;
+ --po-26283b:#3a250c;--po-f7f7fc:#f7f7f7;--po-e6e4ed:#ebe4dc;--po-7654d5:#8c6436;--po-818093:#9d7c55;--po-e7e6f2:#ede6df;
+ --po-24194309:#2e1d0909;--po-716f84:#906a3d;--po-5e5b76:#805522;--po-ddd9ed:#e3dacf;--po-7453d3:#8b6334;--po-eeeafa:#efefef;
+ --po-6242b5:#7b4e1a;--po-dcd3f5:#e1d6ca;--po-efedf5:#efefef;--po-f7f5fb:#f6f6f6;--po-6d6580:#896132;--po-eee9f9:#f0ebe4;
+ --po-493b72:#5f3c13;--po-f1ecfa:#efefef;--po-65548b:#7f5421;--po-7251d2:#896132;--po-eee8f7:#efeae3;--po-f1edf7:#efefef;
+ --po-51427e:#6a4316;--po-f2eafd:#efefef;--po-f2effa:#f0f0f0;--po-e7e0f7:#eae2da;--po-5b5074:#784c18;--po-e0d5f5:#e2d9cd;
+ --po-6245a6:#7a4e19;--po-736a84:#8d6739;--po-665a83:#825725;--po-e6e0f2:#e9e2d9;--po-f3effc:#f0f0f0;--po-514477:#6a4316;
+ --po-f2eef7:#efefef;--po-b0a8b9:#bea88d;--po-e9e4f1:#ece5dd;--po-eae3fa:#ece5de;--po-60479e:#794d19;--po-f1edfa:#efefef;
  --po-6a569c:#835927;--po-e8e1f3:#eae3da;--po-645091:#7e521e;--po-ecdefd:#eae3da;--po-5933a9:#6b4416;--po-caacef:#c8b6a0;
- --po-6444aa:#7b4e19;--po-4f4481:#6c4416;--po-f4effd:#f4f1ec;--po-554277:#6a4316;--po-f0ebf5:#f1ece7;--po-eae1f9:#ebe4dc;
- --po-553f88:#6b4416;--po-faf8fd:#faf9f7;--po-ebe5f6:#ede7df;--po-f0ecf6:#f2ede8;--po-fbf9fd:#fbfaf8;--po-726683:#8b6335;
- --po-faf7ff:#faf8f6;--po-e4d8f5:#e5dcd1;--po-faf8ff:#faf9f7;--po-eee5fa:#eee8e1;--po-eee8f5:#efeae3;--po-f1eaf9:#f1ece6;
- --po-eee6fa:#eee8e2;--po-5f47a1:#7a4d19;--po-d7c5f7:#d8cbbc;--po-fcfaff:#fcfbf9;--po-553792:#674115;--po-f0ebfa:#f1ede7;
- --po-dfd3f7:#e1d7cb;--po-60429b:#754a18;--po-e7ddf3:#e8e0d6;--po-f0e9fc:#f0ebe5;--po-dfd5f2:#e2d8cc;--po-fbfaff:#fcfaf9;
+ --po-6444aa:#7b4e19;--po-4f4481:#6c4416;--po-f4effd:#f0f0f0;--po-554277:#6a4316;--po-f0ebf5:#efefef;--po-eae1f9:#ebe4dc;
+ --po-553f88:#6b4416;--po-faf8fd:#f9f9f9;--po-ebe5f6:#ede7df;--po-f0ecf6:#efefef;--po-fbf9fd:#fafafa;--po-726683:#8b6335;
+ --po-faf7ff:#f8f8f8;--po-e4d8f5:#e5dcd1;--po-faf8ff:#f9f9f9;--po-eee5fa:#eee8e1;--po-eee8f5:#efeae3;--po-f1eaf9:#efefef;
+ --po-eee6fa:#eee8e2;--po-5f47a1:#7a4d19;--po-d7c5f7:#d8cbbc;--po-fcfaff:#fafafa;--po-553792:#674115;--po-f0ebfa:#efefef;
+ --po-dfd3f7:#e1d7cb;--po-60429b:#754a18;--po-e7ddf3:#e8e0d6;--po-f0e9fc:#f0ebe5;--po-dfd5f2:#e2d8cc;--po-fbfaff:#fafafa;
  --po-533b8e:#684215;--po-625581:#7e531f;--po-e8e0f4:#eae2da;--po-ddd5ee:#e1d7cb;--po-44316b:#543511;--po-e9e3ed:#ebe4dc;
- --po-f6f2fc:#f6f3f0;--po-e1d5f0:#e2d8cd;--po-a28bca:#ad9170;--po-e5ddf1:#e7dfd6;--po-ddd3ef:#e0d6ca;--po-f6f3fb:#f7f4f1;
- --po-e5ddf2:#e7dfd6;--po-ebe4f4:#ece6de;--po-59457e:#6f4617;--po-594c75:#744918;--po-f1ebfb:#f1ede7;--po-4d3a76:#603d14;
- --po-eee7f7:#efe9e2;--po-f7f2ff:#f7f4f0;--po-5e5072:#794c19;--po-e5dcf2:#e7dfd5;--po-e4d9f2:#e5dcd2;--po-efe7fa:#efe9e3;
+ --po-f6f2fc:#f3f3f3;--po-e1d5f0:#e2d8cd;--po-a28bca:#ad9170;--po-e5ddf1:#e7dfd6;--po-ddd3ef:#e0d6ca;--po-f6f3fb:#f4f4f4;
+ --po-e5ddf2:#e7dfd6;--po-ebe4f4:#ece6de;--po-59457e:#6f4617;--po-594c75:#744918;--po-f1ebfb:#efefef;--po-4d3a76:#603d14;
+ --po-eee7f7:#efe9e2;--po-f7f2ff:#f4f4f4;--po-5e5072:#794c19;--po-e5dcf2:#e7dfd5;--po-e4d9f2:#e5dcd2;--po-efe7fa:#efe9e3;
  --po-4e3973:#5f3c13;--po-eee7fa:#efe9e3;--po-4e337c:#5d3b13;--po-d6c9ef:#dacdbe;--po-d7c9ed:#dacdbe;--po-3822512b:#3f280d2b;
  --po-241b33:#2c1c09;--po-635671:#7e521e;--po-e8e0f1:#e9e2d9;--po-5d4d75:#764b18;--po-e6dcf1:#e7dfd5;--po-553e76:#664115;
- --po-53436c:#684215;--po-e4d9ef:#e5dcd1;--po-f7f3fb:#f7f4f1;--po-523777:#603d14;--po-eae1f8:#ebe4dc;--po-6c48a5:#7e521e;
- --po-5f4878:#734917;--po-e3d8f0:#e4dbd0;--po-fbf8fd:#faf9f7;--po-47325e:#533511;--po-6845a0:#7b4e19;--po-32203d38:#37230b38;
- --po-382545:#3f280d;--po-f0e9f8:#f0ebe5;--po-e6dcf0:#e7dfd5;--po-503580:#603d13;--po-665779:#805421;--po-f7f4fa:#f7f5f2;
- --po-e3d9ef:#e5dcd1;--po-fcf9fe:#fbfaf8;--po-e8def2:#e8e1d8;--po-513779:#603d14;--po-5a4b6c:#724817;--po-6b4aa3:#7e521f;
- --po-f2edf7:#f3eee9;--po-492d6c:#533511;--po-5f5071:#794d19;--po-eee7f4:#eee9e2;--po-695c77:#835827;--po-655272:#7c4f1b;
- --po-aa87cf:#ad9170;--po-f5eafd:#f2ede8;--po-665775:#7f5420;--po-694299:#784c18;--po-543b7c:#654014;--po-f7f2fc:#f6f3f0;
+ --po-53436c:#684215;--po-e4d9ef:#e5dcd1;--po-f7f3fb:#f4f4f4;--po-523777:#603d14;--po-eae1f8:#ebe4dc;--po-6c48a5:#7e521e;
+ --po-5f4878:#734917;--po-e3d8f0:#e4dbd0;--po-fbf8fd:#f9f9f9;--po-47325e:#533511;--po-6845a0:#7b4e19;--po-32203d38:#37230b38;
+ --po-382545:#3f280d;--po-f0e9f8:#f0ebe5;--po-e6dcf0:#e7dfd5;--po-503580:#603d13;--po-665779:#805421;--po-f7f4fa:#f5f5f5;
+ --po-e3d9ef:#e5dcd1;--po-fcf9fe:#fafafa;--po-e8def2:#e8e1d8;--po-513779:#603d14;--po-5a4b6c:#724817;--po-6b4aa3:#7e521f;
+ --po-f2edf7:#efefef;--po-492d6c:#533511;--po-5f5071:#794d19;--po-eee7f4:#eee9e2;--po-695c77:#835827;--po-655272:#7c4f1b;
+ --po-aa87cf:#ad9170;--po-f5eafd:#efefef;--po-665775:#7f5420;--po-694299:#784c18;--po-543b7c:#654014;--po-f7f2fc:#f3f3f3;
  --po-3d2d5d:#4c300f;--po-4c3673:#5c3b13;--po-e2d8ee:#e4dbd0;--po-655676:#7f531f;--po-513580:#603d14;--po-453069:#533511;
- --po-f8f4fb:#f8f5f2;
+ --po-f8f4fb:#f5f5f5;
 }
 .po-theme-plum{background:#513580}.po-theme-sage{background:#31634a}.po-theme-gold{background:#7b4e19}
 
