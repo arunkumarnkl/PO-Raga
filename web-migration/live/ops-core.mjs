@@ -1382,13 +1382,27 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   await audit(db,venuePath[1],"venue-prep",venuePath[1],"revision",session.id,{revision:rev,status:x.status});
   return reply({ok:true,revision:rev,status:x.status,sendEnabled:false});
  }
+ // Use the same ordered commercial snapshot for preview and guarded release.
+ // Client status and billing changes do not alter the amount being handed over.
+ const extraSnapshotSQL="SELECT COALESCE(json_group_array(json_array(id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points)), '[]') FROM (SELECT * FROM ops_finance_extras WHERE event_id=? ORDER BY id)";
+ if(path==="/api/ops/finance/extras-release"&&method==="POST"){
+  const x=await body(request),id=x?.eventId,found=await eventContext(db,session,access,id,kitchen);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+  if(x.confirm!==true||typeof x.expectedFingerprint!=="string"||x.expectedFingerprint.length>1000000||x.expectedFingerprint==="[]")return fail("EXTRA_RELEASE_REVIEW_REQUIRED");
+  const result=await db.prepare("INSERT INTO r22_extra_charge_releases(event_id,fingerprint,released_by) SELECT ?,?,? WHERE ("+extraSnapshotSQL+")=? AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(event_id) DO UPDATE SET fingerprint=excluded.fingerprint,released_by=excluded.released_by,released_at=unixepoch()").bind(id,x.expectedFingerprint,session.id,id,x.expectedFingerprint,found.planningRevision).run();
+  if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
+  return reply({ok:true,status:"Released to Finance"});
+ }
  if(path==="/api/ops/finance/extras"&&["GET","POST"].includes(method)){
   const id=method==="GET"?u.searchParams.get("eventId"):(await request.clone().json().catch(()=>({}))).eventId;
   const found=await eventContext(db,session,access,id,kitchen);
   if(!found||!(isFinance(access)||canPlannerEdit(session,access,found.event)))return fail("EVENT_NOT_FOUND",404);
   if(method==="GET"){
    const rows=await db.prepare("SELECT * FROM ops_finance_extras WHERE event_id=? ORDER BY created_at DESC,id").bind(id).all();
-   return reply({ok:true,extras:rows.results||[]});
+   const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points]));
+   const saved=await db.prepare("SELECT fingerprint,released_at FROM r22_extra_charge_releases WHERE event_id=?").bind(id).first();
+   const release={fingerprint,status:saved?saved.fingerprint===fingerprint?"Released to Finance":"Needs review":list.length?"Draft / not released":"No extras",releasedAt:saved?.released_at||null,canRelease:canPlannerEdit(session,access,found.event)&&list.length>0};
+   return reply({ok:true,extras:list,release});
   }
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request),extra=cleanExtra(x);if(!extra)return fail("INVALID_ADDITION");
