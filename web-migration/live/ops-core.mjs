@@ -920,7 +920,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const sheet=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
    if(!sheet||!whole(sheet.revision)||sheet.revision<1)return fail("SAVE_EVENT_SHEET_FIRST",409);
    if(method==="GET"){
-    try{const locked=lockedSummary(JSON.parse(sheet.payload||"{}"),sheet);return reply(locked||await readMenuDraft(db,eventId,sheet.revision));}
+    try{const locked=lockedSummary(JSON.parse(sheet.payload||"{}"),sheet);return reply(locked||await readMenuDraft(db,eventId,sheet.revision,{recover:u.searchParams.get('recover')==='1'}));}
     catch(e){if(e.message==="MENU_DRAFT_RECORD_PROTECTED")return fail(e.message,409);throw e;}
    }
    if(sheet.status==="Final"||sheet.planner_approved_at||sheet.client_approved_at)return fail("PRO_MENU_APPROVAL_LOCKED",409);
@@ -995,7 +995,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     if(rows.length>5000)return fail("MENU_MASTER_REVIEW_REQUIRED",409);
     const masters=rows.map(r=>{let d;try{d=JSON.parse(r.data_json||"{}");}catch{d={};}return {...(d&&typeof d==="object"?d:{}),id:r.id,name:r.name,category:r.category,subcategory:r.subcategory,archived:false};});
     const draft=buildDesignerDraft(handoff,masters);
-    if(draft.readyForDesignerDraft&&u.searchParams.get("catalog")==="1")return reply({...draft,catalog:{...buildDraftCatalog(masters),defaults:await readMealDefaults(db)}});
+    if(u.searchParams.get("catalog")==="1")return reply({...draft,catalog:{...buildDraftCatalog(masters),defaults:await readMealDefaults(db)}});
     return reply(draft);
    }
    return reply(handoff);

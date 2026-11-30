@@ -30,11 +30,13 @@ test("Group tab navigation retains all PO types and existing Saved PO type selec
  assert.match(css,/ops-workspace-tabs\[hidden\]/);
 });
 
-test("Recipe Book retains food and drinks tabs; Basic Menu Studio is a separate permission-gated workspace",()=>{
+test("Recipe Book retains food and drinks tabs; Basic and Print Studio are permission-gated tabs",()=>{
  const tabs=app.match(/const menuTabs=\[([\s\S]*?)\];/)?.[1]||"";
  for(const t of ["open-food-recipes","open-recipes"])
   assert.ok(tabs.includes('["'+t+'",'),"Recipe Book group missing "+t);
- assert.doesNotMatch(tabs,/"open-menu-studio"/);
+ assert.match(tabs,/"open-menu-studio","Basic Studio"/);
+ assert.match(tabs,/"open-event-print-studio","Print Studio"/);
+ assert.match(app,/showWorkspaceTabs\("menu","open-menu-studio"\)/);
  assert.match(html,/data-ops-target="open-menu-studio"[^>]*hidden[^>]*>[\s\S]*?Basic Menu Studio<\/button>/);
  assert.match(app,/basicMenuAccess\(profile,can,location\.origin\)/);
  assert.match(app,/side\.hidden=\$\("open-menu-studio"\)\.hidden/);

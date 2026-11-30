@@ -63,6 +63,16 @@ export function normalizeSavedDraft(value){
  return {...clean,designs:draftDesigns(value.designs)};
 }
 
+// A stale draft may be opened for editing against the current sheet revision.
+ // This creates an in-memory review copy only; the previous database draft
+ // and approval state remain unchanged until an explicit revision-guarded save.
+export function recoverMenuDraft(response,revision){
+ if(response?.ok!==true||response.sourceRevision!==revision||response.locked||!Number.isSafeInteger(revision)||revision<1)throw Error('Reload the editable Event Sheet before opening Menu Studio');
+ if(!response.stale)return response.saved?normalizeSavedDraft(response.saved):null;
+ const old=normalizeSavedDraft(response.previousDraft);
+ if(old.sourceRevision>=revision||!Number.isSafeInteger(response.revision)||response.revision<1)throw Error('Invalid previous menu revision');
+ return {...old,sourceRevision:revision};
+}
 // Meal-only saves retain the last server-acknowledged baseline for all other
 // meals and for shared print design. The API still checks the full draft revision.
 export function mergeSavedMenuMeal(previous,submitted,sessionId){

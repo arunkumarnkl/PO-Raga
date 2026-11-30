@@ -1,7 +1,7 @@
 import {normalizeSavedDraft} from './public/menu-saved-draft.mjs';
 const kind='po-raga-unified-designer-draft-v1';
 const key=id=>'unified-draft:'+id;
-export async function readMenuDraft(db,eventId,sourceRevision){
+export async function readMenuDraft(db,eventId,sourceRevision,{recover=false}={}){
  const row=await db.prepare('SELECT id,planning_event_id,status,revision,event_json FROM ms_events WHERE id=?').bind(key(eventId)).first();
  if(!row)return {ok:true,revision:0,sourceRevision,saved:null,stale:false};
  if(row.status!=='draft'||row.planning_event_id!==eventId)throw Error('MENU_DRAFT_RECORD_PROTECTED');
@@ -9,7 +9,7 @@ export async function readMenuDraft(db,eventId,sourceRevision){
  if(payload.kind!==kind)throw Error('MENU_DRAFT_RECORD_PROTECTED');
  const draft=normalizeSavedDraft(payload.draft);
  const stale=draft.sourceRevision!==sourceRevision;
- return {ok:true,revision:row.revision,sourceRevision,saved:stale?null:draft,stale};
+ return {ok:true,revision:row.revision,sourceRevision,saved:stale?null:draft,stale,...(stale&&recover?{previousDraft:draft}:{})};
 }
 // Single SQL statement protects the Event Sheet revision and the draft revision,
 // including simultaneous first saves. Existing approved/legacy records are never changed.

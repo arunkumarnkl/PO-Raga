@@ -2,6 +2,7 @@ import {can as staffingPermission} from "./permissions.mjs";
 import {combineTaskSummaries,sameSummaryScope,taskMatchesStatus} from "./task-overview-summary.mjs";
 function approvalResultMessage(result,fallback){if(result?.status!=="Final")return fallback;const email=result.handover?.email;return "Final Event Sheet approved."+(email?.submitted?" "+email.submitted+" departmental email(s) submitted to Gmail.":"")+(email?.review||email?.reason?" Review departmental email status.":"");}
 import {makeRendererPreviewPackage} from "./menu-renderer-preview-package.mjs";
+import {recoverMenuDraft} from "./menu-saved-draft.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
@@ -1004,7 +1005,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   overview.dataset.opsProTab='overview';details.dataset.opsProTab='details';menu.dataset.opsProTab='menu';allergens.dataset.opsProTab='summary';floor.dataset.opsProTab='floor';nav.append(overview,details,menu,allergens,floor);
   const print=document.createElement('button');print.type='button';print.textContent='Menu / Label Print Studio';print.hidden=!!document.getElementById('open-event-print-studio')?.hidden;print.addEventListener('click',()=>{const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}const target=document.getElementById('open-event-print-studio');if(target&&!target.hidden&&state.eventId){target.dataset.requestedEventId=state.eventId;target.click();}});nav.append(print);
   const panel=document.createElement('section');panel.className='ops-event-pro-panel';panel.hidden=true;
-  const mount=document.createElement('div');mount.dataset.opsProEditor='';panel.append(review,mount);
+  const mount=document.createElement('div');mount.dataset.opsProEditor='';
+  const openMenu=document.createElement('button');openMenu.type='button';openMenu.dataset.opsAction='open-local-renderer';openMenu.dataset.opsRevision=String(state.sheet?.sheet?.revision||0);openMenu.textContent='Open Pro Menu Studio';
+  const menuWarning=document.createElement('p');menuWarning.dataset.menuRecoveryWarning='';menuWarning.setAttribute('role','status');menuWarning.className='ops-work-note';
+  review.prepend(openMenu,menuWarning);panel.append(review,mount);
   const summary=review.querySelector('[data-ops-inline-menu-summary]')?.closest('section');
   if(summary){summary.classList.add('ops-work-panel');const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section');if(approval?.parentElement===layout)layout.insertBefore(summary,approval);else layout.append(summary);}
   const children=[...layout.children];const after=children.indexOf(banner);
@@ -1038,8 +1042,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     },window,null,{mount,printReviewOnly:true}).catch(error=>{mount.textContent=error.message;showError(error);});
     return;
    }
+   // Opening an existing menu must not depend on successful conversion of
+   // the legacy Event Sheet source rows.
    const open=review.querySelector('[data-ops-action="open-local-renderer"]');
-   if(open&&!open.disabled)open.click();else review.querySelector('[data-ops-action="review-designer-draft"]')?.click();
+   if(open&&!open.disabled)open.click();
   });
   // The older source form is retained solely to prepare or repair the Event
   // Sheet handoff, never as a parallel copy of the saved designer draft.
@@ -2040,30 +2046,43 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
    if(a==="open-local-renderer"){
      const id=state.eventId,revision=Number(b.dataset.opsRevision);
-     if(!id||!Number.isSafeInteger(revision))return;
+     if(!id||!Number.isSafeInteger(revision)||revision<1)throw Error("Save the Event Sheet draft first.");
      b.disabled=true;
+     const root=host(),mount=root?.querySelector("[data-ops-pro-editor]"),profile=getProfile(),warning=root?.querySelector("[data-menu-recovery-warning]");
+     const active=()=>state.mode==="event"&&state.eventId===id&&state.sheet?.sheet?.revision===revision&&root===host()&&!root.hidden&&profile===getProfile();
+     if(warning)warning.textContent="Opening saved menu…";
      try{
       const draftPath="/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id);
+      const saved=await call(draftPath+"&recover=1");
+      if(!active()||saved.sourceRevision!==revision)throw Error("Event Sheet changed. Reopen the selected event.");
+      if(saved.locked){
+       if(warning)warning.textContent="Menu is locked for approval. Opening the saved summary read-only.";
+       await openIntegratedRenderer(async()=>({savedDraft:saved.saved,summaryFinal:saved.approvalStatus==="Final"}),window,null,{mount,summaryOnly:true});
+       return;
+      }
+      const recovered=recoverMenuDraft(saved,revision);
+      let recoveryPending=saved.stale===true;
+      const handoffPath="/api/ops/menu/designer-handoff?eventId="+encodeURIComponent(id)+"&format=designer-draft&catalog=1";
+      let result;
+      try{result=await call(handoffPath);}catch(error){if(!recovered)throw error;}
+      if(!active()||result&&result.source?.revision!==revision)throw Error("Saved Event Sheet revision changed. Reopen the event.");
+      const fresh=recovered||makeRendererPreviewPackage(result);
+      const message=recoveryPending?"Warning: previous menu from Event Sheet revision "+saved.previousDraft.sourceRevision+" opened against revision "+revision+". Review meal changes, dishes, allergens and design. Save to confirm this revision; food release remains blocked until saved.":!result?.readyForDesignerDraft&&recovered?"Saved menu opened. Event Sheet source requires review; compare meal details and declarations before saving.":"";
+      if(warning)warning.textContent=message;
       await openIntegratedRenderer(async()=>{
-       const [result,saved]=await Promise.all([
-        call("/api/ops/menu/designer-handoff?eventId="+encodeURIComponent(id)+"&format=designer-draft&catalog=1"),
-        call(draftPath)
-       ]);
-       if(state.eventId!==id||result.source?.revision!==revision)throw Error("Saved Event Sheet revision changed. Review again before opening.");
-       const fresh=makeRendererPreviewPackage(result);
-       if(saved.sourceRevision!==revision)throw Error("Event Sheet changed. Review again before opening.");
-       if(saved.locked)throw Error("This menu is locked for approval. Review the Event Sheet summary instead.");
-       if(saved.stale&&!window.confirm("A saved designer draft belongs to an older Event Sheet revision. Open the fresh Event Sheet instead? Saving it will replace that older draft."))throw Error("Older saved designer draft preserved. Opening cancelled.");
-       return {...fresh,draftRevision:saved.revision,savedDraft:saved.saved,catalog:result.catalog};
+       if(!active())throw Error("Event selection changed.");
+       return {...fresh,draftRevision:saved.revision,savedDraft:recovered,catalog:result?.catalog||{items:[]},recoveryWarning:message};
       },window,async(draft,expectedRevision)=>{
-       if(draft?.sourceRevision!==revision||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid draft revision");
+       if(!active()||draft?.sourceRevision!==revision||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid or changed draft revision");
+       if(recoveryPending&&!window.confirm("Confirm you reviewed the previous menu against the current Event Sheet, including meal changes and allergen declarations. Save it as the current menu revision?"))throw Error("Previous menu retained. Save cancelled.");
        const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft});
        if(!result?.ok)throw Error(result?.error||"Draft save failed");
-       void refreshInlineMenuSummary();
+       recoveryPending=false;if(warning?.isConnected)warning.textContent="Current menu revision saved. Food release can now be reviewed.";
+       void refreshInlineMenuSummary();void loadSectionProgress(root);
        return result;
-      },{mount:host()?.querySelector("[data-ops-pro-editor]"),menuBuildOnly:true});
-      say("Original local renderer loaded the saved draft. Not approved for printing.",true);
-     }finally{b.disabled=false;}
+      },{mount,menuBuildOnly:true});
+      say(message||"Original local renderer loaded the saved draft. Not approved for printing.",!message);
+     }catch(e){if(active()&&warning)warning.textContent="Menu opening failed: "+(e.message||String(e));throw e;}finally{b.disabled=false;}
      return;
     }
     if(a==="export-renderer-preview"){
