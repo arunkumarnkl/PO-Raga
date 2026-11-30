@@ -127,6 +127,19 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
     eventIds:sorted.map(e=>e.id),...renderMail(templates,"staffing",{recipient:agency.name,date:range,details}),
     htmlBody:staffingEmailHTML(template,sections),attachments:[staffingAttachment(agency.name,sections)]});
   }
+  if(department==="kitchen"&&["confirmed","finance_finalised"].includes(data.kitchenPlan?.status)){
+   // An optional direct assignment email, never a Chef agency booking.
+   for(const ev of events)for(const row of data.kitchenPlan.rows||[]){
+    if(row.role!=="Chef"||row.agencyId||row.quantity!==1||!["Single","Double"].includes(row.shift))continue;
+    const matches=(data.staffRecords||[]).filter(p=>p.id===row.chefId&&p.role==="Chef"&&!p.agency&&!p.agencyId);
+    if(matches.length!==1){warnings.push("Optional Chef email skipped: named profile needs review.");continue;}
+    const person=matches[0],to=externalMailGroup(person.email,routes);
+    if(!to||to.includes(",")){warnings.push(person.name+" · optional Chef email unavailable: no valid individual email address.");continue;}
+    const details=[shortEvent(ev,venue(ev)),"Chef: "+person.name,"Assignment: "+row.shift+" shift"].join("\n");
+    drafts.push({kind:"staffing",department:"kitchen",id:"chef:"+person.id,label:"Kitchen · Chef · "+person.name,from:routes.gmailSender||"",replyTo:routes.staffingFrom,to,cc:routes.staffingCc,eventIds:[ev.id],
+     ...renderMail(templates,"staffing",{recipient:person.name,date:dateLabel(ev.date),details}),attachments:[]});
+   }
+  }
  }else if(input.kind==="cclg"){
   if(events.length!==1)invalid("Choose one CCLG event.");
   const e=events[0],kind=["Linen","Furniture","Ice"].includes(e.kind)?e.kind:["Linen","Furniture","Ice"].includes(input.orderType)?input.orderType:"CCLG";

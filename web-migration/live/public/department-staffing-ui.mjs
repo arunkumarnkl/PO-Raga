@@ -43,8 +43,8 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
  const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Chef name / Porter reference","Pay shift","Reporting","Finish","Break (min)",""]);
  const check=input("checkbox","","Legacy Kitchen staffing reviewed");check.checked=ack;const review=el("label"," Legacy Kitchen staffing reviewed");review.prepend(check);check.onchange=()=>{ack=check.checked;dirty=true;};
  const add=button("Add role"),save=button("Save Kitchen Staffing"),confirm=button("Confirm Kitchen Staffing");
- const mail=button("Review Kitchen staffing emails"),mailPanel=el("div");
- const actions=el("div");actions.className="ops-work-actions";actions.append(add,save,confirm,mail);
+ const mail=button("Email staffing (optional)"),mailPanel=el("div");
+ const actions=el("div");actions.className="ops-work-actions";actions.append(add,save,confirm);
  const draw=()=>{
   body.replaceChildren();
   for(const r of rows){
@@ -85,23 +85,23 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
  mail.onclick=async()=>{
   if(!active()||dirty||busy)return;
   const endpointMail=endpoint+"/mail",base={kind:"staffing",department:"kitchen",eventIds:[eventId]};
-  mail.disabled=true;mailPanel.replaceChildren(el("p","Preparing agency email previews…"));
+  mail.disabled=true;mailPanel.replaceChildren(el("p","Preparing optional staffing email previews…"));
   try{
    const review=await call(endpointMail,"POST",{...base,action:"review"});
    if(!active())return;
    mailPanel.replaceChildren(...(review.warnings||[]).map(x=>el("p",x)));
    for(const draft of review.drafts||[]){
     const section=el("section"),send=button("Send this email"),note=el("p");
-    section.append(el("h4",draft.label),el("p","To: "+draft.to+" · CC: "+(draft.cc||"—")),el("p","Subject: "+draft.subject),el("pre",draft.body),el("p","Attachment: "+(draft.attachments||[]).map(a=>a.name).join(", ")),send,note);
+    section.append(el("h4",draft.label),el("p","To: "+draft.to+" · CC: "+(draft.cc||"—")),el("p","Subject: "+draft.subject),el("pre",draft.body),...((draft.attachments||[]).length?[el("p","Attachment: "+draft.attachments.map(a=>a.name).join(", "))]:[]),send,note);
     send.disabled=!review.directMail;
-    send.onclick=async()=>{if(!active()||dirty||!window.confirm("Send this reviewed Kitchen agency email?"))return;send.disabled=true;try{await call(endpointMail,"POST",{...base,action:"send",recipientId:draft.id,reviewKey:draft.reviewKey});if(active())note.textContent="Gmail accepted the email.";}catch(e){if(active()){note.textContent=e.message;send.disabled=false;}}};
+    send.onclick=async()=>{if(!active()||dirty||!window.confirm("Send this optional Kitchen staffing email?"))return;send.disabled=true;try{await call(endpointMail,"POST",{...base,action:"send",recipientId:draft.id,reviewKey:draft.reviewKey});if(active())note.textContent="Gmail accepted the email.";}catch(e){if(active()){note.textContent=e.message;send.disabled=false;}}};
     mailPanel.append(section);
    }
-   if(!(review.drafts||[]).length)mailPanel.append(el("p","No agency emails ready."));
+   if(!(review.drafts||[]).length)mailPanel.append(el("p","No optional emails ready. Staffing remains confirmed."));
   }catch(e){if(active())mailPanel.replaceChildren(el("p",e.message));}
   finally{if(active())mail.disabled=!editable||dirty||data.plan?.status!=="confirmed";}
  };
  host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Select each Chef from named independent profiles. Single / Double shift only. Kitchen Porter remains hourly with role-filtered agencies."),planStatus);
  if(data.legacyReviewRequired||data.plan?.legacyAcknowledged)host.append(legacyView(data.legacy),review);
- host.append(wrap,actions,status,mailPanel);draw();host.hasUnsavedStaffing=()=>dirty;
+ const optional=el("details");optional.append(el("summary","Optional email · Chef / Kitchen Porter"),el("p","Save and confirm staffing without sending email. Open only if you need to notify a named Chef or a Porter agency."),mail,mailPanel);host.append(wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;
 }
