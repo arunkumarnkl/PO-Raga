@@ -10,3 +10,8 @@ test('linked PO view is read-only source allocation, excludes garnish/direct sup
  assert.equal(rows.length,2);assert.deepEqual(rows.map(x=>[x.source,x.qty]).sort(),[['CCLG PO',20],['Drinks PO',5]]);assert.equal(rows.find(x=>x.source==='CCLG PO').zone,'YELLOW');assert.equal(ev.extras.length,1);
 });
 test('custom garnish label is rejected',()=>assert.throws(()=>cleanKitchenRequirements([{zone:'BLUE',itemId:'',name:'Cocktail garnish',unit:'Each',qty:1}],catalogue,event),/Garnishes/));
+
+test('garnish exclusion covers singular and plural names and catalogue categories',()=>{
+ for(const zone of ['BLUE','YELLOW'])for(const name of ['Cocktail garnish','Cocktail garnishes','GARNISH','Fruit Garnishes'])assert.throws(()=>cleanKitchenRequirements([{zone,itemId:'',name,unit:'Each',qty:1}],catalogue,event),/Garnishes/);
+ for(const category of ['Garnish','Garnishes'])assert.throws(()=>cleanKitchenRequirements([{zone:'BLUE',itemId:'mint',qty:1}],[...catalogue,{zone:'BLUE',id:'mint',name:'Mint',unit:'Each',category}],event),/Garnishes/);
+});
