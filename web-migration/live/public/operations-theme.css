@@ -1459,3 +1459,13 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  :root[data-po-theme="gold"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>:is(h3,.ops-event-section-head){background:#F4E8C8!important;color:#111111!important;-webkit-text-fill-color:#111111!important}
  :root[data-po-theme="gold"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head h3{color:#111111!important;-webkit-text-fill-color:#111111!important}
 }
+
+/* Fine theme-coloured structural outlines; editable fields remain borderless. */
+@media screen{
+ :root:is([data-po-theme="sage"],[data-po-theme="gold"]) body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>:is(h3,.ops-event-section-head),
+ :root:is([data-po-theme="sage"],[data-po-theme="gold"]) body.ops-unified #workspace #ops-event-workspace :is(.ops-hall-meal>h4,.ops-hall-setup-heading,.ops-inline-menu-meal h4,.ops-drinks-session h4,.ops-work-subpanel>h4){border:1px solid var(--ui-border)!important;border-radius:3px}
+ :root:is([data-po-theme="sage"],[data-po-theme="gold"]) body.ops-unified #workspace #ops-event-workspace .ops-work-grid table{border:1px solid var(--ui-border)!important;border-collapse:collapse}
+ :root:is([data-po-theme="sage"],[data-po-theme="gold"]) body.ops-unified #workspace #ops-event-workspace .ops-work-grid thead th{border-bottom:1px solid var(--ui-border)!important}
+ :root:is([data-po-theme="sage"],[data-po-theme="gold"]) body.ops-unified #workspace #ops-event-workspace .ops-work-grid tbody td{border-bottom:1px solid color-mix(in srgb,var(--ui-border) 28%,transparent)!important}
+ :root:is([data-po-theme="sage"],[data-po-theme="gold"]) body.ops-unified #workspace #ops-event-workspace .ops-section-release-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+}
