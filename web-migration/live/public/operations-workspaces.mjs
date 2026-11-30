@@ -588,17 +588,36 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select></td>'+
    '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes||"")+'"></td>'+
    '<td><button type="button" data-ops-action="remove-itinerary" data-index="'+i+'" aria-label="Remove itinerary row">×</button></td></tr>');
-  const hallRows=halls.map((x,i)=>'<tr data-hall-row="'+i+'">'+
-   '<td><select name="hallSession" aria-label="Hall meal">'+opt("","General / activity",x.session||"")+optionList(sessionNames,x.session)+'</select></td>'+
-   '<td><input name="hallActivity" list="ops-setup-activities" maxlength="180" value="'+esc(x.activity||"")+'" placeholder="e.g. Stage setup" aria-label="Setup activity"></td>'+
-   '<td><input name="hallName" list="ops-event-hall-list" maxlength="100" value="'+esc(x.hall||"")+'" aria-label="Hall name"></td>'+
-   '<td><input name="hallTables" type="number" min="0" max="3000" step="1" placeholder="Not set" value="'+esc(x.tables??"")+'" aria-label="Number of tables"></td>'+
-   '<td><select name="hallLayout" aria-label="Hall layout">'+opt("","Choose",x.layout||"")+optionList(["Banquet","Round tables","Long tables","Theatre","Standing","Mixed","Other"],x.layout)+'</select></td>'+
-   '<td><input name="hallSeating" maxlength="140" placeholder="Guest/table seating" value="'+esc(x.seating||"")+'" aria-label="Seating setup"></td>'+
-   '<td><input name="hallStage" maxlength="140" placeholder="Stage, bar, dancefloor" value="'+esc(x.stage||"")+'" aria-label="Stage and bar setup"></td>'+
-   '<td><input name="hallEquipment" maxlength="200" placeholder="Service equipment" value="'+esc(x.equipment||"")+'" aria-label="Equipment setup"></td>'+
-   '<td><input name="hallNotes" maxlength="400" value="'+esc(x.notes||"")+'" aria-label="Hall setup notes"></td>'+
-   '<td><button type="button" data-ops-action="remove-hall" data-index="'+i+'" aria-label="Remove hall setup row">×</button></td></tr>');
+  // Group the existing setup records by meal without adding or changing stored fields.
+  // The chosen package summary is a read-only projection of the approved package.
+  const hallGroups=[...sessionNames,...new Set(halls.map(x=>x.session||"").filter(n=>!sessionNames.includes(n)))];
+  if(!hallGroups.length)hallGroups.push("");
+  const hallHeading=(name)=>'<h5 class="ops-hall-setup-heading">'+esc(name)+'</h5>';
+  const hallGroup=(title,content)=>'<div class="ops-hall-setup-column">'+hallHeading(title)+content+'</div>';
+  const hallField=(label,html)=>'<label>'+esc(label)+html+'</label>';
+  const hallInput=(name,value,max,placeholder="")=>'<input name="'+name+'" maxlength="'+max+'" value="'+esc(value||"")+'" placeholder="'+esc(placeholder)+'">';
+  let hallRowIndex=0;
+  const hallMarkup=hallGroups.map(name=>{
+   const session=origin.find(x=>x.name===name),hall=session?.hall||((session||!name)?data.eventInfo?.hall||e.hall||"":"");
+   const heading=(name||"General / activity")+(hall?" · "+hall:"")+(session?.pax!=null?" · "+session.pax+" guests":"")+(name&&!session?" · Previous / unlinked session":"");
+   const drinks=session?drinksSessionList([session],data.approvedDrinksPackages):'<p class="ops-work-note">No linked meal drinks package.</p>';
+   const entries=halls.filter(x=>(x.session||"")===name);
+   const renderRow=(x,i)=>{
+    const venue=hallField("Meal / activity",'<select name="hallSession">'+opt("","General / activity",x.session||"")+optionList(sessionNames,x.session)+'</select>')+
+     hallField("Hall",'<input name="hallName" list="ops-event-hall-list" maxlength="100" value="'+esc(x.hall||"")+'">')+
+     hallField("Setup activity",'<input name="hallActivity" list="ops-setup-activities" maxlength="180" value="'+esc(x.activity||"")+'" placeholder="e.g. Stage setup">')+
+     hallField("Equipment",hallInput("hallEquipment",x.equipment,200))+
+     hallField("Setup instructions",'<textarea name="hallNotes" maxlength="400" rows="2">'+esc(x.notes||"")+'</textarea>');
+    const tables=hallField("Number of tables",'<input name="hallTables" type="number" min="0" max="3000" step="1" placeholder="Not set" value="'+esc(x.tables??"")+'">')+
+     hallField("Layout",'<select name="hallLayout">'+opt("","Choose",x.layout||"")+optionList(["Banquet","Round tables","Long tables","Theatre","Standing","Mixed","Other"],x.layout)+'</select>')+
+     hallField("Seating arrangement",hallInput("hallSeating",x.seating,140));
+    const bar=hallField("Stage / bar / dancefloor arrangement",'<textarea name="hallStage" maxlength="140" rows="2">'+esc(x.stage||"")+'</textarea>')+(i===0?drinks:"");
+    return '<div data-hall-row="'+(hallRowIndex++)+'" class="ops-hall-setup-row">'+hallGroup("Venue Setup",venue)+hallGroup("Table Setup",tables)+hallGroup("Bar Setup",bar)+'</div><div class="ops-work-actions"><button type="button" data-ops-action="remove-hall" data-index="'+(hallRowIndex-1)+'" aria-label="Remove hall setup row">Remove setup entry</button></div>';
+   };
+   return '<section class="ops-hall-meal" data-hall-group="'+esc(name)+'"><h4>'+esc(heading)+'</h4>'+
+    (entries.length?entries.map(renderRow).join(""):'<div class="ops-hall-setup-row">'+hallGroup("Venue Setup",'<p class="ops-work-note">No setup entered.</p>')+hallGroup("Table Setup",'<p class="ops-work-note">No setup entered.</p>')+hallGroup("Bar Setup",drinks)+'</div>')+
+    '<div class="ops-work-actions"><button type="button" class="secondary" data-ops-action="add-hall" data-hall-session="'+esc(name)+'">+ Add setup entry</button></div></section>';
+  }).join("");
   const bookingRows=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.status||"Not set")+'</td><td>'+esc(x.supplier||"Not assigned")+'</td></tr>');
   if(source.drinkSupplier||source.drinkOrder)bookingRows.push('<tr><td>Drinks PO</td><td>'+esc(source.drinkOrder||"Not set")+'</td><td>'+esc(source.drinkSupplier||"Not assigned")+'</td></tr>');
   const directory=Array.isArray(source.supplierDirectory)?source.supplierDirectory:[];
@@ -643,11 +662,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    table(["Start","End","Activity / itinerary","Meal","Hall","Team","Instructions",""],itineraryRows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'</div></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
-   '<p class="ops-work-note">Hall names are prefilled from Planning. Only enter additional layout information; existing CCLG/venue routes remain unchanged.</p>'+
+   '<p class="ops-work-note">Meal headings and hall details come from Planning. Bar package items are read-only; existing CCLG/venue routes remain unchanged.</p>'+
    '<div class="ops-work-fields"><label class="ops-work-full">Seating and table layout instructions<textarea name="seatingNotes" rows="2" maxlength="1800">'+esc(data.seatingNotes||"")+'</textarea></label></div>'+
    '<datalist id="ops-setup-activities">'+[...new Set(itinerary.map(x=>x.activity).filter(Boolean))].map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
-   table(["Meal","Activity / setup","Hall","Tables","Layout","Seating","Stage / bar","Equipment","Instructions",""],hallRows,"ops-event-line-table")+
-   '<div class="ops-work-actions">'+buttons([["add-hall","+ Add hall setup",false]])+'<button type="button" data-ops-action="print-event-sheet:hall-setup"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Hall Setup (A4)</button></div>'+
+   hallMarkup+
+   '<div class="ops-work-actions">'+'<button type="button" class="secondary" data-ops-action="add-hall" data-hall-session="">+ Add general setup</button>'+'<button type="button" data-ops-action="print-event-sheet:hall-setup"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Hall Setup (A4)</button></div>'+
    '<label class="ops-work-full">Venue setup / access / restrictions<textarea name="venueNotes" maxlength="1800" rows="2">'+esc(data.venueNotes||"")+'</textarea></label>'+
    '</details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
@@ -669,18 +688,18 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label class="ops-work-full">Staffing / transport / team handover notes<textarea name="staffingNotes" rows="2" maxlength="1800">'+esc(data.staffingNotes||"")+'</textarea></label></div>'+
    '<p class="ops-work-note">Preliminary Operations may see only Event Overview and Run Sheet; full staffing and supplier handover requires final Client + Planner approval.</p></details></section>';
  }
- function readEventSheetLogistics(form){
+ function readEventSheetLogistics(form,omitHallRow=null){
   const value=(row,name)=>row.querySelector('[name="'+name+'"]')?.value||"";
   const field=name=>form.elements.namedItem(name)?.value||"";
   const itinerary=[...form.querySelectorAll("[data-itinerary-row]")].map(tr=>({
    start:value(tr,"itinStart"),end:value(tr,"itinEnd"),...(tr.querySelector('[name="itinNextDay"]')?.checked?{endDay:1}:{}),activity:value(tr,"itinActivity"),session:value(tr,"itinSession"),
    hall:value(tr,"itinHall"),team:value(tr,"itinTeam"),notes:value(tr,"itinNotes")
   })).filter(x=>x.activity||x.start||x.end||x.notes);
-  const hallSetup=[...form.querySelectorAll("[data-hall-row]")].map(tr=>({
+  const hallSetup=[...form.querySelectorAll("[data-hall-row]")].filter(tr=>tr!==omitHallRow).map(tr=>({
    session:value(tr,"hallSession"),activity:value(tr,"hallActivity"),hall:value(tr,"hallName"),tables:value(tr,"hallTables")===""?"":Number(value(tr,"hallTables")),
    layout:value(tr,"hallLayout"),seating:value(tr,"hallSeating"),stage:value(tr,"hallStage"),
    equipment:value(tr,"hallEquipment"),notes:value(tr,"hallNotes")
-  })).filter(x=>x.session||x.activity||x.hall||x.notes||x.equipment||x.stage||x.seating);
+  })).filter(x=>x.session||x.activity||x.hall||x.notes||x.equipment||x.stage||x.seating||x.layout||x.tables!=="");
   const supplierPlan=[...form.querySelectorAll("[data-supplier-row]")].map(tr=>({
    kind:value(tr,"supplierKind"),supplier:value(tr,"supplierName"),supplierId:value(tr,"supplierId"),status:value(tr,"supplierStatus"),
    arrival:value(tr,"supplierArrival"),collection:value(tr,"supplierCollection"),
@@ -2139,7 +2158,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(a==="apply-event-template"||["add-itinerary","remove-itinerary","add-hall","remove-hall","add-supplier","remove-supplier"].includes(a)){
     const form=host()?.querySelector('[data-ops-form="event"]');
     if(!form)return;
-    const draft=readEventForm(form),source=state.sheet?.source||{},e=event();
+    const omitted=a==="remove-hall"?[...form.querySelectorAll("[data-hall-row]")].find(n=>n.dataset.hallRow===b.dataset.index):null;
+    if(a==="remove-hall"&&!omitted)return;
+    const draft=readEventForm(form,omitted),source=state.sheet?.source||{},e=event();
     if(a==="apply-event-template"){
      if(!EVENT_TYPES.includes(draft.eventType))throw Error("Choose an event type first.");
      if(!window.confirm("Replace only the current itinerary and hall setup rows with suggested "+draft.eventType+" arrangements? All times except an existing Planning arrival time remain unconfirmed. Supplier orders and staffing are not changed."))return;
@@ -2149,9 +2170,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      const list=a.includes("itinerary")?draft.itinerary:a.includes("hall")?draft.hallSetup:draft.supplierPlan;
      if(a.startsWith("add-")){
       if(a==="add-itinerary")list.push({start:"",end:"",activity:"",session:"",hall:e?.hall||"",team:"Operations",notes:""});
-      if(a==="add-hall")list.push({session:draft.eventInfo?.sessions?.[0]?.name||"",activity:"",hall:draft.eventInfo?.hall||e?.hall||"",tables:"",layout:"",seating:"",stage:"",equipment:"",notes:""});
+      if(a==="add-hall"){
+       const session=b.dataset.hallSession??draft.eventInfo?.sessions?.[0]?.name??"";
+       const meal=draft.eventInfo?.sessions?.find(x=>x.name===session);
+       list.push({session,activity:"",hall:meal?.hall||draft.eventInfo?.hall||e?.hall||"",tables:"",layout:"",seating:"",stage:"",equipment:"",notes:""});
+      }
       if(a==="add-supplier")list.push({kind:"Other",supplier:"",supplierId:"",status:"To confirm",arrival:"",collection:"",contact:"",phone:"",email:"",notes:""});
-     }else{
+     }else if(a!=="remove-hall"){
       const index=Number(b.dataset.index);
       if(!Number.isSafeInteger(index)||index<0||index>=list.length)return;
       list.splice(index,1);
@@ -2202,7 +2227,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
   }catch(e){showError(e);}
  }
- function readEventForm(form){
+ function readEventForm(form,omitHallRow=null){
   const input=name=>form.elements.namedItem(name)?.value||"";
   const menus=[...form.querySelectorAll("[data-menu-row]")].map(tr=>({
    session:tr.querySelector('[name="session"]').value,course:tr.querySelector('[name="course"]').value,
@@ -2213,7 +2238,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
    clientMenu:{status:input("clientMenuStatus")||"Awaiting selection",reference:input("clientMenuReference"),
     notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
-   ...readEventSheetLogistics(form),
+   ...readEventSheetLogistics(form,omitHallRow),
    ...(state.sheet?.sheet?.data?.floorAttachments!==undefined?{floorAttachments:state.sheet.sheet.data.floorAttachments}:{}),
    ...(form.querySelector("[data-seating-editor]")?{seating:readSeating(form),floorFixtures:readFloorFixtures(form)}:{}),
    tasting:{status:input("tastingStatus")||"Not booked",date:input("tastingDate"),time:input("tastingTime"),
