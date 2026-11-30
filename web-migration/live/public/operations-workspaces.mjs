@@ -1155,11 +1155,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const anchor=(label,target,colour)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.style.setProperty('--nav-ink',colour);b.onclick=()=>target.scrollIntoView({block:'start'});nav.append(b);};
    nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Open Menu Studio (Pro)';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
    for(const [label,id,colour] of [['Meal sessions','sessions','#24527a'],['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Finance','finance','#9d4564'],['Suppliers','suppliers','#3d5368'],['Personalisation','personalisation','#24527a'],['Client menu & tasting','client','#21634c']])anchor(label,section(id),colour);
-   // Explicit paired rows, with wide data tables spanning the full content area.
-   // Move existing nodes only; their input identity and delegated handlers remain.
-   const order=['information','sessions','itinerary','setup','suppliers','food','drinks','staffing','instructions','personalisation','client','orders','kitchen','finance'];
+   // Wide sections retain their full width. Smaller sections flow through
+   // balanced independent columns rather than sharing fixed-height grid rows.
+   // Move existing nodes only; all inputs and handlers stay in the same form.
    const title=form.querySelector('.ops-event-document-title');if(title)form.prepend(title);
-   for(const id of order){const n=section(id);if(n)form.append(n);}
+   for(const id of ['information','sessions','itinerary','setup','suppliers','food']){const n=section(id);if(n)form.append(n);}
+   const compact=document.createElement('div');compact.className='ops-event-compact-stack';compact.dataset.docPage='details';
+   for(const id of ['drinks','staffing','instructions','personalisation','client','orders','finance']){const n=section(id);if(n)compact.append(n);}
+   if(compact.children.length)form.append(compact);
+   const kitchenSection=section('kitchen');if(kitchenSection)form.append(kitchenSection);
    if(floorContent)form.append(floorContent);
    if(save)form.append(save);
    const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=extra('prints','Print Studio & Event Sheet Documents','#46458a');p.append(printOptions);anchor('Print documents',p,'#46458a');}
