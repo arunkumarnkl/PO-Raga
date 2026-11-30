@@ -475,3 +475,21 @@
  @container event-sheet-section (min-width:480px){.ops-hall-setup-row{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-hall-setup-column:last-child{grid-column:1/-1}}
  @container event-sheet-section (min-width:760px){.ops-hall-setup-row{grid-template-columns:repeat(3,minmax(0,1fr))}.ops-hall-setup-column:last-child{grid-column:auto}}
 }
+
+
+/* Compact Event Sheet flow: no common row height for unrelated cards.
+   Full-width data sections and the shared form retain their original layout. */
+@media screen {
+ .ops-event-fixed-content [data-ops-form="event"]{grid-template-columns:minmax(0,1fr);gap:8px}
+ .ops-event-fixed-content [data-ops-form="event"]>*{grid-column:1/-1!important}
+ .ops-event-fixed-content .ops-event-compact-stack{column-count:1;column-gap:8px;column-fill:balance;min-width:0;width:100%;max-width:100%}
+ .ops-event-fixed-content .ops-event-compact-stack>.ops-event-document-section{
+  display:inline-flex;vertical-align:top;width:100%;max-width:100%;box-sizing:border-box;
+  break-inside:avoid;break-inside:avoid-column;margin:0 0 8px;padding:8px;
+ }
+ .ops-event-fixed-content .ops-event-compact-stack>.ops-event-document-section[hidden]{display:none!important}
+ .ops-event-fixed-content .ops-event-compact-stack>.ops-event-document-section :is(.ops-work-fields,.ops-work-grid,.ops-work-subpanel){min-width:0;max-width:100%}
+ @container (min-width:850px){.ops-event-fixed-content .ops-event-compact-stack{column-count:2}}
+ @container (min-width:1350px){.ops-event-fixed-content .ops-event-compact-stack{column-count:3}}
+ .ops-event-fixed-content [data-doc-section="kitchen"] .ops-work-fields{gap:5px 12px}
+}
