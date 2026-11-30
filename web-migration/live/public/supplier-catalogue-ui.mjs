@@ -1,3 +1,4 @@
+import {mountCatalogueImport} from "./supplier-catalogue-import.mjs";
 // Compact inline CCLG offer editor. Product and supplier IDs come from masters.
 const el=(tag,text="")=>{const n=document.createElement(tag);n.textContent=String(text??"");return n;};
 const button=(label,fn)=>{const n=el("button",label);n.type="button";n.onclick=fn;return n;};
@@ -96,4 +97,5 @@ export async function mountSupplierCatalogue({host,call,active}){
  }
  status.textContent="Supplier rates are per pack; cost per item is derived. Existing routing and issued POs are unchanged.";
  host.replaceChildren(el("h3","CCLG Item Catalogue"),toolbar,controls,wrap,status,history);draw();
+ if(data.editable&&data.mayEditPrices)mountCatalogueImport({host,call,active,getData:()=>data,canStart:()=>!editing&&!busy,onApplied:async()=>{data=await call(path);if(active())draw();}});
 }
