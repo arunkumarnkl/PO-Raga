@@ -59,7 +59,7 @@ try{
   if(workspaceMode&&cfg.initialTab==="Staffing"&&rights.staffView===true)tab="Staffing";
   if(workspaceMode&&cfg.initialTab==="Build"&&cfg.plannerPO)tab="Build";
   if(workspaceMode&&(cfg.initialTab==="Report"||["CCLG","Linen","Furniture","Ice","Order history"].includes(cfg.initialTab)&&cfg.standaloneCCLG))tab=cfg.initialTab;
-  if(!embedded)api("/api/po/workspace-settings").then(settings=>{document.documentElement.dataset.poTheme=["plum","sage","gold","grey","dark"].includes(settings.theme)?settings.theme:"sage";}).catch(()=>{});
+  if(!embedded)api("/api/po/workspace-settings").then(settings=>{document.documentElement.dataset.poTheme=settings.theme==="gold"?"gold":"sage";}).catch(()=>{});
 }
 catch(e){
   $("role-label").textContent="Planning not available";
