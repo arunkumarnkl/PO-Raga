@@ -5,7 +5,7 @@ import {resolvedPalette,resolvedAppearance} from "../public/appearance-preferenc
 import {defaultAppearance,defaultPersonalAppearance} from "../appearance-settings.mjs";
 const src=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("Inherited default resolves to Sage Emerald independently of device appearance",()=>{
+test("Inherited default resolves to Violet independently of device appearance",()=>{
  const app=src("../public/app.mjs");
  const worker=src("../worker.mjs");
  const admin=src("../public/admin-ui.mjs");
@@ -48,4 +48,17 @@ test("Database migration changes appearance only and preserves existing schema c
  assert.doesNotMatch(sql,/\b(UPDATE|INSERT)\s+(?:INTO\s+)?(?:weekly_planning|po_history|auth_users|ops_event_sheet)/i);
  const old=src("../migrations/0017_po_workspace_appearance.sql");
  assert.match(old,/CHECK \(theme IN \('plum','sage','gold','grey','dark'\)\)/);
+});
+
+test("Approved violet theme keeps white text on strong accents and dark text in light editing surfaces",()=>{
+ const css=src("../public/operations-theme.css"),planning=src("../public/planning.css"),html=src("../public/index.html");
+ assert.match(html,/<option value="light">Violet<\/option>/);
+ assert.match(css,/--ui-action:#5B348E/);
+ assert.match(css,/--ui-action-text:#FFFFFF/);
+ assert.match(css,/--ui-input-text:#111827/);
+ assert.match(css,/\.ops-topbar\{background:#32145F!important;border-color:#5B348E!important;color:#FFFFFF!important/);
+ assert.match(css,/\.ops-event-document-section>\:is\(h3,\.ops-event-section-head\)\{background:#5B348E!important;color:#FFFFFF!important/);
+ assert.match(planning,/--plan-action:#5B348E;--plan-action-text:#FFFFFF/);
+ assert.match(planning,/--plan-field-text:#111827/);
+ assert.match(css,/border:1px solid #A894C7!important/);
 });
