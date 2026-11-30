@@ -24,7 +24,7 @@ export function saveAppearance(storage,username,value){
 export function resolvedAppearance(legacy,scope,account,deviceDark,localChoice="inherit"){
  const defaults=account?.defaults,personal=account?.personal;
  const choice=appearanceChoice(personal?.mode??localChoice);
- // The shared default is the approved Sage Emerald light palette, even on
+ // The shared default is the approved Violet light palette, even on
  // devices using dark OS chrome. System/Dark remain explicit personal choices.
  const effective=choice==="inherit"?(defaults?.mode==="legacy"?"inherit":defaults?.mode==="dark"?"dark":"light"):choice;
  const density=personal?.density==="comfortable"||personal?.density==="compact"?personal.density:defaults?.density==="comfortable"?"comfortable":"compact";
