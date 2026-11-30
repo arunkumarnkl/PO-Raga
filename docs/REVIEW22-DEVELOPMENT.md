@@ -36,3 +36,5 @@ Added an additive schema for scoped user policies, staffing department plans, we
 
 ## CI checkpoint
 At 963f341, unified build/release validation, authentication security and supplier Word export passed; parity unit tests and syntax checks passed in web-migration checks. Chromium smoke failed on initial dashboard: document horizontal overflow 483 > 360 px. Added candidate responsive header/grid constraints and diagnostic reporting, retaining the original failing assertion and local table scrolling. Needs rerun; no confirmed browser fix or deploy approval.
+
+At ec57d68, the original 360px dashboard assertion passed; the next failure was 768px (912px document width). Diagnostics identified the personal appearance label, density selector and user menu. Added tablet-specific header wrapping with the desktop sidebar still present; search remains available on tablet. The original assertion is retained. Validation pending.

@@ -1184,3 +1184,15 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table inpu
  body.ops-unified #workspace :is(.ops-table-scroll,.ops-work-grid){min-width:0;max-width:100%;overflow-x:auto}
  body.ops-unified #workspace #dashboard-portfolio-root{min-width:0;max-width:100%}
 }
+
+/* The desktop sidebar consumes 222px at tablet widths. Allow the topbar
+   title and appearance controls to flow onto separate lines before overflow. */
+@media screen and (min-width:741px) and (max-width:1150px){
+ body.ops-unified #workspace .ops-topbar{flex-wrap:wrap;gap:6px 10px;padding:8px 12px}
+ body.ops-unified #workspace .ops-topbar>div:first-child{flex:1 1 100%;min-width:0}
+ body.ops-unified #workspace .ops-top-actions{flex:1 1 100%;display:flex;flex-wrap:wrap;min-width:0;max-width:100%;justify-content:flex-start}
+ body.ops-unified #workspace .ops-top-actions>*{max-width:100%;min-width:0}
+ body.ops-unified #workspace .ops-top-actions .ops-search{flex:1 1 140px;min-width:0;width:auto;max-width:240px}
+ body.ops-unified #workspace .ops-personal-appearance{flex:0 1 auto;min-width:0;max-width:100%;flex-wrap:wrap}
+ body.ops-unified #workspace .ops-personal-appearance select{min-width:0;max-width:100%}
+}
