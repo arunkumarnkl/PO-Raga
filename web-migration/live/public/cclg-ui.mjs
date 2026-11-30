@@ -1,3 +1,4 @@
+import {mountSupplierQuotes} from "./cclg-supplier-quote.mjs";
 import "./planning-engine.mjs";
 import {hallRouteDecision,routedHallDeliveries,cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument,isWarehouseBlueRoute,thaliTypes,defaultKatoriPerThali} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
@@ -7,7 +8,7 @@ const stages=["Event setup","Service choices","Edit quantities","Review & save"]
 const categories=["Cutlery","Crockery","Linen","Glass Ware","Service Gears","Coffee/Tea","Furniture","Ice","Warehouse"];
 const categoryName={ "Glass Ware":"Glassware","Service Gears":"Service equipment","Coffee/Tea":"Tea & coffee" };
 const auto="__venue_profile__";
-export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,locations,formulaRules={},show,host,save,close,standalone=false,kind="CCLG"}){
+export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,locations,formulaRules={},supplierCatalogue=null,show,host,save,close,standalone=false,kind="CCLG"}){
  const linen=kind==="Linen",furniture=kind==="Furniture",ice=kind==="Ice",singleCategory=linen||furniture||ice,mealMatrix=kind==="CCLG",title="Build "+kind+" PO";
  const order=cleanOrder(event.cclg,kind)||{sessions:{},lines:{},extraLines:[],reuseService:true};
  order.extraLines||=[];
@@ -50,6 +51,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    if(chosen)assignedGlassSkus.add(chosen.id);
   }
  }
+ const quoteSelections=new Map();
  let receiptId="",filter=singleCategory?"*":"",preview="",problems=[],deliverySnapshot=[],venueSnapshot=[],step=0,sessionIndex=0,busy=false;
  const logisticsField=(name,label,type="text",hint="")=>`<label>${esc(label)}<input data-logistics="${name}" type="${type}" value="${esc(order.logistics[name]||"")}" ${type==="text"?'maxlength="'+(name==="deliveryAddress"||name==="instructions"?350:name==="contactName"?100:40)+'"':""} ${hint?'placeholder="'+esc(hint)+'"':""}></label>`;
  const logisticsEditor=()=>`<section class="cclg-logistics"><h4>Delivery & pickup details</h4><div class="cclg-logistics-grid">
@@ -270,6 +272,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   show(title,`<div id="cclg-work"><header class="cclg-event"><div><h3>${esc(venue?.name||"Venue not set")}</h3><p>${esc(event.date)}${event.title?" · "+esc(event.title):""}</p></div><span class="badge blue">${standalone?"Standalone order":"From Weekly Planning"}</span></header><div class="cclg-layout"><nav aria-label="${esc(kind)} purchase order steps">${nav}</nav><section class="cclg-panel" aria-label="${stages[step]}"><h3>${stages[step]}</h3>${body}<p role="status" class="cclg-status"></p>${buttons}</section></div></div>`);
   const root=host("cclg-work");
   const status=root.querySelector('[role="status"]');
+  if(step===3&&kind==="CCLG"&&supplierCatalogue){const quote=document.createElement("section");quote.className="cclg-catalogue-quote";root.querySelector(".cclg-preview")?.after(quote);mountSupplierQuotes({host:quote,deliveries:deliverySnapshot,order,catalogue:supplierCatalogue,date:event.date,selections:quoteSelections});}
   const update=t=>{
    if(t.hasAttribute("data-extra-base")){
     const extra=extraLine(t.dataset.extraBase),id=t.value;
