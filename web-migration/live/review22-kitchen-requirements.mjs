@@ -16,7 +16,7 @@ export function cleanKitchenRequirements(input,catalogue,event){
   if(itemId&&!item)throw Error('Catalogue item no longer available — remove or select again');
   const name=item?item.name:cleanText(row.name,160),unit=item?item.unit:cleanText(row.unit,32);
   if(!name||!unit)throw Error('Enter custom item name and unit');
-  if(/\bgarnishes?\b/i.test(name+' '+(item?.category||'')))throw Error('Garnishes are excluded from Kitchen requirements');
+  if(/\bgarnish(?:es)?\b/i.test(name+' '+(item?.category||'')))throw Error('Garnishes are excluded from Kitchen requirements');
   if(!item&&catalogue.some(x=>x.zone===row.zone&&x.name.trim().toLowerCase()===name.toLowerCase()))throw Error('Select the existing catalogue item instead of duplicating it');
   const key=JSON.stringify([row.zone,itemId||name.toLowerCase(),session,hall]);
   if(seen.has(key))throw Error('Duplicate requirement — edit its quantity instead');seen.add(key);
@@ -29,7 +29,7 @@ export async function kitchenRequirementsRoute({db,request,found,session,canEdit
  if(request.method==='GET'&&new URL(request.url).searchParams.get('linked')==='1')return result({ok:true,eventId:id,linked:await kitchenLinkedUnitView(db,found.event)});
  const existing=await db.prepare('SELECT revision,payload FROM r22_kitchen_requirements WHERE event_id=?').bind(id).first();
  const [blue,yellow,sheet,linked]=await Promise.all([kitchenBlueCatalogue(db),yellowCatalog(db),db.prepare('SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?').bind(id).first(),kitchenLinkedUnitView(db,found.event)]);
- const catalogue=[...blue.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'BLUE'})),...yellow.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'YELLOW'}))].filter(i=>!/\bgarnishes?\b/i.test(i.category+' '+i.name));
+ const catalogue=[...blue.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'BLUE'})),...yellow.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'YELLOW'}))].filter(i=>!/\bgarnish(?:es)?\b/i.test(i.category+' '+i.name));
  const editable=canEdit&&(!plannerEdit||!!sheet&&sheet.status!=='Final'&&!sheet.planner_approved_at&&!sheet.client_approved_at);
  if(request.method==='GET')return result({ok:true,eventId:id,revision:existing?.revision||0,rows:existing?JSON.parse(existing.payload):[],linked,editable,catalogue:editable?catalogue:[],sessions:(found.event.sessions||[]).map(s=>({name:s.name,hall:s.hall||found.event.hall||''})),hall:found.event.hall||''});
  if(request.method!=='POST')return result({ok:false,error:'METHOD_NOT_ALLOWED'},405);
