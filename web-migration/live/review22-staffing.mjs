@@ -70,3 +70,19 @@ export function financeStaffingProjection(event,kitchenPlan,teams=[],staffRecord
   waiterShifts:event.waiterShifts||[],barShifts:event.barShifts||[],specialShifts:(event.specialShifts||[]).filter(r=>!KITCHEN_ROLES.includes(r.role))},
   kitchen:kitchenPlan?{...kitchenPlan,rows:(kitchenPlan.rows||[]).map(r=>r.role==="Chef"?{...r,...chefShiftCost(r,teams,staffRecords)}:r)}:null,legacyKitchen:legacy,legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!kitchenPlan?.legacyAcknowledged};
 }
+
+// The legacy planning workbook is no longer an editable Kitchen staffing source.
+export function preserveLegacyKitchenStaffing(input,old){
+ const prior=old?.staffing||{},next=input.staffing||{},staffing={...next};
+ for(const key of ["counts","assignments","roleAgencies"]){
+  const value={...next[key]};
+  for(const role of KITCHEN_ROLES){
+   delete value[role];
+   if(Object.hasOwn(prior[key]||{},role))value[role]=prior[key][role];
+  }
+  staffing[key]=value;
+ }
+ staffing.chefAssignments=prior.chefAssignments||[];
+ const specialShifts=[...(input.specialShifts||[]).filter(r=>!KITCHEN_ROLES.includes(r.role)),...(old?.specialShifts||[]).filter(r=>KITCHEN_ROLES.includes(r.role))];
+ return {...input,staffing,specialShifts};
+}

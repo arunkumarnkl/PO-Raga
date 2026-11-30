@@ -1,3 +1,4 @@
+import {preserveLegacyKitchenStaffing} from "./review22-staffing.mjs";
 import {eventPackageRows} from "./public/drinks-package-master.mjs";
 import {supplierTaskSource,readSupplierTaskStates} from "./supplier-confirmation.mjs";
 import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-propagation.mjs";
@@ -832,7 +833,7 @@ async function standaloneCCLG(request,env,session,access,path){
 }
 
 function staffingGuard(input,old,session){
- if(can(session,"staffTiming","edit"))return input;
+ if(can(session,"staffTiming","edit"))return preserveLegacyKitchenStaffing(input,old);
  const safe={...input};
  for(const key of ["staffing","staffNote","waiterShifts","barShifts","specialShifts","calc"])safe[key]=old?.[key];
  return safe;
