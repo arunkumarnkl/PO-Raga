@@ -7,8 +7,8 @@ const qty=n=>Number.isSafeInteger(Number(n))&&Number(n)>0?Number(n):0;
 const sum=(rows,key)=>rows.reduce((n,r)=>n+(r[key]??0),0);
 export function financeLabourView(event,kitchenPlan,teams=[],staffRecords=[],people=[]){
  const projected=financeStaffingProjection(event,kitchenPlan,teams,staffRecords,people),ops=projected.operations,s=ops.staffing,rows=[],warnings=[];
- const fixed=(department,role,name,shift,ratePence,totalPence,quantity=1)=>rows.push({department,role,name,shift:shift||null,payBasis:"shift",quantity,plannedMinutes:null,actualMinutes:null,ratePence,totalPence,reviewRequired:!shift||totalPence==null});
- if(projected.plannerPay.quantity){const r=projected.plannerPay;fixed("operations","Planner",r.name||r.plannerId,r.shift,r.ratePence,r.totalPence);}
+ const fixed=(department,role,name,shift,ratePence,totalPence,quantity=1,profile=null)=>rows.push({department,role,name,shiftRates:{Single:pence(profile?.singleShiftRate),Double:pence(profile?.doubleShiftRate)},shift:shift||null,payBasis:"shift",quantity,plannedMinutes:null,actualMinutes:null,ratePence,totalPence,reviewRequired:!shift||totalPence==null});
+ if(projected.plannerPay.quantity){const r=projected.plannerPay;fixed("operations","Planner",r.name||r.plannerId,r.shift,r.ratePence,r.totalPence,1,staffRecords.filter(p=>p.role==="Planner"&&!p.agency&&!p.agencyId&&p.plannerContactId===r.plannerId).length===1?staffRecords.find(p=>p.role==="Planner"&&!p.agency&&!p.agencyId&&p.plannerContactId===r.plannerId):null);}
  const managers=[...staffRecords.filter(r=>["Event Manager","Floor manager","Manager","Supervisor"].includes(r.role)),...teams.flatMap(t=>(t.managerProfiles||[]).map(m=>({...m,agencyId:t.id})))];
  const seen=new Set();
  for(const r of [...(s.managerId?[{managerId:s.managerId,managerShift:s.managerShift}]:[]),...(s.managerAssignments||[])]){
@@ -17,7 +17,7 @@ export function financeLabourView(event,kitchenPlan,teams=[],staffRecords=[],peo
   const matches=managers.filter(m=>m.id===r.managerId),profile=matches.length===1?matches[0]:null;
   const shift=["Single","Double"].includes(r.managerShift)?r.managerShift:null;
   const rate=shift?pence(profile?.[shift==="Single"?"singleShiftRate":"doubleShiftRate"]):null;
-  fixed("operations","Event Manager",profile?.name||r.managerId,shift,rate,rate);
+  fixed("operations","Event Manager",profile?.name||r.managerId,shift,rate,rate,1,profile);
  }
  if(qty(s.counts?.["Event Manager"])>seen.size)warnings.push("Event Manager count exceeds named assignments.");
  const hourly=(department,role,r,agencyId,record=null)=>{
@@ -45,7 +45,7 @@ export function financeLabourView(event,kitchenPlan,teams=[],staffRecords=[],peo
   if(!actualCounts.has(role))warnings.push(role+": "+qty(count)+" required staff without saved shift timings.");
  }
  for(const r of projected.kitchen?.rows||[]){
-  if(r.role==="Chef")fixed("kitchen","Chef",r.chefName||r.name||"Unassigned Chef",r.shift,r.ratePence,r.totalPence,r.quantity);
+  if(r.role==="Chef")fixed("kitchen","Chef",r.chefName||r.name||"Unassigned Chef",r.shift,r.ratePence,r.totalPence,r.quantity,staffRecords.filter(p=>p.id===r.chefId&&p.role==="Chef"&&!p.agency&&!p.agencyId).length===1?staffRecords.find(p=>p.id===r.chefId&&p.role==="Chef"&&!p.agency&&!p.agencyId):null);
   else if(r.role==="Kitchen Porter")hourly("kitchen",r.role,r,r.agencyId||"");
  }
  if(projected.legacyReviewRequired)warnings.push("Legacy Kitchen allocations require reconciliation; excluded from totals.");

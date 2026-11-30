@@ -15,30 +15,54 @@ function legacyView(legacy){
  for(const x of legacy?.porterShifts||[])add("Kitchen Porter",x.count,x.agencyId,[x.start,x.end].filter(Boolean).join(" – "));
  d.append(wrap,el("p","Legacy rows are shown for review, not added to labour totals."));return d;
 }
-function financeView(host,data){
- const labour=data.labour;
+function financeView(host,data,{call,endpoint,active}){
+ const finalised=data.record?.status==="finalised",labour=finalised?data.record.planned:data.labour;
  if(!labour){host.replaceChildren(el("p","Finance labour calculation is unavailable. Refresh after updating."));return;}
  const money=p=>p==null?"Review":"£"+(p/100).toFixed(2),hours=n=>n==null?"—":(n/60).toFixed(2);
- const {wrap,body}=grid(["Department / role","Name / agency","Qty","Pay basis","Reporting","Finish","Break (min)","Planned hrs","Actual hrs","Rate","Estimated pay"]);
+ const {wrap,body}=grid(["Department / role","Name / agency","Qty","Pay basis","Reporting","Finish","Break (min)","Planned hrs","Actual paid hrs / shift","Rate","Estimated pay","Actual pay"]);
  const add=(...v)=>{const r=body.insertRow();v.forEach(x=>cell(r,x));};
+ const saved=data.record&&!data.record.stale||finalised?data.record?.actual:null,actual=labour.rows.map((r,i)=>({actualMinutes:saved?.rows[i]?.actualMinutes??null,actualShift:saved?.rows[i]?.actualShift??null}));
+ const controls=[];
  for(const department of ["operations","kitchen"]){
-  for(const r of labour.rows.filter(r=>r.department===department))add((department==="operations"?"Operations":"Kitchen")+" · "+r.role,r.name,r.quantity,r.payBasis==="shift"?r.shift||"Review":"Hourly",r.start||"—",r.finish||"—",r.breakMinutes??"—",hours(r.plannedMinutes),r.payBasis==="shift"?"—":"Not recorded",money(r.ratePence),money(r.totalPence));
+  for(const [i,r] of labour.rows.entries())if(r.department===department){
+   const a=actual[i],n=r.payBasis==="shift"?select([["","Not recorded"],["Single","Single"],["Double","Double"],["Not worked","Not worked"]],a.actualShift||""):input("number",a.actualMinutes==null?"":(a.actualMinutes/60).toFixed(4),"Actual total paid staff-hours");
+   if(r.payBasis==="hourly"){n.min="0";n.max=String(24*r.quantity);n.step="any";}
+   n.disabled=!data.editable||finalised;controls.push(n);
+   n.oninput=()=>{if(r.payBasis==="shift")a.actualShift=n.value||null;else a.actualMinutes=n.value===""?null:Math.round(Number(n.value)*60);};
+   add((department==="operations"?"Operations":"Kitchen")+" · "+r.role,r.name,r.quantity,r.payBasis==="shift"?r.shift||"Review":"Hourly",r.start||"—",r.finish||"—",r.breakMinutes??"—",hours(r.plannedMinutes),n,money(r.ratePence),money(r.totalPence),saved?.rows[i]?.actualCostPence==null?"—":money(saved.rows[i].actualCostPence));
+  }
   const total=labour.totals[department];
-  add((department==="operations"?"Operations":"Kitchen")+" subtotal","Known costs only","—",total.singleShifts+" Single / "+total.doubleShifts+" Double","—","—","—",hours(total.plannedMinutes),"—","—",money(total.knownCostPence));
+  add((department==="operations"?"Operations":"Kitchen")+" subtotal","Known costs only","—",total.singleShifts+" Single / "+total.doubleShifts+" Double","—","—","—",hours(total.plannedMinutes),"—","—",money(total.knownCostPence),saved?money(saved.totals[department].actualCostPence):"—");
  }
  host.replaceChildren(el("h3","Consolidated Staffing & Labour Costs · Event"),el("p","Operations: "+(data.operations?.staffing?.status||"Not planned")+" · Kitchen: "+(data.kitchen?.status||"Not planned")),wrap);
  host.append(el("strong",(labour.incomplete?"Known planned costs (incomplete): ":"Estimated event labour cost: ")+money(labour.knownCostPence)));
  for(const warning of labour.warnings||[])host.append(el("p",warning));
  if(labour.rows.some(r=>r.reviewRequired))host.append(el("p","Rows marked Review are excluded from the known-cost subtotal until the shift, rate or allocation is resolved."));
  if(data.legacyReviewRequired)host.append(legacyView(data.legacyKitchen));
- host.append(el("p","Planned estimates use current master rates. Actual attendance, historical rate snapshots, Finance finalisation and ledger posting are not yet integrated."));
+ if(data.record?.stale)host.append(el("p",finalised?"Finalised snapshot retained. Source allocations or rates changed after finalisation; review separately.":"Saved actual draft refers to an older staffing plan. Re-enter actual attendance against the current rows."));
+ if(saved)host.append(el("strong",(finalised?"Finalised actual pay: ":"Recorded actual pay (known costs): ")+money(saved.actualCostPence)));
+ host.append(el("p","Enter total paid staff-hours per hourly allocation, after breaks. For fixed pay select actual Single / Double / Not worked. Finalisation preserves the reviewed rates; ledger posting is separate."));
+ if(data.editable&&!finalised){
+  const save=button("Save actual attendance"),finish=button("Finalise labour costs"),note=el("p");
+  note.setAttribute("role","status");finish.disabled=labour.incomplete;
+  let busy=false;
+  const submit=async action=>{
+   if(!active()||busy)return;
+   if(action==="finalise"&&!window.confirm("Finalise this event's actual labour costs and lock the Finance rate snapshot?"))return;
+   busy=true;save.disabled=finish.disabled=true;controls.forEach(n=>n.disabled=true);
+   try{const next=await call(endpoint,"POST",{action,basis:data.basis,expectedRevision:data.record?.revision||0,actual});if(active())financeView(host,next,{call,endpoint,active});}
+   catch(e){if(active()){note.textContent=e.message;save.disabled=false;finish.disabled=labour.incomplete;controls.forEach(n=>n.disabled=false);}}
+   finally{busy=false;}
+  };
+  save.onclick=()=>submit("draft");finish.onclick=()=>submit("finalise");host.append(save,finish,note);
+ }
 }
 export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
  const endpoint="/api/ops/department-staffing/"+encodeURIComponent(eventId)+"/"+mode;
  const status=el("p","Loading staffing…");status.setAttribute("role","status");host.replaceChildren(status);
  let data;try{data=await call(endpoint);}catch(e){if(active())status.textContent=e.message;return;}
  if(!active())return;
- if(mode==="finance"){financeView(host,data);return;}
+ if(mode==="finance"){financeView(host,data,{call,endpoint,active});return;}
  let rows=structuredClone(data.plan?.rows||[]),editable=data.editable===true,ack=!!data.plan?.legacyAcknowledged,busy=false,dirty=false;
  const planStatus=el("p","Status: "+(data.plan?.status||"Not planned"));
  const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Chef name / Porter reference","Pay shift","Reporting","Finish","Break (min)",""]);

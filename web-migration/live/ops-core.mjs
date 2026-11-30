@@ -1,3 +1,4 @@
+import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
 import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection} from "./review22-staffing.mjs";
@@ -283,8 +284,30 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const row=await db.prepare("SELECT revision,status,payload FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'").bind(eventId).first();
   const plan=row?{...JSON.parse(row.payload),revision:row.revision,status:row.status}:null;
   const legacy=legacyKitchenStaffing(found.event);
+  if(financeView){
+   const view=financeLabourView(found.event,plan,found.data.teams||[],found.data.staffRecords||[],(await loadLookupMasters(db)).contacts||[]);
+   const basis=await labourBasis(found.event,view.labour,plan?.revision||0);
+   const stored=await db.prepare("SELECT revision,status,basis,payload FROM r22_finance_labour WHERE event_id=?").bind(eventId).first();
+   const record=stored?{revision:stored.revision,status:stored.status,stale:stored.basis!==basis,...JSON.parse(stored.payload)}:null;
+   const editable=permitted(session,"financeStaffing","edit")&&stored?.status!=="finalised";
+   if(method==="GET")return reply({ok:true,eventId,...view,basis,record,editable});
+   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+   if(!editable)return fail(stored?.status==="finalised"?"FINANCE_LABOUR_FINALISED":"ROLE_FORBIDDEN",stored?.status==="finalised"?409:403);
+   const input=await body(request);
+   if(!input||!["draft","finalise"].includes(input.action)||input.basis!==basis||input.expectedRevision!==(stored?.revision||0))return fail("LABOUR_REVISION_CONFLICT",409);
+   const finalise=input.action==="finalise";
+   let actual;try{actual=actualLabour(view.labour,input.actual,finalise);}catch(e){return fail(e.message);}
+   const payload=JSON.stringify({actual,planned:view.labour}),status=finalise?"finalised":"draft";
+   const guard="EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND COALESCE((SELECT revision FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'),0)=?";
+   const stamp=found.planningRevision,krev=plan?.revision||0;
+   const write=stored?
+    db.prepare("UPDATE r22_finance_labour SET revision=revision+1,status=?,basis=?,payload=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND status='draft' AND "+guard).bind(status,basis,payload,session.id,eventId,stored.revision,stamp,eventId,krev):
+    db.prepare("INSERT OR IGNORE INTO r22_finance_labour(event_id,revision,status,basis,payload,updated_by) SELECT ?,1,?,?,?,? WHERE "+guard).bind(eventId,status,basis,payload,session.id,stamp,eventId,krev);
+   const result=await db.batch([write,db.prepare("INSERT INTO r22_audit(id,actor_id,record_type,record_id,action) SELECT ?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"finance_labour",eventId,finalise?"finalised":"draft_saved")]);
+   if(!result[0]?.meta?.changes)return fail("LABOUR_REVISION_CONFLICT",409);
+   return reply({ok:true,eventId,...view,basis,editable:!finalise,record:{revision:(stored?.revision||0)+1,status,stale:false,...JSON.parse(payload)}});
+  }
   if(method==="GET"){
-   if(financeView)return reply({ok:true,eventId,...financeLabourView(found.event,plan,found.data.teams||[],found.data.staffRecords||[],(await loadLookupMasters(db)).contacts||[])});
    return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,agencies:kitchenAgencyOptions(found.data.teams||[]),chefs:chefProfiles(found.data.staffRecords||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);

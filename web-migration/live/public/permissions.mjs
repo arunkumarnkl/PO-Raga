@@ -19,7 +19,7 @@ export const FEATURES={
  kitchenDashboard:{label:"Kitchen · Approved event dashboard",description:"Read confirmed event calendar, assigned Planner, meals, pax, menus and allergen summary.",scope:"Only final-approved Event Sheets; no client finance data",actions:["view"]},
  kitchenPacking:{label:"Kitchen · Green/Purple packing",description:"View session-wise quantities, enter manual quantities and review required departments. Porter checks stay on paper.",scope:"Approved events; no Blue Zone purchasing controls",actions:["view","edit"]},
  kitchenStaffing:{label:"Kitchen staffing",description:"View and save independent Chef and Kitchen Porter staffing plans.",scope:"Kitchen team · approved events only",actions:["view","edit"]},
- financeStaffing:{label:"Consolidated staffing",description:"View departmental staffing together.",scope:"Finance and authorised Admin only",actions:["view"]},
+ financeStaffing:{label:"Consolidated staffing",description:"View, record actual attendance and finalise labour costs.",scope:"Finance and authorised Admin only",actions:["view","edit"]},
  staffTiming:{label:"Staffing Planner",description:"View or edit staffing headcounts and shifts.",scope:"Existing event scope applies",actions:["view","edit"]},
  orders:{label:"Purchase orders",description:"Create, open, edit, delete or restore drafts.",scope:"Own POs for Planners, all for Finance and Operations",actions:ACTIONS},
  word:{label:"Supplier Word orders",description:"Preview and download Word files for saved POs.",scope:"Requires PO view access",actions:["view"]},
@@ -44,7 +44,7 @@ export const DATASET_FEATURE={
 export function defaults(role){
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
   role==="Kitchen"&&["kitchenDashboard","kitchenPacking","kitchenStaffing"].includes(key)?[...feature.actions]:
-  role==="Finance"&&key==="financeStaffing"?["view"]:
+  role==="Finance"&&key==="financeStaffing"?["view","edit"]:
   key==="reports"&&["GM","Planner","Standard user","Finance"].includes(role)?["view"]:
   key==="eventSheets"&&["Planner","Standard user","GM"].includes(role)?role==="GM"?["view"]:["view","add","edit"]:
   ["GM","Planner","Standard user","Finance"].includes(role)&&["planning","staffTiming"].includes(key)?role==="Finance"?["view"]:key==="planning"&&role==="GM"?["view","add","edit"]:["view","edit"]:
