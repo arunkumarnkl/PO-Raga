@@ -418,3 +418,40 @@
 .ops-event-fixed-content [data-event-save-status]{margin-right:auto;flex:1 1 160px;color:#111!important}
 @container (max-width:850px){.ops-event-fixed-content [data-ops-form="event"]{grid-template-columns:1fr}.ops-event-fixed-content [data-ops-form="event"]>*{grid-column:1/-1!important}}
 }
+
+
+/* Event Sheet responsive section layout. Screen only: document/PDF output,
+   form identity, field values, release actions and table markup are unchanged. */
+@media screen {
+ .ops-event-fixed-content [data-ops-form="event"]{align-items:start}
+ .ops-event-fixed-content [data-ops-form="event"]>:is([data-doc-section="information"],[data-doc-section="sessions"],[data-doc-section="itinerary"],[data-doc-section="setup"],[data-doc-section="suppliers"],[data-doc-section="food"],[data-doc-section="client"],[data-doc-section="finance"],[data-doc-section="prints"],[data-event-floor-only]){grid-column:1/-1}
+ .ops-event-fixed-content [data-ops-form="event"]>:is([data-doc-section="drinks"],[data-doc-section="staffing"],[data-doc-section="instructions"],[data-doc-section="personalisation"],[data-doc-section="orders"],[data-doc-section="kitchen"]){grid-column:auto}
+ .ops-event-fixed-content .ops-event-document-section[data-doc-section]{container-name:event-sheet-section;container-type:inline-size}
+ .ops-event-fixed-content .ops-event-document-section[data-doc-section] .ops-work-fields{grid-template-columns:minmax(0,1fr);gap:5px 12px;align-items:start;margin:5px 0}
+ .ops-event-fixed-content .ops-event-document-section[data-doc-section] .ops-inline-menu-grid{grid-template-columns:minmax(0,1fr)}
+ .ops-event-fixed-content .ops-event-document-section[data-doc-section] :is(.ops-work-fields,.ops-inline-menu-grid)>*{min-width:0}
+ .ops-event-fixed-content .ops-event-document-section[data-doc-section] .ops-work-full{grid-column:1/-1}
+ .ops-event-fixed-content .ops-event-document-section[data-doc-section] .ops-work-fields label{overflow-wrap:anywhere}
+ .ops-event-fixed-content .ops-event-document-section[data-doc-section] .ops-work-fields :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;box-sizing:border-box;min-width:0;max-width:100%}
+ .ops-event-fixed-content .ops-event-document-section[data-doc-section] .ops-work-fields :is(input[type=checkbox],input[type=radio]){width:auto}
+ .ops-event-fixed-content .ops-event-document-section :is(.ops-table-scroll,.ops-work-grid){max-width:100%;overflow-x:auto}
+ @container event-sheet-section (min-width:420px){
+  .ops-event-fixed-content .ops-event-document-section[data-doc-section] :is(.ops-work-fields,.ops-inline-menu-grid){grid-template-columns:repeat(2,minmax(0,1fr))}
+ }
+ @container event-sheet-section (min-width:690px){
+  .ops-event-fixed-content .ops-event-document-section[data-doc-section] :is(.ops-work-fields,.ops-inline-menu-grid){grid-template-columns:repeat(3,minmax(0,1fr))}
+ }
+ @container (min-width:1250px){
+  .ops-event-fixed-content [data-ops-form="event"]{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .ops-event-fixed-content [data-ops-form="event"]>:is([data-doc-section="drinks"],[data-doc-section="staffing"]){grid-column:span 3}
+  .ops-event-fixed-content [data-ops-form="event"]>:is([data-doc-section="instructions"],[data-doc-section="personalisation"],[data-doc-section="client"]){grid-column:span 2}
+  .ops-event-fixed-content [data-ops-form="event"]>:is([data-doc-section="orders"],[data-doc-section="kitchen"]){grid-column:span 3}
+ }
+ @container (min-width:1500px){
+  .ops-event-fixed-content [data-ops-form="event"]>:is([data-doc-section="orders"],[data-doc-section="kitchen"],[data-doc-section="finance"]){grid-column:span 2}
+ }
+ @container (max-width:850px){
+  .ops-event-fixed-content [data-ops-form="event"]{grid-template-columns:minmax(0,1fr)}
+  .ops-event-fixed-content [data-ops-form="event"]>*{grid-column:1/-1!important}
+ }
+}
