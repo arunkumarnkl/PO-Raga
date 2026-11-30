@@ -756,3 +756,30 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  @media(max-width:900px){:host([data-ops-unified="true"]) :is(.ops-staffing-queue,.ops-po-queue,.staff-workbench-summary){grid-template-columns:minmax(0,1fr)}}
  @media(max-width:540px){:host([data-ops-unified="true"]) :is(.ops-queue-row,.ops-po-queue-row){grid-template-columns:minmax(0,1fr)} :host([data-ops-unified="true"]) .cclg-layout>nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 }
+
+
+/* Unified sage emerald for the isolated Planning and Staffing workspace. */
+@media screen{
+ :root[data-po-theme="sage"],:host([data-po-theme="sage"]){
+  --navy:#064E3B;--blue:#059669;--pale:#D1FAE5;--grid:#CDE7DC;--line:#CDE7DC;
+  --text:#111827;--muted:#1E3A2F;--paper:#FFFFFF;background:#F1F8F5;color:#111827;
+ }
+ :host([data-ops-unified="true"][data-po-theme="sage"]){
+  --plan-bg:#F1F8F5;--plan-surface:#FFFFFF;--plan-soft:#D1FAE5;--plan-border:#CDE7DC;
+  --plan-text:#111827;--plan-muted:#1E3A2F;--plan-action:#059669;--plan-action-text:#111827;
+  --plan-field:#FFFFFF;--plan-field-text:#111827;--plan-field-border:#CDE7DC;--ops-planning-accent:#059669;
+  --navy:#064E3B;--blue:#059669;--pale:#D1FAE5;
+ }
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(h1,h2){color:#064E3B!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(h3,h4,h5,label,legend,summary){color:#1E3A2F!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(.panel,.grid,.annual-month,dialog,.drawer-header,fieldset,.tablewrap){background:#FFFFFF!important;border-color:#CDE7DC!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(th,.section td,.staff-group-heading th,.cclg-category th){background:#D1FAE5!important;color:#064E3B!important;font-weight:700;border:0!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) tbody>tr>td{background:#FFFFFF!important;color:#111827!important;border:0!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) tbody>tr:nth-child(even)>td{background:#F7FCF9!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) tbody>tr:hover>td{background:#E6F7F0!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(nav button,.staff-planner-tabs button,.cclg-session-tabs button){background:#FFFFFF!important;color:#374151!important;border-color:#CDE7DC!important}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(button.primary,button[aria-current="page"],button[aria-current="step"],button[aria-pressed="true"],button[aria-selected="true"]){background:#059669!important;color:#111827!important;border-color:#059669!important;font-weight:700}
+ :host([data-ops-unified="true"]) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]),select,textarea){border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;min-height:24px;padding:3px 5px!important;box-sizing:border-box}
+ :host([data-ops-unified="true"]) :is(input,select,textarea):focus-visible{outline:2px solid var(--plan-action,#064E3B)!important;outline-offset:1px}
+ :host([data-po-theme="sage"][data-ops-unified="true"]) :is(input,select,textarea):focus-visible{outline-color:#064E3B!important}
+}
