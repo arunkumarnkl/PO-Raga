@@ -899,6 +899,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   out+='<div class="ops-finance-kpis">'+[["Revised contract value",cash(totals("revisedSalePence"))],["Accepted extras",cash(totals("acceptedExtrasPence"))],["Proposed extras",cash(totals("pendingExtrasPence"))],["Outstanding receivables",cash(totals("outstandingPence"))]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+b+'</strong></div>').join("")+'</div>';
   const rows=list.map(e=>'<tr><td>'+esc(e.no||e.id)+'</td><td>'+esc(e.date)+'</td><td>'+esc(e.venue)+'</td><td>'+esc(e.planner)+'</td><td>'+esc(e.originalSalePence==null?"Not entered":cash(e.originalSalePence))+'</td><td>'+cash(e.acceptedExtrasPence)+'</td><td>'+cash(e.revisedSalePence)+'</td><td>'+cash(e.outstandingPence)+'</td></tr>');
   out+='<section class="ops-work-panel"><h3>Event financial overview</h3>'+table(["Event No","Date","Venue","Planner","Original contract","Accepted extras","Revised sale","Outstanding"],rows)+'</section>';
+  if(staffingPermission(getProfile(),"pettyCash"))out+='<section class="ops-work-panel" data-petty-cash></section>';
   if(!event())return out;
   if(staffingPermission(getProfile(),"financeStaffing"))out+='<section class="ops-work-panel" data-department-staffing="finance"></section>';
   out+='<section class="ops-work-panel"><h3>Planner additions for '+esc(event().no||event().id)+'</h3>'+extrasTable();
@@ -1441,6 +1442,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
   if(state.mode==="event"&&!state.eventQueue){installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);}
   installTaskOverview(root);
+  const cashbook=root.querySelector("[data-petty-cash]");
+  if(cashbook){
+   const profile=getProfile(),active=()=>cashbook.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
+   void import("./petty-cash-ui.mjs").then(m=>{if(active())m.mountPettyCash({host:cashbook,call,active});}).catch(e=>{if(active())cashbook.textContent=e.message;});
+  }
   const department=root.querySelector("[data-department-staffing]");
   if(department&&state.eventId){
    const id=state.eventId,mode=department.dataset.departmentStaffing,profile=getProfile();
