@@ -8,9 +8,9 @@ test("strict preference validation rejects arbitrary users and CSS values",()=>{
  assert.equal(validateAppearance({mode:"dark",density:"compact",accent:"url(x)"},true),null);
  assert.equal(validateAppearance({mode:"legacy",density:"compact"},false),null);
 });
-test("system is the new default, explicit account mode wins, and legacy is preserved",()=>{
+test("Inherited shared default is Sage Emerald; explicit personal mode and legacy remain supported",()=>{
  const defaults={mode:"system",density:"compact",accent:"#293c50"};
- assert.equal(resolvedAppearance({theme:"gold"},"workspace",{defaults,personal:{mode:"inherit",density:"inherit"}},true).theme,"dark");
+ assert.equal(resolvedAppearance({theme:"gold"},"workspace",{defaults,personal:{mode:"inherit",density:"inherit"}},true).theme,"sage");
  assert.equal(resolvedAppearance({theme:"gold"},"workspace",{defaults,personal:{mode:"light",density:"comfortable"}},true).density,"comfortable");
  assert.equal(resolvedAppearance({theme:"gold"},"workspace",{defaults:{...defaults,mode:"legacy"},personal:{mode:"inherit"}},true).theme,"gold");
 });
