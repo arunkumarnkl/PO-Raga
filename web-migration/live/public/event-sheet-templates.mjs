@@ -154,3 +154,28 @@ export function reuseEventSheetSections(source,active,selected=[]){
  // review and tasting remain unchanged; a material revision reopens approval.
  return result;
 }
+
+/* A cross-planner template is a structural projection, never the source sheet.
+   Free text may contain client or supplier identities, so do not expose it. */
+export function sharedEventTemplate(source,event){
+ const standardMeals=["Breakfast","Lunch","Reception","Dinner","Hi-Tea","Hi Tea","Late Night Snack","Late Night Snacks","Brunch","Canapés"];
+ const standardCourses=["Single Menu","Canapés","Starter","Main Course","Dessert","Live Station","Hi Tea","Late Night Snack","Drinks","Other"];
+ const standardStyles=["Buffet","Table service","Plated","Passed Canapés","Live Station","Thali","Bowl Food","Multi Stations","Others"];
+ const layouts=["Banquet","Round tables","Long tables","Theatre","Standing","Mixed","Other"];
+ const supplierKinds=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
+ const canonical=(list,v)=>list.find(x=>x.toLowerCase()===String(v||"").trim().toLowerCase())||"";
+ const rows=v=>Array.isArray(v)?v:[];
+ const meals=[...new Set(rows(event?.sessions).map(s=>canonical(standardMeals,s.name)).filter(Boolean))].map(name=>({name}));
+ const suggested=suggestEventSheet(event?.eventType,meals);
+ const hallSetup=rows(source?.hallSetup).flatMap(r=>{
+  const session=canonical(standardMeals,r.session),layout=canonical(layouts,r.layout);
+  if(!session&&!layout)return [];
+  return [{session,layout,activity:"",hall:"",tables:"",seating:"",stage:"",equipment:"",notes:""}];
+ }).slice(0,40);
+ const menus=rows(source?.menus).flatMap(r=>{
+  const session=canonical(standardMeals,r.session),course=canonical(standardCourses,r.course),servingType=canonical(standardStyles,r.servingType);
+  return session&&course&&servingType?[{session,course,servingType,dishes:[]}]:[];
+ }).slice(0,100);
+ const supplierPlan=[...new Set(rows(source?.supplierPlan).map(r=>canonical(supplierKinds,r.kind)).filter(Boolean))].map(kind=>({kind}));
+ return {itinerary:suggested.itinerary,hallSetup:hallSetup.length?hallSetup:suggested.hallSetup,menus,supplierPlan};
+}
