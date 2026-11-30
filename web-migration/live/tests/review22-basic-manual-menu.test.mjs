@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {basicPreview,moveBasicEntries} from '../public/menu-basic-workspace.mjs';
+const dish={id:'manual-basic-1',course:'Starter',manual:{name:'Custom starter',desc:'Sample',dietaryType:'vegetarian',allergens:['Milk'],mayContain:['Mustard'],reviewed:true}};
+test('manual dish uses local snapshot and keeps allergen declarations after category change',()=>{const p=basicPreview([],[dish],'half-a4');assert.equal(p.snapshot.items[0].name,'Custom starter');const moved=moveBasicEntries([],[dish],[0],'Dessert','half-a4');const q=basicPreview([],moved,'half-a4');assert.equal(q.snapshot.items[0].menuCourse,'Dessert');assert.deepEqual(q.snapshot.items[0].allergens,['Milk']);assert.deepEqual(q.snapshot.items[0].mayContain,['Mustard']);});
+test('unreviewed manual dish is rejected',()=>assert.throws(()=>basicPreview([],[{...dish,manual:{...dish.manual,reviewed:false}}],'half-a4'),/Review/));

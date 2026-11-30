@@ -385,11 +385,12 @@ document.addEventListener('submit',e=>e.preventDefault(),true);
 function readOnly(target){for(const el of target.querySelectorAll('[contenteditable]'))el.setAttribute('contenteditable','false');target.inert=true;}
 // Native renderer nodes are regenerated after every style change. Reapply the same
 // narrow editing policy every time, including after the original event handlers.
-const canEditCanvas=()=>printStudio&&editing&&!printReviewOnly&&linkedRevision!==null&&selector.value!=='summary';
+const canEditCanvas=()=>printStudio&&editing&&!printReviewOnly&&(linkedRevision!==null||draftProof)&&selector.value!=='summary';
 function enableDraftCanvas(){
  if(!canEditCanvas()){readOnly(paper);return;}
  paper.inert=false;
  for(const n of paper.querySelectorAll('[contenteditable]')){
+  if(!n.dataset.printCopy&&n.getAttribute('onblur')?.includes('state.design.menuHeading='))n.dataset.printCopy='menuHeading';
   const key=n.dataset.printCopy;
   n.setAttribute('contenteditable',['printEventTitle','clientCoupleTitle','tableMenuHeading','menuHeading'].includes(key)?'plaintext-only':'false');
   if(key){n.removeAttribute('oninput');n.removeAttribute('onblur');n.title='Edit printed heading only';}
@@ -472,9 +473,10 @@ if(peer&&validNonce(nonce)){
    }
    const standalone=typeof envelope.standaloneFormat==='string'&&[...selector.options].some(o=>o.value===envelope.standaloneFormat&&o.value!=='summary');
    if(standalone){
-    basic.hidden=false;pro.hidden=true;designMode='basic';saveButton.hidden=true;saveStatus.textContent='Standalone Basic preview — not saved or approved.';$('lab-file').disabled=true;
+    workView='style';lastFormat=envelope.standaloneFormat;
+    basic.hidden=false;pro.hidden=true;designMode='basic';saveButton.hidden=true;editing=true;saveStatus.textContent='Standalone Basic preview — not saved or approved.';$('lab-file').disabled=true;
     for(const option of selector.options)option.hidden=option.value!=='summary'&&option.value!==envelope.standaloneFormat;
-    selector.value=envelope.standaloneFormat;draw();
+    selector.value=envelope.standaloneFormat;draw();proofControls();
    }else{basic.hidden=true;pro.hidden=false;designMode='pro';}
    if(Number.isSafeInteger(envelope?.draftRevision)&&envelope.draftRevision>=0){
     linkedRevision=envelope.draftRevision;saveButton.disabled=false;$('lab-file').disabled=true;
