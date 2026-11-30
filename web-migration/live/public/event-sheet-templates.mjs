@@ -167,6 +167,15 @@ export function sharedEventTemplate(source,event){
  const rows=v=>Array.isArray(v)?v:[];
  const meals=[...new Set(rows(event?.sessions).map(s=>canonical(standardMeals,s.name)).filter(Boolean))].map(name=>({name}));
  const suggested=suggestEventSheet(event?.eventType,meals);
+ // Preserve recognised historical activities in their original order. Unknown
+ // free text is replaced by a generic review task, never copied across planners.
+ const knownActivities=[...new Set(Object.keys(patterns).flatMap(type=>patterns[type].schedule).concat(meals.map(s=>s.name+" service")))];
+ const teamNames=["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"];
+ const itinerary=rows(source?.itinerary).map(r=>({
+  activity:canonical(knownActivities,r.activity)||"Event activity — review requirements",
+  session:canonical(standardMeals,r.session),team:canonical(teamNames,r.team)||"Operations",
+  start:"",end:"",hall:"",notes:""
+ })).slice(0,80);
  const hallSetup=rows(source?.hallSetup).flatMap(r=>{
   const session=canonical(standardMeals,r.session),layout=canonical(layouts,r.layout);
   if(!session&&!layout)return [];
@@ -177,5 +186,5 @@ export function sharedEventTemplate(source,event){
   return session&&course&&servingType?[{session,course,servingType,dishes:[]}]:[];
  }).slice(0,100);
  const supplierPlan=[...new Set(rows(source?.supplierPlan).map(r=>canonical(supplierKinds,r.kind)).filter(Boolean))].map(kind=>({kind}));
- return {itinerary:suggested.itinerary,hallSetup:hallSetup.length?hallSetup:suggested.hallSetup,menus,supplierPlan};
+ return {itinerary:itinerary.length?itinerary:suggested.itinerary,hallSetup:hallSetup.length?hallSetup:suggested.hallSetup,menus,supplierPlan};
 }
