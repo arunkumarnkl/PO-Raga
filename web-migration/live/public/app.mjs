@@ -1,5 +1,5 @@
 import {can,canManage,ROLE_DESCRIPTIONS} from "./permissions.mjs";
-import {appearanceChoice,resolvedAppearance,readAppearance,saveAppearance} from "./appearance-preferences.mjs";
+import {resolvedAppearance} from "./appearance-preferences.mjs";
 import {mountPoUI} from "./po-ui.mjs";
 import {mountAdminUI} from "./admin-ui.mjs";
 import {mountOperationsDashboard} from "./operations-dashboard.mjs";
@@ -228,12 +228,11 @@ async function start(){
  try{const status=await call("/api/setup/status");show(status.needsSetup?"setup":"login");}
  catch(e){say(e.message);}
 }
-let appearanceSettings=null,themeScope="workspace",personalAppearance="inherit",accountAppearance=null;
-const deviceAppearance=window.matchMedia("(prefers-color-scheme: dark)");
-const appearanceStorage=()=>{try{return window.localStorage;}catch{return null;}};
+let appearanceSettings=null,themeScope="workspace",accountAppearance=null;
+
 function setThemeScope(scope=themeScope){
  themeScope=scope;
- const {theme,density,accent}=resolvedAppearance(appearanceSettings,scope,accountAppearance,deviceAppearance.matches,personalAppearance);
+ const {theme,density,accent}=resolvedAppearance(appearanceSettings,scope,accountAppearance);
  const page=document.documentElement;page.dataset.poTheme=theme;page.dataset.poDensity=density;page.style.setProperty("--review-accent",accent);
  const host=$("planning-host");if(host){host.dataset.poTheme=theme;host.dataset.poDensity=density;host.dataset.opsUnified="true";}
 }
@@ -242,25 +241,21 @@ function applyWorkspaceAppearance(settings){
  poUI.setNavigation(settings?.navigation);
  setThemeScope();
 }
-deviceAppearance.addEventListener("change",()=>{if(signedIn)setThemeScope();});
 function showAccountAppearance(data){
  accountAppearance=data?.defaults&&data?.personal?data:null;
- if(accountAppearance)personalAppearance=appearanceChoice(accountAppearance.personal.mode);
- $("personal-appearance").value=personalAppearance;
  $("personal-density").value=accountAppearance?.personal?.density||"inherit";
  $("personal-density").disabled=!accountAppearance;
  setThemeScope();
 }
 async function updatePersonalAppearance(){
  if(!signedIn)return;
- const owner=signedIn,mode=appearanceChoice($("personal-appearance").value),density=$("personal-density").value;
- if(!accountAppearance){personalAppearance=mode;const saved=saveAppearance(appearanceStorage(),owner.username,mode);setThemeScope();say(saved?"Device preference saved. Account synchronisation unavailable.":"Appearance applied for this session. Storage unavailable.");return;}
- $("personal-appearance").disabled=$("personal-density").disabled=true;
+ const owner=signedIn,mode="inherit",density=$("personal-density").value;
+ if(!accountAppearance)return;
+ $("personal-density").disabled=true;
  try{const data=await call("/api/appearance","POST",{mode,density});if(signedIn!==owner)return;showAccountAppearance(data);}
  catch(e){if(signedIn===owner){showAccountAppearance(accountAppearance);say(e.message);}}
- finally{if(signedIn===owner){$("personal-appearance").disabled=false;$("personal-density").disabled=!accountAppearance;}}
+ finally{if(signedIn===owner)$("personal-density").disabled=!accountAppearance;}
 }
-$("personal-appearance")?.addEventListener("change",updatePersonalAppearance);
 $("personal-density")?.addEventListener("change",updatePersonalAppearance);
 let selectedHistoryKind="CCLG",planningUI=null,planningMountPromise=null,planningEpoch=0;
 function resetPlanningWorkspace(){
@@ -284,7 +279,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
    if(!planningMountPromise){
     planningMountPromise=(async()=>{
      const host=$("planning-host"),shadow=host.shadowRoot||host.attachShadow({mode:"open"});
-     host.dataset.poTheme=document.documentElement.dataset.poTheme||"grey";
+     host.dataset.poTheme=document.documentElement.dataset.poTheme||"sage";
      host.dataset.opsUnified="true";
      if(!shadow.querySelector("link[data-planning-style]")){
       const link=document.createElement("link");link.rel="stylesheet";link.href="/planning.css";link.dataset.planningStyle="true";shadow.append(link);
@@ -378,9 +373,8 @@ async function showProfile(profile){
   call("/api/appearance").catch(()=>null)
  ]);
  if(signedIn!==profile)return;
- personalAppearance=readAppearance(appearanceStorage(),profile.username);
  applyWorkspaceAppearance(appearance);
- $("personal-appearance").disabled=false;showAccountAppearance(accountPrefs);
+ showAccountAppearance(accountPrefs);
  profile.portfolioRole=portfolioRole;
  $("open-portfolio").hidden=true;
  for(const node of document.querySelectorAll('[data-ops-target="open-portfolio"]'))node.hidden=true;
@@ -601,13 +595,13 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();foodBook.invalidate();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;personalAppearance="inherit";accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();foodBook.invalidate();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
 $("logout").addEventListener("click",async()=>{
- try{await call("/api/auth/logout","POST",{});showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;personalAppearance="inherit";accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
+ try{await call("/api/auth/logout","POST",{});showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
 $("open-dashboard").addEventListener("click",()=>openDashboardHome());
