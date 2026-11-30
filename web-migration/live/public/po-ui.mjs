@@ -455,7 +455,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     if(!products.length&&!existing.length)continue;
     const section=el("tbody");table.append(section);
     const header=el("tr"),label=el("th"),controls=el("div");
-    header.className="po-category-header";label.colSpan=10;label.scope="rowgroup";controls.className="po-category-tools";
+    header.className="po-category-header";label.colSpan=9;label.scope="rowgroup";controls.className="po-category-tools";
     const open=!!search||(!collapsedCategories.has(key)&&(existing.length>0||expandedCategories.has(key)||category===name));
     const toggle=action((open?"▾ ":"▸ ")+categoryText(name)+(existing.length?" · "+existing.length:""),()=>{
      if(open){collapsedCategories.add(key);expandedCategories.delete(key);}else{collapsedCategories.delete(key);expandedCategories.add(key);}renderTable();$("po-category-toggle-"+idx)?.focus();
@@ -612,7 +612,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     collapsedCategories.delete(destination);expandedCategories.add(destination);
     changedOrder();
    });
-   line.append(text);
+   line.append(select,text);
    const reset=el("button","Reset");reset.type="button";reset.className="po-row-reset secondary";reset.setAttribute("aria-label","Reset all edits for "+row.ingredient);reset.disabled=!edited(row.id);
    reset.addEventListener("click",()=>{delete mealOverrides[row.id];delete mealColumnOverrides[row.id];delete componentOverrides[row.id];delete quantityOverrides[row.id];delete sourceOverrides[row.id];delete sourceAllocation[row.id];markUnsaved();scheduleCalculation();});
    details.append(reset);
@@ -634,7 +634,6 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    const calculated=el("td",row.pending?"—":String(row.computed??"—"));calculated.className="po-calculated-total";calculated.dataset.label="Total calc.";tr.append(calculated);
    tr.append(makeInput(row,"Order Qty",row.quantity));
    const unitCell=el("td",row.unit||"—");unitCell.className="po-unit-col";unitCell.dataset.label="Unit";tr.append(unitCell);
-   const sourceCell=el("td");sourceCell.className="po-source-col";sourceCell.dataset.label="Supplier / source";sourceCell.append(select);tr.append(sourceCell);
    const actions=el("td");actions.className="po-row-action";
    const remove=action(isExcluded?"Restore":"Remove",()=>{
     if(isExcluded){delete quantityOverrides[row.id];changedOrder();}
