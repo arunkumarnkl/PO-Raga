@@ -1,3 +1,4 @@
+import {documentIcon} from "./document-export.mjs";
 import {can as staffingPermission} from "./permissions.mjs";
 import {combineTaskSummaries,sameSummaryScope,taskMatchesStatus} from "./task-overview-summary.mjs";
 function approvalResultMessage(result,fallback){if(result?.status!=="Final")return fallback;const email=result.handover?.email;return "Final Event Sheet approved."+(email?.submitted?" "+email.submitted+" departmental email(s) submitted to Gmail.":"")+(email?.review||email?.reason?" Review departmental email status.":"");}
@@ -1481,7 +1482,20 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'">'+html+'</div>';
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
-  if(state.mode==="event"&&!state.eventQueue){installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);}
+  if(state.mode==="event"&&!state.eventQueue){
+   installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);
+   for(const control of root.querySelectorAll('button[data-ops-action^="print-event-sheet:"],button[data-ops-action^="seating-print-"]')){
+    const label=control.textContent.trim(),kind=control.dataset.opsAction;
+    control.title=label+" — open print, PDF and Word options";control.setAttribute("aria-label",control.title);
+    control.classList.add("ops-document-icon");
+    control.innerHTML=documentIcon("print");
+    if(control.closest("[data-event-print-options]")){
+     const name=document.createElement("span");name.textContent=label.replace(/ PDF$/,"");control.append(name);
+    }else if(control.closest("[data-seating-print]")||control.closest("[data-floor-print-shortcuts]")){
+     const name=document.createElement("span");name.textContent=label.replace(/^Print /,"").replace(/ \(A4\)$/,"");control.append(name);
+    }
+   }
+  }
   installTaskOverview(root);
   const kitchenItems=root.querySelector("[data-kitchen-requirements]");
   if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:mode==="dispatch",zoneFilter:kitchenItems.dataset.zoneFilter||""});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
