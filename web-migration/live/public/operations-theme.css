@@ -1212,3 +1212,28 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-fixed-nav button{
 body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section :is(input:not([type=checkbox]),select,textarea){background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important}
 body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section :is(input,select,textarea,button):disabled{opacity:.75!important;color:#444!important;-webkit-text-fill-color:#444!important;background:#f3f4f6!important}
 }
+
+
+/* Event Sheet desktop canvas: override the global 480px sign-in form cap.
+   Screen only; preserve native checkbox/radio controls and focus indication. */
+@media screen{
+ body.ops-unified #workspace #ops-event-workspace:not([hidden]){width:100%;max-width:none;padding:8px 12px!important;min-width:0}
+ body.ops-unified #workspace #ops-event-workspace :is(.ops-event-sheet-layout,.ops-event-fixed-shell,.ops-event-fixed-content,[data-event-main-form],[data-ops-form="event"]){width:100%;max-width:none!important;min-width:0;box-sizing:border-box;margin:0}
+ body.ops-unified #workspace #ops-event-workspace [data-ops-form="event"]{gap:8px;align-items:start}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-content [data-ops-form="event"]>*{min-width:0}
+ body.ops-unified #workspace #ops-event-workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]),select,textarea){border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;color:#111!important;-webkit-text-fill-color:#111!important;padding:3px 4px!important;min-height:24px;max-width:100%;font-size:12px!important}
+ body.ops-unified #workspace #ops-event-workspace :is(input,select,textarea):focus-visible{outline:2px solid #24527a!important;outline-offset:1px}
+ body.ops-unified #workspace #ops-event-workspace :is(input,select,textarea):disabled{opacity:.65}
+ body.ops-unified #workspace #ops-event-workspace .ops-work-grid :is(th,td){border:0!important;padding:4px 5px!important;vertical-align:middle}
+ body.ops-unified #workspace #ops-event-workspace .ops-work-grid table{width:100%}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-line-table input{width:100%;box-sizing:border-box}
+ body.ops-unified #workspace #ops-event-workspace .ops-work-grid{overflow-x:auto;max-width:100%;min-width:0}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-section-head{gap:4px}
+ body.ops-unified #workspace #ops-event-workspace .ops-document-icon{display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px;padding:3px!important;border:0!important;background:transparent!important;color:#142c43!important}
+ body.ops-unified #workspace #ops-event-workspace .ops-document-icon svg{width:17px;height:17px;stroke:currentColor;fill:none}
+ body.ops-unified #workspace #ops-event-workspace .ops-document-icon:focus-visible{outline:2px solid #24527a!important}
+ body.ops-unified #workspace #ops-event-workspace .ops-document-icon:disabled{opacity:.4}
+}
+@media screen and (min-width:741px){
+ body.ops-unified:has(#ops-event-workspace:not([hidden])) main{max-width:none;width:100%;padding-inline:0}
+}
