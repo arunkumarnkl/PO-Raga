@@ -1065,7 +1065,7 @@ test("Staffing master changes require an explicit admin directory edit; normal s
  }finally{sql.close();}
 });
 
-test("Agency rates, multiple kitchen shifts and canonical bar allocations survive saves and stay private",async()=>{
+test("Agency rates and historical Kitchen rows stay private and protected from Operations writes",async()=>{
  const {sql,request}=await fixture(),M=globalThis.WeeklyMethod;
  try{
   await planners(request);
@@ -1074,6 +1074,21 @@ test("Agency rates, multiple kitchen shifts and canonical bar allocations surviv
   const e={...event(doc.state),staffing:{teamId:"floor-agency",status:"Planned",counts:{"Bar staff":2,Bartender:3,"Kitchen Porter":2,Chef:2},roleAgencies:{"Bar staff":"bar-agency","Kitchen Porter":"bar-agency"},chefAssignments:[{agencyId:"bar-agency",count:1,name:"",shift:"Single"},{agencyId:"bar-agency",count:1,name:"",shift:"Double"}]},barShifts:[{label:"Legacy bar",role:"Bartender",count:5,start:"17:00",end:"23:00",breakMinutes:30}],specialShifts:[{label:"Kitchen 1",role:"Kitchen Porter",count:1,agencyId:"bar-agency",start:"12:00",end:"18:00",breakMinutes:30},{label:"Kitchen 2",role:"Kitchen Porter",count:1,agencyId:"bar-agency",start:"18:00",end:"00:00",breakMinutes:30}]};
   doc.state.events.push(e);
   assert.equal((await save(request,doc,ROOT,true)).status,200);
+  doc=await load(request);
+  assert.equal(doc.state.events[0].staffing.chefAssignments.length,0,"Operations cannot create legacy Chef allocations");
+  assert.equal(doc.state.events[0].specialShifts.length,0,"Operations cannot create legacy Porter shifts");
+  // Simulate records already present before the department split, without weakening the write guard.
+  const stored=JSON.parse(sql.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").get().payload);
+  const legacy=stored.events[0];
+  legacy.staffing.chefAssignments=e.staffing.chefAssignments;
+  legacy.staffing.counts.Chef=2;legacy.staffing.counts["Kitchen Porter"]=2;
+  legacy.staffing.roleAgencies["Kitchen Porter"]="bar-agency";legacy.specialShifts=e.specialShifts;
+  sql.prepare("UPDATE weekly_planning_state SET payload=? WHERE singleton=1").run(JSON.stringify(stored));
+  doc=await load(request);
+  doc.state.events[0].staffing.chefAssignments=[];
+  doc.state.events[0].staffing.counts.Chef=99;
+  doc.state.events[0].specialShifts=[];
+  assert.equal((await save(request,doc)).status,200);
   doc=await load(request);
   const bar=doc.state.teams.find(t=>t.id==="bar-agency"),saved=doc.state.events[0];
   assert.deepEqual(bar.roles,["Bar staff","Kitchen Porter","Chef"]);

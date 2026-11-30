@@ -453,6 +453,7 @@ function bindStaffingControls(frm){
   frm.elements.agency.addEventListener("change",managers);
   frm.elements.manager.addEventListener("change",showRate);
   frm.elements.managerShift.addEventListener("change",showRate);
+  frm.elements.staffingPlanner?.addEventListener("change",()=>{frm.elements.plannerPayShift.value="";});
   managers();
 }
 function po(e,{applyLatest=false}={}){
