@@ -97,4 +97,4 @@ export function can(profile,feature,action="view"){
  const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:["eventSheets","reports","batchAssign","batchAssignOverwrite"].includes(feature)?defaults(role)[feature]:[];
  return allowed.includes("view")&&allowed.includes(action)&&(feature!=="supplierCataloguePrices"||can(profile,"supplierCatalogue",action))&&(feature!=="word"||matrix.orders?.includes("view"))&&(feature!=="kitchenStaffing"||can(profile,"kitchenDashboard"))&&(feature!=="reports"||can(profile,"planning"))&&(feature!=="batchAssign"||can(profile,"planning",action))&&(feature!=="batchAssignOverwrite"||can(profile,"batchAssign","edit"));
 }
-export const canManage=profile=>["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuClients","menuAdmin","accounts"].some(feature=>can(profile,feature));
+export const canManage=profile=>["supplierCatalogue","recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuClients","menuAdmin","accounts"].some(feature=>can(profile,feature));

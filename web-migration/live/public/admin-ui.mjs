@@ -126,7 +126,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const panes=["vendors","ingredients","additional","recipes","formulas","menustudio","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?["menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ const paneAllowed=tab=>["company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?["menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):tab==="ingredients"?allowed("ingredients")||allowed("supplierCatalogue"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null,activeProductView="catalogue";
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
@@ -964,16 +964,21 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  }
  async function showProductView(view){
   if(view==="routing"&&getProfile()?.role!=="Admin")return;
-  activeProductView=view==="routing"?"routing":"catalogue";
-  const catalogue=$("admin-product-catalogue-panel"),routing=$("ops-routing-workspace");
-  catalogue.hidden=activeProductView!=="catalogue";
-  routing.hidden=activeProductView!=="routing";
+  if(view==="supplier"&&!allowed("supplierCatalogue"))return;
+  if(view==="catalogue"&&!allowed("ingredients"))view="supplier";
+  activeProductView=["routing","supplier"].includes(view)?view:"catalogue";
+  const catalogue=$("admin-product-catalogue-panel"),routing=$("ops-routing-workspace"),offers=$("admin-supplier-catalogue-panel");
+  catalogue.hidden=activeProductView!=="catalogue";routing.hidden=activeProductView!=="routing";offers.hidden=activeProductView!=="supplier";
   for(const button of document.querySelectorAll("[data-product-view]")){
-   button.hidden=button.dataset.productView==="routing"&&getProfile()?.role!=="Admin";
-   button.setAttribute("aria-pressed",String(button.dataset.productView===activeProductView));
+   const v=button.dataset.productView;
+   button.hidden=v==="routing"?getProfile()?.role!=="Admin":v==="supplier"?!allowed("supplierCatalogue"):!allowed("ingredients");
+   button.setAttribute("aria-pressed",String(v===activeProductView));
   }
   if(activeProductView==="routing")await onRoutingOpen();
-  else await showDataset("ingredients",parentFor("ingredients"));
+  else if(activeProductView==="supplier"){
+   const profile=getProfile(),active=()=>activeTab==="ingredients"&&activeProductView==="supplier"&&!$("admin-studio").hidden&&profile===getProfile();
+   const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active});
+  }else await showDataset("ingredients",parentFor("ingredients"));
  }
  async function showTab(tab){
   if(!panes.includes(tab)||!paneAllowed(tab))return;
@@ -1019,7 +1024,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }
   if(pane==="ingredients"){
    if(view==="routing"&&getProfile()?.role!=="Admin")return status("Routing settings require administrator access.",true);
-   activeProductView=view==="routing"?"routing":"catalogue";
+   activeProductView=["routing","supplier"].includes(view)?view:"catalogue";
   }
   showTool("admin-studio");
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);

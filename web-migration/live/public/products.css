@@ -39,3 +39,12 @@
 #admin-ingredient-editor .product-batch-preview{font-size:11px;padding:6px 8px;margin-top:6px;background:var(--ui-soft,#edf3ed);border-radius:5px;color:var(--ui-text,#173729)}
 #admin-ingredient-editor .product-batch-preview ul{margin:4px 0;padding-left:18px;max-height:150px;overflow:auto}
 #admin-ingredient-editor .product-batch-preview li{margin:2px 0;overflow-wrap:anywhere}
+
+/* Supplier CCLG table: local horizontal scroll, no cell borders or body background. */
+#admin-supplier-catalogue-panel{min-width:0;max-width:100%}
+.cclg-catalogue-scroll{max-width:100%;overflow-x:auto}
+.cclg-catalogue-table{width:100%;border-collapse:collapse;background:none;color:var(--ui-text,#111);font-size:12px}
+.cclg-catalogue-table :is(th,td){border:0!important;padding:4px 6px;text-align:left;vertical-align:middle;white-space:nowrap}
+.cclg-catalogue-table :is(input,select,button){box-sizing:border-box;min-height:26px;height:26px;margin:0;padding:2px 5px;font-size:12px;width:auto;max-width:170px}
+.cclg-catalogue-table input[type=number]{max-width:86px}
+.cclg-catalogue-table td:last-child button+button{margin-left:4px}
