@@ -1090,40 +1090,54 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const rows=(await db.prepare("SELECT event_id,revision,status FROM ops_event_sheet ORDER BY updated_at DESC LIMIT 1300").all()).results||[];
   const matches=rows.flatMap(row=>{
    const e=events.get(row.event_id);
-   if(!e||e.id===exclude)return [];
+   if(!e||e.id===exclude||!e.date||target.date&&e.date>=target.date)return [];
    const venue=venues.get(e.venueId)||"";
    const own=canPlannerEdit(session,access,e);
    const label=[own?e.no:"",own?e.title:"",e.date,venue,e.eventType,...(e.sessions||[]).map(s=>s.name)].join(" ").toLowerCase();
    if(q&&!label.includes(q))return [];
-   if(!q&&target?.date&&e.date>=target.date)return [];
    const candidateSessions=profile(e),overlap=[...candidateSessions].filter(n=>targetSessions.has(n)).length;
    const sameType=!!normal(target?.eventType)&&normal(target.eventType)===normal(e.eventType);
    const sameVenue=!!target?.venueId&&target.venueId===e.venueId;
    const sameSessions=overlap>0&&overlap===targetSessions.size&&overlap===candidateSessions.size;
    const matchReasons=[sameType?"Same event type":"",sameVenue?"Same venue":"",sameSessions?"Same meal sessions":overlap?overlap+" matching meal(s)":""].filter(Boolean);
-   const matchScore=(sameType?5:0)+(sameVenue?4:0)+(sameSessions?3:overlap?1:0);
+   const matchScore=(sameVenue?100:0)+(sameType?5:0)+(sameSessions?3:overlap?1:0);
+   const mealNames=(e.sessions||[]).map(s=>String(s.name||"")).filter(n=>/^(breakfast|lunch|reception|dinner|hi[ -]?tea|late night snacks?|brunch|canapés)$/i.test(n));
    return [{eventId:e.id,eventNo:own?e.no||"":"",date:e.date,title:own?e.title||"":"Shared event template",
-    eventType:e.eventType||"",venue,status:row.status,revision:row.revision,matchScore,matchReasons,sharedTemplate:!own}];
+    eventType:e.eventType||"",venue,status:row.status,revision:row.revision,matchScore,matchReasons,sharedTemplate:!own,
+    profileKey:JSON.stringify([e.venueId||"",normal(e.eventType),[...candidateSessions].sort()]),mealNames,sameVenue}];
   });
-  if(!q&&target)matches.sort((a,b)=>b.matchScore-a.matchScore||String(b.date).localeCompare(String(a.date)));
-  return reply({ok:true,sources:matches.slice(0,100)});
+  matches.sort((a,b)=>b.matchScore-a.matchScore||String(b.date).localeCompare(String(a.date)));
+  // Build venue profiles from saved past records on demand. No extra database
+  // records, cross-planner edits or new approval state are introduced.
+  const grouped=new Map();
+  for(const m of matches){
+   if(!m.profileKey)continue;
+   const previous=grouped.get(m.profileKey);
+   if(!previous){grouped.set(m.profileKey,{...m,recordCount:1});continue;}
+   const count=previous.recordCount+1;
+   if(m.status==="Final"&&previous.status!=="Final")grouped.set(m.profileKey,{...m,recordCount:count});
+   else previous.recordCount=count;
+  }
+  const sources=q?matches:[...grouped.values()].map(m=>({...m,venueProfile:true,title:"Venue template"}));
+  return reply({ok:true,sources:sources.slice(0,100).map(({profileKey,...m})=>m)});
  }
  const copyPath=path.match(/^\/api\/ops\/event-sheet\/copy-source\/([a-z0-9-]{1,64})$/i);
  if(copyPath&&method==="GET"){
   if(!["Planner","OPM"].includes(access.role)||!permitted(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
   const rec=await state(db),target=(rec.data.events||[]).find(e=>e.id===u.searchParams.get("target")),sourceEvent=(rec.data.events||[]).find(e=>e.id===copyPath[1]);
   if(!target||!canPlannerEdit(session,access,target))return fail("ROLE_FORBIDDEN",403);
-  if(!sourceEvent||sourceEvent.id===target.id)return fail("EVENT_NOT_FOUND",404);
+  if(!sourceEvent||sourceEvent.id===target.id||!sourceEvent.date||target.date&&sourceEvent.date>=target.date)return fail("EVENT_NOT_FOUND",404);
   const row=await db.prepare("SELECT payload,revision,status FROM ops_event_sheet WHERE event_id=?").bind(copyPath[1]).first();
   if(!row)return fail("SOURCE_EVENT_SHEET_NOT_FOUND",404);
   const own=canPlannerEdit(session,access,sourceEvent);
   const original=JSON.parse(row.payload||"{}");
   // Shared templates expose only structural, non-personal information.
   const shared=sharedEventTemplate(original,sourceEvent);
-  const safe=reuseEventSheetSections(own?original:shared,{},REUSABLE_SHEET_SECTIONS.map(x=>x.key));
+  const isProfile=u.searchParams.get("profile")==="1";
+  const safe=reuseEventSheetSections(own&&!isProfile?original:shared,{},REUSABLE_SHEET_SECTIONS.map(x=>x.key));
   return reply({ok:true,source:{eventId:copyPath[1],eventNo:own?sourceEvent.no||"":"",
-   date:sourceEvent.date,title:own?sourceEvent.title||"":"Shared event template",status:row.status,sharedTemplate:!own},
-   sections:REUSABLE_SHEET_SECTIONS,data:safe});
+   date:sourceEvent.date,title:isProfile?"Venue template":own?sourceEvent.title||"":"Shared event template",status:row.status,sharedTemplate:!own||isProfile},
+   sections:own&&!isProfile?REUSABLE_SHEET_SECTIONS:REUSABLE_SHEET_SECTIONS.filter(x=>x.key!=="notes"&&Array.isArray(safe[x.key])&&safe[x.key].length),data:safe});
  }
  // Client collaboration uses a dedicated environment capability, assigned-event
  // authorization and the existing CSRF gate above. No automatic approval.
