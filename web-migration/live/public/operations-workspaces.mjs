@@ -606,7 +606,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const hallMarkup=hallGroups.map(name=>{
    const session=origin.find(x=>x.name===name),hall=session?.hall||((session||!name)?data.eventInfo?.hall||e.hall||"":"");
    const heading=(name||"General / activity")+(hall?" · "+hall:"")+(session?.pax!=null?" · "+session.pax+" guests":"")+(name&&!session?" · Previous / unlinked session":"");
-   const drinks=session?drinksSessionList([session],data.approvedDrinksPackages):'<p class="ops-work-note">No linked meal drinks package.</p>';
+   const drinks=session?'<div data-approved-drinks-session="'+esc(session.name)+'">'+drinksSessionList([session],data.approvedDrinksPackages)+'</div>':'<p class="ops-work-note">No linked meal drinks package.</p>';
    const entries=halls.filter(x=>(x.session||"")===name);
    const renderRow=(x,i)=>{
     const venue=hallField("Meal / activity",'<select name="hallSession">'+opt("","General / activity",x.session||"")+optionList(sessionNames,x.session)+'</select>')+
@@ -685,7 +685,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Packages, Staffing &amp; Department Handover</summary>'+
    '<p class="ops-work-note">Guest counts, drink packages and staffing status are already held in Planning. Editing the notes below does not change the linked Drinks/CCLG POs or staffing calculations.</p>'+
    table(["Meal","Guests","Hall","Drinks package"],previewSessions)+
-   drinksSessionList(origin,data.approvedDrinksPackages)+
+   '<div data-inline-approved-drinks>'+drinksSessionList(origin,data.approvedDrinksPackages)+'</div>'+
+   '<div data-event-package-picker></div>'+
    '<button type="button" data-ops-action="open-drinks-package-planner">Plan / approve drinks packages</button>'+
    '<div class="ops-work-actions"><button type="button" data-ops-action="print-event-sheet:drinks-package"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Drinks Package (A4)</button></div>'+
    '<p class="ops-work-note"><strong>Staffing status:</strong> '+esc(source.staffing?.status||"Not set")+(counts?' · '+counts:"")+'</p>'+
@@ -1488,6 +1489,20 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
   if(state.mode==="event"&&!state.eventQueue){
    installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);
+   const packageHost=root.querySelector("[data-event-package-picker]");
+   if(packageHost&&state.eventId){
+    const id=state.eventId,profile=getProfile(),sheet=state.sheet?.sheet;
+    const active=()=>packageHost.isConnected&&!root.hidden&&root===host()&&state.mode==="event"&&state.eventId===id&&getProfile()===profile;
+    void import("./drinks-package-ui.mjs").then(m=>{if(active())return m.mountEventPackagePicker({host:packageHost,eventId:id,call,active,locked:!!(sheet?.plannerApproved||sheet?.clientApproved||sheet?.status==="Final"),say,onApproved:async()=>{
+     const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
+     // Approval changes Planning packages, not the user's unsaved form fields.
+     state.sheet=fresh;timingClean=null;
+     const d=fresh.sheet?.data||{},sessions=d.eventInfo?.sessions||fresh.source?.sessions||event()?.sessions||[];
+     for(const el of root.querySelectorAll("[data-inline-approved-drinks]"))el.innerHTML=drinksSessionList(sessions,d.approvedDrinksPackages);
+     for(const el of root.querySelectorAll("[data-approved-drinks-session]"))el.innerHTML=drinksSessionList(sessions.filter(x=>x.name===el.dataset.approvedDrinksSession),d.approvedDrinksPackages);
+     await loadSectionProgress(root);
+    }});}).catch(e=>{if(active())packageHost.textContent=e.message;});
+   }
    for(const control of root.querySelectorAll('button[data-ops-action^="print-event-sheet:"],button[data-ops-action^="seating-print-"]')){
     const label=control.textContent.trim(),kind=control.dataset.opsAction;
     control.title=label+" — open print, PDF and Word options";control.setAttribute("aria-label",control.title);
@@ -1812,6 +1827,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     try{
      const previous=state.sectionProgress,m0=previous?.sections?.find(s=>s.id===section),u0=m0?.units?.find(u=>u.key===unitKey);
      if(!form||!previous?.canEdit||!m0||unitKey&&!u0)throw Error("Section editing unavailable.");
+     if(release&&section==="drinks"&&root.querySelector("[data-event-package-picker]")?.dataset.packagePending==="yes")throw Error("Save and approve the edited drinks packages before releasing this section.");
      // Linked food and drinks choices are saved in their source workspaces.
      // Release those saved snapshots without re-saving the legacy menu source.
      const save=!release||(!["food","drinks"].includes(section)&&state.sheet?.sheet?.status!=="Final");
