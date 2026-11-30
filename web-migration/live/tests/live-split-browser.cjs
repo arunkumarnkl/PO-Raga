@@ -711,6 +711,11 @@ async function verify(){
   assert.equal(await $('[data-po-summary="Breakfast"]').textContent(),"Breakfast · 140 guests · 14 tables");
   assert.equal(await $("#po-review-popout").isVisible(),false);
   assert.equal(await $("#po-review-inline").getByText("Review breakfast table juice",{exact:true}).count(),1);
+  // Calculation inputs are intentionally collapsed by default in the current UI.
+  // Use the actual review link to reveal and focus the unresolved juice input.
+  await $("#po-review-inline").getByRole("button",{name:"Review breakfast table juice",exact:true}).click();
+  assert.equal(await $("#po-calc-input-panel").isVisible(),true);
+  assert.equal(await $("#po-juice-Breakfast").evaluate(el=>el===document.activeElement),true);
   await $("#po-confirm-juices").click();
   assert.equal(await $("#po-review-inline").getByText("Review breakfast table juice",{exact:true}).count(),0);
   await $("#po-no-small-water").check();
