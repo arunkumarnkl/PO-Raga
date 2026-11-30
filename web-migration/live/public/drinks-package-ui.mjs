@@ -55,7 +55,15 @@ export function renderPackagePicker(root,model,initial={}){
  const initialAlcohol=available("alcohol").some(p=>p.id===initial.alcohol?.packageId)?initial.alcohol:null;
  const alcohol={type:"alcohol",session:"",select:{value:initialAlcohol?.packageId||""},groups:[],tableWine:null,content:alcoholChoices,cache:new Map()};picks.push(alcohol);
  const tierButtons=[];
- for(const p of [{id:"",name:"No alcohol package"},...available("alcohol")]){
+ const tierOptions=[{id:"",name:"No alcohol package"},...available("alcohol")];
+ let alcoholDropdown=null;
+ if(model.compactAlcohol){
+  tierGrid.hidden=true;
+  alcoholDropdown=select(alcoholArea,"Alcohol tier",tierOptions.map(p=>[p.id,p.name+(priceLabel(p)?" · "+priceLabel(p):"")]),alcohol.select.value);
+  alcoholDropdown.setAttribute("aria-label","Event-wide alcohol package");
+  alcoholDropdown.onchange=()=>change(alcohol,alcoholDropdown.value);
+ }
+ for(const p of tierOptions){
   const b=make("button");b.type="button";b.className="dp-tier";b.append(make("strong",p.name));
   if(priceLabel(p))b.append(make("small",priceLabel(p)));
   if(p.id){const highlights=p.groups.filter(g=>!g.fixed&&g.limit!==null).slice(0,4).map(g=>g.limit+" "+g.name).join(" · ");if(highlights)b.append(make("small",highlights));}
@@ -74,6 +82,7 @@ export function renderPackagePicker(root,model,initial={}){
  }
  function isCovered(entry){return !!alcohol.select.value&&["Reception","Dinner"].includes(entry.session);}
  function refreshCoverage(){
+  if(alcoholDropdown)alcoholDropdown.value=alcohol.select.value;
   for(const {id,b,selected} of tierButtons){const on=id===alcohol.select.value;b.setAttribute("aria-pressed",String(on));selected.textContent=on?"Selected":"Select";}
   for(const entry of picks.filter(x=>x.type==="soft")){
    const covered=isCovered(entry);entry.coverage.textContent=covered?"Included in alcohol package at approval"+(entry.select.value?" · soft draft retained":""):entry.select.value?"Separate soft package":"No soft package selected";
@@ -199,4 +208,50 @@ export function mountDrinksPackages({call,$,getProfile,say}){
   }catch(e){if(token===serial&&profile===getProfile())host.replaceChildren(make("p",e.message));}
  }
  return {open,close(){serial++;host.hidden=true;host.replaceChildren();}};
+}
+
+
+// The Event Sheet uses the same authoritative event package draft and
+// approval endpoints as the dedicated package planner, not legacy meal modes.
+export async function mountEventPackagePicker({host,eventId,call,active,locked=false,onApproved=async()=>{},say=()=>{}}){
+ const doc=host.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const endpoint="/api/drinks-packages/event/"+encodeURIComponent(eventId);
+ host.replaceChildren(make("p","Loading event drinks packages…"));
+ try{
+  const master=await call("/api/drinks-packages");if(!active())return;
+  if(!master.canSelect){host.replaceChildren(make("p","Package selection is available to authorised event planners."));return;}
+  const event=await call(endpoint);if(!active())return;
+  const draft=event.draft||{},initial=draft.selection||event.approved?.selection||event.legacySelection||{};
+  const picker=make("div"),actions=make("div"),status=make("p");actions.className="ops-work-actions";status.setAttribute("role","status");
+  host.replaceChildren(picker,actions,status);
+  const approved=event.approved&&event.approved.draftRevision===event.revision;
+  status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
+  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true},initial);
+  if(locked){for(const control of picker.querySelectorAll("button,input,select,textarea"))control.disabled=true;status.textContent="Event Sheet approval locks package editing. Reopen the Event Sheet before making changes.";return;}
+  const sharing=make("div");sharing.className="ops-work-actions";host.insertBefore(sharing,actions);
+  const checkbox=(label,value)=>{const l=make("label"),input=make("input");input.type="checkbox";input.checked=value===true;l.append(input,doc.createTextNode(label));sharing.append(l);return input;};
+  const share=checkbox("Enable client package selection",draft.shareWithClient),prices=checkbox("Show client prices",draft.showPrices);
+  const button=(label)=>{const b=make("button",label);b.type="button";actions.append(b);return b;};
+  const save=button("Save package draft"),approve=button("Save & approve packages");
+  let pending=false;
+  const run=async(release)=>{
+   if(pending||!active())return;
+   try{
+    const selection=collect();
+    const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
+    if(release&&!window.confirm(confirmNoAlcohol?"Confirm removal of the existing unverified alcohol booking and approve the current package selection?":"Save and approve this event-wide alcohol tier and all selected soft packages? Linked POs will require review."))return;
+    pending=true;save.disabled=approve.disabled=true;
+    const saved=await call(endpoint,"POST",{selection,expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
+    if(!active())return;event.revision=saved.revision;
+    status.textContent="Package draft saved · not approved";
+    if(!release)return;
+    const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol});
+    if(!active())return;
+    status.textContent="Packages approved. Linked PO requires review. "+(result.warnings||[]).join(" ");
+    await onApproved();if(active())say("Drinks packages approved.",true);
+   }catch(e){if(active()){status.textContent=e.message;if(e.details?.length){const list=make("ul");for(const detail of e.details)list.append(make("li",detail));status.append(list);}}}
+   finally{pending=false;if(active())save.disabled=approve.disabled=false;}
+  };
+  save.onclick=()=>run(false);approve.onclick=()=>run(true);
+ }catch(e){if(active())host.replaceChildren(make("p","Package selection unavailable: "+e.message));}
 }
