@@ -1,3 +1,4 @@
+import {installDocumentToolbar} from "./document-export.mjs";
 import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables,FLOOR_FIXTURE_TYPES} from "./event-seating.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
 import {combinedRunSheet,runSheetFinish} from "./run-sheet-model.mjs";
@@ -79,7 +80,7 @@ export function seatingPrintDocument(kind,tables,event,sheet,scope="",number="",
 }
 export function openSeatingPrint(kind,tables,e,sheet,scope,number,popup,includeNames=false){
  const markup=seatingPrintDocument(kind,tables,e,sheet,scope,number,includeNames);
- const w=popup||window.open("","_blank");if(!w)throw Error("Allow pop-ups to preview the print report.");w.opener=null;w.document.open();w.document.write(markup);w.document.close();w.document.getElementById("print-seating")?.addEventListener("click",()=>w.print());
+ const w=popup||window.open("","_blank");if(!w)throw Error("Allow pop-ups to preview the print report.");installDocumentToolbar(w,markup,{seating:true,logo:kind!=="numbers"&&kind!=="labels"});
 }
 
 function categorySummary(tables){
@@ -342,5 +343,5 @@ export function eventSectionPrintDocument(kind,event,sheet){
 }
 export function openEventSheetPrint(kind,event,sheet,popup){
  const markup=['hall-setup','drinks-package'].includes(kind)?eventSectionPrintDocument(kind,event,sheet):eventSheetPrintDocument(kind,event,sheet);
- popup.opener=null;popup.document.open();popup.document.write(markup);popup.document.close();popup.document.getElementById("print-event-sheet")?.addEventListener("click",()=>popup.print());
+ installDocumentToolbar(popup,markup);
 }
