@@ -537,9 +537,31 @@ function blueCatalogueRows(rec,masters){
  const catalog=splitWarehouseZoneRows(catalogue).blue.sort((a,b)=>E.CATEGORIES.indexOf(a.category)-E.CATEGORIES.indexOf(b.category)||a.name.localeCompare(b.name));
  return catalog;
 }
+// Read-only event projection of the two saved PO sources. Reuse the same
+// allocation calculation as Warehouse, including linked glassware exclusion.
+// Do not copy these rows into the editable Kitchen request register.
+export function kitchenLinkedUnitRows(event,lines,{drinksReview=false}={}){
+ const plan={id:event.planId||'kitchen-source'};
+ const source={...event,planId:plan.id,extras:[],ccgUnit:[],linen:null,furniture:null,ice:null,bookings:{...(event.bookings||{}),Ice:null},po:{status:'Draft',lines}};
+ const view={events:[source],stock:{},customItems:[],venues:[]};
+ const allocations=E.weeklyAllocation(view,plan,{readyOnly:true}).filter(r=>r.unit>0&&r.item.category!=='Garnishes');
+ const zones=splitWarehouseZoneRows(allocations);
+ return [['BLUE',zones.blue],['YELLOW',zones.yellow]].flatMap(([zone,rows])=>rows.map(r=>{
+  const line=r.by[source.id],cclg=String(r.item.id).startsWith('cclg-');
+  return {id:String(r.item.id),zone,name:r.item.name,unit:r.item.unit,pack:r.item.pack,qty:line.qty,halls:line.halls||[],source:cclg?'CCLG PO':'Drinks PO',review:cclg?!event.cclg?.finalised:drinksReview};
+ }));
+}
+export async function kitchenLinkedUnitView(db,event){
+ const [masters,linked,rec]=await Promise.all([masterData(db),links(db,[event]),stored(db)]);
+ const po=linked.get(event.id);
+ const venue=[...masters.venues,...(rec.data.temporaryVenues||[])].find(v=>v.id===event.venueId);
+ const stamp=await inputStamp(event,venue?pickVenue(venue,rec.data):null);
+ const saved=po?.status==='Draft';
+ return kitchenLinkedUnitRows(event,saved?snapshotLines(po,masters.ingredients):[],{drinksReview:!!saved&&po.input_stamp!==stamp});
+}
 export async function kitchenBlueCatalogue(db){
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
- return blueCatalogueRows(rec,masters).map(({id,name,category,unit,pack})=>({id,name,category,unit,pack}));
+ return blueCatalogueRows(rec,masters).filter(i=>i.category!=='Garnishes').map(({id,name,category,unit,pack})=>({id,name,category,unit,pack}));
 }
 export async function blueZoneDispatchView(db,session,access,week,action=null){
  if(access.role!=="OPM"||!can(session,"planning","view"))

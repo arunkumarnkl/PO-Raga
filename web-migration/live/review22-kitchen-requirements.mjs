@@ -1,4 +1,4 @@
-import {kitchenBlueCatalogue} from './weekly-planning.mjs';
+import {kitchenBlueCatalogue,kitchenLinkedUnitView} from './weekly-planning.mjs';
 import {yellowCatalog} from './yellow-ops.mjs';
 const cleanText=(v,max)=>typeof v==='string'&&v.length<=max&&!/[<>\x00-\x1f]/.test(v)?v.trim():null;
 export function cleanKitchenRequirements(input,catalogue,event){
@@ -16,6 +16,7 @@ export function cleanKitchenRequirements(input,catalogue,event){
   if(itemId&&!item)throw Error('Catalogue item no longer available — remove or select again');
   const name=item?item.name:cleanText(row.name,160),unit=item?item.unit:cleanText(row.unit,32);
   if(!name||!unit)throw Error('Enter custom item name and unit');
+  if(/\bgarnishes?\b/i.test(name+' '+(item?.category||'')))throw Error('Garnishes are excluded from Kitchen requirements');
   if(!item&&catalogue.some(x=>x.zone===row.zone&&x.name.trim().toLowerCase()===name.toLowerCase()))throw Error('Select the existing catalogue item instead of duplicating it');
   const key=JSON.stringify([row.zone,itemId||name.toLowerCase(),session,hall]);
   if(seen.has(key))throw Error('Duplicate requirement — edit its quantity instead');seen.add(key);
@@ -23,12 +24,14 @@ export function cleanKitchenRequirements(input,catalogue,event){
  });
 }
 export async function kitchenRequirementsRoute({db,request,found,session,canEdit,plannerEdit}){
- const id=found.event.id,existing=await db.prepare('SELECT revision,payload FROM r22_kitchen_requirements WHERE event_id=?').bind(id).first();
- const [blue,yellow,sheet]=await Promise.all([kitchenBlueCatalogue(db),yellowCatalog(db),db.prepare('SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?').bind(id).first()]);
- const catalogue=[...blue.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'BLUE'})),...yellow.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'YELLOW'}))];
- const editable=canEdit&&(!plannerEdit||!!sheet&&sheet.status!=='Final'&&!sheet.planner_approved_at&&!sheet.client_approved_at);
+ const id=found.event.id;
  const result=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store'}});
- if(request.method==='GET')return result({ok:true,eventId:id,revision:existing?.revision||0,rows:existing?JSON.parse(existing.payload):[],editable,catalogue:editable?catalogue:[],sessions:(found.event.sessions||[]).map(s=>({name:s.name,hall:s.hall||found.event.hall||''})),hall:found.event.hall||''});
+ if(request.method==='GET'&&new URL(request.url).searchParams.get('linked')==='1')return result({ok:true,eventId:id,linked:await kitchenLinkedUnitView(db,found.event)});
+ const existing=await db.prepare('SELECT revision,payload FROM r22_kitchen_requirements WHERE event_id=?').bind(id).first();
+ const [blue,yellow,sheet,linked]=await Promise.all([kitchenBlueCatalogue(db),yellowCatalog(db),db.prepare('SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?').bind(id).first(),kitchenLinkedUnitView(db,found.event)]);
+ const catalogue=[...blue.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'BLUE'})),...yellow.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'YELLOW'}))].filter(i=>!/\bgarnishes?\b/i.test(i.category+' '+i.name));
+ const editable=canEdit&&(!plannerEdit||!!sheet&&sheet.status!=='Final'&&!sheet.planner_approved_at&&!sheet.client_approved_at);
+ if(request.method==='GET')return result({ok:true,eventId:id,revision:existing?.revision||0,rows:existing?JSON.parse(existing.payload):[],linked,editable,catalogue:editable?catalogue:[],sessions:(found.event.sessions||[]).map(s=>({name:s.name,hall:s.hall||found.event.hall||''})),hall:found.event.hall||''});
  if(request.method!=='POST')return result({ok:false,error:'METHOD_NOT_ALLOWED'},405);
  if(!editable)return result({ok:false,error:'KITCHEN_REQUIREMENTS_READ_ONLY'},403);
  const raw=await request.text();if(raw.length>100000)return result({ok:false,error:'REQUEST_TOO_LARGE'},413);
