@@ -1239,42 +1239,42 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
 }
 
 
-/* Unified Violet — approved screen palette; print styles remain separate. */
+/* Unified Gold — approved screen palette; print styles remain separate. */
 @media screen {
  :root[data-po-theme="sage"] body.ops-unified{
-  --ui-bg:#F4F1FA;--ui-surface:#FFFFFF;--ui-soft:#E9DFF7;--ui-hover:#EDE5F8;
-  --ui-border:#A894C7;--ui-text:#111827;--ui-muted:#302440;--ui-action:#5B348E;
-  --ui-action-text:#FFFFFF;--ui-sidebar:#FFFFFF;--ui-header:#32145F;--ui-input:#FFFFFF;
-  --ui-input-text:#111827;--ui-input-border:#A894C7;--ops-gold:#5B348E;--ops-gold-deep:#32145F;
-  background:#F4F1FA!important;color:#111827;
+  --ui-bg:#FAF7EF;--ui-surface:#FFFFFF;--ui-soft:#F4E8C8;--ui-hover:#F8EED8;
+  --ui-border:#B69A58;--ui-text:#111111;--ui-muted:#171717;--ui-action:#D6B76A;
+  --ui-action-text:#111111;--ui-sidebar:#FFFFFF;--ui-header:#C9A552;--ui-input:#FFFFFF;
+  --ui-input-text:#111111;--ui-input-border:#B69A58;--ops-gold:#D6B76A;--ops-gold-deep:#C9A552;
+  background:#FAF7EF!important;color:#111111;
  }
  :root[data-po-theme="sage"] body.ops-unified #workspace,
- :root[data-po-theme="sage"] body.ops-unified #workspace > :is(.panel,.ops-dashboard){background:#F4F1FA!important;color:#111827}
- :root[data-po-theme="sage"] body.ops-unified :is(.ops-topbar,.ops-sidebar){background:#FFFFFF!important;color:#111827!important;border-color:#A894C7!important}
- :root[data-po-theme="sage"] body.ops-unified :is(.ops-brand,.ops-brand strong,.ops-brand small,.ops-sidebar-footer,.ops-topbar h1,.ops-topbar h1 span,.ops-topbar p){color:#32145F!important;-webkit-text-fill-color:#32145F!important}
- :root[data-po-theme="sage"] body.ops-unified :is(.ops-search,.ops-top-actions>button){background:#F4F1FA!important;color:#374151!important;border-color:#A894C7!important}
- :root[data-po-theme="sage"] body.ops-unified .ops-search :is(span,input){color:#111827!important;-webkit-text-fill-color:#111827!important}
- :root[data-po-theme="sage"] body.ops-unified .ops-search input::placeholder{color:#374151!important;-webkit-text-fill-color:#374151!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace :is(.ops-dashboard-panel,.ops-kpi,.ops-module,.ops-work-panel,.ops-work-subpanel,.ops-work-event,.po-ribbon-block,.po-live-main,.admin-pane,.admin-studio,.role-card,.card,.ops-menu-archive,.ops-menu-archive-detail,.ops-finance-kpis>div){background:#FFFFFF!important;border-color:#A894C7!important;color:#111827}
- :root[data-po-theme="sage"] body.ops-unified #workspace :is(h1,h2){color:#32145F!important;-webkit-text-fill-color:#32145F!important;font-weight:700}
- :root[data-po-theme="sage"] body.ops-unified #workspace :is(h3,h4,h5,label,legend,summary){color:#302440!important;-webkit-text-fill-color:#302440!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace :is(.ops-work-note,p,td){color:#111827}
- :root[data-po-theme="sage"] body.ops-unified #workspace :is(.ops-event-document-title,.ops-event-section-head,.ops-hall-meal>h4,.ops-hall-setup-heading,.ops-inline-menu-meal h4,.ops-drinks-session h4,.ops-work-header h2){background:#E9DFF7!important;color:#32145F!important;-webkit-text-fill-color:#32145F!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace .ops-event-section-head h3{color:#32145F!important;-webkit-text-fill-color:#32145F!important;background:transparent!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace .ops-event-document-section{background:#FFFFFF!important;border-color:#A894C7!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace :is(.ops-side-nav button,.ops-workspace-tab,.ops-event-fixed-nav button,.admin-nav button,#po-build-tabs button,.po-session-filters button,.staff-planner-tabs button){color:#374151!important;-webkit-text-fill-color:#374151!important;background:#FFFFFF!important;border-color:#A894C7!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace > :is(.panel,.ops-dashboard){background:#FAF7EF!important;color:#111111}
+ :root[data-po-theme="sage"] body.ops-unified :is(.ops-topbar,.ops-sidebar){background:#FFFFFF!important;color:#111111!important;border-color:#B69A58!important}
+ :root[data-po-theme="sage"] body.ops-unified :is(.ops-brand,.ops-brand strong,.ops-brand small,.ops-sidebar-footer,.ops-topbar h1,.ops-topbar h1 span,.ops-topbar p){color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified :is(.ops-search,.ops-top-actions>button){background:#FAF7EF!important;color:#222222!important;border-color:#B69A58!important}
+ :root[data-po-theme="sage"] body.ops-unified .ops-search :is(span,input){color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified .ops-search input::placeholder{color:#222222!important;-webkit-text-fill-color:#222222!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace :is(.ops-dashboard-panel,.ops-kpi,.ops-module,.ops-work-panel,.ops-work-subpanel,.ops-work-event,.po-ribbon-block,.po-live-main,.admin-pane,.admin-studio,.role-card,.card,.ops-menu-archive,.ops-menu-archive-detail,.ops-finance-kpis>div){background:#FFFFFF!important;border-color:#B69A58!important;color:#111111}
+ :root[data-po-theme="sage"] body.ops-unified #workspace :is(h1,h2){color:#111111!important;-webkit-text-fill-color:#111111!important;font-weight:700}
+ :root[data-po-theme="sage"] body.ops-unified #workspace :is(h3,h4,h5,label,legend,summary){color:#171717!important;-webkit-text-fill-color:#171717!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace :is(.ops-work-note,p,td){color:#111111}
+ :root[data-po-theme="sage"] body.ops-unified #workspace :is(.ops-event-document-title,.ops-event-section-head,.ops-hall-meal>h4,.ops-hall-setup-heading,.ops-inline-menu-meal h4,.ops-drinks-session h4,.ops-work-header h2){background:#F4E8C8!important;color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace .ops-event-section-head h3{color:#111111!important;-webkit-text-fill-color:#111111!important;background:transparent!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace .ops-event-document-section{background:#FFFFFF!important;border-color:#B69A58!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace :is(.ops-side-nav button,.ops-workspace-tab,.ops-event-fixed-nav button,.admin-nav button,#po-build-tabs button,.po-session-filters button,.staff-planner-tabs button){color:#222222!important;-webkit-text-fill-color:#222222!important;background:#FFFFFF!important;border-color:#B69A58!important}
  :root[data-po-theme="sage"] body.ops-unified #workspace :is(.ops-side-nav button,.ops-workspace-tab,.ops-event-fixed-nav button,.admin-nav button,#po-build-tabs button,.po-session-filters button,.staff-planner-tabs button):is([aria-current="page"],[aria-current="step"],[aria-selected="true"],[aria-pressed="true"],.active,.is-active),
- :root[data-po-theme="sage"] body.ops-unified #workspace button.primary{background:#5B348E!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;border-color:#5B348E!important;font-weight:700}
+ :root[data-po-theme="sage"] body.ops-unified #workspace button.primary{background:#D6B76A!important;color:#111111!important;-webkit-text-fill-color:#111111!important;border-color:#D6B76A!important;font-weight:700}
  :root[data-po-theme="sage"] body.ops-unified .ops-side-nav .ops-icon{color:inherit!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace :is(thead th,.admin-category-heading,.ops-work-grid th){background:#E9DFF7!important;color:#32145F!important;-webkit-text-fill-color:#32145F!important;font-weight:700;border:0!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace tbody>tr>td{background:#FFFFFF!important;color:#111827;border:0!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace tbody>tr:nth-child(even)>td{background:#FAF8FD!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace tbody>tr:hover>td{background:#EDE5F8!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace :is(thead th,.admin-category-heading,.ops-work-grid th){background:#F4E8C8!important;color:#111111!important;-webkit-text-fill-color:#111111!important;font-weight:700;border:0!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace tbody>tr>td{background:#FFFFFF!important;color:#111111;border:0!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace tbody>tr:nth-child(even)>td{background:#FDFBF6!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace tbody>tr:hover>td{background:#F8EED8!important}
  /* Every palette uses compact borderless fields, with native controls preserved. */
  body.ops-unified #workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]),select,textarea){border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;min-height:24px;padding:3px 5px!important;box-sizing:border-box}
- body.ops-unified #workspace :is(input,select,textarea):focus-visible{outline:2px solid var(--ui-action,#32145F)!important;outline-offset:1px}
- :root[data-po-theme="sage"] body.ops-unified #workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=hidden]),select,textarea){color:#111827!important;-webkit-text-fill-color:#111827!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace :is(input,select,textarea):focus-visible{outline-color:#32145F!important}
+ body.ops-unified #workspace :is(input,select,textarea):focus-visible{outline:2px solid var(--ui-action,#C9A552)!important;outline-offset:1px}
+ :root[data-po-theme="sage"] body.ops-unified #workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=hidden]),select,textarea){color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace :is(input,select,textarea):focus-visible{outline-color:#111111!important}
  :root[data-po-theme="sage"] body.ops-unified #workspace :is(input,textarea)::placeholder{color:#64748B!important;-webkit-text-fill-color:#64748B!important}
  :root[data-po-theme="sage"] body.ops-unified #workspace :is(input,select,textarea):disabled{opacity:.65}
  /* Preserve operational state colours and the document previews. */
@@ -1286,22 +1286,22 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
    ink, not the old white-field foreground. Keep explicit Dark mode usable. */
 @media screen{
  :root[data-po-theme="sage"] body.ops-unified{
-  --ui-bg:#F4F1FA;--ui-surface:#FFFFFF;--ui-input-text:#111827;--ui-muted:#302440;
+  --ui-bg:#FAF7EF;--ui-surface:#FFFFFF;--ui-input-text:#111111;--ui-muted:#171717;
  }
- :root[data-po-theme="sage"] body.ops-unified .ops-personal-appearance select{background:transparent!important;border:0!important;box-shadow:none!important;color:#111827!important;-webkit-text-fill-color:#111827!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace :is(.ops-event-document-section,.ops-event-fixed-content){color:#111827!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(label,legend,summary){color:#302440!important;-webkit-text-fill-color:#302440!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(h3,h4){color:#32145F!important;-webkit-text-fill-color:#32145F!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(.ops-event-section-head,.ops-hall-meal>h4,.ops-inline-menu-meal h4,.ops-drinks-session h4){background:#E9DFF7!important;border-color:#5B348E!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root{background:#FFFFFF!important;color:#111827!important;border:1px solid #A894C7!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root :is(h3,summary,label){color:#302440!important;-webkit-text-fill-color:#302440!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table th{background:#E9DFF7!important;color:#32145F!important;border:0!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table td{background:#FFFFFF!important;color:#111827!important;border:0!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table tr:nth-child(even)>td{background:#FAF8FD!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table tr:hover>td{background:#EDE5F8!important}
+ :root[data-po-theme="sage"] body.ops-unified .ops-personal-appearance select{background:transparent!important;border:0!important;box-shadow:none!important;color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace :is(.ops-event-document-section,.ops-event-fixed-content){color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(label,legend,summary){color:#171717!important;-webkit-text-fill-color:#171717!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(h3,h4){color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(.ops-event-section-head,.ops-hall-meal>h4,.ops-inline-menu-meal h4,.ops-drinks-session h4){background:#F4E8C8!important;border-color:#D6B76A!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root{background:#FFFFFF!important;color:#111111!important;border:1px solid #B69A58!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root :is(h3,summary,label){color:#171717!important;-webkit-text-fill-color:#171717!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table th{background:#F4E8C8!important;color:#111111!important;border:0!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table td{background:#FFFFFF!important;color:#111111!important;border:0!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table tr:nth-child(even)>td{background:#FDFBF6!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table tr:hover>td{background:#F8EED8!important}
  :root[data-po-theme="dark"] body.ops-unified{--ui-input:#1b2c35;--ui-input-text:#f1f6f9;--ui-input-border:#55717f}
- :root[data-po-theme="dark"] body.ops-unified .ops-personal-appearance select{background:#243945!important;border:0!important;color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important;color-scheme:dark}
- :root[data-po-theme="dark"] body.ops-unified #workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]):not([type=hidden]),select,textarea){color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important;caret-color:#f1f6f9;color-scheme:dark}
+ :root[data-po-theme="dark"] body.ops-unified .ops-personal-appearance select{background:#243945!important;border:0!important;color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important;color-scheme:light}
+ :root[data-po-theme="dark"] body.ops-unified #workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]):not([type=hidden]),select,textarea){color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important;caret-color:#f1f6f9;color-scheme:light}
  :root[data-po-theme="dark"] body.ops-unified #workspace :is(input,textarea)::placeholder{color:#c3d2dc!important;-webkit-text-fill-color:#c3d2dc!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace select option{background:#243945!important;color:#f1f6f9!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section{background:#1b2c35!important;color:#f1f6f9!important;border-color:#55717f!important}
@@ -1317,31 +1317,38 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
 }
 
 
-/* Approved violet finish. Legacy palette identifier "sage" is retained
+/* Approved Gold finish. Legacy palette identifier "sage" is retained
    so existing account settings and database CHECK constraints still work. */
 @media screen{
  :root[data-po-theme="sage"] body.ops-unified{
-  --ui-action-text:#FFFFFF;--ui-header:#32145F;--review-accent:#5B348E!important;
-  --po-26283b:#111827;--po-f7f7fc:#F4F1FA;--po-7654d5:#5B348E;
-  --po-e6e4ed:#A894C7;--po-e7e6f2:#A894C7;--po-7453d3:#5B348E;
+  --ui-action-text:#111111;--ui-header:#C9A552;--review-accent:#D6B76A!important;
+  --po-26283b:#111111;--po-f7f7fc:#FAF7EF;--po-7654d5:#D6B76A;
+  --po-e6e4ed:#B69A58;--po-e7e6f2:#B69A58;--po-7453d3:#D6B76A;
  }
- :root[data-po-theme="sage"] body.ops-unified .ops-topbar{background:#32145F!important;border-color:#5B348E!important;color:#FFFFFF!important}
- :root[data-po-theme="sage"] body.ops-unified .ops-topbar :is(h1,h1 span,p,.ops-personal-appearance,.ops-personal-appearance>span){color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important}
- :root[data-po-theme="sage"] body.ops-unified .ops-topbar :is(.ops-search,.ops-top-actions>button,.ops-personal-appearance select){background:#492775!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;border-color:#A894C7!important;color-scheme:dark}
- :root[data-po-theme="sage"] body.ops-unified .ops-topbar .ops-search :is(span,input){color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important}
- :root[data-po-theme="sage"] body.ops-unified .ops-topbar .ops-search input::placeholder{color:#E9DFF7!important;-webkit-text-fill-color:#E9DFF7!important}
- :root[data-po-theme="sage"] body.ops-unified .ops-topbar select option{background:#FFFFFF!important;color:#111827!important}
- :root[data-po-theme="sage"] body.ops-unified .ops-side-nav button{background:transparent!important;color:#302440!important;border:0!important}
- :root[data-po-theme="sage"] body.ops-unified .ops-side-nav button[aria-current="page"]{background:#5B348E!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;border-left:3px solid #32145F!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section{background:#FFFFFF!important;border:1px solid #A894C7!important;border-radius:5px;padding:8px!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>:is(h3,.ops-event-section-head){background:#5B348E!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;border:0!important;border-radius:3px;margin:0 0 6px!important;padding:5px 7px!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head h3{background:transparent!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head :is(.ops-section-release-actions,.ops-section-release-unit){color:#FFFFFF!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head [data-completion="N"]{color:#FFE5C7!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head [data-completion="Y"]{color:#DBFCE5!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head [data-completion="PE"]{color:#E0F2FE!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head button{background:#FFFFFF!important;color:#32145F!important;-webkit-text-fill-color:#32145F!important;border-color:#A894C7!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button{border-left:2px solid #A894C7!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button:is([aria-selected="true"],[aria-pressed="true"],.active){background:#5B348E!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important}
- :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-document-icon{color:#32145F!important}
+ :root[data-po-theme="sage"] body.ops-unified .ops-topbar{background:#C9A552!important;border-color:#D6B76A!important;color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified .ops-topbar :is(h1,h1 span,p,.ops-personal-appearance,.ops-personal-appearance>span){color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified .ops-topbar :is(.ops-search,.ops-top-actions>button,.ops-personal-appearance select){background:#EAD6A5!important;color:#111111!important;-webkit-text-fill-color:#111111!important;border-color:#B69A58!important;color-scheme:light}
+ :root[data-po-theme="sage"] body.ops-unified .ops-topbar .ops-search :is(span,input){color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified .ops-topbar .ops-search input::placeholder{color:#3E3524!important;-webkit-text-fill-color:#3E3524!important}
+ :root[data-po-theme="sage"] body.ops-unified .ops-topbar select option{background:#FFFFFF!important;color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified .ops-side-nav button{background:transparent!important;color:#171717!important;border:0!important}
+ :root[data-po-theme="sage"] body.ops-unified .ops-side-nav button[aria-current="page"]{background:#D6B76A!important;color:#111111!important;-webkit-text-fill-color:#111111!important;border-left:3px solid #C9A552!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section{background:#FFFFFF!important;border:1px solid #B69A58!important;border-radius:5px;padding:8px!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>:is(h3,.ops-event-section-head){background:#D6B76A!important;color:#111111!important;-webkit-text-fill-color:#111111!important;border:0!important;border-radius:3px;margin:0 0 6px!important;padding:5px 7px!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head h3{background:transparent!important;color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head :is(.ops-section-release-actions,.ops-section-release-unit){color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head [data-completion="N"]{color:#7A2417!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head [data-completion="Y"]{color:#14532D!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head [data-completion="PE"]{color:#173A6A!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head button{background:#FFFFFF!important;color:#111111!important;-webkit-text-fill-color:#111111!important;border-color:#B69A58!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button{border-left:2px solid #B69A58!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button:is([aria-selected="true"],[aria-pressed="true"],.active){background:#D6B76A!important;color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-document-icon{color:#111111!important}
+}
+
+@media screen{
+ :root[data-po-theme="sage"] body.ops-unified{color-scheme:light;--ui-text:#111111;--ui-muted:#171717;--ui-action-text:#111111;--ui-input-text:#111111;--ops-gold:#B69A58;--ops-gold-deep:#72531D}
+ :root[data-po-theme="sage"] body.ops-unified .ops-topbar .ops-personal-appearance select{color-scheme:light}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>:is(h3,.ops-event-section-head){background:#F4E8C8!important;color:#111111!important;-webkit-text-fill-color:#111111!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>.ops-event-section-head h3{color:#111111!important;-webkit-text-fill-color:#111111!important}
 }
