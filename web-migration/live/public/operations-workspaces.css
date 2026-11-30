@@ -455,3 +455,23 @@
   .ops-event-fixed-content [data-ops-form="event"]>*{grid-column:1/-1!important}
  }
 }
+
+
+/* Full-width Hall Setup: meal headings and three independently labelled field groups. */
+@media screen {
+ .ops-event-fixed-content [data-ops-form="event"]>[data-doc-section="setup"]{grid-column:1/-1!important}
+ .ops-hall-meal{min-width:0;margin:8px 0 4px}
+ .ops-hall-meal>h4{margin:0 0 6px;padding:6px 8px;background:#e4edf5!important;color:#142c43!important;font-size:13px;font-weight:700}
+ .ops-hall-setup-row{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 16px;align-items:start;margin:4px 0}
+ .ops-hall-setup-column{min-width:0;display:grid;gap:4px;align-content:start}
+ .ops-hall-setup-heading{margin:0 0 3px;padding:4px 6px;background:#f1f4f7!important;color:#142c43!important;font-size:12px;font-weight:700}
+ .ops-hall-setup-column label{display:flex;flex-direction:column;gap:2px;font-size:11px;min-width:0;color:#111!important}
+ .ops-hall-setup-column :is(input,select,textarea){width:100%;min-width:0;max-width:100%;box-sizing:border-box;font:inherit}
+ .ops-hall-setup-column textarea{resize:vertical}
+ .ops-hall-setup-column .ops-drinks-session{border:0!important;border-radius:0!important;padding:0!important;margin:4px 0 0!important}
+ .ops-hall-setup-column .ops-drinks-session>h4{display:none}
+ .ops-hall-setup-column .ops-drinks-session :is(p,ul){margin:3px 0;overflow-wrap:anywhere}
+ .ops-hall-setup-column .ops-drinks-session ul{padding-left:17px}
+ @container event-sheet-section (min-width:480px){.ops-hall-setup-row{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-hall-setup-column:last-child{grid-column:1/-1}}
+ @container event-sheet-section (min-width:760px){.ops-hall-setup-row{grid-template-columns:repeat(3,minmax(0,1fr))}.ops-hall-setup-column:last-child{grid-column:auto}}
+}
