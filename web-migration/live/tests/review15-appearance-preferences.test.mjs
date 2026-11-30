@@ -1,16 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {resolvedPalette,preferenceKey,readAppearance,saveAppearance} from "../public/appearance-preferences.mjs";
-test("system follows current device while explicit modes remain fixed",()=>{
- assert.equal(resolvedPalette(null,"workspace","inherit",true),"dark");
- assert.equal(resolvedPalette({theme:"gold"},"workspace","system",false),"sage");
- assert.equal(resolvedPalette({theme:"gold"},"workspace","system",true),"dark");
+import {logoGold,resolvedPalette,preferenceKey,readAppearance,saveAppearance} from "../public/appearance-preferences.mjs";
+test("Only the app-wide Violet or Gold theme resolves",()=>{
+ assert.equal(resolvedPalette(null,"workspace","inherit",true),"sage");
+ assert.equal(resolvedPalette({theme:"gold"},"workspace","system",false),"gold");
+ assert.equal(resolvedPalette({theme:"gold"},"workspace","system",true),"gold");
  assert.equal(resolvedPalette({theme:"dark"},"workspace","light",true),"sage");
- assert.equal(resolvedPalette({theme:"grey"},"workspace","dark",false),"dark");
+ assert.equal(resolvedPalette({theme:"grey"},"workspace","dark",false),"sage");
 });
-test("inherit preserves global and section-level legacy admin settings",()=>{
+test("Legacy section-level themes cannot override the unified palette",()=>{
  const settings={theme:"sage",sectionThemes:{staffing:"gold"}};
- assert.equal(resolvedPalette(settings,"staffing","inherit",true),"gold");
+ assert.equal(resolvedPalette(settings,"staffing","inherit",true),"sage");
  assert.equal(resolvedPalette(settings,"planning","inherit",true),"sage");
  assert.equal(resolvedPalette({theme:"invalid"},"workspace","invalid",true),"sage");
 });
@@ -30,4 +30,10 @@ test("blocked browser storage does not prevent workspace rendering",()=>{
  assert.equal(readAppearance(storage,"PlannerA"),"inherit");
  assert.equal(saveAppearance(storage,"PlannerA","system"),false);
  assert.equal(saveAppearance(null,"PlannerA","dark"),false);
+});
+
+test("Logo gold sampling ignores backgrounds and transparent pixels",()=>{
+ const gold=[194,156,77,255],white=[255,255,255,255],black=[0,0,0,255],transparent=[200,150,20,0];
+ assert.equal(logoGold(new Uint8Array([...gold,...gold,...gold,...gold,...white,...black,...transparent])),"#c29c4d");
+ assert.equal(logoGold(new Uint8Array([...white,...black,...transparent])),null);
 });
