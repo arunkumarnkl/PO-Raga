@@ -32,7 +32,10 @@ let creates=0,updates=0;
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null,roleSave=null,removedUser=false;
 const plannedEventId="event-handoff";
 const plannedOrder={id:"33333333-3333-4333-8333-333333333333",number:"RAG-2026-00430",status:"Draft",revision:2,stale:true};
-let planningState=null,planningWrites=0,plannedCalculation=null;
+// Empty synthetic week for the purchase queue before the detailed event handoff fixture.
+let planningState={plans:[{id:"period-test",mode:"Mon–Sun",start:"2026-11-16",end:"2026-11-22"}],events:[],
+ venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{}}],
+ fields:["Ice","Linen"],people:[{id:"11",name:"Event Lead"}],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}},planningWrites=0,plannedCalculation=null;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost"),p=url.pathname;
  const json=x=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify(x));};
@@ -132,9 +135,10 @@ const server=http.createServer(async(req,res)=>{
    return json({ok:true,...await buildPlanningMail(data,planningState,planningState.venues,{vendors:[]}),directMail:false});
   }
   if(p==="/api/planning"){
-   assert.ok(req.headers.cookie?.includes("test-admin=1"));
+   const admin=Boolean(req.headers.cookie?.includes("test-admin=1"));
    if(!planningState)return json({error:"TEST_NOT_SEEDED"});
    if(req.method==="POST"){
+    assert.ok(admin,"Only synthetic Admin may mutate the planning fixture");
     assert.equal(data.revision,planningWrites);
     const next=data.state.events.find(e=>e.id===plannedEventId);
     planningWrites++;
@@ -149,7 +153,8 @@ const server=http.createServer(async(req,res)=>{
     planningState.venueProfiles=data.state.venueProfiles||{};
     planningState.venues=planningState.venues.map(v=>({...v,...planningState.venueProfiles[v.id],facilities:{...v.facilities,...planningState.venueProfiles[v.id]?.facilities}}));
    }
-   return json({role:"OPM",csrf:"local",revision:planningWrites,rights:{edit:true,add:true,delete:true,staffView:true,staffEdit:true,reportView:true},state:{...planningState,reportEventIds:planningState.events.map(e=>e.id)}});
+   const scoped=admin?planningState:{...planningState,events:[]};
+   return json({role:admin?"OPM":"Planner",csrf:"local",revision:planningWrites,rights:{edit:admin,add:admin,delete:admin,staffView:true,staffEdit:admin,reportView:true},state:{...scoped,reportEventIds:scoped.events.map(e=>e.id)}});
   }
   if(p==="/api/planning/event/"+plannedEventId)return json({
    event:planningState.events[0],venue:planningState.venues[0],stamp:"current-test-stamp",
@@ -578,6 +583,13 @@ async function verifyPlanningHandoff(page,base){
 async function openPurchaseTab(page,target){
  await page.locator('.ops-side-nav [data-ops-target="open-purchase-group"]').click();
  await page.locator('[data-workspace-target="'+target+'"]').click();
+ if(target==="open-po"){
+  // The current Drinks PO navigation opens the event/standalone queue, not a blank calculator.
+  const standalone=page.locator('#planning-host [data-op="new-standalone-drinks"]');
+  await standalone.waitFor({state:"visible"});
+  await standalone.click();
+  await page.locator("#po-workspace").waitFor({state:"visible"});
+ }
 }
 async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
@@ -986,9 +998,12 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
   assert.equal(await $("#po-workspace").isVisible(),false);
-  await openPurchaseTab(page,"open-po");
+  await openPurchaseTab(page,"po-history-open");
+  await openFolders(page);
+  await page.getByRole("button",{name:order.number,exact:true}).click();
+  await historyPreview.getByRole("button",{name:"Edit PO",exact:true}).click();
   await $("#po-workspace").waitFor();
-  assert.equal(await $("#po-venue").inputValue(),order.venue,"Returning to Drinks PO resumes the saved order");
+  assert.equal(await $("#po-venue").inputValue(),order.venue,"Reopening stored Drinks PO preserves the saved venue");
   await $("#po-start-new").click();
   await upToDate();
   assert.equal(await $("#po-venue").inputValue(),"","Start new opens a blank order");
