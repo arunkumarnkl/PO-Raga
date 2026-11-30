@@ -1090,8 +1090,8 @@ function planViewV2() {
     const barCount=M.barStaffTotal(e.staffing),bar=(barReview==="pending"?staffRec.bar.count+" suggested":barReview==="missing"?"Needs input":String(barCount));
     const barBadge=["pending","stale"].includes(barReview)?'<span class="sub badge amber">Review required</span>':"";
     return `<tr>${td(html(dateText(e.date))+button(e.no,"event",e.id,"row-title")+(other?'<span class="sub">Other plan</span>':""))}
-      ${td(button(e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet"))}${td(button(v?.name||"Not set","event",e.id,"row-title")+`<span class="sub">${html(plannerName)}</span>`)}
-      ${td(html(plannerName))}${td(sessionPax(e))}
+      ${td(button(e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet"))}${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)}
+      ${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(plannerName,"open-event-sheet",e.id,"row-title"):html(plannerName))}${td(sessionPax(e))}
       ${td(sessionStaff(e)+flag(E.staffingCompletion(e))+button("Edit floor","staffing",e.id,"quiet"))}
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
       ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
