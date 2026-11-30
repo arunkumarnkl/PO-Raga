@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cleanKitchenStaffing,financeStaffingProjection,chefShiftCost,chefProfiles,kitchenAgencyOptions,preserveLegacyKitchenStaffing} from "../review22-staffing.mjs";
+import {cleanKitchenStaffing,financeStaffingProjection,chefShiftCost,chefProfiles,kitchenAgencyOptions,preserveLegacyKitchenStaffing,cleanPlannerPay,plannerShiftPay} from "../review22-staffing.mjs";
 import {can,defaults,normalizePermissions} from "../public/permissions.mjs";
 const profiles=[{id:"c1",role:"Chef",name:"Sample Chef",singleShiftRate:120,doubleShiftRate:210},{id:"c2",role:"Chef",name:"Another Chef",singleShiftRate:150,doubleShiftRate:240},{id:"bad",role:"Chef",name:"Agency Chef",agencyId:"a"}];
 const teams=[{id:"a",roles:["Chef","Kitchen Porter"],chefSingleShiftRate:999,chefDoubleShiftRate:999},{id:"floor",roles:["Floor waiter"]}];
@@ -42,4 +42,14 @@ test("legacy Operations write cannot replace Kitchen counts, agencies, assignmen
  const raw={staffing:{counts:{Chef:99,"Kitchen Porter":99,"Floor waiter":10},roleAgencies:{"Kitchen Porter":"wrong"},assignments:{Chef:"wrong"},chefAssignments:[]},specialShifts:[{role:"Kitchen Porter",count:99},{role:"Wine waiter",count:4}]};
  const safe=preserveLegacyKitchenStaffing(raw,old);assert.deepEqual(safe.staffing.counts,{Chef:2,"Kitchen Porter":3,"Floor waiter":10});assert.equal(safe.staffing.roleAgencies["Kitchen Porter"],"k");assert.equal(safe.staffing.assignments.Chef,"old");assert.deepEqual(safe.staffing.chefAssignments,old.staffing.chefAssignments);assert.deepEqual(safe.specialShifts,[{role:"Wine waiter",count:4},{role:"Kitchen Porter",count:3}]);
  const fresh=preserveLegacyKitchenStaffing(raw,null);assert.deepEqual(fresh.staffing.counts,{"Floor waiter":10});assert.equal(fresh.specialShifts.length,1);
+});
+
+test("staffing Planner defaults to event owner, can be replaced for attendance without changing ownership",()=>{
+ const people=[{id:"p1",name:"Planner 1"},{id:"p2",name:"Planner 2"}],profiles=[{role:"Planner",plannerContactId:"p1",singleShiftRate:100,doubleShiftRate:180},{role:"Planner",plannerContactId:"p2",singleShiftRate:125,doubleShiftRate:220}];
+ const event={plannerId:"p1",staffing:{}};assert.equal(plannerShiftPay(event,profiles,people).plannerId,"p1");assert.equal(plannerShiftPay(event,profiles,people).totalPence,null);
+ event.staffing.plannerPay=cleanPlannerPay({useAssigned:false,plannerId:"p2",shift:"Double"},event,"p1",people,true);
+ assert.equal(event.plannerId,"p1");assert.equal(plannerShiftPay(event,profiles,people).totalPence,22000);assert.equal(plannerShiftPay(event,profiles,people).plannedMinutes,null);
+ assert.deepEqual(cleanPlannerPay({useAssigned:true,shift:"Single"},event,"p1",people,false),event.staffing.plannerPay);
+ const defaultPay=cleanPlannerPay({useAssigned:true,shift:"Single"},event,"p1",people,true);assert.equal(cleanPlannerPay(undefined,{staffing:{plannerPay:defaultPay}},"p2",people,false),null);
+ assert.throws(()=>cleanPlannerPay({useAssigned:false,plannerId:"unknown",shift:"Single"},event,"p1",people,true));
 });

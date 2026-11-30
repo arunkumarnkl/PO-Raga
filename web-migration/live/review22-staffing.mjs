@@ -63,10 +63,10 @@ export function chefShiftCost(row,teams=[],staffRecords=[]){
  const value=Number(raw),ratePence=raw==null||raw===""||!Number.isFinite(value)||value<=0?null:Math.round(value*100);
  return {payBasis:"shift",shift,plannedMinutes:null,ratePence,totalPence:Number.isSafeInteger(ratePence)?ratePence:null,chefName:named.length===1?named[0].name:row.name||"",profileReviewRequired:!!row.agencyId||row.quantity!==1||named.length!==1};
 }
-export function financeStaffingProjection(event,kitchenPlan,teams=[],staffRecords=[]){
+export function financeStaffingProjection(event,kitchenPlan,teams=[],staffRecords=[],people=[]){
  const s=event.staffing||{},withoutKitchen=obj=>Object.fromEntries(Object.entries(obj||{}).filter(([k])=>!KITCHEN_ROLES.includes(k)));
  const legacy=legacyKitchenStaffing(event);
- return {operations:{staffing:{...s,counts:withoutKitchen(s.counts),assignments:withoutKitchen(s.assignments),roleAgencies:withoutKitchen(s.roleAgencies),chefAssignments:[]},
+ return {plannerPay:plannerShiftPay(event,staffRecords,people),operations:{staffing:{...s,counts:withoutKitchen(s.counts),assignments:withoutKitchen(s.assignments),roleAgencies:withoutKitchen(s.roleAgencies),chefAssignments:[]},
   waiterShifts:event.waiterShifts||[],barShifts:event.barShifts||[],specialShifts:(event.specialShifts||[]).filter(r=>!KITCHEN_ROLES.includes(r.role))},
   kitchen:kitchenPlan?{...kitchenPlan,rows:(kitchenPlan.rows||[]).map(r=>r.role==="Chef"?{...r,...chefShiftCost(r,teams,staffRecords)}:r)}:null,legacyKitchen:legacy,legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!kitchenPlan?.legacyAcknowledged};
 }
@@ -85,4 +85,28 @@ export function preserveLegacyKitchenStaffing(input,old){
  staffing.chefAssignments=prior.chefAssignments||[];
  const specialShifts=[...(input.specialShifts||[]).filter(r=>!KITCHEN_ROLES.includes(r.role)),...(old?.specialShifts||[]).filter(r=>KITCHEN_ROLES.includes(r.role))];
  return {...input,staffing,specialShifts};
+}
+
+// Staffing attendance is separate from assigned event ownership and access.
+export function cleanPlannerPay(input,old,assignedId,people=[],canEdit=false){
+ const prior=old?.staffing?.plannerPay;
+ const previous=prior&&(!prior.useAssigned||prior.plannerId===assignedId)?prior:null;
+ if(!canEdit||input===undefined)return previous;
+ if(input===null)return null;
+ if(!input||typeof input!=="object"||typeof input.useAssigned!=="boolean")throw Error("INVALID_PLANNER_PAY");
+ const id=input.useAssigned?assignedId:input.plannerId;
+ if(!id){if(input.shift)throw Error("PLANNER_REQUIRED");return null;}
+ if(typeof id!=="string"||!people.some(p=>String(p.id)===id))throw Error("INVALID_STAFFING_PLANNER");
+ if(!["","Single","Double"].includes(input.shift))throw Error("INVALID_PLANNER_PAY_SHIFT");
+ return {plannerId:id,useAssigned:input.useAssigned,shift:input.shift};
+}
+export function plannerShiftPay(event,staffRecords=[],people=[]){
+ const pay=event.staffing?.plannerPay;
+ const id=pay&&!pay.useAssigned?pay.plannerId:event.plannerId||"";
+ const shift=pay?.plannerId===id&&["Single","Double"].includes(pay.shift)?pay.shift:null;
+ const profiles=staffRecords.filter(r=>r.role==="Planner"&&!r.agency&&!r.agencyId&&id&&r.plannerContactId===id);
+ const profile=profiles.length===1?profiles[0]:null;
+ const raw=shift&&profile?profile[shift==="Single"?"singleShiftRate":"doubleShiftRate"]:null;
+ const rate=raw==null||raw===""||!Number.isFinite(Number(raw))||Number(raw)<=0?null:Math.round(Number(raw)*100);
+ return {role:"Planner",plannerId:id,assignedPlannerId:event.plannerId||"",name:people.find(p=>String(p.id)===id)?.name||profile?.name||"",quantity:id?1:0,shift,payBasis:"shift",plannedMinutes:null,ratePence:rate,totalPence:rate,reviewRequired:!!id&&(!shift||rate===null)};
 }

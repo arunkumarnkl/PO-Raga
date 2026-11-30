@@ -22,6 +22,7 @@ function financeView(host,data){
  for(const [role,n] of Object.entries(ops.staffing?.counts||{}))if(n)add("Operations · "+role,n,"—","—","—","—","See shifts","—","—");
  for(const [rows,role] of [[ops.waiterShifts,"Floor waiter"],[ops.barShifts,"Bar staff"],[ops.specialShifts,"Specialist"]])for(const r of rows||[])add("Operations shift · "+(r.role||role),r.count,"Hourly",r.start,r.end,r.breakMinutes??0,"—","—","—");
  const money=p=>p==null?"Rate / shift needs review":"£"+(p/100).toFixed(2);
+ const planner=data.plannerPay;if(planner?.quantity)add("Operations · Planner · "+(planner.name||planner.plannerId),1,planner.shift||"Review","—","—","—","—",money(planner.ratePence),money(planner.totalPence));
  for(const r of data.kitchen?.rows||[])if(r.role==="Chef")add("Kitchen · Chef · "+(r.chefName||r.name||"Select profile"),r.quantity,r.shift||"Review","—","—","—","—",money(r.ratePence),money(r.totalPence));
  else add("Kitchen · "+r.role,r.quantity,"Hourly",r.start,r.finish,r.breakMinutes,r.plannedMinutes==null?"Not entered":(r.plannedMinutes/60).toFixed(2),"—","—");
  const chefRows=(data.kitchen?.rows||[]).filter(r=>r.role==="Chef");

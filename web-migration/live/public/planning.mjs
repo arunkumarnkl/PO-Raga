@@ -425,6 +425,9 @@ function staffingControls(e,suggestionCell) {
  });
  return '<div class="staff-compact-header"><input type="hidden" name="agency" value="'+html(s.teamId||"")+'">'+
    select("status","Staffing status",workflowOptions("staffing",s.status),s.status)+'</div>'+
+   '<div class="entry panel additional-manager-row"><strong>Planner on the day</strong>'+
+   (role==="OPM"?select("staffingPlanner","Planner",[[ "", "Use assigned Planner · "+nameOf(state.people,e.plannerId)],...lookup(state.people)],s.plannerPay&&!s.plannerPay.useAssigned?s.plannerPay.plannerId:"",'aria-label="Staffing Planner"')+
+   select("plannerPayShift","Pay shift",[["","Select shift"],"Single","Double"],s.plannerPay&&(!s.plannerPay.useAssigned||s.plannerPay.plannerId===e.plannerId)?s.plannerPay.shift:"",'aria-label="Planner pay shift"'):'<span>'+html(nameOf(state.people,s.plannerPay&&!s.plannerPay.useAssigned?s.plannerPay.plannerId:e.plannerId))+'</span>')+'</div>'+
    '<div class="entry panel additional-manager-row">'+select("manager","Event Manager",[["","Choose manager"],...lookup(state.managers||[])],s.managerId,'aria-label="Event manager"')+
    select("managerShift","Pay shift",["Single","Double"],s.managerShift||"Single",'aria-label="Manager shift"')+'<span id="manager-rate" class="muted" aria-live="polite"></span></div>'+
    '<div id="additional-event-managers">'+(s.managerAssignments||[]).map(additionalManagerRow).join("")+'</div>'+button("+ Add Event Manager","add-event-manager",e.id)+
@@ -1285,7 +1288,7 @@ function staffCalcPanel(e,{legacy=false}={}){
       for(const k of ["Chef","Kitchen Porter"])counts[k]=E.staffCount(s,k);
       counts["Event Manager"]=managerIds.length||(!s.managerId&&!(s.managerAssignments||[]).length?E.staffCount(s,"Event Manager"):0);
       const roleAgencies=Object.fromEntries(roles.flatMap((k,i)=>f.has("roleAgency"+i)?[[k,val(f,"roleAgency"+i)]]:[]));
-      current.staffing={...s,teamId:val(f,"agency"),managerId:val(f,"manager"),managerShift:val(f,"managerShift"),managerAssignments,chefAssignments,status:val(f,"status"),counts,countReview,roleAgencies:{...s.roleAgencies,...roleAgencies},assignments:{...s.assignments}};
+      current.staffing={...s,...(role==="OPM"&&f.has("plannerPayShift")?{plannerPay:{useAssigned:!val(f,"staffingPlanner"),plannerId:val(f,"staffingPlanner")||current.plannerId,shift:val(f,"plannerPayShift")}}:{}),teamId:val(f,"agency"),managerId:val(f,"manager"),managerShift:val(f,"managerShift"),managerAssignments,chefAssignments,status:val(f,"status"),counts,countReview,roleAgencies:{...s.roleAgencies,...roleAgencies},assignments:{...s.assignments}};
       if(!legacy)return store("Staffing updated.");
       $("staff-calc-result").textContent="Calculating and saving…";
       if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
@@ -1601,11 +1604,12 @@ function registerEdit(kind,id){
     `<h4>Named agency Event Managers</h4><div id="agency-manager-rows">${(team.managerProfiles||[]).map(agencyManagerRow).join("")}</div>${button("+ Add agency Event Manager","add-agency-manager")}<p class="muted">Only named Event Managers are recorded here. Do not create individual records for other agency workers.</p></div>`+
     `<div data-contact-kind="Independent">`+
     field("staffName","Staff name",person.name,"text",'maxlength="90"')+
-    select("role","Role",M.ROLES.includes(E.canonicalStaffRole(person.role))?M.ROLES:[...M.ROLES,E.canonicalStaffRole(person.role)],E.canonicalStaffRole(person.role))+
+    select("role","Role",[...new Set([...M.ROLES,"Planner",E.canonicalStaffRole(person.role)])],E.canonicalStaffRole(person.role))+
+    select("plannerContactId","Linked Planner contact (Planner profiles only)",[["","Select contact"],...lookup(state.people)],person.plannerContactId||"")+
     field("phone","Phone",person.phone||"","tel",'maxlength="35"')+field("email","Email",person.email||"","email",'maxlength="254"')+
     field("rate","Hourly pay rate · £",person.rate,"number",'min="0" step=".01"')+
-    field("single","Manager / Chef single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
-    field("double","Manager / Chef double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
+    field("single","Planner / Manager / Chef single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
+    field("double","Planner / Manager / Chef double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
     `</div>`;
   form(isNew?"Add staffing contact":"Edit staffing contact",`<div class="contact-compact">${content}</div>`,f=>{
     const type=val(f,"contactType");
@@ -1620,7 +1624,7 @@ function registerEdit(kind,id){
       if(!oldTeam)state.teams.push(team);
     }else{
       const name=val(f,"staffName");if(!name)throw Error("Enter a staff name.");
-      Object.assign(person,{name,agency:"",agencyId:"",role:val(f,"role"),phone:val(f,"phone"),email:val(f,"email"),
+      Object.assign(person,{name,agency:"",agencyId:"",role:val(f,"role"),plannerContactId:val(f,"role")==="Planner"?val(f,"plannerContactId"):"",phone:val(f,"phone"),email:val(f,"email"),
         rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")});
       if(!oldPerson)state.staffRecords.push(person);
     }
