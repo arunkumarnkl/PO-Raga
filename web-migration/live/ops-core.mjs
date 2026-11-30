@@ -1,4 +1,4 @@
-import {kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection} from "./review22-staffing.mjs";
+import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
@@ -272,14 +272,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const legacy=legacyKitchenStaffing(found.event);
   if(method==="GET"){
    if(financeView)return reply({ok:true,eventId,...financeStaffingProjection(found.event,plan,found.data.teams||[],found.data.staffRecords||[])});
-   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,agencies:kitchenAgencyOptions(found.data.teams||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
+   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,agencies:kitchenAgencyOptions(found.data.teams||[]),chefs:chefProfiles(found.data.staffRecords||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!kitchenView||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);
   if(row?.status==="finance_finalised")return fail("STAFFING_FINANCE_FINALISED",409);
   const input=await body(request);
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(row?.revision||0)||input.planningRevision!==found.planningRevision)return fail("REVISION_CONFLICT",409);
-  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[]);}catch(e){return fail(e.message);}
+  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[],found.data.staffRecords||[]);}catch(e){return fail(e.message);}
   const legacyAcknowledged=hasLegacyKitchenStaffing(legacy)?input.legacyAcknowledged===true:false;
   if(hasLegacyKitchenStaffing(legacy)&&!legacyAcknowledged&&cleaned.status==="confirmed")return fail("LEGACY_KITCHEN_REVIEW_REQUIRED",409);
   const payload=JSON.stringify({rows:cleaned.rows,legacyAcknowledged});

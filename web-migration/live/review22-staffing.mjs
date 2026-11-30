@@ -2,24 +2,30 @@ import {staffingMinutes} from "./review22-domain.mjs";
 export const KITCHEN_ROLES=Object.freeze(["Chef","Kitchen Porter"]);
 const str=(x,n)=>typeof x==="string"&&x.length<=n&&!/[\x00-\x1f]/.test(x)?x.trim():null;
 export function kitchenAgencyOptions(teams=[]){
- return teams.filter(t=>Array.isArray(t.roles)&&t.roles.some(r=>KITCHEN_ROLES.includes(r))).map(t=>({id:t.id,name:t.name,roles:t.roles.filter(r=>KITCHEN_ROLES.includes(r))}));
+ return teams.filter(t=>Array.isArray(t.roles)&&t.roles.includes("Kitchen Porter")).map(t=>({id:t.id,name:t.name,roles:["Kitchen Porter"]}));
 }
-export function cleanKitchenStaffing(input,teams=[]){
+export function chefProfiles(staffRecords=[]){
+ return staffRecords.filter(r=>r.role==="Chef"&&!r.agencyId&&!r.agency&&typeof r.id==="string"&&r.id&&typeof r.name==="string"&&r.name.trim()).map(r=>({id:r.id,name:r.name}));
+}
+export function cleanKitchenStaffing(input,teams=[],staffRecords=[]){
  if(!input||!Array.isArray(input.rows)||input.rows.length>100||!["draft","confirmed"].includes(input.status))throw Error("INVALID_KITCHEN_STAFFING");
- const ids=new Set();
+ const ids=new Set(),assignedChefs=new Set(),profiles=chefProfiles(staffRecords);
  const rows=input.rows.map(r=>{
   const id=str(r.id,64),role=r.role,agencyId=str(r.agencyId??"",64),name=str(r.name??"",90);
   if(!id||ids.has(id)||!KITCHEN_ROLES.includes(role)||agencyId===null||name===null||agencyId&&!teams.some(t=>t.id===agencyId&&Array.isArray(t.roles)&&t.roles.includes(role))||!Number.isSafeInteger(r.quantity)||r.quantity<1||r.quantity>1000)throw Error("INVALID_KITCHEN_STAFFING_ROW");
   ids.add(id);
   const start=r.start??"",finish=r.finish??"";
   if(![start,finish].every(t=>typeof t==="string"&&(!t||/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t))))throw Error("INVALID_TIME");
-  if(input.status==="confirmed"&&!agencyId&&!name)throw Error("KITCHEN_ASSIGNMENT_REQUIRED");
   // Chef payment follows the existing Event Manager Single/Double shift model.
   // Timings, if retained from an older draft, are not used for pay or labour hours.
   if(role==="Chef"){
    const shift=r.shift??"";
    if(!["","Single","Double"].includes(shift)||input.status==="confirmed"&&!shift)throw Error("CHEF_PAY_SHIFT_REQUIRED");
-   return {id,department:"kitchen",role,quantity:r.quantity,agencyId,name,shift,payBasis:"shift",start,finish,plannedMinutes:null};
+   const chefId=str(r.chefId??"",64),matches=profiles.filter(p=>p.id===chefId);
+   if(agencyId||r.quantity!==1||chefId===null||chefId&&matches.length!==1||input.status==="confirmed"&&!chefId)throw Error("NAMED_CHEF_REQUIRED");
+   if(chefId&&assignedChefs.has(chefId))throw Error("DUPLICATE_CHEF_ASSIGNMENT");
+   if(chefId)assignedChefs.add(chefId);
+   return {id,department:"kitchen",role,quantity:1,agencyId:"",chefId,name:matches[0]?.name||"",shift,payBasis:"shift",start,finish,plannedMinutes:null};
   }
   const row={id,department:"kitchen",role,quantity:r.quantity,agencyId,name,start,finish,payBasis:"hourly",breakMinutes:r.breakMinutes??0};
   if(r.finishDayOffset!==undefined)row.finishDayOffset=r.finishDayOffset;
@@ -48,17 +54,14 @@ export function hasLegacyKitchenStaffing(legacy){
 }
 // Finance sees the original operations record without kitchen rows. Legacy kitchen
 // stays a separate review source until reconciled; never add the two kitchen sources.
-// Existing agency Chef rates and independent named Chef rates are separate
-// from Event Manager rates. No hourly fallback or automatic double multiplier.
+// Chef rates belong exclusively to an independent named profile.
 export function chefShiftCost(row,teams=[],staffRecords=[]){
  const shift=["Single","Double"].includes(row.shift)?row.shift:null;
- const agency=teams.find(t=>t.id===row.agencyId);
- const named=staffRecords.filter(r=>r.role==="Chef"&&!r.agencyId&&!r.agency&&row.name&&String(r.name).trim().toLowerCase()===String(row.name).trim().toLowerCase());
- const raw=!shift?null:row.agencyId?agency?.[shift==="Single"?"chefSingleShiftRate":"chefDoubleShiftRate"]:named.length===1?named[0][shift==="Single"?"singleShiftRate":"doubleShiftRate"]:null;
- // The legacy directory defaults missing rates to zero; treat those as unresolved.
+ const named=staffRecords.filter(r=>r.role==="Chef"&&!r.agencyId&&!r.agency&&row.chefId&&r.id===row.chefId);
+ const raw=!shift||row.agencyId||row.quantity!==1||named.length!==1?null:named[0][shift==="Single"?"singleShiftRate":"doubleShiftRate"];
+ // Missing legacy rates may be stored as zero. Flag for review, never substitute agency rates.
  const value=Number(raw),ratePence=raw==null||raw===""||!Number.isFinite(value)||value<=0?null:Math.round(value*100);
- const total=ratePence===null||!Number.isSafeInteger(row.quantity)||row.quantity<1?null:ratePence*row.quantity;
- return {payBasis:"shift",shift,plannedMinutes:null,ratePence,totalPence:Number.isSafeInteger(total)?total:null};
+ return {payBasis:"shift",shift,plannedMinutes:null,ratePence,totalPence:Number.isSafeInteger(ratePence)?ratePence:null,chefName:named.length===1?named[0].name:row.name||"",profileReviewRequired:!!row.agencyId||row.quantity!==1||named.length!==1};
 }
 export function financeStaffingProjection(event,kitchenPlan,teams=[],staffRecords=[]){
  const s=event.staffing||{},withoutKitchen=obj=>Object.fromEntries(Object.entries(obj||{}).filter(([k])=>!KITCHEN_ROLES.includes(k)));

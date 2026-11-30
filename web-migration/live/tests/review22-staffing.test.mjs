@@ -1,19 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cleanKitchenStaffing,financeStaffingProjection,chefShiftCost} from "../review22-staffing.mjs";
+import {cleanKitchenStaffing,financeStaffingProjection,chefShiftCost,chefProfiles,kitchenAgencyOptions} from "../review22-staffing.mjs";
 import {can,defaults,normalizePermissions} from "../public/permissions.mjs";
-const chef={id:"chef",role:"Chef",quantity:2,agencyId:"a",shift:"Double",start:"18:00",finish:"01:00",breakMinutes:30};
-test("Chef has fixed shift pay and only Kitchen Porter calculates overnight hours",()=>{
- const rows=cleanKitchenStaffing({status:"confirmed",rows:[chef]},[{id:"a",roles:["Chef"]}]).rows;
- assert.equal(rows[0].plannedMinutes,null);assert.equal(rows[0].shift,"Double");
- assert.equal(cleanKitchenStaffing({status:"confirmed",rows:[{...chef,role:"Kitchen Porter"}]},[{id:"a",roles:["Kitchen Porter"]}]).rows[0].plannedMinutes,780);
- assert.throws(()=>cleanKitchenStaffing({status:"confirmed",rows:[{...chef,shift:""}]},[{id:"a",roles:["Chef"]}]));
- assert.throws(()=>cleanKitchenStaffing({status:"confirmed",rows:[{...chef,role:"Floor waiter"}]},[{id:"a",roles:["Chef"]}]));
- assert.throws(()=>cleanKitchenStaffing({status:"confirmed",rows:[chef]},[]));
+const profiles=[{id:"c1",role:"Chef",name:"Sample Chef",singleShiftRate:120,doubleShiftRate:210},{id:"c2",role:"Chef",name:"Another Chef",singleShiftRate:150,doubleShiftRate:240},{id:"bad",role:"Chef",name:"Agency Chef",agencyId:"a"}];
+const teams=[{id:"a",roles:["Chef","Kitchen Porter"],chefSingleShiftRate:999,chefDoubleShiftRate:999},{id:"floor",roles:["Floor waiter"]}];
+const chef={id:"row",role:"Chef",quantity:1,chefId:"c1",agencyId:"",shift:"Double"};
+const porter={id:"p",role:"Kitchen Porter",quantity:2,agencyId:"a",start:"18:00",finish:"01:00",breakMinutes:30};
+const clean=rows=>cleanKitchenStaffing({status:"confirmed",rows},teams,profiles).rows;
+test("named Chef has fixed shift pay and only Kitchen Porter calculates hours",()=>{
+ assert.equal(clean([chef])[0].plannedMinutes,null);assert.equal(clean([chef])[0].name,"Sample Chef");assert.equal(clean([porter])[0].plannedMinutes,780);
+ assert.throws(()=>clean([{...chef,shift:""}]));assert.throws(()=>clean([{...chef,role:"Floor waiter"}]));assert.throws(()=>clean([{...porter,agencyId:"floor"}]));
 });
-test("finance does not combine legacy kitchen counts with new kitchen plan",()=>{
- const p=financeStaffingProjection({staffing:{counts:{Chef:2,"Floor waiter":10,"Kitchen Porter":1},chefAssignments:[{count:2}]},specialShifts:[{role:"Kitchen Porter",count:1}]},{rows:[chef]});
- assert.deepEqual(p.operations.staffing.counts,{"Floor waiter":10});assert.equal(p.operations.specialShifts.length,0);assert.equal(p.legacyReviewRequired,true);
+test("only independent named profiles can be assigned once per event",()=>{
+ assert.deepEqual(chefProfiles(profiles).map(p=>p.id),["c1","c2"]);
+ assert.deepEqual(kitchenAgencyOptions(teams),[{id:"a",name:undefined,roles:["Kitchen Porter"]}]);
+ for(const r of [{...chef,agencyId:"a"},{...chef,quantity:2},{...chef,chefId:"bad"},{...chef,chefId:"missing"},{...chef,chefId:"",name:"Sample Chef"}])assert.throws(()=>clean([r]));
+ assert.throws(()=>clean([chef,{...chef,id:"duplicate"}]),/DUPLICATE_CHEF_ASSIGNMENT/);
+ assert.equal(clean([chef,{...chef,id:"other",chefId:"c2"}]).length,2);
+});
+test("Finance rates are profile-specific, not hours or agency rates",()=>{
+ assert.equal(chefShiftCost(chef,teams,profiles).totalPence,21000);
+ assert.equal(chefShiftCost({...chef,shift:"Single",start:"10:00",finish:"11:00"},teams,profiles).totalPence,12000);
+ assert.equal(chefShiftCost({...chef,agencyId:"a"},teams,profiles).totalPence,null);
+ assert.equal(chefShiftCost({...chef,chefId:"",name:"Sample Chef"},teams,profiles).totalPence,null);
+ assert.equal(chefShiftCost({...chef,chefId:"c2"},teams,profiles).totalPence,24000);
+});
+test("Finance does not combine legacy kitchen counts with new kitchen plan",()=>{
+ const p=financeStaffingProjection({staffing:{counts:{Chef:2,"Floor waiter":10,"Kitchen Porter":1},chefAssignments:[{count:2}]},specialShifts:[{role:"Kitchen Porter",count:1}]},{rows:[chef]},teams,profiles);
+ assert.deepEqual(p.operations.staffing.counts,{"Floor waiter":10});assert.equal(p.operations.specialShifts.length,0);assert.equal(p.legacyReviewRequired,true);assert.equal(p.kitchen.rows[0].totalPence,21000);
 });
 test("new capabilities are role-scoped and legacy saved matrices do not gain access",()=>{
  assert.equal(can({role:"Bartenders",policyRole:"Kitchen",permissions:defaults("Kitchen")},"kitchenStaffing","edit"),true);
@@ -22,16 +36,3 @@ test("new capabilities are role-scoped and legacy saved matrices do not gain acc
  const old=defaults("Kitchen");delete old.kitchenStaffing;assert.equal(can({role:"Bartenders",policyRole:"Kitchen",permissions:normalizePermissions(old,"Kitchen")},"kitchenStaffing"),false);
 });
 
-test("role-specific agency selection rejects floor-only agencies",()=>{
- assert.throws(()=>cleanKitchenStaffing({status:"confirmed",rows:[chef]},[{id:"a",roles:["Floor waiter"]}]));
- assert.throws(()=>cleanKitchenStaffing({status:"draft",rows:[{...chef,start:"invalid",finish:""}]},[{id:"a",roles:["Chef"]}]));
-});
-
-test("Chef shift pay uses configured rates independently of duration",()=>{
- const teams=[{id:"a",chefSingleShiftRate:120,chefDoubleShiftRate:210,hourlyRate:99}];
- assert.equal(chefShiftCost(chef,teams).totalPence,42000);
- assert.equal(chefShiftCost({...chef,shift:"Single",start:"10:00",finish:"11:00"},teams).totalPence,24000);
- assert.equal(chefShiftCost(chef,[{id:"a",hourlyRate:99}]).totalPence,null);
- assert.equal(chefShiftCost({...chef,shift:""},teams).plannedMinutes,null);
- assert.equal(chefShiftCost({...chef,agencyId:"",name:"Sample Chef"},[],[{role:"Chef",name:"Sample Chef",doubleShiftRate:200}]).totalPence,40000);
-});
