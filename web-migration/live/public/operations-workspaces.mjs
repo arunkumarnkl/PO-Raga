@@ -55,7 +55,7 @@ export async function fetchEventWorkspaceReads(call,eventId,creating=false){
   call("/api/ops/venue-prep/"+id),
   call("/api/ops/finance/extras?eventId="+id)
  ]);
- return {options:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[]};
+ return {options:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[],extraRelease:extras.release||null};
 }
 
 const blueQty=q=>q==null?"—":String(q);
@@ -260,8 +260,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   state.floorScope={scope:state.floorScope?.scope||"",selected:"",undo:[],redo:[]};state.savedSeating=structuredClone(state.sheet?.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(state.sheet?.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(state.sheet?.sheet?.data?.floorAttachments||[]);
  }
  async function loadExtras(){
-  if(!state.eventId)return state.extras=[];
-  const x=await call("/api/ops/finance/extras?eventId="+encodeURIComponent(state.eventId));state.extras=x.extras||[];
+  state.extraRelease=null;if(!state.eventId)return state.extras=[];
+  const x=await call("/api/ops/finance/extras?eventId="+encodeURIComponent(state.eventId));state.extras=x.extras||[];state.extraRelease=x.release||null;
  }
  async function loadFinance(){
   const x=await call("/api/ops/finance/overview");state.finance=x.events||[];
@@ -359,7 +359,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     state.linkedMenu=data.linked;
     state.menuLookupStatus=id&&!data.dishes.available?"Menu Studio dish master unavailable in this database. Course names can still be entered manually.":"";
     state.venuePrep=data.venuePrep;
-    state.extras=data.extras;
+    state.extras=data.extras;state.extraRelease=data.extraRelease||null;
     state.copySources=[];state.copySource=null;state.copySearch="";
     if(id&&state.sheet?.source&&state.sheet.sheet?.status!=="Final"){try{await loadCopySources();}catch{/* Search remains available if suggestions cannot load. */}}
     if(!active())return;
@@ -592,7 +592,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td><select name="itinSession" aria-label="Related meal">'+opt("","General",x.session||"")+optionList(sessionNames,x.session)+'</select></td>'+
    '<td><input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"></td>'+
    '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select></td>'+
-   '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes||"")+'"></td>'+
+   '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes==="Suggested · confirm timing and scope"?"":x.notes||"")+'"></td>'+
    '<td><button type="button" data-ops-action="remove-itinerary" data-index="'+i+'" aria-label="Remove itinerary row">×</button></td></tr>');
   // Group the existing setup records by meal without adding or changing stored fields.
   // The chosen package summary is a read-only projection of the approved package.
@@ -904,7 +904,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     '<button type="submit">Save Venue Mis-en-place Draft</button></div></form>'+
     '<p class="ops-work-note">Email sending, recipient confirmation and document folder archiving are not enabled in this build.</p></section>';
   }
-  out+='<section class="ops-work-panel"><h3>Post-Contract Extras / Upselling</h3>'+extrasTable()+
+  out+='<section class="ops-work-panel" data-extra-charge-panel><header class="ops-event-section-head"><h3>Extra charges / Post-contract extras</h3><div class="ops-section-release-actions"><span data-extra-release-status>'+esc(state.extraRelease?.status||"Not released")+'</span>'+(state.extraRelease?.canRelease?'<button type="button" data-ops-action="release-extra-charges"'+(state.extraRelease.status==="Released to Finance"?" disabled":"")+'>Complete &amp; Release</button>':"")+'</div></header>'+extrasTable()+
    '<form data-ops-form="extra" class="ops-work-fields">'+
    '<label>Category<select name="category">'+["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"].map(t=>opt(t,t,"Other")).join("")+'</select></label>'+
    '<label>Item / agreed upgrade<input required maxlength="180" name="description" placeholder="Additional waiter, upgraded package, hotel room…"></label>'+
@@ -932,7 +932,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(!event())return out;
   if(staffingPermission(getProfile(),"supplierCataloguePrices"))out+='<section class="ops-work-panel" data-cclg-cost-quote></section>';
   if(staffingPermission(getProfile(),"financeStaffing"))out+='<section class="ops-work-panel" data-department-staffing="finance"></section>';
-  out+='<section class="ops-work-panel"><h3>Planner additions for '+esc(event().no||event().id)+'</h3>'+extrasTable();
+  out+='<section class="ops-work-panel"><h3>Planner additions for '+esc(event().no||event().id)+'</h3><p>Planner handover: '+esc(state.extraRelease?.status||"Not released")+'</p>'+extrasTable();
   out+='<form data-ops-form="approval" class="ops-work-fields"><label>Extra to review<select name="extraId">'+state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></label>'+
    '<label>Client status<select name="clientStatus">'+["Sent","Accepted","Rejected"].map(t=>opt(t,t,"Sent")).join("")+'</select></label>'+
    '<label>Written acceptance / rejection evidence<input name="evidence" required placeholder="Email/date or signed agreement reference"></label><button type="submit">Record Client Status</button></form></section>';
@@ -1717,6 +1717,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(a==="queue-open"||a==="queue-staffing"){const e=state.queueEvents.find(x=>x.id===b.dataset.eventId);if(!e)return;if(a==="queue-open"&&e.canEdit)await open("event",e.id);else if(a==="queue-staffing"&&canEventTask("staffing",e))await openEventTask("staffing",e);return;}
     if(a==="queue-create"&&state.queueCanCreate){state.eventQueue=false;state.eventId="";state.events=[];state.creatingEvent=true;state.createDraft=null;state.createOptions=null;await refresh();return;}
     return;
+   }
+   if(a==="release-extra-charges"){
+    if(busy)return;
+    const id=state.eventId,root=host(),profile=getProfile(),release=state.extraRelease;
+    if(!release?.canRelease||!release.fingerprint)throw Error("Review current saved extra charges first.");
+    if(!window.confirm("Release all saved extra charges to Finance for review? This does not record client acceptance, post an invoice or alter the original contract."))return;
+    busy=true;b.disabled=true;
+    try{
+     const result=await call("/api/ops/finance/extras-release","POST",{eventId:id,expectedFingerprint:release.fingerprint,confirm:true});
+     if(state.eventId!==id||root!==host()||profile!==getProfile())return;
+     state.extraRelease={...release,status:result.status};const label=root.querySelector("[data-extra-release-status]");if(label)label.textContent=result.status;
+     say("Saved extra charges released to Finance for review.",true);
+    }catch(e){b.disabled=false;throw e;}finally{busy=false;}return;
    }
    if(a==="record-timing-review"){
     if(busy)return;
