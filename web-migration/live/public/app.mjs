@@ -1,5 +1,5 @@
 import {can,canManage,ROLE_DESCRIPTIONS} from "./permissions.mjs";
-import {resolvedAppearance} from "./appearance-preferences.mjs";
+import {resolvedAppearance,logoGold} from "./appearance-preferences.mjs";
 import {mountPoUI} from "./po-ui.mjs";
 import {mountAdminUI} from "./admin-ui.mjs";
 import {mountOperationsDashboard} from "./operations-dashboard.mjs";
@@ -206,8 +206,21 @@ function paintCompanyLogo(){
  if(sidebar){if(visible)sidebar.src=companyLogo;else sidebar.removeAttribute("src");sidebar.hidden=!visible;}
  if(fallback)fallback.hidden=visible;
 }
-function setCompanyLogo(value){logoVersion++;companyLogo=value||null;paintCompanyLogo();}
-function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace")companyLogo=null;paintCompanyLogo();}
+function setCompanyLogo(value){
+ const version=++logoVersion;companyLogo=value||null;paintCompanyLogo();
+ const root=document.documentElement;root.style.removeProperty("--brand-logo-gold");
+ if(!companyLogo)return;
+ const image=new Image();image.onload=()=>{
+  if(version!==logoVersion||companyLogo!==value||!signedIn)return;
+  try{const canvas=document.createElement("canvas"),scale=Math.min(1,240/Math.max(image.naturalWidth,image.naturalHeight));
+   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+   const context=canvas.getContext("2d",{willReadFrequently:true});context.drawImage(image,0,0,canvas.width,canvas.height);
+   const gold=logoGold(context.getImageData(0,0,canvas.width,canvas.height).data);
+   if(gold)root.style.setProperty("--brand-logo-gold",gold);
+  }catch{/* Keep the safe fallback if logo pixels are unavailable. */}
+ };image.src=companyLogo;
+}
+function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace"){companyLogo=null;document.documentElement.style.removeProperty("--brand-logo-gold");}paintCompanyLogo();}
 async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
