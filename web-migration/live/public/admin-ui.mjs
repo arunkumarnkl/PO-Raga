@@ -816,11 +816,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  });
  const navChoice=$("admin-po-navigation"),appearanceSave=$("admin-po-save-appearance"),appearanceStatus=$("admin-po-appearance-status");
  const navDescriptions={tabs:"Jump directly to any step. Tabs stay visible as you scroll.",wizard:"Follow three screens in order using Next and Back.",workbench:"Keep the calculation table visible with fold-away event details and an inline preview."};
- const themeChoice=$("admin-po-theme"),themeScope=$("admin-theme-scope");
+ const themeChoice=$("admin-po-theme");
  let appearanceData=null;
- const reviewMode=$("admin-review-appearance"),reviewDensity=$("admin-review-density"),reviewAccent=$("admin-review-accent"),reviewSave=$("admin-review-appearance-save"),reviewStatus=$("admin-review-appearance-status");
- function lockReview(locked){for(const node of [reviewMode,reviewDensity,reviewAccent,reviewSave])node.disabled=locked;}
- function showReview(data){reviewMode.value=data.defaults.mode;reviewDensity.value=data.defaults.density;reviewAccent.value=data.defaults.accent;onAccountAppearance(data);}
+ const reviewDensity=$("admin-review-density"),reviewSave=$("admin-review-appearance-save"),reviewStatus=$("admin-review-appearance-status");
+ function lockReview(locked){for(const node of [reviewDensity,reviewSave])node.disabled=locked;}
+ function showReview(data){reviewDensity.value=data.defaults.density;onAccountAppearance(data);}
  async function loadReviewAppearance(){
   lockReview(true);reviewStatus.textContent="Loading app defaults…";
   try{const data=await call("/api/appearance");if(!data?.defaults)throw Error("App defaults unavailable");showReview(data);reviewStatus.textContent="";lockReview(false);}
@@ -829,20 +829,14 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  reviewSave.addEventListener("click",async()=>{
   if(!paneAllowed("appearance")||getProfile()?.role!=="Admin")return;
   lockReview(true);reviewStatus.textContent="Saving app defaults…";
-  try{const data=await call("/api/appearance/defaults","POST",{mode:reviewMode.value,density:reviewDensity.value,accent:reviewAccent.value});showReview(data);reviewStatus.textContent="App defaults saved.";}
+  try{const data=await call("/api/appearance/defaults","POST",{mode:"light",density:reviewDensity.value,accent:"#5b348e"});showReview(data);reviewStatus.textContent="App defaults saved.";}
   catch(e){reviewStatus.textContent=e.message;}
   finally{lockReview(false);}
  });
- function applyAppearanceChoice(){
-  const global=themeScope.value==="workspace";
-  themeChoice.options[0].disabled=global;
-  themeChoice.value=global?appearanceData?.theme||"sage":appearanceData?.sectionThemes?.[themeScope.value]||"inherit";
-  navChoice.disabled=!global;
- }
- themeScope.addEventListener("change",applyAppearanceChoice);
+ function applyAppearanceChoice(){themeChoice.value=appearanceData?.theme==="gold"?"gold":"sage";}
  const showNavDescription=()=>$("admin-po-nav-description").textContent=navDescriptions[navChoice.value]||"";
  navChoice.addEventListener("change",showNavDescription);
- function lockAppearance(locked){for(const field of [navChoice,themeChoice,themeScope,appearanceSave])field.disabled=locked;}
+ function lockAppearance(locked){for(const field of [navChoice,themeChoice,appearanceSave])field.disabled=locked;}
  async function showAppearanceSettings(){
   void loadReviewAppearance();
   lockAppearance(true);appearanceStatus.textContent="Loading workspace appearance…";
@@ -855,7 +849,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  }
  appearanceSave.addEventListener("click",async()=>{
   if(!paneAllowed("appearance"))return;
-  const request={navigation:navChoice.value,theme:themeChoice.value,scope:themeScope.value};
+  const request={navigation:navChoice.value,theme:themeChoice.value,scope:"workspace"};
   lockAppearance(true);appearanceStatus.textContent="Saving appearance…";
   try{appearanceData=await call("/api/po/workspace-settings","POST",request);onWorkspaceAppearance(appearanceData);appearanceStatus.textContent="Appearance saved.";}
   catch(e){appearanceStatus.textContent=e.message;}
@@ -948,7 +942,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    opsRoot.innerHTML='<link rel="stylesheet" href="/planning.css"><div id="role-label" hidden></div><nav id="navigation" hidden></nav><p id="notice" class="notice" role="status" hidden></p><div id="screen"></div><dialog id="drawer"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><div id="print-area"></div>';
   }
   target.hidden=false;target.append(opsNode);
-  opsNode.dataset.poTheme=["staffing","staffmatrix"].includes(section)?appearanceData?.sectionThemes?.staffing||document.documentElement.dataset.poTheme:document.documentElement.dataset.poTheme;
+  opsNode.dataset.poTheme=document.documentElement.dataset.poTheme==="gold"?"gold":"sage";
   if(!opsMount)opsMount=import("./planning.mjs").then(module=>module.mountPlanning({host:opsRoot,section}));
   try{
    const panel=await opsMount;
