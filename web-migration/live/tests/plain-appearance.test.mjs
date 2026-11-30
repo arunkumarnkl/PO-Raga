@@ -5,38 +5,21 @@ import {resolvedPalette,resolvedAppearance} from "../public/appearance-preferenc
 import {defaultAppearance,defaultPersonalAppearance} from "../appearance-settings.mjs";
 const src=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("Inherited default resolves to Violet independently of device appearance",()=>{
- const app=src("../public/app.mjs");
- const worker=src("../worker.mjs");
- const admin=src("../public/admin-ui.mjs");
- const html=src("../public/index.html");
- assert.equal(defaultAppearance.mode,"system");
- const account={defaults:defaultAppearance,personal:defaultPersonalAppearance};
- assert.equal(resolvedAppearance({theme:"sage"},"workspace",account,false).theme,"sage");
- assert.equal(resolvedAppearance({theme:"sage"},"workspace",account,true).theme,"sage");
- assert.equal(resolvedAppearance({theme:"sage"},"workspace",{...account,personal:{mode:"light",density:"inherit"}},true).theme,"sage");
- assert.equal(resolvedPalette({theme:"unknown"},"workspace","inherit",false),"sage");
- assert.equal(resolvedAppearance({theme:"sage"},"workspace",{...account,defaults:{...defaultAppearance,mode:"legacy"}},false).theme,"sage");
- assert.match(app,/resolvedAppearance\(appearanceSettings,scope,accountAppearance,deviceAppearance\.matches,personalAppearance\)/);
+test("Only two unified themes apply across modules, regardless of legacy and device settings",()=>{
+ const app=src("../public/app.mjs"),admin=src("../public/admin-ui.mjs"),html=src("../public/index.html");
+ for(const theme of ["sage","gold","grey","dark","plum","unknown"]){
+  const expected=theme==="gold"?"gold":"sage";
+  for(const scope of ["workspace","planning","staffing","drinks","cclg"]){
+   assert.equal(resolvedAppearance({theme,sectionThemes:{staffing:"dark",planning:"plum"}},scope,{defaults:defaultAppearance,personal:{mode:"dark",density:"compact"}},true).theme,expected);
+  }
+ }
+ assert.match(app,/resolvedAppearance\(appearanceSettings,scope,accountAppearance\)/);
  assert.match(app,/page\.dataset\.poTheme=theme/);
  assert.match(app,/host\.dataset\.poTheme=theme/);
- assert.match(app,/deviceAppearance\.addEventListener\("change"/);
- assert.match(app,/host\.dataset\.poTheme=document\.documentElement\.dataset\.poTheme\|\|"grey"/);
- assert.match(worker,/theme:sectionThemes\.workspace\|\|legacy\?\.theme\|\|"sage"/);
- assert.match(admin,/appearanceData\?\.theme\|\|"sage"/);
- assert.match(html,/<option value="grey">Plain White · Black Text<\/option>/);
-});
-
-test("Optional white and black palette works on integrated modules and shadow DOM Planning",()=>{
- const css=src("../public/operations-theme.css"),planning=src("../public/planning.css");
- assert.match(css,/DEFAULT APPEARANCE: Plain White \/ Black Text/);
- assert.match(css,/:root\[data-po-theme="grey"\] body\.ops-unified/);
- assert.match(css,/--ui-bg:#fff;--ui-surface:#fff;--ui-soft:#fff/);
- assert.match(css,/--ui-text:#000;--ui-muted:#000/);
- assert.match(css,/body\.ops-unified #workspace \*:not\(svg\)/);
- assert.match(planning,/:host\(\[data-po-theme="grey"\]\)/);
- assert.match(planning,/--navy:#000;--text:#000;--muted:#000/);
- assert.match(css,/@media screen/);
+ assert.match(admin,/theme:themeChoice\.value,scope:"workspace"/);
+ assert.match(html,/<option value="sage">Violet · White header text<\/option><option value="gold">Gold · Black text<\/option>/);
+ assert.doesNotMatch(html,/id="(?:personal-appearance|admin-theme-scope|admin-review-appearance|admin-review-accent)"/);
+ assert.doesNotMatch(app,/deviceAppearance|personal-appearance/);
 });
 
 test("Database migration changes appearance only and preserves existing schema constraints",()=>{
@@ -50,15 +33,15 @@ test("Database migration changes appearance only and preserves existing schema c
  assert.match(old,/CHECK \(theme IN \('plum','sage','gold','grey','dark'\)\)/);
 });
 
-test("Approved violet theme keeps white text on strong accents and dark text in light editing surfaces",()=>{
- const css=src("../public/operations-theme.css"),planning=src("../public/planning.css"),html=src("../public/index.html");
- assert.match(html,/<option value="light">Violet<\/option>/);
+test("Approved Violet and Gold palette colours and readable borders",()=>{
+ const css=src("../public/operations-theme.css"),planning=src("../public/planning.css");
  assert.match(css,/--ui-action:#5B348E/);
  assert.match(css,/--ui-action-text:#FFFFFF/);
  assert.match(css,/--ui-input-text:#111827/);
- assert.match(css,/\.ops-topbar\{background:#32145F!important;border-color:#5B348E!important;color:#FFFFFF!important/);
- assert.match(css,/\.ops-event-document-section>\:is\(h3,\.ops-event-section-head\)\{background:#5B348E!important;color:#FFFFFF!important/);
+ assert.match(css,/--ui-action:#D6B76A/);
+ assert.match(css,/--ui-action-text:#111111/);
+ assert.match(css,/border:1px solid var\(--brand-logo-gold,#B69A58\)!important/);
  assert.match(planning,/--plan-action:#5B348E;--plan-action-text:#FFFFFF/);
- assert.match(planning,/--plan-field-text:#111827/);
- assert.match(css,/border:1px solid #A894C7!important/);
+ assert.match(planning,/--plan-action:#D6B76A;--plan-action-text:#111111/);
+ assert.match(css,/@media screen/);
 });
