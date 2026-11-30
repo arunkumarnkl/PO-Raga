@@ -307,7 +307,12 @@ async function verifyPlanningHandoff(page,base){
  };
  await openPackages();
  await page.getByRole("button",{name:"Close",exact:true}).click();
- await page.locator('[data-op="event"][data-id="'+plannedEventId+'"]:visible').first().click();
+ // The PO queue and Weekly Planning are separate workspaces. Return to the
+ // planning sheet explicitly before opening an event's task drawer.
+ await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
+ await page.locator("#planning-host table.weekly").waitFor({state:"visible"});
+ const eventTask=page.locator('#planning-host table.weekly [data-op="event"][data-id="'+plannedEventId+'"]').filter({hasText:"Tasks"});
+ await eventTask.click();
  await page.getByRole("button",{name:"Staffing Planner",exact:true}).waitFor();
  await page.getByRole("button",{name:"Close",exact:true}).click();
  await openPackages();
