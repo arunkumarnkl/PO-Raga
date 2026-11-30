@@ -1,3 +1,4 @@
+import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
 import {pettyCashRoute} from "./review22-petty-cash.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
@@ -264,6 +265,13 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  const kitchen=await kitchenMember(db,session);
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
+ const cclgQuote=path.match(/^\/api\/ops\/cclg-cost-quote\/([a-z0-9-]{1,64})$/i);
+ if(cclgQuote){
+  if(!["OPM","Finance"].includes(access.role)||!permitted(session,"supplierCataloguePrices")||!permitted(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+  const found=await eventContext(db,session,access,cclgQuote[1],false);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  return cclgCostQuoteRoute(request,db,session,found,permitted(session,"supplierCataloguePrices","edit"));
+ }
  if(path==="/api/ops/supplier-catalogue"){
   if(!["OPM","Finance"].includes(access.role)||!permitted(session,"supplierCatalogue"))return fail("ROLE_FORBIDDEN",403);
   return supplierCatalogueRoute(request,db,session,permitted(session,"supplierCatalogue","edit"),permitted(session,"supplierCataloguePrices"),permitted(session,"supplierCataloguePrices","edit"));

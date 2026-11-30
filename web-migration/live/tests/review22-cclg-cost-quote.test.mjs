@@ -1,0 +1,7 @@
+import test from "node:test";import assert from "node:assert/strict";import {costQuote,deliveryKey} from "../review22-cclg-cost-quote.mjs";
+const d={id:"C103",name:"Dinner plate",hall:"Main",source:"Supplier A",qty:25,pack:1,order:25,variety:"White"};
+const event={id:"e",date:"2026-12-01",cclg:{finalised:true,lines:{C103:{sku:"20"}},deliveries:[d]}};
+const o={supplier_id:"1",offer_id:"a",revision:3,master_sku:"100001",calculation_code:"C103",available:1,price_basis:"hire",effective_date:"2026-11-30",pack_size:12,minimum_quantity:36,pack_price_pence:600};
+const catalogue={suppliers:[{id:"1",name:"Supplier A"}],masters:[{sku:"100001",productId:"20"}],offers:[o]};
+test("commercial snapshot preserves ordered pieces and uses server offer revision",()=>{const q=costQuote(event,catalogue,[{key:deliveryKey(d),offerId:"a",revision:3,packPricePence:1}]);assert.equal(q.estimatedTotalPence,1800);assert.equal(q.rows[0].orderQuantity,36);assert.equal(q.rows[0].delivery.order,25);assert.equal(event.cclg.deliveries[0].order,25);assert.throws(()=>costQuote(event,catalogue,[{key:deliveryKey(d),offerId:"a",revision:2}]),/QUOTE_OFFER_CHANGED/);});
+test("warehouse lines excluded and incomplete quotes not treated as complete",()=>{const next={...event,cclg:{...event.cclg,deliveries:[d,{...d,hall:"Other"},{...d,source:"Warehouse / Unit"}]}};const q=costQuote(next,catalogue,[{key:deliveryKey(d),offerId:"a",revision:3}]);assert.equal(q.deliveryCount,2);assert.equal(q.estimatedTotalPence,null);});

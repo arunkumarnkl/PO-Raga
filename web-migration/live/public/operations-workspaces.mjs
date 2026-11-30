@@ -901,6 +901,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   out+='<section class="ops-work-panel"><h3>Event financial overview</h3>'+table(["Event No","Date","Venue","Planner","Original contract","Accepted extras","Revised sale","Outstanding"],rows)+'</section>';
   if(staffingPermission(getProfile(),"pettyCash"))out+='<section class="ops-work-panel" data-petty-cash></section>';
   if(!event())return out;
+  if(staffingPermission(getProfile(),"supplierCataloguePrices"))out+='<section class="ops-work-panel" data-cclg-cost-quote></section>';
   if(staffingPermission(getProfile(),"financeStaffing"))out+='<section class="ops-work-panel" data-department-staffing="finance"></section>';
   out+='<section class="ops-work-panel"><h3>Planner additions for '+esc(event().no||event().id)+'</h3>'+extrasTable();
   out+='<form data-ops-form="approval" class="ops-work-fields"><label>Extra to review<select name="extraId">'+state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></label>'+
@@ -1442,6 +1443,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
   if(state.mode==="event"&&!state.eventQueue){installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);}
   installTaskOverview(root);
+  const quote=root.querySelector("[data-cclg-cost-quote]");
+  if(quote&&state.eventId){
+   const id=state.eventId,profile=getProfile(),active=()=>quote.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&state.eventId===id&&getProfile()===profile;
+   void import("./cclg-cost-quote-ui.mjs").then(m=>{if(active())m.mountCclgCostQuote({host:quote,eventId:id,call,active});}).catch(e=>{if(active())quote.textContent=e.message;});
+  }
   const cashbook=root.querySelector("[data-petty-cash]");
   if(cashbook){
    const profile=getProfile(),active=()=>cashbook.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
