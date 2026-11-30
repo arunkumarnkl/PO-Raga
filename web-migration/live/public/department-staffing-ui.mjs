@@ -16,15 +16,20 @@ function legacyView(legacy){
  d.append(wrap,el("p","Legacy rows are shown for review, not added to labour totals."));return d;
 }
 function financeView(host,data){
- const {wrap,body}=grid(["Department / role","Qty","Reporting","Finish","Break (min)","Planned hours"]);
+ const {wrap,body}=grid(["Department / role","Qty","Pay shift","Reporting","Finish","Break (min)","Planned hours","Shift rate","Estimated shift pay"]);
  const add=(...v)=>{const r=body.insertRow();v.forEach(x=>cell(r,x));};
  const ops=data.operations||{};
- for(const [role,n] of Object.entries(ops.staffing?.counts||{}))if(n)add("Operations · "+role,n,"—","—","—","See shifts");
- for(const [rows,role] of [[ops.waiterShifts,"Floor waiter"],[ops.barShifts,"Bar staff"],[ops.specialShifts,"Specialist"]])for(const r of rows||[])add("Operations shift · "+(r.role||role),r.count,r.start,r.end,r.breakMinutes??0,"—");
- for(const r of data.kitchen?.rows||[])add("Kitchen · "+r.role,r.quantity,r.start,r.finish,r.breakMinutes,r.plannedMinutes==null?"Not entered":(r.plannedMinutes/60).toFixed(2));
+ for(const [role,n] of Object.entries(ops.staffing?.counts||{}))if(n)add("Operations · "+role,n,"—","—","—","—","See shifts","—","—");
+ for(const [rows,role] of [[ops.waiterShifts,"Floor waiter"],[ops.barShifts,"Bar staff"],[ops.specialShifts,"Specialist"]])for(const r of rows||[])add("Operations shift · "+(r.role||role),r.count,"Hourly",r.start,r.end,r.breakMinutes??0,"—","—","—");
+ const money=p=>p==null?"Rate / shift needs review":"£"+(p/100).toFixed(2);
+ for(const r of data.kitchen?.rows||[])if(r.role==="Chef")add("Kitchen · Chef",r.quantity,r.shift||"Review","—","—","—","—",money(r.ratePence),money(r.totalPence));
+ else add("Kitchen · "+r.role,r.quantity,"Hourly",r.start,r.finish,r.breakMinutes,r.plannedMinutes==null?"Not entered":(r.plannedMinutes/60).toFixed(2),"—","—");
+ const chefRows=(data.kitchen?.rows||[]).filter(r=>r.role==="Chef");
+ const chefTotal=chefRows.reduce((n,r)=>n+(r.totalPence??0),0),missing=chefRows.filter(r=>r.totalPence==null).length;
  host.replaceChildren(el("h3","Consolidated Staffing · Event"),el("p","Operations: "+(ops.staffing?.status||"Not planned")+" · Kitchen: "+(data.kitchen?.status||"Not planned")),wrap);
+ if(chefRows.length)host.append(el("p","Chef estimated shift pay: "+money(chefTotal)+(missing?" · "+missing+" row(s) excluded pending rate / shift review":"")));
  if(data.legacyReviewRequired)host.append(el("p","Legacy Kitchen staffing requires reconciliation."),legacyView(data.legacyKitchen));
- host.append(el("p","Operations hours and rate-based costs remain in the existing staffing reports; consolidated actual costs are not yet calculated here."));
+ host.append(el("p","Chef pay uses configured Single / Double rates, not hours. Full consolidated actual costs and Operations rate integration are pending."));
 }
 export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
  const endpoint="/api/ops/department-staffing/"+encodeURIComponent(eventId)+"/"+mode;
@@ -34,7 +39,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
  if(mode==="finance"){financeView(host,data);return;}
  let rows=structuredClone(data.plan?.rows||[]),editable=data.editable===true,ack=!!data.plan?.legacyAcknowledged,busy=false,dirty=false;
  const planStatus=el("p","Status: "+(data.plan?.status||"Not planned"));
- const {wrap,body}=grid(["Role","Qty","Agency","Name / reference","Reporting","Finish","Break (min)",""]);
+ const {wrap,body}=grid(["Role","Qty","Agency","Name / reference","Pay shift","Reporting","Finish","Break (min)",""]);
  const check=input("checkbox","","Legacy Kitchen staffing reviewed");check.checked=ack;const review=el("label"," Legacy Kitchen staffing reviewed");review.prepend(check);check.onchange=()=>{ack=check.checked;dirty=true;};
  const add=button("Add role"),save=button("Save Kitchen Staffing"),confirm=button("Confirm Kitchen Staffing");
  const actions=el("div");actions.className="ops-work-actions";actions.append(add,save,confirm);
@@ -46,14 +51,18 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
    const agency=select([["","Select agency / named staff"],...(data.agencies||[]).filter(a=>a.roles.includes(r.role)).map(a=>[a.id,a.name])],r.agencyId);
    agency.setAttribute("aria-label","Agency");
    if(r.agencyId&&!agency.value){const old=el("option","Unavailable agency — review");old.value=r.agencyId;agency.append(old);agency.value=r.agencyId;}
-   role.onchange=()=>{r.role=role.value;r.agencyId="";dirty=true;draw();};
+   const chef=r.role==="Chef",shift=select([["","Select shift"],["Single","Single"],["Double","Double"]],r.shift||"");
+   shift.setAttribute("aria-label","Chef pay shift");
+   role.onchange=()=>{r.role=role.value;r.agencyId="";r.shift=r.role==="Chef"?"Single":"";r.start="";r.finish="";r.breakMinutes=0;dirty=true;draw();};
+   shift.onchange=()=>{r.shift=shift.value;dirty=true;};
    for(const [n,key,numeric] of [[qty,"quantity",true],[agency,"agencyId",false],[name,"name",false],[start,"start",false],[finish,"finish",false],[pause,"breakMinutes",true]])n.oninput=()=>{r[key]=numeric?Number(n.value):n.value;dirty=true;};
    remove.onclick=()=>{rows=rows.filter(x=>x!==r);dirty=true;draw();};
-   for(const n of [role,qty,agency,name,start,finish,pause,remove]){n.disabled=!editable||busy;cell(tr,n);}
+   for(const n of [role,qty,agency,name,shift,start,finish,pause,remove])n.disabled=!editable||busy;
+   for(const n of [role,qty,agency,name,chef?shift:"Hourly",chef?"—":start,chef?"—":finish,chef?"—":pause,remove])cell(tr,n);
   }
   add.disabled=save.disabled=confirm.disabled=check.disabled=!editable||busy;
  };
- add.onclick=()=>{rows.push({id:crypto.randomUUID(),role:"Chef",quantity:1,agencyId:"",name:"",start:"",finish:"",breakMinutes:0});dirty=true;draw();};
+ add.onclick=()=>{rows.push({id:crypto.randomUUID(),role:"Chef",quantity:1,agencyId:"",name:"",shift:"Single",start:"",finish:"",breakMinutes:0});dirty=true;draw();};
  const submit=async value=>{
   if(!active()||busy||!editable)return;
   if(value==="confirmed"&&!window.confirm("Confirm Kitchen staffing for this event?"))return;
@@ -64,7 +73,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
   finally{busy=false;if(active())draw();}
  };
  save.onclick=()=>submit("draft");confirm.onclick=()=>submit("confirmed");
- host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Chef and Kitchen Porter only. Agencies are filtered by supplied role."),planStatus);
+ host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Chef: Single / Double pay shift, like Event Managers. Kitchen Porter: hourly. Agencies are filtered by role."),planStatus);
  if(data.legacyReviewRequired||data.plan?.legacyAcknowledged)host.append(legacyView(data.legacy),review);
  host.append(wrap,actions,status);draw();host.hasUnsavedStaffing=()=>dirty;
 }

@@ -20,6 +20,7 @@ const nonnegative=(n,label)=>{if(!Number.isSafeInteger(n)||n<0)throw Error("INVA
 const positive=(n,label)=>{nonnegative(n,label);if(!n)throw Error("INVALID_"+label);return n;};
 const minute=s=>{if(typeof s!=="string"||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(s))throw Error("INVALID_TIME");const [h,m]=s.split(":").map(Number);return h*60+m;};
 export function staffingMinutes(row){
+ if(["Chef","Event Manager"].includes(row.role)||row.payBasis==="shift")throw Error("FIXED_SHIFT_NOT_HOURLY");
  const qty=positive(row.quantity,"QUANTITY"),start=minute(row.start),finish=minute(row.finish);
  const endDay=row.finishDayOffset??(finish<start?1:0);
  if(![0,1].includes(endDay))throw Error("INVALID_DAY_OFFSET");
@@ -29,13 +30,17 @@ export function staffingMinutes(row){
  return nonnegative((duration-pause)*qty,"LABOUR_MINUTES");
 }
 export function staffingSummary(rows){
- const out=Object.fromEntries(DEPARTMENTS.map(d=>[d,{assignments:0,plannedMinutes:0}]));
+ const out=Object.fromEntries(DEPARTMENTS.map(d=>[d,{assignments:0,plannedMinutes:0,singleShifts:0,doubleShifts:0}]));
  const ids=new Set();
  for(const row of rows){
   if(!DEPARTMENTS.includes(row.department)||typeof row.id!=="string"||!row.id||ids.has(row.id))throw Error("INVALID_STAFFING_ROW");
-  ids.add(row.id);const d=out[row.department];d.assignments=nonnegative(d.assignments+positive(row.quantity,"QUANTITY"),"QUANTITY");d.plannedMinutes=nonnegative(d.plannedMinutes+staffingMinutes(row),"LABOUR_MINUTES");
+  ids.add(row.id);const d=out[row.department];d.assignments=nonnegative(d.assignments+positive(row.quantity,"QUANTITY"),"QUANTITY");
+  if(["Chef","Event Manager"].includes(row.role)||row.payBasis==="shift"){
+   if(!["Single","Double"].includes(row.shift))throw Error("PAY_SHIFT_REQUIRED");
+   const key=row.shift==="Single"?"singleShifts":"doubleShifts";d[key]=nonnegative(d[key]+row.quantity,"SHIFT_COUNT");
+  }else d.plannedMinutes=nonnegative(d.plannedMinutes+staffingMinutes(row),"LABOUR_MINUTES");
  }
- return {...out,total:{assignments:out.operations.assignments+out.kitchen.assignments,plannedMinutes:out.operations.plannedMinutes+out.kitchen.plannedMinutes}};
+ return {...out,total:{assignments:out.operations.assignments+out.kitchen.assignments,plannedMinutes:out.operations.plannedMinutes+out.kitchen.plannedMinutes,singleShifts:out.operations.singleShifts+out.kitchen.singleShifts,doubleShifts:out.operations.doubleShifts+out.kitchen.doubleShifts}};
 }
 // Assignment counts are not distinct people. Staff reuse must be reconciled in the existing planner.
 export function pettyCashSummary(openingPence,entries){

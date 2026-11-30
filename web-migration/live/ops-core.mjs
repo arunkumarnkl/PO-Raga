@@ -271,7 +271,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const plan=row?{...JSON.parse(row.payload),revision:row.revision,status:row.status}:null;
   const legacy=legacyKitchenStaffing(found.event);
   if(method==="GET"){
-   if(financeView)return reply({ok:true,eventId,...financeStaffingProjection(found.event,plan)});
+   if(financeView)return reply({ok:true,eventId,...financeStaffingProjection(found.event,plan,found.data.teams||[],found.data.staffRecords||[])});
    return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,agencies:kitchenAgencyOptions(found.data.teams||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
