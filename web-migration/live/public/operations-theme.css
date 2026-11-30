@@ -1280,3 +1280,38 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  /* Preserve operational state colours and the document previews. */
  :root[data-po-theme="sage"] body.ops-unified #workspace :is(.ops-status-pill,.badge,.notice,.po-review-banner,.po-needs-review,.ops-work-missing){color:inherit}
 }
+
+
+/* Contrast repair: transparent editable fields must use their actual surface's
+   ink, not the old white-field foreground. Keep explicit Dark mode usable. */
+@media screen{
+ :root[data-po-theme="sage"] body.ops-unified{
+  --ui-bg:#F1F8F5;--ui-surface:#FFFFFF;--ui-input-text:#111827;--ui-muted:#1E3A2F;
+ }
+ :root[data-po-theme="sage"] body.ops-unified .ops-personal-appearance select{background:transparent!important;border:0!important;box-shadow:none!important;color:#111827!important;-webkit-text-fill-color:#111827!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace :is(.ops-event-document-section,.ops-event-fixed-content){color:#111827!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(label,legend,summary){color:#1E3A2F!important;-webkit-text-fill-color:#1E3A2F!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(h3,h4){color:#064E3B!important;-webkit-text-fill-color:#064E3B!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(.ops-event-section-head,.ops-hall-meal>h4,.ops-inline-menu-meal h4,.ops-drinks-session h4){background:#D1FAE5!important;border-color:#059669!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root{background:#FFFFFF!important;color:#111827!important;border:1px solid #CDE7DC!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root :is(h3,summary,label){color:#1E3A2F!important;-webkit-text-fill-color:#1E3A2F!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table th{background:#D1FAE5!important;color:#064E3B!important;border:0!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table td{background:#FFFFFF!important;color:#111827!important;border:0!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table tr:nth-child(even)>td{background:#F7FCF9!important}
+ :root[data-po-theme="sage"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table tr:hover>td{background:#E6F7F0!important}
+ :root[data-po-theme="dark"] body.ops-unified{--ui-input:#1b2c35;--ui-input-text:#f1f6f9;--ui-input-border:#55717f}
+ :root[data-po-theme="dark"] body.ops-unified .ops-personal-appearance select{background:#243945!important;border:0!important;color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important;color-scheme:dark}
+ :root[data-po-theme="dark"] body.ops-unified #workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]):not([type=hidden]),select,textarea){color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important;caret-color:#f1f6f9;color-scheme:dark}
+ :root[data-po-theme="dark"] body.ops-unified #workspace :is(input,textarea)::placeholder{color:#c3d2dc!important;-webkit-text-fill-color:#c3d2dc!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace select option{background:#243945!important;color:#f1f6f9!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section{background:#1b2c35!important;color:#f1f6f9!important;border-color:#55717f!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(label,legend,summary,p,small,td,h3,h4){color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace :is(.ops-event-document-title,.ops-event-section-head,.ops-hall-meal>h4,.ops-inline-menu-meal h4,.ops-drinks-session h4){background:#273c47!important;color:#f1f6f9!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-document-icon{color:#f1f6f9!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root{background:#1b2c35!important;color:#f1f6f9!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root :is(h3,p,small,label,span,strong,summary,td,th,button,select,input:not([type=checkbox])){color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table th{background:#273c47!important;border-color:#55717f!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table td{background:#1b2c35!important;border-color:#55717f!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table tr:nth-child(even)>td{background:#273c47!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table tr:hover>td{background:#314c5a!important}
+}
