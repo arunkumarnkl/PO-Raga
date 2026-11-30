@@ -733,7 +733,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<div class="ops-event-reuse-checks">'+(selected.sections||REUSABLE_SHEET_SECTIONS).map(x=>
     '<label><input type="checkbox" data-ops-reuse-section="'+esc(x.key)+'" '+(["itinerary","hallSetup"].includes(x.key)?"checked":"")+'>'+esc(x.label)+'</label>').join("")+'</div>'+
    '<div class="ops-work-actions">'+buttons([["apply-past-sheet","Use selected sections as draft",false]])+'</div></div>':"";
-  return '<section class="ops-work-panel ops-event-reuse" data-event-reuse-top><details open><summary>Venue template / reuse a past Event Sheet</summary>'+
+  return '<section class="ops-work-panel ops-event-reuse" data-event-reuse-top><details open><summary>Reuse / Duplicate a Past Event Sheet · Venue templates</summary>'+
    '<p class="ops-work-note">Venue profiles are generated from previous events across planners. Review the suggested setup, itinerary and menu structure before copying. Private client details and confirmed quantities are not copied.</p>'+
    '<div class="ops-work-fields"><label>Search previous sheets<input type="search" data-ops-copy-search placeholder="Date, venue, event number, event type" value="'+esc(state.copySearch||"")+'"></label>'+
    '<label>Suggested venue profile<select data-ops-copy-select aria-label="Choose past Event Sheet">'+opt("","Select a past event…","")+choices+'</select></label></div>'+
