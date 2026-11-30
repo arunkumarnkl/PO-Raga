@@ -5,29 +5,29 @@ import {resolvedPalette,resolvedAppearance} from "../public/appearance-preferenc
 import {defaultAppearance,defaultPersonalAppearance} from "../appearance-settings.mjs";
 const src=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("System is the default and resolves to the plain white / black light palette, not Sage",()=>{
+test("System is the default and resolves to Sage Emerald in light mode",()=>{
  const app=src("../public/app.mjs");
  const worker=src("../worker.mjs");
  const admin=src("../public/admin-ui.mjs");
  const html=src("../public/index.html");
  assert.equal(defaultAppearance.mode,"system");
  const account={defaults:defaultAppearance,personal:defaultPersonalAppearance};
- assert.equal(resolvedAppearance({theme:"sage"},"workspace",account,false).theme,"grey");
+ assert.equal(resolvedAppearance({theme:"sage"},"workspace",account,false).theme,"sage");
  assert.equal(resolvedAppearance({theme:"sage"},"workspace",account,true).theme,"dark");
- assert.equal(resolvedAppearance({theme:"sage"},"workspace",{...account,personal:{mode:"light",density:"inherit"}},true).theme,"grey");
- assert.equal(resolvedPalette({theme:"unknown"},"workspace","inherit",false),"grey");
+ assert.equal(resolvedAppearance({theme:"sage"},"workspace",{...account,personal:{mode:"light",density:"inherit"}},true).theme,"sage");
+ assert.equal(resolvedPalette({theme:"unknown"},"workspace","inherit",false),"sage");
  assert.equal(resolvedAppearance({theme:"sage"},"workspace",{...account,defaults:{...defaultAppearance,mode:"legacy"}},false).theme,"sage");
  assert.match(app,/resolvedAppearance\(appearanceSettings,scope,accountAppearance,deviceAppearance\.matches,personalAppearance\)/);
  assert.match(app,/page\.dataset\.poTheme=theme/);
  assert.match(app,/host\.dataset\.poTheme=theme/);
  assert.match(app,/deviceAppearance\.addEventListener\("change"/);
  assert.match(app,/host\.dataset\.poTheme=document\.documentElement\.dataset\.poTheme\|\|"grey"/);
- assert.match(worker,/theme:sectionThemes\.workspace\|\|legacy\?\.theme\|\|"grey"/);
- assert.match(admin,/appearanceData\?\.theme\|\|"grey"/);
- assert.match(html,/<option value="grey">Plain White · Black Text \(Default\)<\/option>/);
+ assert.match(worker,/theme:sectionThemes\.workspace\|\|legacy\?\.theme\|\|"sage"/);
+ assert.match(admin,/appearanceData\?\.theme\|\|"sage"/);
+ assert.match(html,/<option value="grey">Plain White · Black Text<\/option>/);
 });
 
-test("White and black palette works on integrated modules and shadow DOM Planning",()=>{
+test("Optional white and black palette works on integrated modules and shadow DOM Planning",()=>{
  const css=src("../public/operations-theme.css"),planning=src("../public/planning.css");
  assert.match(css,/DEFAULT APPEARANCE: Plain White \/ Black Text/);
  assert.match(css,/:root\[data-po-theme="grey"\] body\.ops-unified/);
