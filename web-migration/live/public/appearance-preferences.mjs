@@ -23,3 +23,20 @@ export function resolvedAppearance(legacy,scope,account,deviceDark,localChoice="
  const density=personal?.density==="comfortable"||personal?.density==="compact"?personal.density:defaults?.density==="comfortable"?"comfortable":"compact";
  const theme=resolvedPalette(legacy);return {theme,density,accent:theme==="gold"?"#b69a58":UNIFIED_ACCENT};
 }
+
+// Sample the dominant actual gold ink from the uploaded company logo.
+// Ignore transparent pixels, neutral backgrounds, and non-gold colours.
+export function logoGold(pixels){
+ const bins=new Map();
+ for(let i=0;i+3<pixels.length;i+=4){
+  const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+  if(pixels[i+3]<220||r<95||r<g||g<=b||r-b<32||g-b<14)continue;
+  const h=60*(g-b)/(r-b);
+  if(h<30||h>57)continue;
+  const key=[r,g,b].map(x=>Math.floor(x/16)).join(",");
+  const bin=bins.get(key)||[0,0,0,0];bin[0]++;bin[1]+=r;bin[2]+=g;bin[3]+=b;bins.set(key,bin);
+ }
+ const best=[...bins.values()].sort((a,b)=>b[0]-a[0])[0];
+ if(!best||best[0]<4)return null;
+ return "#"+best.slice(1).map(x=>Math.round(x/best[0]).toString(16).padStart(2,"0")).join("");
+}
