@@ -1,4 +1,4 @@
-import {validateRendererPreviewPackage,allowedDraftFormats} from './menu-renderer-preview-package.mjs';
+import {validateRendererPreviewPackage,allowedDraftFormats,menuLabel} from './menu-renderer-preview-package.mjs';
 // Draft-only, allowlisted presentation properties. No external URLs, raw HTML,
 // executable image formats, approval, master records or executable configuration.
 // Only bounded PNG artwork is allowed for the three original full-sheet formats.
@@ -105,7 +105,7 @@ export function prepareRendererDraft(active, snapshot, designs){
   if(rendered.serviceMode!==original.serviceMode)throw Error('Meal serving mode changed; reopen the Event Sheet draft');
   // The summary editor supports meal/course times but not service selection.
   // Reuse the immutable validated handoff, not the native internal map.
-  return {...original,time:rendered.time??original.time,courseTimes:rendered.courseTimes??original.courseTimes};
+  return {...original,time:rendered.time??original.time,courseTimes:rendered.courseTimes??original.courseTimes,...(Object.hasOwn(rendered,'printHeading')&&rendered.printHeading!==undefined?{printHeading:menuLabel(rendered.printHeading,180)}:{})};
  });
  return normalizeSavedDraft({sourceRevision:base.sourceRevision,snapshot:{...base.snapshot,sessions,items:snapshot.items},designs});
 }
@@ -192,6 +192,22 @@ export function changeDraftMeal(active,rendered,designs,action){
   }else throw Error('Unsupported meal command');
  }
  return normalizeSavedDraft(current);
+}
+// Move only selected dishes. Category headings are presentation metadata, not
+// master categories, extra dishes or serving modes.
+export function bulkMenuItems(items,selected,session,course,category){
+ const ids=new Set(selected);if(!ids.size||ids.size!==selected.length||selected.some(id=>!items.some(i=>i.eventUid===id)))throw Error('Select valid dishes');
+ if(session&&!builderCourses(session).includes(course))throw Error('Choose a compatible meal and course');
+ const heading=category===undefined?undefined:menuLabel(category);
+ const next=items.map(i=>{
+  if(!ids.has(i.eventUid))return {...i};
+  const moved=session&&(i.sessionId!==session.id||i.menuCourse!==course);
+  const row={...i,...(heading!==undefined?{printCategory:heading}:{}),...(moved?{sessionId:session.id,menuCourse:course}:{})};
+  if(moved){const allowed=allowedDraftFormats(session,course),prior=i.draftPrintFormats||i.printFormats||[];const formats=prior.filter(f=>allowed.includes(f));const copies=Object.fromEntries(Object.entries(i.draftTagCopies||{}).filter(([f])=>formats.includes(f)));Object.assign(row,draftPrintPlan(row,session,formats.length?formats:allowed.slice(0,1),copies));}
+  return row;
+ });
+ if(session){const seen=new Set();for(const row of next){const key=JSON.stringify([row.id,row.sessionId,row.menuCourse]);if(seen.has(key)&&ids.has(row.eventUid))throw Error('Duplicate dish in destination course');seen.add(key);}for(const row of next.filter(r=>!ids.has(r.eventUid)))if(next.some(r=>ids.has(r.eventUid)&&r.id===row.id&&r.sessionId===row.sessionId&&r.menuCourse===row.menuCourse))throw Error('Duplicate dish in destination course');}
+ return next;
 }
 export function draftPrintPlan(item,session,formats,copies={}){
  if(!Array.isArray(formats)||new Set(formats).size!==formats.length||!formats.every(f=>allowedDraftFormats(session,item.menuCourse).includes(f)))throw Error('Invalid draft print selection');

@@ -25,6 +25,7 @@ function stationsOf(value){
  });
 }
 const txt=(v,max=3000)=>{if(typeof v!=='string'||v.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v))throw Error('Invalid preview text');return v;};
+export function menuLabel(value,max=100){if(typeof value!=='string'||value.length>max||/[<>\x00-\x1f]/.test(value))throw Error('Invalid menu heading');return value.trim();}
 const labels=v=>{if(!Array.isArray(v)||v.length>100)throw Error('Missing or invalid allergen declaration');return v.map(x=>txt(x,110));};
 const time=v=>{v=txt(v??'',5);if(v&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('Invalid meal time');return v;};
 export function validateRendererPreviewPackage(value){
@@ -51,7 +52,8 @@ export function validateRendererPreviewPackage(value){
    // Redundant renderer defaults are omitted from the canonical snapshot.
   }
   const stationData=x.serviceMode==='Multi Stations'&&Object.hasOwn(x,'stations')?{stations:stationsOf(x.stations)}:{};
-  return {id,name,time:time(x.time),serviceMode:x.serviceMode,courseTimes,courseServices,formatSelection:[],...stationData};
+  const heading=Object.hasOwn(x,'printHeading')?{printHeading:menuLabel(x.printHeading,180)}:{};
+  return {id,name,time:time(x.time),serviceMode:x.serviceMode,courseTimes,courseServices,formatSelection:[],...stationData,...heading};
  });
  const items=s.items.map((x,i)=>{
   const session=sessions.find(row=>row.id===x.sessionId);
@@ -67,7 +69,7 @@ export function validateRendererPreviewPackage(value){
    plan={draftPrintFormats:[...f],draftTagCopies:clean};
   }
   const id=txt(x.id,128),name=txt(x.name,180);if(!id||!name)throw Error('Missing master dish identity');
-  return {id,name,category:txt(x.category??'',100),subcategory:txt(x.subcategory??'',100),desc:txt(x.desc??''),allergens:labels(x.allergens),mayContain:labels(x.mayContain),dietaryType:x.dietaryType,eventUid:'preview-'+(i+1),sessionId:x.sessionId,menuCourse:x.menuCourse,printFormats:[],tagCopies:{},serviceType:'',...plan};
+  return {id,name,category:txt(x.category??'',100),subcategory:txt(x.subcategory??'',100),desc:txt(x.desc??''),allergens:labels(x.allergens),mayContain:labels(x.mayContain),dietaryType:x.dietaryType,eventUid:'preview-'+(i+1),sessionId:x.sessionId,menuCourse:x.menuCourse,printFormats:[],tagCopies:{},serviceType:'',...plan,...(Object.hasOwn(x,'printCategory')?{printCategory:menuLabel(x.printCategory)}:{})};
  });
  return {format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:value.sourceRevision,snapshot:{format:'ragasaan-event-v2',name:txt(s.name??'',180),title:txt(s.title??'',180),date:txt(s.date??'',30),venue:txt(s.venue??'',180),partyNo:'',planningEventNo:txt(s.planningEventNo??'',48),includeClientSummary:false,sessions,items,pageTextSizes:[]}};
 }

@@ -1,6 +1,6 @@
 import {validateRendererPreviewPackage} from '/menu-renderer-preview-package.mjs';
 import {MAIN,PROTOCOL,validNonce,match,stagingProofAllowed,productionPrintAllowed,proofFormatEntry} from '/menu-renderer-direct.mjs';
-import {prepareRendererDraft,mergeSavedMenuMeal,normalizeSavedDraft,draftDesigns,quickDesignPatch,buildDraftCatalog,searchDraftCatalog,builderCourses,builderCourseService,createBuilderDish,changeDraftMeal,draftPrintPlan,reorderPrintItems,AI_ART_FORMATS,validFramePng} from '/menu-saved-draft.mjs';
+import {prepareRendererDraft,mergeSavedMenuMeal,normalizeSavedDraft,draftDesigns,quickDesignPatch,buildDraftCatalog,searchDraftCatalog,builderCourses,builderCourseService,createBuilderDish,changeDraftMeal,draftPrintPlan,reorderPrintItems,bulkMenuItems,AI_ART_FORMATS,validFramePng} from '/menu-saved-draft.mjs';
 import {chooseMealFormats} from '/menu-master-defaults.mjs';
 // All rendering uses the original functions, not a replacement print template.
 const $=id=>document.getElementById(id);
@@ -69,6 +69,17 @@ const dishSearch=field('Search dishes',document.createElement('input'));dishSear
 const dishPick=field('Master dish',document.createElement('select'));
 const count=document.createElement('p');count.setAttribute('role','status');builder.append(count);
 const addDish=button('Add selected dish'),applyService=button('Apply course service');builder.append(addDish,applyService);summarySlot.prepend(builder);
+const bulk=document.createElement('details');bulk.id='lab-bulk-menu';const bulkTitle=document.createElement('summary');bulkTitle.textContent='Selected dishes · bulk change';bulk.append(bulkTitle);
+const selectedItems=new Set(),selectedRows=document.createElement('div'),bulkLabel=document.createElement('input');bulkLabel.placeholder='Printed heading e.g. Dessert';bulkLabel.maxLength=100;bulkLabel.setAttribute('aria-label','Printed category heading');
+const selectAll=button('Select all'),clearAll=button('Clear selection'),bulkMove=button('Move to selected meal / course'),bulkHeading=button('Apply printed heading');
+bulk.append(selectAll,clearAll,bulkLabel,bulkHeading,bulkMove,selectedRows);builder.append(bulk);
+function refreshBulkRows(){
+ selectedRows.replaceChildren();const ids=new Set(eventRecords.map(i=>i.eventUid));for(const id of selectedItems)if(!ids.has(id))selectedItems.delete(id);
+ for(const item of eventRecords){const row=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selectedItems.has(item.eventUid);check.onchange=()=>{if(check.checked)selectedItems.add(item.eventUid);else selectedItems.delete(item.eventUid);};row.append(check,document.createTextNode(' '+item.name+' · '+(eventSessions.find(m=>m.id===item.sessionId)?.name||'')+' · '+item.menuCourse+(item.printCategory?' · '+item.printCategory:'')));selectedRows.append(row);}
+}
+selectAll.onclick=()=>{eventRecords.forEach(i=>selectedItems.add(i.eventUid));refreshBulkRows();};clearAll.onclick=()=>{selectedItems.clear();refreshBulkRows();};
+function applyBulk(move){if(!active||!editing||linkedRevision===null||printReviewOnly)return;try{const meal=move?baseMeal():null;if(move&&!meal)throw Error('Select a destination meal');eventRecords=bulkMenuItems(eventRecords,[...selectedItems],meal,coursePick.value,move?undefined:bulkLabel.value);selectedItems.clear();onEventRecordsChanged();draw();refreshBuilder();count.textContent='Selected dishes updated. Save linked draft to retain the changes.';}catch(e){count.textContent=e.message;}}
+bulkMove.onclick=()=>applyBulk(true);bulkHeading.onclick=()=>applyBulk(false);
 const fill=(select,rows,selected=select.value)=>{select.replaceChildren();for(const [id,label] of rows){const opt=document.createElement('option');opt.value=id;opt.textContent=label;select.append(opt);}if(rows.some(row=>row[0]===selected))select.value=selected;};
 const baseMeal=()=>active?.snapshot.sessions.find(s=>s.id===mealPick.value);
 
@@ -94,7 +105,7 @@ function updateBuilderService(){
 }
 function updateBuilderCourses(){const meal=baseMeal();fill(coursePick,builderCourses(meal).map(c=>[c,c==='Other'?'General / Buffet Items':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);updateBuilderSearch();}
 function updateBuilderSearch(){const result=searchDraftCatalog(dishCatalogue,dishSearch.value);fill(dishPick,result.items.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')]));count.textContent='Showing '+result.items.length+' of '+result.total+' matching dishes. '+catalogueExcluded+' master records excluded for review.';updateBuilderService();quickResults(result);}
-function refreshBuilder(){if(!active)return;fill(mealPick,active.snapshot.sessions.map(s=>[s.id,s.name]));updateBuilderCourses();updateBuilderSearch();refreshMealControls();refreshPrintPicker();}
+function refreshBuilder(){if(!active)return;refreshBulkRows();fill(mealPick,active.snapshot.sessions.map(s=>[s.id,s.name]));updateBuilderCourses();updateBuilderSearch();refreshMealControls();refreshPrintPicker();}
 mealPick.addEventListener('change',updateBuilderCourses);coursePick.addEventListener('change',()=>{updateBuilderService();chips(coursePick,courseChips);updateBuilderSearch();});dishSearch.addEventListener('input',updateBuilderSearch);dishPick.addEventListener('change',updateBuilderService);
 addDish.addEventListener('click',()=>{
  if(!active||!editing||linkedRevision===null)return;
@@ -104,7 +115,7 @@ addDish.addEventListener('click',()=>{
   // Preserve the master record for inherited dietary labels, not as an edit.
   if(!state.masterDB.some(x=>x.id===item.id))state.masterDB.push(structuredClone(dishCatalogue.find(x=>x.id===item.id)));
   item.printFormats=sharedFormats(meal,native,item.menuCourse);Object.assign(item,draftPrintPlan(item,meal,item.printFormats));eventRecords.push(item);onEventRecordsChanged();draw();refreshPrintPicker();
-  count.textContent=item.name+' added to '+meal.name+' · '+item.menuCourse+'. Save linked draft to retain it.';
+  refreshBulkRows();count.textContent=item.name+' added to '+meal.name+' · '+item.menuCourse+'. Save linked draft to retain it.';
  }catch(error){count.textContent=error.message;}
 });
 applyService.addEventListener('click',()=>{
@@ -392,15 +403,21 @@ function enableDraftCanvas(){
  for(const n of paper.querySelectorAll('[contenteditable]')){
   if(!n.dataset.printCopy&&n.getAttribute('onblur')?.includes('state.design.menuHeading='))n.dataset.printCopy='menuHeading';
   const key=n.dataset.printCopy;
-  n.setAttribute('contenteditable',['printEventTitle','clientCoupleTitle','tableMenuHeading','menuHeading'].includes(key)?'plaintext-only':'false');
-  if(key){n.removeAttribute('oninput');n.removeAttribute('onblur');n.title='Edit printed heading only';}
+  n.setAttribute('contenteditable',['printEventTitle','clientCoupleTitle','tableMenuHeading','menuHeading','liveTitle','mealHeading'].includes(key)?'plaintext-only':'false');
+  if(key){n.dataset.headingFormat=state.layout;n.removeAttribute('oninput');n.removeAttribute('onblur');n.title='Edit printed heading only';}
  }
  for(const n of paper.querySelectorAll('.canvas-remove-class'))n.hidden=true;
  for(const n of paper.querySelectorAll('[data-preview-drag-uid]'))n.title='Drag to reorder within the same meal and course';
 }
 new MutationObserver(()=>{if(paper.isConnected)enableDraftCanvas();}).observe(paper,{childList:true,subtree:true});
-paper.addEventListener('input',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();},true);
-paper.addEventListener('focusout',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();const key=n.dataset.printCopy;const value=n.innerText.replace(/\s+/g,' ').trim();const patch=draftDesigns({[selector.value]:{[key]:value}})[selector.value];if(Object.hasOwn(patch,key)){Object.assign(state.designs[selector.value],patch);draw();}else{draw();status.textContent='Heading not saved: use plain text, up to 180 characters.';}},true);
+function captureHeading(n){
+ const key=n.dataset.printCopy,value=n.innerText.replace(/\s+/g,' ').trim(),fmt=n.dataset.headingFormat||state.layout;
+ if(value.length>180||/[<>\x00-\x1f]/.test(value))return false;
+ if(key==='mealHeading'){const session=eventSessions.find(s=>s.id===n.dataset.printSession);if(!session)return false;session.printHeading=value;return true;}
+ const patch=draftDesigns({[fmt]:{[key]:value}})[fmt];if(!patch||!Object.hasOwn(patch,key))return false;Object.assign(state.designs[fmt],patch);return true;
+}
+paper.addEventListener('input',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();if(!captureHeading(n))status.textContent='Use plain text up to 180 characters.';},true);
+paper.addEventListener('focusout',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();if(!captureHeading(n))status.textContent='Heading not saved: use plain text, up to 180 characters.';draw();},true);
 paper.addEventListener('keydown',e=>{if(canEditCanvas()&&e.key==='Enter'&&e.target.closest('[data-print-copy]')){e.preventDefault();e.target.blur();}},true);
 let draggingPrintUid='';
 paper.addEventListener('dragstart',e=>{const h=e.target.closest('[data-preview-drag-uid]');if(!h||!canEditCanvas())return;e.stopImmediatePropagation();draggingPrintUid=h.dataset.previewDragUid;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',draggingPrintUid);},true);
