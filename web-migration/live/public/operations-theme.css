@@ -1172,3 +1172,15 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table inpu
  :root[data-po-theme="grey"] body.ops-unified #workspace #recipe-catalogue .food-menu-cover{background:var(--food-paper,#fff)!important}
  :root[data-po-theme="grey"] body.ops-unified #workspace #recipe-catalogue .food-menu-cover :is(.food-menu-title,.food-menu-brand,.food-menu-view){color:var(--food-ink,#111)!important;-webkit-text-fill-color:var(--food-ink,#111)!important}
 }
+
+/* Narrow dashboard: wrap header controls and keep wide tables in their own scroll areas. */
+@media screen and (max-width:740px){
+ body.ops-unified #workspace .ops-topbar{flex-wrap:wrap;gap:6px;padding:8px 12px}
+ body.ops-unified #workspace .ops-topbar>div:first-child{flex:1 1 100%;min-width:0}
+ body.ops-unified #workspace .ops-top-actions{display:flex;flex-wrap:wrap;max-width:100%;min-width:0}
+ body.ops-unified #workspace .ops-top-actions>*{max-width:100%;min-width:0}
+ body.ops-unified #workspace .ops-top-actions .ops-search{display:none}
+ body.ops-unified #workspace .ops-bottom-grid{grid-template-columns:minmax(0,1fr)}
+ body.ops-unified #workspace :is(.ops-table-scroll,.ops-work-grid){min-width:0;max-width:100%;overflow-x:auto}
+ body.ops-unified #workspace #dashboard-portfolio-root{min-width:0;max-width:100%}
+}

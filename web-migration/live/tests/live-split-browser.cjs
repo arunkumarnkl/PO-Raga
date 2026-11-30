@@ -636,8 +636,18 @@ async function verify(){
     }
     const shell=document.getElementById("workspace"),viewport=window.innerWidth;
     if(shell&&shell.getBoundingClientRect().right>viewport+2)failures.push("Workspace exceeds viewport");
-    if(document.documentElement.scrollWidth>viewport+3)
+    if(document.documentElement.scrollWidth>viewport+3){
      failures.push("Document horizontal overflow: "+document.documentElement.scrollWidth+" > "+viewport);
+     // Report overflowing visible elements outside intentional local scroll containers.
+     const offenders=[...document.querySelectorAll("body *")].filter(e=>{
+      if(!visible(e)||e.getBoundingClientRect().right<=viewport+3)return false;
+      for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement){
+       if(/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX)&&p.getBoundingClientRect().right<=viewport+3)return false;
+      }
+      return true;
+     }).slice(0,12).map(e=>e.tagName+"#"+e.id+"."+String(e.getAttribute("class")||"").slice(0,100)+" right="+Math.round(e.getBoundingClientRect().right));
+     if(offenders.length)failures.push("Overflow elements: "+offenders.join("; "));
+    }
     return failures;
    });
    assert.deepEqual(layout,[],"No card/text/control border overlap at "+width+"px");
