@@ -5,9 +5,9 @@ export function appearanceChoice(value){return modes.has(value)?value:"inherit";
 export function resolvedPalette(settings,scope,choice,deviceDark){
  const mode=appearanceChoice(choice);
  const requested=mode==="inherit"?(settings?.sectionThemes?.[scope]||settings?.theme||"system"):mode;
- if(requested==="system")return deviceDark?"dark":"grey";
- if(requested==="light")return "grey";
- return palettes.has(requested)?requested:"grey";
+ if(requested==="system")return deviceDark?"dark":"sage";
+ if(requested==="light")return "sage";
+ return palettes.has(requested)?requested:"sage";
 }
 export function preferenceKey(username){
  return typeof username==="string"&&username.trim()?"ragasaan.appearance.v1."+encodeURIComponent(username.trim().toLowerCase()):null;
