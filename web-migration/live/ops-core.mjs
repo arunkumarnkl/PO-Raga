@@ -733,6 +733,23 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const x=await body(request),sheet=maps.sheets.get(id);
   if(!sheet||x?.expectedRevision!==sheet.revision)return fail("SAVE_SECTION_FIRST_OR_REVISION_CONFLICT",409);
   const section=(await sectionModels(event,sheet,maps.drafts.get(id),maps.releases.filter(r=>r.event_id===id))).find(s=>s.id===x.section);
+  // One explicit release action covers all meal/general units. Keep the
+  // individual fingerprints and the existing preliminary/final approval rules.
+  if(x.allUnits===true){
+   if(!section||x.unitKey||section.hash!==x.expectedHash||!section.units.length)return fail("SECTION_CHANGED_RELOAD",409);
+   if(!Array.isArray(x.expectedUnits)||x.expectedUnits.length!==section.units.length||section.units.some(u=>!x.expectedUnits.some(v=>v.key===u.key&&v.hash===u.hash)))return fail("SECTION_CHANGED_RELOAD",409);
+   const targets=section.units.filter(u=>u.status!=="Complete"),reason=text(x.reason||"",500);
+   if(section.blocked||targets.some(u=>u.blocked))return fail("CURRENT_MENU_ALLERGEN_SUMMARY_REQUIRED");
+   if(reason===null||targets.some(u=>!u.contentPresent)&&!reason)return fail("REVIEW_REASON_REQUIRED");
+   if(!targets.length)return reply({ok:true,section:section.id,status:"Complete"});
+   const menuDraft=maps.drafts.get(id);
+   const menuGuard=x.section==="food"?(menuDraft?" AND EXISTS(SELECT 1 FROM ms_events WHERE id=? AND revision=? AND event_json=?)":" AND NOT EXISTS(SELECT 1 FROM ms_events WHERE id=?)"):"";
+   const menuArgs=x.section==="food"?(menuDraft?["unified-draft:"+id,menuDraft.revision,menuDraft.event_json]:["unified-draft:"+id]):[];
+   const rows=JSON.stringify(targets.map(u=>({key:u.key,hash:u.hash,reason:u.contentPresent?"":reason})));
+   const result=await db.prepare("INSERT INTO ops_event_section_release(event_id,section_id,fingerprint,state,reason,updated_by) SELECT ?,json_extract(value,'$.key'),json_extract(value,'$.hash'),'released',json_extract(value,'$.reason'),? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=?) AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)"+menuGuard+" ON CONFLICT(event_id,section_id) DO UPDATE SET fingerprint=excluded.fingerprint,state='released',reason=excluded.reason,updated_by=excluded.updated_by,updated_at=unixepoch()").bind(id,session.id,rows,id,sheet.revision,rec.revision,...menuArgs).run();
+   if(result.meta?.changes!==targets.length)return fail("REVISION_CONFLICT",409);
+   return reply({ok:true,section:section.id,status:"Complete",released:targets.length});
+  }
   const model=x.unitKey?section?.units.find(u=>u.key===x.unitKey):section;
   if(!model||model.hash!==x.expectedHash)return fail("SECTION_CHANGED_RELOAD",409);
   if(!x.unitKey&&section.units.length)return fail("COMPLETE_EACH_SESSION",409);
