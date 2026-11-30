@@ -191,9 +191,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  async function loadCopySources(query=""){
   const q=String(query||"").slice(0,100);
+  const id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch;
   const result=await call("/api/ops/event-sheet/copy-sources?q="+encodeURIComponent(q)+
-   "&exclude="+encodeURIComponent(state.eventId));
-  state.copySources=result.sources||[];state.copySearch=q;
+   "&exclude="+encodeURIComponent(id));
+  if(id!==state.eventId||profile!==getProfile()||epoch!==eventLoadEpoch)return false;
+  state.copySources=result.sources||[];state.copySearch=q;return true;
  }
  const venuePicker=(name,selected="",optional=false)=>{
   const rows=state.createOptions?.venues||[];
@@ -357,6 +359,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     state.menuLookupStatus=id&&!data.dishes.available?"Menu Studio dish master unavailable in this database. Course names can still be entered manually.":"";
     state.venuePrep=data.venuePrep;
     state.extras=data.extras;
+    state.copySources=[];state.copySource=null;state.copySearch="";
+    if(id&&state.sheet?.source&&state.sheet.sheet?.status!=="Final"){try{await loadCopySources();}catch{/* Search remains available if suggestions cannot load. */}}
+    if(!active())return;
    }
    render();
    const timingForm=host()?.querySelector('[data-ops-form="event"]');
@@ -714,7 +719,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  function reusePastEventSheet(){
   const sources=state.copySources||[],selected=state.copySource;
   const choices=sources.map(x=>opt(x.eventId,
-   [x.date,x.eventNo||x.title,x.venue,x.eventType||"Other",x.status].filter(Boolean).join(" · "),state.copySource?.source?.eventId||"")).join("");
+   (x.venueProfile?[x.sameVenue?"Recommended venue":"Other venue",x.venue||"Venue not recorded",x.eventType||"Other",(x.mealNames||[]).join(" / "),x.recordCount+" past event(s)",x.matchReasons?.join(", ")]:[x.date,x.title||x.eventNo,x.venue,x.eventType||"Other",x.matchReasons?.join(", ")]).filter(Boolean).join(" · "),state.copySource?.source?.eventId||"")).join("");
   const details=selected?.data||{};
   const counts=[
    ["itinerary",(details.itinerary||[]).length],["hallSetup",(details.hallSetup||[]).length],
@@ -724,13 +729,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    esc([selected.source?.date,selected.source?.eventNo,selected.source?.title].filter(Boolean).join(" · "))+'</strong>'+
    '<p class="ops-work-note">Only reusable structures are available. Guest counts, client names, venue assignments, booking confirmations, supplier contacts, approvals, tasting details, exact times and purchasing quantities cannot be copied.</p>'+
    '<p>'+counts.map(([key,n])=>esc(key+": "+n)).join(" · ")+'</p>'+
-   '<div class="ops-event-reuse-checks">'+REUSABLE_SHEET_SECTIONS.map(x=>
+   '<div class="ops-event-reuse-checks">'+(selected.sections||REUSABLE_SHEET_SECTIONS).map(x=>
     '<label><input type="checkbox" data-ops-reuse-section="'+esc(x.key)+'" '+(["itinerary","hallSetup"].includes(x.key)?"checked":"")+'>'+esc(x.label)+'</label>').join("")+'</div>'+
    '<div class="ops-work-actions">'+buttons([["apply-past-sheet","Use selected sections as draft",false]])+'</div></div>':"";
-  return '<section class="ops-work-panel ops-event-reuse"><details><summary>Reuse / Duplicate a Past Event Sheet</summary>'+
-   '<p class="ops-work-note">Choose a previously saved event you are permitted to access. Review the sections before copying; the old event is never changed.</p>'+
+  return '<section class="ops-work-panel ops-event-reuse" data-event-reuse-top><details open><summary>Venue template / reuse a past Event Sheet</summary>'+
+   '<p class="ops-work-note">Venue profiles are generated from previous events across planners. Review the suggested setup, itinerary and menu structure before copying. Private client details and confirmed quantities are not copied.</p>'+
    '<div class="ops-work-fields"><label>Search previous sheets<input type="search" data-ops-copy-search placeholder="Date, venue, event number, event type" value="'+esc(state.copySearch||"")+'"></label>'+
-   '<label>Past Event Sheet<select data-ops-copy-select aria-label="Choose past Event Sheet">'+opt("","Select a past event…","")+choices+'</select></label></div>'+
+   '<label>Suggested venue profile<select data-ops-copy-select aria-label="Choose past Event Sheet">'+opt("","Select a past event…","")+choices+'</select></label></div>'+
    '<div class="ops-work-actions">'+buttons([["find-past-sheets","Find past sheets",false],["preview-past-sheet","Preview selected",false]])+'</div>'+
    preview+'</details></section>';
  }
@@ -812,6 +817,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<button type="button" data-ops-action="add-dish" data-index="'+i+'" title="Add matching master dish to this course">Add dish</button></div></td>'+
    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'" aria-label="Remove course">×</button></td></tr>');
   let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+'<div class="ops-work-actions"><button type="button" data-ops-action="queue-back">← All Event Sheets</button></div>'+tools()+eventBanner()+
+   (state.sheet?.source&&sheet.status!=="Final"?reusePastEventSheet():"")+
    '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>'+
    '<section class="ops-work-panel" data-event-print-options><h3>Print / Save PDF · Event Sheet versions</h3><div class="ops-work-actions">'+
    [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
@@ -826,7 +832,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const amendRows=(amend.itinerary||[]).map(x=>'<tr data-amendment-row><td><input data-amend-field="start" type="time" aria-label="Proposed start" value="'+esc(x.start||"")+'"></td><td><input data-amend-field="end" type="time" aria-label="Proposed finish" value="'+esc(x.end||"")+'"><label><input type="checkbox" data-amend-next'+(x.endDay===1?' checked':'')+'> +1 day</label></td><td><input data-amend-field="activity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"></td><td>'+esc(x.session||"")+' / '+esc(x.hall||"")+'<input type="hidden" data-amend-field="session" value="'+esc(x.session||"")+'"><input type="hidden" data-amend-field="hall" value="'+esc(x.hall||"")+'"><input type="hidden" data-amend-field="team" value="'+esc(x.team||"")+'"></td><td><input data-amend-field="notes" maxlength="500" aria-label="Activity instructions" value="'+esc(x.notes||"")+'"></td></tr>');
    out+='<section class="ops-work-panel" data-event-amendment><details><summary>Amendment draft — approved revision '+esc(amend.baseRevision)+'</summary><p class="ops-work-note">Current approved service revision remains active. This separate proposal supports existing itinerary rows and run-sheet notes. Record planner approval and verified external client acceptance for the saved proposal. Run-sheet notes and eligible same-day Breakfast/Lunch timings may release automatically after both approvals and dependency checks. Other timing changes remain held. Issued documents are not automatically reissued.</p>'+(amend.stale?'<p>Approved base has changed. This proposal is locked pending reconciliation.</p>':'<label>Reason for proposed change<input data-amend-reason maxlength="500" value="'+esc(amend.reason||"")+'"></label>'+table(["Start","Finish","Activity","Meal / hall","Instructions"],amendRows)+'<label>Proposed run-sheet notes<textarea data-amend-notes maxlength="1800" rows="3">'+esc(amend.runSheet||"")+'</textarea></label><button type="button" data-ops-action="save-event-amendment">Save amendment draft</button><p data-amend-status role="status">'+(amend.revision?'Draft revision '+esc(amend.revision):'Not saved')+'</p><div data-amend-timing-preview>'+amendmentTimingPreviewMarkup(amend)+'</div><div data-amend-approval>'+amendmentApprovalMarkup(amend)+'</div>')+'</details></section>';
   }
-  out+=reusePastEventSheet();
+  // Venue reuse is rendered beside the Event Sheet heading above.
   if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-drinks","Create menu + drinks selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
   out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Approve the exact saved menu with the Event Sheet; use Print Studio to verify an approved snapshot before printing.</p>';
@@ -1955,20 +1961,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(a==="find-past-sheets"){
     stashEventForm();
     const q=host()?.querySelector("[data-ops-copy-search]")?.value||"";
-    await loadCopySources(q);state.copySource=null;render();return;
+    if(await loadCopySources(q)){state.copySource=null;render();}return;
    }
    if(a==="preview-past-sheet"){
     const sourceId=host()?.querySelector("[data-ops-copy-select]")?.value;
     if(!sourceId)throw Error("Choose a past Event Sheet.");
     stashEventForm();
-    state.copySource=await call("/api/ops/event-sheet/copy-source/"+encodeURIComponent(sourceId));
-    render();return;
+    const target=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,choice=state.copySources.find(x=>x.eventId===sourceId);
+    const preview=await call("/api/ops/event-sheet/copy-source/"+encodeURIComponent(sourceId)+"?target="+encodeURIComponent(target)+(choice?.venueProfile?"&profile=1":""));
+    if(target!==state.eventId||profile!==getProfile()||epoch!==eventLoadEpoch)return;
+    state.copySource=preview;render();return;
    }
    if(a==="apply-past-sheet"){
     if(state.sheet?.sheet?.status==="Final")throw Error("Final Event Sheets cannot be changed.");
     if(!state.copySource?.data)throw Error("Preview a past Event Sheet first.");
     const checked=[...host().querySelectorAll("[data-ops-reuse-section]:checked")].map(x=>x.dataset.opsReuseSection);
     if(!checked.length)throw Error("Select at least one section to reuse.");
+    if(checked.some(key=>!(state.copySource.sections||REUSABLE_SHEET_SECTIONS).some(x=>x.key===key)))throw Error("Choose available reusable sections only.");
     if(!window.confirm("Copy selected generic structures into this Event Sheet draft? Existing entries in those sections will be replaced. No client approvals, contacts, guest counts or booked suppliers are copied."))return;
     const form=host().querySelector('[data-ops-form="event"]');
     const current=readEventForm(form);
