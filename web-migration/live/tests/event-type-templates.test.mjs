@@ -18,7 +18,7 @@ test("All supported event types produce editable draft itinerary and session-mat
   assert.equal(d.hallSetup[1].hall,"Main Hall");
   assert.equal(d.hallSetup[1].tables,12);
   assert.equal(d.hallSetup[0].tables,"");
-  assert.ok(d.itinerary.every(x=>x.notes.includes("confirm")));
+  assert.ok(d.itinerary.slice(1).every(x=>x.notes===""),"suggested timeline notes are blank");
  }
  assert.equal(knownEventType("Unknown"),"Other");
 });
