@@ -395,15 +395,15 @@
   <section class="admin-pane" data-admin-pane="additional" hidden><div id="admin-additional-root"></div></section>
   <section class="admin-pane" data-admin-pane="appearance" hidden>
     <h3>Appearance</h3>
-    <p>Gold is the fixed unified application theme. Configure layout density and PO navigation below. Document formats remain separate.</p>
+    <p>Select Violet or Gold for the entire application. Layout density and PO navigation are independent. Document formats remain separate.</p>
     <div class="po-compact-appearance">
-      <p><strong>Unified theme: Gold</strong></p>
+      
       <label>Density <select id="admin-review-density" disabled><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select></label>
       <button type="button" id="admin-review-appearance-save" disabled>Save app defaults</button><p id="admin-review-appearance-status" role="status"></p>
     </div><div class="po-compact-appearance">
       <label>Navigation <select id="admin-po-navigation" aria-label="Navigation"><option value="tabs">Top Tabs</option><option value="wizard">Guided Wizard</option><option value="workbench">Workbench</option></select></label>
       
-      <button type="button" id="admin-po-save-appearance" disabled>Save appearance</button>
+      <label>Unified theme <select id="admin-po-theme" aria-label="Unified theme"><option value="sage">Violet · White header text</option><option value="gold">Gold · Black text</option></select></label><button type="button" id="admin-po-save-appearance" disabled>Save appearance</button>
       <p id="admin-po-nav-description" class="po-hint" hidden></p><p id="admin-po-appearance-status" role="status"></p>
     </div><div id="admin-grid-ops"></div>
   </section>
