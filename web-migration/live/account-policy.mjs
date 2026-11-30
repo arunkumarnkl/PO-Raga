@@ -1,8 +1,9 @@
 import {defaults,normalizePermissions,can} from "./public/permissions.mjs";
+import {applyUserRestriction} from "./review22-user-restrictions.mjs";
 import {sha256Hex} from "./auth.mjs";
 import {planningAccess} from "./weekly-planning.mjs";
 // The same policy resolution is used for browser sessions and reminder recipients.
-export async function resolveAccountPolicy(db,session){
+export async function resolveAccountPolicy(db,session,{baseOnly=false}={}){
  session.finance=session.role==="Bartenders"&&Number(session.finance)===1;
  const member=session.role==="Standard user"?await db.prepare("SELECT role FROM weekly_planning_members WHERE user_id=?").bind(session.id).first():null;
  let kitchen=false;
@@ -18,7 +19,7 @@ export async function resolveAccountPolicy(db,session){
  }else configured=session.permissions_json;
  try{session.permissions=configured?normalizePermissions(JSON.parse(configured),session.policyRole):defaults(session.policyRole);}
  catch{session.permissions=session.role==="Admin"?defaults("Admin"):session.policyRole==="Planner"?defaults("Planner"):defaults("");}
- return session;
+ return baseOnly?session:applyUserRestriction(db,session);
 }
 export async function reminderAccount(db,userId,view){
  const row=await db.prepare("SELECT u.id,u.username,u.role,u.must_reset,p.permissions_json,a.finance,a.planner_contact_id FROM auth_users u LEFT JOIN auth_role_permissions p ON p.role=u.role LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE u.id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(userId).first();

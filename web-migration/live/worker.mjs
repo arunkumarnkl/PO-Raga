@@ -1,3 +1,4 @@
+import {readUserRestriction,validateUserRestrictions,restrictUserPermissions} from "./review22-user-restrictions.mjs";
 import {resolveAccountPolicy,reminderAccount} from "./account-policy.mjs";
 import {POLICY_ROLES,defaults,normalizePermissions} from "./public/permissions.mjs";
 import recipeAtlas0 from "./generated-recipe-assets-0.mjs";
@@ -255,6 +256,29 @@ async function rolePermissions(request,db,session){
  if(!result[0]?.meta?.changes)return fault(409,"REVISION_CONFLICT");
  return json({ok:true,role:info.role,revision:info.expectedRevision+1,permissions});
 }
+async function individualRestrictions(request,db,session,userId){
+ if(userId===session.id)return fault(403,"CANNOT_CHANGE_OWN_ROLE");
+ const target=await db.prepare("SELECT u.id,u.role,u.username,u.must_reset,p.permissions_json,a.finance,a.planner_contact_id FROM auth_users u LEFT JOIN auth_role_permissions p ON p.role=u.role LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE u.id=? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(userId).first();
+ if(!target)return fault(404,"USER_NOT_FOUND");
+ if(target.role==="Admin")return fault(403,"PROTECTED_ADMIN_ACCOUNT");
+ const profile=await resolveAccountPolicy(db,target,{baseOnly:true});
+ const stored=await readUserRestriction(db,userId);
+ let restrictions={},reviewRequired=false;
+ try{if(stored){restrictions=validateUserRestrictions(JSON.parse(stored.permissions_json));reviewRequired=stored.policy_role!==profile.policyRole;}}catch{reviewRequired=true;}
+ if(request.method==="GET")return json({ok:true,policyRole:profile.policyRole,base:profile.permissions,restrictions,revision:stored?.revision||0,reviewRequired});
+ if(request.method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
+ if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+ const info=await body(request);
+ if(info.policyRole!==profile.policyRole||!Number.isSafeInteger(info.expectedRevision)||info.expectedRevision<0)return fault(409,"REVISION_CONFLICT");
+ try{restrictions=validateUserRestrictions(info.restrictions);restrictUserPermissions(profile.permissions,restrictions);}catch(e){return fault(422,e.message);}
+ const args=[profile.policyRole,JSON.stringify(restrictions),session.id,now(),userId,info.expectedRevision];
+ const stmt=info.expectedRevision===0?
+  db.prepare("INSERT OR IGNORE INTO r22_user_policy_overrides(policy_role,permissions_json,updated_by,updated_at,user_id,revision) SELECT ?,?,?,?,?,?+1 WHERE EXISTS(SELECT 1 FROM auth_users WHERE id=? AND role<>'Admin')").bind(...args,userId):
+  db.prepare("UPDATE r22_user_policy_overrides SET policy_role=?,permissions_json=?,updated_by=?,updated_at=?,revision=revision+1 WHERE user_id=? AND revision=? AND EXISTS(SELECT 1 FROM auth_users WHERE id=? AND role<>'Admin')").bind(...args,userId);
+ const result=await db.batch([stmt,db.prepare("INSERT INTO auth_events(id,actor_id,action,created_at) SELECT ?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"individual_restrictions_updated:"+userId,now())]);
+ if(!result[0]?.meta?.changes)return fault(409,"REVISION_CONFLICT");
+ return json({ok:true,policyRole:profile.policyRole,base:profile.permissions,restrictions,revision:info.expectedRevision+1,reviewRequired:false});
+}
 async function route(request,env){
  const u=new URL(request.url),path=u.pathname,method=request.method;
  if(!env.DB)return fault(503,"D1_NOT_CONFIGURED");
@@ -385,6 +409,8 @@ async function route(request,env){
  if(path.startsWith("/api/admin/studio/"))return adminStudioRoute(request,env,session,csrfOkay);
  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
  if(path==="/api/admin/roles")return rolePermissions(request,env.DB,session);
+ const restrictionMatch=/^\/api\/admin\/users\/([a-zA-Z0-9-]{16,64})\/restrictions$/.exec(path);
+ if(restrictionMatch)return individualRestrictions(request,env.DB,session,restrictionMatch[1]);
  if(path==="/api/admin/users"&&method==="GET")return listUsers(env.DB);
  if(path==="/api/admin/users"&&method==="POST"){
   if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
