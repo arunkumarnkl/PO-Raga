@@ -66,13 +66,28 @@ export function projectPortalPermissions(model,permissions){
   const stored=event?.clientPortalSettings;
   if(stored===undefined)return {revision:0,permissions:normalizePortalPermissions()};
   if(!stored||!Number.isSafeInteger(stored.revision)||stored.revision<1)throw Error("INVALID_PORTAL_SETTINGS");
-  return {revision:stored.revision,permissions:normalizePortalPermissions(stored.permissions)};
+  return {revision:stored.revision,permissions:normalizePortalPermissions(stored.permissions),...(stored.branding?{branding:normalizePortalBranding(stored.branding)}:{})};
  }
  export function updateEventPortalSettings(event,expectedRevision,input){
   const current=eventPortalSettings(event);
   if(expectedRevision!==current.revision)throw Error("PORTAL_SETTINGS_CONFLICT");
   const permissions=normalizePortalPermissions(input);
   if(JSON.stringify(permissions)===JSON.stringify(current.permissions))return {event,settings:current,changed:false};
-  const settings={revision:current.revision+1,permissions};
+  const settings={...current,revision:current.revision+1,permissions};
   return {event:{...event,clientPortalSettings:settings},settings,changed:true};
  }
+
+export function normalizePortalBranding(input={}){
+ if(!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).some(k=>!["welcome","coverRef","showCompanyLogo"].includes(k)))throw Error("INVALID_PORTAL_BRANDING");
+ const {welcome="",coverRef="",showCompanyLogo=true}=input;
+ if(typeof welcome!=="string"||welcome.length>300||/[\x00-\x1f]/.test(welcome)||typeof coverRef!=="string"||coverRef!==""&&!/^[a-f0-9]{64}$/.test(coverRef)||typeof showCompanyLogo!=="boolean")throw Error("INVALID_PORTAL_BRANDING");
+ return {welcome:welcome.trim(),coverRef,showCompanyLogo};
+}
+export function updateEventPortalBranding(event,expectedRevision,input){
+ const current=eventPortalSettings(event);
+ if(expectedRevision!==current.revision)throw Error("PORTAL_SETTINGS_CONFLICT");
+ const branding=normalizePortalBranding(input);
+ if(JSON.stringify(branding)===JSON.stringify(normalizePortalBranding(current.branding)))return {event,settings:current,changed:false};
+ const settings={...current,revision:current.revision+1,branding};
+ return {event:{...event,clientPortalSettings:settings},settings,changed:true};
+}
