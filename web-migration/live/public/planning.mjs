@@ -1167,7 +1167,8 @@ function staffTimingProjectionHTML(state,event,ratioExpanded=false){
  const ratios=calc.rows.filter(r=>r.ratioKey);
  const rowHTML=(r,x)=>{
   const value=x?event.calc?.[x.ratioKey]||"":"";
-  const opts=x?[["","Admin default · "+x.ratioDefault],...M.staffRatioOptions[x.ratioBasis].map(v=>[v,v])]:[];
+  const available=x?M.sessionStaffRatioOptions(state.staffMatrix,r.name,x.ratioBasis):[];
+  const opts=x?[["","Admin default · "+x.ratioDefault],...available.map(v=>[v,v]),...(value&&!available.includes(value)?[[value,value+" · saved"]]:[])]:[];
   const ratio=x?'<select name="'+html(x.ratioKey)+'" aria-label="'+html(r.name+" "+x.ratioBasis+" staffing ratio")+'" style="border:0;background:transparent;color:'+(value?'inherit':'#b91c1c')+';font-weight:'+(value?'700':'400')+'">'+options(opts,value)+'</select>':"—";
   return "<tr>"+td(html(r.name+(x?" · "+x.ratioBasis:"")))+td(clock(r.start))+td(clock(r.end))+td(duration(r.minutes))+
    '<td class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>'+html(x?x.ratioQuantity+" "+x.ratioBasis:"—")+'</td><td class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>'+ratio+'</td>'+
@@ -1835,11 +1836,13 @@ function gridSettings(){
 function matrixSettings(){
  const groups=new Map();
  for(const [key,value] of Object.entries(M.cleanStaffMatrix(state.staffMatrix))){
+  if(key==="ratioOptions")continue;
   const group=/bar/i.test(key)?"Bar staffing":/floor|waiter/i.test(key)?"Floor staffing":/break|shift|setup|close/i.test(key)?"Shifts and timing":"General thresholds";
   if(!groups.has(group))groups.set(group,[]);
   groups.get(group).push([key,value]);
  }
- return `<h2>Staffing calculation matrix</h2><p class="muted">Formula suggestions are confirmed per event.</p><form id="matrix-settings"><div class="matrix-settings-grid">${[...groups].map(([group,rows])=>`<section><h3>${html(group)}</h3>${table(["Rule","Value"],rows.map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="${key.endsWith("Ratio")?"0.01":"1"}" min="0" required>`)}</tr>`).join(""),"compact-matrix")}</section>`).join("")}</div><div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
+ const ratioTable=table(["Session","Guest ratios","Table ratios"],["Breakfast","Lunch","Reception","Dinner"].map(session=>"<tr>"+td(html(session))+["guests","tables"].map(basis=>td('<input type="text" name="'+html(M.staffRatioKey(session,basis))+'" aria-label="'+html(session+" "+basis+" ratios")+'" value="'+html(M.sessionStaffRatioOptions(state.staffMatrix,session,basis).join(", "))+'" style="border:0;background:transparent;width:100%" required>')).join("")+"</tr>").join(""),"compact-matrix");
+ return `<h2>Staffing calculation matrix</h2><p class="muted">Formula suggestions are confirmed per event.</p><form id="matrix-settings"><div class="matrix-settings-grid">${[...groups].map(([group,rows])=>`<section><h3>${html(group)}</h3>${table(["Rule","Value"],rows.map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="${key.endsWith("Ratio")?"0.01":"1"}" min="0" required>`)}</tr>`).join(""),"compact-matrix")}</section>`).join("")}</div><h3>Session ratio options</h3>${ratioTable}<div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
 }
 const formulaScope={style:"Buffet",session:"Dinner",course:"",item:"C103"};
 const formulaKey=()=>cclgRuleKey(formulaScope.style,formulaScope.session,formulaScope.course,formulaScope.item);
@@ -2071,7 +2074,15 @@ host.addEventListener("submit",ev=>{
   ev.preventDefault();if(busy)return;
   const data=new FormData(f);
   if(!allowed("plan:manage"))return;
-  if(f.id==="matrix-settings"){state.staffMatrix=M.cleanStaffMatrix(Object.fromEntries(data));store("Calculation matrix saved.");}
+  if(f.id==="matrix-settings"){
+   try{
+    const raw=Object.fromEntries(data),ratioOptions={};
+    for(const session of ["Breakfast","Lunch","Reception","Dinner"])for(const basis of ["guests","tables"]){
+     const key=M.staffRatioKey(session,basis);ratioOptions[key]=String(raw[key]||"").split(",").map(v=>v.trim()).filter(Boolean);delete raw[key];
+    }
+    state.staffMatrix=M.cleanStaffMatrix({...raw,ratioOptions});store("Calculation matrix saved.");
+   }catch(e){say(e.message);}
+  }
   else{state.gridDefaults={width:val(data,"width"),spacing:val(data,"spacing")};store("Planning grid defaults saved.");}
 });
 host.addEventListener("change",async ev=>{
