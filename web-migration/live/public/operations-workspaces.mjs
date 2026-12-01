@@ -404,6 +404,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   let out=header("Kitchen Team · Warehouse Dispatch","Event-wise preparation · Weekly preview")+tools()+eventBanner()+kitchenNav();
   out+='<div class="ops-work-actions ops-zone-settings-nav">'+buttons([["view:settings","Settings & Routing",state.view==="settings"]])+'</div>';
   if(state.view==="settings")return out+zoneSettings();
+  if(state.eventId)out+='<section class="ops-work-panel" data-finance-warehouse-review></section>';
   if(state.zone==="YELLOW"){
    out+='<div class="ops-work-actions">'+buttons([
     ["view:event","Event-wise",state.view==="event"],
@@ -1519,6 +1520,28 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
   }
   installTaskOverview(root);
+  const warehouseExtra=root.querySelector("[data-finance-warehouse-review]");
+  if(warehouseExtra&&state.eventId){
+   const id=state.eventId,zone=state.zone,profile=getProfile();
+   const active=()=>warehouseExtra.isConnected&&!root.hidden&&root===host()&&state.mode==="dispatch"&&state.eventId===id&&state.zone===zone&&getProfile()===profile;
+   const path="/api/ops/warehouse/finance-extras?eventId="+encodeURIComponent(id)+"&zone="+encodeURIComponent(zone);
+   const renderReview=async()=>{
+    const data=await call(path);if(!active())return;
+    warehouseExtra.hidden=!data.rows.length;
+    warehouseExtra.innerHTML='<h3>Post-contract extras · '+esc(zone)+' review</h3>'+table(["Item","Requested qty","Review qty","Unit","Hall","Status",""],data.rows.map(r=>{
+     const saved=r.review||{},enabled=data.editable&&r.status==="Confirmed";
+     return '<tr data-warehouse-finance-id="'+esc(r.extraId)+'"><td>'+esc(r.name)+'</td><td>'+esc(r.quantity)+'</td><td><input name="reviewQty" type="number" min="1" max="1000000" value="'+esc(saved.quantity??r.quantity)+'" '+(enabled?"":"disabled")+'></td><td><input name="reviewUnit" maxlength="32" value="'+esc(saved.unit||"")+'" placeholder="Unit" '+(enabled?"":"disabled")+'></td><td><select name="reviewHall" '+(enabled?"":"disabled")+'>'+opt("","Choose hall","")+(data.halls||[]).map(h=>opt(h,h,saved.hall||"")).join("")+'</select></td><td>'+esc(r.reviewStatus)+'</td><td>'+(enabled?'<button type="button" data-review-extra>Save review</button>':"")+'</td></tr>';
+    }))+'<p class="muted">Reviewed additions are held separately until dispatch quantity integration is enabled. Existing packing quantities and printed orders are unchanged.</p>';
+    warehouseExtra.onclick=async ev=>{
+     const button=ev.target.closest("[data-review-extra]");if(!button||!active())return;
+     ev.stopPropagation();const tr=button.closest("tr"),r=data.rows.find(x=>x.extraId===tr.dataset.warehouseFinanceId);
+     button.disabled=true;
+     try{await call("/api/ops/warehouse/finance-extras","POST",{eventId:id,zone,extraId:r.extraId,sourceRevision:r.revision,expectedRevision:r.review?.reviewRevision||0,quantity:Number(tr.querySelector('[name="reviewQty"]').value),unit:tr.querySelector('[name="reviewUnit"]').value,hall:tr.querySelector('[name="reviewHall"]').value});await renderReview();}
+     catch(error){if(active()){showError(error);button.disabled=false;}}
+    };
+   };
+   void renderReview().catch(error=>{if(active())warehouseExtra.textContent=error.message;});
+  }
   const kitchenItems=root.querySelector("[data-kitchen-requirements]");
   if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:mode==="dispatch",zoneFilter:kitchenItems.dataset.zoneFilter||""});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
   const quote=root.querySelector("[data-cclg-cost-quote]");
