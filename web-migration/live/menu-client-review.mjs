@@ -11,6 +11,7 @@ import {portalEventDetails,normalizePortalRequests,portalRequestLabels,normalize
 import {clientProfileChanges,applyClientProfileChanges} from './client-profile-apply.mjs';
 import {applyClientFoodSelection} from './client-food-apply.mjs';
 import {clientGuestPlan} from './client-guest-apply.mjs';
+import {normalizeClientDietary,applyClientDietary,dietaryRequestSummary} from './client-seating.mjs';
 const prefix='unified-client-review:';
 const idPattern=/^[a-z0-9][a-z0-9-]{0,63}$/i;
 const tokenPattern=/^[a-f0-9]{64}$/;
@@ -50,7 +51,7 @@ export function reviewProjection(row){
 // These are requests only: no direct write to Planning, Event Sheet or dish master.
 export function normalizeClientProposals(input,model){
  if(input===undefined)return {guestCounts:[],menuRequests:[]};
- if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['guestCounts','menuRequests','selection','drinks','portal'].includes(k)))throw Error('INVALID_CLIENT_PROPOSALS');
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['guestCounts','menuRequests','selection','drinks','portal','dietaryChanges'].includes(k)))throw Error('INVALID_CLIENT_PROPOSALS');
  const guests=input.guestCounts??[],menus=input.menuRequests??[];
  if(!Array.isArray(guests)||!Array.isArray(menus)||guests.length>20||menus.length>20)throw Error('INVALID_CLIENT_PROPOSALS');
  if(guests.length&&!portalCanRequest(model,'guests')||menus.length&&!portalCanRequest(model,'food')||input.selection!==undefined&&!portalCanRequest(model,'food')||input.drinks!==undefined&&!portalCanRequest(model,'drinks'))throw Error('PORTAL_SECTION_FORBIDDEN');
@@ -70,12 +71,12 @@ export function normalizeClientProposals(input,model){
  if(selection?.preferences&&Object.keys(selection.preferences).some(k=>!portalCanRequest(model,k==='dietaryNotes'?'dietary':'personalisation')))throw Error('PORTAL_SECTION_FORBIDDEN');
  const drinks=input.drinks===undefined?null:normalizePackageRequest(input.drinks,model.drinks?.packages||[],model.drinks?.sessions||[],model.drinks?.requests||[]);
  if(input.drinks!==undefined&&!model.drinks)throw Error('DRINKS_SELECTION_NOT_ENABLED');
- const portal=normalizePortalRequests(input.portal,model);
- return {guestCounts,menuRequests,...(selection?{selection}:{}),...(drinks?{drinks,drinksRevision:model.drinks.revision,drinksMasterRevision:model.drinks.masterRevision}:{}),...(portal?{portal}:{})};
+ const portal=normalizePortalRequests(input.portal,model),dietaryChanges=normalizeClientDietary(input.dietaryChanges,model);
+ return {guestCounts,menuRequests,...(selection?{selection}:{}),...(drinks?{drinks,drinksRevision:model.drinks.revision,drinksMasterRevision:model.drinks.masterRevision}:{}),...(portal?{portal}:{}),...(dietaryChanges.length?{dietaryChanges}:{})};
 }
 export function clientProposalSummary(p){
  const guests=Array.isArray(p?.guestCounts)?p.guestCounts:[],menus=Array.isArray(p?.menuRequests)?p.menuRequests:[];
- return [...guests.map(x=>`Session ${x.sessionIndex+1}: ${x.name}${x.hall?' / '+x.hall:''}: ${x.previous} → ${x.requested} guests`),...menus.map(x=>`Meal ${x.mealIndex+1}: ${x.name}: ${x.request}`),...selectionSummary(p?.selection),...Object.entries(p?.portal||{}).filter(([key])=>Object.hasOwn(portalRequestLabels,key)).map(([key,value])=>portalRequestLabels[key]+': '+value),...(p?.drinks?[`Drinks request: ${p.drinks.alcohol?.packageId||'No alcohol tier'}; ${p.drinks.soft.map(x=>x.session+': '+x.packageId).join(', ')}; ${p.drinks.special.map(x=>x.session+': '+x.label).join(', ')}. Full choices available for planner review.`]:[])].join(' | ');
+ return [...guests.map(x=>`Session ${x.sessionIndex+1}: ${x.name}${x.hall?' / '+x.hall:''}: ${x.previous} → ${x.requested} guests`),...menus.map(x=>`Meal ${x.mealIndex+1}: ${x.name}: ${x.request}`),...selectionSummary(p?.selection),...dietaryRequestSummary(p?.dietaryChanges),...Object.entries(p?.portal||{}).filter(([key])=>Object.hasOwn(portalRequestLabels,key)).map(([key,value])=>portalRequestLabels[key]+': '+value),...(p?.drinks?[`Drinks request: ${p.drinks.alcohol?.packageId||'No alcohol tier'}; ${p.drinks.soft.map(x=>x.session+': '+x.packageId).join(', ')}; ${p.drinks.special.map(x=>x.session+': '+x.label).join(', ')}. Full choices available for planner review.`]:[])].join(' | ');
 }
 const CURRENT=`SELECT m.id AS menu_id,m.event_date,m.revision AS menu_revision,m.status AS menu_status,m.event_json,s.revision AS sheet_revision,s.status AS sheet_status,s.payload AS sheet_payload,s.planner_approved_at,s.client_approved_at FROM ms_events m JOIN ops_event_sheet s ON s.event_id=m.planning_event_id WHERE m.id=? AND m.planning_event_id=?`;
 const INVITE=`SELECT l.id AS link_id,l.label,l.expires_at,l.revoked_at,l.menu_event_id,m.planning_event_id,m.event_date,m.revision AS menu_revision,m.status AS menu_status,m.event_json,s.revision AS sheet_revision,s.status AS sheet_status,s.payload AS sheet_payload,s.planner_approved_at,s.client_approved_at FROM ms_client_links l JOIN ms_events m ON m.id=l.menu_event_id JOIN ops_event_sheet s ON s.event_id=m.planning_event_id WHERE l.token_hash=? AND l.id LIKE 'unified-client-review:%' AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now')`;
@@ -89,6 +90,28 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
  const menuId='unified-draft:'+eventId;
  if(x?.action==='revoke'){
   await db.prepare("UPDATE ms_client_links SET revoked_at=CURRENT_TIMESTAMP WHERE menu_event_id=? AND id LIKE 'unified-client-review:%' AND revoked_at IS NULL").bind(menuId).run();return json({ok:true});
+ }
+ if(x?.action==='apply-dietary'){
+  if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!int(x.sheetRevision)||!int(x.menuRevision)||x.confirm!==true||x.dietaryReviewed!==true)return error('INVALID_CLIENT_REQUEST',400);
+  const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
+  let model;try{model=reviewProjection(row);}catch{return error('CLIENT_REVIEW_STALE');}
+  if(model.sheetRevision!==x.sheetRevision||model.menuRevision!==x.menuRevision)return error('CLIENT_REVIEW_STALE');
+  const receipt=await db.prepare("SELECT d.id,d.design_json,l.label FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id AND l.menu_event_id=d.menu_event_id WHERE d.id=? AND d.menu_event_id=? AND d.status='changes_requested' AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now')").bind(x.receiptId,menuId).first();
+  if(!receipt)return error('CLIENT_RESPONSE_UNAVAILABLE',404);
+  const label=JSON.parse(receipt.label),evidence=JSON.parse(receipt.design_json);
+  if(label.sharePortal!==true||evidence.sheetRevision!==model.sheetRevision||evidence.menuRevision!==model.menuRevision)return error('CLIENT_REVIEW_STALE');
+  const planning=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first();
+  const event=planning&&JSON.parse(planning.payload).events.find(e=>e.id===eventId);
+  if(!event)return error('PLANNING_REVISION_CONFLICT');
+  let applied;try{applied=applyClientDietary(JSON.parse(row.sheet_payload),evidence,normalizePortalPermissions(label.permissions),event);}catch(e){return error(e.message);}
+  const payload=JSON.stringify(applied.data),revision=model.sheetRevision+1;
+  if(payload.length>80000)return error('EVENT_SHEET_TOO_LARGE',413);
+  const update=db.prepare(`UPDATE ops_event_sheet SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND status='Draft' AND ${CURRENT_GUARD} AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?) AND EXISTS(SELECT 1 FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id WHERE d.id=? AND d.menu_event_id=? AND d.design_json=? AND d.status='changes_requested' AND l.label=? AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now'))`).bind(payload,actor,eventId,model.sheetRevision,...guardArgs(row,menuId),planning.revision,planning.payload,receipt.id,menuId,receipt.design_json,receipt.label);
+  const audit=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),eventId,"client-dietary",receipt.id,"apply",JSON.stringify({revision,changes:applied.changes.map(c=>({tableId:c.tableId,seat:c.after.seat}))}),actor);
+  const review=db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND state='released' AND changes()=1").bind(eventId);
+  const result=await db.batch([update,audit,review]);
+  if(!result[0]?.meta?.changes)return error('CLIENT_REVIEW_STALE');
+  return json({ok:true,revision,message:'Dietary requirements updated. Review the linked menu and regenerate dietary labels before release.'});
  }
  if(x?.action==='apply-guests'){
   if(!canEditPlanning)return error('ROLE_FORBIDDEN',403);
@@ -171,7 +194,7 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
    const eligible=x.status==='changes_requested'&&label.sharePortal===true&&!x.revoked_at&&Date.parse(x.expires_at)>Date.now()&&current?.sheet_status==='Draft'&&current?.menu_status==='draft'&&!current?.planner_approved_at&&!current?.client_approved_at&&current.sheet_revision===evidence.sheetRevision&&current.menu_revision===evidence.menuRevision;
    let profileChanges=[];if(eligible){try{reviewProjection(current);profileChanges=clientProfileChanges(JSON.parse(current.sheet_payload),evidence,normalizePortalPermissions(label.permissions));}catch{}}
    const foodSelection=evidence.proposals?.selection;const canApplyFood=eligible&&normalizePortalPermissions(label.permissions).food==='edit'&&!!label.catalogueHash&&!!(foodSelection?.add?.length||foodSelection?.remove?.length)&&!foodSelection?.add?.some(a=>a.pending);
-   return {id:x.id,status:x.status,submittedAt:x.submitted_at,...evidence,proposalSummary:clientProposalSummary(evidence.proposals),profileChanges,canApplyFood,canApplyGuests:canEditPlanning&&eligible&&!commercial&&portalCanRequest({permissions:normalizePortalPermissions(label.permissions)},'guests')&&!!evidence.proposals?.guestCounts?.length,guestCommercialReview:!!commercial&&!!evidence.proposals?.guestCounts?.length};
+   return {id:x.id,status:x.status,submittedAt:x.submitted_at,...evidence,proposalSummary:clientProposalSummary(evidence.proposals),profileChanges,canApplyFood,canApplyDietary:eligible&&normalizePortalPermissions(label.permissions).dietary==='edit'&&!!evidence.proposals?.dietaryChanges?.length,canApplyGuests:canEditPlanning&&eligible&&!commercial&&portalCanRequest({permissions:normalizePortalPermissions(label.permissions)},'guests')&&!!evidence.proposals?.guestCounts?.length,guestCommercialReview:!!commercial&&!!evidence.proposals?.guestCounts?.length};
   })});
  }
  if(!['create','preview'].includes(x?.action)||!int(x.sheetRevision)||!int(x.menuRevision))return error('INVALID_CLIENT_REQUEST',400);
@@ -218,7 +241,7 @@ export async function clientReviewApi(request,db,origin){
  if(x?.action!=='respond'||!['accept','changes'].includes(x.decision)||x.sheetRevision!==model.sheetRevision||x.menuRevision!==model.menuRevision||x.reviewed!==true||typeof x.note!=='string'||x.note.length>2000||Object.keys(x).some(k=>!['action','decision','sheetRevision','menuRevision','reviewed','note','accessCode','proposals','expectedDraftRevision'].includes(k)))return error('INVALID_CLIENT_REQUEST',400);
  if(model.portal&&(x.expectedDraftRevision??0)!==draftRevision)return error('CLIENT_DRAFT_CONFLICT',409);
  let proposals;try{proposals=normalizeClientProposals(x.proposals,model);}catch{return error('INVALID_CLIENT_PROPOSALS',400);}
- const hasProposals=proposals.guestCounts.length>0||proposals.menuRequests.length>0||!!proposals.selection||!!proposals.drinks||!!proposals.portal;
+ const hasProposals=proposals.guestCounts.length>0||proposals.menuRequests.length>0||!!proposals.selection||!!proposals.drinks||!!proposals.portal||!!proposals.dietaryChanges?.length;
  if(x.decision==='accept'&&hasProposals||x.decision==='changes'&&!x.note.trim()&&!hasProposals)return error('INVALID_CLIENT_REQUEST',400);
  if(prior)return error('CLIENT_RESPONSE_ALREADY_RECORDED');
  const evidence={sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,decision:x.decision,note:x.note.trim(),reviewed:true,proposals};
