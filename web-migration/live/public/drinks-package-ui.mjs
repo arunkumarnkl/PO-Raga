@@ -149,6 +149,23 @@ export function mountPlannerPackagePrices({host,packages,initial=[]}){
  };
 }
 
+
+ // Optional commercial link: the approved Finance record is the sole sale.
+ function mountDrinksExtraLink({host,event,packages}){
+  const sales=event.eligibleSales||[],doc=host.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+  if(!sales.length)return ()=>null;
+  const box=make("details"),summary=make("summary","Link accepted post-contract drinks sale");box.className="dp-section";box.append(summary);host.append(box);
+  const select=(label,items)=>{const l=make("label",label+" "),s=make("select");for(const [id,text] of items){const o=make("option",text);o.value=id;s.append(o);}l.append(s);box.append(l);return s;};
+  const sale=select("Accepted extra",[["","No linked sale"],...sales.map(x=>[x.id,x.description+" · £"+(x.quantity*x.units*x.unit_sale_pence/100).toFixed(2)+" ex VAT"])]);
+  const pkg=select("Package",[["","Select package"],...packages.filter(p=>p.enabled!==false).map(p=>[p.id,p.name])]);
+  const meals=make("div");box.append(meals);
+  function draw(){meals.replaceChildren();const p=packages.find(p=>p.id===pkg.value);if(!p)return;
+   for(const name of event.event.sessions){if(p.type==="alcohol"&&!["Reception","Dinner"].includes(name))continue;const label=make("label"),check=make("input");check.type="checkbox";check.value=name;check.checked=p.type==="alcohol";check.disabled=p.type==="alcohol";label.append(check,doc.createTextNode(" "+name));meals.append(label);}
+  }pkg.onchange=draw;
+  box.append(make("small","Use the accepted manually agreed extra amount. No new Finance charge is created."));
+  return ()=>{if(!sale.value)return null;const extra=sales.find(x=>x.id===sale.value),sessions=[...meals.querySelectorAll("input:checked")].map(x=>x.value);if(!pkg.value||!sessions.length)throw Error("Select the sold package and applicable meal sessions.");return {extraId:extra.id,extraRevision:extra.revision,packageId:pkg.value,sessions};};
+ }
+
 export function mountDrinksPackages({call,$,getProfile,say}){
  const host=$("drinks-package-panel"),doc=host.ownerDocument;
  const make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -191,6 +208,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       input(controls,"Enable client package selection",share,v=>share=v,"checkbox");input(controls,"Show client prices",prices,v=>prices=v,"checkbox");
       const collect=renderPackagePicker(picker,{packages:data.packages,sessions:event.event.sessions,requests:data.requests},saved.selection||event.approved?.selection||event.legacySelection||{});
       const collectPrices=mountPlannerPackagePrices({host:area,packages:data.packages,initial:saved.priceOverrides||event.approved?.priceOverrides||[]});
+      const collectExtraLink=mountDrinksExtraLink({host:area,event,packages:data.packages});
       if(event.packageRows?.some(x=>!x.approved&&x.label.includes("Alcohol tier review required")))controls.append(make("p","Existing alcohol booking has no verified tier. Select its actual booked tier or explicitly confirm no alcohol before approval."));
       const status=make("p",event.approved?.draftRevision===event.revision?"Approved":saved.status||"Not saved");area.append(status);
       if(receiptId&&id===requestedEventId)button(area,"Load client request into planner draft",async()=>{if(!window.confirm("Replace the current unapproved package draft with the client request?"))return;try{await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{receiptId,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});await loadEvent(id);}catch(e){status.textContent=e.message;}});
@@ -198,7 +216,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       const sessionBar=make("div");sessionBar.className="ops-work-actions";area.append(sessionBar);
       for(const sessionName of event.event.sessions)button(sessionBar,"Save "+sessionName+" draft",()=>saveDraft(sessionName));
       button(area,"Save planner draft (all sessions & shared alcohol)",()=>saveDraft());
-      button(area,"Approve saved package draft",async()=>{if(!window.confirm("Approve the saved package selections for Event Sheet and PO review? Save any changes first. Special requests must be reviewed separately; they do not automatically create extra quantities."))return;let confirmNoAlcohol=false;if(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))){confirmNoAlcohol=window.confirm("If the saved draft has no alcohol tier, confirm that the existing alcohol booking should be removed. Cancel preserves it unless a named tier was saved.");}try{const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{action:"approve",expectedRevision:event.revision,masterRevision:data.revision,reviewedSpecial:true,confirmNoAlcohol});status.textContent="Approved. Linked PO requires review. "+(r.warnings||[]).join(" ");}catch(e){status.textContent=e.message+" — check saved selection limits and Admin product/recipe mappings.";if(e.details?.length){const list=make("ul");for(const detail of e.details)list.append(make("li",detail));status.append(list);}}});
+      button(area,"Approve saved package draft",async()=>{if(!window.confirm("Approve the saved package selections for Event Sheet and PO review? Save any changes first. Special requests must be reviewed separately; they do not automatically create extra quantities."))return;let confirmNoAlcohol=false;if(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))){confirmNoAlcohol=window.confirm("If the saved draft has no alcohol tier, confirm that the existing alcohol booking should be removed. Cancel preserves it unless a named tier was saved.");}try{const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{action:"approve",expectedRevision:event.revision,masterRevision:data.revision,reviewedSpecial:true,confirmNoAlcohol,extraLink:collectExtraLink()});status.textContent="Approved. Linked PO requires review. "+(r.warnings||[]).join(" ");}catch(e){status.textContent=e.message+" — check saved selection limits and Admin product/recipe mappings.";if(e.details?.length){const list=make("ul");for(const detail of e.details)list.append(make("li",detail));status.append(list);}}});
 
      }catch(e){if(turn===generation)area.replaceChildren(make("p",e.message));}}
      if(eventControl.value)await loadEvent(eventControl.value);
@@ -238,6 +256,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const share=checkbox("Enable client package selection",draft.shareWithClient),prices=checkbox("Show client prices",draft.showPrices);
   const priceHost=make("div");host.insertBefore(priceHost,actions);
   const collectPrices=mountPlannerPackagePrices({host:priceHost,packages:master.packages,initial:draft.priceOverrides||event.approved?.priceOverrides||[]});
+  const collectExtraLink=mountDrinksExtraLink({host:priceHost,event,packages:master.packages});
   const button=(label)=>{const b=make("button",label);b.type="button";actions.append(b);return b;};
   const save=button("Save package draft"),approve=button("Save & approve packages");
   let pending=false;
@@ -252,7 +271,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     if(!active())return;event.revision=saved.revision;
     host.dataset.packagePending="yes";status.textContent="Package draft saved · not approved";
     if(!release)return;
-    const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol});
+    const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,extraLink:collectExtraLink()});
     if(!active())return;
     host.dataset.packagePending="no";status.textContent="Packages approved. Linked PO requires review. "+(result.warnings||[]).join(" ");
     await onApproved();if(active())say("Drinks packages approved.",true);
