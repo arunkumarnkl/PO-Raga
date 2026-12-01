@@ -158,6 +158,12 @@ function cleanEvent(raw,old,admin,workflow,masters){
   dispatch:admin?select(x.dispatch,dispatchStates):old?.dispatch||"To prepare",readyRevision:admin?q(x.readyRevision):old?.readyRevision||0,
   readyStamp:admin?txt(x.readyStamp,64):old?.readyStamp||"",printFingerprint:admin?txt(x.printFingerprint,64):old?.printFingerprint||""
  };
+ // Ratio overrides are event-level settings, not edits to the Admin matrix.
+ const ratioInput={...old?.calc,...c},ratios=M.cleanStaffRatios(ratioInput);
+ for(const session of ["Breakfast","Lunch","Reception","Dinner"])for(const basis of ["guests","tables"]){
+  const k=M.staffRatioKey(session,basis);delete event.calc[k];
+ }
+ Object.assign(event.calc,ratios);
  const linen=event.bookings.Linen,cc=event.bookings.CCG;
  if(!linen.supplierOverridden&&linen.status!=="Not required")linen.supplier=cc.supplier||"";
  for(const [kind,review] of Object.entries(countReview)){
