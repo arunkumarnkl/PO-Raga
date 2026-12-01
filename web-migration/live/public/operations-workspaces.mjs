@@ -2211,7 +2211,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       if(model.drinks)section('Available drinks packages',model.drinks.packages.map(p=>p.name+(typeof p.price==='number'?' · £'+p.price.toFixed(2)+' + VAT / guest':'')));
       preview.append(make('small','Client-safe content preview · no invitation created or response submitted.'));
      }else if(action==='receipts'){
-      if(!response.receipts?.length)region.textContent='No client responses recorded.';
+      if(!response.receipts?.length&&!response.drafts?.length)region.textContent='No client responses recorded.';
+      for(const draft of response.drafts||[]){const card=document.createElement('section');card.className='raga-client-preview-section';const title=document.createElement('h3');title.textContent=draft.stale?'Previous client draft · review required':'Client draft · not submitted';card.append(title);for(const line of ['Saved '+draft.submittedAt,'Draft revision '+draft.draftRevision,draft.note,draft.proposalSummary].filter(Boolean)){const p=document.createElement('p');p.textContent=line;card.append(p);}region.append(card);}
       for(const receipt of response.receipts||[]){const p=document.createElement('p');p.textContent=[receipt.decision,receipt.submittedAt,'Sheet revision '+receipt.sheetRevision,'Menu revision '+receipt.menuRevision,receipt.note,receipt.proposalSummary?'Requested changes: '+receipt.proposalSummary:'','Receipt '+receipt.id].join(' · ');region.append(p);if(receipt.proposals?.drinks){const link=document.createElement('button');link.type='button';link.textContent='Review drinks request in package planner';link.onclick=()=>navigate('drinksPackages:'+id+':'+receipt.id);region.append(link);}}
      }else region.textContent='Review links revoked.';
     }finally{b.disabled=false;}
