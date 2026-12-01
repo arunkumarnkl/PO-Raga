@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import "../public/planning-engine.mjs";
+import "../public/planning-method.mjs";
+import {buildEventFloorPlan,editableFloorBatches,validateEditableFloorBatches} from "../public/multi-session-floor-batches.mjs";
+const M=globalThis.WeeklyMethod,E=globalThis.WeeklyPlanning;
+const batchSettings={enabled:true,arrivals:[{time:420,capacity:8},{time:540,capacity:16}],departures:[{time:630,capacity:8},{time:870,capacity:20}],openingStaff:4,guestSetupMinutes:1,guestClosingMinutes:0.5,minimumBreak:30,maxContinuous:360,maxSpan:720,maxPaid:690};
+const state={venues:[],staffMatrix:{batchSettings}},event={sessions:[{name:"Breakfast",pax:90},{name:"Lunch",pax:180}],calc:{breakfastStart:"08:00",breakfastEnd:"10:00",lunchStart:"12:00",lunchEnd:"14:00"},waiterShifts:[]};
+const plan=buildEventFloorPlan(state,event,M);
+assert.equal(plan.complete,true);
+assert.ok(plan.shifts.every(x=>plan.shifts.every(y=>x.start>=y.start||x.end<=y.end)));
+const rows=editableFloorBatches(plan);
+assert.ok(rows.every(r=>r.description===""));
+assert.equal(validateEditableFloorBatches(rows,plan,batchSettings,true),true);
+assert.ok(E.STAFF.includes("Crew meal staff"));
+assert.ok(M.specialistRoles.includes("Crew meal staff"));
+assert.equal(M.staffCalc(state,{...event,staffing:{counts:{"Crew meal staff":20,"Cloakroom attendant":8}}}).total,M.staffCalc(state,event).total);
