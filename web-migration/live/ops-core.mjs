@@ -58,7 +58,7 @@ import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,crea
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
-import {warehouseExtraReview,saveWarehouseExtraReview,readWarehouseDispatchExtras} from "./finance-warehouse-review.mjs";
+import {warehouseExtraReview,saveWarehouseExtraReview,readWarehouseDispatchExtras,financePackingBasis} from "./finance-warehouse-review.mjs";
 import {financeExtraCatalog,resolveExtraLink,projectExtraDemand,customExtraCategories} from "./finance-extra-operational.mjs";
 import {records} from "./po-engine.mjs";
 import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
@@ -856,8 +856,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const conflict=items.filter(item=>qty.some(q=>q.itemId===item.itemId&&!scope.has(q.session)&&q.quantity>0)||((dept.some(d=>d.department===item.department&&d.required===0)||pack.some(p=>p.itemId===item.itemId&&p.required===0))&&(activeQty.some(q=>q.itemId===item.itemId&&q.quantity>0)||pack.some(p=>p.itemId===item.itemId&&p.prepareQty>0)))).map(x=>x.name);
   const finance=(await readWarehouseDispatchExtras(db,[e],zone)).get(id)||{allocations:[],warnings:[]};
   for(const w of finance.warnings)conflict.push(w.name+" · "+w.status);
-  const basis=[id,zone,e.date,e.venueId,e.hall,e.sessions,sheet?.revision||0,items,qty,pack,dept];
-  if(finance.allocations.length||finance.warnings.length)basis.push(finance);
+  const basis=financePackingBasis([id,zone,e.date,e.venueId,e.hall,e.sessions,sheet?.revision||0,items,qty,pack,dept],finance);
   const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(basis))))).map(x=>x.toString(16).padStart(2,"0")).join("");
   const current=receipt?.fingerprint===fingerprint,ready=!missing.length&&!conflict.length;
   const status=current&&ready?(receipt.printedAt?"PE":"Y"):"N";
