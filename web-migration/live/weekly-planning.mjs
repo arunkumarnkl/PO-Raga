@@ -157,7 +157,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
    if(!/^[a-f0-9-]{36}$/i.test(extraId)||!Number.isSafeInteger(revision)||revision<1||!["Floor waiter","Bar staff","Mixologist",...M.specialistRoles.filter(r=>r!=="Kitchen Porter")].includes(role))bad("Invalid finance staff link.");
    const shift=cleanShifts([row],role+" extra")[0];
    if(!shift.count||!shift.start||!shift.end)bad("Confirm extra staff shift timings.");
-   return {...shift,role,financeExtraId:extraId,financeExtraRevision:revision};
+   return {...shift,role,financeExtraId:extraId,financeExtraRevision:revision,...(row.cancelled===true?{cancelled:true,cancellationReason:txt(row.cancellationReason,300)||bad("Enter cancellation reason.")}:{})};
   })}:{}),
   waiterShifts:cleanShifts(x.waiterShifts??old?.waiterShifts,"Floor-waiter shift"),
   barShifts:cleanShifts(x.barShifts??old?.barShifts,"Bar staff shift",["Bar staff","Mixologist"]),
@@ -291,6 +291,8 @@ async function validateChangedFinanceStaff(db,event,old,masters){
   const previous=prior.find(x=>x.financeExtraId===row.financeExtraId);
   if(JSON.stringify(row)===JSON.stringify(previous))continue;
   const extra=demand.find(x=>x.extraId===row.financeExtraId&&x.target==="Staffing");
+  if(row.cancelled){if(!previous||extra||!row.cancellationReason||JSON.stringify({...row,cancelled:undefined,cancellationReason:undefined})!==JSON.stringify({...previous,cancelled:undefined,cancellationReason:undefined}))bad("Cancellation requires a withdrawn Finance extra and the original saved allocation.");continue;}
+  if(extra?.status!=="Confirmed")bad("Client approval required before allocating Finance extras.");
   if(!extra||extra.revision!==row.financeExtraRevision||extra.key!=="staff:"+row.role||extra.quantity!==row.count)bad("Finance staff requirement changed. Review the current extra.");
   if(row.agencyId&&!((masters.teams||[]).some(t=>t.id===row.agencyId&&t.roles?.some(r=>M.roleFits(row.role,r)))))bad("Choose an agency eligible for the extra staff role.");
  }
