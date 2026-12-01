@@ -394,7 +394,7 @@ function specialistSuggestion(e){
  }).join("");
 }
 
-const staffGroup=role=>["Bar staff","Mixologist","Flairtender"].includes(E.canonicalStaffRole(role))?"bar":role==="Kitchen Porter"?"kitchen":"floor";
+const staffGroup=role=>["Bar staff","Mixologist"].includes(E.canonicalStaffRole(role))?"bar":role==="Kitchen Porter"?"kitchen":role==="Floor waiter"?"floor":"other";
 function agencyChoices(id,role){
  const eligible=role?state.teams.filter(t=>t.roles?.some(r=>M.roleFits(role,r))):state.teams;
  return [["","Unassigned"],...lookup(eligible),...(id&&!byId(eligible,id)?[[id,(byId(state.teams,id)?.name||id)+" · existing allocation (review role)"]]:[])];
@@ -420,7 +420,7 @@ function staffingControls(e,suggestionCell) {
    const label=staffRoleLabel(k),count=E.staffCount(s,k),agency=roleAgency(s,k);
    const saved=shifts.filter(x=>x.role===k);
    const required=kind&&!count&&!s.countReview?.[kind]?"":count;
-   const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e)};
+   const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e),hidden:staffGroup(k)==="other"&&!count&&!saved.length&&!agency};
    const initial=saved[0]||{...staffTimeSuggestion(e,k,required),role:k,agencyId:agency};
    return {group:staffGroup(k),markup:staffShiftRow(initial,primary,saved.length?"saved":"pending"),extra:saved.slice(1).map(x=>staffShiftRow(x,null,"saved")).join("")};
  });
@@ -435,10 +435,10 @@ function staffingControls(e,suggestionCell) {
    '<p class="muted">Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing.</p>'+
 
    '<p class="muted">One primary shift per role. Required headcount and actual shift staff are separate. Suggested opening / closing values are editable; use the suggestion or edit a shift to include it in the saved plan. Add another shift only for a separate allocation. Labour hours = staff × (shift duration − break).</p>'+
-   '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Role","Suggested B / L / D","Required","Shift staff","Opening","Closing","Break (min)","Labour hrs","Role agency","Shift agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
-   [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"]].map(([group,label,add])=>
-    '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="11">'+label+' '+button(add,"add-staff-shift",e.id+"|"+group)+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
-   '<tfoot><tr><td colspan="7">Actual floor waiter / bar (incl. flair) / total labour (incl. other roles)</td><td colspan="4"><strong id="staff-live-totals" aria-live="polite">0 / 0 / 0 hrs</strong></td></tr></tfoot></table></div>';
+   '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Role","Suggested B / L / D","Required","Shift staff","Opening","Closing","Break (hrs)","Labour hrs","Description","Role agency","Shift agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
+   [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"],["other","Other / planner-arranged roles",""]].map(([group,label,add])=>
+    '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="12">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
+   '<tfoot><tr><td colspan="7">Floor hrs / Bar hrs / Standard hrs / Other hrs</td><td colspan="5"><strong id="staff-live-totals" aria-live="polite">0 / 0 / 0 / 0 hrs</strong></td></tr></tfoot></table></div>';
 }
 function bindStaffingControls(frm){
   function managers(){
@@ -872,9 +872,9 @@ function agencyStaffReport(events){
    if(manager){const r=put(manager.agencyId||team,e,"other",0,1);r.managers++;}
   }
  }
- const heads=["Agency","Events","Staff Nos","Floor hrs","Bar hrs","Other hrs","Total hrs","Manager shifts"];
+ const heads=["Agency","Events","Staff Nos","Floor hrs","Bar hrs","Standard hrs","Other hrs","All paid hrs","Manager shifts"];
  const rows=[...groups.values()].sort((a,b)=>a.agency.localeCompare(b.agency)).map(r=>{
-  const values=[r.agency,r.events.size,r.staff,hour(r.floor),hour(r.bar),hour(r.other),hour(r.floor+r.bar+r.other),r.managers];
+  const values=[r.agency,r.events.size,r.staff,hour(r.floor),hour(r.bar),hour(r.floor+r.bar),hour(r.other),hour(r.floor+r.bar+r.other),r.managers];
   return "<tr>"+values.map(v=>td(html(v))).join("")+"</tr>";
  }).join("");
  return table(heads,rows||empty("No agency hours recorded in these events.",heads.length),"planning-report compact-matrix")+
@@ -1126,6 +1126,7 @@ const liveBarRoles=["Bar staff","Mixologist"];
 const liveShiftRoles=["Floor waiter",...liveBarRoles,...M.specialistRoles.filter(r=>r!=="Kitchen Porter")];
 function staffRoleLabel(role){return role==="Floor waiter"?"Floor Staff":role==="Bar staff"?"Bar Staff":role;}
 function staffTimeSuggestion(e,role,count){
+ if(role==="Crew meal staff")return {label:role+" shift",count:Number(count)>0?count:"",start:"",end:"",breakMinutes:0};
  const times=M.staffingTimingConfig(e.calc||{});
  const valid=x=>typeof x==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
  const clock=(x,offset)=>{if(!valid(x))return "";const [h,m]=x.split(":").map(Number),n=(h*60+m+offset+1440)%1440;return [Math.floor(n/60),n%60].map(v=>String(v).padStart(2,"0")).join(":");};
@@ -1167,7 +1168,7 @@ function batchPlanHTML(state,event){
  const clock=n=>String(Math.floor(n%1440/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0")+(n>=1440?" +1d":"");
  return '<h4>Suggested floor staff batches</h4>'+
  (result.complete&&result.shifts.length&&!event.waiterShifts?.length?'<button type="button" data-use-floor-batches class="quiet">Use suggested batches</button>':"")+
- (result.shifts.length?table(["Qty","Reporting","Finish","Break","Labour hrs"],result.shifts.map(r=>"<tr>"+[r.count,clock(r.start),clock(r.end),r.breakStart==null?"—":clock(r.breakStart)+"–"+clock(r.breakStart+r.breakMinutes),(r.paidMinutes/60).toFixed(2)].map(v=>'<td style="color:#b91c1c">'+html(v)+'</td>').join("")+"</tr>").join("")):"")+
+ (result.shifts.length?table(["Qty","Reporting","Finish","Break (hrs)","Labour hrs"],result.shifts.map(r=>"<tr>"+[r.count,clock(r.start),clock(r.end),hour(r.breakMinutes/60)+" hrs",(r.paidMinutes/60).toFixed(2)].map(v=>'<td style="color:#b91c1c">'+html(v)+'</td>').join("")+"</tr>").join("")):"")+
  (result.warnings.length?'<p class="notice">'+html(result.warnings.join(" · "))+'</p>':"")+
  (result.shortages.length?'<p class="notice">'+html(result.shortages.map(r=>clock(r.start)+"–"+clock(r.end)+": "+r.missing+" short").join(" · "))+'</p>':"")+
  (result.shifts.length?'<p>Suggested labour: '+html((result.paidMinutes/60).toFixed(2))+' hrs · Saved shifts unchanged.</p>':"");
@@ -1205,15 +1206,15 @@ function staffShiftRow(shift={},primary=null,status="saved"){
  const required=primary?'<input aria-label="'+html(label)+' required" '+(primary.kind?'data-role-count="'+primary.kind+'" ':"")+'data-required-index="'+primary.index+'" type="number" name="staff'+primary.index+'" min="0" max="1000" step="1" value="'+html(primary.required)+'">':'<small class="muted">Split</small>';
  const agency=primary?'<select name="roleAgency'+primary.index+'" aria-label="'+html(label)+' role agency">'+options(agencyChoices(primary.agency,shiftRole),primary.agency)+'</select>':'<small class="muted">Role default</small>';
  const actions=primary?'<button type="button" class="quiet" data-op="staff-use-suggestion" data-staff-apply'+(status==="pending"?"":" hidden")+'>Use suggestion</button><button type="button" class="quiet danger" data-op="staff-clear-shift" data-staff-clear'+(status==="pending"?" hidden":"")+'>Clear shift</button>':button("Remove","remove-entry","","quiet danger");
- return '<tr class="entry shift-row'+(primary?' staff-required-row':'')+'" data-live-shift'+(primary?' data-staff-primary="'+primary.index+'"':'')+'>'+
+ return '<tr class="entry shift-row'+(primary?' staff-required-row':'')+'" data-live-shift'+(primary?' data-staff-primary="'+primary.index+'"':'')+(primary?.hidden?' hidden':'')+'>'+
   td(roleMarkup+hidden("Draft",status)+hidden("Label",shift.label||label+" shift")+'<small class="muted staff-row-status" data-staff-row-status>'+ (status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New shift")+'</small>')+
   td(primary?'<div data-staff-suggestion="'+html(primary.kind||primary.role)+'">'+primary.suggestion+'</div>':'',"staff-suggestion-cell")+
   td(required,"num compact")+
   td(input("Count",label+" shift staff",shift.count,"number",'min="0" max="1000" step="1"'))+
   td(input("Start",label+" opening",shift.start,"time"))+
   td(input("End",label+" closing",shift.end,"time"))+
-  td(input("Break",label+" break minutes",breakMinutes,"number",'min="0" max="1439" step="1"')+'<span data-break-window '+(shift.breakStart||shift.breakEnd?"":"hidden")+'>'+input("BreakStart",label+" break start",shift.breakStart||"","time")+input("BreakEnd",label+" break finish",shift.breakEnd||"","time")+'</span>')+
-  td('<span data-shift-hours>Not allocated</span>')+td(agency)+
+  td(input("Break",label+" break hours",breakMinutes/60,"number",'min="0" max="23.9833333333" step="any"')+'<span class="staff-break-window" data-break-window '+(shift.breakStart||shift.breakEnd?"":"hidden")+'>'+input("BreakStart",label+" break start",shift.breakStart||"","time")+input("BreakEnd",label+" break finish",shift.breakEnd||"","time")+'</span>')+
+  td('<span data-shift-hours>Not allocated</span>')+td(input("Description",label+" description",shift.description||"","text",'maxlength="240" style="border:0;background:transparent"'))+td(agency)+
   td('<select name="allocationAgency" aria-label="'+html(label)+' shift agency">'+options(agencyChoices(shift.agencyId,shiftRole),shift.agencyId||"")+'</select>')+
   td(actions)+'</tr>';
 }
@@ -1223,10 +1224,10 @@ function staffRowRecord(value){
  if(!["active","saved"].includes(status)||!liveShiftRoles.includes(role))throw Error("Invalid staffing shift.");
  const count=value("Count")===""?NaN:Number(value("Count"));
  if(status==="active"&&!(count>0))throw Error("Enter a positive staff count for the new "+staffRoleLabel(role)+" shift.");
- return {role,label:value("Label").trim()||role+" shift",agencyId:value("Agency"),count,start:value("Start"),end:value("End"),breakMinutes:Number(value("Break")||0),...(value("BreakStart")||value("BreakEnd")?{breakStart:value("BreakStart"),breakEnd:value("BreakEnd")}:{})};
+ return {role,label:value("Label").trim()||role+" shift",agencyId:value("Agency"),count,start:value("Start"),end:value("End"),description:value("Description").trim(),breakMinutes:Math.round(Number(value("Break")||0)*60),...(value("BreakStart")||value("BreakEnd")?{breakStart:value("BreakStart"),breakEnd:value("BreakEnd")}:{})};
 }
 function readLiveStaffRows(f){
- const fields=["Role","Agency","Label","Count","Start","End","Break","BreakStart","BreakEnd","Draft"];
+ const fields=["Role","Agency","Label","Description","Count","Start","End","Break","BreakStart","BreakEnd","Draft"];
  const columns=Object.fromEntries(fields.map(k=>[k,f.getAll("allocation"+k)]));
  if(fields.some(k=>columns[k].length!==columns.Role.length))throw Error("Invalid staffing rows.");
  return columns.Role.flatMap((role,i)=>{
@@ -1246,7 +1247,7 @@ function updatePendingStaffRows(frm,e){
   if(staffRowField(row,"Draft").value!=="pending")continue;
   const i=row.dataset.staffPrimary,count=frm.elements["staff"+i]?.value??"";
   const suggestion=staffTimeSuggestion(e,staffRowField(row,"Role").value,count);
-  for(const [key,v] of Object.entries({Count:suggestion.count,Start:suggestion.start,End:suggestion.end,Break:suggestion.breakMinutes}))staffRowField(row,key).value=v;
+  for(const [key,v] of Object.entries({Count:suggestion.count,Start:suggestion.start,End:suggestion.end,Break:suggestion.breakMinutes/60}))staffRowField(row,key).value=v;
   if(row.dataset.agencyEdited!=="yes")staffRowField(row,"Agency").value=frm.elements["roleAgency"+i]?.value||"";
  }
 }
@@ -1268,7 +1269,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     const barValues=["—","—",preview.bar?.count??"—"];
     return onlyKind?html((onlyKind==="floor"?floorValues:barValues).join(" / ")):'<p>Floor B / L / D: '+html(floorValues.join(" / "))+' · Bar B / L / D: '+html(barValues.join(" / "))+'</p>';
   };
-  const shiftTable=rows=>table(["Shift","Staff","Shift times","Break (mins)","Hours"],rows.map(x=>`<tr>${td(html(x.label))}${td(x.count)}${td(html(x.start+"–"+x.end))}${td(M.actualShift(x).breakMinutes)}${td(hour(M.actualShift(x).minutes/60))}</tr>`).join("")||empty("No shifts recorded.",5));
+  const shiftTable=rows=>table(["Shift","Staff","Shift times","Break (hrs)","Hours","Description"],rows.map(x=>`<tr>${td(html(x.label))}${td(x.count)}${td(html(x.start+"–"+x.end))}${td(hour(M.actualShift(x).breakMinutes/60))}${td(hour(M.actualShift(x).minutes/60))}${td(html(x.description||""))}</tr>`).join("")||empty("No shifts recorded.",6));
   if(!canEditEvent(e)||rights.staffEdit===false){
     const rates=role==="Finance"?table(["Agency contact","Role","Hourly rate","Single shift","Double shift"],
      state.staffRecords.filter(x=>x.id===s.managerId||Object.values(s.assignments||{}).includes(x.id)||s.teamId&&(x.agencyId===s.teamId||x.agency&&M.norm(x.agency)===M.norm(agencyName(s))))
@@ -1343,6 +1344,14 @@ function staffCalcPanel(e,{legacy=false}={}){
    };
    const onEdit=ev=>{
      const target=ev.target,row=target.closest("[data-live-shift]");
+     if(target.hasAttribute("data-add-other-role")&&target.value){
+      const chosen=target.value,i=roles.indexOf(chosen),primary=frm.querySelector('[data-staff-primary="'+i+'"]');
+      if(primary?.hidden){primary.hidden=false;frm.elements["staff"+i]?.focus();}
+      else if(primary&&["active","saved"].includes(staffRowField(primary,"Draft").value)){
+       $("staff-allocation-other")?.insertAdjacentHTML("beforeend",staffShiftRow({...staffTimeSuggestion(e,chosen,""),role:chosen,agencyId:frm.elements["roleAgency"+i]?.value||""},null,"active"));
+      }else if(primary)frm.elements["staff"+i]?.focus();
+      target.value="";refreshStaffLabour(frm);return;
+     }
      if(row&&target.name==="allocationAgency")row.dataset.agencyEdited="yes";
      if(row&&target.name==="allocationRole"){
       const agency=staffRowField(row,"Agency"),selected=agency.value;
@@ -1370,7 +1379,7 @@ function staffCalcPanel(e,{legacy=false}={}){
       const required=frm.elements["staff"+i],total=batches.reduce((n,r)=>n+r.count,0);
       if(required.value!==""&&Number(required.value)!==total)throw Error("Existing floor staff count differs from the suggested batch total. Review the required count first.");
       const agency=frm.elements["roleAgency"+i]?.value||"";
-      const values={Count:batches[0].count,Start:batches[0].start,End:batches[0].end,Break:batches[0].breakMinutes,BreakStart:batches[0].breakStart||"",BreakEnd:batches[0].breakEnd||"",Label:batches[0].label,Agency:agency};
+      const values={Count:batches[0].count,Start:batches[0].start,End:batches[0].end,Break:batches[0].breakMinutes/60,Description:batches[0].description||"",BreakStart:batches[0].breakStart||"",BreakEnd:batches[0].breakEnd||"",Label:batches[0].label,Agency:agency};
       for(const [k,v] of Object.entries(values))staffRowField(primary,k).value=v;
       primary.querySelector("[data-break-window]").hidden=!batches[0].breakStart;
       staffRowState(primary,"active");required.value=total;
@@ -1391,18 +1400,19 @@ function staffCalcPanel(e,{legacy=false}={}){
 function refreshStaffLabour(frm){
  if(!frm)return;
  const shown=$("staff-live-totals");if(!shown)return;
- let floor=0,bar=0,total=0,incomplete=false;
+ let floor=0,bar=0,other=0,incomplete=false;
  for(const row of frm.querySelectorAll("[data-live-shift]")){
   const out=row.querySelector("[data-shift-hours]");
   try{
    const record=staffRowRecord(k=>staffRowField(row,k).value);
    if(!record){out.textContent="Not allocated";continue;}
-   const r=M.actualShift(record),hours=r.minutes/60;out.textContent=hour(hours);total+=hours;
+   const r=M.actualShift(record),hours=r.minutes/60;out.textContent=hour(hours);
    if(record.role==="Floor waiter")floor+=hours;
-   if(staffGroup(record.role)==="bar")bar+=hours;
+   else if(staffGroup(record.role)==="bar")bar+=hours;
+   else other+=hours;
   }catch{out.textContent="Check shift";incomplete=true;}
  }
- shown.textContent=hour(floor)+" / "+hour(bar)+" / "+hour(total)+" hrs"+(incomplete?" · incomplete row":"");
+ shown.textContent=hour(floor)+" / "+hour(bar)+" / "+hour(floor+bar)+" / "+hour(other)+" hrs"+(incomplete?" · incomplete row":"");
 }
 function drinkPackages(e) {
   if(workspaceMode&&cfg.eventTasks?.().packages&&canEditEvent(e)){close();void cfg.onEventTask?.("packages",e).catch(error=>say(error.message));return;}
