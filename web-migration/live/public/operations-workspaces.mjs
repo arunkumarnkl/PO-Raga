@@ -843,8 +843,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   }
   // Venue reuse is rendered beside the Event Sheet heading above.
   const portalSettings=state.sheet?.source?.clientPortalSettings||{revision:0,permissions:{}};
+  const portalBranding=portalSettings.branding||{welcome:"",coverRef:"",showCompanyLogo:true};
   const portalModes=[["contact","Client Contact Details","edit"],["guests","Guest Numbers","review"],["itinerary","Event Itinerary","review"],["food","Food Menu","edit"],["drinks","Drinks Packages","edit"],["hallSetup","Hall Setup","review"],["floorPlan","Floor Plan","review"],["dietary","Table-wise Dietary Requirements","edit"],["personalisation","Menu Card Personalisation","edit"],["extras","Additional Charges","review"]];
-  if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client Portal</h3><div class="ops-work-actions">'+buttons([["client-review-preview","Preview portal",false],["client-review-drinks","Share portal",false],["client-review-receipts","Review responses",false]])+'</div><details class="ops-event-more-actions"><summary>Client permissions</summary><div class="ops-work-fields raga-portal-permissions">'+portalModes.map(([key,label,mode])=>'<label>'+esc(label)+'<select data-portal-permission="'+key+'">'+["hidden","view","review",...(mode==="edit"?["edit"]:[])].map(m=>opt(m,m==="edit"?"Edit preference (planner review)":m==="review"?"Request review":m==="view"?"View only":"Hidden",portalSettings.permissions[key]||mode)).join("")+'</select></label>').join("")+'</div><div class="ops-work-actions"><button type="button" data-ops-action="client-review-save-permissions"'+(state.sheet?.source?.canEditPortalSettings?'':' disabled')+'>Save permissions</button></div><small>Permissions saved for this event. Existing links retain their permissions; revoke them to withdraw prior access.</small></details><details class="ops-event-more-actions"><summary>More options</summary><div class="ops-work-actions">'+buttons([["client-review-create","Review link only",false],["client-review-select","Menu selection only",false],["client-review-revoke","Revoke links",false]])+'</div></details><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
+  if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client Portal</h3><div class="ops-work-actions">'+buttons([["client-review-preview","Preview portal",false],["client-review-drinks","Share portal",false],["client-review-receipts","Review responses",false]])+'</div><details class="ops-event-more-actions"><summary>Portal branding</summary><div class="ops-work-fields"><label class="ops-work-full">Welcome message<input data-portal-welcome maxlength="300" value="'+esc(portalBranding.welcome||"")+'" placeholder="Welcome to your event portal"></label><label><input type="checkbox" data-portal-company-logo'+(portalBranding.showCompanyLogo!==false?' checked':'')+'> Show company logo</label><label>Cover photograph<input type="file" data-portal-cover accept="image/png,image/jpeg,image/webp"'+(state.sheet?.source?.portalCoverAvailable?'':' disabled')+'></label><label><input type="checkbox" data-portal-remove-cover> Remove saved cover</label><span data-portal-cover-status>'+ (portalBranding.coverRef?'Cover saved':state.sheet?.source?.portalCoverAvailable?'No cover selected':'Cover storage unavailable')+'</span></div><div class="ops-work-actions"><button type="button" data-ops-action="client-review-save-branding"'+(state.sheet?.source?.canEditPortalSettings?'':' disabled')+'>Save branding</button></div></details><details class="ops-event-more-actions"><summary>Client permissions</summary><div class="ops-work-fields raga-portal-permissions">'+portalModes.map(([key,label,mode])=>'<label>'+esc(label)+'<select data-portal-permission="'+key+'">'+["hidden","view","review",...(mode==="edit"?["edit"]:[])].map(m=>opt(m,m==="edit"?"Edit preference (planner review)":m==="review"?"Request review":m==="view"?"View only":"Hidden",portalSettings.permissions[key]||mode)).join("")+'</select></label>').join("")+'</div><div class="ops-work-actions"><button type="button" data-ops-action="client-review-save-permissions"'+(state.sheet?.source?.canEditPortalSettings?'':' disabled')+'>Save permissions</button></div><small>Permissions saved for this event. Existing links retain their permissions; revoke them to withdraw prior access.</small></details><details class="ops-event-more-actions"><summary>More options</summary><div class="ops-work-actions">'+buttons([["client-review-create","Review link only",false],["client-review-select","Menu selection only",false],["client-review-revoke","Revoke links",false]])+'</div></details><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
   out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Approve the exact saved menu with the Event Sheet; use Print Studio to verify an approved snapshot before printing.</p>';
   out+='<section class="ops-work-panel" data-event-main-form><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
@@ -2175,9 +2176,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
    if(a==="open-drinks-package-planner"){navigate("drinksPackages:"+state.eventId);return;}
    if(a==="open-routing"){navigate("routing");return;}
-   if(["client-review-create","client-review-select","client-review-drinks","client-review-preview","client-review-receipts","client-review-revoke","client-review-save-permissions"].includes(a)){
+   if(["client-review-create","client-review-select","client-review-drinks","client-review-preview","client-review-receipts","client-review-revoke","client-review-save-permissions","client-review-save-branding"].includes(a)){
     const id=state.eventId,region=host()?.querySelector('[data-ops-client-review-result]');if(!id||!region)return;
     const action=['client-review-select','client-review-drinks'].includes(a)?'create':a.slice('client-review-'.length),input={action};
+    if(action==='save-branding'){
+     input.expectedRevision=state.sheet?.source?.clientPortalSettings?.revision||0;
+     const old=state.sheet?.source?.clientPortalSettings?.branding||{},root=host();
+     input.branding={welcome:root.querySelector('[data-portal-welcome]')?.value.trim()||"",showCompanyLogo:!!root.querySelector('[data-portal-company-logo]')?.checked,coverRef:root.querySelector('[data-portal-remove-cover]')?.checked?"":old.coverRef||""};
+    }
     if(action==='save-permissions'){input.expectedRevision=state.sheet?.source?.clientPortalSettings?.revision||0;input.permissions=Object.fromEntries([...host().querySelectorAll('[data-portal-permission]')].map(n=>[n.dataset.portalPermission,n.value]));}
     if(['client-review-select','client-review-drinks','client-review-preview'].includes(a))input.shareCatalogue=true;
     if(['client-review-drinks','client-review-preview'].includes(a)){input.shareDrinks=true;input.sharePortal=true;input.permissions=Object.fromEntries([...host().querySelectorAll('[data-portal-permission]')].map(n=>[n.dataset.portalPermission,n.value]));}
@@ -2192,13 +2198,31 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(action==='revoke'&&!window.confirm('Revoke all active review links for this event?'))return;
     b.disabled=true;
     try{
+     if(action==='save-branding'){
+      const file=host().querySelector('[data-portal-cover]')?.files?.[0];
+      if(file){
+       if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>20*1024*1024)throw Error("Choose a PNG, JPEG or WebP image under 20 MB.");
+       const bitmap=await createImageBitmap(file);
+       try{
+        const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)throw Error("Image conversion unavailable.");
+        let limit=1200,image="";
+        while(limit>=240){const scale=Math.min(1,limit/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);image=canvas.toDataURL("image/png");if(image.length<=333350)break;limit=Math.floor(limit*.8);}
+        if(!image.startsWith("data:image/png;base64,")||image.length>333350)throw Error("Cover image too large after resizing. Choose another photo.");
+        if(state.eventId!==id||!region.isConnected)return;
+        const uploaded=await call('/api/ops/client-portal-cover/'+encodeURIComponent(id),'POST',{logo:image});
+        input.branding.coverRef=uploaded.ref;
+       }finally{bitmap.close();}
+      }
+      if(state.eventId!==id||!region.isConnected)return;
+     }
      const response=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',input);
      if(state.eventId!==id||!region.isConnected)return;
      region.replaceChildren();
-     if(action==='save-permissions'){
+     if(action==='save-permissions'||action==='save-branding'){
       state.sheet.source.clientPortalSettings=response.settings;
       if(state.sheet.source.sharedTiming)state.sheet.source.sharedTiming.planningRevision=response.planningRevision;
-      region.textContent='Client permissions saved for this event.';
+      region.textContent=action==='save-branding'?'Portal branding saved for this event.':'Client permissions saved for this event.';
+      if(action==='save-branding'){const cover=host().querySelector('[data-portal-cover]'),remove=host().querySelector('[data-portal-remove-cover]'),status=host().querySelector('[data-portal-cover-status]');if(cover)cover.value="";if(remove)remove.checked=false;if(status)status.textContent=response.settings.branding?.coverRef?'Cover saved':'No cover selected';}
      }else if(action==='create'){
       const link=document.createElement('input');link.readOnly=true;link.value=response.url;link.setAttribute('aria-label','Confidential client review link');link.style.width='100%';
       const code=document.createElement('input');code.readOnly=true;code.value=response.accessCode;code.setAttribute('aria-label','Separate access code');code.style.width='100%';
@@ -2208,7 +2232,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      }else if(action==='preview'){
       const model=response.preview,make=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el;};
       const preview=make('section','');preview.className='raga-client-preview';region.append(preview);
-      const hero=make('header','');hero.className='raga-client-preview-hero';hero.append(make('small','RAGASAAN · YOUR EVENT'),make('h2',model.event.title),make('p',[model.event.date,model.event.venue].filter(Boolean).join(' · ')));if(model.portal?.personalisation?.welcome)hero.append(make('p',model.portal.personalisation.welcome));preview.append(hero);
+      const hero=make('header','');hero.className='raga-client-preview-hero';hero.append(make('small','RAGASAAN · YOUR EVENT'),make('h2',model.event.title),make('p',[model.event.date,model.event.venue].filter(Boolean).join(' · ')));if(model.portal?.branding?.logo){const logo=document.createElement('img');logo.className='raga-portal-logo';logo.alt='Ragasaan';logo.src=model.portal.branding.logo;hero.prepend(logo);}if(model.portal?.branding?.cover){const cover=document.createElement('img');cover.className='raga-portal-cover';cover.alt='Event cover photograph';cover.src=model.portal.branding.cover;hero.prepend(cover);}if(model.portal?.branding?.welcome||model.portal?.personalisation?.welcome)hero.append(make('p',model.portal?.branding?.welcome||model.portal.personalisation.welcome));preview.append(hero);
       const section=(title,lines)=>{const n=make('section','');n.className='raga-client-preview-section';n.append(make('h3',title));for(const line of lines)n.append(make('p',line));preview.append(n);};
       section('Event details',[model.event.title,model.event.date,model.event.venue,...(model.portal?.clientContact?[([model.portal.clientContact.name,model.portal.clientContact.phone].filter(Boolean).join(' · '))]:[])].filter(Boolean));
       if(model.permissions?.guests!=="hidden")section('Meal sessions',model.event.sessions.map(s=>[s.name,s.guests===null?'':s.guests+' guests',s.hall].filter(Boolean).join(' · ')));
