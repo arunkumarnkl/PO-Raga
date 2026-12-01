@@ -15,6 +15,7 @@ export function warehouseReviewRows(demand,saved,zone){
 export async function warehouseExtraReview(db,event,zone){
  const [demand,saved]=await Promise.all([readOperationalExtras(db,event.id),db.prepare("SELECT extra_id AS extraId,source_revision AS sourceRevision,review_revision AS reviewRevision,item_name AS name,quantity,unit,hall FROM ops_finance_warehouse_review WHERE event_id=? AND zone=? ORDER BY extra_id").bind(event.id,zone).all()]);
  const rows=warehouseReviewRows(demand,saved.results||[],zone);
+ if(rows.some(r=>r.key&&!r.custom)){const catalog=await financeExtraCatalog(db);for(const r of rows)if(r.key&&!r.custom)r.masterUnit=catalog.find(x=>x.key===r.key)?.unit||"";}
  return {rows,halls:[...new Set((event.sessions||[]).map(s=>s.hall||event.hall||"").filter(Boolean))]};
 }
 export async function saveWarehouseExtraReview(db,event,zone,input,actor){
