@@ -10,6 +10,7 @@ import {renderPackagePicker,DRINKS_PICKER_CSS} from './public/drinks-package-ui.
 import {portalEventDetails,normalizePortalRequests,portalRequestLabels,normalizePortalPermissions,projectPortalPermissions,portalCanRequest} from './client-portal-model.mjs';
 import {clientProfileChanges,applyClientProfileChanges} from './client-profile-apply.mjs';
 import {applyClientFoodSelection} from './client-food-apply.mjs';
+import {clientGuestPlan} from './client-guest-apply.mjs';
 const prefix='unified-client-review:';
 const idPattern=/^[a-z0-9][a-z0-9-]{0,63}$/i;
 const tokenPattern=/^[a-f0-9]{64}$/;
@@ -82,12 +83,40 @@ const CURRENT_GUARD=`EXISTS(SELECT 1 FROM ms_events m JOIN ops_event_sheet s ON 
 const guardArgs=(r,id)=>[id,r.menu_revision,r.event_json,r.sheet_revision,r.sheet_payload];
 async function boundedBody(request){const reader=request.body?.getReader();if(!reader)throw Error('INVALID_CLIENT_REQUEST');const decoder=new TextDecoder('utf-8',{fatal:true});let size=0,raw='';try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>40000){await reader.cancel();throw Error('INVALID_CLIENT_REQUEST');}raw+=decoder.decode(value,{stream:true});if(raw.length>10000){await reader.cancel();throw Error('INVALID_CLIENT_REQUEST');}}raw+=decoder.decode();if(raw.length>10000)throw Error('INVALID_CLIENT_REQUEST');return JSON.parse(raw);}finally{reader.releaseLock();}}
 // Called by the existing CSRF and assigned-event protected operations route.
-export async function manageClientReview(request,db,eventId,actor){
+export async function manageClientReview(request,db,eventId,actor,{canEditPlanning=false}={}){
  if(request.method!=='POST'||!idPattern.test(eventId))return error('INVALID_CLIENT_REQUEST',400);
  let x;try{x=await boundedBody(request);}catch{return error('INVALID_CLIENT_REQUEST',400);}
  const menuId='unified-draft:'+eventId;
  if(x?.action==='revoke'){
   await db.prepare("UPDATE ms_client_links SET revoked_at=CURRENT_TIMESTAMP WHERE menu_event_id=? AND id LIKE 'unified-client-review:%' AND revoked_at IS NULL").bind(menuId).run();return json({ok:true});
+ }
+ if(x?.action==='apply-guests'){
+  if(!canEditPlanning)return error('ROLE_FORBIDDEN',403);
+  if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!int(x.sheetRevision)||!int(x.menuRevision)||x.confirm!==true||x.commercialReviewed!==true)return error('INVALID_CLIENT_REQUEST',400);
+  const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
+  let model;try{model=reviewProjection(row);}catch{return error('CLIENT_REVIEW_STALE');}
+  if(model.sheetRevision!==x.sheetRevision||model.menuRevision!==x.menuRevision)return error('CLIENT_REVIEW_STALE');
+  const receipt=await db.prepare("SELECT d.id,d.design_json,l.label FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id AND l.menu_event_id=d.menu_event_id WHERE d.id=? AND d.menu_event_id=? AND d.status='changes_requested' AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now')").bind(x.receiptId,menuId).first();
+  if(!receipt)return error('CLIENT_RESPONSE_UNAVAILABLE',404);
+  const label=JSON.parse(receipt.label),evidence=JSON.parse(receipt.design_json);
+  if(label.sharePortal!==true||!portalCanRequest({permissions:normalizePortalPermissions(label.permissions)},'guests')||evidence.sheetRevision!==model.sheetRevision||evidence.menuRevision!==model.menuRevision)return error('CLIENT_REVIEW_STALE');
+  // Contracted changes must use the existing commercial amendment process.
+  const commercialGuard="NOT EXISTS(SELECT 1 FROM ops_finance_contracts WHERE event_id=?) AND NOT EXISTS(SELECT 1 FROM ops_finance_extras WHERE event_id=? AND category='Guests')";
+  const eligible=await db.prepare("SELECT 1 AS allowed WHERE "+commercialGuard).bind(eventId,eventId).first();
+  if(!eligible)return error('GUEST_CHANGE_REQUIRES_COMMERCIAL_REVIEW',409);
+  const planning=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first();
+  if(!planning)return error('PLANNING_REVISION_CONFLICT');
+  const data=JSON.parse(planning.payload),event=data.events.find(e=>e.id===eventId);
+  let applied;try{applied=clientGuestPlan(event,JSON.parse(row.sheet_payload),evidence,x.selected);}catch(e){return error(e.message);}
+  const planningPayload=JSON.stringify({...data,events:data.events.map(e=>e.id===eventId?applied.event:e)}),sheetPayload=JSON.stringify(applied.sheet),sheetRevision=model.sheetRevision+1;
+  if(sheetPayload.length>80000)return error('EVENT_SHEET_TOO_LARGE',413);
+  const write=db.prepare(`UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND payload=? AND ${CURRENT_GUARD} AND ${commercialGuard} AND EXISTS(SELECT 1 FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id WHERE d.id=? AND d.menu_event_id=? AND d.design_json=? AND d.status='changes_requested' AND l.label=? AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now'))`).bind(planningPayload,actor,planning.revision,planning.payload,...guardArgs(row,menuId),eventId,eventId,receipt.id,menuId,receipt.design_json,receipt.label);
+  const sheetWrite=db.prepare("UPDATE ops_event_sheet SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND changes()=1").bind(sheetPayload,actor,eventId,model.sheetRevision);
+  const audit=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),eventId,"client-guests",receipt.id,"apply",JSON.stringify({changes:applied.changes,planningRevision:planning.revision+1,sheetRevision}),actor);
+  const review=db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND state='released' AND changes()=1").bind(eventId);
+  const result=await db.batch([write,sheetWrite,audit,review]);
+  if(!result[0]?.meta?.changes||!result[1]?.meta?.changes)return error('CLIENT_REVIEW_STALE');
+  return json({ok:true,sheetRevision,planningRevision:planning.revision+1,changes:applied.changes,ordersNeedReview:true,message:'Guest counts updated. Review staffing, POs, dispatch and the linked menu before release.'});
  }
  if(x?.action==='apply-food'){
   if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!int(x.sheetRevision)||!int(x.menuRevision)||x.confirm!==true||x.declarationsReviewed!==true)return error('INVALID_CLIENT_REQUEST',400);
@@ -135,13 +164,14 @@ export async function manageClientReview(request,db,eventId,actor){
   const r=await db.prepare("SELECT d.id,d.status,d.design_json,d.submitted_at,l.label,l.revoked_at,l.expires_at FROM ms_design_submissions d LEFT JOIN ms_client_links l ON l.id=d.client_link_id AND l.menu_event_id=d.menu_event_id WHERE d.menu_event_id=? AND d.id LIKE 'unified-client-review:%' ORDER BY d.submitted_at DESC LIMIT 20").bind(menuId).all();
   const links=await db.prepare("SELECT l.id,l.label,l.expires_at,l.revoked_at FROM ms_client_links l WHERE l.menu_event_id=? AND l.id LIKE 'unified-client-review:%' AND NOT EXISTS(SELECT 1 FROM ms_design_submissions d WHERE d.id=l.id) ORDER BY l.expires_at DESC LIMIT 20").bind(menuId).all();
   const current=await db.prepare(CURRENT).bind(menuId,eventId).first();
+  const commercial=await db.prepare("SELECT 1 AS blocked WHERE EXISTS(SELECT 1 FROM ops_finance_contracts WHERE event_id=?) OR EXISTS(SELECT 1 FROM ops_finance_extras WHERE event_id=? AND category='Guests')").bind(eventId,eventId).first();
   const drafts=(links.results||[]).flatMap(l=>{const a=JSON.parse(l.label),d=a.clientDraft;if(!a.sharePortal||!d)return [];return [{id:l.id,status:"client_draft",sheetRevision:a.sheetRevision,menuRevision:a.menuRevision,draftRevision:d.revision,submittedAt:d.savedAt,note:d.note,proposalSummary:clientProposalSummary(d.proposals),stale:!!l.revoked_at||Date.parse(l.expires_at)<=Date.now()||current?.sheet_revision!==a.sheetRevision||current?.menu_revision!==a.menuRevision||current?.sheet_status!=="Draft"||current?.menu_status!=="draft"}];});
   return json({ok:true,drafts,receipts:(r.results||[]).map(x=>{
    const evidence=JSON.parse(x.design_json),label=JSON.parse(x.label||'{}');
    const eligible=x.status==='changes_requested'&&label.sharePortal===true&&!x.revoked_at&&Date.parse(x.expires_at)>Date.now()&&current?.sheet_status==='Draft'&&current?.menu_status==='draft'&&!current?.planner_approved_at&&!current?.client_approved_at&&current.sheet_revision===evidence.sheetRevision&&current.menu_revision===evidence.menuRevision;
    let profileChanges=[];if(eligible){try{reviewProjection(current);profileChanges=clientProfileChanges(JSON.parse(current.sheet_payload),evidence,normalizePortalPermissions(label.permissions));}catch{}}
    const foodSelection=evidence.proposals?.selection;const canApplyFood=eligible&&normalizePortalPermissions(label.permissions).food==='edit'&&!!label.catalogueHash&&!!(foodSelection?.add?.length||foodSelection?.remove?.length)&&!foodSelection?.add?.some(a=>a.pending);
-   return {id:x.id,status:x.status,submittedAt:x.submitted_at,...evidence,proposalSummary:clientProposalSummary(evidence.proposals),profileChanges,canApplyFood};
+   return {id:x.id,status:x.status,submittedAt:x.submitted_at,...evidence,proposalSummary:clientProposalSummary(evidence.proposals),profileChanges,canApplyFood,canApplyGuests:canEditPlanning&&eligible&&!commercial&&portalCanRequest({permissions:normalizePortalPermissions(label.permissions)},'guests')&&!!evidence.proposals?.guestCounts?.length,guestCommercialReview:!!commercial&&!!evidence.proposals?.guestCounts?.length};
   })});
  }
  if(!['create','preview'].includes(x?.action)||!int(x.sheetRevision)||!int(x.menuRevision))return error('INVALID_CLIENT_REQUEST',400);
