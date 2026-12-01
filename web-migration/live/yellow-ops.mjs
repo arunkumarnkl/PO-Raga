@@ -73,6 +73,7 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
   if(!privileged||method==="POST"&&!editor)return error("ROLE_FORBIDDEN",403);
   const base=await blueView(url.searchParams.get("week")||"");
   if(!base.ok)return out(base,base.status||400);
+  if(method==="POST"&&!base.canEdit)return error("ROLE_FORBIDDEN",403);
   const catalog=await yellowCatalog(db),eventIds=base.events.map(e=>e.id),saved=[];
   for(let i=0;i<eventIds.length;i+=80){
    const ids=eventIds.slice(i,i+80);
@@ -120,7 +121,7 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    await audit(db,e.id,"yellow-dispatch",e.id,x.action,session.id,{fingerprint:e.yellowFingerprint});
    return out({ok:true});
   }
-  return out({ok:true,week:base.week,weekEnd:base.weekEnd,events:eventStatuses,
+  return out({ok:true,week:base.week,weekEnd:base.weekEnd,events:eventStatuses,canEdit:base.canEdit,
    categories:YELLOW_CATEGORIES,rows,inventoryAlerts:base.inventoryAlerts||[],financeInventoryUnmatched:base.financeInventoryUnmatched||[],
    note:"PO and Kitchen values remain separate. Matching records require a dispatch review; they are not silently added together."});
  }
