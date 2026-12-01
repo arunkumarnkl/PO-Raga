@@ -1609,3 +1609,8 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  #workspace .raga-client-preview-section p{margin:5px 0}
  #workspace .raga-client-preview>small{grid-column:1/-1}
 }
+
+@media screen {
+ #workspace .raga-client-preview-hero .raga-portal-cover{display:block;width:100%;max-height:280px;object-fit:cover;border-radius:8px;margin-bottom:12px}
+ #workspace .raga-client-preview-hero .raga-portal-logo{display:block;max-width:190px;max-height:65px;object-fit:contain;margin:0 auto 10px}
+}
