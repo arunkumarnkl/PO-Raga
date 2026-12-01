@@ -46,6 +46,11 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(method!=="POST"||!admin)return fail("ROLE_FORBIDDEN",403);
    const input=await request.json();if(input.expectedRevision!==master.revision)return fail("REVISION_CONFLICT",409);
    const packages=withServicePackages(normalizePackageMaster(input.packages)),options=await packageOptions(db);
+   // Preserve historical identities; retirement is an enabled=false update, never a deletion.
+   if(master.packages.some(old=>!packages.some(p=>p.id===old.id&&p.type===old.type)))return fail("PACKAGE_IDENTITY_MUST_BE_RETAINED");
+   if(packages.some(p=>p.type==="alcohol"&&!["gold","diamond","platinum"].includes(p.id)&&(!master.packages.some(old=>old.id===p.id&&old.type==="alcohol")||p.enabled)))return fail("ALCOHOL_TIER_NOT_SUPPORTED");
+   if(packages.some(p=>p.type==="alcohol"&&["gold","diamond","platinum"].includes(p.id)&&p.name.toLowerCase()!==p.id))return fail("FIXED_ALCOHOL_TIER_NAME");
+
    for(const p of packages)for(const g of p.groups)for(const c of g.choices)if(c.ref&&!(g.kind==="product"?options.products:options.recipes).some(x=>x.id===c.ref))return fail("UNKNOWN_PRODUCT_OR_RECIPE_REFERENCE");
    const payload=JSON.stringify(packages);if(payload.length>250000)return fail("PACKAGE_MASTER_TOO_LARGE");
    const r=await db.prepare("INSERT INTO ops_drinks_package_master(singleton,payload,revision,updated_by) VALUES(1,?,1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload,revision=ops_drinks_package_master.revision+1,updated_by=excluded.updated_by WHERE ops_drinks_package_master.revision=?").bind(payload,session.id,master.revision).run();
