@@ -144,6 +144,7 @@ async function notifyDrinksAmendments(env,session,record,previousRecord,snapshot
    if(!to||to!==prior.to){outcomes.push({status:"Review required",message:"Previous supplier recipient changed."});continue;}
    let current=null;
    if(active.has(source)){
+    if([...history.history.entries()].filter(([k,v])=>v.snapshot&&JSON.parse(k)[0]===source).length>1){outcomes.push({status:"Review required",message:"Multiple previously submitted suppliers share the same route; review manually."});continue;}
     if(namedVendorId(source)&&namedVendorId(source)!==vendorId){outcomes.push({status:"Review required",message:"Supplier route changed."});continue;}
     const table=supplierExportTable(snapshot,source,masters.ingredients,resolveHalls(saved.halls),saved.halls?.Default);
     if(!table.items.length)continue;
