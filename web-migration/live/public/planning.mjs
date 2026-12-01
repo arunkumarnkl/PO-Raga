@@ -447,7 +447,7 @@ function staffingControls(e,suggestionCell) {
    [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"],["other","Other / planner-arranged roles",""]].map(([group,label,add])=>
     '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="12">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
    (financeStaffRows(e).length?'<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="12">Post-contract staff · separate labour</th></tr>'+financeStaffRows(e).map(r=>staffShiftRow(r,null,r.start&&r.end?"saved":"pending")).join("")+'</tbody>':"")+
-   '<tfoot><tr><td colspan="7">Floor hrs / Bar hrs / Standard hrs / Other hrs</td><td colspan="5"><strong id="staff-live-totals" aria-live="polite">0 / 0 / 0 / 0 hrs</strong></td></tr></tfoot></table></div>';
+   '<tfoot><tr><td colspan="7">Floor hrs / Bar hrs / Standard hrs / Other hrs / Finance extra hrs</td><td colspan="5"><strong id="staff-live-totals" aria-live="polite">0 / 0 / 0 / 0 / 0 hrs</strong></td></tr></tfoot></table></div>';
 }
 function bindStaffingControls(frm){
   function managers(){
@@ -1419,20 +1419,20 @@ function staffCalcPanel(e,{legacy=false}={}){
 function refreshStaffLabour(frm){
  if(!frm)return;
  const shown=$("staff-live-totals");if(!shown)return;
- let floor=0,bar=0,other=0,incomplete=false;
+ let floor=0,bar=0,other=0,extras=0,incomplete=false;
  for(const row of frm.querySelectorAll("[data-live-shift]")){
   const out=row.querySelector("[data-shift-hours]");
   try{
    const record=staffRowRecord(k=>staffRowField(row,k).value);
    if(!record){out.textContent="Not allocated";continue;}
    const r=M.actualShift(record),hours=r.minutes/60;out.textContent=hour(hours);
-   if(record.financeExtraId)other+=hours;
+   if(record.financeExtraId)extras+=hours;
    else if(record.role==="Floor waiter")floor+=hours;
    else if(staffGroup(record.role)==="bar")bar+=hours;
    else other+=hours;
   }catch{out.textContent="Check shift";incomplete=true;}
  }
- shown.textContent=hour(floor)+" / "+hour(bar)+" / "+hour(floor+bar)+" / "+hour(other)+" hrs"+(incomplete?" · incomplete row":"");
+ shown.textContent=hour(floor)+" / "+hour(bar)+" / "+hour(floor+bar)+" / "+hour(other)+" / "+hour(extras)+" hrs"+(incomplete?" · incomplete row":"");
 }
 function drinkPackages(e) {
   if(workspaceMode&&cfg.eventTasks?.().packages&&canEditEvent(e)){close();void cfg.onEventTask?.("packages",e).catch(error=>say(error.message));return;}
