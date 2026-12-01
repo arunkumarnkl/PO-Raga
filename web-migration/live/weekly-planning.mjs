@@ -157,6 +157,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   ...(old?.approvedDrinksPackages?{approvedDrinksPackages:old.approvedDrinksPackages}:{}),
   ...(Array.isArray(old?.appliedGuestExtras)?{appliedGuestExtras:old.appliedGuestExtras}:{}),
   ...(Array.isArray(old?.appliedDrinksExtras)?{appliedDrinksExtras:old.appliedDrinksExtras}:{}),
+  ...(old?.clientPortalSettings?{clientPortalSettings:old.clientPortalSettings}:{}),
   drinkPackages:old?.approvedDrinksPackages?old.drinkPackages:admin?newPackages:old?.drinkPackages||null,
   drinkOrder:admin?status("order",x.drinkOrder,old?.drinkOrder,"To order"):old?.drinkOrder||"To order",drinkSupplier:admin?txt(x.drinkSupplier,160):old?.drinkSupplier||"",
   dispatch:admin?select(x.dispatch,dispatchStates):old?.dispatch||"To prepare",readyRevision:admin?q(x.readyRevision):old?.readyRevision||0,
