@@ -157,7 +157,7 @@ test("Gmail verification checks browser, session, consent and account, then send
   assert.match(po.body,/Dinner plates · Main Hall · 50 units/);
   const sendInput={...reviewInput,action:"send",recipientId:po.id,reviewKey:po.reviewKey};
   assert.deepEqual(await (await request(mailPath,{data:sendInput})).json(),{ok:true,submitted:true});
-  assert.equal(await errorOf(await request(mailPath,{data:sendInput})),"PO_ALREADY_SUBMITTED_OR_PENDING");
+  assert.equal(await errorOf(await request(mailPath,{data:sendInput})),"MAIL_RECIPIENTS_CHANGED_REFRESH");
   const messages=calls.filter(x=>x.url.endsWith("/messages/send"));
   assert.equal(messages.length,2);
   const raw=Buffer.from(JSON.parse(messages[1].opts.body).raw,"base64url").toString("utf8");
