@@ -2222,6 +2222,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
          busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-profile',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,selected,confirm:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){showError(e);}finally{busy=false;apply.disabled=false;}
         };
        }
+       if(receipt.canApplyDietary){
+        const card=document.createElement('section');card.className='raga-client-preview-section';const h=document.createElement('h3');h.textContent='Review dietary requirements';card.append(h);
+        for(const change of receipt.proposals.dietaryChanges){const p=document.createElement('p');const describe=r=>r?[r.diet,r.allergy?'Allergy: '+r.allergy:''].filter(Boolean).join(' · ')||'No visible declaration':'New requirement';p.textContent=[change.session,change.hall,'Table '+change.number,change.after.seat?'Seat '+change.after.seat:'Whole table',describe(change.before)+' → '+describe(change.after)].filter(Boolean).join(' · ');card.append(p);}
+        const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(' I verified all dietary and allergy amendments, including any removed declarations, with the client and catering team.'));card.append(label);
+        const apply=document.createElement('button');apply.type='button';apply.textContent='Apply dietary requirements';apply.disabled=true;check.onchange=()=>apply.disabled=!check.checked;card.append(apply);region.append(card);
+        apply.onclick=async()=>{if(busy||!check.checked||state.eventId!==id||!card.isConnected)return;if(!window.confirm('Apply the reviewed dietary requirements to the saved Event Sheet? Save other edits first. Review the linked menu and regenerate dietary labels before release.'))return;busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-dietary',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,confirm:true,dietaryReviewed:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){showError(e);}finally{busy=false;apply.disabled=!check.checked;}};
+       }
        if(receipt.guestCommercialReview){
         const p=document.createElement('p');p.textContent='Guest numbers: commercial review required. Use Extra Charges for accepted additional guests; reductions require an agreed amendment.';region.append(p);
        }
