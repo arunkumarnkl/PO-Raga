@@ -154,6 +154,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:(!b[k]?.userSet&&b[k]?.status==="Not required")?"Not required":status("booking",b[k]?.status,old?.bookings?.[k]?.userSet?old.bookings[k].status:M.bookingDefault(masters,x,k),"Not required"),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true,...(k==="Ice"?{unitQty:q(b[k]?.unitQty,100000)}:{}),...(k==="Linen"?{supplierOverridden:b[k]?.supplierOverridden===false?false:b[k]?.supplierOverridden===true?true:!!(old?.bookings?.Linen?.supplier&&old?.bookings?.Linen?.supplier!==old?.bookings?.CCG?.supplier)}:{})}])),
   ...(old?.approvedDrinksPackages?{approvedDrinksPackages:old.approvedDrinksPackages}:{}),
   ...(Array.isArray(old?.appliedGuestExtras)?{appliedGuestExtras:old.appliedGuestExtras}:{}),
+  ...(Array.isArray(old?.appliedDrinksExtras)?{appliedDrinksExtras:old.appliedDrinksExtras}:{}),
   drinkPackages:old?.approvedDrinksPackages?old.drinkPackages:admin?newPackages:old?.drinkPackages||null,
   drinkOrder:admin?status("order",x.drinkOrder,old?.drinkOrder,"To order"):old?.drinkOrder||"To order",drinkSupplier:admin?txt(x.drinkSupplier,160):old?.drinkSupplier||"",
   dispatch:admin?select(x.dispatch,dispatchStates):old?.dispatch||"To prepare",readyRevision:admin?q(x.readyRevision):old?.readyRevision||0,
