@@ -54,6 +54,6 @@ export function projectPortalPermissions(model,permissions){
  else if(p.hallSetup==="hidden")result.event={...result.event,sessions:result.event.sessions.map(s=>({...s,hall:""}))};
  if(p.food==="hidden")result.menu=[];
  if(!portalCanRequest(result,"food"))delete result.catalogue;
- if(p.drinks==="hidden"||p.drinks==="view")delete result.drinks;
+ if(p.drinks==="hidden")delete result.drinks;
  return result;
 }
