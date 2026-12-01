@@ -642,11 +642,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td><button type="button" data-ops-action="remove-supplier" data-index="'+i+'" aria-label="Remove supplier entry">×</button></td></tr>');
   const previewSessions=origin.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.pax??0)+'</td><td>'+esc(x.hall||e.hall||"Not set")+'</td><td>'+esc(x.pack||"Not recorded")+'</td></tr>');
   const staffing=source.staffing;
-  const staffCell=(value,suggested=false)=>'<td'+(suggested?' class="raga-staff-suggested" title="Suggested, not confirmed"':'')+'>'+esc(value==null||value===""?"—":value)+'</td>';
+  const staffCell=value=>'<td>'+esc(value==null?"":value)+'</td>';
   const staffSummary=staffing?'<div data-event-staffing-summary class="raga-event-staff-summary">'+
    '<div class="raga-staff-names">'+(staffing.planner?'<div><strong>Planner</strong><span>'+esc(staffing.planner)+'</span></div>':"")+
    (staffing.managers||[]).map((name,i)=>'<div><strong>Event Manager '+(i+1)+'</strong><span>'+esc(name)+'</span></div>').join("")+'</div>'+
-   table(["Role","Suggested B / L / D","Required","Shift staff","Opening","Closing","Break (min)"],(staffing.rows||[]).map(r=>'<tr>'+staffCell(r.role)+staffCell(r.suggested?.join(" / "),true)+staffCell(r.required)+staffCell(r.count)+staffCell(r.start,r.suggestedTiming)+staffCell(r.end,r.suggestedTiming)+staffCell(r.breakMinutes)+'</tr>'),"raga-event-staff-table")+'</div>':'<div data-event-staffing-summary></div>';
+   table(["Role","Required","Shift staff","Opening","Closing","Break (min)"],(staffing.rows||[]).map(r=>'<tr>'+staffCell(r.role)+staffCell(r.required)+staffCell(r.count)+staffCell(r.suggestedTiming?"":r.start)+staffCell(r.suggestedTiming?"":r.end)+staffCell(r.breakMinutes)+'</tr>'),"raga-event-staff-table")+'</div>':'<div data-event-staffing-summary></div>';
   const hallsKnown=[...new Set([e.hall,...origin.map(s=>s.hall)].filter(Boolean))];
   const notice=source.timingReview;
   const alertRows=(notice?.alerts||[]).map(x=>'<tr><td>'+esc(x.session+" · "+x.kind)+'</td><td>'+esc(x.start+" – "+x.end+(x.endDay===1?" (+1 day)":""))+'</td><td>'+esc(x.sheetRevision)+'</td><td><button type="button" data-ops-action="record-timing-review" data-alert-id="'+esc(x.id)+'">Record review note</button></td></tr>');
@@ -699,9 +699,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<button type="button" data-ops-action="open-drinks-package-planner">Plan / approve drinks packages</button>'+
    '<div class="ops-work-actions"><button type="button" data-ops-action="print-event-sheet:drinks-package"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Drinks Package (A4)</button></div>'+
    staffSummary+
-   '<div class="ops-work-fields"><label>Staff briefing time<input name="staffingBriefing" type="time" value="'+esc(data.staffingBriefing||"")+'"></label>'+
-   '<label class="ops-work-full">Packages / service notes<textarea name="packageNotes" rows="2" maxlength="1800">'+esc(data.packageNotes||"")+'</textarea></label>'+
-   '<label class="ops-work-full">Staffing / transport / team handover notes<textarea name="staffingNotes" rows="2" maxlength="1800">'+esc(data.staffingNotes||"")+'</textarea></label></div>'+
+   '<div class="ops-work-fields"><label class="ops-work-full">Packages / service notes<textarea name="packageNotes" rows="2" maxlength="1800">'+esc(data.packageNotes||"")+'</textarea></label></div>'+
    '<p class="ops-work-note">Preliminary Operations may see only Event Overview and Run Sheet; full staffing and supplier handover requires final Client + Planner approval.</p></details></section>';
  }
  function readEventSheetLogistics(form,omitHallRow=null){
@@ -723,7 +721,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   })).filter(x=>x.supplier||x.notes);
   return {itinerary,hallSetup,supplierPlan,floorPlanRef:field("floorPlanRef"),seatingPlanRef:field("seatingPlanRef"),
    seatingNotes:field("seatingNotes"),venueNotes:field("venueNotes"),supplierNotes:field("supplierNotes"),
-   packageNotes:field("packageNotes"),staffingBriefing:field("staffingBriefing"),staffingNotes:field("staffingNotes")};
+   packageNotes:field("packageNotes"),staffingBriefing:state.sheet?.sheet?.data?.staffingBriefing||"",staffingNotes:state.sheet?.sheet?.data?.staffingNotes||""};
  }
 
 
@@ -1152,7 +1150,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const logistics=[...form.querySelectorAll(':scope > .ops-event-logistics')];
    const getLogistics=title=>logistics.find(n=>n.querySelector('summary')?.textContent.includes(title));
    const master=form.querySelector('.ops-event-master'),masterDetails=master?.querySelector('details'),masterFields=masterDetails?.querySelector('.ops-work-fields');
-   const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal sessions & guest counts','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Drinks packages & selected items','#60438b'),staff=makeBox('staffing','07 · Staffing & briefing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
+   const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal sessions & guest counts','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Drinks packages & selected items','#60438b'),staff=makeBox('staffing','07 · Staffing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
    const personal=makeBox('personalisation','Menu card personalisation','#24527a','overview'),client=makeBox('client','Client menu selection & food tasting','#21634c','overview');
    move(info,groups.find(n=>n.querySelector('[name="eventType"]')));move(info,form.querySelector('[data-ops-couple-fields]'));move(info,masterFields);for(const n of [...(masterDetails?.querySelectorAll(":scope > .ops-event-contact-group")||[])])move(info,n);
    if(masterDetails){const table=masterDetails.querySelector('table');const tableWrap=table?.closest('.ops-table-scroll')||table;move(sessions,masterDetails.querySelector('datalist'));move(sessions,tableWrap);move(sessions,masterDetails.querySelector('.ops-work-actions'));for(const n of [...masterDetails.querySelectorAll(':scope > p')])move(sessions,n);master.remove();}
@@ -1160,7 +1158,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const flatten=(box,node)=>{if(!node)return;const body=node.querySelector('details');for(const child of [...(body?.children||[])])if(child.tagName!=='SUMMARY')move(box,child);node.remove();};
    flatten(itinerary,getLogistics('Event Overview'));flatten(setup,getLogistics('Hall Setup'));flatten(suppliers,getLogistics('Suppliers, Bookings'));
    const packageGroup=getLogistics('Packages, Staffing');
-   if(packageGroup){const group=field('staffingBriefing')?.closest('.ops-work-fields'),staffNote=field('staffingNotes')?.closest('label'),brief=field('staffingBriefing')?.closest('label'),packageNote=field('packageNotes')?.closest('label');const summary=packageGroup.querySelector('[data-event-staffing-summary]');move(staff,summary);move(staff,brief);move(staff,staffNote);move(drinks,packageNote);if(group&&!group.children.length)group.remove();flatten(drinks,packageGroup);}
+   if(packageGroup){const group=field('packageNotes')?.closest('.ops-work-fields'),packageNote=field('packageNotes')?.closest('label');const summary=packageGroup.querySelector('[data-event-staffing-summary]');move(staff,summary);move(drinks,packageNote);if(group&&!group.children.length)group.remove();flatten(drinks,packageGroup);}
    move(food,form.querySelector('.ops-menu-source'));
    // If the source panel could not be collapsed, retain every remaining field.
    for(const n of [...form.children])if(n.matches('section.ops-work-subpanel'))move(client,n);
