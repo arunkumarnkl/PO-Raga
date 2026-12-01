@@ -58,7 +58,7 @@ import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,crea
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
-import {warehouseExtraReview,saveWarehouseExtraReview,readWarehouseDispatchExtras,financePackingBasis} from "./finance-warehouse-review.mjs";
+import {warehouseExtraReview,saveWarehouseExtraReview,cancelWarehouseExtraReview,readWarehouseDispatchExtras,financePackingBasis} from "./finance-warehouse-review.mjs";
 import {financeExtraCatalog,resolveExtraLink,projectExtraDemand,customExtraCategories} from "./finance-extra-operational.mjs";
 import {records} from "./po-engine.mjs";
 import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
@@ -810,7 +810,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const found=await eventContext(db,session,access,id,kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
   if(method==="GET")return reply({ok:true,...await warehouseExtraReview(db,found.event,zone),editable:permitted(session,"planning","edit")});
   if(!permitted(session,"planning","edit"))return fail("ROLE_FORBIDDEN",403);
-  try{return reply(await saveWarehouseExtraReview(db,found.event,zone,x,session.id));}catch(error){return fail(error.message,409);}
+  try{if(x?.action&&!['save','cancel'].includes(x.action))return fail('INVALID_ACTION');return reply(await (x?.action==='cancel'?cancelWarehouseExtraReview:saveWarehouseExtraReview)(db,found.event,zone,x,session.id));}catch(error){return fail(error.message,409);}
  }
  if(path==="/api/ops/blue-zone"){
   if(method==="GET"){
