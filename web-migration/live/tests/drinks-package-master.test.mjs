@@ -29,3 +29,17 @@ test("Manual-review product choices do not silently enter the alcohol calculator
  const plan={items:[{label:"Special spirit",groupId:"spirits",kind:"product",ref:"product:705",formula:{method:"manual-review"},sessions:["Dinner"]}]};
  const result=packagePOPrefill(plan,[{name:"Dinner",pax:200}],{alcohol:[{id:"705"}]});assert.equal(result.alcohol.length,0);assert.match(result.warnings.join(" "),/manual procurement review/);
 });
+
+test("Package defaults survive normalisation and client projection without exposing private cost or mapping",()=>{
+ const packages=structuredClone(DEFAULT_PACKAGES),p=packages[0];p.costMethod="manual";p.manualCost=2.5;p.groups[0].choices[0].defaultSelected=true;
+ const normal=normalizePackageMaster(packages),client=packageProjection(normal,true)[0];
+ assert.equal(normal[0].manualCost,2.5);assert.equal(client.manualCost,undefined);assert.equal(client.costMethod,undefined);
+ assert.equal(client.groups[0].choices[0].defaultSelected,true);assert.equal(client.groups[0].choices[0].ref,undefined);
+ p.groups[0].limit=0;assert.throws(()=>normalizePackageMaster(packages),/DEFAULT_SELECTION_EXCEEDS_LIMIT/);
+ p.groups[0].limit=3;delete p.manualCost;assert.throws(()=>normalizePackageMaster(packages),/MANUAL_PACKAGE_COST_REQUIRED/);
+});
+test("Archived soft packages remain in master but are not offered to new client selections",()=>{
+ const packages=structuredClone(DEFAULT_PACKAGES);packages[0].enabled=false;
+ const normal=normalizePackageMaster(packages);assert.equal(normal[0].id,packages[0].id);
+ assert.ok(!packageProjection(normal).some(p=>p.id===packages[0].id));
+});
