@@ -1254,6 +1254,10 @@ function updatePendingStaffRows(frm,e){
 function staffShifts(f,kind="floor"){
  return readLiveStaffRows(f).filter(r=>kind==="floor"?r.role==="Floor waiter":liveBarRoles.includes(r.role));
 }
+function financeStaffExtrasHTML(e){
+ const rows=(e.financeExtraDemand||[]).filter(x=>x.target==="Staffing");
+ return rows.length?'<details open><summary>Post-contract staff extras</summary>'+table(["Role / description","Staff","Booked units","Status"],rows.map(x=>"<tr>"+td(html(x.key.slice(6)+" · "+x.name))+td(x.quantity)+td(x.units)+td(html(x.status))+"</tr>").join(""))+'<p class="muted">Review these additional requirements against existing allocations; no staff are double counted automatically.</p></details>':"";
+}
 function staffCalcPanel(e,{legacy=false}={}){
   if(rights.staffView===false)return eventDetails(e);
   const s=e.staffing,c=M.staffingTimingConfig(e.calc||{}),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
@@ -1288,7 +1292,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),{},key);
     return "—";
   };
-  form(title,header+'<div class="staff-workbench-summary"><section><h3>Session &amp; guest summary</h3>'+table(["Session","Guests","Hall"],e.sessions.map(x=>"<tr>"+td(html(x.name))+td(x.pax)+td(html(x.hall||"—"))+"</tr>").join(""))+'</section><section><h3>Saved event timings</h3>'+(timingSummary||'<p class="muted">Timings not recorded.</p>')+'<p class="muted">Briefing: 30 minutes. Reuse and overlap checks follow existing staffing rules.</p></section></div>'+
+  form(title,header+financeStaffExtrasHTML(e)+'<div class="staff-workbench-summary"><section><h3>Session &amp; guest summary</h3>'+table(["Session","Guests","Hall"],e.sessions.map(x=>"<tr>"+td(html(x.name))+td(x.pax)+td(html(x.hall||"—"))+"</tr>").join(""))+'</section><section><h3>Saved event timings</h3>'+(timingSummary||'<p class="muted">Timings not recorded.</p>')+'<p class="muted">Briefing: 30 minutes. Reuse and overlap checks follow existing staffing rules.</p></section></div>'+
    '<nav class="staff-workbench-links" aria-label="Staffing sections"><button type="button" data-staff-jump data-id="staff-allocations">01 · Allocations &amp; shifts</button><button type="button" data-staff-jump data-id="staff-settings">02 · Calculation inputs</button><button type="button" data-staff-jump data-id="staff-timing-preview">03 · Suggested timings</button></nav><h3 id="staff-allocations">Staffing allocations</h3>'+staffingControls(e,suggestionCell)+
    '<details id="staff-settings" class="staff-live-settings"><summary>Event timings &amp; calculation settings</summary>'+
    '<p class="muted">These inputs recalculate suggestions immediately. They do not approve headcounts or replace actual shifts.</p>'+
