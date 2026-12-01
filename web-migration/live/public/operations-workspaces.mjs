@@ -415,7 +415,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     ["view:event","Event-wise",state.view==="event"],
     ["view:weekly","Weekly matrix",state.view==="weekly"],
     ["yellow-open-kitchen","Edit kitchen quantities",false],
-    ["yellow-print","Print selected event A3",false]])+'</div>';
+    ["yellow-prepare","Save preparation",false],["yellow-print","Print selected event A3",false]])+'</div>';
+   const selected=state.yellowWeek?.events?.find(e=>e.id===state.eventId);
+   if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?notes("Review outstanding Finance additions before preparing or printing."):"");
    out+='<section class="ops-work-panel"><h3>Kitchen requests · selected event</h3><div data-kitchen-requirements data-zone-filter="YELLOW"></div></section>';
    return out+renderYellowDispatch({data:state.yellowWeek,view:state.view,
     filter:state.yellowFilter,page:state.page,eventId:state.eventId,eventDetail:state.yellowEvent,mealSessions:event()?.sessions||[]});
@@ -2099,15 +2101,34 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(a.startsWith("yellow-filter:")){state.yellowFilter=a.split(":")[1];render();return;}
    if(a==="yellow-kitchen-back"){state.kitchenYellow=false;state.mode="dispatch";state.zone="YELLOW";await refresh();return;}
    if(a==="yellow-open-kitchen"||a==="yellow-kitchen-input"){if(!dispatchAllowed())throw Error("Kitchen packing unavailable.");state.kitchenYellow=true;state.mode="kitchen";await refresh();return;}
-   if(a==="yellow-print"){
-    if(!state.yellowWeek?.ok)throw Error("Load Yellow Zone quantities before printing.");
-    const root=host()?.querySelector(".ops-print-root");
-    if(!root)throw Error("Print area unavailable.");
-    const selected=state.yellowWeek.events?.filter(e=>e.id===state.eventId)||[];if(!selected.length)throw Error("Select an event first.");
-    const latest=await call("/api/ops/yellow/week?week="+encodeURIComponent(state.week));
-    if(latest.events?.find(e=>e.id===state.eventId)?.yellowFinanceWarnings?.length)throw Error("Review Finance additions before printing.");
-    if(JSON.stringify(latest.rows)!==JSON.stringify(state.yellowWeek.rows)){state.yellowWeek=latest;render();throw Error("Yellow quantities changed. Review the updated list before printing.");}
-    root.innerHTML=yellowPrintMarkup({...latest,events:selected});window.print();return;
+   if(a==="yellow-prepare"||a==="yellow-print"){
+    if(busy)return;
+    if(yellowDraftInputs().length)throw Error("Save the edited Kitchen quantities first.");
+    if(!state.yellowWeek?.ok)throw Error("Load Yellow Zone quantities before continuing.");
+    const id=state.eventId,week=state.week,profile=getProfile(),root=host(),shown=state.yellowWeek.events?.find(e=>e.id===id);
+    if(!shown)throw Error("Select an event first.");
+    const active=()=>state.eventId===id&&state.week===week&&state.mode==="dispatch"&&state.zone==="YELLOW"&&profile===getProfile()&&root===host()&&!root.hidden;
+    const path="/api/ops/yellow/week?week="+encodeURIComponent(week);
+    busy=true;b.disabled=true;
+    try{
+     const latest=await call(path);if(!active())return;
+     const selected=latest.events.find(e=>e.id===id);
+     if(!selected||selected.yellowFingerprint!==shown.yellowFingerprint){state.yellowWeek=latest;await refresh();throw Error("Yellow quantities changed. Review the refreshed event before continuing.");}
+     if(selected.yellowBlocked)throw Error("Review outstanding Finance additions before preparing or printing.");
+     if(a==="yellow-prepare"){
+      if(!window.confirm("Confirm the current packing quantities, including any overlapping Kitchen and PO lines, have been reviewed?"))return;
+      await call(path,"POST",{action:"prepare",eventId:id,fingerprint:selected.yellowFingerprint,reviewed:true});
+      if(active()){await refresh();say("Yellow preparation saved.",true);}return;
+     }
+     if(!["Prepared","Printed"].includes(selected.yellowDispatch))throw Error("Save preparation before printing the current Yellow packing sheet.");
+     const printRoot=root.querySelector(".ops-print-root");if(!printRoot)throw Error("Print area unavailable.");
+     printRoot.innerHTML=yellowPrintMarkup({...latest,events:[selected]});window.print();
+     if(active()&&window.confirm("Confirm the selected event sheet was printed or saved as PDF?")){
+      await call(path,"POST",{action:"printed",eventId:id,fingerprint:selected.yellowFingerprint});
+      if(active())await refresh();
+     }
+    }finally{busy=false;b.disabled=false;}
+    return;
    }
    if(a.startsWith("yellow-edit:")){
     const id=a.slice("yellow-edit:".length),item=state.yellowEvent?.items?.find(x=>x.id===id);
