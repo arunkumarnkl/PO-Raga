@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {portalEventDetails,normalizePortalRequests,normalizePortalPermissions,projectPortalPermissions,portalCanRequest,eventPortalSettings,updateEventPortalSettings} from "../client-portal-model.mjs";
+import {portalEventDetails,normalizePortalRequests,normalizePortalPermissions,projectPortalPermissions,portalCanRequest,eventPortalSettings,updateEventPortalSettings,normalizePortalBranding,updateEventPortalBranding} from "../client-portal-model.mjs";
 test("Client portal projects only explicitly allowed event fields",()=>{
  const raw={eventInfo:{clientContactName:"Client",clientContactPhone:"0123",venueContactName:"Private venue contact",dayPhone:"internal"},brideName:"Bride",welcomeNote:"Welcome",staffingNotes:"private",financeNotes:"costs",supplierPlan:[{supplier:"secret"}],itinerary:[{activity:"Reception",start:"17:00",end:"18:30",hall:"A",team:"internal",notes:"secret"}],hallSetup:[{session:"Dinner",tables:30,layout:"Round",equipment:"private",notes:"secret"}]};
  const result=portalEventDetails(raw);
@@ -46,4 +46,17 @@ test("Event portal settings inherit defaults, preserve operational fields and in
  assert.equal(updateEventPortalSettings(first.event,1,first.settings.permissions).changed,false);
  assert.throws(()=>updateEventPortalSettings(first.event,0,{food:"edit"}),/PORTAL_SETTINGS_CONFLICT/);
  assert.throws(()=>updateEventPortalSettings(first.event,1,{staffing:"view"}),/INVALID_PORTAL_PERMISSIONS/);
+});
+
+test("Branding preserves permissions and event data and rejects remote artwork or stale revisions",()=>{
+ const event={id:"event",sessions:[{name:"Dinner",pax:100}]};
+ const first=updateEventPortalSettings(event,0,{food:"view"});
+ const saved=updateEventPortalBranding(first.event,1,{welcome:" Welcome to our reception ",coverRef:"a".repeat(64),showCompanyLogo:false});
+ assert.equal(saved.settings.revision,2);assert.equal(saved.settings.branding.welcome,"Welcome to our reception");
+ assert.equal(saved.settings.permissions.food,"view");assert.deepEqual(saved.event.sessions,event.sessions);
+ const permissions=updateEventPortalSettings(saved.event,2,{food:"hidden"});
+ assert.deepEqual(permissions.settings.branding,saved.settings.branding);
+ assert.equal(updateEventPortalBranding(saved.event,2,saved.settings.branding).changed,false);
+ assert.throws(()=>updateEventPortalBranding(saved.event,1,{}),/PORTAL_SETTINGS_CONFLICT/);
+ for(const value of [{coverRef:"https://example.com/photo.png"},{welcome:"x".repeat(301)},{showCompanyLogo:"true"},{privateImage:"x"}])assert.throws(()=>normalizePortalBranding(value),/INVALID_PORTAL_BRANDING/);
 });
