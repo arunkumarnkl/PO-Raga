@@ -102,9 +102,9 @@ export async function manageClientReview(request,db,eventId,actor){
   if(payload.length>80000)return error('EVENT_SHEET_TOO_LARGE',413);
   const update=db.prepare(`UPDATE ops_event_sheet SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND status='Draft' AND planner_approved_at IS NULL AND client_approved_at IS NULL AND ${CURRENT_GUARD} AND EXISTS(SELECT 1 FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id WHERE d.id=? AND d.menu_event_id=? AND d.design_json=? AND d.status='changes_requested' AND l.label=? AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now'))`).bind(payload,actor,eventId,model.sheetRevision,...guardArgs(row,menuId),receipt.id,menuId,receipt.design_json,receipt.label);
   const guard=" AND EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND payload=?)";
-  const review=db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND state='released'"+guard).bind(eventId,eventId,revision,payload);
-  const audit=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE 1=1"+guard).bind(crypto.randomUUID(),eventId,"client-profile",receipt.id,"apply",JSON.stringify({revision,fields:applied.changes.map(c=>c.id)}),actor,eventId,revision,payload);
-  const result=await db.batch([update,review,audit]);
+  const review=db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND state='released' AND changes()=1"+guard).bind(eventId,eventId,revision,payload);
+  const audit=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1"+guard).bind(crypto.randomUUID(),eventId,"client-profile",receipt.id,"apply",JSON.stringify({revision,fields:applied.changes.map(c=>c.id)}),actor,eventId,revision,payload);
+  const result=await db.batch([update,audit,review]);
   if(!result[0]?.meta?.changes)return error('CLIENT_REVIEW_STALE');
   return json({ok:true,revision,applied:applied.changes.map(c=>c.id),message:'Selected client changes applied. Review and save the linked menu before further approval.'});
  }
