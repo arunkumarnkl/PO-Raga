@@ -1566,3 +1566,19 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  body.ops-unified #workspace #ops-event-workspace .ops-session-setup-line{grid-template-columns:minmax(0,1fr)}
  body.ops-unified #workspace #ops-event-workspace .ops-session-setup-line>h5{border-right:0;border-bottom:1px solid var(--event-box-rule,#ddd)}
 }
+
+/* Latest navigation preference: horizontal wizard tabs, full-width page. */
+@media screen{
+ body.ops-unified #workspace #ops-event-workspace .ops-event-wizard,
+ body.ops-unified #workspace #ops-event-workspace .ops-event-wizard.ops-wizard-collapsed{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-wizard .ops-wizard-nav{display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;max-height:none!important;overflow:visible!important;gap:6px;padding:6px!important}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-wizard .ops-wizard-toggle{width:auto;flex:0 0 auto;white-space:nowrap}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-wizard .ops-wizard-progress{flex:1 1 120px;max-width:220px;margin-left:auto}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-wizard .ops-wizard-links{display:flex;flex-direction:row;flex-wrap:wrap;align-items:stretch;flex:1 0 100%;gap:4px;min-width:0}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-wizard .ops-wizard-links button{width:auto;flex:0 0 auto;min-height:34px!important;white-space:nowrap;gap:6px;padding:6px 9px!important}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-wizard .ops-wizard-content{width:100%!important;max-width:none!important}
+}
+@media screen and (max-width:650px){
+ body.ops-unified #workspace #ops-event-workspace .ops-event-wizard .ops-wizard-links{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-wizard .ops-wizard-nav{position:static}
+}
