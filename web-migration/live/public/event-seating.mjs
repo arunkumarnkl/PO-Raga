@@ -76,7 +76,7 @@ export function floorSessionBasis(event,data={}){
   const synced=(!info.length||!!source&&Number(source.pax)===pax&&(source.hall||data.eventInfo?.hall||event.hall||"")===hall);
   const types=[...new Set(menus.filter(m=>m.session===s.name&&m.servingType&&!["Drinks","Canapés","Canapé"].includes(m.course)).map(m=>String(m.servingType)))];
   const mapped=[...new Set(types.map(t=>["Plated Service","Plated","Table service"].includes(t)?"Table service":t))];
-  const style=mapped.length===1?mapped[0]:mapped.length>1?"Mixed":s.style||"";
+  const style=s.style||mapped.length===1&&mapped[0]||mapped.length>1&&"Mixed"||"";
   const layout=(data.seating||[]).filter(t=>t.session===s.name&&t.hall===hall),chairs=layout.reduce((n,t)=>n+t.capacity,0),dining=layout.filter(t=>t.layout?.shape!=="theatre");
   const row=setup.find(r=>r.session===s.name&&(r.hall||hall)===hall);
   return {session:s.name,hall,pax,style,synced,chairs,tables:dining.length,roundTables:dining.filter(t=>!t.layout?.shape||["round","cabaret"].includes(t.layout.shape)).length,rectangularTables:dining.filter(t=>t.layout?.shape==="rectangle").length,configuredTables:Number(row?.tables)||0,guestsPerTable:dining.length?Math.ceil(dining.reduce((n,t)=>n+t.capacity,0)/dining.length):0,complete:synced&&pax>0&&chairs===pax,hasLayout:layout.length>0};
