@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import {planFloorBatches} from '../public/multi-session-floor-batches.mjs';
-const sample={"tasks":[{"start":480,"end":600,"staff":4},{"start":600,"end":720,"workMinutes":720},{"start":720,"end":840,"staff":12},{"start":1020,"end":1140,"staff":10},{"start":1140,"end":1350,"staff":10},{"start":1350,"end":1380,"staff":10}],"arrivals":[{"time":450,"capacity":4},{"time":570,"capacity":10}],"departures":[{"time":1380,"capacity":14}],"preferredFinish":1380,"breakWindows":[{"start":840,"end":1020}],"minimumBreak":90,"maxContinuous":540,"maxSpan":960};
+const sample={"tasks":[{"start":450,"end":480,"staff":4},{"start":480,"end":600,"staff":4},{"start":600,"end":720,"staff":8},{"start":720,"end":840,"staff":12},{"start":1020,"end":1380,"staff":10}],"arrivals":[{"time":450,"capacity":4,"kind":"opening"},{"time":570,"capacity":8,"kind":"additional","sessionStart":720,"setupRequired":true},{"time":990,"capacity":10,"kind":"additional","sessionStart":1020}],"departures":[{"time":840,"capacity":12},{"time":1380,"capacity":10}],"breakWindows":[{"start":840,"end":1020}],"minimumBreak":30,"maxContinuous":540,"maxSpan":720,"maxPaid":690};
 const result=planFloorBatches(sample);
 assert.equal(result.complete,true);
-assert.ok(result.shifts.every(s=>s.end===sample.preferredFinish));
-assert.equal(planFloorBatches({...sample,arrivals:[{time:450,capacity:4}]}).complete,false);
+assert.equal(result.approvalReady,false);
+assert.equal(planFloorBatches({...sample,restConfirmed:true}).approvalReady,true);
+assert.ok(result.shifts.some(s=>s.end===840));
+assert.equal(planFloorBatches({...sample,arrivals:sample.arrivals.slice(1)}).complete,false);
+assert.throws(()=>planFloorBatches({...sample,arrivals:[...sample.arrivals.slice(0,2),{...sample.arrivals[2],time:1020}]}));
 assert.throws(()=>planFloorBatches({...sample,minimumBreak:0}));
