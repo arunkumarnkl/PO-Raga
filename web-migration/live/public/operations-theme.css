@@ -1469,3 +1469,29 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  :root:is([data-po-theme="sage"],[data-po-theme="gold"]) body.ops-unified #workspace #ops-event-workspace .ops-work-grid tbody td{border-bottom:1px solid color-mix(in srgb,var(--ui-border) 28%,transparent)!important}
  :root:is([data-po-theme="sage"],[data-po-theme="gold"]) body.ops-unified #workspace #ops-event-workspace .ops-section-release-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
 }
+
+
+/* Premium shared Gold appearance. Screen only: retain the document renderers.
+   Existing Admin theme selection remains the source of truth. */
+@media screen {
+ :root[data-po-theme="gold"] body.ops-unified {
+  --ui-bg:#fff;--ui-surface:#fff;--ui-text:#222222;--ui-muted:#514b42;--ui-border:#e7dece;--ui-header:#f4eddf;--ui-action:#92733d;--ui-action-text:#222222;
+  --ops-bg:#fff;--ops-surface:#fff;--ops-gold:#92733d;--ops-gold-deep:#72562e;--ops-text:#222222;--ops-muted:#514b42;--ops-shadow:none;
+ }
+ :root[data-po-theme="gold"] body.ops-unified #workspace,
+ :root[data-po-theme="gold"] body.ops-unified #workspace > :is(.panel,.ops-dashboard){background:#fff!important}
+ :root[data-po-theme="gold"] body.ops-unified .ops-topbar{background:#f4eddf!important;border-color:#e7dece!important;box-shadow:none}
+ :root[data-po-theme="gold"] body.ops-unified #workspace :is(.ops-hero h2,.ops-work-event h2,.bar h1){font-family:Georgia,serif;font-weight:600;line-height:1.25}
+ :root[data-po-theme="gold"] body.ops-unified #workspace :is(.ops-module,.ops-dashboard-panel,.ops-kpi,.ops-workspace-tab,.ops-event-fixed-nav button,.ops-event-menu-tabs button){border:1px solid #e7dece!important;border-radius:8px!important;box-shadow:none}
+ :root[data-po-theme="gold"] body.ops-unified #workspace :is(.ops-module,.ops-dashboard-panel,.ops-kpi){background:#fff!important}
+ :root[data-po-theme="gold"] body.ops-unified #workspace :is(.ops-module,.ops-kpi) :is(strong,small,span){color:#222!important;-webkit-text-fill-color:#222!important}
+ :root[data-po-theme="gold"] body.ops-unified #workspace :is(.ops-module .ops-module-icon,.ops-kpi-icon,.ops-module b){color:#92733d!important;-webkit-text-fill-color:#92733d!important}
+ :root[data-po-theme="gold"] body.ops-unified #workspace :is(.ops-module,.ops-workspace-tab,.ops-event-fixed-nav button,.ops-event-menu-tabs button):hover:not(:disabled){background:#faf7f1!important;border-color:#92733d!important}
+ :root[data-po-theme="gold"] body.ops-unified #workspace :is(.ops-work-actions,.ops-menu-workspace-actions,.ops-event-menu-tabs,.staff-workbench-links){display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+ :root[data-po-theme="gold"][data-po-density="compact"] body.ops-unified #workspace :is(.ops-work-grid,.staff-live-table-wrap,.po-unified-table) :is(th,td){font-size:13px;line-height:1.35;padding-block:5px}
+ :root[data-po-theme="gold"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section{border-color:#e7dece!important;border-radius:8px!important}
+ :root[data-po-theme="gold"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section>:is(h3,.ops-event-section-head){background:#f4eddf!important;border-color:#e7dece!important}
+ :root[data-po-theme="gold"] body.ops-unified #workspace #ops-event-workspace .ops-work-grid table,
+ :root[data-po-theme="gold"] body.ops-unified #workspace #ops-event-workspace .ops-work-grid :is(th,td){border:0!important}
+ :root[data-po-theme="gold"] body.ops-unified #workspace :is(.ops-work-grid,.staff-live-table-wrap,.po-unified-table) :is(input,select,textarea){font-size:inherit}
+}
