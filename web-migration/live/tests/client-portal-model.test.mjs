@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {portalEventDetails,normalizePortalRequests} from "../client-portal-model.mjs";
+import {portalEventDetails,normalizePortalRequests,normalizePortalPermissions,projectPortalPermissions,portalCanRequest} from "../client-portal-model.mjs";
 test("Client portal projects only explicitly allowed event fields",()=>{
  const raw={eventInfo:{clientContactName:"Client",clientContactPhone:"0123",venueContactName:"Private venue contact",dayPhone:"internal"},brideName:"Bride",welcomeNote:"Welcome",staffingNotes:"private",financeNotes:"costs",supplierPlan:[{supplier:"secret"}],itinerary:[{activity:"Reception",start:"17:00",end:"18:30",hall:"A",team:"internal",notes:"secret"}],hallSetup:[{session:"Dinner",tables:30,layout:"Round",equipment:"private",notes:"secret"}]};
  const result=portalEventDetails(raw);
@@ -14,4 +14,22 @@ test("Client portal requests require explicit share permission and reject unknow
  assert.deepEqual(normalizePortalRequests({contactName:" New ",dietary:"Table 3: vegan"},model),{contactName:"New",dietary:"Table 3: vegan"});
  assert.equal(normalizePortalRequests({contactName:" "},model),null);
  for(const input of [{staffing:"x"},{finance:"x"},{contactName:4},{dietary:"x".repeat(401)}])assert.throws(()=>normalizePortalRequests(input,model),/INVALID_PORTAL_REQUEST/);
+});
+
+test("Invitation permissions inherit approved defaults and cannot grant internal access or elevate review to edit",()=>{
+ const defaults=normalizePortalPermissions();
+ assert.equal(defaults.contact,"edit");assert.equal(defaults.guests,"review");assert.equal(defaults.eventDetails,"view");
+ for(const input of [{staffing:"view"},{finance:"edit"},{guests:"edit"},{eventDetails:"hidden"},{food:"unknown"}])assert.throws(()=>normalizePortalPermissions(input),/INVALID_PORTAL_PERMISSIONS/);
+ assert.equal(normalizePortalPermissions({food:"view"}).food,"view");
+});
+test("Hidden client sections are removed from the projection and view-only requests are rejected",()=>{
+ const model={event:{title:"Event",sessions:[{name:"Dinner",guests:300,hall:"A"}]},portal:portalEventDetails({eventInfo:{clientContactName:"Client"},itinerary:[{activity:"Dinner"}],hallSetup:[{hall:"A"}]}),menu:[{name:"Dinner"}],catalogue:[{id:"dish"}],drinks:{packages:[{name:"Gold"}]}};
+ const p=projectPortalPermissions(model,{contact:"hidden",guests:"hidden",hallSetup:"hidden",food:"hidden",drinks:"view",dietary:"view"});
+ assert.equal(p.portal.clientContact,undefined);assert.equal(p.portal.hallSetup,undefined);
+ assert.equal(p.event.sessions[0].guests,null);assert.equal(p.event.sessions[0].hall,"");
+ assert.deepEqual(p.menu,[]);assert.equal(p.catalogue,undefined);assert.equal(p.drinks.packages[0].name,"Gold");
+ assert.equal(portalCanRequest(p,"drinks"),false);
+ assert.throws(()=>normalizePortalRequests({contactName:"New"},p),/PORTAL_SECTION_FORBIDDEN/);
+ assert.throws(()=>normalizePortalRequests({dietary:"New"},p),/PORTAL_SECTION_FORBIDDEN/);
+ assert.deepEqual(normalizePortalRequests({itinerary:"Change time"},p),{itinerary:"Change time"});
 });
