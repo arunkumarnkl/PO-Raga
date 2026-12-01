@@ -102,6 +102,16 @@
     const plan={id:makeId("plan-"),mode:"Auto",...range};
     state.plans.push(plan);return plan;
   }
+  // Calendar navigation is independent of assigned operational planning periods.
+  function fiveWeekGroups(plans,anchor){
+    const start=periodRange("Mon–Sun",anchor).start;
+    const weeks=Array.from({length:5},(_,i)=>({start:addDays(start,i*7),end:addDays(start,i*7+6),plans:[]}));
+    for(const p of [...plans].sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id))){
+      const group=weeks.find(w=>p.start>=w.start&&p.start<=w.end)||(p.start<start&&p.end>=start?weeks[0]:null);
+      if(group)group.plans.push(p);
+    }
+    return weeks;
+  }
   const sortedEvents = list => [...list].sort((a, b) => a.date.localeCompare(b.date) || String(a.no||"").localeCompare(String(b.no||""), undefined, { numeric: true }));
   const eventList = (state, plan, browseDates = false) => sortedEvents(state.events.filter(e => browseDates ? contains(plan, e.date) : e.planId === plan.id));
   const blankPO = () => ({ status: "Draft", route: "", categories: [], lines: {}, orderStatus: "To order" });
@@ -390,7 +400,7 @@
     if (day && now > day && /^(To plan|To order|To prepare|Not printed)$/.test(status)) return status + " · Overdue";
     return status;
   }
-  const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, canonicalStaffRole, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
+  const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, canonicalStaffRole, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, fiveWeekGroups, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
     itemList, venueFor, hallVenue, facilityProfile, venueDisplayFields, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel,completionCode,staffingCompletion,orderCompletion,dispatchCompletion };
   root.WeeklyPlanning = api;
