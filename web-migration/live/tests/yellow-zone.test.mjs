@@ -98,7 +98,7 @@ test("Kitchen and Operations screens keep Yellow separate from the legacy Blue p
  assert.match(ui,/"kitchen-dispatch:YELLOW"/);
  assert.match(ui,/if\(a\.startsWith\("kitchen-dispatch:"\)\)\{const zone=a\.split\(":"\)\[1\];[^\n]*state\.mode="dispatch";state\.zone=zone;/);
  assert.match(ui,/if\(state\.zone==="YELLOW"\)\{[\s\S]*?return out\+renderYellowDispatch\(/);
- assert.match(ui,/if\(a==="yellow-print"\)\{[\s\S]*?root\.innerHTML=yellowPrintMarkup\(/);
+ assert.match(ui,/if\(a==="yellow-prepare"\|\|a==="yellow-print"\)\{[\s\S]*?printRoot\.innerHTML=yellowPrintMarkup\(/);
  assert.match(ui,/yellow-kitchen-input/);
  assert.match(ui,/yellow-open-kitchen/);
  assert.match(ui,/data-yellow-qty/);
