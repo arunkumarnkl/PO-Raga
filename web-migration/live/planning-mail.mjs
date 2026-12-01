@@ -137,7 +137,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
     const diff=staffingRevision(current,previous);if(!diff)continue;
     const chef=department==="kitchen"&&id.startsWith("chef:");
     const agency=chef?(data.staffRecords||[]).find(p=>p.id===id.slice(5)&&p.role==="Chef"&&!p.agency&&!p.agencyId):data.teams.find(a=>a.id===id),to=agency&&externalMailGroup(chef?agency.email:agency.mailGroup,routes);
-    if(!to||chef&&to.includes(",")||previous&&previous.to!==to){warnings.push(shortEvent(ev,venue(ev))+" · Agency recipient changed or unavailable; review previous recipient manually.");continue;}
+    if(!to||chef&&to.includes(",")||previous&&previous.to!==to){warnings.push(shortEvent(ev,venue(ev))+" · "+(agency?.name||id)+" · Recipient changed or unavailable; review previous recipient manually.");continue;}
     const section=diff.section,range=dateLabel(ev.date),details=[section.title,...section.details,...section.rows.map(r=>r.line)].join("\n");
     const template=renderMail(templates,"staffing",{recipient:agency.name,date:range,details:"{{details}}"}).body;
     const mail=renderMail(templates,"staffing",{recipient:agency.name,date:range,details});
