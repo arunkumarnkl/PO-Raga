@@ -1,6 +1,6 @@
 import {cleanPlannerPay,preserveLegacyKitchenStaffing} from "./review22-staffing.mjs";
 import {readOperationalExtras,projectExtraDemand} from "./finance-extra-operational.mjs";
-import {readWarehouseDispatchExtras,financeDispatchRows} from "./finance-warehouse-review.mjs";
+import {readWarehouseDispatchExtras,financeDispatchRows,financeEquipmentStockDemand} from "./finance-warehouse-review.mjs";
 import {eventPackageRows} from "./public/drinks-package-master.mjs";
 import {supplierTaskSource,readSupplierTaskStates} from "./supplier-confirmation.mjs";
 import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-propagation.mjs";
@@ -495,6 +495,8 @@ async function projected(db,rec,access,masters){
  const temporary=planner?temporaryFor(d.temporaryVenues,visible):d.temporaryVenues||[];
  const venues=[...masters.venues,...temporary].map(v=>pickVenue(v,d));
  const financeDispatch=admin?await readWarehouseDispatchExtras(db,visible,"BLUE"):new Map();
+ const inventory=admin?unitInventoryCatalog(masters.productRows||[]):{};
+ const financeInventory=admin?financeEquipmentStockDemand(await readWarehouseDispatchExtras(db,visible,"YELLOW"),inventory):{demand:[],unmatched:[]};
  const events=await Promise.all(visible.map(async e=>{
   const po=linked.get(e.id),stamp=await inputStamp(e,venues.find(v=>v.id===e.venueId)),current=po?.input_stamp===stamp;
   // Old revisions or changed planning inputs cannot silently remain ready.
@@ -535,7 +537,7 @@ async function projected(db,rec,access,masters){
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
  return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>x.source==="Unit"?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),locations:(locations[id]||[]).map(x=>x.source==="Unit"?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:(d.teams||[]).map(t=>{const {mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,...agency}=t;return {...agency,roles:[...new Set((agency.roles||[]).map(E.canonicalStaffRole))],...(admin||finance?{mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate}:{})};}),managers,
-  staffRecords:!can(access.session,"staffTiming")?[]:(d.staffRecords||[]).map(r=>{const {rate,singleShiftRate,doubleShiftRate,email,...x}=r;return {...x,role:E.canonicalStaffRole(x.role),...(admin||finance?{rate,singleShiftRate,doubleShiftRate,email}:{})};}),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:admin?unitInventoryCatalog(masters.productRows||[]):{},
+  staffRecords:!can(access.session,"staffTiming")?[]:(d.staffRecords||[]).map(r=>{const {rate,singleShiftRate,doubleShiftRate,email,...x}=r;return {...x,role:E.canonicalStaffRole(x.role),...(admin||finance?{rate,singleShiftRate,doubleShiftRate,email}:{})};}),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:inventory,financeInventory,
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
 
@@ -654,7 +656,8 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
  for(const r of financeDispatchRows(financeYellow,"Finance additions"))merge(yellow,{...r,yellowCategory:"Warehouse CCLG & service equipment"});
  const blueRows=[...blue.values()].filter(r=>Object.keys(r.events).length).sort((a,b)=>E.CATEGORIES.indexOf(a.category)-E.CATEGORIES.indexOf(b.category)||a.name.localeCompare(b.name));
  const yellowRows=[...yellow.values()].filter(r=>Object.keys(r.events).length).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
- const result={ok:true,week,weekEnd:end,rows:blueRows,yellowRows,catalog,canEdit:can(session,"planning","edit"),
+ const inventoryAlerts=coveredPlans.flatMap(p=>E.unitInventoryAlerts(view,p).map(r=>({...r,planId:p.id})));
+ const result={ok:true,week,weekEnd:end,rows:blueRows,yellowRows,catalog,inventoryAlerts,financeInventoryUnmatched:view.financeInventory?.unmatched.filter(r=>allowedIds.has(r.eventId))||[],canEdit:can(session,"planning","edit"),
   events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
    dispatch:e.dispatch||"To prepare",drinksPOStatus:e.po?.status||"Not created",halls:blueHallsFor(e,null),
    financeWarnings:financeBlue.get(e.id)?.warnings||[],yellowFinanceWarnings:financeYellow.get(e.id)?.warnings||[],staleOverrides:stale.get(e.id)||0,manualCount:Object.keys(e.blueDispatchOverrides||{}).length,
