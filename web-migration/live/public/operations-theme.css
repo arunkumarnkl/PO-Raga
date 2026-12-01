@@ -1503,11 +1503,36 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
 @media screen {
  :root[data-po-density="compact"]{--raga-row-pad:4px;--raga-cell-pad:6px;--raga-table-font:13px;--raga-control-height:28px;--raga-control-pad:3px;--raga-action-height:32px;--raga-space:8px}
  :root[data-po-density="comfortable"]{--raga-row-pad:9px;--raga-cell-pad:10px;--raga-table-font:15px;--raga-control-height:40px;--raga-control-pad:7px;--raga-action-height:44px;--raga-space:14px}
- :root[data-po-density] body.ops-unified #workspace :is(table:not(.print-table),.ops-work-grid table,.ops-table-scroll table,#po-order-table .po-unified-table,.ops-portfolio-table) :is(th,td){padding:var(--raga-row-pad) var(--raga-cell-pad)!important;font-size:var(--raga-table-font)!important;line-height:1.35}
+ :root[data-po-density] body.ops-unified #workspace :is(table:not(.print-table),.ops-work-grid table,.ops-table-scroll table,#po-order-table .po-unified-table,.ops-portfolio-table) :is(th,td):not(:is(.po-word-preview,.print-page,.ops-print-page,.po-document,.print-table) *){padding:var(--raga-row-pad) var(--raga-cell-pad)!important;font-size:var(--raga-table-font)!important;line-height:1.35}
  :root[data-po-density] body.ops-unified #workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]),select,textarea){min-height:var(--raga-control-height)!important;padding-block:var(--raga-control-pad)!important}
  :root[data-po-density] body.ops-unified #workspace :is(.ops-work-actions,.ops-menu-workspace-actions,.ops-event-fixed-nav,.ops-event-menu-tabs,.staff-workbench-links,.ops-module-grid){gap:var(--raga-space)!important}
  :root[data-po-density] body.ops-unified #workspace :is(.ops-work-actions,.ops-menu-workspace-actions,.ops-event-fixed-nav,.ops-event-menu-tabs,.ops-work-header,.ops-side-nav) button{min-height:var(--raga-action-height)!important}
  :root[data-po-density] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section{padding:var(--raga-space)!important}
  /* The screen document preview is deliberately not reflowed. */
- :root[data-po-density] body.ops-unified #workspace :is(.po-word-preview,.print-page,.ops-print-page) :is(th,td){font-size:inherit!important;padding:inherit!important}
+
+}
+
+/* Responsive laptop screen layout, including 1366x768 and zoomed desktops. */
+@media screen{
+ body.ops-unified #workspace :is(.ops-work-layout,.ops-work-panel,.ops-event-fixed-content,#planning-host,.ops-module-grid,.ops-dashboard-panel){min-width:0;max-width:100%;box-sizing:border-box}
+ body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap){max-width:100%;min-width:0;overflow-x:auto}
+ body.ops-unified #workspace :is(.ops-work-actions,.ops-event-task-actions,.ops-work-header,.ops-top-actions){flex-wrap:wrap}
+ :root[data-po-density] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]),select,textarea){font-size:var(--raga-table-font)!important;min-height:var(--raga-control-height)!important;padding-block:var(--raga-control-pad)!important}
+ :root[data-po-density] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section .ops-work-grid :is(th,td){font-size:var(--raga-table-font)!important;padding:var(--raga-row-pad) var(--raga-cell-pad)!important}
+ :root[data-po-density] body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button{min-height:var(--raga-action-height)!important;font-size:var(--raga-table-font)!important}
+}
+@media screen and (min-width:741px) and (max-width:1366px){
+ body.ops-unified #workspace{padding-left:176px}
+ body.ops-unified .ops-sidebar{width:176px}
+ body.ops-unified #workspace > :is(.panel,.ops-dashboard){padding-inline:12px}
+ body.ops-unified #workspace .ops-topbar{padding:8px 12px;min-height:58px;gap:10px}
+ body.ops-unified #workspace .ops-top-actions .ops-search{min-width:140px;max-width:220px}
+ body.ops-unified #workspace .ops-module-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+ body.ops-unified #workspace .ops-module{height:auto;min-height:142px}
+ body.ops-unified #workspace .ops-bottom-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+}
+@media screen and (max-height:800px){
+ body.ops-unified #workspace .ops-event-fixed-nav{position:relative;top:auto;max-height:none}
+ body.ops-unified #workspace .ops-brand{min-height:76px}
+ body.ops-unified #workspace .ops-sidebar-footer{padding-block:8px;margin-block:0}
 }
