@@ -1,3 +1,4 @@
+import {weeklyMenuWeek,weeklyMenuEntry,orderWeeklyMenuEvents} from "./public/weekly-food-menu.mjs";
 import {kitchenRequirementsRoute} from './review22-kitchen-requirements.mjs';
 import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
@@ -349,6 +350,33 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  }
  if(path==="/api/ops/event-queue"&&method==="GET")return eventQueue(db,session,access,kitchen);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
+ if(path==="/api/ops/kitchen/weekly-food-menu"&&method==="GET"){
+  if(access.role!=="OPM"&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
+  const week=weeklyMenuWeek(u.searchParams.get("week"));if(!week)return fail("INVALID_WEEK_START");
+  const {data}=await state(db),lookup=await loadLookupMasters(db);
+  const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])];
+  const events=(data.events||[]).filter(e=>allowedEvent(session,access,e,kitchen)&&e.date>=week.start&&e.date<week.end);
+  const sheets=new Map();
+  for(let i=0;i<events.length;i+=50){
+   const ids=events.slice(i,i+50).map(e=>e.id);
+   const rows=await db.prepare("SELECT event_id,revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
+   for(const row of rows.results||[])sheets.set(row.event_id,row);
+  }
+  const entries=[];
+  for(const e of events){
+   const sheet=sheets.get(e.id);
+   // Respect the existing final-only Kitchen role policy.
+   if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)&&!(sheet?.status==="Final"&&sheet.planner_approved_at&&sheet.client_approved_at))continue;
+   const event=evMeta(e,venues,[]);
+   let raw={},review=null;
+   if(sheet?.status==="Final"&&sheet.planner_approved_at&&sheet.client_approved_at){
+    try{raw=JSON.parse(sheet.payload||"{}");review=lockedSummary(raw,sheet);}
+    catch{review={ok:false};}
+   }
+   entries.push(weeklyMenuEntry(event,sheet,raw,review));
+  }
+  return reply({ok:true,week:week.start,events:orderWeeklyMenuEvents(entries)});
+ }
  if(path==="/api/ops/task-email-reminders"){
   if(session.role!=="Admin"||access.role!=="OPM"||!permitted(session,"planning"))return fail("ADMIN_REQUIRED",403);
   if(method!=="GET"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
