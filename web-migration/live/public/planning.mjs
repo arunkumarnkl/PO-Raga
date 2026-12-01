@@ -434,7 +434,7 @@ function financeStaffRows(e){
  return [...demand.map(x=>{
   const existing=saved.find(r=>r.financeExtraId===x.extraId),role=x.key.slice(6);
   return existing?{...existing,financeStatus:x.status,financeChanged:existing.financeExtraRevision!==x.revision||existing.count!==x.quantity||existing.role!==role,latest:x}:{role,count:x.quantity,label:"Post-contract extra",description:x.name,financeExtraId:x.extraId,financeExtraRevision:x.revision,financeStatus:x.status};
- }),...saved.filter(r=>!demand.some(x=>x.extraId===r.financeExtraId)).map(r=>({...r,financeChanged:true,financeStatus:"Source unavailable / cancelled"}))];
+ }),...saved.filter(r=>!demand.some(x=>x.extraId===r.financeExtraId)).map(r=>({...r,financeChanged:true,financeStatus:r.cancelled?"Cancellation confirmed":"Source unavailable / cancelled"}))];
 }
 function staffingControls(e,suggestionCell) {
  const s=e.staffing,roles=E.staffRoles(s);
@@ -1255,9 +1255,9 @@ function staffShiftRow(shift={},primary=null,status="saved"){
  const roleMarkup=finance?'<strong>'+html(label)+'</strong>'+hidden("Role",shiftRole)+'<small class="sub">'+html(shift.financeStatus||"Finance extra")+'</small>':primary?'<strong>'+html(label)+'</strong>'+hidden("Role",shiftRole):'<small class="muted">Additional shift</small><select name="allocationRole" aria-label="Staff role">'+options(liveShiftRoles.filter(r=>staffGroup(r)===staffGroup(shiftRole)),shiftRole)+'</select>';
  const required=primary?'<input aria-label="'+html(label)+' required" '+(primary.kind?'data-role-count="'+primary.kind+'" ':"")+'data-required-index="'+primary.index+'" type="number" name="staff'+primary.index+'" min="0" max="1000" step="1" value="'+html(primary.required)+'">':'<small class="muted">Split</small>';
  const agency=primary?'<select name="roleAgency'+primary.index+'" aria-label="'+html(label)+' role agency">'+options(agencyChoices(primary.agency,shiftRole),primary.agency)+'</select>':'<small class="muted">Role default</small>';
- const actions=finance?(shift.financeChanged&&shift.latest?'<button type="button" data-review-finance-staff="'+html(shift.financeExtraId)+'">Review change</button>':shift.financeChanged?'<small>Cancellation review</small>':status==="pending"?'<small>Enter shift times</small>':'<small>Linked</small>'):primary?'<button type="button" class="quiet" data-op="staff-use-suggestion" data-staff-apply'+(status==="pending"?"":" hidden")+'>Use suggestion</button><button type="button" class="quiet danger" data-op="staff-clear-shift" data-staff-clear'+(status==="pending"?" hidden":"")+'>Clear shift</button>':button("Remove","remove-entry","","quiet danger");
+ const actions=finance?(shift.cancelled?'<small>Cancelled</small>':shift.financeChanged&&shift.latest?'<button type="button" data-review-finance-staff="'+html(shift.financeExtraId)+'">Review change</button>':shift.financeChanged?'<button type="button" data-cancel-finance-staff="'+html(shift.financeExtraId)+'">Confirm cancellation</button>':status==="pending"?'<small>Enter shift times</small>':'<small>Linked</small>'):primary?'<button type="button" class="quiet" data-op="staff-use-suggestion" data-staff-apply'+(status==="pending"?"":" hidden")+'>Use suggestion</button><button type="button" class="quiet danger" data-op="staff-clear-shift" data-staff-clear'+(status==="pending"?" hidden":"")+'>Clear shift</button>':button("Remove","remove-entry","","quiet danger");
  return '<tr class="entry shift-row'+(primary?' staff-required-row':'')+'" data-live-shift'+(primary?' data-staff-primary="'+primary.index+'"':'')+(primary?.hidden?' hidden':'')+'>'+
-  td(roleMarkup+hidden("FinanceId",shift.financeExtraId||"")+hidden("FinanceRevision",shift.financeExtraRevision||"")+hidden("Draft",status)+hidden("Label",shift.label||label+" shift")+'<small class="muted staff-row-status" data-staff-row-status>'+ (status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New shift")+'</small>')+
+  td(roleMarkup+hidden("FinanceId",shift.financeExtraId||"")+hidden("FinanceRevision",shift.financeExtraRevision||"")+hidden("Cancelled",shift.cancelled?"1":"")+hidden("CancellationReason",shift.cancellationReason||"")+hidden("Draft",status)+hidden("Label",shift.label||label+" shift")+'<small class="muted staff-row-status" data-staff-row-status>'+ (status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New shift")+'</small>')+
   td(primary?'<div data-staff-suggestion="'+html(primary.kind||primary.role)+'">'+primary.suggestion+'</div>':'',"staff-suggestion-cell")+
   td(required,"num compact")+
   td(input("Count",label+" shift staff",shift.count,"number",'min="0" max="1000" step="1"'+(finance?' readonly':"")))+
@@ -1274,10 +1274,10 @@ function staffRowRecord(value){
  if(!["active","saved"].includes(status)||!liveShiftRoles.includes(role))throw Error("Invalid staffing shift.");
  const count=value("Count")===""?NaN:Number(value("Count"));
  if(status==="active"&&!(count>0))throw Error("Enter a positive staff count for the new "+staffRoleLabel(role)+" shift.");
- return {...(value("FinanceId")?{financeExtraId:value("FinanceId"),financeExtraRevision:Number(value("FinanceRevision"))}:{}),role,label:value("Label").trim()||role+" shift",agencyId:value("Agency"),count,start:value("Start"),end:value("End"),description:value("Description").trim(),breakMinutes:Math.round(Number(value("Break")||0)*60),...(value("BreakStart")||value("BreakEnd")?{breakStart:value("BreakStart"),breakEnd:value("BreakEnd")}:{})};
+ return {...(value("FinanceId")?{financeExtraId:value("FinanceId"),financeExtraRevision:Number(value("FinanceRevision")),...(value("Cancelled")==="1"?{cancelled:true,cancellationReason:value("CancellationReason")}: {})}:{}),role,label:value("Label").trim()||role+" shift",agencyId:value("Agency"),count,start:value("Start"),end:value("End"),description:value("Description").trim(),breakMinutes:Math.round(Number(value("Break")||0)*60),...(value("BreakStart")||value("BreakEnd")?{breakStart:value("BreakStart"),breakEnd:value("BreakEnd")}:{})};
 }
 function readLiveStaffRows(f){
- const fields=["FinanceId","FinanceRevision","Role","Agency","Label","Description","Count","Start","End","Break","BreakStart","BreakEnd","Draft"];
+ const fields=["FinanceId","FinanceRevision","Cancelled","CancellationReason","Role","Agency","Label","Description","Count","Start","End","Break","BreakStart","BreakEnd","Draft"];
  const columns=Object.fromEntries(fields.map(k=>[k,f.getAll("allocation"+k)]));
  if(fields.some(k=>columns[k].length!==columns.Role.length))throw Error("Invalid staffing rows.");
  return columns.Role.flatMap((role,i)=>{
@@ -1446,6 +1446,8 @@ function staffCalcPanel(e,{legacy=false}={}){
      }catch(error){say(error.message);}
      return;
     }
+    const cancel=ev.target.closest("[data-cancel-finance-staff]");
+    if(cancel){const row=cancel.closest("[data-live-shift]"),prior=(e.financeStaffShifts||[]).find(x=>x.financeExtraId===cancel.dataset.cancelFinanceStaff);if(!row||!prior)return;const reason=window.prompt("Confirm cancellation reason");if(!reason?.trim()||reason.trim().length>300)return;for(const [key,value] of Object.entries({Role:prior.role,Count:prior.count,Start:prior.start,End:prior.end,Break:(prior.breakMinutes||0)/60,BreakStart:prior.breakStart||"",BreakEnd:prior.breakEnd||"",Description:prior.description||"",Label:prior.label,Agency:prior.agencyId||"",Cancelled:"1",CancellationReason:reason.trim()}))staffRowField(row,key).value=value;staffRowState(row,"saved");cancel.disabled=true;refreshStaffLabour(frm);return;}
     const review=ev.target.closest("[data-review-finance-staff]");
     if(review){const row=review.closest("[data-live-shift]"),x=(e.financeExtraDemand||[]).find(x=>x.extraId===review.dataset.reviewFinanceStaff);if(!row||!x)return;
      if(x.key.slice(6)!==staffRowField(row,"Role").value){say("Role changed; review the existing allocation separately.");return;}
@@ -1465,6 +1467,7 @@ function refreshStaffLabour(frm){
   try{
    const record=staffRowRecord(k=>staffRowField(row,k).value);
    if(!record){out.textContent="Not allocated";continue;}
+   if(record.cancelled){out.textContent="Cancelled";continue;}
    const r=M.actualShift(record),hours=r.minutes/60;out.textContent=hour(hours);
    if(record.financeExtraId)extras+=hours;
    else if(record.role==="Floor waiter")floor+=hours;
