@@ -5,6 +5,7 @@ import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-
 import {hasSplitRoutes,reconcileNewSplitCCLG} from "./cclg-split-reconcile.mjs";
 import {findVenueRegistration,retainRegisteredVenues,visiblePlanningVenues,venueArchived,venueAssignmentAllowed,archiveVenueChange} from "./venue-registration.mjs";
 import {floorSessionBasis} from "./public/event-seating.mjs";
+import {staffingSheetSummary} from "./public/staffing-summary.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
 import {eventSheetConflicts,eventSheetConflictSummary} from "./event-sheet-lifecycle.mjs";
@@ -400,6 +401,13 @@ function pickVenue(v,data){
    if(!facilities[field]||facilities[field].status==="Unknown")facilities[field]={status:"Not provided",amount:""};
  }
  return {...venue,facilities,archived:venueArchived(data,v.id)};
+}
+export async function eventStaffingSummary(db,found,raw){
+ const d=found.data,master=await masterData(db),e=found.event;
+ const venues=[...master.venues,...(d.temporaryVenues||[])].map(v=>pickVenue(v,d));
+ const managers=[...(d.staffRecords||[]).filter(x=>M.roleFits("Event Manager",x.role)),...(d.teams||[]).flatMap(t=>t.managerProfiles||[])];
+ const floorBasis=floorSessionBasis(e,raw||{});
+ return staffingSheetSummary(E,M,{...d,venues,people:master.people,managers},floorBasis?{...e,floorBasis}:e);
 }
 const potext=e=>eventPackageRows(e).map(s=>s.session+": "+s.label).join(" · ")||"Not set";
 // Restricted caller supplies already authorised, paged events. Return only task status inputs.
