@@ -55,7 +55,7 @@ export async function fetchEventWorkspaceReads(call,eventId,creating=false){
   call("/api/ops/venue-prep/"+id),
   call("/api/ops/finance/extras?eventId="+id)
  ]);
- return {options:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[],extraRelease:extras.release||null};
+ return {options:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[],extraCatalog:extras.catalog||[],customCategories:extras.customCategories||{},extraRelease:extras.release||null};
 }
 
 const blueQty=q=>q==null?"—":String(q);
@@ -261,7 +261,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  async function loadExtras(){
   state.extraRelease=null;if(!state.eventId)return state.extras=[];
-  const x=await call("/api/ops/finance/extras?eventId="+encodeURIComponent(state.eventId));state.extras=x.extras||[];state.extraRelease=x.release||null;
+  const x=await call("/api/ops/finance/extras?eventId="+encodeURIComponent(state.eventId));state.extras=x.extras||[];state.extraCatalog=x.catalog||[];state.customCategories=x.customCategories||{};state.extraRelease=x.release||null;
  }
  async function loadFinance(){
   const x=await call("/api/ops/finance/overview");state.finance=x.events||[];
@@ -359,7 +359,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     state.linkedMenu=data.linked;
     state.menuLookupStatus=id&&!data.dishes.available?"Menu Studio dish master unavailable in this database. Course names can still be entered manually.":"";
     state.venuePrep=data.venuePrep;
-    state.extras=data.extras;state.extraRelease=data.extraRelease||null;
+    state.extras=data.extras;state.extraCatalog=data.extraCatalog||[];state.customCategories=data.customCategories||{};state.extraRelease=data.extraRelease||null;
     state.copySources=[];state.copySource=null;state.copySearch="";
     if(id&&state.sheet?.source&&state.sheet.sheet?.status!=="Final"){try{await loadCopySources();}catch{/* Search remains available if suggestions cannot load. */}}
     if(!active())return;
@@ -907,7 +907,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   }
   out+='<section class="ops-work-panel" data-extra-charge-panel><header class="ops-event-section-head"><h3>Extra charges / Post-contract extras</h3><div class="ops-section-release-actions"><span data-extra-release-status>'+esc(state.extraRelease?.status||"Not released")+'</span>'+(state.extraRelease?.canRelease?'<button type="button" data-ops-action="release-extra-charges"'+(state.extraRelease.status==="Released to Finance"?" disabled":"")+'>Complete &amp; Release</button>':"")+'</div></header>'+extrasTable()+
    '<form data-ops-form="extra" class="ops-work-fields">'+
-   '<label>Category<select name="category">'+["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"].map(t=>opt(t,t,"Other")).join("")+'</select></label>'+
+   '<label>Category<select name="category">'+["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","CCLG","Linen","Furniture","Ice","Equipment","Parking","Hotel","Other"].map(t=>opt(t,t,"Other")).join("")+'</select></label>'+
+   '<label>Item filter<select name="operationalFilter" data-extra-filter>'+["Finance only","Staffing","Drinks","CCLG","Linen","Furniture","Ice","Warehouse"].map(t=>opt(t,t,"Finance only")).join("")+'</select></label>'+
+   '<label>Staff role / item<select name="operationalKey" data-extra-item disabled>'+opt("","Select an item","")+'</select></label>'+
+   '<label data-custom-extra-category hidden>Custom / combined item category<select name="customCategory" disabled></select></label>'+
    '<label>Item / agreed upgrade<input required maxlength="180" name="description" placeholder="Additional waiter, upgraded package, hotel room…"></label>'+
    '<label>Quantity<input required name="quantity" type="number" min="1" max="10000" value="1"></label>'+
    '<label>Hours / nights / units<input required name="units" type="number" min="1" max="10000" value="1"></label>'+
@@ -919,7 +922,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   return out;
  }
  function extrasTable(){
-  const r=state.extras.map(x=>'<tr><td>'+esc(x.category)+'</td><td>'+esc(x.description)+'</td><td>'+x.quantity+' × '+x.units+'</td><td>'+cash(x.quantity*x.units*x.unit_cost_pence)+'</td><td>'+cash(x.quantity*x.units*x.unit_sale_pence)+'</td><td>'+esc(x.client_status)+'</td><td>'+esc(x.billing_status)+'</td></tr>');
+  const r=state.extras.map(x=>'<tr><td>'+esc(x.category)+'</td><td>'+esc(x.description)+(x.operational_target?' <small>· '+esc(x.operational_target)+(x.operational_key?.startsWith("custom:")?" · custom / combined":"")+'</small>':"")+'</td><td>'+x.quantity+' × '+x.units+'</td><td>'+cash(x.quantity*x.units*x.unit_cost_pence)+'</td><td>'+cash(x.quantity*x.units*x.unit_sale_pence)+'</td><td>'+esc(x.client_status)+'</td><td>'+esc(x.billing_status)+'</td></tr>');
   return table(["Category","Addition / upgrade","Qty","Cost","Sale ex VAT","Client status","Billing"],r);
  }
  function finance(){
@@ -1609,6 +1612,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  async function change(ev){
   const t=ev.target;
+  if(t.matches("[data-extra-filter]")){
+   const pick=t.form.elements.operationalKey,custom=t.form.elements.customCategory;
+   pick.disabled=t.value==="Finance only";pick.required=!pick.disabled;
+   custom.disabled=true;custom.required=false;custom.closest("label").hidden=true;
+   const items=(state.extraCatalog||[]).filter(x=>x.target===t.value);
+   pick.innerHTML=opt("","Select an item","")+[...new Set(items.map(x=>x.group))].map(group=>'<optgroup label="'+esc(group)+'">'+items.filter(x=>x.group===group).map(x=>opt(x.key,x.name+" · "+x.unit,"")).join("")+'</optgroup>').join("")+((state.customCategories?.[t.value]||[]).length?opt("__custom","Custom / combined item",""):"");
+   return;
+  }
+  if(t.matches("[data-extra-item]")){
+   const custom=t.form.elements.customCategory,target=t.form.elements.operationalFilter.value,selected=t.value==="__custom";
+   custom.disabled=!selected;custom.required=selected;custom.closest("label").hidden=!selected;
+   custom.innerHTML=opt("","Choose item category","")+(state.customCategories?.[target]||[]).map(v=>opt(v,v,"")).join("");
+   const item=(state.extraCatalog||[]).find(x=>x.key===t.value);
+   if(item)t.form.elements.description.value=item.name;
+   if(item||selected)t.form.elements.category.value=({Staffing:"Staff",Warehouse:"Equipment"})[target]||target;
+   return;
+  }
   if(t.matches("[data-blue-qty]")){await saveBlueQuantity(t);return;}
   if(t.matches('[name="supplierId"]')){
    const row=t.closest("[data-supplier-row]"),v=state.sheet?.source?.supplierDirectory?.find(x=>x.id===t.value);
@@ -2407,7 +2427,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     });
     await done("Venue Mis-en-place reviewed draft saved. No email has been sent.");
    }else if(kind==="extra"){
-    await call("/api/ops/finance/extras","POST",{eventId:state.eventId,category:x.category,description:x.description,quantity:Number(x.quantity),
+    await call("/api/ops/finance/extras","POST",{eventId:state.eventId,category:x.category,operationalKey:x.operationalKey==="__custom"?"custom:"+x.operationalFilter+":"+x.customCategory:x.operationalKey||"",description:x.description,quantity:Number(x.quantity),
      units:Number(x.units),unitCostPence:amount(x.cost),unitSalePence:amount(x.sale),vatBasisPoints:Number(x.vat),note:x.note||""});
     await done("Planner addition saved as Draft. Finance must verify client acceptance before billing.");
    }else if(kind==="approval"){
