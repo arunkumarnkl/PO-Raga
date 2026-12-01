@@ -1599,3 +1599,13 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  body.ops-unified #workspace .raga-event-staff-table td.raga-staff-suggested{color:#a52c2c!important;font-weight:500}
  body.ops-unified #workspace .raga-event-staff-table td:not(.raga-staff-suggested){color:#222!important;font-weight:600}
 }
+
+@media screen{
+ #workspace .raga-client-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:var(--raga-space,8px);margin-top:10px;min-width:0}
+ #workspace .raga-client-preview-hero{grid-column:1/-1;text-align:center;background:#faf7f1;border:1px solid #e7dece;border-radius:8px;padding:16px}
+ #workspace .raga-client-preview-hero h2{font-family:Georgia,serif;font-size:24px;color:#72562e}
+ #workspace .raga-client-preview-section{padding:10px;border:1px solid #e7dece;border-radius:8px;min-width:0;overflow-wrap:anywhere}
+ #workspace .raga-client-preview-section h3{font-family:Georgia,serif;color:#72562e}
+ #workspace .raga-client-preview-section p{margin:5px 0}
+ #workspace .raga-client-preview>small{grid-column:1/-1}
+}
