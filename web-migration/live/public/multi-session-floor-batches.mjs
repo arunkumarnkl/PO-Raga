@@ -61,3 +61,13 @@ export function planFloorBatches(input) {
  if(!restConfirmed)warnings.push("Confirm rest between shifts before approval");
  return {shifts,shortages,warnings,complete:shortages.length===0,approvalReady:shortages.length===0&&restConfirmed===true,staffCount:shifts.reduce((n,s)=>n+s.count,0),paidMinutes:shifts.reduce((n,s)=>n+s.paidMinutes,0)};
 }
+
+// Breakfast opening suggestion only; later batches retain their own reporting rule.
+export function breakfastOpeningTime(serving,settings={}){
+ const {threshold="08:00",early="06:30",standard="07:00"}=settings;
+ const parse=s=>{if(typeof s!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(s))throw Error("Invalid breakfast timing");return Number(s.slice(0,2))*60+Number(s.slice(3));};
+ const n=parse(serving),t=parse(threshold),e=parse(early),a=parse(standard);
+ if(e%30||a%30||e>a||a>=t)throw Error("Invalid breakfast reporting defaults");
+ const start=n<t?e:a;
+ return {reporting:[Math.floor(start/60),start%60].map(x=>String(x).padStart(2,"0")).join(":"),minutes:start,needsReview:start>=n};
+}
