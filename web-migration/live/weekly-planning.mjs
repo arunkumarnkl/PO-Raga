@@ -192,7 +192,7 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
  const order=event[key],prev=old?.[key];
  if(!order)return;
  const options=cclgRouteOptions(masters,locations);
- const findLine=(source,d)=>d.lineKey?source?.extraLines?.find(x=>x.key===d.lineKey&&x.baseId===d.id):source?.lines?.[d.id];
+ const findLine=(source,d)=>d.financeExtraId?source?.customLines?.find(x=>x.extraId===d.financeExtraId):d.lineKey?source?.extraLines?.find(x=>x.key===d.lineKey&&x.baseId===d.id):source?.lines?.[d.id];
  const allLines=[
   ...Object.entries(order.lines).map(([id,line])=>({id,line,prior:prev?.lines?.[id]})),
   ...(order.extraLines||[]).filter(x=>x.baseId).map(x=>({id:x.baseId,line:x,prior:prev?.extraLines?.find(p=>p.key===x.key&&p.baseId===x.baseId)}))
@@ -214,6 +214,7 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
     options[id];
   if(!valid.includes(line.source)&&line.source!==venueRoute)bad("Product unavailable at "+line.source+" for "+cclgItems[id][1]+". Update Products availability first.");
  }
+ if((order.customLines?.length||prev?.customLines?.length)&&(hasSplitRoutes(order)||hasSplitRoutes(prev)))bad("Custom extras with split routes require separate review.");
  const replacing=JSON.stringify(order.deliveries)!==JSON.stringify(prev?.deliveries||[])||!!order.finalised!==!!prev?.finalised;
  const split=hasSplitRoutes(order),priorSplit=hasSplitRoutes(prev);
  if(priorSplit&&JSON.stringify(cleanOrder(prev,key==="cclg"?"CCLG":key==="linen"?"Linen":key==="furniture"?"Furniture":"Ice"))!==JSON.stringify(order))bad("SAVED_SPLIT_ORDER_REVIEW_REQUIRED");
@@ -272,6 +273,23 @@ function preserveStaffingDirectory(prior,incoming,explicit){
  return {teams:incoming.teams,staffRecords:incoming.staffRecords};
 }
 
+async function validateChangedFinanceCustomOrders(db,event,old,masters){
+ for(const [key,kind,booking] of [["cclg","CCLG","CCG"],["linen","Linen","Linen"],["furniture","Furniture","Furniture"],["ice","Ice","Ice"]]){
+  const order=event[key],prior=old?.[key],rows=order?.customLines||[],previous=prior?.customLines||[];
+  if(!rows.length&&!previous.length)continue;
+  const changed=JSON.stringify(rows)!==JSON.stringify(previous)||!!order?.finalised!==!!prior?.finalised||JSON.stringify(order?.deliveries?.filter(x=>x.financeExtraId)||[])!==JSON.stringify(prior?.deliveries?.filter(x=>x.financeExtraId)||[]);
+  if(!changed)continue;
+  if(prior?.finalised||["Order sent","Confirmed"].includes(old?.bookings?.[booking]?.status))bad("Saved or issued PO requires a controlled amendment.");
+  if(!rows.length)continue;
+  const demand=await readOperationalExtras(db,event.id);
+  for(const row of rows){
+   const linked=demand.find(x=>x.extraId===row.extraId&&x.target===kind&&x.custom&&x.category===row.category);
+   if(!linked||linked.revision!==row.extraRevision||linked.name!==row.name)bad("Finance extra changed. Review the latest item.");
+   if(order.finalised&&linked.status!=="Confirmed")bad("Client approval required before finalising a custom extra.");
+   if(!(masters.suppliers||[]).some(v=>v.name===row.source&&v.type!=="Warehouse"))bad("Choose a registered external supplier.");
+  }
+ }
+}
 function cleanState(raw,prior,masters,admin){
  const x=dict(raw),before=new Map(prior.events.map(v=>[v.id,v]));
  const plans=admin?unique(array(x.plans,270).map(p=>{
@@ -859,6 +877,7 @@ async function standaloneCCLG(request,env,session,access,path){
   const kind=select(input.kind,["CCLG","Linen","Furniture","Ice"],"CCLG"),prior=row?JSON.parse(row.payload):null;
   if(prior&&(prior.kind||"CCLG")!==kind)return fail("INVALID_CCLG_ORDER_TYPE");
   const cclg=cleanOrder(input.cclg,kind);
+  if(cclg?.customLines?.length)return fail("FINANCE_CUSTOM_EXTRAS_REQUIRE_LINKED_EVENT");
   if(!cclg||Object.keys(cclg.sessions).some(name=>!sessions.some(s=>s.name===name)))return fail("INVALID_CCLG_ORDER");
   if(id&&input.expectedRevision!==row.revision)return fail("REVISION_CONFLICT",409);
   const [ccMasters,ccRecord]=await Promise.all([masterData(db),stored(db)]);
@@ -1241,6 +1260,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     const next=cleanEvent(staffingGuard({...raw,plannerId:access.role==="Planner"?session.planner_contact_id||"":raw.plannerId,cclg:undefined,linen:undefined},null,session),null,admin,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     if(next.manualNo&&rec.data.events.some(e=>String(e.no||"").toLowerCase()===String(next.no||"").toLowerCase()))return fail("EVENT_NUMBER_IN_USE");
+    if(["cclg","linen","furniture","ice"].some(k=>next[k]?.customLines?.length))bad("Save the linked event before adding finance extras.");
     next.ownerAccountId=session.id;
     if(!next.manualNo){next.no="";for(let n=1;!next.no;n++)if(!rec.data.events.some(e=>String(e.no||"")===String(n)))next.no=String(n);}
     data.events=[...rec.data.events,next];
@@ -1275,6 +1295,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(!venueAssignmentAllowed(rec.data,saved.venueId,old,saved.date))bad("VENUE_ARCHIVED");
     if(saved.manualNo&&String(saved.no||"").toLowerCase()!==String(old.no||"").toLowerCase()&&rec.data.events.some(e=>e.id!==old.id&&String(e.no||"").toLowerCase()===String(saved.no||"").toLowerCase()))bad("That event number already exists across Ragasaan events.");
     if(!saved.manualNo)saved.no=old.no;
+    await validateChangedFinanceCustomOrders(db,saved,old,masters);
     const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
     const result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,JSON.stringify(data),session.id,masters.splitContext):stateWrite(db,rec,JSON.stringify(data),session.id)).run();
     if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
@@ -1283,7 +1304,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  }
  if(eventPath&&method==="GET"){
    const data=await getPlanningEvent(db,eventPath[1]);if(!data)return fail("PLANNING_EVENT_NOT_FOUND",404);
-   if(admin)return json({ok:true,...data});
+   if(admin)return json({ok:true,...data,financeExtraDemand:(await readOperationalExtras(db,data.event.id)).filter(x=>x.target==="Drinks")});
    if(access.role!=="Planner"||access.exclusive)return fail("ROLE_FORBIDDEN",403);
    if(!plannerOwnsEvent(session,data.event))return fail("PLANNING_EVENT_NOT_FOUND",404);
    const financeExtraDemand=(await readOperationalExtras(db,data.event.id)).filter(x=>x.target==="Drinks");
@@ -1358,6 +1379,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   });
   masters.splitContext=await splitContext(db,rec,masters,raw.state.events||[]);
   data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin);
+  for(const e of data.events)await validateChangedFinanceCustomOrders(db,e,before.get(e.id),masters);
   if(masters.splitContext?.validated.size&&(changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles).length||JSON.stringify(rec.data.cclgRules||{})!==JSON.stringify(data.cclgRules||{})))bad("Save master settings separately before finalising split CCLG.");
   venueChanges=changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles);
   if(admin&&venueChanges.length){
