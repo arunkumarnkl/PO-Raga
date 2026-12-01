@@ -147,7 +147,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   // Session bar timings are server-managed through the revision-checked shared timing endpoint.
   ...(Array.isArray(old?.barSessionTimings)?{barSessionTimings:old.barSessionTimings}:{}),
   staffNote:txt(x.staffNote,240),staffing:{...(plannerPay?{plannerPay}:{}),teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),
-    managerAssignments:unique(array(s.managerAssignments??old?.staffing?.managerAssignments,20).map(a=>({managerId:optionalKey(a.managerId),managerShift:select(a.managerShift,["Single","Double"],"Single")})).filter(a=>a.managerId),a=>a.managerId),
+    managerAssignments:unique(array(s.managerAssignments??old?.staffing?.managerAssignments,20).map(a=>({managerId:optionalKey(a.managerId),managerShift:select(a.managerShift,["Single","Double"],"Single"),...(a.financeExtraId?{financeExtraId:txt(a.financeExtraId,64),financeExtraRevision:a.financeExtraRevision}:{})})).filter(a=>a.managerId),a=>a.managerId),
     roleAgencies:Object.fromEntries(Object.entries(dict(s.roleAgencies??old?.staffing?.roleAgencies)).filter(([k])=>E.STAFF.includes(E.canonicalStaffRole(k))).map(([k,v])=>[E.canonicalStaffRole(k),optionalKey(v)])),
     chefAssignments:array(s.chefAssignments??old?.staffing?.chefAssignments,50).map(a=>({agencyId:optionalKey(a.agencyId),name:txt(a.name,90),count:q(a.count,1000),shift:select(a.shift,["Single","Double"],"Single")})).filter(a=>a.count),
     status:status("staffing",s.status,old?.staffing?.status,"To plan"),
@@ -282,6 +282,12 @@ function preserveStaffingDirectory(prior,incoming,explicit){
 }
 
 async function validateChangedFinanceStaff(db,event,old,masters){
+ const managerRows=(event.staffing?.managerAssignments||[]).filter(r=>r.financeExtraId),oldManagers=(old?.staffing?.managerAssignments||[]).filter(r=>r.financeExtraId);
+ if(JSON.stringify(managerRows)!==JSON.stringify(oldManagers)){
+  const demand=await readOperationalExtras(db,event.id),totals=new Map(),profiles=[...(masters.staffRecords||[]).filter(r=>r.role==="Event Manager"),...(masters.teams||[]).flatMap(t=>t.managerProfiles||[])];
+  if(oldManagers.some(r=>!managerRows.some(x=>x.financeExtraId===r.financeExtraId&&x.managerId===r.managerId)))bad("Existing Finance manager allocation requires cancellation review.");
+  for(const r of managerRows){const x=demand.find(x=>x.extraId===r.financeExtraId&&x.key==="staff:Event Manager"&&x.status==="Confirmed"&&x.revision===r.financeExtraRevision);if(!x||!profiles.some(p=>p.id===r.managerId)||r.managerId===event.staffing.managerId)bad("Review approved Finance manager allocation and named profile.");const n=(totals.get(x.extraId)||0)+1;if(n>x.quantity)bad("Finance manager quantity exceeds approved extra.");totals.set(x.extraId,n);}
+ }
  const rows=event.financeStaffShifts||[],prior=old?.financeStaffShifts||[];
  if(JSON.stringify(rows)===JSON.stringify(prior))return;
  if(new Set(rows.map(r=>r.financeExtraId)).size!==rows.length)bad("Duplicate finance staff allocation.");
@@ -1331,7 +1337,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(!venueAssignmentAllowed(rec.data,saved.venueId,old,saved.date))bad("VENUE_ARCHIVED");
     if(saved.manualNo&&String(saved.no||"").toLowerCase()!==String(old.no||"").toLowerCase()&&rec.data.events.some(e=>e.id!==old.id&&String(e.no||"").toLowerCase()===String(saved.no||"").toLowerCase()))bad("That event number already exists across Ragasaan events.");
     if(!saved.manualNo)saved.no=old.no;
-    await validateChangedFinanceStaff(db,saved,old,{...masters,teams:rec.data.teams});
+    await validateChangedFinanceStaff(db,saved,old,{...masters,teams:rec.data.teams,staffRecords:rec.data.staffRecords});
     await validateChangedFinanceCustomOrders(db,saved,old,masters);
     const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
     const result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,JSON.stringify(data),session.id,masters.splitContext):stateWrite(db,rec,JSON.stringify(data),session.id)).run();
@@ -1416,7 +1422,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   });
   masters.splitContext=await splitContext(db,rec,masters,raw.state.events||[]);
   data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin);
-  for(const e of data.events){await validateChangedFinanceStaff(db,e,before.get(e.id),{...masters,teams:data.teams});await validateChangedFinanceCustomOrders(db,e,before.get(e.id),masters);}
+  for(const e of data.events){await validateChangedFinanceStaff(db,e,before.get(e.id),{...masters,teams:data.teams,staffRecords:data.staffRecords});await validateChangedFinanceCustomOrders(db,e,before.get(e.id),masters);}
   if(masters.splitContext?.validated.size&&(changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles).length||JSON.stringify(rec.data.cclgRules||{})!==JSON.stringify(data.cclgRules||{})))bad("Save master settings separately before finalising split CCLG.");
   venueChanges=changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles);
   if(admin&&venueChanges.length){
