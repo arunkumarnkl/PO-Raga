@@ -1,3 +1,4 @@
+import {readOperationalExtras} from "./finance-extra-operational.mjs";
 import {kitchenRequirementsRoute} from './review22-kitchen-requirements.mjs';
 import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
@@ -5,7 +6,7 @@ import {pettyCashRoute} from "./review22-petty-cash.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
-import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection} from "./review22-staffing.mjs";
+import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
@@ -306,6 +307,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const row=await db.prepare("SELECT revision,status,payload FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'").bind(eventId).first();
   const plan=row?{...JSON.parse(row.payload),revision:row.revision,status:row.status}:null;
   const legacy=legacyKitchenStaffing(found.event);
+  const financeKitchenDemand=kitchenExtraDemand(await readOperationalExtras(db,eventId));
   if(financeView){
    const view=financeLabourView(found.event,plan,found.data.teams||[],found.data.staffRecords||[],(await loadLookupMasters(db)).contacts||[]);
    const basis=await labourBasis(found.event,view.labour,plan?.revision||0);
@@ -330,14 +332,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,eventId,...view,basis,editable:!finalise,record:{revision:(stored?.revision||0)+1,status,stale:false,...JSON.parse(payload)}});
   }
   if(method==="GET"){
-   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,agencies:kitchenAgencyOptions(found.data.teams||[]),chefs:chefProfiles(found.data.staffRecords||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
+   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[]),chefs:chefProfiles(found.data.staffRecords||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!kitchenView||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);
   if(row?.status==="finance_finalised")return fail("STAFFING_FINANCE_FINALISED",409);
   const input=await body(request);
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(row?.revision||0)||input.planningRevision!==found.planningRevision)return fail("REVISION_CONFLICT",409);
-  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[],found.data.staffRecords||[]);}catch(e){return fail(e.message);}
+  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[],found.data.staffRecords||[]);validateKitchenExtraAllocations(cleaned.rows,plan?.rows,financeKitchenDemand,cleaned.status);}catch(e){return fail(e.message);}
   const legacyAcknowledged=hasLegacyKitchenStaffing(legacy)?input.legacyAcknowledged===true:false;
   if(hasLegacyKitchenStaffing(legacy)&&!legacyAcknowledged&&cleaned.status==="confirmed")return fail("LEGACY_KITCHEN_REVIEW_REQUIRED",409);
   const payload=JSON.stringify({rows:cleaned.rows,legacyAcknowledged});
@@ -347,7 +349,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    db.prepare("INSERT OR IGNORE INTO r22_staffing_plans(event_id,department,revision,status,payload,updated_by) SELECT ?,'kitchen',1,?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(eventId,cleaned.status,payload,session.id,stamp);
   const result=await db.batch([write,db.prepare("INSERT INTO r22_audit(id,actor_id,record_type,record_id,action) SELECT ?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"staffing",eventId,"kitchen_saved")]);
   if(!result[0]?.meta?.changes)return fail("REVISION_CONFLICT",409);
-  return reply({ok:true,eventId,plan:{...JSON.parse(payload),revision:(row?.revision||0)+1,status:cleaned.status},planningRevision:stamp});
+  return reply({ok:true,eventId,plan:{...JSON.parse(payload),revision:(row?.revision||0)+1,status:cleaned.status},planningRevision:stamp,financeExtraDemand:financeKitchenDemand});
  }
  if(path==="/api/ops/event-queue"&&method==="GET")return eventQueue(db,session,access,kitchen);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
