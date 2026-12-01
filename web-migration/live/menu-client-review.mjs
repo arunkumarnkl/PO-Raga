@@ -228,7 +228,17 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
   permissions=x.permissions===undefined?settings.permissions:normalizePortalPermissions(x.permissions);
   if(x.action==='create'&&JSON.stringify(permissions)!==JSON.stringify(settings.permissions))throw Error('SAVE_PORTAL_PERMISSIONS_FIRST');
   model.portal=portalEventDetails(JSON.parse(row.sheet_payload));
- }else if(x.permissions!==undefined)throw Error('INVALID_PORTAL_PERMISSIONS');}catch(e){return error(e.message,409);}
+ }else{
+  if(x.permissions!==undefined)throw Error('INVALID_PORTAL_PERMISSIONS');
+  // Old narrow review/selection link types cannot bypass saved restrictive settings.
+  if(x.action==='create'&&authorizedPlanningRevision!==undefined){
+   portalPlanning=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first();
+   if(!portalPlanning||portalPlanning.revision!==authorizedPlanningRevision)throw Error('PORTAL_SETTINGS_CONFLICT');
+   const event=JSON.parse(portalPlanning.payload).events.find(e=>e.id===eventId);
+   if(!event)throw Error('EVENT_NOT_FOUND');
+   if(JSON.stringify(eventPortalSettings(event).permissions)!==JSON.stringify(normalizePortalPermissions()))throw Error('USE_CONFIGURED_CLIENT_PORTAL');
+  }
+ }}catch(e){return error(e.message,409);}
  let catalogueHash;
  if(x.shareCatalogue!==undefined&&typeof x.shareCatalogue!=='boolean')return error('INVALID_CLIENT_REQUEST',400);
  if(x.shareCatalogue===true&&(!permissions||portalCanRequest({permissions},'food'))){try{const catalogue=await clientCatalogue(db,true);if(!catalogue.length)throw Error('empty');catalogueHash=await clientTokenHash(JSON.stringify(catalogue));if(x.action==='preview')model.catalogue=catalogue;}catch{return error('CLIENT_CATALOGUE_UNAVAILABLE',409);}}
