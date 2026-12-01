@@ -314,6 +314,7 @@ function cleanStaffMatrix(raw={}){
   return [key,Math.round(n*100)/100];
  }));
  if(matrix.barSecondGuests<=matrix.barFirstGuests||matrix.barFirstCount<1||matrix.barSecondCount<matrix.barFirstCount||matrix.barSecondCount>1000)throw Error("Enter increasing bar guest thresholds and positive staffing counts up to 1,000.");
+ if(raw.ratioOptions!==undefined)matrix.ratioOptions=cleanStaffRatioOptions(raw.ratioOptions);
  return matrix;
 }
 function actualShift(row){
@@ -340,19 +341,39 @@ function staffRatioKey(session,basis){
  if(!["breakfast","lunch","reception","dinner"].includes(name)||!Object.hasOwn(staffRatioOptions,basis))return "";
  return "staffRatio"+name[0].toUpperCase()+name.slice(1)+(basis==="tables"?"Tables":"Guests");
 }
-function cleanStaffRatios(raw={}){
+function validStaffRatio(value,basis){
+ if(typeof value!=="string"||!/^([1-9][0-9]{0,2}):([1-9][0-9]{0,3})$/.test(value))return false;
+ const [a,b]=value.split(":").map(Number);
+ return a<=b&&a<=100&&b<=(basis==="tables"?100:1000);
+}
+function cleanStaffRatioOptions(raw={}){
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Invalid Admin ratio options");
+ const out={};
+ for(const session of ["Breakfast","Lunch","Reception","Dinner"])for(const basis of ["guests","tables"]){
+  const key=staffRatioKey(session,basis);
+  const input=raw[key]??staffRatioOptions[basis];
+  if(!Array.isArray(input)||input.length<1||input.length>30||input.some(v=>!validStaffRatio(v,basis)))throw Error("Enter 1–30 valid staff: "+basis+" ratios for "+session);
+  out[key]=[...new Set(input)];
+ }
+ return out;
+}
+function sessionStaffRatioOptions(matrix,session,basis){
+ const key=staffRatioKey(session,basis);
+ return matrix?.ratioOptions?.[key]||staffRatioOptions[basis]||[];
+}
+function cleanStaffRatios(raw={},matrix,previous={}){
  const out={};
  for(const session of ["Breakfast","Lunch","Reception","Dinner"])for(const basis of ["guests","tables"]){
   const key=staffRatioKey(session,basis),v=raw[key];
   if(v==null||v==="")continue;
-  if(!staffRatioOptions[basis].includes(v))throw Error("Invalid session staffing ratio");
+  if(!validStaffRatio(v,basis)||(!sessionStaffRatioOptions(matrix,session,basis).includes(v)&&previous[key]!==v))throw Error("Invalid or unavailable session staffing ratio");
   out[key]=v;
  }
  return out;
 }
 function staffRatioOverride(opts,session,basis,quantity){
  const key=staffRatioKey(session,basis),ratio=key?opts[key]||"":"";
- if(!staffRatioOptions[basis].includes(ratio))return null;
+ if(!validStaffRatio(ratio,basis))return null;
  const [a,b]=ratio.split(":").map(Number);
  return {staff:Math.ceil(quantity*a/b),ratio};
 }
@@ -468,6 +489,6 @@ function suggestedShift(e,kind,count){
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,staffRatioOptions,staffRatioKey,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);
