@@ -58,6 +58,7 @@ import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,crea
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
+import {financeExtraCatalog,resolveExtraLink,projectExtraDemand} from "./finance-extra-operational.mjs";
 import {records} from "./po-engine.mjs";
 import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
 
@@ -211,7 +212,7 @@ const canKitchenEdit=(session,a,k)=>a.role==="OPM"||(k&&permitted(session,"kitch
 const canPlannerEdit=(session,a,event)=>permitted(session,"eventSheets","edit")&&(a.role==="OPM"||(a.role==="Planner"&&plannerOwnsEvent(session,event)));
 async function body(request){try{return await request.json()}catch{return null}}
 function cleanExtra(x){
- if(!obj(x)||!["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"].includes(x.category)||
+ if(!obj(x)||!["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","CCLG","Linen","Furniture","Ice","Equipment","Other"].includes(x.category)||
   !text(x.description,180)||!positive(x.quantity,10000)||!positive(x.units,10000)||
   !whole(x.unitCostPence)||!whole(x.unitSalePence)||![0,500,2000].includes(x.vatBasisPoints)||text(x.note||"",1000)===null)return null;
  if(!Number.isSafeInteger(x.quantity*x.units*x.unitSalePence)||!Number.isSafeInteger(x.quantity*x.units*x.unitCostPence))return null;
@@ -1384,7 +1385,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  }
  // Use the same ordered commercial snapshot for preview and guarded release.
  // Client status and billing changes do not alter the amount being handed over.
- const extraSnapshotSQL="SELECT COALESCE(json_group_array(json_array(id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points)), '[]') FROM (SELECT * FROM ops_finance_extras WHERE event_id=? ORDER BY id)";
+ const extraSnapshotSQL="SELECT COALESCE(json_group_array(json(CASE WHEN operational_key=\'\' THEN json_array(id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points) ELSE json_array(id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,operational_key,operational_target) END)), \'[]\') FROM (SELECT * FROM ops_finance_extras WHERE event_id=? ORDER BY id)";
  if(path==="/api/ops/finance/extras-release"&&method==="POST"){
   const x=await body(request),id=x?.eventId,found=await eventContext(db,session,access,id,kitchen);
   if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
@@ -1399,16 +1400,17 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!found||!(isFinance(access)||canPlannerEdit(session,access,found.event)))return fail("EVENT_NOT_FOUND",404);
   if(method==="GET"){
    const rows=await db.prepare("SELECT * FROM ops_finance_extras WHERE event_id=? ORDER BY created_at DESC,id").bind(id).all();
-   const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points]));
+   const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points,...(e.operational_key?[e.operational_key,e.operational_target]:[])]));
    const saved=await db.prepare("SELECT fingerprint,released_at FROM r22_extra_charge_releases WHERE event_id=?").bind(id).first();
    const release={fingerprint,status:saved?saved.fingerprint===fingerprint?"Released to Finance":"Needs review":list.length?"Draft / not released":"No extras",releasedAt:saved?.released_at||null,canRelease:canPlannerEdit(session,access,found.event)&&list.length>0};
-   return reply({ok:true,extras:list,release});
+   return reply({ok:true,extras:list,release,catalog:canPlannerEdit(session,access,found.event)?await financeExtraCatalog(db):[],operationalDemand:projectExtraDemand(list)});
   }
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request),extra=cleanExtra(x);if(!extra)return fail("INVALID_ADDITION");
+  let link;try{link=resolveExtraLink(x.operationalKey,x.operationalKey?await financeExtraCatalog(db):[]);}catch(error){return fail(error.message);}
   const rid=crypto.randomUUID();
-  await db.prepare("INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,note,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
-   .bind(rid,id,extra.category,extra.description,extra.quantity,extra.units,extra.unitCostPence,extra.unitSalePence,extra.vatBasisPoints,extra.note,session.id,session.id).run();
+  await db.prepare("INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,note,created_by,updated_by,operational_key,operational_target) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(rid,id,extra.category,extra.description,extra.quantity,extra.units,extra.unitCostPence,extra.unitSalePence,extra.vatBasisPoints,extra.note,session.id,session.id,link?.key||"",link?.target||"").run();
   await audit(db,id,"finance-extra",rid,"created",session.id,{category:extra.category,description:extra.description});
   return reply({ok:true,id:rid,status:"Draft"},201);
  }
@@ -1424,8 +1426,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(changingValues){
    if(!canPlannerEdit(session,access,found.event)||old.client_status==="Accepted"||old.billing_status!=="Unbilled")return fail("APPROVED_EXTRA_LOCKED",409);
    const v=cleanExtra(x.values);if(!v)return fail("INVALID_ADDITION");
-   const res=await db.prepare("UPDATE ops_finance_extras SET category=?,description=?,quantity=?,units=?,unit_cost_pence=?,unit_sale_pence=?,vat_basis_points=?,note=?,client_status='Draft',revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=?")
-    .bind(v.category,v.description,v.quantity,v.units,v.unitCostPence,v.unitSalePence,v.vatBasisPoints,v.note,session.id,old.id,old.revision).run();
+   let link={key:old.operational_key,target:old.operational_target};if(Object.hasOwn(x.values,"operationalKey"))try{link=resolveExtraLink(x.values.operationalKey,x.values.operationalKey?await financeExtraCatalog(db):[]);}catch(error){return fail(error.message);}
+   const res=await db.prepare("UPDATE ops_finance_extras SET category=?,description=?,quantity=?,units=?,unit_cost_pence=?,unit_sale_pence=?,vat_basis_points=?,note=?,operational_key=?,operational_target=?,client_status='Draft',revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=?")
+    .bind(v.category,v.description,v.quantity,v.units,v.unitCostPence,v.unitSalePence,v.vatBasisPoints,v.note,link?.key||"",link?.target||"",session.id,old.id,old.revision).run();
    if(!res.meta?.changes)return fail("REVISION_CONFLICT",409);
   }else{
    if(!isFinance(access))return fail("FINANCE_APPROVAL_REQUIRED",403);
