@@ -60,3 +60,19 @@ export function projectPortalPermissions(model,permissions){
  if(p.drinks==="hidden")delete result.drinks;
  return result;
 }
+
+ // Settings are event-scoped, separate from the material Event Sheet revision.
+ export function eventPortalSettings(event){
+  const stored=event?.clientPortalSettings;
+  if(stored===undefined)return {revision:0,permissions:normalizePortalPermissions()};
+  if(!stored||!Number.isSafeInteger(stored.revision)||stored.revision<1)throw Error("INVALID_PORTAL_SETTINGS");
+  return {revision:stored.revision,permissions:normalizePortalPermissions(stored.permissions)};
+ }
+ export function updateEventPortalSettings(event,expectedRevision,input){
+  const current=eventPortalSettings(event);
+  if(expectedRevision!==current.revision)throw Error("PORTAL_SETTINGS_CONFLICT");
+  const permissions=normalizePortalPermissions(input);
+  if(JSON.stringify(permissions)===JSON.stringify(current.permissions))return {event,settings:current,changed:false};
+  const settings={revision:current.revision+1,permissions};
+  return {event:{...event,clientPortalSettings:settings},settings,changed:true};
+ }
