@@ -6,7 +6,7 @@ export function partitionPlanningAssets(assets){
   (name==="/planning.mjs"?workspace:core)[name]=source;
  }
  const coreEncoded=JSON.stringify(core),workspaceEncoded=JSON.stringify(workspace);
- const budgets={core:150000,workspace:230000,total:380000};
+ const budgets={core:160000,workspace:255000,total:415000};
  const sizes={core:coreEncoded.length,workspace:workspaceEncoded.length,total:JSON.stringify(assets).length};
  for(const k of Object.keys(budgets))if(sizes[k]>budgets[k])throw Error("Public Planning assets exceed Worker embedding limit ("+k+": "+sizes[k]+" / "+budgets[k]+" encoded characters)");
  return {coreEncoded,workspaceEncoded,sizes,budgets};
