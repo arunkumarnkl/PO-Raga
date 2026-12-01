@@ -546,7 +546,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const extra=!options.some(v=>v.id===savedVenue)&&savedVenue?opt(savedVenue,e.venue+" · current",savedVenue):"";
   const masterDate=details.date??e.date??"";
   return '<section class="ops-work-panel ops-event-master"><details open><summary>Editable Event Information &amp; Meal Guest Counts</summary>'+
-   '<p class="ops-work-note">Any changes to date, venue, meal sessions or guest numbers must be synchronised to Weekly Planning. Linked Drinks / CCLG POs will be flagged for review; existing orders are never overwritten.</p>'+
+   '<p class="ops-work-note">Linked to Weekly Planning.</p>'+
    '<div class="ops-work-fields"><label>Event date<input type="date" name="eventDate" value="'+esc(masterDate)+'" required></label>'+
    '<label>Event number<input name="eventNumber" maxlength="48" value="'+esc(details.eventNo??e.no??"")+'" placeholder="Auto-generated if blank"></label>'+
    '<label>Event title<input name="eventTitle" maxlength="100" value="'+esc(details.title??e.title??"")+'"></label>'+
@@ -559,7 +559,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<datalist id="ops-event-session-master">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés","Main Course"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
    table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-event-session","+ Add meal / session",false]])+'</div>'+
-   '<p class="ops-work-note">PAX is editable for each meal separately. Repeated guests across meals must not be added together as one unique guest total.</p>'+
+   '<p class="ops-work-note"></p>'+
    '</details></section>';
  }
  function readEventMasterForm(form){
@@ -661,7 +661,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const barReview=barRows.length?'<details><summary>Meal-wise bar opening &amp; closing</summary><p class="ops-work-note">Optional per-session bar service. No bar service is assumed from a package or meal. Legacy event-wide bar opening: '+esc(timing.eventBar?.opening||"Not set")+' · closing: '+esc(timing.eventBar?.closing||"Not set")+'. These legacy values and actual shifts remain unchanged. Review staffing and issued documents separately.</p>'+table(["Session","Hall","Planning","Itinerary","Review","Opening / closing"],barRows)+'</details>':"";
   const timingReview=timingRows.length?'<details><summary>Shared timing review (saved values)</summary><p class="ops-work-note">Compare saved Planning and itinerary values. All six standard meals can be saved to both draft records. Save other Event Sheet changes first. For conflicts, enter both confirmed times; select +1 day for a finish after midnight. Dinner service is separate from main course and clearance. Overnight downstream calculations and issued document reissue still require review.</p>'+table(["Meal","Hall","Planning","Itinerary","Review","Confirmed start / finish"],timingRows)+'<p role="status" data-shared-timing-status></p></details>':"";
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
-   '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
+   '<p class="ops-work-note"></p>'+
    '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingNotices+timingReview+barReview+
    '<details><summary>Chronological run sheet (saved preview)</summary><div data-ops-chronology>'+chronologyMarkup(e,state.sheet?.sheet)+'</div></details>'+
    (state.sheet?.event?.id===e.id?drinksReconciliationMarkup(e,source,state.savedDrinksEventId===e.id?state.savedDrinksInfo:null):"")+
@@ -820,12 +820,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<div class="ops-menu-add-dish" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center"><input type="search" data-ops-dish-filter placeholder="Filter dishes…" aria-label="Search Menu Studio master dishes" style="min-width:0;max-width:100%"><select data-ops-dish-select aria-label="Choose master dish" style="min-width:0;max-width:100%">'+menuDishOptions(state.dishCatalog).html+'</select><small data-ops-dish-count style="flex-basis:100%">'+esc(state.dishCatalog.length?"Showing up to 80 of "+state.dishCatalog.length+" dishes. Type to filter.":"No active master dishes — ask Admin to import the master.")+'</small>'+
    '<button type="button" data-ops-action="add-dish" data-index="'+i+'" title="Add matching master dish to this course">Add dish</button></div></td>'+
    '<td><button type="button" data-ops-action="remove-menu" data-index="'+i+'" aria-label="Remove course">×</button></td></tr>');
-  let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+'<div class="ops-work-actions"><button type="button" data-ops-action="queue-back">← All Event Sheets</button></div>'+tools()+eventBanner()+
+  let out=header("Event Sheet","")+'<div class="ops-work-actions"><button type="button" data-ops-action="queue-back">← All Event Sheets</button></div>'+tools()+eventBanner()+
    (state.sheet?.source&&sheet.status!=="Final"?reusePastEventSheet():"")+
    '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>'+
    '<section class="ops-work-panel" data-event-print-options><h3>Print / Save PDF · Event Sheet versions</h3><div class="ops-work-actions">'+
    [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
-   '<button type="button" data-ops-action="print-menu-formats">Menu / Label Print Studio</button></div><p class="ops-work-note">'+(sheet.revision>0?'Prints the saved revision. Save changes first. Operations preview is limited to overview and run sheet until final approval. Staffing handover requires both approvals.':'Save the Event Sheet to enable its PDF versions.')+'</p></section>';
+   '<button type="button" data-ops-action="print-menu-formats">Menu / Label Print Studio</button></div><p class="ops-work-note">'+(sheet.revision>0?'Prints saved information. Final handover requires both approvals.':'Save before printing.')+'</p></section>';
   const history=state.sheet?.source?.releaseHistory;
   if(history?.releases?.length){
    const releaseRows=history.releases.map(r=>'<tr><td>'+esc(r.revision)+'</td><td>'+esc(r.provenance==="legacy-capture"?"Legacy capture":"At final approval")+'</td><td>'+esc(r.capturedAt?new Date(r.capturedAt*1000).toLocaleString("en-GB",{timeZone:"Europe/London"}):"")+'</td><td><button type="button" data-ops-action="preview-archived-release" data-release-revision="'+esc(r.revision)+'">View saved revision</button></td></tr>');
@@ -837,14 +837,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    out+='<section class="ops-work-panel" data-event-amendment><details><summary>Amendment draft — approved revision '+esc(amend.baseRevision)+'</summary><p class="ops-work-note">Current approved service revision remains active. This separate proposal supports existing itinerary rows and run-sheet notes. Record planner approval and verified external client acceptance for the saved proposal. Run-sheet notes and eligible same-day Breakfast/Lunch timings may release automatically after both approvals and dependency checks. Other timing changes remain held. Issued documents are not automatically reissued.</p>'+(amend.stale?'<p>Approved base has changed. This proposal is locked pending reconciliation.</p>':'<label>Reason for proposed change<input data-amend-reason maxlength="500" value="'+esc(amend.reason||"")+'"></label>'+table(["Start","Finish","Activity","Meal / hall","Instructions"],amendRows)+'<label>Proposed run-sheet notes<textarea data-amend-notes maxlength="1800" rows="3">'+esc(amend.runSheet||"")+'</textarea></label><button type="button" data-ops-action="save-event-amendment">Save amendment draft</button><p data-amend-status role="status">'+(amend.revision?'Draft revision '+esc(amend.revision):'Not saved')+'</p><div data-amend-timing-preview>'+amendmentTimingPreviewMarkup(amend)+'</div><div data-amend-approval>'+amendmentApprovalMarkup(amend)+'</div>')+'</details></section>';
   }
   // Venue reuse is rendered beside the Event Sheet heading above.
-  if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration · Event and menu review</h3><p>Share the saved Event Sheet and menu declarations before either approval. The link expires within seven days or at event completion. Share the access code separately from the link. Client responses are evidence; verify identity and acceptance before approving. Share only with the verified intended recipient. On staging use test data only.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-drinks","Create menu + drinks selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
+  if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration</h3><p>Share links only with the verified client. Send the access code separately.</p><div class="ops-work-actions">'+buttons([["client-review-create","Create client review link",false],["client-review-select","Create menu selection link",false],["client-review-drinks","Create menu + drinks selection link",false],["client-review-receipts","View client responses",false],["client-review-revoke","Revoke review links",false]])+'</div><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
-  out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Approve the exact saved menu with the Event Sheet; use Print Studio to verify an approved snapshot before printing.</p>';
-  out+='<section class="ops-work-panel" data-event-main-form><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
+  out+='<p class="ops-work-note">Save changes before opening Menu Studio.</p>';
+  out+='<section class="ops-work-panel" data-event-main-form><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note"></p><form data-ops-form="event">'+
    '<div class="ops-work-fields"><label>Event type<select name="eventType" required aria-label="Choose event type">'+opt("","Choose event type",eventType)+EVENT_TYPES.map(t=>opt(t,t,eventType)).join("")+'</select></label>'+
    '<div class="ops-event-template-controls"><strong data-ops-event-type-desc>'+esc(eventType?eventTypeDescription(eventType):"Select an event type to receive suggested activities")+'</strong>'+
-   '<button type="button" data-ops-action="apply-event-template" class="secondary">Apply suggested itinerary &amp; hall setup</button>'+
-   '<small>Only itinerary and hall setup rows are replaced. Saved POs, suppliers and staffing are unaffected.</small></div></div>'+
+   '<button type="button" data-ops-action="apply-event-template" class="secondary">Apply Template</button>'+
+   '<small></small></div></div>'+
    '<div class="ops-work-fields" data-ops-couple-fields'+(["Wedding","Sangeet","Engagement"].includes(eventType)?"":' hidden')+'><label>Bride name<input name="brideName" maxlength="90" value="'+esc(d.brideName??e.brideName??"")+'"></label>'+
    '<label>Groom name<input name="groomName" maxlength="90" value="'+esc(d.groomName??e.groomName??"")+'"></label></div>'+
    '<div class="ops-work-fields"><label class="ops-work-full">Menu Card welcome message / host note<textarea name="welcomeNote" rows="2" placeholder="Welcome to our celebration / event …">'+esc(d.welcomeNote||"")+'</textarea></label>'+
@@ -853,17 +853,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<details class="ops-work-advanced"><summary>Advanced print wording (optional)</summary><p class="ops-work-note">Optional wording for the print designer; not a second wedding welcome message.</p><textarea name="printWording" rows="2" aria-label="Additional print wording">'+esc(d.printWording||"")+'</textarea></details>'+
    eventMasterEditor(e,d)+
    eventSheetLogistics(e,d,state.sheet?.source||{})+
-   '<section class="ops-work-panel" data-event-floor-only hidden><h3>Floor Plan — separate document</h3><div class="ops-work-fields"><label>Floor plan / drawing reference<input name="floorPlanRef" maxlength="400" placeholder="Existing file reference or document URL" value="'+esc(d.floorPlanRef||"")+'"></label><label>Seating plan / table chart reference<input name="seatingPlanRef" maxlength="400" placeholder="Existing file reference" value="'+esc(d.seatingPlanRef||"")+'"></label></div><p class="ops-work-note">References are stored as text. The saved floor plan is printed separately; no schematic is embedded in Event Sheet PDFs.</p>'+
+   '<section class="ops-work-panel" data-event-floor-only hidden><h3>Floor Plan — separate document</h3><div class="ops-work-fields"><label>Floor plan / drawing reference<input name="floorPlanRef" maxlength="400" placeholder="Existing file reference or document URL" value="'+esc(d.floorPlanRef||"")+'"></label><label>Seating plan / table chart reference<input name="seatingPlanRef" maxlength="400" placeholder="Existing file reference" value="'+esc(d.seatingPlanRef||"")+'"></label></div><p class="ops-work-note"></p>'+
    (state.sheet?.source&&sheet.status!=="Final"?renderSeatingEditor(e,d.seating||[],d.floorFixtures||[]):"")+
-   '<div class="ops-work-actions" data-floor-print-shortcuts>'+["floor","report","labels","numbers"].map((k,i)=>'<button type="button" data-ops-action="seating-print-'+k+'"'+((state.savedSeating?.length||k==="floor"&&state.savedFloorFixtures?.length)?'':' disabled')+'>'+["Print Floor Plan (A4)","Print Dietary Report","Print Dietary Labels","Print Table Numbers"][i]+'</button>').join("")+'</div><p class="ops-work-note">Independent prints use saved tables. Save floor plan changes first.</p>'+
-   (state.sheet?.source&&sheet.status!=="Final"?'<button type="submit" class="primary">Save Floor Plan (Event Sheet revision)</button>':"")+'</section>'+
-   '<h4>Meal / Course Setup</h4><p>Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search dishes from the Menu Studio master or type lines manually.</p>'+
+   '<div class="ops-work-actions" data-floor-print-shortcuts>'+["floor","report","labels","numbers"].map((k,i)=>'<button type="button" data-ops-action="seating-print-'+k+'"'+((state.savedSeating?.length||k==="floor"&&state.savedFloorFixtures?.length)?'':' disabled')+'>'+["Print Floor Plan (A4)","Print Dietary Report","Print Dietary Labels","Print Table Numbers"][i]+'</button>').join("")+'</div><p class="ops-work-note"></p>'+
+   (state.sheet?.source&&sheet.status!=="Final"?'<button type="submit" class="primary">Save Floor Plan</button>':"")+'</section>'+
+   '<h4>Meal / Course Setup</h4><p></p>'+
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
    '<datalist id="ops-menu-dishes">'+state.dishCatalog.map(x=>'<option value="'+esc(x.name)+'">'+esc([x.category,x.subcategory].filter(Boolean).join(" · "))+'</option>').join("")+'</datalist>'+
    table(["Session","Course","Serving style","Time","Selected dishes / master search",""],menuRows,"ops-event-menu-table")+
    '<div class="ops-work-actions">'+buttons([["add-menu","Add course",false]])+'<button type="submit" class="secondary" data-ops-menu-save="yes">Save menu draft</button></div><div data-ops-menu-review>'+designerReviewPanel()+'</div>'+
    '<section class="ops-work-subpanel"><h4>Client menu selection / confirmation</h4>'+
-   '<p class="ops-work-note">A legacy client menu-card link is not automatically authenticated by this app. Only explicitly mapped approved Menu Studio records can be proposed for draft import; their approval does not prove client acceptance.</p>'+
+   '<p class="ops-work-note"></p>'+
    '<p class="ops-work-source">'+esc(linked?.message||"No confirmed Menu Studio link for this Planning event.")+'</p>'+
    (linkedMenus.length?'<div class="ops-work-actions">'+buttons([["import-linked-menu","Import linked menu as draft ("+linkedMenus.length+" courses)",false]])+'</div>':"")+
    '<div class="ops-work-fields"><label>Client selection status<select name="clientMenuStatus">'+["Awaiting selection","Received - review","Planner verified","Finalised"].map(v=>opt(v,v,client.status||"Awaiting selection")).join("")+'</select></label>'+
@@ -879,22 +879,22 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label class="ops-work-full">Client tasting notes / feedback<textarea name="tastingClientNotes" rows="2">'+esc(tasting.clientNotes||"")+'</textarea></label>'+
    '<label class="ops-work-full">Planner follow-up / actions<textarea name="tastingFollowupNote" rows="2">'+esc(tasting.followupNote||"")+'</textarea></label></div></section>'+
    '<label class="ops-work-full">Special Chef / dietary instructions<textarea name="specialRequests" rows="2">'+esc(d.specialRequests||"")+'</textarea></label>'+
-   '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes">Save &amp; Sync to Weekly Planning</button><button type="submit" class="secondary">Save Event Sheet Draft (without syncing)</button></div></form>'+
+   '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes">Save</button></div></form>'+
    '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
    '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
   out+=seatingPrintControls(state.savedSeating||[],sheet.status,state.savedFloorFixtures||[]);
   const canVerifyClient=!!state.sheet?.source&&!!sheet.revision;
   out+='<section class="ops-work-panel"><h3>Event Sheet approval / department handover</h3>'+
-   '<p>Planner and Client must both approve the same material revision. Finance may review individually accepted extras earlier.</p>'+
+   '<p>Both approvals are required.</p>'+
    '<div class="ops-work-actions"><span>Planner: <strong>'+esc(sheet.plannerApproved?"Approved":"Pending")+'</strong></span>'+
    '<span>Client: <strong>'+esc(sheet.clientApproved?"Verified acceptance":"Pending")+'</strong></span></div>'+
-   (sheet.status==="Final"?'<p class="ops-work-note">Final revision locked; controlled amendment needed for future changes.</p>':
-   '<form data-ops-form="planner-approve"><button type="submit" class="secondary">Planner: Approve Current Revision</button></form>'+
-   (canVerifyClient?'<form data-ops-form="client-approve" class="ops-work-fields"><label>Client written acceptance evidence (reference / date)<input required maxlength="500" name="evidence" placeholder="Signed approval or dated email reference"></label><button type="submit">Verify Client Acceptance</button></form>':''))+'</section>';
+   (sheet.status==="Final"?'<p class="ops-work-note">Approved · Locked</p>':
+   '<form data-ops-form="planner-approve"><button type="submit" class="secondary">Planner Approval</button></form>'+
+   (canVerifyClient?'<form data-ops-form="client-approve" class="ops-work-fields"><label>Client approval reference<input required maxlength="500" name="evidence" placeholder="Signed approval or dated email reference"></label><button type="submit">Client Approval</button></form>':''))+'</section>';
   if(state.venuePrep?.fullHire){
    const v=state.venuePrep,existing=v.sheet?.data?.lines,lines=existing?.length?existing:v.calculated||[];
    out+='<section class="ops-work-panel"><h3>Venue Mis-en-place Sheet — Full Hire</h3>'+
-    '<p>Calculated from linked CCLG service quantities and product routing. Only venue-provided items are included; Warehouse/Supplier items remain in their dispatch or PO lists. Review before sending.</p>'+
+    '<p>Venue-provided items only.</p>'+
     '<form data-ops-form="venue-prep">'+table(["ID","Equipment","Meal breakdown","Hall","Venue prepare Qty","Instruction"],lines.map((row,i)=>
       '<tr data-venue-line="'+i+'" data-item="'+esc(row.itemId||"")+'">'+
       '<td>'+esc(row.itemId||"")+'</td><td><input name="item" maxlength="180" value="'+esc(row.item||"")+'"></td>'+
@@ -904,8 +904,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       '<td><input name="note" maxlength="500" value="'+esc(row.note||"")+'"></td></tr>'))+
     '<div class="ops-work-fields"><label>Venue Operations email (not yet sent)<input type="email" maxlength="180" name="recipient" value="'+esc(v.sheet?.recipient||"")+'" placeholder="Venue operations email"></label>'+
     '<label>Review status<select name="status">'+opt("Draft","Draft",v.sheet?.status||"Draft")+opt("Reviewed","Reviewed",v.sheet?.status||"Draft")+'</select></label>'+
-    '<button type="submit">Save Venue Mis-en-place Draft</button></div></form>'+
-    '<p class="ops-work-note">Email sending, recipient confirmation and document folder archiving are not enabled in this build.</p></section>';
+    '<button type="submit">Save</button></div></form>'+
+    '<p class="ops-work-note"></p></section>';
   }
   out+='<section class="ops-work-panel" data-extra-charge-panel><header class="ops-event-section-head"><h3>Extra charges / Post-contract extras</h3><div class="ops-section-release-actions"><span data-extra-release-status>'+esc(state.extraRelease?.status||"Not released")+'</span>'+(state.extraRelease?.canRelease?'<button type="button" data-ops-action="release-extra-charges"'+(state.extraRelease.status==="Released to Finance"?" disabled":"")+'>Complete &amp; Release</button>':"")+'</div></header>'+extrasTable()+
    '<form data-ops-form="extra" class="ops-work-fields">'+
@@ -916,8 +916,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label>Unit cost (£)<input required name="cost" type="number" step=".01" min="0" value="0"></label>'+
    '<label>Unit sale ex VAT (£)<input required name="sale" type="number" step=".01" min="0" value="0"></label>'+
    '<label>VAT rate<select name="vat">'+opt("2000","20%","2000")+opt("500","5%","2000")+opt("0","0%","2000")+'</select></label>'+
-   '<label>Notes<input name="note" maxlength="1000"></label><button class="primary" type="submit">Add proposed extra</button></form>'+
-   '<p class="ops-work-note">Original contract is not overwritten. Finance records client acceptance evidence and billing separately.</p></section>';
+   '<label>Notes<input name="note" maxlength="1000"></label><button class="primary" type="submit">Add Extra</button></form>'+
+   '<p class="ops-work-note"></p></section>';
   return out;
  }
  function extrasTable(){
@@ -1083,7 +1083,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   // Sheet handoff, never as a parallel copy of the saved designer draft.
   const table=root.querySelector('table.ops-event-menu-table');
   if(table){const tableWrap=table.closest('.ops-table-scroll')||table;const heading=[...root.querySelectorAll('h4')].find(n=>n.textContent==='Meal / Course Setup');
-   if(heading&&heading.parentElement===tableWrap.parentElement){const source=document.createElement('details');source.className='ops-menu-source';const label=document.createElement('summary');label.textContent='Initial Event Sheet menu source / repair';source.append(label);heading.before(source);let n=heading;while(n&&n!==tableWrap){const next=n.nextSibling;source.append(n);n=next;}source.append(tableWrap);const actions=source.nextElementSibling;if(actions?.classList.contains('ops-work-actions'))source.append(actions);}
+   if(heading&&heading.parentElement===tableWrap.parentElement){const source=document.createElement('details');source.className='ops-menu-source';const label=document.createElement('summary');label.textContent='Course Setup';source.append(label);heading.before(source);let n=heading;while(n&&n!==tableWrap){const next=n.nextSibling;source.append(n);n=next;}source.append(tableWrap);const actions=source.nextElementSibling;if(actions?.classList.contains('ops-work-actions'))source.append(actions);}
   }
   // Reuse the same fields and selectors. Never clone inputs or recreate the
   // form when moving between overview and the print-style document.
@@ -1109,7 +1109,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    // If the source panel could not be collapsed, retain every remaining field.
    for(const n of [...form.children])if(n.matches('section.ops-work-subpanel'))move(client,n);
    move(instructions,field('specialRequests')?.closest('label'));
-   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const preview=document.createElement('button');preview.type='button';preview.dataset.opsAction='print-event-sheet:planner';preview.textContent='Print saved preview';const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(preview,back);}
+   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const preview=document.createElement('button');preview.type='button';preview.dataset.opsAction='print-event-sheet:planner';preview.textContent='Print';const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(preview,back);}
    const title=document.createElement('div');title.className='ops-event-document-title';title.dataset.docPage='details';title.textContent='RAGASAAN · EVENT SHEET';
    const mainHeading=main.querySelector(':scope > h3');if(mainHeading)mainHeading.hidden=true;const mainNote=main.querySelector(':scope > p');if(mainNote)mainNote.hidden=true;
    form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,instructions,personal,client);
@@ -1134,9 +1134,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const dialog=document.createElement('dialog');dialog.className='ops-floor-studio-dialog';dialog.setAttribute('aria-label','Floor Plan Studio');
     const bar=document.createElement('header');const title=document.createElement('strong');title.textContent='Floor Plan Studio · '+(event()?.no||'Event');
     const close=document.createElement('button');close.type='button';close.textContent='Close studio';close.onclick=()=>{state.floorStudioOpen=false;dialog.close();};bar.append(title,close);
-    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan & Event Sheet draft';saveButton.formNoValidate=true;dialog.append(saveButton);}const printPlan=document.createElement('button');printPlan.type='button';printPlan.dataset.opsAction='seating-print-floor';printPlan.dataset.floorStudioPrint='';printPlan.textContent='Print saved Floor Plan (A4)';bar.append(printPlan);const studioStatus=document.createElement("p");studioStatus.dataset.floorStudioStatus="";studioStatus.setAttribute("role","status");studioStatus.setAttribute("aria-live","polite");dialog.insertBefore(studioStatus,editor);
+    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan';saveButton.formNoValidate=true;dialog.append(saveButton);}const printPlan=document.createElement('button');printPlan.type='button';printPlan.dataset.opsAction='seating-print-floor';printPlan.dataset.floorStudioPrint='';printPlan.textContent='Print saved Floor Plan (A4)';bar.append(printPlan);const studioStatus=document.createElement("p");studioStatus.dataset.floorStudioStatus="";studioStatus.setAttribute("role","status");studioStatus.setAttribute("aria-live","polite");dialog.insertBefore(studioStatus,editor);
     const open=document.createElement('button');open.type='button';open.textContent='Create / Edit Plan ↗';open.onclick=()=>{state.floorStudioOpen=true;dialog.showModal();};
-    const note=document.createElement('p');note.textContent='Session-wise schematic layout. Existing table positions are retained when adding missing capacity. Save changes before printing.';
+    const note=document.createElement('p');note.textContent='';
     dialog.addEventListener('cancel',()=>{state.floorStudioOpen=false;});floorContent.append(note,open,dialog);
     if(state.floorStudioOpen)queueMicrotask(()=>{if(dialog.isConnected&&!dialog.open)dialog.showModal();});
    }
@@ -1211,6 +1211,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const heading=make('div');heading.className='ops-wizard-step-header';
    const stepLabel=make('span'),stepName=make('h2');heading.append(stepLabel,stepName);content.prepend(heading);
    const footer=make('div');footer.className='ops-wizard-footer';const back=button('← Back'),next=button('Next →');footer.append(back,next);content.append(footer);
+   // Keep the action labels short; empty help text must not consume space.
+   for(const n of content.querySelectorAll('p,small'))if(!n.textContent.trim()&&!n.children.length&&!n.hasAttribute('role')&&!Object.keys(n.dataset).length)n.hidden=true;
    // Preserve direct menu actions and their existing click handlers.
    const shortcuts=make('div');shortcuts.className='ops-work-actions ops-wizard-food-actions';menu.textContent='Open Menu Studio (Pro)';allergens.textContent='Menu & allergens';shortcuts.append(menu,allergens);food?.prepend(shortcuts);
    if(printOptions&&!print.hidden)printOptions.append(print);
@@ -1932,7 +1934,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      if(!window.confirm("Complete and release "+m.label+(allUnits?" · all meal sessions / activities":unitKey?" · "+target.label:"")+" to "+m.departments.join(", ")+"? Preliminary planning only until both event approvals.")){status("Release cancelled. Any saved changes remain saved.");return;}status("Releasing section…");
      await call("/api/ops/event-sections/"+encodeURIComponent(id),"POST",{expectedRevision:p.revision,section,...(unitKey?{unitKey}:{}),...(allUnits?{allUnits:true,expectedUnits:m.units.map(u=>({key:u.key,hash:u.hash}))}:{}),expectedHash:target.hash,reason});
      if(!active())return;
-     await loadSectionProgress(root);status("Section released successfully. Final handover still requires both approvals.");say("Saved planning information released for the selected section/session.",true);
+     await loadSectionProgress(root);status("Released · final approvals required");say("Released",true);
     }catch(e){status("Action failed: "+(e.message||String(e)));throw e;}finally{busy=false;b.disabled=false;}
     return;
    }
@@ -2462,16 +2464,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
        eventId:state.eventId,expectedRevision:state.createOptions?.revision,
        details:{...data.eventInfo,eventType:data.eventType},...acknowledgement
       });
-      state.lastPlanningSync=result.ordersNeedReview?
-       "Planning synchronised. Linked Drinks/CCLG POs and dispatch require review.":"Planning successfully synchronised.";
-      await loadEvents();await done("Event Sheet draft saved and "+state.lastPlanningSync);
+      state.lastPlanningSync=result.ordersNeedReview?"Saved · orders need review":"Saved";
+      await loadEvents();await done(state.lastPlanningSync);
      }catch(error){
       await loadEvents();await refresh();
       throw Error("Event Sheet draft was saved, but Weekly Planning was NOT synchronised: "+(error.message||error)+
        ". Review the event and retry Save & Sync. Existing orders were not replaced.");
      }
     }else{
-     await done("Event Sheet draft saved without changing Weekly Planning. Client approval remains required.");
+     await done("Saved");
      if(ev.submitter?.dataset?.opsMenuSave==="yes")host()?.querySelector('[data-ops-pro-tab="menu"]')?.click();
     }
    }else if(kind==="venue-prep"){
