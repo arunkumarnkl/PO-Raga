@@ -607,24 +607,24 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   let hallRowIndex=0;
   const hallMarkup=hallGroups.map(name=>{
    const session=origin.find(x=>x.name===name),hall=session?.hall||((session||!name)?data.eventInfo?.hall||e.hall||"":"");
-   const heading=(name||"General / activity")+(hall?" · "+hall:"")+(session?.pax!=null?" · "+session.pax+" guests":"")+(name&&!session?" · Previous / unlinked session":"");
-   const drinks=session?'<div data-approved-drinks-session="'+esc(session.name)+'">'+drinksSessionList([session],data.approvedDrinksPackages)+'</div>':'<p class="ops-work-note">No linked meal drinks package.</p>';
+   const heading=(name||"General / activity")+(hall?" · "+hall:"")+(name&&!session?" · Unlinked":"");
+   const drinks=session?'<div data-approved-drinks-session="'+esc(session.name)+'">'+drinksSessionList([session],data.approvedDrinksPackages,{itemsOnly:true})+'</div>':"";
    const entries=halls.filter(x=>(x.session||"")===name);
    const renderRow=(x,i)=>{
-    const venue=hallField("Meal / activity",'<select name="hallSession">'+opt("","General / activity",x.session||"")+optionList(sessionNames,x.session)+'</select>')+
-     hallField("Hall",'<input name="hallName" list="ops-event-hall-list" maxlength="100" value="'+esc(x.hall||"")+'">')+
-     hallField("Setup activity",'<input name="hallActivity" list="ops-setup-activities" maxlength="180" value="'+esc(x.activity||"")+'" placeholder="e.g. Stage setup">')+
+    const venue='<input type="hidden" name="hallSession" value="'+esc(x.session||"")+'">'+
+     ((x.hall||"")!==hall?hallField("Hall override",'<input name="hallName" list="ops-event-hall-list" maxlength="100" value="'+esc(x.hall||"")+'">'):'<input type="hidden" name="hallName" value="'+esc(x.hall||"")+'">')+
+     hallField("Activity",'<input name="hallActivity" list="ops-setup-activities" maxlength="180" value="'+esc(x.activity||"")+'" placeholder="e.g. Stage setup">')+
      hallField("Equipment",hallInput("hallEquipment",x.equipment,200))+
-     hallField("Setup instructions",'<textarea name="hallNotes" maxlength="400" rows="2">'+esc(x.notes||"")+'</textarea>');
-    const tables=hallField("Number of tables",'<input name="hallTables" type="number" min="0" max="3000" step="1" placeholder="Not set" value="'+esc(x.tables??"")+'">')+
+     hallField("Instructions",'<textarea name="hallNotes" maxlength="400" rows="2">'+esc(x.notes||"")+'</textarea>');
+    const tables=hallField("Tables",'<input name="hallTables" type="number" min="0" max="3000" step="1" placeholder="Not set" value="'+esc(x.tables??"")+'">')+
      hallField("Layout",'<select name="hallLayout">'+opt("","Choose",x.layout||"")+optionList(["Banquet","Round tables","Long tables","Theatre","Standing","Mixed","Other"],x.layout)+'</select>')+
      hallField("Seating arrangement",hallInput("hallSeating",x.seating,140));
-    const bar=hallField("Stage / bar / dancefloor arrangement",'<textarea name="hallStage" maxlength="140" rows="2">'+esc(x.stage||"")+'</textarea>')+(i===0?drinks:"");
-    return '<div data-hall-row="'+(hallRowIndex++)+'" class="ops-hall-setup-row">'+hallGroup("Venue Setup",venue)+hallGroup("Table Setup",tables)+hallGroup("Bar Setup",bar)+'</div><div class="ops-work-actions"><button type="button" data-ops-action="remove-hall" data-index="'+(hallRowIndex-1)+'" aria-label="Remove hall setup row">Remove setup entry</button></div>';
+    const bar=hallField("Bar / stage / dancefloor",'<textarea name="hallStage" maxlength="140" rows="2">'+esc(x.stage||"")+'</textarea>')+(i===0?drinks:"");
+    return '<div data-hall-row="'+(hallRowIndex++)+'" class="ops-hall-setup-row">'+hallGroup("Venue Setup",venue)+hallGroup("Table Setup",tables)+hallGroup("Bar Setup",bar)+'</div><div class="ops-work-actions"><button type="button" data-ops-action="remove-hall" data-index="'+(hallRowIndex-1)+'" aria-label="Remove hall setup row">Remove</button></div>';
    };
    return '<section class="ops-hall-meal" data-hall-group="'+esc(name)+'"><h4>'+esc(heading)+'</h4>'+
-    (entries.length?entries.map(renderRow).join(""):'<div class="ops-hall-setup-row">'+hallGroup("Venue Setup",'<p class="ops-work-note">No setup entered.</p>')+hallGroup("Table Setup",'<p class="ops-work-note">No setup entered.</p>')+hallGroup("Bar Setup",drinks)+'</div>')+
-    '<div class="ops-work-actions"><button type="button" class="secondary" data-ops-action="add-hall" data-hall-session="'+esc(name)+'">+ Add setup entry</button></div></section>';
+    (entries.length?entries.map(renderRow).join(""):'<div class="ops-hall-setup-row">'+hallGroup("Venue Setup",'')+hallGroup("Table Setup",'')+hallGroup("Bar Setup",drinks)+'</div>')+
+    '<div class="ops-work-actions"><button type="button" class="secondary" data-ops-action="add-hall" data-hall-session="'+esc(name)+'">+ Add setup</button></div></section>';
   }).join("");
   const bookingRows=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.status||"Not set")+'</td><td>'+esc(x.supplier||"Not assigned")+'</td></tr>');
   if(source.drinkSupplier||source.drinkOrder)bookingRows.push('<tr><td>Drinks PO</td><td>'+esc(source.drinkOrder||"Not set")+'</td><td>'+esc(source.drinkSupplier||"Not assigned")+'</td></tr>');
@@ -1576,7 +1576,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      state.sheet=fresh;timingClean=null;
      const d=fresh.sheet?.data||{},sessions=d.eventInfo?.sessions||fresh.source?.sessions||event()?.sessions||[];
      for(const el of root.querySelectorAll("[data-inline-approved-drinks]"))el.innerHTML=drinksSessionList(sessions,d.approvedDrinksPackages);
-     for(const el of root.querySelectorAll("[data-approved-drinks-session]"))el.innerHTML=drinksSessionList(sessions.filter(x=>x.name===el.dataset.approvedDrinksSession),d.approvedDrinksPackages);
+     for(const el of root.querySelectorAll("[data-approved-drinks-session]"))el.innerHTML=drinksSessionList(sessions.filter(x=>x.name===el.dataset.approvedDrinksSession),d.approvedDrinksPackages,{itemsOnly:true});
      await loadSectionProgress(root);
     }});}).catch(e=>{if(active())packageHost.textContent=e.message;});
    }
