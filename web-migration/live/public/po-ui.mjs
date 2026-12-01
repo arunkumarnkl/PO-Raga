@@ -1456,6 +1456,28 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    button.addEventListener("click",refreshPlanningDraft);
    panel.append(el("p","Planning details changed since this PO was linked. Saved quantities are unchanged until you apply the new details and save."),button);
   }
+  for(const extra of planningContext.financeExtraDemand||[]){
+   const key="fx-"+extra.extraId,added=manualItems.some(x=>x.key===key);
+   const row=el("div");row.className="selection";
+   row.append(el("span",extra.status+" · "+extra.name+" × "+extra.quantity+(added?" · Already in draft":"")));
+   const add=el("button","Review and add");add.type="button";add.disabled=added||!canSave();add.className="secondary";
+   add.onclick=()=>{
+    if(manualItems.some(x=>x.key===key)||manualItems.length>=100)return;
+    if(extra.status!=="Confirmed"&&!window.confirm("This extra is provisional. Add to the draft for review only?"))return;
+    if(extra.custom){
+     const category=extra.category;
+     if(!CATEGORY_SEQUENCE.includes(category))return say("Review the custom item category.");
+     const unit=window.prompt("Purchase unit (e.g. Each, Case, Set)","");if(!unit?.trim()||unit.trim().length>24)return;
+     const source=window.prompt("Supplier, Majestics or Unit","Supplier");if(!["Supplier","Majestics","Unit"].includes(source))return say("Choose a valid purchase source.");
+     manualItems.push({key,name:extra.name,category,source,unit:unit.trim(),quantity:extra.quantity,unitPrice:null,remarks:"Finance extra · "+extra.extraId});
+    }else{
+     const catalogId=extra.key.split(":")[1];if(!availableCatalog().some(x=>String(x.id)===catalogId))return say("Product unavailable in this order catalogue.");
+     manualItems.push({key,catalogId,quantity:extra.quantity,remarks:"Finance extra · "+extra.extraId});
+    }
+    markUnsaved();renderManualItems();renderPlanningContext();scheduleCalculation();
+   };
+   row.append(add);panel.append(row);
+  }
   for(const warning of planningContext.packageWarnings||[])panel.append(el("p",warning));
   if(planningContext.order?.stale&&planningContext.apply)panel.append(el("p","Latest planning details and packages loaded for review. Existing PO items and manual overrides are retained. The saved PO is unchanged until you choose Preview & Save."));
  }
