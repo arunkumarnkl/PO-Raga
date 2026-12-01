@@ -1,4 +1,5 @@
 import {cleanPlannerPay,preserveLegacyKitchenStaffing} from "./review22-staffing.mjs";
+import {readOperationalExtras,projectExtraDemand} from "./finance-extra-operational.mjs";
 import {eventPackageRows} from "./public/drinks-package-master.mjs";
 import {supplierTaskSource,readSupplierTaskStates} from "./supplier-confirmation.mjs";
 import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-propagation.mjs";
@@ -447,6 +448,8 @@ async function projected(db,rec,access,masters){
  const sheetRows=[];
  for(const ids of batches(visible.map(e=>e.id))){const r=await db.prepare("SELECT event_id,status,revision,payload FROM ops_event_sheet WHERE event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();sheetRows.push(...(r.results||[]));}
  const savedSheets=new Map(sheetRows.map(r=>[r.event_id,r]));
+ const extrasByEvent=new Map();
+ if(admin||planner){for(const ids of batches(visible.map(e=>e.id))){const r=await db.prepare("SELECT id,event_id,operational_key,operational_target,description,quantity,units,client_status,revision FROM ops_finance_extras WHERE operational_key<>\'\' AND event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();for(const row of r.results||[]){const list=extrasByEvent.get(row.event_id)||[];list.push(row);extrasByEvent.set(row.event_id,list);}}}
  const temporary=planner?temporaryFor(d.temporaryVenues,visible):d.temporaryVenues||[];
  const venues=[...masters.venues,...temporary].map(v=>pickVenue(v,d));
  const events=await Promise.all(visible.map(async e=>{
@@ -472,7 +475,7 @@ async function projected(db,rec,access,masters){
   const floorTables=Object.fromEntries((floorBasis||[]).filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables]));
   const eventBookings={...event.bookings,Furniture:event.bookings?.Furniture||{status:M.bookingDefault({...d,venues},event,"Furniture"),supplier:"",userSet:false}};
   if(!can(access.session,"staffTiming"))for(const key of ["staffNote","waiterShifts","barShifts","specialShifts","calc","staffing"])event[key]=key==="staffing"?{status:"Not required",counts:{}}:key.endsWith("Shifts")?[]:undefined;
-  return {...event,bookings:eventBookings,...(admin||planner?{smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:{...(snapshot?.meta?.tableCount||{}),...floorTables},floorBasis:floorBasis||[]}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
+  return {...event,bookings:eventBookings,...(admin||planner?{financeExtraDemand:projectExtraDemand(extrasByEvent.get(e.id)||[]).filter(x=>x.target!=="Staffing"||can(access.session,"staffTiming")),smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:{...(snapshot?.meta?.tableCount||{}),...floorTables},floorBasis:floorBasis||[]}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    reportDrinkRoutes:[...new Set(allLines.map(line=>line.source))],
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
@@ -1283,10 +1286,11 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(admin)return json({ok:true,...data});
    if(access.role!=="Planner"||access.exclusive)return fail("ROLE_FORBIDDEN",403);
    if(!plannerOwnsEvent(session,data.event))return fail("PLANNING_EVENT_NOT_FOUND",404);
-   if(!data.order)return json({ok:true,event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:null});
+   const financeExtraDemand=(await readOperationalExtras(db,data.event.id)).filter(x=>x.target==="Drinks");
+   if(!data.order)return json({ok:true,event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:null,financeExtraDemand});
    const owner=await db.prepare("SELECT created_by FROM po_orders WHERE id=?").bind(data.order.id).first();
    if(owner?.created_by!==session.id)return fail("ROLE_FORBIDDEN",403);
-   return json({ok:true,event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:data.order});
+   return json({ok:true,event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:data.order,financeExtraDemand});
   }
 if(u.pathname==="/api/planning/access"&&method==="POST"){
   if(!admin)return fail("ROLE_FORBIDDEN",403);
