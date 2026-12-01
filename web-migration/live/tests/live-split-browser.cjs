@@ -321,7 +321,10 @@ async function verifyPlanningHandoff(page,base){
  // planning sheet explicitly before opening an event's task drawer.
  await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
  await page.locator("#planning-host table.weekly").waitFor({state:"visible"});
- const eventTask=page.locator('#planning-host table.weekly [data-op="event"][data-id="'+plannedEventId+'"]').filter({hasText:"Tasks"});
+ // The compact grid hides its duplicate Event No column. Open the visible
+ // event action in the Date / event cell; both actions open the same drawer.
+ const eventTask=page.locator('#planning-host table.weekly tr[data-plan-row="period-test"] td:first-child [data-op="event"][data-id="'+plannedEventId+'"]');
+ await eventTask.waitFor({state:"visible"});
  await eventTask.click();
  await page.getByRole("button",{name:"Staffing Planner",exact:true}).waitFor();
  await page.getByRole("button",{name:"Close",exact:true}).click();
