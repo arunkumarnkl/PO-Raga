@@ -2462,7 +2462,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }else if(kind==="extras-grid"){
     const eventId=state.eventId,profile=getProfile(),root=host(),active=()=>form.isConnected&&state.eventId===eventId&&profile===getProfile()&&root===host();
     const rows=extraEdits(form).map(row=>({row,old:state.extras.find(x=>x.id===row.dataset.extraRow),values:extraValues(row)}));
-    if(!rows.length){say("No extra charge changes to save.",true);return;}
+    if(rows.some(({values:v})=>!v.description||!Number.isSafeInteger(v.quantity)||v.quantity<1||v.quantity>10000||v.unitCostPence>1e8||v.unitSalePence>1e8||!Number.isSafeInteger(v.quantity*v.units*v.unitSalePence)||!Number.isSafeInteger(v.quantity*v.units*v.unitCostPence)))throw Error("Check all extra descriptions, whole quantities and prices before saving.");
+    if(!rows.length){await loadExtras();if(active())form.closest("[data-extra-charge-panel]").outerHTML=extraChargePanel();say("No extra charge changes to save.",true);return;}
     const controls=[...form.querySelectorAll("input:not(:disabled),select:not(:disabled),button:not(:disabled)")];for(const control of controls)control.disabled=true;
     let saved=0;
     try{
@@ -2476,7 +2477,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       state.extras=[...state.extras.filter(x=>x.id!==record.id),record];row.dataset.extraRow=record.id;row.querySelector('[data-ops-action="remove-extra-row"]')?.remove();saved++;
      }
      if(active()){await loadExtras();if(active()){const panel=form.closest("[data-extra-charge-panel]");panel.outerHTML=extraChargePanel();say("Extra charges saved as Draft.",true);}}
-    }catch(e){if(active()){const msg=saved+" of "+rows.length+" changes saved. Remaining entries retained. "+(e.message||e);form.querySelector("[data-extra-grid-status]").textContent=msg;throw Error(msg);}}
+    }catch(e){if(active()){const msg=saved+" of "+rows.length+" changes saved. Remaining entries retained. "+(e.message||e);state.extraRelease=null;const release=form.closest("[data-extra-charge-panel]")?.querySelector('[data-ops-action="release-extra-charges"]');if(release)release.disabled=true;form.querySelector("[data-extra-grid-status]").textContent=msg;throw Error(msg);}}
     finally{for(const control of controls)control.disabled=false;}
    }else if(kind==="extra"){
     await call("/api/ops/finance/extras","POST",{eventId:state.eventId,category:x.category,description:x.description,quantity:Number(x.quantity),
