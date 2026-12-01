@@ -48,6 +48,7 @@ import {buildDraftCatalog} from "./public/menu-saved-draft.mjs";
 import {readMealDefaults} from "./public/menu-master-defaults.mjs";
 import {approvedPackageSummary} from "./public/drinks-package-master.mjs";
 import {projectDrinksPO} from "./public/drinks-reconciliation.mjs";
+import {guestExtraPlan} from "./guest-extra-application.mjs";
 import {logoRequest,checkLogoReferences} from "./menu-logo-storage.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
 import {validateSeating,validateFloorFixtures,withoutGuestNames} from "./public/event-seating.mjs";
@@ -1408,7 +1409,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points]));
    const saved=await db.prepare("SELECT fingerprint,released_at FROM r22_extra_charge_releases WHERE event_id=?").bind(id).first();
    const release={fingerprint,status:saved?saved.fingerprint===fingerprint?"Released to Finance":"Needs review":list.length?"Draft / not released":"No extras",releasedAt:saved?.released_at||null,canRelease:canPlannerEdit(session,access,found.event)&&list.length>0};
-   return reply({ok:true,extras:list,release});
+   return reply({ok:true,extras:list.map(x=>({...x,guestApplication:(found.event.appliedGuestExtras||[]).find(a=>a.extraId===x.id)||null})),release});
   }
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request),extra=cleanExtra(x);if(!extra)return fail("INVALID_ADDITION");
@@ -1417,6 +1418,37 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    .bind(rid,id,extra.category,extra.description,extra.quantity,extra.units,extra.unitCostPence,extra.unitSalePence,extra.vatBasisPoints,extra.note,session.id,session.id).run();
   await audit(db,id,"finance-extra",rid,"created",session.id,{category:extra.category,description:extra.description});
   return reply({ok:true,id:rid,status:"Draft"},201);
+ }
+ const guestApply=path.match(/^\/api\/ops\/finance\/extras\/([a-f0-9-]{36})\/apply-guests$/i);
+ if(guestApply&&method==="POST"){
+  const extra=await db.prepare("SELECT * FROM ops_finance_extras WHERE id=?").bind(guestApply[1]).first();
+  if(!extra)return fail("ADDITION_NOT_FOUND",404);
+  const found=await eventContext(db,session,access,extra.event_id,kitchen);
+  if(!found||!canPlannerEdit(session,access,found.event)||!permitted(session,"planning","edit"))return fail("ROLE_FORBIDDEN",403);
+  const x=await body(request);
+  if(!x||x.confirm!==true||x.expectedExtraRevision!==extra.revision||x.expectedPlanningRevision!==found.planningRevision)return fail("REVISION_CONFLICT",409);
+  const prior=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(extra.event_id).first();
+  if(!prior||prior.status!=="Draft"||prior.planner_approved_at!=null||prior.client_approved_at!=null)return fail("REOPEN_EVENT_SHEET_FIRST",409);
+  if(x.expectedSheetRevision!==prior.revision)return fail("REVISION_CONFLICT",409);
+  const raw=JSON.parse(prior.payload);
+  if(raw[PIN])return fail("REOPEN_EVENT_SHEET_FIRST",409);
+  let plan;try{plan=guestExtraPlan(found.event,extra,x.sessions,raw);}catch(error){return fail(error.message,409);}
+  const data={...found.data,events:found.data.events.map(e=>e.id===extra.event_id?plan.event:e)},payload=JSON.stringify(data),sheetPayload=JSON.stringify(plan.sheet),sheetRev=prior.revision+1,planningRev=found.planningRevision+1;
+  if(sheetPayload.length>80000)return fail("EVENT_SHEET_TOO_LARGE",413);
+  // Both revisions and the accepted extra must still match when this transaction begins.
+  // Conditional dependent statements never run after a failed planning compare-and-swap.
+  const write=db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND event_id=? AND revision=? AND client_status='Accepted' AND category='Guests' AND units=1) AND EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND status='Draft' AND planner_approved_at IS NULL AND client_approved_at IS NULL AND payload=?)")
+   .bind(payload,session.id,found.planningRevision,extra.id,extra.event_id,extra.revision,extra.event_id,prior.revision,prior.payload);
+  const sheetWrite=db.prepare("UPDATE ops_event_sheet SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND changes()=1")
+   .bind(sheetPayload,session.id,extra.event_id,prior.revision);
+  const guard=" AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?) AND EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND payload=?)";
+  const guardArgs=[planningRev,payload,extra.event_id,sheetRev,sheetPayload];
+  const review=db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND state='released'"+guard).bind(extra.event_id,...guardArgs);
+  const auditWrite=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE 1=1"+guard)
+   .bind(crypto.randomUUID(),extra.event_id,"finance-extra",extra.id,"guest-allocation-applied",JSON.stringify(plan.application),session.id,...guardArgs);
+  const result=await db.batch([write,sheetWrite,review,auditWrite]);
+  if(!result[0]?.meta?.changes||!result[1]?.meta?.changes)return fail("REVISION_CONFLICT",409);
+  return reply({ok:true,application:plan.application,planningRevision:planningRev,sheetRevision:sheetRev,ordersNeedReview:true});
  }
  const extraPath=path.match(/^\/api\/ops\/finance\/extras\/([a-f0-9-]{36})$/i);
  if(extraPath&&method==="PATCH"){
@@ -1437,10 +1469,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(!isFinance(access))return fail("FINANCE_APPROVAL_REQUIRED",403);
    const status=x.clientStatus;
    if(!["Sent","Accepted","Rejected"].includes(status))return fail("INVALID_APPROVAL");
+   if(status!=="Accepted"&&(found.event.appliedGuestExtras||[]).some(a=>a.extraId===old.id))return fail("APPLIED_GUEST_EXTRA_REQUIRES_AMENDMENT",409);
    const evidence=text(x.evidence||"",500);
    if(["Accepted","Rejected"].includes(status)&&!evidence)return fail("CLIENT_EVIDENCE_REQUIRED");
-   const res=await db.prepare("UPDATE ops_finance_extras SET client_status=?,note=note||?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=?")
-    .bind(status,evidence?"\nClient evidence: "+evidence:"",session.id,old.id,old.revision).run();
+   const res=await db.prepare("UPDATE ops_finance_extras SET client_status=?,note=note||?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=? AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)")
+    .bind(status,evidence?"\nClient evidence: "+evidence:"",session.id,old.id,old.revision,found.planningRevision).run();
    if(!res.meta?.changes)return fail("REVISION_CONFLICT",409);
   }
   await audit(db,old.event_id,"finance-extra",old.id,"revised",session.id,{revision:old.revision+1,clientStatus:x.clientStatus||"Draft"});
