@@ -1,5 +1,6 @@
 import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan,withServicePackages,eventPackageRows,legacyPackageDraft,normalizeEventPackagePrices,applyEventPackagePrices} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
+import {linkDrinksExtra} from "./drinks-extra-link.mjs";
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct} from "./po-engine.mjs";
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
@@ -63,7 +64,11 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const row=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first(),event=JSON.parse(row?.payload||"{}").events?.find(e=>e.id===eventId);
   if(!event||!admin&&!plannerOwnsEvent(session,event))return fail("EVENT_NOT_FOUND",404);
   const current=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
-  if(method==="GET")return json({ok:true,event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
+  if(method==="GET"){
+   const sales=await db.prepare("SELECT id,category,description,quantity,units,unit_sale_pence,revision FROM ops_finance_extras WHERE event_id=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1 ORDER BY created_at DESC").bind(eventId).all();
+   const eligibleSales=(sales.results||[]).filter(x=>!(event.appliedDrinksExtras||[]).some(a=>a.extraId===x.id));
+   return json({ok:true,eligibleSales,event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
+  }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
   if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
@@ -77,14 +82,19 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(plan.missing.length)return json({ok:false,error:"PACKAGE_MAPPING_OR_SELECTION_INCOMPLETE",details:plan.missing},422);
    if(!event.approvedDrinksPackages&&eventPackageRows(event).some(x=>x.label.includes("Alcohol tier review required"))&&!plan.selection.alcohol&&input.confirmNoAlcohol!==true)return fail("CONFIRM_LEGACY_ALCOHOL_REMOVAL",409);
    if(plan.selection.special.length&&input.reviewedSpecial!==true)return fail("REVIEW_SPECIAL_REQUESTS_FIRST");
-   const snapshot={...plan,missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision};
+   const link=input.extraLink??null;
+   if(link&&(typeof link!=="object"||Array.isArray(link)||!/^[a-f0-9-]{36}$/i.test(link.extraId||"")))return fail("INVALID_DRINKS_EXTRA_SCOPE");
+   const extra=link?await db.prepare("SELECT * FROM ops_finance_extras WHERE id=? AND event_id=?").bind(link.extraId,eventId).first():null;
+   const linked=linkDrinksExtra(event,plan,extra,link);
+   const snapshot={...linked.plan,missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision};
    const state=JSON.parse(row.payload),target=state.events.find(e=>e.id===eventId);
    target.approvedDrinksPackages=snapshot;
+   if(linked.application)target.appliedDrinksExtras=linked.history;
    target.drinkPackages=Object.fromEntries(eventPackageRows(target).map(s=>[s.session,{base:s.mode==="Full"?"Soft Drink Package":s.mode==="TableOnly"?"Table Drink Package":"No drinks",alcohol:s.alcohol,...(s.packageIds.length?{packageId:s.packageIds[0],softTier:s.label}:{}),...(s.alcohol?{tier:s.label}:{})}]));
    target.readyRevision=0;target.readyStamp="";if(target.dispatch==="Printed")target.dispatch="Needs reprint";else if(target.dispatch==="Prepared")target.dispatch="Needs review";
-   const r=await db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=?").bind(JSON.stringify(state),session.id,row.revision,eventId,current.revision,current.payload,eventId,master.revision).run();
+   const r=await db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=?"+(link?" AND EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND event_id=? AND revision=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1)":"")).bind(JSON.stringify(state),session.id,row.revision,eventId,current.revision,current.payload,eventId,master.revision,...(link?[extra.id,eventId,extra.revision]:[])).run();
    if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
-   return json({ok:true,status:"Approved",warnings:plan.warnings});
+   return json({ok:true,status:"Approved",warnings:plan.warnings,extraApplication:linked.application});
   }
   let raw=input.selection;
   if(input.sessionSave!==undefined){if(input.receiptId)return fail("INVALID_SESSION");const previous=current?JSON.parse(current.payload):null;if(previous&&previous.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);raw=mergePackageSession(previous?.selection,raw,input.sessionSave,event.sessions.map(s=>s.name));}
