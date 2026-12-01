@@ -5,7 +5,7 @@ import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
 import {pettyCashRoute} from "./review22-petty-cash.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
-import {planningMailRoute} from "./planning-mail.mjs";
+import {planningMailRoute,notifyKitchenAmendments} from "./planning-mail.mjs";
 import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
@@ -349,7 +349,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    db.prepare("INSERT OR IGNORE INTO r22_staffing_plans(event_id,department,revision,status,payload,updated_by) SELECT ?,'kitchen',1,?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(eventId,cleaned.status,payload,session.id,stamp);
   const result=await db.batch([write,db.prepare("INSERT INTO r22_audit(id,actor_id,record_type,record_id,action) SELECT ?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"staffing",eventId,"kitchen_saved")]);
   if(!result[0]?.meta?.changes)return fail("REVISION_CONFLICT",409);
-  return reply({ok:true,eventId,plan:{...JSON.parse(payload),revision:(row?.revision||0)+1,status:cleaned.status},planningRevision:stamp,financeExtraDemand:financeKitchenDemand});
+  const savedPlan={...JSON.parse(payload),revision:(row?.revision||0)+1,status:cleaned.status};
+  let mailOutcomes=[];
+  if(savedPlan.status==="confirmed"&&(plan?.status!=="confirmed"||JSON.stringify(plan?.rows||[])!==JSON.stringify(savedPlan.rows)))try{
+   const masters=await loadLookupMasters(db),venues=[...masters.venues,...(found.data.temporaryVenues||[])].map(v=>({...v,...found.data.venueProfiles?.[v.id]}));
+   const stillCurrent=async()=>{const r=await db.prepare("SELECT revision,status FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'").bind(eventId).first();return r?.revision===savedPlan.revision&&r.status==="confirmed"&&Number((await db.prepare("SELECT revision FROM weekly_planning_state WHERE singleton=1").first())?.revision)===stamp;};
+   mailOutcomes=await notifyKitchenAmendments(env,session,found.event,savedPlan,found.data,venues,masters,stillCurrent);
+  }catch(e){mailOutcomes=[{status:"Not sent",message:e.message||"MAIL_REVIEW_REQUIRED"}];}
+  return reply({ok:true,eventId,plan:savedPlan,planningRevision:stamp,financeExtraDemand:financeKitchenDemand,mailOutcomes});
  }
  if(path==="/api/ops/event-queue"&&method==="GET")return eventQueue(db,session,access,kitchen);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
