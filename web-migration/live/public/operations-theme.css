@@ -1573,3 +1573,19 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
 @media(max-width:740px){.dp-premium-layout,.raga-package-menu-layout{grid-template-columns:minmax(0,1fr)}.dp-premium-side,.raga-package-menu-list{grid-row:1}.dp-premium-side .dp-tier-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))!important}}
 
 }
+
+/* Post-contract extras: one compact inline editing table; no separate units field. */
+@media screen{
+ body.ops-unified #workspace [data-extra-charge-panel] form[data-ops-form="extras-grid"]{max-width:none!important;width:100%;min-width:0;display:block}
+ body.ops-unified #workspace [data-extra-charge-panel] .ops-work-grid{overflow-x:auto;max-width:100%;min-width:0}
+ body.ops-unified #workspace .raga-extras-table{min-width:1000px;width:100%;border-collapse:collapse}
+ body.ops-unified #workspace .raga-extras-table :is(th,td){border:0!important;vertical-align:middle;white-space:normal}
+ body.ops-unified #workspace .raga-extras-table :is(input,select){width:100%;min-width:0;max-width:none!important;font-size:inherit}
+ body.ops-unified #workspace .raga-extras-table td:nth-child(1){min-width:122px}
+ body.ops-unified #workspace .raga-extras-table td:nth-child(2){min-width:140px}
+ body.ops-unified #workspace .raga-extras-table td:nth-child(3){min-width:62px}
+ body.ops-unified #workspace .raga-extras-table td:is(:nth-child(4),:nth-child(5),:nth-child(6)){min-width:82px}
+ body.ops-unified #workspace .raga-extras-table td:nth-child(8){min-width:120px}
+ body.ops-unified #workspace .raga-extras-table [data-extra-total]{font-weight:600;font-variant-numeric:tabular-nums}
+ body.ops-unified #workspace [data-extra-charge-panel] .ops-work-actions{margin-top:8px;flex-wrap:wrap}
+}
