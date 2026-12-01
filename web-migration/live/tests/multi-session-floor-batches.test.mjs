@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {planFloorBatches} from '../public/multi-session-floor-batches.mjs';
+import {planFloorBatches, breakfastOpeningTime} from '../public/multi-session-floor-batches.mjs';
 const sample={"tasks":[{"start":450,"end":480,"staff":4},{"start":480,"end":600,"staff":4},{"start":600,"end":720,"staff":8},{"start":720,"end":840,"staff":12},{"start":1020,"end":1380,"staff":10}],"arrivals":[{"time":450,"capacity":4,"kind":"opening"},{"time":570,"capacity":8,"kind":"additional","sessionStart":720,"setupRequired":true},{"time":990,"capacity":10,"kind":"additional","sessionStart":1020}],"departures":[{"time":840,"capacity":12},{"time":1380,"capacity":10}],"breakWindows":[{"start":840,"end":1020}],"minimumBreak":30,"maxContinuous":540,"maxSpan":720,"maxPaid":690};
 const result=planFloorBatches(sample);
 assert.equal(result.complete,true);
@@ -9,3 +9,7 @@ assert.ok(result.shifts.some(s=>s.end===840));
 assert.equal(planFloorBatches({...sample,arrivals:sample.arrivals.slice(1)}).complete,false);
 assert.throws(()=>planFloorBatches({...sample,arrivals:[...sample.arrivals.slice(0,2),{...sample.arrivals[2],time:1020}]}));
 assert.throws(()=>planFloorBatches({...sample,minimumBreak:0}));
+
+for(const [serving,expected] of [['07:30','06:30'],['07:59','06:30'],['08:00','07:00'],['09:00','07:00']]) assert.equal(breakfastOpeningTime(serving).reporting,expected);
+assert.equal(breakfastOpeningTime('06:00').needsReview,true);
+assert.equal(breakfastOpeningTime('08:00',{standard:'06:30'}).reporting,'06:30');
