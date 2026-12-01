@@ -12,7 +12,7 @@ import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
 import {eventSheetConflicts,eventSheetConflictSummary} from "./event-sheet-lifecycle.mjs";
 import {isWarehouseBlueRoute,cleanCCLGRules,cleanOrder,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
-import {planningMailRoute} from "./planning-mail.mjs";
+import {planningMailRoute,notifyPlanningAmendments,changedPlanningMailKinds} from "./planning-mail.mjs";
 import {can} from "./public/permissions.mjs";
 import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef,poLocations,warehouseSource,routingChanges,unitInventoryCatalog,isUnitEquipmentProduct} from "./warehouse-items.mjs";
 import "./public/planning-engine.mjs";
@@ -1251,6 +1251,21 @@ async function batchAssignRoute(request,db,session,access){
  return json({...summary,applied:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
 
+async function savedPlanningMail(env,session,rec,data,events){
+ const rights={staff:can(session,"staffTiming","edit"),orders:can(session,"orders","edit")};
+ const before=new Map(rec.data.events.map(e=>[e.id,e])),changed=events.filter(e=>changedPlanningMailKinds(before.get(e.id),e,rights).length);
+ if(!changed.length)return [];
+ // Bound request time and avoid surprising mass emails from bulk master changes.
+ if(changed.length>10)return [{status:"Review required",message:"More than 10 events changed; review staffing and supplier emails individually."}];
+ try{
+  const lookup=await loadLookupMasters(env.DB);
+  const venues=[...lookup.venues,...(data.temporaryVenues||[])].map(v=>({...v,...data.venueProfiles?.[v.id]}));
+  const stillCurrent=async()=>Number((await env.DB.prepare("SELECT revision FROM weekly_planning_state WHERE singleton=1").first())?.revision)===rec.revision+1;
+  const outcomes=[];
+  for(const e of changed)outcomes.push(...await notifyPlanningAmendments(env,session,before.get(e.id),e,data,venues,lookup,rights,stillCurrent));
+  return outcomes;
+ }catch(e){return [{status:"Not sent",message:e.message||"MAIL_REVIEW_REQUIRED"}];}
+}
 export async function planningRoute(request,env,session,csrfOkay,access){
  const u=new URL(request.url),db=env.DB,method=request.method;
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
@@ -1342,7 +1357,8 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
     const result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,JSON.stringify(data),session.id,masters.splitContext):stateWrite(db,rec,JSON.stringify(data),session.id)).run();
     if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
-    return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+    const mailOutcomes=await savedPlanningMail(env,session,rec,data,[saved]);
+    return json({ok:true,mailOutcomes,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
    }catch(e){return fail(e.message||"INVALID_EVENT");}
  }
  if(eventPath&&method==="GET"){
@@ -1454,5 +1470,6 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   [result]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","venue-master","planning-profiles","profiles-updated",auditPayload,session.id)]);
  }else result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,payload,session.id,masters.splitContext):stateWrite(db,rec,payload,session.id)).run();
  if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
- return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+ const mailOutcomes=await savedPlanningMail(env,session,rec,data,data.events);
+ return json({ok:true,mailOutcomes,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
