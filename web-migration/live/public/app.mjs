@@ -293,6 +293,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
     planningMountPromise=(async()=>{
      const host=$("planning-host"),shadow=host.shadowRoot||host.attachShadow({mode:"open"});
      host.dataset.poTheme=document.documentElement.dataset.poTheme||"sage";
+     host.dataset.poDensity=document.documentElement.dataset.poDensity||"compact";
      host.dataset.opsUnified="true";
      if(!shadow.querySelector("link[data-planning-style]")){
       const link=document.createElement("link");link.rel="stylesheet";link.href="/planning.css";link.dataset.planningStyle="true";shadow.append(link);
