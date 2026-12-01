@@ -839,3 +839,9 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  :host([data-ops-unified="true"][data-po-theme="dark"]) :is(input,select,textarea):focus-visible{outline-color:#addbbd!important}
  :host([data-ops-unified="true"][data-po-theme="gold"]) select option{background:#FFFFFF!important;color:#111111!important}
 }
+
+/* Staffing batch table: one editable value per cell; timed break internals never print. */
+.staff-live-table :is(input,select){border:0;background:transparent;box-shadow:none}
+.staff-live-table [name=allocationDescription]{min-width:180px;max-width:300px}
+.staff-live-table [hidden]{display:none!important}
+@media print{.staff-break-window,[data-add-other-role],[data-use-floor-batches]{display:none!important}}
