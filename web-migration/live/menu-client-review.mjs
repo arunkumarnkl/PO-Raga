@@ -8,7 +8,8 @@ import {clientDrinksModel} from './drinks-package-api.mjs';
 import {normalizePackageRequest} from './public/drinks-package-master.mjs';
 import {renderPackagePicker,DRINKS_PICKER_CSS} from './public/drinks-package-ui.mjs';
 import {portalEventDetails,normalizePortalRequests,portalRequestLabels,normalizePortalPermissions,projectPortalPermissions,portalCanRequest,eventPortalSettings,updateEventPortalSettings,normalizePortalBranding,updateEventPortalBranding} from './client-portal-model.mjs';
-import {getEventLogo,logoKey} from './menu-logo-storage.mjs';
+import {getEventLogo,logoKey,putEventLogo} from './menu-logo-storage.mjs';
+import {clientMenuPreview,normalizeClientMenuLogo,applyClientMenuLogo} from './client-menu-design.mjs';
 import {loadCompanyLogo,parseCompanyLogo} from './company-logo.mjs';
 import {clientProfileChanges,applyClientProfileChanges} from './client-profile-apply.mjs';
 import {applyClientFoodSelection} from './client-food-apply.mjs';
@@ -53,7 +54,7 @@ export function reviewProjection(row){
 // These are requests only: no direct write to Planning, Event Sheet or dish master.
 export function normalizeClientProposals(input,model){
  if(input===undefined)return {guestCounts:[],menuRequests:[]};
- if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['guestCounts','menuRequests','selection','drinks','portal','dietaryChanges'].includes(k)))throw Error('INVALID_CLIENT_PROPOSALS');
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['guestCounts','menuRequests','selection','drinks','portal','dietaryChanges','menuLogo'].includes(k)))throw Error('INVALID_CLIENT_PROPOSALS');
  const guests=input.guestCounts??[],menus=input.menuRequests??[];
  if(!Array.isArray(guests)||!Array.isArray(menus)||guests.length>20||menus.length>20)throw Error('INVALID_CLIENT_PROPOSALS');
  if(guests.length&&!portalCanRequest(model,'guests')||menus.length&&!portalCanRequest(model,'food')||input.selection!==undefined&&!portalCanRequest(model,'food')||input.drinks!==undefined&&!portalCanRequest(model,'drinks'))throw Error('PORTAL_SECTION_FORBIDDEN');
@@ -73,18 +74,18 @@ export function normalizeClientProposals(input,model){
  if(selection?.preferences&&Object.keys(selection.preferences).some(k=>!portalCanRequest(model,k==='dietaryNotes'?'dietary':'personalisation')))throw Error('PORTAL_SECTION_FORBIDDEN');
  const drinks=input.drinks===undefined?null:normalizePackageRequest(input.drinks,model.drinks?.packages||[],model.drinks?.sessions||[],model.drinks?.requests||[]);
  if(input.drinks!==undefined&&!model.drinks)throw Error('DRINKS_SELECTION_NOT_ENABLED');
- const portal=normalizePortalRequests(input.portal,model),dietaryChanges=normalizeClientDietary(input.dietaryChanges,model);
- return {guestCounts,menuRequests,...(selection?{selection}:{}),...(drinks?{drinks,drinksRevision:model.drinks.revision,drinksMasterRevision:model.drinks.masterRevision}:{}),...(portal?{portal}:{}),...(dietaryChanges.length?{dietaryChanges}:{})};
+ const portal=normalizePortalRequests(input.portal,model),dietaryChanges=normalizeClientDietary(input.dietaryChanges,model),menuLogo=normalizeClientMenuLogo(input.menuLogo,model);
+ return {guestCounts,menuRequests,...(selection?{selection}:{}),...(drinks?{drinks,drinksRevision:model.drinks.revision,drinksMasterRevision:model.drinks.masterRevision}:{}),...(portal?{portal}:{}),...(dietaryChanges.length?{dietaryChanges}:{}),...(menuLogo?{menuLogo}:{})};
 }
 export function clientProposalSummary(p){
  const guests=Array.isArray(p?.guestCounts)?p.guestCounts:[],menus=Array.isArray(p?.menuRequests)?p.menuRequests:[];
- return [...guests.map(x=>`Session ${x.sessionIndex+1}: ${x.name}${x.hall?' / '+x.hall:''}: ${x.previous} → ${x.requested} guests`),...menus.map(x=>`Meal ${x.mealIndex+1}: ${x.name}: ${x.request}`),...selectionSummary(p?.selection),...dietaryRequestSummary(p?.dietaryChanges),...Object.entries(p?.portal||{}).filter(([key])=>Object.hasOwn(portalRequestLabels,key)).map(([key,value])=>portalRequestLabels[key]+': '+value),...(p?.drinks?[`Drinks request: ${p.drinks.alcohol?.packageId||'No alcohol tier'}; ${p.drinks.soft.map(x=>x.session+': '+x.packageId).join(', ')}; ${p.drinks.special.map(x=>x.session+': '+x.label).join(', ')}. Full choices available for planner review.`]:[])].join(' | ');
+ return [...guests.map(x=>`Session ${x.sessionIndex+1}: ${x.name}${x.hall?' / '+x.hall:''}: ${x.previous} → ${x.requested} guests`),...menus.map(x=>`Meal ${x.mealIndex+1}: ${x.name}: ${x.request}`),...selectionSummary(p?.selection),...dietaryRequestSummary(p?.dietaryChanges),...(p?.menuLogo?[p.menuLogo.ref?'Replace Bride & Groom logo':'Remove Bride & Groom logo']:[]),...Object.entries(p?.portal||{}).filter(([key])=>Object.hasOwn(portalRequestLabels,key)).map(([key,value])=>portalRequestLabels[key]+': '+value),...(p?.drinks?[`Drinks request: ${p.drinks.alcohol?.packageId||'No alcohol tier'}; ${p.drinks.soft.map(x=>x.session+': '+x.packageId).join(', ')}; ${p.drinks.special.map(x=>x.session+': '+x.label).join(', ')}. Full choices available for planner review.`]:[])].join(' | ');
 }
 const CURRENT=`SELECT m.id AS menu_id,m.event_date,m.revision AS menu_revision,m.status AS menu_status,m.event_json,s.revision AS sheet_revision,s.status AS sheet_status,s.payload AS sheet_payload,s.planner_approved_at,s.client_approved_at FROM ms_events m JOIN ops_event_sheet s ON s.event_id=m.planning_event_id WHERE m.id=? AND m.planning_event_id=?`;
 const INVITE=`SELECT l.id AS link_id,l.label,l.expires_at,l.revoked_at,l.menu_event_id,m.planning_event_id,m.event_date,m.revision AS menu_revision,m.status AS menu_status,m.event_json,s.revision AS sheet_revision,s.status AS sheet_status,s.payload AS sheet_payload,s.planner_approved_at,s.client_approved_at FROM ms_client_links l JOIN ms_events m ON m.id=l.menu_event_id JOIN ops_event_sheet s ON s.event_id=m.planning_event_id WHERE l.token_hash=? AND l.id LIKE 'unified-client-review:%' AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now')`;
 const CURRENT_GUARD=`EXISTS(SELECT 1 FROM ms_events m JOIN ops_event_sheet s ON s.event_id=m.planning_event_id WHERE m.id=? AND m.status='draft' AND m.revision=? AND m.event_json=? AND s.revision=? AND s.payload=? AND s.status='Draft' AND s.planner_approved_at IS NULL AND s.client_approved_at IS NULL)`;
 const guardArgs=(r,id)=>[id,r.menu_revision,r.event_json,r.sheet_revision,r.sheet_payload];
-async function boundedBody(request){const reader=request.body?.getReader();if(!reader)throw Error('INVALID_CLIENT_REQUEST');const decoder=new TextDecoder('utf-8',{fatal:true});let size=0,raw='';try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>40000){await reader.cancel();throw Error('INVALID_CLIENT_REQUEST');}raw+=decoder.decode(value,{stream:true});if(raw.length>10000){await reader.cancel();throw Error('INVALID_CLIENT_REQUEST');}}raw+=decoder.decode();if(raw.length>10000)throw Error('INVALID_CLIENT_REQUEST');return JSON.parse(raw);}finally{reader.releaseLock();}}
+async function boundedBody(request,max=10000){const reader=request.body?.getReader();if(!reader)throw Error('INVALID_CLIENT_REQUEST');const decoder=new TextDecoder('utf-8',{fatal:true});let size=0,raw='';try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max*4){await reader.cancel();throw Error('INVALID_CLIENT_REQUEST');}raw+=decoder.decode(value,{stream:true});if(raw.length>max){await reader.cancel();throw Error('INVALID_CLIENT_REQUEST');}}raw+=decoder.decode();if(raw.length>max)throw Error('INVALID_CLIENT_REQUEST');return JSON.parse(raw);}finally{reader.releaseLock();}}
 // Called by the existing CSRF and assigned-event protected operations route.
 export async function manageClientReview(request,db,eventId,actor,{canEditPlanning=false,authorizedPlanningRevision,artworkBucket=null}={}){
  if(request.method!=='POST'||!idPattern.test(eventId))return error('INVALID_CLIENT_REQUEST',400);
@@ -159,6 +160,24 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
   if(!result[0]?.meta?.changes||!result[1]?.meta?.changes)return error('CLIENT_REVIEW_STALE');
   return json({ok:true,sheetRevision,planningRevision:planning.revision+1,changes:applied.changes,ordersNeedReview:true,message:'Guest counts updated. Review staffing, POs, dispatch and the linked menu before release.'});
  }
+ if(x?.action==='apply-menu-logo'){
+  if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!int(x.sheetRevision)||!int(x.menuRevision)||x.confirm!==true)return error('INVALID_CLIENT_REQUEST',400);
+  const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
+  let model;try{model=reviewProjection(row);}catch{return error('CLIENT_REVIEW_STALE');}
+  if(model.sheetRevision!==x.sheetRevision||model.menuRevision!==x.menuRevision||JSON.parse(row.sheet_payload).proMenuApproval)return error('CLIENT_REVIEW_STALE');
+  const receipt=await db.prepare("SELECT d.id,d.design_json,l.label FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id AND l.menu_event_id=d.menu_event_id WHERE d.id=? AND d.menu_event_id=? AND d.status='changes_requested' AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now')").bind(x.receiptId,menuId).first();
+  if(!receipt)return error('CLIENT_RESPONSE_UNAVAILABLE',404);
+  const label=JSON.parse(receipt.label),evidence=JSON.parse(receipt.design_json);
+  if(label.sharePortal!==true||evidence.reviewed!==true||evidence.sheetRevision!==model.sheetRevision||evidence.menuRevision!==model.menuRevision)return error('CLIENT_REVIEW_STALE');
+  let change,applied;try{change=normalizeClientMenuLogo(evidence.proposals?.menuLogo,{portal:{},permissions:normalizePortalPermissions(label.permissions),clientLogoRefs:label.clientLogoRefs});if(!change||change.ref&&(!artworkBucket||!await getEventLogo(artworkBucket,eventId,change.ref)))throw Error('INVALID_CLIENT_MENU_LOGO');applied=applyClientMenuLogo(JSON.parse(row.event_json).draft,change);}catch(e){return error(e.message);}
+  const payload=JSON.stringify({kind:DRAFT_KIND,draft:applied});
+  const update=db.prepare(`UPDATE ms_events SET event_json=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND revision=? AND status='draft' AND ${CURRENT_GUARD} AND EXISTS(SELECT 1 FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id WHERE d.id=? AND d.menu_event_id=? AND d.design_json=? AND d.status='changes_requested' AND l.label=? AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now'))`).bind(payload,menuId,model.menuRevision,...guardArgs(row,menuId),receipt.id,menuId,receipt.design_json,receipt.label);
+  const audit=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),eventId,"client-menu-logo",receipt.id,"apply",JSON.stringify({menuRevision:model.menuRevision+1,ref:change.ref}),actor);
+  const review=db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND state='released' AND changes()=1").bind(eventId);
+  const result=await db.batch([update,audit,review]);
+  if(!result[0]?.meta?.changes)return error('CLIENT_REVIEW_STALE');
+  return json({ok:true,message:'Bride & Groom logo updated in Menu Studio. Review the menu designs before approval.',menuRevision:model.menuRevision+1});
+ }
  if(x?.action==='apply-food'){
   if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!int(x.sheetRevision)||!int(x.menuRevision)||x.confirm!==true||x.declarationsReviewed!==true)return error('INVALID_CLIENT_REQUEST',400);
   const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
@@ -212,7 +231,7 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
    const eligible=x.status==='changes_requested'&&label.sharePortal===true&&!x.revoked_at&&Date.parse(x.expires_at)>Date.now()&&current?.sheet_status==='Draft'&&current?.menu_status==='draft'&&!current?.planner_approved_at&&!current?.client_approved_at&&current.sheet_revision===evidence.sheetRevision&&current.menu_revision===evidence.menuRevision;
    let profileChanges=[];if(eligible){try{reviewProjection(current);profileChanges=clientProfileChanges(JSON.parse(current.sheet_payload),evidence,normalizePortalPermissions(label.permissions));}catch{}}
    const foodSelection=evidence.proposals?.selection;const canApplyFood=eligible&&normalizePortalPermissions(label.permissions).food==='edit'&&!!label.catalogueHash&&!!(foodSelection?.add?.length||foodSelection?.remove?.length)&&!foodSelection?.add?.some(a=>a.pending);
-   return {id:x.id,status:x.status,submittedAt:x.submitted_at,...evidence,proposalSummary:clientProposalSummary(evidence.proposals),profileChanges,canApplyFood,canApplyDietary:eligible&&normalizePortalPermissions(label.permissions).dietary==='edit'&&!!evidence.proposals?.dietaryChanges?.length,canApplyGuests:canEditPlanning&&eligible&&!commercial&&portalCanRequest({permissions:normalizePortalPermissions(label.permissions)},'guests')&&!!evidence.proposals?.guestCounts?.length,guestCommercialReview:!!commercial&&!!evidence.proposals?.guestCounts?.length};
+   return {id:x.id,status:x.status,submittedAt:x.submitted_at,...evidence,proposalSummary:clientProposalSummary(evidence.proposals),profileChanges,canApplyFood,canApplyMenuLogo:eligible&&normalizePortalPermissions(label.permissions).personalisation==='edit'&&!!evidence.proposals?.menuLogo,canApplyDietary:eligible&&normalizePortalPermissions(label.permissions).dietary==='edit'&&!!evidence.proposals?.dietaryChanges?.length,canApplyGuests:canEditPlanning&&eligible&&!commercial&&portalCanRequest({permissions:normalizePortalPermissions(label.permissions)},'guests')&&!!evidence.proposals?.guestCounts?.length,guestCommercialReview:!!commercial&&!!evidence.proposals?.guestCounts?.length};
   })});
  }
  if(!['create','preview'].includes(x?.action)||!int(x.sheetRevision)||!int(x.menuRevision))return error('INVALID_CLIENT_REQUEST',400);
@@ -269,7 +288,7 @@ export async function clientReviewApi(request,db,origin,{artworkBucket=null}={})
  if(request.method!=='POST'||request.headers.get('Origin')!==origin||!request.headers.get('Content-Type')?.startsWith('application/json'))return error('INVALID_CLIENT_REQUEST',403);
  const token=request.headers.get('Authorization')?.replace(/^Bearer /,'')||'';
  if(!tokenPattern.test(token))return error('CLIENT_REVIEW_UNAVAILABLE',404);
- let x;try{x=await boundedBody(request);}catch{return error('INVALID_CLIENT_REQUEST',400);}
+ let x;try{x=await boundedBody(request,340000);if(x?.action!=='upload-menu-logo'&&JSON.stringify(x).length>10000)throw Error('INVALID_CLIENT_REQUEST');}catch{return error('INVALID_CLIENT_REQUEST',400);}
  // Require both independently shared secrets on every read and response.
  // The access code is 128 random bits, not a guessable short PIN; store only a bound digest.
  const code=normalizeCode(x?.accessCode);if(!codePattern.test(code))return error('CLIENT_REVIEW_UNAVAILABLE',404);
@@ -277,6 +296,22 @@ export async function clientReviewApi(request,db,origin,{artworkBucket=null}={})
  let model;try{const label=JSON.parse(row?.label||'{}');if(!constantDigestEqual(label.accessCodeHash,await codeDigest(hash,code)))throw Error('unavailable');model=reviewProjection(row);if(label.sheetRevision!==model.sheetRevision||label.menuRevision!==model.menuRevision)throw Error('stale');reviewExpiry(row.event_date);if(label.sharePortal===true)model.portal=portalEventDetails(JSON.parse(row.sheet_payload));if(label.catalogueHash){const catalogue=await clientCatalogue(db,label.cuisineCards===true);if(!catalogue.length||!constantDigestEqual(label.catalogueHash,await clientTokenHash(JSON.stringify(catalogue))))throw Error('catalogue changed');model.catalogue=catalogue;}if(label.drinksHash){const drinks=await clientDrinksModel(db,row.planning_event_id,model.event.sessions.map(s=>s.name));if(!drinks||!constantDigestEqual(label.drinksHash,await clientTokenHash(JSON.stringify(drinks))))throw Error('drinks changed');model.drinks=drinks;}if(label.sharePortal===true)model=projectPortalPermissions(model,label.permissions);}catch{return error('CLIENT_REVIEW_UNAVAILABLE',404);}
  const receiptId=row.link_id,label=JSON.parse(row.label),draft=label.clientDraft||null,draftRevision=draft?.revision||0;
  const prior=await db.prepare('SELECT status,submitted_at FROM ms_design_submissions WHERE id=?').bind(receiptId).first();
+ model.clientLogoRefs=Array.isArray(label.clientLogoRefs)?label.clientLogoRefs:[];
+ if(x?.action==='upload-menu-logo'){
+  if(prior||!model.portal||model.permissions?.personalisation!=='edit'||model.permissions?.food==='hidden'||!artworkBucket||x.sheetRevision!==model.sheetRevision||x.menuRevision!==model.menuRevision||model.clientLogoRefs.length>=12||Object.keys(x).some(k=>!['action','accessCode','sheetRevision','menuRevision','image'].includes(k)))return error('CLIENT_LOGO_UPLOAD_UNAVAILABLE',403);
+  let ref;try{ref=await putEventLogo(artworkBucket,row.planning_event_id,x.image);}catch{return error('INVALID_LOGO_IMAGE',422);}
+  const refs=[...new Set([...model.clientLogoRefs,ref])];
+  const write=await db.prepare(`UPDATE ms_client_links SET label=? WHERE id=? AND label=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now') AND NOT EXISTS(SELECT 1 FROM ms_design_submissions WHERE id=?) AND ${CURRENT_GUARD}`).bind(JSON.stringify({...label,clientLogoRefs:refs}),receiptId,row.label,receiptId,...guardArgs(row,row.menu_event_id)).run();
+  if(!write.meta?.changes)return error('CLIENT_DRAFT_CONFLICT');
+  return json({ok:true,ref});
+ }
+ if(x?.action==='view'&&model.portal&&model.permissions?.personalisation!=='hidden'&&model.permissions?.food!=='hidden'){
+  const saved=JSON.parse(row.event_json).draft,change=draft?.input?.menuLogo;
+  const preview=clientMenuPreview(change?applyClientMenuLogo(saved,normalizeClientMenuLogo(change,model)):saved);
+  const logoImages={};
+  for(const design of Object.values(preview.designs)){if(design.coupleLogoRef&&artworkBucket&&!logoImages[design.coupleLogoRef]){try{const image=await getEventLogo(artworkBucket,row.planning_event_id,design.coupleLogoRef);if(image)logoImages[design.coupleLogoRef]=image;}catch{}}}
+  model.menuDesign={savedDraft:preview,logoImages,clientPreview:true,canUpload:!!artworkBucket&&!prior&&model.permissions.personalisation==='edit'};
+ }
  if(x?.action==='view'&&model.portal)model.portal.branding=await portalBrandingImages(db,artworkBucket,row.planning_event_id,label.branding,model.permissions);
  if(x?.action==='view')return json({ok:true,...model,submitted:!!prior,expiresAt:row.expires_at,...(model.portal&&!prior?{clientDraft:draft?{revision:draft.revision,note:draft.note,input:draft.input,savedAt:draft.savedAt}:null}:{})});
  if(x?.action==='save-draft'){
@@ -290,7 +325,7 @@ export async function clientReviewApi(request,db,origin,{artworkBucket=null}={})
  if(x?.action!=='respond'||!['accept','changes'].includes(x.decision)||x.sheetRevision!==model.sheetRevision||x.menuRevision!==model.menuRevision||x.reviewed!==true||typeof x.note!=='string'||x.note.length>2000||Object.keys(x).some(k=>!['action','decision','sheetRevision','menuRevision','reviewed','note','accessCode','proposals','expectedDraftRevision'].includes(k)))return error('INVALID_CLIENT_REQUEST',400);
  if(model.portal&&(x.expectedDraftRevision??0)!==draftRevision)return error('CLIENT_DRAFT_CONFLICT',409);
  let proposals;try{proposals=normalizeClientProposals(x.proposals,model);}catch{return error('INVALID_CLIENT_PROPOSALS',400);}
- const hasProposals=proposals.guestCounts.length>0||proposals.menuRequests.length>0||!!proposals.selection||!!proposals.drinks||!!proposals.portal||!!proposals.dietaryChanges?.length;
+ const hasProposals=proposals.guestCounts.length>0||proposals.menuRequests.length>0||!!proposals.selection||!!proposals.drinks||!!proposals.portal||!!proposals.dietaryChanges?.length||!!proposals.menuLogo;
  if(x.decision==='accept'&&hasProposals||x.decision==='changes'&&!x.note.trim()&&!hasProposals)return error('INVALID_CLIENT_REQUEST',400);
  if(prior)return error('CLIENT_RESPONSE_ALREADY_RECORDED');
  const evidence={sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,decision:x.decision,note:x.note.trim(),reviewed:true,proposals};
