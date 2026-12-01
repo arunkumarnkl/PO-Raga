@@ -307,9 +307,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const row=await db.prepare("SELECT revision,status,payload FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'").bind(eventId).first();
   const plan=row?{...JSON.parse(row.payload),revision:row.revision,status:row.status}:null;
   const legacy=legacyKitchenStaffing(found.event);
-  const financeKitchenDemand=kitchenExtraDemand(await readOperationalExtras(db,eventId));
+  const financeDemand=await readOperationalExtras(db,eventId),financeKitchenDemand=kitchenExtraDemand(financeDemand);
   if(financeView){
-   const view=financeLabourView(found.event,plan,found.data.teams||[],found.data.staffRecords||[],(await loadLookupMasters(db)).contacts||[]);
+   const view=financeLabourView(found.event,plan,found.data.teams||[],found.data.staffRecords||[],(await loadLookupMasters(db)).contacts||[],financeDemand);
    const basis=await labourBasis(found.event,view.labour,plan?.revision||0);
    const stored=await db.prepare("SELECT revision,status,basis,payload FROM r22_finance_labour WHERE event_id=?").bind(eventId).first();
    const record=stored?{revision:stored.revision,status:stored.status,stale:stored.basis!==basis,...JSON.parse(stored.payload)}:null;
