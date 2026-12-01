@@ -1,3 +1,4 @@
+import {setupNoteValues,saveSetupNoteValues} from "./event-seating.mjs";
 import {documentIcon,installDocumentToolbar} from "./document-export.mjs";
 import {mountWeeklyFoodMenuReport} from "./weekly-food-menu.mjs";
 import {can as staffingPermission} from "./permissions.mjs";
@@ -600,31 +601,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   // The chosen package summary is a read-only projection of the approved package.
   const hallGroups=[...sessionNames,...new Set(halls.map(x=>x.session||"").filter(n=>!sessionNames.includes(n)))];
   if(!hallGroups.length)hallGroups.push("");
-  const hallHeading=(name)=>'<h5 class="ops-hall-setup-heading">'+esc(name)+'</h5>';
-  const hallGroup=(title,content)=>'<div class="ops-hall-setup-column">'+hallHeading(title)+content+'</div>';
-  const hallField=(label,html)=>'<label>'+esc(label)+html+'</label>';
-  const hallInput=(name,value,max,placeholder="")=>'<input name="'+name+'" maxlength="'+max+'" value="'+esc(value||"")+'" placeholder="'+esc(placeholder)+'">';
-  let hallRowIndex=0;
-  const hallMarkup=hallGroups.map(name=>{
+  const hallMarkup=hallGroups.map((name,index)=>{
    const session=origin.find(x=>x.name===name),hall=session?.hall||((session||!name)?data.eventInfo?.hall||e.hall||"":"");
    const heading=(name||"General / activity")+(hall?" · "+hall:"")+(name&&!session?" · Unlinked":"");
-   const drinks=session?'<div data-approved-drinks-session="'+esc(session.name)+'">'+drinksSessionList([session],data.approvedDrinksPackages,{itemsOnly:true})+'</div>':"";
-   const entries=halls.filter(x=>(x.session||"")===name);
-   const renderRow=(x,i)=>{
-    const venue='<input type="hidden" name="hallSession" value="'+esc(x.session||"")+'">'+
-     ((x.hall||"")!==hall?hallField("Hall override",'<input name="hallName" list="ops-event-hall-list" maxlength="100" value="'+esc(x.hall||"")+'">'):'<input type="hidden" name="hallName" value="'+esc(x.hall||"")+'">')+
-     hallField("Activity",'<input name="hallActivity" list="ops-setup-activities" maxlength="180" value="'+esc(x.activity||"")+'" placeholder="e.g. Stage setup">')+
-     hallField("Equipment",hallInput("hallEquipment",x.equipment,200))+
-     hallField("Instructions",'<textarea name="hallNotes" maxlength="400" rows="2">'+esc(x.notes||"")+'</textarea>');
-    const tables=hallField("Tables",'<input name="hallTables" type="number" min="0" max="3000" step="1" placeholder="Not set" value="'+esc(x.tables??"")+'">')+
-     hallField("Layout",'<select name="hallLayout">'+opt("","Choose",x.layout||"")+optionList(["Banquet","Round tables","Long tables","Theatre","Standing","Mixed","Other"],x.layout)+'</select>')+
-     hallField("Seating arrangement",hallInput("hallSeating",x.seating,140));
-    const bar=hallField("Bar / stage / dancefloor",'<textarea name="hallStage" maxlength="140" rows="2">'+esc(x.stage||"")+'</textarea>')+(i===0?drinks:"");
-    return '<div data-hall-row="'+(hallRowIndex++)+'" class="ops-hall-setup-row">'+hallGroup("Venue Setup",venue)+hallGroup("Table Setup",tables)+hallGroup("Bar Setup",bar)+'</div><div class="ops-work-actions"><button type="button" data-ops-action="remove-hall" data-index="'+(hallRowIndex-1)+'" aria-label="Remove hall setup row">Remove</button></div>';
-   };
-   return '<section class="ops-hall-meal" data-hall-group="'+esc(name)+'"><h4>'+esc(heading)+'</h4>'+
-    (entries.length?entries.map(renderRow).join(""):'<div class="ops-hall-setup-row">'+hallGroup("Venue Setup",'')+hallGroup("Table Setup",'')+hallGroup("Bar Setup",drinks)+'</div>')+
-    '<div class="ops-work-actions"><button type="button" class="secondary" data-ops-action="add-hall" data-hall-session="'+esc(name)+'">+ Add setup</button></div></section>';
+   const records=halls.filter(x=>(x.session||"")===name),values=setupNoteValues(records);
+   const drinks=session?'<div class="ops-setup-selected-drinks" data-approved-drinks-session="'+esc(session.name)+'">'+drinksSessionList([session],data.approvedDrinksPackages,{itemsOnly:true})+'</div>':"";
+   const area=(key,label)=>'<textarea name="'+key+'" maxlength="4000" rows="3" aria-label="'+esc(label+" — "+(name||"General"))+'">'+esc(values[key])+'</textarea>';
+   const row=(title,content)=>'<div class="ops-session-setup-line"><h5>'+esc(title)+'</h5><div class="ops-session-setup-body">'+content+'</div></div>';
+   return '<section class="ops-hall-meal" data-hall-group="'+esc(name)+'"><h4>'+esc(heading)+'</h4><div data-hall-row="'+index+'" data-setup-session="'+esc(name)+'" data-setup-hall="'+esc(hall)+'" data-setup-records="'+esc(JSON.stringify(records))+'" class="ops-session-setup-rows">'+row("Venue Setup",area("venueSetupText","Venue Setup"))+row("Table Setup",area("tableSetupText","Table Setup"))+row("Bar Setup",drinks+area("barSetupText","Bar Setup notes"))+'</div></section>';
   }).join("");
   const bookingRows=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.status||"Not set")+'</td><td>'+esc(x.supplier||"Not assigned")+'</td></tr>');
   if(source.drinkSupplier||source.drinkOrder)bookingRows.push('<tr><td>Drinks PO</td><td>'+esc(source.drinkOrder||"Not set")+'</td><td>'+esc(source.drinkSupplier||"Not assigned")+'</td></tr>');
@@ -704,11 +688,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    start:value(tr,"itinStart"),end:value(tr,"itinEnd"),...(tr.querySelector('[name="itinNextDay"]')?.checked?{endDay:1}:{}),activity:value(tr,"itinActivity"),session:value(tr,"itinSession"),
    hall:value(tr,"itinHall"),team:value(tr,"itinTeam"),notes:value(tr,"itinNotes")
   })).filter(x=>x.activity||x.start||x.end||x.notes);
-  const hallSetup=[...form.querySelectorAll("[data-hall-row]")].filter(tr=>tr!==omitHallRow).map(tr=>({
-   session:value(tr,"hallSession"),activity:value(tr,"hallActivity"),hall:value(tr,"hallName"),tables:value(tr,"hallTables")===""?"":Number(value(tr,"hallTables")),
-   layout:value(tr,"hallLayout"),seating:value(tr,"hallSeating"),stage:value(tr,"hallStage"),
-   equipment:value(tr,"hallEquipment"),notes:value(tr,"hallNotes")
-  })).filter(x=>x.session||x.activity||x.hall||x.notes||x.equipment||x.stage||x.seating||x.layout||x.tables!=="");
+  const hallSetup=[...form.querySelectorAll("[data-hall-row]")].filter(tr=>tr!==omitHallRow).flatMap(tr=>{
+   const records=JSON.parse(tr.dataset.setupRecords||"[]");
+   return saveSetupNoteValues(records,tr.dataset.setupSession||"",tr.dataset.setupHall||"",{venueSetupText:value(tr,"venueSetupText"),tableSetupText:value(tr,"tableSetupText"),barSetupText:value(tr,"barSetupText")});
+  });
   const supplierPlan=[...form.querySelectorAll("[data-supplier-row]")].map(tr=>({
    kind:value(tr,"supplierKind"),supplier:value(tr,"supplierName"),supplierId:value(tr,"supplierId"),status:value(tr,"supplierStatus"),
    arrival:value(tr,"supplierArrival"),collection:value(tr,"supplierCollection"),
