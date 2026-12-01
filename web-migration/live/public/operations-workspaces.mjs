@@ -1547,14 +1547,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const data=await call(path);if(!active())return;
     warehouseExtra.hidden=!data.rows.length;
     warehouseExtra.innerHTML='<h3>Post-contract extras · '+esc(zone)+' review</h3>'+table(["Item","Requested qty","Review qty","Unit","Hall","Status",""],data.rows.map(r=>{
-     const saved=r.review||{},enabled=data.editable&&r.status==="Confirmed";
-     return '<tr data-warehouse-finance-id="'+esc(r.extraId)+'"><td>'+esc(r.name)+'</td><td>'+esc(r.quantity)+'</td><td><input name="reviewQty" type="number" min="1" max="1000000" value="'+esc(saved.quantity??r.quantity)+'" '+(enabled?"":"disabled")+'></td><td><input name="reviewUnit" maxlength="32" value="'+esc(saved.unit||r.masterUnit||"")+'" placeholder="Unit" '+(enabled?(r.custom?"":"readonly"):"disabled")+'></td><td><select name="reviewHall" '+(enabled?"":"disabled")+'>'+opt("","Choose hall","")+(data.halls||[]).map(h=>opt(h,h,saved.hall||"")).join("")+'</select></td><td>'+esc(r.reviewStatus)+'</td><td>'+(enabled?'<button type="button" data-review-extra>Save review</button>':"")+'</td></tr>';
+     const saved=r.review||{},enabled=data.editable&&r.status==="Confirmed",cancel=data.editable&&r.status==="Unavailable"&&r.review&&!saved.cancelled;
+     return '<tr data-warehouse-finance-id="'+esc(r.extraId)+'"><td>'+esc(r.name)+'</td><td>'+esc(r.quantity)+'</td><td><input name="reviewQty" type="number" min="1" max="1000000" value="'+esc(saved.quantity??r.quantity)+'" '+(enabled?"":"disabled")+'></td><td><input name="reviewUnit" maxlength="32" value="'+esc(saved.unit||r.masterUnit||"")+'" placeholder="Unit" '+(enabled?(r.custom?"":"readonly"):"disabled")+'></td><td><select name="reviewHall" '+(enabled?"":"disabled")+'>'+opt("","Choose hall","")+(data.halls||[]).map(h=>opt(h,h,saved.hall||"")).join("")+'</select></td><td>'+esc(r.reviewStatus)+(saved.changeReason?'<small> · '+esc(saved.changeReason)+'</small>':"")+'</td><td>'+(enabled?'<button type="button" data-review-extra>'+(r.review?'Confirm amendment':'Save review')+'</button>':cancel?'<button type="button" data-review-extra data-cancel-extra>Confirm cancellation</button>':"")+'</td></tr>';
     }))+'<p class="muted">Reviewed additions appear as separate packing rows in the relevant zone. Existing source PO quantities are unchanged.</p>';
     warehouseExtra.onclick=async ev=>{
      const button=ev.target.closest("[data-review-extra]");if(!button||!active())return;
      ev.stopPropagation();const tr=button.closest("tr"),r=data.rows.find(x=>x.extraId===tr.dataset.warehouseFinanceId);
+     const cancel=button.hasAttribute("data-cancel-extra");
+     const reason=r.review?window.prompt(cancel?"Confirm cancellation reason (check any already picked stock before proceeding)":"Amendment reason"):"";
+     if(r.review&&!reason?.trim())return;
      button.disabled=true;
-     try{await call("/api/ops/warehouse/finance-extras","POST",{eventId:id,zone,extraId:r.extraId,sourceRevision:r.revision,expectedRevision:r.review?.reviewRevision||0,quantity:Number(tr.querySelector('[name="reviewQty"]').value),unit:tr.querySelector('[name="reviewUnit"]').value,hall:tr.querySelector('[name="reviewHall"]').value});await refresh();}
+     try{await call("/api/ops/warehouse/finance-extras","POST",{action:cancel?"cancel":"save",reason:reason||"",eventId:id,zone,extraId:r.extraId,sourceRevision:r.revision,expectedRevision:r.review?.reviewRevision||0,quantity:Number(tr.querySelector('[name="reviewQty"]').value),unit:tr.querySelector('[name="reviewUnit"]').value,hall:tr.querySelector('[name="reviewHall"]').value});await refresh();}
      catch(error){if(active()){showError(error);button.disabled=false;}}
     };
    };
