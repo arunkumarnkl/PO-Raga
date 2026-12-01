@@ -433,6 +433,8 @@ export async function historyRoute(request,env,session,csrfOkay){
    const reviewKey=await sha256Hex(JSON.stringify([record.id,record.revision,fields.source,fields.vendorId,prior?.dispatchKey||"",draft]));
    if(input.action==="review")return send({ok:true,draft,reviewKey,directMail:routes.directMail});
    if(input.reviewKey!==reviewKey)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
+   // Do not stage a supplier snapshot when no mailbox can submit the reviewed draft.
+   if(!routes.directMail)return refuse("MAILBOX_CONNECTION_REQUIRED",409);
    try{const dispatchKey=JSON.stringify([record.id,record.revision,fields.source,fields.vendorId]);await stageSupplierMailSnapshot(env.DB,dispatchKey,{orderId:record.id,kind:"Drinks",key,to,next:current});await sendSavedPO(env,{order:record,source:fields.source,vendorId:fields.vendorId,...draft,actor:session.id});}
    catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS",409);}
    return send({ok:true,submitted:true});
