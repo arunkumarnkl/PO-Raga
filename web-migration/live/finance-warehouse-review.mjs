@@ -13,7 +13,7 @@ export function warehouseReviewRows(demand,saved,zone){
  }),...saved.filter(r=>!relevant.some(x=>x.extraId===r.extraId)).map(r=>({extraId:r.extraId,name:r.name,quantity:r.quantity,review:r,reviewStatus:"Changed or cancelled",status:"Unavailable"}))];
 }
 export async function warehouseExtraReview(db,event,zone){
- const [demand,saved]=await Promise.all([readOperationalExtras(db,event.id),db.prepare("SELECT extra_id AS extraId,source_revision AS sourceRevision,review_revision AS reviewRevision,item_name AS name,quantity,unit,hall FROM ops_finance_warehouse_review WHERE event_id=? AND zone=? ORDER BY extra_id").bind(event.id,zone).all()]);
+ const [demand,saved]=await Promise.all([readOperationalExtras(db,event.id),db.prepare("SELECT extra_id AS extraId,source_revision AS sourceRevision,review_revision AS reviewRevision,source_key AS sourceKey,item_name AS name,quantity,unit,hall FROM ops_finance_warehouse_review WHERE event_id=? AND zone=? ORDER BY extra_id").bind(event.id,zone).all()]);
  const rows=warehouseReviewRows(demand,saved.results||[],zone);
  if(rows.some(r=>r.key&&!r.custom)){const catalog=await financeExtraCatalog(db);for(const r of rows)if(r.key&&!r.custom)r.masterUnit=catalog.find(x=>x.key===r.key)?.unit||"";}
  return {rows,halls:[...new Set((event.sessions||[]).map(s=>s.hall||event.hall||"").filter(Boolean))]};
@@ -25,7 +25,7 @@ export async function saveWarehouseExtraReview(db,event,zone,input,actor){
  if((row.review?.reviewRevision||0)!==input.expectedRevision)throw Error("REVISION_CONFLICT");
  if(!Number.isSafeInteger(input.quantity)||input.quantity<=0||input.quantity>1000000||typeof input.unit!=="string"||!input.unit.trim()||input.unit.length>32||/[\x00-\x1f]/.test(input.unit)||!current.halls.includes(input.hall))throw Error("CONFIRM_QUANTITY_UNIT_HALL");
  if(!row.custom){const catalog=await financeExtraCatalog(db),item=catalog.find(x=>x.key===row.key);if(!item||item.unit!==input.unit)throw Error("REVIEW_MASTER_ITEM_UNIT");}
- const result=await db.prepare("INSERT INTO ops_finance_warehouse_review(event_id,zone,extra_id,source_revision,review_revision,item_name,quantity,unit,hall,reviewed_by) SELECT ?,?,?,?,1,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND event_id=? AND revision=? AND client_status='Accepted') ON CONFLICT(event_id,zone,extra_id) DO UPDATE SET source_revision=excluded.source_revision,review_revision=review_revision+1,item_name=excluded.item_name,quantity=excluded.quantity,unit=excluded.unit,hall=excluded.hall,reviewed_by=excluded.reviewed_by,reviewed_at=unixepoch() WHERE review_revision=?").bind(event.id,zone,row.extraId,row.revision,row.name,input.quantity,input.unit.trim(),input.hall,actor,row.extraId,event.id,row.revision,input.expectedRevision).run();
+ const result=await db.prepare("INSERT INTO ops_finance_warehouse_review(event_id,zone,extra_id,source_revision,review_revision,source_key,item_name,quantity,unit,hall,reviewed_by) SELECT ?,?,?,?,1,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND event_id=? AND revision=? AND client_status='Accepted') ON CONFLICT(event_id,zone,extra_id) DO UPDATE SET source_revision=excluded.source_revision,review_revision=review_revision+1,source_key=excluded.source_key,item_name=excluded.item_name,quantity=excluded.quantity,unit=excluded.unit,hall=excluded.hall,reviewed_by=excluded.reviewed_by,reviewed_at=unixepoch() WHERE review_revision=?").bind(event.id,zone,row.extraId,row.revision,row.key,row.name,input.quantity,input.unit.trim(),input.hall,actor,row.extraId,event.id,row.revision,input.expectedRevision).run();
  if(!result.meta?.changes)throw Error("REVISION_CONFLICT");
  return {ok:true};
 }
@@ -40,7 +40,7 @@ export function reviewedDispatchExtras(demand,saved,zone,halls=[]){
   if(!r.review)continue;
   const p=r.review;
   if(!halls.includes(p.hall))warnings.push({extraId:r.extraId,name:r.name,status:"Hall changed"});
-  allocations.push({id:"finance-extra-"+p.extraId,name:p.name,quantity:p.quantity,unit:p.unit,hall:p.hall,sourceRevision:p.sourceRevision,reviewRevision:p.reviewRevision});
+  allocations.push({id:"finance-extra-"+p.extraId,name:p.name,quantity:p.quantity,unit:p.unit,hall:p.hall,sourceRevision:p.sourceRevision,reviewRevision:p.reviewRevision,sourceKey:p.sourceKey||(r.reviewStatus==="Reviewed"?r.key:"")});
  }
  return {allocations,warnings};
 }
@@ -50,7 +50,7 @@ export async function readWarehouseDispatchExtras(db,events,zone){
   const group=events.slice(i,i+50),ids=group.map(e=>e.id),marks=ids.map(()=>"?").join(",");
   const [source,saved]=await Promise.all([
    db.prepare("SELECT id,event_id,operational_key,operational_target,description,quantity,units,client_status,revision FROM ops_finance_extras WHERE event_id IN ("+marks+") AND operational_target='Warehouse' ORDER BY id").bind(...ids).all(),
-   db.prepare("SELECT event_id,extra_id AS extraId,source_revision AS sourceRevision,review_revision AS reviewRevision,item_name AS name,quantity,unit,hall FROM ops_finance_warehouse_review WHERE event_id IN ("+marks+") AND zone=? ORDER BY extra_id").bind(...ids,zone).all()
+   db.prepare("SELECT event_id,extra_id AS extraId,source_revision AS sourceRevision,review_revision AS reviewRevision,source_key AS sourceKey,item_name AS name,quantity,unit,hall FROM ops_finance_warehouse_review WHERE event_id IN ("+marks+") AND zone=? ORDER BY extra_id").bind(...ids,zone).all()
   ]);
   for(const e of group){
    const demand=projectExtraDemand((source.results||[]).filter(r=>r.event_id===e.id));
@@ -74,3 +74,19 @@ export function financeDispatchRows(extras,category){
 export function financePackingBasis(base,finance){
  return finance?.allocations?.length||finance?.warnings?.length?[...base,finance]:base;
 }
+
+ // Unit inventory counts individual pieces. Only exact product-master references
+ // and unambiguous piece units qualify; custom sets and unknown packs need review.
+export function financeEquipmentStockDemand(entries,inventory){
+  const demand=[],unmatched=[];
+  for(const [eventId,entry] of entries)for(const a of entry.allocations||[]){
+   const match=/^warehouse:YELLOW:YPR-([0-9]+)$/.exec(a.sourceKey||"");
+   const id=match?.[1]||"";
+   const unit=String(a.unit||"").trim().toLowerCase();
+   if(!id||!["each","piece","pieces","pc","pcs"].includes(unit)||!Number.isSafeInteger(a.quantity)||a.quantity<=0||!Object.hasOwn(inventory,id)){
+    unmatched.push({eventId,id:a.id,name:a.name,quantity:a.quantity,unit:a.unit,reason:!id?"No exact inventory product reference":!Object.hasOwn(inventory,id)?"Inventory not counted":"Confirm individual-piece conversion"});continue;
+   }
+   demand.push({eventId,extraId:a.id,productId:id,quantity:a.quantity});
+  }
+  return {demand,unmatched};
+ }
