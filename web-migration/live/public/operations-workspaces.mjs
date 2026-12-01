@@ -641,7 +641,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td><input name="supplierNotes" maxlength="400" value="'+esc(x.notes||"")+'" aria-label="Supplier notes"></td>'+
    '<td><button type="button" data-ops-action="remove-supplier" data-index="'+i+'" aria-label="Remove supplier entry">×</button></td></tr>');
   const previewSessions=origin.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.pax??0)+'</td><td>'+esc(x.hall||e.hall||"Not set")+'</td><td>'+esc(x.pack||"Not recorded")+'</td></tr>');
-  const counts=Object.entries(source.staffing?.counts||{}).filter(([k,v])=>Number(v)>0).map(([k,v])=>esc(k)+": "+esc(v)).join(" · ");
+  const staffing=source.staffing;
+  const staffCell=(value,suggested=false)=>'<td'+(suggested?' class="raga-staff-suggested" title="Suggested, not confirmed"':'')+'>'+esc(value==null||value===""?"—":value)+'</td>';
+  const staffSummary=staffing?'<div data-event-staffing-summary class="raga-event-staff-summary">'+
+   '<div class="raga-staff-names">'+(staffing.planner?'<div><strong>Planner</strong><span>'+esc(staffing.planner)+'</span></div>':"")+
+   (staffing.managers||[]).map((name,i)=>'<div><strong>Event Manager '+(i+1)+'</strong><span>'+esc(name)+'</span></div>').join("")+'</div>'+
+   table(["Role","Suggested B / L / D","Required","Shift staff","Opening","Closing","Break (min)"],(staffing.rows||[]).map(r=>'<tr>'+staffCell(r.role)+staffCell(r.suggested?.join(" / "),true)+staffCell(r.required)+staffCell(r.count)+staffCell(r.start,r.suggestedTiming)+staffCell(r.end,r.suggestedTiming)+staffCell(r.breakMinutes)+'</tr>'),"raga-event-staff-table")+'</div>':'<div data-event-staffing-summary></div>';
   const hallsKnown=[...new Set([e.hall,...origin.map(s=>s.hall)].filter(Boolean))];
   const notice=source.timingReview;
   const alertRows=(notice?.alerts||[]).map(x=>'<tr><td>'+esc(x.session+" · "+x.kind)+'</td><td>'+esc(x.start+" – "+x.end+(x.endDay===1?" (+1 day)":""))+'</td><td>'+esc(x.sheetRevision)+'</td><td><button type="button" data-ops-action="record-timing-review" data-alert-id="'+esc(x.id)+'">Record review note</button></td></tr>');
@@ -693,7 +698,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<div data-event-package-picker></div>'+
    '<button type="button" data-ops-action="open-drinks-package-planner">Plan / approve drinks packages</button>'+
    '<div class="ops-work-actions"><button type="button" data-ops-action="print-event-sheet:drinks-package"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Drinks Package (A4)</button></div>'+
-   '<p class="ops-work-note"><strong>Staffing status:</strong> '+esc(source.staffing?.status||"Not set")+(counts?' · '+counts:"")+'</p>'+
+   staffSummary+
    '<div class="ops-work-fields"><label>Staff briefing time<input name="staffingBriefing" type="time" value="'+esc(data.staffingBriefing||"")+'"></label>'+
    '<label class="ops-work-full">Packages / service notes<textarea name="packageNotes" rows="2" maxlength="1800">'+esc(data.packageNotes||"")+'</textarea></label>'+
    '<label class="ops-work-full">Staffing / transport / team handover notes<textarea name="staffingNotes" rows="2" maxlength="1800">'+esc(data.staffingNotes||"")+'</textarea></label></div>'+
@@ -1155,7 +1160,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const flatten=(box,node)=>{if(!node)return;const body=node.querySelector('details');for(const child of [...(body?.children||[])])if(child.tagName!=='SUMMARY')move(box,child);node.remove();};
    flatten(itinerary,getLogistics('Event Overview'));flatten(setup,getLogistics('Hall Setup'));flatten(suppliers,getLogistics('Suppliers, Bookings'));
    const packageGroup=getLogistics('Packages, Staffing');
-   if(packageGroup){const group=field('staffingBriefing')?.closest('.ops-work-fields'),staffNote=field('staffingNotes')?.closest('label'),brief=field('staffingBriefing')?.closest('label'),packageNote=field('packageNotes')?.closest('label');const status=[...packageGroup.querySelectorAll('p')].find(n=>n.textContent.startsWith('Staffing status:'));move(staff,status);move(staff,brief);move(staff,staffNote);move(drinks,packageNote);if(group&&!group.children.length)group.remove();flatten(drinks,packageGroup);}
+   if(packageGroup){const group=field('staffingBriefing')?.closest('.ops-work-fields'),staffNote=field('staffingNotes')?.closest('label'),brief=field('staffingBriefing')?.closest('label'),packageNote=field('packageNotes')?.closest('label');const summary=packageGroup.querySelector('[data-event-staffing-summary]');move(staff,summary);move(staff,brief);move(staff,staffNote);move(drinks,packageNote);if(group&&!group.children.length)group.remove();flatten(drinks,packageGroup);}
    move(food,form.querySelector('.ops-menu-source'));
    // If the source panel could not be collapsed, retain every remaining field.
    for(const n of [...form.children])if(n.matches('section.ops-work-subpanel'))move(client,n);
