@@ -1536,3 +1536,14 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  body.ops-unified #workspace .ops-brand{min-height:76px}
  body.ops-unified #workspace .ops-sidebar-footer{padding-block:8px;margin-block:0}
 }
+
+@media screen{
+ body.ops-unified #workspace #admin-drinks-package-root{min-width:0;max-width:100%}
+ body.ops-unified #workspace #admin-drinks-package-root .drinks-package-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:var(--raga-space,8px);margin-block:12px}
+ body.ops-unified #workspace #admin-drinks-package-root .raga-master-card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;min-height:74px;padding:12px;border-radius:8px;white-space:normal}
+ body.ops-unified #workspace #admin-drinks-package-root .raga-master-card[aria-pressed="true"]{outline:2px solid var(--ui-action,#92733d);outline-offset:-2px}
+ body.ops-unified #workspace #admin-drinks-package-root .raga-package-master-editor{display:grid;gap:var(--raga-space,8px);min-width:0}
+ body.ops-unified #workspace #admin-drinks-package-root .ops-work-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:var(--raga-space,8px)}
+ body.ops-unified #workspace #admin-drinks-package-root :is(fieldset,label,select,input){min-width:0;max-width:100%;box-sizing:border-box}
+ body.ops-unified #workspace #admin-drinks-package-root fieldset{margin:8px 0;padding:10px;border:1px solid var(--ui-border,#e7dece);border-radius:8px}
+}
