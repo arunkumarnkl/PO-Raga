@@ -7,6 +7,7 @@ import {clientCatalogue,normalizeClientSelection,selectionSummary} from './menu-
 import {clientDrinksModel} from './drinks-package-api.mjs';
 import {normalizePackageRequest} from './public/drinks-package-master.mjs';
 import {renderPackagePicker,DRINKS_PICKER_CSS} from './public/drinks-package-ui.mjs';
+import {portalEventDetails,normalizePortalRequests,portalRequestLabels} from './client-portal-model.mjs';
 const prefix='unified-client-review:';
 const idPattern=/^[a-z0-9][a-z0-9-]{0,63}$/i;
 const tokenPattern=/^[a-f0-9]{64}$/;
@@ -46,7 +47,7 @@ export function reviewProjection(row){
 // These are requests only: no direct write to Planning, Event Sheet or dish master.
 export function normalizeClientProposals(input,model){
  if(input===undefined)return {guestCounts:[],menuRequests:[]};
- if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['guestCounts','menuRequests','selection','drinks'].includes(k)))throw Error('INVALID_CLIENT_PROPOSALS');
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['guestCounts','menuRequests','selection','drinks','portal'].includes(k)))throw Error('INVALID_CLIENT_PROPOSALS');
  const guests=input.guestCounts??[],menus=input.menuRequests??[];
  if(!Array.isArray(guests)||!Array.isArray(menus)||guests.length>20||menus.length>20)throw Error('INVALID_CLIENT_PROPOSALS');
  const seenGuests=new Set(),seenMeals=new Set();
@@ -64,11 +65,12 @@ export function normalizeClientProposals(input,model){
  const selection=normalizeClientSelection(input.selection,model);
  const drinks=input.drinks===undefined?null:normalizePackageRequest(input.drinks,model.drinks?.packages||[],model.drinks?.sessions||[],model.drinks?.requests||[]);
  if(input.drinks!==undefined&&!model.drinks)throw Error('DRINKS_SELECTION_NOT_ENABLED');
- return {guestCounts,menuRequests,...(selection?{selection}:{}),...(drinks?{drinks,drinksRevision:model.drinks.revision,drinksMasterRevision:model.drinks.masterRevision}:{})};
+ const portal=normalizePortalRequests(input.portal,model);
+ return {guestCounts,menuRequests,...(selection?{selection}:{}),...(drinks?{drinks,drinksRevision:model.drinks.revision,drinksMasterRevision:model.drinks.masterRevision}:{}),...(portal?{portal}:{})};
 }
 export function clientProposalSummary(p){
  const guests=Array.isArray(p?.guestCounts)?p.guestCounts:[],menus=Array.isArray(p?.menuRequests)?p.menuRequests:[];
- return [...guests.map(x=>`Session ${x.sessionIndex+1}: ${x.name}${x.hall?' / '+x.hall:''}: ${x.previous} → ${x.requested} guests`),...menus.map(x=>`Meal ${x.mealIndex+1}: ${x.name}: ${x.request}`),...selectionSummary(p?.selection),...(p?.drinks?[`Drinks request: ${p.drinks.alcohol?.packageId||'No alcohol tier'}; ${p.drinks.soft.map(x=>x.session+': '+x.packageId).join(', ')}; ${p.drinks.special.map(x=>x.session+': '+x.label).join(', ')}. Full choices available for planner review.`]:[])].join(' | ');
+ return [...guests.map(x=>`Session ${x.sessionIndex+1}: ${x.name}${x.hall?' / '+x.hall:''}: ${x.previous} → ${x.requested} guests`),...menus.map(x=>`Meal ${x.mealIndex+1}: ${x.name}: ${x.request}`),...selectionSummary(p?.selection),...Object.entries(p?.portal||{}).filter(([key])=>Object.hasOwn(portalRequestLabels,key)).map(([key,value])=>portalRequestLabels[key]+': '+value),...(p?.drinks?[`Drinks request: ${p.drinks.alcohol?.packageId||'No alcohol tier'}; ${p.drinks.soft.map(x=>x.session+': '+x.packageId).join(', ')}; ${p.drinks.special.map(x=>x.session+': '+x.label).join(', ')}. Full choices available for planner review.`]:[])].join(' | ');
 }
 const CURRENT=`SELECT m.id AS menu_id,m.event_date,m.revision AS menu_revision,m.status AS menu_status,m.event_json,s.revision AS sheet_revision,s.status AS sheet_status,s.payload AS sheet_payload,s.planner_approved_at,s.client_approved_at FROM ms_events m JOIN ops_event_sheet s ON s.event_id=m.planning_event_id WHERE m.id=? AND m.planning_event_id=?`;
 const INVITE=`SELECT l.id AS link_id,l.label,l.expires_at,l.revoked_at,l.menu_event_id,m.planning_event_id,m.event_date,m.revision AS menu_revision,m.status AS menu_status,m.event_json,s.revision AS sheet_revision,s.status AS sheet_status,s.payload AS sheet_payload,s.planner_approved_at,s.client_approved_at FROM ms_client_links l JOIN ms_events m ON m.id=l.menu_event_id JOIN ops_event_sheet s ON s.event_id=m.planning_event_id WHERE l.token_hash=? AND l.id LIKE 'unified-client-review:%' AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now')`;
@@ -87,18 +89,21 @@ export async function manageClientReview(request,db,eventId,actor){
   const r=await db.prepare("SELECT d.id,d.status,d.design_json,d.submitted_at FROM ms_design_submissions d WHERE d.menu_event_id=? AND d.id LIKE 'unified-client-review:%' ORDER BY d.submitted_at DESC LIMIT 20").bind(menuId).all();
   return json({ok:true,receipts:(r.results||[]).map(x=>({id:x.id,status:x.status,submittedAt:x.submitted_at,...JSON.parse(x.design_json),proposalSummary:clientProposalSummary(JSON.parse(x.design_json).proposals)}))});
  }
- if(x?.action!=='create'||!int(x.sheetRevision)||!int(x.menuRevision))return error('INVALID_CLIENT_REQUEST',400);
+ if(!['create','preview'].includes(x?.action)||!int(x.sheetRevision)||!int(x.menuRevision))return error('INVALID_CLIENT_REQUEST',400);
  const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
  let model,expires;try{model=reviewProjection(row);expires=reviewExpiry(row.event_date);}catch{return error('CLIENT_REVIEW_STALE');}
  if(model.sheetRevision!==x.sheetRevision||model.menuRevision!==x.menuRevision)return error('CLIENT_REVIEW_STALE');
+ if(x.sharePortal!==undefined&&typeof x.sharePortal!=='boolean')return error('INVALID_CLIENT_REQUEST',400);
+ if(x.sharePortal===true)model.portal=portalEventDetails(JSON.parse(row.sheet_payload));
  let catalogueHash;
  if(x.shareCatalogue!==undefined&&typeof x.shareCatalogue!=='boolean')return error('INVALID_CLIENT_REQUEST',400);
- if(x.shareCatalogue===true){try{const catalogue=await clientCatalogue(db,true);if(!catalogue.length)throw Error('empty');catalogueHash=await clientTokenHash(JSON.stringify(catalogue));}catch{return error('CLIENT_CATALOGUE_UNAVAILABLE',409);}}
+ if(x.shareCatalogue===true){try{const catalogue=await clientCatalogue(db,true);if(!catalogue.length)throw Error('empty');catalogueHash=await clientTokenHash(JSON.stringify(catalogue));if(x.action==='preview')model.catalogue=catalogue;}catch{return error('CLIENT_CATALOGUE_UNAVAILABLE',409);}}
  let drinksHash;
  if(x.shareDrinks!==undefined&&typeof x.shareDrinks!=='boolean')return error('INVALID_CLIENT_REQUEST',400);
- if(x.shareDrinks===true){try{const drinks=await clientDrinksModel(db,eventId,model.event.sessions.map(s=>s.name));if(!drinks)throw Error('disabled');drinksHash=await clientTokenHash(JSON.stringify(drinks));}catch{return error('CLIENT_DRINKS_UNAVAILABLE',409);}}
+ if(x.shareDrinks===true){try{const drinks=await clientDrinksModel(db,eventId,model.event.sessions.map(s=>s.name));if(!drinks)throw Error('disabled');drinksHash=await clientTokenHash(JSON.stringify(drinks));if(x.action==='preview')model.drinks=drinks;}catch{return error('CLIENT_DRINKS_UNAVAILABLE',409);}}
+ if(x.action==='preview')return json({ok:true,preview:model,expiresAt:expires});
  const token=random(),hash=await clientTokenHash(token),accessCode=randomCode(),accessCodeHash=await codeDigest(hash,accessCode),id=prefix+crypto.randomUUID();
- const result=await db.prepare(`INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE ${CURRENT_GUARD}`).bind(id,menuId,hash,JSON.stringify({sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,accessCodeHash,...(catalogueHash?{catalogueHash,cuisineCards:true}:{}),...(drinksHash?{drinksHash}:{})}),expires,actor,...guardArgs(row,menuId)).run();
+ const result=await db.prepare(`INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE ${CURRENT_GUARD}`).bind(id,menuId,hash,JSON.stringify({sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,accessCodeHash,...(x.sharePortal===true?{sharePortal:true}:{}),...(catalogueHash?{catalogueHash,cuisineCards:true}:{}),...(drinksHash?{drinksHash}:{})}),expires,actor,...guardArgs(row,menuId)).run();
  if(result.meta?.changes!==1)return error('CLIENT_REVIEW_STALE');
  // The secret is returned once, as a fragment (not transmitted in URL requests).
  return json({ok:true,url:new URL(request.url).origin+'/client-review#'+token,accessCode:codeDisplay(accessCode),expiresAt:expires});
@@ -112,13 +117,13 @@ export async function clientReviewApi(request,db,origin){
  // The access code is 128 random bits, not a guessable short PIN; store only a bound digest.
  const code=normalizeCode(x?.accessCode);if(!codePattern.test(code))return error('CLIENT_REVIEW_UNAVAILABLE',404);
  const hash=await clientTokenHash(token),row=await db.prepare(INVITE).bind(hash).first();
- let model;try{const label=JSON.parse(row?.label||'{}');if(!constantDigestEqual(label.accessCodeHash,await codeDigest(hash,code)))throw Error('unavailable');model=reviewProjection(row);if(label.sheetRevision!==model.sheetRevision||label.menuRevision!==model.menuRevision)throw Error('stale');reviewExpiry(row.event_date);if(label.catalogueHash){const catalogue=await clientCatalogue(db,label.cuisineCards===true);if(!catalogue.length||!constantDigestEqual(label.catalogueHash,await clientTokenHash(JSON.stringify(catalogue))))throw Error('catalogue changed');model.catalogue=catalogue;}if(label.drinksHash){const drinks=await clientDrinksModel(db,row.planning_event_id,model.event.sessions.map(s=>s.name));if(!drinks||!constantDigestEqual(label.drinksHash,await clientTokenHash(JSON.stringify(drinks))))throw Error('drinks changed');model.drinks=drinks;}}catch{return error('CLIENT_REVIEW_UNAVAILABLE',404);}
+ let model;try{const label=JSON.parse(row?.label||'{}');if(!constantDigestEqual(label.accessCodeHash,await codeDigest(hash,code)))throw Error('unavailable');model=reviewProjection(row);if(label.sheetRevision!==model.sheetRevision||label.menuRevision!==model.menuRevision)throw Error('stale');reviewExpiry(row.event_date);if(label.sharePortal===true)model.portal=portalEventDetails(JSON.parse(row.sheet_payload));if(label.catalogueHash){const catalogue=await clientCatalogue(db,label.cuisineCards===true);if(!catalogue.length||!constantDigestEqual(label.catalogueHash,await clientTokenHash(JSON.stringify(catalogue))))throw Error('catalogue changed');model.catalogue=catalogue;}if(label.drinksHash){const drinks=await clientDrinksModel(db,row.planning_event_id,model.event.sessions.map(s=>s.name));if(!drinks||!constantDigestEqual(label.drinksHash,await clientTokenHash(JSON.stringify(drinks))))throw Error('drinks changed');model.drinks=drinks;}}catch{return error('CLIENT_REVIEW_UNAVAILABLE',404);}
  const receiptId=row.link_id;
  const prior=await db.prepare('SELECT status,submitted_at FROM ms_design_submissions WHERE id=?').bind(receiptId).first();
  if(x?.action==='view')return json({ok:true,...model,submitted:!!prior,expiresAt:row.expires_at});
  if(x?.action!=='respond'||!['accept','changes'].includes(x.decision)||x.sheetRevision!==model.sheetRevision||x.menuRevision!==model.menuRevision||x.reviewed!==true||typeof x.note!=='string'||x.note.length>2000||Object.keys(x).some(k=>!['action','decision','sheetRevision','menuRevision','reviewed','note','accessCode','proposals'].includes(k)))return error('INVALID_CLIENT_REQUEST',400);
  let proposals;try{proposals=normalizeClientProposals(x.proposals,model);}catch{return error('INVALID_CLIENT_PROPOSALS',400);}
- const hasProposals=proposals.guestCounts.length>0||proposals.menuRequests.length>0||!!proposals.selection||!!proposals.drinks;
+ const hasProposals=proposals.guestCounts.length>0||proposals.menuRequests.length>0||!!proposals.selection||!!proposals.drinks||!!proposals.portal;
  if(x.decision==='accept'&&hasProposals||x.decision==='changes'&&!x.note.trim()&&!hasProposals)return error('INVALID_CLIENT_REQUEST',400);
  if(prior)return error('CLIENT_RESPONSE_ALREADY_RECORDED');
  const evidence={sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,decision:x.decision,note:x.note.trim(),reviewed:true,proposals};
