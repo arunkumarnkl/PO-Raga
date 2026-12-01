@@ -1165,7 +1165,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const found=await eventContext(db,session,access,clientReviewPath[1],false);
   if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
-  return manageClientReview(request,db,clientReviewPath[1],session.id);
+  return manageClientReview(request,db,clientReviewPath[1],session.id,{canEditPlanning:permitted(session,"planning","edit")});
  }
  // Local authenticated handover export; production renderer stays disabled.
  const menuExport=path.match(/^\/api\/ops\/menu-summary-export\/([a-z0-9][a-z0-9-]{0,63})\/(html|docx|print-review)$/i);
