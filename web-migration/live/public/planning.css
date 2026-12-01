@@ -855,3 +855,12 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  :host([data-ops-unified="true"][data-po-density]) :is(nav,.tools,.actions,.staff-workbench-links) button{min-height:var(--raga-action-height,32px)!important}
  :host([data-ops-unified="true"][data-po-density]) :is(.tools,.actions,.staff-workbench-links,.staff-workbench-summary){gap:var(--raga-space,8px)!important}
 }
+
+@media screen{
+ .raga-report-catalogue{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--raga-space,12px);margin-top:16px}
+ .raga-report-card{display:flex;flex-direction:column;align-items:flex-start;min-width:0;gap:8px;padding:16px;background:var(--plan-surface,#fff);border:1px solid var(--plan-border,#e7dece);border-radius:10px;color:var(--plan-text,#222)}
+ .raga-report-card h2{font-size:17px;margin:0;line-height:1.3}
+ .raga-report-card p{font-size:13px;margin:0;line-height:1.4;flex:1;color:var(--plan-muted,#514b42)}
+ .raga-report-symbol{font:28px/1.1 Georgia,serif;color:var(--ops-planning-accent,#92733d)}
+ .raga-report-card .tools{display:flex;flex-wrap:wrap;margin:8px 0 0}
+}
