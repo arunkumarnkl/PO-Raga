@@ -50,7 +50,8 @@ import {readMealDefaults} from "./public/menu-master-defaults.mjs";
 import {approvedPackageSummary} from "./public/drinks-package-master.mjs";
 import {projectDrinksPO} from "./public/drinks-reconciliation.mjs";
 import {guestExtraPlan} from "./guest-extra-application.mjs";
-import {logoRequest,checkLogoReferences} from "./menu-logo-storage.mjs";
+import {logoRequest,checkLogoReferences,putEventLogo} from "./menu-logo-storage.mjs";
+import {readLogoUpload} from "./company-logo.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
 import {validateSeating,validateFloorFixtures,withoutGuestNames} from "./public/event-seating.mjs";
 import {sharedEventTemplate,EVENT_TYPES} from "./public/event-sheet-templates.mjs";
@@ -1160,13 +1161,22 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  }
  // Client collaboration uses a dedicated environment capability, assigned-event
  // authorization and the existing CSRF gate above. No automatic approval.
+ const portalCoverPath=path.match(/^\/api\/ops\/client-portal-cover\/([a-z0-9][a-z0-9-]{0,63})$/i);
+ if(portalCoverPath){
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!clientCollaborationEnabled(u.origin,env)||!eventArtworkStorageEnabled(u.origin,env))return fail("PORTAL_COVER_STORAGE_UNAVAILABLE",503);
+  const found=await eventContext(db,session,access,portalCoverPath[1],false);
+  if(!found||!canPlannerEdit(session,access,found.event)||!permitted(session,"planning","edit"))return fail("EVENT_NOT_FOUND",404);
+  try{const image=await readLogoUpload(request),ref=await putEventLogo(env.EVENT_LOGOS,"portal-cover:"+found.event.id,image);return reply({ok:true,ref});}
+  catch(e){return fail(e.message==="INVALID_LOGO_IMAGE"?"INVALID_PORTAL_COVER":e.message,e.status||422);}
+ }
  const clientReviewPath=path.match(/^\/api\/ops\/client-review\/([a-z0-9][a-z0-9-]{0,63})$/i);
  if(clientReviewPath){
   if(!clientCollaborationEnabled(u.origin,env))return fail("CLIENT_REVIEW_DISABLED",403);
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const found=await eventContext(db,session,access,clientReviewPath[1],false);
   if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
-  return manageClientReview(request,db,clientReviewPath[1],session.id,{canEditPlanning:permitted(session,"planning","edit"),authorizedPlanningRevision:found.planningRevision});
+  return manageClientReview(request,db,clientReviewPath[1],session.id,{canEditPlanning:permitted(session,"planning","edit"),authorizedPlanningRevision:found.planningRevision,artworkBucket:eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null});
  }
  // Local authenticated handover export; production renderer stays disabled.
  const menuExport=path.match(/^\/api\/ops\/menu-summary-export\/([a-z0-9][a-z0-9-]{0,63})\/(html|docx|print-review)$/i);
@@ -1231,6 +1241,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     source=sheetPlanningSource(found);
     source.clientPortalSettings=eventPortalSettings(found.event);
     source.canEditPortalSettings=permitted(session,"planning","edit");
+    source.portalCoverAvailable=eventArtworkStorageEnabled(u.origin,env);
     if(permitted(session,"staffTiming"))source.staffing=await eventStaffingSummary(db,found,raw);else delete source.staffing;
     source.sharedTiming=projectSharedTimings(found.event,raw);
     const timingReleased=prev?await db.prepare("SELECT 1 FROM ops_event_section_release WHERE event_id=? AND state='released' LIMIT 1").bind(found.event.id).first():null;
