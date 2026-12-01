@@ -1550,3 +1550,19 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  body.ops-unified #workspace #ops-event-workspace .ops-event-wizard .ops-wizard-nav{position:static;max-height:none}
  body.ops-unified #workspace #ops-event-workspace .ops-wizard-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Session setup: three full-width rows, no field captions or placeholders. */
+@media screen{
+ body.ops-unified #workspace #ops-event-workspace .ops-session-setup-rows{display:flex;flex-direction:column;gap:0;border:1px solid var(--event-box-line,var(--ui-border));border-radius:3px;overflow:hidden;background:#fff}
+ body.ops-unified #workspace #ops-event-workspace .ops-session-setup-line{display:grid;grid-template-columns:145px minmax(0,1fr);align-items:stretch;min-width:0;border-bottom:1px solid var(--event-box-rule,#ddd)}
+ body.ops-unified #workspace #ops-event-workspace .ops-session-setup-line:last-child{border-bottom:0}
+ body.ops-unified #workspace #ops-event-workspace .ops-session-setup-line>h5{margin:0!important;padding:8px!important;font-size:14px!important;font-weight:600;background:var(--event-table-heading,#f7f7f7)!important;color:var(--event-table-ink,#111)!important;border-right:1px solid var(--event-box-rule,#ddd)}
+ body.ops-unified #workspace #ops-event-workspace .ops-session-setup-body{padding:4px 8px;min-width:0}
+ body.ops-unified #workspace #ops-event-workspace .ops-session-setup-body>textarea{width:100%!important;max-width:none!important;box-sizing:border-box;resize:vertical;min-height:62px!important;background:#fff!important;margin:0!important}
+ body.ops-unified #workspace #ops-event-workspace .ops-setup-selected-drinks ul{margin:4px 0;padding-left:18px;font-size:14px;line-height:1.5}
+ body.ops-unified #workspace #ops-event-workspace .ops-setup-selected-drinks:empty{display:none}
+}
+@media screen and (max-width:650px){
+ body.ops-unified #workspace #ops-event-workspace .ops-session-setup-line{grid-template-columns:minmax(0,1fr)}
+ body.ops-unified #workspace #ops-event-workspace .ops-session-setup-line>h5{border-right:0;border-bottom:1px solid var(--event-box-rule,#ddd)}
+}
