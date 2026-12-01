@@ -51,15 +51,15 @@ export async function exportDocumentWord(doc,w=doc.defaultView){
  entries['word/document.xml']='<w:document xmlns:w="'+ns+'" xmlns:r="'+rel+'" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="624" w:right="624" w:bottom="624" w:left="624"/></w:sectPr></w:body></w:document>';
  return zipStored(entries);
 }
-export function installDocumentToolbar(popup,markup,{seating=false,logo=true}={}){
+export function installDocumentToolbar(popup,markup,{seating=false,logo=true,word:includeWord=true,repeatLogo=false}={}){
  const source=window.location.origin+'/event-document-print.css';
  const html=markup.replace(/<style>[\s\S]*?<\/style>/i,'<link rel="stylesheet" href="'+source+'">').replace('<body>',seating?'<body class="document-seating">':'<body>');
  popup.opener=null;popup.document.open();popup.document.write(html);popup.document.close();
  const doc=popup.document,old=doc.querySelector('#print-event-sheet,#print-seating');old?.remove();
- if(logo){const original=window.document.getElementById('po-company-header-logo');if(original&&!original.hidden&&original.src){const img=doc.createElement('img');img.src=original.src;img.alt='Company logo';img.className='document-company-logo';(doc.querySelector('.event-heading')||doc.body).prepend(img);}}
+ if(logo){const original=window.document.getElementById('po-company-header-logo');if(original&&!original.hidden&&original.src){const headers=repeatLogo?[...doc.querySelectorAll('.event-heading')]:[doc.querySelector('.event-heading')||doc.body];for(const header of headers){const img=doc.createElement('img');img.src=original.src;img.alt='Company logo';img.className='document-company-logo';header.prepend(img);}}}
  const bar=doc.createElement('div');bar.className='document-toolbar';const status=doc.createElement('span');status.className='document-status';status.textContent='Saved document preview';bar.append(status);
  const button=(kind,label,handler)=>{const b=doc.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.innerHTML=documentIcon(kind);b.addEventListener('click',handler);bar.append(b);return b;};
  button('print','Print',()=>popup.print());button('pdf','Save PDF — select Save as PDF in print dialog',()=>popup.print());
- const word=button('word','Download editable Word (.docx)',async()=>{word.disabled=true;status.textContent='Preparing Word document…';try{const blob=await exportDocumentWord(doc,popup),url=popup.URL.createObjectURL(blob),a=doc.createElement('a');a.href=url;a.download=(doc.title||'Ragasaan document').replace(/[^\w -]/g,'-')+'.docx';doc.body.append(a);a.click();a.remove();popup.setTimeout(()=>popup.URL.revokeObjectURL(url),30000);status.textContent='Word document prepared';}catch(e){status.textContent=e.message;}finally{word.disabled=false;}});
+ if(includeWord){const word=button('word','Download editable Word (.docx)',async()=>{word.disabled=true;status.textContent='Preparing Word document…';try{const blob=await exportDocumentWord(doc,popup),url=popup.URL.createObjectURL(blob),a=doc.createElement('a');a.href=url;a.download=(doc.title||'Ragasaan document').replace(/[^\w -]/g,'-')+'.docx';doc.body.append(a);a.click();a.remove();popup.setTimeout(()=>popup.URL.revokeObjectURL(url),30000);status.textContent='Word document prepared';}catch(e){status.textContent=e.message;}finally{word.disabled=false;}});}
  doc.body.prepend(bar);
 }
