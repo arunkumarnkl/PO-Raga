@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  const STAFF = ["Floor waiter","Hostess","Butler","Wine waiter","Cloakroom attendant","Bar staff","Mixologist","Flairtender","Kitchen Porter","Chef","Event Manager"];
+  const STAFF = ["Floor waiter","Hostess","Butler","Wine waiter","Cloakroom attendant","Crew meal staff","Bar staff","Mixologist","Flairtender","Kitchen Porter","Chef","Event Manager"];
   const LEGACY_STAFF = ["Cloakroom attendant"];
   const ROLE_ALIASES = {"Floor waiter":["Floor staff","Waiter","Porter"],"Event Manager":["Floor manager","Manager","Supervisor"],"Bar staff":["Bartender","Bar Back"],"Flairtender":["Flair Bartender"]};
   const roleKeys = role => [role,...(Object.hasOwn(ROLE_ALIASES,role)?ROLE_ALIASES[role]:[])];
