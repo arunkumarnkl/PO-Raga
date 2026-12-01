@@ -1,4 +1,6 @@
 import {financeStaffingProjection} from "./review22-staffing.mjs";
+import {readOperationalExtras} from "./finance-extra-operational.mjs";
+import {staffingRevision,readStaffingMailHistory,stageStaffingMailSnapshot} from "./staffing-mail-revisions.mjs";
 // Resolve routes from saved event assignments. Review tokens bind a send to the exact draft.
 import {sha256Hex} from "./auth.mjs";
 import {MAIL_ROUTES,getLiveMailSettings,externalMailGroup,sendRoutedMail,vendorMailGroup,warehouseMailGroup} from "./email-routing.mjs";
@@ -53,6 +55,7 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
    else{const count=E.staffCount(staff,r);if(count)addUntimed(roleAgency(r),r==="Floor waiter"?"Floor staff":r,count);}
   }
  }
+ for(const row of ev.financeStaffShifts||[]){if(row.cancelled)continue;const extra=ev.mailFinanceDemand?.find(x=>x.extraId===row.financeExtraId&&x.target==="Staffing"&&x.status==="Confirmed"&&x.revision===row.financeExtraRevision&&x.quantity===row.count&&x.key==="staff:"+row.role);if(!extra||!row.start||!row.end||!row.agencyId){warnings.push(shortEvent(ev,venue)+" · Finance staff allocation requires current approval, agency and timings.");continue;}addShift(row.agencyId,(row.role==="Floor waiter"?"Floor staff":row.role)+" · extra",row);}
  const counted=new Set(["Floor waiter","Bar staff","Bartender","Mixologist","Event Manager","Chef"]);
  const special=ev.specialShifts||[];
  for(const row of special){if(Number(row.count)>0){
@@ -98,6 +101,26 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
  if(input.kind==="staffing"){
   const groups=new Map();
   const department=input.department==="kitchen"?"kitchen":"operations";
+  const revisionMail=department==="operations"&&data.staffMailHistory;
+  if(revisionMail){for(const ev of events){
+   const projection=financeStaffingProjection(ev,null),source={...ev,...projection.operations};
+   const result=staffingAgencyAllocations(source,staffingState,venue(ev),masters);
+   const blocked=result.warnings.filter(w=>!w.endsWith(" has no assigned staffing to email."));
+   warnings.push(...blocked);if(blocked.length)continue;
+   const priorIds=[...revisionMail.history.keys()].filter(k=>k.startsWith(ev.id+"|")).map(k=>k.slice(ev.id.length+1));
+   const ids=new Set([...result.sections.keys(),...priorIds]);
+   for(const id of ids){
+    const key=ev.id+"|"+id,previous=revisionMail.history.get(key),current=result.sections.get(id)||null;
+    if(revisionMail.pending.has(key)){warnings.push(shortEvent(ev,venue(ev))+" · Previous email submission is unresolved. Check Gmail Sent.");continue;}
+    const diff=staffingRevision(current,previous);if(!diff)continue;
+    const agency=data.teams.find(a=>a.id===id),to=agency&&externalMailGroup(agency.mailGroup,routes);
+    if(!to||previous&&previous.to!==to){warnings.push(shortEvent(ev,venue(ev))+" · Agency recipient changed or unavailable; review previous recipient manually.");continue;}
+    const section=diff.section,range=dateLabel(ev.date),details=[section.title,...section.details,...section.rows.map(r=>r.line)].join("\n");
+    const template=renderMail(templates,"staffing",{recipient:agency.name,date:range,details:"{{details}}"}).body;
+    const mail=renderMail(templates,"staffing",{recipient:agency.name,date:range,details});
+    drafts.push({kind:"staffing",department,id,label:diff.type+" · "+agency.name,from:routes.gmailSender||"",replyTo:routes.staffingFrom,to,cc:routes.staffingCc,eventIds:[ev.id],...mail,subject:(diff.type==="New"?"":diff.type.toUpperCase()+" · ")+mail.subject,htmlBody:staffingEmailHTML(template,[section]),attachments:[staffingAttachment(agency.name,[section])],staffingSnapshot:{next:diff.next,previousKey:previous?.dispatchKey||""}});
+   }
+  }}else{
   for(const ev of events){
    const projection=financeStaffingProjection(ev,null);
    const source=department==="kitchen"?kitchenMailEvent(ev,data.kitchenPlan):{...ev,...projection.operations};
@@ -139,6 +162,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
     drafts.push({kind:"staffing",department:"kitchen",id:"chef:"+person.id,label:"Kitchen · Chef · "+person.name,from:routes.gmailSender||"",replyTo:routes.staffingFrom,to,cc:routes.staffingCc,eventIds:[ev.id],
      ...renderMail(templates,"staffing",{recipient:person.name,date:dateLabel(ev.date),details}),attachments:[]});
    }
+  }
   }
  }else if(input.kind==="cclg"){
   if(events.length!==1)invalid("Choose one CCLG event.");
@@ -195,13 +219,17 @@ export async function planningMailRoute(request,env,session,data,venues,masters,
    input.department=dept;
   }
   const [routes,templates]=await Promise.all([getLiveMailSettings(env),getMailTemplates(env)]);
+  if(input.kind==="staffing"&&input.department==="operations"&&Array.isArray(input.eventIds)&&input.eventIds.length<=MAX_EVENTS&&input.eventIds.every(knownId)){
+   const ids=[...new Set(input.eventIds)];
+   data={...data,staffMailHistory:await readStaffingMailHistory(env.DB,ids),events:await Promise.all(data.events.map(async e=>ids.includes(e.id)?{...e,mailFinanceDemand:await readOperationalExtras(env.DB,e.id)}:e))};
+  }
   const reviewed=await buildPlanningMail(input,data,venues,masters,routes,templates);
   if(input.action==="review")return replies({ok:true,...reviewed,directMail:routes.directMail});
   const route=reviewed.drafts.find(d=>d.id===input.recipientId&&d.reviewKey===input.reviewKey);
   if(!route)return replies({ok:false,error:"MAIL_RECIPIENTS_CHANGED_REFRESH",message:"The recipient group, template or order changed. Review the email again."},409);
   if(route.kind==="staffing"&&!routes.directMail)return replies({ok:false,error:"MAILBOX_CONNECTION_REQUIRED"},409);
   const dispatchKey=route.kind==="cclg"?"cclg:"+await digest([route.eventIds,route.id,route.orderKey]):"staffing:"+route.reviewKey;
-  try{await sendRoutedMail(env,{...route,dispatchKey,actor:session.id});}
+  try{await stageStaffingMailSnapshot(env.DB,dispatchKey,route);await sendRoutedMail(env,{...route,dispatchKey,actor:session.id});}
   catch(e){return replies({ok:false,error:/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS"},409);}
   return replies({ok:true,submitted:true});
  }catch(e){return replies({ok:false,error:"INVALID_PLANNING_MAIL",message:e instanceof SyntaxError?"Invalid email request.":e.message},422);}
