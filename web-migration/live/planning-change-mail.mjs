@@ -42,7 +42,7 @@ async function notifyStaffingCancellations(env,session,before,after,next,venues,
   const live=await env.DB.prepare("SELECT revision FROM weekly_planning_state WHERE singleton=1").first();
   if(live?.revision!==revision){report.warnings.push("Planning changed again; review the latest cancellation before sending.");return false;}
   const subject="Staffing cancellation / revision · "+eventLabel;
-  const body=cancellationText(eventLabel,rows,remaining);
+  const body=cancellationText(eventLabel,rows,remaining,{individual:draft.id.startsWith("manager:")});
   const dispatchKey="staffing-cancel:"+await sha256Hex(JSON.stringify([next.id,revision,draft.id,rows]));
   try{await sendRoutedMail(env,{kind:"staffing",dispatchKey,from:draft.from,to:draft.to,cc:draft.cc,replyTo:draft.replyTo,subject,body,actor:session.id});report.submitted++;}
   catch(e){report.warnings.push(draft.label+" · cancellation "+(e.message==="PO_ALREADY_SUBMITTED_OR_PENDING"?"already submitted or pending; check Sent Items.":e.message||"email status unknown; check Sent Items."));}
