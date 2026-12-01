@@ -1495,3 +1495,19 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  :root[data-po-theme="gold"] body.ops-unified #workspace #ops-event-workspace .ops-work-grid :is(th,td){border:0!important}
  :root[data-po-theme="gold"] body.ops-unified #workspace :is(.ops-work-grid,.staff-live-table-wrap,.po-unified-table) :is(input,select,textarea){font-size:inherit}
 }
+
+
+/* One account density setting for all signed-in workspace screens.
+   The Planning shadow workspace consumes the same setting separately.
+   Screen only: preserve existing print dimensions and document previews. */
+@media screen {
+ :root[data-po-density="compact"]{--raga-row-pad:4px;--raga-cell-pad:6px;--raga-table-font:13px;--raga-control-height:28px;--raga-control-pad:3px;--raga-action-height:32px;--raga-space:8px}
+ :root[data-po-density="comfortable"]{--raga-row-pad:9px;--raga-cell-pad:10px;--raga-table-font:15px;--raga-control-height:40px;--raga-control-pad:7px;--raga-action-height:44px;--raga-space:14px}
+ :root[data-po-density] body.ops-unified #workspace :is(table:not(.print-table),.ops-work-grid table,.ops-table-scroll table,#po-order-table .po-unified-table,.ops-portfolio-table) :is(th,td){padding:var(--raga-row-pad) var(--raga-cell-pad)!important;font-size:var(--raga-table-font)!important;line-height:1.35}
+ :root[data-po-density] body.ops-unified #workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]),select,textarea){min-height:var(--raga-control-height)!important;padding-block:var(--raga-control-pad)!important}
+ :root[data-po-density] body.ops-unified #workspace :is(.ops-work-actions,.ops-menu-workspace-actions,.ops-event-fixed-nav,.ops-event-menu-tabs,.staff-workbench-links,.ops-module-grid){gap:var(--raga-space)!important}
+ :root[data-po-density] body.ops-unified #workspace :is(.ops-work-actions,.ops-menu-workspace-actions,.ops-event-fixed-nav,.ops-event-menu-tabs,.ops-work-header,.ops-side-nav) button{min-height:var(--raga-action-height)!important}
+ :root[data-po-density] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section{padding:var(--raga-space)!important}
+ /* The screen document preview is deliberately not reflowed. */
+ :root[data-po-density] body.ops-unified #workspace :is(.po-word-preview,.print-page,.ops-print-page) :is(th,td){font-size:inherit!important;padding:inherit!important}
+}
