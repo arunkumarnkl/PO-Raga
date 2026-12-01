@@ -58,7 +58,7 @@ import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,crea
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
-import {financeExtraCatalog,resolveExtraLink,projectExtraDemand} from "./finance-extra-operational.mjs";
+import {financeExtraCatalog,resolveExtraLink,projectExtraDemand,customExtraCategories} from "./finance-extra-operational.mjs";
 import {records} from "./po-engine.mjs";
 import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
 
@@ -1403,7 +1403,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points,...(e.operational_key?[e.operational_key,e.operational_target]:[])]));
    const saved=await db.prepare("SELECT fingerprint,released_at FROM r22_extra_charge_releases WHERE event_id=?").bind(id).first();
    const release={fingerprint,status:saved?saved.fingerprint===fingerprint?"Released to Finance":"Needs review":list.length?"Draft / not released":"No extras",releasedAt:saved?.released_at||null,canRelease:canPlannerEdit(session,access,found.event)&&list.length>0};
-   return reply({ok:true,extras:list,release,catalog:canPlannerEdit(session,access,found.event)?await financeExtraCatalog(db):[],operationalDemand:projectExtraDemand(list)});
+   return reply({ok:true,extras:list,release,catalog:canPlannerEdit(session,access,found.event)?await financeExtraCatalog(db):[],operationalDemand:projectExtraDemand(list),customCategories:customExtraCategories});
   }
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request),extra=cleanExtra(x);if(!extra)return fail("INVALID_ADDITION");
