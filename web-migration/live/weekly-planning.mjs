@@ -132,7 +132,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
  const event={id:key(x.id),ownerAccountId:old?.ownerAccountId||"",planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),eventType:select(x.eventType??old?.eventType,["",...EVENT_TYPES],""),importRef:txt(x.importRef,90),
   venueId:key(x.venueId),...(x.brideName||old?.brideName?{brideName:txt(x.brideName??old?.brideName,90)}:{}),...(x.groomName||old?.groomName?{groomName:txt(x.groomName??old?.groomName,90)}:{}),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
   arrivalTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(x.arrivalTime||"")?x.arrivalTime:"",
-  hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
+  hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks"),...(v.style||old?.sessions?.find(s=>M.norm(s.name)===M.norm(v.name))?.style?{style:txt(v.style??old?.sessions?.find(s=>M.norm(s.name)===M.norm(v.name))?.style,48)}:{})})),v=>M.norm(v.name)),
   ...(x.cclg||old?.cclg?{cclg:cleanOrder(x.cclg??old.cclg)}:{}),
   ...(x.linen||old?.linen?{linen:cleanOrder(x.linen??old.linen,"Linen")}:{}),
   ...(x.furniture||old?.furniture?{furniture:cleanOrder(x.furniture??old.furniture,"Furniture")}:{}),
@@ -885,7 +885,7 @@ const sheetInputSessions=input=>{
   const key=sheetName(name);
   if(seen.has(key))bad("Duplicate meal/session names.");
   seen.add(key);
-  return {name,pax,hall,pack};
+  return {name,pax,hall,pack,...(row.style!==undefined?{style:txt(row.style,48)}:{})};
  });
 };
 function chooseSheetVenue(data,masters,{venueId="",venueName=""},old=null,date=""){
@@ -1033,7 +1033,7 @@ export async function createPlanningEventFromSheet(db,session,access,input){
   const initialSheet={eventType:next.eventType||"",eventInfo:{
    date:next.date,title:next.title||"",eventNo:next.no,venueId:next.venueId,venueName:"",
    hall:next.hall||"",arrivalTime:next.arrivalTime||"",dayName:next.dayName||"",
-   dayPhone:next.dayPhone||"",sessions:next.sessions.map(x=>({name:x.name,pax:x.pax,hall:x.hall,pack:x.pack}))
+   dayPhone:next.dayPhone||"",sessions:next.sessions.map(x=>({name:x.name,pax:x.pax,hall:x.hall,pack:x.pack,...(x.style?{style:x.style}:{})}))
   }};
   let sheetReady=false;
   try{
