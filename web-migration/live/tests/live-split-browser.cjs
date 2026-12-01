@@ -28,6 +28,8 @@ let priceRows=[["Champers","54",8,"Pack",""]];
 let productRevision=1,lastProductEdit=null;
 let productRows=[["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","available_locations"],
  [54,"Still Water","Water",1000,"ml","Supplier",1000,12,8,"Pack",""]];
+let legacyPackageFixture=false,packageDraft=null,packageRevision=0,packageApproval=null;
+const fixturePackages=[{id:"soft-fixture",name:"Fixture Soft Package",type:"soft",enabled:true,groups:[]},{id:"gold",name:"Gold",type:"alcohol",enabled:true,groups:[]}];
 let creates=0,updates=0;
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null,roleSave=null,removedUser=false;
 const plannedEventId="event-handoff";
@@ -42,7 +44,22 @@ const server=http.createServer(async(req,res)=>{
  try{
   let data;
   if(req.method!=="GET"){const chunks=[];for await(const c of req)chunks.push(c);data=chunks.length?JSON.parse(Buffer.concat(chunks)):null;}
-  if(p==="/api/auth/me")return json({role:req.headers.cookie?.includes("test-admin=1")?"Admin":"Standard user",username:"tester",csrf:"local"});
+  if(p==="/api/auth/me"){
+   const role=req.headers.cookie?.includes("test-admin=1")?"Admin":"Standard user";
+   const {defaults}=await import("../public/permissions.mjs");
+   return json({role,username:"tester",csrf:"local",...(legacyPackageFixture&&role==="Admin"?{permissions:{...defaults(role),eventSheets:["view"]}}:{})});
+  }
+  if(p==="/api/drinks-packages")return json({ok:true,revision:1,packages:fixturePackages,requests:[],canSelect:true,canEdit:true});
+  if(p==="/api/ops/events")return json({ok:true,events:planningState.events.map(e=>({...e,venue:"Sample Hall"}))});
+  if(p==="/api/drinks-packages/event/"+plannedEventId){
+   if(req.method==="POST"){
+    assert.equal(data.expectedRevision,packageRevision);
+    assert.equal(data.masterRevision,1);
+    if(data.action==="approve"){assert.ok(packageDraft);assert.equal(data.reviewedSpecial,true);packageApproval=structuredClone(data);return json({ok:true,warnings:[]});}
+    packageDraft=structuredClone(data.selection);packageRevision++;return json({ok:true,revision:packageRevision});
+   }
+   return json({ok:true,event:{id:plannedEventId,sessions:planningState.events[0].sessions.map(x=>x.name)},revision:packageRevision,draft:packageDraft?{selection:packageDraft}:null,packageRows:[]});
+  }
   if(p==="/api/po/workspace-settings"){
    if(req.method==="POST"){assert.ok(req.headers.cookie?.includes("test-admin=1"));appearance={navigation:data.navigation,theme:data.theme};}
    return json(appearance);
@@ -316,7 +333,29 @@ async function verifyPlanningHandoff(page,base){
   assert.equal(await page.locator("#planning-workspace").isVisible(),false,"PO workspace replaces Planning in the same shell");
  };
  await openPackages();
- await page.getByRole("button",{name:"Close",exact:true}).click();
+ // The current authorised route opens the named package workspace, not the
+ // historical Breakfast + Lunch service-mode drawer. Verify its draft and
+ // approval requests independently; this fixture does not simulate PO mapping.
+ const packagePanel=page.locator("#drinks-package-panel");
+ await packagePanel.getByRole("heading",{name:"Select drinks packages",exact:true}).waitFor();
+ await packagePanel.getByLabel("Breakfast soft package",{exact:true}).selectOption("soft-fixture");
+ await packagePanel.getByLabel("Lunch soft package",{exact:true}).selectOption("soft-fixture");
+ await packagePanel.getByRole("button",{name:/^Gold/}).click();
+ await packagePanel.getByRole("button",{name:"Save planner draft (all sessions & shared alcohol)",exact:true}).click();
+ await packagePanel.getByText("Draft saved. Not released to PO.",{exact:true}).waitFor();
+ assert.equal(packageDraft.alcohol.packageId,"gold");
+ assert.deepEqual(packageDraft.soft.map(x=>x.session),["Breakfast","Lunch"]);
+ assert.equal(packageApproval,null,"Draft save must not approve");
+ page.once("dialog",d=>d.accept());
+ await packagePanel.getByRole("button",{name:"Approve saved package draft",exact:true}).click();
+ await packagePanel.getByText(/Approved\. Linked PO requires review/).waitFor();
+ assert.equal(packageApproval.expectedRevision,1);
+ assert.equal(creates,priorCreates,"Package approval does not send or create a PO automatically");
+ // The existing handoff assertions below exercise legacy service-mode
+ // compatibility using an explicit view-only Event Sheet permission fixture.
+ // No production permission or application route is changed.
+ legacyPackageFixture=true;
+ await page.goto(base+"/?workspace=planning");
  // The PO queue and Weekly Planning are separate workspaces. Return to the
  // planning sheet explicitly before opening an event's task drawer.
  await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
@@ -389,6 +428,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await wordReview.getByLabel("Final carriages",{exact:true}).inputValue(),"01:00");
  assert.equal(planningWrites,3,"Reviewing the Word sheet does not change saved events");
 
+ legacyPackageFixture=false;
  await page.goto(base+"/?workspace=admin&section=staffing");
  await page.getByRole("button",{name:"+ Add contact",exact:true}).click();
  const agency=page.locator("#drawer");
