@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,normalizePackageRequest,buildApprovedPackagePlan,packagePOPrefill} from "../public/drinks-package-master.mjs";
+import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,normalizePackageRequest,buildApprovedPackagePlan,packagePOPrefill,normalizeEventPackagePrices,applyEventPackagePrices} from "../public/drinks-package-master.mjs";
 test("Five brochure tiers retain prices and limits; public projection excludes prices unless enabled",()=>{
  const p=normalizePackageMaster(DEFAULT_PACKAGES);assert.deepEqual(p.map(x=>x.price),[5,6.5,16.99,19.99,23.99]);assert.equal(p[3].groups.find(g=>g.id==="spirits").limit,7);
  assert.equal(packageProjection(p)[0].price,undefined);assert.equal(packageProjection(p,true)[0].price,5);assert.equal(packageProjection(p)[0].groups[0].formula,undefined);
@@ -42,4 +42,21 @@ test("Archived soft packages remain in master but are not offered to new client 
  const packages=structuredClone(DEFAULT_PACKAGES);packages[0].enabled=false;
  const normal=normalizePackageMaster(packages);assert.equal(normal[0].id,packages[0].id);
  assert.ok(!packageProjection(normal).some(p=>p.id===packages[0].id));
+});
+
+test("Authorised event price override affects only selected package pricing, never master or PO item quantities",()=>{
+ const packages=structuredClone(DEFAULT_PACKAGES),selection={alcohol:null,soft:[{session:"Lunch",packageId:"silver-soft",selected:{}}],special:[]};
+ const overrides=normalizeEventPackagePrices([{packageId:"silver-soft",price:4.25,reason:"Agreed event price"}],selection,packages);
+ const effective=applyEventPackagePrices(packages,overrides);
+ assert.equal(packages[0].price,5);assert.equal(effective[0].price,4.25);
+ assert.deepEqual(effective[0].groups,packages[0].groups);
+ const client=packageProjection(effective,true)[0];
+ assert.equal(client.price,4.25);assert.equal(client.reason,undefined);assert.equal(packageProjection(effective,false)[0].price,undefined);
+ const snapshot=buildApprovedPackagePlan(selection,effective,[{name:"Lunch",pax:200}],{products:[],recipes:[],requests:[]});
+ assert.equal(snapshot.scopes[0].price,4.25);
+ assert.throws(()=>normalizeEventPackagePrices([{packageId:"gold",price:4,reason:"Not selected"}],selection,packages),/INVALID_EVENT_PACKAGE_PRICE/);
+ assert.throws(()=>normalizeEventPackagePrices([{packageId:"silver-soft",price:4.251,reason:"Too precise"}],selection,packages),/INVALID_EVENT_PACKAGE_PRICE/);
+ assert.throws(()=>normalizeEventPackagePrices([{packageId:"silver-soft",price:4,reason:" "}],selection,packages),/INVALID_EVENT_PACKAGE_PRICE/);
+ assert.throws(()=>normalizeEventPackagePrices([...overrides,...overrides],selection,packages),/DUPLICATE_PACKAGE_ENTRY/);
+ assert.deepEqual(normalizeEventPackagePrices([],selection,packages),[]);
 });
