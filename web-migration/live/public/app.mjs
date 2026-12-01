@@ -735,4 +735,23 @@ const operations=mountOperationsWorkspaces({call,say,$,getProfile:()=>signedIn,o
  else if(mode==="dispatch")$("open-stock").click();
  else if(mode==="routing"){$("open-admin-studio").click();document.querySelector('[data-admin-tab="ingredients"]')?.click();document.querySelector('[data-product-view="routing"]')?.click();}
 }});
+
+function mountModuleRibbon(){
+ const ribbon=$("ops-sidebar"),toggle=$("ops-sidebar-toggle"),desktop=window.matchMedia("(min-width:741px)");
+ if(!ribbon||!toggle)return;
+ let pinned=false,hovered=false;
+ const apply=open=>{ribbon.classList.toggle("is-open",desktop.matches&&open);toggle.setAttribute("aria-expanded",String(desktop.matches&&open));toggle.setAttribute("aria-label",open?"Hide application modules":"Show application modules");toggle.title=open?"Hide application modules":"Show application modules";};
+ const close=()=>{pinned=false;hovered=false;apply(false);};
+ ribbon.addEventListener("pointerenter",e=>{if(desktop.matches&&e.pointerType==="mouse"){hovered=true;apply(true);}});
+ ribbon.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse"){hovered=false;if(!pinned)apply(false);}});
+ ribbon.addEventListener("focusin",()=>{if(desktop.matches)apply(true);});
+ ribbon.addEventListener("focusout",e=>{if(!ribbon.contains(e.relatedTarget)&&!pinned&&!hovered)apply(false);});
+ toggle.addEventListener("click",()=>{if(!desktop.matches)return;if(ribbon.classList.contains("is-open"))close();else{pinned=true;apply(true);}});
+ ribbon.addEventListener("click",e=>{if(desktop.matches&&e.target.closest("nav button")){close();if(ribbon.contains(document.activeElement))toggle.focus({preventScroll:true});}});
+ document.addEventListener("pointerdown",e=>{if(desktop.matches&&!ribbon.contains(e.target)&&!toggle.contains(e.target))close();});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&desktop.matches&&ribbon.classList.contains("is-open")){close();if(ribbon.contains(document.activeElement))toggle.focus({preventScroll:true});}});
+ desktop.addEventListener("change",close);close();
+}
+mountModuleRibbon();
+
 start();
