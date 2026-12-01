@@ -463,7 +463,7 @@ function tableServiceRequirement(n,band,m,override=null){
  return {rows,missing,total:rows.reduce((sum,x)=>sum+x.minutes,0),incomplete:missing.length>0,tables,actual,shifts};
 }
 const staffingRoles={floor:"Floor waiter",bar:"Bar staff"};
-const specialistRoles=["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant","Kitchen Porter"];
+const specialistRoles=["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant","Crew meal staff","Kitchen Porter"];
 const barStaffTotal=staff=>["Bar staff","Mixologist","Flairtender"].reduce((sum,role)=>sum+E.staffCount(staff,role),0);
 function specialistShift(e,role){
  if(!specialistRoles.includes(role)||role==="Kitchen Porter")return null;
