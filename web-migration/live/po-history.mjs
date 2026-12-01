@@ -122,6 +122,47 @@ export async function calculateSnapshot(env,input,session=null){const plan=valid
  if(await warehouseRecipeGlasses(env.DB,meta.venue,lookup))plan.warehouseRecipeGlasses=true;
  validateOrderLocations(plan,data.ingredients,await orderLocations(env.DB,data.ingredients,lookup.vendors));
  Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
+// Auto-send only to an exact previously submitted source/vendor pair.
+export function drinksAmendmentLogistics(previous,saved,oldSaved,record){
+ const p=previous.logistics||{},changed=k=>JSON.stringify(saved[k]??"")!==JSON.stringify(oldSaved[k]??"");
+ return {eventNumber:changed("eventNumber")?saved.eventNumber||"":p.eventNumber||"",deliveryDate:changed("deliveryDate")?saved.deliveryDate||record.event_date:p.deliveryDate||record.event_date,deliveryTime:changed("deliveryTime")?saved.deliveryTime||"":p.deliveryTime||"",deliveryAddress:changed("deliveryAddress")?saved.deliveryAddress||"":p.deliveryAddress||"",deliveryContact:["contactOnDayId","contactOnDayName","contactOnDayPhone"].some(changed)?[saved.contactOnDayName,saved.contactOnDayPhone].filter(Boolean).join(" · "):p.deliveryContact||""};
+}
+async function notifyDrinksAmendments(env,session,record,previousRecord,snapshot,saved){
+ const outcomes=[];
+ try{
+  const history=await supplierMailHistory(env.DB,record.id,"Drinks");
+  if(!history.history.size&&!history.pending.size)return outcomes;
+  const [masters,routes,templates]=await Promise.all([exportMasters(env.DB),getLiveMailSettings(env),getMailTemplates(env)]);
+  const active=new Set((snapshot.order||[]).filter(x=>Number(x.quantity)>0&&!warehouseSource(x.source)).map(x=>x.source));
+  const oldSaved=JSON.parse(previousRecord.plan_json||"{}");
+  for(const [key,prior] of history.history){
+   if(!prior.snapshot)continue;
+   const [source,vendorId]=JSON.parse(key);
+   if(warehouseSource(source))continue;
+   if(history.pending.has(key)){outcomes.push({status:"Review required",message:"Previous supplier email unresolved."});continue;}
+   const vendor=masters.vendors.find(v=>String(v.id)===vendorId),to=vendorMailGroup(vendor,routes);
+   if(!to||to!==prior.to){outcomes.push({status:"Review required",message:"Previous supplier recipient changed."});continue;}
+   let current=null;
+   if(active.has(source)){
+    if(namedVendorId(source)&&namedVendorId(source)!==vendorId){outcomes.push({status:"Review required",message:"Supplier route changed."});continue;}
+    const table=supplierExportTable(snapshot,source,masters.ingredients,resolveHalls(saved.halls),saved.halls?.Default);
+    if(!table.items.length)continue;
+    const lines=table.items.map(item=>{const locations=table.locations.map((hall,i)=>item.locationQuantities?.[i]?hall+" "+item.locationQuantities[i]:"").filter(Boolean);return item.item+" · "+item.quantity+" "+item.unit+(locations.length?" · "+locations.join(", "):"")+(item.remarks?" · "+item.remarks:"");}).sort();
+    current={reference:record.po_number,date:record.event_date,venue:record.venue,event:record.event_name,logistics:drinksAmendmentLogistics(prior.snapshot,saved,oldSaved,record),lines};
+   }else if([...active].some(s=>!namedVendorId(s)||namedVendorId(s)===vendorId)){outcomes.push({status:"Review required",message:"Supplier routing ambiguous; review cancellation manually."});continue;}
+   const diff=supplierRevision(current,prior);if(!diff)continue;
+   if(!routes.directMail){outcomes.push({status:"Not sent",message:"Gmail not connected."});continue;}
+   const fresh=await env.DB.prepare("SELECT revision,status FROM po_orders WHERE id=?").bind(record.id).first();
+   if(fresh?.revision!==record.revision||fresh.status!==record.status){outcomes.push({status:"Not sent",message:"PO changed again."});break;}
+   const base=current||prior.snapshot,label=masterText(vendor.vendor_name),details=[diff.type.toUpperCase()+" · Drinks PO "+base.reference,"Event: "+base.event+" · "+base.date,"Venue: "+base.venue,"Supplier: "+label,...(current?["Replace previous order with the full current order:","Delivery: "+[base.logistics.deliveryDate,base.logistics.deliveryTime].filter(Boolean).join(" "),"Delivery address: "+base.logistics.deliveryAddress,"Contact: "+base.logistics.deliveryContact,...base.lines]:["Cancel the previous supplier order in full."]),...(diff.removed.length?["Remove / supersede previous lines:",...diff.removed]:[])].join("\n");
+   const draft=renderMail(templates,"po",{type:diff.type+" Drinks",reference:base.reference,venue:base.venue,date:base.date,recipient:label,details});
+   const dispatchKey=current?JSON.stringify([record.id,record.revision,source,vendorId]):"routing-update:"+await sha256Hex(JSON.stringify([record.id,key,prior.dispatchKey,diff.next]));
+   try{await stageSupplierMailSnapshot(env.DB,dispatchKey,{orderId:record.id,kind:"Drinks",key,to,next:diff.next});await sendRoutedMail(env,{kind:"drinks",dispatchKey,...draft,from:routes.gmailSender,replyTo:routes.poFrom,to,actor:session.id});outcomes.push({status:"Submitted",message:diff.type+" · "+label});}catch(e){outcomes.push({status:"Check email",message:e.message});}
+  }
+  for(const source of active)if(![...history.history.keys()].some(k=>JSON.parse(k)[0]===source))outcomes.push({status:"Review required",message:"New supplier route: "+source+" · first issue requires review."});
+ }catch(e){outcomes.push({status:"Not sent",message:e.message||"MAIL_REVIEW_REQUIRED"});}
+ return outcomes;
+}
 export async function historyRoute(request,env,session,csrfOkay){
  if(!can(session,"orders"))return refuse("ROLE_FORBIDDEN",403);
  // The Worker routes /api/po/orders; remove only the leading api segment before matching.
@@ -306,7 +347,8 @@ export async function historyRoute(request,env,session,csrfOkay){
    env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,next,session.id,p,s,ts)
   ]);
   if(!changed.meta?.changes)return refuse("REVISION_CONFLICT",409);
-  return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot,routingAlert:routingAlert(changesForNotice),dispatchAlert:warehouseAllocationChanged(before,snapshot)?dispatchNotice:""});
+  const mailOutcomes=await notifyDrinksAmendments(env,session,{...record,revision:next},record,snapshot,updatedPlan);
+  return send({ok:true,mailOutcomes,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot,routingAlert:routingAlert(changesForNotice),dispatchAlert:warehouseAllocationChanged(before,snapshot)?dispatchNotice:""});
  }
  if(segments.length===4&&segments[3]==="export-options"&&method==="GET"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
@@ -442,7 +484,8 @@ export async function historyRoute(request,env,session,csrfOkay){
     await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
    }
    const publicSync=linked?Object.fromEntries(Object.entries(linked).filter(([key])=>key!=="statements")):null;
-   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED",routingAlert:routingAlert(changesForNotice),dispatchAlert:warehouseChanged?dispatchNotice:"",planningSync:publicSync});
+   const mailOutcomes=await notifyDrinksAmendments(env,session,{...record,revision:next,event_name:calculated.plan.eventName,event_date:calculated.plan.eventDate,venue:calculated.plan.venue},record,calculated.snapshot,calculated.plan);
+   return send({ok:true,mailOutcomes,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED",routingAlert:routingAlert(changesForNotice),dispatchAlert:warehouseChanged?dispatchNotice:"",planningSync:publicSync});
   }
 if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_ARCHIVE_REQUEST",422);}
@@ -464,7 +507,8 @@ if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
   const changed=await env.DB.prepare("UPDATE po_orders SET status=?,updated_at=? WHERE id=? AND revision=? AND status=?")
    .bind(to,clock(),id,record.revision,from).run();
   if(!changed.meta?.changes)return refuse("REVISION_CONFLICT",409);
-  return send({ok:true,message:deleting?"DRAFT_DELETED":"DRAFT_RESTORED"});
+  const mailOutcomes=deleting?await notifyDrinksAmendments(env,session,{...record,status:to},record,{order:[]},JSON.parse(record.plan_json||"{}")):[];
+  return send({ok:true,mailOutcomes,message:deleting?"DRAFT_DELETED":"DRAFT_RESTORED"});
  }
  return refuse("NOT_FOUND",404);
 }
