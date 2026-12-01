@@ -50,7 +50,7 @@ export function weeklyMenuPrintDocument(week,events){
  return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Weekly Food Menus '+esc(week)+'</title><style></style><body>'+pages+'</body></html>';
 }
 
-export async function mountWeeklyFoodMenuReport({host,week,call,active,openPrint}){
+export async function mountWeeklyFoodMenuReport({host,week,call,active,openPrint,printIcon=""}){
  const doc=host.ownerDocument,make=(tag,value)=>{const n=doc.createElement(tag);if(value!==undefined)n.textContent=value;return n;};
  const url="/api/ops/kitchen/weekly-food-menu?week="+encodeURIComponent(week);
  host.replaceChildren(make("p","Loading weekly food menus…"));
@@ -85,7 +85,7 @@ export async function mountWeeklyFoodMenuReport({host,week,call,active,openPrint
   for(const e of report.events){
    const row=make("tr");
    for(const value of [e.no||e.id,e.date,e.venue,e.status])row.append(make("td",value));
-   const cell=make("td"),b=button("Print",e.id,!e.printable);b.title="Print food menu for Event No "+(e.no||e.id);b.setAttribute("aria-label",b.title);cell.append(b);row.append(cell);body.append(row);
+   const cell=make("td"),b=button("Print",e.id,!e.printable);b.title="Print food menu for Event No "+(e.no||e.id);b.setAttribute("aria-label",b.title);if(printIcon)b.innerHTML=printIcon;cell.append(b);row.append(cell);body.append(row);
   }
   if(!report.events.length){const row=make("tr"),cell=make("td","No visible events for this week.");cell.colSpan=5;row.append(cell);body.append(row);}
   host.replaceChildren(heading,status,wrap);
