@@ -258,7 +258,7 @@ async function showProfile(profile){
    return;
   }
   if(!profile.planningOnly&&can(profile,"orders")&&planningEvent&&!profile.finance){
-   try{await poUI.openPlanning(await call("/api/planning/event/"+encodeURIComponent(planningEvent)),{applyLatest:query.get("planningMode")==="apply"});}
+   try{await poUI.openPlanning(await call("/api/planning/event/"+encodeURIComponent(planningEvent)),{applyLatest:query.get("planningMode")==="apply",openSaved:query.get("planningMode")==="saved"});}
    catch(e){say("Cannot open the linked PO: "+e.message);}
   }else if(workspace==="build"&&!$("open-po").hidden)$("open-po").click();
   else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();

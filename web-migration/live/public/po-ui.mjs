@@ -1570,7 +1570,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    if(!savedDraft||dirty||!last)scheduleCalculation();
   }catch(e){say("Cannot open PO workspace: "+e.message);}
  }
- async function openPlanning(context,{applyLatest=false}={}){
+ async function openPlanning(context,{applyLatest=false,openSaved=false}={}){
   if(!permitted("orders"))return;
   if(context.order?.status==="Cancelled")throw Error("Restore the deleted linked PO in Stored POs first.");
   if(context.order){
@@ -1579,7 +1579,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    // Automatically project latest source data into editable drafts while keeping
    // already confirmed/exported supplier orders unchanged until review.
    const editableDraft=context.order.stale&&context.order.status==="Draft"&&canSave();
-   if((applyLatest||editableDraft)&&context.order.stale)refreshPlanningDraft();
+   if(!openSaved&&(applyLatest||editableDraft)&&context.order.stale)refreshPlanningDraft();
    else renderPlanningContext();
   }else await openNew(context);
  }

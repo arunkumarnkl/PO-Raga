@@ -609,16 +609,17 @@ function bindStaffingControls(frm){
   frm.elements.managerShift.addEventListener("change",showRate);
   managers();
 }
-function po(e,{applyLatest=false}={}){
+function po(e,{applyLatest=false,openSaved=false}={}){
   if(!allowed("po:view")&&!(editOwn(e)&&cfg.plannerPO))return;
   if(e.po?.status==="Deleted"){say("This linked PO was deleted. Restore it in Stored POs before reopening it.");return;}
   if(workspaceMode&&typeof cfg.onOpenPO==="function"){
     close();
-    Promise.resolve(cfg.onOpenPO(e,{applyLatest})).catch(error=>say("Cannot open the linked PO: "+error.message));
+    Promise.resolve(cfg.onOpenPO(e,{applyLatest,openSaved})).catch(error=>say("Cannot open the linked PO: "+error.message));
     return;
   }
   const query=new URLSearchParams({planningEvent:e.id});
-  if(applyLatest)query.set("planningMode","apply");
+  if(openSaved)query.set("planningMode","saved");
+  else if(applyLatest)query.set("planningMode","apply");
   location.href="/?"+query.toString();
 }
 const stockQty=n=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:3}).format(n);
@@ -1634,7 +1635,7 @@ function drinkPackages(e) {
     return;
   }
   const deleted=e.po?.status==="Deleted";
-  const actions=deleted?'<p class="notice warning">Restore the linked draft in Stored POs before reopening it.</p>':e.po?`<div class="actions">${button("Open saved PO as-is","po",e.id)}${e.po.status==="Draft"?button("Confirm current PO for Unit","unit-confirm",e.id):""}</div>`:"";
+  const actions=deleted?'<p class="notice warning">Restore the linked draft in Stored POs before reopening it.</p>':e.po?`<div class="actions">${button("Open saved PO as-is","po-saved",e.id)}${e.po.status==="Draft"?button("Confirm current PO for Unit","unit-confirm",e.id):""}</div>`:"";
   form(title,text+actions+
     table(["Session","Drinks package","Alcohol Package"],slots.map((k,i)=>`<tr>${td(html(k))}${td(k==="Reception"?"Choose recipes in Build PO":`<select name="pkg${i}" aria-label="${html(k)} drinks">${options(levels,selected(k).base)}</select>`)}
      ${td(`<input name="alc${i}" aria-label="${html(k)} alcohol" type="checkbox" ${selected(k).alcohol?"checked":""}>`)}</tr>`).join(""))+
@@ -2252,6 +2253,7 @@ host.addEventListener("click",ev=>{
     store("Staff contact removed.");break;
    }
    case "edit-register":registerEdit(id,sub);break;
+   case "po-saved":if(e)po(e,{openSaved:true});break;
    case "po":if(e)po(e);break;
    case "unit-confirm":if(e&&allowed("unit:manage")&&e.po?.status==="Draft"){
      e.readyRevision=e.po.revision;e.readyStamp=e.inputStamp;E.markChange(e,false);
