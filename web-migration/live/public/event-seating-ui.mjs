@@ -1,5 +1,5 @@
 import {installDocumentToolbar} from "./document-export.mjs";
-import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables,FLOOR_FIXTURE_TYPES} from "./event-seating.mjs";
+import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables,FLOOR_FIXTURE_TYPES,setupNoteValues} from "./event-seating.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
 import {combinedRunSheet,runSheetFinish} from "./run-sheet-model.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -239,6 +239,16 @@ export function drinksSessionList(sessions,packages,{itemsOnly=false}={}){
   return '<section class="ops-drinks-session"><h4>'+esc(s.name)+' · '+esc(s.pax??0)+' guests'+(s.hall?' · '+esc(s.hall):'')+'</h4><p><strong>'+esc(chosen.map(p=>p.name).join(' + ')||({'Full':'Standard Soft','Soft Drink Package':'Standard Soft','Standard Soft':'Standard Soft','Table drinks':'Table Only','Table Drink Package':'Table Only','TableOnly':'Table Only','Table Only':'Table Only','No drinks':'No Drinks','No':'No Drinks','None':'No Drinks','No Drinks':'No Drinks','Reception':'Alcohol tier review required'}[s.pack]||'Not recorded'))+'</strong>'+(chosen.some(p=>p.tableWine)?' · Wine on tables':'')+'</p>'+(details?'<ul>'+details+'</ul>':chosen.some(p=>p.calculationMode==='None')?'<p>No package drinks selected.</p>':chosen.some(p=>p.calculationMode)?'<p>Existing service formula; review item quantities in Drinks PO.</p>':'<p>No approved item list recorded for this session.</p>')+'</section>';
  }).join('');
 }
+
+function setupPrintMarkup(sessions,data,{includeDrinks=false}={}){
+ const records=Array.isArray(data.hallSetup)?data.hallSetup:[],names=[...new Set([...sessions.map(s=>s.name),...records.map(r=>r.session||"")])];
+ return names.map(name=>{
+  const session=sessions.find(s=>s.name===name),notes=setupNoteValues(records.filter(r=>(r.session||"")===name));
+  const line=(label,text,extra="")=>'<tr><th scope="row" style="width:24%">'+esc(label)+'</th><td style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(text)+extra+'</td></tr>';
+  const drinks=includeDrinks&&session?drinksSessionList([session],data.approvedDrinksPackages,{itemsOnly:true}):"";
+  return '<section class="event-setup"><h2>'+esc(name||"General / activity")+'</h2><table><tbody>'+line("Venue Setup",notes.venueSetupText)+line("Table Setup",notes.tableSetupText)+line("Bar Setup",notes.barSetupText,drinks)+'</tbody></table></section>';
+ }).join("");
+}
 const EVENT_PRINT_STYLE=`
 @page{size:A4 portrait;margin:11mm}
 *{box-sizing:border-box}
@@ -311,7 +321,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
  if(timeline.warnings.length)sections.push(boxNotes("Timing review","event-itinerary",timeline.warnings.map(w=>para("Review",w))));
  if(internal)sections.push(boxNotes("Run sheet notes","event-itinerary",[para("Run sheet",d.runSheet)]));
  if(!preliminary){
-  sections.push(table("Setup instructions — meal / activity",["Meal / activity","Hall","Tables","Layout / seating","Stage / bar","Equipment / instructions"],rows(d.hallSetup).map(x=>[[x.session,x.activity].filter(Boolean).join(" / "),x.hall,x.tables,[x.layout,x.seating].filter(Boolean).join(" · "),x.stage,[x.equipment,x.notes].filter(Boolean).join(" · ")]),"event-setup"));
+  sections.push(setupPrintMarkup(sessions,d));
   if(rows(d.seating).length)sections.push('<p class="document-reference">Floor Plan — separate document. Use the Floor Plan tab to print the saved schematic for this event.</p>');
   if(internal||venue)sections.push(boxNotes("Venue instructions","event-setup",[para("Setup instructions",d.venueNotes),para("Seating instructions",d.seatingNotes)]));
   if(internal||client){
@@ -339,7 +349,7 @@ export function eventSectionPrintDocument(kind,event,sheet){
  const title=kind==='hall-setup'?'Hall setup':'Drinks package';
  const head=kind==='hall-setup'?['Activity','Hall','Tables','Layout / seating','Stage / bar','Equipment / setup']:['Hall','Guests','Package'];
  const group=(name,rows)=>'<section class="event-setup"><h2>'+esc(name)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
- let body=kind==='hall-setup'?[...new Set([...(sessions.map(s=>s.name)),...(Array.isArray(d.hallSetup)?d.hallSetup:[]).map(x=>x.session||'General / activity')].filter(Boolean))].map(name=>group(name,(Array.isArray(d.hallSetup)?d.hallSetup:[]).filter(x=>(x.session||'General / activity')===name).map(x=>[x.activity,x.hall,x.tables,[x.layout,x.seating].filter(Boolean).join(' · '),x.stage,[x.equipment,x.notes].filter(Boolean).join(' · ')]))).join(''):drinksSessionList(sessions,d.approvedDrinksPackages);
+ let body=kind==='hall-setup'?setupPrintMarkup(sessions,d,{includeDrinks:true}):drinksSessionList(sessions,d.approvedDrinksPackages);
  return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>'+EVENT_PRINT_STYLE+'</style><body><header class="event-heading"><p class="brand">RAGASAAN</p><h1>'+title+'</h1><p>'+esc([event.no||event.id,event.date,event.venue].filter(Boolean).join(' · '))+' · Revision '+sheet.revision+'</p><p class="event-approval'+(final?' is-final':'')+'">'+(final?'FINAL — approved Event Sheet':'DRAFT — not approved for service')+'</p></header><div class="'+(kind==='drinks-package'&&sessions.length>2?'two-col':'')+'">'+body+'</div><p>'+(kind==='drinks-package'?'Package selections only. Use the linked Drinks PO for quantities and procurement.':'Use the separate Venue Mis-en-place Sheet for venue equipment quantities.')+'</p><button id="print-event-sheet">Print / Save PDF</button></body></html>';
 }
 export function openEventSheetPrint(kind,event,sheet,popup){
