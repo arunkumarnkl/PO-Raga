@@ -1469,3 +1469,22 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  :root:is([data-po-theme="sage"],[data-po-theme="gold"]) body.ops-unified #workspace #ops-event-workspace .ops-work-grid tbody td{border-bottom:1px solid color-mix(in srgb,var(--ui-border) 28%,transparent)!important}
  :root:is([data-po-theme="sage"],[data-po-theme="gold"]) body.ops-unified #workspace #ops-event-workspace .ops-section-release-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
 }
+
+/* Auto-hide module ribbon: a narrow edge remains, and content never shifts.
+   Keyboard and touch users can open the same navigation with the topbar toggle. */
+@media screen{
+ .ops-topbar-brand{display:flex;align-items:center;gap:10px;min-width:0}
+ #ops-sidebar-toggle{display:none}
+}
+@media screen and (min-width:741px){
+ body.ops-unified #workspace{padding-left:10px!important}
+ body.ops-unified #workspace .ops-sidebar{width:222px;z-index:240;transform:translateX(calc(-100% + 10px));transition:transform .16s ease-out;box-shadow:none}
+ body.ops-unified #workspace .ops-sidebar.is-open{transform:translateX(0);box-shadow:8px 0 22px #11182730}
+ body.ops-unified #workspace .ops-sidebar:not(.is-open){border-right:3px solid var(--ui-border,#A894C7)!important}
+ body.ops-unified #ops-sidebar-toggle{display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;width:34px;height:34px;min-height:0;padding:0;font-size:20px;border:1px solid currentColor;background:transparent;color:inherit;border-radius:4px}
+ body.ops-unified #ops-sidebar-toggle:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+}
+@media screen and (min-width:741px) and (prefers-reduced-motion:reduce){
+ body.ops-unified #workspace .ops-sidebar{transition:none}
+}
+@media print{#ops-sidebar-toggle{display:none!important}}
