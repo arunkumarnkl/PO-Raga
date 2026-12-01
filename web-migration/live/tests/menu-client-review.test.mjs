@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
 import {normalizeSavedDraft} from '../public/menu-saved-draft.mjs';
 import {DRAFT_KIND} from '../menu-approval-lock.mjs';
 import {manageClientReview,clientReviewApi,clientReviewPage,clientTokenHash,reviewExpiry} from '../menu-client-review.mjs';
 const origin='https://ragasaan-po-menu-staging.example.workers.dev';
 const date=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
 function fixture(){const sql=new DatabaseSync(':memory:');sql.exec(`CREATE TABLE ops_event_sheet(event_id TEXT PRIMARY KEY,revision INTEGER,status TEXT,payload TEXT,planner_approved_at INTEGER,client_approved_at INTEGER); CREATE TABLE ms_dishes(id TEXT PRIMARY KEY,name TEXT,category TEXT,subcategory TEXT,data_json TEXT,revision INTEGER,archived INTEGER,master_uid TEXT); CREATE TABLE ms_workbook_cards(code TEXT PRIMARY KEY,title TEXT,position INTEGER); CREATE TABLE ms_workbook_card_items(code TEXT,entry_id TEXT PRIMARY KEY,section TEXT,subsection TEXT,display_name TEXT,revision INTEGER,match_status TEXT,master_uid TEXT,position INTEGER); CREATE TABLE ms_events(id TEXT PRIMARY KEY,planning_event_id TEXT,event_date TEXT,status TEXT,event_json TEXT,revision INTEGER); CREATE TABLE ms_client_links(id TEXT PRIMARY KEY,menu_event_id TEXT,token_hash TEXT UNIQUE,label TEXT,expires_at TEXT,revoked_at TEXT,legacy_created_by TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE ms_design_submissions(id TEXT PRIMARY KEY,menu_event_id TEXT,client_link_id TEXT,revision INTEGER,design_json TEXT,status TEXT,submitted_at TEXT DEFAULT CURRENT_TIMESTAMP);`);
+ const financeSchema=readFileSync(new URL('../migrations/0019_ops_kitchen_event_finance.sql',import.meta.url),'utf8');
+ for(const table of ['ops_finance_contracts','ops_finance_extras']){
+  const ddl=financeSchema.match(new RegExp('CREATE TABLE IF NOT EXISTS '+table+' \\([\\s\\S]*?\\n\\);'));
+  assert.ok(ddl,'Missing migration schema for '+table);sql.exec(ddl[0]);
+ }
  const draft=normalizeSavedDraft({sourceRevision:3,snapshot:{format:'ragasaan-event-v2',title:'Test',venue:'Venue',date,sessions:[{id:'dinner',name:'Dinner',serviceMode:'Buffet'}],items:[{id:'d1',name:'Paneer',sessionId:'dinner',menuCourse:'Other',allergens:['Milk'],mayContain:['Nuts'],dietaryType:'vegetarian'}]},designs:{}});
  sql.prepare('INSERT INTO ops_event_sheet VALUES(?,?,?,?,NULL,NULL)').run('e1',3,'Draft',JSON.stringify({eventInfo:{sessions:[{name:'Dinner',pax:120,hall:'Main'}],dayPhone:'secret phone'},financeNotes:'secret finance',supplierNotes:'secret supplier'}));sql.prepare('INSERT INTO ms_events VALUES(?,?,?,?,?,?)').run('unified-draft:e1','e1',date,'draft',JSON.stringify({kind:DRAFT_KIND,draft}),4);
  const db={prepare(q){const s=sql.prepare(q);return {all:async()=>({results:s.all()}),bind(...a){return {first:async()=>s.get(...a),run:async()=>({meta:s.run(...a)}),all:async()=>({results:s.all(...a)})}}}}};return {sql,db};}
