@@ -48,16 +48,44 @@ export function planFloorBatches(input) {
    if(!gain)continue;
    // Coverage per paid minute; no penalty for separate departures.
    const score=gain*step/c.paidMinutes;
-   if(score>bestScore||(score===bestScore&&(!best||gain>best.covers.filter(m=>remaining.get(m)>0).length))){bestScore=score;best=c;}
+   if(score>bestScore||(score===bestScore&&(!best||c.end<best.end||(c.end===best.end&&gain>best.covers.filter(m=>remaining.get(m)>0).length)))){bestScore=score;best=c;}
   }
   if(!best)break;
   a.set(best.start,a.get(best.start)-1);d.set(best.end,d.get(best.end)-1);
   counts.set(best,(counts.get(best)||0)+1);
   for(const m of best.covers)remaining.set(m,Math.max(0,remaining.get(m)-1));
  }
- const shifts=[...counts].map(([c,count])=>({count,start:c.start,end:c.end,kind:c.kind,breakStart:c.breakStart,breakMinutes:c.breakMinutes,paidMinutes:c.paidMinutes*count})).sort((x,y)=>x.start-y.start||x.end-y.end);
+ // Prefer earlier reporting teams to leave first. Exchange departure slots only
+ // when both shifts remain valid and all task coverage is preserved.
+ const coverage=new Map(slots.map(m=>[m,0]));
+ for(const [c,n] of counts)for(const m of c.covers)coverage.set(m,coverage.get(m)+n);
+ const byPair=new Map();
+ for(const c of candidates){const k=c.start+":"+c.end,list=byPair.get(k)||[];list.push(c);byPair.set(k,list);}
+ for(let pass=0;pass<100;pass++){
+  let changed=false;
+  const used=[...counts].filter(([,n])=>n>0);
+  outer:for(const [early,earlyN] of used)for(const [late,lateN] of used){
+   if(early.start>=late.start||early.end<=late.end)continue;
+   for(const x of byPair.get(early.start+":"+late.end)||[])for(const y of byPair.get(late.start+":"+early.end)||[]){
+    if(x.paidMinutes+y.paidMinutes>early.paidMinutes+late.paidMinutes)continue;
+    const delta=new Map();
+    for(const [c,sign] of [[early,-1],[late,-1],[x,1],[y,1]])for(const m of c.covers)delta.set(m,(delta.get(m)||0)+sign);
+    if([...delta].some(([m,n])=>coverage.get(m)+n<Math.min(coverage.get(m),demand.get(m))))continue;
+    let n=Math.min(earlyN,lateN);
+    for(const [m,v] of delta)if(v<0)n=Math.min(n,Math.floor((coverage.get(m)-Math.min(coverage.get(m),demand.get(m)))/(-v)));
+    if(n<1)continue;
+    counts.set(early,earlyN-n);counts.set(late,lateN-n);
+    counts.set(x,(counts.get(x)||0)+n);counts.set(y,(counts.get(y)||0)+n);
+    for(const [m,v] of delta)coverage.set(m,coverage.get(m)+v*n);
+    changed=true;break outer;
+   }
+  }
+  if(!changed)break;
+ }
+ const shifts=[...counts].filter(([,n])=>n>0).map(([c,count])=>({count,start:c.start,end:c.end,kind:c.kind,breakStart:c.breakStart,breakMinutes:c.breakMinutes,paidMinutes:c.paidMinutes*count})).sort((x,y)=>x.start-y.start||x.end-y.end);
  const shortages=slots.filter(m=>remaining.get(m)>0).map(m=>({start:m,end:m+step,missing:remaining.get(m)}));
  if(shortages.length)warnings.push("Uncovered work: review transport capacity, workload, timing or break limits");
+ if(shifts.some(x=>shifts.some(y=>x.start<y.start&&x.end>y.end)))warnings.push("Earlier team remains later than another batch: review coverage and transport before release.");
  if(!restConfirmed)warnings.push("Confirm rest between shifts before approval");
  return {shifts,shortages,warnings,complete:shortages.length===0,approvalReady:shortages.length===0&&restConfirmed===true,staffCount:shifts.reduce((n,s)=>n+s.count,0),paidMinutes:shifts.reduce((n,s)=>n+s.paidMinutes,0)};
 }
@@ -176,7 +204,7 @@ export function editableFloorBatches(plan){
  const clock=n=>[Math.floor(n%1440/60),n%60].map(v=>String(v).padStart(2,"0")).join(":");
  return plan.shifts.map((r,i)=>{
   if(r.start>=1440||r.end-r.start>=1440||r.count<1)throw Error("Review next-day or extended shifts manually.");
-  return {role:"Floor waiter",label:"Floor batch "+(i+1),count:r.count,start:clock(r.start),end:clock(r.end),breakMinutes:r.breakMinutes,...(r.breakStart==null?{}:{breakStart:clock(r.breakStart),breakEnd:clock(r.breakStart+r.breakMinutes)})};
+  return {role:"Floor waiter",label:"Floor batch "+(i+1),description:"",count:r.count,start:clock(r.start),end:clock(r.end),breakMinutes:r.breakMinutes,...(r.breakStart==null?{}:{breakStart:clock(r.breakStart),breakEnd:clock(r.breakStart+r.breakMinutes)})};
  });
 }
 export function validateEditableFloorBatches(rows,plan,settings,restConfirmed){
