@@ -87,7 +87,10 @@ changes?.addEventListener("message",()=>refreshPlanning());
 window.addEventListener("pageshow",e=>{if(e.persisted)refreshPlanning();},{signal:lifecycle.signal});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshPlanning();},{signal:lifecycle.signal});
 $("drawer").addEventListener("close",()=>{if(refreshNeeded)refreshPlanning();});
-let PMode="week",month=(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start.slice(0,7),year=month.slice(0,4),showCalc=true,planDetailView="overview";
+let planningViewMode=["five","week","month","year"].includes(localView.planningMode)?localView.planningMode:"five";
+let fiveAnchor=E.periodRange("Mon–Sun",cfg.initialPlan||href.searchParams.get("plan")?(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())).start;
+const collapsedWeeks=new Set();
+let PMode=tab==="Plan"?planningViewMode:"week",month=(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start.slice(0,7),year=month.slice(0,4),showCalc=true,planDetailView="overview";
 const hour=x=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:2}).format(x);
 const allowed = action => E.can(role,action)&&(action!=="plan:edit"||rights.edit!==false);
 const editOwn=e=>role==="Planner"&&e?.canEdit===true;
@@ -359,6 +362,19 @@ function editEvent(existing) {
   current.elements.dayContact.addEventListener("change",fill);
   current.elements.planner.addEventListener("change",()=>{if(!current.elements.dayName.value||current.elements.dayContact.value===x.plannerId){current.elements.dayContact.value=current.elements.planner.value;fill();}});
   update();
+}
+function newFivePlan(start){
+ if(!allowed("plan:manage")||!E.parseDay(start))return;
+ const end=E.addDays(start,6);
+ if(state.plans.some(p=>p.start<=end&&p.end>=start))return say("An existing planning period overlaps this week. Use Week options to review its dates.");
+ if(!confirm("Create planning period "+range({start,end})+"?"))return;
+ const p={id:uid("plan-"),mode:"Mon–Sun",start,end,fixed:true};state.plans.push(p);state.selected=p.id;store("Planning period created.",false);
+}
+function moveToFivePlan(e,target){
+ if(!allowed("plan:manage")||!canEditEvent(e)||!target||e.planId===target.id||busy)return;
+ const old=byId(state.plans,e.planId);
+ if(!confirm("Move event to "+range(target)+"? Actual event date "+dateText(e.date,true)+" stays unchanged. Review stock and dispatch for both periods."))return;
+ E.moveEvent(state,e.id,target.id);state.selected=target.id;store("Event moved. Actual event date unchanged.",false);
 }
 function move(e) {
   if(!allowed("plan:manage"))return;
@@ -778,7 +794,8 @@ async function refreshStaffingProgress(){
  catch{staffingProgress=null;staffingProgressError=true;}
 }
 function filteredPeriodEvents(active){
- return E.eventList(state,active,browse||PMode!=="week").filter(e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter));
+ if(tab==="Plan"&&PMode==="five"&&!fiveVisiblePlans().some(p=>p.id===active.id))return [];
+ return E.eventList(state,active,browse&&PMode==="week"||["month","year"].includes(PMode)).filter(e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter));
 }
 async function reviewPlanningMail(kind,events,standalone=false,orderType="CCLG"){
  if(kind==="staffing"?!allowed("plan:edit"):!standalone&&!canCCLG(events[0]))return;
@@ -932,10 +949,11 @@ function reportBody({active,events,groups}=reportData(),print=false){
   }
  });
 }
+function fiveVisiblePlans(){return E.fiveWeekGroups(state.plans,fiveAnchor).flatMap(w=>w.plans);}
 function dateControls(label){
  const p=plan();
- return `<select id="plan-mode" aria-label="${label}">${options([["week","Weekly"],["month","Monthly"],["year","Yearly"]],PMode)}</select>`+
-  (PMode==="month"?`<label>Month <input type="month" id="active-month" value="${html(month)}"></label>`:
+ return `<select id="plan-mode" aria-label="${label}">${options([...(tab==="Plan"?[["five","5 weeks"]]:[]),["week","Weekly"],["month","Monthly"],["year","Yearly"]],PMode)}</select>`+
+  (PMode==="five"?`<select id="active-plan" aria-label="Selected planning period">${options(fiveVisiblePlans().length?fiveVisiblePlans().map(x=>[x.id,range(x)]):[["","No planning period"]],p.id)}</select>`:PMode==="month"?`<label>Month <input type="month" id="active-month" value="${html(month)}"></label>`:
    PMode==="year"?`<label>Year <input type="number" id="active-year" min="2000" max="2100" step="1" value="${html(year)}"></label>`:
    `<select id="active-plan" aria-label="Planning period">${options(state.plans.map(x=>[x.id,range(x)]),p.id)}</select><span class="badge grey">${html(p.mode)}</span>`);
 }
@@ -959,6 +977,7 @@ function printPlanning(){
  if(tab==="Plan"){
   const grid=$("screen").querySelector("table.weekly")?.cloneNode(true);
   if(!grid)return;
+  if(PMode==="five"){if(!fiveVisiblePlans().some(p=>p.id===state.selected))return say("Select a planning period first.");for(const row of grid.querySelectorAll("tbody tr")){if(row.dataset.planRow!==state.selected)row.remove();else row.hidden=false;}if(!grid.querySelector("tbody tr"))grid.querySelector("tbody").innerHTML=empty("No events match this planning period.",15);for(const el of grid.querySelectorAll("[data-five-move]"))el.remove();}
   for(const button of grid.querySelectorAll("button"))button.replaceWith(document.createTextNode(button.classList.contains("column-grip")?"":button.textContent.trim()));
   grid.classList.add("print-weekly-clean");
   for(const elem of grid.querySelectorAll("[title]"))elem.removeAttribute("title");
@@ -1073,13 +1092,46 @@ function staffingWorkspace(){
  (profiles.map(x=>'<article class="ops-profile-row"><strong>'+html(x.name)+'</strong><div>'+html(x.detail)+'</div>'+(x.contact?'<small>'+html(x.contact)+'</small>':'')+(canManageDirectory&&x.editable!==false?'<div>'+button("Edit profile","edit-register",x.kind+"|"+x.id,"quiet")+'</div>':'')+'</article>').join("")||'<p class="muted">No matching profiles.</p>')+(canManageDirectory?button("+ Add contact","add-register","Contact","secondary"):"")+'</section></div>';
 }
 function planViewV2() {
+  const groups=PMode==="five"?E.fiveWeekGroups(state.plans,fiveAnchor):[];
+  if(PMode==="five"&&!groups.some(w=>w.plans.some(p=>p.id===state.selected))){const first=groups.flatMap(w=>w.plans)[0];if(first)state.selected=first.id;}
   const p=plan(),active=viewPeriod(),periodEvents=filteredPeriodEvents(active),es=visiblePlanEvents(periodEvents);
   const planById=new Map(state.plans.map(x=>[x.id,x])),peopleById=new Map(state.people.map(x=>[x.id,x.name]));
   const monthTotals=new Map();
   if(PMode==="year")for(const e of periodEvents){const key=e.date.slice(0,7),total=monthTotals.get(key)||{count:0,pax:0};total.count++;total.pax+=e.sessions.reduce((a,x)=>a+Number(x.pax||0),0);monthTotals.set(key,total);}
-  return `<div class="bar"><h1>${PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
+  const heads=["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice","Furniture"];
+  const row=e=>{
+    const s=statusRow(e,planById.get(e.planId)||p),v=E.venueFor(state,e),other=PMode==="five"?!E.contains(planById.get(e.planId)||p,e.date):e.planId!==p.id,plannerName=peopleById.get(e.plannerId)||"—";
+    const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
+    const actual=e.waiterShifts?.length?result.actual/60:null,staffRec=M.staffingSuggestions(state,e,result);
+    const barReview=M.staffingReviewState(e.staffing,staffRec.bar,"bar"),floorReview=M.staffingReviewState(e.staffing,staffRec.floor,"floor");
+    const barCount=M.barStaffTotal(e.staffing),bar=(barReview==="pending"?staffRec.bar.count+" suggested":barReview==="missing"?"Needs input":String(barCount));
+    const barBadge=["pending","stale"].includes(barReview)?'<span class="sub badge amber">Review required</span>':"";
+    const drag=PMode==="five"&&allowed("plan:manage")&&canEditEvent(e)?'<button type="button" draggable="true" data-five-move="'+html(e.id)+'" data-op="move-five-event" data-id="'+html(e.id)+'" class="five-move" aria-label="Move event to another planning week" title="Drag or choose a planning week">↕</button>':"";
+    return `<tr data-plan-row="${html(e.planId)}">${td(drag+html(dateText(e.date))+button(e.no,"event",e.id,"row-title")+(other?'<span class="sub">'+(PMode==="five"?"Date outside assigned period":"Other plan")+'</span>':""))}
+      ${td(button(e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet"))}${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)}
+      ${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(plannerName,"open-event-sheet",e.id,"row-title"):html(plannerName))}${td(sessionPax(e))}
+      ${td(sessionStaff(e)+flag(E.staffingCompletion(e))+button("Edit floor","staffing",e.id,"quiet"))}
+       ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
+      ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
+      ${td(orderSummary(e,"Drinks"))}${td(orderSummary(e,"CCLG"))}${td(flag(E.dispatchCompletion({...e,hasUnit:hasUnitRows(e)}),"event-dispatch",e.id))}
+       ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
+  };
+  const filter=e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter);
+  const weekRows=groups.map(w=>{
+   const visible=w.plans.map(q=>({q,events:visiblePlanEvents(E.eventList(state,q).filter(filter))}));
+   const count=visible.reduce((n,x)=>n+x.events.length,0),closed=collapsedWeeks.has(w.start),label=range(w);
+   const head='<tr class="five-week-heading" data-week-heading="'+html(w.start)+'"><th colspan="'+heads.length+'" scope="rowgroup">'+button((closed?"▸ ":"▾ ")+label+" · "+count+" events","toggle-five-week",w.start,"five-week-toggle")+'</th></tr>';
+   if(!visible.length)return head+(closed?"":'<tr><td colspan="'+heads.length+'" class="empty">No separate planning period'+(allowed("plan:manage")?' '+button("New plan","new-five-plan",w.start,"quiet"):"")+'</td></tr>');
+   return head+visible.map(({q,events})=>{
+    const active=q.id===state.selected;
+    const header='<tr class="five-plan-heading'+(active?' selected':'')+'" data-five-drop="'+html(q.id)+'"'+(closed?' hidden':'')+'><th colspan="'+heads.length+'">'+button(range(q)+(active?" · Selected":" · Select"),"select-five-plan",q.id,"quiet")+(allowed("plan:manage")?" · Drop event here":"")+'</th></tr>';
+    const rows=events.map(e=>closed?row(e).replace("<tr ","<tr hidden "):row(e)).join("")||'<tr data-plan-row="'+html(q.id)+'"'+(closed?' hidden':'')+'><td colspan="'+heads.length+'" class="empty">No events match this planning period.</td></tr>';
+    return header+rows;
+   }).join("");
+  }).join("");
+  return `<div class="bar"><h1>${PMode==="five"?"5-week":PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
     ${dateControls("Planning view")}
-    ${PMode==="week"?button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"):""}
+    ${PMode==="five"?button("‹ Previous","move-five-week","-1")+button("Today","five-today")+button("Next ›","move-five-week","1"):PMode==="week"?button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"):""}
     ${allowed("plan:manage")?'<details class="plan-actions"><summary>Week options</summary><div class="tools">'+button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import")+'</div></details>':""}
     ${canReport()?button("View report","tab","Report"):""}${printButton("Print planning sheet","print-planning")}
     ${["Finance","OPM"].includes(role)?button("View staffing rates","finance-rates"):""}
@@ -1093,24 +1145,9 @@ function planViewV2() {
    <div class="tools compact-plan-filters">${viewFilters(true)}
   ${PMode==="month"?state.plans.filter(x=>x.start<=active.end&&x.end>=active.start).map(x=>button(dateText(x.start)+" – "+dateText(x.end),"jump-week",x.id)).join(""):""}</div>
   <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width" aria-label="Column width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing" aria-label="Row spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
-  ${PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
+  ${PMode==="five"?`<p class="five-week-range">${html(range({start:groups[0].start,end:groups[4].end}))} · Print, email and batch actions: ${fiveVisiblePlans().some(q=>q.id===p.id)?html(range(p)):"select a planning period"}</p>`:PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
    ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),total=monthTotals.get(key)||{count:0,pax:0};return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${total.count}</b><span>events</span><small>${hour(total.pax)} guests</small></div>`;}).join("")}</section>`:""}
-  ${table(["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice","Furniture"],es.map(e=>{
-    const s=statusRow(e,planById.get(e.planId)||p),v=E.venueFor(state,e),other=e.planId!==p.id,plannerName=peopleById.get(e.plannerId)||"—";
-    const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
-    const actual=e.waiterShifts?.length?result.actual/60:null,staffRec=M.staffingSuggestions(state,e,result);
-    const barReview=M.staffingReviewState(e.staffing,staffRec.bar,"bar"),floorReview=M.staffingReviewState(e.staffing,staffRec.floor,"floor");
-    const barCount=M.barStaffTotal(e.staffing),bar=(barReview==="pending"?staffRec.bar.count+" suggested":barReview==="missing"?"Needs input":String(barCount));
-    const barBadge=["pending","stale"].includes(barReview)?'<span class="sub badge amber">Review required</span>':"";
-    return `<tr>${td(html(dateText(e.date))+button(e.no,"event",e.id,"row-title")+(other?'<span class="sub">Other plan</span>':""))}
-      ${td(button(e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet"))}${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)}
-      ${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(plannerName,"open-event-sheet",e.id,"row-title"):html(plannerName))}${td(sessionPax(e))}
-      ${td(sessionStaff(e)+flag(E.staffingCompletion(e))+button("Edit floor","staffing",e.id,"quiet"))}
-       ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
-      ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
-      ${td(orderSummary(e,"Drinks"))}${td(orderSummary(e,"CCLG"))}${td(flag(E.dispatchCompletion({...e,hasUnit:hasUnitRows(e)}),"event-dispatch",e.id))}
-       ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
-  }).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",15),"weekly compact-weekly "+planDetailView+"-view")}
+  ${table(heads,PMode==="five"?weekRows:es.map(row).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",15),"weekly compact-weekly "+planDetailView+"-view"+(PMode==="five"?" five-week-grid":""))}
   <div class="legend" aria-label="Status key">${["N","Y","PE","—"].map(x=>flag(x)).join("")+" <small>N · Pending / review · Y · Saved · PE · Print or email recorded · — Not required</small>"}</div>`;
 }
 function bookingV2(e,k) {
@@ -1983,6 +2020,7 @@ function resizePlanningColumns(){
  }
 }
 function render() {
+  if(tab==="Plan")PMode=planningViewMode;else if(PMode==="five")PMode="week";
   const menus=[["Plan","Planning Sheet"],...(canReport()?[["Report","Reports"]]:[]),...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
@@ -1991,6 +2029,9 @@ function render() {
   if(tab==="Plan")resizePlanningColumns();
   if(tab==="CCLG formulas")compareFormula();
 }
+host.addEventListener("dragstart",ev=>{const b=ev.target.closest("[data-five-move]");if(!b||tab!=="Plan"||PMode!=="five"||!allowed("plan:manage")||busy)return;ev.dataTransfer.setData("application/x-raga-event",b.dataset.fiveMove);ev.dataTransfer.effectAllowed="move";});
+host.addEventListener("dragover",ev=>{if(tab!=="Plan"||PMode!=="five"||!allowed("plan:manage")||!ev.target.closest("[data-five-drop]")||!Array.from(ev.dataTransfer.types).includes("application/x-raga-event"))return;ev.preventDefault();ev.dataTransfer.dropEffect="move";});
+host.addEventListener("drop",ev=>{const target=ev.target.closest("[data-five-drop]");if(!target||tab!=="Plan"||PMode!=="five"||!allowed("plan:manage")||busy)return;const e=event(ev.dataTransfer.getData("application/x-raga-event"));if(!e)return;ev.preventDefault();moveToFivePlan(e,byId(state.plans,target.dataset.fiveDrop));});
 host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
   const op=b.dataset.op, [id,sub]=String(b.dataset.id||"").split("|"), e=event(id);
@@ -2003,7 +2044,13 @@ host.addEventListener("click",ev=>{
     case "staffing-profiles":if(["agency","kitchen","managers"].includes(id)){staffingProfiles=id;staffingProfileSearch="";render();}break;
     case "plan-detail":if(["overview","staffing","orders"].includes(id)){planDetailView=id;render();}break;
     case "move-week":{const i=state.plans.findIndex(x=>x.id===state.selected),next=state.plans[i+Number(id)];if(next){state.selected=next.id;month=next.start.slice(0,7);year=month.slice(0,4);render();}break;}
-   case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";render();}break;
+   case "move-five-week":fiveAnchor=E.addDays(fiveAnchor,7*Number(id));render();break;
+   case "five-today":fiveAnchor=E.periodRange("Mon–Sun",today()).start;collapsedWeeks.clear();render();break;
+   case "toggle-five-week":if(collapsedWeeks.has(id))collapsedWeeks.delete(id);else collapsedWeeks.add(id);render();break;
+   case "select-five-plan":if(fiveVisiblePlans().some(p=>p.id===id)){state.selected=id;render();}break;
+   case "move-five-event":if(e)move(e);break;
+   case "new-five-plan":if(allowed("plan:manage"))newFivePlan(id);break;
+   case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";if(tab==="Plan")planningViewMode="week";render();}break;
    case "cclg-rule-pick":formulaScope.item=id;render();break;
    case "cclg-rule-reset":{const next={...state.cclgRules};delete next[formulaKey()];state.cclgRules=next;store("Built-in CCLG rule restored.",false);break;}
    case "tab":if(id==="Report"&&!canReport())return;if(!["Plan","Report"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
@@ -2193,7 +2240,7 @@ host.addEventListener("change",async ev=>{
   else if(t.id==="report-group"){reportGroup=t.value;render();}
   else if(t.id==="report-event-type"){reportEventType=t.value;reportGroup="";render();}
   else if(t.id==="report-status"){reportStatus=t.value;reportGroup="";render();}
-  else if(t.id==="plan-mode"){PMode=t.value;if(PMode==="month"&&month.slice(0,4)!==year)month=year+month.slice(4);render();}
+  else if(t.id==="plan-mode"){PMode=t.value;if(tab==="Plan"){planningViewMode=PMode;localView.planningMode=PMode;try{localStorage.setItem(localKey,JSON.stringify(localView));}catch{}}if(PMode==="month"&&month.slice(0,4)!==year)month=year+month.slice(4);render();}
   else if(t.id==="active-month"&&/^\d{4}-\d{2}$/.test(t.value)){month=t.value;year=t.value.slice(0,4);render();}
   else if(t.id==="active-year"&&/^\d{4}$/.test(t.value)&&Number(t.value)>=2000&&Number(t.value)<=2100){year=t.value;render();}
   else if(t.id==="grid-width"||t.id==="grid-spacing"){
