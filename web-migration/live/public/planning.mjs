@@ -1160,11 +1160,25 @@ function staffTimingProjection(state,event){
  });
  return {roles,sessions};
 }
-function staffTimingProjectionHTML(state,event){
+function staffTimingProjectionHTML(state,event,ratioExpanded=false){
  const projection=staffTimingProjection(state,event);
  const clock=x=>html(x||"Not set"),duration=n=>n==null?"Needs timings":hour(n/60)+" hrs";
- return '<p class="muted">Live estimates from current itinerary, before breaks or extra setup/clearance allowances. Session labour uses matrix headcounts; role labour uses entered requirements or the formula suggestion. Do not add session and role estimates together. Saved and manually edited shifts are unchanged.</p>'+
- '<div class="staff-timing-projection">'+projection.sessions.filter(r=>r.start||r.end).map(r=>'<span><strong>'+html(r.name)+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+duration(r.minutes)+(r.labourMinutes==null?"":" · "+r.staff+" floor staff · "+hour(r.labourMinutes/60)+" service labour hrs")+'</span>').join("")+'</div>'+
+ const calc=M.staffCalc(state,event),sessionRows=projection.sessions.filter(r=>r.name!=="Event"&&(r.start||r.end||calc.rows.some(x=>x.session===r.name)));
+ const ratios=calc.rows.filter(r=>r.ratioKey);
+ const rowHTML=(r,x)=>{
+  const value=x?event.calc?.[x.ratioKey]||"":"";
+  const opts=x?[["","Admin default · "+x.ratioDefault],...M.staffRatioOptions[x.ratioBasis].map(v=>[v,v])]:[];
+  const ratio=x?'<select name="'+html(x.ratioKey)+'" aria-label="'+html(r.name+" "+x.ratioBasis+" staffing ratio")+'" style="border:0;background:transparent;color:'+(value?'inherit':'#b91c1c')+';font-weight:'+(value?'700':'400')+'">'+options(opts,value)+'</select>':"—";
+  return "<tr>"+td(html(r.name+(x?" · "+x.ratioBasis:"")))+td(clock(r.start))+td(clock(r.end))+td(duration(r.minutes))+
+   '<td class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>'+html(x?x.ratioQuantity+" "+x.ratioBasis:"—")+'</td><td class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>'+ratio+'</td>'+
+   '<td style="color:#b91c1c;text-align:right">'+html(x?.staff??"—")+'</td></tr>';
+ };
+ return '<div class="tools"><button type="button" data-staff-ratios aria-expanded="'+ratioExpanded+'" class="quiet">'+(ratioExpanded?"Hide ratios":"Ratios ▸")+'</button></div>'+
+ '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr><th>Session</th><th>Start</th><th>Finish</th><th>Duration</th><th class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>Basis</th><th class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>Staff ratio</th><th>Suggested staff</th></tr></thead><tbody>'+
+ sessionRows.map(r=>{const rows=ratios.filter(x=>x.session===r.name);return rows.length?rows.map(x=>rowHTML(r,x)).join(""):rowHTML(r,null);}).join("")+'</tbody></table></div>'+
+ (calc.missing.length?'<p class="muted">'+html(calc.missing.join(" · "))+'</p>':"")+
+ (event.waiterShifts?.length&&ratios.some(x=>event.calc?.[x.ratioKey])?'<p class="muted">Ratio override: review saved shifts against updated staffing suggestions.</p>':"")+
+
  '<div class="staff-timing-projection">'+projection.roles.filter(r=>r.count>0||["Floor waiter","Bar staff"].includes(r.role)).map(r=>'<span><strong>'+html(staffRoleLabel(r.role))+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+(r.count?r.count+" staff · "+(r.minutes==null?"Needs timings":hour(r.minutes/60)+" labour hrs"):"No staff count")+'</span>').join("")+'</div>';
 }
 function staffShiftRow(shift={},primary=null,status="saved"){
@@ -1251,7 +1265,9 @@ function staffCalcPanel(e,{legacy=false}={}){
     return;
   }
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
-  const configFrom=f=>M.staffingTimingConfig({...c,canapeStart:val(f,"receptionStart"),...Object.fromEntries(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key)).map(([key])=>[key,val(f,key)])),
+  let ratioExpanded=false;
+  const ratioDraft=f=>Object.fromEntries([...f.entries()].filter(([k])=>/^staffRatio(?:Breakfast|Lunch|Reception|Dinner)(?:Guests|Tables)$/.test(k)));
+  const configFrom=f=>M.staffingTimingConfig({...c,...ratioDraft(f),canapeStart:val(f,"receptionStart"),...Object.fromEntries(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key)).map(([key])=>[key,val(f,key)])),
    ...(M.usesSessionStaffBasis(e)?{}:{tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")})});
   const suggestionCell=(key,candidate)=>{
     if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),{},key);
@@ -1301,7 +1317,7 @@ function staffCalcPanel(e,{legacy=false}={}){
       if(val(draft,"staff"+roles.indexOf(key))==="")delete countReview[kind];else countReview[kind]={source:"manual"};
      }
      const candidate={...e,calc:configFrom(draft),staffing:{...e.staffing,countReview,counts:Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(e.staffing,k):E.quantity(val(draft,"staff"+i))]))}};
-     const preview=$("staff-timing-preview");if(preview)preview.innerHTML=staffTimingProjectionHTML(state,candidate);
+     const preview=$("staff-timing-preview");if(preview)preview.innerHTML=staffTimingProjectionHTML(state,candidate,ratioExpanded);
      const finish=$("staff-auto-dinner-finish");if(finish)finish.textContent=candidate.calc.dinnerFinish||"Enter dessert finish";
      for(const node of frm.querySelectorAll("[data-staff-suggestion]"))node.innerHTML=suggestionCell(node.dataset.staffSuggestion,candidate);
      updatePendingStaffRows(frm,candidate);
@@ -1315,9 +1331,14 @@ function staffCalcPanel(e,{legacy=false}={}){
       if(!agency.value)agency.value="";row.dataset.agencyEdited="yes";
      }
      if(row&&/^allocation(?:Count|Start|End|Break)$/.test(target.name||"")&&["pending","cleared"].includes(staffRowField(row,"Draft").value))staffRowState(row,"active");
-     if(target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
+     if(/^staffRatio/.test(target.name||"")||target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
      refreshStaffLabour(frm);
    };
+   frm.addEventListener("click",ev=>{
+    const b=ev.target.closest("[data-staff-ratios]");if(!b)return;
+    ratioExpanded=!ratioExpanded;b.setAttribute("aria-expanded",String(ratioExpanded));b.textContent=ratioExpanded?"Hide ratios":"Ratios ▸";
+    for(const cell of frm.querySelectorAll(".staff-ratio-col"))cell.hidden=!ratioExpanded;
+   });
    frm.addEventListener("input",onEdit);frm.addEventListener("change",onEdit);refresh();
  }
 function refreshStaffLabour(frm){
