@@ -1,3 +1,4 @@
+import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {financeStaffingProjection} from "./review22-staffing.mjs";
 import {readOperationalExtras} from "./finance-extra-operational.mjs";
 import {staffingRevision,readStaffingMailHistory,stageStaffingMailSnapshot} from "./staffing-mail-revisions.mjs";
@@ -172,9 +173,36 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
   const logistics=defaultCCLGLogistics(e,venue(e)||{},order?.logistics);
   const deliveryDate=logistics.deliveryDate?dateLabel(logistics.deliveryDate):"To confirm";
   const pickupDate=logistics.pickupDate?dateLabel(logistics.pickupDate):"To confirm";
-  if(!deliveries.length&&!updates.length)invalid("Open the CCLG builder and use Preview & save PO before emailing.");
+  if(!deliveries.length&&!updates.length&&!data.supplierHistory?.history.size)invalid("Open the CCLG builder and use Preview & save PO before emailing.");
   const norm=globalThis.WeeklyMethod.norm;
   const sources=updates.length?updates.flatMap(d=>[...d.from,...d.to]):deliveries.map(d=>d.source);
+  if(data.supplierHistory){
+   const history=data.supplierHistory,reference=e.no||e.id,groups=new Map();
+   for(const d of deliveries){
+    const source=d.source;
+    if(!source||["Venue provided","Unassigned","Warehouse / Unit","Warehouse","Warehouse-ALC"].includes(source)||isWarehouseBlueRoute(source))continue;
+    const matches=masters.vendors.filter(v=>norm(v.vendor_name)===norm(source));
+    if(matches.length!==1){warnings.push(source+" needs an exact supplier master match.");continue;}
+    const vendor=matches[0],id=String(vendor.id),entry=groups.get(id)||{vendor,lines:[]};
+    entry.lines.push(d.name+(d.variety?" ("+d.variety+")":"")+" · "+d.hall+" · "+(d.pack>1?d.order+" crate(s) × "+d.pack+" ("+d.qty+" required)":d.order+" "+(d.unit||"units")));groups.set(id,entry);
+   }
+   // Unresolved routing must not look like a cancellation.
+   if(!warnings.length)for(const id of new Set([...groups.keys(),...history.history.keys()])){
+    const entry=groups.get(id),prior=history.history.get(id);
+    if(history.pending.has(id)){warnings.push("Supplier "+id+" · previous submission unresolved; check Gmail Sent.");continue;}
+    const vendor=entry?.vendor||masters.vendors.find(v=>String(v.id)===id),to=vendorMailGroup(vendor,routes);
+    if(!to||prior&&prior.to!==to){warnings.push("Supplier "+id+" · recipient changed or unavailable; review manually.");continue;}
+    const label=vendor.vendor_name;
+    const current=entry?{reference,date:e.date,venue:eventVenue,event:shortEvent(e,venue(e)),logistics,lines:[...entry.lines].sort()}:null;
+    const diff=supplierRevision(current,prior);if(!diff)continue;
+    const base=current||prior.snapshot;
+    const details=[diff.type.toUpperCase()+" · "+kind+" purchase order "+base.reference,"Event: "+base.event,"Venue: "+base.venue,"Supplier: "+label,
+     ...(current?["Delivery: "+[deliveryDate,logistics.deliveryTime].filter(Boolean).join(" "),"Delivery address: "+(logistics.deliveryAddress||"To confirm"),"Contact: "+([logistics.contactName,logistics.contactPhone].filter(Boolean).join(" · ")||"To confirm"),"Pickup: "+[pickupDate,logistics.pickupTime].filter(Boolean).join(" "),logistics.instructions||"",diff.type==="New"?"Current order:":"Replace the previous order with this full current order:",...current.lines]:["Cancel the entire previously submitted supplier order."]),
+     ...(diff.removed.length?["","Remove / supersede previous lines:",...diff.removed]:[])].filter(Boolean).join("\n");
+    const mail=renderMail(templates,"po",{type:diff.type+" "+kind,reference:base.reference,venue:base.venue,date:dateLabel(base.date),recipient:label,details});
+    drafts.push({kind:"cclg",id,label:diff.type+" · "+label,from:routes.gmailSender||"",replyTo:routes.poFrom,to,cc:"",eventIds:[e.id],orderKey:await digest([kind,id,prior?.dispatchKey||"",diff.next]),...mail,subject:(diff.type==="New"?"":diff.type.toUpperCase()+" · ")+mail.subject,supplierSnapshot:{orderId:e.id,kind,key:id,to,next:diff.next}});
+   }
+  }else{
   // Warehouse routes are handled by the Blue Zone, not by a second Warehouse PO email.
   for(const source of new Set(sources.filter(s=>s!=="Venue provided"&&s!=="Unassigned"&&!(kind==="CCLG"&&isWarehouseBlueRoute(s))))){
    const warehouse=["Warehouse / Unit","Warehouse","Warehouse-ALC"].includes(source),matches=masters.vendors.filter(v=>norm(v.vendor_name)===norm(source));
@@ -201,6 +229,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
     eventIds:[e.id],orderKey:await digest([reference,e.date,eventVenue,logistics,lines]),
     ...renderMail(templates,"po",{type,reference,venue:eventVenue,date:dateLabel(e.date),recipient:label,details})});
   }
+  }
  }else invalid("Choose staffing or CCLG email.");
  return {drafts:await Promise.all(drafts.map(async d=>({...d,reviewKey:await digest(d)}))),warnings};
 }
@@ -223,13 +252,14 @@ export async function planningMailRoute(request,env,session,data,venues,masters,
    const ids=[...new Set(input.eventIds)];
    data={...data,staffMailHistory:await readStaffingMailHistory(env.DB,ids),events:await Promise.all(data.events.map(async e=>ids.includes(e.id)?{...e,mailFinanceDemand:await readOperationalExtras(env.DB,e.id)}:e))};
   }
+  if(input.kind==="cclg"&&Array.isArray(input.eventIds)&&input.eventIds.length===1&&knownId(input.eventIds[0])){const e=data.events.find(e=>e.id===input.eventIds[0]);if(e){const kind=["Linen","Furniture","Ice"].includes(e.kind)?e.kind:["Linen","Furniture","Ice"].includes(input.orderType)?input.orderType:"CCLG";data={...data,supplierHistory:await supplierMailHistory(env.DB,e.id,kind)};}}
   const reviewed=await buildPlanningMail(input,data,venues,masters,routes,templates);
   if(input.action==="review")return replies({ok:true,...reviewed,directMail:routes.directMail});
   const route=reviewed.drafts.find(d=>d.id===input.recipientId&&d.reviewKey===input.reviewKey);
   if(!route)return replies({ok:false,error:"MAIL_RECIPIENTS_CHANGED_REFRESH",message:"The recipient group, template or order changed. Review the email again."},409);
   if(route.kind==="staffing"&&!routes.directMail)return replies({ok:false,error:"MAILBOX_CONNECTION_REQUIRED"},409);
   const dispatchKey=route.kind==="cclg"?"cclg:"+await digest([route.eventIds,route.id,route.orderKey]):"staffing:"+route.reviewKey;
-  try{await stageStaffingMailSnapshot(env.DB,dispatchKey,route);await sendRoutedMail(env,{...route,dispatchKey,actor:session.id});}
+  try{await stageStaffingMailSnapshot(env.DB,dispatchKey,route);await stageSupplierMailSnapshot(env.DB,dispatchKey,route.supplierSnapshot);await sendRoutedMail(env,{...route,dispatchKey,actor:session.id});}
   catch(e){return replies({ok:false,error:/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS"},409);}
   return replies({ok:true,submitted:true});
  }catch(e){return replies({ok:false,error:"INVALID_PLANNING_MAIL",message:e instanceof SyntaxError?"Invalid email request.":e.message},422);}
