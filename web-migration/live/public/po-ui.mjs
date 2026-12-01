@@ -893,10 +893,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const hasSupplier=info.sources.some(source=>!warehouseSource(source));
   $("po-export-contact-field").hidden=$("po-export-address-field").hidden=!hasSupplier;
   const branding=info.sources.length?call("/api/po/company-logo").catch(()=>({})):Promise.resolve({});
-  if(info.routingUpdates?.length){
+  if(info.routingUpdates?.length||info.corrections?.length){
    const notice=el("div");notice.className="po-safety";notice.setAttribute("role","status");
    notice.append(el("strong","Routing changed · replace old lists and update affected suppliers"));
-   for(const change of info.routingUpdates)notice.append(el("div",change.name+" · "+change.from.join(", ")+" → "+change.to.join(", ")));
+   for(const change of info.routingUpdates||[])notice.append(el("div",change.name+" · "+change.from.join(", ")+" → "+change.to.join(", ")));
    target.append(notice);
    for(const correction of info.corrections||[]){
     const review=el("details");review.append(el("summary","Review update for "+correction.vendor));
@@ -907,7 +907,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     send.addEventListener("click",async()=>{
      if(!window.confirm("Send this correction to "+correction.to+"?"))return;
      send.disabled=true;
-     try{await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/routing-email","POST",{expectedRevision:draft.revision,vendorId:correction.vendorId,recipients:correction.to});exportStatus("Supplier update submitted to "+correction.to+".");}
+     try{await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/routing-email","POST",{expectedRevision:draft.revision,vendorId:correction.vendorId,recipients:correction.to,correctionKey:correction.correctionKey});exportStatus("Supplier update submitted to "+correction.to+".");}
      catch(e){exportStatus(e.message,true);send.disabled=false;}
     });
     review.append(send);notice.append(review);
