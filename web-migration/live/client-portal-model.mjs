@@ -1,4 +1,3 @@
-import {clientSeatingProjection} from "./client-seating-model.mjs";
 import {projectClientSeating} from "./client-seating.mjs";
 // Explicit allowlist for the premium client portal. No raw Event Sheet data,
 // internal instructions, supplier contacts, staffing, costs or other guest names.
@@ -51,8 +50,6 @@ export function projectPortalPermissions(model,permissions){
   if(p.personalisation==="hidden")delete result.portal.personalisation;
   if(p.itinerary==="hidden")delete result.portal.itinerary;
   if(p.hallSetup==="hidden")delete result.portal.hallSetup;
-  if(p.floorPlan==="hidden")delete result.portal.floor;
-  if(p.dietary==="hidden")delete result.portal.dietaryTables;
   if(p.floorPlan==="hidden")delete result.portal.floorPlan;
   if(p.dietary==="hidden")delete result.portal.dietaryTables;
  }
