@@ -264,3 +264,42 @@ export async function planningMailRoute(request,env,session,data,venues,masters,
   return replies({ok:true,submitted:true});
  }catch(e){return replies({ok:false,error:"INVALID_PLANNING_MAIL",message:e instanceof SyntaxError?"Invalid email request.":e.message},422);}
 }
+
+ // Automatic notifications are amendments to previously submitted bookings only.
+ // First issue remains a deliberate review/send action.
+export function changedPlanningMailKinds(before,after,rights){
+  if(!before||!after)return [];
+  const different=keys=>keys.some(k=>JSON.stringify(before[k]??null)!==JSON.stringify(after[k]??null));
+  const changes=[];
+  if(rights.staff&&different(["date","venueId","hall","sessions","plannerId","staffing","waiterShifts","barShifts","specialShifts","financeStaffShifts"]))changes.push("staffing");
+  if(rights.orders)for(const [key,kind] of [["cclg","CCLG"],["linen","Linen"],["furniture","Furniture"],["ice","Ice"]])if(different([key,"date","venueId","hall"]))changes.push(kind);
+  return changes;
+ }
+export async function notifyPlanningAmendments(env,session,before,after,data,venues,masters,rights,stillCurrent){
+  const outcomes=[];
+  for(const kind of changedPlanningMailKinds(before,after,rights)){
+   try{
+    const staffing=kind==="staffing",id=after.id;
+    if(!await stillCurrent())throw Error("PLANNING_REVISION_CONFLICT");
+    const history=staffing?await readStaffingMailHistory(env.DB,[id]):await supplierMailHistory(env.DB,id,kind);
+    if(!history.history.size&&!history.pending.size)continue;
+    const source=staffing?{...after,mailFinanceDemand:await readOperationalExtras(env.DB,id)}:after;
+    const view={...data,events:[source],...(staffing?{staffMailHistory:history}:{supplierHistory:history})};
+    const [routes,templates]=await Promise.all([getLiveMailSettings(env),getMailTemplates(env)]);
+    const result=await buildPlanningMail({kind:staffing?"staffing":"cclg",department:"operations",eventIds:[id],orderType:kind},view,venues,masters,routes,templates);
+    for(const message of result.warnings)outcomes.push({eventId:id,kind,status:"Review required",message});
+    if(!routes.directMail&&result.drafts.length){outcomes.push({eventId:id,kind,status:"Not sent",message:"Connect Gmail before sending amendments."});continue;}
+    for(const route of result.drafts){
+     if(!await stillCurrent())throw Error("PLANNING_REVISION_CONFLICT");
+     const dispatchKey=staffing?"staffing:"+route.reviewKey:"cclg:"+await digest([route.eventIds,route.id,route.orderKey]);
+     try{
+      await stageStaffingMailSnapshot(env.DB,dispatchKey,route);
+      await stageSupplierMailSnapshot(env.DB,dispatchKey,route.supplierSnapshot);
+      await sendRoutedMail(env,{...route,dispatchKey,actor:session.id});
+      outcomes.push({eventId:id,kind,status:"Submitted",message:route.label});
+     }catch(e){outcomes.push({eventId:id,kind,status:"Check email",message:e.message||"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS"});}
+    }
+   }catch(e){outcomes.push({eventId:after.id,kind,status:"Not sent",message:e.message||"MAIL_REVIEW_REQUIRED"});}
+  }
+  return outcomes;
+ }
