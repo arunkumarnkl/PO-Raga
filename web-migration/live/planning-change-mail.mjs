@@ -1,5 +1,7 @@
-import {buildPlanningMail} from "./planning-mail.mjs";
-import {getLiveMailSettings,sendRoutedMail} from "./email-routing.mjs";
+import {buildPlanningMail,staffingAgencyAllocations} from "./planning-mail.mjs";
+import {financeStaffingProjection} from "./review22-staffing.mjs";
+import {removedStaffingRows,removedManagerIds,cancellationText} from "./staffing-cancellation.mjs";
+import {getLiveMailSettings,sendRoutedMail,externalMailGroup} from "./email-routing.mjs";
 import {getMailTemplates} from "./mail-templates.mjs";
 import {sha256Hex} from "./auth.mjs";
 
@@ -23,6 +25,51 @@ export function changedMailDrafts(previous,current){
   return !old||old.reviewKey!==d.reviewKey;
  });
 }
+
+async function notifyStaffingCancellations(env,session,before,after,next,venues,lookup,routes,previous,current,revision,report){
+ const old=before.events.find(e=>e.id===next.id);
+ if(!old)return true;
+ const venue=venues.find(v=>v.id===next.venueId),oldVenue=venues.find(v=>v.id===old.venueId);
+ const project=(e,data,v)=>staffingAgencyAllocations({...e,...financeStaffingProjection(e,null).operations},{...data,venues},v,lookup);
+ const prior=project(old,before,oldVenue),latest=project(next,after,venue);
+ // A failed or stale allocation calculation is not evidence that staffing was cancelled.
+ if([...prior.warnings,...latest.warnings].some(w=>/needs review|no valid staffing agency|record missing/i.test(w))){
+  report.warnings.push("Staffing cancellation requires review: one or more allocations could not be verified.");
+  return true;
+ }
+ const eventLabel=[old.title,old.date,oldVenue?.name].filter(Boolean).join(" · ");
+ const send=async(draft,rows,remaining)=>{
+  const live=await env.DB.prepare("SELECT revision FROM weekly_planning_state WHERE singleton=1").first();
+  if(live?.revision!==revision){report.warnings.push("Planning changed again; review the latest cancellation before sending.");return false;}
+  const subject="Staffing cancellation / revision · "+eventLabel;
+  const body=cancellationText(eventLabel,rows,remaining);
+  const dispatchKey="staffing-cancel:"+await sha256Hex(JSON.stringify([next.id,revision,draft.id,rows]));
+  try{await sendRoutedMail(env,{kind:"staffing",dispatchKey,from:draft.from,to:draft.to,cc:draft.cc,replyTo:draft.replyTo,subject,body,actor:session.id});report.submitted++;}
+  catch(e){report.warnings.push(draft.label+" · cancellation "+(e.message==="PO_ALREADY_SUBMITTED_OR_PENDING"?"already submitted or pending; check Sent Items.":e.message||"email status unknown; check Sent Items."));}
+  return true;
+ };
+ for(const [id,section] of prior.sections){
+  const remaining=latest.sections.get(id)?.rows||[],removed=removedStaffingRows(section.rows,remaining);
+  if(!removed.length)continue;
+  const draft=previous.drafts.find(d=>d.id===id);
+  if(!draft){report.warnings.push("Removed staffing allocation · agency email missing; cancellation needs review.");continue;}
+  if(!await send(draft,removed,remaining.length>0))return false;
+ }
+ // Independent managers were contacts rather than agency order rows; route directly
+ // only when an existing, unambiguous individual email is present.
+ const managers=[...(before.staffRecords||[]),...(before.teams||[]).flatMap(t=>(t.managerProfiles||[]).map(m=>({...m,agencyId:t.id})))];
+ for(const id of removedManagerIds(old,next)){
+  const records=managers.filter(m=>m.id===id);
+  if(records.length!==1){report.warnings.push("Removed Event Manager · verify manager contact for cancellation.");continue;}
+  const m=records[0],agency=m.agencyId||m.agency||(before.teams||[]).find(t=>t.managers?.includes(id));
+  if(agency)continue; // agency allocation cancellation handled above
+  const to=externalMailGroup(m.email,routes);
+  if(!to||to.includes(",")){report.warnings.push(m.name+" · individual manager cancellation email unavailable; verify contact.");continue;}
+  if(!await send({id:"manager:"+id,label:m.name,from:routes.gmailSender,to,cc:routes.staffingCc,replyTo:routes.staffingFrom},[{role:"Event Manager: "+m.name,count:1}],true))return false;
+ }
+ return true;
+}
+
 // Never turn a database save into a reported failure because email failed.
 // Use the same dispatch key as manual issue to prevent duplicate sends.
 export async function notifyPlanningChanges(env,session,before,after,venues,masters,revision,{staff=true,orders=true}={}){
@@ -39,7 +86,8 @@ export async function notifyPlanningChanges(env,session,before,after,venues,mast
    catch(e){report.warnings.push("Email review required for "+(next.title||next.id)+": "+e.message);continue;}
    try{previous=await buildPlanningMail(options,before,venues,lookup,routes,templates);}catch{}
    report.warnings.push(...current.warnings);
-   for(const old of previous.drafts)if(!current.drafts.some(d=>d.id===old.id))report.warnings.push(old.label+" · previous allocation removed; review cancellation with recipient.");
+   if(input.kind==="staffing"){if(!await notifyStaffingCancellations(env,session,before,after,next,venues,lookup,routes,previous,current,revision,report))return report;}
+   else for(const old of previous.drafts)if(!current.drafts.some(d=>d.id===old.id))report.warnings.push(old.label+" · previous allocation removed; review cancellation with recipient.");
    for(const draft of changedMailDrafts(previous.drafts,current.drafts)){
     if(draft.kind==="staffing"&&(/timing to confirm/i.test(draft.body)||/Reporting\s*·|Finish\s*(?:\n|$)/i.test(draft.body))){report.warnings.push(draft.label+" · confirm all shift timings before emailing.");continue;}
     const latest=await env.DB.prepare("SELECT revision FROM weekly_planning_state WHERE singleton=1").first();
