@@ -909,22 +909,62 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     '<button type="submit">Save Venue Mis-en-place Draft</button></div></form>'+
     '<p class="ops-work-note">Email sending, recipient confirmation and document folder archiving are not enabled in this build.</p></section>';
   }
-  out+='<section class="ops-work-panel" data-extra-charge-panel><header class="ops-event-section-head"><h3>Extra charges / Post-contract extras</h3><div class="ops-section-release-actions"><span data-extra-release-status>'+esc(state.extraRelease?.status||"Not released")+'</span>'+(state.extraRelease?.canRelease?'<button type="button" data-ops-action="release-extra-charges"'+(state.extraRelease.status==="Released to Finance"?" disabled":"")+'>Complete &amp; Release</button>':"")+'</div></header>'+extrasTable()+
-   '<form data-ops-form="extra" class="ops-work-fields">'+
-   '<label>Category<select name="category">'+["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"].map(t=>opt(t,t,"Other")).join("")+'</select></label>'+
-   '<label>Item / agreed upgrade<input required maxlength="180" name="description" placeholder="Additional waiter, upgraded package, hotel room…"></label>'+
-   '<label>Quantity<input required name="quantity" type="number" min="1" max="10000" value="1"></label>'+
-   '<label>Hours / nights / units<input required name="units" type="number" min="1" max="10000" value="1"></label>'+
-   '<label>Unit cost (£)<input required name="cost" type="number" step=".01" min="0" value="0"></label>'+
-   '<label>Unit sale ex VAT (£)<input required name="sale" type="number" step=".01" min="0" value="0"></label>'+
-   '<label>VAT rate<select name="vat">'+opt("2000","20%","2000")+opt("500","5%","2000")+opt("0","0%","2000")+'</select></label>'+
-   '<label>Notes<input name="note" maxlength="1000"></label><button class="primary" type="submit">Add proposed extra</button></form>'+
-   '<p class="ops-work-note">Original contract is not overwritten. Finance records client acceptance evidence and billing separately.</p></section>';
+  out+=extraChargePanel();
   return out;
  }
+ const extraCategories=["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"];
+ const extraCategoryLabel=t=>t==="Guests"?"Additional Guests":t;
+ function extraRow(x=null,category="Other"){
+  const existing=!!x,editable=!existing||x.client_status!=="Accepted"&&x.billing_status==="Unbilled";
+  const rowId=existing?x.id:"new-"+crypto.randomUUID();
+  const unit=existing?x.units:1;
+  const v=x||{category,description:category==="Guests"?"Additional Guests":"",quantity:1,unit_cost_pence:0,unit_sale_pence:0,vat_basis_points:2000,note:"",client_status:"Draft",billing_status:"Unbilled"};
+  const label=existing&&!editable?' data-extra-locked="yes"':'';
+  const fields=editable?[
+   '<select aria-label="Category" name="category">'+extraCategories.map(t=>opt(t,extraCategoryLabel(t),v.category)).join("")+'</select>',
+   '<input aria-label="Addition or upgrade" name="description" required maxlength="180" value="'+esc(v.description)+'">',
+   '<input aria-label="Quantity" name="quantity" required type="number" min="1" max="10000" step="1" value="'+v.quantity+'">',
+   '<input aria-label="Unit cost excluding VAT" name="cost" required type="number" min="0" step=".01" value="'+(v.unit_cost_pence/100).toFixed(2)+'">',
+   '<input aria-label="Unit sale excluding VAT" name="sale" required type="number" min="0" step=".01" value="'+(v.unit_sale_pence/100).toFixed(2)+'">'
+  ]:[esc(extraCategoryLabel(v.category)),esc(v.description),String(v.quantity),cash(v.unit_cost_pence),cash(v.unit_sale_pence)];
+  return '<tr data-extra-row="'+esc(rowId)+'" data-extra-units="'+unit+'"'+label+'>'+fields.map(t=>'<td>'+t+'</td>').join("")+
+   '<td data-extra-total>'+cash(v.quantity*unit*v.unit_sale_pence)+(unit!==1?'<small title="Historical multiplier retained"> · Legacy calculation</small>':"")+'</td>'+
+   '<td>'+(editable?'<select aria-label="VAT rate" name="vat">'+[2000,500,0].map(t=>opt(String(t),t/100+"%",String(v.vat_basis_points))).join("")+'</select>':esc(v.vat_basis_points/100+"%"))+'</td>'+
+   '<td>'+(editable?'<input aria-label="Notes" name="note" maxlength="1000" value="'+esc(v.note||"")+'">':esc(v.note||""))+'</td>'+
+   '<td>'+esc(v.client_status)+'</td><td>'+esc(v.billing_status)+'</td><td>'+(existing?"":'<button type="button" data-ops-action="remove-extra-row">Remove</button>')+'</td></tr>';
+ }
+ function extraChargePanel(){
+  const editable=!!state.sheet?.source;
+  const header='<header class="ops-event-section-head"><h3>Extra charges / Post-contract extras</h3><div class="ops-section-release-actions"><span data-extra-release-status>'+esc(state.extraRelease?.status||"Not released")+'</span>'+(state.extraRelease?.canRelease?'<button type="button" data-ops-action="release-extra-charges"'+(state.extraRelease.status==="Released to Finance"?" disabled":"")+'>Complete &amp; Release</button>':"")+'</div></header>';
+  if(!editable)return '<section class="ops-work-panel" data-extra-charge-panel>'+header+extrasTable()+'</section>';
+  return '<section class="ops-work-panel" data-extra-charge-panel>'+header+
+   '<form data-ops-form="extras-grid">'+table(["Category","Item / upgrade","No. / Qty","Unit cost £","Unit sale £","Total ex VAT","VAT","Notes","Client status","Billing",""],state.extras.map(x=>extraRow(x)),"raga-extras-table")+
+   '<div class="ops-work-actions"><button type="button" data-ops-action="add-extra-row">+ Add item</button><button type="button" data-ops-action="add-extra-guests">+ Additional Guests</button><button type="submit" class="primary">Save Extras</button></div><p data-extra-grid-status role="status"></p></form></section>';
+ }
  function extrasTable(){
-  const r=state.extras.map(x=>'<tr><td>'+esc(x.category)+'</td><td>'+esc(x.description)+'</td><td>'+x.quantity+' × '+x.units+'</td><td>'+cash(x.quantity*x.units*x.unit_cost_pence)+'</td><td>'+cash(x.quantity*x.units*x.unit_sale_pence)+'</td><td>'+esc(x.client_status)+'</td><td>'+esc(x.billing_status)+'</td></tr>');
+  const r=state.extras.map(x=>'<tr><td>'+esc(extraCategoryLabel(x.category))+'</td><td>'+esc(x.description)+'</td><td>'+x.quantity+(x.units!==1?' (legacy calculation)':'')+'</td><td>'+cash(x.quantity*x.units*x.unit_cost_pence)+'</td><td>'+cash(x.quantity*x.units*x.unit_sale_pence)+'</td><td>'+esc(x.client_status)+'</td><td>'+esc(x.billing_status)+'</td></tr>');
   return table(["Category","Addition / upgrade","Qty","Cost","Sale ex VAT","Client status","Billing"],r);
+ }
+ function extraValues(row){
+  const f=n=>row.querySelector('[name="'+n+'"]')?.value;
+  return {category:f("category"),description:f("description").trim(),quantity:Number(f("quantity")),units:Number(row.dataset.extraUnits),unitCostPence:amount(f("cost")),unitSalePence:amount(f("sale")),vatBasisPoints:Number(f("vat")),note:f("note")||""};
+ }
+ function extraEdits(form){
+  return [...form.querySelectorAll("[data-extra-row]:not([data-extra-locked])")].filter(row=>{
+   const old=state.extras.find(x=>x.id===row.dataset.extraRow);if(!old)return true;
+   const v=extraValues(row);
+   return v.category!==old.category||v.description!==old.description||v.quantity!==old.quantity||v.units!==old.units||v.unitCostPence!==old.unit_cost_pence||v.unitSalePence!==old.unit_sale_pence||v.vatBasisPoints!==old.vat_basis_points||v.note!==(old.note||"");
+  });
+ }
+ function updateExtraRow(row){
+  if(!row||row.hasAttribute("data-extra-locked"))return;
+  const f=n=>row.querySelector('[name="'+n+'"]');
+  if(f("category").value==="Guests"&&!f("description").value.trim())f("description").value="Additional Guests";
+  const n=Number(f("quantity").value),p=Number(f("sale").value),u=Number(row.dataset.extraUnits),total=row.querySelector("[data-extra-total]");
+  if(total)total.textContent=Number.isSafeInteger(n)&&n>0&&Number.isFinite(p)&&p>=0?cash(Math.round(p*100)*n*u)+(u!==1?" · Legacy calculation":""):"—";
+  const panel=row.closest("[data-extra-charge-panel]"),release=panel?.querySelector('[data-ops-action="release-extra-charges"]');
+  if(release)release.disabled=true;
+  const status=panel?.querySelector("[data-extra-grid-status]");if(status)status.textContent="Unsaved changes";
  }
  function finance(){
   const list=state.finance||[];
@@ -1542,6 +1582,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode==="event"&&!state.eventQueue)void refreshInlineMenuSummary();
   if(state.mode==="event"&&!state.eventQueue)bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
   root.oninput=ev=>{
+   const extraRowElement=ev.target?.closest("[data-extra-row]");if(extraRowElement){updateExtraRow(extraRowElement);return;}
     if(ev.target?.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}
    if(ev.target?.hasAttribute("data-ops-dish-filter")){
     const row=ev.target.closest("[data-menu-row]");
@@ -1737,9 +1778,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(a==="queue-create"&&state.queueCanCreate){state.eventQueue=false;state.eventId="";state.events=[];state.creatingEvent=true;state.createDraft=null;state.createOptions=null;await refresh();return;}
     return;
    }
+   if(["add-extra-row","add-extra-guests","remove-extra-row"].includes(a)){
+    if(busy)return;
+    const form=b.closest('[data-ops-form="extras-grid"]');if(!form||!state.sheet?.source)return;
+    if(a==="remove-extra-row"){const row=b.closest("[data-extra-row]");if(row?.dataset.extraRow.startsWith("new-"))row.remove();}
+    else{const tbody=form.querySelector("tbody");if(!tbody)return;tbody.querySelector('tr:not([data-extra-row])')?.remove();tbody.insertAdjacentHTML("beforeend",extraRow(null,a==="add-extra-guests"?"Guests":"Other"));updateExtraRow(tbody.lastElementChild);}
+    return;
+   }
    if(a==="release-extra-charges"){
     if(busy)return;
     const id=state.eventId,root=host(),profile=getProfile(),release=state.extraRelease;
+    const grid=root.querySelector('[data-ops-form="extras-grid"]');if(grid&&extraEdits(grid).length)throw Error("Save Extras before releasing to Finance.");
     if(!release?.canRelease||!release.fingerprint)throw Error("Review current saved extra charges first.");
     if(!window.confirm("Release all saved extra charges to Finance for review? This does not record client acceptance, post an invoice or alter the original contract."))return;
     busy=true;b.disabled=true;
@@ -2410,6 +2459,25 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       status:x.status,recipient:x.recipient||""
     });
     await done("Venue Mis-en-place reviewed draft saved. No email has been sent.");
+   }else if(kind==="extras-grid"){
+    const eventId=state.eventId,profile=getProfile(),root=host(),active=()=>form.isConnected&&state.eventId===eventId&&profile===getProfile()&&root===host();
+    const rows=extraEdits(form).map(row=>({row,old:state.extras.find(x=>x.id===row.dataset.extraRow),values:extraValues(row)}));
+    if(!rows.length){say("No extra charge changes to save.",true);return;}
+    const controls=[...form.querySelectorAll("input:not(:disabled),select:not(:disabled),button:not(:disabled)")];for(const control of controls)control.disabled=true;
+    let saved=0;
+    try{
+     for(const {row,old,values} of rows){
+      if(!active())throw Error("Selected event changed. Remaining entries were not saved.");
+      let result;
+      if(old)result=await call("/api/ops/finance/extras/"+encodeURIComponent(old.id),"PATCH",{expectedRevision:old.revision,values});
+      else result=await call("/api/ops/finance/extras","POST",{eventId,...values});
+      if(!active())return;
+      const record={...old,id:old?.id||result.id,revision:result.revision??1,category:values.category,description:values.description,quantity:values.quantity,units:values.units,unit_cost_pence:values.unitCostPence,unit_sale_pence:values.unitSalePence,vat_basis_points:values.vatBasisPoints,note:values.note,client_status:"Draft",billing_status:"Unbilled"};
+      state.extras=[...state.extras.filter(x=>x.id!==record.id),record];row.dataset.extraRow=record.id;row.querySelector('[data-ops-action="remove-extra-row"]')?.remove();saved++;
+     }
+     if(active()){await loadExtras();if(active()){const panel=form.closest("[data-extra-charge-panel]");panel.outerHTML=extraChargePanel();say("Extra charges saved as Draft.",true);}}
+    }catch(e){if(active()){const msg=saved+" of "+rows.length+" changes saved. Remaining entries retained. "+(e.message||e);form.querySelector("[data-extra-grid-status]").textContent=msg;throw Error(msg);}}
+    finally{for(const control of controls)control.disabled=false;}
    }else if(kind==="extra"){
     await call("/api/ops/finance/extras","POST",{eventId:state.eventId,category:x.category,description:x.description,quantity:Number(x.quantity),
      units:Number(x.units),unitCostPence:amount(x.cost),unitSalePence:amount(x.sale),vatBasisPoints:Number(x.vat),note:x.note||""});
