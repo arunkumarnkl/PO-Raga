@@ -151,6 +151,13 @@ function cleanEvent(raw,old,admin,workflow,masters){
     chefAssignments:array(s.chefAssignments??old?.staffing?.chefAssignments,50).map(a=>({agencyId:optionalKey(a.agencyId),name:txt(a.name,90),count:q(a.count,1000),shift:select(a.shift,["Single","Double"],"Single")})).filter(a=>a.count),
     status:status("staffing",s.status,old?.staffing?.status,"To plan"),
    counts:Object.fromEntries(E.staffRoles(s).map(k=>[k,q(E.staffCount(s,k),1000)])),assignments:Object.fromEntries(E.staffRoles(s).flatMap(k=>E.staffAssignment(s,k)?[[k,key(E.staffAssignment(s,k))]]:[])),countReview},
+  ...((x.financeStaffShifts??old?.financeStaffShifts)?.length?{financeStaffShifts:array(x.financeStaffShifts??old?.financeStaffShifts,50).map(row=>{
+   const extraId=txt(row.financeExtraId,36),revision=row.financeExtraRevision,role=E.canonicalStaffRole(row.role);
+   if(!/^[a-f0-9-]{36}$/i.test(extraId)||!Number.isSafeInteger(revision)||revision<1||!["Floor waiter","Bar staff","Mixologist",...M.specialistRoles.filter(r=>r!=="Kitchen Porter")].includes(role))bad("Invalid finance staff link.");
+   const shift=cleanShifts([row],role+" extra")[0];
+   if(!shift.count||!shift.start||!shift.end)bad("Confirm extra staff shift timings.");
+   return {...shift,role,financeExtraId:extraId,financeExtraRevision:revision};
+  })}:{}),
   waiterShifts:cleanShifts(x.waiterShifts??old?.waiterShifts,"Floor-waiter shift"),
   barShifts:cleanShifts(x.barShifts??old?.barShifts,"Bar staff shift",["Bar staff","Mixologist"]),
   specialShifts:array(x.specialShifts??old?.specialShifts,50).filter(row=>M.specialistRoles.includes(row.role)).map(row=>({...cleanShifts([row],row.role+" shift")[0],role:row.role})),
@@ -273,6 +280,20 @@ function preserveStaffingDirectory(prior,incoming,explicit){
  return {teams:incoming.teams,staffRecords:incoming.staffRecords};
 }
 
+async function validateChangedFinanceStaff(db,event,old,masters){
+ const rows=event.financeStaffShifts||[],prior=old?.financeStaffShifts||[];
+ if(JSON.stringify(rows)===JSON.stringify(prior))return;
+ if(new Set(rows.map(r=>r.financeExtraId)).size!==rows.length)bad("Duplicate finance staff allocation.");
+ if(prior.some(r=>!rows.some(x=>x.financeExtraId===r.financeExtraId)))bad("Use controlled cancellation review for existing finance staff.");
+ const demand=await readOperationalExtras(db,event.id);
+ for(const row of rows){
+  const previous=prior.find(x=>x.financeExtraId===row.financeExtraId);
+  if(JSON.stringify(row)===JSON.stringify(previous))continue;
+  const extra=demand.find(x=>x.extraId===row.financeExtraId&&x.target==="Staffing");
+  if(!extra||extra.revision!==row.financeExtraRevision||extra.key!=="staff:"+row.role||extra.quantity!==row.count)bad("Finance staff requirement changed. Review the current extra.");
+  if(row.agencyId&&!((masters.teams||[]).some(t=>t.id===row.agencyId&&t.roles?.some(r=>M.roleFits(row.role,r)))))bad("Choose an agency eligible for the extra staff role.");
+ }
+}
 async function validateChangedFinanceCustomOrders(db,event,old,masters){
  for(const [key,kind,booking] of [["cclg","CCLG","CCG"],["linen","Linen","Linen"],["furniture","Furniture","Furniture"],["ice","Ice","Ice"]]){
   const order=event[key],prior=old?.[key],rows=order?.customLines||[],previous=prior?.customLines||[];
@@ -492,7 +513,7 @@ async function projected(db,rec,access,masters){
   if(sheet&&(admin||planner||access.role==="GM"))event.sheetStatus=sheet.status;
   const floorTables=Object.fromEntries((floorBasis||[]).filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables]));
   const eventBookings={...event.bookings,Furniture:event.bookings?.Furniture||{status:M.bookingDefault({...d,venues},event,"Furniture"),supplier:"",userSet:false}};
-  if(!can(access.session,"staffTiming"))for(const key of ["staffNote","waiterShifts","barShifts","specialShifts","calc","staffing"])event[key]=key==="staffing"?{status:"Not required",counts:{}}:key.endsWith("Shifts")?[]:undefined;
+  if(!can(access.session,"staffTiming"))for(const key of ["staffNote","waiterShifts","barShifts","specialShifts","financeStaffShifts","calc","staffing"])event[key]=key==="staffing"?{status:"Not required",counts:{}}:key.endsWith("Shifts")?[]:undefined;
   return {...event,bookings:eventBookings,...(admin||planner?{financeExtraDemand:projectExtraDemand(extrasByEvent.get(e.id)||[]).filter(x=>x.target!=="Staffing"||can(access.session,"staffTiming")),smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:{...(snapshot?.meta?.tableCount||{}),...floorTables},floorBasis:floorBasis||[]}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    reportDrinkRoutes:[...new Set(allLines.map(line=>line.source))],
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
@@ -897,7 +918,7 @@ async function standaloneCCLG(request,env,session,access,path){
 function staffingGuard(input,old,session){
  if(can(session,"staffTiming","edit"))return preserveLegacyKitchenStaffing(input,old);
  const safe={...input};
- for(const key of ["staffing","staffNote","waiterShifts","barShifts","specialShifts","calc"])safe[key]=old?.[key];
+ for(const key of ["staffing","staffNote","waiterShifts","barShifts","specialShifts","financeStaffShifts","calc"])safe[key]=old?.[key];
  return safe;
 }
 
@@ -1261,6 +1282,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const next=cleanEvent(staffingGuard({...raw,plannerId:access.role==="Planner"?session.planner_contact_id||"":raw.plannerId,cclg:undefined,linen:undefined},null,session),null,admin,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     if(next.manualNo&&rec.data.events.some(e=>String(e.no||"").toLowerCase()===String(next.no||"").toLowerCase()))return fail("EVENT_NUMBER_IN_USE");
     if(["cclg","linen","furniture","ice"].some(k=>next[k]?.customLines?.length))bad("Save the linked event before adding finance extras.");
+    if(next.financeStaffShifts?.length)bad("Save the linked event before allocating finance staff.");
     next.ownerAccountId=session.id;
     if(!next.manualNo){next.no="";for(let n=1;!next.no;n++)if(!rec.data.events.some(e=>String(e.no||"")===String(n)))next.no=String(n);}
     data.events=[...rec.data.events,next];
@@ -1295,6 +1317,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(!venueAssignmentAllowed(rec.data,saved.venueId,old,saved.date))bad("VENUE_ARCHIVED");
     if(saved.manualNo&&String(saved.no||"").toLowerCase()!==String(old.no||"").toLowerCase()&&rec.data.events.some(e=>e.id!==old.id&&String(e.no||"").toLowerCase()===String(saved.no||"").toLowerCase()))bad("That event number already exists across Ragasaan events.");
     if(!saved.manualNo)saved.no=old.no;
+    await validateChangedFinanceStaff(db,saved,old,{...masters,teams:rec.data.teams});
     await validateChangedFinanceCustomOrders(db,saved,old,masters);
     const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
     const result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,JSON.stringify(data),session.id,masters.splitContext):stateWrite(db,rec,JSON.stringify(data),session.id)).run();
@@ -1379,7 +1402,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   });
   masters.splitContext=await splitContext(db,rec,masters,raw.state.events||[]);
   data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin);
-  for(const e of data.events)await validateChangedFinanceCustomOrders(db,e,before.get(e.id),masters);
+  for(const e of data.events){await validateChangedFinanceStaff(db,e,before.get(e.id),{...masters,teams:data.teams});await validateChangedFinanceCustomOrders(db,e,before.get(e.id),masters);}
   if(masters.splitContext?.validated.size&&(changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles).length||JSON.stringify(rec.data.cclgRules||{})!==JSON.stringify(data.cclgRules||{})))bad("Save master settings separately before finalising split CCLG.");
   venueChanges=changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles);
   if(admin&&venueChanges.length){
