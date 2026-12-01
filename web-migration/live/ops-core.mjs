@@ -55,7 +55,7 @@ import {validateSeating,validateFloorFixtures,withoutGuestNames} from "./public/
 import {sharedEventTemplate,EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
-import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet,blueZoneDispatchView,operationalTaskSources} from "./weekly-planning.mjs";
+import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet,blueZoneDispatchView,operationalTaskSources,eventStaffingSummary} from "./weekly-planning.mjs";
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
@@ -1228,6 +1228,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    let source=null;
    if(canPlannerEdit(session,access,found.event)){
     source=sheetPlanningSource(found);
+    if(permitted(session,"staffTiming"))source.staffing=await eventStaffingSummary(db,found,raw);else delete source.staffing;
     source.sharedTiming=projectSharedTimings(found.event,raw);
     const timingReleased=prev?await db.prepare("SELECT 1 FROM ops_event_section_release WHERE event_id=? AND state='released' LIMIT 1").bind(found.event.id).first():null;
     source.sharedTiming.planningRevision=found.planningRevision;
