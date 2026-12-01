@@ -1,10 +1,11 @@
+import {projectClientSeating} from "./client-seating.mjs";
 // Explicit allowlist for the premium client portal. No raw Event Sheet data,
 // internal instructions, supplier contacts, staffing, costs or other guest names.
 export function portalEventDetails(raw){
  const info=raw?.eventInfo||{},str=(v,n=120)=>typeof v==="string"?v.slice(0,n):"";
  const time=v=>typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?v:"";
  const count=v=>Number.isSafeInteger(v)&&v>=0&&v<=100000?v:null;
- return {clientContact:{name:str(info.clientContactName,80),phone:str(info.clientContactPhone,35)},
+ return {...projectClientSeating(raw),clientContact:{name:str(info.clientContactName,80),phone:str(info.clientContactPhone,35)},
   personalisation:{bride:str(raw.brideName,90),groom:str(raw.groomName,90),welcome:str(raw.welcomeNote,300)},
   itinerary:(Array.isArray(raw.itinerary)?raw.itinerary:[]).slice(0,100).map(x=>({activity:str(x.activity),session:str(x.session,48),hall:str(x.hall,65),start:time(x.start),end:time(x.end),endDay:x.endDay===1?1:0})),
   hallSetup:(Array.isArray(raw.hallSetup)?raw.hallSetup:[]).slice(0,100).map(x=>({session:str(x.session,48),hall:str(x.hall,65),tables:count(x.tables),layout:str(x.layout),seating:str(x.seating)}))};
@@ -49,6 +50,8 @@ export function projectPortalPermissions(model,permissions){
   if(p.personalisation==="hidden")delete result.portal.personalisation;
   if(p.itinerary==="hidden")delete result.portal.itinerary;
   if(p.hallSetup==="hidden")delete result.portal.hallSetup;
+  if(p.floorPlan==="hidden")delete result.portal.floorPlan;
+  if(p.dietary==="hidden")delete result.portal.dietaryTables;
  }
  if(p.guests==="hidden")result.event={...result.event,sessions:result.event.sessions.map(s=>({...s,guests:null,hall:p.hallSetup==="hidden"?"":s.hall}))};
  else if(p.hallSetup==="hidden")result.event={...result.event,sessions:result.event.sessions.map(s=>({...s,hall:""}))};
