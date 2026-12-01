@@ -158,7 +158,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
    const to=warehouse?warehouseMailGroup(masters.vendors,routes):vendorMailGroup(vendor,routes);
    if(!to){warnings.push(source+" needs a valid PO mail group in Vendors.");continue;}
    const lines=deliveries.filter(d=>norm(d.source)===norm(source)).map(d=>d.name+(d.variety?" ("+d.variety+")":"")+
-    " · "+d.hall+" · "+(d.pack>1?d.order+" crate(s) × "+d.pack+" ("+d.qty+" required)":d.order+" units"));
+    " · "+d.hall+" · "+(d.pack>1?d.order+" crate(s) × "+d.pack+" ("+d.qty+" required)":d.order+" "+(d.unit||"units")));
    const removed=updates.filter(d=>d.from.some(x=>norm(x)===norm(source))&&!d.to.some(x=>norm(x)===norm(source))).map(d=>d.name);
    if(updates.length)lines.unshift(...removed.map(name=>"Please remove from the previous order: "+name));
    const type=updates.length?"revised "+kind:kind,label=warehouse?source:vendor.vendor_name,reference=e.no||e.id;
