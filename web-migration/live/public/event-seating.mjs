@@ -83,3 +83,24 @@ export function floorSessionBasis(event,data={}){
   return {session:s.name,hall,pax,style,synced,chairs,tables:dining.length,roundTables:dining.filter(t=>!t.layout?.shape||["round","cabaret"].includes(t.layout.shape)).length,rectangularTables:dining.filter(t=>t.layout?.shape==="rectangle").length,configuredTables:Number(row?.tables)||0,guestsPerTable:dining.length?Math.ceil(dining.reduce((n,t)=>n+t.capacity,0)/dining.length):0,complete:synced&&pax>0&&chairs===pax,hasLayout:layout.length>0};
  });
 }
+
+// Three plain-text setup notes per meal. Structured legacy fields stay intact
+// for floor/CCLG calculations; never infer quantities from free text.
+export const SETUP_NOTE_KEYS=["venueSetupText","tableSetupText","barSetupText"];
+export function setupNoteValues(records=[]){
+ const rows=Array.isArray(records)?records:[],join=values=>[...new Set(values.filter(v=>v!==undefined&&v!==null&&String(v).trim()).map(String))].join("\n");
+ const legacy=[
+  r=>join([r.activity,r.equipment,r.notes==="Suggested arrangement · verify venue facilities and final client requirements"?"":r.notes]),
+  r=>join([r.tables!==undefined&&r.tables!==""?r.tables+" tables":"",r.layout,r.seating]),
+  r=>String(r.stage||"")
+ ];
+ return Object.fromEntries(SETUP_NOTE_KEYS.map((key,i)=>[key,rows.some(r=>Object.hasOwn(r,key))?join(rows.filter(r=>Object.hasOwn(r,key)).map(r=>r[key])):join(rows.map(legacy[i]))]));
+}
+export function saveSetupNoteValues(records,session,hall,values){
+ const rows=Array.isArray(records)?records:[],before=setupNoteValues(rows);
+ if(SETUP_NOTE_KEYS.every(key=>String(values[key]||"")===before[key]))return rows;
+ if(!rows.length&&!SETUP_NOTE_KEYS.some(key=>String(values[key]||"").trim()))return [];
+ const updated=rows.length?rows.map(r=>({...r})):[{session,hall,tables:""}];
+ for(const key of SETUP_NOTE_KEYS){for(const r of updated)delete r[key];updated[0][key]=String(values[key]||"");}
+ return updated;
+}
