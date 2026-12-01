@@ -1046,8 +1046,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const retained=new Set(children.slice(0,after+1));const detailNodes=children.filter(n=>!retained.has(n));
   const previous=new Map(detailNodes.map(n=>[n,n.hidden]));banner.after(nav,panel);
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
-  let foodBox=null;
+  let foodBox=null,wizard=null;
   function showSection(which){
+   if(wizard){wizard.show(({overview:'information',details:'information',summary:'food',menu:'food',floor:'setup'})[which]||which);return;}
    state.eventSectionView=which;
    const anchor=which==='overview'?banner:which==='details'?main?.querySelector('[data-doc-section="information"]'):which==='menu'?panel:which==='summary'?summary:which==='floor'?floorContent:null;
    anchor?.scrollIntoView({block:'start',behavior:'auto'});
@@ -1155,28 +1156,100 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const kitchen=extra('kitchen','Kitchen · Additional item requirements','#21634c');const requirements=document.createElement('div');requirements.dataset.kitchenRequirements='';kitchen.append(requirements);
    const finance=extra('finance','Finance & Event Ledger','#9d4564');action(finance,'Open Event Ledger','finance');
    const info=section('information');action(info,'Edit planning event','edit-event');action(info,'Upload Event Sheet','upload-event');action(info,'Move to another plan','move-event');action(info,'Remove event','remove-event');
-   const anchor=(label,target,colour)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.style.setProperty('--nav-ink',colour);b.onclick=()=>target.scrollIntoView({block:'start'});nav.append(b);};
-   nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Open Menu Studio (Pro)';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
-   for(const [label,id,colour] of [['Meal sessions','sessions','#24527a'],['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Finance','finance','#9d4564'],['Suppliers','suppliers','#3d5368'],['Personalisation','personalisation','#24527a'],['Client menu & tasting','client','#21634c']])anchor(label,section(id),colour);
-   // Wide sections retain their full width. Smaller sections flow through
-   // balanced independent columns rather than sharing fixed-height grid rows.
-   // Move existing nodes only; all inputs and handlers stay in the same form.
-   const title=form.querySelector('.ops-event-document-title');if(title)form.prepend(title);
-   for(const id of ['information','sessions','itinerary','setup','suppliers','food']){const n=section(id);if(n)form.append(n);}
-   const compact=document.createElement('div');compact.className='ops-event-compact-stack';compact.dataset.docPage='details';
-   for(const id of ['drinks','staffing','instructions','personalisation','client','orders','finance']){const n=section(id);if(n)compact.append(n);}
-   if(compact.children.length)form.append(compact);
-   const kitchenSection=section('kitchen');if(kitchenSection)form.append(kitchenSection);
-   if(floorContent)form.append(floorContent);
-   if(save)form.append(save);
-   const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=extra('prints','Print Studio & Event Sheet Documents','#46458a');p.append(printOptions);anchor('Print documents',p,'#46458a');}
-   const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section')||[...layout.children].find(n=>n.querySelector(':scope > h3')?.textContent==='Event Sheet approval / department handover');
-   anchor('Client approvals',approval,'#24527a');
-   const collaboration=[...layout.children].find(n=>n.querySelector('[data-ops-client-review-result]'));anchor('Client collaboration',collaboration,'#0369a1');
-   const content=document.createElement('div');content.className='ops-event-fixed-content';
-   const shell=document.createElement('div');shell.className='ops-event-fixed-shell';const below=[...layout.children].slice([...layout.children].indexOf(nav)+1);
-   // Put the main fixed document first; keep other independent forms outside it.
-   shell.append(nav,content);layout.append(shell);content.append(main);for(const node of below)if(node!==main&&node!==panel&&node!==summary&&node!==floorPrintPanel&&node!==printOptions&&node.parentElement===layout)content.append(node);
+   // One shared form, one visible step. Keep all original controls mounted.
+   const steps=[
+    {id:'information',name:'Event information',sections:['information','personalisation']},
+    {id:'sessions',name:'Meal sessions',sections:['sessions']},
+    {id:'itinerary',name:'Activity / Itinerary',sections:['itinerary']},
+    {id:'food',name:'Food menu & allergens',sections:['food','client']},
+    {id:'drinks',name:'Drinks packages',sections:['drinks']},
+    {id:'setup',name:'Hall & floor plan',sections:['setup','orders','kitchen']},
+    {id:'staffing',name:'Staffing & suppliers',sections:['staffing','suppliers']},
+    {id:'instructions',name:'Instructions & extras',sections:['instructions','finance']},
+    {id:'review',name:'Review & release',sections:[]}
+   ];
+   const stepFor=id=>steps.find(x=>x.sections.includes(id))?.id||'review';
+   const printOptions=layout.querySelector('[data-event-print-options]');
+   headingFor(printOptions,'Print / Save PDF','#46458a');
+   const title=form.querySelector('.ops-event-document-title');if(title)title.remove();
+   const content=document.createElement('div');content.className='ops-event-fixed-content ops-wizard-content';
+   const shell=document.createElement('div');shell.className='ops-event-fixed-shell ops-event-wizard';
+   const below=[...layout.children].slice([...layout.children].indexOf(nav)+1);
+   const nodes=[];
+   const register=(node,id)=>{if(!node)return;node.dataset.wizardStep=id;nodes.push(node);};
+   // Keep separate approval, venue and finance forms outside the main form.
+   shell.append(nav,content);layout.append(shell);content.append(main);
+   for(const node of below)if(node!==main&&node!==panel&&node!==summary&&node!==floorPrintPanel&&node.parentElement===layout){
+    content.append(node);
+    const id=node.matches('[data-extra-charge-panel]')?'instructions':node.querySelector('[data-ops-form="venue-prep"]')?'setup':node.matches('[data-event-amendment],[data-event-print-options]')||node.querySelector('[data-ops-client-review-result],[data-ops-form="planner-approve"],[data-ops-form="client-approve"]')?'review':node.querySelector('summary')?.textContent.includes('Reuse / Duplicate')||node.querySelector('[data-ops-action="new-event"]')?'information':'review';
+    register(node,id);
+   }
+   // The shared form is not recreated or disabled when a step is hidden.
+   for(const node of [...form.children]){
+    if(node===save)continue;
+    if(node.hasAttribute('data-event-floor-only'))register(node,'setup');
+    else if(node.dataset.docSection)register(node,stepFor(node.dataset.docSection));
+    else register(node,'food');
+   }
+   if(save){save.classList.add('ops-wizard-save');form.append(save);}
+   const revisionNote=main.querySelector(':scope > p:last-child');if(revisionNote)revisionNote.hidden=true;
+   nav.className='ops-event-fixed-nav ops-wizard-nav';
+   nav.replaceChildren();
+   const make=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
+   const button=(txt)=>{const b=make('button',txt);b.type='button';return b;};
+   const toggle=button('☰ Sections');toggle.className='ops-wizard-toggle';toggle.setAttribute('aria-label','Collapse or expand Event Sheet sections');nav.append(toggle);
+   const progress=make('div');progress.className='ops-wizard-progress';
+   const progressText=make('span','Completion loading…'),meter=make('progress');meter.max=100;meter.value=0;meter.setAttribute('aria-label','Event Sheet release completion');progress.append(progressText,meter);nav.append(progress);
+   const links=make('div');links.className='ops-wizard-links';nav.append(links);
+   const navButtons=new Map();
+   steps.forEach((step,i)=>{const b=button('');b.dataset.wizardNav=step.id;b.dataset.opsProTab=step.id;
+    const number=make('span',String(i+1).padStart(2,'0'));number.className='ops-wizard-number';
+    const label=make('span',step.name);label.className='ops-wizard-label';
+    const status=make('span','');status.className='ops-wizard-status';status.dataset.wizardStatus=step.id;
+    b.append(number,label,status);b.onclick=()=>wizard.show(step.id);links.append(b);navButtons.set(step.id,b);
+   });
+   const heading=make('div');heading.className='ops-wizard-step-header';
+   const stepLabel=make('span'),stepName=make('h2');heading.append(stepLabel,stepName);content.prepend(heading);
+   const footer=make('div');footer.className='ops-wizard-footer';const back=button('← Back'),next=button('Next →');footer.append(back,next);content.append(footer);
+   // Preserve direct menu actions and their existing click handlers.
+   const shortcuts=make('div');shortcuts.className='ops-work-actions ops-wizard-food-actions';menu.textContent='Open Menu Studio (Pro)';allergens.textContent='Menu & allergens';shortcuts.append(menu,allergens);food?.prepend(shortcuts);
+   if(printOptions&&!print.hidden)printOptions.append(print);
+   let selected='information';
+   const collapse=()=>{
+    const collapsed=!!state.eventWizardCollapsed;shell.classList.toggle('ops-wizard-collapsed',collapsed);
+    toggle.textContent=collapsed?'☰':'☰ Sections';toggle.setAttribute('aria-expanded',String(!collapsed));toggle.title=collapsed?'Expand sections':'Collapse sections';
+    links.hidden=progress.hidden=collapsed;
+   };
+   toggle.onclick=()=>{state.eventWizardCollapsed=!state.eventWizardCollapsed;collapse();};
+   wizard={show(id,{scroll=true}={}){
+    const index=steps.findIndex(x=>x.id===id);if(index<0)return;
+    selected=id;state.eventSectionView=id;
+    for(const node of nodes)node.hidden=node.dataset.wizardStep!==id;
+    for(const [key,b] of navButtons){if(key===id)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');}
+    stepLabel.textContent='STEP '+(index+1)+' OF '+steps.length;stepName.textContent=steps[index].name;
+    back.disabled=index===0;next.disabled=index===steps.length-1;
+    if(scroll)heading.scrollIntoView({block:'start',behavior:'auto'});
+   }};
+   back.onclick=()=>wizard.show(steps[Math.max(0,steps.findIndex(x=>x.id===selected)-1)].id);
+   next.onclick=()=>wizard.show(steps[Math.min(steps.length-1,steps.findIndex(x=>x.id===selected)+1)].id);
+   // Native validation can otherwise try to focus an invalid field on a hidden step.
+   form.addEventListener('invalid',ev=>{const owner=ev.target.closest('[data-wizard-step]');if(owner?.hidden){wizard.show(owner.dataset.wizardStep);for(let n=ev.target.parentElement;n&&n!==form;n=n.parentElement)if(n.tagName==='DETAILS')n.open=true;}},true);
+   collapse();
+   const initial=({overview:'information',details:'information',summary:'food',menu:'food',floor:'setup'})[state.eventSectionView]||state.eventSectionView||'information';
+   wizard.show(steps.some(x=>x.id===initial)?initial:'information',{scroll:false});
+   shell.updateWizardProgress=p=>{
+    if(!p){progressText.textContent='Completion unavailable';return;}
+    meter.value=Number(p.percent)||0;progressText.textContent=meter.value+'% released';
+    for(const step of steps){
+     const status=navButtons.get(step.id)?.querySelector('[data-wizard-status]');if(!status)continue;
+     const records=(p.sections||[]).filter(r=>step.sections.includes(r.id));
+     const complete=records.length>0&&records.every(r=>r.status==='Complete');
+     status.textContent=step.id==='review'?(p.final?'✓':'○'):complete?'✓':records.some(r=>r.status==='Needs review')?'!':'○';
+     status.title=step.id==='review'?(p.final?'Final approval':'Awaiting final approval'):records.map(r=>r.label+': '+r.status).join(' · ');
+     status.dataset.complete=String(complete||step.id==='review'&&p.final);
+    }
+   };
+
   }
   // Preserve focus for section navigation; do not jump on a background refresh.
   for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.style.setProperty('--nav-ink',({overview:'#24527a',details:'#24527a',menu:'#21634c',summary:'#21634c',floor:'#0e7490'})[b.dataset.opsProTab]||'#24527a');
@@ -1681,7 +1754,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   try{
    const r=await call("/api/ops/event-sections/"+encodeURIComponent(id));
    if(state.eventId!==id||profile!==getProfile()||root!==host()||(state.sheet?.sheet?.revision||0)!==revision)return;
-   const p=r.events?.[0];state.sectionProgress=p;
+   const p=r.events?.[0];state.sectionProgress=p;root.querySelector('.ops-event-wizard')?.updateWizardProgress?.(p);
    const approval=[...root.querySelectorAll("h3")].find(h=>h.textContent==="Event Sheet approval / department handover")?.closest("section");
    if(approval){approval.querySelector("[data-handover-notice]")?.remove();const n=p?.handoverNotice;if(n){const note=document.createElement("p");note.dataset.handoverNotice="yes";note.className="ops-work-note";note.textContent=(n.kind==="amendment"?"Revised handover · Previous revision "+n.baseRevision+" · Affected: "+(n.affectedDepartments||[]).join(", ")+" · ":"Final handover · ")+"Revision "+n.revision+" · "+n.sections+" released section(s) / meal(s)"+(n.review?" · "+n.review+" require review":"")+". Existing issued orders are not reissued.";approval.append(note);if(p.canEdit){const venuePreview=document.createElement("a");venuePreview.textContent="Preview external venue handover";venuePreview.href="/api/ops/venue-handover-preview/"+encodeURIComponent(id)+"/"+n.revision;venuePreview.target="_blank";venuePreview.rel="noopener noreferrer";note.append(" ",venuePreview," · ");const recipientButton=document.createElement("button");recipientButton.type="button";recipientButton.textContent="Review venue recipient";note.append(recipientButton," · ");const grantButton=document.createElement("button");grantButton.type="button";grantButton.textContent="Manage venue access";note.append(grantButton," · ");grantButton.onclick=async()=>{grantButton.disabled=true;const active=()=>state.eventId===id&&profile===getProfile()&&root===host()&&note.isConnected;try{const endpoint="/api/ops/venue-handover-grant/"+encodeURIComponent(id)+"/"+n.revision;const data=await call(endpoint);if(!active())return;note.querySelector("[data-venue-grant]")?.remove();const panel=document.createElement("div"),status=document.createElement("p"),issue=document.createElement("button"),revoke=document.createElement("button");panel.dataset.venueGrant="yes";status.textContent="Venue access: "+data.status+(data.expiresAt?" · Expires "+new Date(data.expiresAt*1000).toLocaleString():"")+(data.sharingEnabled?"":" · External issuance disabled pending access-page readiness.");issue.type=revoke.type="button";issue.textContent=data.revision?"Rotate access link":"Create access link";revoke.textContent="Revoke access link";issue.disabled=!data.canIssue;revoke.disabled=!data.canRevoke;issue.onclick=async()=>{if(!active()||issue.disabled||!window.confirm("Create a new venue access link? Any previous link will be invalidated. No email is sent."))return;issue.disabled=revoke.disabled=true;try{const result=await call(endpoint,"POST",{confirm:true,expectedGrantRevision:data.revision,recipientRevision:data.recipientRevision,snapshotHash:data.snapshotHash});if(!active())return;const credentials=document.createElement("div"),url=document.createElement("input"),code=document.createElement("input"),l1=document.createElement("label"),l2=document.createElement("label");url.readOnly=code.readOnly=true;url.value=result.url;code.value=result.accessCode;l1.textContent="Access link ";l2.textContent="Separate access code ";l1.append(url);l2.append(code);credentials.append(l1,l2);status.textContent="Link created. Copy credentials now and deliver the code separately. Reopen to revoke or rotate.";panel.append(credentials);const mail=document.createElement("button"),mailPanel=document.createElement("div");mail.type="button";mail.textContent="Preview venue email";panel.append(mail,mailPanel);const token=new URL(result.url,location.origin).hash.slice(1);const mailEndpoint="/api/ops/venue-handover-mail/"+encodeURIComponent(id)+"/"+n.revision;mail.onclick=async()=>{if(!active()||!panel.isConnected||mail.disabled)return;mail.disabled=true;mailPanel.replaceChildren();try{const draft=await call(mailEndpoint,"POST",{action:"preview",token});if(!active()||!panel.isConnected)return;const pre=document.createElement("pre"),send=document.createElement("button"),mailStatus=document.createElement("p");pre.textContent="To: "+draft.to+"\nFrom: "+(draft.from||"Not configured")+"\nSubject: "+draft.subject+"\n\n"+draft.body;send.type="button";send.textContent="Send reviewed venue email";send.disabled=draft.state!=="not-sent"||!draft.from;mailStatus.textContent=draft.state+" · The access code is NOT included. Provide it through a separate verified channel.";send.onclick=async()=>{if(!active()||!panel.isConnected||send.disabled||!window.confirm("Send the reviewed access link to "+draft.to+"? The separate code will not be emailed."))return;send.disabled=mail.disabled=true;try{await call(mailEndpoint,"POST",{action:"send",token,reviewKey:draft.reviewKey,confirm:true});if(active()&&panel.isConnected)mailStatus.textContent="Submitted to Gmail — delivery not verified. Provide the access code separately.";}catch(e){if(active()&&panel.isConnected)mailStatus.textContent=e.message+" · Check Sent Items if submission is uncertain.";}finally{mail.disabled=false;}};mailPanel.append(pre,mailStatus,send);}catch(e){if(active()&&panel.isConnected)mailPanel.textContent=e.message;}finally{mail.disabled=false;}};}catch(e){if(active())status.textContent=e.message+" · Reopen to refresh.";}};revoke.onclick=async()=>{if(!active()||revoke.disabled||!window.confirm("Revoke the current venue access link?"))return;issue.disabled=revoke.disabled=true;try{await call(endpoint,"POST",{action:"revoke",confirm:true,expectedGrantRevision:data.revision});if(active())status.textContent="Access revoked. Reopen to refresh.";}catch(e){if(active())status.textContent=e.message+" · Reopen to refresh.";}};panel.append(status,issue,revoke);note.append(panel);}catch(e){if(active())say(e.message);}finally{grantButton.disabled=false;}};recipientButton.onclick=async()=>{recipientButton.disabled=true;const active=()=>state.eventId===id&&profile===getProfile()&&root===host()&&note.isConnected;try{const endpoint="/api/ops/venue-handover-recipient/"+encodeURIComponent(id)+"/"+n.revision;const data=await call(endpoint);if(!active())return;note.querySelector("[data-venue-recipient-review]")?.remove();const panel=document.createElement("div");panel.dataset.venueRecipientReview="yes";const label=document.createElement("label"),input=document.createElement("input"),review=document.createElement("button"),revoke=document.createElement("button"),status=document.createElement("p");label.textContent="Event-specific venue email ";input.type="email";input.maxLength=254;input.value=data.recipient;label.append(input);review.type=revoke.type="button";review.textContent="Save reviewed recipient";revoke.textContent="Revoke recipient review";status.textContent=data.status+" · External sharing disabled. Review the current preview and confirm the venue address before saving.";const lock=busy=>{input.disabled=busy;review.disabled=busy||!data.snapshotHash;revoke.disabled=busy||!data.revision||data.status==="revoked";};lock(false);review.onclick=async()=>{if(!active()||review.disabled||!input.value||!input.checkValidity())return;if(!window.confirm("Confirm you reviewed the current venue document and verified the intended venue recipient address? This does not send email or grant access."))return;lock(true);try{await call(endpoint,"POST",{action:"review",expectedRevision:data.revision,snapshotHash:data.snapshotHash,recipient:input.value.trim(),confirm:true});if(active())status.textContent="Recipient reviewed. No access granted or email sent. Reopen to change or revoke.";}catch(e){if(active())status.textContent=e.message+" · Reopen to refresh.";}finally{if(active()){input.disabled=review.disabled=revoke.disabled=true;}}};revoke.onclick=async()=>{if(!active()||revoke.disabled||!window.confirm("Revoke the saved venue recipient review?"))return;lock(true);try{await call(endpoint,"POST",{action:"revoke",expectedRevision:data.revision,confirm:true});if(active())status.textContent="Recipient review revoked. Reopen to review again.";}catch(e){if(active())status.textContent=e.message+" · Reopen to refresh.";}finally{if(active()){input.disabled=review.disabled=revoke.disabled=true;}}};panel.append(label,review,revoke,status);note.append(panel);}catch(e){if(active())say(e.message);}finally{recipientButton.disabled=false;}};const link=document.createElement("button");link.type="button";link.textContent="Preview departmental emails";note.append(" ",link);link.onclick=async()=>{link.disabled=true;try{const preview=await call("/api/ops/handover-email-preview/"+encodeURIComponent(id)+"/"+n.revision);if(state.eventId!==id||profile!==getProfile()||root!==host())return;note.querySelector("[data-handover-email-preview]")?.remove();const details=document.createElement("div");details.dataset.handoverEmailPreview="yes";details.textContent=preview.drafts.length?"Review departmental emails before submission.":"No released departments have configured email recipients.";for(const draft of preview.drafts){const section=document.createElement("details"),head=document.createElement("summary"),body=document.createElement("pre"),a=document.createElement("a");head.textContent=draft.department+" · "+draft.to;body.textContent=draft.subject+"\n\n"+draft.body;section.append(head,body);if(draft.path){a.textContent="Open authenticated handover";a.href=draft.path;a.target="_blank";a.rel="noopener noreferrer";section.append(a);}else if(draft.reviewOnly){const warning=document.createElement("p");warning.textContent="Action required — no current released departmental document.";section.append(warning);}const status=document.createElement("p"),send=document.createElement("button");send.type="button";send.textContent="Send "+draft.department+" email";const states={"submitted":"Submitted to Gmail — delivery not verified.","pending-review":"Submission uncertain — check Sent Items before retrying.","not-sent":draft.from?"From: "+draft.from:"Connect Gmail in Admin Email Configuration."};status.textContent=states[draft.state]||"Status unavailable";send.disabled=draft.state!=="not-sent"||!draft.from;send.onclick=async()=>{if(send.disabled||state.eventId!==id||profile!==getProfile()||root!==host())return;if(!window.confirm("Submit "+draft.department+" handover email to "+draft.to+" from "+draft.from+"?"))return;send.disabled=true;try{await call("/api/ops/handover-email-send/"+encodeURIComponent(id)+"/"+n.revision,"POST",{department:draft.department,reviewKey:draft.reviewKey,confirm:true});status.textContent="Submitted to Gmail — delivery not verified.";}catch(e){status.textContent=e.message+" · Refresh preview before retrying; check Sent Items if uncertain.";}};section.append(status,send);details.append(section);}note.append(details);}catch(e){say(e.message);}finally{link.disabled=false;}};}}}
    for(const bar of root.querySelectorAll("[data-section-actions]")){
