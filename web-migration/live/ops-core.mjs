@@ -1221,6 +1221,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(found.event.approvedDrinksPackages)projected.approvedDrinksPackages=approvedPackageSummary(found.event.approvedDrinksPackages);
    if(!canPlannerEdit(session,access,found.event)){
     delete projected.floorAttachments;
+    if(projected.eventInfo){const {venueContactName,venueContactPhone,clientContactName,clientContactPhone,...publicInfo}=projected.eventInfo;projected.eventInfo=publicInfo;}
     if(access.role==="GM"&&prev?.status==="Final")projected.seating=withoutGuestNames(projected.seating||[]);else delete projected.seating;
    }
    let source=null;
@@ -1236,6 +1237,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     source.sharedTiming.canSave=!!prev&&prev.status==="Draft"&&prev.planner_approved_at==null&&prev.client_approved_at==null&&!raw[PIN]&&!timingReleased&&permitted(session,"planning","edit")&&permitted(session,"staffTiming","edit");
     const lookup=await loadLookupMasters(db);
     const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
+    const venue=(lookup.venues||[]).find(v=>v.id===found.event.venueId);
+    source.venueContactName=clean(venue?.contactName,80);source.venueContactPhone=clean(venue?.contactPhone,35);
+    source.clientContactName=clean(found.event.clientContactName,80);source.clientContactPhone=clean(found.event.clientContactPhone,35);
     source.supplierDirectory=(lookup.vendors||[]).filter(v=>v.vendor_name&&v.id!=null).map(v=>({id:clean("vendor-"+String(v.id).replace(/\.0+$/,""),80),name:clean(v.vendor_name,160),contact:clean(v.contact1_name||v.contact2_name,160),phone:clean(v.contact1_phone||v.contact2_phone,50),email:clean(v.contact1_email||v.contact2_email,180)}));
    }
    return reply({ok:true,event:await details(db,found.event),source,sheet:prev?{revision:prev.revision,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
