@@ -941,7 +941,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td data-extra-total>'+cash(v.quantity*unit*v.unit_sale_pence)+(unit!==1?'<small title="Historical multiplier retained"> · Legacy calculation</small>':"")+'</td>'+
    '<td>'+(editable?'<select aria-label="VAT rate" name="vat">'+[2000,500,0].map(t=>opt(String(t),t/100+"%",String(v.vat_basis_points))).join("")+'</select>':esc(v.vat_basis_points/100+"%"))+'</td>'+
    '<td>'+(editable?'<input aria-label="Notes" name="note" maxlength="1000" value="'+esc(v.note||"")+'">':esc(v.note||""))+'</td>'+
-   '<td>'+esc(v.client_status)+'</td><td>'+esc(v.billing_status)+'</td><td>'+(existing?guestExtraControl(x):'<button type="button" data-ops-action="remove-extra-row">Remove</button>')+'</td></tr>';
+   '<td>'+esc(v.client_status)+'</td><td>'+esc(v.billing_status)+'</td><td>'+(existing?(guestExtraControl(x)+(x.drinksApplication?'<small>Linked · '+esc(x.drinksApplication.packageName+" · "+x.drinksApplication.sessions.join(", "))+'</small>':"")):'<button type="button" data-ops-action="remove-extra-row">Remove</button>')+'</td></tr>';
  }
  function extraChargePanel(){
   const editable=!!state.sheet?.source;
