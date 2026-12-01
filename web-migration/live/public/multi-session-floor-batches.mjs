@@ -91,3 +91,24 @@ export function mealOpeningTime({serving,style,setupWorkMinutes,availableSetupSt
  const dayOffset=Math.floor(start/1440),clock=((start%1440)+1440)%1440;
  return {reporting:[Math.floor(clock/60),clock%60].map(x=>String(x).padStart(2,"0")).join(":"),minutes:start,dayOffset,minimumSetupMinutes:minimum,workloadSetupMinutes:workloadMinutes,setupMinutes:n-start,needsReview:!workloadKnown||dayOffset!==0};
 }
+
+// Draft closing matrix; above-range guest counts require review. Caller must add overlapping duties separately and validate transport before release.
+export function sessionClosingRule({guests,lastCourseMinutes,sessionEndMinutes,closingWorkMinutes,retainedStaff},settings={}){
+ const {closingMinutes=30,thresholds=[{upTo:99,staff:4},{upTo:200,staff:6},{upTo:325,staff:7},{upTo:450,staff:8}]}=settings;
+ if(!Number.isSafeInteger(guests)||guests<1||guests>100000||!Number.isSafeInteger(closingMinutes)||closingMinutes<30||closingMinutes>1440||closingMinutes%30!==0)throw Error("Invalid closing settings or guest count");
+ if(!Array.isArray(thresholds)||!thresholds.length||thresholds.some((r,i)=>!Number.isSafeInteger(r.upTo)||r.upTo<1||(i>0&&r.upTo<=thresholds[i-1].upTo)||!Number.isSafeInteger(r.staff)||r.staff<1||r.staff>1000||(i>0&&r.staff<thresholds[i-1].staff)))throw Error("Invalid closing matrix");
+ const base=lastCourseMinutes??sessionEndMinutes;
+ if(!Number.isSafeInteger(base)||base<0||base>2880)throw Error("Confirm final course or session finish as event-day minutes");
+ if(closingWorkMinutes!=null&&(!Number.isFinite(closingWorkMinutes)||closingWorkMinutes<0))throw Error("Invalid closing workload");
+ if(retainedStaff!=null&&(!Number.isSafeInteger(retainedStaff)||retainedStaff<0||retainedStaff>1000))throw Error("Invalid retained staff");
+ const minimum=thresholds.find(r=>guests<=r.upTo)?.staff??null;
+ const workload=closingWorkMinutes==null?null:Math.ceil(closingWorkMinutes/closingMinutes);
+ const required=minimum==null?null:Math.max(minimum,workload??0);
+ // Conservative half-hour boundaries for the batch scheduler, never round finish earlier.
+ const start=Math.floor(base/30)*30,end=Math.ceil((base+closingMinutes)/30)*30;
+ if(end>2880)throw Error("Closing window exceeds planning horizon");
+ const warnings=[];
+ if(minimum===null)warnings.push("Guest count exceeds closing matrix; confirm staffing");
+ if(retainedStaff==null||required==null||retainedStaff<required)warnings.push("Confirm sufficient closing staff before releasing a batch");
+ return {minimumClosingStaff:minimum,workloadStaff:workload,requiredClosingStaff:required,closingStart:base,earliestFinish:base+closingMinutes,suggestedFinish:end,additionalClosingStaff:required==null||retainedStaff==null?null:Math.max(0,required-retainedStaff),task:required==null?null:{start,end,staff:required},needsReview:warnings.length>0,warnings};
+}
