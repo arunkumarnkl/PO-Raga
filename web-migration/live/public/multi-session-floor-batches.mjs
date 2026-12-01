@@ -1,0 +1,55 @@
+// Draft floor-team batch scheduler. Inputs are confirmed 30-minute event-day offsets; no implicit transport or task defaults. Heuristic, not a global optimiser. Returns suggestions only; never writes saved staffing.
+export function planFloorBatches(input) {
+ const {tasks,arrivals,departures,preferredFinish,breakWindows,minimumBreak,maxContinuous,maxSpan,briefing=30,step=30}=input;
+ const isTime=n=>Number.isSafeInteger(n)&&n>=0&&n<=2880&&n%step===0;
+ if(step!==30||briefing!==30||![minimumBreak,maxContinuous,maxSpan].every(n=>Number.isSafeInteger(n)&&n>0&&n<=1440&&n%step===0)||minimumBreak>maxContinuous||!isTime(preferredFinish))throw Error("Invalid planning limits");
+ if(![tasks,arrivals,departures,breakWindows].every(Array.isArray)||!tasks.length||!arrivals.length||!departures.length)throw Error("Confirm tasks, transport and break windows");
+ const demand=new Map(), warnings=[];
+ for(const t of tasks){
+  if(!isTime(t.start)||!isTime(t.end)||t.end<=t.start)throw Error("Invalid task window");
+  const n=t.staff!==undefined?t.staff:Math.ceil(t.workMinutes/(t.end-t.start));
+  if(!Number.isSafeInteger(n)||n<0||n>1000)throw Error("Invalid task workload");
+  for(let m=t.start;m<t.end;m+=step)demand.set(m,(demand.get(m)||0)+n);
+ }
+ const transport=(rows)=>{const map=new Map();for(const r of rows){if(!isTime(r.time)||!Number.isSafeInteger(r.capacity)||r.capacity<0||r.capacity>1000||map.has(r.time))throw Error("Invalid transport slot");map.set(r.time,r.capacity);}return map;};
+ const a=transport(arrivals),d=transport(departures);
+ if(!d.has(preferredFinish))warnings.push("Preferred finish transport not confirmed");
+ const slots=[...demand.keys()].sort((x,y)=>x-y);
+ for(const w of breakWindows)if(!isTime(w.start)||!isTime(w.end)||w.end<=w.start)throw Error("Invalid break window");
+ const candidates=[];
+ for(const start of a.keys())for(const end of d.keys()){
+  if(end<=start+briefing||end-start>maxSpan)continue;
+  const breaks=[];
+  if(end-start<=maxContinuous)breaks.push(null);
+  for(const w of breakWindows)for(let b=Math.max(w.start,start+briefing+step);b+minimumBreak<=Math.min(w.end,end-step);b+=step){
+   if(b-start<=maxContinuous&&end-b-minimumBreak<=maxContinuous)breaks.push(b);
+  }
+  for(const b of breaks){
+   const covers=slots.filter(m=>m>=start+briefing&&m<end&&(b===null||m<b||m>=b+minimumBreak));
+   if(covers.length)candidates.push({start,end,breakStart:b,breakMinutes:b===null?0:minimumBreak,covers,paidMinutes:end-start-(b===null?0:minimumBreak)});
+  }
+ }
+ const remaining=new Map(demand),counts=new Map(),usedDepartures=new Set(),usedArrivals=new Set();
+ for(let i=0;i<10000;i++){
+  if(![...remaining.values()].some(n=>n>0))break;
+  let best=null,bestScore=-Infinity;
+  for(const c of candidates){
+   if(a.get(c.start)<=0||d.get(c.end)<=0)continue;
+   const gain=c.covers.reduce((n,m)=>n+(remaining.get(m)>0?1:0),0);
+   if(!gain)continue;
+   // Prioritise coverage, then common finish, reuse of transport slots and paid minutes.
+   const score=gain*1000000+(c.end===preferredFinish?10000:0)+(usedDepartures.has(c.end)?1000:0)+(usedArrivals.has(c.start)?500:0)-c.paidMinutes;
+   if(score>bestScore){bestScore=score;best=c;}
+  }
+  if(!best)break;
+  a.set(best.start,a.get(best.start)-1);d.set(best.end,d.get(best.end)-1);
+  usedArrivals.add(best.start);usedDepartures.add(best.end);
+  counts.set(best,(counts.get(best)||0)+1);
+  for(const m of best.covers)remaining.set(m,Math.max(0,remaining.get(m)-1));
+ }
+ const shifts=[...counts].map(([c,count])=>({count,start:c.start,end:c.end,breakStart:c.breakStart,breakMinutes:c.breakMinutes,paidMinutes:c.paidMinutes*count})).sort((x,y)=>x.start-y.start||x.end-y.end);
+ const shortages=slots.filter(m=>remaining.get(m)>0).map(m=>({start:m,end:m+step,missing:remaining.get(m)}));
+ if(shortages.length)warnings.push("Uncovered work: review transport capacity, workload, timing or break limits");
+ if(shifts.some(s=>s.end!==preferredFinish))warnings.push("Separate departure batch required by suggested plan; review transport");
+ return {shifts,shortages,warnings,complete:shortages.length===0,staffCount:shifts.reduce((n,s)=>n+s.count,0),paidMinutes:shifts.reduce((n,s)=>n+s.paidMinutes,0)};
+}
