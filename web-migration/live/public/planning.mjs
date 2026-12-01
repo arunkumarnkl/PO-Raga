@@ -389,9 +389,11 @@ function staffingCounts(staff){return E.staffRoles(staff).flatMap(role=>E.staffC
 function additionalManagerRow(entry={}){
  const people=state.managers||[];
  return `<div class="entry panel additional-manager-row">
+ <input type="hidden" name="managerFinanceId" value="${html(entry.financeExtraId||"")}"><input type="hidden" name="managerFinanceRevision" value="${html(entry.financeExtraRevision||"")}">
+ ${entry.financeExtraId?`<strong>Post-contract extra · ${html(entry.financeStatus||"Saved")}</strong>`:""}
  ${select("additionalManagerId","Agency / independent Event Manager",[["","Choose manager"],...people.map(m=>[m.id,m.name+" · "+(byId(state.teams,m.agencyId)?.name||m.agency||"Independent")])],entry.managerId||"")}
  ${select("additionalManagerShift","Pay shift",["Single","Double"],entry.managerShift||"Single")}
- ${button("Remove","remove-entry")}</div>`;
+ ${entry.financeExtraId?`<small>Linked Finance allocation</small>`:button("Remove","remove-entry")}</div>`;
 }
 function specialistRow(e,role){
  const previous=(e.specialShifts||[]).find(x=>x.role===role),suggest=M.specialistShift(e,role)||{},count=E.staffCount(e.staffing,role);
@@ -436,6 +438,14 @@ function financeStaffRows(e){
   return existing?{...existing,financeStatus:x.status,financeChanged:existing.financeExtraRevision!==x.revision||existing.count!==x.quantity||existing.role!==role,latest:x}:{role,count:x.quantity,label:"Post-contract extra",description:x.name,financeExtraId:x.extraId,financeExtraRevision:x.revision,financeStatus:x.status};
  }),...saved.filter(r=>!demand.some(x=>x.extraId===r.financeExtraId)).map(r=>({...r,financeChanged:true,financeStatus:r.cancelled?"Cancellation confirmed":"Source unavailable / cancelled"}))];
 }
+function financeManagerRows(e){
+ const saved=e.staffing?.managerAssignments||[],out=saved.map(r=>({...r,...(r.financeExtraId?{financeStatus:(e.financeExtraDemand||[]).some(x=>x.extraId===r.financeExtraId&&x.revision===r.financeExtraRevision&&x.status==="Confirmed")?"Confirmed":"Source requires review"}:{})}));
+ for(const x of (e.financeExtraDemand||[]).filter(x=>x.target==="Staffing"&&x.key==="staff:Event Manager"&&x.status==="Confirmed")){
+  const remaining=Math.min(20-out.length,Math.max(0,x.quantity-out.filter(r=>r.financeExtraId===x.extraId).length));
+  for(let i=0;i<remaining;i++)out.push({managerId:"",managerShift:"Single",financeExtraId:x.extraId,financeExtraRevision:x.revision,financeStatus:"Choose manager"});
+ }
+ return out;
+}
 function staffingControls(e,suggestionCell) {
  const s=e.staffing,roles=E.staffRoles(s);
  const shifts=[...(e.waiterShifts||[]).map(x=>({...x,role:"Floor waiter"})),...(e.barShifts||[]).map(x=>({...x,role:E.canonicalStaffRole(x.role||"Bar staff")})),...(e.specialShifts||[])];
@@ -455,7 +465,7 @@ function staffingControls(e,suggestionCell) {
    select("plannerPayShift","Pay shift",[["","Select shift"],"Single","Double"],s.plannerPay&&(!s.plannerPay.useAssigned||s.plannerPay.plannerId===e.plannerId)?s.plannerPay.shift:"",'aria-label="Planner pay shift"'):'<span>'+html(nameOf(state.people,s.plannerPay&&!s.plannerPay.useAssigned?s.plannerPay.plannerId:e.plannerId))+'</span>')+'</div>'+
    '<div class="entry panel additional-manager-row">'+select("manager","Event Manager",[["","Choose manager"],...lookup(state.managers||[])],s.managerId,'aria-label="Event manager"')+
    select("managerShift","Pay shift",["Single","Double"],s.managerShift||"Single",'aria-label="Manager shift"')+'<span id="manager-rate" class="muted" aria-live="polite"></span></div>'+
-   '<div id="additional-event-managers">'+(s.managerAssignments||[]).map(additionalManagerRow).join("")+'</div>'+button("+ Add Event Manager","add-event-manager",e.id)+
+   '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+button("+ Add Event Manager","add-event-manager",e.id)+
    '<p class="muted">Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing.</p>'+
 
    '<p class="muted">One primary shift per role. Required headcount and actual shift staff are separate. Suggested opening / closing values are editable; use the suggestion or edit a shift to include it in the saved plan. Add another shift only for a separate allocation. Labour hours = staff × (shift duration − break).</p>'+
@@ -1371,14 +1381,14 @@ function staffCalcPanel(e,{legacy=false}={}){
         const raw=val(f,"staff"+roles.indexOf(key));
         if(raw==="")delete countReview[kind];else countReview[kind]={source:"manual"};
       }
-      const managerAssignments=f.getAll("additionalManagerId").map((managerId,i)=>({managerId:String(managerId),managerShift:String(f.getAll("additionalManagerShift")[i]||"Single")})).filter(m=>m.managerId);
+      const managerAssignments=f.getAll("additionalManagerId").map((managerId,i)=>{const id=String(f.getAll("managerFinanceId")[i]||"");return {managerId:String(managerId),managerShift:String(f.getAll("additionalManagerShift")[i]||"Single"),...(id?{financeExtraId:id,financeExtraRevision:Number(f.getAll("managerFinanceRevision")[i])}:{})};}).filter(m=>m.managerId);
        const managerIds=[val(f,"manager"),...managerAssignments.map(m=>m.managerId)].filter(Boolean);
        if(new Set(managerIds).size!==managerIds.length)throw Error("The same Event Manager cannot be assigned twice.");
        const current=event(e.id);if(!current)throw Error("Event is no longer available. Reopen Staffing Planner.");
        current.calc=calc;current.financeStaffShifts=linkedStaff;current.waiterShifts=floor;current.barShifts=bar;current.specialShifts=[...specialties,...(current.specialShifts||[]).filter(x=>x.role==="Kitchen Porter")];
       const chefAssignments=s.chefAssignments||[];
       for(const k of ["Chef","Kitchen Porter"])counts[k]=E.staffCount(s,k);
-      counts["Event Manager"]=managerIds.length||(!s.managerId&&!(s.managerAssignments||[]).length?E.staffCount(s,"Event Manager"):0);
+      counts["Event Manager"]=(val(f,"manager")?1:0)+managerAssignments.filter(m=>!m.financeExtraId).length||(!s.managerId&&!(s.managerAssignments||[]).length?E.staffCount(s,"Event Manager"):0);
       const roleAgencies=Object.fromEntries(roles.flatMap((k,i)=>f.has("roleAgency"+i)?[[k,val(f,"roleAgency"+i)]]:[]));
       current.staffing={...s,...(role==="OPM"&&f.has("plannerPayShift")?{plannerPay:{useAssigned:!val(f,"staffingPlanner"),plannerId:val(f,"staffingPlanner")||current.plannerId,shift:val(f,"plannerPayShift")}}:{}),teamId:val(f,"agency"),managerId:val(f,"manager"),managerShift:val(f,"managerShift"),managerAssignments,chefAssignments,status:val(f,"status"),counts,countReview,roleAgencies:{...s.roleAgencies,...roleAgencies},assignments:{...s.assignments}};
       if(!legacy)return store("Staffing updated.");
