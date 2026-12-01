@@ -390,7 +390,9 @@ button.secondary.po-delete{color:#842e31}
 /* Room for four digits without restoring internal table scrollbars. */
 #po-live-main .po-supplier-group .po-unified-table :is(th,td).po-num{width:48px}
 #po-live-main .po-supplier-group .po-unified-table :is(th,td).po-order-qty{width:67px}
-#po-live-main .po-supplier-group .po-unified-table .po-num input[data-po-cell]{min-width:36px!important;padding-inline:2px!important}
+@media screen{
+ #po-workspace #po-order-table .po-num input[data-po-cell]{min-width:36px!important;padding-inline:2px!important}
+}
 #po-live-main .po-supplier-group .po-unified-table input[type=number]{font:inherit;font-size:12px;max-width:56px;padding:2px 4px!important;appearance:textfield}
 #po-live-main .po-supplier-group .po-unified-table input[type=number]::-webkit-inner-spin-button,
 #po-live-main .po-supplier-group .po-unified-table input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
