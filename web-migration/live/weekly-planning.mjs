@@ -12,6 +12,7 @@ import {eventSheetConflicts,eventSheetConflictSummary} from "./event-sheet-lifec
 import {isWarehouseBlueRoute,cleanCCLGRules,cleanOrder,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
+import {notifyPlanningChanges} from "./planning-change-mail.mjs";
 import {can} from "./public/permissions.mjs";
 import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef,poLocations,warehouseSource,routingChanges,unitInventoryCatalog,isUnitEquipmentProduct} from "./warehouse-items.mjs";
 import "./public/planning-engine.mjs";
@@ -1276,7 +1277,8 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
     const result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,JSON.stringify(data),session.id,masters.splitContext):stateWrite(db,rec,JSON.stringify(data),session.id)).run();
     if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
-    return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+    const mail=await notifyPlanningChanges(env,session,rec.data,data,venues,masters,rec.revision+1,{staff:can(session,"staffTiming","edit"),orders:can(session,"orders","edit")});
+    return json({ok:true,mail,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
    }catch(e){return fail(e.message||"INVALID_EVENT");}
  }
  if(eventPath&&method==="GET"){
