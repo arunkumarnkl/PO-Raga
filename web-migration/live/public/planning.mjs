@@ -930,15 +930,24 @@ function viewFilters(compact=false){
  return select("venue-filter",compact?"Venue":"Filter by venue",[["","All venues"],...lookup(state.venues)],venueFilter,'id="plan-venue-filter"')+
   (role==="Planner"?"":select("planner-filter",compact?"Planner":"Filter by planner",[["","All planners"],...lookup(state.people)],plannerFilter,'id="plan-planner-filter"'));
 }
+let reportOpened=false;
+const reportDescriptions={packages:"Events grouped by selected drinks package",suppliers:"Supplier allocations by service",planners:"Events assigned to each planner",venues:"Event allocation by venue","event-types":"Events grouped by event type",staffing:"Events allocated to staffing agencies",managers:"Single and double manager shifts","agency-labour":"Recorded staffing hours by agency"};
+const reportSymbols={packages:"◈",suppliers:"▣",planners:"▤",venues:"⌂","event-types":"◇",staffing:"◎",managers:"♙","agency-labour":"◷"};
+function selectReport(id){
+ if(!canReport()||!reportViews().some(([value])=>value===id))return false;
+ if(reportKind!==id){reportKind=id;reportGroup="";reportService="";}
+ return true;
+}
 function reportView(){
  if(!canReport())return '<p class="notice warning">Your account does not have Reports access.</p>';
  const data=reportData();
- const services=reportKind==="suppliers"?select("report-service","Supplier service",[["","All services"],...SUPPLIER_SERVICES],reportService,'id="report-service" aria-label="Supplier service"'):"";
- const groups=!["managers","agency-labour"].includes(reportKind)?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
- return `<div class="bar"><h1>Reports</h1><div class="tools">${button("Back to Planning Sheet","tab","Plan")}${printButton("Print planning report","print-planning")}</div></div>
-  <div class="tools report-controls">${dateControls("Report period")}${select("report-kind","Report",reportViews(),reportKind,'id="report-kind" aria-label="Group by"')}${services}${groups}${viewFilters(true)}${select("report-event-type","Event type",[["","All event types"],...data.types],reportEventType,'id="report-event-type"')}${select("report-status","Status",[["","All statuses"],...data.statuses],reportStatus,'id="report-status"')}
-   ${PMode==="week"?`<label><input id="browse-days" type="checkbox" ${browse?"checked":""}> By date</label>`:""}
-   <label><input id="attention" type="checkbox" ${attention?"checked":""}> Needs attention</label></div>`+reportBody(data);
+ const services=reportOpened&&reportKind==="suppliers"?select("report-service","Supplier service",[["","All services"],...SUPPLIER_SERVICES],reportService,'id="report-service" aria-label="Supplier service"'):"";
+ const groups=reportOpened&&!["managers","agency-labour"].includes(reportKind)?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
+ const title=reportViews().find(([id])=>id===reportKind)?.[1]||"Report";
+ const controls='<div class="tools report-controls">'+dateControls("Report period")+services+groups+viewFilters(true)+select("report-event-type","Event type",[["","All event types"],...data.types],reportEventType,'id="report-event-type"')+select("report-status","Status",[["","All statuses"],...data.statuses],reportStatus,'id="report-status"')+(PMode==="week"?'<label><input id="browse-days" type="checkbox" '+(browse?"checked":"")+'> By date</label>':"")+'<label><input id="attention" type="checkbox" '+(attention?"checked":"")+'> Needs attention</label></div>';
+ if(reportOpened)return '<div class="bar"><h1>'+html(title)+'</h1><div class="tools">'+button("All reports","report-catalogue")+printButton("Print "+title,"report-print",reportKind)+'</div></div>'+controls+reportBody(data);
+ const cards=reportViews().map(([id,label])=>'<article class="raga-report-card"><span class="raga-report-symbol" aria-hidden="true">'+html(reportSymbols[id]||"▤")+'</span><h2>'+html(label)+'</h2><p>'+html(reportDescriptions[id]||"")+'</p><div class="tools">'+button("View","report-view",id,"primary")+button("Print","report-print",id)+'</div></article>').join("");
+ return '<div class="bar"><h1>Reports</h1><div class="tools">'+button("Back to Planning Sheet","tab","Plan")+'</div></div>'+controls+'<div class="raga-report-catalogue">'+cards+'</div>';
 }
 function printPlanning(){
  if(tab==="Report"&&!canReport())return;
@@ -2003,6 +2012,9 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
    case "printed":if(e&&allowed("unit:manage")){
     if(!["Prepared","Printed"].includes(e.dispatch)){say("Prepare this unit sheet first.");return;}
     e.dispatch="Printed";store("Event marked printed.");}break;
+   case "report-catalogue":if(canReport()){reportOpened=false;reportGroup="";reportService="";render();}break;
+   case "report-view":if(tab==="Report"&&selectReport(id)){reportOpened=true;render();}break;
+   case "report-print":if(tab==="Report"&&selectReport(id)){if(!reportOpened){reportGroup="";reportService="";}printPlanning();}break;
    case "print-planning":printPlanning();break;
    case "print-stock-requirements":if(allowed("unit:manage"))printStockRequirements();break;
    case "print-shortages":printShortages();break;case "print-weekly-po":printWeeklyPO();break;
