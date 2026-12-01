@@ -1119,7 +1119,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(result.snapshot)renderResult(result.snapshot);
    liveStatus("Saved quantities shown","ready");
    $("po-save-status").textContent="Saved draft "+savedDraft.number+" · revision "+savedDraft.revision;
-   const warnings=[result.dispatchAlert,result.routingAlert].filter(Boolean);
+   if(result.mail?.submitted)$("po-save-status").textContent+=" · "+result.mail.submitted+" supplier update email(s) submitted.";
+   const warnings=[result.dispatchAlert,result.routingAlert,...(result.mail?.warnings||[])].filter(Boolean);
    if(warnings.length){
     $("po-save-status").textContent+=" · "+warnings.join(" ");
     say(warnings.join(" "));
