@@ -646,9 +646,12 @@ const isYellowDispatchRow=r=>{
 const dispatchRows = (p=plan()) => E.weeklyAllocation(state,p,{readyOnly:true}).filter(r=>r.unit&&!isYellowDispatchRow(r));
 function unitEquipmentShortageNotice(p,limitEvents=null){
  const alerts=E.unitInventoryAlerts(state,p).filter(x=>!limitEvents||Object.keys(x.byEvent).some(id=>limitEvents.has(id)));
- if(!alerts.length)return "";
+ const eventIds=new Set(E.eventList(state,p).map(e=>e.id));
+ const unmatched=(state.financeInventory?.unmatched||[]).filter(x=>eventIds.has(x.eventId)&&(!limitEvents||limitEvents.has(x.eventId)));
+ const review=unmatched.length?'<div class="notice warning">Finance extras · stock review: '+html(unmatched.map(x=>x.name+" · "+x.reason).join(" / "))+'</div>':"";
+ if(!alerts.length)return review;
  const lines=alerts.map(x=>`<li><strong>${html(x.name)}</strong> · required ${html(x.required)} pcs · Unit inventory ${html(x.available)} pcs · <strong>short ${html(x.shortage)} pcs</strong></li>`).join("");
- return `<div class="notice warning unit-inventory-shortages" role="alert"><strong>Unit equipment shortage · weekly total</strong><ul>${lines}</ul><small>Only products with an inventory quantity entered in Products are checked.</small></div>`;
+ return review+`<div class="notice warning unit-inventory-shortages" role="alert"><strong>Unit equipment shortage · weekly total</strong><ul>${lines}</ul><small>Only products with an inventory quantity entered in Products are checked.</small></div>`;
 }
 function dispatchView() {
   const p=plan(),rows=dispatchRows(p),es=E.eventList(state,p).filter(e=>rows.some(r=>r.by[e.id]));
