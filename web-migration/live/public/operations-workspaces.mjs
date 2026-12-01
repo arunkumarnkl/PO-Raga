@@ -1,4 +1,5 @@
-import {documentIcon} from "./document-export.mjs";
+import {documentIcon,installDocumentToolbar} from "./document-export.mjs";
+import {mountWeeklyFoodMenuReport} from "./weekly-food-menu.mjs";
 import {can as staffingPermission} from "./permissions.mjs";
 import {combineTaskSummaries,sameSummaryScope,taskMatchesStatus} from "./task-overview-summary.mjs";
 function approvalResultMessage(result,fallback){if(result?.status!=="Final")return fallback;const email=result.handover?.email;return "Final Event Sheet approved."+(email?.submitted?" "+email.submitted+" departmental email(s) submitted to Gmail.":"")+(email?.review||email?.reason?" Review departmental email status.":"");}
@@ -513,6 +514,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    out+='<div class="ops-work-actions">'+buttons([["yellow-kitchen-back","Back to Kitchen Dashboard",false]])+'</div>';
    return out+renderYellowKitchen({data:state.yellowEvent,event:event()});
   }
+  out+='<section class="ops-work-panel"><h3>Weekly Food Menu Print Report</h3><div data-weekly-food-menu></div></section>';
   if(!e)return out;
   const rows=e.sessions.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+esc(s.pax)+'</td><td>'+esc(s.hall)+'</td><td>'+esc(s.style||"From Event Sheet")+'</td></tr>');
   out+='<section class="ops-work-panel"><h3>Meal sessions / serving information</h3>'+table(["Meal","Guests","Hall","Serving style"],rows)+'</section>';
@@ -1515,6 +1517,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     }
    }
   }
+  const weeklyMenu=root.querySelector("[data-weekly-food-menu]");
+  if(weeklyMenu&&state.mode==="kitchen"){
+   const week=state.week,profile=getProfile(),active=()=>weeklyMenu.isConnected&&!root.hidden&&root===host()&&state.mode==="kitchen"&&state.week===week&&getProfile()===profile;
+   void mountWeeklyFoodMenuReport({host:weeklyMenu,week,call,active,openPrint:(popup,markup)=>installDocumentToolbar(popup,markup,{word:false,repeatLogo:true})});
+  }
   installTaskOverview(root);
   const kitchenItems=root.querySelector("[data-kitchen-requirements]");
   if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:mode==="dispatch",zoneFilter:kitchenItems.dataset.zoneFilter||""});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
@@ -1571,7 +1578,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(epoch!==eventLoadEpoch||state.mode!==mode||getProfile()!==profile||root.hidden)return;
    state.events=x.events||[];
    if(!state.events.some(e=>e.id===state.eventId))state.eventId=eventsThisWeek()[0]?.id||state.events[0]?.id||"";
-   if(mode==="dispatch"&&event())state.week=monday(event().date);
+   if((mode==="dispatch"||mode==="kitchen"&&requestedEventId)&&event())state.week=monday(event().date);
    if(requestedEventId&&!state.events.some(e=>e.id===requestedEventId))
     throw Error("The requested Event Sheet is unavailable or not assigned to your account.");
    await refresh();
