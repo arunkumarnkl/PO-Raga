@@ -7,7 +7,7 @@ import {clientCatalogue,normalizeClientSelection,selectionSummary} from './menu-
 import {clientDrinksModel} from './drinks-package-api.mjs';
 import {normalizePackageRequest} from './public/drinks-package-master.mjs';
 import {renderPackagePicker,DRINKS_PICKER_CSS} from './public/drinks-package-ui.mjs';
-import {portalEventDetails,normalizePortalRequests,portalRequestLabels,normalizePortalPermissions,projectPortalPermissions,portalCanRequest} from './client-portal-model.mjs';
+import {portalEventDetails,normalizePortalRequests,portalRequestLabels,normalizePortalPermissions,projectPortalPermissions,portalCanRequest,eventPortalSettings,updateEventPortalSettings} from './client-portal-model.mjs';
 import {clientProfileChanges,applyClientProfileChanges} from './client-profile-apply.mjs';
 import {applyClientFoodSelection} from './client-food-apply.mjs';
 import {clientGuestPlan} from './client-guest-apply.mjs';
@@ -84,10 +84,26 @@ const CURRENT_GUARD=`EXISTS(SELECT 1 FROM ms_events m JOIN ops_event_sheet s ON 
 const guardArgs=(r,id)=>[id,r.menu_revision,r.event_json,r.sheet_revision,r.sheet_payload];
 async function boundedBody(request){const reader=request.body?.getReader();if(!reader)throw Error('INVALID_CLIENT_REQUEST');const decoder=new TextDecoder('utf-8',{fatal:true});let size=0,raw='';try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>40000){await reader.cancel();throw Error('INVALID_CLIENT_REQUEST');}raw+=decoder.decode(value,{stream:true});if(raw.length>10000){await reader.cancel();throw Error('INVALID_CLIENT_REQUEST');}}raw+=decoder.decode();if(raw.length>10000)throw Error('INVALID_CLIENT_REQUEST');return JSON.parse(raw);}finally{reader.releaseLock();}}
 // Called by the existing CSRF and assigned-event protected operations route.
-export async function manageClientReview(request,db,eventId,actor,{canEditPlanning=false}={}){
+export async function manageClientReview(request,db,eventId,actor,{canEditPlanning=false,authorizedPlanningRevision}={}){
  if(request.method!=='POST'||!idPattern.test(eventId))return error('INVALID_CLIENT_REQUEST',400);
  let x;try{x=await boundedBody(request);}catch{return error('INVALID_CLIENT_REQUEST',400);}
  const menuId='unified-draft:'+eventId;
+ if(x?.action==='save-permissions'){
+  if(!canEditPlanning)return error('ROLE_FORBIDDEN',403);
+  if(!Number.isSafeInteger(x.expectedRevision)||x.expectedRevision<0||!x.permissions||typeof x.permissions!=='object')return error('INVALID_PORTAL_PERMISSIONS',400);
+  const row=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first();
+  if(!row||row.revision!==authorizedPlanningRevision)return error('PLANNING_REVISION_CONFLICT');
+  const data=JSON.parse(row.payload),event=data.events.find(e=>e.id===eventId);
+  if(!event)return error('EVENT_NOT_FOUND',404);
+  let updated;try{updated=updateEventPortalSettings(event,x.expectedRevision,x.permissions);}catch(e){return error(e.message);}
+  if(!updated.changed)return json({ok:true,settings:updated.settings,planningRevision:row.revision});
+  const payload=JSON.stringify({...data,events:data.events.map(e=>e.id===eventId?updated.event:e)});
+  const write=db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND payload=?").bind(payload,actor,row.revision,row.payload);
+  const audit=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),eventId,"client-portal",eventId,"permissions-saved",JSON.stringify(updated.settings),actor);
+  const results=await db.batch([write,audit]);
+  if(!results[0]?.meta?.changes)return error('PORTAL_SETTINGS_CONFLICT');
+  return json({ok:true,settings:updated.settings,planningRevision:row.revision+1});
+ }
  if(x?.action==='revoke'){
   await db.prepare("UPDATE ms_client_links SET revoked_at=CURRENT_TIMESTAMP WHERE menu_event_id=? AND id LIKE 'unified-client-review:%' AND revoked_at IS NULL").bind(menuId).run();return json({ok:true});
  }
@@ -202,8 +218,17 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
  let model,expires;try{model=reviewProjection(row);expires=reviewExpiry(row.event_date);}catch{return error('CLIENT_REVIEW_STALE');}
  if(model.sheetRevision!==x.sheetRevision||model.menuRevision!==x.menuRevision)return error('CLIENT_REVIEW_STALE');
  if(x.sharePortal!==undefined&&typeof x.sharePortal!=='boolean')return error('INVALID_CLIENT_REQUEST',400);
- let permissions;
- try{if(x.sharePortal===true){permissions=normalizePortalPermissions(x.permissions);model.portal=portalEventDetails(JSON.parse(row.sheet_payload));}else if(x.permissions!==undefined)throw Error('INVALID_PORTAL_PERMISSIONS');}catch{return error('INVALID_PORTAL_PERMISSIONS',400);}
+ let permissions,portalPlanning=null;
+ try{if(x.sharePortal===true){
+  portalPlanning=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first();
+  if(!portalPlanning||portalPlanning.revision!==authorizedPlanningRevision)throw Error('PORTAL_SETTINGS_CONFLICT');
+  const event=JSON.parse(portalPlanning.payload).events.find(e=>e.id===eventId);
+  if(!event)throw Error('EVENT_NOT_FOUND');
+  const settings=eventPortalSettings(event);
+  permissions=x.permissions===undefined?settings.permissions:normalizePortalPermissions(x.permissions);
+  if(x.action==='create'&&JSON.stringify(permissions)!==JSON.stringify(settings.permissions))throw Error('SAVE_PORTAL_PERMISSIONS_FIRST');
+  model.portal=portalEventDetails(JSON.parse(row.sheet_payload));
+ }else if(x.permissions!==undefined)throw Error('INVALID_PORTAL_PERMISSIONS');}catch(e){return error(e.message,409);}
  let catalogueHash;
  if(x.shareCatalogue!==undefined&&typeof x.shareCatalogue!=='boolean')return error('INVALID_CLIENT_REQUEST',400);
  if(x.shareCatalogue===true&&(!permissions||portalCanRequest({permissions},'food'))){try{const catalogue=await clientCatalogue(db,true);if(!catalogue.length)throw Error('empty');catalogueHash=await clientTokenHash(JSON.stringify(catalogue));if(x.action==='preview')model.catalogue=catalogue;}catch{return error('CLIENT_CATALOGUE_UNAVAILABLE',409);}}
@@ -212,7 +237,7 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
  if(x.shareDrinks===true&&permissions?.drinks!=='hidden'){try{const drinks=await clientDrinksModel(db,eventId,model.event.sessions.map(s=>s.name));if(!drinks&&!model.portal)throw Error('disabled');if(drinks){drinksHash=await clientTokenHash(JSON.stringify(drinks));if(x.action==='preview')model.drinks=drinks;}}catch{return error('CLIENT_DRINKS_UNAVAILABLE',409);}}
  if(x.action==='preview')return json({ok:true,preview:permissions?projectPortalPermissions(model,permissions):model,expiresAt:expires});
  const token=random(),hash=await clientTokenHash(token),accessCode=randomCode(),accessCodeHash=await codeDigest(hash,accessCode),id=prefix+crypto.randomUUID();
- const result=await db.prepare(`INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE ${CURRENT_GUARD}`).bind(id,menuId,hash,JSON.stringify({sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,accessCodeHash,...(x.sharePortal===true?{sharePortal:true,permissions}:{}),...(catalogueHash?{catalogueHash,cuisineCards:true}:{}),...(drinksHash?{drinksHash}:{})}),expires,actor,...guardArgs(row,menuId)).run();
+ const result=await db.prepare(`INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE ${CURRENT_GUARD}${portalPlanning?" AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?)":""}`).bind(id,menuId,hash,JSON.stringify({sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,accessCodeHash,...(x.sharePortal===true?{sharePortal:true,permissions}:{}),...(catalogueHash?{catalogueHash,cuisineCards:true}:{}),...(drinksHash?{drinksHash}:{})}),expires,actor,...guardArgs(row,menuId),...(portalPlanning?[portalPlanning.revision,portalPlanning.payload]:[])).run();
  if(result.meta?.changes!==1)return error('CLIENT_REVIEW_STALE');
  // The secret is returned once, as a fragment (not transmitted in URL requests).
  return json({ok:true,url:new URL(request.url).origin+'/client-review#'+token,accessCode:codeDisplay(accessCode),expiresAt:expires,...(model.portal?{drinksShared:!!drinksHash}:{})});
