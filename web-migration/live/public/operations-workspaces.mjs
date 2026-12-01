@@ -554,6 +554,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label>Event arrival / start<input name="eventArrivalTime" type="time" value="'+esc(details.arrivalTime??source.arrivalTime??"")+'"></label>'+
    '<label>Contact on the day<input name="eventDayName" maxlength="80" value="'+esc(details.dayName??source.dayName??"")+'"></label>'+
    '<label>Contact telephone<input name="eventDayPhone" maxlength="35" value="'+esc(details.dayPhone??source.dayPhone??"")+'"></label></div>'+
+   '<div class="ops-event-contact-group"><h4>Venue Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventVenueContactName" maxlength="80" value="'+esc(details.venueContactName??source.venueContactName??"")+'"></label>'+
+   '<label>Phone number<input type="tel" name="eventVenueContactPhone" maxlength="35" value="'+esc(details.venueContactPhone??source.venueContactPhone??"")+'"></label></div></div>'+
+   '<div class="ops-event-contact-group"><h4>Client Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventClientContactName" maxlength="80" value="'+esc(details.clientContactName??source.clientContactName??"")+'"></label>'+
+   '<label>Phone number<input type="tel" name="eventClientContactPhone" maxlength="35" value="'+esc(details.clientContactPhone??source.clientContactPhone??"")+'"></label></div></div>'+
    '<datalist id="ops-event-session-master">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés","Main Course"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
    table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-event-session","+ Add meal / session",false]])+'</div>'+
@@ -572,7 +576,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const namedSessions=sessions.filter(x=>x.name);
   return {date:value("eventDate"),title:value("eventTitle"),eventNo:value("eventNumber"),
    venueId:value("eventVenueId"),venueName:value("eventVenueName"),hall:value("eventDefaultHall"),
-   arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),sessions:namedSessions};
+   arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),venueContactName:value("eventVenueContactName"),venueContactPhone:value("eventVenueContactPhone"),clientContactName:value("eventClientContactName"),clientContactPhone:value("eventClientContactPhone"),sessions:namedSessions};
  }
  function eventSheetLogistics(e,data,source={}){
   const origin=Array.isArray(data.eventInfo?.sessions)?data.eventInfo.sessions:Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[];
@@ -846,7 +850,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<div class="ops-work-fields" data-ops-couple-fields'+(["Wedding","Sangeet","Engagement"].includes(eventType)?"":' hidden')+'><label>Bride name<input name="brideName" maxlength="90" value="'+esc(d.brideName??e.brideName??"")+'"></label>'+
    '<label>Groom name<input name="groomName" maxlength="90" value="'+esc(d.groomName??e.groomName??"")+'"></label></div>'+
    '<div class="ops-work-fields"><label class="ops-work-full">Menu Card welcome message / host note<textarea name="welcomeNote" rows="2" placeholder="Welcome to our celebration / event …">'+esc(d.welcomeNote||"")+'</textarea></label>'+
-   '<label>Optional Bride &amp; Groom logo reference<input name="logoUrl" value="'+esc(d.logoUrl||"")+'" placeholder="Existing asset reference; upload pending"></label>'+
+   '<input type="hidden" name="logoUrl" value="'+esc(d.logoUrl||"")+'">'+
    '<label>General run sheet / timing notes<textarea name="runSheet" rows="2">'+esc(d.runSheet||"")+'</textarea></label></div>'+
    '<details class="ops-work-advanced"><summary>Advanced print wording (optional)</summary><p class="ops-work-note">Optional wording for the print designer; not a second wedding welcome message.</p><textarea name="printWording" rows="2" aria-label="Additional print wording">'+esc(d.printWording||"")+'</textarea></details>'+
    eventMasterEditor(e,d)+
@@ -1093,9 +1097,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const logistics=[...form.querySelectorAll(':scope > .ops-event-logistics')];
    const getLogistics=title=>logistics.find(n=>n.querySelector('summary')?.textContent.includes(title));
    const master=form.querySelector('.ops-event-master'),masterDetails=master?.querySelector('details'),masterFields=masterDetails?.querySelector('.ops-work-fields');
-   const info=makeBox('information','01 · Event information','#24527a'),sessions=makeBox('sessions','02 · Meal sessions & guest counts','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Drinks packages & selected items','#60438b'),staff=makeBox('staffing','07 · Staffing & briefing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
+   const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal sessions & guest counts','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Drinks packages & selected items','#60438b'),staff=makeBox('staffing','07 · Staffing & briefing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
    const personal=makeBox('personalisation','Menu card personalisation','#24527a','overview'),client=makeBox('client','Client menu selection & food tasting','#21634c','overview');
-   move(info,groups.find(n=>n.querySelector('[name="eventType"]')));move(info,form.querySelector('[data-ops-couple-fields]'));move(info,masterFields);
+   move(info,groups.find(n=>n.querySelector('[name="eventType"]')));move(info,form.querySelector('[data-ops-couple-fields]'));move(info,masterFields);for(const n of [...(masterDetails?.querySelectorAll(":scope > .ops-event-contact-group")||[])])move(info,n);
    if(masterDetails){const table=masterDetails.querySelector('table');const tableWrap=table?.closest('.ops-table-scroll')||table;move(sessions,masterDetails.querySelector('datalist'));move(sessions,tableWrap);move(sessions,masterDetails.querySelector('.ops-work-actions'));for(const n of [...masterDetails.querySelectorAll(':scope > p')])move(sessions,n);master.remove();}
    const notes=field('runSheet')?.closest('label');move(itinerary,notes);const personalGroup=field('welcomeNote')?.closest('.ops-work-fields');move(personal,personalGroup);move(personal,form.querySelector('.ops-work-advanced'));
    const flatten=(box,node)=>{if(!node)return;const body=node.querySelector('details');for(const child of [...(body?.children||[])])if(child.tagName!=='SUMMARY')move(box,child);node.remove();};
@@ -1145,7 +1149,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const save=form.querySelector('.ops-event-document-toolbar');
    if(save){const back=[...save.querySelectorAll('button')].find(b=>b.textContent==='Back to Event Overview');back?.remove();const status=document.createElement("span");status.dataset.eventSaveStatus="";status.setAttribute("role","status");status.setAttribute("aria-live","polite");save.prepend(status);form.addEventListener("invalid",ev=>{status.textContent="Required or invalid field: "+(ev.target.getAttribute("aria-label")||ev.target.name||"Check input")+". Correct it before saving.";},true);}
    const headingFor=(target,caption,colour)=>{if(!target)return;target.classList.add('ops-event-fixed-card');target.style.setProperty('--doc-ink',colour);if(!target.querySelector(':scope > h3')){const h=document.createElement('h3');h.textContent=caption;target.prepend(h);}};
-   const action=(target,label,task)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsAction='event-workspace-task:'+task;if(canEventTask(task,event()))target.append(b);};
+   const action=(target,label,task)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsAction='event-workspace-task:'+task;if(canEventTask(task,event())){let actions=target.querySelector(':scope > .ops-event-task-actions');if(!actions){actions=document.createElement('div');actions.className='ops-work-actions ops-event-task-actions';target.append(actions);}actions.append(b);}};
    action(section('drinks'),'Open Drinks Packages','packages');action(section('drinks'),'Open Drinks PO','drinks-po');
    action(section('staffing'),'Open Staffing Planner','staffing');
    const extra=(id,title,colour)=>{const n=document.createElement('section');n.dataset.docSection=id;n.className='ops-event-document-section';n.style.setProperty('--doc-ink',colour);const h=document.createElement('h3');h.textContent=title;n.append(h);form.insertBefore(n,save||null);return n;};
