@@ -268,11 +268,8 @@ async function verifyPlanningHandoff(page,base){
   fields:["Ice","Linen"],people:[{id:"11",name:"Event Lead"}],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
  const priorCreates=creates,priorUpdates=updates;
  const openPackages=async()=>{
-  if(!await page.locator("#planning-workspace").isVisible()){
-   if(await page.locator("#po-workspace").isVisible())await page.locator("#close-po").click();
-   else await page.goto(base+"/?workspace=planning");
-  }
-  await page.locator('[data-op="drinks-package"]').click();
+  await page.goto(base+"/?workspace=planning&section=stock");
+  await page.locator('[data-op="drinks-package"][data-id="'+plannedEventId+'"]:visible').first().click();
  };
  const toBuilder=async()=>{
   const nextCalculation=page.waitForResponse(response=>response.url().endsWith("/api/po/calculate")&&response.request().postDataJSON()?.planningEventId===plannedEventId);
@@ -334,7 +331,9 @@ async function verifyPlanningHandoff(page,base){
  const wordTable=wordRows.map(row=>"<w:tr>"+row.map(cell=>"<w:tc>"+cell.map(line=>
   "<w:p><w:r><w:t>"+xmlEscape(line)+"</w:t></w:r></w:p>").join("")+"</w:tc>").join("")+"</w:tr>").join("");
  const documentXml='<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>'+wordTable+'</w:tbl></w:body></w:document>';
- await page.locator('#screen [data-op="event-sheet"]').click();
+ await page.goto(base+"/?workspace=planning");
+ await page.locator('[data-event-card="'+plannedEventId+'"]').getByRole("button",{name:"Open",exact:true}).click();
+ await page.getByRole("button",{name:"Upload / Merge Event Sheet",exact:true}).click();
  await page.locator("#event-sheet-file").setInputFiles({name:"event-sheet.docx",
   mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   buffer:Buffer.from(zipStore({"word/document.xml":documentXml}))});
