@@ -112,3 +112,61 @@ export function sessionClosingRule({guests,lastCourseMinutes,sessionEndMinutes,c
  if(retainedStaff==null||required==null||retainedStaff<required)warnings.push("Confirm sufficient closing staff before releasing a batch");
  return {minimumClosingStaff:minimum,workloadStaff:workload,requiredClosingStaff:required,closingStart:base,earliestFinish:base+closingMinutes,suggestedFinish:end,additionalClosingStaff:required==null||retainedStaff==null?null:Math.max(0,required-retainedStaff),task:required==null?null:{start,end,staff:required},needsReview:warnings.length>0,warnings};
 }
+
+// Read-only adapter: derive workload windows from current event requirements.
+export function buildEventFloorPlan(state,event,M){
+ const matrix=M.cleanStaffMatrix(state.staffMatrix),settings=matrix.batchSettings;
+ if(!settings?.enabled)return {enabled:false};
+ const blocked=(warnings)=>({enabled:true,complete:false,approvalReady:false,shifts:[],warnings,shortages:[]});
+ if(!settings.arrivals.length||!settings.departures.length||settings.openingStaff==null)return blocked(["Set Admin transport slots and opening team capacity."]);
+ const calc=M.staffCalc(state,event),t=M.staffingTimingConfig(event.calc||{}),tasks=[],windows=[],warnings=[];
+ const time=v=>typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
+ const roundStart=n=>Math.floor(n/30)*30,roundEnd=n=>Math.ceil(n/30)*30;
+ const active=(event.sessions||[]).filter(r=>Number(r.pax)>0);
+ const timing={breakfast:[t.breakfastStart,t.breakfastEnd],lunch:[t.lunchStart,t.lunchEnd],reception:[t.receptionStart,t.dinnerStart],dinner:[t.dinnerStart,t.dessertEnd]};
+ for(const s of active){
+  const key=M.norm(s.name),row=calc.rows.find(r=>M.norm(r.session)===key);
+  const pair=timing[key],start=time(pair?.[0]),rawEnd=time(pair?.[1]);
+  if(!row||!Number.isSafeInteger(row.staff)||row.staff<1||start===null||rawEnd===null||rawEnd===start){warnings.push(s.name+": confirm service staffing and timings.");continue;}
+  const end=rawEnd<start?rawEnd+1440:rawEnd;
+  const table=row.ratioBasis==="tables";
+  const setupRate=table?null:settings.guestSetupMinutes,clearRate=table?null:settings.guestClosingMinutes;
+  const venue=state.venues?.find(v=>v.id===event.venueId);
+  const hall=s.hall||event.hall||"";
+  const band=venue?.hallProfiles?.find(h=>M.norm(h.name)===M.norm(hall))?.band||venue?.band;
+  const premium=band==="Premium";
+  const setupWork=table?row.ratioQuantity*(premium?matrix.premiumSetupMinutes:matrix.regularSetupMinutes):setupRate==null?null:s.pax*setupRate;
+  const clearWork=table?row.ratioQuantity*(premium?matrix.premiumClearMinutes:matrix.regularClearMinutes):clearRate==null?null:s.pax*clearRate;
+  if(setupWork===null||clearWork===null||table&&!["Regular","Premium"].includes(band)){warnings.push(s.name+": confirm setup and clearance workload.");continue;}
+  let opening;
+  if(key==="breakfast"){
+   const base=breakfastOpeningTime(pair[0]).minutes;
+   opening=Math.min(base,roundStart(start-setupWork/settings.openingStaff));
+  }else if(key==="lunch"||key==="dinner"){
+   opening=mealOpeningTime({serving:pair[0],style:table?"Table service":"Buffet",setupWorkMinutes:setupWork,availableSetupStaff:settings.openingStaff}).minutes;
+  }else{warnings.push(s.name+": confirm separate setup window before optimisation.");continue;}
+  if(opening<0||opening>=start){warnings.push(s.name+": confirm opening time.");continue;}
+  const serviceStart=roundStart(start),serviceEnd=roundEnd(end);
+  if(serviceStart<=opening){warnings.push(s.name+": setup window too short.");continue;}
+  const close=sessionClosingRule({guests:s.pax,sessionEndMinutes:end,closingWorkMinutes:clearWork});
+  if(!close.task){warnings.push(s.name+": closing headcount requires review.");continue;}
+  // Overlapping setup, service and clearance consume separate staff capacity.
+  tasks.push({start:opening,end:serviceStart,workMinutes:setupWork},{start:serviceStart,end:serviceEnd,staff:row.staff});
+  if(close.suggestedFinish>serviceEnd)tasks.push({start:serviceEnd,end:close.suggestedFinish,staff:Math.max(close.requiredClosingStaff,Math.ceil(clearWork/(close.suggestedFinish-serviceEnd)))});
+  windows.push({name:s.name,opening,serviceStart,serviceEnd,finish:close.suggestedFinish});
+ }
+ if(calc.incomplete)warnings.push(...calc.missing);
+ if(warnings.length||!windows.length)return blocked([...new Set(warnings)]);
+ windows.sort((a,b)=>a.opening-b.opening);
+ const first=windows[0].opening;
+ const arrivals=settings.arrivals.flatMap(a=>{
+  if(a.time<=first)return [{...a,kind:"opening"}];
+  const next=windows.filter(w=>a.time<=w.serviceStart-30).sort((a,b)=>a.serviceStart-b.serviceStart)[0];
+  return next?[{...a,kind:"additional",sessionStart:next.serviceStart,setupRequired:a.time<=next.serviceStart-30&&a.time>=next.opening}]:[];
+ });
+ if(!arrivals.length)return blocked(["No Admin arrival slot covers this event."]);
+ // Breaks can fall anywhere in the working window; the solver must retain coverage during them.
+ const horizon=Math.max(...windows.map(w=>w.finish));
+ const result=planFloorBatches({tasks,arrivals,departures:settings.departures,breakWindows:[{start:first,end:horizon}],minimumBreak:settings.minimumBreak,maxContinuous:settings.maxContinuous,maxSpan:settings.maxSpan,maxPaid:settings.maxPaid,restConfirmed:false});
+ return {...result,enabled:true,windows,tasks};
+}
