@@ -1520,7 +1520,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const weeklyMenu=root.querySelector("[data-weekly-food-menu]");
   if(weeklyMenu&&state.mode==="kitchen"){
    const week=state.week,profile=getProfile(),active=()=>weeklyMenu.isConnected&&!root.hidden&&root===host()&&state.mode==="kitchen"&&state.week===week&&getProfile()===profile;
-   void mountWeeklyFoodMenuReport({host:weeklyMenu,week,call,active,openPrint:(popup,markup)=>installDocumentToolbar(popup,markup,{word:false,repeatLogo:true})});
+   void mountWeeklyFoodMenuReport({host:weeklyMenu,week,call,active,printIcon:documentIcon("print"),openPrint:(popup,markup)=>installDocumentToolbar(popup,markup,{word:false,repeatLogo:true})});
   }
   installTaskOverview(root);
   const kitchenItems=root.querySelector("[data-kitchen-requirements]");
