@@ -914,6 +914,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  const extraCategories=["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"];
  const extraCategoryLabel=t=>t==="Guests"?"Additional Guests":t;
+ function guestExtraControl(x){
+  if(!x||x.category!=="Guests")return "";
+  if(x.guestApplication)return '<small>Applied · '+esc(x.guestApplication.changes.map(s=>s.session+" "+s.before+" → "+s.after).join(" · "))+'</small>';
+  if(x.client_status!=="Accepted"||x.units!==1)return "";
+  const sheet=state.sheet?.sheet,sessions=state.sheet?.source?.sessions||[];
+  if(!sheet||sheet.status!=="Draft"||sheet.plannerApproved||sheet.clientApproved)return '<small>Reopen or save Event Sheet to apply</small>';
+  if(!sessions.length)return '<small>No meal sessions available</small>';
+  return '<details class="raga-guest-allocation"><summary>Apply to meals</summary>'+sessions.map(s=>'<label><input type="checkbox" data-guest-meal value="'+esc(s.name)+'"> '+esc(s.name+" · "+s.pax+" → "+(Number(s.pax)+x.quantity))+'</label>').join("")+
+   '<button type="button" data-ops-action="apply-guest-extra">Apply guests</button></details>';
+ }
  function extraRow(x=null,category="Other"){
   const existing=!!x,editable=!existing||x.client_status!=="Accepted"&&x.billing_status==="Unbilled";
   const rowId=existing?x.id:"new-"+crypto.randomUUID();
@@ -931,7 +941,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td data-extra-total>'+cash(v.quantity*unit*v.unit_sale_pence)+(unit!==1?'<small title="Historical multiplier retained"> · Legacy calculation</small>':"")+'</td>'+
    '<td>'+(editable?'<select aria-label="VAT rate" name="vat">'+[2000,500,0].map(t=>opt(String(t),t/100+"%",String(v.vat_basis_points))).join("")+'</select>':esc(v.vat_basis_points/100+"%"))+'</td>'+
    '<td>'+(editable?'<input aria-label="Notes" name="note" maxlength="1000" value="'+esc(v.note||"")+'">':esc(v.note||""))+'</td>'+
-   '<td>'+esc(v.client_status)+'</td><td>'+esc(v.billing_status)+'</td><td>'+(existing?"":'<button type="button" data-ops-action="remove-extra-row">Remove</button>')+'</td></tr>';
+   '<td>'+esc(v.client_status)+'</td><td>'+esc(v.billing_status)+'</td><td>'+(existing?guestExtraControl(x):'<button type="button" data-ops-action="remove-extra-row">Remove</button>')+'</td></tr>';
  }
  function extraChargePanel(){
   const editable=!!state.sheet?.source;
@@ -1582,7 +1592,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode==="event"&&!state.eventQueue)void refreshInlineMenuSummary();
   if(state.mode==="event"&&!state.eventQueue)bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
   root.oninput=ev=>{
-   const extraRowElement=ev.target?.closest("[data-extra-row]");if(extraRowElement){updateExtraRow(extraRowElement);return;}
+   const extraRowElement=ev.target?.closest("[data-extra-row]");if(extraRowElement){if(!ev.target.hasAttribute("data-guest-meal"))updateExtraRow(extraRowElement);return;}
     if(ev.target?.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}
    if(ev.target?.hasAttribute("data-ops-dish-filter")){
     const row=ev.target.closest("[data-menu-row]");
@@ -1776,6 +1786,24 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(a.startsWith("queue-page:")){state.queuePage+=a.endsWith(":next")?1:-1;render();return;}
     if(a==="queue-open"||a==="queue-staffing"){const e=state.queueEvents.find(x=>x.id===b.dataset.eventId);if(!e)return;if(a==="queue-open"&&e.canEdit)await open("event",e.id);else if(a==="queue-staffing"&&canEventTask("staffing",e))await openEventTask("staffing",e);return;}
     if(a==="queue-create"&&state.queueCanCreate){state.eventQueue=false;state.eventId="";state.events=[];state.creatingEvent=true;state.createDraft=null;state.createOptions=null;await refresh();return;}
+    return;
+   }
+   if(a==="apply-guest-extra"){
+    if(busy)return;
+    const row=b.closest("[data-extra-row]"),extra=state.extras.find(x=>x.id===row?.dataset.extraRow),source=state.sheet?.source,sheet=state.sheet?.sheet;
+    if(!extra||extra.guestApplication||!source||!sheet)return;
+    const sessions=[...row.querySelectorAll("[data-guest-meal]:checked")].map(n=>n.value);
+    if(!sessions.length)throw Error("Select at least one applicable meal.");
+    const grid=row.closest('[data-ops-form="extras-grid"]');
+    if(grid&&extraEdits(grid).length)throw Error("Save all Extra Charges first.");
+    const preview=sessions.map(name=>{const s=source.sessions.find(x=>x.name===name);return name+": "+s.pax+" → "+(Number(s.pax)+extra.quantity);}).join("\n");
+    if(!window.confirm("Apply this accepted guest addition once? Check that these guests have not already been added manually. Save other Event Sheet edits first; continuing reloads the Event Sheet.\n\n"+preview))return;
+    const eventId=state.eventId,profile=getProfile(),root=host(),active=()=>state.eventId===eventId&&profile===getProfile()&&root===host();
+    busy=true;b.disabled=true;
+    try{
+     await call("/api/ops/finance/extras/"+encodeURIComponent(extra.id)+"/apply-guests","POST",{sessions,confirm:true,expectedExtraRevision:extra.revision,expectedSheetRevision:sheet.revision,expectedPlanningRevision:source.sharedTiming?.planningRevision});
+     if(active()){await loadEvents();await refresh();if(active())say("Additional guests applied. Review affected POs, staffing and dispatch before issue.",true);}
+    }finally{busy=false;b.disabled=false;}
     return;
    }
    if(["add-extra-row","add-extra-guests","remove-extra-row"].includes(a)){
