@@ -118,7 +118,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   select(k,["Breakfast + Lunch",...sessions]),{base:select(v.base,["No drinks","Soft Drink Package","Table Drink Package"]),alcohol:v.alcohol===true}
  ]));
  const cleanShifts=(rows,label,roles=[])=>array(rows,50).map(row=>{
-   const shift={label:txt(row.label,65)||label,count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5),...(row.agencyId?{agencyId:optionalKey(row.agencyId)}:{})};
+   const shift={label:txt(row.label,65)||label,...(row.description?{description:txt(row.description,240)}:{}),count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5),...(row.agencyId?{agencyId:optionalKey(row.agencyId)}:{})};
    const input=row.breakMinutes==null?{...shift,breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:{...shift,breakMinutes:row.breakMinutes};
    const pause=M.actualShift(input).breakMinutes;
    const scheduled=row.breakMinutes!=null&&(row.breakStart||row.breakEnd)?{breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:null;
