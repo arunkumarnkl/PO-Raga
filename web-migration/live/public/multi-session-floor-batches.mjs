@@ -71,3 +71,23 @@ export function breakfastOpeningTime(serving,settings={}){
  const start=n<t?e:a;
  return {reporting:[Math.floor(start/60),start%60].map(x=>String(x).padStart(2,"0")).join(":"),minutes:start,needsReview:start>=n};
 }
+
+// Opening-team suggestion for lunch/dinner only. Do not apply as a new arrival to an existing crew.
+export function mealOpeningTime({serving,style,setupWorkMinutes,availableSetupStaff},settings={}){
+ const {buffetMinimum=150,tableServiceMinimum=210}=settings;
+ const parse=s=>{if(typeof s!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(s))throw Error("Invalid meal timing");return Number(s.slice(0,2))*60+Number(s.slice(3));};
+ if(![buffetMinimum,tableServiceMinimum].every(n=>Number.isSafeInteger(n)&&n>0&&n<=1440&&n%30===0))throw Error("Invalid opening minimum");
+ const key=String(style||"").trim().toLowerCase();
+ const minimum=key==="buffet"?buffetMinimum:["table service","plated"].includes(key)?tableServiceMinimum:null;
+ if(minimum===null)throw Error("Confirm service style");
+ const n=parse(serving);
+ if(setupWorkMinutes!=null&&(!Number.isFinite(setupWorkMinutes)||setupWorkMinutes<0))throw Error("Invalid setup workload");
+ if(availableSetupStaff!=null&&(!Number.isSafeInteger(availableSetupStaff)||availableSetupStaff<0||availableSetupStaff>1000))throw Error("Invalid available setup staff");
+ const workloadKnown=setupWorkMinutes!=null&&availableSetupStaff!=null&&availableSetupStaff>0;
+ const workloadMinutes=workloadKnown?Math.ceil(setupWorkMinutes/availableSetupStaff/30)*30:null;
+ const lead=Math.max(minimum,workloadMinutes??minimum);
+ // Round reporting down, preserving at least the required setup window.
+ const start=Math.floor((n-lead)/30)*30;
+ const dayOffset=Math.floor(start/1440),clock=((start%1440)+1440)%1440;
+ return {reporting:[Math.floor(clock/60),clock%60].map(x=>String(x).padStart(2,"0")).join(":"),minutes:start,dayOffset,minimumSetupMinutes:minimum,workloadSetupMinutes:workloadMinutes,setupMinutes:n-start,needsReview:!workloadKnown||dayOffset!==0};
+}
