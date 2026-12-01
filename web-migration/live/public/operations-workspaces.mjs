@@ -64,7 +64,7 @@ const blueEvents=(data,id="")=>(data?.events||[]).filter(e=>(!id||e.id===id)&&(d
 const blueHalls=line=>(line?.halls||[]).map(h=>esc(h.hall)+" · "+esc(blueQty(h.qty))).join(" / ");
 const blueNote=s=>'<p class="ops-work-note">'+esc(s)+'</p>';
 const blueEdit=(data,row,e,line)=>{
- if(!e||!data.canEdit||(!data.catalog?.some(r=>r.id===row.id)&&line?.sourceQty==null))return '<strong>'+esc(blueQty(line?.qty))+'</strong>';
+ if(row.financeExtra||!e||!data.canEdit||(!data.catalog?.some(r=>r.id===row.id)&&line?.sourceQty==null))return '<strong>'+esc(blueQty(line?.qty))+'</strong>';
  return '<input class="ops-qty-input ops-blue-qty" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="—" data-blue-qty="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" value="'+esc(line?.qty??"")+'" aria-label="'+esc(row.name+" "+(e.no||e.id)+" final packing quantity")+'">'+
  (line?.manual||line?.staleOverride?'<small class="ops-blue-detail">Source: '+esc(blueQty(line.sourceQty))+' · '+(line.staleOverride?"Review edit":"Manual")+'</small><button type="button" data-ops-action="blue-reset-quantity" data-blue-item="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" title="Reset to source quantity">Reset</button>':"");
 };
@@ -82,6 +82,7 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
  let out='<section class="ops-work-panel ops-blue-dispatch"><div class="ops-work-panel-head"><h3>Blue Zone · Saved PO warehouse allocations</h3><span>'+positive+' allocated / '+rows.length+' items</span></div>'+
  blueNote("Saved PO quantities populate automatically. Edit final packing quantities here; source POs and supplier orders stay unchanged. Reset restores source demand. Blank means no allocation; stock picked and shortages are recalculated for Blue Zone. Yellow Zone items remain separate.")+
  '<div class="ops-work-actions">'+buttons([["blue-filter:all","All warehouse products",!allocatedOnly],["blue-filter:allocated","Allocated items only",allocatedOnly]])+'</div>';
+ for(const e of scope.filter(e=>e.financeWarnings?.length))out+=blueNote("Finance extra review required: "+e.financeWarnings.map(w=>w.name+" · "+w.status).join(" / "));
  const outdated=scope.filter(e=>["Needs review","Needs reprint"].includes(e.dispatch)||e.drinksPOStatus==="Needs review"||e.staleOverrides);
  if(outdated.length)out+='<div class="ops-blue-warning" role="alert"><strong>Warehouse dispatch review required</strong>'+outdated.map(e=>'<div>'+esc((e.no||e.id)+" · "+e.venue+" — "+(e.dispatch==="Needs reprint"?"Needs reprint: replace the previous packing sheet.":e.drinksPOStatus==="Needs review"?"Planning inputs changed: review and save the linked Drinks PO.":"Needs review: check the revised allocations and prepare again."))+'</div>').join("")+'</div>';
  for(const e of scope.filter(e=>e.staleOverrides))out+='<div class="ops-blue-warning" role="alert">'+esc((e.no||e.id)+" · "+e.staleOverrides+" manual packing adjustment(s) became outdated after a source change. Reset or re-enter the quantities before preparing.")+(data.canEdit?'<button type="button" data-ops-action="blue-reset-overrides" data-blue-event="'+esc(e.id)+'">Reset all event adjustments</button>':"")+'</div>';
@@ -115,6 +116,7 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
 }
 export function blueDispatchPrint(data,id=""){
  if(!data?.ok)throw Error("Load Blue Zone allocations before printing.");
+ if((data.events||[]).some(e=>(!id||e.id===id)&&e.financeWarnings?.length))throw Error("Review changed or outstanding Finance additions before printing.");
  if((data.events||[]).some(e=>(!id||e.id===id)&&e.staleOverrides))throw Error("Review outdated manual packing adjustments before printing.");
  const events=blueEvents(data,id);
  if(!events.length)throw Error("No Blue Zone items to print.");
@@ -1531,12 +1533,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     warehouseExtra.innerHTML='<h3>Post-contract extras · '+esc(zone)+' review</h3>'+table(["Item","Requested qty","Review qty","Unit","Hall","Status",""],data.rows.map(r=>{
      const saved=r.review||{},enabled=data.editable&&r.status==="Confirmed";
      return '<tr data-warehouse-finance-id="'+esc(r.extraId)+'"><td>'+esc(r.name)+'</td><td>'+esc(r.quantity)+'</td><td><input name="reviewQty" type="number" min="1" max="1000000" value="'+esc(saved.quantity??r.quantity)+'" '+(enabled?"":"disabled")+'></td><td><input name="reviewUnit" maxlength="32" value="'+esc(saved.unit||r.masterUnit||"")+'" placeholder="Unit" '+(enabled?(r.custom?"":"readonly"):"disabled")+'></td><td><select name="reviewHall" '+(enabled?"":"disabled")+'>'+opt("","Choose hall","")+(data.halls||[]).map(h=>opt(h,h,saved.hall||"")).join("")+'</select></td><td>'+esc(r.reviewStatus)+'</td><td>'+(enabled?'<button type="button" data-review-extra>Save review</button>':"")+'</td></tr>';
-    }))+'<p class="muted">Reviewed additions are held separately until dispatch quantity integration is enabled. Existing packing quantities and printed orders are unchanged.</p>';
+    }))+'<p class="muted">Reviewed Blue and Yellow additions appear as separate packing rows. Purple and Green remain in review only. Existing source PO quantities are unchanged.</p>';
     warehouseExtra.onclick=async ev=>{
      const button=ev.target.closest("[data-review-extra]");if(!button||!active())return;
      ev.stopPropagation();const tr=button.closest("tr"),r=data.rows.find(x=>x.extraId===tr.dataset.warehouseFinanceId);
      button.disabled=true;
-     try{await call("/api/ops/warehouse/finance-extras","POST",{eventId:id,zone,extraId:r.extraId,sourceRevision:r.revision,expectedRevision:r.review?.reviewRevision||0,quantity:Number(tr.querySelector('[name="reviewQty"]').value),unit:tr.querySelector('[name="reviewUnit"]').value,hall:tr.querySelector('[name="reviewHall"]').value});await renderReview();}
+     try{await call("/api/ops/warehouse/finance-extras","POST",{eventId:id,zone,extraId:r.extraId,sourceRevision:r.revision,expectedRevision:r.review?.reviewRevision||0,quantity:Number(tr.querySelector('[name="reviewQty"]').value),unit:tr.querySelector('[name="reviewUnit"]').value,hall:tr.querySelector('[name="reviewHall"]').value});await refresh();}
      catch(error){if(active()){showError(error);button.disabled=false;}}
     };
    };
@@ -2083,7 +2085,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const root=host()?.querySelector(".ops-print-root");
     if(!root)throw Error("Print area unavailable.");
     const selected=state.yellowWeek.events?.filter(e=>e.id===state.eventId)||[];if(!selected.length)throw Error("Select an event first.");
-    root.innerHTML=yellowPrintMarkup({...state.yellowWeek,events:selected});window.print();return;
+    const latest=await call("/api/ops/yellow/week?week="+encodeURIComponent(state.week));
+    if(latest.events?.find(e=>e.id===state.eventId)?.yellowFinanceWarnings?.length)throw Error("Review Finance additions before printing.");
+    if(JSON.stringify(latest.rows)!==JSON.stringify(state.yellowWeek.rows)){state.yellowWeek=latest;render();throw Error("Yellow quantities changed. Review the updated list before printing.");}
+    root.innerHTML=yellowPrintMarkup({...latest,events:selected});window.print();return;
    }
    if(a.startsWith("yellow-edit:")){
     const id=a.slice("yellow-edit:".length),item=state.yellowEvent?.items?.find(x=>x.id===id);
