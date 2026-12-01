@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {eventToDrinksPOSelections,linkedEventPOContext} from "../public/po-linked-prefill.mjs";
 import {defaultCCLGLogistics,deliveryBeforeEventArrival} from "../public/cclg-engine.mjs";
+import {validatePlan} from "../po-api.mjs";
 import {tableDrinkAdjustments} from "../po-engine.mjs";
 import {normaliseTableDrinkAdditions} from "../public/drinks-package-rules.mjs";
 
@@ -126,4 +127,24 @@ test("Planning routes linked POs directly, while standalone POs remain separate"
  assert.match(drinks,/eventToDrinksPOSelections\(e,options\|\|\{\}\)/);
  assert.match(drinks,/linkedPrefillWarnings/);
  assert.match(drinks,/context\.order\.stale&&context\.order\.status==="Draft"/);
+});
+
+test("Multiple distinct table juices keep the single-meal default empty in every order",()=>{
+ const catalog=["Orange","Apple","Mango"].map(name=>({name,id:name,category:"Juices"}));
+ for(const names of [["Orange","Apple","Mango"],["Mango","Apple","Orange"],["Apple","Orange"],["Apple","Orange","Apple"]]){
+  const event={drinkPackages:{
+   "Breakfast + Lunch":{selected:{juices:names}},
+   Dinner:{selected:{juices:["Orange","Orange"]}}
+  }};
+  const p=eventToDrinksPOSelections(event,{catalog,juices:catalog});
+  assert.deepEqual(p.juiceIds,{Dinner:"Orange"});
+  assert.deepEqual(p.multipleJuiceMeals,["Breakfast","Lunch"]);
+  assert.equal(p.warnings.length,2);
+ }
+});
+
+test("Saved PO validation preserves an empty juice choice and legacy missing meals",()=>{
+ const saved=validatePlan({juiceIds:{Lunch:"",Dinner:"13"}});
+ assert.deepEqual(saved.juiceIds,{Lunch:"",Dinner:"13"});
+ assert.deepEqual(validatePlan(JSON.parse(JSON.stringify(saved))).juiceIds,saved.juiceIds);
 });

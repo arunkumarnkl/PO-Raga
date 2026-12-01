@@ -339,7 +339,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   for(const [meal,id] of [["Breakfast","po-bt"],["Lunch","po-lt"],["Dinner","po-dt"]])if(value(id)!=="")tables[meal]=number(id);
   return {...(planningContext&&planningContext.event&&(!planningContext.order?.stale||planningContext.apply)?{planningEventId:planningContext.event.id,planningInputStamp:planningContext.stamp}:{}),...(priorEventName?{eventName:priorEventName}:{}),review:{drinksNone,juices:reviewedJuices,tables:reviewedTables,water:waterChoice()},eventNumber:value("po-event-no").trim(),guestsPerTable:number("po-guests-per-table"),manualItems,tableDrinkAdditions,eventDate:value("po-date"),deliveryDate:value("po-delivery-date"),deliveryTime:deliveryTime(),venue:value("po-venue").trim(),
    contactOnDayId:contactId,contactOnDayName:value("po-contact-name").trim(),contactOnDayPhone:value("po-contact-phone").trim(),deliveryAddress:value("po-delivery-address").trim(),
-   guests,tables,juiceIds:Object.fromEntries(MEALS.map(meal=>[meal,value("po-juice-"+meal)]).filter(([,id])=>id)),smallWater:$("po-small-water").checked,mealPackages:Object.fromEntries(MEALS.map(meal=>[meal,packageMode(meal)])),softPackage:value("po-soft"),
+   guests,tables,juiceIds:Object.fromEntries(MEALS.map(meal=>[meal,value("po-juice-"+meal)])),smallWater:$("po-small-water").checked,mealPackages:Object.fromEntries(MEALS.map(meal=>[meal,packageMode(meal)])),softPackage:value("po-soft"),
    mixerPackage:value("po-mixers"),...(value("po-alcohol-guests")!==""?{alcoholGuests:number("po-alcohol-guests")}:{}),alcoholPackage:value("po-alcohol-enabled")==="yes",
    halls:hallValues(),drinks,alcohol,mealColumnOverrides,mealOverrides,componentOverrides,quantityOverrides,sourceOverrides,sourceAllocation};
  }
@@ -1166,14 +1166,6 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    const mode=p.mealPackages?.[meal]||(p.softPackage==="None"?"None":"Full");
    $("po-soft-"+meal).value=mode==="Full"?"yes":"no";
    $("po-table-only-"+meal).value=mode==="TableOnly"?"yes":"no";
-   const juice=String(prefilled.juiceIds[meal]||"");
-   const drop=$("po-juice-"+meal);
-   if(juice&&drop&&[...drop.options].some(x=>x.value===juice)){
-    drop.value=juice;reviewedJuices[meal]=juice;
-   }else if(!juice&&mode!=="None"&&drop?.value){
-    // The Admin default is already a verified PO rule choice.
-    reviewedJuices[meal]=drop.value;
-   }
   }
   $("po-alcohol-enabled").value=p.alcoholPackage?"yes":"no";$("po-alcohol-guests").value=p.alcoholGuests??"";
   $("po-small-water").checked=p.review?.water==="yes"||!!p.smallWater;
@@ -1182,7 +1174,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
   endDrinkEdit();
   for(const meal of MEALS){
    const select=$("po-juice-"+meal);
-   const requested=String(p.juiceIds?.[meal]||options?.defaults?.juiceIds?.[meal]||"");
+   const requested=String(p.juiceIds?.[meal]??options?.defaults?.juiceIds?.[meal]??"");
    if([...select.options].some(opt=>opt.value===requested))select.value=requested;
   }
   for(const session of hallFields)$("po-hall-"+session).value=p.halls?.[session]||"";updateHallControls();
@@ -1531,6 +1523,16 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning}){
    if(mode!==packageMode(meal))delete reviewedJuices[meal];
    $("po-soft-"+meal).value=mode==="Full"?"yes":"no";
    $("po-table-only-"+meal).value=mode==="TableOnly"?"yes":"no";
+   const drop=$("po-juice-"+meal);
+   if(prefilled.multipleJuiceMeals.includes(meal)){
+    drop.value="";
+    delete reviewedJuices[meal];
+   }else if(prefilled.juiceIds[meal]){
+    drop.value=prefilled.juiceIds[meal];
+    reviewedJuices[meal]=drop.value;
+   }else if(mode!=="None"&&drop.value){
+    reviewedJuices[meal]=drop.value;
+   }
   }
   const alcPax=e.sessions.filter(x=>e.drinkPackages?.[packageKey(x.name)]?.alcohol).map(x=>x.pax);
   $("po-alcohol-enabled").value=alcPax.length?"yes":"no";

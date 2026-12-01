@@ -11,6 +11,7 @@ const labelFor=(group,name)=>group+" | "+name;
 export function eventToDrinksPOSelections(event={},options={}){
  const packages=event.drinkPackages||{},alcoholOptions=options.alcohol||[],catalog=options.catalog||[],juices=options.juices||[];
  const warnings=[],matched=[],alcohol=[],recipeChoices=[],juiceIds={},unmapped=[],tableDrinkAdditions=[];
+ const multipleJuiceMeals=new Set();
  const wineTableIds=new Set();
  for(const [session,pkg] of Object.entries(packages)){
   for(const row of pkg?.tableAdditions||[]){
@@ -43,7 +44,8 @@ export function eventToDrinksPOSelections(event={},options={}){
       if(!["Breakfast","Lunch","Dinner"].includes(meal))continue;
       const valid=juices.some(item=>key(item.id)===key(found.id));
       if(!valid){warnings.push(meal+": "+name+" is not available in the PO table-juice choices.");continue;}
-      if(juiceIds[meal]&&juiceIds[meal]!==key(found.id)){delete juiceIds[meal];warnings.push(meal+": multiple juice choices require table drink item lines, not one default table-juice ID.");continue;}
+      if(multipleJuiceMeals.has(meal))continue;
+      if(juiceIds[meal]&&juiceIds[meal]!==key(found.id)){multipleJuiceMeals.add(meal);delete juiceIds[meal];warnings.push(meal+": multiple juice choices require table drink item lines, not one default table-juice ID.");continue;}
       juiceIds[meal]=key(found.id);
      }
     }
@@ -69,7 +71,7 @@ export function eventToDrinksPOSelections(event={},options={}){
   if(!Object.values(packages).some(x=>x?.alcohol)){warnings.push("Table wine #"+id+" requires an alcohol package.");continue;}
   warnings.push("Table wine #"+id+" is not a selected alcohol-package wine; confirm it before adding demand.");
  }
- return {alcohol,juiceIds,tableDrinkAdditions,matched,recipeChoices,unmapped,warnings};
+ return {alcohol,juiceIds,multipleJuiceMeals:[...multipleJuiceMeals],tableDrinkAdditions,matched,recipeChoices,unmapped,warnings};
 }
 export function linkedEventPOContext(event={},venue={},people=[]){
  const contact=people.find(x=>key(x.id)===key(event.dayContactId||event.plannerId));
