@@ -278,6 +278,17 @@
     for(const [eventId,line] of Object.entries(r.by||{}))current.byEvent[eventId]=(current.byEvent[eventId]||0)+line.qty*Math.max(1,Number(r.item.pack)||1);
     totals.set(id,current);
    }
+   // Finance additions already reviewed for dispatch contribute once, using
+   // exact product ID and piece quantity. Do not use description matching.
+   const eventIds=new Set(eventList(state,plan).map(e=>e.id)),seenExtras=new Set();
+   for(const x of state.financeInventory?.demand||[]){
+    if(!eventIds.has(x.eventId)||!Object.hasOwn(inventory,x.productId)||!Number.isSafeInteger(x.quantity)||x.quantity<=0||seenExtras.has(x.extraId))continue;
+    seenExtras.add(x.extraId);
+    const p=inventory[x.productId],current=totals.get(x.productId)||{id:x.productId,name:p.name,available:p.qty,required:0,byEvent:{}};
+    current.required+=x.quantity;current.financeRequired=(current.financeRequired||0)+x.quantity;
+    current.byEvent[x.eventId]=(current.byEvent[x.eventId]||0)+x.quantity;
+    totals.set(x.productId,current);
+   }
    return [...totals.values()].filter(x=>x.required>x.available).map(x=>({...x,shortage:x.required-x.available})).sort((a,b)=>a.name.localeCompare(b.name));
   }
   const stockCategory=category=>({
