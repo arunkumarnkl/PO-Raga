@@ -2222,6 +2222,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
          busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-profile',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,selected,confirm:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){showError(e);}finally{busy=false;apply.disabled=false;}
         };
        }
+       if(receipt.guestCommercialReview){
+        const p=document.createElement('p');p.textContent='Guest numbers: commercial review required. Use Extra Charges for accepted additional guests; reductions require an agreed amendment.';region.append(p);
+       }
+       if(receipt.canApplyGuests){
+        const card=document.createElement('section');card.className='raga-client-preview-section';const h=document.createElement('h3');h.textContent='Review guest numbers';card.append(h);
+        const choices=[];for(const change of receipt.proposals.guestCounts){const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=true;choices.push({index:change.sessionIndex,check});label.append(check,document.createTextNode(' '+[change.name,change.hall].filter(Boolean).join(' · ')+': '+change.previous+' → '+change.requested+' guests'));card.append(label);}
+        const apply=document.createElement('button');apply.type='button';apply.textContent='Apply guest numbers';card.append(apply);region.append(card);
+        apply.onclick=async()=>{if(busy||state.eventId!==id||!card.isConnected)return;const selected=choices.filter(x=>x.check.checked).map(x=>x.index);if(!selected.length){say('Select at least one meal session.',true);return;}if(!window.confirm('Confirm these guest changes have been commercially reviewed and do not require an additional charge or contract amendment. Save other Event Sheet edits first. Planning, staffing and POs will require review.'))return;
+         busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-guests',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,selected,confirm:true,commercialReviewed:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){showError(e);}finally{busy=false;apply.disabled=false;}
+        };
+       }
        if(receipt.canApplyFood){
         const card=document.createElement('section');card.className='raga-client-preview-section';const heading=document.createElement('h3');heading.textContent='Review food selections';card.append(heading);
         for(const change of [...(receipt.proposals.selection.remove||[]).map(x=>({...x,action:'Remove'})),...(receipt.proposals.selection.add||[]).map(x=>({...x,action:'Add'}))]){const p=document.createElement('p');p.textContent=[change.action,change.meal,change.course,change.name,...(change.action==='Add'?['Declared: '+(change.declared?.join(', ')||'Verify with catering team'),'May contain: '+(change.may?.join(', ')||'Verify with catering team'),change.dietary]:[])].filter(Boolean).join(' · ');card.append(p);}
