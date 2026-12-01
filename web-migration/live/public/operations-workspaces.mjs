@@ -423,6 +423,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    return out+blueDispatchMarkup(state.blueData,state.view,state.eventId,"",state.page,!!state.blueAllocatedOnly);
   }
   out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise input",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["zone-save","Save selected event",false],["print-a3","Print selected event A3",false]])+'<strong class="ops-status-code">'+esc(state.zoneReview?.status||"N")+'</strong></div>';
+  if(state.zoneReview?.needsReprint)out+=notes("Needs reprint · preparation quantities changed since the last print.");
   if(state.zoneReview?.missing?.length||state.zoneReview?.conflict?.length)out+=notes("Review required: "+[...(state.zoneReview.missing||[]),...(state.zoneReview.conflict||[])].join(", "));
   out+='<div class="ops-work-tools"><span>'+count+" "+(state.zone==="GREEN"?"food-prep":"kitchen equipment")+' items · All manual quantities</span></div>';
   const rows=items(),grouped=dispatchGroups(rows,"department");
@@ -431,7 +432,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const es=eventsThisWeek().slice(state.page*6,(state.page+1)*6),headers=["Kitchen ID","Item name","Unit",...es.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5))];
    const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+'</tr>')]);
    out+=table(headers,body,"ops-weekly-matrix")+'<div class="ops-work-actions">'+buttons([["prev-page","Previous six events",false],["next-page","Next six events",false]])+'</div>';
-   return out+notes("Only combined quantities appear in the weekly matrix. Porters tick blank squares on the printed A3 sheet.");
+   return out+'<section data-finance-zone-week></section>'+notes("Only combined quantities appear in the weekly matrix. Porters tick blank squares on the printed A3 sheet.");
   }
   if(!state.eventId||!event())return out;
   const ss=event().sessions||[];
@@ -455,13 +456,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   });
   out+='<section class="ops-work-panel"><div class="ops-work-panel-head"><h3>'+esc(state.zone==="GREEN"?"Food Preparation":"Kitchen Equipment")+'</h3></div>'+
    table(headings,body,"ops-kitchen-entry")+
+   ((data.financeDispatch?.[state.zone]?.allocations||[]).length?'<h3>Finance additions</h3>'+table(["Item","Unit","Hall","Combined qty"],data.financeDispatch[state.zone].allocations.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td><td>'+esc(r.hall)+'</td><td>'+esc(r.quantity)+'</td></tr>')):"")+
    notes("Blank = not entered. Zero = explicitly none. Purple Zone pack overrides require a reason. No Porter tick controls appear in the app.")+'</section>';
   return out;
  }
  async function fillWeek(){
   const es=eventsThisWeek().slice(state.page*6,(state.page+1)*6),root=host(),profile=getProfile(),layout=root?.firstElementChild;
-  const all=await Promise.all(es.map(e=>call("/api/ops/kitchen/event/"+encodeURIComponent(e.id)).catch(()=>({quantities:[],packs:[]}))));
+  const zone=state.zone;
+  const all=await Promise.all(es.map(e=>call("/api/ops/kitchen/event/"+encodeURIComponent(e.id)).catch(()=>({quantities:[],packs:[],unavailable:true}))));
   if(!root||root.hidden||root!==host()||root.firstElementChild!==layout||profile!==getProfile())return;
+  if(state.zone!==zone)return;
+  const extraWeek=root.querySelector("[data-finance-zone-week]");
+  if(extraWeek){
+   const rows=new Map();
+   all.forEach((d,i)=>{for(const a of d.financeDispatch?.[zone]?.allocations||[]){const r=rows.get(a.id)||{name:a.name,unit:a.unit,values:{}};r.values[es[i].id]=a;rows.set(a.id,r);}});
+   const warnings=all.flatMap((d,i)=>d.unavailable?[compactDispatchEventHeader(es[i])+" · quantities unavailable"]:(d.financeDispatch?.[zone]?.warnings||[]).map(w=>compactDispatchEventHeader(es[i])+" · "+w.name+" · "+w.status));
+   extraWeek.innerHTML=(rows.size?'<h3>Finance additions</h3>'+table(["Item","Unit",...es.map(compactDispatchEventHeader),"Combined qty"],[...rows.values()].map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td>'+es.map(e=>'<td>'+esc(r.values[e.id]?.quantity??"—")+(r.values[e.id]?'<small> · '+esc(r.values[e.id].hall)+'</small>':"")+'</td>').join("")+'<td>'+esc(Object.values(r.values).reduce((n,a)=>n+a.quantity,0))+'</td></tr>')):"")+(warnings.length?notes(warnings.join(" | ")):"");
+  }
   const departmentItems=items();
   const cells=new Map([...root.querySelectorAll("[data-ops-total]")].map(el=>[el.dataset.opsTotal,el]));
   for(let k=0;k<es.length;k++){
@@ -504,6 +515,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     }
    }
   }
+  const extraRows=data.get(id)?.financeDispatch?.[zone]?.allocations||[];
+  for(let offset=0;offset<extraRows.length;offset+=30){const part=extraRows.slice(offset,offset+30);markup+='<section class="ops-a3-page"><header><strong>Ragasaan · '+esc(zone)+' Zone — Finance additions</strong><span>'+esc(es[0].date)+' · '+esc(es[0].venue)+'</span></header>'+table(["Product name","Unit","Hall","Packing qty"],part.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td><td>'+esc(r.hall)+'</td><td class="num"><strong>'+esc(r.quantity)+'</strong> <span class="ops-porter-square" aria-label="Manual check"></span></td></tr>'),"ops-a3-table")+'<footer>Packing list prepared by: ___________________</footer></section>';}
   const latest=await call(path);if(latest.fingerprint!==review.fingerprint||!["Y","PE"].includes(latest.status)||state.eventId!==id||state.zone!==zone||profile!==getProfile()||root!==host()||root.hidden)throw Error("Packing data changed. Refresh and review before printing.");
   const printRoot=root.querySelector(".ops-print-root");printRoot.innerHTML=markup;
   window.print();
@@ -1533,7 +1546,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     warehouseExtra.innerHTML='<h3>Post-contract extras · '+esc(zone)+' review</h3>'+table(["Item","Requested qty","Review qty","Unit","Hall","Status",""],data.rows.map(r=>{
      const saved=r.review||{},enabled=data.editable&&r.status==="Confirmed";
      return '<tr data-warehouse-finance-id="'+esc(r.extraId)+'"><td>'+esc(r.name)+'</td><td>'+esc(r.quantity)+'</td><td><input name="reviewQty" type="number" min="1" max="1000000" value="'+esc(saved.quantity??r.quantity)+'" '+(enabled?"":"disabled")+'></td><td><input name="reviewUnit" maxlength="32" value="'+esc(saved.unit||r.masterUnit||"")+'" placeholder="Unit" '+(enabled?(r.custom?"":"readonly"):"disabled")+'></td><td><select name="reviewHall" '+(enabled?"":"disabled")+'>'+opt("","Choose hall","")+(data.halls||[]).map(h=>opt(h,h,saved.hall||"")).join("")+'</select></td><td>'+esc(r.reviewStatus)+'</td><td>'+(enabled?'<button type="button" data-review-extra>Save review</button>':"")+'</td></tr>';
-    }))+'<p class="muted">Reviewed Blue and Yellow additions appear as separate packing rows. Purple and Green remain in review only. Existing source PO quantities are unchanged.</p>';
+    }))+'<p class="muted">Reviewed additions appear as separate packing rows in the relevant zone. Existing source PO quantities are unchanged.</p>';
     warehouseExtra.onclick=async ev=>{
      const button=ev.target.closest("[data-review-extra]");if(!button||!active())return;
      ev.stopPropagation();const tr=button.closest("tr"),r=data.rows.find(x=>x.extraId===tr.dataset.warehouseFinanceId);
