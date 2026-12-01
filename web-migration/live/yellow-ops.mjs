@@ -75,9 +75,9 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    }))};
   });
   const fromPO=(base.yellowRows||[]).map(row=>({
-   id:row.id,name:row.name,category:row.yellowCategory,unit:row.unit,source:"Saved PO",
+   id:row.id,name:row.name,category:row.yellowCategory,unit:row.unit,source:row.financeExtra?"Finance extra":"Saved PO",
    events:Object.fromEntries(Object.entries(row.events||{}).map(([eventId,x])=>[eventId,{qty:x.qty??null,halls:x.halls||[]}])),
-   possibleDuplicate:catalog.some(item=>yellowRowConflict(item,{name:row.name}))
+   possibleDuplicate:!row.financeExtra&&catalog.some(item=>yellowRowConflict(item,{name:row.name}))
   }));
   const handovers=await Promise.all(base.events.map(e=>db.prepare(
    "SELECT status FROM ops_blue_accessory_handover WHERE event_id=?").bind(e.id).first()));
