@@ -74,15 +74,15 @@ async function removedSupplierNotices(db,record,snapshot,masters,routes){
   const vendor=masters.vendors.find(v=>String(v.id)===vendorId),to=vendorMailGroup(vendor,routes);
   if(!to||to!==prior.to)continue;
   const diff=supplierRevision(null,prior);
-  corrections.push({vendorId,vendor:vendor.vendor_name,to,subject:"CANCEL · Drinks PO "+record.po_number+" · "+record.venue,body:"Cancel the previous Drinks PO "+record.po_number+" for "+prior.snapshot.venue+" ("+prior.snapshot.date+").\\n\\n"+diff.removed.map(x=>"- "+x).join("\\n"),supplierSnapshot:{orderId:record.id,kind:"Drinks",key,to,next:null},previousKey:prior.dispatchKey});
+  corrections.push({vendorId,vendor:vendor.vendor_name,to,subject:"CANCEL · Drinks PO "+record.po_number+" · "+record.venue,body:"Cancel the previous Drinks PO "+record.po_number+" for "+prior.snapshot.venue+" ("+prior.snapshot.date+").\n\n"+diff.removed.map(x=>"- "+x).join("\n"),supplierSnapshot:{orderId:record.id,kind:"Drinks",key,to,next:null},previousKey:prior.dispatchKey});
  }
- if(!changes.length)return corrections;
+ if(!changes.length)return Promise.all(corrections.map(async d=>({...d,correctionKey:await sha256Hex(JSON.stringify(d))})));
  // For a historical generic route, identify the actual previously emailed supplier.
- const issued=await db.prepare("SELECT dispatch_key FROM po_mail_dispatch WHERE state='submitted' AND CASE WHEN json_valid(dispatch_key) THEN json_extract(dispatch_key,'$[0]')=? ELSE 0 END").bind(record.id).all();
- const previous=new Map();
+ const issued=await db.prepare("SELECT dispatch_key,recipients FROM po_mail_dispatch WHERE state='submitted' AND CASE WHEN json_valid(dispatch_key) THEN json_extract(dispatch_key,'$[0]')=? ELSE 0 END").bind(record.id).all();
+ const previous=new Map(),previousRecipients=new Map();
  for(const r of issued.results||[]){
   const [, ,source,id]=JSON.parse(r.dispatch_key);
-  if(id){if(!previous.has(source))previous.set(source,new Set());previous.get(source).add(String(id));}
+  if(id){if(!previous.has(source))previous.set(source,new Set());previous.get(source).add(String(id));previousRecipients.set(JSON.stringify([source,String(id)]),r.recipients);}
  }
  const active=new Set((snapshot.order||[]).map(x=>x.source)),grouped=new Map();
  for(const item of changes)for(const source of item.fromSources||[]){
@@ -90,13 +90,13 @@ async function removedSupplierNotices(db,record,snapshot,masters,routes){
   const id=namedVendorId(source),confirmed=previous.get(source)||new Set();
   for(const v of masters.vendors.filter(v=>id?String(v.id)===id:confirmed.has(String(v.id)))){
    const key=String(v.id),to=vendorMailGroup(v,routes);
-   if(!to||!confirmed.has(key)||history.history.has(JSON.stringify([source,key]))||active.has("vendor:"+key)||[...active].some(s=>previous.get(s)?.has(key)))continue;
+   if(!to||!confirmed.has(key)||previousRecipients.get(JSON.stringify([source,key]))!==to||history.history.has(JSON.stringify([source,key]))||active.has("vendor:"+key)||[...active].some(s=>previous.get(s)?.has(key)))continue;
    const entry=grouped.get(key)||{vendorId:key,vendor:v.vendor_name,to,items:new Set()};
    entry.items.add(item.name);grouped.set(key,entry);
   }
  }
- return [...corrections,...[...grouped.values()].map(({items,...entry})=>({...entry,subject:"Order correction · "+record.po_number+" · "+record.venue,
-  body:"Please remove these items from your previous order "+record.po_number+" for "+record.venue+" ("+record.event_date+").\n\n"+[...items].map(x=>"- "+x).join("\n")}))];
+ return Promise.all([...corrections,...[...grouped.values()].map(({items,...entry})=>({...entry,subject:"Order correction · "+record.po_number+" · "+record.venue,
+  body:"Please remove these items from your previous order "+record.po_number+" for "+record.venue+" ("+record.event_date+").\n\n"+[...items].map(x=>"- "+x).join("\n")}))].map(async d=>({...d,correctionKey:await sha256Hex(JSON.stringify(d))})));
 }
 // Compare saved warehouse allocations, not supplier prices or unsaved calculations.
 // Keep units, destinations, quantities and hall breakdown in the comparison.
@@ -322,7 +322,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
   const snapshot=JSON.parse(record.snapshot_json);
   const routes=await getLiveMailSettings(env);
-  const draft=(await removedSupplierNotices(env.DB,record,snapshot,await exportMasters(env.DB),routes)).find(x=>x.vendorId===input.vendorId&&x.to===input.recipients);
+  const draft=(await removedSupplierNotices(env.DB,record,snapshot,await exportMasters(env.DB),routes)).find(x=>x.vendorId===input.vendorId&&x.to===input.recipients&&x.correctionKey===input.correctionKey);
   if(!draft)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
   const dispatchKey="routing-update:"+await sha256Hex(JSON.stringify([id,draft.vendorId,draft.to,draft.body,draft.previousKey||""]));
   try{await stageSupplierMailSnapshot(env.DB,dispatchKey,draft.supplierSnapshot);await sendRoutedMail(env,{kind:"drinks",dispatchKey,...draft,from:routes.gmailSender,replyTo:routes.poFrom,actor:session.id});}
