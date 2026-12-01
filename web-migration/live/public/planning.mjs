@@ -2,6 +2,7 @@ import {eventPackageRows} from "./drinks-package-master.mjs";
 const EVENT_TYPES=["Wedding","Sangeet","Gala Dinner","Corporate Event","Birthday Party","Business Lunch","House Party","Engagement","Awards Ceremony","Anniversary","Private Dining","Festival / Cultural Event","Other"];
 import "./planning-engine.mjs";
 import "./planning-method.mjs";
+import {buildEventFloorPlan} from "./multi-session-floor-batches.mjs";
 import "./planning-import.mjs";
 import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
 import {REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents,renderGroupedReport} from "./planning-report.mjs";
@@ -1160,6 +1161,16 @@ function staffTimingProjection(state,event){
  });
  return {roles,sessions};
 }
+function batchPlanHTML(state,event){
+ let result;try{result=buildEventFloorPlan(state,event,M);}catch(error){return '<p class="notice">'+html(error.message)+'</p>';}
+ if(!result.enabled)return "";
+ const clock=n=>String(Math.floor(n%1440/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0")+(n>=1440?" +1d":"");
+ return '<h4>Suggested floor staff batches</h4>'+
+ (result.shifts.length?table(["Qty","Reporting","Finish","Break","Labour hrs"],result.shifts.map(r=>"<tr>"+[r.count,clock(r.start),clock(r.end),r.breakStart==null?"—":clock(r.breakStart)+"–"+clock(r.breakStart+r.breakMinutes),(r.paidMinutes/60).toFixed(2)].map(v=>'<td style="color:#b91c1c">'+html(v)+'</td>').join("")+"</tr>").join("")):"")+
+ (result.warnings.length?'<p class="notice">'+html(result.warnings.join(" · "))+'</p>':"")+
+ (result.shortages.length?'<p class="notice">'+html(result.shortages.map(r=>clock(r.start)+"–"+clock(r.end)+": "+r.missing+" short").join(" · "))+'</p>':"")+
+ (result.shifts.length?'<p>Suggested labour: '+html((result.paidMinutes/60).toFixed(2))+' hrs · Saved shifts unchanged.</p>':"");
+}
 function staffTimingProjectionHTML(state,event,ratioExpanded=false){
  const projection=staffTimingProjection(state,event);
  const clock=x=>html(x||"Not set"),duration=n=>n==null?"Needs timings":hour(n/60)+" hrs";
@@ -1177,6 +1188,7 @@ function staffTimingProjectionHTML(state,event,ratioExpanded=false){
  return '<div class="tools"><button type="button" data-staff-ratios aria-expanded="'+ratioExpanded+'" class="quiet">'+(ratioExpanded?"Hide ratios":"Ratios ▸")+'</button></div>'+
  '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr><th>Session</th><th>Start</th><th>Finish</th><th>Duration</th><th class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>Basis</th><th class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>Staff ratio</th><th>Suggested staff</th></tr></thead><tbody>'+
  sessionRows.map(r=>{const rows=ratios.filter(x=>x.session===r.name);return rows.length?rows.map(x=>rowHTML(r,x)).join(""):rowHTML(r,null);}).join("")+'</tbody></table></div>'+
+ batchPlanHTML(state,event)+
  (calc.missing.length?'<p class="muted">'+html(calc.missing.join(" · "))+'</p>':"")+
  (event.waiterShifts?.length&&ratios.some(x=>event.calc?.[x.ratioKey])?'<p class="muted">Ratio override: review saved shifts against updated staffing suggestions.</p>':"")+
 
@@ -1836,13 +1848,18 @@ function gridSettings(){
 function matrixSettings(){
  const groups=new Map();
  for(const [key,value] of Object.entries(M.cleanStaffMatrix(state.staffMatrix))){
-  if(key==="ratioOptions")continue;
+  if(key==="ratioOptions"||key==="batchSettings")continue;
   const group=/bar/i.test(key)?"Bar staffing":/floor|waiter/i.test(key)?"Floor staffing":/break|shift|setup|close/i.test(key)?"Shifts and timing":"General thresholds";
   if(!groups.has(group))groups.set(group,[]);
   groups.get(group).push([key,value]);
  }
+ const batch=M.cleanBatchSettings(state.staffMatrix?.batchSettings||{});
+ const transportText=rows=>rows.map(r=>String(Math.floor(r.time/60)).padStart(2,"0")+":"+String(r.time%60).padStart(2,"0")+"="+r.capacity).join(", ");
+ const batchRows=[["Opening team capacity","openingStaff"],["Setup staff-minutes / buffet guest","guestSetupMinutes"],["Clearance staff-minutes / buffet guest","guestClosingMinutes"],["Short break (minutes)","minimumBreak"],["Maximum continuous minutes","maxContinuous"],["Maximum shift span (minutes)","maxSpan"],["Maximum paid minutes","maxPaid"]];
+ const batchTable='<label><input type="checkbox" name="batchEnabled" '+(batch.enabled?"checked":"")+'> Enable floor batch suggestions</label>'+table(["Rule","Value"],batchRows.map(([label,key])=>"<tr>"+td(html(label))+td('<input style="border:0;background:transparent" type="number" min="0" step="any" name="batch'+key+'" value="'+html(batch[key]??"")+'">')+"</tr>").join(""))+
+ table(["Transport","Time=capacity (comma separated; 24:30 means next day)"],["arrivals","departures"].map(key=>"<tr>"+td(html(key))+td('<input style="border:0;background:transparent;width:100%" name="batch'+key+'" value="'+html(transportText(batch[key]))+'">')+"</tr>").join(""));
  const ratioTable=table(["Session","Guest ratios","Table ratios"],["Breakfast","Lunch","Reception","Dinner"].map(session=>"<tr>"+td(html(session))+["guests","tables"].map(basis=>td('<input type="text" name="'+html(M.staffRatioKey(session,basis))+'" aria-label="'+html(session+" "+basis+" ratios")+'" value="'+html(M.sessionStaffRatioOptions(state.staffMatrix,session,basis).join(", "))+'" style="border:0;background:transparent;width:100%" required>')).join("")+"</tr>").join(""),"compact-matrix");
- return `<h2>Staffing calculation matrix</h2><p class="muted">Formula suggestions are confirmed per event.</p><form id="matrix-settings"><div class="matrix-settings-grid">${[...groups].map(([group,rows])=>`<section><h3>${html(group)}</h3>${table(["Rule","Value"],rows.map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="${key.endsWith("Ratio")?"0.01":"1"}" min="0" required>`)}</tr>`).join(""),"compact-matrix")}</section>`).join("")}</div><h3>Session ratio options</h3>${ratioTable}<div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
+ return `<h2>Staffing calculation matrix</h2><p class="muted">Formula suggestions are confirmed per event.</p><form id="matrix-settings"><div class="matrix-settings-grid">${[...groups].map(([group,rows])=>`<section><h3>${html(group)}</h3>${table(["Rule","Value"],rows.map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="${key.endsWith("Ratio")?"0.01":"1"}" min="0" required>`)}</tr>`).join(""),"compact-matrix")}</section>`).join("")}</div><h3>Session ratio options</h3>${ratioTable}<h3>Transport &amp; shift optimisation</h3>${batchTable}<div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
 }
 const formulaScope={style:"Buffet",session:"Dinner",course:"",item:"C103"};
 const formulaKey=()=>cclgRuleKey(formulaScope.style,formulaScope.session,formulaScope.course,formulaScope.item);
@@ -2080,7 +2097,10 @@ host.addEventListener("submit",ev=>{
     for(const session of ["Breakfast","Lunch","Reception","Dinner"])for(const basis of ["guests","tables"]){
      const key=M.staffRatioKey(session,basis);ratioOptions[key]=String(raw[key]||"").split(",").map(v=>v.trim()).filter(Boolean);delete raw[key];
     }
-    state.staffMatrix=M.cleanStaffMatrix({...raw,ratioOptions});store("Calculation matrix saved.");
+    const slots=key=>String(raw["batch"+key]||"").split(",").map(v=>v.trim()).filter(Boolean).map(v=>{const m=/^([0-9]{1,2}):([0-5][0-9])=([0-9]+)$/.exec(v);if(!m)throw Error("Use HH:MM=capacity for transport");return {time:Number(m[1])*60+Number(m[2]),capacity:Number(m[3])};});
+    const batchSettings={enabled:data.has("batchEnabled"),arrivals:slots("arrivals"),departures:slots("departures")};
+    for(const key of ["openingStaff","guestSetupMinutes","guestClosingMinutes","minimumBreak","maxContinuous","maxSpan","maxPaid"])batchSettings[key]=raw["batch"+key];
+    state.staffMatrix=M.cleanStaffMatrix({...raw,ratioOptions,batchSettings});store("Calculation matrix saved.");
    }catch(e){say(e.message);}
   }
   else{state.gridDefaults={width:val(data,"width"),spacing:val(data,"spacing")};store("Planning grid defaults saved.");}
