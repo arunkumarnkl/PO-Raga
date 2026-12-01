@@ -844,7 +844,7 @@ test("saved Drinks rerouting only accepts available locations and offers correct
   const exported=await (await request(path+"/export-options",ROOT)).json();
   assert.deepEqual(exported.sources,["warehouse-alc"]);
   assert.deepEqual(exported.routingUpdates.map(x=>[x.from,x.to]),[[["Test Drinks"],["Warehouse-ALC"]]]);
-  assert.equal(exported.corrections[0].to,"orders@drink.example");
+  assert.deepEqual(exported.corrections,[],"Never cancel a supplier order that was not submitted");
   assert.equal((await request(path+"/routing-email",ROOT,{expectedRevision:2,vendorId:"1",recipients:"other@example.test"})).status,409);
   const preview=await (await request(path+"/preview?source=warehouse-alc",ROOT)).json();
   assert.equal(preview.items[0].quantity,2);
@@ -877,9 +877,9 @@ test("saved CCLG rerouting flags Operations and prepares separate revised and re
   assert.deepEqual(updated.cclg.routingUpdates.map(x=>[x.from,x.to]),[[["Hire One"],["Hire Two"]]]);
   const r=await request("/api/planning/mail",ROOT,{action:"review",kind:"cclg",eventIds:[e.id]});
   const opts=await r.json();assert.equal(r.status,200,JSON.stringify(opts));
-  assert.deepEqual(opts.drafts.map(x=>x.label),["Hire One","Hire Two"]);
-  assert.match(opts.drafts[0].body,/remove/i);
-  assert.match(opts.drafts[1].body,/revised/i);
+  assert.deepEqual(opts.drafts.map(x=>x.label),["New · Hire Two"]);
+  assert.match(opts.drafts[0].body,/Trays/);
+  assert.doesNotMatch(opts.drafts[0].body,/remove from the previous order/i);
   const warehouse=await load(request);
   warehouse.state.events[0].cclg=order("Warehouse-ALC");
   assert.equal((await save(request,warehouse)).status,200);
