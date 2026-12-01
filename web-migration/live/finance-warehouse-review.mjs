@@ -69,3 +69,8 @@ export function financeDispatchRows(extras,category){
  }
  return [...rows.values()];
 }
+
+// Keep legacy preparation receipts valid for events without Finance additions.
+export function financePackingBasis(base,finance){
+ return finance?.allocations?.length||finance?.warnings?.length?[...base,finance]:base;
+}
