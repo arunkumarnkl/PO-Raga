@@ -1639,6 +1639,22 @@ export function mergePackageSession(previous,submitted,session,sessions){
 }
 const normalizedName=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const serviceMeal=s=>s==="Reception"||s==="Dinner";
+// Selling-price overrides are event-specific, not master edits or extra sales.
+// A single agreed price per package ID applies to all selected scopes of that package.
+export function normalizeEventPackagePrices(input,selection,packages){
+ if(!Array.isArray(input)||input.length>30)throw Error("INVALID_EVENT_PACKAGE_PRICES");
+ const selected=new Set([selection.alcohol?.packageId,...selection.soft.map(x=>x.packageId)].filter(Boolean));
+ return unique(input.map(x=>{
+  if(!obj(x))throw Error("INVALID_EVENT_PACKAGE_PRICE");
+  const packageId=key(x.packageId),price=num(x.price,10000),reason=str(x.reason,250);
+  if(!selected.has(packageId)||!packages.some(p=>p.id===packageId&&p.enabled!==false)||!reason||Math.abs(price*100-Math.round(price*100))>0.000001)throw Error("INVALID_EVENT_PACKAGE_PRICE");
+  return {packageId,price,reason};
+ }),x=>x.packageId);
+}
+export function applyEventPackagePrices(packages,overrides=[]){
+ const prices=new Map(overrides.map(x=>[x.packageId,x.price]));
+ return packages.map(p=>prices.has(p.id)?{...p,price:prices.get(p.id)}:p);
+}
 export function buildApprovedPackagePlan(selection,packages,sessions,options){
  const sessionNames=sessions.map(s=>s.name),selected=normalizePackageRequest(selection,packages,sessionNames,options.requests||[]);
  const items=[],scopes=[],warnings=[],missing=[];
