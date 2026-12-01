@@ -1,3 +1,4 @@
+import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
 import {sha256Hex} from "./auth.mjs";
 import {validPOSource,warehouseSource,namedVendorId,routingChanges,routingAlert} from "./warehouse-items.mjs";
@@ -365,11 +366,18 @@ export async function historyRoute(request,env,session,csrfOkay){
     "Delivery: "+[fields.deliveryDate||record.event_date,fields.deliveryTime].filter(Boolean).join(" "),
     fields.deliveryAddress&&"Delivery address: "+fields.deliveryAddress,fields.deliveryContact&&"Contact on the day: "+fields.deliveryContact
    ].filter(Boolean).join("\n")+"\n\n"+items.join("\n");
-   const draft={from:routes.gmailSender,replyTo:routes.poFrom,to,...renderMail(templates,"po",{type:"Drinks",reference:record.po_number,venue:record.venue,date:record.event_date,recipient:label,details})};
-   const reviewKey=await sha256Hex(JSON.stringify([record.id,record.revision,fields.source,fields.vendorId,draft]));
+   const key=JSON.stringify([fields.source,fields.vendorId]),history=await supplierMailHistory(env.DB,record.id,"Drinks"),prior=history.history.get(key);
+   if(history.pending.has(key))return refuse("PREVIOUS_MAIL_STATUS_UNKNOWN",409);
+   if(prior&&prior.to!==to)return refuse("PREVIOUS_SUPPLIER_RECIPIENT_CHANGED",409);
+   const current={reference:record.po_number,date:record.event_date,venue:record.venue,event:record.event_name,logistics:{eventNumber:fields.eventNumber||"",deliveryDate:fields.deliveryDate||record.event_date,deliveryTime:fields.deliveryTime||"",deliveryAddress:fields.deliveryAddress||"",deliveryContact:fields.deliveryContact||""},lines:[...items].sort()};
+   const diff=supplierRevision(current,prior);
+   if(!diff)return refuse("SUPPLIER_ORDER_ALREADY_SUBMITTED",409);
+   const revisionDetails=diff.type==="New"?details:[diff.type.toUpperCase()+" · Replace previous supplier order with the full order below.",details,...(diff.removed.length?["","Remove / supersede previous lines:",...diff.removed]:[])].join("\n");
+   const draft={from:routes.gmailSender,replyTo:routes.poFrom,to,...renderMail(templates,"po",{type:diff.type==="New"?"Drinks":diff.type+" Drinks",reference:record.po_number,venue:record.venue,date:record.event_date,recipient:label,details:revisionDetails})};
+   const reviewKey=await sha256Hex(JSON.stringify([record.id,record.revision,fields.source,fields.vendorId,prior?.dispatchKey||"",draft]));
    if(input.action==="review")return send({ok:true,draft,reviewKey,directMail:routes.directMail});
    if(input.reviewKey!==reviewKey)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
-   try{await sendSavedPO(env,{order:record,source:fields.source,vendorId:fields.vendorId,...draft,actor:session.id});}
+   try{const dispatchKey=JSON.stringify([record.id,record.revision,fields.source,fields.vendorId]);await stageSupplierMailSnapshot(env.DB,dispatchKey,{orderId:record.id,kind:"Drinks",key,to,next:current});await sendSavedPO(env,{order:record,source:fields.source,vendorId:fields.vendorId,...draft,actor:session.id});}
    catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS",409);}
    return send({ok:true,submitted:true});
   }
