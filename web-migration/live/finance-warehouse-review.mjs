@@ -1,0 +1,30 @@
+import {readOperationalExtras,financeExtraCatalog} from "./finance-extra-operational.mjs";
+const zones=["BLUE","YELLOW","PURPLE","GREEN"];
+export function warehouseExtraZone(extra){
+ if(extra.target!=="Warehouse")return "";
+ const parts=String(extra.key||"").split(":");
+ return parts[0]==="custom"&&parts[1]==="Warehouse"&&zones.includes(parts[2])?parts[2]:parts[0]==="warehouse"&&zones.includes(parts[1])?parts[1]:"";
+}
+export function warehouseReviewRows(demand,saved,zone){
+ const relevant=demand.filter(x=>warehouseExtraZone(x)===zone);
+ return [...relevant.map(x=>{
+  const prior=saved.find(r=>r.extraId===x.extraId);
+  return {...x,review:prior||null,reviewStatus:!prior?(x.status==="Confirmed"?"Ready for review":"Provisional"):prior.sourceRevision===x.revision&&x.status==="Confirmed"?"Reviewed":"Needs review"};
+ }),...saved.filter(r=>!relevant.some(x=>x.extraId===r.extraId)).map(r=>({extraId:r.extraId,name:r.name,quantity:r.quantity,review:r,reviewStatus:"Changed or cancelled",status:"Unavailable"}))];
+}
+export async function warehouseExtraReview(db,event,zone){
+ const [demand,saved]=await Promise.all([readOperationalExtras(db,event.id),db.prepare("SELECT extra_id AS extraId,source_revision AS sourceRevision,review_revision AS reviewRevision,item_name AS name,quantity,unit,hall FROM ops_finance_warehouse_review WHERE event_id=? AND zone=? ORDER BY extra_id").bind(event.id,zone).all()]);
+ const rows=warehouseReviewRows(demand,saved.results||[],zone);
+ return {rows,halls:[...new Set((event.sessions||[]).map(s=>s.hall||event.hall||"").filter(Boolean))]};
+}
+export async function saveWarehouseExtraReview(db,event,zone,input,actor){
+ if(!zones.includes(zone))throw Error("INVALID_ZONE");
+ const current=await warehouseExtraReview(db,event,zone),row=current.rows.find(x=>x.extraId===input.extraId);
+ if(!row||row.status!=="Confirmed"||row.revision!==input.sourceRevision)throw Error("FINANCE_EXTRA_CHANGED");
+ if((row.review?.reviewRevision||0)!==input.expectedRevision)throw Error("REVISION_CONFLICT");
+ if(!Number.isSafeInteger(input.quantity)||input.quantity<=0||input.quantity>1000000||typeof input.unit!=="string"||!input.unit.trim()||input.unit.length>32||/[\x00-\x1f]/.test(input.unit)||!current.halls.includes(input.hall))throw Error("CONFIRM_QUANTITY_UNIT_HALL");
+ if(!row.custom){const catalog=await financeExtraCatalog(db),item=catalog.find(x=>x.key===row.key);if(!item||item.unit!==input.unit)throw Error("REVIEW_MASTER_ITEM_UNIT");}
+ const result=await db.prepare("INSERT INTO ops_finance_warehouse_review(event_id,zone,extra_id,source_revision,review_revision,item_name,quantity,unit,hall,reviewed_by) SELECT ?,?,?,?,1,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND event_id=? AND revision=? AND client_status='Accepted') ON CONFLICT(event_id,zone,extra_id) DO UPDATE SET source_revision=excluded.source_revision,review_revision=review_revision+1,item_name=excluded.item_name,quantity=excluded.quantity,unit=excluded.unit,hall=excluded.hall,reviewed_by=excluded.reviewed_by,reviewed_at=unixepoch() WHERE review_revision=?").bind(event.id,zone,row.extraId,row.revision,row.name,input.quantity,input.unit.trim(),input.hall,actor,row.extraId,event.id,row.revision,input.expectedRevision).run();
+ if(!result.meta?.changes)throw Error("REVISION_CONFLICT");
+ return {ok:true};
+}
