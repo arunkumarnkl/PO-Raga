@@ -120,7 +120,10 @@ function cleanEvent(raw,old,admin,workflow,masters){
  const cleanShifts=(rows,label,roles=[])=>array(rows,50).map(row=>{
    const shift={label:txt(row.label,65)||label,count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5),...(row.agencyId?{agencyId:optionalKey(row.agencyId)}:{})};
    const input=row.breakMinutes==null?{...shift,breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:{...shift,breakMinutes:row.breakMinutes};
-   return {...shift,...(roles.length?{role:select(E.canonicalStaffRole(row.role),roles,roles[0])}:{}),breakMinutes:M.actualShift(input).breakMinutes};
+   const pause=M.actualShift(input).breakMinutes;
+   const scheduled=row.breakMinutes!=null&&(row.breakStart||row.breakEnd)?{breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:null;
+   if(scheduled&&M.actualShift({...shift,...scheduled,breakMinutes:null}).breakMinutes!==pause)bad("Break timing must match break duration.");
+   return {...shift,...(roles.length?{role:select(E.canonicalStaffRole(row.role),roles,roles[0])}:{}),breakMinutes:pause,...(scheduled||{})};
  });
  const countReview=Object.fromEntries(Object.keys(M.staffingRoles).flatMap(kind=>{
   const r=dict((s.countReview??old?.staffing?.countReview)?.[kind]);
