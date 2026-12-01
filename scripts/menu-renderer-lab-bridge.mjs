@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-output');
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
 let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
-let printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false;
+let printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false,clientPreview=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
 const saveButton=$('lab-save-draft'),saveStatus=$('lab-save-status');
 const saveMealButton=document.createElement('button');saveMealButton.type='button';saveMealButton.textContent='Save selected meal only';saveMealButton.hidden=true;saveButton.after(saveMealButton);
@@ -460,10 +460,20 @@ if(peer&&validNonce(nonce)){
   try{
    const envelope=e.data.draft;
    const saved=envelope?.savedDraft;
-   summaryOnly=envelope?.summaryOnly===true;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;
+   clientPreview=envelope?.clientPreview===true;
+   summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;
    if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
    artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
    loadDraft(validateRendererPreviewPackage(saved||envelope),saved?.designs||{});
+   if(clientPreview){
+    linkedRevision=null;editing=false;printStudio=false;printReviewOnly=false;draftProof=false;
+    toggle.hidden=true;toggle.disabled=true;saveButton.hidden=true;saveButton.disabled=true;saveMealButton.hidden=true;workTabs.hidden=true;editor.hidden=true;$('lab-file').disabled=true;$('lab-file').closest('label').hidden=true;
+    for(const o of [...selector.options])if(!['a4','half-a4'].includes(o.value))o.remove();
+    const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Menu card design';
+    const notice=document.querySelector('#po-raga-lab header p');if(notice)notice.textContent='Client preview only · not approved for service printing';
+    const style=document.createElement('style');style.textContent='#lab-editor,#lab-print-plan,.lab-format-actions,#lab-edit-toggle,#lab-save-draft{display:none!important}#lab-workspace{display:block!important}#po-raga-lab-output{background:#f8f5ee!important;max-height:none!important;overflow:auto!important}';document.head.append(style);
+    selector.value='a4';draw();reply('rendered');return;
+   }
    if(summaryOnly){
     linkedRevision=null;editing=false;toggle.disabled=true;saveButton.disabled=true;
     const header=document.querySelector('#po-raga-lab > header');if(header)header.hidden=true;
@@ -566,7 +576,7 @@ if(peer&&validNonce(nonce)){
  saveMealButton.addEventListener('click',()=>saveDraft(true));
  reply('ready');
 }
-selector.addEventListener('change',()=>{resetProof();proofControls();try{if(linkedRevision!==null){if(menuBuildOnly)selector.value='summary';workView=selector.value==='summary'?(printStudio?'print':editing?'build':'summary'):(printStudio&&workView==='print'?'print':'style');if(selector.value!=='summary')lastFormat=selector.value;}draw();}catch(e){status.textContent='Renderer error: '+e.message;}});
+selector.addEventListener('change',()=>{if(clientPreview){if(!['a4','half-a4'].includes(selector.value))selector.value='a4';draw();return;}resetProof();proofControls();try{if(linkedRevision!==null){if(menuBuildOnly)selector.value='summary';workView=selector.value==='summary'?(printStudio?'print':editing?'build':'summary'):(printStudio&&workView==='print'?'print':'style');if(selector.value!=='summary')lastFormat=selector.value;}draw();}catch(e){status.textContent='Renderer error: '+e.message;}});
 $('lab-file').addEventListener('change',async e=>{
  if(printReviewOnly)return;
  try{
