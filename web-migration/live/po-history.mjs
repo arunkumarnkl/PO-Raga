@@ -82,7 +82,8 @@ async function notifyDrinksRevision(env,session,record,nextRecord,snapshot){
    const [vendorId,prior]=[...vendors][0],vendor=masters.vendors.find(v=>String(v.id)===vendorId),to=vendorMailGroup(vendor,routes);
    const norm=s=>String(s||"").split(",").map(x=>x.trim().toLowerCase()).sort().join(",");
    if(!vendor||!to||norm(to)!==norm(prior.recipients)){report.warnings.push(source+" · supplier email group changed or missing; review before sending.");continue;}
-   if(namedVendorId(source)&&namedVendorId(source)!==vendorId){report.warnings.push(source+" · supplier mapping changed; review.");continue;}
+   if(namedVendorId(source)&&namedVendorId(source)!==vendorId||active.has(source)&&info.defaultVendorIds[source]&&info.defaultVendorIds[source]!==vendorId){report.warnings.push(source+" · supplier mapping changed; review.");continue;}
+   if([...sources].some(([other,ids])=>other!==source&&ids.has(vendorId))||[...active].some(other=>other!==source&&info.defaultVendorIds[other]===vendorId)){report.warnings.push(source+" · supplier has multiple routes on this PO; review combined allocation before emailing.");continue;}
    const prev=await env.DB.prepare("SELECT plan_json,snapshot_json FROM po_order_revisions WHERE order_id=? AND revision=?").bind(record.id,prior.revision).first();
    if(!prev){report.warnings.push(source+" · issued revision unavailable; review manually.");continue;}
    const oldPlan=JSON.parse(prev.plan_json),oldSnapshot=JSON.parse(prev.snapshot_json);
@@ -100,7 +101,7 @@ async function notifyDrinksRevision(env,session,record,nextRecord,snapshot){
    }
    const label=masterText(vendor.vendor_name),type=table.items.length?"Revised Drinks":"Drinks cancellation";
    const items=table.items.map(item=>{const halls=table.locations.map((hall,i)=>item.locationQuantities?.[i]?hall+" "+item.locationQuantities[i]:"").filter(Boolean);return item.item+" · "+item.quantity+" "+item.unit+(halls.length?" · "+halls.join(", "):"")+(item.remarks?" · "+item.remarks:"");});
-   const details=[type+" purchase order "+record.po_number+" · revision "+nextRecord.revision,"Supplier: "+label,"Event: "+nextRecord.event_name+" · "+nextRecord.event_date,"Venue: "+nextRecord.venue,
+   const details=[type+" purchase order "+record.po_number+" · revision "+nextRecord.revision,"Supplier: "+label,"Order route: "+source,"Event: "+nextRecord.event_name+" · "+nextRecord.event_date,"Venue: "+nextRecord.venue,
     ...(fields?["Delivery: "+fields.deliveryDate+" "+fields.deliveryTime,"Delivery address: "+fields.deliveryAddress,"Contact on the day: "+fields.deliveryContact]:[]),
     table.items.length?"This replaces the complete previously issued allocation for this supplier and route. Remove all items not listed below.":"Cancel the entire previous allocation for this supplier and route. No items remain on this allocation.",
     ...items,"Please acknowledge receipt."].join("\n");
