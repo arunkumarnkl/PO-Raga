@@ -321,7 +321,7 @@ function cleanStaffMatrix(raw={}){
 function cleanBatchSettings(raw={}){
  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Invalid batch settings");
  const number=(key,fallback,min,max,step=1)=>{
-  const value=raw[key]===undefined||raw[key]===""?fallback:Number(raw[key]);
+  const value=raw[key]==null||raw[key]===""?fallback:Number(raw[key]);
   if(value===null)return null;
   if(!Number.isFinite(value)||value<min||value>max||(step!==0&&value%step!==0))throw Error("Invalid "+key);
   return value;
