@@ -1253,11 +1253,13 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
   if(x.data.eventInfo!==undefined){
    const info=x.data.eventInfo;
-   if(!obj(info)||Object.keys(info).some(k=>!["date","title","eventNo","venueId","venueName","hall","arrivalTime","dayName","dayPhone","sessions"].includes(k))||
+   if(!obj(info)||Object.keys(info).some(k=>!["date","title","eventNo","venueId","venueName","hall","arrivalTime","dayName","dayPhone","venueContactName","venueContactPhone","clientContactName","clientContactPhone","sessions"].includes(k))||
     !date(info.date)||text(info.title||"",100)===null||text(info.eventNo||"",48)===null||
     text(info.venueId||"",64)===null||text(info.venueName||"",150)===null||
     text(info.hall||"",65)===null||text(info.arrivalTime||"",5)===null||
     text(info.dayName||"",80)===null||text(info.dayPhone||"",35)===null||
+    text(info.venueContactName||"",80)===null||text(info.venueContactPhone||"",35)===null||
+    text(info.clientContactName||"",80)===null||text(info.clientContactPhone||"",35)===null||
     !Array.isArray(info.sessions)||info.sessions.length>20||
     info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack"].includes(k))||
      text(s.name,48)===null||!s.name||!whole(Number(s.pax),100000)||
