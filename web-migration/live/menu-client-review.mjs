@@ -10,6 +10,7 @@ import {renderPackagePicker,DRINKS_PICKER_CSS} from './public/drinks-package-ui.
 import {portalEventDetails,normalizePortalRequests,portalRequestLabels,normalizePortalPermissions,projectPortalPermissions,portalCanRequest,eventPortalSettings,updateEventPortalSettings,normalizePortalBranding,updateEventPortalBranding} from './client-portal-model.mjs';
 import {getEventLogo,logoKey,putEventLogo} from './menu-logo-storage.mjs';
 import {clientMenuPreview,normalizeClientMenuLogo,applyClientMenuLogo} from './client-menu-design.mjs';
+import {artworkBucket as menuArtworkBucket} from './menu-ai-artwork.mjs';
 import {loadCompanyLogo,parseCompanyLogo} from './company-logo.mjs';
 import {clientProfileChanges,applyClientProfileChanges} from './client-profile-apply.mjs';
 import {applyClientFoodSelection} from './client-food-apply.mjs';
@@ -160,6 +161,12 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
   if(!result[0]?.meta?.changes||!result[1]?.meta?.changes)return error('CLIENT_REVIEW_STALE');
   return json({ok:true,sheetRevision,planningRevision:planning.revision+1,changes:applied.changes,ordersNeedReview:true,message:'Guest counts updated. Review staffing, POs, dispatch and the linked menu before release.'});
  }
+ if(x?.action==='preview-menu-logo'){
+  if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!artworkBucket)return error('CLIENT_LOGO_UNAVAILABLE',404);
+  const receipt=await db.prepare("SELECT d.design_json,l.label FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id AND l.menu_event_id=d.menu_event_id WHERE d.id=? AND d.menu_event_id=? AND d.status='changes_requested' AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now')").bind(x.receiptId,menuId).first();
+  if(!receipt)return error('CLIENT_LOGO_UNAVAILABLE',404);
+  try{const label=JSON.parse(receipt.label),evidence=JSON.parse(receipt.design_json);if(label.sharePortal!==true||evidence.reviewed!==true)throw Error('unavailable');const logo=normalizeClientMenuLogo(evidence.proposals?.menuLogo,{portal:{},permissions:normalizePortalPermissions(label.permissions),clientLogoRefs:label.clientLogoRefs});if(!logo?.ref)throw Error('unavailable');const image=await getEventLogo(artworkBucket,eventId,logo.ref);if(!image)throw Error('unavailable');return json({ok:true,image});}catch{return error('CLIENT_LOGO_UNAVAILABLE',404);}
+ }
  if(x?.action==='apply-menu-logo'){
   if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!int(x.sheetRevision)||!int(x.menuRevision)||x.confirm!==true)return error('INVALID_CLIENT_REQUEST',400);
   const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
@@ -171,6 +178,7 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
   if(label.sharePortal!==true||evidence.reviewed!==true||evidence.sheetRevision!==model.sheetRevision||evidence.menuRevision!==model.menuRevision)return error('CLIENT_REVIEW_STALE');
   let change,applied;try{change=normalizeClientMenuLogo(evidence.proposals?.menuLogo,{portal:{},permissions:normalizePortalPermissions(label.permissions),clientLogoRefs:label.clientLogoRefs});if(!change||change.ref&&(!artworkBucket||!await getEventLogo(artworkBucket,eventId,change.ref)))throw Error('INVALID_CLIENT_MENU_LOGO');applied=applyClientMenuLogo(JSON.parse(row.event_json).draft,change);}catch(e){return error(e.message);}
   const payload=JSON.stringify({kind:DRAFT_KIND,draft:applied});
+  if(payload.length>1000000)return error('MENU_DRAFT_TOO_LARGE',413);
   const update=db.prepare(`UPDATE ms_events SET event_json=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND revision=? AND status='draft' AND ${CURRENT_GUARD} AND EXISTS(SELECT 1 FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id WHERE d.id=? AND d.menu_event_id=? AND d.design_json=? AND d.status='changes_requested' AND l.label=? AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now'))`).bind(payload,menuId,model.menuRevision,...guardArgs(row,menuId),receipt.id,menuId,receipt.design_json,receipt.label);
   const audit=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),eventId,"client-menu-logo",receipt.id,"apply",JSON.stringify({menuRevision:model.menuRevision+1,ref:change.ref}),actor);
   const review=db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND state='released' AND changes()=1").bind(eventId);
@@ -306,11 +314,13 @@ export async function clientReviewApi(request,db,origin,{artworkBucket=null}={})
   return json({ok:true,ref});
  }
  if(x?.action==='view'&&model.portal&&model.permissions?.personalisation!=='hidden'&&model.permissions?.food!=='hidden'){
-  const saved=JSON.parse(row.event_json).draft,change=draft?.input?.menuLogo;
+  const saved=JSON.parse(row.event_json).draft,change=prior?undefined:draft?.input?.menuLogo;
   const preview=clientMenuPreview(change?applyClientMenuLogo(saved,normalizeClientMenuLogo(change,model)):saved);
   const logoImages={};
   for(const design of Object.values(preview.designs)){if(design.coupleLogoRef&&artworkBucket&&!logoImages[design.coupleLogoRef]){try{const image=await getEventLogo(artworkBucket,row.planning_event_id,design.coupleLogoRef);if(image)logoImages[design.coupleLogoRef]=image;}catch{}}}
-  model.menuDesign={savedDraft:preview,logoImages,clientPreview:true,canUpload:!!artworkBucket&&!prior&&model.permissions.personalisation==='edit'};
+  const artworkImages={};
+  for(const design of Object.values(preview.designs)){if(design.aiBorderRef&&artworkBucket&&!artworkImages[design.aiBorderRef]){try{const image=await getEventLogo(menuArtworkBucket(artworkBucket),row.planning_event_id,design.aiBorderRef);if(image)artworkImages[design.aiBorderRef]=image;}catch{}}}
+  model.menuDesign={savedDraft:preview,logoImages,artworkImages,clientPreview:true,canUpload:!!artworkBucket&&!prior&&model.permissions.personalisation==='edit'};
  }
  if(x?.action==='view'&&model.portal)model.portal.branding=await portalBrandingImages(db,artworkBucket,row.planning_event_id,label.branding,model.permissions);
  if(x?.action==='view')return json({ok:true,...model,submitted:!!prior,expiresAt:row.expires_at,...(model.portal&&!prior?{clientDraft:draft?{revision:draft.revision,note:draft.note,input:draft.input,savedAt:draft.savedAt}:null}:{})});
