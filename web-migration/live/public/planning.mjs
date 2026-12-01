@@ -128,7 +128,7 @@ function close() { if ($("drawer").open) $("drawer").close(); }
 async function store(message = "", finish = true, staffingDirectoryEdit = false) {
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
-  const selected=state.selected;
+  const selected=state.selected;let mail=null;
   const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
     if(role==="Planner"){
@@ -144,10 +144,10 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false)
      else if(changed.length===1&&!removed.length&&!previous&&rights.add)load(await api("/api/planning/event",{revision,event:changed[0]}),selected);
      else{
       if(changed.length!==1||removed.length||!editOwn(event(changed[0].id)))throw Error("Save one event assigned to you at a time.");
-      load(await api("/api/planning/event/"+encodeURIComponent(changed[0].id),{revision,event:changed[0]},"PATCH"),selected);
+      const result=await api("/api/planning/event/"+encodeURIComponent(changed[0].id),{revision,event:changed[0]},"PATCH");mail=result.mail;load(result,selected);
      }
     }else load(await api("/api/planning",{revision,state:clean,...(staffingDirectoryEdit?{staffingDirectoryEdit:true}:{})}),selected);
-    if(finish)close();await renderSelected();say(message);changes?.postMessage("planning-updated");return true;
+    if(finish)close();await renderSelected();say([message,mail?.submitted?mail.submitted+" update email(s) submitted.":"",...(mail?.warnings||[])].filter(Boolean).join(" · "));changes?.postMessage("planning-updated");return true;
   }catch(e){
     state=E.clone(stable);
     if(e.message.startsWith("Someone else")){try{load(await api(),selected);}catch{}close();}
