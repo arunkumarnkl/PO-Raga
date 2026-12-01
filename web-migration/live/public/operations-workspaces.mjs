@@ -408,6 +408,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.view==="settings")return out+zoneSettings();
   if(state.eventId)out+='<section class="ops-work-panel" data-finance-warehouse-review></section>';
   if(state.zone==="YELLOW"){
+   const stock=state.yellowWeek?.inventoryAlerts||[],unknown=state.yellowWeek?.financeInventoryUnmatched||[];
+   if(stock.length)out+=notes("Equipment inventory shortages · planning period: "+stock.map(r=>r.name+" · "+r.required+" pcs required / "+r.available+" available / "+r.shortage+" short").join(" | "));
+   if(unknown.length)out+=notes("Finance additions — stock review: "+unknown.map(r=>r.name+" · "+r.reason).join(" | "));
    out+='<div class="ops-work-actions">'+buttons([
     ["view:event","Event-wise",state.view==="event"],
     ["view:weekly","Weekly matrix",state.view==="weekly"],
