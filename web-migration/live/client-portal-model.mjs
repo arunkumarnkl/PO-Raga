@@ -15,9 +15,45 @@ export function normalizePortalRequests(input,model){
  const result={};
  for(const [key,max] of Object.entries({contactName:80,contactPhone:35,itinerary:400,hallSetup:400,floorPlan:400,dietary:400,personalisation:400,extras:400})){
   if(input[key]===undefined)continue;
+  if(!portalCanRequest(model,PORTAL_REQUEST_SECTIONS[key]))throw Error("PORTAL_SECTION_FORBIDDEN");
   if(typeof input[key]!=="string"||input[key].length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(input[key]))throw Error("INVALID_PORTAL_REQUEST");
   const value=input[key].trim();if(value)result[key]=value;
  }
  return Object.keys(result).length?result:null;
 }
 export const portalRequestLabels={contactName:"Client contact name",contactPhone:"Client phone",itinerary:"Itinerary",hallSetup:"Hall setup",floorPlan:"Floor plan",dietary:"Dietary requirements",personalisation:"Menu personalisation",extras:"Additional charges"};
+
+export const PORTAL_PERMISSIONS=Object.freeze({eventDetails:"view",contact:"edit",guests:"review",itinerary:"review",food:"edit",drinks:"edit",hallSetup:"review",floorPlan:"review",dietary:"edit",personalisation:"edit",extras:"review"});
+export const PORTAL_REQUEST_SECTIONS=Object.freeze({contactName:"contact",contactPhone:"contact",itinerary:"itinerary",hallSetup:"hallSetup",floorPlan:"floorPlan",dietary:"dietary",personalisation:"personalisation",extras:"extras"});
+export function normalizePortalPermissions(input){
+ if(input===undefined)return {...PORTAL_PERMISSIONS};
+ if(!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).some(k=>!Object.hasOwn(PORTAL_PERMISSIONS,k)))throw Error("INVALID_PORTAL_PERMISSIONS");
+ const permissions={...PORTAL_PERMISSIONS,...input};
+ for(const [key,value] of Object.entries(permissions)){
+  // Overrides can restrict existing access, never grant a more powerful mode.
+  const modes=["hidden","view","review","edit"];
+  if(!modes.includes(value)||modes.indexOf(value)>modes.indexOf(PORTAL_PERMISSIONS[key]))throw Error("INVALID_PORTAL_PERMISSIONS");
+ }
+ // Event identity is required to identify the invitation.
+ if(permissions.eventDetails!=="view")throw Error("INVALID_PORTAL_PERMISSIONS");
+ return permissions;
+}
+export function portalCanRequest(model,key){
+ return !model.permissions||["review","edit"].includes(model.permissions[key]);
+}
+export function projectPortalPermissions(model,permissions){
+ const p=normalizePortalPermissions(permissions),result={...model,permissions:p};
+ if(result.portal){
+  result.portal={...result.portal};
+  if(p.contact==="hidden")delete result.portal.clientContact;
+  if(p.personalisation==="hidden")delete result.portal.personalisation;
+  if(p.itinerary==="hidden")delete result.portal.itinerary;
+  if(p.hallSetup==="hidden")delete result.portal.hallSetup;
+ }
+ if(p.guests==="hidden")result.event={...result.event,sessions:result.event.sessions.map(s=>({...s,guests:null,hall:p.hallSetup==="hidden"?"":s.hall}))};
+ else if(p.hallSetup==="hidden")result.event={...result.event,sessions:result.event.sessions.map(s=>({...s,hall:""}))};
+ if(p.food==="hidden")result.menu=[];
+ if(!portalCanRequest(result,"food"))delete result.catalogue;
+ if(p.drinks==="hidden"||p.drinks==="view")delete result.drinks;
+ return result;
+}
