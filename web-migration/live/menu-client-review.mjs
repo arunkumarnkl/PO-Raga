@@ -9,6 +9,7 @@ import {normalizePackageRequest} from './public/drinks-package-master.mjs';
 import {renderPackagePicker,DRINKS_PICKER_CSS} from './public/drinks-package-ui.mjs';
 import {portalEventDetails,normalizePortalRequests,portalRequestLabels,normalizePortalPermissions,projectPortalPermissions,portalCanRequest} from './client-portal-model.mjs';
 import {clientProfileChanges,applyClientProfileChanges} from './client-profile-apply.mjs';
+import {applyClientFoodSelection} from './client-food-apply.mjs';
 const prefix='unified-client-review:';
 const idPattern=/^[a-z0-9][a-z0-9-]{0,63}$/i;
 const tokenPattern=/^[a-f0-9]{64}$/;
@@ -88,6 +89,28 @@ export async function manageClientReview(request,db,eventId,actor){
  if(x?.action==='revoke'){
   await db.prepare("UPDATE ms_client_links SET revoked_at=CURRENT_TIMESTAMP WHERE menu_event_id=? AND id LIKE 'unified-client-review:%' AND revoked_at IS NULL").bind(menuId).run();return json({ok:true});
  }
+ if(x?.action==='apply-food'){
+  if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!int(x.sheetRevision)||!int(x.menuRevision)||x.confirm!==true||x.declarationsReviewed!==true)return error('INVALID_CLIENT_REQUEST',400);
+  const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
+  let model;try{model=reviewProjection(row);}catch{return error('CLIENT_REVIEW_STALE');}
+  if(model.sheetRevision!==x.sheetRevision||model.menuRevision!==x.menuRevision||JSON.parse(row.sheet_payload).proMenuApproval)return error('CLIENT_REVIEW_STALE');
+  const receipt=await db.prepare("SELECT d.id,d.design_json,l.label FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id AND l.menu_event_id=d.menu_event_id WHERE d.id=? AND d.menu_event_id=? AND d.status='changes_requested' AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now')").bind(x.receiptId,menuId).first();
+  if(!receipt)return error('CLIENT_RESPONSE_UNAVAILABLE',404);
+  const label=JSON.parse(receipt.label),evidence=JSON.parse(receipt.design_json);
+  if(label.sharePortal!==true||normalizePortalPermissions(label.permissions).food!=='edit'||!label.catalogueHash||evidence.reviewed!==true||evidence.sheetRevision!==model.sheetRevision||evidence.menuRevision!==model.menuRevision)return error('CLIENT_REVIEW_STALE');
+  let applied;
+  try{const catalogue=await clientCatalogue(db,label.cuisineCards===true);if(!constantDigestEqual(label.catalogueHash,await clientTokenHash(JSON.stringify(catalogue))))throw Error('CATALOGUE_CHANGED');applied=applyClientFoodSelection(JSON.parse(row.event_json).draft,evidence.proposals?.selection,catalogue);}catch(e){return error(e.message||'FOOD_SELECTION_REQUIRES_REVIEW');}
+  const payload=JSON.stringify({kind:DRAFT_KIND,draft:applied.draft}),revision=model.menuRevision+1;
+  if(payload.length>1000000)return error('MENU_DRAFT_TOO_LARGE',413);
+  const recipes=[...new Map(applied.recipes.map(r=>[r.id,r])).values()];
+  const recipeGuards=recipes.map(()=>" AND EXISTS(SELECT 1 FROM ms_dishes WHERE id=? AND revision=? AND archived=0)").join("");
+  const update=db.prepare(`UPDATE ms_events SET event_json=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND revision=? AND status='draft' AND ${CURRENT_GUARD} AND EXISTS(SELECT 1 FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id WHERE d.id=? AND d.menu_event_id=? AND d.design_json=? AND d.status='changes_requested' AND l.label=? AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now'))`+recipeGuards).bind(payload,menuId,model.menuRevision,...guardArgs(row,menuId),receipt.id,menuId,receipt.design_json,receipt.label,...recipes.flatMap(r=>[r.id,r.revision]));
+  const audit=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),eventId,"client-food",receipt.id,"apply",JSON.stringify({menuRevision:revision,changes:applied.changes}),actor);
+  const review=db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND state='released' AND changes()=1").bind(eventId);
+  const result=await db.batch([update,audit,review]);
+  if(!result[0]?.meta?.changes)return error('CLIENT_REVIEW_STALE');
+  return json({ok:true,menuRevision:revision,changes:applied.changes,message:'Menu Studio draft updated. Review the refreshed menu and allergen summary before approval.'});
+ }
  if(x?.action==='apply-profile'){
   if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!int(x.sheetRevision)||!int(x.menuRevision)||x.confirm!==true)return error('INVALID_CLIENT_REQUEST',400);
   const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
@@ -117,7 +140,8 @@ export async function manageClientReview(request,db,eventId,actor){
    const evidence=JSON.parse(x.design_json),label=JSON.parse(x.label||'{}');
    const eligible=x.status==='changes_requested'&&label.sharePortal===true&&!x.revoked_at&&Date.parse(x.expires_at)>Date.now()&&current?.sheet_status==='Draft'&&current?.menu_status==='draft'&&!current?.planner_approved_at&&!current?.client_approved_at&&current.sheet_revision===evidence.sheetRevision&&current.menu_revision===evidence.menuRevision;
    let profileChanges=[];if(eligible){try{reviewProjection(current);profileChanges=clientProfileChanges(JSON.parse(current.sheet_payload),evidence,normalizePortalPermissions(label.permissions));}catch{}}
-   return {id:x.id,status:x.status,submittedAt:x.submitted_at,...evidence,proposalSummary:clientProposalSummary(evidence.proposals),profileChanges};
+   const foodSelection=evidence.proposals?.selection;const canApplyFood=eligible&&normalizePortalPermissions(label.permissions).food==='edit'&&!!label.catalogueHash&&!!(foodSelection?.add?.length||foodSelection?.remove?.length)&&!foodSelection?.add?.some(a=>a.pending);
+   return {id:x.id,status:x.status,submittedAt:x.submitted_at,...evidence,proposalSummary:clientProposalSummary(evidence.proposals),profileChanges,canApplyFood};
   })});
  }
  if(!['create','preview'].includes(x?.action)||!int(x.sheetRevision)||!int(x.menuRevision))return error('INVALID_CLIENT_REQUEST',400);
