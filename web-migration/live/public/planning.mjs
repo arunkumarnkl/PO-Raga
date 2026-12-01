@@ -43,7 +43,9 @@ async function api(path="/api/planning",input,method="POST"){
   if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",MAILBOX_CONNECTION_REQUIRED:"Connect Gmail in Email Configuration before sending.",GMAIL_RECONNECT_REQUIRED:"Reconnect Gmail in Email Configuration before sending.",PO_ALREADY_SUBMITTED_OR_PENDING:"This email was already submitted or is pending. Check Gmail Sent.",LOGIN_REQUIRED:"Sign in to the PO workspace to open planning.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",BATCH_PREVIEW_CHANGED:"The allocations or approvals changed after preview. Open Batch Assign and preview again.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
   return j;
 }
+let savedMailOutcomes=[];
 function load(j,selected) {
+  savedMailOutcomes=Array.isArray(j.mailOutcomes)?j.mailOutcomes:[];
   state=j.state;role=j.role;rights=j.rights||{};revision=j.revision;csrf=j.csrf;
   const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   state.selected=state.plans.some(p=>p.id===selected)?selected:E.planForDate(state.plans,date)?.id||[...state.plans].sort((a,b)=>b.end.localeCompare(a.end))[0].id;
@@ -150,7 +152,7 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false)
       load(await api("/api/planning/event/"+encodeURIComponent(changed[0].id),{revision,event:changed[0]},"PATCH"),selected);
      }
     }else load(await api("/api/planning",{revision,state:clean,...(staffingDirectoryEdit?{staffingDirectoryEdit:true}:{})}),selected);
-    if(finish)close();await renderSelected();say(message);changes?.postMessage("planning-updated");return true;
+    const mail=savedMailOutcomes.slice();if(finish)close();await renderSelected();say([message,...mail.map(x=>(x.kind?x.kind+" · ":"")+x.status+": "+x.message)].filter(Boolean).join(" | "));changes?.postMessage("planning-updated");return true;
   }catch(e){
     state=E.clone(stable);
     if(e.message.startsWith("Someone else")){try{load(await api(),selected);}catch{}close();}
