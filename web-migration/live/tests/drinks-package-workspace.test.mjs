@@ -51,7 +51,7 @@ test("Full mode roundtrip keeps a legacy drink selection and its rule version",(
  assert.equal(entry.selected.fizzy.length,3);
  assert.equal(entry.selected.water.length,2);
  assert.equal(entry.selected.juices.length,1);
- assert.throws(()=>normalisePackageEntry({base:"Table Drink Package",alcohol:false,selected:{fizzy:["Coke"]}}),/not available/);
+ assert.throws(()=>normalisePackageEntry({base:"Table Drink Package",alcohol:false,selected:{fizzy:["Coke"]}}),/Invalid package choice group/);
 });
 
 test("Tier selections follow brochure count limits and available brands",()=>{
@@ -95,6 +95,6 @@ test("Dedicated navigation, event linkage and server validation are present",()=
  assert.match(planning,/tab==="Packages"\?drinksPackageWorkspace\(\)/);
  assert.match(planning,/case "event-packages"/);
  assert.match(planning,/Bar selection draft/);
- assert.match(server,/normalisePackageEntry\(v\)/);
+ assert.match(server,/normalisePackageEntry\(v,packageSession\)/);
  assert.match(embed,/drinks-package-rules\.mjs/);
 });

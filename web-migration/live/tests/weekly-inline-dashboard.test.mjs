@@ -68,7 +68,7 @@ test("Dashboard and print source stay separate",()=>{
 
 
 test("Word Event Sheet extraction recognises event name and breakfast headcount",()=>{
- const sheet=W.extractEventSheet([[["Event Date: 25/11/2026"],["Venue: Example Venue"],["Event Name: Test Celebration"],["Heads: Breakfast: 120\\nDinner: 180"]]]);
+ const sheet=W.extractEventSheet([[["Event Date: 25/11/2026"],["Venue: Example Venue"],["Event Name: Test Celebration"],["Heads: Breakfast: 120\nDinner: 180"]]]);
  assert.equal(sheet.date,"2026-11-25");
  assert.equal(sheet.eventName,"Test Celebration");
  assert.equal(sheet.sessions.Breakfast?.pax,120);

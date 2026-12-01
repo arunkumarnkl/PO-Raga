@@ -685,7 +685,8 @@ export async function planningRoute(request,env,session,csrfOkay,access){
       location:txt(input.newVenue.location,200),halls:[],hire:"",temporary:true,facilities:{}
     }:null;
     if(newVenue&&(!newVenue.id.startsWith("temp-")||[...masters.venues,...(rec.data.temporaryVenues||[])].some(v=>v.id===newVenue.id||M.norm(v.name)===M.norm(newVenue.name)&&M.norm(v.location||v.address)===M.norm(newVenue.location))))bad("Venue already exists or is invalid.");
-    if(![...masters.venues,...(rec.data.temporaryVenues||[]),...(newVenue?[newVenue]:[])].some(v=>v.id===raw.venueId))return fail("INVALID_EVENT");
+    const availableTemporary=temporaryFor(rec.data.temporaryVenues||[],visible);
+    if(![...masters.venues,...availableTemporary,...(newVenue?[newVenue]:[])].some(v=>v.id===raw.venueId))return fail("INVALID_EVENT");
     if(newVenue){if(newVenue.id!==raw.venueId)return fail("INVALID_EVENT");data.temporaryVenues=[...(rec.data.temporaryVenues||[]),newVenue];}
     const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     const venues=[...masters.venues,...(data.temporaryVenues||[])].map(v=>pickVenue(v,data));
@@ -722,7 +723,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(newVenue&&(!newVenue.id.startsWith("temp-")||[...masters.venues,...(rec.data.temporaryVenues||[])].some(v=>v.id===newVenue.id||M.norm(v.name)===M.norm(newVenue.name)&&M.norm(v.location||v.address)===M.norm(newVenue.location))))bad("Venue already exists or is invalid.");
     if(newVenue&&input.event.venueId!==newVenue.id)bad("Choose a matching new venue.");
     const temporary=[...(rec.data.temporaryVenues||[]),...(newVenue?[newVenue]:[])];
-    const venues=[...masters.venues,...temporaryFor(temporary,[...plannerEvents(rec.data.events,session),input.event])].map(v=>pickVenue(v,{...rec.data,temporaryVenues:temporary}));
+    const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues||[],plannerEvents(rec.data.events,session)),...(newVenue?[newVenue]:[])].map(v=>pickVenue(v,{...rec.data,temporaryVenues:temporary}));
     const assignedPlanner=old.plannerId;
     const plannerContact=masters.people.find(p=>p.id===assignedPlanner);
     const linkedContact={...input.event,dayContactId:assignedPlanner,dayName:plannerContact?.name||"",dayPhone:plannerContact?.phone||""};
@@ -809,7 +810,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   if(!can(session,"staffTiming","edit")){raw.state.staffRecords=rec.data.staffRecords;raw.state.teams=rec.data.teams;raw.state.staffMatrix=rec.data.staffMatrix;}
   raw.state.events=(raw.state.events||[]).map(e=>{
    const old=before.get(e.id),safe=staffingGuard(e,old,session);
-   if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture","ice"])safe[key]=old?.[key];
+   if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture","ice","drinkPackages"])safe[key]=old?.[key];
    return safe;
   });
   data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin,can(session,"planning","add"));
