@@ -104,7 +104,10 @@ test("Editable event guest counts and sessions are revision-safe and trigger PO 
  assert.match(ui,/name="eventSessionPax"/);
  assert.match(ui,/name="eventSessionName"/);
  assert.match(ui,/\["add-event-session","\+ Add meal \/ session"/);
- assert.match(ui,/Save &amp; Sync to Weekly Planning/);
+ assert.match(ui,/<button type="submit" class="primary" data-ops-sync="yes">Save Event Sheet<\/button>/);
+ assert.match(ui,/const syncRequested=ev\.submitter\?\.dataset\?\.opsSync==="yes"/);
+ assert.match(ui,/if\(syncRequested\)\{\s*try\{\s*const result=await call\("\/api\/ops\/event-sheet\/sync","POST",\{\s*eventId:state\.eventId,expectedRevision:state\.createOptions\?\.revision,/);
+ assert.match(ui,/result\.ordersNeedReview/);
  assert.match(ui,/Create Event Sheet &amp; Sync to Planning/);
  assert.match(ui,/duplicateConfirmation\(draft\)/);
  assert.match(ui,/Reuse \/ Duplicate a Past Event Sheet/);
