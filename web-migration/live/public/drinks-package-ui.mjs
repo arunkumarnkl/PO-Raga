@@ -117,6 +117,38 @@ export function renderPackagePicker(root,model,initial={}){
   return result;
  };
 }
+
+ // Pricing is deliberately outside the client picker and never creates a Finance extra.
+export function mountPlannerPackagePrices({host,packages,initial=[]}){
+ const doc=host.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const box=make("details");box.className="dp-section";box.append(make("summary","Agreed selling prices · planner only"),make("p","Optional event-specific price per guest excluding VAT. Applies to all selected sessions for that package. Post-contract upgrades are agreed separately."));
+ const list=make("div");box.append(list);host.append(box);
+ const rows=[];
+ function add(prior={}){
+  const row=make("div");row.className="drinks-package-request";list.append(row);
+  const field=(label,input)=>{const l=make("label",label);l.append(input);row.append(l);return input;};
+  const select=make("select");for(const p of [{id:"",name:"Select package"},...packages.filter(p=>p.enabled!==false)]){const o=make("option",p.name+(typeof p.price==="number"?" · £"+p.price.toFixed(2):""));o.value=p.id;select.append(o);}
+  select.value=prior.packageId||"";field("Package",select);
+  const price=make("input");price.type="number";price.min="0";price.max="10000";price.step="0.01";price.value=prior.price??"";field("Agreed price £ / guest",price);
+  const reason=make("input");reason.maxLength=250;reason.value=prior.reason||"";field("Reason",reason);
+  const entry={select,price,reason,row};rows.push(entry);
+  const remove=make("button","Remove override");remove.type="button";remove.onclick=()=>{rows.splice(rows.indexOf(entry),1);row.remove();};row.append(remove);
+ }
+ for(const p of initial)add(p);
+ if(initial.length)box.open=true;
+ const button=make("button","+ Price override");button.type="button";button.onclick=()=>{if(rows.length<30)add();};box.append(button);
+ return selection=>{
+  const ids=new Set([selection.alcohol?.packageId,...selection.soft.map(s=>s.packageId)].filter(Boolean));
+  const result=rows.map(r=>{
+   const packageId=r.select.value,price=Number(r.price.value),reason=r.reason.value.trim();
+   if(!packageId||!ids.has(packageId)||r.price.value===""||!Number.isFinite(price)||price<0||price>10000||!reason)throw Error("Complete each agreed price and reason for a selected package, or remove the override.");
+   return {packageId,price,reason};
+  });
+  if(new Set(result.map(x=>x.packageId)).size!==result.length)throw Error("Only one agreed price is allowed for each package.");
+  return result;
+ };
+}
+
 export function mountDrinksPackages({call,$,getProfile,say}){
  const host=$("drinks-package-panel"),doc=host.ownerDocument;
  const make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -158,10 +190,11 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       let share=saved.shareWithClient===true,prices=saved.showPrices===true;
       input(controls,"Enable client package selection",share,v=>share=v,"checkbox");input(controls,"Show client prices",prices,v=>prices=v,"checkbox");
       const collect=renderPackagePicker(picker,{packages:data.packages,sessions:event.event.sessions,requests:data.requests},saved.selection||event.approved?.selection||event.legacySelection||{});
+      const collectPrices=mountPlannerPackagePrices({host:area,packages:data.packages,initial:saved.priceOverrides||event.approved?.priceOverrides||[]});
       if(event.packageRows?.some(x=>!x.approved&&x.label.includes("Alcohol tier review required")))controls.append(make("p","Existing alcohol booking has no verified tier. Select its actual booked tier or explicitly confirm no alcohol before approval."));
       const status=make("p",event.approved?.draftRevision===event.revision?"Approved":saved.status||"Not saved");area.append(status);
       if(receiptId&&id===requestedEventId)button(area,"Load client request into planner draft",async()=>{if(!window.confirm("Replace the current unapproved package draft with the client request?"))return;try{await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{receiptId,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});await loadEvent(id);}catch(e){status.textContent=e.message;}});
-      const saveDraft=async(sessionName)=>{try{const selection=collect(sessionName);const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{selection,...(sessionName!==undefined?{sessionSave:sessionName}:{}),expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});event.revision=r.revision;status.textContent=(sessionName?sessionName+" draft saved. Other sessions retained.":"Draft saved.")+" Not released to PO.";}catch(e){status.textContent=e.message;}};
+      const saveDraft=async(sessionName)=>{try{const selection=collect(sessionName);const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{selection,...(sessionName!==undefined?{sessionSave:sessionName}:{priceOverrides:collectPrices(selection)}),expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});event.revision=r.revision;status.textContent=(sessionName?sessionName+" draft saved. Other sessions retained.":"Draft saved.")+" Not released to PO.";}catch(e){status.textContent=e.message;}};
       const sessionBar=make("div");sessionBar.className="ops-work-actions";area.append(sessionBar);
       for(const sessionName of event.event.sessions)button(sessionBar,"Save "+sessionName+" draft",()=>saveDraft(sessionName));
       button(area,"Save planner draft (all sessions & shared alcohol)",()=>saveDraft());
@@ -203,6 +236,8 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const sharing=make("div");sharing.className="ops-work-actions";host.insertBefore(sharing,actions);
   const checkbox=(label,value)=>{const l=make("label"),input=make("input");input.type="checkbox";input.checked=value===true;l.append(input,doc.createTextNode(label));sharing.append(l);return input;};
   const share=checkbox("Enable client package selection",draft.shareWithClient),prices=checkbox("Show client prices",draft.showPrices);
+  const priceHost=make("div");host.insertBefore(priceHost,actions);
+  const collectPrices=mountPlannerPackagePrices({host:priceHost,packages:master.packages,initial:draft.priceOverrides||event.approved?.priceOverrides||[]});
   const button=(label)=>{const b=make("button",label);b.type="button";actions.append(b);return b;};
   const save=button("Save package draft"),approve=button("Save & approve packages");
   let pending=false;
@@ -213,7 +248,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
     if(release&&!window.confirm(confirmNoAlcohol?"Confirm removal of the existing unverified alcohol booking and approve the current package selection?":"Save and approve this event-wide alcohol tier and all selected soft packages? Linked POs will require review."))return;
     pending=true;save.disabled=approve.disabled=true;
-    const saved=await call(endpoint,"POST",{selection,expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
+    const saved=await call(endpoint,"POST",{selection,priceOverrides:collectPrices(selection),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
     if(!active())return;event.revision=saved.revision;
     host.dataset.packagePending="yes";status.textContent="Package draft saved · not approved";
     if(!release)return;
