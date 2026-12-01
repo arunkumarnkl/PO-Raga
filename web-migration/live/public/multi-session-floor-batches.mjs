@@ -170,3 +170,41 @@ export function buildEventFloorPlan(state,event,M){
  const result=planFloorBatches({tasks,arrivals,departures:settings.departures,breakWindows:[{start:first,end:horizon}],minimumBreak:settings.minimumBreak,maxContinuous:settings.maxContinuous,maxSpan:settings.maxSpan,maxPaid:settings.maxPaid,restConfirmed:false});
  return {...result,enabled:true,windows,tasks};
 }
+
+export function editableFloorBatches(plan){
+ if(!plan?.enabled||!plan.complete||!Array.isArray(plan.shifts)||!plan.shifts.length||plan.shifts.length>50)throw Error("Complete the suggested plan before applying it.");
+ const clock=n=>[Math.floor(n%1440/60),n%60].map(v=>String(v).padStart(2,"0")).join(":");
+ return plan.shifts.map((r,i)=>{
+  if(r.start>=1440||r.end-r.start>=1440||r.count<1)throw Error("Review next-day or extended shifts manually.");
+  return {role:"Floor waiter",label:"Floor batch "+(i+1),count:r.count,start:clock(r.start),end:clock(r.end),breakMinutes:r.breakMinutes,...(r.breakStart==null?{}:{breakStart:clock(r.breakStart),breakEnd:clock(r.breakStart+r.breakMinutes)})};
+ });
+}
+export function validateEditableFloorBatches(rows,plan,settings,restConfirmed){
+ if(!restConfirmed)throw Error("Confirm staff rest and availability before saving the batch plan.");
+ if(!plan?.complete||!plan.tasks?.length||!plan.windows?.length||!rows.length||rows.length>50)throw Error("Recalculate the complete floor batch plan.");
+ const parse=s=>typeof s==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
+ const arrivals=new Map(settings.arrivals.map(r=>[r.time,r.capacity])),departures=new Map(settings.departures.map(r=>[r.time,r.capacity]));
+ const coverage=new Map(),first=Math.min(...plan.windows.map(w=>w.opening));
+ for(const r of rows){
+  const start=parse(r.start),rawEnd=parse(r.end),end=rawEnd<start?rawEnd+1440:rawEnd;
+  const count=r.count,pause=r.breakMinutes;
+  if(!Number.isSafeInteger(count)||count<1||![start,end,pause].every(n=>Number.isSafeInteger(n)&&n%30===0)||end<=start||end-start>settings.maxSpan||end-start-pause>settings.maxPaid||pause<0||pause>=end-start)throw Error("Check batch headcounts, shift limits and half-hour timings.");
+  if((arrivals.get(start)||0)<count||(departures.get(end)||0)<count)throw Error("Batch exceeds available Admin transport capacity.");
+  arrivals.set(start,arrivals.get(start)-count);departures.set(end,departures.get(end)-count);
+  const next=plan.windows.filter(w=>start<=w.serviceStart-30).sort((a,b)=>a.serviceStart-b.serviceStart)[0];
+  if(start>first&&!next)throw Error("Additional staff must report before the relevant meal.");
+  const ready=start<=first||start>=next?.opening?start:start+30;
+  let b=null;
+  if(pause){
+   if(pause!==settings.minimumBreak)throw Error("Use the Admin short-break duration.");
+   const rawBreak=parse(r.breakStart);b=rawBreak<start?rawBreak+1440:rawBreak;
+   const rawBreakEnd=parse(r.breakEnd);
+   if(!Number.isSafeInteger(b)||b%30||b<=ready||b+pause>=end||(b+pause)%1440!==rawBreakEnd||b-start>settings.maxContinuous||end-b-pause>settings.maxContinuous)throw Error("Check scheduled break times and continuous duty limits.");
+  }else if(r.breakStart||r.breakEnd||end-start>settings.maxContinuous)throw Error("A valid scheduled break is required.");
+  for(let t=ready;t<end;t+=30)if(b===null||t<b||t>=b+pause)coverage.set(t,(coverage.get(t)||0)+count);
+ }
+ const demand=new Map();
+ for(const t of plan.tasks){const n=t.staff??Math.ceil(t.workMinutes/(t.end-t.start));for(let slot=t.start;slot<t.end;slot+=30)demand.set(slot,(demand.get(slot)||0)+n);}
+ for(const [t,n] of demand)if((coverage.get(t)||0)<n)throw Error("Edited batches leave uncovered floor duties at "+Math.floor(t%1440/60)+":"+String(t%60).padStart(2,"0")+".");
+ return true;
+}
