@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import "../public/planning-engine.mjs";
 import "../public/planning-method.mjs";
+import {staffingShiftSuggestion} from "../public/staffing-summary.mjs";
 
 const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
 const source=readFileSync(new URL("../public/planning.mjs",import.meta.url),"utf8");
@@ -14,7 +15,7 @@ const liveShiftRoles=["Floor waiter","Bar staff","Mixologist",...M.specialistRol
 const staffGroup=r=>["Bar staff","Flairtender","Mixologist"].includes(r)?"bar":r==="Kitchen Porter"?"kitchen":"floor";
 const escapeHTML=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(list,current)=>list.map(entry=>{const [value,label]=Array.isArray(entry)?entry:[entry,entry];return '<option value="'+escapeHTML(value)+'"'+(String(value)===String(current??"")?' selected':'')+'>'+escapeHTML(label)+'</option>';}).join("");
-const deps={E,M,role:"OPM",nameOf:(list,id)=>list?.find(p=>p.id===id)?.name||"Not assigned",liveShiftRoles,staffGroup,roleAgency:(s,r)=>s.roleAgencies?.[r]||"",html:escapeHTML,td:(x,cls="")=>'<td class="'+cls+'">'+x+'</td>',options,agencyChoices:id=>[["","Default"],["a","Agency A"],["b","Agency B"],...(id&&!["a","b"].includes(id)?[[id,id]]:[])],select:()=>"",lookup:()=>[],state:{teams:[],managers:[],people:[]},workflowOptions:()=>[],additionalManagerRow:()=>"",button:(label,op)=>'<button data-op="'+op+'">'+label+'</button>',chefRow:()=>""};
+const deps={E,M,staffingShiftSuggestion,role:"OPM",nameOf:(list,id)=>list?.find(p=>p.id===id)?.name||"Not assigned",liveShiftRoles,staffGroup,roleAgency:(s,r)=>s.roleAgencies?.[r]||"",html:escapeHTML,td:(x,cls="")=>'<td class="'+cls+'">'+x+'</td>',options,agencyChoices:id=>[["","Default"],["a","Agency A"],["b","Agency B"],...(id&&!["a","b"].includes(id)?[[id,id]]:[])],select:()=>"",lookup:()=>[],state:{teams:[],managers:[],people:[]},workflowOptions:()=>[],additionalManagerRow:()=>"",button:(label,op)=>'<button data-op="'+op+'">'+label+'</button>',chefRow:()=>""};
 const totals={textContent:""};
 const api=Function(...Object.keys(deps),"$","hour",
  extract("function staffRoleLabel(","function staffShifts(")+
