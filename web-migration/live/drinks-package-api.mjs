@@ -1,4 +1,4 @@
-import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan,withServicePackages,eventPackageRows,legacyPackageDraft} from "./public/drinks-package-master.mjs";
+import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan,withServicePackages,eventPackageRows,legacyPackageDraft,normalizeEventPackagePrices,applyEventPackagePrices} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct} from "./po-engine.mjs";
@@ -27,7 +27,8 @@ export async function clientDrinksModel(db,eventId,sessions){
  const master=await packageMaster(db);if(saved.masterRevision!==master.revision)throw Error("DRINKS_MASTER_CHANGED");
  const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
  const requests=requestItems(options).map(({id,label,category})=>({id,label,category}));
- return {packages:packageProjection(packages,saved.showPrices===true),sessions,requests,revision:draft.revision,masterRevision:master.revision,initial:saved.selection};
+ const overrides=normalizeEventPackagePrices(saved.priceOverrides||[],saved.selection,packages);
+ return {packages:packageProjection(applyEventPackagePrices(packages,overrides),saved.showPrices===true),sessions,requests,revision:draft.revision,masterRevision:master.revision,initial:saved.selection};
 }
 export async function drinksPackageRoute(request,env,session,csrfOkay,access){
  const db=env.DB,method=request.method,admin=session.role==="Admin",editor=admin||access.role==="Planner"&&can(session,"eventSheets","edit");
@@ -71,11 +72,12 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(input.action==="approve"){
    if(!current)return fail("SAVE_PACKAGE_DRAFT_FIRST",409);
    const draft=JSON.parse(current.payload);if(draft.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);
-   const plan=buildApprovedPackagePlan(draft.selection,packages,event.sessions,{...options,requests:requestItems(options)});
+   const overrides=normalizeEventPackagePrices(draft.priceOverrides||[],draft.selection,packages);
+   const plan=buildApprovedPackagePlan(draft.selection,applyEventPackagePrices(packages,overrides),event.sessions,{...options,requests:requestItems(options)});
    if(plan.missing.length)return json({ok:false,error:"PACKAGE_MAPPING_OR_SELECTION_INCOMPLETE",details:plan.missing},422);
    if(!event.approvedDrinksPackages&&eventPackageRows(event).some(x=>x.label.includes("Alcohol tier review required"))&&!plan.selection.alcohol&&input.confirmNoAlcohol!==true)return fail("CONFIRM_LEGACY_ALCOHOL_REMOVAL",409);
    if(plan.selection.special.length&&input.reviewedSpecial!==true)return fail("REVIEW_SPECIAL_REQUESTS_FIRST");
-   const snapshot={...plan,missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision};
+   const snapshot={...plan,...(overrides.length?{priceOverrides:overrides}:{}),missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision};
    const state=JSON.parse(row.payload),target=state.events.find(e=>e.id===eventId);
    target.approvedDrinksPackages=snapshot;
    target.drinkPackages=Object.fromEntries(eventPackageRows(target).map(s=>[s.session,{base:s.mode==="Full"?"Soft Drink Package":s.mode==="TableOnly"?"Table Drink Package":"No drinks",alcohol:s.alcohol,...(s.packageIds.length?{packageId:s.packageIds[0],softTier:s.label}:{}),...(s.alcohol?{tier:s.label}:{})}]));
@@ -89,7 +91,13 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(input.receiptId){const receipt=await db.prepare("SELECT design_json FROM ms_design_submissions WHERE id=? AND menu_event_id=?").bind(input.receiptId,"unified-draft:"+eventId).first();if(!receipt)return fail("CLIENT_RECEIPT_NOT_FOUND",404);const evidence=JSON.parse(receipt.design_json);if(!evidence.proposals?.drinks||evidence.proposals.drinksRevision!==(current?.revision||0)||evidence.proposals.drinksMasterRevision!==master.revision)return fail("CLIENT_DRINKS_REQUEST_STALE",409);raw=evidence.proposals.drinks;}
   const selection=normalizePackageRequest(raw,packages,event.sessions.map(s=>s.name),requestItems(options));
   if(typeof input.shareWithClient!=="boolean"||typeof input.showPrices!=="boolean")return fail("INVALID_CLIENT_OPTIONS");
-  const payload=JSON.stringify({selection,masterRevision:master.revision,shareWithClient:input.shareWithClient,showPrices:input.showPrices,status:"Draft"});
+  const previous=current?JSON.parse(current.payload):null;
+  // Client receipts and session-only saves cannot introduce pricing decisions.
+  if((input.receiptId||input.sessionSave!==undefined)&&input.priceOverrides!==undefined)return fail("SAVE_PRICES_WITH_FULL_PLANNER_DRAFT");
+  const selectedIds=new Set([selection.alcohol?.packageId,...selection.soft.map(x=>x.packageId)].filter(Boolean));
+  const retained=(previous?.priceOverrides||event.approvedDrinksPackages?.priceOverrides||[]).filter(x=>selectedIds.has(x.packageId));
+  const priceOverrides=normalizeEventPackagePrices(input.priceOverrides===undefined?retained:input.priceOverrides,selection,packages);
+  const payload=JSON.stringify({selection,masterRevision:master.revision,shareWithClient:input.shareWithClient,showPrices:input.showPrices,status:"Draft",...(priceOverrides.length?{priceOverrides}: {})});
   const r=await db.prepare("INSERT INTO ops_drinks_package_requests(event_id,payload,revision,updated_by) VALUES(?,?,1,?) ON CONFLICT(event_id) DO UPDATE SET payload=excluded.payload,revision=ops_drinks_package_requests.revision+1,updated_by=excluded.updated_by WHERE ops_drinks_package_requests.revision=?").bind(eventId,payload,session.id,current?.revision||0).run();
   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
   return json({ok:true,revision:(current?.revision||0)+1,status:"Draft"});
