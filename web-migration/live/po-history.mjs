@@ -63,7 +63,20 @@ const exportOptions=(record,snapshot,masters,routes,corrections=[])=>{
 
 async function removedSupplierNotices(db,record,snapshot,masters,routes){
  const changes=snapshot.routingUpdates||[];
- if(!changes.length)return [];
+ const history=await supplierMailHistory(db,record.id,"Drinks"),activeSources=new Set((snapshot.order||[]).filter(x=>Number(x.quantity)>0).map(x=>x.source));
+ const corrections=[];
+ for(const [key,prior] of history.history){
+  if(!prior.snapshot||history.pending.has(key))continue;
+  const [source,vendorId]=JSON.parse(key);
+  if(warehouseSource(source)||activeSources.has(source))continue;
+  // A replacement route to this supplier is not a whole-supplier cancellation.
+  if([...activeSources].some(s=>!warehouseSource(s)&&(namedVendorId(s)===vendorId||!namedVendorId(s))))continue;
+  const vendor=masters.vendors.find(v=>String(v.id)===vendorId),to=vendorMailGroup(vendor,routes);
+  if(!to||to!==prior.to)continue;
+  const diff=supplierRevision(null,prior);
+  corrections.push({vendorId,vendor:vendor.vendor_name,to,subject:"CANCEL · Drinks PO "+record.po_number+" · "+record.venue,body:"Cancel the previous Drinks PO "+record.po_number+" for "+prior.snapshot.venue+" ("+prior.snapshot.date+").\\n\\n"+diff.removed.map(x=>"- "+x).join("\\n"),supplierSnapshot:{orderId:record.id,kind:"Drinks",key,to,next:null},previousKey:prior.dispatchKey});
+ }
+ if(!changes.length)return corrections;
  // For a historical generic route, identify the actual previously emailed supplier.
  const issued=await db.prepare("SELECT dispatch_key FROM po_mail_dispatch WHERE state='submitted' AND CASE WHEN json_valid(dispatch_key) THEN json_extract(dispatch_key,'$[0]')=? ELSE 0 END").bind(record.id).all();
  const previous=new Map();
@@ -77,13 +90,13 @@ async function removedSupplierNotices(db,record,snapshot,masters,routes){
   const id=namedVendorId(source),confirmed=previous.get(source)||new Set();
   for(const v of masters.vendors.filter(v=>id?String(v.id)===id:confirmed.has(String(v.id)))){
    const key=String(v.id),to=vendorMailGroup(v,routes);
-   if(!to||active.has("vendor:"+key)||[...active].some(s=>previous.get(s)?.has(key)))continue;
+   if(!to||!confirmed.has(key)||history.history.has(JSON.stringify([source,key]))||active.has("vendor:"+key)||[...active].some(s=>previous.get(s)?.has(key)))continue;
    const entry=grouped.get(key)||{vendorId:key,vendor:v.vendor_name,to,items:new Set()};
    entry.items.add(item.name);grouped.set(key,entry);
   }
  }
- return [...grouped.values()].map(({items,...entry})=>({...entry,subject:"Order correction · "+record.po_number+" · "+record.venue,
-  body:"Please remove these items from your previous order "+record.po_number+" for "+record.venue+" ("+record.event_date+").\n\n"+[...items].map(x=>"- "+x).join("\n")}));
+ return [...corrections,...[...grouped.values()].map(({items,...entry})=>({...entry,subject:"Order correction · "+record.po_number+" · "+record.venue,
+  body:"Please remove these items from your previous order "+record.po_number+" for "+record.venue+" ("+record.event_date+").\n\n"+[...items].map(x=>"- "+x).join("\n")}))];
 }
 // Compare saved warehouse allocations, not supplier prices or unsaved calculations.
 // Keep units, destinations, quantities and hall breakdown in the comparison.
@@ -311,8 +324,8 @@ export async function historyRoute(request,env,session,csrfOkay){
   const routes=await getLiveMailSettings(env);
   const draft=(await removedSupplierNotices(env.DB,record,snapshot,await exportMasters(env.DB),routes)).find(x=>x.vendorId===input.vendorId&&x.to===input.recipients);
   if(!draft)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
-  const dispatchKey="routing-update:"+await sha256Hex(JSON.stringify([id,draft.vendorId,draft.to,draft.body]));
-  try{await sendRoutedMail(env,{kind:"drinks",dispatchKey,...draft,from:routes.gmailSender,replyTo:routes.poFrom,actor:session.id});}
+  const dispatchKey="routing-update:"+await sha256Hex(JSON.stringify([id,draft.vendorId,draft.to,draft.body,draft.previousKey||""]));
+  try{await stageSupplierMailSnapshot(env.DB,dispatchKey,draft.supplierSnapshot);await sendRoutedMail(env,{kind:"drinks",dispatchKey,...draft,from:routes.gmailSender,replyTo:routes.poFrom,actor:session.id});}
   catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"MAIL_STATUS_UNKNOWN_CHECK_SENT_ITEMS",409);}
   return send({ok:true,submitted:true});
  }
