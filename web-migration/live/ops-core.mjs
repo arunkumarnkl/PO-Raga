@@ -58,7 +58,7 @@ import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,crea
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
-import {warehouseExtraReview,saveWarehouseExtraReview} from "./finance-warehouse-review.mjs";
+import {warehouseExtraReview,saveWarehouseExtraReview,readWarehouseDispatchExtras} from "./finance-warehouse-review.mjs";
 import {financeExtraCatalog,resolveExtraLink,projectExtraDemand,customExtraCategories} from "./finance-extra-operational.mjs";
 import {records} from "./po-engine.mjs";
 import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
@@ -854,10 +854,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const assessed=item=>activeQty.some(q=>q.itemId===item.itemId&&q.quantity!==null)||pack.some(p=>p.itemId===item.itemId&&(p.required===0||p.prepareQty!==null));
   const missing=items.filter(item=>pack.some(p=>p.itemId===item.itemId&&p.required===1)&&!assessed(item)).map(x=>x.name);
   const conflict=items.filter(item=>qty.some(q=>q.itemId===item.itemId&&!scope.has(q.session)&&q.quantity>0)||((dept.some(d=>d.department===item.department&&d.required===0)||pack.some(p=>p.itemId===item.itemId&&p.required===0))&&(activeQty.some(q=>q.itemId===item.itemId&&q.quantity>0)||pack.some(p=>p.itemId===item.itemId&&p.prepareQty>0)))).map(x=>x.name);
-  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([id,zone,e.date,e.venueId,e.hall,e.sessions,sheet?.revision||0,items,qty,pack,dept]))))).map(x=>x.toString(16).padStart(2,"0")).join("");
+  const finance=(await readWarehouseDispatchExtras(db,[e],zone)).get(id)||{allocations:[],warnings:[]};
+  for(const w of finance.warnings)conflict.push(w.name+" · "+w.status);
+  const basis=[id,zone,e.date,e.venueId,e.hall,e.sessions,sheet?.revision||0,items,qty,pack,dept];
+  if(finance.allocations.length||finance.warnings.length)basis.push(finance);
+  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(basis))))).map(x=>x.toString(16).padStart(2,"0")).join("");
   const current=receipt?.fingerprint===fingerprint,ready=!missing.length&&!conflict.length;
   const status=current&&ready?(receipt.printedAt?"PE":"Y"):"N";
-  if(method==="GET")return reply({ok:true,status,fingerprint,missing,conflict});
+  if(method==="GET")return reply({ok:true,status,fingerprint,missing,conflict,finance,needsReprint:!!receipt?.printedAt&&!current});
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const x=await body(request);
   if(!["save","printed"].includes(x?.action)||x.fingerprint!==fingerprint)return fail("REVISION_CONFLICT",409);
@@ -877,7 +881,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    db.prepare("SELECT item_id AS itemId,required,prepare_qty AS prepareQty,override_reason AS reason FROM ops_kitchen_event_packing WHERE event_id=?").bind(itemPath[1]).all(),
    db.prepare("SELECT status,revision FROM ops_event_sheet WHERE event_id=?").bind(itemPath[1]).first()
   ]);
-  return reply({ok:true,event:await details(db,found.event),sheetStatus:sheet?.status||"Not started",
+  const financeDispatch={};
+  for(const zone of ["GREEN","PURPLE"])financeDispatch[zone]=(await readWarehouseDispatchExtras(db,[found.event],zone)).get(itemPath[1])||{allocations:[],warnings:[]};
+  return reply({ok:true,financeDispatch,event:await details(db,found.event),sheetStatus:sheet?.status||"Not started",
    quantities:quantities.results||[],sections:sections.results||[],packs:packs.results||[]});
  }
  if(path==="/api/ops/kitchen/quantity"&&method==="POST"){
