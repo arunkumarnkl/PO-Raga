@@ -23,6 +23,8 @@ import {historyRoute} from "./po-history.mjs";
 import {loadCompanyLogo,readLogoUpload} from "./company-logo.mjs";
 import {adminStudioRoute} from "./admin-studio.mjs";
 import {menuAdminRoute} from "./menu-admin.mjs";
+import {clientReviewPage,clientReviewApi} from "./menu-client-review.mjs";
+import {clientCollaborationEnabled,eventArtworkStorageEnabled} from "./public/menu-staging-origin.mjs";
 import {getLiveMailSettings,normalizeEmailList} from "./email-routing.mjs";
 import {getMailTemplates,validateTemplates} from "./mail-templates.mjs";
 import {emailAccountRoute,googleMailCallback} from "./email-accounts.mjs";
@@ -437,7 +439,16 @@ export default {
   return runTaskEmailReminders(env,{resolveAccount:(userId,view)=>reminderAccount(env.DB,userId,view),getPage:(account,view,page,range)=>reminderTaskPage(env,account,view,page,range)});
  },
  async fetch(request,env){
- const path=new URL(request.url).pathname;
+ const url=new URL(request.url),path=url.pathname;
+ if(path==="/client-review"||path==="/api/client-review"){
+  if(!clientCollaborationEnabled(url.origin,env))return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+  if(path==="/client-review"){
+   if(!["GET","HEAD"].includes(request.method))return new Response("Method not allowed",{status:405,headers:{"Cache-Control":"no-store"}});
+   return clientReviewPage(request);
+  }
+  try{return await clientReviewApi(request,env.DB,url.origin,{artworkBucket:eventArtworkStorageEnabled(url.origin,env)?env.EVENT_LOGOS:null});}
+  catch{return fault(503,"CLIENT_REVIEW_UNAVAILABLE");}
+ }
  if(!path.startsWith("/api/")){
   const asset=path==="/"?"/index.html":path;
   const generated=asset.match(/^\/recipe-photos\/generated\/(drink-\d{3}\.jpg)$/);
