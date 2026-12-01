@@ -29,12 +29,13 @@ function financeView(host,data,{call,endpoint,active}){
    if(r.payBasis==="hourly"){n.min="0";n.max=String(24*r.quantity);n.step="any";}
    n.disabled=!data.editable||finalised;controls.push(n);
    n.oninput=()=>{if(r.payBasis==="shift")a.actualShift=n.value||null;else a.actualMinutes=n.value===""?null:Math.round(Number(n.value)*60);};
-   add((department==="operations"?"Operations":"Kitchen")+" · "+r.role,r.name,r.quantity,r.payBasis==="shift"?r.shift||"Review":"Hourly",r.start||"—",r.finish||"—",r.breakMinutes??"—",hours(r.plannedMinutes),n,money(r.ratePence),money(r.totalPence),saved?.rows[i]?.actualCostPence==null?"—":money(saved.rows[i].actualCostPence));
+   add((department==="operations"?"Operations":"Kitchen")+" · "+r.role+(r.financeExtraId?" · Extra":""),r.name,r.quantity,r.payBasis==="shift"?r.shift||"Review":"Hourly",r.start||"—",r.finish||"—",r.breakMinutes??"—",hours(r.plannedMinutes),n,money(r.ratePence),money(r.totalPence),saved?.rows[i]?.actualCostPence==null?"—":money(saved.rows[i].actualCostPence));
   }
   const total=labour.totals[department];
   add((department==="operations"?"Operations":"Kitchen")+" subtotal","Known costs only","—",total.singleShifts+" Single / "+total.doubleShifts+" Double","—","—","—",hours(total.plannedMinutes),"—","—",money(total.knownCostPence),saved?money(saved.totals[department].actualCostPence):"—");
  }
  host.replaceChildren(el("h3","Consolidated Staffing & Labour Costs · Event"),el("p","Operations: "+(data.operations?.staffing?.status||"Not planned")+" · Kitchen: "+(data.kitchen?.status||"Not planned")),wrap);
+ if(labour.sourceTotals){const summary=grid(["Allocation","Planned hrs","Planned cost","Actual hrs","Actual cost"]);for(const [key,label] of [["standard","Standard allocations"],["financeExtras","Post-contract extras"]]){const total=labour.sourceTotals[key],a=saved?.sourceTotals?.[key],r=summary.body.insertRow();[label,hours(total.plannedMinutes),money(total.knownCostPence),a?hours(a.actualMinutes):"—",a?money(a.actualCostPence):"—"].forEach(v=>cell(r,v));}host.append(summary.wrap);}
  host.append(el("strong",(labour.incomplete?"Known planned costs (incomplete): ":"Estimated event labour cost: ")+money(labour.knownCostPence)));
  for(const warning of labour.warnings||[])host.append(el("p",warning));
  if(labour.rows.some(r=>r.reviewRequired))host.append(el("p","Rows marked Review are excluded from the known-cost subtotal until the shift, rate or allocation is resolved."));
