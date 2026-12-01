@@ -839,3 +839,19 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  :host([data-ops-unified="true"][data-po-theme="dark"]) :is(input,select,textarea):focus-visible{outline-color:#addbbd!important}
  :host([data-ops-unified="true"][data-po-theme="gold"]) select option{background:#FFFFFF!important;color:#111111!important}
 }
+
+
+/* Same central density as the main workspace, inside the isolated Planning DOM. */
+@media screen {
+ :host([data-ops-unified="true"][data-po-theme="gold"]){
+  --plan-bg:#fff;--plan-surface:#fff;--plan-soft:#f4eddf;--plan-border:#e7dece;
+  --plan-text:#222;--plan-muted:#514b42;--ops-planning-accent:#92733d;
+  --pale:#f4eddf;--paper:#fff;background:#fff;color:#222;
+ }
+ :host([data-ops-unified="true"][data-po-theme="gold"]) :is(th,.section td,.staff-group-heading th,.cclg-category th){background:#f4eddf!important;color:#222!important}
+ :host([data-ops-unified="true"][data-po-theme="gold"]) :is(nav button,.staff-planner-tabs button,.cclg-session-tabs button){border-radius:8px!important}
+ :host([data-ops-unified="true"][data-po-density]) :is(#screen,#drawer-content) table :is(th,td){padding:var(--raga-row-pad,4px) var(--raga-cell-pad,6px)!important;font-size:var(--raga-table-font,13px)!important;line-height:1.35}
+ :host([data-ops-unified="true"][data-po-density]) :is(#screen,#drawer-content) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]),select,textarea){min-height:var(--raga-control-height,28px)!important;padding-block:var(--raga-control-pad,3px)!important}
+ :host([data-ops-unified="true"][data-po-density]) :is(nav,.tools,.actions,.staff-workbench-links) button{min-height:var(--raga-action-height,32px)!important}
+ :host([data-ops-unified="true"][data-po-density]) :is(.tools,.actions,.staff-workbench-links,.staff-workbench-summary){gap:var(--raga-space,8px)!important}
+}
