@@ -1409,7 +1409,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points]));
    const saved=await db.prepare("SELECT fingerprint,released_at FROM r22_extra_charge_releases WHERE event_id=?").bind(id).first();
    const release={fingerprint,status:saved?saved.fingerprint===fingerprint?"Released to Finance":"Needs review":list.length?"Draft / not released":"No extras",releasedAt:saved?.released_at||null,canRelease:canPlannerEdit(session,access,found.event)&&list.length>0};
-   return reply({ok:true,extras:list.map(x=>({...x,guestApplication:(found.event.appliedGuestExtras||[]).find(a=>a.extraId===x.id)||null})),release});
+   return reply({ok:true,extras:list.map(x=>({...x,guestApplication:(found.event.appliedGuestExtras||[]).find(a=>a.extraId===x.id)||null,drinksApplication:(found.event.appliedDrinksExtras||[]).find(a=>a.extraId===x.id)||null})),release});
   }
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request),extra=cleanExtra(x);if(!extra)return fail("INVALID_ADDITION");
@@ -1470,6 +1470,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const status=x.clientStatus;
    if(!["Sent","Accepted","Rejected"].includes(status))return fail("INVALID_APPROVAL");
    if(status!=="Accepted"&&(found.event.appliedGuestExtras||[]).some(a=>a.extraId===old.id))return fail("APPLIED_GUEST_EXTRA_REQUIRES_AMENDMENT",409);
+   if(status!=="Accepted"&&(found.event.appliedDrinksExtras||[]).some(a=>a.extraId===old.id))return fail("APPLIED_DRINKS_EXTRA_REQUIRES_AMENDMENT",409);
    const evidence=text(x.evidence||"",500);
    if(["Accepted","Rejected"].includes(status)&&!evidence)return fail("CLIENT_EVIDENCE_REQUIRED");
    const res=await db.prepare("UPDATE ops_finance_extras SET client_status=?,note=note||?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=? AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)")
