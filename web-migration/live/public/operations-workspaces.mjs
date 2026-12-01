@@ -842,7 +842,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    out+='<section class="ops-work-panel" data-event-amendment><details><summary>Amendment draft — approved revision '+esc(amend.baseRevision)+'</summary><p class="ops-work-note">Current approved service revision remains active. This separate proposal supports existing itinerary rows and run-sheet notes. Record planner approval and verified external client acceptance for the saved proposal. Run-sheet notes and eligible same-day Breakfast/Lunch timings may release automatically after both approvals and dependency checks. Other timing changes remain held. Issued documents are not automatically reissued.</p>'+(amend.stale?'<p>Approved base has changed. This proposal is locked pending reconciliation.</p>':'<label>Reason for proposed change<input data-amend-reason maxlength="500" value="'+esc(amend.reason||"")+'"></label>'+table(["Start","Finish","Activity","Meal / hall","Instructions"],amendRows)+'<label>Proposed run-sheet notes<textarea data-amend-notes maxlength="1800" rows="3">'+esc(amend.runSheet||"")+'</textarea></label><button type="button" data-ops-action="save-event-amendment">Save amendment draft</button><p data-amend-status role="status">'+(amend.revision?'Draft revision '+esc(amend.revision):'Not saved')+'</p><div data-amend-timing-preview>'+amendmentTimingPreviewMarkup(amend)+'</div><div data-amend-approval>'+amendmentApprovalMarkup(amend)+'</div>')+'</details></section>';
   }
   // Venue reuse is rendered beside the Event Sheet heading above.
-  if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client collaboration</h3><p>Share only with the verified client. Send the access code separately.</p><div class="ops-work-actions">'+buttons([["client-review-drinks","Share menu and drinks",false],["client-review-receipts","View client responses",false]])+'</div><details class="ops-event-more-actions"><summary>More options</summary><div class="ops-work-actions">'+buttons([["client-review-create","Review link only",false],["client-review-select","Menu selection only",false],["client-review-revoke","Revoke links",false]])+'</div></details><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
+  if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client Portal</h3><div class="ops-work-actions">'+buttons([["client-review-preview","Preview portal",false],["client-review-drinks","Share portal",false],["client-review-receipts","Review responses",false]])+'</div><details class="ops-event-more-actions"><summary>More options</summary><div class="ops-work-actions">'+buttons([["client-review-create","Review link only",false],["client-review-select","Menu selection only",false],["client-review-revoke","Revoke links",false]])+'</div></details><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
   out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Approve the exact saved menu with the Event Sheet; use Print Studio to verify an approved snapshot before printing.</p>';
   out+='<section class="ops-work-panel" data-event-main-form><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
@@ -1227,7 +1227,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=extra('prints','Print Studio & Event Sheet Documents','#46458a');p.append(printOptions);anchor('Print documents',p,'#46458a');}
    const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section')||[...layout.children].find(n=>n.querySelector(':scope > h3')?.textContent==='Event Sheet approval / department handover');
    anchor('Client approvals',approval,'#24527a');
-   const collaboration=[...layout.children].find(n=>n.querySelector('[data-ops-client-review-result]'));anchor('Client collaboration',collaboration,'#0369a1');
+   const collaboration=[...layout.children].find(n=>n.querySelector('[data-ops-client-review-result]'));anchor('Client Portal',collaboration,'#92733d');
    const content=document.createElement('div');content.className='ops-event-fixed-content';
    const shell=document.createElement('div');shell.className='ops-event-fixed-shell';const below=[...layout.children].slice([...layout.children].indexOf(nav)+1);
    // Put the main fixed document first; keep other independent forms outside it.
@@ -2173,17 +2173,18 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
    if(a==="open-drinks-package-planner"){navigate("drinksPackages:"+state.eventId);return;}
    if(a==="open-routing"){navigate("routing");return;}
-   if(["client-review-create","client-review-select","client-review-drinks","client-review-receipts","client-review-revoke"].includes(a)){
+   if(["client-review-create","client-review-select","client-review-drinks","client-review-preview","client-review-receipts","client-review-revoke"].includes(a)){
     const id=state.eventId,region=host()?.querySelector('[data-ops-client-review-result]');if(!id||!region)return;
     const action=['client-review-select','client-review-drinks'].includes(a)?'create':a.slice('client-review-'.length),input={action};
-    if(['client-review-select','client-review-drinks'].includes(a))input.shareCatalogue=true;
-    if(a==='client-review-drinks')input.shareDrinks=true;
-    if(action==='create'){
+    if(['client-review-select','client-review-drinks','client-review-preview'].includes(a))input.shareCatalogue=true;
+    if(['client-review-drinks','client-review-preview'].includes(a)){input.shareDrinks=true;input.sharePortal=true;}
+    if(action==='create'||action==='preview'){
      const current=state.menuApprovalReview,revision=state.sheet?.sheet?.revision;
      if(!current||current.id!==id||current.revision!==revision||!current.result?.saved||current.result.stale||current.result.locked)throw Error('Save and review the current Pro menu before creating a link.');
      input.sheetRevision=revision;input.menuRevision=current.result.revision;
-     if(input.shareDrinks&&!window.confirm('Share the enabled drinks package selection and its saved price visibility setting?'))return;
-     if(!window.confirm(input.shareCatalogue?'Share the active client-safe dish catalogue for this event? Names, categories, dietary labels and declarations are shared; no prices or internal notes. Verify the recipient and share the access code separately. Client selections remain requests.':'Create a confidential review link for this exact revision? Verify the intended recipient and share the access code separately.'))return;
+     if(action==='create'&&input.sharePortal&&!window.confirm('Share client contact details, event itinerary and hall setup with the verified client, alongside the menu and enabled drinks selection?'))return;
+     if(action==='create'&&input.shareDrinks&&!window.confirm('Share the enabled drinks package selection and its saved price visibility setting?'))return;
+     if(action==='create'&&!window.confirm(input.shareCatalogue?'Share the active client-safe dish catalogue for this event? Names, categories, dietary labels and declarations are shared; no prices or internal notes. Verify the recipient and share the access code separately. Client selections remain requests.':'Create a confidential review link for this exact revision? Verify the intended recipient and share the access code separately.'))return;
     }
     if(action==='revoke'&&!window.confirm('Revoke all active review links for this event?'))return;
     b.disabled=true;
@@ -2197,6 +2198,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       const notice=document.createElement('p');notice.textContent='Confidential link (expires '+response.expiresAt+'). Copy it now.';
       const codeLabel=document.createElement('p');codeLabel.textContent='Separate access code — share through a different channel. Verify the recipient before sharing. Both are displayed only now.';
       region.append(notice,link,codeLabel,code);link.focus();link.select();
+     }else if(action==='preview'){
+      const model=response.preview,make=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el;};
+      const preview=make('section','');preview.className='raga-client-preview';region.append(preview);
+      const hero=make('header','');hero.className='raga-client-preview-hero';hero.append(make('small','RAGASAAN · YOUR EVENT'),make('h2',model.event.title),make('p',[model.event.date,model.event.venue].filter(Boolean).join(' · ')));if(model.portal?.personalisation.welcome)hero.append(make('p',model.portal.personalisation.welcome));preview.append(hero);
+      const section=(title,lines)=>{const n=make('section','');n.className='raga-client-preview-section';n.append(make('h3',title));for(const line of lines)n.append(make('p',line));preview.append(n);};
+      section('Event details',[model.event.title,model.event.date,model.event.venue,...(model.portal?.clientContact?[([model.portal.clientContact.name,model.portal.clientContact.phone].filter(Boolean).join(' · '))]:[])].filter(Boolean));
+      section('Meal sessions',model.event.sessions.map(s=>[s.name,s.guests===null?'':s.guests+' guests',s.hall].filter(Boolean).join(' · ')));
+      if(model.portal){section('Itinerary',model.portal.itinerary.map(r=>[r.start,r.end,r.activity,r.hall].filter(Boolean).join(' · ')));section('Hall setup',model.portal.hallSetup.map(r=>[r.session,r.hall,r.tables===null?'':r.tables+' tables',r.layout,r.seating].filter(Boolean).join(' · ')));}
+      for(const meal of model.menu)section(meal.name,meal.dishes.map(d=>[d.name,d.course,d.dietary,'Declared: '+(d.declared.join(', ')||'Verify with catering team'),'May contain: '+(d.may.join(', ')||'Verify with catering team')].filter(Boolean).join(' · ')));
+      if(model.drinks)section('Available drinks packages',model.drinks.packages.map(p=>p.name+(typeof p.price==='number'?' · £'+p.price.toFixed(2)+' + VAT / guest':'')));
+      preview.append(make('small','Client-safe content preview · no invitation created or response submitted.'));
      }else if(action==='receipts'){
       if(!response.receipts?.length)region.textContent='No client responses recorded.';
       for(const receipt of response.receipts||[]){const p=document.createElement('p');p.textContent=[receipt.decision,receipt.submittedAt,'Sheet revision '+receipt.sheetRevision,'Menu revision '+receipt.menuRevision,receipt.note,receipt.proposalSummary?'Requested changes: '+receipt.proposalSummary:'','Receipt '+receipt.id].join(' · ');region.append(p);if(receipt.proposals?.drinks){const link=document.createElement('button');link.type='button';link.textContent='Review drinks request in package planner';link.onclick=()=>navigate('drinksPackages:'+id+':'+receipt.id);region.append(link);}}
