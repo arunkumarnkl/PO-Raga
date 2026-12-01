@@ -89,7 +89,10 @@ export async function manageClientReview(request,db,eventId,actor){
  }
  if(x?.action==='receipts'){
   const r=await db.prepare("SELECT d.id,d.status,d.design_json,d.submitted_at FROM ms_design_submissions d WHERE d.menu_event_id=? AND d.id LIKE 'unified-client-review:%' ORDER BY d.submitted_at DESC LIMIT 20").bind(menuId).all();
-  return json({ok:true,receipts:(r.results||[]).map(x=>({id:x.id,status:x.status,submittedAt:x.submitted_at,...JSON.parse(x.design_json),proposalSummary:clientProposalSummary(JSON.parse(x.design_json).proposals)}))});
+  const links=await db.prepare("SELECT l.id,l.label,l.expires_at,l.revoked_at FROM ms_client_links l WHERE l.menu_event_id=? AND l.id LIKE 'unified-client-review:%' AND NOT EXISTS(SELECT 1 FROM ms_design_submissions d WHERE d.id=l.id) ORDER BY l.expires_at DESC LIMIT 20").bind(menuId).all();
+  const current=await db.prepare(CURRENT).bind(menuId,eventId).first();
+  const drafts=(links.results||[]).flatMap(l=>{const a=JSON.parse(l.label),d=a.clientDraft;if(!a.sharePortal||!d)return [];return [{id:l.id,status:"client_draft",sheetRevision:a.sheetRevision,menuRevision:a.menuRevision,draftRevision:d.revision,submittedAt:d.savedAt,note:d.note,proposalSummary:clientProposalSummary(d.proposals),stale:!!l.revoked_at||Date.parse(l.expires_at)<=Date.now()||current?.sheet_revision!==a.sheetRevision||current?.menu_revision!==a.menuRevision||current?.sheet_status!=="Draft"||current?.menu_status!=="draft"}];});
+  return json({ok:true,drafts,receipts:(r.results||[]).map(x=>({id:x.id,status:x.status,submittedAt:x.submitted_at,...JSON.parse(x.design_json),proposalSummary:clientProposalSummary(JSON.parse(x.design_json).proposals)}))});
  }
  if(!['create','preview'].includes(x?.action)||!int(x.sheetRevision)||!int(x.menuRevision))return error('INVALID_CLIENT_REQUEST',400);
  const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
@@ -121,10 +124,19 @@ export async function clientReviewApi(request,db,origin){
  const code=normalizeCode(x?.accessCode);if(!codePattern.test(code))return error('CLIENT_REVIEW_UNAVAILABLE',404);
  const hash=await clientTokenHash(token),row=await db.prepare(INVITE).bind(hash).first();
  let model;try{const label=JSON.parse(row?.label||'{}');if(!constantDigestEqual(label.accessCodeHash,await codeDigest(hash,code)))throw Error('unavailable');model=reviewProjection(row);if(label.sheetRevision!==model.sheetRevision||label.menuRevision!==model.menuRevision)throw Error('stale');reviewExpiry(row.event_date);if(label.sharePortal===true)model.portal=portalEventDetails(JSON.parse(row.sheet_payload));if(label.catalogueHash){const catalogue=await clientCatalogue(db,label.cuisineCards===true);if(!catalogue.length||!constantDigestEqual(label.catalogueHash,await clientTokenHash(JSON.stringify(catalogue))))throw Error('catalogue changed');model.catalogue=catalogue;}if(label.drinksHash){const drinks=await clientDrinksModel(db,row.planning_event_id,model.event.sessions.map(s=>s.name));if(!drinks||!constantDigestEqual(label.drinksHash,await clientTokenHash(JSON.stringify(drinks))))throw Error('drinks changed');model.drinks=drinks;}if(label.sharePortal===true)model=projectPortalPermissions(model,label.permissions);}catch{return error('CLIENT_REVIEW_UNAVAILABLE',404);}
- const receiptId=row.link_id;
+ const receiptId=row.link_id,label=JSON.parse(row.label),draft=label.clientDraft||null,draftRevision=draft?.revision||0;
  const prior=await db.prepare('SELECT status,submitted_at FROM ms_design_submissions WHERE id=?').bind(receiptId).first();
- if(x?.action==='view')return json({ok:true,...model,submitted:!!prior,expiresAt:row.expires_at});
- if(x?.action!=='respond'||!['accept','changes'].includes(x.decision)||x.sheetRevision!==model.sheetRevision||x.menuRevision!==model.menuRevision||x.reviewed!==true||typeof x.note!=='string'||x.note.length>2000||Object.keys(x).some(k=>!['action','decision','sheetRevision','menuRevision','reviewed','note','accessCode','proposals'].includes(k)))return error('INVALID_CLIENT_REQUEST',400);
+ if(x?.action==='view')return json({ok:true,...model,submitted:!!prior,expiresAt:row.expires_at,...(model.portal&&!prior?{clientDraft:draft?{revision:draft.revision,note:draft.note,input:draft.input,savedAt:draft.savedAt}:null}:{})});
+ if(x?.action==='save-draft'){
+  if(!model.portal||prior||x.sheetRevision!==model.sheetRevision||x.menuRevision!==model.menuRevision||x.expectedDraftRevision!==draftRevision||typeof x.note!=='string'||x.note.length>2000||Object.keys(x).some(k=>!['action','sheetRevision','menuRevision','expectedDraftRevision','note','accessCode','proposals'].includes(k)))return error('CLIENT_DRAFT_CONFLICT',409);
+  let proposals;try{proposals=normalizeClientProposals(x.proposals,model);}catch{return error('INVALID_CLIENT_PROPOSALS',400);}
+  const next={revision:draftRevision+1,savedAt:new Date().toISOString(),note:x.note.trim(),input:x.proposals||{},proposals};
+  const updated=await db.prepare(`UPDATE ms_client_links SET label=? WHERE id=? AND label=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now') AND NOT EXISTS(SELECT 1 FROM ms_design_submissions WHERE id=?) AND ${CURRENT_GUARD}`).bind(JSON.stringify({...label,clientDraft:next}),receiptId,row.label,receiptId,...guardArgs(row,row.menu_event_id)).run();
+  if(updated.meta?.changes!==1)return error('CLIENT_DRAFT_CONFLICT',409);
+  return json({ok:true,draftRevision:next.revision,savedAt:next.savedAt,message:'Draft saved. Your planner can review these preferences.'});
+ }
+ if(x?.action!=='respond'||!['accept','changes'].includes(x.decision)||x.sheetRevision!==model.sheetRevision||x.menuRevision!==model.menuRevision||x.reviewed!==true||typeof x.note!=='string'||x.note.length>2000||Object.keys(x).some(k=>!['action','decision','sheetRevision','menuRevision','reviewed','note','accessCode','proposals','expectedDraftRevision'].includes(k)))return error('INVALID_CLIENT_REQUEST',400);
+ if(model.portal&&(x.expectedDraftRevision??0)!==draftRevision)return error('CLIENT_DRAFT_CONFLICT',409);
  let proposals;try{proposals=normalizeClientProposals(x.proposals,model);}catch{return error('INVALID_CLIENT_PROPOSALS',400);}
  const hasProposals=proposals.guestCounts.length>0||proposals.menuRequests.length>0||!!proposals.selection||!!proposals.drinks||!!proposals.portal;
  if(x.decision==='accept'&&hasProposals||x.decision==='changes'&&!x.note.trim()&&!hasProposals)return error('INVALID_CLIENT_REQUEST',400);
