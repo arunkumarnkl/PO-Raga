@@ -83,7 +83,7 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    "SELECT status FROM ops_blue_accessory_handover WHERE event_id=?").bind(e.id).first()));
   const eventStatuses=base.events.map((e,i)=>({...e,kitchenHandover:handovers[i]?.status||"Draft"}));
   return out({ok:true,week:base.week,weekEnd:base.weekEnd,events:eventStatuses,
-   categories:YELLOW_CATEGORIES,rows:[...manual,...fromPO],
+   categories:YELLOW_CATEGORIES,rows:[...manual,...fromPO],inventoryAlerts:base.inventoryAlerts||[],financeInventoryUnmatched:base.financeInventoryUnmatched||[],
    note:"PO and Kitchen values remain separate. Matching records require a dispatch review; they are not silently added together."});
  }
  if(method!=="POST")return error("NOT_FOUND",404);
