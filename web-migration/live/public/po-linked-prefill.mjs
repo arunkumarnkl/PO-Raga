@@ -7,7 +7,7 @@ import {packageProductCategoryAllowed} from "./drinks-package-rules.mjs";
 const norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ");
 const equals=(a,b)=>norm(a)===norm(b);
 const key=v=>String(v??"");
-const labelFor=(group,name)=>group+" | "+name;
+const labelFor=(group,name)=>group+"|"+name;
 export function eventToDrinksPOSelections(event={},options={}){
  const packages=event.drinkPackages||{},alcoholOptions=options.alcohol||[],catalog=options.catalog||[],juices=options.juices||[];
  const warnings=[],matched=[],alcohol=[],recipeChoices=[],juiceIds={},unmapped=[],tableDrinkAdditions=[];

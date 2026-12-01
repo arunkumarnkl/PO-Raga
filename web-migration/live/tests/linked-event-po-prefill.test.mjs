@@ -148,3 +148,12 @@ test("Saved PO validation preserves an empty juice choice and legacy missing mea
  assert.deepEqual(saved.juiceIds,{Lunch:"",Dinner:"13"});
  assert.deepEqual(validatePlan(JSON.parse(JSON.stringify(saved))).juiceIds,saved.juiceIds);
 });
+
+test("Approved product ID selects the intended juice even when catalogue names repeat",()=>{
+ const catalog=[{id:"101",name:"Apple juice",category:"Juices"},{id:"102",name:"Apple juice",category:"Juices"}];
+ const event={drinkPackages:{Dinner:{base:"Table Drink Package",selected:{juices:["Apple juice"]},
+  selectedProductIds:{"juices|Apple juice":"102"}}}};
+ const result=eventToDrinksPOSelections(event,{catalog,juices:catalog});
+ assert.equal(result.juiceIds.Dinner,"102");
+ assert.deepEqual(result.unmapped,[]);
+});
