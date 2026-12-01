@@ -108,7 +108,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
   if(value==="confirmed"&&!window.confirm("Confirm Kitchen staffing for this event?"))return;
   busy=true;draw();status.textContent="Saving…";
   try{const result=await call(endpoint,"POST",{expectedRevision:data.plan?.revision||0,planningRevision:data.planningRevision,status:value,rows,legacyAcknowledged:ack});
-   if(!active())return;data={...data,...result};rows=structuredClone(result.plan.rows);dirty=false;planStatus.textContent="Status: "+result.plan.status;status.textContent="Kitchen staffing "+(value==="confirmed"?"confirmed.":"saved.");
+   if(!active())return;data={...data,...result};rows=structuredClone(result.plan.rows);dirty=false;planStatus.textContent="Status: "+result.plan.status;status.textContent=["Kitchen staffing "+(value==="confirmed"?"confirmed.":"saved."),...(result.mailOutcomes||[]).map(x=>x.status+": "+x.message)].join(" | ");
   }catch(e){if(active())status.textContent=e.message+" · Review before retrying.";}
   finally{busy=false;if(active())draw();}
  };
