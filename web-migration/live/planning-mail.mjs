@@ -92,6 +92,27 @@ export function kitchenMailEvent(ev,plan){
  return {...ev,staffing:{status:"Confirmed",plannerPay:ev.staffing?.plannerPay,counts:{},managerId:ev.staffing?.managerId,managerAssignments:ev.staffing?.managerAssignments},
   waiterShifts:[],barShifts:[],specialShifts:(plan.rows||[]).filter(r=>r.role==="Kitchen Porter"&&r.agencyId&&r.start&&r.finish).map(r=>({role:"Kitchen Porter",count:r.quantity,agencyId:r.agencyId,start:r.start,end:r.finish,breakMinutes:r.breakMinutes}))};
 }
+export function kitchenMailSections(ev,plan,staffingState,venue,masters){
+ const sections=new Map(),warnings=[];
+ if(!["confirmed","finance_finalised"].includes(plan?.status))return {sections,warnings:["Confirm Kitchen staffing before notifying recipients."]};
+ const title=shortEvent(ev,venue),people=masters.contacts||masters.people||[],planner=people.find(p=>String(p.id)===String(ev.plannerId));
+ const details=["Planner: "+(planner?.name||"Not assigned")];
+ for(const r of plan.rows||[]){
+  if(r.cancelled)continue;
+  if(r.financeExtraId&&!ev.mailFinanceDemand?.some(x=>x.extraId===r.financeExtraId&&x.status==="Confirmed"&&x.revision===r.financeExtraRevision&&x.key==="staff:"+r.role)){warnings.push("Kitchen Finance extra requires review.");continue;}
+  let id,row;
+  if(r.role==="Chef"){
+   const profiles=(staffingState.staffRecords||[]).filter(p=>p.id===r.chefId&&p.role==="Chef"&&!p.agency&&!p.agencyId);
+   if(profiles.length!==1||!["Single","Double"].includes(r.shift)){warnings.push("Named Chef or shift requires review.");continue;}
+   id="chef:"+r.chefId;row={role:"Chef · "+profiles[0].name+" ("+r.shift+" shift)",count:1,line:"Chef · "+profiles[0].name+" · "+r.shift+" shift"};
+  }else if(r.role==="Kitchen Porter"&&r.agencyId){
+   if(!r.start||!r.finish||!staffingState.teams.some(t=>t.id===r.agencyId&&t.roles?.includes("Kitchen Porter"))){warnings.push("Porter agency or timings require review.");continue;}
+   id=r.agencyId;row={role:"Kitchen Porter",count:r.quantity,start:r.start,end:r.finish,line:"Kitchen Porter "+r.quantity+" · Reporting "+r.start+" · Finish "+r.finish};
+  }else continue;
+  const section=sections.get(id)||{title,details,rows:[]};section.rows.push(row);sections.set(id,section);
+ }
+ return {sections,warnings};
+}
 export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_ROUTES,templates=DEFAULT_TEMPLATES){
  const ids=input.eventIds;
  if(!Array.isArray(ids)||!ids.length||ids.length>MAX_EVENTS||ids.some(x=>!knownId(x)))invalid("Choose 1–100 saved events. Narrow the planning date or filters to email a smaller group.");
@@ -102,10 +123,10 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
  if(input.kind==="staffing"){
   const groups=new Map();
   const department=input.department==="kitchen"?"kitchen":"operations";
-  const revisionMail=department==="operations"&&data.staffMailHistory;
+  const revisionMail=data.staffMailHistory;
   if(revisionMail){for(const ev of events){
    const projection=financeStaffingProjection(ev,null),source={...ev,...projection.operations};
-   const result=staffingAgencyAllocations(source,staffingState,venue(ev),masters);
+   const result=department==="kitchen"?kitchenMailSections(ev,data.kitchenPlan,staffingState,venue(ev),masters):staffingAgencyAllocations(source,staffingState,venue(ev),masters);
    const blocked=result.warnings.filter(w=>!w.endsWith(" has no assigned staffing to email."));
    warnings.push(...blocked);if(blocked.length)continue;
    const priorIds=[...revisionMail.history.keys()].filter(k=>k.startsWith(ev.id+"|")).map(k=>k.slice(ev.id.length+1));
@@ -114,12 +135,13 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
     const key=ev.id+"|"+id,previous=revisionMail.history.get(key),current=result.sections.get(id)||null;
     if(revisionMail.pending.has(key)){warnings.push(shortEvent(ev,venue(ev))+" · Previous email submission is unresolved. Check Gmail Sent.");continue;}
     const diff=staffingRevision(current,previous);if(!diff)continue;
-    const agency=data.teams.find(a=>a.id===id),to=agency&&externalMailGroup(agency.mailGroup,routes);
-    if(!to||previous&&previous.to!==to){warnings.push(shortEvent(ev,venue(ev))+" · Agency recipient changed or unavailable; review previous recipient manually.");continue;}
+    const chef=department==="kitchen"&&id.startsWith("chef:");
+    const agency=chef?(data.staffRecords||[]).find(p=>p.id===id.slice(5)&&p.role==="Chef"&&!p.agency&&!p.agencyId):data.teams.find(a=>a.id===id),to=agency&&externalMailGroup(chef?agency.email:agency.mailGroup,routes);
+    if(!to||chef&&to.includes(",")||previous&&previous.to!==to){warnings.push(shortEvent(ev,venue(ev))+" · Agency recipient changed or unavailable; review previous recipient manually.");continue;}
     const section=diff.section,range=dateLabel(ev.date),details=[section.title,...section.details,...section.rows.map(r=>r.line)].join("\n");
     const template=renderMail(templates,"staffing",{recipient:agency.name,date:range,details:"{{details}}"}).body;
     const mail=renderMail(templates,"staffing",{recipient:agency.name,date:range,details});
-    drafts.push({kind:"staffing",department,id,label:diff.type+" · "+agency.name,from:routes.gmailSender||"",replyTo:routes.staffingFrom,to,cc:routes.staffingCc,eventIds:[ev.id],...mail,subject:(diff.type==="New"?"":diff.type.toUpperCase()+" · ")+mail.subject,htmlBody:staffingEmailHTML(template,[section]),attachments:[staffingAttachment(agency.name,[section])],staffingSnapshot:{next:diff.next,previousKey:previous?.dispatchKey||""}});
+    drafts.push({kind:"staffing",department,id,label:diff.type+" · "+agency.name,from:routes.gmailSender||"",replyTo:routes.staffingFrom,to,cc:routes.staffingCc,eventIds:[ev.id],...mail,subject:(diff.type==="New"?"":diff.type.toUpperCase()+" · ")+mail.subject,htmlBody:staffingEmailHTML(template,[section]),attachments:chef?[]:[staffingAttachment(agency.name,[section])],staffingSnapshot:{next:diff.next,previousKey:previous?.dispatchKey||""}});
    }
   }}else{
   for(const ev of events){
@@ -248,9 +270,9 @@ export async function planningMailRoute(request,env,session,data,venues,masters,
    input.department=dept;
   }
   const [routes,templates]=await Promise.all([getLiveMailSettings(env),getMailTemplates(env)]);
-  if(input.kind==="staffing"&&input.department==="operations"&&Array.isArray(input.eventIds)&&input.eventIds.length<=MAX_EVENTS&&input.eventIds.every(knownId)){
+  if(input.kind==="staffing"&&Array.isArray(input.eventIds)&&input.eventIds.length<=MAX_EVENTS&&input.eventIds.every(knownId)){
    const ids=[...new Set(input.eventIds)];
-   data={...data,staffMailHistory:await readStaffingMailHistory(env.DB,ids),events:await Promise.all(data.events.map(async e=>ids.includes(e.id)?{...e,mailFinanceDemand:await readOperationalExtras(env.DB,e.id)}:e))};
+   data={...data,staffMailHistory:await readStaffingMailHistory(env.DB,ids,input.department),events:await Promise.all(data.events.map(async e=>ids.includes(e.id)?{...e,mailFinanceDemand:await readOperationalExtras(env.DB,e.id)}:e))};
   }
   if(input.kind==="cclg"&&Array.isArray(input.eventIds)&&input.eventIds.length===1&&knownId(input.eventIds[0])){const e=data.events.find(e=>e.id===input.eventIds[0]);if(e){const kind=["Linen","Furniture","Ice"].includes(e.kind)?e.kind:["Linen","Furniture","Ice"].includes(input.orderType)?input.orderType:"CCLG";data={...data,supplierHistory:await supplierMailHistory(env.DB,e.id,kind)};}}
   const reviewed=await buildPlanningMail(input,data,venues,masters,routes,templates);
@@ -303,3 +325,22 @@ export async function notifyPlanningAmendments(env,session,before,after,data,ven
   }
   return outcomes;
  }
+
+export async function notifyKitchenAmendments(env,session,event,plan,data,venues,masters,stillCurrent){
+ const outcomes=[];
+ try{
+  if(plan.status!=="confirmed")return outcomes;
+  const history=await readStaffingMailHistory(env.DB,[event.id],"kitchen");
+  if(!history.history.size&&!history.pending.size)return outcomes;
+  const [routes,templates,demand]=await Promise.all([getLiveMailSettings(env),getMailTemplates(env),readOperationalExtras(env.DB,event.id)]);
+  const result=await buildPlanningMail({kind:"staffing",department:"kitchen",eventIds:[event.id]},{...data,events:[{...event,mailFinanceDemand:demand}],kitchenPlan:plan,staffMailHistory:history},venues,masters,routes,templates);
+  for(const message of result.warnings)outcomes.push({status:"Review required",message});
+  for(const route of result.drafts){
+   if(!routes.directMail||!await stillCurrent()){outcomes.push({status:"Not sent",message:"Gmail unavailable or Kitchen revision changed."});break;}
+   const dispatchKey="staffing:"+route.reviewKey;
+   try{await stageStaffingMailSnapshot(env.DB,dispatchKey,route);await sendRoutedMail(env,{...route,dispatchKey,actor:session.id});outcomes.push({status:"Submitted",message:route.label});}
+   catch(e){outcomes.push({status:"Check email",message:e.message});}
+  }
+ }catch(e){outcomes.push({status:"Not sent",message:e.message||"MAIL_REVIEW_REQUIRED"});}
+ return outcomes;
+}
