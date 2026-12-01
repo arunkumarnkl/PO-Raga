@@ -60,6 +60,59 @@ const exportOptions=(record,snapshot,masters,routes,corrections=[])=>{
   poNumber:record.po_number,revision:record.revision};
 };
 
+// Send a complete replacement schedule only to an already issued supplier.
+async function notifyDrinksRevision(env,session,record,nextRecord,snapshot){
+ const report={submitted:0,warnings:[]};
+ try{
+  const issued=await env.DB.prepare("SELECT dispatch_key,recipients FROM po_mail_dispatch WHERE state='submitted' AND CASE WHEN json_valid(dispatch_key) THEN json_extract(dispatch_key,'$[0]')=? ELSE 0 END").bind(record.id).all();
+  const sources=new Map();
+  for(const row of issued.results||[]){
+   const [id,revision,source,vendorId]=JSON.parse(row.dispatch_key);
+   if(id!==record.id||!Number.isSafeInteger(revision)||revision>record.revision||!validPOSource(source)||warehouseSource(source)||!vendorId)continue;
+   const list=sources.get(source)||new Map(),previous=list.get(String(vendorId));
+   if(!previous||revision>previous.revision)list.set(String(vendorId),{revision,recipients:row.recipients});
+   sources.set(source,list);
+  }
+  if(!sources.size)return report;
+  const [masters,routes,templates]=await Promise.all([exportMasters(env.DB),getLiveMailSettings(env),getMailTemplates(env)]);
+  if(!routes.directMail){report.warnings.push("PO saved; revision email not sent: connect Gmail.");return report;}
+  const saved=JSON.parse(nextRecord.plan_json),active=new Set(exportSuppliers(snapshot)),info=exportOptions(nextRecord,snapshot,masters,routes);
+  for(const [source,vendors] of sources){
+   if(vendors.size!==1){report.warnings.push(source+" · multiple previous suppliers; confirm recipient before revision.");continue;}
+   const [vendorId,prior]=[...vendors][0],vendor=masters.vendors.find(v=>String(v.id)===vendorId),to=vendorMailGroup(vendor,routes);
+   const norm=s=>String(s||"").split(",").map(x=>x.trim().toLowerCase()).sort().join(",");
+   if(!vendor||!to||norm(to)!==norm(prior.recipients)){report.warnings.push(source+" · supplier email group changed or missing; review before sending.");continue;}
+   if(namedVendorId(source)&&namedVendorId(source)!==vendorId){report.warnings.push(source+" · supplier mapping changed; review.");continue;}
+   const prev=await env.DB.prepare("SELECT plan_json,snapshot_json FROM po_order_revisions WHERE order_id=? AND revision=?").bind(record.id,prior.revision).first();
+   if(!prev){report.warnings.push(source+" · issued revision unavailable; review manually.");continue;}
+   const oldPlan=JSON.parse(prev.plan_json),oldSnapshot=JSON.parse(prev.snapshot_json);
+   const oldTable=supplierExportTable(oldSnapshot,source,masters.ingredients,resolveHalls(oldPlan.halls),oldPlan.halls?.Default);
+   const table=supplierExportTable(snapshot,source,masters.ingredients,resolveHalls(saved.halls),saved.halls?.Default);
+   const logistics=p=>[p.eventName,p.eventDate,p.venue,p.deliveryDate,p.deliveryTime,p.deliveryAddress,p.contactOnDayName,p.contactOnDayPhone,p.contactOnDayId];
+   if(JSON.stringify([oldTable,logistics(oldPlan)])===JSON.stringify([table,logistics(saved)]))continue;
+   if(!oldTable.items.length&&!table.items.length)continue;
+   const current=await env.DB.prepare("SELECT revision,status FROM po_orders WHERE id=?").bind(record.id).first();
+   if(current?.revision!==nextRecord.revision||current.status!=="Draft"){report.warnings.push("PO changed again; review latest revision before emailing.");return report;}
+   let fields;
+   if(table.items.length){
+    try{fields=validExportFields({source,vendorId,deliveryDate:info.deliveryDate,deliveryTime:info.deliveryTime,deliveryAddress:info.deliveryAddress,deliveryContact:info.deliveryContact,eventNumber:info.eventNumber});}
+    catch(e){report.warnings.push(source+" · "+e.message+"; complete delivery details before sending.");continue;}
+   }
+   const label=masterText(vendor.vendor_name),type=table.items.length?"Revised Drinks":"Drinks cancellation";
+   const items=table.items.map(item=>{const halls=table.locations.map((hall,i)=>item.locationQuantities?.[i]?hall+" "+item.locationQuantities[i]:"").filter(Boolean);return item.item+" · "+item.quantity+" "+item.unit+(halls.length?" · "+halls.join(", "):"")+(item.remarks?" · "+item.remarks:"");});
+   const details=[type+" purchase order "+record.po_number+" · revision "+nextRecord.revision,"Supplier: "+label,"Event: "+nextRecord.event_name+" · "+nextRecord.event_date,"Venue: "+nextRecord.venue,
+    ...(fields?["Delivery: "+fields.deliveryDate+" "+fields.deliveryTime,"Delivery address: "+fields.deliveryAddress,"Contact on the day: "+fields.deliveryContact]:[]),
+    table.items.length?"This replaces the complete previously issued allocation for this supplier and route. Remove all items not listed below.":"Cancel the entire previous allocation for this supplier and route. No items remain on this allocation.",
+    ...items,"Please acknowledge receipt."].join("\n");
+   const draft={from:routes.gmailSender,replyTo:routes.poFrom,to,...renderMail(templates,"po",{type,reference:record.po_number,venue:nextRecord.venue,date:nextRecord.event_date,recipient:label,details})};
+   try{await sendSavedPO(env,{order:nextRecord,source,vendorId,...draft,actor:session.id});report.submitted++;}
+   catch(e){if(e.message!=="PO_ALREADY_SUBMITTED_OR_PENDING")report.warnings.push(label+" · "+(e.message||"Email status unknown; check Sent Items."));}
+  }
+  for(const source of active)if(!warehouseSource(source)&&!sources.has(source))report.warnings.push(source+" · new supplier allocation requires first issue confirmation.");
+ }catch(e){report.warnings.push("PO saved; automatic revision email requires review ("+(e.message||"mail unavailable")+").");}
+ return report;
+}
+
 async function removedSupplierNotices(db,record,snapshot,masters,routes){
  const changes=snapshot.routingUpdates||[];
  if(!changes.length)return [];
@@ -421,7 +474,8 @@ export async function historyRoute(request,env,session,csrfOkay){
     await env.DB.prepare("INSERT INTO po_order_revisions(order_id,revision,changed_by,plan_json,snapshot_json,changed_at) VALUES (?,?,?,?,?,?)").bind(id,next,session.id,p,s,ts).run();
    }
    const publicSync=linked?Object.fromEntries(Object.entries(linked).filter(([key])=>key!=="statements")):null;
-   return send({ok:true,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED",routingAlert:routingAlert(changesForNotice),dispatchAlert:warehouseChanged?dispatchNotice:"",planningSync:publicSync});
+   const mail=planner&&can(session,"word")?await notifyDrinksRevision(env,session,record,{...record,revision:next,event_name:calculated.plan.eventName,event_date:calculated.plan.eventDate,venue:calculated.plan.venue,plan_json:p,snapshot_json:s},calculated.snapshot):null;
+   return send({ok:true,mail,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot:calculated.snapshot,message:"DRAFT_UPDATED",routingAlert:routingAlert(changesForNotice),dispatchAlert:warehouseChanged?dispatchNotice:"",planningSync:publicSync});
   }
 if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_ARCHIVE_REQUEST",422);}
