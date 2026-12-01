@@ -1,0 +1,27 @@
+// Compare only successfully submitted recipient-specific staffing orders.
+export function staffingRevision(current,previous){
+ if(!current&&!previous)return null;
+ if(!current&&previous&&!previous.section)return null;
+ if(current&&previous?.section&&JSON.stringify(current)===JSON.stringify(previous.section))return null;
+ if(!current)return {type:"Cancellation",section:{...previous.section,details:[...previous.section.details,"CANCEL the previous staffing allocation for this event."],rows:previous.section.rows.map(r=>({...r,role:"CANCEL · "+r.role,line:"Cancel "+r.line}))},next:null};
+ const type=previous?.section?"Revised":previous?"Reinstated":"New";
+ return {type,section:type==="New"?current:{...current,details:[...current.details,"REVISED allocation: replace the previous staffing order for this event."],rows:current.rows},next:current};
+}
+export async function readStaffingMailHistory(db,eventIds){
+ const history=new Map(),pending=new Set();
+ for(let i=0;i<eventIds.length;i+=50){
+  const ids=eventIds.slice(i,i+50);
+  const rows=await db.prepare("SELECT s.*,d.state FROM ops_staffing_mail_snapshots s JOIN po_mail_dispatch d ON d.dispatch_key=s.dispatch_key WHERE s.event_id IN ("+ids.map(()=>"?").join(",")+") ORDER BY s.rowid").bind(...ids).all();
+  for(const r of rows.results||[]){
+   const key=r.event_id+"|"+r.agency_id;
+   if(r.state==="pending")pending.add(key);
+   if(r.state==="submitted")history.set(key,{dispatchKey:r.dispatch_key,to:r.recipient,section:JSON.parse(r.section_json)});
+  }
+ }
+ return {history,pending};
+}
+export async function stageStaffingMailSnapshot(db,dispatchKey,route){
+ if(!route.staffingSnapshot)return;
+ const x=route.staffingSnapshot;
+ await db.prepare("INSERT OR IGNORE INTO ops_staffing_mail_snapshots(dispatch_key,event_id,agency_id,recipient,section_json) VALUES(?,?,?,?,?)").bind(dispatchKey,route.eventIds[0],route.id,route.to,JSON.stringify(x.next)).run();
+}
