@@ -356,9 +356,11 @@ async function verifyPlanningHandoff(page,base){
  assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender/s);
  assert.equal(await page.getByRole("button",{name:"Teams",exact:true}).count(),0);
  await page.goto(base+"/planning.html");
- await page.locator("#screen table.weekly thead th").filter({hasText:"Bar Staff"}).waitFor();
- await page.getByRole("button",{name:"2 suggested",exact:true}).waitFor();
- await page.locator('[data-op="staffing"]').click();
+ const printBarCount=page.locator('.planning-print-source [data-op="bar-staffing"]');
+ await printBarCount.waitFor({state:"attached"});
+ assert.match(await printBarCount.textContent(),/2 suggested/);
+ await page.getByRole("button",{name:"Staffing Management",exact:true}).click();
+ await page.getByRole("button",{name:"Staff plan",exact:true}).click();
  assert.match(await page.locator("#drawer-title").innerText(),/Staffing Planner/);
  await agency.getByText("Review and confirm before use.",{exact:false}).first().waitFor();
  const barCount=agency.getByLabel("Bar Staff required",{exact:true});
@@ -378,7 +380,9 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(planningState.events[0].staffing.status,"To plan");
  assert.equal(planningState.events[0].staffing.countReview.bar.source,"formula");
  assert.equal(planningState.events[0].barShifts[0].end,"00:00");
- assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"5","Two generic bar staff plus three bartenders");
+ await page.goto(base+"/?workspace=planning");
+ await printBarCount.waitFor({state:"attached"});
+ assert.equal(await printBarCount.textContent(),"5","Two generic bar staff plus three bartenders");
  await page.evaluate(()=>{window.print=()=>{
   const area=document.querySelector("#planning-host").shadowRoot.getElementById("print-area");
   window.planningSheetPrinted=document.body.classList.contains("printing-planning")&&area.textContent.includes("Planning Sheet")&&!!area.querySelector("table.weekly");
@@ -431,7 +435,8 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByRole("heading",{name:/Why this quantity/}).waitFor();
  await agency.getByRole("button",{name:"Close",exact:true}).first().click();
  await page.getByRole("button",{name:"Open Weekly Planning",exact:true}).click();
- await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
+ await page.getByRole("button",{name:"Staffing Management",exact:true}).click();
+ await page.getByRole("button",{name:"Review staffing emails",exact:true}).click();
  await agency.getByText("Review staffing emails",{exact:true}).waitFor();
  await agency.getByText("bookings@example.test",{exact:false}).first().waitFor();
  assert.match(await agency.innerText(),/Reply to eventsteam4@ragasaan\.com/);
