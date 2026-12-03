@@ -548,7 +548,12 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByRole("button",{name:/Why this quantity for/}).first().click();
  await agency.getByRole("heading",{name:/Why this quantity/}).waitFor();
  await agency.getByRole("button",{name:"Close",exact:true}).first().click();
- await page.getByRole("button",{name:"Open Weekly Planning",exact:true}).click();
+ // The unified purchase queue returns to Planning through the main navigation.
+ await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
+ await page.locator("#planning-host table.weekly").waitFor({state:"visible"});
+ const returnedPlanMode=page.locator("#planning-host #plan-mode");
+ await returnedPlanMode.selectOption("week");
+ await page.locator("#planning-host #active-plan").selectOption("period-test");
  await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
  await agency.getByText("Review staffing emails",{exact:true}).waitFor();
  await agency.getByText("bookings@example.test",{exact:false}).first().waitFor();
