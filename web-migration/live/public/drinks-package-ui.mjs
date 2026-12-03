@@ -29,7 +29,7 @@ export function renderPackagePicker(root,model,initial={}){
   content.append(make("small",terms.join(" · ")));if(p.notes)content.append(make("p",p.notes));
   const progress=make("p");progress.className="dp-progress";progress.setAttribute("aria-live","polite");content.append(progress);
   const updates=[];
-  const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null);const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";};
+  const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null&&!x.optional);const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";};
   for(const g of p.groups){
    const box=make("details");box.className="dp-group";
    const summary=make("summary"),name=make("span",g.name);name.className="dp-group-name";const counter=make("span");counter.className="dp-count";summary.append(name,counter);box.append(summary);content.append(box);
@@ -37,10 +37,10 @@ export function renderPackagePicker(root,model,initial={}){
    const checked=[],choices=make("div");choices.className="dp-choice-grid";box.append(choices);
    for(const c of g.choices){const cb=make("input");cb.type="checkbox";cb.checked=old.selected!==undefined?(old.selected?.[g.id]||[]).includes(c.label):c.defaultSelected===true;const label=make("label");label.append(cb,doc.createTextNode(c.label));choices.append(label);checked.push({label:c.label,cb});}
    const count=()=>checked.filter(x=>x.cb.checked).length;
-   const update=()=>{const n=count();counter.textContent=g.limit===null?n+" selected · no stated limit":n+" / "+g.limit+" selected";counter.dataset.complete=g.limit!==null&&n===g.limit?"yes":"no";for(const x of checked)x.cb.disabled=!x.cb.checked&&g.limit!==null&&n>=g.limit;updateProgress();};
-   updates.push({limit:g.limit,count});for(const x of checked)x.cb.onchange=update;
+   const update=()=>{const n=count();counter.textContent=g.limit===null?n+" selected · no stated limit":n+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&n===g.limit?"yes":"no";for(const x of checked)x.cb.disabled=!x.cb.checked&&g.limit!==null&&n>=g.limit;updateProgress();};
+   updates.push({limit:g.limit,optional:g.optional,count});for(const x of checked)x.cb.onchange=update;
    if(!checked.length)choices.append(make("p","No approved options configured; ask your planner."));
-   box.open=g.limit!==null&&count()<g.limit&&updates.length===1;
+   box.open=!g.optional&&g.limit!==null&&count()<g.limit&&updates.length===1;
    entry.groups.push({id:g.id,checked});update();
   }
   updateProgress();
@@ -188,7 +188,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
      const brand=make("small","RAGASAAN");brand.className="raga-package-menu-brand";main.append(brand,make("h3",p.name));
      const terms=[typeof p.price==="number"?"£"+p.price.toFixed(2)+" + VAT / guest":"",p.duration?p.duration/60+" hours":"",p.minGuests?"Minimum "+p.minGuests+" guests":""].filter(Boolean);
      if(terms.length){const line=make("p",terms.join(" · "));line.style.textAlign="center";main.append(line);}
-     for(const g of p.groups){const section=make("section");section.className="raga-menu-category";section.append(make("h4",g.name+(g.fixed?" · Included":g.limit===null?"":" · Choose "+g.limit)),make("p",g.choices.map(x=>x.label).join(" · ")||"Recipe Book selection"));main.append(section);}
+     for(const g of p.groups){const section=make("section");section.className="raga-menu-category";section.append(make("h4",g.name+(g.fixed?" · Included":g.limit===null?"":g.optional?" · Choose up to "+g.limit+" (optional)":" · Choose "+g.limit)),make("p",g.choices.map(x=>x.label).join(" · ")||"Recipe Book selection"));main.append(section);}
      if(p.included?.length){const section=make("section");section.className="raga-menu-category";section.append(make("h4","Included extras"),make("p",p.included.join(" · ")));main.append(section);}
      if(p.notes){const note=make("p",p.notes);note.style.textAlign="center";main.append(note);}
     }

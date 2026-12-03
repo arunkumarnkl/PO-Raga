@@ -1591,7 +1591,7 @@ export function normalizePackageMaster(input){
    const f=g.formula||{};if(!["existing-po","servings-per-guest","manual-review"].includes(f.method))throw Error("INVALID_FORMULA");
    const rate=f.servingsPerGuest==null?null:num(f.servingsPerGuest,20);
    if(f.method==="servings-per-guest"&&(g.kind!=="recipe"||rate===null||rate<=0))throw Error("RECIPE_RATE_REQUIRED");
-   return {id:key(g.id),name,limit,fixed:g.fixed,kind:g.kind,choices,formula:{method:f.method,servingsPerGuest:rate}};
+   return {id:key(g.id),name,limit,fixed:g.fixed,...(g.optional===true&&!g.fixed&&limit!==null?{optional:true}:{}),kind:g.kind,choices,formula:{method:f.method,servingsPerGuest:rate}};
   }),g=>g.id);
   const costMethod=p.costMethod??"mapped";if(!["mapped","manual"].includes(costMethod))throw Error("INVALID_PACKAGE_COST_METHOD");
   const manualCost=p.manualCost==null?null:num(p.manualCost,10000);if(costMethod==="manual"&&manualCost===null)throw Error("MANUAL_PACKAGE_COST_REQUIRED");
@@ -1599,7 +1599,7 @@ export function normalizePackageMaster(input){
  }),p=>p.id);
 }
 export function packageProjection(packages,showPrices=false){
- return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn})=>({id,name,type,duration,minGuests,included,notes,...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(({id,name,limit,fixed,kind,choices})=>({id,name,limit,fixed,kind,choices:choices.map(c=>({label:c.label,...(c.defaultSelected===true?{defaultSelected:true}:{})}))}))}));
+ return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn})=>({id,name,type,duration,minGuests,included,notes,...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(({id,name,limit,fixed,optional,kind,choices})=>({id,name,limit,fixed,...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.defaultSelected===true?{defaultSelected:true}:{})}))}))}));
 }
 // A custom request is descriptive evidence, never a Product ID or quantity.
 export function normalizePackageRequest(raw,packages,sessions,requests=[]){
@@ -1664,7 +1664,7 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
   scopes.push({packageId:p.id,name:p.name,type,sessions:sessionList,price:p.price,tableWine:choice.tableWine===true,...(Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?{calculationMode:SERVICE_PACKAGE_MODES[p.id]}:{})});
   for(const g of p.groups){
    const labels=g.fixed?g.choices.map(c=>c.label):choice.selected[g.id]||[];
-   if(!g.fixed&&g.limit!==null&&labels.length!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
+   if(!g.fixed&&!g.optional&&g.limit!==null&&labels.length!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
    for(const label of labels){
     const c=g.choices.find(x=>x.label===label);
     const pool=g.kind==="recipe"?options.recipes:options.products;

@@ -1,3 +1,4 @@
+import {inheritPackageChoices} from "./package-inheritance.mjs";
 import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan,withServicePackages,eventPackageRows,legacyPackageDraft,normalizeEventPackagePrices,applyEventPackagePrices} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
 import {linkDrinksExtra} from "./drinks-extra-link.mjs";
@@ -17,7 +18,16 @@ export async function packageOptions(db){
  return {products:productOptions,recipes:recipeOptions};
 }
 export function addRecipeChoices(packages,options){
- for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>String(r.category).toLowerCase().replace(/s$/,"")===(g.id==="mocktails"?"mocktail":"cocktail")).map(r=>({label:r.label,ref:r.id}));
+ for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>{
+ const category=String(r.category||"").trim().toLowerCase();
+ const cocktails=new Set([
+  "cocktail","cocktails","vodka","gin","whisky","whiskey",
+  "rum","tequila","martini","bubbly","pimms"
+ ]);
+ return g.id==="mocktails"
+  ? ["mocktail","mocktails"].includes(category)
+  : cocktails.has(category);
+}).map(r=>({label:r.label,ref:r.id}));
  return packages;
 }
 const requestItems=options=>options.products.filter(x=>isSoftPackageProduct(x)||["Beer","Wines","Spirits","Liqueur","Puree & Syrups"].includes(categoryLabel(x))||/^(spirits?|champagne|sparkling.*|cocktail juices)$/i.test(x.category)).concat(options.recipes);
@@ -47,7 +57,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    }
    if(method!=="POST"||!admin)return fail("ROLE_FORBIDDEN",403);
    const input=await request.json();if(input.expectedRevision!==master.revision)return fail("REVISION_CONFLICT",409);
-   const packages=withServicePackages(normalizePackageMaster(input.packages)),options=await packageOptions(db);
+   const options=await packageOptions(db),packages=normalizePackageMaster(inheritPackageChoices(withServicePackages(normalizePackageMaster(input.packages)),options));
    // Preserve historical identities; retirement is an enabled=false update, never a deletion.
    if(master.packages.some(old=>!packages.some(p=>p.id===old.id&&p.type===old.type)))return fail("PACKAGE_IDENTITY_MUST_BE_RETAINED");
    if(packages.some(p=>p.type==="alcohol"&&!["gold","diamond","platinum"].includes(p.id)&&(!master.packages.some(old=>old.id===p.id&&old.type==="alcohol")||p.enabled)))return fail("ALCOHOL_TIER_NOT_SUPPORTED");

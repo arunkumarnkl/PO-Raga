@@ -191,11 +191,14 @@ function cleanEvent(raw,old,admin,workflow,masters){
  }
  return event;
 }
+import {mappedProductOptions,validateMappedDelivery} from "./cclg-product-links.mjs";
 const cclgAliases={SG11:"Trays",SG19:"Tea / coffee flasks",SG20:"Hot water urn"};
 function cclgRouteOptions(masters,locations){
  return Object.fromEntries(Object.entries(cclgItems).map(([id,[category,name]])=>{
   const key=warehouseRef(cclgAliases[id]||name);
   const matches=Object.entries(masters.ingredients).filter(([,p])=>warehouseRef(p.item)===key);
+  const linked=mappedProductOptions(masters.ingredients,locations)[id];
+  if(linked)return [id,[...new Set(linked.flatMap(p=>p.locations))]];
   const routes=matches.length===1?locations[matches[0][0]]||[]:[];
   return [id,routes.map(x=>x.source==="Unit"?unitRoute:x.name)];
  }));
@@ -217,7 +220,8 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
   const furnitureSuppliers=(masters.suppliers||[])
    .filter(v=>v.name&&v.type!=="Warehouse")
    .map(v=>v.name);
-  const valid=key==="furniture"?
+  const linked=mappedProductOptions(masters.ingredients,locations)[id]?.find(p=>p.id===String(line.sku));
+  const valid=linked?.requiresAvailability?linked.locations:key==="furniture"?
    [...new Set([unitRoute,...furnitureSuppliers,...(options[id]||[])])]:
    cclgItems[id][0]==="Glass Ware"?
     (locations[line.sku]||[]).map(x=>x.source==="Unit"?unitRoute:x.name):
@@ -228,6 +232,16 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
  }
  if((order.customLines?.length||prev?.customLines?.length)&&(hasSplitRoutes(order)||hasSplitRoutes(prev)))bad("Custom extras with split routes require separate review.");
  const replacing=JSON.stringify(order.deliveries)!==JSON.stringify(prev?.deliveries||[])||!!order.finalised!==!!prev?.finalised;
+ if(order.finalised&&(replacing||
+  JSON.stringify(order.lines)!==JSON.stringify(prev?.lines)||
+  JSON.stringify(order.extraLines)!==JSON.stringify(prev?.extraLines))){
+  const mapped=mappedProductOptions(masters.ingredients,locations);
+  for(const d of order.deliveries){
+   if(d.financeExtraId)continue;
+   const problem=validateMappedDelivery(d,findLine(order,d),mapped);
+   if(problem)bad(problem);
+  }
+ }
  const split=hasSplitRoutes(order),priorSplit=hasSplitRoutes(prev);
  if(priorSplit&&JSON.stringify(cleanOrder(prev,key==="cclg"?"CCLG":key==="linen"?"Linen":key==="furniture"?"Furniture":"Ice"))!==JSON.stringify(order))bad("SAVED_SPLIT_ORDER_REVIEW_REQUIRED");
  if(split&&!priorSplit){
@@ -555,7 +569,7 @@ async function projected(db,rec,access,masters){
   return {id:x.id,name:x.name,master:true,type:types[0]||"",types};
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
- return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>x.source==="Unit"?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),locations:(locations[id]||[]).map(x=>x.source==="Unit"?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:(d.teams||[]).map(t=>{const {mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,...agency}=t;return {...agency,roles:[...new Set((agency.roles||[]).map(E.canonicalStaffRole))],...(admin||finance?{mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate}:{})};}),managers,
+ return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},cclgProducts:admin||planner?mappedProductOptions(masters.ingredients,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>x.source==="Unit"?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),locations:(locations[id]||[]).map(x=>x.source==="Unit"?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:(d.teams||[]).map(t=>{const {mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,...agency}=t;return {...agency,roles:[...new Set((agency.roles||[]).map(E.canonicalStaffRole))],...(admin||finance?{mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate}:{})};}),managers,
   staffRecords:!can(access.session,"staffTiming")?[]:(d.staffRecords||[]).map(r=>{const {rate,singleShiftRate,doubleShiftRate,email,...x}=r;return {...x,role:E.canonicalStaffRole(x.role),...(admin||finance?{rate,singleShiftRate,doubleShiftRate,email}:{})};}),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:inventory,financeInventory,
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }

@@ -2,6 +2,14 @@ const element=(tag,value="")=>{const node=document.createElement(tag);node.textC
 const action=(label,run)=>{const btn=element("button",label);btn.type="button";btn.className="secondary";btn.addEventListener("click",run);return btn;};
 const sku=value=>String(value??"").trim().replace(/\.0+$/,"");
 const normal=value=>String(value??"").trim().toLowerCase();
+export function isCCLGProduct(p){
+ const c=String(p.category||"").toLowerCase().replace(/[^a-z]/g,"");
+ return ["crockery","cutlery","glasses","glassware",
+ "servicegears","serviceequipment","coffeetea",
+ "teacoffeeequipment","linen","furniture","ice",
+ "unitlist","warehouse","equipment","kitchenequipment",
+ "disposables"].includes(c);
+}
 const product=(m,row)=>Object.fromEntries(m.headers.map((key,i)=>[key,row[i]??""]));
 export const productSizeLabel=p=>{
  const pack=Number(p["case size"])||1,unit=String(p.unit||"").trim();
@@ -39,6 +47,21 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  const searchLabel=search.closest("label")||search;
  filters.append(searchLabel);for(const node of [...tools.children])productTools.append(node);tools.remove();
  container.append(productTools,filters);
+ let catalogueView="all";
+ const catalogueTabs=element("div");
+ catalogueTabs.className="admin-form-actions";
+ const allTab=action("All Products",()=>changeView("all"));
+ const cclgTab=action("CCLG & Equipment",()=>changeView("cclg"));
+ function changeView(view){
+  catalogueView=view;
+  allTab.setAttribute("aria-pressed",String(view==="all"));
+  cclgTab.setAttribute("aria-pressed",String(view==="cclg"));
+  category.value="";page.index=0;chosen.clear();render();
+ }
+ allTab.setAttribute("aria-pressed","true");
+ cclgTab.setAttribute("aria-pressed","false");
+ catalogueTabs.append(allTab,cclgTab);
+ container.insertBefore(catalogueTabs,filters);
  // All physical products use the single "+ Add product" action from the master toolbar.
  // Category, variety, supplier/warehouse availability and pack size are data fields.
  
@@ -209,13 +232,14 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
   const q=normal(search.value),f=filter.value;
   const searchMatch=(...values)=>!q||values.some(v=>normal(v).includes(q));
   const rows=records.flatMap(({p,index})=>{
+   if(catalogueView==="cclg"&&!isCCLGProduct(p))return [];
    const info=loc(m,p.id),refs=m.productAvailability?.references?.[sku(p.id)]||[];
    if(f==="unmatched"||f==="needs-supplier"&&!info.needsSupplier||f&&f!=="needs-supplier"&&!info.selected.includes(f))return [];
    if(reviewOnly&&!savedIds.has(sku(p.id)))return [];
    if(category.value&&p.category!==category.value||!searchMatch(p.sku,p.id,p.item,p.category,...refs.map(r=>r.item),...locationCols.filter(c=>info.selected.includes(c.key)).map(c=>c.name)))return [];
    return [{p,index,info,refs}];
   });
-  if(f==="unmatched"&&!reviewOnly)for(const ref of pending)if((!category.value||category.value===ref.category)&&searchMatch(ref.item,ref.category,"warehouse"))rows.push({ref});
+  if(f==="unmatched"&&!reviewOnly)for(const ref of pending)if((catalogueView==="all"||isCCLGProduct(ref))&&(!category.value||category.value===ref.category)&&searchMatch(ref.item,ref.category,"warehouse"))rows.push({ref});
   const pageSize=40,last=Math.max(0,Math.ceil(rows.length/pageSize)-1);
   page.index=Math.min(last,Math.max(page.index,0));
   const start=page.index*pageSize;
