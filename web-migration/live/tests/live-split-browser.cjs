@@ -568,7 +568,10 @@ async function verifyPlanningHandoff(page,base){
  const shiftCount=await agency.locator("[data-live-shift]").count();
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();
  assert.equal(await agency.locator("[data-live-shift]").count(),shiftCount,"First Add shift activates the primary row");
- const floorRow=agency.locator("[data-staff-primary]").filter({has:agency.getByLabel("Floor Staff opening",{exact:true})});
+ // Playwright has-locators are relative to each candidate row, not the drawer.
+ const floorRow=agency.locator("[data-staff-primary]").filter({has:page.locator('input[name="allocationStart"][aria-label="Floor Staff opening"]')});
+ await floorRow.waitFor({state:"visible"});
+ assert.equal(await floorRow.count(),1,"Exactly one primary Floor Staff row");
  assert.equal(await floorRow.locator('input[name="allocationRole"]').inputValue(),"Floor waiter");
  await floorRow.getByLabel("Floor Staff shift staff",{exact:true}).fill("4");
  await floorRow.getByLabel("Floor Staff opening",{exact:true}).fill("20:00");
