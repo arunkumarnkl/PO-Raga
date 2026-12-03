@@ -38,6 +38,21 @@ async function quantities(db,eventId){
  const x=await db.prepare("SELECT event_id AS eventId,item_id AS itemId,session_name AS session,quantity,revision FROM ops_blue_accessory_qty WHERE event_id=?").bind(eventId).all();
  return x.results||[];
 }
+export function yellowPackingBasis(event,rows,handover,sourceRows=[]){
+ const sorted=(items,key)=>[...items].sort((a,b)=>key(a).localeCompare(key(b)));
+ const quantities=sorted(rows.filter(r=>r.events?.[event.id]?.qty!=null),r=>r.source+"|"+r.id).map(r=>{
+  const v=r.events[event.id];
+  return [r.source,r.id,r.name,r.category,r.unit,v.qty,sorted(v.sessions||[],x=>x.name),sorted(v.halls||[],x=>x.hall+"|"+x.qty)];
+ });
+ return [event.id,event.date,event.venue,sorted(event.halls||[],x=>String(x)),handover?.status||"Draft",handover?.version||0,quantities,sorted(sourceRows,x=>x.itemId+"|"+x.session),event.yellowFinanceWarnings||[]];
+}
+export function yellowReceiptStatus(fingerprint,receipt,blocked=false){
+ if(receipt?.fingerprint===fingerprint&&!blocked)return receipt.printed_at?"Printed":"Prepared";
+ return receipt?.last_printed_fingerprint||receipt?.printed_at?"Needs reprint":receipt?"Needs review":"To prepare";
+}
+async function yellowFingerprint(basis){
+ return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(basis))))).map(x=>x.toString(16).padStart(2,"0")).join("");
+}
 export async function yellowRoute({request,db,session,access,kitchen,eventContext,canKitchenEdit,audit,blueView}){
  const url=new URL(request.url),path=url.pathname,method=request.method;
  const privileged=access.role==="OPM",editor=canKitchenEdit(session,access,kitchen);
@@ -54,15 +69,16 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
   return out({ok:true,eventId:eventMatch[1],items,quantities:saved,sessions:(found.event.sessions||[]).map(s=>({name:s.name})),
    handover:stamp||{status:"Draft",version:0,note:""},editable:editor});
  }
- if(path==="/api/ops/yellow/week"&&method==="GET"){
-  if(!privileged)return error("ROLE_FORBIDDEN",403);
+ if(path==="/api/ops/yellow/week"&&["GET","POST"].includes(method)){
+  if(!privileged||method==="POST"&&!editor)return error("ROLE_FORBIDDEN",403);
   const base=await blueView(url.searchParams.get("week")||"");
   if(!base.ok)return out(base,base.status||400);
+  if(method==="POST"&&!base.canEdit)return error("ROLE_FORBIDDEN",403);
   const catalog=await yellowCatalog(db),eventIds=base.events.map(e=>e.id),saved=[];
   for(let i=0;i<eventIds.length;i+=80){
    const ids=eventIds.slice(i,i+80);
    if(!ids.length)continue;
-   const q=await db.prepare("SELECT event_id AS eventId,item_id AS itemId,session_name AS session,quantity FROM ops_blue_accessory_qty WHERE event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
+   const q=await db.prepare("SELECT event_id AS eventId,item_id AS itemId,session_name AS session,quantity,revision FROM ops_blue_accessory_qty WHERE event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
    saved.push(...(q.results||[]));
   }
   const manual=catalog.map(item=>{
@@ -75,15 +91,38 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    }))};
   });
   const fromPO=(base.yellowRows||[]).map(row=>({
-   id:row.id,name:row.name,category:row.yellowCategory,unit:row.unit,source:"Saved PO",
+   id:row.id,name:row.name,category:row.yellowCategory,unit:row.unit,source:row.financeExtra?"Finance extra":"Saved PO",
    events:Object.fromEntries(Object.entries(row.events||{}).map(([eventId,x])=>[eventId,{qty:x.qty??null,halls:x.halls||[]}])),
-   possibleDuplicate:catalog.some(item=>yellowRowConflict(item,{name:row.name}))
+   possibleDuplicate:!row.financeExtra&&catalog.some(item=>yellowRowConflict(item,{name:row.name}))
   }));
   const handovers=await Promise.all(base.events.map(e=>db.prepare(
-   "SELECT status FROM ops_blue_accessory_handover WHERE event_id=?").bind(e.id).first()));
-  const eventStatuses=base.events.map((e,i)=>({...e,kitchenHandover:handovers[i]?.status||"Draft"}));
-  return out({ok:true,week:base.week,weekEnd:base.weekEnd,events:eventStatuses,
-   categories:YELLOW_CATEGORIES,rows:[...manual,...fromPO],
+   "SELECT status,version FROM ops_blue_accessory_handover WHERE event_id=?").bind(e.id).first()));
+  const rows=[...manual,...fromPO];
+  const receipts=await Promise.all(base.events.map(e=>db.prepare("SELECT * FROM ops_yellow_dispatch_receipts WHERE event_id=?").bind(e.id).first()));
+  const eventStatuses=await Promise.all(base.events.map(async(e,i)=>{
+   const fingerprint=await yellowFingerprint(yellowPackingBasis(e,rows,handovers[i],saved.filter(x=>x.eventId===e.id)));
+   const blocked=!!e.yellowFinanceWarnings?.length;
+   return {...e,kitchenHandover:handovers[i]?.status||"Draft",yellowFingerprint:fingerprint,yellowDispatch:yellowReceiptStatus(fingerprint,receipts[i],blocked),yellowBlocked:blocked};
+  }));
+  if(method==="POST"){
+   let x;try{x=await request.json()}catch{return error("INVALID_JSON");}
+   const e=eventStatuses.find(e=>e.id===x?.eventId);
+   if(!e||!["prepare","printed"].includes(x?.action)||x.fingerprint!==e.yellowFingerprint)return error("REVISION_CONFLICT",409);
+   if(!await eventContext(e.id))return error("EVENT_NOT_FOUND",404);
+   if(e.yellowBlocked)return error("FINANCE_WAREHOUSE_REVIEW_REQUIRED",409);
+   if(x.action==="printed"){
+    if(!["Prepared","Printed"].includes(e.yellowDispatch))return error("PREPARE_YELLOW_FIRST",409);
+    const r=await db.prepare("UPDATE ops_yellow_dispatch_receipts SET printed_at=unixepoch(),printed_by=?,last_printed_fingerprint=fingerprint WHERE event_id=? AND fingerprint=?").bind(session.id,e.id,e.yellowFingerprint).run();
+    if(!r.meta?.changes)return error("REVISION_CONFLICT",409);
+   }else{
+    if(x.reviewed!==true)return error("CONFIRM_YELLOW_REVIEW",422);
+    await db.prepare("INSERT INTO ops_yellow_dispatch_receipts(event_id,fingerprint,prepared_at,prepared_by) VALUES(?,?,unixepoch(),?) ON CONFLICT(event_id) DO UPDATE SET fingerprint=excluded.fingerprint,prepared_at=excluded.prepared_at,prepared_by=excluded.prepared_by,printed_at=CASE WHEN fingerprint=excluded.fingerprint THEN printed_at ELSE NULL END,printed_by=CASE WHEN fingerprint=excluded.fingerprint THEN printed_by ELSE NULL END").bind(e.id,e.yellowFingerprint,session.id).run();
+   }
+   await audit(db,e.id,"yellow-dispatch",e.id,x.action,session.id,{fingerprint:e.yellowFingerprint});
+   return out({ok:true});
+  }
+  return out({ok:true,week:base.week,weekEnd:base.weekEnd,events:eventStatuses,canEdit:base.canEdit,
+   categories:YELLOW_CATEGORIES,rows,inventoryAlerts:base.inventoryAlerts||[],financeInventoryUnmatched:base.financeInventoryUnmatched||[],
    note:"PO and Kitchen values remain separate. Matching records require a dispatch review; they are not silently added together."});
  }
  if(method!=="POST")return error("NOT_FOUND",404);

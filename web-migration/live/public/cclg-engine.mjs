@@ -78,7 +78,7 @@ export function renderCCLGPrintDocument({kind="CCLG",event={},venue={},order={},
   const lines=selected.filter(x=>x.source===supplier);
   const grouped=new Map();
   for(const d of lines){
-   const category=items[d.id]?.[0]||"Other items";
+   const category=d.category||items[d.id]?.[0]||"Other items";
    if(!grouped.has(category))grouped.set(category,[]);
    grouped.get(category).push(d);
   }
@@ -86,7 +86,7 @@ export function renderCCLGPrintDocument({kind="CCLG",event={},venue={},order={},
    '<tr class="po-doc-category"><th scope="rowgroup" colspan="6">'+escapeDoc(category)+'</th></tr>'+
    ds.map(d=>'<tr><td>'+escapeDoc(d.name)+'</td><td>'+escapeDoc(d.variety||"—")+'</td><td>'+escapeDoc(d.hall||"—")+
    '</td><td class="po-doc-num">'+escapeDoc(d.qty)+'</td><td class="po-doc-num">'+escapeDoc(d.order)+
-   '</td><td>'+escapeDoc(d.pack>1?"Crate × "+d.pack:"Each")+'</td></tr>').join("")
+   '</td><td>'+escapeDoc(d.unit||(d.pack>1?"Crate × "+d.pack:"Each"))+'</td></tr>').join("")
   ).join("");
   return '<section class="po-document print-page" aria-label="'+escapeDoc(kind+' PO for '+supplier)+'">'+
    '<div class="po-doc-brand"><strong>RAGASAAN</strong><span>PURCHASE ORDER · '+escapeDoc(kind.toUpperCase())+'</span></div>'+
@@ -160,6 +160,27 @@ export function compareSplitDeliveries(order,expectedLines){
  for(const [key,row] of expected)if(JSON.stringify(actual.get(key))!==JSON.stringify(row))errors.push("Delivery quantity or route changed: "+row.id+" / "+row.hall);
  return errors;
 }
+// Event-specific custom lines are not master SKUs. Keep their finance reference
+// and reviewed unit, supplier and location separate from automatic item formulas.
+export function cleanFinanceCustomLines(raw,kind){
+ if(raw==null)return [];
+ if(!Array.isArray(raw)||raw.length>100)throw Error("Invalid custom PO lines.");
+ const categories=kind==="CCLG"?["Crockery","Cutlery","Glass Ware","Service Gears","Coffee/Tea"]:[kind];
+ const seen=new Set();
+ return raw.map(x=>{
+  if(!x||typeof x!=="object")throw Error("Invalid custom PO line.");
+  const extraId=cleanText(x.extraId,36);
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(extraId)||seen.has(extraId))throw Error("Duplicate or invalid finance extra.");
+  seen.add(extraId);
+  const category=cleanText(x.category,40),name=cleanText(x.name,180),unit=cleanText(x.unit,24),source=cleanText(x.source,160),hall=cleanText(x.hall,120),qty=number(x.qty);
+  if(!categories.includes(category)||!name||!unit||!source||!hall||!qty||source===venueRoute||isWarehouseBlueRoute(source))throw Error("Confirm the custom item category, quantity, unit, hall and external supplier.");
+  if(!Number.isSafeInteger(x.extraRevision)||x.extraRevision<1)throw Error("Review the current finance extra revision.");
+  return {extraId,extraRevision:x.extraRevision,category,name,unit,source,hall,qty};
+ });
+}
+export function financeCustomDeliveries(rows){
+ return rows.map(x=>({id:"fx-"+x.extraId,financeExtraId:x.extraId,category:x.category,unit:x.unit,hall:x.hall,name:x.name,variety:"",source:x.source,qty:x.qty,pack:1,order:x.qty}));
+}
 export function cleanOrder(raw,kind="CCLG"){
  if(!raw)return null;
  const sessions=Object.fromEntries(entries(raw.sessions,20).map(([k,s])=>{
@@ -192,15 +213,21 @@ export function cleanOrder(raw,kind="CCLG"){
    reuse:x.reuse===true,autoRoute:x.autoRoute!==false,qty,...(hallRoutes.length?{hallRoutes}:{})};
  });
  if(extraLines.length>100||new Set(extraLines.map(x=>x.key)).size!==extraLines.length)throw Error("Too many or duplicate additional PO lines.");
- if(["Linen","Furniture","Ice"].includes(kind)&&[...Object.keys(lines),...Object.values(sessions).flatMap(s=>Object.keys(s.qty)),...(raw.deliveries||[]).map(d=>d.id),...extraLines.map(x=>x.baseId)].filter(Boolean).some(id=>items[id]?.[0]!==kind))throw Error(kind+" orders can only contain "+kind.toLowerCase()+" items.");
+ if(["Linen","Furniture","Ice"].includes(kind)&&[...Object.keys(lines),...Object.values(sessions).flatMap(s=>Object.keys(s.qty)),...(raw.deliveries||[]).filter(d=>!String(d.id).startsWith("fx-")).map(d=>d.id),...extraLines.map(x=>x.baseId)].filter(Boolean).some(id=>items[id]?.[0]!==kind))throw Error(kind+" orders can only contain "+kind.toLowerCase()+" items.");
+ const customLines=cleanFinanceCustomLines(raw.customLines,kind);
+ const customDeliveries=financeCustomDeliveries(customLines),customById=new Map(customDeliveries.map(d=>[d.id,d]));
  const deliveries=(raw.deliveries??[]).map(d=>{
+  if(typeof d.id==="string"&&d.id.startsWith("fx-")){
+   const expected=customById.get(d.id);if(!expected||Object.keys(expected).some(k=>d[k]!==expected[k]))throw Error("Custom delivery differs from reviewed finance line.");return expected;
+  }
   const id=cleanText(d.id,20),lineKey=cleanText(d.lineKey,12);
   if(lineKey&&!extraLines.some(x=>x.key===lineKey&&x.baseId===id))throw Error("Unknown additional PO delivery.");
   return {id,...(lineKey?{lineKey}:{}),hall:cleanText(d.hall,120),name:cleanText(d.name,200),variety:cleanText(d.variety),source:cleanText(d.source,160),qty:number(d.qty),pack:number(d.pack),order:number(d.order)};
  });
- if(deliveries.length>2000)throw Error("Too many CCLG deliveries.");
+ if(deliveries.length>2000||new Set(deliveries.filter(d=>d.financeExtraId).map(d=>d.id)).size!==deliveries.filter(d=>d.financeExtraId).length)throw Error("Too many or duplicate CCLG deliveries.");
+ if(raw.finalised===true&&customDeliveries.some(d=>!deliveries.some(r=>r.id===d.id)))throw Error("Review all custom deliveries before finalising.");
  const linkedGlassSkus=Array.isArray(raw.linkedGlassSkus)?[...new Set(raw.linkedGlassSkus.filter(x=>typeof x==="string"&&/^\d{1,24}$/.test(x)))].slice(0,100):[];
- return {sessions,lines,extraLines,deliveries,reuseService:raw.reuseService!==false,logistics:cleanCCLGLogistics(raw.logistics),...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
+ return {sessions,lines,extraLines,...(customLines.length?{customLines}:{}),deliveries,reuseService:raw.reuseService!==false,logistics:cleanCCLGLogistics(raw.logistics),...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
 }
 export const unitRoute="Warehouse / Unit",venueRoute="Venue provided";
 // CCLG is the parent venue facility for all hired tableware, service equipment

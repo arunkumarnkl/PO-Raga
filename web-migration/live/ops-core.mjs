@@ -1,11 +1,12 @@
+import {readOperationalExtras} from "./finance-extra-operational.mjs";
 import {kitchenRequirementsRoute} from './review22-kitchen-requirements.mjs';
 import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
 import {pettyCashRoute} from "./review22-petty-cash.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
-import {planningMailRoute} from "./planning-mail.mjs";
-import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection} from "./review22-staffing.mjs";
+import {planningMailRoute,notifyKitchenAmendments} from "./planning-mail.mjs";
+import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
@@ -61,6 +62,8 @@ import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,crea
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
+import {warehouseExtraReview,saveWarehouseExtraReview,cancelWarehouseExtraReview,readWarehouseDispatchExtras,financePackingBasis} from "./finance-warehouse-review.mjs";
+import {financeExtraCatalog,resolveExtraLink,projectExtraDemand,customExtraCategories} from "./finance-extra-operational.mjs";
 import {records} from "./po-engine.mjs";
 import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
 
@@ -214,7 +217,7 @@ const canKitchenEdit=(session,a,k)=>a.role==="OPM"||(k&&permitted(session,"kitch
 const canPlannerEdit=(session,a,event)=>permitted(session,"eventSheets","edit")&&(a.role==="OPM"||(a.role==="Planner"&&plannerOwnsEvent(session,event)));
 async function body(request){try{return await request.json()}catch{return null}}
 function cleanExtra(x){
- if(!obj(x)||!["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","Other"].includes(x.category)||
+ if(!obj(x)||!["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","Parking","Hotel","CCLG","Linen","Furniture","Ice","Equipment","Other"].includes(x.category)||
   !text(x.description,180)||!positive(x.quantity,10000)||!positive(x.units,10000)||
   !whole(x.unitCostPence)||!whole(x.unitSalePence)||![0,500,2000].includes(x.vatBasisPoints)||text(x.note||"",1000)===null)return null;
  if(!Number.isSafeInteger(x.quantity*x.units*x.unitSalePence)||!Number.isSafeInteger(x.quantity*x.units*x.unitCostPence))return null;
@@ -307,8 +310,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const row=await db.prepare("SELECT revision,status,payload FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'").bind(eventId).first();
   const plan=row?{...JSON.parse(row.payload),revision:row.revision,status:row.status}:null;
   const legacy=legacyKitchenStaffing(found.event);
+  const financeDemand=await readOperationalExtras(db,eventId),financeKitchenDemand=kitchenExtraDemand(financeDemand);
   if(financeView){
-   const view=financeLabourView(found.event,plan,found.data.teams||[],found.data.staffRecords||[],(await loadLookupMasters(db)).contacts||[]);
+   const view=financeLabourView(found.event,plan,found.data.teams||[],found.data.staffRecords||[],(await loadLookupMasters(db)).contacts||[],financeDemand);
    const basis=await labourBasis(found.event,view.labour,plan?.revision||0);
    const stored=await db.prepare("SELECT revision,status,basis,payload FROM r22_finance_labour WHERE event_id=?").bind(eventId).first();
    const record=stored?{revision:stored.revision,status:stored.status,stale:stored.basis!==basis,...JSON.parse(stored.payload)}:null;
@@ -331,14 +335,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,eventId,...view,basis,editable:!finalise,record:{revision:(stored?.revision||0)+1,status,stale:false,...JSON.parse(payload)}});
   }
   if(method==="GET"){
-   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,agencies:kitchenAgencyOptions(found.data.teams||[]),chefs:chefProfiles(found.data.staffRecords||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
+   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[]),chefs:chefProfiles(found.data.staffRecords||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!kitchenView||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);
   if(row?.status==="finance_finalised")return fail("STAFFING_FINANCE_FINALISED",409);
   const input=await body(request);
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(row?.revision||0)||input.planningRevision!==found.planningRevision)return fail("REVISION_CONFLICT",409);
-  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[],found.data.staffRecords||[]);}catch(e){return fail(e.message);}
+  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[],found.data.staffRecords||[]);validateKitchenExtraAllocations(cleaned.rows,plan?.rows,financeKitchenDemand,cleaned.status);}catch(e){return fail(e.message);}
   const legacyAcknowledged=hasLegacyKitchenStaffing(legacy)?input.legacyAcknowledged===true:false;
   if(hasLegacyKitchenStaffing(legacy)&&!legacyAcknowledged&&cleaned.status==="confirmed")return fail("LEGACY_KITCHEN_REVIEW_REQUIRED",409);
   const payload=JSON.stringify({rows:cleaned.rows,legacyAcknowledged});
@@ -348,7 +352,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    db.prepare("INSERT OR IGNORE INTO r22_staffing_plans(event_id,department,revision,status,payload,updated_by) SELECT ?,'kitchen',1,?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(eventId,cleaned.status,payload,session.id,stamp);
   const result=await db.batch([write,db.prepare("INSERT INTO r22_audit(id,actor_id,record_type,record_id,action) SELECT ?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"staffing",eventId,"kitchen_saved")]);
   if(!result[0]?.meta?.changes)return fail("REVISION_CONFLICT",409);
-  return reply({ok:true,eventId,plan:{...JSON.parse(payload),revision:(row?.revision||0)+1,status:cleaned.status},planningRevision:stamp});
+  const savedPlan={...JSON.parse(payload),revision:(row?.revision||0)+1,status:cleaned.status};
+  let mailOutcomes=[];
+  if(savedPlan.status==="confirmed"&&(plan?.status!=="confirmed"||JSON.stringify(plan?.rows||[])!==JSON.stringify(savedPlan.rows)))try{
+   const masters=await loadLookupMasters(db),venues=[...masters.venues,...(found.data.temporaryVenues||[])].map(v=>({...v,...found.data.venueProfiles?.[v.id]}));
+   const stillCurrent=async()=>{const r=await db.prepare("SELECT revision,status FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'").bind(eventId).first();return r?.revision===savedPlan.revision&&r.status==="confirmed"&&Number((await db.prepare("SELECT revision FROM weekly_planning_state WHERE singleton=1").first())?.revision)===stamp;};
+   mailOutcomes=await notifyKitchenAmendments(env,session,found.event,savedPlan,found.data,venues,masters,stillCurrent);
+  }catch(e){mailOutcomes=[{status:"Not sent",message:e.message||"MAIL_REVIEW_REQUIRED"}];}
+  return reply({ok:true,eventId,plan:savedPlan,planningRevision:stamp,financeExtraDemand:financeKitchenDemand,mailOutcomes});
  }
  if(path==="/api/ops/event-queue"&&method==="GET")return eventQueue(db,session,access,kitchen);
  if(path==="/api/ops/events"&&method==="GET")return overview(db,session,access,kitchen);
@@ -804,6 +815,15 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const plannerEdit=!kitchenEdit&&planner&&canPlannerEdit(session,access,found.event);
   return kitchenRequirementsRoute({db,request,found,session,canEdit:kitchenEdit||plannerEdit,plannerEdit});
  }
+ if(path==="/api/ops/warehouse/finance-extras"&&["GET","POST"].includes(method)){
+  const x=method==="POST"?await body(request):null,id=x?.eventId||u.searchParams.get("eventId"),zone=x?.zone||u.searchParams.get("zone");
+  if(access.role!=="OPM"||!permitted(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+  if(!["BLUE","YELLOW","PURPLE","GREEN"].includes(zone))return fail("INVALID_ZONE");
+  const found=await eventContext(db,session,access,id,kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
+  if(method==="GET")return reply({ok:true,...await warehouseExtraReview(db,found.event,zone),editable:permitted(session,"planning","edit")});
+  if(!permitted(session,"planning","edit"))return fail("ROLE_FORBIDDEN",403);
+  try{if(x?.action&&!['save','cancel'].includes(x.action))return fail('INVALID_ACTION');return reply(await (x?.action==='cancel'?cancelWarehouseExtraReview:saveWarehouseExtraReview)(db,found.event,zone,x,session.id));}catch(error){return fail(error.message,409);}
+ }
  if(path==="/api/ops/blue-zone"){
   if(method==="GET"){
    const result=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"");
@@ -846,10 +866,13 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const assessed=item=>activeQty.some(q=>q.itemId===item.itemId&&q.quantity!==null)||pack.some(p=>p.itemId===item.itemId&&(p.required===0||p.prepareQty!==null));
   const missing=items.filter(item=>pack.some(p=>p.itemId===item.itemId&&p.required===1)&&!assessed(item)).map(x=>x.name);
   const conflict=items.filter(item=>qty.some(q=>q.itemId===item.itemId&&!scope.has(q.session)&&q.quantity>0)||((dept.some(d=>d.department===item.department&&d.required===0)||pack.some(p=>p.itemId===item.itemId&&p.required===0))&&(activeQty.some(q=>q.itemId===item.itemId&&q.quantity>0)||pack.some(p=>p.itemId===item.itemId&&p.prepareQty>0)))).map(x=>x.name);
-  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([id,zone,e.date,e.venueId,e.hall,e.sessions,sheet?.revision||0,items,qty,pack,dept]))))).map(x=>x.toString(16).padStart(2,"0")).join("");
+  const finance=(await readWarehouseDispatchExtras(db,[e],zone)).get(id)||{allocations:[],warnings:[]};
+  for(const w of finance.warnings)conflict.push(w.name+" · "+w.status);
+  const basis=financePackingBasis([id,zone,e.date,e.venueId,e.hall,e.sessions,sheet?.revision||0,items,qty,pack,dept],finance);
+  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(basis))))).map(x=>x.toString(16).padStart(2,"0")).join("");
   const current=receipt?.fingerprint===fingerprint,ready=!missing.length&&!conflict.length;
   const status=current&&ready?(receipt.printedAt?"PE":"Y"):"N";
-  if(method==="GET")return reply({ok:true,status,fingerprint,missing,conflict});
+  if(method==="GET")return reply({ok:true,status,fingerprint,missing,conflict,finance,needsReprint:!!receipt?.printedAt&&!current});
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const x=await body(request);
   if(!["save","printed"].includes(x?.action)||x.fingerprint!==fingerprint)return fail("REVISION_CONFLICT",409);
@@ -869,7 +892,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    db.prepare("SELECT item_id AS itemId,required,prepare_qty AS prepareQty,override_reason AS reason FROM ops_kitchen_event_packing WHERE event_id=?").bind(itemPath[1]).all(),
    db.prepare("SELECT status,revision FROM ops_event_sheet WHERE event_id=?").bind(itemPath[1]).first()
   ]);
-  return reply({ok:true,event:await details(db,found.event),sheetStatus:sheet?.status||"Not started",
+  const financeDispatch={};
+  for(const zone of ["GREEN","PURPLE"])financeDispatch[zone]=(await readWarehouseDispatchExtras(db,[found.event],zone)).get(itemPath[1])||{allocations:[],warnings:[]};
+  return reply({ok:true,financeDispatch,event:await details(db,found.event),sheetStatus:sheet?.status||"Not started",
    quantities:quantities.results||[],sections:sections.results||[],packs:packs.results||[]});
  }
  if(path==="/api/ops/kitchen/quantity"&&method==="POST"){
@@ -1406,7 +1431,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  }
  // Use the same ordered commercial snapshot for preview and guarded release.
  // Client status and billing changes do not alter the amount being handed over.
- const extraSnapshotSQL="SELECT COALESCE(json_group_array(json_array(id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points)), '[]') FROM (SELECT * FROM ops_finance_extras WHERE event_id=? ORDER BY id)";
+ const extraSnapshotSQL="SELECT COALESCE(json_group_array(json(CASE WHEN operational_key=\'\' THEN json_array(id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points) ELSE json_array(id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,operational_key,operational_target) END)), \'[]\') FROM (SELECT * FROM ops_finance_extras WHERE event_id=? ORDER BY id)";
  if(path==="/api/ops/finance/extras-release"&&method==="POST"){
   const x=await body(request),id=x?.eventId,found=await eventContext(db,session,access,id,kitchen);
   if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
@@ -1421,16 +1446,17 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!found||!(isFinance(access)||canPlannerEdit(session,access,found.event)))return fail("EVENT_NOT_FOUND",404);
   if(method==="GET"){
    const rows=await db.prepare("SELECT * FROM ops_finance_extras WHERE event_id=? ORDER BY created_at DESC,id").bind(id).all();
-   const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points]));
+   const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points,...(e.operational_key?[e.operational_key,e.operational_target]:[])]));
    const saved=await db.prepare("SELECT fingerprint,released_at FROM r22_extra_charge_releases WHERE event_id=?").bind(id).first();
    const release={fingerprint,status:saved?saved.fingerprint===fingerprint?"Released to Finance":"Needs review":list.length?"Draft / not released":"No extras",releasedAt:saved?.released_at||null,canRelease:canPlannerEdit(session,access,found.event)&&list.length>0};
-   return reply({ok:true,extras:list.map(x=>({...x,guestApplication:(found.event.appliedGuestExtras||[]).find(a=>a.extraId===x.id)||null,drinksApplication:(found.event.appliedDrinksExtras||[]).find(a=>a.extraId===x.id)||null})),release});
+   return reply({ok:true,extras:list.map(x=>({...x,guestApplication:(found.event.appliedGuestExtras||[]).find(a=>a.extraId===x.id)||null,drinksApplication:(found.event.appliedDrinksExtras||[]).find(a=>a.extraId===x.id)||null})),release,catalog:canPlannerEdit(session,access,found.event)?await financeExtraCatalog(db):[],operationalDemand:projectExtraDemand(list),customCategories:customExtraCategories});
   }
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request),extra=cleanExtra(x);if(!extra)return fail("INVALID_ADDITION");
+  let link;try{link=resolveExtraLink(x.operationalKey,x.operationalKey?await financeExtraCatalog(db):[]);}catch(error){return fail(error.message);}
   const rid=crypto.randomUUID();
-  await db.prepare("INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,note,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
-   .bind(rid,id,extra.category,extra.description,extra.quantity,extra.units,extra.unitCostPence,extra.unitSalePence,extra.vatBasisPoints,extra.note,session.id,session.id).run();
+  await db.prepare("INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,note,created_by,updated_by,operational_key,operational_target) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(rid,id,extra.category,extra.description,extra.quantity,extra.units,extra.unitCostPence,extra.unitSalePence,extra.vatBasisPoints,extra.note,session.id,session.id,link?.key||"",link?.target||"").run();
   await audit(db,id,"finance-extra",rid,"created",session.id,{category:extra.category,description:extra.description});
   return reply({ok:true,id:rid,status:"Draft"},201);
  }
@@ -1477,8 +1503,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(changingValues){
    if(!canPlannerEdit(session,access,found.event)||old.client_status==="Accepted"||old.billing_status!=="Unbilled")return fail("APPROVED_EXTRA_LOCKED",409);
    const v=cleanExtra(x.values);if(!v)return fail("INVALID_ADDITION");
-   const res=await db.prepare("UPDATE ops_finance_extras SET category=?,description=?,quantity=?,units=?,unit_cost_pence=?,unit_sale_pence=?,vat_basis_points=?,note=?,client_status='Draft',revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=?")
-    .bind(v.category,v.description,v.quantity,v.units,v.unitCostPence,v.unitSalePence,v.vatBasisPoints,v.note,session.id,old.id,old.revision).run();
+   let link={key:old.operational_key,target:old.operational_target};if(Object.hasOwn(x.values,"operationalKey"))try{link=resolveExtraLink(x.values.operationalKey,x.values.operationalKey?await financeExtraCatalog(db):[]);}catch(error){return fail(error.message);}
+   const res=await db.prepare("UPDATE ops_finance_extras SET category=?,description=?,quantity=?,units=?,unit_cost_pence=?,unit_sale_pence=?,vat_basis_points=?,note=?,operational_key=?,operational_target=?,client_status='Draft',revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=?")
+    .bind(v.category,v.description,v.quantity,v.units,v.unitCostPence,v.unitSalePence,v.vatBasisPoints,v.note,link?.key||"",link?.target||"",session.id,old.id,old.revision).run();
    if(!res.meta?.changes)return fail("REVISION_CONFLICT",409);
   }else{
    if(!isFinance(access))return fail("FINANCE_APPROVAL_REQUIRED",403);

@@ -864,3 +864,22 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  .raga-report-symbol{font:28px/1.1 Georgia,serif;color:var(--ops-planning-accent,#92733d)}
  .raga-report-card .tools{display:flex;flex-wrap:wrap;margin:8px 0 0}
 }
+
+/* Staffing batch table: one editable value per cell; timed break internals never print. */
+.staff-live-table :is(input,select){border:0;background:transparent;box-shadow:none}
+.staff-live-table [name=allocationDescription]{min-width:180px;max-width:300px}
+.staff-live-table [hidden]{display:none!important}
+@media print{.staff-break-window,[data-add-other-role],[data-use-floor-batches]{display:none!important}}
+
+/* Rolling five-week view: shared column layout and compact section headers. */
+.grid:has(>.five-week-grid){max-height:72vh;overflow:auto;overscroll-behavior:contain}
+.five-week-grid thead th{position:sticky;top:0;z-index:3;background:var(--panel,#fff)}
+.five-week-grid .five-week-heading th{padding:6px 8px;text-align:left;background:var(--surface-2,#edf1f5);color:var(--text,#171717)}
+.five-week-grid .five-plan-heading th{padding:2px 8px;text-align:left;font-size:.8rem;font-weight:400}
+.five-week-grid .five-plan-heading.selected th{font-weight:700}
+.five-week-grid .five-week-toggle,.five-week-grid .five-move{background:transparent;border:0;box-shadow:none;color:inherit;padding:2px 5px}
+.five-week-grid .five-move{cursor:grab;touch-action:manipulation;margin-right:3px}
+.five-week-grid .five-move:active{cursor:grabbing}
+.five-week-grid [hidden]{display:none!important}
+.five-week-range{font-size:.85rem;margin:5px 0}
+@media print{.five-week-grid thead th{position:static}.five-move{display:none!important}.grid:has(>.five-week-grid){max-height:none;overflow:visible}}

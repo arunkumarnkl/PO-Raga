@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {cleanOrder,financeCustomDeliveries,renderCCLGPrintDocument} from "../public/cclg-engine.mjs";
+const row={extraId:"8c3a1cc8-c810-4f02-a8c4-3226b70144f5",extraRevision:2,category:"Furniture",name:"Combined furniture set",unit:"Set",source:"Example supplier",hall:"Main hall",qty:10};
+const base={sessions:{},lines:{},extraLines:[],customLines:[row]},deliveries=financeCustomDeliveries([row]);
+assert.equal(cleanOrder(base,"Furniture").customLines[0].qty,10);
+const final=cleanOrder({...base,finalised:true,deliveries},"Furniture");
+assert.equal(final.deliveries[0].unit,"Set");
+assert.match(renderCCLGPrintDocument({kind:"Furniture",order:final}),/Combined furniture set/);
+assert.throws(()=>cleanOrder({...base,customLines:[row,row]},"Furniture"));
+assert.throws(()=>cleanOrder(base,"Ice"));
+assert.throws(()=>cleanOrder({...base,finalised:true,deliveries:[{...deliveries[0],qty:20}]},"Furniture"));
+assert.throws(()=>cleanOrder({...base,finalised:true},"Furniture"));
+assert.throws(()=>cleanOrder({...base,customLines:[{...row,source:"Warehouse / Unit"}]},"Furniture"));
+assert.equal(Object.hasOwn(cleanOrder({sessions:{},lines:{},extraLines:[]},"Furniture"),"customLines"),false);

@@ -27,5 +27,6 @@ export function actualLabour(labour,input,finalise=false){
  const incomplete=rows.some(r=>r.actualCostPence===null);
  if(finalise&&(labour.incomplete||incomplete))throw Error("LABOUR_REVIEW_REQUIRED");
  const totals=Object.fromEntries(["operations","kitchen"].map(d=>[d,{actualMinutes:rows.filter(r=>r.department===d).reduce((a,r)=>a+(r.actualMinutes??0),0),actualCostPence:rows.filter(r=>r.department===d).reduce((a,r)=>a+(r.actualCostPence??0),0)}]));
- return {rows,totals,actualCostPence:rows.reduce((a,r)=>a+(r.actualCostPence??0),0),incomplete};
+ const sourceTotals=labour.sourceTotals?Object.fromEntries(["standard","financeExtras"].map(key=>{const group=rows.filter(r=>key==="financeExtras"?!!r.financeExtraId:!r.financeExtraId);return [key,{actualMinutes:group.reduce((n,r)=>n+(r.actualMinutes??0),0),actualCostPence:group.reduce((n,r)=>n+(r.actualCostPence??0),0)}];})):undefined;
+ return {rows,totals,...(sourceTotals?{sourceTotals}:{}),actualCostPence:rows.reduce((a,r)=>a+(r.actualCostPence??0),0),incomplete};
 }

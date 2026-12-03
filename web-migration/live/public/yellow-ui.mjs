@@ -19,7 +19,7 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
  let out='<section class="ops-work-panel ops-yellow-dispatch"><h3>Yellow Zone · CCLG, Tea/Coffee, Canapé Accessories &amp; Glassware</h3>'+
   '<p class="ops-work-note">Operations dispatch review. Kitchen quantities and saved PO allocations are displayed separately. Exact Product/CCLG identifiers and order routing remain unchanged.</p>'+
   '<div class="ops-work-tools"><span>'+rows.length+' items · '+nonempty+' with positive quantities · '+(rows.length-nonempty)+' blank/zero</span></div>'+
-  '<p class="ops-work-note"><strong>Kitchen handover:</strong> '+(events.length?events.map(e=>esc((e.no||e.id)+": "+(e.kitchenHandover||"Draft"))).join(" · "):"No events this week")+'</p>'+
+  '<p class="ops-work-note"><strong>Kitchen handover:</strong> '+(events.length?events.map(e=>esc((e.no||e.id)+": "+(e.kitchenHandover||"Draft")+" / "+(e.yellowDispatch||"To prepare"))).join(" · "):"No events this week")+'</p>'+
   '<div class="ops-work-actions"><button type="button" data-ops-action="yellow-filter:all" class="'+(filter==="all"?"primary":"secondary")+'">All items</button>'+
   '<button type="button" data-ops-action="yellow-filter:with" class="'+(filter==="with"?"primary":"secondary")+'">With qty</button>'+
   '<button type="button" data-ops-action="yellow-filter:without" class="'+(filter==="without"?"primary":"secondary")+'">Without qty</button></div>';
@@ -109,7 +109,7 @@ export function yellowPrintMarkup(data,category=""){
    }
   }
   return '<section class="ops-a3-page ops-yellow-print"><header><strong>Ragasaan · Yellow Zone — Warehouse CCLG &amp; Kitchen Accessories</strong>'+
-   '<span>Week '+esc(data?.week||"")+' to '+esc(data?.weekEnd||"")+' · Page '+(i+1)+'/'+groups.length+' · REVIEW DRAFT</span></header>'+
+   '<span>Week '+esc(data?.week||"")+' to '+esc(data?.weekEnd||"")+' · Page '+(i+1)+'/'+groups.length+' · '+(selected.length&&selected.every(e=>["Prepared","Printed"].includes(e.yellowDispatch)&&!e.yellowBlocked)?"REVIEWED PACKING SHEET":"REVIEW DRAFT")+'</span></header>'+
    table(heads,body,"ops-a3-table")+
    '<footer>Kitchen source quantities and saved PO allocations shown separately. Resolve matching sources before loading. Checked by: ____________________</footer></section>';
  }).join("");

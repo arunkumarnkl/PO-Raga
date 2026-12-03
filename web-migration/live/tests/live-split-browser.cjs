@@ -28,6 +28,8 @@ let priceRows=[["Champers","54",8,"Pack",""]];
 let productRevision=1,lastProductEdit=null;
 let productRows=[["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","available_locations"],
  [54,"Still Water","Water",1000,"ml","Supplier",1000,12,8,"Pack",""]];
+let legacyPackageFixture=false,packageDraft=null,packageRevision=0,packageApproval=null;
+const fixturePackages=[{id:"soft-fixture",name:"Fixture Soft Package",type:"soft",enabled:true,groups:[]},{id:"gold",name:"Gold",type:"alcohol",enabled:true,groups:[]}];
 let creates=0,updates=0;
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null,roleSave=null,removedUser=false;
 const plannedEventId="event-handoff";
@@ -42,7 +44,22 @@ const server=http.createServer(async(req,res)=>{
  try{
   let data;
   if(req.method!=="GET"){const chunks=[];for await(const c of req)chunks.push(c);data=chunks.length?JSON.parse(Buffer.concat(chunks)):null;}
-  if(p==="/api/auth/me")return json({role:req.headers.cookie?.includes("test-admin=1")?"Admin":"Standard user",username:"tester",csrf:"local"});
+  if(p==="/api/auth/me"){
+   const role=req.headers.cookie?.includes("test-admin=1")?"Admin":"Standard user";
+   const {defaults}=await import("../public/permissions.mjs");
+   return json({role,username:"tester",csrf:"local",...(legacyPackageFixture&&role==="Admin"?{permissions:{...defaults(role),eventSheets:["view"]}}:{})});
+  }
+  if(p==="/api/drinks-packages")return json({ok:true,revision:1,packages:fixturePackages,requests:[],canSelect:true,canEdit:true});
+  if(p==="/api/ops/events")return json({ok:true,events:planningState.events.map(e=>({...e,venue:"Sample Hall"}))});
+  if(p==="/api/drinks-packages/event/"+plannedEventId){
+   if(req.method==="POST"){
+    assert.equal(data.expectedRevision,packageRevision);
+    assert.equal(data.masterRevision,1);
+    if(data.action==="approve"){assert.ok(packageDraft);assert.equal(data.reviewedSpecial,true);packageApproval=structuredClone(data);return json({ok:true,warnings:[]});}
+    packageDraft=structuredClone(data.selection);packageRevision++;return json({ok:true,revision:packageRevision});
+   }
+   return json({ok:true,event:{id:plannedEventId,sessions:planningState.events[0].sessions.map(x=>x.name)},revision:packageRevision,draft:packageDraft?{selection:packageDraft}:null,packageRows:[]});
+  }
   if(p==="/api/po/workspace-settings"){
    if(req.method==="POST"){assert.ok(req.headers.cookie?.includes("test-admin=1"));appearance={navigation:data.navigation,theme:data.theme};}
    return json(appearance);
@@ -292,7 +309,17 @@ async function verifyPlanningHandoff(page,base){
   const drawer=page.locator("#drawer[open]");
   if(returning)await drawer.waitFor({state:"visible"});
   if(await drawer.isVisible())await drawer.getByRole("button",{name:"Close",exact:true}).click();
-  await page.locator('[data-op="drinks-package"]').click();
+  const view=page.locator("#planning-host #plan-mode");
+  await view.waitFor({state:"visible"});
+  if(await view.inputValue()==="five"){
+   assert.equal(await page.locator("#planning-host .five-week-heading").count(),5,"Default Planning view displays five weeks");
+   await page.locator('#planning-host [data-op="move-five-week"][data-id="-1"]').click();
+   assert.equal(await page.locator("#planning-host .five-week-heading").count(),5,"Previous week retains five visible week groups");
+   await view.selectOption("week");
+  }
+  // The fixture date is intentionally historical; explicitly choose its saved period.
+  await page.locator("#planning-host #active-plan").selectOption("period-test");
+  await page.locator('[data-op="drinks-package"][data-id="'+plannedEventId+'"]').click();
  };
  const toBuilder=async()=>{
   const nextCalculation=page.waitForResponse(response=>response.url().endsWith("/api/po/calculate")&&response.request().postDataJSON()?.planningEventId===plannedEventId);
@@ -306,12 +333,44 @@ async function verifyPlanningHandoff(page,base){
   assert.equal(await page.locator("#planning-workspace").isVisible(),false,"PO workspace replaces Planning in the same shell");
  };
  await openPackages();
- await page.getByRole("button",{name:"Close",exact:true}).click();
+ // The current authorised route opens the named package workspace, not the
+ // historical Breakfast + Lunch service-mode drawer. Verify its draft and
+ // approval requests independently; this fixture does not simulate PO mapping.
+ const packagePanel=page.locator("#drinks-package-panel");
+ await packagePanel.getByRole("heading",{name:"Select drinks packages",exact:true}).waitFor();
+ // The dropdown is nested in a label with option text; identify its unique meal row instead.
+ for(const session of ["Breakfast","Lunch"]){
+  const mealRow=packagePanel.locator(".dp-meal-row").filter({has:page.locator("strong").filter({hasText:new RegExp("^"+session+"$")})});
+  await mealRow.waitFor({state:"visible"});
+  assert.equal(await mealRow.count(),1,"Exactly one soft package row for "+session);
+  const packageSelect=mealRow.getByRole("combobox");
+  await packageSelect.selectOption("soft-fixture");
+  assert.equal(await packageSelect.inputValue(),"soft-fixture",session+" soft package selected");
+ }
+ await packagePanel.getByRole("button",{name:/^Gold/}).click();
+ await packagePanel.getByRole("button",{name:"Save planner draft (all sessions & shared alcohol)",exact:true}).click();
+ await packagePanel.getByText("Draft saved. Not released to PO.",{exact:true}).waitFor();
+ assert.equal(packageDraft.alcohol.packageId,"gold");
+ assert.deepEqual(packageDraft.soft.map(x=>x.session),["Breakfast","Lunch"]);
+ assert.equal(packageApproval,null,"Draft save must not approve");
+ page.once("dialog",d=>d.accept());
+ await packagePanel.getByRole("button",{name:"Approve saved package draft",exact:true}).click();
+ await packagePanel.getByText(/Approved\. Linked PO requires review/).waitFor();
+ assert.equal(packageApproval.expectedRevision,1);
+ assert.equal(creates,priorCreates,"Package approval does not send or create a PO automatically");
+ // The existing handoff assertions below exercise legacy service-mode
+ // compatibility using an explicit view-only Event Sheet permission fixture.
+ // No production permission or application route is changed.
+ legacyPackageFixture=true;
+ await page.goto(base+"/?workspace=planning");
  // The PO queue and Weekly Planning are separate workspaces. Return to the
  // planning sheet explicitly before opening an event's task drawer.
  await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
  await page.locator("#planning-host table.weekly").waitFor({state:"visible"});
- const eventTask=page.locator('#planning-host table.weekly [data-op="event"][data-id="'+plannedEventId+'"]').filter({hasText:"Tasks"});
+ // The compact grid hides its duplicate Event No column. Open the visible
+ // event action in the Date / event cell; both actions open the same drawer.
+ const eventTask=page.locator('#planning-host table.weekly tr[data-plan-row="period-test"] td:first-child [data-op="event"][data-id="'+plannedEventId+'"]');
+ await eventTask.waitFor({state:"visible"});
  await eventTask.click();
  await page.getByRole("button",{name:"Staffing Planner",exact:true}).waitFor();
  await page.getByRole("button",{name:"Close",exact:true}).click();
@@ -376,6 +435,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await wordReview.getByLabel("Final carriages",{exact:true}).inputValue(),"01:00");
  assert.equal(planningWrites,3,"Reviewing the Word sheet does not change saved events");
 
+ legacyPackageFixture=false;
  await page.goto(base+"/?workspace=admin&section=staffing");
  await page.getByRole("button",{name:"+ Add contact",exact:true}).click();
  const agency=page.locator("#drawer");
@@ -401,36 +461,29 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await barCount.inputValue(),"");
  assert.equal(await agency.getByRole("button",{name:"Use and confirm Bar Staff count",exact:true}).count(),0);
  await barCount.fill("5");
- await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
+ await agency.getByLabel("Bar Staff role agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator("[data-staff-tab]").count(),0,"No separate staffing tabs");
  await agency.getByRole("button",{name:"+ Add bar shift",exact:true}).click();
- assert.equal(await agency.getByLabel("Bar start",{exact:true}).inputValue(),"00:05");
- await agency.getByLabel("Bar start",{exact:true}).fill("20:00");
- await agency.getByLabel("Bar finish",{exact:true}).fill("00:00");
- await agency.locator('select[name="agency"]').selectOption({label:"Example Agency"});
- assert.equal(await agency.locator(".staff-live-table").count(),1,"All staffing rows use one table");
- assert.equal(await agency.locator(".staff-live-table th").filter({hasText:"Suggested qty"}).count(),1);
- assert.equal(await agency.locator('select[name="allocationRole"]').count(),1);
- assert.equal(await agency.locator('select[name="allocationAgency"]').count(),1);
+ assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"00:05");
+ await agency.getByLabel("Bar Staff opening",{exact:true}).fill("20:00");
+ await agency.getByLabel("Bar Staff closing",{exact:true}).fill("00:00");
+ await agency.getByLabel("Bar Staff shift agency",{exact:true}).selectOption({label:"Example Agency"});
+ assert.equal(await agency.locator(".staff-live-table-wrap").first().locator(".staff-live-table").count(),1,"All staffing allocation rows use one table");
+ assert.equal(await agency.locator(".staff-live-table th").filter({hasText:"Suggested B / L / D"}).count(),1);
+ assert.equal(await agency.locator('select[name="allocationRole"]').count(),0,"First shift activates the existing primary allocation");
+ assert.equal(await agency.getByLabel("Bar Staff shift agency",{exact:true}).count(),1);
  assert.equal(await agency.getByLabel("Bartender required",{exact:true}).count(),0);
  assert.equal(await agency.locator(".staff-group-heading").count(),3);
- await agency.getByRole("button",{name:"+ Add Chef",exact:true}).click();
- await agency.getByLabel("Chef agency",{exact:true}).selectOption({label:"Example Agency"});
- await agency.getByLabel("Chefs",{exact:true}).fill("2");
- await agency.locator("#chef-rows").getByLabel("Pay shift",{exact:true}).selectOption("Double");
- await agency.getByRole("button",{name:"+ Add Kitchen Porter",exact:true}).click();
- const kitchen=agency.locator("#staff-allocation-kitchen [data-live-shift]");
- await kitchen.getByLabel("Kitchen Porter actual staff",{exact:true}).fill("2");
- await kitchen.getByLabel("Kitchen Porter start",{exact:true}).fill("12:00");
- await kitchen.getByLabel("Kitchen Porter finish",{exact:true}).fill("18:00");
- await kitchen.getByLabel("Agency for this shift",{exact:true}).selectOption({label:"Example Agency"});
+ assert.equal(await agency.getByRole("button",{name:"+ Add Chef",exact:true}).count(),0,"Chef assignments belong to Kitchen Staffing");
+ assert.equal(await agency.getByRole("button",{name:"+ Add Kitchen Porter",exact:true}).count(),0,"Porter assignments belong to Kitchen Staffing");
+ assert.match(await agency.innerText(),/Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing/);
  await agency.getByRole("button",{name:"Save staffing",exact:true}).click();
  await page.getByText("Staffing updated.",{exact:true}).waitFor();
  assert.equal(planningState.events[0].staffing.counts["Bar staff"],5,"Bar staff entered manually");
  assert.equal(planningState.events[0].staffing.counts.Bartender,undefined);
  assert.equal(planningState.events[0].staffing.roleAgencies["Bar staff"],planningState.teams[0].id);
- assert.equal(planningState.events[0].staffing.chefAssignments[0].shift,"Double");
- assert.equal(planningState.events[0].specialShifts[0].role,"Kitchen Porter");
+ assert.equal((planningState.events[0].staffing.chefAssignments||[]).length,0);
+ assert.equal((planningState.events[0].specialShifts||[]).filter(x=>x.role==="Kitchen Porter").length,0);
  assert.equal(planningState.events[0].staffing.status,"To plan");
  assert.equal(planningState.events[0].staffing.countReview.bar.source,"manual");
  assert.equal(planningState.events[0].barShifts[0].end,"00:00");
@@ -443,38 +496,48 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await page.evaluate(()=>window.planningSheetPrinted),true);
  await page.getByRole("button",{name:"View report",exact:true}).click();
  await page.getByRole("heading",{name:"Reports",exact:true}).waitFor();
- const reportPicker=page.getByLabel("Group by",{exact:true});
- assert.deepEqual(await reportPicker.locator("option").evaluateAll(nodes=>nodes.map(n=>n.value)),
+ const reportPicker=page.locator('.raga-report-catalogue [data-op="report-view"]');
+ const openReport=async(id)=>{
+  const back=page.locator('[data-op="report-catalogue"]');
+  if(await back.isVisible())await back.click();
+  await page.locator('[data-op="report-view"][data-id="'+id+'"]').click();
+ };
+ assert.deepEqual(await reportPicker.evaluateAll(nodes=>nodes.map(n=>n.dataset.id)),
   ["packages","suppliers","planners","venues","event-types","staffing","managers","agency-labour"],"Only dedicated report views, no duplicate Planning Sheet report");
- await reportPicker.selectOption("staffing");
+ await openReport("staffing");
  await page.locator("#screen").getByRole("heading",{name:/Example Agency/}).waitFor();
  assert.match(await page.locator("#screen .planning-report").innerText(),/WP-21/);
  await page.evaluate(()=>{window.print=()=>{window.planningPrinted=document.body.classList.contains("printing-planning")&&document.querySelector("#planning-host").shadowRoot.getElementById("print-area").textContent.includes("Ragasaan · Reports");};});
- await page.getByRole("button",{name:"Print planning report",exact:true}).click();
+ await page.locator('[data-op="report-print"][data-id="staffing"]').click();
  assert.equal(await page.evaluate(()=>window.planningPrinted),true);
  await page.getByLabel("Report period",{exact:true}).selectOption("month");
  await page.getByLabel("Month",{exact:true}).fill("2026-11");
- await page.getByLabel("Group by",{exact:true}).selectOption("packages");
+ await openReport("packages");
  const report=page.locator("#screen");
  await report.getByRole("heading",{name:/Soft Drink Package/}).waitFor();
  await report.getByRole("heading",{name:/Alcohol Package/}).waitFor();
  assert.match(await report.innerText(),/1 unique event/);
- await page.getByLabel("Group by",{exact:true}).selectOption("suppliers");
+ await openReport("suppliers");
  await page.getByLabel("Supplier service",{exact:true}).selectOption("Drinks");
  await report.getByRole("heading",{name:/Example Drinks Ltd/}).waitFor();
  assert.match(await report.innerText(),/WP-21/);
  await page.getByLabel("Report period",{exact:true}).selectOption("year");
  await page.getByLabel("Year",{exact:true}).fill("2026");
- await page.getByLabel("Group by",{exact:true}).selectOption("planners");
+ await openReport("planners");
  await report.getByRole("heading",{name:/Event Lead/}).waitFor();
  assert.equal(await report.getByRole("button",{name:/WP-21/}).count(),1);
  await page.getByLabel("Show group",{exact:true}).selectOption("id:11");
- await page.getByRole("button",{name:"Print planning report",exact:true}).click();
+ await page.locator('[data-op="report-print"][data-id="planners"]').click();
  const print=await page.evaluate(()=>document.querySelector("#planning-host").shadowRoot.getElementById("print-area").textContent);
  assert.match(print,/Planner-wise event allotment.*Event Lead.*WP-21/s);
  await page.getByLabel("Report period",{exact:true}).selectOption("week");
+ await page.locator('[data-op="report-catalogue"]').click();
  await page.getByRole("button",{name:"Back to Planning Sheet",exact:true}).click();
  await openPurchaseTab(page,"open-cclg");
+ // Unified purchase navigation opens the PO queue. Explicitly start a standalone CCLG order.
+ const standaloneCCLG=page.locator('#planning-host .ops-queue-profiles [data-op="new-cclg"][data-id="CCLG"]');
+ await standaloneCCLG.waitFor({state:"visible"});
+ await standaloneCCLG.click();
  await agency.getByRole("heading",{name:"New CCLG PO",exact:true}).waitFor();
  await agency.getByLabel("Event name",{exact:true}).fill("Standalone browser order");
  await agency.getByLabel("Other venue",{exact:true}).fill("Example Hall");
@@ -491,7 +554,12 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByRole("button",{name:/Why this quantity for/}).first().click();
  await agency.getByRole("heading",{name:/Why this quantity/}).waitFor();
  await agency.getByRole("button",{name:"Close",exact:true}).first().click();
- await page.getByRole("button",{name:"Open Weekly Planning",exact:true}).click();
+ // The unified purchase queue returns to Planning through the main navigation.
+ await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
+ await page.locator("#planning-host table.weekly").waitFor({state:"visible"});
+ const returnedPlanMode=page.locator("#planning-host #plan-mode");
+ await returnedPlanMode.selectOption("week");
+ await page.locator("#planning-host #active-plan").selectOption("period-test");
  await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
  await agency.getByText("Review staffing emails",{exact:true}).waitFor();
  await agency.getByText("bookings@example.test",{exact:false}).first().waitFor();
@@ -505,20 +573,23 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.locator("[data-staff-tab]").count(),0);
  const shiftCount=await agency.locator("[data-live-shift]").count();
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();
- assert.equal(await agency.locator("[data-live-shift]").count(),shiftCount+1);
- const floorRow=agency.locator("#staff-allocation-floor [data-live-shift]").last();
- assert.equal(await floorRow.getByLabel("Staff role",{exact:true}).inputValue(),"Floor waiter");
- await floorRow.getByLabel("Floor staff actual staff",{exact:true}).fill("4");
- await floorRow.getByLabel("Floor staff start",{exact:true}).fill("20:00");
- await floorRow.getByLabel("Floor staff finish",{exact:true}).fill("02:00");
+ assert.equal(await agency.locator("[data-live-shift]").count(),shiftCount,"First Add shift activates the primary row");
+ // Playwright has-locators are relative to each candidate row, not the drawer.
+ const floorRow=agency.locator("[data-staff-primary]").filter({has:page.locator('input[name="allocationStart"][aria-label="Floor Staff opening"]')});
+ await floorRow.waitFor({state:"visible"});
+ assert.equal(await floorRow.count(),1,"Exactly one primary Floor Staff row");
+ assert.equal(await floorRow.locator('input[name="allocationRole"]').inputValue(),"Floor waiter");
+ await floorRow.getByLabel("Floor Staff shift staff",{exact:true}).fill("4");
+ await floorRow.getByLabel("Floor Staff opening",{exact:true}).fill("20:00");
+ await floorRow.getByLabel("Floor Staff closing",{exact:true}).fill("02:00");
  assert.equal(await agency.getByLabel("Break start",{exact:true}).count(),0);
  assert.equal(await agency.getByLabel("Break end",{exact:true}).count(),0);
- await floorRow.getByLabel("Break duration (minutes)",{exact:true}).fill("30");
- assert.equal(await floorRow.getByLabel("Break duration (minutes)",{exact:true}).inputValue(),"30");
+ await floorRow.getByLabel("Floor Staff break hours",{exact:true}).fill("0.5");
+ assert.equal(await floorRow.getByLabel("Floor Staff break hours",{exact:true}).inputValue(),"0.5");
  assert.match(await agency.locator("#staff-live-totals").innerText(),/^22 \/ /);
  await agency.getByRole("button",{name:"Calculate and save",exact:true}).click();
  await agency.getByText("Calculation saved.",{exact:true}).waitFor();
- assert.deepEqual(planningState.events[0].waiterShifts[0],{role:"Floor waiter",label:"Floor-waiter shift",agencyId:"",count:4,start:"20:00",end:"02:00",breakMinutes:30});
+ assert.deepEqual(planningState.events[0].waiterShifts[0],{role:"Floor waiter",label:"Floor Staff shift",agencyId:"",count:4,start:"20:00",end:"02:00",description:"",breakMinutes:30});
  assert.match(await agency.locator("#staff-calc-result").innerText(),/Calculation saved/);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
  await page.reload();

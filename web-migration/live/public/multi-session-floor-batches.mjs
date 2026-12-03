@@ -1,0 +1,238 @@
+// Draft floor-team scheduler. Uses explicit Admin transport slots and confirmed task windows. Heuristic only; no saved staffing writes.
+export function planFloorBatches(input) {
+ const {tasks,arrivals,departures,breakWindows,minimumBreak,maxContinuous,maxSpan,maxPaid=maxSpan,briefing=30,step=30,restConfirmed=false}=input;
+ const isTime=n=>Number.isSafeInteger(n)&&n>=0&&n<=2880&&n%30===0;
+ if(step!==30||briefing!==30||![minimumBreak,maxContinuous,maxSpan,maxPaid].every(n=>Number.isSafeInteger(n)&&n>0&&n<=1440&&n%step===0)||minimumBreak>=maxContinuous||maxPaid>maxSpan)throw Error("Invalid planning limits");
+ if(![tasks,arrivals,departures,breakWindows].every(Array.isArray)||!tasks.length||!arrivals.length||!departures.length)throw Error("Confirm tasks, Admin transport and break windows");
+ const demand=new Map(),warnings=[];
+ for(const t of tasks){
+  if(!isTime(t.start)||!isTime(t.end)||t.end<=t.start)throw Error("Invalid task window");
+  if(t.staff===undefined&&(!Number.isFinite(t.workMinutes)||t.workMinutes<0))throw Error("Invalid task workload");
+  const n=t.staff!==undefined?t.staff:Math.ceil(t.workMinutes/(t.end-t.start));
+  if(!Number.isSafeInteger(n)||n<0||n>1000)throw Error("Invalid task workload");
+  for(let m=t.start;m<t.end;m+=step)demand.set(m,(demand.get(m)||0)+n);
+ }
+ const transport=rows=>{const map=new Map();for(const r of rows){if(!isTime(r.time)||!Number.isSafeInteger(r.capacity)||r.capacity<0||r.capacity>1000||map.has(r.time))throw Error("Invalid transport slot");map.set(r.time,r.capacity);}return map;};
+ const a=transport(arrivals),d=transport(departures);
+ const slots=[...demand.keys()].sort((x,y)=>x-y);
+ for(const w of breakWindows)if(!isTime(w.start)||!isTime(w.end)||w.end<=w.start)throw Error("Invalid break window");
+ const candidates=[];
+ for(const arrival of arrivals){
+  const start=arrival.time;
+  // Opening staff start the actual setup task at reporting. The advance
+  // reporting rule applies to additional batches, not a reused crew.
+  if(!["opening","additional"].includes(arrival.kind))throw Error("Set opening or additional arrival batch in Admin transport");
+  if(arrival.kind==="additional"&&(!isTime(arrival.sessionStart)||start>arrival.sessionStart-briefing))throw Error("Additional team must report at least 30 minutes before its session");
+  // Earlier setup can be covered immediately if explicitly assigned.
+  const ready=arrival.kind==="additional"&&!arrival.setupRequired?start+briefing:start;
+  for(const end of d.keys()){
+   if(end<=ready||end-start>maxSpan)continue;
+   const breaks=[];
+   if(end-start<=maxContinuous&&end-start<=maxPaid)breaks.push(null);
+   for(const w of breakWindows)for(let b=Math.max(w.start,ready+step);b+minimumBreak<=Math.min(w.end,end-step);b+=step){
+    if(b-start<=maxContinuous&&end-b-minimumBreak<=maxContinuous&&end-start-minimumBreak<=maxPaid)breaks.push(b);
+   }
+   for(const b of breaks){
+    const covers=slots.filter(m=>m>=ready&&m<end&&(b===null||m<b||m>=b+minimumBreak));
+    if(covers.length)candidates.push({start,end,kind:arrival.kind,breakStart:b,breakMinutes:b===null?0:minimumBreak,covers,paidMinutes:end-start-(b===null?0:minimumBreak)});
+   }
+  }
+ }
+ const remaining=new Map(demand),counts=new Map();
+ for(let i=0;i<10000;i++){
+  if(![...remaining.values()].some(n=>n>0))break;
+  let best=null,bestScore=-Infinity;
+  for(const c of candidates){
+   if(a.get(c.start)<=0||d.get(c.end)<=0)continue;
+   const gain=c.covers.reduce((n,m)=>n+(remaining.get(m)>0?1:0),0);
+   if(!gain)continue;
+   // Coverage per paid minute; no penalty for separate departures.
+   const score=gain*step/c.paidMinutes;
+   if(score>bestScore||(score===bestScore&&(!best||c.end<best.end||(c.end===best.end&&gain>best.covers.filter(m=>remaining.get(m)>0).length)))){bestScore=score;best=c;}
+  }
+  if(!best)break;
+  a.set(best.start,a.get(best.start)-1);d.set(best.end,d.get(best.end)-1);
+  counts.set(best,(counts.get(best)||0)+1);
+  for(const m of best.covers)remaining.set(m,Math.max(0,remaining.get(m)-1));
+ }
+ // Prefer earlier reporting teams to leave first. Exchange departure slots only
+ // when both shifts remain valid and all task coverage is preserved.
+ const coverage=new Map(slots.map(m=>[m,0]));
+ for(const [c,n] of counts)for(const m of c.covers)coverage.set(m,coverage.get(m)+n);
+ const byPair=new Map();
+ for(const c of candidates){const k=c.start+":"+c.end,list=byPair.get(k)||[];list.push(c);byPair.set(k,list);}
+ for(let pass=0;pass<100;pass++){
+  let changed=false;
+  const used=[...counts].filter(([,n])=>n>0);
+  outer:for(const [early,earlyN] of used)for(const [late,lateN] of used){
+   if(early.start>=late.start||early.end<=late.end)continue;
+   for(const x of byPair.get(early.start+":"+late.end)||[])for(const y of byPair.get(late.start+":"+early.end)||[]){
+    if(x.paidMinutes+y.paidMinutes>early.paidMinutes+late.paidMinutes)continue;
+    const delta=new Map();
+    for(const [c,sign] of [[early,-1],[late,-1],[x,1],[y,1]])for(const m of c.covers)delta.set(m,(delta.get(m)||0)+sign);
+    if([...delta].some(([m,n])=>coverage.get(m)+n<Math.min(coverage.get(m),demand.get(m))))continue;
+    let n=Math.min(earlyN,lateN);
+    for(const [m,v] of delta)if(v<0)n=Math.min(n,Math.floor((coverage.get(m)-Math.min(coverage.get(m),demand.get(m)))/(-v)));
+    if(n<1)continue;
+    counts.set(early,earlyN-n);counts.set(late,lateN-n);
+    counts.set(x,(counts.get(x)||0)+n);counts.set(y,(counts.get(y)||0)+n);
+    for(const [m,v] of delta)coverage.set(m,coverage.get(m)+v*n);
+    changed=true;break outer;
+   }
+  }
+  if(!changed)break;
+ }
+ const shifts=[...counts].filter(([,n])=>n>0).map(([c,count])=>({count,start:c.start,end:c.end,kind:c.kind,breakStart:c.breakStart,breakMinutes:c.breakMinutes,paidMinutes:c.paidMinutes*count})).sort((x,y)=>x.start-y.start||x.end-y.end);
+ const shortages=slots.filter(m=>remaining.get(m)>0).map(m=>({start:m,end:m+step,missing:remaining.get(m)}));
+ if(shortages.length)warnings.push("Uncovered work: review transport capacity, workload, timing or break limits");
+ if(shifts.some(x=>shifts.some(y=>x.start<y.start&&x.end>y.end)))warnings.push("Earlier team remains later than another batch: review coverage and transport before release.");
+ if(!restConfirmed)warnings.push("Confirm rest between shifts before approval");
+ return {shifts,shortages,warnings,complete:shortages.length===0,approvalReady:shortages.length===0&&restConfirmed===true,staffCount:shifts.reduce((n,s)=>n+s.count,0),paidMinutes:shifts.reduce((n,s)=>n+s.paidMinutes,0)};
+}
+
+// Breakfast opening suggestion only; later batches retain their own reporting rule.
+export function breakfastOpeningTime(serving,settings={}){
+ const {threshold="08:00",early="06:30",standard="07:00"}=settings;
+ const parse=s=>{if(typeof s!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(s))throw Error("Invalid breakfast timing");return Number(s.slice(0,2))*60+Number(s.slice(3));};
+ const n=parse(serving),t=parse(threshold),e=parse(early),a=parse(standard);
+ if(e%30||a%30||e>a||a>=t)throw Error("Invalid breakfast reporting defaults");
+ const start=n<t?e:a;
+ return {reporting:[Math.floor(start/60),start%60].map(x=>String(x).padStart(2,"0")).join(":"),minutes:start,needsReview:start>=n};
+}
+
+// Opening-team suggestion for lunch/dinner only. Do not apply as a new arrival to an existing crew.
+export function mealOpeningTime({serving,style,setupWorkMinutes,availableSetupStaff},settings={}){
+ const {buffetMinimum=150,tableServiceMinimum=210}=settings;
+ const parse=s=>{if(typeof s!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(s))throw Error("Invalid meal timing");return Number(s.slice(0,2))*60+Number(s.slice(3));};
+ if(![buffetMinimum,tableServiceMinimum].every(n=>Number.isSafeInteger(n)&&n>0&&n<=1440&&n%30===0))throw Error("Invalid opening minimum");
+ const key=String(style||"").trim().toLowerCase();
+ const minimum=key==="buffet"?buffetMinimum:["table service","plated"].includes(key)?tableServiceMinimum:null;
+ if(minimum===null)throw Error("Confirm service style");
+ const n=parse(serving);
+ if(setupWorkMinutes!=null&&(!Number.isFinite(setupWorkMinutes)||setupWorkMinutes<0))throw Error("Invalid setup workload");
+ if(availableSetupStaff!=null&&(!Number.isSafeInteger(availableSetupStaff)||availableSetupStaff<0||availableSetupStaff>1000))throw Error("Invalid available setup staff");
+ const workloadKnown=setupWorkMinutes!=null&&availableSetupStaff!=null&&availableSetupStaff>0;
+ const workloadMinutes=workloadKnown?Math.ceil(setupWorkMinutes/availableSetupStaff/30)*30:null;
+ const lead=Math.max(minimum,workloadMinutes??minimum);
+ // Round reporting down, preserving at least the required setup window.
+ const start=Math.floor((n-lead)/30)*30;
+ const dayOffset=Math.floor(start/1440),clock=((start%1440)+1440)%1440;
+ return {reporting:[Math.floor(clock/60),clock%60].map(x=>String(x).padStart(2,"0")).join(":"),minutes:start,dayOffset,minimumSetupMinutes:minimum,workloadSetupMinutes:workloadMinutes,setupMinutes:n-start,needsReview:!workloadKnown||dayOffset!==0};
+}
+
+// Draft closing matrix; above-range guest counts require review. Caller must add overlapping duties separately and validate transport before release.
+export function sessionClosingRule({guests,lastCourseMinutes,sessionEndMinutes,closingWorkMinutes,retainedStaff},settings={}){
+ const {closingMinutes=30,thresholds=[{upTo:99,staff:4},{upTo:200,staff:6},{upTo:325,staff:7},{upTo:450,staff:8}]}=settings;
+ if(!Number.isSafeInteger(guests)||guests<1||guests>100000||!Number.isSafeInteger(closingMinutes)||closingMinutes<30||closingMinutes>1440||closingMinutes%30!==0)throw Error("Invalid closing settings or guest count");
+ if(!Array.isArray(thresholds)||!thresholds.length||thresholds.some((r,i)=>!Number.isSafeInteger(r.upTo)||r.upTo<1||(i>0&&r.upTo<=thresholds[i-1].upTo)||!Number.isSafeInteger(r.staff)||r.staff<1||r.staff>1000||(i>0&&r.staff<thresholds[i-1].staff)))throw Error("Invalid closing matrix");
+ const base=lastCourseMinutes??sessionEndMinutes;
+ if(!Number.isSafeInteger(base)||base<0||base>2880)throw Error("Confirm final course or session finish as event-day minutes");
+ if(closingWorkMinutes!=null&&(!Number.isFinite(closingWorkMinutes)||closingWorkMinutes<0))throw Error("Invalid closing workload");
+ if(retainedStaff!=null&&(!Number.isSafeInteger(retainedStaff)||retainedStaff<0||retainedStaff>1000))throw Error("Invalid retained staff");
+ const minimum=thresholds.find(r=>guests<=r.upTo)?.staff??null;
+ const workload=closingWorkMinutes==null?null:Math.ceil(closingWorkMinutes/closingMinutes);
+ const required=minimum==null?null:Math.max(minimum,workload??0);
+ // Conservative half-hour boundaries for the batch scheduler, never round finish earlier.
+ const start=Math.floor(base/30)*30,end=Math.ceil((base+closingMinutes)/30)*30;
+ if(end>2880)throw Error("Closing window exceeds planning horizon");
+ const warnings=[];
+ if(minimum===null)warnings.push("Guest count exceeds closing matrix; confirm staffing");
+ if(retainedStaff==null||required==null||retainedStaff<required)warnings.push("Confirm sufficient closing staff before releasing a batch");
+ return {minimumClosingStaff:minimum,workloadStaff:workload,requiredClosingStaff:required,closingStart:base,earliestFinish:base+closingMinutes,suggestedFinish:end,additionalClosingStaff:required==null||retainedStaff==null?null:Math.max(0,required-retainedStaff),task:required==null?null:{start,end,staff:required},needsReview:warnings.length>0,warnings};
+}
+
+// Read-only adapter: derive workload windows from current event requirements.
+export function buildEventFloorPlan(state,event,M){
+ const matrix=M.cleanStaffMatrix(state.staffMatrix),settings=matrix.batchSettings;
+ if(!settings?.enabled)return {enabled:false};
+ const blocked=(warnings)=>({enabled:true,complete:false,approvalReady:false,shifts:[],warnings,shortages:[]});
+ if(!settings.arrivals.length||!settings.departures.length||settings.openingStaff==null)return blocked(["Set Admin transport slots and opening team capacity."]);
+ const calc=M.staffCalc(state,event),t=M.staffingTimingConfig(event.calc||{}),tasks=[],windows=[],warnings=[];
+ const time=v=>typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
+ const roundStart=n=>Math.floor(n/30)*30,roundEnd=n=>Math.ceil(n/30)*30;
+ const active=(event.sessions||[]).filter(r=>Number(r.pax)>0);
+ const timing={breakfast:[t.breakfastStart,t.breakfastEnd],lunch:[t.lunchStart,t.lunchEnd],reception:[t.receptionStart,t.dinnerStart],dinner:[t.dinnerStart,t.dessertEnd]};
+ for(const s of active){
+  const key=M.norm(s.name),row=calc.rows.find(r=>M.norm(r.session)===key);
+  const pair=timing[key],start=time(pair?.[0]),rawEnd=time(pair?.[1]);
+  if(!row||!Number.isSafeInteger(row.staff)||row.staff<1||start===null||rawEnd===null||rawEnd===start){warnings.push(s.name+": confirm service staffing and timings.");continue;}
+  const end=rawEnd<start?rawEnd+1440:rawEnd;
+  const table=row.ratioBasis==="tables";
+  const setupRate=table?null:settings.guestSetupMinutes,clearRate=table?null:settings.guestClosingMinutes;
+  const venue=state.venues?.find(v=>v.id===event.venueId);
+  const hall=s.hall||event.hall||"";
+  const band=venue?.hallProfiles?.find(h=>M.norm(h.name)===M.norm(hall))?.band||venue?.band;
+  const premium=band==="Premium";
+  const setupWork=table?row.ratioQuantity*(premium?matrix.premiumSetupMinutes:matrix.regularSetupMinutes):setupRate==null?null:s.pax*setupRate;
+  const clearWork=table?row.ratioQuantity*(premium?matrix.premiumClearMinutes:matrix.regularClearMinutes):clearRate==null?null:s.pax*clearRate;
+  if(setupWork===null||clearWork===null||table&&!["Regular","Premium"].includes(band)){warnings.push(s.name+": confirm setup and clearance workload.");continue;}
+  let opening;
+  if(key==="breakfast"){
+   const base=breakfastOpeningTime(pair[0]).minutes;
+   opening=Math.min(base,roundStart(start-setupWork/settings.openingStaff));
+  }else if(key==="lunch"||key==="dinner"){
+   opening=mealOpeningTime({serving:pair[0],style:table?"Table service":"Buffet",setupWorkMinutes:setupWork,availableSetupStaff:settings.openingStaff}).minutes;
+  }else{warnings.push(s.name+": confirm separate setup window before optimisation.");continue;}
+  if(opening<0||opening>=start){warnings.push(s.name+": confirm opening time.");continue;}
+  const serviceStart=roundStart(start),serviceEnd=roundEnd(end);
+  if(serviceStart<=opening){warnings.push(s.name+": setup window too short.");continue;}
+  const close=sessionClosingRule({guests:s.pax,sessionEndMinutes:end,closingWorkMinutes:clearWork});
+  if(!close.task){warnings.push(s.name+": closing headcount requires review.");continue;}
+  // Overlapping setup, service and clearance consume separate staff capacity.
+  tasks.push({start:opening,end:serviceStart,workMinutes:setupWork},{start:serviceStart,end:serviceEnd,staff:row.staff});
+  if(close.suggestedFinish>serviceEnd)tasks.push({start:serviceEnd,end:close.suggestedFinish,staff:Math.max(close.requiredClosingStaff,Math.ceil(clearWork/(close.suggestedFinish-serviceEnd)))});
+  windows.push({name:s.name,opening,serviceStart,serviceEnd,finish:close.suggestedFinish});
+ }
+ if(calc.incomplete)warnings.push(...calc.missing);
+ if(warnings.length||!windows.length)return blocked([...new Set(warnings)]);
+ windows.sort((a,b)=>a.opening-b.opening);
+ const first=windows[0].opening;
+ const arrivals=settings.arrivals.flatMap(a=>{
+  if(a.time<=first)return [{...a,kind:"opening"}];
+  const next=windows.filter(w=>a.time<=w.serviceStart-30).sort((a,b)=>a.serviceStart-b.serviceStart)[0];
+  return next?[{...a,kind:"additional",sessionStart:next.serviceStart,setupRequired:a.time<=next.serviceStart-30&&a.time>=next.opening}]:[];
+ });
+ if(!arrivals.length)return blocked(["No Admin arrival slot covers this event."]);
+ // Breaks can fall anywhere in the working window; the solver must retain coverage during them.
+ const horizon=Math.max(...windows.map(w=>w.finish));
+ const result=planFloorBatches({tasks,arrivals,departures:settings.departures,breakWindows:[{start:first,end:horizon}],minimumBreak:settings.minimumBreak,maxContinuous:settings.maxContinuous,maxSpan:settings.maxSpan,maxPaid:settings.maxPaid,restConfirmed:false});
+ return {...result,enabled:true,windows,tasks};
+}
+
+export function editableFloorBatches(plan){
+ if(!plan?.enabled||!plan.complete||!Array.isArray(plan.shifts)||!plan.shifts.length||plan.shifts.length>50)throw Error("Complete the suggested plan before applying it.");
+ const clock=n=>[Math.floor(n%1440/60),n%60].map(v=>String(v).padStart(2,"0")).join(":");
+ return plan.shifts.map((r,i)=>{
+  if(r.start>=1440||r.end-r.start>=1440||r.count<1)throw Error("Review next-day or extended shifts manually.");
+  return {role:"Floor waiter",label:"Floor batch "+(i+1),description:"",count:r.count,start:clock(r.start),end:clock(r.end),breakMinutes:r.breakMinutes,...(r.breakStart==null?{}:{breakStart:clock(r.breakStart),breakEnd:clock(r.breakStart+r.breakMinutes)})};
+ });
+}
+export function validateEditableFloorBatches(rows,plan,settings,restConfirmed){
+ if(!restConfirmed)throw Error("Confirm staff rest and availability before saving the batch plan.");
+ if(!plan?.complete||!plan.tasks?.length||!plan.windows?.length||!rows.length||rows.length>50)throw Error("Recalculate the complete floor batch plan.");
+ const parse=s=>typeof s==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
+ const arrivals=new Map(settings.arrivals.map(r=>[r.time,r.capacity])),departures=new Map(settings.departures.map(r=>[r.time,r.capacity]));
+ const coverage=new Map(),first=Math.min(...plan.windows.map(w=>w.opening));
+ for(const r of rows){
+  const start=parse(r.start),rawEnd=parse(r.end),end=rawEnd<start?rawEnd+1440:rawEnd;
+  const count=r.count,pause=r.breakMinutes;
+  if(!Number.isSafeInteger(count)||count<1||![start,end,pause].every(n=>Number.isSafeInteger(n)&&n%30===0)||end<=start||end-start>settings.maxSpan||end-start-pause>settings.maxPaid||pause<0||pause>=end-start)throw Error("Check batch headcounts, shift limits and half-hour timings.");
+  if((arrivals.get(start)||0)<count||(departures.get(end)||0)<count)throw Error("Batch exceeds available Admin transport capacity.");
+  arrivals.set(start,arrivals.get(start)-count);departures.set(end,departures.get(end)-count);
+  const next=plan.windows.filter(w=>start<=w.serviceStart-30).sort((a,b)=>a.serviceStart-b.serviceStart)[0];
+  if(start>first&&!next)throw Error("Additional staff must report before the relevant meal.");
+  const ready=start<=first||start>=next?.opening?start:start+30;
+  let b=null;
+  if(pause){
+   if(pause!==settings.minimumBreak)throw Error("Use the Admin short-break duration.");
+   const rawBreak=parse(r.breakStart);b=rawBreak<start?rawBreak+1440:rawBreak;
+   const rawBreakEnd=parse(r.breakEnd);
+   if(!Number.isSafeInteger(b)||b%30||b<=ready||b+pause>=end||(b+pause)%1440!==rawBreakEnd||b-start>settings.maxContinuous||end-b-pause>settings.maxContinuous)throw Error("Check scheduled break times and continuous duty limits.");
+  }else if(r.breakStart||r.breakEnd||end-start>settings.maxContinuous)throw Error("A valid scheduled break is required.");
+  for(let t=ready;t<end;t+=30)if(b===null||t<b||t>=b+pause)coverage.set(t,(coverage.get(t)||0)+count);
+ }
+ const demand=new Map();
+ for(const t of plan.tasks){const n=t.staff??Math.ceil(t.workMinutes/(t.end-t.start));for(let slot=t.start;slot<t.end;slot+=30)demand.set(slot,(demand.get(slot)||0)+n);}
+ for(const [t,n] of demand)if((coverage.get(t)||0)<n)throw Error("Edited batches leave uncovered floor duties at "+Math.floor(t%1440/60)+":"+String(t%60).padStart(2,"0")+".");
+ return true;
+}

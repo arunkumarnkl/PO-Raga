@@ -29,12 +29,13 @@ function financeView(host,data,{call,endpoint,active}){
    if(r.payBasis==="hourly"){n.min="0";n.max=String(24*r.quantity);n.step="any";}
    n.disabled=!data.editable||finalised;controls.push(n);
    n.oninput=()=>{if(r.payBasis==="shift")a.actualShift=n.value||null;else a.actualMinutes=n.value===""?null:Math.round(Number(n.value)*60);};
-   add((department==="operations"?"Operations":"Kitchen")+" · "+r.role,r.name,r.quantity,r.payBasis==="shift"?r.shift||"Review":"Hourly",r.start||"—",r.finish||"—",r.breakMinutes??"—",hours(r.plannedMinutes),n,money(r.ratePence),money(r.totalPence),saved?.rows[i]?.actualCostPence==null?"—":money(saved.rows[i].actualCostPence));
+   add((department==="operations"?"Operations":"Kitchen")+" · "+r.role+(r.financeExtraId?" · Extra":""),r.name,r.quantity,r.payBasis==="shift"?r.shift||"Review":"Hourly",r.start||"—",r.finish||"—",r.breakMinutes??"—",hours(r.plannedMinutes),n,money(r.ratePence),money(r.totalPence),saved?.rows[i]?.actualCostPence==null?"—":money(saved.rows[i].actualCostPence));
   }
   const total=labour.totals[department];
   add((department==="operations"?"Operations":"Kitchen")+" subtotal","Known costs only","—",total.singleShifts+" Single / "+total.doubleShifts+" Double","—","—","—",hours(total.plannedMinutes),"—","—",money(total.knownCostPence),saved?money(saved.totals[department].actualCostPence):"—");
  }
  host.replaceChildren(el("h3","Consolidated Staffing & Labour Costs · Event"),el("p","Operations: "+(data.operations?.staffing?.status||"Not planned")+" · Kitchen: "+(data.kitchen?.status||"Not planned")),wrap);
+ if(labour.sourceTotals){const summary=grid(["Allocation","Planned hrs","Planned cost","Actual hrs","Actual cost"]);for(const [key,label] of [["standard","Standard allocations"],["financeExtras","Post-contract extras"]]){const total=labour.sourceTotals[key],a=saved?.sourceTotals?.[key],r=summary.body.insertRow();[label,hours(total.plannedMinutes),money(total.knownCostPence),a?hours(a.actualMinutes):"—",a?money(a.actualCostPence):"—"].forEach(v=>cell(r,v));}host.append(summary.wrap);}
  host.append(el("strong",(labour.incomplete?"Known planned costs (incomplete): ":"Estimated event labour cost: ")+money(labour.knownCostPence)));
  for(const warning of labour.warnings||[])host.append(el("p",warning));
  if(labour.rows.some(r=>r.reviewRequired))host.append(el("p","Rows marked Review are excluded from the known-cost subtotal until the shift, rate or allocation is resolved."));
@@ -70,8 +71,12 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
  const add=button("Add role"),save=button("Save Kitchen Staffing"),confirm=button("Confirm Kitchen Staffing");
  const mail=button("Email staffing (optional)"),mailPanel=el("div");
  const actions=el("div");actions.className="ops-work-actions";actions.append(add,save,confirm);
+ const extraPanel=el("div");
  const draw=()=>{
   body.replaceChildren();
+  extraPanel.replaceChildren();
+  for(const x of data.financeExtraDemand||[]){const remaining=x.quantity-rows.filter(r=>r.financeExtraId===x.extraId).reduce((n,r)=>n+r.quantity,0),line=el("div"),apply=button("Add "+remaining+" · "+x.key.slice(6));line.append(el("span",x.name+" · "+x.quantity+" · "+x.status+" "),apply);apply.disabled=!editable||busy||x.status!=="Confirmed"||remaining<=0||remaining+rows.length>100;apply.onclick=()=>{const role=x.key.slice(6),count=role==="Chef"?remaining:1;for(let i=0;i<count;i++)rows.push({id:crypto.randomUUID(),role,quantity:role==="Chef"?1:remaining,agencyId:"",chefId:"",name:"",shift:"",start:"",finish:"",breakMinutes:0,financeExtraId:x.extraId,financeExtraRevision:x.revision});dirty=true;draw();};extraPanel.append(line);}
+
   for(const r of rows){
    const tr=body.insertRow(),role=select(roles.map(x=>[x,x]),r.role),qty=input("number",r.quantity,"Quantity"),name=input("text",r.name,"Name / reference"),start=input("time",r.start,"Reporting time"),finish=input("time",r.finish,"Finish time"),pause=input("number",r.breakMinutes,"Break minutes"),remove=button("Remove");
    role.setAttribute("aria-label","Kitchen role");qty.min="1";qty.max="1000";qty.step="1";pause.min="0";pause.max="1440";pause.step="1";
@@ -91,6 +96,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
    for(const [n,key,numeric] of [[qty,"quantity",true],[agency,"agencyId",false],[name,"name",false],[start,"start",false],[finish,"finish",false],[pause,"breakMinutes",true]])n.oninput=()=>{r[key]=numeric?Number(n.value):n.value;dirty=true;};
    remove.onclick=()=>{rows=rows.filter(x=>x!==r);dirty=true;draw();};
    for(const n of [role,qty,agency,name,profile,shift,start,finish,pause,remove])n.disabled=!editable||busy;
+   if(r.financeExtraId){role.disabled=qty.disabled=remove.disabled=true;const x=(data.financeExtraDemand||[]).find(x=>x.extraId===r.financeExtraId);const label=el("span",x&&x.revision===r.financeExtraRevision?"Finance extra":"Finance extra · review source change");tr.title=label.textContent;}
    for(const n of [role,chef?"1":qty,chef?"—":agency,chef?profile:name,chef?shift:"Hourly",chef?"—":start,chef?"—":finish,chef?"—":pause,remove])cell(tr,n);
   }
   add.disabled=save.disabled=confirm.disabled=check.disabled=!editable||busy;
@@ -102,7 +108,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
   if(value==="confirmed"&&!window.confirm("Confirm Kitchen staffing for this event?"))return;
   busy=true;draw();status.textContent="Saving…";
   try{const result=await call(endpoint,"POST",{expectedRevision:data.plan?.revision||0,planningRevision:data.planningRevision,status:value,rows,legacyAcknowledged:ack});
-   if(!active())return;data={...data,...result};rows=structuredClone(result.plan.rows);dirty=false;planStatus.textContent="Status: "+result.plan.status;status.textContent="Kitchen staffing "+(value==="confirmed"?"confirmed.":"saved.");
+   if(!active())return;data={...data,...result};rows=structuredClone(result.plan.rows);dirty=false;planStatus.textContent="Status: "+result.plan.status;status.textContent=["Kitchen staffing "+(value==="confirmed"?"confirmed.":"saved."),...(result.mailOutcomes||[]).map(x=>x.status+": "+x.message)].join(" | ");
   }catch(e){if(active())status.textContent=e.message+" · Review before retrying.";}
   finally{busy=false;if(active())draw();}
  };
@@ -128,5 +134,5 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
  };
  host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Select each Chef from named independent profiles. Single / Double shift only. Kitchen Porter remains hourly with role-filtered agencies."),planStatus);
  if(data.legacyReviewRequired||data.plan?.legacyAcknowledged)host.append(legacyView(data.legacy),review);
- const optional=el("details");optional.append(el("summary","Optional email · Chef / Kitchen Porter"),el("p","Save and confirm staffing without sending email. Open only if you need to notify a named Chef or a Porter agency."),mail,mailPanel);host.append(wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;
+ const optional=el("details");optional.append(el("summary","Optional email · Chef / Kitchen Porter"),el("p","Save and confirm staffing without sending email. Open only if you need to notify a named Chef or a Porter agency."),mail,mailPanel);host.append(extraPanel,wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;
 }

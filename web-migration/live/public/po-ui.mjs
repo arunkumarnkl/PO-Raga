@@ -893,10 +893,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const hasSupplier=info.sources.some(source=>!warehouseSource(source));
   $("po-export-contact-field").hidden=$("po-export-address-field").hidden=!hasSupplier;
   const branding=info.sources.length?call("/api/po/company-logo").catch(()=>({})):Promise.resolve({});
-  if(info.routingUpdates?.length){
+  if(info.routingUpdates?.length||info.corrections?.length){
    const notice=el("div");notice.className="po-safety";notice.setAttribute("role","status");
    notice.append(el("strong","Routing changed · replace old lists and update affected suppliers"));
-   for(const change of info.routingUpdates)notice.append(el("div",change.name+" · "+change.from.join(", ")+" → "+change.to.join(", ")));
+   for(const change of info.routingUpdates||[])notice.append(el("div",change.name+" · "+change.from.join(", ")+" → "+change.to.join(", ")));
    target.append(notice);
    for(const correction of info.corrections||[]){
     const review=el("details");review.append(el("summary","Review update for "+correction.vendor));
@@ -907,7 +907,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     send.addEventListener("click",async()=>{
      if(!window.confirm("Send this correction to "+correction.to+"?"))return;
      send.disabled=true;
-     try{await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/routing-email","POST",{expectedRevision:draft.revision,vendorId:correction.vendorId,recipients:correction.to});exportStatus("Supplier update submitted to "+correction.to+".");}
+     try{await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/routing-email","POST",{expectedRevision:draft.revision,vendorId:correction.vendorId,recipients:correction.to,correctionKey:correction.correctionKey});exportStatus("Supplier update submitted to "+correction.to+".");}
      catch(e){exportStatus(e.message,true);send.disabled=false;}
     });
     review.append(send);notice.append(review);
@@ -1120,7 +1120,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    liveStatus("Saved quantities shown","ready");
    $("po-save-status").textContent="Saved draft "+savedDraft.number+" · revision "+savedDraft.revision;
    if(result.mail?.submitted)$("po-save-status").textContent+=" · "+result.mail.submitted+" supplier update email(s) submitted.";
-   const warnings=[result.dispatchAlert,result.routingAlert,...(result.mail?.warnings||[])].filter(Boolean);
+   const warnings=[result.dispatchAlert,result.routingAlert,...(result.mail?.warnings||[]),...(result.mailOutcomes||[]).map(x=>x.status+": "+x.message)].filter(Boolean);
    if(warnings.length){
     $("po-save-status").textContent+=" · "+warnings.join(" ");
     say(warnings.join(" "));
@@ -1456,6 +1456,28 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    const button=el("button","Apply latest planning details");button.type="button";button.className="secondary";
    button.addEventListener("click",refreshPlanningDraft);
    panel.append(el("p","Planning details changed since this PO was linked. Saved quantities are unchanged until you apply the new details and save."),button);
+  }
+  for(const extra of planningContext.financeExtraDemand||[]){
+   const key="fx-"+extra.extraId,added=manualItems.some(x=>x.key===key);
+   const row=el("div");row.className="selection";
+   row.append(el("span",extra.status+" · "+extra.name+" × "+extra.quantity+(added?" · Already in draft":"")));
+   const add=el("button","Review and add");add.type="button";add.disabled=added||!canSave();add.className="secondary";
+   add.onclick=()=>{
+    if(manualItems.some(x=>x.key===key)||manualItems.length>=100)return;
+    if(extra.status!=="Confirmed"&&!window.confirm("This extra is provisional. Add to the draft for review only?"))return;
+    if(extra.custom){
+     const category=extra.category;
+     if(!CATEGORY_SEQUENCE.includes(category))return say("Review the custom item category.");
+     const unit=window.prompt("Purchase unit (e.g. Each, Case, Set)","");if(!unit?.trim()||unit.trim().length>24)return;
+     const source=window.prompt("Supplier, Majestics or Unit","Supplier");if(!["Supplier","Majestics","Unit"].includes(source))return say("Choose a valid purchase source.");
+     manualItems.push({key,name:extra.name,category,source,unit:unit.trim(),quantity:extra.quantity,unitPrice:null,remarks:"Finance extra · "+extra.extraId});
+    }else{
+     const catalogId=extra.key.split(":")[1];if(!availableCatalog().some(x=>String(x.id)===catalogId))return say("Product unavailable in this order catalogue.");
+     manualItems.push({key,catalogId,quantity:extra.quantity,remarks:"Finance extra · "+extra.extraId});
+    }
+    markUnsaved();renderManualItems();renderPlanningContext();scheduleCalculation();
+   };
+   row.append(add);panel.append(row);
   }
   for(const warning of planningContext.packageWarnings||[])panel.append(el("p",warning));
   if(planningContext.order?.stale&&planningContext.apply)panel.append(el("p","Latest planning details and packages loaded for review. Existing PO items and manual overrides are retained. The saved PO is unchanged until you choose Preview & Save."));

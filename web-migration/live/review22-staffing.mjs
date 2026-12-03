@@ -14,6 +14,8 @@ export function cleanKitchenStaffing(input,teams=[],staffRecords=[]){
   const id=str(r.id,64),role=r.role,agencyId=str(r.agencyId??"",64),name=str(r.name??"",90);
   if(!id||ids.has(id)||!KITCHEN_ROLES.includes(role)||agencyId===null||name===null||agencyId&&!teams.some(t=>t.id===agencyId&&Array.isArray(t.roles)&&t.roles.includes(role))||!Number.isSafeInteger(r.quantity)||r.quantity<1||r.quantity>1000)throw Error("INVALID_KITCHEN_STAFFING_ROW");
   ids.add(id);
+  const link=r.financeExtraId?{financeExtraId:str(r.financeExtraId,64),financeExtraRevision:r.financeExtraRevision}:{};
+  if(r.financeExtraId&&(!link.financeExtraId||!Number.isSafeInteger(link.financeExtraRevision)||link.financeExtraRevision<1))throw Error("INVALID_FINANCE_STAFF_LINK");
   const start=r.start??"",finish=r.finish??"";
   if(![start,finish].every(t=>typeof t==="string"&&(!t||/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t))))throw Error("INVALID_TIME");
   // Chef payment follows the existing Event Manager Single/Double shift model.
@@ -25,9 +27,9 @@ export function cleanKitchenStaffing(input,teams=[],staffRecords=[]){
    if(agencyId||r.quantity!==1||chefId===null||chefId&&matches.length!==1||input.status==="confirmed"&&!chefId)throw Error("NAMED_CHEF_REQUIRED");
    if(chefId&&assignedChefs.has(chefId))throw Error("DUPLICATE_CHEF_ASSIGNMENT");
    if(chefId)assignedChefs.add(chefId);
-   return {id,department:"kitchen",role,quantity:1,agencyId:"",chefId,name:matches[0]?.name||"",shift,payBasis:"shift",start,finish,plannedMinutes:null};
+   return {id,...link,department:"kitchen",role,quantity:1,agencyId:"",chefId,name:matches[0]?.name||"",shift,payBasis:"shift",start,finish,plannedMinutes:null};
   }
-  const row={id,department:"kitchen",role,quantity:r.quantity,agencyId,name,start,finish,payBasis:"hourly",breakMinutes:r.breakMinutes??0};
+  const row={id,...link,department:"kitchen",role,quantity:r.quantity,agencyId,name,start,finish,payBasis:"hourly",breakMinutes:r.breakMinutes??0};
   if(r.finishDayOffset!==undefined)row.finishDayOffset=r.finishDayOffset;
   // Incomplete timings may be saved in draft, but never counted as zero confirmed hours.
   let plannedMinutes=null;
@@ -109,4 +111,21 @@ export function plannerShiftPay(event,staffRecords=[],people=[]){
  const raw=shift&&profile?profile[shift==="Single"?"singleShiftRate":"doubleShiftRate"]:null;
  const rate=raw==null||raw===""||!Number.isFinite(Number(raw))||Number(raw)<=0?null:Math.round(Number(raw)*100);
  return {role:"Planner",plannerId:id,assignedPlannerId:event.plannerId||"",name:people.find(p=>String(p.id)===id)?.name||profile?.name||"",quantity:id?1:0,shift,payBasis:"shift",plannedMinutes:null,ratePence:rate,totalPence:rate,reviewRequired:!!id&&(!shift||rate===null)};
+}
+
+export function kitchenExtraDemand(demand){
+ return demand.filter(x=>x.target==="Staffing"&&KITCHEN_ROLES.includes(x.key.slice(6)));
+}
+export function validateKitchenExtraAllocations(rows,prior,demand,status){
+ const source=kitchenExtraDemand(demand),previous=prior||[],totals=new Map();
+ for(const row of rows.filter(r=>r.financeExtraId)){
+  const x=source.find(d=>d.extraId===row.financeExtraId);
+  if(!x||x.key!=="staff:"+row.role||x.revision!==row.financeExtraRevision||x.status!=="Confirmed")throw Error("KITCHEN_FINANCE_EXTRA_REVIEW_REQUIRED");
+  totals.set(x.extraId,(totals.get(x.extraId)||0)+row.quantity);
+ }
+ for(const x of source){
+  const qty=totals.get(x.extraId)||0;
+  if(qty>x.quantity||status==="confirmed"&&x.status==="Confirmed"&&qty!==x.quantity)throw Error("KITCHEN_FINANCE_EXTRA_QUANTITY_MISMATCH");
+ }
+ if(previous.some(p=>p.financeExtraId&&!rows.some(r=>r.id===p.id)))throw Error("KITCHEN_FINANCE_EXTRA_CANCELLATION_REVIEW_REQUIRED");
 }

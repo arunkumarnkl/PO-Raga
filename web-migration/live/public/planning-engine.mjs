@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  const STAFF = ["Floor waiter","Hostess","Butler","Wine waiter","Cloakroom attendant","Bar staff","Mixologist","Flairtender","Kitchen Porter","Chef","Event Manager"];
+  const STAFF = ["Floor waiter","Hostess","Butler","Wine waiter","Cloakroom attendant","Crew meal staff","Bar staff","Mixologist","Flairtender","Kitchen Porter","Chef","Event Manager"];
   const LEGACY_STAFF = ["Cloakroom attendant"];
   const ROLE_ALIASES = {"Floor waiter":["Floor staff","Waiter","Porter"],"Event Manager":["Floor manager","Manager","Supervisor"],"Bar staff":["Bartender","Bar Back"],"Flairtender":["Flair Bartender"]};
   const roleKeys = role => [role,...(Object.hasOwn(ROLE_ALIASES,role)?ROLE_ALIASES[role]:[])];
@@ -101,6 +101,16 @@
     if(next&&range.end>=next.start)range.end=addDays(next.start,-1);
     const plan={id:makeId("plan-"),mode:"Auto",...range};
     state.plans.push(plan);return plan;
+  }
+  // Calendar navigation is independent of assigned operational planning periods.
+  function fiveWeekGroups(plans,anchor){
+    const start=periodRange("Mon–Sun",anchor).start;
+    const weeks=Array.from({length:5},(_,i)=>({start:addDays(start,i*7),end:addDays(start,i*7+6),plans:[]}));
+    for(const p of [...plans].sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id))){
+      const group=weeks.find(w=>p.start>=w.start&&p.start<=w.end)||(p.start<start&&p.end>=start?weeks[0]:null);
+      if(group)group.plans.push(p);
+    }
+    return weeks;
   }
   const sortedEvents = list => [...list].sort((a, b) => a.date.localeCompare(b.date) || String(a.no||"").localeCompare(String(b.no||""), undefined, { numeric: true }));
   const eventList = (state, plan, browseDates = false) => sortedEvents(state.events.filter(e => browseDates ? contains(plan, e.date) : e.planId === plan.id));
@@ -278,6 +288,17 @@
     for(const [eventId,line] of Object.entries(r.by||{}))current.byEvent[eventId]=(current.byEvent[eventId]||0)+line.qty*Math.max(1,Number(r.item.pack)||1);
     totals.set(id,current);
    }
+   // Finance additions already reviewed for dispatch contribute once, using
+   // exact product ID and piece quantity. Do not use description matching.
+   const eventIds=new Set(eventList(state,plan).map(e=>e.id)),seenExtras=new Set();
+   for(const x of state.financeInventory?.demand||[]){
+    if(!eventIds.has(x.eventId)||!Object.hasOwn(inventory,x.productId)||!Number.isSafeInteger(x.quantity)||x.quantity<=0||seenExtras.has(x.extraId))continue;
+    seenExtras.add(x.extraId);
+    const p=inventory[x.productId],current=totals.get(x.productId)||{id:x.productId,name:p.name,available:p.qty,required:0,byEvent:{}};
+    current.required+=x.quantity;current.financeRequired=(current.financeRequired||0)+x.quantity;
+    current.byEvent[x.eventId]=(current.byEvent[x.eventId]||0)+x.quantity;
+    totals.set(x.productId,current);
+   }
    return [...totals.values()].filter(x=>x.required>x.available).map(x=>({...x,shortage:x.required-x.available})).sort((a,b)=>a.name.localeCompare(b.name));
   }
   const stockCategory=category=>({
@@ -379,7 +400,7 @@
     if (day && now > day && /^(To plan|To order|To prepare|Not printed)$/.test(status)) return status + " · Overdue";
     return status;
   }
-  const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, canonicalStaffRole, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
+  const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, canonicalStaffRole, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, fiveWeekGroups, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
     itemList, venueFor, hallVenue, facilityProfile, venueDisplayFields, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel,completionCode,staffingCompletion,orderCompletion,dispatchCompletion };
   root.WeeklyPlanning = api;
