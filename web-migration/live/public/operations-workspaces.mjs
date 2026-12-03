@@ -24,6 +24,16 @@ const currentDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",
 const th=(s)=>"<th>"+esc(s)+"</th>";
 const table=(head,rows,cls="")=>'<div class="ops-work-grid"><table class="'+cls+'"><thead><tr>'+head.map(th).join("")+"</tr></thead><tbody>"+(rows.length?rows.join(""):'<tr><td colspan="'+head.length+'">No records found.</td></tr>')+"</tbody></table></div>";
 const opt=(v,label,selected)=>'<option value="'+esc(v)+'"'+(selected===v?' selected':'')+'>'+esc(label)+'</option>';
+// Local feedback stays with the action, even when the global status is off screen.
+function clientPortalFeedback(button,message){
+ if(!button?.isConnected)return;
+ const anchor=button.closest(".ops-work-actions")||button;
+ let status=anchor.nextElementSibling;
+ if(!status?.hasAttribute("data-ops-portal-feedback")){
+  status=button.ownerDocument.createElement("p");status.setAttribute("data-ops-portal-feedback","");status.setAttribute("role","status");status.setAttribute("aria-live","polite");status.className="ops-work-note";anchor.after(status);
+ }
+ status.textContent=message;
+}
 const buttons=(items)=>items.map(([id,label,active])=>'<button type="button" data-ops-action="'+id+'" class="'+(active?'primary':'secondary')+'">'+esc(label)+'</button>').join("");
 const statusText=(value)=>value==="Final"?"Final approved":value||"Not started";
 const itemTotal=(rows,item,pack)=>{const sum=rows.filter(r=>r.itemId===item).reduce((a,r)=>a+(r.quantity??0),0);return pack?.prepareQty==null?sum:pack.prepareQty;};
@@ -808,6 +818,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.creatingEvent||!event())return newEventSheet();
   const e=event(),sheet=state.sheet?.sheet||{revision:0,data:{},status:"Draft",plannerApproved:false,clientApproved:false};
   if(!e)return header("Event Sheet","Planner master event information")+tools()+'<section class="ops-work-panel"><p>No planning event is available to select. First create or assign the event in Weekly Planning, then return to Event Sheet.</p></section>';
+  const finalSaveAttributes=sheet.status==="Final"?' disabled title="Reopen through the approved revision workflow."':"";
   const d=sheet.data||{},eventType=d.eventType??e.eventType??"",savedMenus=Array.isArray(d.menus)?d.menus:[],menus=savedMenus.length?savedMenus:
    (e.sessions||[]).map(s=>({session:s.name,course:"Single Menu",servingType:s.style||"Buffet",time:"",dishes:[]}));
   const tasting=d.tasting||{},client=d.clientMenu||{};
@@ -869,7 +880,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
    '<datalist id="ops-menu-dishes">'+state.dishCatalog.map(x=>'<option value="'+esc(x.name)+'">'+esc([x.category,x.subcategory].filter(Boolean).join(" · "))+'</option>').join("")+'</datalist>'+
    table(["Session","Course","Serving style","Time","Selected dishes / master search",""],menuRows,"ops-event-menu-table")+
-   '<div class="ops-work-actions">'+buttons([["add-menu","Add course",false]])+'<button type="submit" class="secondary" data-ops-menu-save="yes">Save menu draft</button></div><div data-ops-menu-review>'+designerReviewPanel()+'</div>'+
+   '<div class="ops-work-actions">'+buttons([["add-menu","Add course",false]])+'<button type="submit" class="secondary" data-ops-menu-save="yes"'+finalSaveAttributes+'>Save menu draft</button></div><div data-ops-menu-review>'+designerReviewPanel()+'</div>'+
    '<section class="ops-work-subpanel"><h4>Client menu selection / confirmation</h4>'+
    '<p class="ops-work-note">A legacy client menu-card link is not automatically authenticated by this app. Only explicitly mapped approved Menu Studio records can be proposed for draft import; their approval does not prove client acceptance.</p>'+
    '<p class="ops-work-source">'+esc(linked?.message||"No confirmed Menu Studio link for this Planning event.")+'</p>'+
@@ -887,7 +898,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label class="ops-work-full">Client tasting notes / feedback<textarea name="tastingClientNotes" rows="2">'+esc(tasting.clientNotes||"")+'</textarea></label>'+
    '<label class="ops-work-full">Planner follow-up / actions<textarea name="tastingFollowupNote" rows="2">'+esc(tasting.followupNote||"")+'</textarea></label></div></section>'+
    '<label class="ops-work-full">Special Chef / dietary instructions<textarea name="specialRequests" rows="2">'+esc(d.specialRequests||"")+'</textarea></label>'+
-   '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes">Save Event Sheet</button><button type="submit" class="secondary">Save Event Sheet Draft (without syncing)</button></div></form>'+
+   '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes"'+finalSaveAttributes+'>Save Event Sheet</button><button type="submit" class="secondary"'+finalSaveAttributes+'>Save Event Sheet Draft (without syncing)</button></div>'+(sheet.status==="Final"?'<p class="ops-work-note" role="status">Final Event Sheet — reopen through the approved revision workflow to make changes.</p>':'')+'</form>'+
    '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
    '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
   out+=seatingPrintControls(state.savedSeating||[],sheet.status,state.savedFloorFixtures||[]);
@@ -2178,7 +2189,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(a==="open-routing"){navigate("routing");return;}
    if(["client-review-create","client-review-select","client-review-drinks","client-review-preview","client-review-receipts","client-review-revoke","client-review-save-permissions","client-review-save-branding"].includes(a)){
     const id=state.eventId,region=host()?.querySelector('[data-ops-client-review-result]');if(!id||!region)return;
+    if(b.disabled)return;
     const action=['client-review-select','client-review-drinks'].includes(a)?'create':a.slice('client-review-'.length),input={action};
+    const feedback=message=>{if(state.eventId===id&&region.isConnected)clientPortalFeedback(b,message);};
+    b.disabled=true;
+    try{
+    feedback('');
+    if((action==='create'||action==='preview')&&(state.sheet?.sheet?.status==="Final"||state.sheet?.sheet?.plannerApproved||state.sheet?.sheet?.clientApproved))throw Error('Client Portal requires an editable Draft Event Sheet. Reopen only through the approved revision workflow.');
+
     if(action==='save-branding'){
      input.expectedRevision=state.sheet?.source?.clientPortalSettings?.revision||0;
      const old=state.sheet?.source?.clientPortalSettings?.branding||{},root=host();
@@ -2191,13 +2209,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      const current=state.menuApprovalReview,revision=state.sheet?.sheet?.revision;
      if(!current||current.id!==id||current.revision!==revision||!current.result?.saved||current.result.stale||current.result.locked)throw Error('Save and review the current Pro menu before creating a link.');
      input.sheetRevision=revision;input.menuRevision=current.result.revision;
-     if(action==='create'&&input.sharePortal&&!window.confirm('Share client contact details, event itinerary and hall setup with the verified client, alongside the menu and enabled drinks selection?'))return;
-     if(action==='create'&&input.shareDrinks&&!window.confirm('Share the enabled drinks package selection and its saved price visibility setting?'))return;
-     if(action==='create'&&!window.confirm(input.shareCatalogue?'Share the active client-safe dish catalogue for this event? Names, categories, dietary labels and declarations are shared; no prices or internal notes. Verify the recipient and share the access code separately. Client selections remain requests.':'Create a confidential review link for this exact revision? Verify the intended recipient and share the access code separately.'))return;
+     if(action==='create'&&input.sharePortal&&!window.confirm('Share client contact details, event itinerary and hall setup with the verified client, alongside the menu and enabled drinks selection?')){feedback('Cancelled. No changes made.');return;}
+     if(action==='create'&&input.shareDrinks&&!window.confirm('Share the enabled drinks package selection and its saved price visibility setting?')){feedback('Cancelled. No changes made.');return;}
+     if(action==='create'&&!window.confirm(input.shareCatalogue?'Share the active client-safe dish catalogue for this event? Names, categories, dietary labels and declarations are shared; no prices or internal notes. Verify the recipient and share the access code separately. Client selections remain requests.':'Create a confidential review link for this exact revision? Verify the intended recipient and share the access code separately.')){feedback('Cancelled. No changes made.');return;}
     }
-    if(action==='revoke'&&!window.confirm('Revoke all active review links for this event?'))return;
-    b.disabled=true;
-    try{
+    if(action==='revoke'&&!window.confirm('Revoke all active review links for this event?')){feedback('Cancelled. No changes made.');return;}
+    feedback(action==='create'?'Creating client link…':'Processing portal action…');
      if(action==='save-branding'){
       const file=host().querySelector('[data-portal-cover]')?.files?.[0];
       if(file){
@@ -2218,6 +2235,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      const response=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',input);
      if(state.eventId!==id||!region.isConnected)return;
      region.replaceChildren();
+     feedback(action==='create'?'Client link and access code generated below.':action==='preview'?'Client preview ready below.':action==='receipts'?'Client responses loaded below.':action==='save-permissions'?'Client permissions saved.':action==='save-branding'?'Portal branding saved.':'Review links revoked.');
      if(action==='save-permissions'||action==='save-branding'){
       state.sheet.source.clientPortalSettings=response.settings;
       if(state.sheet.source.sharedTiming)state.sheet.source.sharedTiming.planningRevision=response.planningRevision;
@@ -2248,8 +2266,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
         const card=document.createElement('section');card.className='raga-client-preview-section';const h=document.createElement('h3');h.textContent='Apply client details';card.append(h);
         const choices=[];for(const change of receipt.profileChanges){const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=true;choices.push({id:change.id,check});label.append(check,document.createTextNode(' '+change.label+': '+(change.before||'Blank')+' → '+change.after));card.append(label);}
         const apply=document.createElement('button');apply.type='button';apply.textContent='Apply selected changes';card.append(apply);region.append(card);
-        apply.onclick=async()=>{if(busy||state.eventId!==id||!card.isConnected)return;const selected=choices.filter(x=>x.check.checked).map(x=>x.id);if(!selected.length){say('Select at least one client change.',true);return;}if(!window.confirm('Apply the selected client changes to the saved draft? Save any other Event Sheet edits first. The linked menu must be reviewed again.'))return;
-         busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-profile',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,selected,confirm:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){showError(e);}finally{busy=false;apply.disabled=false;}
+        apply.onclick=async()=>{if(busy||state.eventId!==id||!card.isConnected)return;const selected=choices.filter(x=>x.check.checked).map(x=>x.id);if(!selected.length){clientPortalFeedback(apply,'Select at least one client change.');return;}if(!window.confirm('Apply the selected client changes to the saved draft? Save any other Event Sheet edits first. The linked menu must be reviewed again.'))return;
+         busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-profile',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,selected,confirm:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){clientPortalFeedback(apply,'Portal action failed: '+(e.message||String(e)));showError(e);}finally{busy=false;apply.disabled=false;}
         };
        }
        if(receipt.canApplyDietary){
@@ -2257,7 +2275,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
         for(const change of receipt.proposals.dietaryChanges){const p=document.createElement('p');const describe=r=>r?[r.diet,r.allergy?'Allergy: '+r.allergy:''].filter(Boolean).join(' · ')||'No visible declaration':'New requirement';p.textContent=[change.session,change.hall,'Table '+change.number,change.after.seat?'Seat '+change.after.seat:'Whole table',describe(change.before)+' → '+describe(change.after)].filter(Boolean).join(' · ');card.append(p);}
         const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(' I verified all dietary and allergy amendments, including any removed declarations, with the client and catering team.'));card.append(label);
         const apply=document.createElement('button');apply.type='button';apply.textContent='Apply dietary requirements';apply.disabled=true;check.onchange=()=>apply.disabled=!check.checked;card.append(apply);region.append(card);
-        apply.onclick=async()=>{if(busy||!check.checked||state.eventId!==id||!card.isConnected)return;if(!window.confirm('Apply the reviewed dietary requirements to the saved Event Sheet? Save other edits first. Review the linked menu and regenerate dietary labels before release.'))return;busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-dietary',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,confirm:true,dietaryReviewed:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){showError(e);}finally{busy=false;apply.disabled=!check.checked;}};
+        apply.onclick=async()=>{if(busy||!check.checked||state.eventId!==id||!card.isConnected)return;if(!window.confirm('Apply the reviewed dietary requirements to the saved Event Sheet? Save other edits first. Review the linked menu and regenerate dietary labels before release.'))return;busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-dietary',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,confirm:true,dietaryReviewed:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){clientPortalFeedback(apply,'Portal action failed: '+(e.message||String(e)));showError(e);}finally{busy=false;apply.disabled=!check.checked;}};
        }
        if(receipt.guestCommercialReview){
         const p=document.createElement('p');p.textContent='Guest numbers: commercial review required. Use Extra Charges for accepted additional guests; reductions require an agreed amendment.';region.append(p);
@@ -2266,8 +2284,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
         const card=document.createElement('section');card.className='raga-client-preview-section';const h=document.createElement('h3');h.textContent='Review guest numbers';card.append(h);
         const choices=[];for(const change of receipt.proposals.guestCounts){const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=true;choices.push({index:change.sessionIndex,check});label.append(check,document.createTextNode(' '+[change.name,change.hall].filter(Boolean).join(' · ')+': '+change.previous+' → '+change.requested+' guests'));card.append(label);}
         const apply=document.createElement('button');apply.type='button';apply.textContent='Apply guest numbers';card.append(apply);region.append(card);
-        apply.onclick=async()=>{if(busy||state.eventId!==id||!card.isConnected)return;const selected=choices.filter(x=>x.check.checked).map(x=>x.index);if(!selected.length){say('Select at least one meal session.',true);return;}if(!window.confirm('Confirm these guest changes have been commercially reviewed and do not require an additional charge or contract amendment. Save other Event Sheet edits first. Planning, staffing and POs will require review.'))return;
-         busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-guests',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,selected,confirm:true,commercialReviewed:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){showError(e);}finally{busy=false;apply.disabled=false;}
+        apply.onclick=async()=>{if(busy||state.eventId!==id||!card.isConnected)return;const selected=choices.filter(x=>x.check.checked).map(x=>x.index);if(!selected.length){clientPortalFeedback(apply,'Select at least one meal session.');return;}if(!window.confirm('Confirm these guest changes have been commercially reviewed and do not require an additional charge or contract amendment. Save other Event Sheet edits first. Planning, staffing and POs will require review.'))return;
+         busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-guests',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,selected,confirm:true,commercialReviewed:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){clientPortalFeedback(apply,'Portal action failed: '+(e.message||String(e)));showError(e);}finally{busy=false;apply.disabled=false;}
         };
        }
        if(receipt.canApplyMenuLogo){
@@ -2275,20 +2293,21 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
         const note=document.createElement('p');note.textContent=receipt.proposals.menuLogo.ref?'Client requested a replacement logo. Open the uploaded image to verify it before applying.':'Client requested logo removal.';card.append(note);
         let reviewed=!receipt.proposals.menuLogo.ref;
         const apply=document.createElement('button');apply.type='button';apply.textContent='Apply logo change';apply.disabled=!reviewed;
-        if(receipt.proposals.menuLogo.ref){const inspect=document.createElement('button');inspect.type='button';inspect.textContent='Preview uploaded logo';card.append(inspect);inspect.onclick=async()=>{if(busy||state.eventId!==id||!card.isConnected)return;inspect.disabled=true;try{const data=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'preview-menu-logo',receiptId:receipt.id});if(state.eventId!==id||!card.isConnected)return;const image=document.createElement('img');image.className='raga-portal-logo';image.alt='Client submitted Bride & Groom logo';image.src=data.image;card.insertBefore(image,apply);reviewed=true;apply.disabled=false;}catch(e){showError(e);}finally{inspect.disabled=false;}};}
+        if(receipt.proposals.menuLogo.ref){const inspect=document.createElement('button');inspect.type='button';inspect.textContent='Preview uploaded logo';card.append(inspect);inspect.onclick=async()=>{if(busy||state.eventId!==id||!card.isConnected)return;inspect.disabled=true;try{const data=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'preview-menu-logo',receiptId:receipt.id});if(state.eventId!==id||!card.isConnected)return;const image=document.createElement('img');image.className='raga-portal-logo';image.alt='Client submitted Bride & Groom logo';image.src=data.image;card.insertBefore(image,apply);reviewed=true;apply.disabled=false;}catch(e){clientPortalFeedback(inspect,'Portal action failed: '+(e.message||String(e)));showError(e);}finally{inspect.disabled=false;}};}
         card.append(apply);region.append(card);
-        apply.onclick=async()=>{if(busy||!reviewed||state.eventId!==id||!card.isConnected)return;if(!window.confirm('Apply the reviewed logo change to the saved Menu Studio draft? The menu will require renewed approval.'))return;busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-menu-logo',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,confirm:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){showError(e);}finally{busy=false;apply.disabled=!reviewed;}};
+        apply.onclick=async()=>{if(busy||!reviewed||state.eventId!==id||!card.isConnected)return;if(!window.confirm('Apply the reviewed logo change to the saved Menu Studio draft? The menu will require renewed approval.'))return;busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-menu-logo',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,confirm:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){clientPortalFeedback(apply,'Portal action failed: '+(e.message||String(e)));showError(e);}finally{busy=false;apply.disabled=!reviewed;}};
        }
        if(receipt.canApplyFood){
         const card=document.createElement('section');card.className='raga-client-preview-section';const heading=document.createElement('h3');heading.textContent='Review food selections';card.append(heading);
         for(const change of [...(receipt.proposals.selection.remove||[]).map(x=>({...x,action:'Remove'})),...(receipt.proposals.selection.add||[]).map(x=>({...x,action:'Add'}))]){const p=document.createElement('p');p.textContent=[change.action,change.meal,change.course,change.name,...(change.action==='Add'?['Declared: '+(change.declared?.join(', ')||'Verify with catering team'),'May contain: '+(change.may?.join(', ')||'Verify with catering team'),change.dietary]:[])].filter(Boolean).join(' · ');card.append(p);}
         const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(' I reviewed the requested dish changes and current declarations, including empty declarations and cross-contact.'));card.append(label);
         const apply=document.createElement('button');apply.type='button';apply.textContent='Apply food selections';apply.disabled=true;check.onchange=()=>apply.disabled=!check.checked;card.append(apply);region.append(card);
-        apply.onclick=async()=>{if(busy||!check.checked||state.eventId!==id||!card.isConnected)return;if(!window.confirm('Apply these dish changes to the saved Menu Studio draft? Save other Event Sheet edits first. This does not approve the menu.'))return;busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-food',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,confirm:true,declarationsReviewed:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){showError(e);}finally{busy=false;apply.disabled=!check.checked;}};
+        apply.onclick=async()=>{if(busy||!check.checked||state.eventId!==id||!card.isConnected)return;if(!window.confirm('Apply these dish changes to the saved Menu Studio draft? Save other Event Sheet edits first. This does not approve the menu.'))return;busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-food',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,confirm:true,declarationsReviewed:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){clientPortalFeedback(apply,'Portal action failed: '+(e.message||String(e)));showError(e);}finally{busy=false;apply.disabled=!check.checked;}};
        }
        if(receipt.proposals?.drinks){const link=document.createElement('button');link.type='button';link.textContent='Review drinks request in package planner';link.onclick=()=>navigate('drinksPackages:'+id+':'+receipt.id);region.append(link);}}
      }else region.textContent='Review links revoked.';
-    }finally{b.disabled=false;}
+    }catch(e){feedback('Portal action failed: '+(e.message||String(e)));if(state.eventId===id&&region.isConnected)showError(e);}
+    finally{b.disabled=false;}
     return;
    }
    if(a==="open-local-renderer"){
@@ -2618,7 +2637,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       source:x.source,priority:Number(x.priority),enabled:x.enabled==="yes"});
     await done("Routing rule saved for Admin review.");
    }
-  }catch(e){showError(e);if(saveRegion?.isConnected)saveRegion.textContent="Save failed: "+(e.message||String(e));}finally{busy=false;if(submitter)submitter.disabled=false;}
+  }catch(e){showError(e);if(saveRegion?.isConnected)saveRegion.textContent="Save failed: "+(e.message||String(e));}finally{busy=false;if(submitter)submitter.disabled=kind==="event"&&state.sheet?.sheet?.status==="Final";}
  }
  // Existing PO save channel: refresh an open Blue Zone in another same-origin tab.
  const dispatchUpdates=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
