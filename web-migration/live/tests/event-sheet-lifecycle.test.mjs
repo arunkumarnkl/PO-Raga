@@ -104,11 +104,87 @@ test("Editable event guest counts and sessions are revision-safe and trigger PO 
  assert.match(ui,/name="eventSessionPax"/);
  assert.match(ui,/name="eventSessionName"/);
  assert.match(ui,/\["add-event-session","\+ Add meal \/ session"/);
- assert.match(ui,/<button type="submit" class="primary" data-ops-sync="yes">Save Event Sheet<\/button>/);
+ assert.match(ui,/<button type="submit" class="primary" data-ops-sync="yes"'\+finalSaveAttributes\+'>Save Event Sheet<\/button>/);
  assert.match(ui,/const syncRequested=ev\.submitter\?\.dataset\?\.opsSync==="yes"/);
  assert.match(ui,/if\(syncRequested\)\{\s*try\{\s*const result=await call\("\/api\/ops\/event-sheet\/sync","POST",\{\s*eventId:state\.eventId,expectedRevision:state\.createOptions\?\.revision,/);
  assert.match(ui,/result\.ordersNeedReview/);
  assert.match(ui,/Create Event Sheet &amp; Sync to Planning/);
  assert.match(ui,/duplicateConfirmation\(draft\)/);
  assert.match(ui,/Reuse \/ Duplicate a Past Event Sheet/);
+});
+
+
+test("Final Event Sheet disables all three draft save buttons without disabling Draft saves",()=>{
+ const ui=code("../public/operations-workspaces.mjs");
+ const declaration=ui.match(/const finalSaveAttributes=([^\n]+);/);
+ assert.ok(declaration,"Final save state must be explicit");
+ const attrs=new Function("sheet","return "+declaration[1]);
+ assert.equal(attrs({status:"Draft"}),"");
+ assert.match(attrs({status:"Final"}),/^\sdisabled\b/);
+ assert.match(ui,/data-ops-sync="yes"'\+finalSaveAttributes\+'>Save Event Sheet/);
+ assert.match(ui,/class="secondary"'\+finalSaveAttributes\+'>Save Event Sheet Draft/);
+ assert.match(ui,/data-ops-menu-save="yes"'\+finalSaveAttributes\+'>Save menu draft/);
+ assert.match(ui,/if\(state\.sheet\?\.sheet\?\.status==="Final"\)throw Error\("Final Event Sheets are locked/);
+ assert.match(ui,/submitter\.disabled=kind==="event"&&state\.sheet\?\.sheet\?\.status==="Final"/);
+});
+
+function portalHandler(){
+ const ui=code("../public/operations-workspaces.mjs");
+ const start=ui.indexOf('   if(["client-review-create"');
+ const end=ui.indexOf('   if(a==="open-local-renderer")',start);
+ assert.ok(start>=0&&end>start);
+ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+ return new AsyncFunction("a","b","state","host","window","call","clientPortalFeedback","showError",ui.slice(start,end));
+}
+
+function portalFixture({status="Draft",saved=true,confirm=true,serverError="SAVE_PORTAL_PERMISSIONS_FIRST"}={}){
+ const region={isConnected:true},button={disabled:false},messages=[],errors=[],calls=[];
+ const state={eventId:"test-event",sheet:{sheet:{status,revision:2}},menuApprovalReview:{id:"test-event",revision:2,result:{saved,revision:3}}};
+ const root={querySelector:()=>region,querySelectorAll:()=>[]};
+ const run=()=>portalHandler()("client-review-drinks",button,state,()=>root,{confirm:()=>confirm},async(...args)=>{calls.push(args);throw Error(serverError);},(_button,message)=>messages.push(message),e=>errors.push(e.message));
+ return {run,button,messages,errors,calls};
+}
+
+test("Share Portal shows a local error and does not send a request for a Final sheet or missing menu",async()=>{
+ for(const [options,expected] of [[{status:"Final"},/editable Draft Event Sheet/],[{saved:false},/Save and review the current Pro menu/]]){
+  const f=portalFixture(options);await f.run();
+  assert.equal(f.calls.length,0);
+  assert.match(f.messages.at(-1),expected);
+  assert.equal(f.button.disabled,false);
+ }
+});
+
+test("Cancelling a portal invitation shows feedback and makes no API call",async()=>{
+ const f=portalFixture({confirm:false});await f.run();
+ assert.equal(f.calls.length,0);
+ assert.equal(f.messages.at(-1),"Cancelled. No changes made.");
+ assert.equal(f.button.disabled,false);
+});
+
+test("Share Portal reports server errors inline and restores the button for retry",async()=>{
+ const f=portalFixture();await f.run();
+ assert.equal(f.calls.length,1);
+ assert.equal(f.calls[0][0],"/api/ops/client-review/test-event");
+ assert.deepEqual(f.calls[0][2],{action:"create",shareCatalogue:true,shareDrinks:true,sharePortal:true,permissions:{},sheetRevision:2,menuRevision:3});
+ assert.ok(f.messages.includes("Creating client link…"));
+ assert.equal(f.messages.at(-1),"Portal action failed: SAVE_PORTAL_PERMISSIONS_FIRST");
+ assert.equal(f.button.disabled,false);
+});
+
+test("Portal feedback uses a reusable local status element and ignores detached controls",()=>{
+ const ui=code("../public/operations-workspaces.mjs"),start=ui.indexOf("function clientPortalFeedback("),end=ui.indexOf("const buttons=",start);
+ assert.ok(start>=0&&end>start);
+ const feedback=new Function(ui.slice(start,end)+"return clientPortalFeedback;")();
+ const attributes=new Map(),status={setAttribute:(k,v)=>attributes.set(k,v),hasAttribute:k=>attributes.has(k)};
+ const anchor={nextElementSibling:null,after(node){this.nextElementSibling=node;}};
+ let created=0;
+ const button={isConnected:true,closest:()=>anchor,ownerDocument:{createElement(){created++;return status;}}};
+ feedback(button,"First error");feedback(button,"Second error");
+ assert.equal(created,1);
+ assert.equal(anchor.nextElementSibling,status);
+ assert.equal(attributes.get("role"),"status");
+ assert.equal(attributes.get("aria-live"),"polite");
+ assert.equal(status.textContent,"Second error");
+ button.isConnected=false;feedback(button,"Detached error");
+ assert.equal(status.textContent,"Second error");
 });
