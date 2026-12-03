@@ -338,8 +338,15 @@ async function verifyPlanningHandoff(page,base){
  // approval requests independently; this fixture does not simulate PO mapping.
  const packagePanel=page.locator("#drinks-package-panel");
  await packagePanel.getByRole("heading",{name:"Select drinks packages",exact:true}).waitFor();
- await packagePanel.getByLabel("Breakfast soft package",{exact:true}).selectOption("soft-fixture");
- await packagePanel.getByLabel("Lunch soft package",{exact:true}).selectOption("soft-fixture");
+ // The dropdown is nested in a label with option text; identify its unique meal row instead.
+ for(const session of ["Breakfast","Lunch"]){
+  const mealRow=packagePanel.locator(".dp-meal-row").filter({has:page.locator("strong").filter({hasText:new RegExp("^"+session+"$")})});
+  await mealRow.waitFor({state:"visible"});
+  assert.equal(await mealRow.count(),1,"Exactly one soft package row for "+session);
+  const packageSelect=mealRow.getByRole("combobox");
+  await packageSelect.selectOption("soft-fixture");
+  assert.equal(await packageSelect.inputValue(),"soft-fixture",session+" soft package selected");
+ }
  await packagePanel.getByRole("button",{name:/^Gold/}).click();
  await packagePanel.getByRole("button",{name:"Save planner draft (all sessions & shared alcohol)",exact:true}).click();
  await packagePanel.getByText("Draft saved. Not released to PO.",{exact:true}).waitFor();
