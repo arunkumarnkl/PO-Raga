@@ -207,7 +207,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
-  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/products-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-report.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css","/cclg-ui.mjs","/cclg-engine.mjs","/cclg-rules.mjs"].includes(p)){res.statusCode=404;return res.end();}
+  if(!["/","/index.html","/app.mjs","/po-ui.mjs","/po-linked-prefill.mjs","/drinks-package-rules.mjs","/menu-request-rules.mjs","/hybrid-ui.mjs","/admin-ui.mjs","/email-config-ui.mjs","/products-ui.mjs","/price-import.mjs","/permissions.mjs","/style.css","/planning.html","/planning-redirect.mjs","/planning.mjs","/planning-report.mjs","/planning-engine.mjs","/planning-method.mjs","/planning-import.mjs","/planning.css","/cclg-ui.mjs","/cclg-engine.mjs","/cclg-rules.mjs"].includes(p)){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
   res.setHeader("Content-Type",f.endsWith("html")?"text/html":f.endsWith("css")?"text/css":"text/javascript");
   res.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:");
@@ -268,11 +268,8 @@ async function verifyPlanningHandoff(page,base){
   fields:["Ice","Linen"],people:[{id:"11",name:"Event Lead"}],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
  const priorCreates=creates,priorUpdates=updates;
  const openPackages=async()=>{
-  if(!await page.locator("#planning-workspace").isVisible()){
-   if(await page.locator("#po-workspace").isVisible())await page.locator("#close-po").click();
-   else await page.goto(base+"/?workspace=planning");
-  }
-  await page.locator('[data-op="drinks-package"]').click();
+  await page.goto(base+"/?workspace=planning&section=stock");
+  await page.locator('[data-op="drinks-package"][data-id="'+plannedEventId+'"]:visible').first().click();
  };
  const toBuilder=async()=>{
   const nextCalculation=page.waitForResponse(response=>response.url().endsWith("/api/po/calculate")&&response.request().postDataJSON()?.planningEventId===plannedEventId);
@@ -334,7 +331,9 @@ async function verifyPlanningHandoff(page,base){
  const wordTable=wordRows.map(row=>"<w:tr>"+row.map(cell=>"<w:tc>"+cell.map(line=>
   "<w:p><w:r><w:t>"+xmlEscape(line)+"</w:t></w:r></w:p>").join("")+"</w:tc>").join("")+"</w:tr>").join("");
  const documentXml='<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>'+wordTable+'</w:tbl></w:body></w:document>';
- await page.locator('#screen [data-op="event-sheet"]').click();
+ await page.goto(base+"/?workspace=planning");
+ await page.locator('[data-event-card="'+plannedEventId+'"]').getByRole("button",{name:"Open",exact:true}).click();
+ await page.getByRole("button",{name:"Upload / Merge Event Sheet",exact:true}).click();
  await page.locator("#event-sheet-file").setInputFiles({name:"event-sheet.docx",
   mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   buffer:Buffer.from(zipStore({"word/document.xml":documentXml}))});
@@ -357,9 +356,11 @@ async function verifyPlanningHandoff(page,base){
  assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bartender/s);
  assert.equal(await page.getByRole("button",{name:"Teams",exact:true}).count(),0);
  await page.goto(base+"/planning.html");
- await page.locator("#screen table.weekly thead th").filter({hasText:"Bar Staff"}).waitFor();
- await page.getByRole("button",{name:"2 suggested",exact:true}).waitFor();
- await page.locator('[data-op="staffing"]').click();
+ const printBarCount=page.locator('.planning-print-source [data-op="bar-staffing"]');
+ await printBarCount.waitFor({state:"attached"});
+ assert.match(await printBarCount.textContent(),/2 suggested/);
+ await page.getByRole("button",{name:"Staffing Management",exact:true}).click();
+ await page.getByRole("button",{name:"Staff plan",exact:true}).click();
  assert.match(await page.locator("#drawer-title").innerText(),/Staffing Planner/);
  await agency.getByText("Review and confirm before use.",{exact:false}).first().waitFor();
  const barCount=agency.getByLabel("Bar Staff required",{exact:true});
@@ -379,7 +380,9 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(planningState.events[0].staffing.status,"To plan");
  assert.equal(planningState.events[0].staffing.countReview.bar.source,"formula");
  assert.equal(planningState.events[0].barShifts[0].end,"00:00");
- assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"5","Two generic bar staff plus three bartenders");
+ await page.goto(base+"/?workspace=planning");
+ await printBarCount.waitFor({state:"attached"});
+ assert.equal(await printBarCount.textContent(),"5","Two generic bar staff plus three bartenders");
  await page.evaluate(()=>{window.print=()=>{
   const area=document.querySelector("#planning-host").shadowRoot.getElementById("print-area");
   window.planningSheetPrinted=document.body.classList.contains("printing-planning")&&area.textContent.includes("Planning Sheet")&&!!area.querySelector("table.weekly");
@@ -432,7 +435,8 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByRole("heading",{name:/Why this quantity/}).waitFor();
  await agency.getByRole("button",{name:"Close",exact:true}).first().click();
  await page.getByRole("button",{name:"Open Weekly Planning",exact:true}).click();
- await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
+ await page.getByRole("button",{name:"Staffing Management",exact:true}).click();
+ await page.getByRole("button",{name:"Review staffing emails",exact:true}).click();
  await agency.getByText("Review staffing emails",{exact:true}).waitFor();
  await agency.getByText("bookings@example.test",{exact:false}).first().waitFor();
  assert.match(await agency.innerText(),/Reply to eventsteam4@ragasaan\.com/);
@@ -440,6 +444,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.getByRole("button",{name:"Send this email",exact:true}).isDisabled(),true);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
 
+ await page.goto(base+"/?workspace=planning");
  await page.getByRole("button",{name:"Staffing Details",exact:true}).click();
  await page.locator('[data-op="staff-calc"]').first().click();
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();

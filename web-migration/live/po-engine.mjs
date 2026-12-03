@@ -252,6 +252,59 @@ export function alcoholDemand(selected,matrix,masters,guests,shares=[0.7,0.3]){
  return {raw,display,issues,missingGuides,sessions};
 }
 export function finalOrders(mealDetails,recipeRaw,alcoholRaw,masters,recipeNames={},sourceOverrides={},quantityOverrides={},priceRecords=[],extraDemand={},hallPlan=null){const demand={};for(const d of mealDetails||[])demand[id(d.id)]=(demand[id(d.id)]||0)+n(d.baseUnits);for(const raw of [recipeRaw||{},alcoholRaw||{},extraDemand])for(const [iid,q] of Object.entries(raw))demand[id(iid)]=(demand[id(iid)]||0)+n(q);const prices=Object.fromEntries(priceRecords.map(r=>[String(r.Source).toLowerCase()+"|"+id(r.ingredient_id),r]));const out=[];for(const [iid,raw] of Object.entries(demand)){if(raw<=0)continue;const m=masters[iid];if(!m)continue;const source=sourceOf(m,sourceOverrides[iid]),factor=packFactor(m,source);if(factor<=0)continue;const allocations=hallPlan?roundedHallOrders(hallPlan.sessions[iid]?.sessions,hallPlan.halls,hallPlan.extras[iid],hallPlan.defaultHall,factor):[];const computed=allocations.length?allocations.reduce((sum,x)=>sum+x.quantity,0):ceil(raw/factor),override=quantityOverrides[iid],quantity=override===null||override===undefined||override===""?computed:Math.max(0,ceil(n(override)));if(!quantity)continue;const originalFactor=packFactor(m);const initialPrice=n(m.unit_price),basis=String(m.price_basis||"Pack").toLowerCase();const perSingle=basis==="single"?initialPrice:initialPrice/originalFactor;const overridePrice=prices[source.toLowerCase()+"|"+iid]||prices["champers|"+iid];const price=overridePrice?(String(overridePrice.price_basis||"Pack").toLowerCase()==="single"?n(overridePrice.net_price)*factor:n(overridePrice.net_price)*(overridePrice.Source==="Champers"?factor/packFactor(m,"Supplier"):1)):perSingle*factor;out.push({id:iid,source,category:m.customUnit?m.category:displayCategory(m,source),ingredient:m.item,quantity,computed,unit:purchaseUnit(m,source),net:round(quantity*price,2),priceMissing:!(price>0),remarks:String(recipeNames[iid]||"").slice(0,400),rawDemand:round(raw),...(allocations.length?{orderHallQuantities:allocateFinalHallQuantity(allocations,quantity)}:{}),...(allocations.length>1?{hallQuantities:allocations,hallRounding:{allocations,total:computed,pooled:ceil(raw/factor),difference:computed-ceil(raw/factor)}}:{}),caseSize:n(m["case size"]??m["Case Size"]),packFactor:factor});}return out.sort((a,b)=>a.source.localeCompare(b.source)||a.ingredient.localeCompare(b.ingredient));}
+// Compare table allocation with the SAME session's existing meal formula, not by summing both.
+export function tableDrinkAdjustments(rows,mealRows,masters,tables={},halls={},manualItems=[],alcoholContext={}){
+ const issues=[],notes={},reception={},wineTopUps={},adjustments=[],reviews=[],targets=new Map();
+ const usedManual=new Set((manualItems||[]).map(r=>String(r.catalogId||"")).filter(Boolean));
+ for(const line of rows||[]){
+  const iid=String(line.productId||""),m=masters[iid],session=String(line.session||"");
+  if(!m){issues.push("Extra table drink "+String(line.name||iid)+": Product ID not mapped in Products.");continue;}
+  if(!["Breakfast","Lunch","Reception","Dinner"].includes(session)){issues.push("Extra table drink "+m.item+": session "+session+" needs manual PO review.");continue;}
+  const wine=displayCategory(m)==="Wines";
+  if(!["Water","Juices","Soft Drinks","Mixers","Wines"].includes(displayCategory(m))){
+   issues.push("Extra table drink "+m.item+": product category is not a supported table drink.");continue;
+  }
+  if(wine){
+   if(!alcoholContext.enabled){issues.push(m.item+": table wine requires the alcohol package to be enabled; no wine demand added.");continue;}
+   if(session!=="Dinner"){issues.push(m.item+": table wine for "+session+" needs manual session allocation review; the On Table wine guide currently applies to Dinner.");continue;}
+   const selected=(alcoholContext.selected||[]).find(x=>String(x.id)===iid);
+   if(!selected||!/^on table$/i.test(String(selected.service||"").trim())){
+    issues.push(m.item+": choose this wine in the Alcohol list with serving type On Table before calculating.");continue;
+   }
+  }
+  if(usedManual.has(iid)){issues.push(m.item+": a separate manual PO line already uses this Product ID; review to avoid double-counting.");continue;}
+  const chosenHall=String(line.hall||"").trim(),poHall=String(halls[session]||halls.Default||"").trim();
+  if(chosenHall&&poHall&&chosenHall.toLowerCase()!==poHall.toLowerCase()){
+   issues.push(m.item+": table drinks are assigned to "+chosenHall+" but the PO "+session+" hall is "+poHall+". Review location mapping.");continue;
+  }
+  if(wine?line.unit!=="bottle":!["bottle","can"].includes(line.unit)){
+   issues.push(m.item+": "+line.unit+" requires verified unit conversion before automatic PO demand.");continue;
+  }
+  const count=line.tableCount??tables[session],per=Number(line.quantityPerTable),replenish=Number(line.replenishment??0);
+  if(!Number.isSafeInteger(count)||count<=0||!Number.isSafeInteger(per)||per<=0||!Number.isSafeInteger(replenish)||replenish<0){
+   issues.push(m.item+": confirm table count, quantity per table and replenishment before calculating.");continue;
+  }
+  const key=iid+"|"+session;
+  const row=targets.get(key)||{id:iid,session,required:0,lines:[]};
+  row.required+=count*per+replenish;row.lines.push({...line,tableCount:count});targets.set(key,row);
+ }
+ for(const row of targets.values()){
+  const wine=displayCategory(masters[row.id])==="Wines";
+  const current=wine?Number(alcoholContext.raw?.[row.id]||0):
+   row.session==="Reception"?0:(mealRows||[]).filter(x=>String(x.id)===row.id&&x.meal===row.session).reduce((sum,x)=>sum+Number(x.baseUnits||0),0);
+  const extra=Math.max(0,row.required-current);
+  const note=row.lines.map(x=>String(x.note||"").trim()).filter(Boolean).join(" · ");
+  const description=row.lines.map(x=>x.tableCount+" tables × "+x.quantityPerTable+" "+x.unit+" + "+x.replenishment+" replenishment").join("; ");
+  notes[row.id]=[notes[row.id],"Table "+row.session+": "+description+"; "+note].filter(Boolean).join(" · ");
+  reviews.push({id:row.id,session:row.session,serving:wine?"On Table":"Table",calculated:current,required:row.required,topUp:extra,note});
+  if(!extra)continue;
+  if(wine)wineTopUps[row.id]=(wineTopUps[row.id]||0)+extra;
+  else if(row.session==="Reception")reception[row.id]=(reception[row.id]||0)+extra;
+  else adjustments.push({key:"table-topup:"+row.session+":"+row.id,id:row.id,meal:row.session,group:"Table drink top-up",ingredient:masters[row.id].item,
+   formula:"max(table demand, existing meal demand)",calculated:extra/packFactor(masters[row.id]),unit:purchaseUnit(masters[row.id]),packFactor:packFactor(masters[row.id]),baseUnits:extra});
+ }
+ return {adjustments,reception,wineTopUps,notes,issues,reviews};
+}
 export function calculateOrder(data,input){const masters=indexIngredients(records(data.ingredients)),softEnabled=!!input.mealPackages||input.softPackage!=="None";const importedRules=effectiveMealRules(records(data.po_rules)),rules=input.mealPackages?withBreakfastSoftRules(importedRules):importedRules,settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));const matrix=records(data.po_alcohol_matrix),prices=records(data.po_supplier_prices);const guests=Object.fromEntries(MEALS.map(x=>[x,Math.max(0,n(input.guests?.[x]))]));const tables=Object.fromEntries(MEALS.map(x=>[x,input.tables?.[x]===null||input.tables?.[x]===undefined?ceil(guests[x]/guestsPerTable(input.guestsPerTable)):Math.max(0,n(input.tables[x]))]));const juiceIds=Object.fromEntries(MEALS.map(x=>[x,id(input.juiceIds?.[x]||settings[x+"_Juice_ID"])]));const originalMeals=mealDemand({rules,guests,tables,juiceIds,mealPackages:input.mealPackages,smallWater:input.smallWater,softPackage:input.softPackage||"Regular",mixerPackage:input.mixerPackage||"Regular"},masters);const m=mergeHybridMealDetails(originalMeals.details,(data.hybridGuides||[]).filter(guide=>packageAllows(input,guide.meal,"Hybrid",masters[id(guide.ingredient_id)])),masters,{...input,guests,tables},packFactor,purchaseUnit);m.issues.unshift(...originalMeals.issues);m.details.push(...packageGarnish({...input,guests},masters));const parsed=recipeMatrix(data.recipe,masters),halls=resolveHalls(input.halls);
 const mixedHalls=!!(halls.Reception||halls.Dinner)&&hallKey(halls.Reception)!==hallKey(halls.Dinner);
 const groupedDrinks={Reception:[],Dinner:[]};
@@ -275,7 +328,18 @@ const merged=m.details.map(x=>{
  if(appliedOverrides.has(key))return {...x,baseUnits:0};
  appliedOverrides.add(key);
  return {...x,baseUnits:Math.max(0,n(override))*pack};
-});const originalPivot=mealPivot(m.details,masters),pivot=mealPivot(merged,masters);
+});
+const tableTopUp=tableDrinkAdjustments(input.tableDrinkAdditions||[],merged,masters,tables,halls,input.manualItems||[],{
+ enabled:input.alcoholPackage===true,selected:input.alcohol||[],raw:a.raw
+});
+merged.push(...tableTopUp.adjustments);
+for(const [iid,amount] of Object.entries(tableTopUp.wineTopUps))a.raw[iid]=(a.raw[iid]||0)+amount;
+for(const [iid,amount] of Object.entries(tableTopUp.reception)){
+ cocktails.Reception.raw[iid]=(cocktails.Reception.raw[iid]||0)+amount;
+ c.raw[iid]=(c.raw[iid]||0)+amount;
+}
+m.issues.push(...tableTopUp.issues);
+const originalPivot=mealPivot(m.details,masters),pivot=mealPivot(merged,masters);
 const extras={},manualRemarks={};
 for(const line of input.manualItems||[]){
  const source=line.source||"Unit",iid=line.catalogId||("manual-"+line.key);
@@ -306,6 +370,7 @@ for(const [iid,patch] of Object.entries(input.componentOverrides||{})){
 }
 for(const iid of Object.keys(extras))componentRow(iid);
 const remarks={...c.names};
+for(const [iid,note] of Object.entries(tableTopUp.notes))remarks[iid]=[remarks[iid],note].filter(Boolean).join(" · ");
 for(const [iid,text] of Object.entries(manualRemarks))remarks[iid]=[remarks[iid],text].filter(Boolean).join(" · ");
 const sessionsByIngredient={},manualDelta={},beerIds=new Set(),mealKeys=new Set(merged.map(line=>line.id+"|"+line.meal));
 for(const [iid,parts] of Object.entries(components)){
@@ -368,4 +433,4 @@ const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[i
   priceMissing:partsById.has(iid)?partsById.get(iid).some(r=>r.priceMissing):item?.priceMissing??false,
   ...(partsById.has(iid)?{routeParts:partsById.get(iid).map(({source,quantity,unit})=>({source,quantity,unit}))}:{}),remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
 }).sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||a.ingredient.localeCompare(b.ingredient)||a.id.localeCompare(b.id));
-return {order,breakdownRows,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,unresolvedGuides:Object.keys(a.missingGuides),issues:[...m.issues,...parsed.issues,...c.issues,...a.issues,...routeIssues],meta:{halls,guestCount:guests,tableCount:tables,guestsPerTable:guestsPerTable(input.guestsPerTable),vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{unpriced:order.filter(x=>x.priceMissing).length,net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}
+return {order,breakdownRows,tableDrinkReview:tableTopUp.reviews,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,unresolvedGuides:Object.keys(a.missingGuides),issues:[...m.issues,...parsed.issues,...c.issues,...a.issues,...routeIssues],meta:{halls,guestCount:guests,tableCount:tables,guestsPerTable:guestsPerTable(input.guestsPerTable),vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{unpriced:order.filter(x=>x.priceMissing).length,net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}

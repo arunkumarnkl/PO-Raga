@@ -3,6 +3,7 @@ import "./planning-method.mjs";
 import "./planning-import.mjs";
 import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
 import {REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents} from "./planning-report.mjs";
+import {catalogue as drinksCatalogue,softPackageModes,softOptions,tierFor,selectionGroups,normalisePackageEntry,selectionProgress,softEntitlementFor,packageProductSuggestions,tableDrinkCategories} from "./drinks-package-rules.mjs";
 
 export async function mountPlanning(cfg={}) {
 const host=cfg.host||document;
@@ -31,6 +32,103 @@ const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"U
 const localKey="raga-planning-view";
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let venueFilters={},standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
+let packageSection="soft",packageEventId="",packageSession="Dinner",softPreviewBase="",alcoholPreviewTier=null;
+
+let packageInvites=[],invitesFor="",inviteBusy=false,inviteError="",latestShareLink="";
+async function loadPackageInvites(){
+ if(!packageEventId||inviteBusy)return;
+ const id=packageEventId;inviteBusy=true;inviteError="";
+ try{
+  const j=await api("/api/planning/package-invite?eventId="+encodeURIComponent(id),undefined,"GET");
+  if(packageEventId===id){packageInvites=j.invitations||[];invitesFor=id;}
+ }catch(e){if(packageEventId===id){inviteError=e.message;invitesFor=id;}}
+ finally{inviteBusy=false;if(tab==="Packages"&&packageEventId===id)render();}
+}
+async function createPackageInvite(){
+ const e=event(packageEventId);
+ if(!e||!canEditEvent(e))return;
+ form("Send drinks package for selection",
+  fields(field("recipient","Client email address","","email",'required maxlength="180"')+
+   select("delivery","Delivery",[["email","Send through configured Gmail"],["link","Generate shareable link only"]],"email"))+
+  '<p class="muted">The client can submit selections for planner review. Link expiry follows the event finish time. Existing active links must be revoked before issuing a replacement.</p>',
+  async f=>{
+   const j=await api("/api/planning/package-invite",{eventId:e.id,recipient:val(f,"recipient"),sendEmail:val(f,"delivery")==="email"},"POST");
+   latestShareLink=j.link;invitesFor="";
+   show(j.emailed?"Invitation email sent":"Private link generated",
+    '<p>'+html(j.emailed?"Gmail accepted the client invitation.":j.sendError||"Copy and send this link to the intended client.")+'</p>'+
+    '<textarea readonly rows="3" style="width:100%">'+html(j.link)+'</textarea>'+
+    '<div class="actions">'+button("Copy selection link","copy-package-link")+'</div>');
+   loadPackageInvites();
+  },{save:"Generate invitation"});
+}
+function reviewPackageInvite(id){
+ const e=event(packageEventId),invite=packageInvites.find(x=>x.id===id);
+ if(!e||!invite||invite.status!=="pending_review"||!canEditEvent(e))return;
+ const rows=Object.entries(invite.proposed||{}).map(([session,selected])=>{
+  const current=e.drinkPackages?.[session]||{};
+  const format=value=>Object.entries(value.selected||{}).map(([cat,items])=>cat+": "+items.join(", "))
+   .concat((value.cocktails||[]).map(x=>"Cocktail: "+x),(value.mocktails||[]).map(x=>"Mocktail: "+x)).join("; ")||"None";
+  return '<tr><td>'+html(session)+'</td><td>'+html(format(current))+'</td><td>'+html(format(selected))+'</td></tr>';
+ }).join("");
+ form("Client drinks approval · "+eventLabel(e),
+  '<p>Client: '+html(invite.recipient_email)+' · Proposal #'+html(invite.proposal_version)+'</p>'+
+  '<div style="overflow-x:auto"><table><thead><tr><th>Session</th><th>Existing</th><th>Requested</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  fields(select("decision","Review decision",[["approve","Approve and sync to Event Sheet / PO review"],["reject","Reject / request revision"]],"approve")+
+   field("note","Review note","","text",'maxlength="600"')),
+  async f=>{
+   const decision=val(f,"decision");
+   const j=await api("/api/planning/package-invite",{eventId:e.id,inviteId:id,proposalVersion:invite.proposal_version,
+    revision,action:decision,note:val(f,"note")},"PATCH");
+   const selected=state.selected;load(await api(),selected);invitesFor="";close();render();loadPackageInvites();
+   say(j.status==="approved"?"Selections approved for the Event Sheet. Open the linked Drinks PO to review the recalculation.":"Client selections returned for revision.");
+  },{save:"Record decision"});
+}
+function revokePackageInvite(id){
+ const e=event(packageEventId);
+ if(!e||!canEditEvent(e)||!window.confirm("Revoke this private link? The client will need a new invitation."))return;
+ api("/api/planning/package-invite",{eventId:e.id,inviteId:id},"DELETE").then(()=>{
+  invitesFor="";latestShareLink="";loadPackageInvites();say("Client link revoked.");
+ }).catch(error=>say(error.message));
+}
+
+let specialEventId="",specialStatus="All";
+let packageProducts=[],packageProductsLoaded=false,packageProductsLoading=false,packageProductsError="";
+async function loadPackageProducts(){
+ if(packageProductsLoading)return;
+ packageProductsLoading=true;packageProductsError="";
+ try{const result=await api("/api/planning/drink-products");packageProducts=result.products||[];packageProductsLoaded=true;}
+ catch(e){packageProductsError=e.message;packageProductsLoaded=true;}
+ finally{packageProductsLoading=false;if(tab==="Packages")render();}
+}
+function packageProductOptions(group,label,chosen=""){
+ const candidates=packageProductSuggestions(label,group,packageProducts);
+ const items=[...candidates.candidates];
+ if(chosen&&!items.some(p=>p.id===chosen)){
+  const previous=packageProducts.find(p=>p.id===chosen);
+  if(previous)items.unshift(previous);
+ }
+ return {match:candidates,options:'<option value="">Not mapped</option>'+items.map(p=>'<option value="'+html(p.id)+'"'+(String(chosen||candidates.productId)===String(p.id)?' selected':'')+'>'+html(p.name)+' · #'+html(p.id)+'</option>').join("")};
+}
+function tableDrinkEditorRow(row={},index=0){
+ const sessionChoices=packageSession==="Breakfast + Lunch"?["Breakfast","Lunch"]:[packageSession];
+ const id=row.id||uid("tad-"),product=packageProducts.find(p=>p.id===row.productId);
+ const categories=tableDrinkCategories;
+ const productList=packageProducts.filter(p=>categories.includes(p.category));
+ return '<div class="package-table-row" data-table-drink-row>'+
+  '<input type="hidden" name="tableRowId" value="'+html(id)+'">'+
+  select("tableSession","Meal",sessionChoices.map(x=>[x,x]),row.session||sessionChoices[0])+
+  select("tableProductId","Product ID (match Products)",[["","Unmapped — needs review"],...productList.map(p=>[p.id,p.name+" · #"+p.id+" · "+p.category])],row.productId||"")+
+  select("tableCategory","Category",categories.map(c=>[c,c]),product?.category||row.category||"Soft Drinks")+
+  field("tableName","Drink name",product?.name||row.name||"","text",'maxlength="120" placeholder="Drink choice"')+
+  select("tableUnit","Per-table unit",[["bottle","Bottle"],["can","Can"],["jug","Jug (manual review)"],["unit","Other (manual review)"]],row.unit||"bottle")+
+  field("tablePerTable","Qty / table",row.quantityPerTable||1,"number",'min="1" max="1000" step="1" required')+
+  field("tableCount","Tables (optional)",row.tableCount??"","number",'min="1" max="5000" step="1"')+
+  field("tableReplenishment","Replenishment",row.replenishment??(row.unit==="can"?0:2),"number",'min="0" max="1000" step="1" required')+
+  field("tableHall","Hall",row.hall||"","text",'maxlength="65"')+
+  field("tableNote","Operational note (required)",row.note||"","text",'maxlength="240" required placeholder="Where and when to place; instructions"')+
+  button("Remove","remove-table-drink",id)+"</div>";
+}
+
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
 async function api(path="/api/planning",input,method="POST"){
   const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
@@ -312,7 +410,7 @@ function eventDetails(e) {
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload / Merge Event Sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${editOwn(e)&&cfg.plannerPO?button(e.po?"Open linked PO":"Build PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <h3>Linked purchase orders</h3><p class="muted">Open an order to load this event’s saved venue, date, planner/contact, halls, sessions, packages and applicable calculation defaults. Saved orders retain their revisions and require review before changes are issued.</p><div class="actions">${button("Open Menu Studio","menu-studio",e.id)}${button("Drinks Packages","event-packages",e.id)}${button("Special Requests","event-special",e.id)}${canEditEvent(e)?button("Edit event","edit-event",e.id,"primary")+button("Upload / Merge Event Sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${allowed("po:view")||editOwn(e)&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Build Drinks PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function eventEntryPanel(){
  if(rights.add===false&&!allowed("plan:edit"))return;
@@ -400,9 +498,9 @@ function editEvent(existing) {
     const packs={...previous};
     for(const [input,key] of [["packageMorning","Breakfast + Lunch"],["packageReception","Reception"],["packageDinner","Dinner"]]){
       const base=val(f,input);
-      if(base)packs[key]={base,alcohol:key==="Reception"?f.has("alcoholReception"):key==="Dinner"?f.has("alcoholDinner"):false};
-      else if(key!=="Breakfast + Lunch"&&f.has("alcohol"+key))packs[key]={base:"No drinks",alcohol:true};
-      else delete packs[key];
+      if(base)packs[key]={...(previous[key]||{}),base,alcohol:key==="Reception"?f.has("alcoholReception"):key==="Dinner"?f.has("alcoholDinner"):false};
+      else if(key!=="Breakfast + Lunch"&&f.has("alcohol"+key))packs[key]={...(previous[key]||{}),base:"No drinks",alcohol:true};
+      else if(previous[key])packs[key]={...previous[key],base:"No drinks",alcohol:false};
     }
     const plannerId=role==="Planner"?x.plannerId:val(f,"planner");
     const planner=byId(state.people,plannerId);
@@ -511,16 +609,17 @@ function bindStaffingControls(frm){
   frm.elements.managerShift.addEventListener("change",showRate);
   managers();
 }
-function po(e,{applyLatest=false}={}){
+function po(e,{applyLatest=false,openSaved=false}={}){
   if(!allowed("po:view")&&!(editOwn(e)&&cfg.plannerPO))return;
   if(e.po?.status==="Deleted"){say("This linked PO was deleted. Restore it in Stored POs before reopening it.");return;}
   if(workspaceMode&&typeof cfg.onOpenPO==="function"){
     close();
-    Promise.resolve(cfg.onOpenPO(e,{applyLatest})).catch(error=>say("Cannot open the linked PO: "+error.message));
+    Promise.resolve(cfg.onOpenPO(e,{applyLatest,openSaved})).catch(error=>say("Cannot open the linked PO: "+error.message));
     return;
   }
   const query=new URLSearchParams({planningEvent:e.id});
-  if(applyLatest)query.set("planningMode","apply");
+  if(openSaved)query.set("planningMode","saved");
+  else if(applyLatest)query.set("planningMode","apply");
   location.href="/?"+query.toString();
 }
 const stockQty=n=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:3}).format(n);
@@ -1105,6 +1204,249 @@ function planningDashboard(events,active){
   (PMode==="month"&&canMove?'<p class="muted">Drag an event row between planning weeks or use Move. The event date stays unchanged; confirm any move before updating PO and warehouse statuses.</p>':"")+
   '</section>';
 }
+
+function drinksPackageWorkspace(){
+ const es=sortPlanningEvents(state.events.filter(e=>!e.deleted));
+ if(!es.some(e=>e.id===packageEventId)){packageEventId=es[0]?.id||"";packageSession="Dinner";softPreviewBase="";alcoholPreviewTier=null;}
+ const e=event(packageEventId);
+ const sessionList=["Breakfast + Lunch","Reception","Dinner","Hi Tea","Late Night Snack"];
+ if(!sessionList.includes(packageSession))packageSession="Dinner";
+ const stored=e?.drinkPackages?.[packageSession]||{base:"No drinks",alcohol:false,tier:"",selected:{}};
+ const chosenBase=softPreviewBase||stored.base||"No drinks";
+ const chosenTier=alcoholPreviewTier===null?(stored.tier||(stored.alcohol?"__legacy__":"")):alcoholPreviewTier;
+ const entry={...stored,base:chosenBase,tier:chosenTier==="__legacy__"?"":chosenTier,alcohol:!!chosenTier};
+ const editable=Boolean(e&&canEditEvent(e));
+ const eventOptions=es.map(x=>[x.id,dateText(x.date,true)+" · "+(x.no||"No number")+" · "+(E.venueFor(state,x)?.name||"Venue not set")]);
+ const header='<div class="bar"><div><h1>Drinks Packages</h1><p class="muted">Soft Drinks and Alcohol packages · 2026 reference catalogue</p></div>'+
+   '<div class="tools">'+button("Weekly Planning","tab","Plan")+(allowed("unit:manage")?button("Drinks PO","tab","Build"):"")+'</div></div>';
+ const categoryNav='<nav class="package-view-nav" aria-label="Package categories">'+
+   button("Soft Drinks Package","package-section","soft",packageSection==="soft"?"primary":"")+
+   button("Alcohol Drinks Package","package-section","alcohol",packageSection==="alcohol"?"primary":"")+'</nav>';
+ const scope='<div class="package-scope">'+
+  select("packageEvent","Event",eventOptions,packageEventId,'data-package-context="event"')+
+  select("packageSession","Meal / bar session",sessionList.map(k=>[k,k]),packageSession,'data-package-context="session"')+
+  '<div class="package-scope-help">Session selections are linked to the Event Sheet and prefill the Drinks PO package flags. Product/recipe quantities still require Drinks PO review.</div></div>';
+ if(!e)return header+categoryNav+'<p class="notice">No assigned events available. Add an event in Weekly Planning first.</p>';
+ const softModes='<div class="package-choices">'+softPackageModes.map(m=>
+  '<label class="package-mode-card"><input type="radio" name="softBase" value="'+html(m.id)+'" data-package-context="soft-base"'+(chosenBase===m.id?" checked":"")+'>'+
+  '<span><strong>'+html(m.label)+'</strong><small>'+html(m.description)+'</small></span></label>').join("")+'</div>';
+ const tierModes='<div class="package-choices"><label class="package-mode-card"><input type="radio" name="alcoholTier" value="" data-package-context="tier"'+(!chosenTier?" checked":"")+'>'+
+  '<span><strong>No alcohol package</strong><small>Keep alcoholic package disabled for this session</small></span></label>'+
+  '<label class="package-mode-card"><input type="radio" name="alcoholTier" value="__legacy__" data-package-context="tier"'+(chosenTier==="__legacy__"?" checked":"")+'>'+
+  '<span><strong>Alcohol package · Tier not set</strong><small>Keep the existing selection as a manual package, without assigning Gold, Diamond or Platinum rules</small></span></label>'+
+  drinksCatalogue.packages.map(t=>
+  '<label class="package-mode-card"><input type="radio" name="alcoholTier" value="'+html(t.code)+'" data-package-context="tier"'+(chosenTier===t.code?" checked":"")+'>'+
+  '<span><strong>'+html(t.display_name)+'</strong><small>£'+html(Number(t.price_gbp_ex_vat_per_guest).toFixed(2))+
+   ' + VAT · Welcome '+html(t.welcome.drink)+' · Beer '+html(t.beer.select)+' · Spirits '+html(t.spirits.select)+'</small></span></label>').join("")+'</div>';
+ const currentGroups=selectionGroups(chosenTier,chosenBase).filter(g=>packageSection==="soft"?
+   ["fizzy","water","juices","mixers"].includes(g.id):
+   !["fizzy","water","juices","mixers"].includes(g.id));
+ const groups=currentGroups.map(g=>{
+  const previously=stored.tier===chosenTier&&stored.base===chosenBase?(stored.selected?.[g.id]||[]):[];
+  const caption=g.limit!=null?'Select up to '+g.limit+' ('+previously.length+' selected)':'Available reference choices';
+  return '<fieldset class="package-group"><legend>'+html(g.label)+' <small>'+html(caption)+'</small></legend>'+
+   '<div class="package-option-grid">'+g.options.map((label,i)=>{
+    const mapping=packageProductOptions(g.id,label,stored.selectedProductIds?.[g.id+"|"+label]||"");
+    return '<div class="package-option-map"><label class="package-option"><input type="checkbox" name="package-choice-'+html(g.id)+'" value="'+html(label)+'"'+(previously.includes(label)?" checked":"")+(editable?"":" disabled")+'><span>'+html(label)+'</span></label>'+
+     '<select name="package-map-'+html(g.id)+'-'+i+'" aria-label="Product ID for '+html(label)+'"'+(editable?"":" disabled")+'>'+mapping.options+'</select>'+
+     '<small>'+html(mapping.match.status==="exact"?"Unique exact product match":mapping.match.status==="suggested"?"Suggested match — confirm":mapping.match.status==="ambiguous"?"Multiple matches — confirm":"No Product ID match")+'</small></div>';
+   }).join("")+'</div></fieldset>';
+ }).join("");
+ const tiers=tierFor(chosenTier);
+ const progress=tiers?selectionProgress({...entry,selected:stored.tier===chosenTier?stored.selected:{}}):[];
+ const softRule=softEntitlementFor(chosenBase);
+ const softSummary='<div class="package-tier-summary" aria-label="Included soft drinks services"><strong>'+html(softPackageModes.find(x=>x.id===chosenBase)?.label||"Soft drinks")+'</strong>'+
+  '<div class="package-limit-row">'+
+   '<span>Bar soft drinks: '+html(softRule.barSoftDrinks==="unlimited"?"UNLIMITED":softRule.barSoftDrinks==="none"?"Not included":"Review")+'</span>'+
+   '<span>Table juices: '+(softRule.tableJuices?"Included":"Not included")+'</span>'+
+   '<span>Still water: '+(softRule.stillWater?"Included":"Not included")+'</span>'+
+   '<span>Sparkling water: '+(softRule.sparklingWater?"Included":"Not included")+'</span></div>'+
+  '<p class="muted">'+html(chosenBase==="Soft Drink Package"?
+    "Confirmed Full package: unlimited bar soft drinks plus table juices and still/sparkling water. Service is unlimited; purchasing follows Drinks PO formulas.":
+    chosenBase==="Table Drink Package"?
+    "Table drinks only: juice plus still/sparkling water; no bar soft-drinks package. Quantities follow Drinks PO formulas.":
+    "No soft-drinks package selected for this session.")+'</p></div>';
+ const summary=packageSection==="alcohol"&&tiers?
+  '<div class="package-tier-summary"><strong>'+html(tiers.display_name)+' · Choice limits</strong>'+
+    '<div class="package-limit-row">'+progress.filter(p=>p.limit!=null).map(p=>
+     '<span>'+html(p.label)+' '+html(p.count)+' / '+html(p.limit)+'</span>').join("")+'</div>'+
+    '<p class="muted">Some brochure terms are awaiting confirmation. Saved choices are planning drafts, not package approval or a purchase order.</p></div>':
+  packageSection==="soft"?softSummary:
+  '<p class="muted">Select a tier to review the alcohol package options.</p>';
+ const cocktailInputs=packageSection==="alcohol"&&tiers?
+  '<div class="package-cocktail-inputs">'+
+   field("cocktails","Selected cocktails (comma-separated; max "+tiers.cocktail_choices.cocktails+")",(stored.tier===chosenTier?stored.cocktails||[]:[]).join(", "),"text",'maxlength="750"')+
+   field("mocktails","Selected mocktails (comma-separated; max "+tiers.cocktail_choices.mocktails+")",(stored.tier===chosenTier?stored.mocktails||[]:[]).join(", "),"text",'maxlength="750"')+
+   '</div>':'';
+ const notice=packageSection==="soft"?
+  '<p class="package-note">Full Soft Drink Package includes unlimited bar soft drinks AND table juices, still and sparkling water. Table Drinks Only does not include bar soft drinks. All quantities use existing PO formulas; drinks choices do not create orders. No standalone price is assigned.</p>':
+  '<p class="package-note">Gold, Diamond and Platinum choices come from the supplied 2026 PDF. Final selection-count interpretation, rates and off-package substitutions must be confirmed by Admin before auto-validation or invoicing.</p>';
+ const tableEditor=packageSection==="soft"?
+  '<section class="package-table-additions"><div class="package-table-head"><h3>Additional table drinks · Mixers & Soft Drinks</h3>'+
+   button("+ Add table drink","add-table-drink")+'</div>'+
+   '<p class="muted">Add soft drinks, mixers, juices or water on the tables even when not included in the standard table-drinks list. Enter an operational note for each item. Matched Product IDs sync to the Drinks PO review. Unmapped items remain drafts.</p>'+
+   (packageProductsError?'<p class="notice warning">Product lookup: '+html(packageProductsError)+' '+button("Retry","refresh-package-products")+'</p>':"")+
+   '<div id="package-table-rows">'+(stored.tableAdditions||[]).map(tableDrinkEditorRow).join("")+'</div></section>':"";
+ const notes=field("notes","Session Bar instruction / client choice notes",stored.notes||"","text",'maxlength="1200"');
+ const savedGroups=selectionGroups(stored.tier,stored.base);
+ const savedNames=Object.entries(stored.selected||{}).flatMap(([key,names])=>{
+  const group=savedGroups.find(g=>g.id===key);
+  return names.map(name=>(group?.label||key)+": "+name);
+ });
+ for(const c of stored.cocktails||[])savedNames.push("Cocktail: "+c);
+ for(const m of stored.mocktails||[])savedNames.push("Mocktail: "+m);
+ for(const x of stored.tableAdditions||[])savedNames.push("Table "+x.session+": "+x.name+" · "+x.quantityPerTable+" "+x.unit+"/table · "+x.note+(x.productId?" · Product #"+x.productId:" · NEEDS PRODUCT MATCH"));
+ const clientInvitePanel='<section class="package-invitation-panel"><div class="package-table-head"><h3>Send for client selection</h3>'+
+  (editable?button("Send selection invitation","send-package-invite"):"")+'</div>'+
+  '<p class="muted">Client choices are proposals until reviewed by the planner. Approved selections update the Event Sheet package data and flag linked Drinks PO demand for review.</p>'+
+  (inviteError?'<p class="notice warning">'+html(inviteError)+'</p>':"")+
+  (invitesFor!==e.id?'<p class="muted">Loading invitation status…</p>':
+   packageInvites.length?packageInvites.map(i=>'<div class="package-invite-row"><span>'+html(i.recipient_email)+
+     ' · '+html(i.status)+' · Expires '+html(new Date(i.expires_at*1000).toLocaleString("en-GB"))+
+     (i.sent_at?' · Email sent':" · Email not confirmed")+'</span>'+
+     (i.status==="pending_review"&&editable?button("Review choices","review-package-invite",i.id):"")+
+     (["active","pending_review","rejected"].includes(i.status)&&editable?button("Revoke","revoke-package-invite",i.id):"")+
+     '</div>').join(""):'<p class="muted">No client invitations created for this event.</p>')+'</section>';
+ const listing='<div class="package-linked-preview"><h3>Event Sheet · Bar selection draft</h3>'+
+  '<p><strong>'+html(packageSession)+'</strong> · '+html(stored.base||"No drinks")+(stored.alcohol?' · '+html(tierFor(stored.tier)?.display_name||"Alcohol package (tier unspecified)"):"")+'</p>'+
+  '<p>'+html(savedNames.join(" · ")||"No confirmed drink choices saved yet.")+'</p>'+
+  (stored.notes?'<p>'+html(stored.notes)+'</p>':"")+
+  '<p class="muted">Illustrative saved-data preview only. Final Event Sheet printing and product-level PO sync require the separate Event Workspace integration and reviewer approval.</p></div>';
+ return header+categoryNav+scope+
+  '<form id="drinks-package-form" class="drinks-package-form">'+
+   (packageSection==="soft"?softModes:tierModes)+summary+notice+groups+cocktailInputs+tableEditor+
+   '<div class="package-editor-footer">'+notes+
+   '<div class="tools"><button type="submit" class="primary"'+(editable?"":" disabled")+'>Save session choices as draft</button>'+
+   button("Open event","event",e.id)+'</div>'+
+   '</div></form>'+clientInvitePanel+listing;
+}
+function saveDrinksPackageDraft(form){
+ const e=event(packageEventId);
+ if(!e||!canEditEvent(e))throw Error("You cannot edit this event.");
+ const input=new FormData(form);
+ const prev=e.drinkPackages?.[packageSession]||{base:"No drinks",alcohol:false,selected:{}};
+ const base=packageSection==="soft"?(softPreviewBase||val(input,"softBase")||"No drinks"):prev.base||"No drinks";
+ const chosenAlcohol=packageSection==="alcohol"?(alcoholPreviewTier===null?val(input,"alcoholTier"):alcoholPreviewTier):(prev.tier||"");
+ const tier=chosenAlcohol==="__legacy__"?"":chosenAlcohol;
+ const alcohol=packageSection==="alcohol"?(chosenAlcohol==="__legacy__"||Boolean(chosenAlcohol)):prev.alcohol===true;
+ const selected={...(prev.selected||{})};
+ const softKeys=["fizzy","water","juices","mixers"];
+ for(const key of Object.keys(selected))if(packageSection==="soft"?softKeys.includes(key):!softKeys.includes(key))delete selected[key];
+ for(const group of selectionGroups(tier,base)){
+  if(packageSection==="soft"?!softKeys.includes(group.id):softKeys.includes(group.id))continue;
+  const values=input.getAll("package-choice-"+group.id).map(String);
+  if(values.length)selected[group.id]=values;
+ }
+ const cocktails=packageSection==="alcohol"?(val(input,"cocktails")?val(input,"cocktails").split(",").map(x=>x.trim()).filter(Boolean):[]):prev.cocktails||[];
+ const mocktails=packageSection==="alcohol"?(val(input,"mocktails")?val(input,"mocktails").split(",").map(x=>x.trim()).filter(Boolean):[]):prev.mocktails||[];
+ const selectedProductIds={};
+ for(const group of selectionGroups(tier,base)){
+  if(packageSection==="soft"?!softKeys.includes(group.id):softKeys.includes(group.id))continue;
+  group.options.forEach((name,i)=>{
+   if(!(selected[group.id]||[]).includes(name))return;
+   const productId=val(input,"package-map-"+group.id+"-"+i);
+   if(productId)selectedProductIds[group.id+"|"+name]=productId;
+  });
+ }
+ for(const [key,id] of Object.entries(prev.selectedProductIds||{})){
+  const group=key.split("|")[0];
+  if((packageSection==="soft"?!softKeys.includes(group):softKeys.includes(group))&&(selected[group]||[]).includes(key.slice(group.length+1)))selectedProductIds[key]=id;
+ }
+ const tableAdditions=packageSection==="soft"?
+  [...form.querySelectorAll("[data-table-drink-row]")].map(node=>{
+   const get=name=>node.querySelector('[name="'+name+'"]')?.value||"";
+   const product=packageProducts.find(p=>p.id===get("tableProductId"));
+   return {id:get("tableRowId"),productId:get("tableProductId"),category:product?.category||get("tableCategory"),
+    name:product?.name||get("tableName"),session:get("tableSession"),unit:get("tableUnit"),
+    quantityPerTable:get("tablePerTable"),tableCount:get("tableCount"),replenishment:get("tableReplenishment"),
+    hall:get("tableHall"),note:get("tableNote")};
+  }):prev.tableAdditions||[];
+ const entry=normalisePackageEntry({base,alcohol,tier,entryMode:"manual",selected,selectedProductIds,cocktails,mocktails,tableAdditions,notes:val(input,"notes")},packageSession);
+ e.drinkPackages={...(e.drinkPackages||{}),[packageSession]:entry};
+ E.markChange(e,true);
+ softPreviewBase="";alcoholPreviewTier="";
+ return store("Drinks package choices saved as a draft for "+eventLabel(e)+" · "+packageSession+".",false);
+}
+
+const SPECIAL_TYPES=["Food","Drink","Cocktail","Mocktail"];
+function specialRequestsView(){
+ const all=sortPlanningEvents(state.events.filter(e=>!e.deleted));
+ if(!all.some(e=>e.id===specialEventId))specialEventId=all[0]?.id||"";
+ const active=event(specialEventId),ops=role==="OPM";
+ const requestable=active&&canEditEvent(active);
+ const statusOptions=["All","Pending Ops","Needs details","Master update needed","Awaiting Menu Studio","Ready for PO review","Rejected"];
+ const requests=all.flatMap(e=>(e.menuRequests||[]).map(r=>({...r,event:e})))
+  .filter(r=>(ops||r.event.id===specialEventId)&&(specialStatus==="All"||r.status===specialStatus))
+  .sort((a,b)=>b.updatedAt-a.updatedAt);
+ const eventOptions=all.map(e=>[e.id,dateText(e.date,true)+" · "+eventLabel(e)]);
+ const controls='<div class="bar"><div><h1>Out-of-Menu Requests</h1><p class="muted">Food · Drinks · Cocktails · Mocktails · Ops verification before master mapping and purchase orders</p></div>'+
+   '<div class="tools">'+button("Weekly Planning","tab","Plan")+button("Drinks Packages","tab","Packages")+'</div></div>'+
+   '<div class="package-scope">'+select("specialEvent","Event",eventOptions,specialEventId,'data-special-event="1"')+
+   select("specialStatus","Status filter",statusOptions,specialStatus,'data-special-status="1"')+
+   '<p class="package-scope-help">Requests stay linked to the same event and meal session. Client requests are recorded by the planner until the secure Event Workspace client-link module is implemented.</p></div>';
+ if(!active)return controls+'<p class="notice">No assigned events available.</p>';
+ const formPanel=requestable?
+   '<form id="special-request-form" class="drinks-package-form special-request-editor">'+
+   '<h3>Add requested item</h3><div class="special-request-fields">'+
+   select("category","Category",SPECIAL_TYPES,"Food")+
+   select("session","Meal / bar session",(active.sessions||[]).map(x=>[x.name,x.name]),active.sessions?.[0]?.name)+
+   field("name","Item name","","text",'maxlength="120" required placeholder="Requested dish or drink"')+
+   select("source","Requested by",[["Planner","Planner"],["Client request recorded by planner","Client (recorded by planner)"]],"Client request recorded by planner")+
+   field("course","Course / station (optional)","","text",'maxlength="65"')+
+   field("quantityNote","Requested quantity or servings (optional)","","text",'maxlength="240"')+'</div>'+
+   '<label class="special-request-long">Description / preparation instructions (required)<textarea name="description" rows="2" maxlength="1200" required placeholder="Ingredients, flavour, presentation, preparation or service requirements"></textarea></label>'+
+   '<label class="special-request-long">Allergen or dietary note (unverified)<textarea name="allergenNote" rows="2" maxlength="240" placeholder="Client statements only — Ops and Menu Studio must verify"></textarea></label>'+
+   '<div class="tools"><button class="primary" type="submit">Submit to Operations</button></div>'+
+   '<p class="muted">Submitting does not add a product, create a recipe, change verified allergens or generate a PO. Operations must review and match the item first.</p></form>':
+   '<p class="notice">You have view-only access to this event.</p>';
+ const rows=requests.map(r=>{
+  const direct=r.category==="Food"?"Menu Studio":"Products / Recipe Book";
+  const mapped=r.masterRef?'<small>Master: '+html(r.masterType+" · "+r.masterRef)+'</small>':"";
+  return '<tr><td>'+html(dateText(r.event.date))+' · '+html(r.event.no||"—")+'<small>'+html(r.event.id===specialEventId?"Selected event":"Other event")+'</small></td>'+
+   '<td><strong>'+html(r.name)+'</strong><small>'+html(r.category+" · "+r.session+(r.course?" · "+r.course:""))+'</small><small>'+html(r.description)+'</small></td>'+
+   '<td>'+flag(r.status)+(r.opsNote?'<small>'+html(r.opsNote)+'</small>':"")+mapped+'</td>'+
+   '<td>'+html(direct)+'</td><td>'+(ops?button("Ops review","special-review",r.event.id+"|"+r.id):"View status")+'</td></tr>';
+ }).join("");
+ return controls+formPanel+
+  '<section class="panel"><h2>'+(ops?"Operations review queue":"Requests for selected event")+
+  ' <small>· '+requests.length+'</small></h2>'+
+  '<p class="muted">Review, match an existing master, or create/update Products or the Recipe Book before marking beverage requests PO-ready. Food items require Menu Studio review and allergen verification.</p>'+
+  table(["Event","Requested item","Progress","Master destination","Action"],rows||empty("No requests match this filter.",5))+
+  (ops?'<div class="tools">'+button("Open Recipe Book","special-recipes")+button("Open Product Administration","special-products")+button("Open Menu Studio for food","special-menu-studio")+'</div>':"")+'</section>';
+}
+async function submitSpecialRequest(form){
+ const e=event(specialEventId);
+ if(!e||!canEditEvent(e))throw Error("You cannot submit requests for this event.");
+ const d=new FormData(form),entry=Object.fromEntries([...d].map(([k,v])=>[k,String(v)]));
+ await api("/api/planning/menu-requests",{revision,eventId:e.id,...entry},"POST");
+ load(await api(),state.selected);render();say("Item submitted to Operations for review.");
+ changes?.postMessage("planning-updated");
+}
+function reviewSpecialRequest(e,requestId){
+ if(role!=="OPM")return;
+ const r=(e?.menuRequests||[]).find(x=>x.id===requestId);
+ if(!r)return;
+ const actions=[
+  ["needs-details","Request more details"],["master-update","Create or update master"],...(r.category==="Food"?[["send-to-menu-studio","Send to Menu Studio review"]]:[["verify","Confirm mapped master / PO-ready"]]),["reject","Reject request"]
+ ];
+ const type=r.category==="Food"?"Menu Studio dish":r.category==="Drink"?"Product":"Recipe";
+ form("Ops review · "+r.name,
+  '<div class="panel"><strong>'+html(r.category+' · '+r.session)+'</strong><p>'+html(r.description)+'</p>'+
+  '<p>Requested by: '+html(r.source)+' · Current: '+html(r.status)+'</p>'+
+  (r.allergenNote?'<p><strong>Unverified dietary note:</strong> '+html(r.allergenNote)+'</p>':"")+'</div>'+
+  fields(select("decision","Decision",actions,"master-update")+
+   select("masterType","Map to",[["","Not mapped"],["Product","Product ID"],["Recipe","Drinks Recipe Book"]],type==="Menu Studio dish"?"":type)+
+   field("masterRef",r.category==="Drink"?"Verified Product ID":r.category==="Food"?"Menu Studio reference (future)":"Exact Recipe Book name",r.masterRef||"","text",'maxlength="120"'))+
+  '<label>Ops decision / preparation note<textarea name="note" rows="3" maxlength="600" placeholder="Required for deferrals, master updates or rejection"></textarea></label>'+
+  '<p class="muted">A verified Product ID or existing Recipe Book recipe must exist in the master before a drink is marked PO-ready. Food follows Menu Studio approval separately. No supplier order will be created here.</p>',
+  async data=>{
+   const payload={revision,eventId:e.id,requestRevision:r.revision,decision:val(data,"decision"),
+    masterType:val(data,"masterType"),masterRef:val(data,"masterRef"),note:val(data,"note")};
+   await api("/api/planning/menu-requests/"+encodeURIComponent(r.id),payload,"PATCH");
+   load(await api(),state.selected);close();tab="Special Requests";render();say("Operations review recorded.");
+   changes?.postMessage("planning-updated");
+  },{save:"Record Ops decision"});
+}
 function planViewV2() {
   const p=plan(),active=viewPeriod(),periodEvents=filteredPeriodEvents(active),es=sortPlanningEvents(visiblePlanEvents(periodEvents));
   return `<div class="bar"><h1>${PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
@@ -1126,7 +1468,7 @@ function planViewV2() {
   ${PMode!=="week"||browse?'<p class="muted">Dashboard view is for planning. Printing retains the full planning table.</p>':""}
    ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),rows=periodEvents.filter(e=>e.date.startsWith(key)),pax=rows.reduce((n,e)=>n+e.sessions.reduce((a,x)=>a+Number(x.pax||0),0),0);return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${rows.length}</b><span>events</span><small>${hour(pax)} guests</small></div>`;}).join("")}</section>`:""}
   ${planningDashboard(es,active)}
-  <div class="planning-print-source">${table(["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice","Furniture"],es.map(e=>{
+  <div class="${planDetailView==="overview"?"planning-print-source":"planning-detail-grid"}">${table(["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice","Furniture"],es.map(e=>{
     const s=statusRow(e,byId(state.plans,e.planId)||p),v=E.venueFor(state,e),other=e.planId!==p.id;
     const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
     const actual=e.waiterShifts?.length?result.actual/60:null,staffRec=M.staffingSuggestions(state,e);
@@ -1293,7 +1635,7 @@ function drinkPackages(e) {
     return;
   }
   const deleted=e.po?.status==="Deleted";
-  const actions=deleted?'<p class="notice warning">Restore the linked draft in Stored POs before reopening it.</p>':e.po?`<div class="actions">${button("Open saved PO as-is","po",e.id)}${e.po.status==="Draft"?button("Confirm current PO for Unit","unit-confirm",e.id):""}</div>`:"";
+  const actions=deleted?'<p class="notice warning">Restore the linked draft in Stored POs before reopening it.</p>':e.po?`<div class="actions">${button("Open saved PO as-is","po-saved",e.id)}${e.po.status==="Draft"?button("Confirm current PO for Unit","unit-confirm",e.id):""}</div>`:"";
   form(title,text+actions+
     table(["Session","Drinks package","Alcohol Package"],slots.map((k,i)=>`<tr>${td(html(k))}${td(k==="Reception"?"Choose recipes in Build PO":`<select name="pkg${i}" aria-label="${html(k)} drinks">${options(levels,selected(k).base)}</select>`)}
      ${td(`<input name="alc${i}" aria-label="${html(k)} alcohol" type="checkbox" ${selected(k).alcohol?"checked":""}>`)}</tr>`).join(""))+
@@ -1303,7 +1645,7 @@ function drinkPackages(e) {
     '<p class="muted">Choose the packages, then save and open Build PO with the event details and selections filled in. Breakfast and Lunch share a package. Choose individual drinks and service options in Build PO. Opening the builder does not save or send a PO. Supplier and order status are planning records only.</p>',async(f,submitter)=>{
       const order=val(f,"order"),supplier=val(f,"supplier");
       if(["Order sent","Confirmed"].includes(order)&&!supplier)throw Error("Choose a drinks supplier before marking the order sent or confirmed.");
-      e.drinkPackages=Object.fromEntries(slots.map((k,i)=>[k,{base:k==="Reception"?"No drinks":val(f,"pkg"+i),alcohol:f.has("alc"+i)}]));
+      e.drinkPackages={...(e.drinkPackages||{}),...Object.fromEntries(slots.map((k,i)=>[k,{...(e.drinkPackages?.[k]||{}),base:k==="Reception"?(e.drinkPackages?.Reception?.base||"No drinks"):val(f,"pkg"+i),alcohol:f.has("alc"+i)}]))};
       e.drinkSupplier=supplier;e.drinkOrder=order;
       if(allowed("unit:manage")){
         const extras=readExtraRows(f);
@@ -1617,7 +1959,7 @@ function printWeeklyPO(only=null){
 function poList(){
   const p=plan(),list=E.eventList(state,p);
   return `<div class="bar"><h1>Build Drinks PO</h1><div class="tools"><a class="workspace-link" href="/?workspace=build">New PO without a planning event</a>${button("Print all saved weekly POs","print-weekly-po")}</div></div><p>${html(range(p))} · All calculations, overrides and supplier exports use the existing PO builder.</p>`+
-    table(["Date","Event","Status","Open"],list.map(e=>`<tr>${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}${td(flag(e.po?.status||"Not created"))}${td(button("Review packages","drinks-package",e.id))}</tr>`).join("")||empty("No events in this period.",4));
+    table(["Date","Event","Status","Open"],list.map(e=>`<tr>${td(html(dateText(e.date)))}${td(html(eventLabel(e)))}${td(flag(e.po?.status||"Not created"))}${td((allowed("po:view")||editOwn(e)&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Build Drinks PO","po",e.id):"Not permitted")+(canEditEvent(e)?button("Edit packages","event-packages",e.id):""))}</tr>`).join("")||empty("No events in this period.",4));
 }
 async function loadStandalone(){
  if(!cfg.standaloneCCLG)return;
@@ -1632,7 +1974,13 @@ function openEventOrder(e,kind="CCLG"){
  const duplicateCategory=kind==="Furniture"?"Furniture":"Linen";
  const lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]===duplicateCategory);
  if(lettered&&!window.confirm("This event already has "+duplicateCategory.toLowerCase()+" on another PO. Review quantities to avoid ordering twice. Continue?"))return;
- import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({kind,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,show,host:$,save:async order=>{
+ const venue=E.venueFor(state,e);
+ const contact=byId(state.people,e.dayContactId||e.plannerId);
+ // One canonical Planning/Event Sheet context powers all linked procurement POs.
+ // Existing saved PO logistics still take precedence over these safe defaults.
+ const linkedEvent={...e,cclg:e[key],dayName:e.dayName||contact?.name||"",dayPhone:e.dayPhone||contact?.phone||"",
+  deliveryAddress:e.deliveryAddress||venue?.address||venue?.location||""};
+ import("./cclg-ui.mjs").then(({openCCLG})=>openCCLG({kind,event:linkedEvent,venue,products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,formulaRules:state.cclgRules,show,host:$,save:async order=>{
   const before=JSON.stringify(e[key]?.routingUpdates||[]);e[key]=order;
   const ok=await store(kind+" PO saved for "+eventLabel(e));
   if(ok&&before!==JSON.stringify(event(e.id)?.[key]?.routingUpdates||[]))say(kind+" routing changed after save. Tell Operations to replace affected lists and review supplier updates.");
@@ -1795,13 +2143,15 @@ function resizePlanningColumns(){
  }
 }
 function render() {
-  const menus=[["Plan","Planning Sheet"],["Staffing","Staffing"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
+  const menus=[["Plan","Planning Sheet"],["Staffing","Staffing"],["Packages","Drinks Packages"],["Special Requests","Special Requests"],["Report","Report"],...(allowed("unit:manage")?[["Build","Drinks PO"],["CCLG","CCLG PO"],["Linen","Linen PO"],["Furniture","Furniture PO"],["Ice","Ice PO"],["Stored","Stored POs"],["Stock","Stock & orders"],["Dispatch","From Unit"],["Recipes","Recipe Book"],["Admin","Admin Settings"]]:[])];
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   if(tab!=="Plan")$("inline-event-editor")?.remove();
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Packages"?drinksPackageWorkspace():tab==="Special Requests"?specialRequestsView():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
+  if(tab==="Packages"&&!packageProductsLoaded&&!packageProductsLoading)loadPackageProducts();
+  if(tab==="Packages"&&packageEventId&&invitesFor!==packageEventId&&!inviteBusy)loadPackageInvites();
   if(tab==="CCLG formulas")compareFormula();
 }
 let draggedPlanningEvent="";
@@ -1832,12 +2182,20 @@ host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
   const op=b.dataset.op, [id,sub]=String(b.dataset.id||"").split("|"), e=event(id);
   switch(op){
+   case "package-section":if(["soft","alcohol"].includes(id)){packageSection=id;render();}break;
+   case "add-table-drink":if(tab==="Packages"&&packageSection==="soft"&&canEditEvent(event(packageEventId)))$("package-table-rows")?.insertAdjacentHTML("beforeend",tableDrinkEditorRow());break;
+   case "remove-table-drink":{const n=ev.target.closest("[data-table-drink-row]");if(n&&canEditEvent(event(packageEventId)))n.remove();}break;
+   case "refresh-package-products":packageProductsLoaded=false;packageProducts=[];loadPackageProducts();break;
+   case "send-package-invite":createPackageInvite();break;
+   case "review-package-invite":reviewPackageInvite(id);break;
+   case "revoke-package-invite":revokePackageInvite(id);break;
+   case "copy-package-link":if(latestShareLink)navigator.clipboard.writeText(latestShareLink).then(()=>say("Client link copied.")).catch(()=>say("Copy the link from the text box."));break;
    case "plan-detail":if(["overview","staffing","orders"].includes(id)){planDetailView=id;render();}break;
     case "move-week":{const i=state.plans.findIndex(x=>x.id===state.selected),next=state.plans[i+Number(id)];if(next){state.selected=next.id;month=next.start.slice(0,7);year=month.slice(0,4);render();}break;}
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";render();}break;
    case "cclg-rule-pick":formulaScope.item=id;render();break;
    case "cclg-rule-reset":{const next={...state.cclgRules};delete next[formulaKey()];state.cclgRules=next;store("Built-in CCLG rule restored.",false);break;}
-   case "tab":if(!["Plan","Report","Staffing"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
+   case "tab":if(!["Plan","Report","Staffing","Packages","Special Requests"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
    case "close":close();break;
    case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
@@ -1855,6 +2213,12 @@ host.addEventListener("click",ev=>{
    case "cclg":if(e)openEventOrder(e);break;
    case "menu-studio":if(e)sendEventToMenuStudio(e);break;
    case "event":if(e)eventDetails(e);break;
+   case "event-packages":if(e){packageEventId=e.id;packageSession="Dinner";packageSection="soft";softPreviewBase="";alcoholPreviewTier=null;close();tab="Packages";render();cfg.onPlanningTab?.("Packages");}break;
+   case "event-special":if(e){specialEventId=e.id;specialStatus="All";close();tab="Special Requests";render();cfg.onPlanningTab?.("Special Requests");}break;
+   case "special-review":if(e)reviewSpecialRequest(e,sub);break;
+   case "special-recipes":location.href="/?workspace=recipes";break;
+   case "special-products":location.href="/?workspace=admin";break;
+   case "special-menu-studio":location.href="https://menustudio.arunkumarnkl.workers.dev/";break;
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
    case "add-extra":$("extra-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
@@ -1889,6 +2253,7 @@ host.addEventListener("click",ev=>{
     store("Staff contact removed.");break;
    }
    case "edit-register":registerEdit(id,sub);break;
+   case "po-saved":if(e)po(e,{openSaved:true});break;
    case "po":if(e)po(e);break;
    case "unit-confirm":if(e&&allowed("unit:manage")&&e.po?.status==="Draft"){
      e.readyRevision=e.po.revision;e.readyStamp=e.inputStamp;E.markChange(e,false);
@@ -1933,6 +2298,17 @@ host.addEventListener("click",ev=>{
 });
 host.addEventListener("input",ev=>{if(ev.target.closest("#cclg-formula-settings"))compareFormula();});
 host.addEventListener("change",ev=>{
+ if(ev.target?.dataset?.specialEvent){specialEventId=ev.target.value;render();return;}
+ if(ev.target?.dataset?.specialStatus){specialStatus=ev.target.value;render();return;}
+ const context=ev.target?.dataset?.packageContext;
+ if(context&&tab==="Packages"){
+  if(context==="event"){packageEventId=ev.target.value;packageSession="Dinner";softPreviewBase="";alcoholPreviewTier=null;invitesFor="";}
+  if(context==="session"){packageSession=ev.target.value;softPreviewBase="";alcoholPreviewTier=null;}
+  if(context==="soft-base")softPreviewBase=ev.target.value;
+  if(context==="tier")alcoholPreviewTier=ev.target.value;
+  render();return;
+ }
+
   if(["extraItem","extraTypeSku"].includes(ev.target?.name))syncExtraType(ev.target.closest(".unit-extra-row"),ev.target.name==="extraItem");
  if(ev.target.name==="samplePack")compareFormula();
  const type=ev.target.dataset.formulaScope;if(!type)return;
@@ -1942,6 +2318,13 @@ host.addEventListener("change",ev=>{
 });
 host.addEventListener("submit",ev=>{
   const f=ev.target;
+  if(f.id==="special-request-form"){ev.preventDefault();if(busy)return;Promise.resolve(submitSpecialRequest(f)).catch(e=>say(e.message));return;}
+  if(f.id==="drinks-package-form"){
+   ev.preventDefault();if(busy)return;
+   try{Promise.resolve(saveDrinksPackageDraft(f)).catch(e=>say(e.message));}
+   catch(e){say(e.message);}
+   return;
+  }
   if(f.id==="cclg-formula-settings"){
    ev.preventDefault();if(busy||!allowed("plan:manage"))return;
    const data=new FormData(f);
@@ -2012,9 +2395,9 @@ return {
   close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
  async openTab(next,selectedPlan){
-  const allowedTabs=["Plan","Report","Staffing","Build","CCLG","Linen","Furniture","Ice","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
+  const allowedTabs=["Plan","Report","Staffing","Packages","Special Requests","Build","CCLG","Linen","Furniture","Ice","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
   if(!allowedTabs.includes(next))throw Error("Unknown Planning view.");
-  if(!["Plan","Report","Staffing"].includes(next)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
+  if(!["Plan","Report","Staffing","Packages","Special Requests"].includes(next)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
   close();if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){

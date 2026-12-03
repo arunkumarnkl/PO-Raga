@@ -524,3 +524,90 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .planning-week-lane>.planning-day-group{margin-top:7px}
 @media(max-width:760px){.planning-day-heading{flex-wrap:wrap}.planning-day-table{min-width:690px}}
 @media print{.planning-day-group,.planning-day-table{display:none!important}}
+
+
+/* Dedicated Drinks Packages · neutral compact reference workspace */
+.package-view-nav{display:flex;gap:7px;flex-wrap:wrap;border-bottom:1px solid #d7d7d7;padding:0 0 8px;margin:4px 0 9px}
+.package-view-nav button{min-height:30px;padding:5px 11px;font-size:12px}
+.package-scope{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;border:1px solid #d6d6d6;border-radius:6px;background:#fff;padding:9px;margin-bottom:9px}
+.package-scope label{font-size:11px;font-weight:600;display:grid;gap:3px;min-width:0;color:#111}
+.package-scope select{font-size:12px;min-height:30px;min-width:0;max-width:100%;padding:4px 6px;color:#111}
+.package-scope-help{grid-column:1/-1;color:#444;font-size:11px;line-height:1.4}
+.drinks-package-form{border:1px solid #d8d8d8;border-radius:6px;background:#fff;padding:10px;display:grid;gap:10px;color:#111}
+.package-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:7px}
+.package-mode-card{display:flex;align-items:flex-start;gap:8px;border:1px solid #ccc;border-radius:5px;background:#fff;padding:9px;min-width:0;cursor:pointer}
+.package-mode-card:has(input:checked){border-color:#505050;box-shadow:inset 0 0 0 1px #505050}
+.package-mode-card input{margin:2px 0 0;flex:0 0 auto;accent-color:#222}
+.package-mode-card span{display:grid;gap:4px;min-width:0}
+.package-mode-card strong{font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.package-mode-card small{font-size:10px;line-height:1.4;color:#555;overflow-wrap:anywhere}
+.package-tier-summary,.package-note,.package-linked-preview{border:1px solid #dedede;background:#fafafa;border-radius:5px;padding:8px 10px;font-size:11px;line-height:1.4}
+.package-tier-summary strong,.package-linked-preview h3{font-size:13px;color:#111}
+.package-limit-row{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.package-limit-row span{background:#fff;border:1px solid #d5d5d5;border-radius:3px;padding:3px 5px;font-size:10px;color:#333}
+.package-group{border:1px solid #d4d4d4;border-radius:5px;min-width:0;padding:8px}
+.package-group legend{font-size:12px;font-weight:700;padding:0 5px;color:#111}
+.package-group legend small{font-size:10px;font-weight:400;color:#555}
+.package-option-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:4px 9px}
+.package-option{display:flex;align-items:center;gap:5px;min-width:0;font-size:11px;line-height:1.25;padding:3px 4px;border-radius:4px;color:#111}
+.package-option input{margin:0;flex:0 0 auto;accent-color:#222}
+.package-option span{min-width:0;overflow-wrap:anywhere}
+.package-option:hover{background:#f6f6f6}
+.package-cocktail-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.package-cocktail-inputs label,.package-editor-footer label{font-size:11px;display:grid;gap:4px;color:#111;min-width:0}
+.package-cocktail-inputs input,.package-editor-footer input{width:100%;min-width:0;font-size:12px;min-height:30px;padding:5px 7px;color:#111}
+.package-editor-footer{border-top:1px solid #ddd;padding-top:9px;display:grid;gap:7px}
+.package-editor-footer button{font-size:11px;padding:6px 9px;min-height:30px}
+.package-linked-preview{margin-top:9px;background:#fff}
+.package-linked-preview p{margin:4px 0}
+@media(max-width:850px){.package-scope{grid-template-columns:1fr}.package-cocktail-inputs{grid-template-columns:1fr}}
+@media print{.package-view-nav,.package-editor-footer{display:none!important}}
+
+
+/* Special Requests intake and Ops queue (compact, no changes to approved print tables) */
+.special-request-editor h3{margin:0;font-size:14px;color:#111}
+.special-request-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.special-request-fields label,.special-request-long{display:grid;gap:4px;min-width:0;font-size:11px;color:#111}
+.special-request-fields input,.special-request-fields select,.special-request-long textarea{box-sizing:border-box;min-width:0;width:100%;max-width:100%;font-size:12px;line-height:1.4;padding:5px 7px;color:#111;background:#fff}
+.special-request-fields input,.special-request-fields select{height:30px;min-height:30px}
+.special-request-long textarea{resize:vertical}
+.special-request-editor .tools{margin:0;justify-content:flex-end}
+.special-request-editor .tools button{font-size:11px;min-height:30px;padding:5px 10px}
+#screen .panel table td small{display:block;color:#555;font-size:10px;line-height:1.35;margin-top:3px;overflow-wrap:anywhere}
+@media(max-width:850px){.special-request-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){.special-request-fields{grid-template-columns:1fr}}
+
+
+/* Shared compact cell-editing treatment for Planning, Event Sheet, CCLG,
+   Linen, Furniture, Ice, staffing, stock and administration. Screen only. */
+@media screen{
+  :host :is(#screen,#cclg-work,#planning-dialog) table td:has(:is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),select)){
+    position:relative;box-sizing:border-box;min-width:0;padding:2px 5px!important;
+    border-right:1px solid #d6d9de;border-bottom:1px solid #d6d9de;
+    background:#fff;color:#111;vertical-align:middle;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),select){
+    box-sizing:border-box!important;display:block;width:100%!important;min-width:0!important;max-width:100%!important;
+    margin:0!important;padding:3px 5px!important;height:28px;min-height:28px;
+    border:0!important;border-radius:0!important;box-shadow:none!important;
+    background:transparent!important;color:#111!important;font-size:11px;line-height:1.25;
+    overflow:hidden;text-overflow:ellipsis;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td input[type="number"]{
+    width:100%!important;min-width:0!important;max-width:100%!important;
+    text-align:right;font-variant-numeric:tabular-nums;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td:focus-within{
+    outline:2px solid #2468c7;outline-offset:-2px;background:#f7faff;z-index:2;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td :is(input,select):focus{
+    outline:0!important;box-shadow:none!important;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td :is(input,select):invalid{
+    color:#a32323!important;text-decoration:underline dotted #a32323;
+  }
+  :host :is(#screen,#cclg-work,#planning-dialog) table td:has(:is(input,select):disabled){background:#f8f8f8}
+  @media(max-width:650px){
+    :host :is(#screen,#cclg-work,#planning-dialog) table td :is(input:not([type="checkbox"]),select){min-height:36px;height:36px}
+  }
+}

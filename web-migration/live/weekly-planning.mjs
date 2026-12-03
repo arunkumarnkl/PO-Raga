@@ -3,10 +3,12 @@ import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute} from "./planning-mail.mjs";
 import {can} from "./public/permissions.mjs";
 import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef,poLocations,warehouseSource,routingChanges,unitInventoryCatalog,isUnitEquipmentProduct} from "./warehouse-items.mjs";
+import {normalisePackageEntry,packageProductCategoryAllowed} from "./public/drinks-package-rules.mjs";
+import {newMenuRequest,reviewMenuRequest,isPOReadyRequest} from "./public/menu-request-rules.mjs";
 import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
-import {indexIngredients,records,displayCategory,routingPacks} from "./po-engine.mjs";
+import {indexIngredients,records,displayCategory,routingPacks,recipeMatrix} from "./po-engine.mjs";
 import {venueProfile,VENUE_FACILITIES} from "./venue-profile.mjs";
 import {sha256Hex} from "./auth.mjs";
 const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
@@ -97,9 +99,29 @@ function cleanEvent(raw,old,admin,workflow,masters){
  };
  const x=dict(raw),s=dict(x.staffing),c=dict(x.calc),b=dict(x.bookings);
  const extras=ys=>array(ys,120).map(y=>({itemId:key(y.itemId),qty:q(y.qty),hall:txt(y.hall,65),variant:txt(y.variant,60)})).filter(y=>y.qty);
- const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>[
-  select(k,["Breakfast + Lunch",...sessions]),{base:select(v.base,["No drinks","Soft Drink Package","Table Drink Package"]),alcohol:v.alcohol===true}
- ]));
+ const newPackages=x.drinkPackages==null?null:Object.fromEntries(Object.entries(dict(x.drinkPackages)).map(([k,v])=>{
+  const packageSession=select(k,["Breakfast + Lunch",...sessions]),entry=normalisePackageEntry(v,packageSession);
+  for(const [key,id] of Object.entries(entry.selectedProductIds||{})){
+   const master=masters.ingredients?.[id],group=key.split("|")[0];
+   if(!master||!packageProductCategoryAllowed(group,displayCategory(master)))bad("Package option Product ID does not belong to the required drink category.");
+  }
+  for(const extra of entry.tableAdditions){
+   if(!extra.productId)continue; // Retain unmapped draft notes but never treat them as PO demand.
+   const master=masters.ingredients?.[extra.productId];
+   if(!master||displayCategory(master)!==extra.category)bad("Extra table drink Product ID/category is not valid. Review the Products mapping.");
+  }
+  return [packageSession,entry];
+ }));
+ // Protect verified package approvals from client-authored event payloads.
+ // Keep an approval only for exactly the reviewed selection and product mappings.
+ const approvedPackageFields=p=>JSON.stringify([p?.base,p?.alcohol,p?.tier,p?.selected||{},p?.selectedProductIds||{},
+  p?.cocktails||[],p?.mocktails||[],p?.tableAdditions||[],p?.notes||""]);
+ if(newPackages)for(const [session,entry] of Object.entries(newPackages)){
+  const prior=old?.drinkPackages?.[session],decision=prior?.approval;
+  if(!decision)continue;
+  if(approvedPackageFields(prior)===approvedPackageFields(entry))entry.approval=decision;
+  else entry.approval={status:"Needs review",priorApprovalAt:decision.at||0,priorReviewId:decision.inviteId||""};
+ }
  const cleanShifts=(rows,label)=>array(rows,50).map(row=>{
    const shift={label:txt(row.label,65)||label,count:q(row.count,1000),start:txt(row.start,5),end:txt(row.end,5),...(row.agencyId?{agencyId:optionalKey(row.agencyId)}:{})};
    const input=row.breakMinutes==null?{...shift,breakStart:txt(row.breakStart,5),breakEnd:txt(row.breakEnd,5)}:{...shift,breakMinutes:row.breakMinutes};
@@ -130,6 +152,8 @@ function cleanEvent(raw,old,admin,workflow,masters){
   calc:Object.fromEntries(Object.entries(c).flatMap(([k,v])=>/^[a-zA-Z]{1,32}$/.test(k)&&["number","boolean","string"].includes(typeof v)?[[k,typeof v==="string"?txt(v,32):typeof v==="number"?dec(v):v]]:[]).slice(0,40)),
   bookings:Object.fromEntries(E.BOOKING_TYPES.map(k=>[k,{status:(!b[k]?.userSet&&b[k]?.status==="Not required")?"Not required":status("booking",b[k]?.status,old?.bookings?.[k]?.userSet?old.bookings[k].status:M.bookingDefault(masters,x,k),"Not required"),supplier:txt(b[k]?.supplier,160),userSet:b[k]?.userSet===true,...(k==="Ice"?{unitQty:q(b[k]?.unitQty,100000)}:{}),...(k==="Linen"?{supplierOverridden:b[k]?.supplierOverridden===false?false:b[k]?.supplierOverridden===true?true:!!(old?.bookings?.Linen?.supplier&&old?.bookings?.Linen?.supplier!==old?.bookings?.CCG?.supplier)}:{})}])),
   drinkPackages:Object.hasOwn(x,"drinkPackages")?newPackages:old?.drinkPackages||null,
+  // Menu requests are exclusively written by /api/planning/menu-requests, never through general event mutations.
+  menuRequests:old?.menuRequests||[],
   drinkOrder:admin?status("order",x.drinkOrder,old?.drinkOrder,"To order"):old?.drinkOrder||"To order",drinkSupplier:admin?txt(x.drinkSupplier,160):old?.drinkSupplier||"",
   dispatch:admin?select(x.dispatch,dispatchStates):old?.dispatch||"To prepare",readyRevision:admin?q(x.readyRevision):old?.readyRevision||0,
   readyStamp:admin?txt(x.readyStamp,64):old?.readyStamp||"",printFingerprint:admin?txt(x.printFingerprint,64):old?.printFingerprint||""
@@ -417,13 +441,13 @@ function syncPOEvent(event,plan,venue,create=false){
  const combined=breakfast&&lunch&&breakfast!==lunch&&Number(plan.guests?.Breakfast)>0&&Number(plan.guests?.Lunch)>0?null:breakfast||lunch;
  event.drinkPackages=dict(event.drinkPackages);
  if(combined!==null&&combined!==undefined){
-  event.drinkPackages["Breakfast + Lunch"]={base:poPackageBase(combined),alcohol:false};
+  event.drinkPackages["Breakfast + Lunch"]={...(event.drinkPackages["Breakfast + Lunch"]||{}),base:poPackageBase(combined),alcohol:false};
  }
  if(modes.Dinner!==undefined){
-  event.drinkPackages.Dinner={base:poPackageBase(modes.Dinner),alcohol:plan.alcoholPackage===true};
+  event.drinkPackages.Dinner={...(event.drinkPackages.Dinner||{}),base:poPackageBase(modes.Dinner),alcohol:plan.alcoholPackage===true};
  }
  if(plan.alcoholPackage===true){
-  if(event.sessions.some(s=>matchText(s.name)==="reception"))event.drinkPackages.Reception={base:event.drinkPackages.Reception?.base||"No drinks",alcohol:true};
+  if(event.sessions.some(s=>matchText(s.name)==="reception"))event.drinkPackages.Reception={...(event.drinkPackages.Reception||{}),base:event.drinkPackages.Reception?.base||"No drinks",alcohol:true};
   else if(event.sessions.some(s=>matchText(s.name)==="dinner"))event.drinkPackages.Dinner={base:event.drinkPackages.Dinner?.base||"No drinks",alcohol:true};
  }
  if(plan.alcoholPackage===false){
@@ -579,6 +603,61 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  const cclgPath=u.pathname.match(/^\/api\/planning\/cclg(?:\/([a-z0-9-]{1,64})(\/mail)?)?$/i);
  if(cclgPath)return standaloneCCLG(request,env,session,access,cclgPath);
  if(!access.role||!can(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+ // Client self-service will use the future scoped Event Workspace link.
+ // This route is for authenticated planner submissions and Ops-only decisions.
+ const requestPath=u.pathname.match(/^\/api\/planning\/menu-requests(?:\/([a-z0-9-]{1,80}))?$/i);
+ if(requestPath){
+  if(!["POST","PATCH"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+  if(method==="POST"&&(!can(session,"planning","edit")||!["Planner","OPM","GM"].includes(access.role)))
+   return fail("ROLE_FORBIDDEN",403);
+  if(method==="PATCH"&&(access.role!=="OPM"||!can(session,"planning","edit")))
+   return fail("ROLE_FORBIDDEN",403);
+  let input;
+  try{const body=await request.text();if(body.length>8000)return fail("REQUEST_TOO_LARGE",413);input=JSON.parse(body);}
+  catch{return fail("INVALID_REQUEST",422);}
+  const rec=await stored(db);
+  if(input?.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+  const event=rec.data.events.find(x=>x.id===input.eventId);
+  if(!event||access.role==="Planner"&&!plannerOwnsEvent(session,event))return fail("PLANNING_EVENT_NOT_FOUND",404);
+  const existing=event.menuRequests||[];
+  if(existing.length>=80&&method==="POST")return fail("TOO_MANY_REQUESTS",422);
+  try{
+   const at=Math.floor(Date.now()/1000),audit=existing.slice();
+   if(method==="POST"){
+    if(requestPath[1])return fail("INVALID_REQUEST",422);
+    const id="req-"+crypto.randomUUID();
+    audit.push(newMenuRequest(input,{id,actorId:session.id,at,eventSessions:event.sessions||[]}));
+   }else{
+    const current=existing.find(x=>x.id===requestPath[1]);
+    if(!current||current.revision!==input.requestRevision)return fail("MENU_REQUEST_REVISION_CONFLICT",409);
+    const masters=await masterData(db);
+    const recipes=await db.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='recipe'").first();
+    const parsed=recipes?.payload?JSON.parse(recipes.payload):[];
+    const catalogue=recipeMatrix(parsed,masters.ingredients).recipes;
+    const chosen=reviewMenuRequest(current,input,{actorId:session.id,at,
+      productExists:id=>Boolean(masters.ingredients[id]&&
+        ["Water","Juices","Soft Drinks","Mixers","Beer","Wines","Spirits","Tequila","Liqueur","Sparkling Wine / Champagne","Others"].includes(displayCategory(masters.ingredients[id]))),
+      recipeExists:name=>catalogue.some(r=>r.name.toLowerCase()===name.toLowerCase()&&r.ingredients.length>0)});
+    audit.splice(existing.findIndex(x=>x.id===current.id),1,chosen);
+   }
+   const data={...rec.data,events:rec.data.events.map(x=>x.id===event.id?{...x,menuRequests:audit}:x)};
+   const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
+   if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
+   const masters=await masterData(db);
+   return json({ok:true,revision:rec.revision+1,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+  }catch(error){return fail(error.message||"INVALID_MENU_REQUEST",422);}
+ }
+ if(u.pathname==="/api/planning/drink-products"){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  if(!can(session,"planning","edit")&&!can(session,"orders"))return fail("ROLE_FORBIDDEN",403);
+  const masters=await masterData(db);
+  const allowed=new Set(["Water","Juices","Soft Drinks","Mixers","Beer","Wines","Spirits","Tequila","Liqueur","Sparkling Wine / Champagne"]);
+  const products=Object.entries(masters.ingredients).filter(([id,item])=>/^\d{1,8}$/.test(id)&&allowed.has(displayCategory(item)))
+   .map(([id,item])=>({id,name:txt(item.item,150),category:displayCategory(item)}))
+   .sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)).slice(0,2500);
+  return json({ok:true,products});
+ }
+
  if(u.pathname==="/api/planning/mail"){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!can(session,"planning","edit")&&!can(session,"orders","edit"))return fail("ROLE_FORBIDDEN",403);
@@ -606,7 +685,8 @@ export async function planningRoute(request,env,session,csrfOkay,access){
       location:txt(input.newVenue.location,200),halls:[],hire:"",temporary:true,facilities:{}
     }:null;
     if(newVenue&&(!newVenue.id.startsWith("temp-")||[...masters.venues,...(rec.data.temporaryVenues||[])].some(v=>v.id===newVenue.id||M.norm(v.name)===M.norm(newVenue.name)&&M.norm(v.location||v.address)===M.norm(newVenue.location))))bad("Venue already exists or is invalid.");
-    if(![...masters.venues,...(rec.data.temporaryVenues||[]),...(newVenue?[newVenue]:[])].some(v=>v.id===raw.venueId))return fail("INVALID_EVENT");
+    const availableTemporary=temporaryFor(rec.data.temporaryVenues||[],visible);
+    if(![...masters.venues,...availableTemporary,...(newVenue?[newVenue]:[])].some(v=>v.id===raw.venueId))return fail("INVALID_EVENT");
     if(newVenue){if(newVenue.id!==raw.venueId)return fail("INVALID_EVENT");data.temporaryVenues=[...(rec.data.temporaryVenues||[]),newVenue];}
     const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     const venues=[...masters.venues,...(data.temporaryVenues||[])].map(v=>pickVenue(v,data));
@@ -643,7 +723,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(newVenue&&(!newVenue.id.startsWith("temp-")||[...masters.venues,...(rec.data.temporaryVenues||[])].some(v=>v.id===newVenue.id||M.norm(v.name)===M.norm(newVenue.name)&&M.norm(v.location||v.address)===M.norm(newVenue.location))))bad("Venue already exists or is invalid.");
     if(newVenue&&input.event.venueId!==newVenue.id)bad("Choose a matching new venue.");
     const temporary=[...(rec.data.temporaryVenues||[]),...(newVenue?[newVenue]:[])];
-    const venues=[...masters.venues,...temporaryFor(temporary,[...plannerEvents(rec.data.events,session),input.event])].map(v=>pickVenue(v,{...rec.data,temporaryVenues:temporary}));
+    const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues||[],plannerEvents(rec.data.events,session)),...(newVenue?[newVenue]:[])].map(v=>pickVenue(v,{...rec.data,temporaryVenues:temporary}));
     const assignedPlanner=old.plannerId;
     const plannerContact=masters.people.find(p=>p.id===assignedPlanner);
     const linkedContact={...input.event,dayContactId:assignedPlanner,dayName:plannerContact?.name||"",dayPhone:plannerContact?.phone||""};
@@ -730,7 +810,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   if(!can(session,"staffTiming","edit")){raw.state.staffRecords=rec.data.staffRecords;raw.state.teams=rec.data.teams;raw.state.staffMatrix=rec.data.staffMatrix;}
   raw.state.events=(raw.state.events||[]).map(e=>{
    const old=before.get(e.id),safe=staffingGuard(e,old,session);
-   if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture","ice"])safe[key]=old?.[key];
+   if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture","ice","drinkPackages"])safe[key]=old?.[key];
    return safe;
   });
   data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin,can(session,"planning","add"));

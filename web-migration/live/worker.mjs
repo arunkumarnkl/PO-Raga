@@ -5,7 +5,8 @@ import recipeAtlas2 from "./generated-recipe-assets-2.mjs";
 import recipeAtlas3 from "./generated-recipe-assets-3.mjs";
 import recipeAtlas4 from "./generated-recipe-assets-4.mjs";
 const recipeAtlases=[recipeAtlas0,recipeAtlas1,recipeAtlas2,recipeAtlas3,recipeAtlas4];
-import {planningAccess,planningRoute} from "./weekly-planning.mjs";
+import {planningAccess,planningRoute,plannerOwnsEvent} from "./weekly-planning.mjs";
+import {openPackageInvitation,clientPackageRoute,plannerPackageInviteRoute} from "./package-collaboration.mjs";
 import {PLANNING_ASSETS} from "./planning-embedded.mjs";
 import {EMBEDDED_ASSETS} from "./static-embedded.mjs";
 import {ROLES,usernameValid,passwordValid,sha256Hex,randomToken,hashPassword,verifyPassword,cookieValue,sameOrigin,secureSecretMatch,equalBytes} from "./auth.mjs";
@@ -254,6 +255,7 @@ async function route(request,env){
  if(!["GET","POST","PATCH","DELETE"].includes(method))return fault(405,"METHOD_NOT_ALLOWED");
  if(method!=="GET"&&!sameOrigin(request))return fault(403,"ORIGIN_CHECK_FAILED");
  if(path==="/api/setup/status"&&method==="GET")return json({ok:true,needsSetup:!(await installation(env.DB))});
+ if(path==="/api/client/drinks")return clientPackageRoute(request,env);
  if(path==="/api/setup/admin"&&method==="POST")return installAdmin(request,env);
  if(path==="/api/auth/login"&&method==="POST")return signIn(request,env);
  if(path==="/api/admin/email-config/google/callback"&&method==="GET")return googleMailCallback(request,env);
@@ -278,6 +280,10 @@ async function route(request,env){
  }
  const access=await planningAccess(env.DB,session);
  session.planningRole=access.role;
+ if(path==="/api/planning/package-invite"){
+  if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  return plannerPackageInviteRoute(request,env,session,access,plannerOwnsEvent);
+ }
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
  if(access.exclusive&&(method!=="GET"||!["/api/po/workspace-settings","/api/po/email-routing","/api/po/company-logo","/api/po/titles"].includes(path)))return fault(403,"ROLE_FORBIDDEN");
  if(path==="/api/po/email-routing"){
@@ -393,6 +399,7 @@ async function route(request,env){
 }
 export default {async fetch(request,env){
  const path=new URL(request.url).pathname;
+ if(/^\/e\/[A-Za-z0-9_-]{40,90}$/.test(path))return openPackageInvitation(request,env);
  if(!path.startsWith("/api/")){
   const asset=path==="/"?"/index.html":path;
   const generated=asset.match(/^\/recipe-photos\/generated\/(drink-\d{3}\.jpg)$/);
