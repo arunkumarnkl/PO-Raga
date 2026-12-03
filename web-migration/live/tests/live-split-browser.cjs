@@ -528,6 +528,10 @@ async function verifyPlanningHandoff(page,base){
  await page.getByLabel("Report period",{exact:true}).selectOption("week");
  await page.getByRole("button",{name:"Back to Planning Sheet",exact:true}).click();
  await openPurchaseTab(page,"open-cclg");
+ // Unified purchase navigation opens the PO queue. Explicitly start a standalone CCLG order.
+ const standaloneCCLG=page.locator('#planning-host .ops-queue-profiles [data-op="new-cclg"][data-id="CCLG"]');
+ await standaloneCCLG.waitFor({state:"visible"});
+ await standaloneCCLG.click();
  await agency.getByRole("heading",{name:"New CCLG PO",exact:true}).waitFor();
  await agency.getByLabel("Event name",{exact:true}).fill("Standalone browser order");
  await agency.getByLabel("Other venue",{exact:true}).fill("Example Hall");
