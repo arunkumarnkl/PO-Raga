@@ -444,6 +444,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.getByRole("button",{name:"Send this email",exact:true}).isDisabled(),true);
  await agency.getByRole("button",{name:"Close",exact:true}).click();
 
+ await page.goto(base+"/?workspace=planning");
  await page.getByRole("button",{name:"Staffing Details",exact:true}).click();
  await page.locator('[data-op="staff-calc"]').first().click();
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();
