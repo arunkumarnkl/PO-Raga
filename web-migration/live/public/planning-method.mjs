@@ -492,6 +492,15 @@ function staffingSuggestions(s,e,calculated=null){
   bar:{count:barCount,pax,basis:barCount==null?"":JSON.stringify([pax,matrix.barFirstGuests,matrix.barFirstCount,matrix.barSecondGuests,matrix.barSecondCount])}
  };
 }
+// Simulate using the same production functions and a synthetic isolated event.
+function previewStaffMatrix(raw={},sample={}){
+ const matrix=cleanStaffMatrix(raw),guests=Number(sample.guests),tables=Number(sample.tables),band=sample.band;
+ if(!Number.isSafeInteger(guests)||guests<1||guests>100000||!Number.isSafeInteger(tables)||tables<1||tables>10000||!["Regular","Premium"].includes(band))throw Error("Enter positive whole guest/table counts and a valid venue tier.");
+ const s={venues:[{id:"preview",band}],staffMatrix:matrix};
+ const e={venueId:"preview",sessions:[{name:"Breakfast",pax:guests},{name:"Lunch",pax:guests},{name:"Dinner",pax:guests}],calc:{tableService:true,tables},waiterShifts:[]};
+ const result=staffCalc(s,e),suggestions=staffingSuggestions(s,e,result);
+ return {rows:result.rows,bar:suggestions.bar.count,missing:result.missing};
+}
 function staffingReviewState(staff,recommendation,kind){
  const review=staff?.countReview?.[kind],count=E.staffCount(staff,staffingRoles[kind]);
  if(review?.source==="formula")return review.basis===recommendation.basis&&recommendation.count===count?"confirmed":"stale";
@@ -512,6 +521,6 @@ function suggestedShift(e,kind,count){
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);
