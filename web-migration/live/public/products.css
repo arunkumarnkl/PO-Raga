@@ -49,4 +49,14 @@
 .cclg-catalogue-table input[type=number]{max-width:86px}
 .cclg-catalogue-table td:last-child button+button{margin-left:4px}
 
-#admin-ingredient-editor tr.product-group-start td:nth-child(3){font-weight:600}#admin-ingredient-editor td.product-variant-name{padding-inline-start:14px;color:inherit;font-weight:400}
+#admin-ingredient-editor tr.product-group-start td.product-name-cell{font-weight:600}#admin-ingredient-editor td.product-variant-name{padding-inline-start:14px;color:inherit;font-weight:400}
+
+/* Keep catalogue columns readable on narrow mobile screens; scroll locally. */
+@media screen{
+ #admin-ingredient-editor .admin-directory{max-width:100%;overflow-x:auto}
+ #admin-ingredient-editor .admin-directory table{min-width:760px;table-layout:auto}
+ #admin-ingredient-editor .admin-directory :is(th,td){word-break:normal!important;overflow-wrap:normal!important}
+ #admin-ingredient-editor .admin-directory th{white-space:nowrap}
+ #admin-ingredient-editor .admin-directory td.product-name-cell{min-width:155px}
+ #admin-ingredient-editor .admin-directory td:last-child button{white-space:nowrap;min-width:40px}
+}
