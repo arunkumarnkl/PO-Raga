@@ -234,6 +234,41 @@ function cleanExtra(x){
  if(!Number.isSafeInteger(x.quantity*x.units*x.unitSalePence)||!Number.isSafeInteger(x.quantity*x.units*x.unitCostPence))return null;
  return {category:x.category,description:x.description.trim(),quantity:x.quantity,units:x.units,unitCostPence:x.unitCostPence,unitSalePence:x.unitSalePence,vatBasisPoints:x.vatBasisPoints,note:x.note||""};
 }
+export function kitchenWeekTotals(plan){
+ const out={chefs:0,porters:0,single:0,double:0,legacyHourly:0,unallocated:0};
+ for(const r of plan?.rows||[]){
+  if(r.cancelled||!Number.isSafeInteger(r.quantity)||r.quantity<1)continue;
+  if(r.role==="Chef")out.chefs+=r.quantity;else if(r.role==="Kitchen Porter")out.porters+=r.quantity;else continue;
+  if(r.payBasis==="hourly")out.legacyHourly+=r.quantity;
+  else if(r.shift==="Single")out.single+=r.quantity;else if(r.shift==="Double")out.double+=r.quantity;else out.unallocated+=r.quantity;
+ }
+ return out;
+}
+async function kitchenStaffingWeek(db,session,access,kitchen,week){
+ if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
+ const date=new Date(week+"T12:00:00Z");
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+date)||date.toISOString().slice(0,10)!==week||date.getUTCDay()!==1)return fail("INVALID_WEEK");
+ date.setUTCDate(date.getUTCDate()+7);const end=date.toISOString().slice(0,10);
+ const {data}=await state(db),lookup=await loadLookupMasters(db);
+ const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
+ const events=(data.events||[]).filter(e=>e.date>=week&&e.date<end&&allowedEvent(session,access,e,kitchen));
+ const rows=[];
+ for(let i=0;i<events.length;i+=50){
+  const ids=events.slice(i,i+50).map(e=>e.id),q=ids.map(()=>"?").join(",");
+  const [sheets,plans]=await Promise.all([db.prepare("SELECT event_id,status FROM ops_event_sheet WHERE event_id IN ("+q+")").bind(...ids).all(),db.prepare("SELECT event_id,status,payload,revision FROM r22_staffing_plans WHERE department='kitchen' AND event_id IN ("+q+")").bind(...ids).all()]);
+  const byId=new Map((plans.results||[]).map(r=>[r.event_id,r])),sheetStatus=new Map((sheets.results||[]).map(r=>[r.event_id,r.status]));
+  for(const e of events.slice(i,i+50)){
+   const saved=byId.get(e.id);
+   // Match the existing event-level Kitchen authorization. Admins can plan ahead.
+   if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)&&sheetStatus.get(e.id)!=="Final")continue;
+   let plan=null;
+   if(saved?.payload)plan=JSON.parse(saved.payload);
+   const m=evMeta(e,venues,people);
+   rows.push({id:e.id,date:m.date,venue:m.venue,title:m.title,planner:m.planner,sessions:m.sessions.map(s=>({name:s.name,pax:s.pax})),status:saved?.status||"Not planned",revision:saved?.revision||0,...kitchenWeekTotals(plan)});
+  }
+ }
+ return reply({ok:true,week,events:rows.sort((a,b)=>a.date.localeCompare(b.date)||a.venue.localeCompare(b.venue))});
+}
 async function overview(db,session,access,kitchen){
  const {data}=await state(db),lookup=await loadLookupMasters(db);
  const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
@@ -302,6 +337,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!["Finance","OPM"].includes(access.role)||!permitted(session,"pettyCash"))return fail("ROLE_FORBIDDEN",403);
   const rec=await state(db);
   return pettyCashRoute(request,db,session,rec.data.events||[],permitted(session,"pettyCash","edit"));
+ }
+ if(path==="/api/ops/kitchen/staffing-week"){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  return kitchenStaffingWeek(db,session,access,kitchen,new URL(request.url).searchParams.get("week")||"");
  }
  const kitchenMail=path.match(/^\/api\/ops\/department-staffing\/([a-z0-9-]{1,64})\/kitchen\/mail$/i);
  if(kitchenMail){

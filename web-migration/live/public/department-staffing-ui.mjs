@@ -63,7 +63,7 @@ function financeView(host,data,{call,endpoint,active}){
   save.onclick=()=>submit("draft");finish.onclick=()=>submit("finalise");host.append(save,finish,note);
  }
 }
-export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
+export async function mountDepartmentStaffing({host,eventId,mode,call,active,onSaved=()=>{}}){
  const endpoint="/api/ops/department-staffing/"+encodeURIComponent(eventId)+"/"+mode;
  const status=el("p","Loading staffing…");status.setAttribute("role","status");host.replaceChildren(status);
  let data;try{data=await call(endpoint);}catch(e){if(active())status.textContent=e.message;return;}
@@ -122,7 +122,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active}){
   if(value==="confirmed"&&!window.confirm("Confirm Kitchen staffing for this event?"))return;
   busy=true;draw();status.textContent="Saving…";
   try{const result=await call(endpoint,"POST",{expectedRevision:data.plan?.revision||0,planningRevision:data.planningRevision,status:value,rows,legacyAcknowledged:ack});
-   if(!active())return;data={...data,...result};rows=structuredClone(result.plan.rows);dirty=false;planStatus.textContent="Status: "+result.plan.status;status.textContent=["Kitchen staffing "+(value==="confirmed"?"confirmed.":"saved."),...(result.mailOutcomes||[]).map(x=>x.status+": "+x.message)].join(" | ");
+   if(!active())return;data={...data,...result};rows=structuredClone(result.plan.rows);dirty=false;planStatus.textContent="Status: "+result.plan.status;void Promise.resolve(onSaved(result.plan)).catch(()=>{});status.textContent=["Kitchen staffing "+(value==="confirmed"?"confirmed.":"saved."),...(result.mailOutcomes||[]).map(x=>x.status+": "+x.message)].join(" | ");
   }catch(e){if(active())status.textContent=e.message+" · Review before retrying.";}
   finally{busy=false;if(active())draw();}
  };
