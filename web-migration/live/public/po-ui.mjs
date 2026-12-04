@@ -594,7 +594,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    }
    if(row.warning){const note=el("small",row.warning);note.className="po-row-warning-text";ingredient.append(note);}
    const details=el("div");details.className="po-line-extra";
-   details.append(el("small",[row.id.startsWith("manual-")?"":row.id,row.category,row.priceMissing?"No price":"£"+Number(row.net||0).toFixed(2)].filter(Boolean).join(" · ")));
+   details.append(el("small",[row.category,row.priceMissing?"No price":"£"+Number(row.net||0).toFixed(2)].filter(Boolean).join(" · ")));
    if(row.routeParts?.length){
     const split=el("small",row.routeParts.map(x=>sourceLabel(x.source)+" · "+x.quantity+" "+x.unit).join(" | "));
     split.className="po-row-allocation";text.append(split);
