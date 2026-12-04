@@ -141,7 +141,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   const output=[],groups=new Map(),issues=new Set();
   const summaries=new Map(),candidateRows=new Map();
   deliverySnapshot=[];venueSnapshot=[];
-  for(const d of glassInputs.glassDemand||[])if(!Object.values(order.lines).some(l=>l.sku===d.id))issues.add("Match Drinks PO glass "+(products.find(p=>p.id===d.id)?.name||d.id)+" to a glass row.");
+  for(const d of glassInputs.glassDemand||[])if(!Object.values(order.lines).some(l=>l.sku===d.id))issues.add("Match Drinks PO glass "+(products.find(p=>p.id===d.id)?.name||"unmatched product")+" to a glass row.");
 
   for(const [id,[category,name,varieties,reusable]] of rows){
    const line=order.lines[id],glass=category==="Glass Ware",typed=id==="THALI"||id==="KATORI",product=(mapped(id)||(glass?products:typed?equipmentProducts:[])).find(p=>p.id===line.sku);
