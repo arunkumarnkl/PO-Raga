@@ -1667,3 +1667,12 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-product-name{flex:
 body.ops-unified #workspace #po-live-main #po-live-status[data-state="error"]{font-weight:700;color:#a52c2c!important;white-space:normal;overflow-wrap:anywhere}
 :root[data-po-theme="dark"] body.ops-unified #workspace #po-live-main #po-live-status[data-state="error"]{color:#ff9393!important}
 @media(max-width:950px){body.ops-unified #workspace #po-live-main .po-calculation-layout,body.ops-unified #workspace #po-live-main .po-calculation-layout:has(#po-calc-input-panel[hidden]){grid-template-columns:minmax(0,1fr)}body.ops-unified #workspace #po-live-main .po-calculation-sidebar{border-right:0;padding-right:0}body.ops-unified #workspace #po-live-main #po-package-session-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Compact linked-event controls; planning and venue data are not repeated. */
+body.ops-unified #workspace #po-planning-context:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin:3px 0;font-size:12px}
+body.ops-unified #workspace #po-planning-context .po-planning-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px}
+body.ops-unified #workspace #po-planning-context .po-planning-warning,body.ops-unified #workspace #po-planning-context .po-planning-review summary{color:#a52c2c;font-weight:600}
+body.ops-unified #workspace #po-planning-context .po-planning-review{margin:0;padding:2px 0;min-width:0}
+body.ops-unified #workspace #po-planning-context .po-planning-review summary{cursor:pointer}
+body.ops-unified #workspace #po-planning-context .po-planning-review ul{margin:3px 0;padding-left:18px}
+:root[data-po-theme="dark"] body.ops-unified #workspace #po-planning-context :is(.po-planning-warning,.po-planning-review summary){color:#ff9393}

@@ -383,7 +383,8 @@ async function verifyPlanningHandoff(page,base){
  for(const [id,value] of Object.entries({"po-event-no":"WP-21","po-date":"2026-11-21","po-venue":"Sample Hall","po-contact-name":"Event Lead","po-contact-phone":"07700000011",
   "po-b":"75","po-l":"90","po-d":"130","po-hall-Lunch":"Garden","po-hall-Reception":"Terrace","po-alcohol-enabled":"yes","po-alcohol-guests":"110","po-soft-Breakfast":"yes","po-soft-Lunch":"yes","po-table-only-Dinner":"yes"}))
   assert.equal(await page.locator("#"+id).inputValue(),value,id);
- assert.match(await page.locator("#po-planning-context").innerText(),/Reception · 110 pax/);
+ assert.doesNotMatch(await page.locator("#po-planning-context").innerText(),/Planning headcounts|Shared package selection|CCLG to order|Back to this planning period/);
+ assert.match(await page.locator("#po-package-session-summary").textContent(),/Reception · 110 guests/);
  assert.deepEqual(plannedCalculation.mealPackages,{Breakfast:"Full",Lunch:"Full",Dinner:"TableOnly"});
  assert.equal(plannedCalculation.planningInputStamp,"current-test-stamp");
 

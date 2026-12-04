@@ -119,11 +119,6 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  }
  function useVenue(){
   const venue=matchName(options?.venues,value("po-venue"));
-  let details=$("po-venue-facilities");
-  if(!details){details=el("p");details.id="po-venue-facilities";details.className="po-hint";$("po-delivery-address").closest("label").after(details);}
-  const avail=Object.entries(venue?.facilities||{}).filter(([,v])=>v.status&&v.status!=="Unknown").map(([k,v])=>k+" — "+v.status+(v.amount!==undefined&&v.amount!==""?" ("+v.amount+")":""));
-  details.textContent=venue?[venue.hire,...avail,...(["Dry Hire","Only Linen"].includes(venue.hire)||venue.facilities?.CCLG?.status==="Not provided"?["CCLG to order"]:[])].filter(Boolean).join(" · "):"";
-  details.hidden=!details.textContent;
   if(!venue)return;
   $("po-delivery-address").value=venue.address||"";
   $("po-export-address").value=venue.address||"";
@@ -1454,21 +1449,15 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    return;
   }
   if(!planningContext)return;
-  const {venue,event}=planningContext;
-  const link=el("a","Back to this planning period");link.href="/planning.html?plan="+encodeURIComponent(event.planId);
-  panel.append(link,el("p",(planningContext.syncMessage?planningContext.syncMessage+" ":"")+"Planning event "+(event.no||"—")+" · "+venue.name+(venue.hire?" · "+venue.hire:"")));
-  if(event.sessions?.length)panel.append(el("p","Planning headcounts: "+event.sessions.map(s=>s.name+" · "+s.pax+" pax").join(" | ")));
-  panel.append(el("p","Shared package selection: "+eventPackageRows(event).map(s=>s.session+" · "+s.label).join(" | ")));
-  if(!event.approvedDrinksPackages)panel.append(el("p","Package selection has not been approved. Legacy service modes are retained for compatibility; confirm the named package before issue."));
-  if(onOpenPackages){const b=el("button","Review unified Drinks Packages");b.type="button";b.className="secondary";b.onclick=()=>{if(dirty&&!window.confirm("Open package selection? Save current PO edits first to retain them."))return;onOpenPackages(event);};panel.append(b);}
-  if(event.approvedDrinksPackages?.items?.length)panel.append(el("p","Named package products use matching existing quantity rules; selected items without a verified rule require explicit session quantities."));
-  const facilities=Object.entries(venue.facilities||{}).filter(([,v])=>v.status&&v.status!=="Unknown");
-  if(facilities.length)panel.append(el("p",facilities.map(([key,v])=>key+" — "+v.status+(v.amount!==null&&v.amount!==undefined&&v.amount!==""?" ("+v.amount+")":"")).join(" · ")));
-  if(["Dry Hire","Only Linen"].includes(venue.hire)||venue.facilities?.CCLG?.status==="Not provided")panel.append(el("p","CCLG to order. Check the planning sheet for the assigned supplier."));
+  const {event}=planningContext;
+  const actions=el("div");actions.className="po-planning-actions";
+  if(onOpenPackages){const button=el("button","Drinks Packages");button.type="button";button.className="secondary";button.onclick=()=>{if(dirty&&!window.confirm("Open package selection? Save current PO edits first to retain them."))return;onOpenPackages(event);};actions.append(button);}
+  if(!event.approvedDrinksPackages){const note=el("span","Package approval pending");note.className="po-planning-warning";note.title="Legacy service modes remain available. Confirm the named package before issue.";actions.append(note);}
+  if(actions.childElementCount)panel.append(actions);
   if(planningContext.order?.stale&&!planningContext.apply){
    const button=el("button","Apply latest planning details");button.type="button";button.className="secondary";
    button.addEventListener("click",refreshPlanningDraft);
-   panel.append(el("p","Planning details changed since this PO was linked. Saved quantities are unchanged until you apply the new details and save."),button);
+   const note=el("span","Planning changed · saved quantities retained");note.className="po-planning-warning";panel.append(note,button);
   }
   for(const extra of planningContext.financeExtraDemand||[]){
    const key="fx-"+extra.extraId,added=manualItems.some(x=>x.key===key);
@@ -1492,8 +1481,15 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    };
    row.append(add);panel.append(row);
   }
-  for(const warning of planningContext.packageWarnings||[])panel.append(el("p",warning));
-  if(planningContext.order?.stale&&planningContext.apply)panel.append(el("p","Latest planning details and packages loaded for review. Existing PO items and manual overrides are retained. The saved PO is unchanged until you choose Preview & Save."));
+  const warnings=(planningContext.packageWarnings||[]).filter(w=>!w.startsWith("Review soft drinks, water and mixers against selected products;"));
+  if(warnings.length){
+   const details=el("details");details.className="po-planning-review";
+   const summary=el("summary",warnings.length+" package "+(warnings.length===1?"item":"items")+" to review");
+   const list=el("ul");for(const warning of warnings)list.append(el("li",warning));
+   details.append(summary,list);panel.append(details);
+  }
+  if(planningContext.order?.stale&&planningContext.apply){const note=el("span","Planning updated · save to apply");note.className="po-planning-warning";panel.append(note);}
+  panel.hidden=!panel.childElementCount;
  }
  function refreshPlanningDraft(){
   planningContext.apply=true;
@@ -1757,7 +1753,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  searchable("po-manual-catalog",()=>availableCatalog().map(x=>({...x,detail:sourceLabel(x.source)})),item=>{},{showMeta:true,searchMeta:true});
  function resetWorkspace(){
    standalonePackageSelection=null;standaloneCollect=null;standaloneModel=null;$("po-standalone-picker").replaceChildren();$("po-standalone-apply").hidden=true;$("po-standalone-package-status").textContent="";
-   sessionFilter="";setCalcInputs(true);planningContext=null;planningReview=null;planningSyncNotice=null;planningSyncRetry=false;planningExports=null;renderPlanningContext();if($("po-venue-facilities"))$("po-venue-facilities").hidden=true;
+   sessionFilter="";setCalcInputs(true);planningContext=null;planningReview=null;planningSyncNotice=null;planningSyncRetry=false;planningExports=null;renderPlanningContext();
    readOnlyOrder=false;hasSavedDeliveryTime=false;
    workspaceSerial++;lookupSerial++;cancelCalculation();
    options=last=savedDraft=autoContact=null;selectedProducts.clear();$("po-bulk-supplier").hidden=true;dirty=true;historyOrders=[];historyOffset=null;
