@@ -96,3 +96,16 @@ test("Edit and delete require an unchanged saved routing rule and manager access
  assert.equal(db.written.filter(x=>x.sql.startsWith("UPDATE ops_routing_rules")).length,1);
  assert.equal(db.written.filter(x=>x.sql.startsWith("DELETE FROM ops_routing_rules")).length,1);
 });
+
+import {proposeVenueMiseenplace} from "../ops-core.mjs";
+test("Venue preparation excludes smart-routed warehouse items and respects explicit routes",()=>{
+ const venue={id:"v1",hire:"Full Hire",name:"Example",facilities:{CCLG:{status:"Provided"},Jugs:{status:"Provided"}}};
+ const event={venueId:"v1",sessions:[{name:"Lunch",pax:100,hall:"Main"}],cclg:{sessions:{Lunch:{style:"Buffet",tables:10,qty:{SG10:3}}},lines:{SG10:{autoRoute:true}}}};
+ assert.ok(proposeVenueMiseenplace(event,venue).some(x=>x.itemId==="SG10"&&x.quantity===3));
+ const rule={product_sku:"SG10",venue_id:"v1",hire_type:"Full Hire",source:"Warehouse",priority:100};
+ const routed={...event,smartRoutingRules:[rule]};
+ assert.ok(!proposeVenueMiseenplace(routed,venue).some(x=>x.itemId==="SG10"));
+ assert.ok(proposeVenueMiseenplace({...routed,smartRoutingRules:[{...rule,enabled:0}]},venue).some(x=>x.itemId==="SG10"));
+ const manual={...routed,cclg:{...event.cclg,lines:{SG10:{autoRoute:false,source:"Venue provided"}}}};
+ assert.ok(proposeVenueMiseenplace(manual,venue).some(x=>x.itemId==="SG10"));
+});

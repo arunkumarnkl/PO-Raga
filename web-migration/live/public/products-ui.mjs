@@ -32,6 +32,20 @@ export function supplierMasterTypes(col){
 export function masterLocationColumns(cols,type){
  return type==="all"||type==="review"?cols:cols.filter(c=>supplierMasterTypes(c).includes(type));
 }
+// Visual grouping only; no fuzzy merges, SKU changes or inferred equivalence.
+export function productVariantGroup(p){
+ return JSON.stringify([productMasterType(p),normal(p.category),normal(p.item).replace(/\s+/g," ")]);
+}
+export function groupProductVariants(rows){
+ return [...rows].sort((a,b)=>{
+  if(!a.p||!b.p)return Number(!a.p)-Number(!b.p);
+  return productVariantGroup(a.p).localeCompare(productVariantGroup(b.p))||
+   Number(a.p["Bottle Size"]||0)-Number(b.p["Bottle Size"]||0)||
+   String(a.p.unit||"").localeCompare(String(b.p.unit||""))||
+   Number(a.p["case size"]||0)-Number(b.p["case size"]||0)||
+   String(a.p.id).localeCompare(String(b.p.id),undefined,{numeric:true});
+ });
+}
 const product=(m,row)=>Object.fromEntries(m.headers.map((key,i)=>[key,row[i]??""]));
 export const productSizeLabel=p=>{
  const pack=Number(p["case size"])||1,unit=String(p.unit||"").trim();
@@ -268,10 +282,12 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
    return [{p,index,info,refs}];
   });
   if(catalogueView==="matching")for(const ref of pending)if((!category.value||category.value===ref.category)&&searchMatch(ref.item,ref.category,"warehouse"))rows.push({ref});
+  const groupedRows=groupProductVariants(rows);
   const pageSize=40,last=Math.max(0,Math.ceil(rows.length/pageSize)-1);
   page.index=Math.min(last,Math.max(page.index,0));
   const start=page.index*pageSize;
-  for(const {p,index,info,refs,ref} of rows.slice(start,start+pageSize)){
+  let priorGroup=null;
+  for(const {p,index,info,refs,ref} of groupedRows.slice(start,start+pageSize)){
    const tr=body.insertRow();
    if(reviewOnly&&p&&savedIds.has(sku(p.id)))tr.classList.add("product-just-saved");
    if(mayEdit){
@@ -279,7 +295,12 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
     if(p){const box=element("input");box.type="checkbox";box.checked=chosen.has(index);box.setAttribute("aria-label","Select "+p.item);visible.push(index);box.onchange=()=>{if(box.checked){if(chosen.size>=50){box.checked=false;return;}chosen.add(index);}else chosen.delete(index);count.textContent=chosen.size+" selected";const editor=container.querySelector(".product-batch-editor");if(editor){editor.hidden=true;editor.replaceChildren();}};cell.append(box);}
    }
    const fields=p?[p.sku||sku(p.id),p.item,p.category,typeLabel(p)]:["—",ref.item,ref.category,[ref.size,ref.unit].join(" ")+" · "+ref.pack+"/pack"];
-   for(const value of fields)tr.insertCell().textContent=value;
+   const group=p?productVariantGroup(p):null;
+   for(const [i,value] of fields.entries()){
+    const cell=tr.insertCell();cell.textContent=value;
+    if(i===1&&p&&group===priorGroup){cell.classList.add("product-variant-name");}
+   }
+   if(p){tr.classList.add(group===priorGroup?"product-variant-row":"product-group-start");priorGroup=group;}else priorGroup=null;
    const inventory=tr.insertCell(),balance=p?m.productAvailability?.unitInventory?.[sku(p.id)]:null;
    inventory.textContent=balance?String(balance.qty):"—";
    inventory.title=balance?"Recorded pieces in Unit warehouse; shortage checks enabled":"No inventory count: no equipment-shortage alerts";

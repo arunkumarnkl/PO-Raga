@@ -112,7 +112,7 @@ const evMeta=(event,venues,people)=>({
  title:event.title||"",eventType:event.eventType||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||""})),
  hall:event.hall||"",hireType:event.hireType||""
 });
-function proposeVenueMiseenplace(event,venue){
+export function proposeVenueMiseenplace(event,venue){
  if(String(venue?.hire||venue?.hireType||"")!=="Full Hire")return [];
  const order=event?.cclg;
  if(!order?.sessions||!event?.sessions?.length)return [];
@@ -1412,7 +1412,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const rec=await state(db),masters=await loadLookupMasters(db);
    const base=(masters.venues||[]).find(v=>v.id===found.event.venueId)||{};
    const venue={...base,...(rec.data.venueProfiles?.[found.event.venueId]||{})};
-   const proposed=proposeVenueMiseenplace(found.event,venue);
+   const smartRoutingRules=(await db.prepare("SELECT product_sku,venue_id,hire_type,source,priority FROM ops_routing_rules WHERE enabled=1 ORDER BY priority DESC").all()).results||[];
+   const proposed=proposeVenueMiseenplace({...found.event,smartRoutingRules},venue);
    return reply({ok:true,event:await details(db,found.event),fullHire:(venue.hire||venue.hireType)==="Full Hire",
     calculated:proposed,sheet:prev?{revision:prev.revision,data:JSON.parse(prev.payload),status:prev.status,recipient:prev.recipient_email,sentAt:prev.sent_at}:null,
     canSend:false});

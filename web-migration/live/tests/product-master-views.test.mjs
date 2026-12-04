@@ -14,3 +14,13 @@ test("Supplier columns respect routing and preserve named defaults and review vi
  assert.deepEqual(names("cclg"),["Warehouse","Capital H","Multi","Windsor"]);
  assert.ok(names("review").includes("DJ"));
 });
+
+import {groupProductVariants,productVariantGroup} from "../public/products-ui.mjs";
+test("Exact-name variants stay adjacent, sorted by pack size, without rewriting identity",()=>{
+ const rows=[{p:{id:"17",item:"Coke",category:"Soft Drinks", "Bottle Size":1500}},{p:{id:"9",item:"Coke Zero",category:"Soft Drinks","Bottle Size":330}},{p:{id:"8",item:" coke ",category:"Soft Drinks","Bottle Size":330}}];
+ const before=structuredClone(rows),grouped=groupProductVariants(rows);
+ assert.deepEqual(grouped.map(r=>r.p.id),["8","17","9"]);
+ assert.equal(productVariantGroup(rows[0].p),productVariantGroup(rows[2].p));
+ assert.notEqual(productVariantGroup(rows[0].p),productVariantGroup(rows[1].p));
+ assert.deepEqual(rows,before);
+});
