@@ -51,7 +51,7 @@ import {temporaryMenuRoute} from "./temporary-menu.mjs";
 import {readMenuDraft,readEditableMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
 import {menuExportResponse} from "./menu-approved-export.mjs";
-import {currentAllergenRoute} from "./menu-allergen-revisions.mjs";
+import {currentAllergenRoute,allergenPrintDepartments,attachAllergenReprints} from "./menu-allergen-revisions.mjs";
 import {serverMenuOriginAllowed,eventArtworkStorageEnabled,clientCollaborationEnabled,productionPrintEnabled} from "./public/menu-staging-origin.mjs";
 import {manageClientReview} from "./menu-client-review.mjs";
 import {eventPortalSettings} from "./client-portal-model.mjs";
@@ -826,7 +826,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method==="GET"){
    const events=await Promise.all(visible.map(e=>progressForEvent(e,maps.sheets.get(e.id),maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id),scope,canPlannerEdit(session,access,e))));
    const permittedEvents=events.filter(e=>!(kitchen&&!access.role)||e.final||e.sections.some(s=>s.releasedAt||s.units.some(u=>u.releasedAt)));
-   return reply({ok:true,events:await attachHandoverNotices(db,permittedEvents)});
+   const departments=allergenPrintDepartments(session,access,kitchen,permitted);
+   const notices=await attachHandoverNotices(db,permittedEvents);
+   let eventsWithPrints=notices;try{eventsWithPrints=await attachAllergenReprints(db,notices,maps,departments);}catch{if(departments.length)return reply({ok:true,events:notices,allergenPrintReviewUnavailable:true});}
+   return reply({ok:true,events:eventsWithPrints});
   }
   if(method!=="POST"||!id)return fail("METHOD_NOT_ALLOWED",405);
   const event=visible[0];if(!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);
@@ -1319,7 +1322,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const kitchenAccess=kitchen&&permitted(session,"kitchenDashboard");
   const opsAccess=["OPM","GM"].includes(access.role)&&permitted(session,"eventSheets")&&!["Planner","Standard user"].includes(session.policyRole);
   const plannerAccess=access.role==="Planner"&&permitted(session,"eventSheets");
-  if(department==="Kitchen"&&!(kitchenAccess||opsAccess&&permitted(session,"kitchenDashboard"))||department==="Operations"&&!opsAccess||!department&&!(kitchenAccess||opsAccess||plannerAccess)||!["","Kitchen","Operations"].includes(department))return fail("ROLE_FORBIDDEN",403);
+  if(department&&!allergenPrintDepartments(session,access,kitchen,permitted).includes(department)||!department&&!(kitchenAccess||opsAccess||plannerAccess))return fail("ROLE_FORBIDDEN",403);
   if(!await eventContext(db,session,access,currentAllergens[1],kitchen))return fail("EVENT_NOT_FOUND",404);
   return currentAllergenRoute(request,db,currentAllergens[1],session.id,department);
  }

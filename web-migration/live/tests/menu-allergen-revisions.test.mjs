@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {allergenFingerprint,printReceiptStatus,currentAllergenDraft} from '../menu-allergen-revisions.mjs';
+import {allergenFingerprint,printReceiptStatus,currentAllergenDraft,allergenPrintDepartments,attachAllergenReprints} from '../menu-allergen-revisions.mjs';
 import {makePin,PIN,DRAFT_KIND} from '../menu-approval-lock.mjs';
 const base=()=>({sourceRevision:3,snapshot:{format:'ragasaan-event-v2',sessions:[{id:'dinner',name:'Dinner',serviceMode:'Buffet'}],items:[{id:'d1',name:'Paneer',sessionId:'dinner',menuCourse:'Other',allergens:['Milk'],mayContain:[],dietaryType:'vegetarian'},{id:'d2',name:'Rice',sessionId:'dinner',menuCourse:'Other',allergens:[],mayContain:[],dietaryType:'vegan'}]},designs:{}});
 test('Design, print order, and unrelated sheet revision do not trigger an allergen reprint',async()=>{
@@ -25,4 +25,21 @@ test('Current menu is available before approval; approved pin survives a sheet r
  const final={...sheet,revision:4,status:'Final',planner_approved_at:1,client_approved_at:1,payload:JSON.stringify({[PIN]:pin})};
  assert.equal(currentAllergenDraft(final,row).revision,4);
  const changed=base();changed.snapshot.items[0].name='Changed dish';assert.equal(currentAllergenDraft(final,{...row,revision:5,event_json:JSON.stringify({kind:DRAFT_KIND,draft:changed})}),null);
+});
+
+test('Planner never receives departmental print alerts despite broad event-section read permissions',()=>{
+ const allow=()=>true;
+ assert.deepEqual(allergenPrintDepartments({policyRole:'Planner'},{role:'Planner'},false,allow),[]);
+ assert.deepEqual(allergenPrintDepartments({policyRole:'Standard user'},{role:'OPM'},false,allow),[]);
+ assert.deepEqual(allergenPrintDepartments({policyRole:'Kitchen'},{role:null},true,allow),['Kitchen']);
+ assert.deepEqual(allergenPrintDepartments({policyRole:'GM'},{role:'GM'},false,allow),['Operations']);
+});
+test('Dashboard emits alerts only for previously printed, changed content and never for planners',async()=>{
+ const current=base(),row={planning_event_id:'e1',status:'draft',revision:4,event_json:JSON.stringify({kind:DRAFT_KIND,draft:current})},sheet={event_id:'e1',revision:3,status:'Draft',payload:'{}'};
+ const maps={sheets:new Map([['e1',sheet]]),drafts:new Map([['e1',row]])};
+ const fp=await allergenFingerprint(current),receipts=[{event_id:'e1',department:'Kitchen',fingerprint:'old',printedAt:1},{event_id:'e1',department:'Operations',fingerprint:fp,printedAt:2}];
+ const db={prepare(){return {bind(...args){return {async all(){return {results:receipts.filter(r=>args.includes(r.department))}}}}}}};
+ assert.deepEqual((await attachAllergenReprints(db,[{id:'e1'},{id:'never'}],maps,['Kitchen','Operations']))[0].allergenReprints,[{department:'Kitchen',printedAt:1}]);
+ assert.deepEqual(await attachAllergenReprints(null,[{id:'e1'}],maps,[]),[{id:'e1'}]);
+ assert.equal((await attachAllergenReprints(db,[{id:'e1'}],maps,['Operations']))[0].allergenReprints,undefined);
 });

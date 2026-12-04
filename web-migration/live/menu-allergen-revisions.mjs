@@ -71,3 +71,30 @@ export async function currentAllergenRoute(request,db,eventId,actor,department){
  const m={...summary,event,date,venue,eventNo,current:true,approvedSourceRevision:result.approvedSourceRevision||sheet.revision};
  return format==='html'?new Response(approvedSummaryHtml(m),{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}}):new Response(approvedSummaryDocx(m),{headers:{...headers,'Content-Type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','Content-Disposition':'attachment; filename="Menu-Allergen-Summary-'+eventId+'-r'+result.revision+'.docx"'}});
 }
+
+// Shared role mapping for both print actions and dashboard alerts. Planners
+// may print current menus, but never read or record a departmental receipt.
+export function allergenPrintDepartments(session,access,kitchen,permitted){
+ if(['Planner','Standard user','Bartenders'].includes(session.policyRole)||access.role==='Planner')return [];
+ const departments=[];
+ if(kitchen&&permitted(session,'kitchenDashboard')||access.role==='OPM'&&permitted(session,'kitchenDashboard'))departments.push('Kitchen');
+ if(['OPM','GM'].includes(access.role)&&permitted(session,'eventSheets'))departments.push('Operations');
+ return departments;
+}
+export async function attachAllergenReprints(db,events,maps,departments){
+ if(!departments.length||!events.length)return events;
+ const ids=events.map(e=>e.id),receipts=new Map();
+ for(let i=0;i<ids.length;i+=40){
+  const chunk=ids.slice(i,i+40),q=chunk.map(()=>'?').join(','),d=departments.map(()=>'?').join(',');
+  const r=await db.prepare('SELECT event_id,department,fingerprint,printed_at AS printedAt FROM ops_allergen_print_receipts WHERE event_id IN ('+q+') AND department IN ('+d+')').bind(...chunk,...departments).all();
+  for(const receipt of r.results||[]){if(!receipts.has(receipt.event_id))receipts.set(receipt.event_id,[]);receipts.get(receipt.event_id).push(receipt);}
+ }
+ return Promise.all(events.map(async event=>{
+  const printed=receipts.get(event.id);if(!printed?.length)return event;
+  let current;try{current=currentAllergenDraft(maps.sheets.get(event.id),maps.drafts.get(event.id));}catch{return {...event,allergenPrintReviewUnavailable:true};}
+  if(!current)return {...event,allergenPrintReviewUnavailable:true};
+  const fingerprint=await allergenFingerprint(current.saved);
+  const allergenReprints=printed.filter(r=>r.fingerprint!==fingerprint).map(r=>({department:r.department,printedAt:r.printedAt}));
+  return allergenReprints.length?{...event,allergenReprints}:event;
+ }));
+}
