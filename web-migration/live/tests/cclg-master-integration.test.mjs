@@ -49,10 +49,17 @@ test("Verified crate rounding and linked product are accepted",()=>{
  assert.equal(validateMappedDelivery(delivery,{sku:product.id},options),"");
  assert.match(validateMappedDelivery({...delivery,order:4},
   {sku:product.id},options),/crate rounding/);
- assert.match(validateMappedDelivery(delivery,{},options),/linked Products SKU/);
+ assert.match(validateMappedDelivery(delivery,{},options),/linked product variety/);
 });
 
 test("Venue-provided equipment needs no external crate order",()=>{
  assert.equal(validateMappedDelivery({...delivery,source:"Venue provided"},
   {},{G105:[]}),"");
+});
+
+test("Raga-Unit and historical warehouse aliases are equivalent for configured availability",()=>{
+ const options={G105:[{...product,locations:["Warehouse-ALC"]}]};
+ assert.equal(validateMappedDelivery(delivery,{sku:product.id},options),"");
+ assert.equal(validateMappedDelivery({...delivery,source:"Raga-Unit"},{sku:product.id},options),"");
+ assert.match(validateMappedDelivery({...delivery,source:"Unknown supplier"},{sku:product.id},options),/Confirm product availability/);
 });
