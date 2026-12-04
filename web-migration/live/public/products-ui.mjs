@@ -8,13 +8,13 @@ export function isCCLGProduct(p){
  "servicegears","serviceequipment","coffeetea",
  "teacoffeeequipment","linen","furniture","ice",
  "unitlist","warehouse","equipment","kitchenequipment",
- "disposables"].includes(c);
+ "disposables","serviceaccessories","servingware","tableware","accessories","warehouseitems"].includes(c);
 }
 // Unknown classifications stay in review; never change existing SKU identities.
 export function productMasterType(p){
  if(isCCLGProduct(p))return "cclg";
  const c=normal(p.category).replace(/[^a-z0-9]/g,""),name=normal(p.item);
- if(/alcoholfree|nonalcoholic|zeroalcohol/.test(c)||/\b(?:alcohol[- ]free|non[- ]alcoholic|0\.0\s*%)\b/.test(name))return "review";
+ if(/alcoholfree|nonalcoholic|zeroalcohol/.test(c)||/alcohol[- ]?free|non[- ]?alcoholic|0\.0\s*%/.test(name))return "review";
  if(/^(?:alcohol|spirits?|beers?|lagers?|ciders?|wines?|redwines?|whitewines?|rosewines?|sparklingwines?|sparkling|champagnes?|prosecco|vodka|gin|rum|whisky|whiskey|whiskies|tequila|brandy|cognac|liqueurs?|bourbon|sambuca|pimms|port|sherry)$/.test(c))return "alcohol";
  if(/^(?:water|juices?|softdrinks.*|mixers.*|syrups?|purees?|garnish|garnishes|coffee|tea|cordials?|tonic|energydrinks|drinks)$/.test(c))return "soft";
  return "review";
