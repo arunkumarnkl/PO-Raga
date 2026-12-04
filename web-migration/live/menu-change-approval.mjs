@@ -40,7 +40,9 @@ export async function menuChangeCandidate(sheet,row){
  const material=menuMaterialBasis(draft);
  if(material===menuMaterialBasis(pin.saved))return null;
  const diff=menuChangeDiff(pin.saved,draft);
- return {eventId:sheet.event_id,baseRevision:sheet.revision,menuRevision:row.revision,fingerprint:await hash(material),...diff};
+ const sorted=diff.changes.map(c=>({c,key:JSON.stringify(canonical(c))})).sort((a,b)=>a.key.localeCompare(b.key));
+ const changes=await Promise.all(sorted.map(async ({c,key},i)=>({...c,id:await hash(JSON.stringify([key,i]))})));
+ return {eventId:sheet.event_id,baseRevision:sheet.revision,menuRevision:row.revision,fingerprint:await hash(material),...diff,changes};
 }
 export const menuChangeReceiptId=(p,side)=>['menu-change',p.eventId,p.baseRevision,p.fingerprint,side].join(':');
 async function receipts(db,p){
@@ -52,6 +54,9 @@ async function receipts(db,p){
   const data=JSON.parse(r.payload);
   if(data.baseRevision===p.baseRevision&&data.fingerprint===p.fingerprint&&Number.isSafeInteger(r.recorded_at)&&r.recorded_at>0&&(side!=='client'||data.evidence?.trim()))result[side]={...r,evidence:data.evidence||''};
  }
+ const items=await db.prepare("SELECT record_id FROM ops_operations_audit WHERE event_id=? AND record_type='menu-change-item-approval' AND action='planner-item' AND json_extract(payload,'$.baseRevision')=? AND json_extract(payload,'$.fingerprint')=?").bind(p.eventId,p.baseRevision,p.fingerprint).all();
+ const valid=new Set(p.changes.map(c=>c.id));
+ result.items=[...new Set((items.results||[]).map(x=>x.record_id).filter(id=>valid.has(id)))];
  return result;
 }
 async function clientRevisionResponse(db,p){
@@ -63,7 +68,7 @@ async function clientRevisionResponse(db,p){
  if(e.decision==='changes'&&row.status==='changes_requested')return {...row,decision:'changes',note:e.note||''};
  return null;
 }
-const publicProposal=(p,r,clientResponse=null)=>({...p,approvals:{planner:!!r.planner,client:!!r.client,declined:!!r.decline},...(clientResponse?{clientResponse:{id:clientResponse.id,decision:clientResponse.decision,note:clientResponse.note}}:{}),releaseBlocked:p.structural?'Meal or service structure changed; operational synchronisation is required before release.':''});
+const publicProposal=(p,r,clientResponse=null)=>({...p,approvals:{planner:!!r.planner,client:!!r.client,declined:!!r.decline,plannerItems:r.planner?p.changes.map(c=>c.id):r.items||[]},...(clientResponse?{clientResponse:{id:clientResponse.id,decision:clientResponse.decision,note:clientResponse.note}}:{}),releaseBlocked:p.structural?'Meal or service structure changed; operational synchronisation is required before release.':''});
 export async function attachMenuChangeNotices(db,events,maps){
  return Promise.all(events.map(async e=>{
   if(!e.canEdit)return e;
@@ -110,7 +115,7 @@ export async function menuChangeRoute(request,db,{event,planningRevision,actor})
  if(request.method!=='POST')return fail('METHOD_NOT_ALLOWED',405);
  let x;try{x=await request.json();}catch{return fail('INVALID_MENU_CHANGE',400);}
  if(!p||x?.baseRevision!==p.baseRevision||x.menuRevision!==p.menuRevision||x.fingerprint!==p.fingerprint)return fail('MENU_REVISION_CONFLICT');
- if(!['planner','client','client-receipt','decline','release'].includes(x.action))return fail('INVALID_MENU_CHANGE',400);
+ if(!['planner','planner-selected','client','client-receipt','decline','release'].includes(x.action))return fail('INVALID_MENU_CHANGE',400);
  const response=x.action==='client-receipt'?await clientRevisionResponse(db,p):null;
  if(x.action==='client-receipt'&&(response?.decision!=='accept'||response.id!==x.receiptId))return fail('CLIENT_ACCEPTANCE_RECEIPT_REQUIRED',409);
  const action=x.action==='client-receipt'?'client':x.action;
@@ -118,7 +123,21 @@ export async function menuChangeRoute(request,db,{event,planningRevision,actor})
  if(action==='client'&&(!evidence||evidence.length>500||/[\x00-\x1f]/.test(evidence)))return fail('CLIENT_ACCEPTANCE_EVIDENCE_REQUIRED',422);
  let r=await receipts(db,p);
  if(r.decline)return fail('MENU_CHANGE_DECLINED');
- if(action!=='release'&&!r[action]){
+ if(action==='planner-selected'){
+  const ids=x.changeIds,valid=new Set(p.changes.map(c=>c.id));
+  if(!Array.isArray(ids)||!ids.length||ids.length>valid.size||new Set(ids).size!==ids.length||ids.some(id=>!valid.has(id)))return fail('INVALID_MENU_CHANGE_SELECTION',422);
+  if(!r.planner){
+   const prefix=menuChangeReceiptId(p,'item')+':';
+   const payload=JSON.stringify({baseRevision:p.baseRevision,menuRevision:p.menuRevision,fingerprint:p.fingerprint});
+   const selected=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?||j.value,?,'menu-change-item-approval',j.value,'planner-item',?,? FROM json_each(?) j WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE "+sheetGuard+") AND "+draftGuard+" AND "+planningGuard+" AND NOT EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=?) ON CONFLICT(id) DO NOTHING").bind(prefix,event.id,payload,actor,JSON.stringify(ids),...baseArgs(sheet,row,planningRevision),menuChangeReceiptId(p,'decline'));
+   // A full planner receipt is created only when every current change has an
+   // immutable individual receipt. No partially approved service snapshot.
+   const complete=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,'menu-change-approval',?,'planner',?,? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE "+sheetGuard+") AND "+draftGuard+" AND "+planningGuard+" AND NOT EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=?) AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM ops_operations_audit a WHERE a.id=?||j.value AND a.event_id=? AND a.record_type='menu-change-item-approval' AND a.action='planner-item')) ON CONFLICT(id) DO NOTHING").bind(menuChangeReceiptId(p,'planner'),event.id,event.id,JSON.stringify({baseRevision:p.baseRevision,menuRevision:p.menuRevision,fingerprint:p.fingerprint,evidence:'',individual:true}),actor,...baseArgs(sheet,row,planningRevision),menuChangeReceiptId(p,'decline'),JSON.stringify([...valid]),prefix,event.id);
+   await db.batch([selected,complete]);
+   r=await receipts(db,p);
+   if(r.decline||(!r.planner&&ids.some(id=>!r.items.includes(id))))return fail('MENU_REVISION_CONFLICT');
+  }
+ }else if(action!=='release'&&!r[action]){
   const payload=JSON.stringify({baseRevision:p.baseRevision,menuRevision:p.menuRevision,fingerprint:p.fingerprint,evidence:action==='client'?evidence:'',...(response?{clientReceiptId:response.id}:{})});
   const sql="INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE "+sheetGuard+") AND "+draftGuard+" AND "+planningGuard+" AND NOT EXISTS(SELECT 1 FROM ops_operations_audit WHERE id=?)"+(response?" AND EXISTS(SELECT 1 FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id AND l.menu_event_id=d.menu_event_id WHERE d.id=? AND d.menu_event_id=? AND d.status='submitted' AND d.design_json=? AND l.label=? AND l.revoked_at IS NULL)":"")+" ON CONFLICT(id) DO NOTHING";
   const w=await db.prepare(sql).bind(menuChangeReceiptId(p,action),event.id,'menu-change-approval',event.id,action,payload,actor,...baseArgs(sheet,row,planningRevision),menuChangeReceiptId(p,'decline'),...(response?[response.id,'unified-draft:'+event.id,response.design_json,response.label]:[])).run();

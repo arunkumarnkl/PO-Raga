@@ -8,30 +8,36 @@ export async function mountMenuChangeNotification({host,call,eventId,proposal,ac
  host.hidden=!current;if(!current){host.replaceChildren();return;}
  const p=current,head=node('h3','Menu change notification'),status=node('p','Approved service revision '+p.baseRevision+' → current menu revision '+p.menuRevision);
  const table=node('table'),header=node('tr');
- for(const x of ['Change','Previous','Revised'])header.append(node('th',x));
+ for(const x of ['Approve','Change','Previous','Revised'])header.append(node('th',x));
  const thead=node('thead');thead.append(header);const tbody=node('tbody');
  const describe=x=>{if(!x)return '—';return Object.entries(x).filter(([k])=>k!=='id').map(([k,v])=>k+': '+(Array.isArray(v)?v.map(t=>typeof t==='object'?JSON.stringify(t):t).join(', '):typeof v==='object'?JSON.stringify(v):v||'—')).join(' · ');};
- for(const c of p.changes){const tr=node('tr');tr.append(node('td',c.label),node('td',describe(c.before)),node('td',describe(c.after)));tbody.append(tr);}
+ const selected=new Map(),approved=new Set(p.approvals.plannerItems||[]);
+ for(const c of p.changes){
+  const tr=node('tr'),cell=node('td'),check=node('input');check.type='checkbox';check.checked=p.approvals.planner||approved.has(c.id);check.disabled=check.checked||p.approvals.declined;check.setAttribute('aria-label','Approve '+c.label);selected.set(c.id,check);
+  cell.append(check);tr.append(cell,node('td',c.label),node('td',describe(c.before)),node('td',describe(c.after)));tbody.append(tr);
+ }
  table.append(thead,tbody);
  const wrapper=node('div');wrapper.className='ops-table-scroll';wrapper.append(table);
- const approvals=node('p','Planner: '+(p.approvals.planner?'Approved':'Pending')+' · Client: '+(p.approvals.client?'Verified acceptance':'Pending'));
+ const approvals=node('p','Planner: '+(p.approvals.planner?'Approved':approved.size+' / '+p.changes.length+' changes approved')+' · Client: '+(p.approvals.client?'Verified acceptance':'Pending'));
  const feedback=node('p',p.releaseBlocked||'Previous approved handover remains active until both approvals are recorded.');feedback.setAttribute('role','status');
  const actions=node('div');actions.className='ops-work-actions';
  const evidence=node('input');evidence.placeholder='Client acceptance reference / date';evidence.maxLength=500;evidence.setAttribute('aria-label','Verified client acceptance evidence');
  let busy=false;
  const button=(label,action)=>{const b=node('button',label);b.type='button';b.onclick=async()=>{
   if(!active()||busy)return;
+  const changeIds=action==='planner-selected'?[...selected].filter(([id,check])=>check.checked&&!approved.has(id)).map(([id])=>id):[];
+  if(action==='planner-selected'&&!changeIds.length){feedback.textContent='Select at least one pending change.';return;}
   if(action==='client'&&!evidence.value.trim()){feedback.textContent='Enter verified client acceptance reference.';return;}
   busy=true;for(const el of actions.querySelectorAll('button'))el.disabled=true;
-  try{const result=await call(path,'POST',{action,baseRevision:p.baseRevision,menuRevision:p.menuRevision,fingerprint:p.fingerprint,evidence:action==='client'?evidence.value.trim():'',...(action==='client-receipt'?{receiptId:p.clientResponse.id}:{})});
+  try{const result=await call(path,'POST',{action,baseRevision:p.baseRevision,menuRevision:p.menuRevision,fingerprint:p.fingerprint,evidence:action==='client'?evidence.value.trim():'',...(action==='client-receipt'?{receiptId:p.clientResponse.id}:{}),...(action==='planner-selected'?{changeIds}:{})});
    if(!active())return;
-   feedback.textContent=result.release?.released?'Menu change approved and released. Issued documents remain unchanged.':result.proposal?.approvals?.declined?'Change declined. Previous handover retained.':result.release?.reason==='BOTH_APPROVALS_REQUIRED'?'Approval recorded. Awaiting other approval.':'Approval recorded. Release held: '+(result.release?.reason||'review required');
+   feedback.textContent=result.release?.released?'Menu change approved and released. Issued documents remain unchanged.':result.proposal?.approvals?.declined?'Change declined. Previous handover retained.':result.release?.reason==='BOTH_APPROVALS_REQUIRED'?'Approval recorded. Remaining changes or client acceptance pending.':'Approval recorded. Release held: '+(result.release?.reason||'review required');
    await onChange();
   }catch(e){if(active()){feedback.textContent=e.message||'Change could not be approved. Refresh the notification.';for(const el of actions.querySelectorAll('button'))el.disabled=false;}}
   finally{busy=false;}
  };return b;};
  if(!p.approvals.declined){
-  if(!p.approvals.planner)actions.append(button('Approve all changes','planner'));
+  if(!p.approvals.planner)actions.append(button('Approve selected changes','planner-selected'),button('Approve all changes','planner'));
   if(!p.approvals.client){
    if(p.clientResponse?.decision==='accept'){actions.append(node('span','Client accepted this exact menu revision.'),button('Use client portal acceptance','client-receipt'));}
    else{

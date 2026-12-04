@@ -102,3 +102,38 @@ test('Real SQLite: only a current accepted client portal receipt can approve the
   assert.match(JSON.parse(sql.prepare('SELECT payload FROM ops_event_sheet').get().payload).clientApprovalEvidence,/receipt$/);
  }finally{sql.close();}
 });
+
+test('Real SQLite: individual planner approvals accumulate without releasing unapproved changes',async()=>{
+ const {sql,base,route,a}=fixture();
+ try{
+  a.snapshot.items.push({...a.snapshot.items[0],id:'d2',name:'Rice',allergens:[]});
+  sql.prepare('UPDATE ms_events SET event_json=?').run(JSON.stringify({kind:DRAFT_KIND,draft:a}));
+  const {proposal:p}=await route('GET'),exact={baseRevision:p.baseRevision,menuRevision:p.menuRevision,fingerprint:p.fingerprint};
+  assert.equal(p.changes.length,2);
+  const ids=p.changes.map(c=>c.id);assert.equal(new Set(ids).size,2);
+  const post=(changeIds)=>route('POST',{...exact,action:'planner-selected',changeIds});
+  assert.equal((await post(['forged'])).error,'INVALID_MENU_CHANGE_SELECTION');
+  assert.equal((await post([ids[0],ids[0]])).error,'INVALID_MENU_CHANGE_SELECTION');
+  const client=await route('POST',{...exact,action:'client',evidence:'Written acceptance'});
+  assert.equal(client.release.released,false);
+  const first=await post([ids[0]]);assert.equal(first.ok,true);assert.equal(first.proposal.approvals.planner,false);assert.deepEqual(first.proposal.approvals.plannerItems,[ids[0]]);assert.equal(first.release.released,false);
+  assert.equal(sql.prepare('SELECT payload FROM ops_event_sheet').get().payload,base.payload);
+  assert.equal((await post([ids[0]])).ok,true);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM ops_operations_audit WHERE record_type='menu-change-item-approval'").get().n,1);
+  const last=await post([ids[1]]);assert.equal(last.proposal.approvals.planner,true);assert.equal(last.release.released,true);
+  assert.equal(sql.prepare('SELECT revision FROM ops_event_sheet').get().revision,5);
+  assert.equal(sql.prepare('SELECT sheet_payload FROM ops_event_release_history WHERE sheet_revision=4').get().sheet_payload,base.payload);
+ }finally{sql.close();}
+});
+test('Individual receipts cannot carry over to a materially changed proposal',async()=>{
+ const {sql,route,a}=fixture();
+ try{
+  a.snapshot.items.push({...a.snapshot.items[0],id:'d2',name:'Rice',allergens:[]});
+  sql.prepare('UPDATE ms_events SET event_json=?').run(JSON.stringify({kind:DRAFT_KIND,draft:a}));
+  const {proposal:p}=await route('GET'),exact={baseRevision:p.baseRevision,menuRevision:p.menuRevision,fingerprint:p.fingerprint};
+  assert.equal((await route('POST',{...exact,action:'planner-selected',changeIds:[p.changes[0].id]})).ok,true);
+  a.snapshot.items[1].name='Pilau rice';sql.prepare('UPDATE ms_events SET revision=6,event_json=?').run(JSON.stringify({kind:DRAFT_KIND,draft:a}));
+  const {proposal:q}=await route('GET');assert.notEqual(q.fingerprint,p.fingerprint);assert.deepEqual(q.approvals.plannerItems,[]);
+  assert.equal((await route('POST',{...exact,action:'planner-selected',changeIds:[p.changes[1].id]})).error,'MENU_REVISION_CONFLICT');
+ }finally{sql.close();}
+});
