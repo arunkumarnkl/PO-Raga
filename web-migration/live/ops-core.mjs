@@ -1587,12 +1587,36 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,rules:r.results||[]});
   }
   const x=await body(request);
+  const action=x?.action||"add";
+  if(!["add","update","delete"].includes(action))return fail("INVALID_ROUTING_ACTION");
+  let previous=null;
+  if(action!=="add"){
+   if(!validId(x.id)||!obj(x.expected))return fail("INVALID_ROUTING_REVISION");
+   previous=await db.prepare("SELECT * FROM ops_routing_rules WHERE id=?").bind(x.id).first();
+   if(!previous)return fail("ROUTING_RULE_NOT_FOUND",404);
+   const keys=["product_sku","venue_id","hire_type","source","priority","enabled","updated_at"];
+   if(keys.some(k=>x.expected[k]!==previous[k]))return fail("ROUTING_RULE_CHANGED",409);
+   if(action==="delete"){
+    const result=await db.prepare("DELETE FROM ops_routing_rules WHERE id=? AND product_sku=? AND venue_id=? AND hire_type=? AND source=? AND priority=? AND enabled=? AND updated_at=?")
+     .bind(previous.id,...keys.map(k=>previous[k])).run();
+    if(!result.meta?.changes)return fail("ROUTING_RULE_CHANGED",409);
+    await audit(db,"","routing",previous.id,"deleted",session.id,{previous});
+    return reply({ok:true,id:previous.id});
+   }
+  }
   if(!validId(x?.productSku)||text(x.venueId||"",64)===null||text(x.hireType||"",80)===null||
    !["Warehouse","Warehouse-ALC","Venue provided"].includes(x.source)&&!/^Supplier: [^\x00-\x1f]{1,120}$/.test(x.source||"")||
    !whole(x.priority,10000)||typeof x.enabled!=="boolean")return fail("INVALID_ROUTING_RULE");
   const choices=await routingMasterOptions(db);
   if(!choices.products.some(p=>p.id===x.productSku))return fail("UNKNOWN_PRODUCT_SKU_OR_CCLG",422);
   if(x.venueId&&!choices.venues.some(v=>v.id===x.venueId))return fail("UNKNOWN_VENUE_ID",422);
+  if(action==="update"){
+   const result=await db.prepare("UPDATE ops_routing_rules SET product_sku=?,venue_id=?,hire_type=?,source=?,priority=?,enabled=?,updated_by=?,updated_at=unixepoch() WHERE id=? AND product_sku=? AND venue_id=? AND hire_type=? AND source=? AND priority=? AND enabled=? AND updated_at=?")
+    .bind(x.productSku,x.venueId||"",x.hireType||"",x.source,x.priority,Number(x.enabled),session.id,previous.id,previous.product_sku,previous.venue_id,previous.hire_type,previous.source,previous.priority,previous.enabled,previous.updated_at).run();
+   if(!result.meta?.changes)return fail("ROUTING_RULE_CHANGED",409);
+   await audit(db,"","routing",previous.id,"updated",session.id,{previous,productSku:x.productSku,source:x.source,venueId:x.venueId});
+   return reply({ok:true,id:previous.id});
+  }
   const id=crypto.randomUUID();
   await db.prepare("INSERT INTO ops_routing_rules(id,product_sku,venue_id,hire_type,source,priority,enabled,updated_by) VALUES(?,?,?,?,?,?,?,?)")
    .bind(id,x.productSku,x.venueId||"",x.hireType||"",x.source,x.priority,Number(x.enabled),session.id).run();

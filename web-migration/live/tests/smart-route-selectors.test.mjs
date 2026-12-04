@@ -26,7 +26,9 @@ function mockDb(){
      {dataset:"vendor_data",payload:JSON.stringify([["id","vendor_name"]]),row_count:0}
     ]};
     if(sql.startsWith("SELECT team_role FROM ops_team_access"))return null;
-    if(sql.startsWith("SELECT * FROM ops_routing_rules"))return {results:[]};
+    if(sql==="SELECT * FROM ops_routing_rules WHERE id=?")return bound[0]==="rule-1"?{id:"rule-1",product_sku:"1001",venue_id:"v1",hire_type:"Full Hire",source:"Warehouse",priority:100,enabled:1,updated_at:12}:null;
+     if(sql.startsWith("SELECT * FROM ops_routing_rules"))return {results:[]};
+     if(sql.startsWith("UPDATE ops_routing_rules")||sql.startsWith("DELETE FROM ops_routing_rules")){written.push({sql,bound});return {meta:{changes:1}};}
     if(sql.startsWith("INSERT INTO ops_routing_rules")||sql.startsWith("INSERT INTO ops_operations_audit")){
      written.push({sql,bound});return {meta:{changes:1},success:true};
     }
@@ -82,4 +84,15 @@ test("Smart Route uses searchable dropdowns and saves exact master IDs, not type
  assert.match(ui,/type="search" autocomplete="off" data-ops-route-filter=/);
  assert.match(ui,/option\.value=x\.id/);
  assert.match(ui,/matches\.slice\(0,65\)/);
+});
+
+test("Edit and delete require an unchanged saved routing rule and manager access",async()=>{
+ const db=mockDb(),expected={product_sku:"1001",venue_id:"v1",hire_type:"Full Hire",source:"Warehouse",priority:100,enabled:1,updated_at:12};
+ const edit=payload({action:"update",id:"rule-1",expected,priority:200});
+ assert.equal((await route(db,post("/api/ops/routing",edit))).status,200);
+ assert.equal((await route(db,post("/api/ops/routing",{...edit,expected:{...expected,priority:1}}))).status,409);
+ assert.equal((await route(db,post("/api/ops/routing",{action:"delete",id:"rule-1",expected}),{role:"Planner"})).status,403);
+ assert.equal((await route(db,post("/api/ops/routing",{action:"delete",id:"rule-1",expected}))).status,200);
+ assert.equal(db.written.filter(x=>x.sql.startsWith("UPDATE ops_routing_rules")).length,1);
+ assert.equal(db.written.filter(x=>x.sql.startsWith("DELETE FROM ops_routing_rules")).length,1);
 });

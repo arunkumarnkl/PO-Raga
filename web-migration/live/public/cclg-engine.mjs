@@ -256,7 +256,7 @@ export function suggestedRoute(id,event,venue,line={}){
  const [category]=items[id],glass=category==="Glass Ware";
  // An event-specific manual route is applied by the CCLG editor before this suggestion.
  // Admin routing rules: venue+hire > venue > hire > global product fallback.
- const matches=(event?.smartRoutingRules||[]).filter(r=>
+ const matches=(event?.smartRoutingRules||[]).filter(r=>r.enabled!==0&&r.enabled!==false&&
   (String(r.product_sku)===String(line.sku||"")||String(r.product_sku)===String(id))&&
   (!r.venue_id||String(r.venue_id)===String(event?.venueId||venue?.id||""))&&
   (!r.hire_type||String(r.hire_type)===String(venue?.hire||venue?.hireType||""))

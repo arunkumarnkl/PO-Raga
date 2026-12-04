@@ -18,7 +18,7 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
  juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
  catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true,locations:availableDrinkLocations},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"72",name:"Orange Juice",source:"Supplier",category:"Juices",softPackageProduct:true,locations:availableDrinkLocations}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
 let accountPatch=null;
-let companyProfile={companyName:"Sample Company"}, directory={vendor_data:{rows:[["id","vendor_name"],[19,"Example Drinks Ltd"]],revision:1},contacts:{rows:[["id","name","phone","email"],[11,"Event Lead","07700000011","lead@example.test"]],revision:1}};
+let companyProfile={companyName:"Sample Company"}, directory={vendor_data:{rows:[["id","vendor_name","planning_types"],[19,"Example Drinks Ltd","DRINKS"]],revision:1},contacts:{rows:[["id","name","phone","email"],[11,"Event Lead","07700000011","lead@example.test"]],revision:1}};
 let emailSettings={revision:0,gmailAddress:"test.person@gmail.com",gmailSetup:false,gmailConnected:false,
  outlookAddress:"kumar@ragasaan.com",outlookSetup:false,internalTo:""};
 let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
@@ -1170,16 +1170,17 @@ async function verify(){
   assert.equal(removedUser,true);
   await adminPage.locator('[data-admin-tab="ingredients"]').click();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
-  await productEditor.getByRole("columnheader",{name:"Warehouse-ALC",exact:true}).waitFor();
+  await productEditor.getByRole("columnheader",{name:"Warehouse",exact:true}).waitFor();
+  assert.equal(await productEditor.getByRole("columnheader",{name:"Warehouse-ALC",exact:true}).count(),0);
   await productEditor.getByRole("columnheader",{name:"Example Drinks Ltd",exact:true}).waitFor();
   assert.equal(await adminPage.getByRole("button",{name:"Warehouse Items",exact:true}).count(),0);
   await productEditor.getByRole("button",{name:"Edit Still Water",exact:true}).click();
-  await productEditor.getByLabel("Warehouse-ALC",{exact:true}).check();
+  await productEditor.getByLabel("Warehouse",{exact:true}).check();
   await productEditor.getByLabel("Example Drinks Ltd",{exact:true}).check();
   adminPage.once("dialog",d=>d.accept());
   await productEditor.getByRole("button",{name:"Save changes",exact:true}).click();
-  await productEditor.getByRole("cell",{name:"Warehouse-ALC available",exact:true}).waitFor();
-  assert.deepEqual(lastProductEdit.changes,{available_locations:'["vendor:19","warehouse-alc"]'});
+  await productEditor.getByRole("cell",{name:"Warehouse available",exact:true}).waitFor();
+  assert.deepEqual(lastProductEdit.changes,{available_locations:'["vendor:19","warehouse"]'});
   assert.equal(productRows[1][5],"Supplier");
   assert.equal(await productEditor.getByRole("button",{name:"+ Add warehouse item",exact:true}).count(),0,
    "There must be no hard-coded warehouse product shortcuts");
