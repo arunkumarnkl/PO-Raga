@@ -29,7 +29,7 @@ export function mappedProductOptions(ingredients,locations={}){
  ]));
 }
 
-export function validateMappedDelivery(delivery,line,products){
+export function validateMappedDelivery(delivery,line,products,{reviewedPack=false}={}){
  if(!delivery.qty||delivery.source==="Venue provided")return "";
  const candidates=products[delivery.id];
  if(!candidates)return "";
@@ -39,7 +39,7 @@ export function validateMappedDelivery(delivery,line,products){
   return "Confirm glassware crate size in Products: "+p.name;
  if(p.requiresAvailability&&!p.locations.includes(delivery.source))
   return "Confirm product availability in Products: "+p.name;
- if(p.requiresAvailability&&/^G[0-9]+$/.test(delivery.id)&&
+ if(!reviewedPack&&p.requiresAvailability&&/^G[0-9]+$/.test(delivery.id)&&
   (delivery.pack!==p.pack||delivery.order!==Math.ceil(delivery.qty/p.pack)))
   return "Review glassware crate rounding: "+p.name;
  return "";

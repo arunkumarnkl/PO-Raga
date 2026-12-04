@@ -1,3 +1,4 @@
+import {matchingProductValues} from "./matching-product-create.mjs";
 import {numberProductRows} from "./warehouse-items.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD,buildProductAvailability,checkProductLocations,readProductLocations,sameWarehouseSku,isUnitEquipmentProduct,readUnitInventoryQty} from "./warehouse-items.mjs";
@@ -403,6 +404,10 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   }
   const allowed=op=>can(session,feature,({add:"add",patch:"edit",delete:"delete"})[op]||"edit");
   if(action!=="batch"&&!allowed(action))return fail("ROLE_FORBIDDEN",403);
+  if(body.matchingCreate!==undefined){
+   if(dataset!=="ingredients"||action!=="add")return fail("INVALID_MATCHING_PRODUCT",422);
+   try{body.values=matchingProductValues(current.rows,body.matchingCreate);}catch(e){return fail(e.message,422);}
+  }
   const locations=action==="add"?body.values:body.changes;
   if(dataset==="ingredients"&&locations&&Object.hasOwn(locations,PRODUCT_LOCATION_FIELD))
    locations[PRODUCT_LOCATION_FIELD]=checkProductLocations(locations[PRODUCT_LOCATION_FIELD],await vendorRowsForProducts(env.DB));
@@ -433,7 +438,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   const updated=await env.DB.prepare("UPDATE po_master_snapshots SET payload=?,row_count=?,revision=revision+1,imported_at=CURRENT_TIMESTAMP WHERE dataset=? AND revision=?").bind(serialized,changed.rows.length-(dataset==="recipe"?2:1),dataset,current.revision).run();
   if(!updated.meta?.changes)return fail("REVISION_CONFLICT",409);
   await env.DB.prepare("INSERT INTO po_master_audit(audit_id,dataset,operation,record_key,actor_id,before_json,after_json,revision,changed_at) VALUES (?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),dataset,"publish:"+action,changed.recordKey,session.id,JSON.stringify(changed.before),JSON.stringify(changed.after),current.revision+1,Math.floor(Date.now()/1000)).run();
-  return reply({ok:true,dataset,revision:current.revision+1,rowCount:changed.rows.length-(dataset==="recipe"?2:1),message:"LIVE_MASTER_UPDATED"});
+  return reply({ok:true,dataset,revision:current.revision+1,rowCount:changed.rows.length-(dataset==="recipe"?2:1),message:"LIVE_MASTER_UPDATED",...(dataset==="ingredients"&&action==="add"?{createdProduct:{id:id(changed.after[changed.rows[0].indexOf("id")]),sku:id(changed.after[changed.rows[0].indexOf("sku")])}}:{})});
  }catch(e){
   const code=e?.message||"ADMIN_REQUEST_FAILED";
   if(code==="MASTER_NOT_IMPORTED")return fail(code,503);

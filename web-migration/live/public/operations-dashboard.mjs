@@ -74,7 +74,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   metricRows={
    events:{title:"Events this week",rows:week.map(eventLabel),eventRows:week,target:accessible("planning")?"open-planning":""},
    orders:{title:"Saved purchase orders",rows:orders.map(o=>[o.poNumber||o.po_number||"Saved PO",o.venue,o.eventDate||o.event_date].filter(Boolean).join(" · ")),target:accessible("history")?"po-history-open":""},
-   menus:{title:"Menus awaiting approval",rows:null,target:accessible("menu")?"open-menu-studio":""},
+   menus:{title:"Menus awaiting approval",rows:null,target:accessible("event")?"open-ops-event-sheet":""},
    staff:{title:"Staffing to finalise",rows:incomplete.map(eventLabel),eventRows:incomplete,target:accessible("staffing")?"open-staffing":""}
   };
   if(activeMetric)renderMetric();
@@ -126,6 +126,9 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
    const summary=el("summary"),caption=el("span",[p.no||p.id,p.title,dateFormat(p.date)].filter(Boolean).join(" · ")),meter=el("progress"),label=el("strong",p.percent+"%");
    meter.max=100;meter.value=p.percent;meter.setAttribute("aria-label",p.complete+" of "+p.total+" whole sections complete; partial sessions included");meter.className=p.percent===100?"complete":p.percent>=70?"advanced":"pending";
    summary.append(caption,meter,label,el("small",p.complete+"/"+p.total+" · "+(p.final?"Final approved":"Preliminary planning")));row.append(summary);
+   if(p.allergenReprints?.length){const warning=el("strong",p.allergenReprints.map(r=>r.department+" · Allergen Summary reprint required").join(" / "));warning.className="ops-warning";warning.setAttribute("role","status");summary.append(warning);}
+   if(p.allergenPrintReviewUnavailable){const warning=el("small","Printed allergen summary needs current-menu review.");warning.className="ops-warning";summary.append(warning);}
+   if(p.menuChange){const flag=el("strong",p.menuChange.approvals.declined?"Menu change declined":"Menu changes · approval pending");summary.append(flag);const target=el("section");target.className="ops-work-panel";row.append(target);const current=profile;void import("./menu-change-controls.mjs").then(m=>{if(target.isConnected&&profile===current)return m.mountMenuChangeNotification({host:target,call,eventId:p.id,proposal:p.menuChange,active:()=>target.isConnected&&profile===current,onChange:()=>refresh()});}).catch(()=>{if(target.isConnected)target.textContent="Menu approval controls unavailable.";});}
    if(p.handoverNotice){const n=p.handoverNotice;const notice=el("p","Final handover · Revision "+n.revision+" · "+n.sections+" released section(s) / meal(s)"+(n.review?" · "+n.review+" require review":""));notice.className="ops-work-note";row.append(notice);}
    if(selectEvent&&events.some(e=>e.id===p.id)){const b=el("button","Open selected event");b.type="button";b.addEventListener("click",()=>selectEvent(events.find(e=>e.id===p.id)));row.append(b);}
    const ul=el("ul");

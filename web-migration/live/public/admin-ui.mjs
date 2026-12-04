@@ -1,3 +1,4 @@
+import {mountCalculationGuide} from "./calculation-guide.mjs";
 import {mountPriceImport} from "./price-import.mjs";
 import {permissionModuleRows} from "./permission-modules.mjs";
 import {ACTIONS,FEATURES,ROLE_DESCRIPTIONS,DATASET_FEATURE,PLANNING_ONLY_FEATURES,defaults,can,canManage} from "./permissions.mjs";
@@ -971,7 +972,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(activeProductView==="routing")await onRoutingOpen();
   else if(activeProductView==="supplier"){
    const profile=getProfile(),active=()=>activeTab==="ingredients"&&activeProductView==="supplier"&&!$("admin-studio").hidden&&profile===getProfile();
-   const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active});
+   const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients")});
   }else await showDataset("ingredients",parentFor("ingredients"));
  }
  async function showTab(tab){
@@ -990,7 +991,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="ingredients")await showProductView(activeProductView);
    else if(tab==="recipes"){await showDataset("recipe",parentFor(tab));}
    else if(tab==="drinkpackages"){const profile=getProfile(),active=()=>activeTab==="drinkpackages"&&!$("admin-studio").hidden&&profile===getProfile();const module=await import("./drinks-package-ui.mjs");if(active())await module.mountPackageMaster({host:$("admin-drinks-package-root"),call,active});}
-   else if(tab==="formulas"){applyFormulaView();await refreshGrid();hybridDesigner.close();}
+   else if(tab==="formulas"){mountCalculationGuide(document.querySelector('[data-admin-pane="formulas"]'),"drinks");applyFormulaView();await refreshGrid();hybridDesigner.close();}
    else if(tab==="menustudio"){
     if(!menuMasterUI){const module=await import("./admin-menu-ui.mjs");menuMasterUI=module.mountMenuMaster({call,$,allowed,openPermissions:()=>showTab("users")});}
     await menuMasterUI.open();
@@ -1002,8 +1003,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="portfolio")await onPortfolioOpen();
    else if(tab==="additional")await onAdditionalOpen();
    else if(tab==="staffing")await showOperations(tab,$("admin-staffing-ops"));
-   else if(tab==="cclgformulas")await showOperations(tab,$("admin-cclg-formulas"));
-   else if(tab==="staffmatrix")await showOperations(tab,$("admin-matrix-ops"));
+   else if(tab==="cclgformulas"){mountCalculationGuide(document.querySelector('[data-admin-pane="cclgformulas"]'),"cclg");await showOperations(tab,$("admin-cclg-formulas"));}
+   else if(tab==="staffmatrix"){mountCalculationGuide(document.querySelector('[data-admin-pane="staffmatrix"]'),"staffing");await showOperations(tab,$("admin-matrix-ops"));}
    else if(tab==="company")await Promise.all([showCompanyProfile(),showLogoSettings()]);
    else if(tab==="email")await Promise.all([showEmailRouting(),showEmailTemplates(),import("./email-config-ui.mjs").then(m=>m.showEmailAccounts($("admin-email-config"),call))]);
    else if(tab==="appearance")await Promise.all([showAppearanceSettings(),showOperations("grid",$("admin-grid-ops"))]);

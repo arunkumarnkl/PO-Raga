@@ -1,9 +1,15 @@
+import {venuePrepDocx,cleanVenuePrepLines} from "./venue-prep-document.mjs";
+import {sha256Hex} from "./auth.mjs";
+import {cleanVenueRecipient} from "./venue-handover-recipient.mjs";
+import {reviewVenuePrepMail,submitVenuePrepMail} from "./venue-prep-mail.mjs";
 import {readOperationalExtras} from "./finance-extra-operational.mjs";
 import {kitchenRequirementsRoute} from './review22-kitchen-requirements.mjs';
 import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
+import {supplierMatchingDraftRoute} from "./supplier-matching-draft.mjs";
 import {pettyCashRoute} from "./review22-petty-cash.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
+import {weeklyLabourReport} from "./weekly-finance-labour.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
 import {planningMailRoute,notifyKitchenAmendments} from "./planning-mail.mjs";
 import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
@@ -40,10 +46,14 @@ import {HANDOVER_DEPARTMENTS,readHandoverSettings,handoverDocument} from "./even
 import {reviewedHandoverEmails,submitHandoverEmail,automaticHandoverEmails} from "./event-handover-mail-dispatch.mjs";
 import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
-import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
+import {historicalMenuCandidates,linkHistoricalMenu} from "./historical-menu-link.mjs";
+import {temporaryMenuRoute} from "./temporary-menu.mjs";
+import {readMenuDraft,readEditableMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
 import {menuExportResponse} from "./menu-approved-export.mjs";
-import {serverMenuOriginAllowed,eventArtworkStorageEnabled,clientCollaborationEnabled} from "./public/menu-staging-origin.mjs";
+import {currentAllergenRoute,allergenPrintDepartments,attachAllergenReprints} from "./menu-allergen-revisions.mjs";
+import {menuChangeRoute,attachMenuChangeNotices} from "./menu-change-approval.mjs";
+import {serverMenuOriginAllowed,eventArtworkStorageEnabled,clientCollaborationEnabled,productionPrintEnabled} from "./public/menu-staging-origin.mjs";
 import {manageClientReview} from "./menu-client-review.mjs";
 import {eventPortalSettings} from "./client-portal-model.mjs";
 import {buildDraftCatalog} from "./public/menu-saved-draft.mjs";
@@ -54,7 +64,7 @@ import {guestExtraPlan} from "./guest-extra-application.mjs";
 import {logoRequest,checkLogoReferences,putEventLogo} from "./menu-logo-storage.mjs";
 import {readLogoUpload} from "./company-logo.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
-import {validateSeating,validateFloorFixtures,withoutGuestNames} from "./public/event-seating.mjs";
+import {validateSeating,validateFloorFixtures,withoutGuestNames,floorSessionBasis} from "./public/event-seating.mjs";
 import {sharedEventTemplate,EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
@@ -65,7 +75,7 @@ import {loadLookupMasters} from "./po-api.mjs";
 import {warehouseExtraReview,saveWarehouseExtraReview,cancelWarehouseExtraReview,readWarehouseDispatchExtras,financePackingBasis} from "./finance-warehouse-review.mjs";
 import {financeExtraCatalog,resolveExtraLink,projectExtraDemand,customExtraCategories} from "./finance-extra-operational.mjs";
 import {records} from "./po-engine.mjs";
-import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
+import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute,cclgSessionSettings,isDryHire} from "./public/cclg-engine.mjs";
 
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(code,status=422)=>reply({ok:false,error:code},status);
@@ -112,20 +122,25 @@ const evMeta=(event,venues,people)=>({
  title:event.title||"",eventType:event.eventType||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||""})),
  hall:event.hall||"",hireType:event.hireType||""
 });
-function proposeVenueMiseenplace(event,venue){
- if(String(venue?.hire||venue?.hireType||"")!=="Full Hire")return [];
- const order=event?.cclg;
- if(!order?.sessions||!event?.sessions?.length)return [];
+export function proposeVenueMiseenplace(event,venue,formulaRules={}){
+ const hire=venue?.hire||venue?.hireType;
+ if(hire!=="Full Hire"||!event?.sessions?.length)return [];
+ const order=event.cclg||{sessions:{},lines:{},reuseService:true};
  const results=[];
  for(const [id,record] of Object.entries(cclgItems)){
-  const [category,name]=record,line=order.lines?.[id]||{};
-  const route=line.autoRoute===false?line.source:suggestedRoute(id,event,venue,line);
-  if(route!==venueRoute)continue;
-  const cells=event.sessions.map(session=>{
-   const settings=order.sessions?.[session.name]||{style:"Buffet",tables:Math.ceil(Number(session.pax||0)/12),qty:{}};
-   const calc=cclgQuantity(id,session,settings);
-   const qty=settings.qty?.[id]??calc.quantity;
-   return {name:session.name,hall:settings.hall||session.hall||event.hall||venue.name||"Main",qty:Number.isFinite(qty)?Math.max(0,qty):0};
+  const [category,name,,reusable]=record;
+  if(category==="Ice")continue; // Separate Ice PO is not part of the CCLG calculation.
+  const line=order.lines?.[id]||{autoRoute:true,reuse:!!reusable};
+  const cells=event.sessions.flatMap(session=>{
+   const settings=cclgSessionSettings(event,session,order.sessions?.[session.name]);
+   const hall=settings.hall||session.hall||event.hall||venue.name||"Main";
+   const profile=globalThis.WeeklyPlanning.hallVenue(venue,hall);
+   const savedHallRoute=line.hallRoutes?.find(r=>r.hall===hall);
+   const route=savedHallRoute?.source||(line.autoRoute===false?line.source:suggestedRoute(id,event,profile,line));
+   if(route!==venueRoute||isDryHire(profile))return [];
+   const calc=cclgQuantity(id,session,settings,formulaRules);
+   const qty=settings.qty?.[id]??(calc.quantity+(event.cclgInputs?.glassDemand?.find(d=>d.id===line.sku)?.sessions?.[session.name]||0));
+   return [{name:session.name,hall,qty:Number.isFinite(qty)?Math.max(0,qty):0}];
   });
   const consolidated=deliveryRows(cells,1,reuseWithinHall(id,line,order));
   for(const row of consolidated){
@@ -163,7 +178,8 @@ async function routingMasterOptions(db){
  }
  return {
   products:[...catalog.values()].sort((a,b)=>a.kind.localeCompare(b.kind)||a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),
-  venues:(lookup.venues||[]).filter(v=>validId(String(v.id))&&v.name).map(v=>({id:String(v.id),name:String(v.name).slice(0,150)}))
+  venues:(lookup.venues||[]).filter(v=>validId(String(v.id))&&v.name).map(v=>({id:String(v.id),name:String(v.name).slice(0,150)})),
+  suppliers:[...new Set((lookup.vendors||[]).filter(v=>v.vendor_name&&String(v.vendor_name).length<=120).map(v=>String(v.vendor_name).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b))
  };
 }
 
@@ -223,6 +239,41 @@ function cleanExtra(x){
  if(!Number.isSafeInteger(x.quantity*x.units*x.unitSalePence)||!Number.isSafeInteger(x.quantity*x.units*x.unitCostPence))return null;
  return {category:x.category,description:x.description.trim(),quantity:x.quantity,units:x.units,unitCostPence:x.unitCostPence,unitSalePence:x.unitSalePence,vatBasisPoints:x.vatBasisPoints,note:x.note||""};
 }
+export function kitchenWeekTotals(plan){
+ const out={chefs:0,porters:0,single:0,double:0,legacyHourly:0,unallocated:0};
+ for(const r of plan?.rows||[]){
+  if(r.cancelled||!Number.isSafeInteger(r.quantity)||r.quantity<1)continue;
+  if(r.role==="Chef")out.chefs+=r.quantity;else if(r.role==="Kitchen Porter")out.porters+=r.quantity;else continue;
+  if(r.payBasis==="hourly")out.legacyHourly+=r.quantity;
+  else if(r.shift==="Single")out.single+=r.quantity;else if(r.shift==="Double")out.double+=r.quantity;else out.unallocated+=r.quantity;
+ }
+ return out;
+}
+async function kitchenStaffingWeek(db,session,access,kitchen,week){
+ if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
+ const date=new Date(week+"T12:00:00Z");
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+date)||date.toISOString().slice(0,10)!==week||date.getUTCDay()!==1)return fail("INVALID_WEEK");
+ date.setUTCDate(date.getUTCDate()+7);const end=date.toISOString().slice(0,10);
+ const {data}=await state(db),lookup=await loadLookupMasters(db);
+ const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
+ const events=(data.events||[]).filter(e=>e.date>=week&&e.date<end&&allowedEvent(session,access,e,kitchen));
+ const rows=[];
+ for(let i=0;i<events.length;i+=50){
+  const ids=events.slice(i,i+50).map(e=>e.id),q=ids.map(()=>"?").join(",");
+  const [sheets,plans]=await Promise.all([db.prepare("SELECT event_id,status FROM ops_event_sheet WHERE event_id IN ("+q+")").bind(...ids).all(),db.prepare("SELECT event_id,status,payload,revision FROM r22_staffing_plans WHERE department='kitchen' AND event_id IN ("+q+")").bind(...ids).all()]);
+  const byId=new Map((plans.results||[]).map(r=>[r.event_id,r])),sheetStatus=new Map((sheets.results||[]).map(r=>[r.event_id,r.status]));
+  for(const e of events.slice(i,i+50)){
+   const saved=byId.get(e.id);
+   // Match the existing event-level Kitchen authorization. Admins can plan ahead.
+   if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)&&sheetStatus.get(e.id)!=="Final")continue;
+   let plan=null;
+   if(saved?.payload)plan=JSON.parse(saved.payload);
+   const m=evMeta(e,venues,people);
+   rows.push({id:e.id,date:m.date,venue:m.venue,title:m.title,planner:m.planner,sessions:m.sessions.map(s=>({name:s.name,pax:s.pax})),status:saved?.status||"Not planned",revision:saved?.revision||0,...kitchenWeekTotals(plan)});
+  }
+ }
+ return reply({ok:true,week,events:rows.sort((a,b)=>a.date.localeCompare(b.date)||a.venue.localeCompare(b.venue))});
+}
 async function overview(db,session,access,kitchen){
  const {data}=await state(db),lookup=await loadLookupMasters(db);
  const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
@@ -279,6 +330,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!found)return fail("EVENT_NOT_FOUND",404);
   return cclgCostQuoteRoute(request,db,session,found,permitted(session,"supplierCataloguePrices","edit"));
  }
+ if(path==="/api/ops/supplier-catalogue-draft"){
+  if(!["OPM","Finance"].includes(access.role)||!permitted(session,"supplierCatalogue","edit")||!permitted(session,"supplierCataloguePrices","edit")||!permitted(session,"supplierCataloguePrices"))return fail("ROLE_FORBIDDEN",403);
+  return supplierMatchingDraftRoute(request,db,session.id);
+ }
  if(path==="/api/ops/supplier-catalogue"){
   if(!["OPM","Finance"].includes(access.role)||!permitted(session,"supplierCatalogue"))return fail("ROLE_FORBIDDEN",403);
   return supplierCatalogueRoute(request,db,session,permitted(session,"supplierCatalogue","edit"),permitted(session,"supplierCataloguePrices"),permitted(session,"supplierCataloguePrices","edit"));
@@ -287,6 +342,38 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!["Finance","OPM"].includes(access.role)||!permitted(session,"pettyCash"))return fail("ROLE_FORBIDDEN",403);
   const rec=await state(db);
   return pettyCashRoute(request,db,session,rec.data.events||[],permitted(session,"pettyCash","edit"));
+ }
+ if(path==="/api/ops/kitchen/staffing-week"){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  return kitchenStaffingWeek(db,session,access,kitchen,new URL(request.url).searchParams.get("week")||"");
+ }
+ if(path==="/api/ops/finance/labour-week"){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  if(!["Finance","OPM"].includes(access.role)||!permitted(session,"financeStaffing")||!permitted(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+  const week=new URL(request.url).searchParams.get("week")||"",date=new Date(week+"T12:00:00Z");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+date)||date.toISOString().slice(0,10)!==week||date.getUTCDay()!==1)return fail("INVALID_WEEK");
+  date.setUTCDate(date.getUTCDate()+7);const end=date.toISOString().slice(0,10);
+  const {data}=await state(db),lookup=await loadLookupMasters(db),venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
+  const events=(data.events||[]).filter(e=>e.date>=week&&e.date<end&&allowedEvent(session,access,e,false));
+  const reports=[];
+  for(let i=0;i<events.length;i+=50){
+   const batch=events.slice(i,i+50),ids=batch.map(e=>e.id),q=ids.map(()=>"?").join(",");
+   const [plans,records,extras]=await Promise.all([
+    db.prepare("SELECT event_id,revision,status,payload FROM r22_staffing_plans WHERE department='kitchen' AND event_id IN ("+q+")").bind(...ids).all(),
+    db.prepare("SELECT event_id,revision,status,basis,payload FROM r22_finance_labour WHERE event_id IN ("+q+")").bind(...ids).all(),
+    db.prepare("SELECT event_id,id,operational_key,operational_target,description,quantity,units,client_status,revision FROM ops_finance_extras WHERE operational_key<>'' AND event_id IN ("+q+")").bind(...ids).all()
+   ]);
+   for(const e of batch){
+    const p=(plans.results||[]).find(r=>r.event_id===e.id),s=(records.results||[]).find(r=>r.event_id===e.id);
+    const plan=p?{...JSON.parse(p.payload),revision:p.revision,status:p.status}:null;
+    const demand=projectExtraDemand((extras.results||[]).filter(r=>r.event_id===e.id));
+    const {labour}=financeLabourView(e,plan,data.teams||[],data.staffRecords||[],people,demand);
+    const basis=await labourBasis(e,labour,plan?.revision||0);
+    const record=s?{...JSON.parse(s.payload),status:s.status,revision:s.revision,stale:s.basis!==basis}:null;
+    const m=evMeta(e,venues,people);reports.push({id:e.id,date:e.date,title:m.title,venue:m.venue,labour,record});
+   }
+  }
+  return reply({ok:true,week,...weeklyLabourReport(reports)});
  }
  const kitchenMail=path.match(/^\/api\/ops\/department-staffing\/([a-z0-9-]{1,64})\/kitchen\/mail$/i);
  if(kitchenMail){
@@ -342,7 +429,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(row?.status==="finance_finalised")return fail("STAFFING_FINANCE_FINALISED",409);
   const input=await body(request);
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(row?.revision||0)||input.planningRevision!==found.planningRevision)return fail("REVISION_CONFLICT",409);
-  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[],found.data.staffRecords||[]);validateKitchenExtraAllocations(cleaned.rows,plan?.rows,financeKitchenDemand,cleaned.status);}catch(e){return fail(e.message);}
+  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[],found.data.staffRecords||[],plan?.rows||[]);validateKitchenExtraAllocations(cleaned.rows,plan?.rows,financeKitchenDemand,cleaned.status);}catch(e){return fail(e.message);}
   const legacyAcknowledged=hasLegacyKitchenStaffing(legacy)?input.legacyAcknowledged===true:false;
   if(hasLegacyKitchenStaffing(legacy)&&!legacyAcknowledged&&cleaned.status==="confirmed")return fail("LEGACY_KITCHEN_REVIEW_REQUIRED",409);
   const payload=JSON.stringify({rows:cleaned.rows,legacyAcknowledged});
@@ -740,7 +827,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method==="GET"){
    const events=await Promise.all(visible.map(e=>progressForEvent(e,maps.sheets.get(e.id),maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id),scope,canPlannerEdit(session,access,e))));
    const permittedEvents=events.filter(e=>!(kitchen&&!access.role)||e.final||e.sections.some(s=>s.releasedAt||s.units.some(u=>u.releasedAt)));
-   return reply({ok:true,events:await attachHandoverNotices(db,permittedEvents)});
+   const departments=allergenPrintDepartments(session,access,kitchen,permitted);
+   const notices=await attachHandoverNotices(db,permittedEvents);
+   let eventsWithPrints=notices;try{eventsWithPrints=await attachAllergenReprints(db,notices,maps,departments);}catch{if(departments.length)return reply({ok:true,events:notices,allergenPrintReviewUnavailable:true});}
+   return reply({ok:true,events:await attachMenuChangeNotices(db,eventsWithPrints,maps)});
   }
   if(method!=="POST"||!id)return fail("METHOD_NOT_ALLOWED",405);
   const event=visible[0];if(!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);
@@ -943,6 +1033,24 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  }
 
   // Independent Basic Menu Studio preview: explicit permission, local QA only.
+  const historical=path.match(/^\/api\/ops\/menu\/historical-link\/([a-zA-Z0-9:_-]{1,128})$/);
+  if(historical){
+   if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+   if((session.policyRole||session.role)!=="Admin"||!permitted(session,"menuAdmin")||!permitted(session,"planning")||method==="POST"&&(!permitted(session,"menuAdmin","edit")||env.MENU_STUDIO_WRITE_ENABLED==="false"))return fail("ROLE_FORBIDDEN",403);
+   const id=historical[1],row=await db.prepare("SELECT id,name,event_date,venue,party_no,status,revision,planning_event_id FROM ms_events WHERE id=? AND COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1'").bind(id).first();
+   if(!row)return fail("MENU_EVENT_NOT_FOUND",404);
+   const rec=await state(db),lookup=await loadLookupMasters(db),venues=[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])];
+   const candidates=historicalMenuCandidates(row,(rec.data.events||[]).map(e=>evMeta(e,venues,lookup.contacts||[])));
+   if(method==="GET")return reply({ok:true,revision:row.revision,planningRevision:rec.revision,linkedEventId:row.planning_event_id||"",candidates});
+   const input=await body(request);
+   if(!input||input.confirm!==true||input.expectedRevision!==row.revision||input.planningRevision!==rec.revision||row.planning_event_id||!candidates.some(e=>e.id===input.eventId)||typeof input.evidence!=="string"||input.evidence.trim().length<10||input.evidence.length>500)return fail("HISTORICAL_MENU_REVIEW_REQUIRED",409);
+   const result=await linkHistoricalMenu(db,row,input,session.id);
+   return reply(result,result.ok?200:409);
+  }
+  if(path==="/api/ops/menu/temporary"){
+   if(!serverMenuOriginAllowed(u.origin,env)||!["OPM","Planner"].includes(access.role)||!permitted(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
+   return temporaryMenuRoute(request,db,session.id);
+  }
   if(path==="/api/ops/menu/basic-catalog"&&method==="GET"){
    if(!serverMenuOriginAllowed(u.origin,env)||!["OPM","Planner"].includes(access.role)||!(permitted(session,"menuEvents","add")||permitted(session,"eventSheets","edit")))return fail("ROLE_FORBIDDEN",403);
    const result=await db.prepare("SELECT id,name,category,subcategory,data_json FROM ms_dishes WHERE archived=0 ORDER BY id LIMIT 5001").all();
@@ -957,18 +1065,18 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const eventId=u.searchParams.get("eventId")||"";
    const found=await eventContext(db,session,access,eventId,false);
    if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
-   const sheet=await db.prepare("SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
+   const sheet=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
    if(!sheet)return fail("SAVE_EVENT_SHEET_FIRST",409);
-   return logoRequest(request,env.EVENT_LOGOS,eventId,sheet,()=>readMenuDraft(db,eventId,sheet.revision));
+   return logoRequest(request,env.EVENT_LOGOS,eventId,sheet,()=>readEditableMenuDraft(db,eventId,sheet));
   }
   if(path==="/api/ops/menu/event-artwork"||path==="/api/ops/menu/ai-artwork"){
    if(!eventArtworkStorageEnabled(u.origin,env))return fail("AI_DESIGN_NOT_CONFIGURED",503);
    const eventId=u.searchParams.get("eventId")||"";
    const found=await eventContext(db,session,access,eventId,false);
    if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
-   const sheet=await db.prepare("SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
+   const sheet=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
    if(!sheet)return fail("SAVE_EVENT_SHEET_FIRST",409);
-   const readDraft=()=>readMenuDraft(db,eventId,sheet.revision);
+   const readDraft=()=>readEditableMenuDraft(db,eventId,sheet);
    return path==="/api/ops/menu/event-artwork"?artworkRequest(request,env.EVENT_LOGOS,eventId,sheet,readDraft):generateArtwork(request,env,db,session.id,sheet,readDraft);
   }
   if(path==="/api/ops/menu/saved-draft"&&(method==="GET"||method==="POST")){
@@ -978,10 +1086,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const sheet=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
    if(!sheet||!whole(sheet.revision)||sheet.revision<1)return fail("SAVE_EVENT_SHEET_FIRST",409);
    if(method==="GET"){
-    try{const locked=lockedSummary(JSON.parse(sheet.payload||"{}"),sheet);return reply(locked||await readMenuDraft(db,eventId,sheet.revision,{recover:u.searchParams.get('recover')==='1'}));}
+    try{
+     const recover=u.searchParams.get('recover')==='1';
+     if(u.searchParams.get('working')==='1')return reply({...await readEditableMenuDraft(db,eventId,sheet,{recover}),workingPrintReady:productionPrintEnabled(u.origin,env)});
+     const locked=lockedSummary(JSON.parse(sheet.payload||"{}"),sheet);return reply(locked||await readMenuDraft(db,eventId,sheet.revision,{recover}));
+    }
     catch(e){if(e.message==="MENU_DRAFT_RECORD_PROTECTED")return fail(e.message,409);throw e;}
    }
-   if(sheet.status==="Final"||sheet.planner_approved_at||sheet.client_approved_at)return fail("PRO_MENU_APPROVAL_LOCKED",409);
+   if((sheet.status==="Final"||sheet.planner_approved_at||sheet.client_approved_at)&&u.searchParams.get("working")!=="1")return fail("PRO_MENU_APPROVAL_LOCKED",409);
    const raw=await request.text();if(raw.length>1000000)return fail("MENU_DRAFT_TOO_LARGE",413);
    let x;try{x=JSON.parse(raw);}catch{return fail("INVALID_MENU_DRAFT");}
    if(!obj(x)||!whole(x.expectedRevision,1000000)||!whole(x.sourceRevision,1000000)||x.draft?.sourceRevision!==x.sourceRevision)return fail("INVALID_MENU_DRAFT");
@@ -1203,6 +1315,26 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
   return manageClientReview(request,db,clientReviewPath[1],session.id,{canEditPlanning:permitted(session,"planning","edit"),authorizedPlanningRevision:found.planningRevision,artworkBucket:eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null});
  }
+ // A final menu change is a revision-scoped proposal; only existing assigned editors may record approval or verified client acceptance.
+ const menuChangePath=path.match(/^\/api\/ops\/menu-change\/([a-z0-9][a-z0-9-]{0,63})$/i);
+ if(menuChangePath){
+  const found=await eventContext(db,session,access,menuChangePath[1],false);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+  const result=await menuChangeRoute(request,db,{event:found.event,planningRevision:found.planningRevision,actor:session.id});
+  return reply(result,result.status||200);
+ }
+ // Current allergen document is independent of approval. No broadening of event access.
+ const currentAllergens=path.match(/^\/api\/ops\/menu-allergens\/([a-z0-9][a-z0-9-]{0,63})$/i);
+ if(currentAllergens){
+  if(!serverMenuOriginAllowed(u.origin,env))return fail("ROLE_FORBIDDEN",403);
+  const department=u.searchParams.get("department")||"";
+  const kitchenAccess=kitchen&&permitted(session,"kitchenDashboard");
+  const opsAccess=["OPM","GM"].includes(access.role)&&permitted(session,"eventSheets")&&!["Planner","Standard user"].includes(session.policyRole);
+  const plannerAccess=access.role==="Planner"&&permitted(session,"eventSheets");
+  if(department&&!allergenPrintDepartments(session,access,kitchen,permitted).includes(department)||!department&&!(kitchenAccess||opsAccess||plannerAccess))return fail("ROLE_FORBIDDEN",403);
+  if(!await eventContext(db,session,access,currentAllergens[1],kitchen))return fail("EVENT_NOT_FOUND",404);
+  return currentAllergenRoute(request,db,currentAllergens[1],session.id,department);
+ }
  // Local authenticated handover export; production renderer stays disabled.
  const menuExport=path.match(/^\/api\/ops\/menu-summary-export\/([a-z0-9][a-z0-9-]{0,63})\/(html|docx|print-review)$/i);
  if(menuExport){
@@ -1355,8 +1487,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    try{
     const row=await draftRow(db,es[1]);
     if(row&&(revised||!prev))return fail("SAVE_EVENT_SHEET_BEFORE_MENU_APPROVAL",409);
-    const resolved=resolveApproval({eventId:es[1],row,previous:prev,revision:prev?.revision||0,expectedMenuRevision:x.expectedMenuRevision,verified:x.menuDeclarationsReviewed===true,existingPin:pin});
-    newPin=!!resolved.pin&&!pin;pin=resolved.pin;guard=resolved.guard;
+    const resolved=resolveApproval({eventId:es[1],row,previous:prev,revision:prev?.revision||0,expectedMenuRevision:x.expectedMenuRevision,existingPin:pin});
+    newPin=!!resolved.pin&&resolved.pin!==pin;pin=resolved.pin;guard=resolved.guard;
    }catch(e){if(e.message==="PRO_MENU_REVIEW_REQUIRED"||/^(Invalid|Missing|Unsupported|Only an unapproved)/.test(String(e.message)))return fail("PRO_MENU_REVIEW_REQUIRED",409);throw e;}
   }
   // Material edits reset the two approvals. First-time Pro pinning never inherits
@@ -1407,24 +1539,46 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(kitchen&&!access.role)return fail("ROLE_FORBIDDEN",403);
   const found=await eventContext(db,session,access,venuePath[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
   const prev=await db.prepare("SELECT * FROM ops_venue_miseenplace WHERE event_id=?").bind(venuePath[1]).first();
-  if(method==="GET"){
-   const rec=await state(db),masters=await loadLookupMasters(db);
-   const base=(masters.venues||[]).find(v=>v.id===found.event.venueId)||{};
+  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+  if(method==="POST"&&!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db),masters=await loadLookupMasters(db);
+  const base=[...(masters.venues||[]),...(rec.data.temporaryVenues||[])].find(v=>v.id===found.event.venueId)||{};
    const venue={...base,...(rec.data.venueProfiles?.[found.event.venueId]||{})};
-   const proposed=proposeVenueMiseenplace(found.event,venue);
-   return reply({ok:true,event:await details(db,found.event),fullHire:(venue.hire||venue.hireType)==="Full Hire",
+   const smartRoutingRules=(await db.prepare("SELECT product_sku,venue_id,hire_type,source,priority FROM ops_routing_rules WHERE enabled=1 ORDER BY priority DESC").all()).results||[];
+   const eventSheet=await db.prepare("SELECT * FROM ops_event_sheet WHERE event_id=?").bind(found.event.id).first();
+   const floorBasis=eventSheet?floorSessionBasis(found.event,JSON.parse(eventSheet.payload||"{}")):null;
+   const proposed=proposeVenueMiseenplace({...found.event,smartRoutingRules,cclgInputs:{...found.event.cclgInputs,...(floorBasis?{floorBasis}:{})}},venue,rec.data.cclgRules||{});
+   const basis=await sha256Hex(JSON.stringify([found.event.date,found.event.title,found.event.venueId,venue.name,venue.hire||venue.hireType,found.event.sessions,proposed]));
+   const payload=prev?JSON.parse(prev.payload):null;
+   const canIssue=!!(prev&&prev.status==="Reviewed"&&payload?.basis===basis&&eventSheet?.status==="Final"&&eventSheet.planner_approved_at&&eventSheet.client_approved_at&&payload?.eventRevision===eventSheet.revision&&(venue.hire||venue.hireType)==="Full Hire");
+   const context={eventId:found.event.id,event:{...found.event,venue:venue.name},prev,payload,eventSheet,planningRevision:rec.revision,canIssue,actor:session.id,origin:u.origin};
+   if(method==="GET"){
+   const format=new URL(request.url).searchParams.get("format");
+   if(format==="docx"){
+    if(!prev||String(prev.revision)!==new URL(request.url).searchParams.get("revision"))return fail("REVISION_CONFLICT",409);
+    if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+    const data=JSON.parse(prev.payload);
+    return new Response(venuePrepDocx({...found.event,venue:venue.name},prev.revision,data.lines||[]),{headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","Content-Disposition":'attachment; filename="Venue-Mis-en-place-DRAFT-r'+prev.revision+'.docx"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+   }
+   return reply({ok:true,event:await details(db,found.event),canIssue,canEdit:canPlannerEdit(session,access,found.event),fullHire:(venue.hire||venue.hireType)==="Full Hire",
     calculated:proposed,sheet:prev?{revision:prev.revision,data:JSON.parse(prev.payload),status:prev.status,recipient:prev.recipient_email,sentAt:prev.sent_at}:null,
     canSend:false});
   }
   if(method!=="POST"||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request);
+  if(x?.action==="preview-mail"||x?.action==="send-mail"){
+   if(!canIssue||!cleanVenueRecipient(prev?.recipient_email)||x.expectedRevision!==prev?.revision)return fail("VENUE_PREP_REVIEW_REQUIRED",409);
+   const result=x.action==="send-mail"?await submitVenuePrepMail(env,context,x):await reviewVenuePrepMail(env,context);
+   return reply(result,result.ok?200:result.status||422);
+  }
   if(!whole(x?.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||!Array.isArray(x.lines)||x.lines.length>600||
      !x.lines.every(l=>text(l.item,180)&&whole(l.quantity,1000000)&&text(l.hall||"",100)!==null&&text(l.note||"",500)!==null)||
      !["Draft","Reviewed"].includes(x.status)||text(x.recipient||"",180)===null)return fail("INVALID_VENUE_PREP");
+  let cleaned;try{cleaned=cleanVenuePrepLines(x.lines);}catch{return fail("INVALID_VENUE_PREP");}
   const rev=(prev?.revision||0)+1;
   const result=await db.prepare("INSERT INTO ops_venue_miseenplace(event_id,revision,payload,status,recipient_email,updated_by) VALUES(?,?,?,?,?,?) "+
    "ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,status=excluded.status,recipient_email=excluded.recipient_email,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_venue_miseenplace.revision=?")
-   .bind(venuePath[1],rev,JSON.stringify({lines:x.lines}),x.status,x.recipient||"",session.id,x.expectedRevision).run();
+   .bind(venuePath[1],rev,JSON.stringify({lines:cleaned,basis,eventRevision:eventSheet?.revision||0}),x.status,x.recipient||"",session.id,x.expectedRevision).run();
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
   await audit(db,venuePath[1],"venue-prep",venuePath[1],"revision",session.id,{revision:rev,status:x.status});
   return reply({ok:true,revision:rev,status:x.status,sendEnabled:false});
@@ -1587,12 +1741,36 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,rules:r.results||[]});
   }
   const x=await body(request);
+  const action=x?.action||"add";
+  if(!["add","update","delete"].includes(action))return fail("INVALID_ROUTING_ACTION");
+  let previous=null;
+  if(action!=="add"){
+   if(!validId(x.id)||!obj(x.expected))return fail("INVALID_ROUTING_REVISION");
+   previous=await db.prepare("SELECT * FROM ops_routing_rules WHERE id=?").bind(x.id).first();
+   if(!previous)return fail("ROUTING_RULE_NOT_FOUND",404);
+   const keys=["product_sku","venue_id","hire_type","source","priority","enabled","updated_at"];
+   if(keys.some(k=>x.expected[k]!==previous[k]))return fail("ROUTING_RULE_CHANGED",409);
+   if(action==="delete"){
+    const result=await db.prepare("DELETE FROM ops_routing_rules WHERE id=? AND product_sku=? AND venue_id=? AND hire_type=? AND source=? AND priority=? AND enabled=? AND updated_at=?")
+     .bind(previous.id,...keys.map(k=>previous[k])).run();
+    if(!result.meta?.changes)return fail("ROUTING_RULE_CHANGED",409);
+    await audit(db,"","routing",previous.id,"deleted",session.id,{previous});
+    return reply({ok:true,id:previous.id});
+   }
+  }
   if(!validId(x?.productSku)||text(x.venueId||"",64)===null||text(x.hireType||"",80)===null||
    !["Warehouse","Warehouse-ALC","Venue provided"].includes(x.source)&&!/^Supplier: [^\x00-\x1f]{1,120}$/.test(x.source||"")||
    !whole(x.priority,10000)||typeof x.enabled!=="boolean")return fail("INVALID_ROUTING_RULE");
   const choices=await routingMasterOptions(db);
   if(!choices.products.some(p=>p.id===x.productSku))return fail("UNKNOWN_PRODUCT_SKU_OR_CCLG",422);
   if(x.venueId&&!choices.venues.some(v=>v.id===x.venueId))return fail("UNKNOWN_VENUE_ID",422);
+  if(action==="update"){
+   const result=await db.prepare("UPDATE ops_routing_rules SET product_sku=?,venue_id=?,hire_type=?,source=?,priority=?,enabled=?,updated_by=?,updated_at=unixepoch() WHERE id=? AND product_sku=? AND venue_id=? AND hire_type=? AND source=? AND priority=? AND enabled=? AND updated_at=?")
+    .bind(x.productSku,x.venueId||"",x.hireType||"",x.source,x.priority,Number(x.enabled),session.id,previous.id,previous.product_sku,previous.venue_id,previous.hire_type,previous.source,previous.priority,previous.enabled,previous.updated_at).run();
+   if(!result.meta?.changes)return fail("ROUTING_RULE_CHANGED",409);
+   await audit(db,"","routing",previous.id,"updated",session.id,{previous,productSku:x.productSku,source:x.source,venueId:x.venueId});
+   return reply({ok:true,id:previous.id});
+  }
   const id=crypto.randomUUID();
   await db.prepare("INSERT INTO ops_routing_rules(id,product_sku,venue_id,hire_type,source,priority,enabled,updated_by) VALUES(?,?,?,?,?,?,?,?)")
    .bind(id,x.productSku,x.venueId||"",x.hireType||"",x.source,x.priority,Number(x.enabled),session.id).run();

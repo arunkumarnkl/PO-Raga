@@ -146,13 +146,13 @@ export function blueDispatchPrint(data,id=""){
 export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEventTask,canEventTask=()=>false}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
-  eventQueue:false,queueEvents:[],queueCanCreate:false,queuePeriod:"week",queueDate:currentDate(),queueFilter:"all",queueSearch:"",queuePage:0,copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
+  eventQueue:false,queueEvents:[],queueCanCreate:false,queuePeriod:"week",queueDate:currentDate(),queueFilter:"all",queueSearch:"",queuePage:0,copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,kitchenStaffingWeek:false,kitchenStaffingExpanded:"",kitchenStaffingData:null,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
  let busy=false,eventLoadEpoch=0,blueEpoch=0,blueBusy=false,timingClean=null;
  const host=()=>$("ops-"+(state.mode==="dispatch"?"kitchen":state.mode)+"-workspace");
  const kitchenAllowed=()=>!$("open-ops-kitchen")?.hidden;
  const dispatchAllowed=()=>!$("open-stock")?.hidden;
  const blueAllowed=()=>getProfile()?.role==="Admin"&&!$("open-stock")?.hidden;
- const kitchenNav=()=>'<div class="ops-work-actions ops-kitchen-nav">'+buttons([...(kitchenAllowed()?[["kitchen-overview","Confirmed menus",state.mode==="kitchen"&&!state.kitchenYellow]]:[]),...(dispatchAllowed()?[["kitchen-dispatch:PURPLE","Purple · Equipment",state.mode==="dispatch"&&state.zone==="PURPLE"],["kitchen-dispatch:GREEN","Green · Food Prep",state.mode==="dispatch"&&state.zone==="GREEN"],["kitchen-dispatch:YELLOW","Yellow · Service Equipment",state.mode==="dispatch"&&state.zone==="YELLOW"],...(blueAllowed()?[["kitchen-dispatch:BLUE","Blue · Drinks & Bar",state.mode==="dispatch"&&state.zone==="BLUE"]]:[])]:[])])+'</div>';
+ const kitchenNav=()=>'<div class="ops-work-actions ops-kitchen-nav">'+buttons([...(kitchenAllowed()?[["kitchen-overview","Confirmed menus",state.mode==="kitchen"&&!state.kitchenYellow&&!state.kitchenStaffingWeek]]:[]),...(kitchenAllowed()&&staffingPermission(getProfile(),"kitchenStaffing")?[["kitchen-staffing-week","Staffing",state.mode==="kitchen"&&state.kitchenStaffingWeek]]:[]),...(dispatchAllowed()?[["kitchen-dispatch:PURPLE","Purple · Equipment",state.mode==="dispatch"&&state.zone==="PURPLE"],["kitchen-dispatch:GREEN","Green · Food Prep",state.mode==="dispatch"&&state.zone==="GREEN"],["kitchen-dispatch:YELLOW","Yellow · Service Equipment",state.mode==="dispatch"&&state.zone==="YELLOW"],...(blueAllowed()?[["kitchen-dispatch:BLUE","Blue · Drinks & Bar",state.mode==="dispatch"&&state.zone==="BLUE"]]:[])]:[])])+'</div>';
  let bluePoll=null,bluePollBusy=false;
  function blueDiff(previous,next){
   const cells=new Map(),fresh=new Map();for(const r of previous?.rows||[])for(const [id,v] of Object.entries(r.events||{}))cells.set(JSON.stringify([r.id,id]),JSON.stringify([v.qty,v.sourceQty,v.halls,v.sourceHalls]));
@@ -252,7 +252,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label>Existing venue'+venuePicker("newVenueId",d.venueId,true)+'</label>'+
    '<label>Or enter a new venue<input name="newVenueName" maxlength="150" value="'+esc(d.venueName)+'" placeholder="Venue not in master"></label>'+
    '<label>Default hall<input name="newHall" maxlength="65" value="'+esc(d.hall)+'"></label>'+
-   '<label>Event arrival / start<input name="newArrival" type="time" value="'+esc(d.arrivalTime)+'"></label></div>'+
+   '<input name="newArrival" type="hidden" value="'+esc(d.arrivalTime||"")+'"></div>'+
    '<h4>Meal / Session &amp; Guests</h4><p class="ops-work-note">Enter sessions and guest numbers. Add additional meals as required. These are editable after creation.</p>'+
    '<datalist id="ops-create-session-options">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
    table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
@@ -283,7 +283,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  async function loadRouting(){
   const [rules,master]=await Promise.all([call("/api/ops/routing"),call("/api/ops/routing/options")]);
   state.routeRules=rules.rules||[];
-  state.routeOptions={products:master.products||[],venues:master.venues||[]};
+  state.routeOptions={products:master.products||[],venues:master.venues||[],suppliers:master.suppliers||[]};
  }
  // Search filters are deliberately local and preserve the exact master ID as
  // each select's value; labels are only for humans and never used as PO IDs.
@@ -292,11 +292,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   :item.name+" · ID "+item.id;
  const routingPicker=(kind,title,name,optional=false)=>{
   const rows=kind==="product"?state.routeOptions.products:state.routeOptions.venues;
-  const first=rows.slice(0,65).map(x=>opt(x.id,routingLabel(kind,x),"")).join("");
+  const edit=state.routeRules.find(x=>x.id===state.routeEdit),selected=edit?(kind==="product"?edit.product_sku:edit.venue_id):"";
+  const initial=rows.slice(0,65);const existing=rows.find(x=>x.id===selected);if(existing&&!initial.includes(existing))initial.unshift(existing);
+  const first=initial.map(x=>opt(x.id,routingLabel(kind,x),selected)).join("");
   return '<label class="ops-route-picker">'+title+
    '<input type="search" autocomplete="off" data-ops-route-filter="'+kind+'" placeholder="Search '+(kind==="product"?"SKU, CCLG ID or product name":"venue name or ID")+'" aria-label="Search '+title+'">'+
    '<select name="'+name+'" '+(optional?"":"required")+' aria-label="'+title+'">'+
-   opt("",optional?"All venues":"Choose a saved SKU / CCLG ID","")+first+
+   opt("",optional?"All venues":"Choose a saved SKU / CCLG ID",selected)+first+
    '</select><small data-ops-route-count="'+kind+'">'+(rows.length?"Showing first "+Math.min(rows.length,65)+" of "+rows.length+" · Search to narrow":"No saved "+(kind==="product"?"products or CCLG items":"venues")+" found")+'</small></label>';
  };
  function filterRoutingOptions(kind,query){
@@ -317,6 +319,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(count)count.textContent=matches.length?"Showing "+Math.min(matches.length,65)+" of "+matches.length+(matches.length>65?" · Refine search":"")+" matching records":"No matching saved records";
  }
  async function refresh(){
+  if(state.mode==="kitchen"&&state.kitchenStaffingWeek)return loadKitchenStaffingWeek();
   if(state.mode==="event"&&state.eventQueue)return loadEventQueue();
   if(state.mode==="dispatch"){
    if(state.zone==="BLUE"&&state.view!=="settings"){
@@ -537,7 +540,25 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   window.print();
   if(window.confirm("Confirm that the selected event packing sheet was printed or saved as PDF?")){await call(path,"POST",{action:"printed",fingerprint:review.fingerprint});if(state.eventId===id&&state.zone===zone&&profile===getProfile()&&root===host()){await loadKitchen();render();}}
  }
+ const staffingDirty=()=>!!host()?.querySelector("[data-department-staffing]")?.hasUnsavedStaffing?.();
+ async function loadKitchenStaffingWeek(){
+  const epoch=++eventLoadEpoch,week=state.week,profile=getProfile(),root=host();
+  const active=()=>epoch===eventLoadEpoch&&state.mode==="kitchen"&&state.kitchenStaffingWeek&&state.week===week&&getProfile()===profile&&root===host()&&!root.hidden;
+  root.innerHTML='<p role="status">Loading weekly Kitchen Staffing…</p>';
+  try{const data=await call("/api/ops/kitchen/staffing-week?week="+encodeURIComponent(week));if(!active())return;state.kitchenStaffingData=data;if(!data.events.some(e=>e.id===state.kitchenStaffingExpanded))state.kitchenStaffingExpanded="";render();}
+  catch(e){if(active()){state.kitchenStaffingData=null;render();showError(e);}}
+ }
+ function kitchenStaffingWeekMarkup(){
+  const rows=state.kitchenStaffingData?.events||[],expanded=state.kitchenStaffingExpanded;
+  const total=key=>rows.reduce((n,r)=>n+Number(r[key]||0),0);
+  return header("Kitchen Staffing","Weekly event allocations")+kitchenNav()+
+   '<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label></div>'+
+   '<div class="ops-work-panel"><div class="ops-work-actions"><strong>'+rows.length+' events</strong><span>Chefs: '+total("chefs")+'</span><span>Porters: '+total("porters")+'</span><span>Single: '+total("single")+'</span><span>Double: '+total("double")+'</span>'+(total("legacyHourly")?'<span>Legacy hourly: '+total("legacyHourly")+'</span>':"")+'</div>'+
+   (rows.length?rows.map(e=>'<section class="ops-kitchen-staff-event"><button type="button" class="secondary ops-kitchen-staff-expand" data-ops-action="kitchen-staffing-expand" data-event-id="'+esc(e.id)+'" aria-expanded="'+(expanded===e.id)+'"><span>'+esc(e.date)+'</span><strong>'+esc(e.venue)+' · '+esc(e.title)+'</strong><span>Chefs '+e.chefs+' · Porters '+e.porters+'</span><span>'+esc(e.status)+'</span><span aria-hidden="true">'+(expanded===e.id?"−":"+")+'</span></button>'+
+    (expanded===e.id?'<div class="ops-kitchen-staff-body"><p>'+esc(e.sessions.map(s=>s.name+": "+s.pax).join(" · "))+'</p><div data-department-staffing="kitchen" data-staffing-event="'+esc(e.id)+'"></div></div>':"")+'</section>').join(""):'<p>No accessible events in this week.</p>')+'</div>';
+ }
  function kitchen(){
+  if(state.kitchenStaffingWeek)return kitchenStaffingWeekMarkup();
   const e=event(),sheet=state.sheet?.sheet,menus=sheet?.data?.menus||[];
   let out=header("Kitchen Team","Confirmed menus · All permitted dispatch zones")+tools()+eventBanner()+kitchenNav();
   if(state.kitchenYellow){
@@ -553,6 +574,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     (sheet.menuReview?.approvalStatus==="Final"?eventMenuSummaryMarkup(sheet.menuReview,sheet.revision,state.eventId):'<p>Legacy event: approved allergen snapshot unavailable. Verify against the approved Menu Studio record before service.</p>')+'</section>';
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
+  out+='<section class="ops-work-panel" data-current-allergen-controls data-allergen-department="Kitchen"></section>';
   if(staffingPermission(getProfile(),"kitchenStaffing"))out+='<section class="ops-work-panel" data-department-staffing="kitchen"></section>';
   out+='<section class="ops-work-panel"><h3>Kitchen · Additional item requirements</h3><div data-kitchen-requirements></div></section>';
   return out;
@@ -577,12 +599,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   return '<section class="ops-work-panel ops-event-master"><details open><summary>Editable Event Information &amp; Meal Guest Counts</summary>'+
    '<p class="ops-work-note">Any changes to date, venue, meal sessions or guest numbers must be synchronised to Weekly Planning. Linked Drinks / CCLG POs will be flagged for review; existing orders are never overwritten.</p>'+
    '<div class="ops-work-fields"><label>Event date<input type="date" name="eventDate" value="'+esc(masterDate)+'" required></label>'+
-   '<label>Event number<input name="eventNumber" maxlength="48" value="'+esc(details.eventNo??e.no??"")+'" placeholder="Auto-generated if blank"></label>'+
+   '<input type="hidden" name="eventNumber" value="'+esc(details.eventNo??e.no??"")+'">'+
    '<label>Event title<input name="eventTitle" maxlength="100" value="'+esc(details.title??e.title??"")+'"></label>'+
    '<label>Venue'+venuePicker("eventVenueId",savedVenue,true).replace("</select>",extra+"</select>")+'</label>'+
    '<label>Or new venue name<input name="eventVenueName" maxlength="150" value="'+esc(details.venueName||"")+'" placeholder="If not listed, choose no saved venue"></label>'+
    '<label>Default hall / room<input name="eventDefaultHall" maxlength="65" value="'+esc(details.hall??e.hall??"")+'"></label>'+
-   '<label>Event arrival / start<input name="eventArrivalTime" type="time" value="'+esc(details.arrivalTime??source.arrivalTime??"")+'"></label>'+
+   '<input name="eventArrivalTime" type="hidden" value="'+esc(details.arrivalTime??source.arrivalTime??"")+'">'+
    '<label>Contact on the day<input name="eventDayName" maxlength="80" value="'+esc(details.dayName??source.dayName??"")+'"></label>'+
    '<label>Contact telephone<input name="eventDayPhone" maxlength="35" value="'+esc(details.dayPhone??source.dayPhone??"")+'"></label></div>'+
    '<div class="ops-event-contact-group"><h4>Venue Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventVenueContactName" maxlength="80" value="'+esc(details.venueContactName??source.venueContactName??"")+'"></label>'+
@@ -863,6 +885,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<section class="ops-work-panel" data-event-print-options><h3>Print / Save PDF · Event Sheet versions</h3><div class="ops-work-actions">'+
    [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
    '<button type="button" data-ops-action="print-menu-formats">Menu / Label Print Studio</button></div><p class="ops-work-note">'+(sheet.revision>0?'Prints the saved revision. Save changes first. Operations preview is limited to overview and run sheet until final approval. Staffing handover requires both approvals.':'Save the Event Sheet to enable its PDF versions.')+'</p></section>';
+  if(sheet.revision>0)out+='<section class="ops-work-panel" data-current-allergen-controls></section>'+(state.sheet?.source?'<section class="ops-work-panel" data-menu-change-notification hidden></section>':"");
   const history=state.sheet?.source?.releaseHistory;
   if(history?.releases?.length){
    const releaseRows=history.releases.map(r=>'<tr><td>'+esc(r.revision)+'</td><td>'+esc(r.provenance==="legacy-capture"?"Legacy capture":"At final approval")+'</td><td>'+esc(r.capturedAt?new Date(r.capturedAt*1000).toLocaleString("en-GB",{timeZone:"Europe/London"}):"")+'</td><td><button type="button" data-ops-action="preview-archived-release" data-release-revision="'+esc(r.revision)+'">View saved revision</button></td></tr>');
@@ -879,7 +902,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const portalModes=[["contact","Client Contact Details","edit"],["guests","Guest Numbers","review"],["itinerary","Event Itinerary","review"],["food","Food Menu","edit"],["drinks","Drinks Packages","edit"],["hallSetup","Hall Setup","review"],["floorPlan","Floor Plan","review"],["dietary","Table-wise Dietary Requirements","edit"],["personalisation","Menu Card Personalisation","edit"],["extras","Additional Charges","review"]];
   if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client Portal</h3><div class="ops-work-actions">'+buttons([["client-review-preview","Preview portal",false],["client-review-drinks","Share portal",false],["client-review-receipts","Review responses",false]])+'</div><details class="ops-event-more-actions"><summary>Portal branding</summary><div class="ops-work-fields"><label class="ops-work-full">Welcome message<input data-portal-welcome maxlength="300" value="'+esc(portalBranding.welcome||"")+'" placeholder="Welcome to your event portal"></label><label><input type="checkbox" data-portal-company-logo'+(portalBranding.showCompanyLogo!==false?' checked':'')+'> Show company logo</label><label>Cover photograph<input type="file" data-portal-cover accept="image/png,image/jpeg,image/webp"'+(state.sheet?.source?.portalCoverAvailable?'':' disabled')+'></label><label><input type="checkbox" data-portal-remove-cover> Remove saved cover</label><span data-portal-cover-status>'+ (portalBranding.coverRef?'Cover saved':state.sheet?.source?.portalCoverAvailable?'No cover selected':'Cover storage unavailable')+'</span></div><div class="ops-work-actions"><button type="button" data-ops-action="client-review-save-branding"'+(state.sheet?.source?.canEditPortalSettings?'':' disabled')+'>Save branding</button></div></details><details class="ops-event-more-actions"><summary>Client permissions</summary><div class="ops-work-fields raga-portal-permissions">'+portalModes.map(([key,label,mode])=>'<label>'+esc(label)+'<select data-portal-permission="'+key+'">'+["hidden","view","review",...(mode==="edit"?["edit"]:[])].map(m=>opt(m,m==="edit"?"Edit preference (planner review)":m==="review"?"Request review":m==="view"?"View only":"Hidden",portalSettings.permissions[key]||mode)).join("")+'</select></label>').join("")+'</div><div class="ops-work-actions"><button type="button" data-ops-action="client-review-save-permissions"'+(state.sheet?.source?.canEditPortalSettings?'':' disabled')+'>Save permissions</button></div><small>Permissions saved for this event. Existing links retain their permissions; revoke them to withdraw prior access.</small></details><details class="ops-event-more-actions"><summary>More options</summary><div class="ops-work-actions">'+buttons([["client-review-create","Review link only",false],["client-review-select","Menu selection only",false],["client-review-revoke","Revoke links",false]])+'</div></details><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
-  out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Approve the exact saved menu with the Event Sheet; use Print Studio to verify an approved snapshot before printing.</p>';
+  out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Menu editing and design are independent of approval; use Print Studio for current print layouts.</p>';
   out+='<section class="ops-work-panel" data-event-main-form><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
    '<div class="ops-work-fields"><label>Event type<select name="eventType" required aria-label="Choose event type">'+opt("","Choose event type",eventType)+EVENT_TYPES.map(t=>opt(t,t,eventType)).join("")+'</select></label>'+
    '<div class="ops-event-template-controls"><strong data-ops-event-type-desc>'+esc(eventType?eventTypeDescription(eventType):"Select an event type to receive suggested activities")+'</strong>'+
@@ -932,23 +955,33 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<form data-ops-form="planner-approve"><button type="submit" class="secondary">Planner: Approve Current Revision</button></form>'+
    (canVerifyClient?'<form data-ops-form="client-approve" class="ops-work-fields"><label>Client written acceptance evidence (reference / date)<input required maxlength="500" name="evidence" placeholder="Signed approval or dated email reference"></label><button type="submit">Verify Client Acceptance</button></form>':''))+'</section>';
   if(state.venuePrep?.fullHire){
-   const v=state.venuePrep,existing=v.sheet?.data?.lines,lines=existing?.length?existing:v.calculated||[];
-   out+='<section class="ops-work-panel"><h3>Venue Mis-en-place Sheet — Full Hire</h3>'+
-    '<p>Calculated from linked CCLG service quantities and product routing. Only venue-provided items are included; Warehouse/Supplier items remain in their dispatch or PO lists. Review before sending.</p>'+
-    '<form data-ops-form="venue-prep">'+table(["ID","Equipment","Meal breakdown","Hall","Venue prepare Qty","Instruction"],lines.map((row,i)=>
-      '<tr data-venue-line="'+i+'" data-item="'+esc(row.itemId||"")+'">'+
-      '<td>'+esc(row.itemId||"")+'</td><td><input name="item" maxlength="180" value="'+esc(row.item||"")+'"></td>'+
-      '<td>'+esc(Object.entries(row.meals||{}).map(([k,n])=>k+": "+n).join(" · ")||"—")+'</td>'+
-      '<td><input name="hall" maxlength="100" value="'+esc(row.hall||"")+'"></td>'+
-      '<td><input name="quantity" type="number" min="0" max="1000000" value="'+esc(row.quantity??0)+'"></td>'+
-      '<td><input name="note" maxlength="500" value="'+esc(row.note||"")+'"></td></tr>'))+
-    '<div class="ops-work-fields"><label>Venue Operations email (not yet sent)<input type="email" maxlength="180" name="recipient" value="'+esc(v.sheet?.recipient||"")+'" placeholder="Venue operations email"></label>'+
-    '<label>Review status<select name="status">'+opt("Draft","Draft",v.sheet?.status||"Draft")+opt("Reviewed","Reviewed",v.sheet?.status||"Draft")+'</select></label>'+
-    '<button type="submit">Save Venue Mis-en-place Draft</button></div></form>'+
-    '<p class="ops-work-note">Email sending, recipient confirmation and document folder archiving are not enabled in this build.</p></section>';
+   const v=state.venuePrep,lines=v.sheet? v.sheet.data?.lines||[]:v.calculated||[],editable=v.canEdit===true;
+   out+='<section class="ops-work-panel" data-venue-prep-panel><h3>Venue Mis-en-place Sheet — Full Hire</h3>'+
+    '<p>Only venue-provided items. Calculated from shared CCLG requirements; manual adjustments are saved separately.</p>'+
+    '<form data-ops-form="venue-prep">'+table(["Equipment","Meal breakdown","Hall","Venue prepare Qty","Instruction","Actions"],lines.map((row,i)=>venuePrepRow(row,i,editable)),"ops-venue-prep-table")+
+    '<div class="ops-work-actions">'+(editable?'<button type="button" data-ops-action="venue-prep-add">+ Add item</button><button type="button" data-ops-action="venue-prep-recalculate">Recalculate</button><button type="submit">Save draft</button>':"")+
+    (v.sheet&&editable?'<button type="button" data-ops-action="venue-prep-print">Print / PDF draft</button><a href="/api/ops/venue-prep/'+encodeURIComponent(state.eventId)+'?format=docx&amp;revision='+v.sheet.revision+'" download>Word draft</a>':"")+(v.canIssue&&editable?'<button type="button" data-ops-action="venue-prep-email">Preview email</button>':"")+'</div><div data-venue-prep-mail-review aria-live="polite"></div>'+
+    '<div class="ops-work-fields"><label>Venue Operations email<input type="email" maxlength="180" name="recipient" value="'+esc(v.sheet?.recipient||"")+'" '+(editable?"":"disabled")+'></label>'+
+    '<label>Review status<select name="status" '+(editable?"":"disabled")+'>'+opt("Draft","Draft",v.sheet?.status||"Draft")+opt("Reviewed","Reviewed",v.sheet?.status||"Draft")+'</select></label></div></form>'+
+    '<p class="ops-work-note">Word / PDF previews are drafts. Email issue requires the current final client and planner approvals and a reviewed venue revision. Save the reviewed venue sheet after final approval.</p></section>';
   }
   out+=extraChargePanel();
   return out;
+ }
+ function venuePrepRow(row,i,editable=true){
+  const disabled=editable?"":" disabled",meta=JSON.stringify({itemId:row.itemId||"",category:row.category||"",variant:row.variant||"",meals:row.meals||{}});
+  return '<tr data-venue-line="'+i+'" data-venue-meta="'+esc(meta)+'">'+
+   '<td><input required name="item" aria-label="Equipment" maxlength="180" value="'+esc(row.item||"")+'"'+disabled+'></td>'+
+   '<td>'+esc(Object.entries(row.meals||{}).map(([k,n])=>k+": "+n).join(" · ")||"—")+'</td>'+
+   '<td><input name="hall" aria-label="Hall" maxlength="100" value="'+esc(row.hall||"")+'"'+disabled+'></td>'+
+   '<td><input required name="quantity" aria-label="Venue quantity" type="number" min="0" max="1000000" step="1" value="'+esc(row.quantity??0)+'"'+disabled+'></td>'+
+   '<td><input name="note" aria-label="Instruction" maxlength="500" value="'+esc(row.note||"")+'"'+disabled+'></td>'+
+   '<td>'+(editable?'<button type="button" data-ops-action="venue-prep-delete" aria-label="Remove item">×</button>':"")+'</td></tr>';
+ }
+ function readVenuePrepRows(form){
+  return [...form.querySelectorAll("[data-venue-line]")].map(tr=>({...JSON.parse(tr.dataset.venueMeta||"{}"),
+   item:tr.querySelector('[name="item"]').value,hall:tr.querySelector('[name="hall"]').value,
+   quantity:Number(tr.querySelector('[name="quantity"]').value),note:tr.querySelector('[name="note"]').value}));
  }
  const extraCategories=["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","CCLG","Linen","Furniture","Ice","Equipment","Parking","Hotel","Other"];
  const extraCategoryLabel=t=>t==="Guests"?"Additional Guests":t;
@@ -1034,6 +1067,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   out+='<div class="ops-finance-kpis">'+[["Revised contract value",cash(totals("revisedSalePence"))],["Accepted extras",cash(totals("acceptedExtrasPence"))],["Proposed extras",cash(totals("pendingExtrasPence"))],["Outstanding receivables",cash(totals("outstandingPence"))]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+b+'</strong></div>').join("")+'</div>';
   const rows=list.map(e=>'<tr><td>'+esc(e.no||e.id)+'</td><td>'+esc(e.date)+'</td><td>'+esc(e.venue)+'</td><td>'+esc(e.planner)+'</td><td>'+esc(e.originalSalePence==null?"Not entered":cash(e.originalSalePence))+'</td><td>'+cash(e.acceptedExtrasPence)+'</td><td>'+cash(e.revisedSalePence)+'</td><td>'+cash(e.outstandingPence)+'</td></tr>');
   out+='<section class="ops-work-panel"><h3>Event financial overview</h3>'+table(["Event No","Date","Venue","Planner","Original contract","Accepted extras","Revised sale","Outstanding"],rows)+'</section>';
+  if(staffingPermission(getProfile(),"financeStaffing")&&staffingPermission(getProfile(),"planning"))out+='<section class="ops-work-panel" data-finance-labour-week></section>';
   if(staffingPermission(getProfile(),"pettyCash"))out+='<section class="ops-work-panel" data-petty-cash></section>';
   if(!event())return out;
   if(staffingPermission(getProfile(),"supplierCataloguePrices"))out+='<section class="ops-work-panel" data-cclg-cost-quote></section>';
@@ -1060,21 +1094,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   return out;
  }
  function routing(){
-  let out=header("Smart Product Routing","Admin: Global product / venue / hire-type routing rules")+notes("Only route products actually required by the CCLG or Drinks calculation. The CCLG integration must check a matching SKU before applying a rule.");
-  const productNames=new Map(state.routeOptions.products.map(x=>[x.id,x.name]));
-  const venueNames=new Map(state.routeOptions.venues.map(x=>[x.id,x.name]));
-  out+=table(["Product SKU / CCLG ID","Venue ID","Hire type","Source","Priority","Enabled"],state.routeRules.map(x=>
+  let out=header("Smart Routing · Routed Items","Product, venue and hire-type rules")+notes("Rules apply only to required calculated items. More specific venue/hire rules take precedence; priority breaks ties. Existing orders are not rewritten by this editor.");
+  const productNames=new Map(state.routeOptions.products.map(x=>[x.id,x.name])),venueNames=new Map(state.routeOptions.venues.map(x=>[x.id,x.name]));
+  const edit=state.routeRules.find(x=>x.id===state.routeEdit);
+  const inline=()=>'<tr data-route-inline-editor><td>'+routingPicker("product","Existing Product SKU / CCLG ID","productSku")+'</td><td>'+
+   routingPicker("venue","Venue (optional)","venueId",true)+'</td><td><select name="hireType" aria-label="Hire type">'+
+   ["","Full Hire","Dry Hire","Only Linen","Limited Availability",...(edit?.hire_type&&!["Full Hire","Dry Hire","Only Linen","Limited Availability"].includes(edit.hire_type)?[edit.hire_type]:[])].map(t=>opt(t,t||"All hire types",edit?.hire_type||"")).join("")+'</select></td>'+
+   '<td><select name="source" required aria-label="Route to">'+[...new Set(["Warehouse","Warehouse-ALC","Venue provided",...(state.routeOptions.suppliers||[]).map(n=>"Supplier: "+n),...(edit?.source?[edit.source]:[])])].map(t=>opt(t,t,edit?.source||"Warehouse")).join("")+'</select></td>'+
+   '<td><input name="priority" aria-label="Priority" type="number" required min="0" max="10000" value="'+esc(edit?.priority??100)+'"></td>'+
+   '<td><select name="enabled" aria-label="Enabled">'+opt("yes","Y",edit&&!edit.enabled?"no":"yes")+opt("no","N",edit&&!edit.enabled?"no":"yes")+'</select></td>'+
+   '<td><button type="submit">'+(edit?"Save":"+ Add")+'</button> '+(edit?'<button type="button" data-ops-action="routing-cancel">Cancel</button>':"")+'</td></tr>';
+  const rows=state.routeRules.map(x=>x.id===state.routeEdit?inline():
    '<tr><td>'+esc(x.product_sku)+(productNames.has(x.product_sku)?'<small class="ops-route-name"> · '+esc(productNames.get(x.product_sku))+'</small>':"")+'</td>'+
-   '<td>'+esc(x.venue_id?venueNames.get(x.venue_id)||x.venue_id:"All venues")+'</td>'+
-   '<td>'+esc(x.hire_type||"All")+'</td><td>'+esc(x.source)+'</td><td>'+x.priority+'</td><td>'+esc(x.enabled?"Yes":"No")+'</td></tr>'));
-  out+='<section class="ops-work-panel"><h3>Add smart route</h3><form data-ops-form="routing" class="ops-work-fields">'+
-   routingPicker("product","Existing Product SKU / CCLG ID","productSku")+
-   routingPicker("venue","Venue (optional)","venueId",true)+
-   '<label>Hire type (optional)<select name="hireType">'+opt("","All hire types","")+["Full Hire","Dry Hire","Only Linen","Limited Availability"].map(t=>opt(t,t,"")).join("")+'</select></label>'+
-   '<label>Preferred source<select name="source">'+["Warehouse","Warehouse-ALC","Venue provided"].map(t=>opt(t,t,"Warehouse")).join("")+'</select></label>'+
-   '<label>Priority<input name="priority" type="number" min="0" max="10000" value="100"></label>'+
-   '<label>Enabled<select name="enabled">'+opt("yes","Yes","yes")+opt("no","No","yes")+'</select></label>'+
-   '<button type="submit">Add rule</button></form></section>';
+   '<td>'+esc(x.venue_id?venueNames.get(x.venue_id)||x.venue_id:"All venues")+'</td><td>'+esc(x.hire_type||"All")+'</td><td>'+esc(x.source)+'</td><td>'+esc(x.priority)+'</td><td>'+(x.enabled?"Y":"N")+'</td>'+
+   '<td><button type="button" data-ops-action="routing-edit" data-rule-id="'+esc(x.id)+'">Edit</button> <button type="button" data-ops-action="routing-delete" data-rule-id="'+esc(x.id)+'">Delete</button></td></tr>');
+  if(!edit)rows.push(inline());
+  out+='<form data-ops-form="routing"><h3>Routed Items</h3>'+table(["Product / SKU","Venue","Hire type","Route to","Priority","Enabled","Actions"],rows,"ops-routing-inline-table")+'</form>';
+  out+='<p class="ops-work-note">Existing built-in CCLG exceptions remain active: Full Hire Martini/Whisky glasses and Sofitel T5 jugs, trays and ramekins. These defaults are not yet editable saved rules.</p>';
   return out;
  }
  function chronologyMarkup(e,sheet){
@@ -1093,7 +1129,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(!id||!revision){region.innerHTML=eventMenuSummaryMarkup(null,0);return;}
   region.textContent="Loading saved Pro menu and allergen declarations…";
   try{
-   const result=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id));
+   const result=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id)+"&working=1");
    if(!active())return;
    state.menuApprovalReview={id,revision,result};
    let display=result;
@@ -1103,7 +1139,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(active()){
     region.innerHTML=eventMenuSummaryMarkup(display,revision,id);
     const chronology=host()?.querySelector("[data-ops-chronology]");if(chronology)chronology.innerHTML=chronologyMarkup(event(),{...state.sheet.sheet,menuReview:display});
-    if(["draft","preview"].includes(eventMenuSummary(display,revision).state)){
+    if(["draft","preview"].includes(eventMenuSummary(display,revision).state)&&!host()?.querySelector("[data-ops-pro-editor][data-native-editor-ready]")){
      const fallback=document.createElement("div");while(region.firstChild)fallback.append(region.firstChild);
      const native=document.createElement("div");native.className="ops-native-summary-mount";region.append(native,fallback);
      try{await openIntegratedRenderer(async()=>{
@@ -1116,16 +1152,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
   }catch(e){if(active())region.textContent="Saved menu summary unavailable. Review the Event Sheet menu and permissions.";}
  }
- function menuApprovalArgs(client=false){
+ function menuApprovalArgs(){
   const current=state.menuApprovalReview;
   if(!current||current.id!==state.eventId||current.revision!==state.sheet?.sheet?.revision)throw Error("Load the saved Menu & Allergen Summary before approval.");
   const r=current.result;
   if(!r?.ok||r.stale||r.sourceRevision!==current.revision)throw Error("Review and save the current Pro menu before approval.");
   if(!r.revision)return {};
   if(!r.saved)throw Error("Saved Pro menu unavailable. Review it before approval.");
-  const wording=client?"Confirm the written client acceptance covers this exact saved menu and its allergen declarations.":"Confirm you reviewed this exact menu, including all declared and may-contain allergens, empty declarations, ingredient changes and cross-contact risks.";
-  if(!window.confirm(wording+" Menu revision "+r.revision+"."))throw Error("Approval cancelled; no changes saved.");
-  return {expectedMenuRevision:r.revision,menuDeclarationsReviewed:true};
+  // The existing Event Sheet approval is sufficient; exact menu revision remains mandatory.
+  return {expectedMenuRevision:r.revision};
  }
  function installProMenuTab(root){
   const review=root.querySelector('[data-ops-menu-review]'),layout=root.querySelector('.ops-work-layout');
@@ -1136,23 +1171,25 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const nav=document.createElement('nav');nav.className='ops-event-menu-tabs';nav.setAttribute('aria-label','Event Sheet sections');
   const overview=document.createElement('button'),details=document.createElement('button'),menu=document.createElement('button'),allergens=document.createElement('button'),floor=document.createElement('button');
   overview.type=details.type=menu.type=allergens.type=floor.type='button';overview.textContent='Event Overview';details.textContent='Event Sheet details';menu.textContent='Menu Studio (Pro)';allergens.textContent='Menu & Allergen Summary';floor.textContent='Floor Plan / Dietary Documents';
-  overview.dataset.opsProTab='overview';details.dataset.opsProTab='details';menu.dataset.opsProTab='menu';allergens.dataset.opsProTab='summary';floor.dataset.opsProTab='floor';nav.append(overview,details,menu,allergens,floor);
-  const print=document.createElement('button');print.type='button';print.textContent='Menu / Label Print Studio';print.hidden=!!document.getElementById('open-event-print-studio')?.hidden;print.addEventListener('click',()=>{const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}const target=document.getElementById('open-event-print-studio');if(target&&!target.hidden&&state.eventId){target.dataset.requestedEventId=state.eventId;target.click();}});nav.append(print);
+  overview.dataset.opsProTab='overview';details.dataset.opsProTab='details';menu.dataset.opsProTab='menu';allergens.dataset.opsProTab='summary';floor.dataset.opsProTab='floor';nav.append(details,menu,floor);
+  const print=document.createElement('button');print.type='button';print.textContent='Menu & Label Print Studio';print.hidden=!!document.getElementById('open-event-print-studio')?.hidden;print.addEventListener('click',()=>{const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}const target=document.getElementById('open-event-print-studio');if(target&&!target.hidden&&state.eventId){target.dataset.requestedEventId=state.eventId;target.click();}});nav.append(print);
   const panel=document.createElement('section');panel.className='ops-event-pro-panel';panel.hidden=true;
   const mount=document.createElement('div');mount.dataset.opsProEditor='';
-  const openMenu=document.createElement('button');openMenu.type='button';openMenu.dataset.opsAction='open-local-renderer';openMenu.dataset.opsRevision=String(state.sheet?.sheet?.revision||0);openMenu.textContent='Open Pro Menu Studio';
+  const openMenu=document.createElement('button');openMenu.type='button';openMenu.dataset.opsAction='open-local-renderer';openMenu.dataset.opsRevision=String(state.sheet?.sheet?.revision||0);openMenu.textContent='Retry menu editor';openMenu.hidden=true;
   const menuWarning=document.createElement('p');menuWarning.dataset.menuRecoveryWarning='';menuWarning.setAttribute('role','status');menuWarning.className='ops-work-note';
   review.prepend(openMenu,menuWarning);panel.append(review,mount);
   const summary=review.querySelector('[data-ops-inline-menu-summary]')?.closest('section');
-  if(summary){summary.classList.add('ops-work-panel');const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section');if(approval?.parentElement===layout)layout.insertBefore(summary,approval);else layout.append(summary);}
+  if(summary){summary.classList.add('ops-work-panel','ops-saved-menu-summary');const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section');if(approval?.parentElement===layout)layout.insertBefore(summary,approval);else layout.append(summary);}
   const children=[...layout.children];const after=children.indexOf(banner);
   const retained=new Set(children.slice(0,after+1));const detailNodes=children.filter(n=>!retained.has(n));
   const previous=new Map(detailNodes.map(n=>[n,n.hidden]));banner.after(nav,panel);
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
-  let foodBox=null;
+  let foodBox=null,applyTabVisibility=()=>{};
   function showSection(which){
+   if(which==='overview')which='details';if(which==='summary')which='menu';
+   applyTabVisibility(which);
    state.eventSectionView=which;
-   const anchor=which==='overview'?banner:which==='details'?main?.querySelector('[data-doc-section="information"]'):which==='menu'?panel:which==='summary'?summary:which==='floor'?floorContent:null;
+   const anchor=which==='details'?main?.querySelector('[data-doc-section="information"]'):which==='menu'?panel:which==='floor'?floorContent:nav;
    anchor?.scrollIntoView({block:'start',behavior:'auto'});
    for(const btn of nav.querySelectorAll('[data-ops-pro-tab]'))btn.setAttribute('aria-current',btn.dataset.opsProTab===which?'location':'false');
   }
@@ -1161,26 +1198,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   details.addEventListener('click',()=>showSection('details'));
   allergens.addEventListener('click',()=>showSection('summary'));
   floor.addEventListener('click',()=>showSection('floor'));
-  menu.addEventListener('click',()=>{
-   showSection('menu');if(mount.firstElementChild)return;
-   if(state.menuApprovalReview?.result?.locked){
-    const current=state.menuApprovalReview;
-    if(current.result.approvalStatus!=='Final'){mount.textContent='Menu locked while approvals are collected. Original format review becomes available in Print Studio after both approvals.';return;}
-    if(!document.getElementById('open-event-print-studio')?.hidden){mount.textContent='Approved menu is ready. Use Open Print Studio to select the event and review its original formats.';return;}
-    const id=state.eventId,revision=state.sheet?.sheet?.revision,menuRevision=current.result.revision;
-    if(current.id!==id||current.revision!==revision||!Number.isSafeInteger(menuRevision)){mount.textContent='Refresh the Event Sheet before opening Print Studio.';return;}
-    void openIntegratedRenderer(async()=>{
-     const response=await call('/api/ops/menu-summary-export/'+encodeURIComponent(id)+'/print-review?sheetRevision='+revision+'&menuRevision='+menuRevision);
-     if(state.eventId!==id||state.sheet?.sheet?.revision!==revision||response?.sheetRevision!==revision||response?.menuRevision!==menuRevision||response?.printReviewOnly!==true)throw Error('Approved menu changed; reload the Event Sheet.');
-     return response;
-    },window,null,{mount,printReviewOnly:true}).catch(error=>{mount.textContent=error.message;showError(error);});
-    return;
-   }
-   // Opening an existing menu must not depend on successful conversion of
-   // the legacy Event Sheet source rows.
-   const open=review.querySelector('[data-ops-action="open-local-renderer"]');
-   if(open&&!open.disabled)open.click();
+  const activateMenu=()=>{
+   if(!mount.isConnected||!state.sheet?.sheet?.revision||mount.firstElementChild||openMenu.disabled)return;
+   openMenu.click();
+  };
+  menu.addEventListener('click',()=>{showSection('menu');activateMenu();});
+  const watchMenu=new MutationObserver(()=>{
+   if(!mount.firstElementChild){mount.removeAttribute('data-native-editor-ready');openMenu.hidden=false;}
   });
+  watchMenu.observe(mount,{childList:true});
   // The older source form is retained solely to prepare or repair the Event
   // Sheet handoff, never as a parallel copy of the saved designer draft.
   const table=root.querySelector('table.ops-event-menu-table');
@@ -1258,9 +1284,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const kitchen=extra('kitchen','Kitchen · Additional item requirements','#21634c');const requirements=document.createElement('div');requirements.dataset.kitchenRequirements='';kitchen.append(requirements);
    const finance=extra('finance','Finance & Event Ledger','#9d4564');action(finance,'Open Event Ledger','finance');
    const info=section('information');action(info,'Edit planning event','edit-event');action(info,'Upload Event Sheet','upload-event');action(info,'Move to another plan','move-event');action(info,'Remove event','remove-event');
-   const anchor=(label,target,colour)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.style.setProperty('--nav-ink',colour);b.onclick=()=>target.scrollIntoView({block:'start'});nav.append(b);};
-   nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Open Menu Studio (Pro)';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
-   for(const [label,id,colour] of [['Meal sessions','sessions','#24527a'],['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Finance','finance','#9d4564'],['Suppliers','suppliers','#3d5368'],['Personalisation','personalisation','#24527a'],['Client menu & tasting','client','#21634c']])anchor(label,section(id),colour);
+   const tabTargets=new Map();
+   const anchor=(label,target,colour)=>{if(!target)return;const key=target.dataset.docSection||label.toLowerCase().replace(/[^a-z]+/g,'-');const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsProTab=key;b.style.setProperty('--nav-ink',colour);tabTargets.set(key,target);b.onclick=()=>showSection(key);nav.append(b);};
+   nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Menu & Allergens';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
+   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Finance','finance','#9d4564'],['Suppliers','suppliers','#3d5368'],['Special instructions','instructions','#80452e'],['Personalisation','personalisation','#24527a'],['Client Menu & Tasting','client','#21634c']])anchor(label,section(id),colour);
    // Wide sections retain their full width. Smaller sections flow through
    // balanced independent columns rather than sharing fixed-height grid rows.
    // Move existing nodes only; all inputs and handlers stay in the same form.
@@ -1275,11 +1302,35 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=extra('prints','Print Studio & Event Sheet Documents','#46458a');p.append(printOptions);anchor('Print documents',p,'#46458a');}
    const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section')||[...layout.children].find(n=>n.querySelector(':scope > h3')?.textContent==='Event Sheet approval / department handover');
    anchor('Client approvals',approval,'#24527a');
+   const venuePrep=layout.querySelector('[data-venue-prep-panel]');anchor('Venue Mis-en-place',venuePrep,'#8a531b');
    const collaboration=[...layout.children].find(n=>n.querySelector('[data-ops-client-review-result]'));anchor('Client Portal',collaboration,'#92733d');
    const content=document.createElement('div');content.className='ops-event-fixed-content';
    const shell=document.createElement('div');shell.className='ops-event-fixed-shell';const below=[...layout.children].slice([...layout.children].indexOf(nav)+1);
    // Put the main fixed document first; keep other independent forms outside it.
    shell.append(nav,content);layout.append(shell);content.append(main);for(const node of below)if(node!==main&&node!==panel&&node!==summary&&node!==floorPrintPanel&&node!==printOptions&&node.parentElement===layout)content.append(node);
+   // Keep one live form. Visibility uses a separate attribute so existing conditional hidden states and values are not changed.
+   const reuse=layout.querySelector('[data-event-reuse-top]');if(reuse)banner.before(reuse);
+   const sections=[...form.querySelectorAll('[data-doc-section]')];
+   const independent=[...content.children].filter(n=>n!==main);
+   const extraPanels=independent.filter(n=>n!==approval&&n!==collaboration&&n!==venuePrep);
+   if(extraPanels.length){const other=document.createElement('button');other.type='button';other.textContent='Event records & extras';other.dataset.opsProTab='other';other.onclick=()=>showSection('other');nav.append(other);}
+   const validTabs=new Set([...nav.querySelectorAll('[data-ops-pro-tab]')].map(b=>b.dataset.opsProTab));
+   const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
+   const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
+   applyTabVisibility=which=>{
+    if(!validTabs.has(which))which='details';
+    const chosen=tabTargets.get(which);
+    for(const node of sections)setInactive(node,tabForSection(node.dataset.docSection)!==which);
+    setInactive(floorContent,which!=='floor');
+    setInactive(compact,![...compact.children].some(n=>!n.hasAttribute('data-event-inactive')));
+    const hasForm=sections.some(n=>tabForSection(n.dataset.docSection)===which)||which==='floor';
+    setInactive(main,!hasForm);
+    for(const node of independent)setInactive(node,which==='other'?node===approval||node===collaboration||node===venuePrep:node!==chosen);
+    for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
+   };
+   const requested=state.eventSectionView==='overview'?'details':state.eventSectionView==='summary'?'menu':state.eventSectionView;
+   state.eventSectionView=validTabs.has(requested)?requested:'details';applyTabVisibility(state.eventSectionView);
+   if(state.eventSectionView==='menu')queueMicrotask(()=>{if(mount.isConnected&&state.eventSectionView==='menu')activateMenu();});
   }
   // Preserve focus for section navigation; do not jump on a background refresh.
   for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.style.setProperty('--nav-ink',({overview:'#24527a',details:'#24527a',menu:'#21634c',summary:'#21634c',floor:'#0e7490'})[b.dataset.opsProTab]||'#24527a');
@@ -1593,7 +1644,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'">'+html+'</div>';
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
   if(state.mode==="event"&&!state.eventQueue){
-   installProMenuTab(root);installSectionActions(root);void loadSectionProgress(root);
+   installProMenuTab(root);installSectionActions(root);installDraftAutosave(root);void loadSectionProgress(root);
    const packageHost=root.querySelector("[data-event-package-picker]");
    if(packageHost&&state.eventId){
     const id=state.eventId,profile=getProfile(),sheet=state.sheet?.sheet;
@@ -1620,6 +1671,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     }
    }
   }
+  const allergenHost=root.querySelector("[data-current-allergen-controls]");
+  if(allergenHost&&state.eventId){
+   const id=state.eventId,profile=getProfile(),mode=state.mode;
+   const department=allergenHost.dataset.allergenDepartment||(profile?.policyRole==="GM"?"Operations":"");
+   const active=()=>allergenHost.isConnected&&root===host()&&!root.hidden&&state.mode===mode&&state.eventId===id&&getProfile()===profile;
+   void import("./menu-allergen-controls.mjs").then(m=>{if(active())return m.mountCurrentAllergenControls({host:allergenHost,call,eventId:id,department,active});}).catch(()=>{if(active())allergenHost.textContent="Current allergen summary unavailable.";});
+  }
+  const changeHost=root.querySelector("[data-menu-change-notification]");
+  if(changeHost&&state.eventId){const id=state.eventId,profile=getProfile();const active=()=>changeHost.isConnected&&root===host()&&!root.hidden&&state.eventId===id&&getProfile()===profile;void import("./menu-change-controls.mjs").then(m=>{if(active())return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active,onChange:()=>refresh()});}).catch(()=>{if(active())changeHost.textContent="Menu approval controls unavailable.";});}
   installTaskOverview(root);
   const warehouseExtra=root.querySelector("[data-finance-warehouse-review]");
   if(warehouseExtra&&state.eventId){
@@ -1653,16 +1713,21 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const id=state.eventId,profile=getProfile(),active=()=>quote.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&state.eventId===id&&getProfile()===profile;
    void import("./cclg-cost-quote-ui.mjs").then(m=>{if(active())m.mountCclgCostQuote({host:quote,eventId:id,call,active});}).catch(e=>{if(active())quote.textContent=e.message;});
   }
+  const labourWeek=root.querySelector("[data-finance-labour-week]");
+  if(labourWeek){
+   const profile=getProfile(),week=state.week,active=()=>labourWeek.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&state.week===week&&getProfile()===profile;
+   void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountWeeklyFinanceLabour({host:labourWeek,week,call,active});}).catch(e=>{if(active())labourWeek.textContent=e.message;});
+  }
   const cashbook=root.querySelector("[data-petty-cash]");
   if(cashbook){
    const profile=getProfile(),active=()=>cashbook.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
    void import("./petty-cash-ui.mjs").then(m=>{if(active())m.mountPettyCash({host:cashbook,call,active});}).catch(e=>{if(active())cashbook.textContent=e.message;});
   }
   const department=root.querySelector("[data-department-staffing]");
-  if(department&&state.eventId){
-   const id=state.eventId,mode=department.dataset.departmentStaffing,profile=getProfile();
-   const active=()=>department.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;
-   void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountDepartmentStaffing({host:department,eventId:id,mode,call,active});}).catch(e=>{if(active())department.textContent=e.message;});
+  if(department&&(department.dataset.staffingEvent||state.eventId)){
+   const weekly=!!department.dataset.staffingEvent,id=department.dataset.staffingEvent||state.eventId,mode=department.dataset.departmentStaffing,profile=getProfile();
+   const active=()=>department.isConnected&&!root.hidden&&root===host()&&(weekly?state.kitchenStaffingWeek&&state.kitchenStaffingExpanded===id:state.eventId===id)&&state.mode===mode&&getProfile()===profile;
+   void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountDepartmentStaffing({host:department,eventId:id,mode,call,active,onSaved:weekly?async()=>{if(!active())return;const next=await call("/api/ops/kitchen/staffing-week?week="+encodeURIComponent(state.week));if(!active())return;state.kitchenStaffingData=next;const row=next.events.find(e=>e.id===id),button=department.closest(".ops-kitchen-staff-event")?.querySelector("button");if(row&&button){button.children[2].textContent="Chefs "+row.chefs+" · Porters "+row.porters;button.children[3].textContent=row.status;} }:undefined});}).catch(e=>{if(active())department.textContent=e.message;});
   }
   root.onclick=click;root.onchange=change;root.onsubmit=submit;
   if(state.mode==="event"&&!state.eventQueue)void refreshInlineMenuSummary();
@@ -1691,7 +1756,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  async function open(mode,requestedEventId=""){
   const epoch=++eventLoadEpoch,profile=getProfile();
   clearInterval(bluePoll);if(state.openProfile!==profile){state.blueData=null;state.blueChanged=new Set();state.openProfile=profile;state.eventId="";}
-  state.mode=mode;state.eventQueue=mode==="event"&&!requestedEventId;if(mode==="event")state.creatingEvent=false;if(mode==="kitchen")state.kitchenYellow=false;
+  state.mode=mode;state.eventQueue=mode==="event"&&!requestedEventId;if(mode==="event")state.creatingEvent=false;if(mode==="kitchen"){state.kitchenYellow=false;state.kitchenStaffingWeek=false;}
   if(requestedEventId)state.eventId=requestedEventId;
   if(mode==="dispatch"&&state.zone==="BLUE"&&!blueAllowed())state.zone="GREEN";
   const root=host();if(!root)return;
@@ -1778,6 +1843,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode==="event"&&state.eventQueue){if(t.hasAttribute("data-event-queue-period")&&["week","month"].includes(t.value))state.queuePeriod=t.value;else if(t.hasAttribute("data-event-queue-date")&&/^\d{4}-\d{2}-\d{2}$/.test(t.value)&&Number.isFinite(Date.parse(t.value)))state.queueDate=t.value;else if(t.hasAttribute("data-event-queue-search"))state.queueSearch=t.value;else return;state.queuePage=0;render();return;}
    if(t.matches("[data-ops-week]")&&yellowDraftInputs().length){t.value=state.week;showError(Error("Save Yellow Zone quantities before changing week."));return;}
    if(t.matches("[data-ops-event]")&&yellowDraftInputs().length){t.value=state.eventId;showError(Error("Save Yellow Zone quantities before changing event."));return;}
+   if(t.matches("[data-ops-week]")&&state.kitchenStaffingWeek){if(staffingDirty()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.week;return;}const week=monday(t.value);if(!week){t.value=state.week;return;}state.week=week;state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}
    if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(["YELLOW","BLUE"].includes(state.zone)&&state.mode==="dispatch")await refresh();else render();return;}
   if(t.matches("[data-ops-event]")){if(host()?.querySelector("[data-department-staffing]")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.eventId;return;}state.eventId=t.value;if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
   if(t.matches("[data-ops-settings-dept]")){state.zoneSettingDepartment=t.value;render();return;}
@@ -1801,6 +1867,40 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    try{await call("/api/ops/kitchen/packing","POST",{eventId:state.eventId,itemId,required,prepareQty,reason});await loadKitchen();render();}catch(e){showError(e);render();}
   }
  }
+ let autoSaving=false;
+ function installDraftAutosave(root){
+  const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
+  const editable=new Set(["information","sessions","itinerary","setup","drinks","staffing","suppliers","instructions"]);
+  form.addEventListener("change",async ev=>{
+   const target=ev.target,sectionNode=target.closest("[data-doc-section]");
+   let section=sectionNode?.dataset.docSection;
+   if(section==="personalisation")section="information";
+   // Linked menu, package selection, seating and external document actions have
+   // their own revision/validation contracts. Do not write those through autosave.
+   if(!editable.has(section)||!target.name||target.type==="file"||target.type==="hidden"||target.closest("[data-event-package-picker]")||target.closest("[data-shared-timing]"))return;
+   const id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,sheet=state.sheet?.sheet;
+   const status=form.querySelector("[data-event-save-status]");
+   const note=message=>{if(status?.isConnected)status.textContent=message;};
+   const active=()=>form.isConnected&&state.mode==="event"&&state.eventId===id&&profile===getProfile()&&epoch===eventLoadEpoch&&root===host()&&!root.hidden;
+   if(!state.sectionProgress?.canEdit||sheet?.status==="Final")return;
+   if(busy){note("Unsaved edit — use Save Event Sheet when the current action finishes.");return;}
+   if(!target.checkValidity()){note("Check the changed field before saving.");return;}
+   let data;try{data=readEventForm(form);}catch(e){note("Draft not saved: "+e.message);return;}
+   busy=true;autoSaving=true;note("Saving draft…");
+   const priorInert=form.inert;form.inert=true;
+   try{
+    const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:sheet?.revision||0,sectionSave:section,data,plannerApproved:false,clientApproved:false});
+    if(!active())return;
+    const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
+    state.sheet=fresh;
+    if(saved.revision!==(sheet?.revision||0))state.menuApprovalReview=null;
+    await loadSectionProgress(root);if(!active())return;
+    note("Draft saved · revision "+fresh.sheet.revision+(section==="information"||section==="sessions"?" · Save & Sync to update Weekly Planning":""));
+    if(saved.revision!==(sheet?.revision||0))void refreshInlineMenuSummary();
+   }catch(e){if(active())note("Draft save failed: "+e.message+" · Use Save Event Sheet to retry.");}
+   finally{form.inert=priorInert;busy=false;autoSaving=false;}
+  });
+ }
  function installSectionActions(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
   const group=(name)=>[...form.querySelectorAll("summary,h4")].find(n=>n.textContent.includes(name));
@@ -1823,18 +1923,20 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const r=await call("/api/ops/event-sections/"+encodeURIComponent(id));
    if(state.eventId!==id||profile!==getProfile()||root!==host()||(state.sheet?.sheet?.revision||0)!==revision)return;
    const p=r.events?.[0];state.sectionProgress=p;
+   const nav=root.querySelector(".ops-event-fixed-nav");
+   if(nav&&p?.planningReadiness){let total=root.querySelector("[data-planning-readiness]");if(!total){total=document.createElement("p");total.dataset.planningReadiness="";total.setAttribute("role","status");nav.before(total);}const ready=p.planningReadiness;total.textContent="Planning completion: "+ready.percent+"% ("+ready.complete+"/"+ready.total+")";total.title="Based on applicable saved planning sections; separate from final approvals."; }
    const approval=[...root.querySelectorAll("h3")].find(h=>h.textContent==="Event Sheet approval / department handover")?.closest("section");
    if(approval){approval.querySelector("[data-handover-notice]")?.remove();const n=p?.handoverNotice;if(n){const note=document.createElement("p");note.dataset.handoverNotice="yes";note.className="ops-work-note";note.textContent=(n.kind==="amendment"?"Revised handover · Previous revision "+n.baseRevision+" · Affected: "+(n.affectedDepartments||[]).join(", ")+" · ":"Final handover · ")+"Revision "+n.revision+" · "+n.sections+" released section(s) / meal(s)"+(n.review?" · "+n.review+" require review":"")+". Existing issued orders are not reissued.";approval.append(note);if(p.canEdit){const venuePreview=document.createElement("a");venuePreview.textContent="Preview external venue handover";venuePreview.href="/api/ops/venue-handover-preview/"+encodeURIComponent(id)+"/"+n.revision;venuePreview.target="_blank";venuePreview.rel="noopener noreferrer";note.append(" ",venuePreview," · ");const recipientButton=document.createElement("button");recipientButton.type="button";recipientButton.textContent="Review venue recipient";note.append(recipientButton," · ");const grantButton=document.createElement("button");grantButton.type="button";grantButton.textContent="Manage venue access";note.append(grantButton," · ");grantButton.onclick=async()=>{grantButton.disabled=true;const active=()=>state.eventId===id&&profile===getProfile()&&root===host()&&note.isConnected;try{const endpoint="/api/ops/venue-handover-grant/"+encodeURIComponent(id)+"/"+n.revision;const data=await call(endpoint);if(!active())return;note.querySelector("[data-venue-grant]")?.remove();const panel=document.createElement("div"),status=document.createElement("p"),issue=document.createElement("button"),revoke=document.createElement("button");panel.dataset.venueGrant="yes";status.textContent="Venue access: "+data.status+(data.expiresAt?" · Expires "+new Date(data.expiresAt*1000).toLocaleString():"")+(data.sharingEnabled?"":" · External issuance disabled pending access-page readiness.");issue.type=revoke.type="button";issue.textContent=data.revision?"Rotate access link":"Create access link";revoke.textContent="Revoke access link";issue.disabled=!data.canIssue;revoke.disabled=!data.canRevoke;issue.onclick=async()=>{if(!active()||issue.disabled||!window.confirm("Create a new venue access link? Any previous link will be invalidated. No email is sent."))return;issue.disabled=revoke.disabled=true;try{const result=await call(endpoint,"POST",{confirm:true,expectedGrantRevision:data.revision,recipientRevision:data.recipientRevision,snapshotHash:data.snapshotHash});if(!active())return;const credentials=document.createElement("div"),url=document.createElement("input"),code=document.createElement("input"),l1=document.createElement("label"),l2=document.createElement("label");url.readOnly=code.readOnly=true;url.value=result.url;code.value=result.accessCode;l1.textContent="Access link ";l2.textContent="Separate access code ";l1.append(url);l2.append(code);credentials.append(l1,l2);status.textContent="Link created. Copy credentials now and deliver the code separately. Reopen to revoke or rotate.";panel.append(credentials);const mail=document.createElement("button"),mailPanel=document.createElement("div");mail.type="button";mail.textContent="Preview venue email";panel.append(mail,mailPanel);const token=new URL(result.url,location.origin).hash.slice(1);const mailEndpoint="/api/ops/venue-handover-mail/"+encodeURIComponent(id)+"/"+n.revision;mail.onclick=async()=>{if(!active()||!panel.isConnected||mail.disabled)return;mail.disabled=true;mailPanel.replaceChildren();try{const draft=await call(mailEndpoint,"POST",{action:"preview",token});if(!active()||!panel.isConnected)return;const pre=document.createElement("pre"),send=document.createElement("button"),mailStatus=document.createElement("p");pre.textContent="To: "+draft.to+"\nFrom: "+(draft.from||"Not configured")+"\nSubject: "+draft.subject+"\n\n"+draft.body;send.type="button";send.textContent="Send reviewed venue email";send.disabled=draft.state!=="not-sent"||!draft.from;mailStatus.textContent=draft.state+" · The access code is NOT included. Provide it through a separate verified channel.";send.onclick=async()=>{if(!active()||!panel.isConnected||send.disabled||!window.confirm("Send the reviewed access link to "+draft.to+"? The separate code will not be emailed."))return;send.disabled=mail.disabled=true;try{await call(mailEndpoint,"POST",{action:"send",token,reviewKey:draft.reviewKey,confirm:true});if(active()&&panel.isConnected)mailStatus.textContent="Submitted to Gmail — delivery not verified. Provide the access code separately.";}catch(e){if(active()&&panel.isConnected)mailStatus.textContent=e.message+" · Check Sent Items if submission is uncertain.";}finally{mail.disabled=false;}};mailPanel.append(pre,mailStatus,send);}catch(e){if(active()&&panel.isConnected)mailPanel.textContent=e.message;}finally{mail.disabled=false;}};}catch(e){if(active())status.textContent=e.message+" · Reopen to refresh.";}};revoke.onclick=async()=>{if(!active()||revoke.disabled||!window.confirm("Revoke the current venue access link?"))return;issue.disabled=revoke.disabled=true;try{await call(endpoint,"POST",{action:"revoke",confirm:true,expectedGrantRevision:data.revision});if(active())status.textContent="Access revoked. Reopen to refresh.";}catch(e){if(active())status.textContent=e.message+" · Reopen to refresh.";}};panel.append(status,issue,revoke);note.append(panel);}catch(e){if(active())say(e.message);}finally{grantButton.disabled=false;}};recipientButton.onclick=async()=>{recipientButton.disabled=true;const active=()=>state.eventId===id&&profile===getProfile()&&root===host()&&note.isConnected;try{const endpoint="/api/ops/venue-handover-recipient/"+encodeURIComponent(id)+"/"+n.revision;const data=await call(endpoint);if(!active())return;note.querySelector("[data-venue-recipient-review]")?.remove();const panel=document.createElement("div");panel.dataset.venueRecipientReview="yes";const label=document.createElement("label"),input=document.createElement("input"),review=document.createElement("button"),revoke=document.createElement("button"),status=document.createElement("p");label.textContent="Event-specific venue email ";input.type="email";input.maxLength=254;input.value=data.recipient;label.append(input);review.type=revoke.type="button";review.textContent="Save reviewed recipient";revoke.textContent="Revoke recipient review";status.textContent=data.status+" · External sharing disabled. Review the current preview and confirm the venue address before saving.";const lock=busy=>{input.disabled=busy;review.disabled=busy||!data.snapshotHash;revoke.disabled=busy||!data.revision||data.status==="revoked";};lock(false);review.onclick=async()=>{if(!active()||review.disabled||!input.value||!input.checkValidity())return;if(!window.confirm("Confirm you reviewed the current venue document and verified the intended venue recipient address? This does not send email or grant access."))return;lock(true);try{await call(endpoint,"POST",{action:"review",expectedRevision:data.revision,snapshotHash:data.snapshotHash,recipient:input.value.trim(),confirm:true});if(active())status.textContent="Recipient reviewed. No access granted or email sent. Reopen to change or revoke.";}catch(e){if(active())status.textContent=e.message+" · Reopen to refresh.";}finally{if(active()){input.disabled=review.disabled=revoke.disabled=true;}}};revoke.onclick=async()=>{if(!active()||revoke.disabled||!window.confirm("Revoke the saved venue recipient review?"))return;lock(true);try{await call(endpoint,"POST",{action:"revoke",expectedRevision:data.revision,confirm:true});if(active())status.textContent="Recipient review revoked. Reopen to review again.";}catch(e){if(active())status.textContent=e.message+" · Reopen to refresh.";}finally{if(active()){input.disabled=review.disabled=revoke.disabled=true;}}};panel.append(label,review,revoke,status);note.append(panel);}catch(e){if(active())say(e.message);}finally{recipientButton.disabled=false;}};const link=document.createElement("button");link.type="button";link.textContent="Preview departmental emails";note.append(" ",link);link.onclick=async()=>{link.disabled=true;try{const preview=await call("/api/ops/handover-email-preview/"+encodeURIComponent(id)+"/"+n.revision);if(state.eventId!==id||profile!==getProfile()||root!==host())return;note.querySelector("[data-handover-email-preview]")?.remove();const details=document.createElement("div");details.dataset.handoverEmailPreview="yes";details.textContent=preview.drafts.length?"Review departmental emails before submission.":"No released departments have configured email recipients.";for(const draft of preview.drafts){const section=document.createElement("details"),head=document.createElement("summary"),body=document.createElement("pre"),a=document.createElement("a");head.textContent=draft.department+" · "+draft.to;body.textContent=draft.subject+"\n\n"+draft.body;section.append(head,body);if(draft.path){a.textContent="Open authenticated handover";a.href=draft.path;a.target="_blank";a.rel="noopener noreferrer";section.append(a);}else if(draft.reviewOnly){const warning=document.createElement("p");warning.textContent="Action required — no current released departmental document.";section.append(warning);}const status=document.createElement("p"),send=document.createElement("button");send.type="button";send.textContent="Send "+draft.department+" email";const states={"submitted":"Submitted to Gmail — delivery not verified.","pending-review":"Submission uncertain — check Sent Items before retrying.","not-sent":draft.from?"From: "+draft.from:"Connect Gmail in Admin Email Configuration."};status.textContent=states[draft.state]||"Status unavailable";send.disabled=draft.state!=="not-sent"||!draft.from;send.onclick=async()=>{if(send.disabled||state.eventId!==id||profile!==getProfile()||root!==host())return;if(!window.confirm("Submit "+draft.department+" handover email to "+draft.to+" from "+draft.from+"?"))return;send.disabled=true;try{await call("/api/ops/handover-email-send/"+encodeURIComponent(id)+"/"+n.revision,"POST",{department:draft.department,reviewKey:draft.reviewKey,confirm:true});status.textContent="Submitted to Gmail — delivery not verified.";}catch(e){status.textContent=e.message+" · Refresh preview before retrying; check Sent Items if uncertain.";}};section.append(status,send);details.append(section);}note.append(details);}catch(e){say(e.message);}finally{link.disabled=false;}};}}}
    for(const bar of root.querySelectorAll("[data-section-actions]")){
     bar.replaceChildren();const m=p?.sections?.find(s=>s.id===bar.dataset.sectionActions);
-    const label=document.createElement("strong");label.textContent=m?m.label+" · "+(m.status==="Complete"?"Y":"N"):"Progress unavailable";if(m){label.textContent=m.status;label.title=m.status;label.dataset.completion=m.status==="Complete"?"Y":"N";}bar.append(label);
+    const navButton=root.querySelector('[data-ops-pro-tab="'+({information:'details',sessions:'details',food:'menu'}[bar.dataset.sectionActions]||bar.dataset.sectionActions)+'"]');
+    if(navButton&&m){const readiness=p?.planningReadiness?.sections?.find(s=>s.id===m.id);const sectionState=readiness?readiness.state==='na'?'empty':readiness.state:m.status==='Complete'?'complete':m.contentPresent||m.status!=='Pending'?'progress':'empty';if(bar.dataset.sectionActions==='sessions'){const prior=navButton.dataset.sectionState;navButton.dataset.sectionState=prior===sectionState?sectionState:'progress';}else navButton.dataset.sectionState=sectionState;}
+    const label=document.createElement("strong");label.textContent=m?m.label+" · "+(m.status==="Complete"?"Y":"N"):"Progress unavailable";if(m){const readiness=p?.planningReadiness?.sections?.find(s=>s.id===m.id);label.textContent=readiness?({complete:"Complete",progress:"In progress",empty:"Not started",na:"Optional / not applicable"}[readiness.state]):m.status;label.title=label.textContent;label.dataset.completion=readiness?readiness.state==="complete"?"Y":"N":m.status==="Complete"?"Y":"N";}bar.append(label);
     if(!m||!p.canEdit)continue;
     const locked=state.sheet?.sheet?.status==="Final";
     const names=(m.units||[]).map(u=>u.label+" · "+(u.status==="Complete"?"Y":"N"));
     if(names.length){label.title=m.status+" — "+names.join("; ");label.setAttribute("aria-label",label.title);}
-    const release=document.createElement("button");release.type="button";release.dataset.opsAction="section-release:"+m.id;
-    release.textContent=m.status==="Complete"?"Released":"Complete & Release";
-    release.disabled=locked&&m.status==="Complete";bar.append(release);
+    // Final dual approval already creates departmental handover records. Retain the legacy API for historical releases, not a section-level action.
    }
   }catch(e){if(state.eventId===id&&root===host())for(const bar of root.querySelectorAll("[data-section-actions]"))bar.textContent="Section actions unavailable: "+(e.message||String(e))+". Refresh the event.";}
  }
@@ -1871,6 +1973,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  async function click(ev){
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
+  if(autoSaving)return;
+  if((a==="refresh"||a==="kitchen-overview"||a.startsWith("kitchen-dispatch:")||a==="kitchen-staffing-expand"||a==="kitchen-staffing-week")&&state.mode==="kitchen"&&staffingDirty()&&!window.confirm("Discard unsaved Kitchen staffing changes?"))return;
   try{
    if(a==="queue-back"){if(host()?.querySelector('[data-ops-form="event"]')&&!window.confirm("Return to Event Sheets? Unsaved edits will be discarded."))return;await open("event");return;}
    if(state.mode==="event"&&state.eventQueue){
@@ -2078,6 +2182,45 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      timingClean=null;say(result.message,true);
     }finally{panel.inert=wasInert;busy=false;b.disabled=false;}return;
    }
+   if(a.startsWith("venue-prep-")){
+    const form=b.closest('[data-ops-form="venue-prep"]'),body=form?.querySelector("tbody");
+    if(!form||!body||!state.venuePrep?.canEdit||busy)return;
+    if(a==="venue-prep-add"){body.querySelector("tr:not([data-venue-line])")?.remove();body.insertAdjacentHTML("beforeend",venuePrepRow({},body.rows.length));body.lastElementChild.querySelector("input")?.focus();return;}
+    if(a==="venue-prep-delete"){b.closest("[data-venue-line]")?.remove();return;}
+    if(a==="venue-prep-recalculate"){
+     if(!window.confirm("Replace the editable draft rows with current calculated requirements? Saved venue quantities remain unchanged until you save."))return;
+     const id=state.eventId,fresh=await call("/api/ops/venue-prep/"+encodeURIComponent(id));if(!form.isConnected||state.eventId!==id)return;
+     if(fresh.sheet?.revision!==state.venuePrep.sheet?.revision)throw Error("Saved venue sheet changed. Reopen it before recalculating.");
+     state.venuePrep=fresh;body.innerHTML=fresh.calculated.map((r,i)=>venuePrepRow(r,i)).join("");return;
+    }
+    if(a==="venue-prep-email"){
+     const id=state.eventId,revision=state.venuePrep.sheet?.revision,region=form.querySelector("[data-venue-prep-mail-review]");
+     if(!revision||!state.venuePrep.canIssue||!region)return;
+     const unchanged=()=>JSON.stringify(readVenuePrepRows(form).map(r=>[r.item,r.itemId,r.category,r.variant,r.hall,r.quantity,r.note,r.meals]))===JSON.stringify((state.venuePrep.sheet.data.lines||[]).map(r=>[r.item,r.itemId,r.category,r.variant,r.hall,r.quantity,r.note,r.meals]))&&form.elements.recipient.value===state.venuePrep.sheet.recipient&&form.elements.status.value==="Reviewed";
+     // Do not issue a stale draft when any visible input has been edited.
+     if(!unchanged())throw Error("Save your reviewed venue changes before previewing email.");
+     const path="/api/ops/venue-prep/"+encodeURIComponent(id);
+     b.disabled=true;
+     try{
+      const review=await call(path,"POST",{action:"preview-mail",expectedRevision:revision});if(!form.isConnected||state.eventId!==id)return;
+      region.innerHTML='<h4>Venue email preview</h4><p>From: '+esc(review.from||"Mailbox not connected")+' · To: '+esc(review.to)+'</p><p>'+esc(review.subject)+'</p><p style="white-space:pre-wrap">'+esc(review.body)+'</p><p>Attachment: '+esc(review.attachment)+'</p><p>'+esc(review.state)+'</p>';
+      if(review.from&&review.state==="not-sent"){
+       const send=document.createElement("button");send.type="button";send.textContent="Confirm & send";
+       send.onclick=async()=>{if(busy||!form.isConnected||state.eventId!==id||!unchanged())return;if(!window.confirm("Send the approved venue preparation document to "+review.to+"?"))return;busy=true;send.disabled=true;try{await call(path,"POST",{action:"send-mail",expectedRevision:revision,reviewKey:review.reviewKey,confirm:true});region.textContent="Email submitted. Duplicate sending of this revision is blocked.";}catch(e){region.textContent=e.message;}finally{busy=false;}};
+       region.append(send);
+      }
+     }finally{b.disabled=false;}return;
+    }
+    if(a==="venue-prep-print"){
+     const id=state.eventId,revision=state.venuePrep.sheet?.revision;if(!revision)throw Error("Save the venue draft first.");
+     const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups for print preview.");popup.opener=null;
+     try{
+      const fresh=await call("/api/ops/venue-prep/"+encodeURIComponent(id));if(fresh.sheet?.revision!==revision||id!==state.eventId)throw Error("Saved revision changed. Reopen the venue sheet.");
+      const lines=fresh.sheet.data.lines||[],e=fresh.event||event();
+      popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Venue Mis-en-place – Draft</title><style>@page{size:A4 portrait;margin:12mm}body{font:12px Arial;color:#111}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px;border-bottom:1px solid #ddd}thead{display:table-header-group}tr{break-inside:avoid}@media print{button{display:none}}</style></head><body><h2>RAGASAAN · Venue Mis-en-place</h2><p>DRAFT – NOT ISSUED · Revision '+revision+'</p><p>'+esc([e.title,e.date,e.venue].filter(Boolean).join(" · "))+'</p><table><thead><tr><th>Equipment</th><th>Meal breakdown</th><th>Hall</th><th>Qty</th><th>Instructions</th></tr></thead><tbody>'+lines.map(r=>'<tr>'+[r.item,Object.entries(r.meals||{}).map(([k,n])=>k+": "+n).join(" · "),r.hall,r.quantity,r.note].map(x=>'<td>'+esc(x)+'</td>').join("")+'</tr>').join("")+'</tbody></table><button onclick="window.print()">Print / Save PDF</button></body></html>');popup.document.close();
+     }catch(err){popup.close();throw err;}return;
+    }
+   }
    if(a==="preview-archived-release"){
     const id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,rev=Number(b.dataset.releaseRevision);
     if(!state.sheet?.source?.releaseHistory?.releases?.some(r=>r.revision===rev))throw Error("Refresh the release history.");
@@ -2248,8 +2391,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     render();say("Yellow custom item updated.",true);return;
    }
    if(a==="refresh"){await loadEvents();await refresh();return;}
-   if(a==="kitchen-overview"){if(!kitchenAllowed())throw Error("Kitchen overview unavailable.");state.mode="kitchen";state.kitchenYellow=false;await refresh();return;}
-   if(a.startsWith("kitchen-dispatch:")){const zone=a.split(":")[1];if(!dispatchAllowed()||!["PURPLE","GREEN","YELLOW","BLUE"].includes(zone)||zone==="BLUE"&&!blueAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=zone;state.view="event";state.page=0;state.kitchenYellow=false;state.department="";if(event())state.week=monday(event().date);await refresh();return;}
+   if(a==="kitchen-staffing-week"){if(!kitchenAllowed()||!staffingPermission(getProfile(),"kitchenStaffing"))throw Error("Kitchen staffing unavailable.");state.mode="kitchen";state.kitchenYellow=false;state.kitchenStaffingWeek=true;state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}
+   if(a==="kitchen-staffing-expand"){if(!state.kitchenStaffingWeek||!state.kitchenStaffingData?.events.some(e=>e.id===b.dataset.eventId))return;state.kitchenStaffingExpanded=state.kitchenStaffingExpanded===b.dataset.eventId?"":b.dataset.eventId;render();return;}
+   if(a==="kitchen-overview"){state.kitchenStaffingWeek=false;if(!kitchenAllowed())throw Error("Kitchen overview unavailable.");state.mode="kitchen";state.kitchenYellow=false;await refresh();return;}
+   if(a.startsWith("kitchen-dispatch:")){const zone=a.split(":")[1];state.kitchenStaffingWeek=false;if(!dispatchAllowed()||!["PURPLE","GREEN","YELLOW","BLUE"].includes(zone)||zone==="BLUE"&&!blueAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=zone;state.view="event";state.page=0;state.kitchenYellow=false;state.department="";if(event())state.week=monday(event().date);await refresh();return;}
    if(a.startsWith("zone:")){state.zone=a.split(":")[1];state.view="event";state.department="";state.zoneSettingDepartment="";state.zoneGuidance=null;await refresh();return;}
    if(a.startsWith("view:")){const view=a.split(":")[1];if(!["event","weekly","settings"].includes(view))return;state.view=view;state.page=0;if(state.view==="settings"){blueEpoch++;await loadZoneSettings();render();}else if(state.zone==="BLUE"){await refresh();}else render();return;}
    if(a==="prev-page"){state.page=Math.max(0,state.page-1);render();return;}
@@ -2285,6 +2430,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
    if(a==="open-drinks-package-planner"){navigate("drinksPackages:"+state.eventId);return;}
    if(a==="open-routing"){navigate("routing");return;}
+   if(a==="routing-edit"||a==="routing-cancel"){if(busy)return;state.routeEdit=a==="routing-edit"?b.dataset.ruleId:"";render();return;}
+   if(a==="routing-delete"){if(busy)return;const rule=state.routeRules.find(x=>x.id===b.dataset.ruleId);if(!rule||!window.confirm("Delete this routing rule? Existing issued documents are retained."))return;busy=true;b.disabled=true;try{await call("/api/ops/routing","POST",{action:"delete",id:rule.id,expected:rule});state.routeEdit="";await loadRouting();render();say("Routing rule deleted.",true);}finally{busy=false;b.disabled=false;}return;}
    if(["client-review-create","client-review-select","client-review-drinks","client-review-preview","client-review-receipts","client-review-revoke","client-review-save-permissions","client-review-save-branding"].includes(a)){
     const id=state.eventId,region=host()?.querySelector('[data-ops-client-review-result]');if(!id||!region)return;
     if(b.disabled)return;
@@ -2398,9 +2545,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
        if(receipt.canApplyFood){
         const card=document.createElement('section');card.className='raga-client-preview-section';const heading=document.createElement('h3');heading.textContent='Review food selections';card.append(heading);
         for(const change of [...(receipt.proposals.selection.remove||[]).map(x=>({...x,action:'Remove'})),...(receipt.proposals.selection.add||[]).map(x=>({...x,action:'Add'}))]){const p=document.createElement('p');p.textContent=[change.action,change.meal,change.course,change.name,...(change.action==='Add'?['Declared: '+(change.declared?.join(', ')||'Verify with catering team'),'May contain: '+(change.may?.join(', ')||'Verify with catering team'),change.dietary]:[])].filter(Boolean).join(' · ');card.append(p);}
-        const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(' I reviewed the requested dish changes and current declarations, including empty declarations and cross-contact.'));card.append(label);
-        const apply=document.createElement('button');apply.type='button';apply.textContent='Apply food selections';apply.disabled=true;check.onchange=()=>apply.disabled=!check.checked;card.append(apply);region.append(card);
-        apply.onclick=async()=>{if(busy||!check.checked||state.eventId!==id||!card.isConnected)return;if(!window.confirm('Apply these dish changes to the saved Menu Studio draft? Save other Event Sheet edits first. This does not approve the menu.'))return;busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-food',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,confirm:true,declarationsReviewed:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){clientPortalFeedback(apply,'Portal action failed: '+(e.message||String(e)));showError(e);}finally{busy=false;apply.disabled=!check.checked;}};
+        const apply=document.createElement('button');apply.type='button';apply.textContent='Apply food selections';card.append(apply);region.append(card);
+        apply.onclick=async()=>{if(busy||state.eventId!==id||!card.isConnected)return;if(!window.confirm('Apply these dish changes to the saved Menu Studio draft? Save other Event Sheet edits first. This does not approve the menu.'))return;busy=true;apply.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'apply-food',receiptId:receipt.id,sheetRevision:receipt.sheetRevision,menuRevision:receipt.menuRevision,confirm:true});if(state.eventId===id){await refresh();say(result.message,true);}}catch(e){clientPortalFeedback(apply,'Portal action failed: '+(e.message||String(e)));showError(e);}finally{busy=false;apply.disabled=false;}};
        }
        if(receipt.proposals?.drinks){const link=document.createElement('button');link.type='button';link.textContent='Review drinks request in package planner';link.onclick=()=>navigate('drinksPackages:'+id+':'+receipt.id);region.append(link);}}
      }else region.textContent='Review links revoked.';
@@ -2411,19 +2557,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(a==="open-local-renderer"){
      const id=state.eventId,revision=Number(b.dataset.opsRevision);
      if(!id||!Number.isSafeInteger(revision)||revision<1)throw Error("Save the Event Sheet draft first.");
-     b.disabled=true;
+     b.disabled=true;b.hidden=true;
      const root=host(),mount=root?.querySelector("[data-ops-pro-editor]"),profile=getProfile(),warning=root?.querySelector("[data-menu-recovery-warning]");
      const active=()=>state.mode==="event"&&state.eventId===id&&state.sheet?.sheet?.revision===revision&&root===host()&&!root.hidden&&profile===getProfile();
      if(warning)warning.textContent="Opening saved menu…";
      try{
-      const draftPath="/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id);
+      const draftPath="/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id)+"&working=1";
       const saved=await call(draftPath+"&recover=1");
       if(!active()||saved.sourceRevision!==revision)throw Error("Event Sheet changed. Reopen the selected event.");
-      if(saved.locked){
-       if(warning)warning.textContent="Menu is locked for approval. Opening the saved summary read-only.";
-       await openIntegratedRenderer(async()=>({savedDraft:saved.saved,summaryFinal:saved.approvalStatus==="Final"}),window,null,{mount,summaryOnly:true});
-       return;
-      }
+      if(saved.locked)throw Error("Editable menu unavailable; reload the event.");
       const recovered=recoverMenuDraft(saved,revision);
       let recoveryPending=saved.stale===true;
       const handoffPath="/api/ops/menu/designer-handoff?eventId="+encodeURIComponent(id)+"&format=designer-draft&catalog=1";
@@ -2431,22 +2573,24 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       try{result=await call(handoffPath);}catch(error){if(!recovered)throw error;}
       if(!active()||result&&result.source?.revision!==revision)throw Error("Saved Event Sheet revision changed. Reopen the event.");
       const fresh=recovered||makeRendererPreviewPackage(result);
-      const message=recoveryPending?"Warning: previous menu from Event Sheet revision "+saved.previousDraft.sourceRevision+" opened against revision "+revision+". Review meal changes, dishes, allergens and design. Save to confirm this revision; food release remains blocked until saved.":!result?.readyForDesignerDraft&&recovered?"Saved menu opened. Event Sheet source requires review; compare meal details and declarations before saving.":"";
+      const message=saved.pendingMaterial?"Menu content changes pending approval. The previous approved handover remains unchanged.":recoveryPending?"Warning: previous menu from Event Sheet revision "+saved.previousDraft.sourceRevision+" opened against revision "+revision+". Review meal changes, dishes, allergens and design. Save to confirm this revision; food release remains blocked until saved.":!result?.readyForDesignerDraft&&recovered?"Saved menu opened. Event Sheet source requires review; compare meal details and declarations before saving.":"";
       if(warning)warning.textContent=message;
       await openIntegratedRenderer(async()=>{
        if(!active())throw Error("Event selection changed.");
        return {...fresh,draftRevision:saved.revision,savedDraft:recovered,catalog:result?.catalog||{items:[]},recoveryWarning:message};
       },window,async(draft,expectedRevision)=>{
        if(!active()||draft?.sourceRevision!==revision||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid or changed draft revision");
-       if(recoveryPending&&!window.confirm("Confirm you reviewed the previous menu against the current Event Sheet, including meal changes and allergen declarations. Save it as the current menu revision?"))throw Error("Previous menu retained. Save cancelled.");
+       // Saving the current working revision does not constitute allergen confirmation or release approval.
        const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft});
        if(!result?.ok)throw Error(result?.error||"Draft save failed");
-       recoveryPending=false;if(warning?.isConnected)warning.textContent="Current menu revision saved. Food release can now be reviewed.";
+       recoveryPending=false;if(warning?.isConnected)warning.textContent="Current menu saved. The approved service snapshot remains separate.";
        void refreshInlineMenuSummary();void loadSectionProgress(root);
+       const changeHost=root?.querySelector("[data-menu-change-notification]");if(changeHost)void import("./menu-change-controls.mjs").then(m=>{if(active()&&changeHost.isConnected)return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active:()=>active()&&changeHost.isConnected,onChange:()=>refresh()});}).catch(()=>{});
        return result;
       },{mount,menuBuildOnly:true});
-      say(message||"Original local renderer loaded the saved draft. Not approved for printing.",!message);
-     }catch(e){if(active()&&warning)warning.textContent="Menu opening failed: "+(e.message||String(e));throw e;}finally{b.disabled=false;}
+      if(active()&&mount?.firstElementChild)mount.dataset.nativeEditorReady="";
+      say(message||"Current menu loaded. Editing does not alter the approved handover.",!message);
+     }catch(e){if(active()){b.hidden=false;if(warning)warning.textContent="Menu opening failed: "+(e.message||String(e));}throw e;}finally{b.disabled=false;}
      return;
     }
     if(a==="export-renderer-preview"){
@@ -2683,12 +2827,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      if(ev.submitter?.dataset?.opsMenuSave==="yes")host()?.querySelector('[data-ops-pro-tab="menu"]')?.click();
     }
    }else if(kind==="venue-prep"){
-    const rows=[...form.querySelectorAll("[data-venue-line]")].map(tr=>({
-      item:tr.querySelector('[name="item"]').value,
-      hall:tr.querySelector('[name="hall"]').value,
-      quantity:Number(tr.querySelector('[name="quantity"]').value),
-      note:tr.querySelector('[name="note"]').value
-    }));
+    const rows=readVenuePrepRows(form);
     await call("/api/ops/venue-prep/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.venuePrep?.sheet?.revision||0,lines:rows,
       status:x.status,recipient:x.recipient||""
@@ -2733,9 +2872,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       entryDate:x.entryDate,reference:x.reference||"",description:x.description||""});
     await done("Ledger entry posted.");
    }else if(kind==="routing"){
-    await call("/api/ops/routing","POST",{productSku:x.productSku,venueId:x.venueId||"",hireType:x.hireType||"",
+    const existing=state.routeRules.find(r=>r.id===state.routeEdit);
+    await call("/api/ops/routing","POST",{...(existing?{action:"update",id:existing.id,expected:existing}:{}),productSku:x.productSku,venueId:x.venueId||"",hireType:x.hireType||"",
       source:x.source,priority:Number(x.priority),enabled:x.enabled==="yes"});
-    await done("Routing rule saved for Admin review.");
+    state.routeEdit="";await done("Routing rule saved.");
    }
   }catch(e){showError(e);if(saveRegion?.isConnected)saveRegion.textContent="Save failed: "+(e.message||String(e));}finally{busy=false;if(submitter)submitter.disabled=kind==="event"&&state.sheet?.sheet?.status==="Final";}
  }

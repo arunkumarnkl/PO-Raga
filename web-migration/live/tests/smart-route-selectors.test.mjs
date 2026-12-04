@@ -26,7 +26,9 @@ function mockDb(){
      {dataset:"vendor_data",payload:JSON.stringify([["id","vendor_name"]]),row_count:0}
     ]};
     if(sql.startsWith("SELECT team_role FROM ops_team_access"))return null;
-    if(sql.startsWith("SELECT * FROM ops_routing_rules"))return {results:[]};
+    if(sql==="SELECT * FROM ops_routing_rules WHERE id=?")return bound[0]==="rule-1"?{id:"rule-1",product_sku:"1001",venue_id:"v1",hire_type:"Full Hire",source:"Warehouse",priority:100,enabled:1,updated_at:12}:null;
+     if(sql.startsWith("SELECT * FROM ops_routing_rules"))return {results:[]};
+     if(sql.startsWith("UPDATE ops_routing_rules")||sql.startsWith("DELETE FROM ops_routing_rules")){written.push({sql,bound});return {meta:{changes:1}};}
     if(sql.startsWith("INSERT INTO ops_routing_rules")||sql.startsWith("INSERT INTO ops_operations_audit")){
      written.push({sql,bound});return {meta:{changes:1},success:true};
     }
@@ -82,4 +84,40 @@ test("Smart Route uses searchable dropdowns and saves exact master IDs, not type
  assert.match(ui,/type="search" autocomplete="off" data-ops-route-filter=/);
  assert.match(ui,/option\.value=x\.id/);
  assert.match(ui,/matches\.slice\(0,65\)/);
+});
+
+test("Edit and delete require an unchanged saved routing rule and manager access",async()=>{
+ const db=mockDb(),expected={product_sku:"1001",venue_id:"v1",hire_type:"Full Hire",source:"Warehouse",priority:100,enabled:1,updated_at:12};
+ const edit=payload({action:"update",id:"rule-1",expected,priority:200});
+ assert.equal((await route(db,post("/api/ops/routing",edit))).status,200);
+ assert.equal((await route(db,post("/api/ops/routing",{...edit,expected:{...expected,priority:1}}))).status,409);
+ assert.equal((await route(db,post("/api/ops/routing",{action:"delete",id:"rule-1",expected}),{role:"Planner"})).status,403);
+ assert.equal((await route(db,post("/api/ops/routing",{action:"delete",id:"rule-1",expected}))).status,200);
+ assert.equal(db.written.filter(x=>x.sql.startsWith("UPDATE ops_routing_rules")).length,1);
+ assert.equal(db.written.filter(x=>x.sql.startsWith("DELETE FROM ops_routing_rules")).length,1);
+});
+
+import {proposeVenueMiseenplace} from "../ops-core.mjs";
+test("Venue preparation excludes smart-routed warehouse items and respects explicit routes",()=>{
+ const venue={id:"v1",hire:"Full Hire",name:"Example",facilities:{CCLG:{status:"Provided"},Jugs:{status:"Provided"}}};
+ const event={venueId:"v1",sessions:[{name:"Lunch",pax:100,hall:"Main"}],cclg:{sessions:{Lunch:{style:"Buffet",tables:10,qty:{SG10:3}}},lines:{SG10:{autoRoute:true}}}};
+ assert.ok(proposeVenueMiseenplace(event,venue).some(x=>x.itemId==="SG10"&&x.quantity===3));
+ const rule={product_sku:"SG10",venue_id:"v1",hire_type:"Full Hire",source:"Warehouse",priority:100};
+ const routed={...event,smartRoutingRules:[rule]};
+ assert.ok(!proposeVenueMiseenplace(routed,venue).some(x=>x.itemId==="SG10"));
+ assert.ok(proposeVenueMiseenplace({...routed,smartRoutingRules:[{...rule,enabled:0}]},venue).some(x=>x.itemId==="SG10"));
+ const manual={...routed,cclg:{...event.cclg,lines:{SG10:{autoRoute:false,source:"Venue provided"}}}};
+ assert.ok(proposeVenueMiseenplace(manual,venue).some(x=>x.itemId==="SG10"));
+});
+
+test("Full Hire venue prep calculates without a saved CCLG PO using shared formula overrides",()=>{
+ const venue={id:"v1",hire:"Full Hire",name:"Example",facilities:{CCLG:{status:"Provided"},Crockery:{status:"Provided"}}};
+ const event={venueId:"v1",sessions:[{name:"Lunch",pax:100,hall:"Main"}]};
+ const rules={"Buffet|Lunch||C103":{base:"guests",factor:2,min:0}};
+ const result=proposeVenueMiseenplace(event,venue,rules);
+ assert.equal(result.find(x=>x.itemId==="C103").quantity,200);
+ assert.equal(event.cclg,undefined);
+ assert.deepEqual(proposeVenueMiseenplace(event,{...venue,hire:"Dry Hire"},rules),[]);
+ const mixed={...venue,hallProfiles:[{name:"Main",hire:"Dry Hire",facilities:{}}]};
+ assert.deepEqual(proposeVenueMiseenplace(event,mixed,rules),[]);
 });

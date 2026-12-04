@@ -43,7 +43,7 @@ export async function logoRequest(request,bucket,eventId,sheet,readDraft){
    const image=await getEventLogo(bucket,eventId,ref);return image?reply({ok:true,ref,image}):fail('EVENT_LOGO_NOT_FOUND',404);
   }
   if(request.method!=='POST')return fail('METHOD_NOT_ALLOWED',405);
-  if(!sheet||sheet.status==='Final'||sheet.planner_approved_at||sheet.client_approved_at)return fail('PRO_MENU_APPROVAL_LOCKED',409);
+  if(!sheet)return fail('SAVE_EVENT_SHEET_FIRST',409);
   const reader=request.body?.getReader();if(!reader)return fail('INVALID_LOGO_IMAGE');let length=0;const decoder=new TextDecoder(),parts=[];
   try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>340000){await reader.cancel();return fail('LOGO_TOO_LARGE',413);}parts.push(decoder.decode(value,{stream:true}));}parts.push(decoder.decode());}finally{reader.releaseLock();}
   let x;try{x=JSON.parse(parts.join(''));}catch{return fail('INVALID_LOGO_IMAGE');}

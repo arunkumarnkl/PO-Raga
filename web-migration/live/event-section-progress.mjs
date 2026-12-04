@@ -122,6 +122,30 @@ export async function sectionModels(event,sheet,draft,releases=[]){
  }));
 }
 export function completion(models){const complete=models.filter(s=>s.status==="Complete").length,earned=models.reduce((n,s)=>n+(s.units?.length?s.units.filter(u=>u.status==="Complete").length/s.units.length:s.status==="Complete"?1:0),0);return {complete,total:SECTIONS.length,percent:Math.round(100*earned/SECTIONS.length)};}
+// Planning readiness is separate from release fingerprints and never authorises service.
+export function planningReadiness(models,event,sheet){
+ const by=Object.fromEntries(models.map(m=>[m.id,m])),v=id=>by[id]?.value||{};
+ const sessions=list(v("sessions").sessions),positive=sessions.filter(s=>s.pax>0);
+ const names=positive.map(s=>s.name),foodNames=names.filter(n=>!/^(reception|drinks|bar)$/i.test(n));
+ const timed=r=>validStr(r.activity)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.start||"");
+ const completeSetup=r=>[r.activity,r.layout,r.seating,r.stage,r.equipment,r.notes].some(validStr)||Number(r.tables)>0;
+ const bookedDrinks=positive.filter(s=>s.pack&&s.pack!=="No drinks");
+ const state=(id,applicable,complete,started)=>({id,applicable,state:!applicable?"na":complete?"complete":started?"progress":"empty"});
+ const i=v("information"),it=v("itinerary"),h=v("setup"),f=v("food"),d=v("drinks"),staff=v("staffing"),sup=v("suppliers"),ins=v("instructions");
+ const rows=[
+  state("information",true,!!sheet&&validStr(i.date)&&validStr(i.venue)&&validStr(i.title)&&validStr(i.type),!!sheet&&[i.title,i.type,i.contact].some(validStr)),
+  state("sessions",true,!!sheet&&names.length>0&&sessions.every(s=>validStr(s.name)&&s.pax>0&&validStr(s.hall)),!!sheet&&sessions.length>0),
+  state("itinerary",true,list(it.rows).length>0&&list(it.rows).every(timed)&&names.every(n=>list(it.rows).some(r=>r.session===n&&timed(r))),list(it.rows).length>0||validStr(it.notes)),
+  state("setup",names.length>0,names.every(n=>list(h.rows).some(r=>r.session===n&&completeSetup(r))),list(h.rows).some(completeSetup)||validStr(h.venueNotes)),
+  state("food",foodNames.length>0||list(f.legacyCourses).some(m=>list(m.dishes).length>0)||list(f.meals).some(m=>list(m.dishes).length>0),!!f.meals&&!by.food?.blocked&&foodNames.every(n=>list(f.meals).some(m=>m.name===n&&list(m.dishes).length>0))&&list(f.meals).some(m=>list(m.dishes).length>0),!!by.food?.contentPresent||!!by.food?.blocked),
+  state("drinks",bookedDrinks.length>0,bookedDrinks.every(s=>list(d.packages).some(p=>list(p.sessions).includes(s.name))),list(d.packages).length>0||validStr(d.notes)),
+  state("staffing",names.length>0,["Confirmed","Not required"].includes(staff.status),!!staff.status||validStr(staff.briefing)||validStr(staff.notes)),
+  state("suppliers",list(sup.rows).some(r=>validStr(r.supplier))||list(sup.bookings).some(r=>validStr(r.supplier)),list(sup.rows).filter(r=>validStr(r.supplier)).every(r=>["Confirmed","Delivered","Completed","Booked","Cancelled"].includes(r.status))&&list(sup.bookings).filter(r=>validStr(r.supplier)).every(r=>["Confirmed","Delivered","Completed","Booked","Cancelled"].includes(r.status)),list(sup.rows).length>0||validStr(sup.notes)),
+  state("instructions",false,false,validStr(ins.notes))
+ ];
+ const applicable=rows.filter(r=>r.applicable),complete=applicable.filter(r=>r.state==="complete").length;
+ return {sections:rows,complete,total:applicable.length,percent:applicable.length?Math.round(100*complete/applicable.length):0};
+}
 export function departmentScope(session,access,kitchen,permitted){
  if(kitchen&&!access.role)return permitted(session,"kitchenDashboard")?["Kitchen"]:[];
  if(session.policyRole==="Bartenders")return permitted(session,"planning")&&access.role==="Planner"?["Bar"]:[];
@@ -153,5 +177,5 @@ export async function progressForEvent(event,sheet,draft,releases,scope,editor){
  const models=await sectionModels(event,sheet,draft,releases);
  const final=sheet?.status==="Final"&&!!sheet.planner_approved_at&&!!sheet.client_approved_at;
  const sections=models.filter(m=>editor||m.departments.some(d=>scope.includes(d))).map(m=>({id:m.id,label:m.label,status:m.status,departments:m.departments.filter(d=>editor||scope.includes(d)),...(editor?{hash:m.hash,contentPresent:m.contentPresent,blocked:m.blocked,reason:m.reason}:{}),releasedAt:m.releasedAt,...(m.status==="Complete"&&!m.units.length?{value:departmentValue(m,scope),reviewNote:m.reason||""}:{}),units:m.units.map(u=>({key:u.key,session:u.session,label:u.label,status:u.status,releasedAt:u.releasedAt,...(editor?{hash:u.hash,contentPresent:u.contentPresent,blocked:u.blocked,reason:u.reason}:{}),...(u.status==="Complete"?{value:departmentValue({...m,value:u.value},scope),reviewNote:u.reason||""}:{})}))}));
- return {id:event.id,no:event.no||"",title:event.title||"",date:event.date||"",planId:event.planId||"",revision:sheet?.revision||0,final,canEdit:editor,...completion(models),sections};
+ return {id:event.id,no:event.no||"",title:event.title||"",date:event.date||"",planId:event.planId||"",revision:sheet?.revision||0,final,canEdit:editor,...completion(models),...(editor?{planningReadiness:planningReadiness(models,event,sheet)}:{}),sections};
 }

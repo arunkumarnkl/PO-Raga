@@ -1,9 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ragasaan Operations Studio</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./operations-workspaces.css"><link rel="stylesheet" href="./operations-theme.css"></head><body>
 <header class="topbar"><img id="po-company-header-logo" alt="Company logo" hidden><nav id="workspace-nav" class="po-workspace-nav" aria-label="Ragasaan workspace" hidden>
- <button type="button" id="open-dashboard" class="secondary">Dashboard</button><button type="button" id="open-portfolio" class="secondary" hidden>My Tasks</button><button type="button" id="open-purchase-group" class="secondary" hidden>Purchase Orders</button><button type="button" id="open-menu-group" class="secondary" hidden>Menu &amp; Recipe Book</button><button type="button" id="open-food-recipes" class="secondary" hidden>Food Recipes</button><button type="button" id="open-staffing" class="secondary" hidden>Staffing</button><button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-planning-report" class="secondary" hidden>Report</button><button type="button" id="open-po" class="secondary">Drinks PO</button><button type="button" id="open-cclg" class="secondary" hidden>CCLG PO</button><button type="button" id="open-linen" class="secondary" hidden>Linen PO</button><button type="button" id="open-furniture" class="secondary" hidden>Furniture PO</button><button type="button" id="open-ice" class="secondary" hidden>Ice PO</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
+ <button type="button" id="open-dashboard" class="secondary">Dashboard</button><button type="button" id="open-portfolio" class="secondary" hidden>My Tasks</button><button type="button" id="open-purchase-group" class="secondary" hidden>Purchase Orders</button><button type="button" id="open-menu-group" class="secondary" hidden>Menu Card</button><button type="button" id="open-food-recipes" class="secondary" hidden>Food Recipes</button><button type="button" id="open-staffing" class="secondary" hidden>Staffing</button><button type="button" id="open-planning" class="secondary" hidden>Planning Sheet</button><button type="button" id="open-planning-report" class="secondary" hidden>Report</button><button type="button" id="open-po" class="secondary">Drinks PO</button><button type="button" id="open-cclg" class="secondary" hidden>CCLG PO</button><button type="button" id="open-linen" class="secondary" hidden>Linen PO</button><button type="button" id="open-furniture" class="secondary" hidden>Furniture PO</button><button type="button" id="open-ice" class="secondary" hidden>Ice PO</button><button type="button" id="po-history-open" class="secondary">Saved PO &amp; History</button>
  <button type="button" id="open-stock" class="secondary" data-operations-link hidden>Warehouse Dispatch</button><button type="button" id="open-dispatch" class="secondary" hidden aria-hidden="true">From Unit</button><button type="button" id="open-ops-kitchen" class="secondary" hidden>Kitchen</button><button type="button" id="open-ops-event-sheet" class="secondary" hidden>Event Sheet</button><button type="button" id="open-ops-finance" class="secondary" hidden>Finance</button><button type="button" id="open-ops-routing" class="secondary" hidden>Smart Routing</button>
- <button type="button" id="open-menu-studio" class="secondary" hidden>Basic Menu Studio</button><button type="button" id="open-event-print-studio" class="secondary" hidden>Print Studio</button><button type="button" id="open-recipes" class="secondary">Recipe Book</button><button type="button" id="open-drinks-packages" class="secondary" hidden>Drinks Packages</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button><button id="open-planning-admin" class="secondary" hidden>Planning Admin</button>
+ <button type="button" id="open-menu-studio" class="secondary" hidden>Basic Menu Studio</button><button type="button" id="open-event-print-studio" class="secondary" hidden>Print Studio</button><button type="button" id="open-recipes" class="secondary">Menu Card</button><button type="button" id="open-drinks-packages" class="secondary" hidden>Drinks Packages</button><button id="open-admin-studio" class="secondary" hidden>Admin Settings</button><button id="open-planning-admin" class="secondary" hidden>Planning Admin</button>
  <details id="self-account"><summary>My account</summary><button id="open-password" class="secondary">Change password</button></details><button id="logout" class="secondary">Sign out</button><small id="who"></small>
 </nav></header>
 <main>
@@ -28,9 +28,8 @@
   <button type="button" data-ops-target="open-planning" data-ops-module="planning"><span class="ops-icon" aria-hidden="true">▣</span>Weekly Planning</button>
   <button type="button" data-ops-target="open-purchase-group" data-ops-module="purchaseGroup"><span class="ops-icon" aria-hidden="true">▤</span>Purchase Orders</button>
   <button type="button" data-ops-target="open-staffing" data-ops-module="staffing"><span class="ops-icon" aria-hidden="true">♙</span>Staffing</button>
-  <button type="button" data-ops-target="open-menu-studio" data-ops-module="menu" hidden><span class="ops-icon" aria-hidden="true">◒</span>Basic Menu Studio</button>
   <button type="button" data-ops-target="open-event-print-studio" data-ops-module="printStudio" hidden><span class="ops-icon" aria-hidden="true">▤</span>Print Studio</button>
-  <button type="button" data-ops-target="open-menu-group" data-ops-module="menuGroup"><span class="ops-icon" aria-hidden="true">◒</span>Recipe Book</button>
+  <button type="button" data-ops-target="open-menu-group" data-ops-module="menuGroup"><span class="ops-icon" aria-hidden="true">◒</span>Menu Card</button>
   <button type="button" data-ops-target="open-planning-report" data-ops-module="reports"><span class="ops-icon" aria-hidden="true">▥</span>Reports</button>
   <button type="button" data-ops-target="open-ops-kitchen" data-ops-module="kitchen" hidden><span class="ops-icon" aria-hidden="true">♧</span>Kitchen Team</button><button type="button" data-ops-target="open-ops-event-sheet" data-ops-module="event" hidden><span class="ops-icon" aria-hidden="true">▣</span>Event Sheet</button><button type="button" data-ops-target="open-ops-finance" data-ops-module="finance" hidden><span class="ops-icon" aria-hidden="true">£</span>Finance</button>
   <button type="button" id="ops-products-link" data-ops-module="products" hidden><span class="ops-icon" aria-hidden="true">▦</span>Products</button><button type="button" data-ops-target="open-admin-studio" data-ops-module="admin"><span class="ops-icon" aria-hidden="true">⚙</span>Master Settings</button>
@@ -71,7 +70,7 @@
   <button type="button" class="ops-module" data-ops-target="open-ops-finance" data-ops-module="finance" hidden><span class="ops-module-icon">£</span><strong>Finance</strong><span>Contracts, accepted extras, invoices, payments and outstanding balances.</span><small>Open finance <b>→</b></small></button>
   <button type="button" class="ops-module" data-ops-target="open-purchase-group" data-ops-module="purchaseGroup"><span class="ops-module-icon">▤</span><strong>Purchase Orders</strong><span>Drinks, CCLG, Linen, Furniture, Ice and Saved POs in one workspace.</span><small>All purchase orders <b>→</b></small></button>
   <button type="button" class="ops-module" data-ops-target="open-staffing" data-ops-module="staffing"><span class="ops-module-icon">♙</span><strong>Staffing Planner</strong><span>Manage staff and shift requirements.</span><small>Staffing workspace <b>→</b></small></button>
-  <button type="button" class="ops-module" data-ops-target="open-menu-group" data-ops-module="menuGroup"><span class="ops-module-icon">◒</span><strong>Menu &amp; Recipe Book</strong><span>Menu Studio, food menu cards and drinks recipes together.</span><small>Menus and recipes <b>→</b></small></button>
+  <button type="button" class="ops-module" data-ops-target="open-menu-group" data-ops-module="menuGroup"><span class="ops-module-icon">◒</span><strong>Menu Card</strong><span>Food, cocktails, mocktails and drinks packages.</span><small>Browse menus <b>→</b></small></button>
   <button type="button" class="ops-module" data-ops-target="open-ops-kitchen" data-ops-module="kitchen"><span class="ops-module-icon">▢</span><strong>Kitchen Team</strong><span>Confirmed menus and all permitted warehouse dispatch zones.</span><small>Open Kitchen Team <b>→</b></small></button>
   <button type="button" class="ops-module" data-ops-target="open-planning-report" data-ops-module="reports"><span class="ops-module-icon">▥</span><strong>Reports</strong><span>Events, procurement and staffing insights.</span><small>Open reports <b>→</b></small></button>
   <button type="button" class="ops-module" data-ops-target="open-admin-studio" data-ops-module="admin"><span class="ops-module-icon">⚙</span><strong>Master Settings</strong><span>Users, suppliers, products and Menu Studio controls.</span><small>Administrator controls <b>→</b></small></button>
@@ -131,7 +130,7 @@
 <section id="planning-workspace" class="panel planning-workspace" hidden><div id="planning-host"></div><section id="dashboard-portfolio-root" class="ops-dashboard-panel" aria-label="Event deliverables" hidden></section></section>
 <section class="panel po-live-workspace" id="po-workspace" hidden>
   <div class="po-live-head">
-    <div><h2>Purchase Order Studio</h2><p class="po-hint">Set up the event, then review live quantities.</p></div>
+    <div><h2>Purchase Order Studio</h2></div>
     <div class="po-live-actions">
       <button type="button" id="po-start-new" class="secondary">+ New Drinks PO</button>
       <button type="button" id="po-studio-history" class="secondary">Open saved POs</button>
@@ -232,16 +231,19 @@
       </section>
     </aside>
     <section id="po-live-main" class="po-live-main" role="tabpanel" aria-labelledby="po-tab-calc" hidden>
-      <div class="po-session-workbench" aria-label="Session and package summary"><div id="po-package-session-summary"></div><button type="button" id="po-show-calc-inputs" class="secondary" aria-expanded="false" aria-controls="po-calc-input-panel">Show calculation inputs</button></div>
-      <div id="po-calc-input-panel" class="po-calc-inputs" hidden>
+      <div class="po-calculation-layout">
+      <aside class="po-calculation-sidebar" aria-label="Calculation inputs">
+      <div class="po-input-heading"><h3>Calculation inputs</h3><button type="button" id="po-show-calc-inputs" class="secondary" aria-expanded="true" aria-controls="po-calc-input-panel">Hide inputs</button></div>
+      <div id="po-calc-input-panel" class="po-calc-inputs">
+      <div class="po-session-workbench" aria-label="Session and package summary"><div id="po-package-session-summary"></div></div>
         <div id="po-soft-options">
           <fieldset id="po-small-water-field" class="po-review-card">
-            <legend>Small water bottles required for Breakfast/Lunch</legend>
+            <legend>Small water · Breakfast/Lunch</legend>
             <label><input type="radio" name="po-water-choice" id="po-small-water" value="yes"> Required</label>
             <label><input type="radio" name="po-water-choice" id="po-no-small-water" value="no"> Not needed</label>
           </fieldset>
           <fieldset class="po-juice-fieldset po-review-card">
-            <legend>Table Juices · choose separately for each meal</legend>
+            <legend>Table juices</legend>
             <div class="po-juice-grid">
               <label id="po-juice-field-Breakfast">Breakfast<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
               <label id="po-juice-field-Lunch">Lunch<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
@@ -253,7 +255,7 @@
       <section class="po-ribbon-block" id="po-recipe-inputs" aria-labelledby="po-recipe-heading">
         <h3 id="po-recipe-heading" data-section-title="cocktails">Cocktails &amp; Mocktails</h3>
           <div class="po-inline"><input id="po-drink-filter" type="search" placeholder="Search drink" aria-label="Find a cocktail or mocktail"><input id="po-drink-servings" type="number" min="1" max="100000" placeholder="Total servings" aria-label="Total servings"><button type="button" id="po-add-drink" class="secondary" aria-label="Add cocktail or mocktail">+ Add</button></div>
-          <p id="po-drink-split-note" class="po-hint" hidden>Different halls. Enter the total to start with a 50:50 split, then adjust either session if needed.</p>
+          <p id="po-drink-split-note" class="po-hint" hidden>Different halls · initial 50:50 split.</p>
           <div id="po-drink-split" class="po-grid" hidden>
            <label>Reception servings<input id="po-drink-reception" type="number" min="0" max="100000" placeholder="0 if not served"></label>
            <label>Dinner servings<input id="po-drink-dinner" type="number" min="0" max="100000" placeholder="0 if not served"></label>
@@ -262,12 +264,7 @@
           <div id="po-drink-selected" class="po-selected"></div>
           <button type="button" id="po-drinks-none" class="secondary" aria-pressed="false">None needed</button>
       </section>
-      </div>
-      <div class="po-live-title">
-        <h3 id="po-live-heading" tabindex="-1" data-section-title="drinks">Live calculation</h3>
-        <span id="po-live-status" class="po-live-status" role="status" aria-live="polite">Ready to calculate</span>
-      </div>
-      <p id="po-no-soft-note" class="po-hint" hidden>No meal drink packages selected. Selected recipes and manually added products are still included.</p>
+      <p id="po-no-soft-note" class="po-hint" hidden>No soft drinks package selected.</p>
       <p id="po-no-alcohol-note" class="po-hint">Alcohol package off. Alcoholic ingredients are excluded.</p>
       <details class="po-manual-entry"><summary>Add a manual item</summary>
         <div class="po-grid po-manual-grid">
@@ -284,6 +281,10 @@
         <button type="button" id="po-manual-add" class="secondary">Add to this PO</button>
         <div id="po-manual-list" class="po-selected"></div>
       </details>
+      </div>
+      </aside>
+      <div class="po-calculation-results">
+      <div class="po-live-title"><h3 id="po-live-heading" tabindex="-1" data-section-title="drinks">Drinks Selection</h3><span id="po-live-status" class="po-live-status" role="status" aria-live="polite">Ready to calculate</span></div>
   <div id="po-output">
     <div id="po-session-filters" class="po-session-filters" role="group" aria-label="Filter products by session"><button type="button" class="secondary" data-po-session-filter="" aria-pressed="true">All Sessions</button><button type="button" class="secondary" data-po-session-filter="Breakfast" aria-pressed="false">Breakfast</button><button type="button" class="secondary" data-po-session-filter="Lunch" aria-pressed="false">Lunch</button><button type="button" class="secondary" data-po-session-filter="Reception" aria-pressed="false">Reception</button><button type="button" class="secondary" data-po-session-filter="Dinner" aria-pressed="false">Dinner</button></div>
     <div class="po-table-tools">
@@ -300,14 +301,13 @@
       <label>Move to<select id="po-bulk-destination"><option value="">Choose supplier…</option><option value="Supplier">Champers</option><option value="Majestics">Majestics</option><option value="Unit">Warehouse</option></select></label>
       <button type="button" id="po-move-products" class="secondary">Move selected</button>
     </div>
-    <p class="po-hint">Add products from their categories. Tick calculated lines to move them together.</p>
     <p id="po-row-count" class="po-hint" aria-live="polite"></p>
     <div id="po-order-table" class="po-supplier-tables" aria-label="Live purchase quantities by category"></div>
     <template id="po-supplier-table-template"><table class="po-unified-table">
       <thead><tr>
         <th scope="col" class="po-product-col">Supplier / product</th>
         <th scope="col" class="po-num" title="Breakfast">Bf</th><th scope="col" class="po-num" title="Lunch">L</th><th scope="col" class="po-num" title="Reception">Rec</th><th scope="col" class="po-num" title="Dinner">Dinner</th>
-        <th scope="col" class="po-calculated-total" title="Calculated purchase quantity before final order override">Total Calc.</th><th scope="col" class="po-order-qty" title="Editable final purchase quantity">Order Qty</th><th scope="col" class="po-unit-col">Unit</th>
+        <th scope="col" class="po-order-qty" title="Calculated or manually overridden purchase quantity">Order Qty</th><th scope="col" class="po-unit-col">Unit</th>
         <th scope="col" class="po-row-action">Action</th>
       </tr></thead><tbody></tbody>
     </table></template>
@@ -318,6 +318,8 @@
       <div class="po-final-action">
         <button type="button" class="secondary" id="po-back-event">Back to Event</button>
         <button type="button" id="po-toggle-export" aria-controls="po-save-export">Preview &amp; Save</button>
+      </div>
+      </div>
       </div>
     </section>
     <section id="po-save-export" class="po-save-export" role="tabpanel" aria-labelledby="po-tab-preview" hidden>
@@ -371,7 +373,7 @@
     </section>
   </div>
 </section>
-<section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2 id="recipe-workspace-heading">Menu &amp; Recipe Book</h2><p id="recipe-workspace-description">Browse food menu cards, drinks recipes and drinks packages.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><div class="ops-work-actions" role="group" aria-label="Recipe Book section" hidden><button type="button" id="recipe-tab-drinks" class="primary">Drinks Recipes</button><button type="button" id="recipe-tab-food" class="secondary">Food Menu Cards</button></div><section id="drinks-package-panel" hidden></section><section id="recipe-drinks-panel"><h3 data-section-title="recipes">Cocktails &amp; Mocktails · Recipes</h3><label>Filter drinks<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section><section id="recipe-food-panel" hidden><div class="ops-work-actions" role="group" aria-label="Food view"><button type="button" data-food-mode="menus" aria-pressed="true">Menu Cards</button><button type="button" data-food-mode="dishes" aria-pressed="false">Dish Master</button></div><label>Filter Food<input id="food-recipe-filter" type="search" placeholder="Search dish, course, source menu"></label><p id="food-recipe-count"></p><div id="food-recipe-results"></div><p class="ops-work-note">One canonical Menu Studio dish ID supplies allergens, dietary tags and descriptions across every menu. Conflicting import values require review.</p></section></section>
+<section id="recipe-catalogue" class="panel" hidden><div class="workspace-head"><div><h2 id="recipe-workspace-heading">Menu Card</h2><p id="recipe-workspace-description">Browse food and drinks menu cards.</p></div><button type="button" id="close-recipes" class="secondary">Close</button></div><div class="ops-work-actions" role="group" aria-label="Recipe Book section" hidden><button type="button" id="recipe-tab-drinks" class="primary">Drinks Recipes</button><button type="button" id="recipe-tab-food" class="secondary">Food Menu Cards</button></div><section id="drinks-package-panel" hidden></section><section id="recipe-drinks-panel"><h3 data-section-title="recipes">Cocktails &amp; Mocktails</h3><label>Filter drinks<input id="recipe-filter" type="search" placeholder="Search by drink, category, ingredient"></label><p id="recipe-count"></p><div id="recipe-results"></div></section><section id="recipe-food-panel" hidden><div class="ops-work-actions" role="group" aria-label="Food view"><button type="button" data-food-mode="menus" aria-pressed="true">Menu Cards</button></div><label>Filter Food<input id="food-recipe-filter" type="search" placeholder="Search dish, course, source menu"></label><p id="food-recipe-count"></p><div id="food-recipe-results"></div><p class="ops-work-note">One canonical Menu Studio dish ID supplies allergens, dietary tags and descriptions across every menu. Conflicting import values require review.</p></section></section>
 
 <section id="admin-studio" class="panel admin-studio" hidden>
   <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Master Settings</h2><p class="po-hint">Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
@@ -379,12 +381,12 @@
   <nav class="admin-nav" aria-label="Administrator sections">
     <button type="button" data-admin-tab="vendors" class="secondary">📦 Vendors & Venues</button>
     <button type="button" data-admin-tab="ingredients" class="secondary">📦 Products</button><button type="button" data-admin-tab="additional" class="secondary">＋ Additional Packing Records</button>
-    <button type="button" data-admin-tab="recipes" class="secondary">📒 Recipe Management</button>
+    <button type="button" data-admin-tab="recipes" class="secondary">Cocktail &amp; Mocktail Recipes</button>
     <button type="button" data-admin-tab="drinkpackages" class="secondary" hidden>Drinks Package Master</button>
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
     <button type="button" data-admin-tab="staffing" class="secondary">Agency Profile</button>
     <button type="button" data-admin-tab="cclgformulas" class="secondary">CCLG Calculations</button><button type="button" data-admin-tab="staffmatrix" class="secondary">Staffing Calculation Matrix</button>
-    <button type="button" data-admin-tab="menustudio" class="secondary">🍽 Menu Studio Master</button>
+    <button type="button" data-admin-tab="menustudio" class="secondary">Food Menu Master</button>
     <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts &amp; Access</button>
     <button type="button" data-admin-tab="portfolio" class="secondary">☑ Portfolio Allocation</button>
     <button type="button" data-admin-tab="company" class="secondary">🏢 Company Profile</button>
@@ -508,7 +510,7 @@
   <section class="admin-pane" data-admin-pane="ingredients" hidden>
     <h3 data-section-title="ingredients">Products</h3>
     <p>Warehouse and supplier columns record availability only. A dash means not marked. These columns do not change PO routing, prices or stock quantities.</p>
-    <nav class="admin-subnav" aria-label="Products sections"><button type="button" data-product-view="catalogue" aria-pressed="true">Catalogue &amp; Availability</button><button type="button" data-product-view="supplier" aria-pressed="false">CCLG Supplier Catalogue</button><button type="button" data-product-view="routing" aria-pressed="false">Smart Routing</button></nav><div id="admin-product-catalogue-panel"><div class="ops-work-actions"><button type="button" id="admin-open-additional-records" class="secondary">+ Additional packing records · Blue / Purple / Green</button><button type="button" id="admin-product-price-import" class="secondary">Review supplier price workbook</button></div><div id="admin-ingredient-editor"></div></div><section id="admin-supplier-catalogue-panel" hidden></section><section id="ops-routing-workspace" class="ops-operations-workspace" hidden></section>
+    <nav class="admin-subnav" aria-label="Products sections"><button type="button" data-product-view="catalogue" aria-pressed="true">Catalogue &amp; Availability</button><button type="button" data-product-view="supplier" aria-pressed="false">Supplier Catalogue</button><button type="button" data-product-view="routing" aria-pressed="false">Smart Routing</button></nav><div id="admin-product-catalogue-panel"><div class="ops-work-actions"><button type="button" id="admin-open-additional-records" class="secondary">+ Additional packing records · Blue / Purple / Green</button><button type="button" id="admin-product-price-import" class="secondary">Review supplier price workbook</button></div><div id="admin-ingredient-editor"></div></div><section id="admin-supplier-catalogue-panel" hidden></section><section id="ops-routing-workspace" class="ops-operations-workspace" hidden></section>
   </section>
   <section class="admin-pane" data-admin-pane="drinkpackages" hidden><div id="admin-drinks-package-root"></div></section>
   <section class="admin-pane" data-admin-pane="recipes" hidden>

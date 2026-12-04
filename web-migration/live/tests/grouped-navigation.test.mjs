@@ -8,9 +8,9 @@ const dashboard=read("operations-dashboard.mjs");
 const css=read("operations-theme.css");
 const ui=read("po-ui.mjs");
 
-test("Purchase Orders, Staffing, Basic Menu Studio and Recipe Book appear exactly once in main sidebar",()=>{
+test("Purchase Orders, Staffing, Menu Card and Print Studio appear exactly once in main sidebar",()=>{
  const sidebar=html.match(/<nav class="ops-side-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]||"";
- for(const [target,count] of [["open-purchase-group",1],["open-staffing",1],["open-menu-group",1],["open-menu-studio",1]]){
+ for(const [target,count] of [["open-purchase-group",1],["open-staffing",1],["open-menu-group",1],["open-menu-studio",0],["open-event-print-studio",1]]){
   assert.equal((sidebar.match(new RegExp('data-ops-target="'+target+'"',"g"))||[]).length,count,target);
  }
  for(const target of ["open-po","po-history-open","open-cclg","open-linen","open-furniture","open-ice","open-recipes"]){
@@ -30,14 +30,14 @@ test("Group tab navigation retains all PO types and existing Saved PO type selec
  assert.match(css,/ops-workspace-tabs\[hidden\]/);
 });
 
-test("Recipe Book retains food and drinks tabs; Basic and Print Studio are permission-gated tabs",()=>{
+test("Menu Card contains presentation tabs only; Print Studio has an independent route",()=>{
  const tabs=app.match(/const menuTabs=\[([\s\S]*?)\];/)?.[1]||"";
- for(const t of ["open-food-recipes","open-recipes"])
+ for(const t of ["open-food-recipes","open-recipes","open-drinks-packages"])
   assert.ok(tabs.includes('["'+t+'",'),"Recipe Book group missing "+t);
- assert.match(tabs,/"open-menu-studio","Basic Studio"/);
- assert.match(tabs,/"open-event-print-studio","Print Studio"/);
- assert.match(app,/showWorkspaceTabs\("menu","open-menu-studio"\)/);
- assert.match(html,/data-ops-target="open-menu-studio"[^>]*hidden[^>]*>[\s\S]*?Basic Menu Studio<\/button>/);
+ assert.doesNotMatch(tabs,/"open-menu-studio"/);
+ assert.doesNotMatch(tabs,/"open-event-print-studio"/);
+ assert.match(app,/active==="ops-event-print-workspace"\)\{showWorkspaceTabs\(null\);dashboard.highlight\("printStudio"\)/);
+ assert.doesNotMatch(html,/data-ops-target="open-menu-studio"/);
  assert.match(app,/basicMenuAccess\(profile,can,location\.origin\)/);
  assert.match(app,/side\.hidden=\$\("open-menu-studio"\)\.hidden/);
  assert.match(app,/showTool\("menu-workspace"\);menuArchive\.open\(\)/);

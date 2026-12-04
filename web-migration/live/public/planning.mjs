@@ -843,7 +843,7 @@ function emailStaffingPlan(){
 
 function viewFinanceRates(){
  if(!["Finance","OPM"].includes(role)||rights.staffView===false)return;
- show("Staffing rates · read only",table(["Agency","Hourly rate","Chef single shift","Chef double shift"],state.teams.map(x=>"<tr>"+td(html(x.name))+td(displayMoney(x.hourlyRate))+td(displayMoney(x.chefSingleShiftRate))+td(displayMoney(x.chefDoubleShiftRate))+"</tr>").join("")||empty("No agency rates saved.",4))+"<h3>Independent staff / manager rates</h3>"+table(["Contact","Agency","Role","Hourly","Single shift","Double shift"],
+ show("Staffing rates · read only",table(["Agency","Hourly rate","Porter single shift","Porter double shift"],state.teams.map(x=>"<tr>"+td(html(x.name))+td(displayMoney(x.hourlyRate))+td(displayMoney(x.porterSingleShiftRate))+td(displayMoney(x.porterDoubleShiftRate))+"</tr>").join("")||empty("No agency rates saved.",4))+"<h3>Independent staff / manager rates</h3>"+table(["Contact","Agency","Role","Hourly","Single shift","Double shift"],
   state.staffRecords.map(x=>`<tr>${td(html(x.name))}${td(html(x.agency||byId(state.teams,x.agencyId)?.name||"—"))}${td(html(x.role))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}</tr>`).join("")||empty("No staffing rates saved.",6)));
 }
 function visiblePlanEvents(periodEvents){
@@ -1745,8 +1745,8 @@ function registerEdit(kind,id){
     field("agencyName","Agency name",team.name,"text",'maxlength="90"')+
     field("mailGroup","Agency email group (To)",team.mailGroup||"","text",'maxlength="2550" placeholder="bookings@example.com"')+
     field("agencyHourly","Agency hourly rate (£)",team.hourlyRate??"","number",'min="0" step=".01"')+
-    field("chefSingle","Chef single shift (£)",team.chefSingleShiftRate??"","number",'min="0" step=".01"')+
-    field("chefDouble","Chef double shift (£)",team.chefDoubleShiftRate??"","number",'min="0" step=".01"')+
+    field("porterSingle","Kitchen Porter single shift (£)",team.porterSingleShiftRate??"","number",'min="0" step=".01"')+
+    field("porterDouble","Kitchen Porter double shift (£)",team.porterDoubleShiftRate??"","number",'min="0" step=".01"')+
     `<fieldset><legend>Roles supplied</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${team.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset>`+
     `<h4>Named agency Event Managers</h4><div id="agency-manager-rows">${(team.managerProfiles||[]).map(agencyManagerRow).join("")}</div>${button("+ Add agency Event Manager","add-agency-manager")}<p class="muted">Only named Event Managers are recorded here. Do not create individual records for other agency workers.</p></div>`+
     `<div data-contact-kind="Independent">`+
@@ -1755,8 +1755,8 @@ function registerEdit(kind,id){
     select("plannerContactId","Linked Planner contact (Planner profiles only)",[["","Select contact"],...lookup(state.people)],person.plannerContactId||"")+
     field("phone","Phone",person.phone||"","tel",'maxlength="35"')+field("email","Email",person.email||"","email",'maxlength="254"')+
     field("rate","Hourly pay rate · £",person.rate,"number",'min="0" step=".01"')+
-    field("single","Planner / Manager / Chef single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
-    field("double","Planner / Manager / Chef double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
+    field("single","Planner / Manager / Chef / Porter single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
+    field("double","Planner / Manager / Chef / Porter double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
     `</div>`;
   form(isNew?"Add staffing contact":"Edit staffing contact",`<div class="contact-compact">${content}</div>`,f=>{
     const type=val(f,"contactType");
@@ -1767,7 +1767,7 @@ function registerEdit(kind,id){
          singleShiftRate:Number(f.getAll("agencyManagerSingle")[i]||0),doubleShiftRate:Number(f.getAll("agencyManagerDouble")[i]||0)
        })).filter(m=>m.name);
        if(new Set(profiles.map(m=>M.norm(m.name))).size!==profiles.length)throw Error("Use distinct Event Manager names for this agency.");
-       Object.assign(team,{name,mailGroup:val(f,"mailGroup"),hourlyRate:val(f,"agencyHourly"),chefSingleShiftRate:val(f,"chefSingle"),chefDoubleShiftRate:val(f,"chefDouble"),roles:[...new Set([...f.getAll("agencyRole"),...(profiles.length?["Event Manager"]:[])])],managerProfiles:profiles});
+       Object.assign(team,{name,mailGroup:val(f,"mailGroup"),hourlyRate:val(f,"agencyHourly"),porterSingleShiftRate:val(f,"porterSingle"),porterDoubleShiftRate:val(f,"porterDouble"),roles:[...new Set([...f.getAll("agencyRole"),...(profiles.length?["Event Manager"]:[])])],managerProfiles:profiles});
       if(!oldTeam)state.teams.push(team);
     }else{
       const name=val(f,"staffName");if(!name)throw Error("Enter a staff name.");
@@ -1958,6 +1958,7 @@ function gridSettings(){
   return `<section class="panel"><h2>Planning Sheet grid</h2><p class="muted">Set the default width and row spacing. Staff can override these on their own screen.</p><form id="grid-settings" class="tools">${select("width","Default column width",widths,state.gridDefaults?.width, 'aria-label="Default column width"')}${select("spacing","Default row spacing",spacings,state.gridDefaults?.spacing, 'aria-label="Default row spacing"')}<button class="primary">Save grid defaults</button></form></section>`+statusSettings();
 }
 function matrixSettings(){
+ const ruleHelp={breakfastGuests:"Guests per waiter; breakfast staff = ceiling(guests ÷ this value).",breakfastMinutes:"Minutes per breakfast waiter for the labour-minute estimate.",lunchGuests:"Guests per waiter; lunch buffet staff = ceiling(guests ÷ this value).",lunchMinutes:"Minutes per lunch buffet waiter for the labour-minute estimate.",regularNearRatio:"Staff per near table. The current engine assigns floor(tables ÷ 2) tables to this group.",regularFarRatio:"Staff per remaining regular table; added to the near-table requirement before rounding up.",premiumRatio:"Staff per premium table; multiplied by table count and rounded up.",dinnerServiceMinutes:"Service labour minutes per calculated table-service waiter.",regularSetupMinutes:"Setup labour minutes per regular table.",premiumSetupMinutes:"Setup labour minutes per premium table.",regularClearMinutes:"Clearance labour minutes per regular table.",premiumClearMinutes:"Clearance labour minutes per premium table.",barFirstGuests:"Upper guest limit for the first bar staff band.",barFirstCount:"Number of bar staff in the first guest band.",barSecondGuests:"Upper guest limit for the second bar staff band; above this limit the current engine requires review.",barSecondCount:"Number of bar staff in the second guest band."};
  const groups=new Map();
  for(const [key,value] of Object.entries(M.cleanStaffMatrix(state.staffMatrix))){
   if(key==="ratioOptions"||key==="batchSettings")continue;
@@ -1971,7 +1972,18 @@ function matrixSettings(){
  const batchTable='<label><input type="checkbox" name="batchEnabled" '+(batch.enabled?"checked":"")+'> Enable floor batch suggestions</label>'+table(["Rule","Value"],batchRows.map(([label,key])=>"<tr>"+td(html(label))+td('<input style="border:0;background:transparent" type="number" min="0" step="any" name="batch'+key+'" value="'+html(batch[key]??"")+'">')+"</tr>").join(""))+
  table(["Transport","Time=capacity (comma separated; 24:30 means next day)"],["arrivals","departures"].map(key=>"<tr>"+td(html(key))+td('<input style="border:0;background:transparent;width:100%" name="batch'+key+'" value="'+html(transportText(batch[key]))+'">')+"</tr>").join(""));
  const ratioTable=table(["Session","Guest ratios","Table ratios"],["Breakfast","Lunch","Reception","Dinner"].map(session=>"<tr>"+td(html(session))+["guests","tables"].map(basis=>td('<input type="text" name="'+html(M.staffRatioKey(session,basis))+'" aria-label="'+html(session+" "+basis+" ratios")+'" value="'+html(M.sessionStaffRatioOptions(state.staffMatrix,session,basis).join(", "))+'" style="border:0;background:transparent;width:100%" required>')).join("")+"</tr>").join(""),"compact-matrix");
- return `<h2>Staffing calculation matrix</h2><p class="muted">Formula suggestions are confirmed per event.</p><form id="matrix-settings"><div class="matrix-settings-grid">${[...groups].map(([group,rows])=>`<section><h3>${html(group)}</h3>${table(["Rule","Value"],rows.map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase())))}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="${key.endsWith("Ratio")?"0.01":"1"}" min="0" required>`)}</tr>`).join(""),"compact-matrix")}</section>`).join("")}</div><h3>Session ratio options</h3>${ratioTable}<h3>Transport &amp; shift optimisation</h3>${batchTable}<div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
+ return `<h2>Staffing calculation matrix</h2><p class="muted">Formula suggestions are confirmed per event.</p><form id="matrix-settings"><div class="matrix-settings-grid">${[...groups].map(([group,rows])=>`<section><h3>${html(group)}</h3><p class="muted">${html(({"Bar staffing":"Guest thresholds and bar service rules determine the number of bar staff.","Floor staffing":"Ratios determine floor service requirements using the relevant guest or table count.","Shifts and timing":"Setup, breaks, shift limits and closing allowances determine staffing time.","General thresholds":"Additional thresholds and service defaults used by the existing staffing calculation."})[group]||"")}</p>${table(["Rule","Value"],rows.map(([key,n])=>`<tr>${td(html(key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,a=>a.toUpperCase()))+"<br><small>"+html(ruleHelp[key]||"")+"</small>")}${td(`<input name="${html(key)}" aria-label="${html(key)}" type="number" value="${n}" step="${key.endsWith("Ratio")?"0.01":"1"}" min="0" required>`)}</tr>`).join(""),"compact-matrix")}</section>`).join("")}</div><h3>Session ratio options</h3><p class="muted">These are the selectable service ratios for each meal; the chosen ratio is applied to guests or tables.</p>${ratioTable}<h3>Transport &amp; shift optimisation</h3><p class="muted">Capacity, setup and clearance workloads, break rules and shift limits constrain the suggested staff batches.</p>${batchTable}<section class="panel"><h3>Live calculation test · current vs proposed</h3><p class="muted">Compare the saved rules against your edits. Test values do not save settings or change any event.</p><div class="tools formula-fields"><label>Guests <input name="sampleGuests" type="number" min="1" max="100000" step="1" value="250"></label><label>Dining tables <input name="sampleTables" type="number" min="1" max="10000" step="1" value="25"></label><label>Venue tier <select name="sampleTier"><option>Regular</option><option>Premium</option></select></label></div><div id="staff-matrix-preview" aria-live="polite"></div></section><div class="actions"><button class="primary">Save calculation matrix</button></div></form>`;
+}
+function compareStaffMatrix(){
+ const form=$("matrix-settings"),output=$("staff-matrix-preview");if(!form||!output)return;
+ try{
+  const raw=Object.fromEntries(new FormData(form)),sample={guests:raw.sampleGuests,tables:raw.sampleTables,band:raw.sampleTier};
+  const before=M.previewStaffMatrix(state.staffMatrix,sample),after=M.previewStaffMatrix(raw,sample);
+  const qty=row=>row.staff+" staff · "+(row.minutes/60).toFixed(2)+" labour hrs";
+  const rows=after.rows.map((r,i)=>"<tr>"+td(html(r.name))+td(html(before.rows[i]?qty(before.rows[i]):"—"))+td(html(qty(r)))+td(html(r.formula))+"</tr>").join("");
+  const bar=n=>n==null?"Manual review":String(n)+" staff";
+  output.innerHTML=table(["Calculation","Saved","Proposed","Basis"],rows+"<tr>"+td("Bar staffing")+td(html(bar(before.bar)))+td(html(bar(after.bar)))+td("Guest threshold")+"</tr>","compact-matrix");
+ }catch(e){output.textContent=e.message;}
 }
 const formulaScope={style:"Buffet",session:"Dinner",course:"",item:"C103"};
 const formulaKey=()=>cclgRuleKey(formulaScope.style,formulaScope.session,formulaScope.course,formulaScope.item);
@@ -1989,7 +2001,7 @@ function cclgFormulaSettings(){
  <div class="tools formula-fields">${select("base","Calculation basis",[["guests","Guests × number"],["tables","Tables × number"],["fixed","Fixed quantity"]],selected.base)}
  ${field("factor","Number",selected.factor,"number",'required min="0" max="10000" step=".01"')}
  ${field("min","Minimum",selected.min,"number",'required min="0" max="1000000" step="1"')}</div>
- <h3>Current vs proposed</h3><div class="tools formula-fields">${field("mainGuests","Main hall guests",180,"number",'min="0" max="10000" required')}${field("mainTables","Main hall tables",18,"number",'min="0" max="10000" required')}
+ <h3>Current vs proposed</h3><p class="muted">Compare both hall quantities using the current calculation engine. A minimum protects small events; pack quantities round the result up to whole crates.</p><div class="tools formula-fields">${field("mainGuests","Main hall guests",180,"number",'min="0" max="10000" required')}${field("mainTables","Main hall tables",18,"number",'min="0" max="10000" required')}
  ${field("otherGuests","Second hall guests",50,"number",'min="0" max="10000" required')}${field("otherTables","Second hall tables",5,"number",'min="0" max="10000" required')}</div>
  ${cclgItems[item][0]==="Glass Ware"?select("samplePack","Glass SKU",[["","Show loose quantities"],...(state.glassProducts||[]).filter(p=>p.pack>0).map(p=>[String(p.pack),p.name+" · "+p.pack+"/crate"])],""):""}
  <div id="cclg-formula-result" aria-live="polite"></div><div class="actions"><button class="primary">Save formula</button>${state.cclgRules?.[formulaKey()]?button("Restore built-in","cclg-rule-reset"):""}</div>
@@ -2036,6 +2048,7 @@ function render() {
   $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
   if(tab==="CCLG formulas")compareFormula();
+  if(tab==="Matrix")compareStaffMatrix();
 }
 host.addEventListener("dragstart",ev=>{const b=ev.target.closest("[data-five-move]");if(!b||tab!=="Plan"||PMode!=="five"||!allowed("plan:manage")||busy)return;ev.dataTransfer.setData("application/x-raga-event",b.dataset.fiveMove);ev.dataTransfer.effectAllowed="move";});
 host.addEventListener("dragover",ev=>{if(tab!=="Plan"||PMode!=="five"||!allowed("plan:manage")||!ev.target.closest("[data-five-drop]")||!Array.from(ev.dataTransfer.types).includes("application/x-raga-event"))return;ev.preventDefault();ev.dataTransfer.dropEffect="move";});
@@ -2192,7 +2205,8 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
 
   }
 });
-host.addEventListener("input",ev=>{if(ev.target.closest("#cclg-formula-settings"))compareFormula();});
+host.addEventListener("input",ev=>{if(ev.target.closest("#cclg-formula-settings"))compareFormula();if(ev.target.closest("#matrix-settings"))compareStaffMatrix();});
+ host.addEventListener("change",ev=>{if(ev.target.closest("#matrix-settings"))compareStaffMatrix();});
 host.addEventListener("change",ev=>{
   if(["extraItem","extraTypeSku"].includes(ev.target?.name))syncExtraType(ev.target.closest(".unit-extra-row"),ev.target.name==="extraItem");
  if(ev.target.name==="samplePack")compareFormula();

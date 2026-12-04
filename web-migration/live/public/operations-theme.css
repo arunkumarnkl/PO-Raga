@@ -1614,3 +1614,65 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  #workspace .raga-client-preview-hero .raga-portal-cover{display:block;width:100%;max-height:280px;object-fit:cover;border-radius:8px;margin-bottom:12px}
  #workspace .raga-client-preview-hero .raga-portal-logo{display:block;max-width:190px;max-height:65px;object-fit:contain;margin:0 auto 10px}
 }
+
+/* Shared calculation-flow presentation: theme-neutral, readable and compact. */
+body.ops-unified #workspace .unified-calculation-guide{margin:8px 0 12px;padding:8px;border:1px solid var(--ui-border,#bdbdbd);border-radius:6px;background:var(--ui-surface,#fff);color:var(--ui-text,#222)}
+.unified-calculation-guide h3{margin:0 0 6px}.unified-calculation-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px}.unified-calculation-step{padding:6px;border:1px solid var(--ui-border,#bdbdbd);border-radius:4px;background:transparent;color:inherit}.unified-calculation-step summary{cursor:pointer;font-weight:600;color:inherit}.unified-calculation-step p{margin:6px 0 0;font-size:.85rem;color:inherit}
+
+.unified-calculation-nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.unified-calculation-nav button[aria-pressed=true]{border-bottom:2px solid var(--ui-action,#92733d);font-weight:700}
+body.ops-unified #workspace :is(.ops-menu-archive,.ops-menu-archive-detail,.ops-menu-items-group) :is(h3,h4,li,p,span,td,th){color:var(--ui-text,#222)!important;-webkit-text-fill-color:var(--ui-text,#222)!important}
+
+/* Active Event Sheet tab only. Keep the original form and its conditional states. */
+body.ops-unified #workspace #ops-event-workspace [data-event-inactive]{display:none!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="empty"]{background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="progress"]{background:#fff2b3!important;color:#111!important;-webkit-text-fill-color:#111!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="complete"]{background:#d8efdc!important;color:#111!important;-webkit-text-fill-color:#111!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[aria-current="location"]{font-weight:700!important;text-decoration:underline;text-underline-offset:3px}
+
+/* Shared PO calculated / manual cell design. Dark theme uses a light manual
+   foreground for contrast; no tinted input backgrounds or duplicate cells. */
+:root body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode]{
+ border:0!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;
+ font-variant-numeric:tabular-nums;
+}
+:root body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"],
+:root[data-po-theme="gold"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"]{color:#a52c2c!important;-webkit-text-fill-color:#a52c2c!important;font-weight:500!important}
+:root body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"],
+:root[data-po-theme="gold"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"]{color:#111!important;-webkit-text-fill-color:#111!important;font-weight:700!important}
+:root[data-po-theme="dark"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"]{color:#ff9393!important;-webkit-text-fill-color:#ff9393!important}
+:root[data-po-theme="dark"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"]{color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
+:root body.ops-unified #workspace .po-unified-table :is(td.po-order-qty,td.po-edited){background:transparent!important}
+
+/* Calculation workbench: input controls on the left, quantities on the right.
+   Supplier groups remain stacked and scroll locally on narrow screens. */
+body.ops-unified #workspace #po-live-main .po-calculation-layout{display:grid;grid-template-columns:minmax(210px,1fr) minmax(0,3fr);gap:10px;align-items:start}
+body.ops-unified #workspace #po-live-main .po-calculation-layout:has(#po-calc-input-panel[hidden]){grid-template-columns:112px minmax(0,1fr)}
+body.ops-unified #workspace #po-live-main .po-calculation-sidebar{min-width:0;padding-right:8px;border-right:1px solid var(--ui-input-border,#b69a58)}
+body.ops-unified #workspace #po-live-main .po-calculation-results{min-width:0}
+body.ops-unified #workspace #po-live-main .po-input-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;margin-bottom:5px}
+body.ops-unified #workspace #po-live-main .po-input-heading h3{margin:0;font-size:13px}
+body.ops-unified #workspace #po-live-main #po-calc-input-panel:not([hidden]),body.ops-unified #workspace #po-live-main #po-soft-options:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:0}
+body.ops-unified #workspace #po-live-main #po-calc-input-panel[hidden]{display:none!important}
+body.ops-unified #workspace #po-live-main #po-package-session-summary{grid-template-columns:minmax(0,1fr);flex:1 1 auto;gap:3px}
+body.ops-unified #workspace #po-live-main .po-session-workbench{margin:0;padding:0 0 4px}
+body.ops-unified #workspace #po-live-main :is(.po-juice-grid,.po-manual-grid,#po-drink-split){grid-template-columns:minmax(0,1fr);gap:4px}
+body.ops-unified #workspace #po-live-main #po-recipe-inputs .po-inline{grid-template-columns:minmax(0,1fr) 74px auto;gap:3px}
+body.ops-unified #workspace #po-live-main #po-recipe-inputs .po-inline button{padding-inline:4px;white-space:nowrap}
+body.ops-unified #workspace #po-live-main .po-calculation-sidebar :is(.po-ribbon-block,fieldset,details){min-width:0;margin:0;padding:5px 0;border:0;border-bottom:1px solid var(--ui-input-border,#ddd);border-radius:0}
+body.ops-unified #workspace #po-live-main .po-calculation-sidebar .po-selected{max-height:180px;overflow-y:auto}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table{min-width:690px}
+body.ops-unified #workspace #po-live-main #po-order-table .po-inline-calc-note{display:inline-flex;width:auto;min-width:0;max-width:none;padding:0 3px!important;line-height:1;white-space:nowrap}
+body.ops-unified #workspace #po-live-main #po-order-table .po-product-text{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+body.ops-unified #workspace #po-live-main #po-order-table .po-product-name{flex:1 1 65px}
+body.ops-unified #workspace #po-live-main #po-live-status[data-state="error"]{font-weight:700;color:#a52c2c!important;white-space:normal;overflow-wrap:anywhere}
+:root[data-po-theme="dark"] body.ops-unified #workspace #po-live-main #po-live-status[data-state="error"]{color:#ff9393!important}
+@media(max-width:950px){body.ops-unified #workspace #po-live-main .po-calculation-layout,body.ops-unified #workspace #po-live-main .po-calculation-layout:has(#po-calc-input-panel[hidden]){grid-template-columns:minmax(0,1fr)}body.ops-unified #workspace #po-live-main .po-calculation-sidebar{border-right:0;padding-right:0}body.ops-unified #workspace #po-live-main #po-package-session-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Compact linked-event controls; planning and venue data are not repeated. */
+body.ops-unified #workspace #po-planning-context:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin:3px 0;font-size:12px}
+body.ops-unified #workspace #po-planning-context .po-planning-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px}
+body.ops-unified #workspace #po-planning-context .po-planning-warning,body.ops-unified #workspace #po-planning-context .po-planning-review summary{color:#a52c2c;font-weight:600}
+body.ops-unified #workspace #po-planning-context .po-planning-review{margin:0;padding:2px 0;min-width:0}
+body.ops-unified #workspace #po-planning-context .po-planning-review summary{cursor:pointer}
+body.ops-unified #workspace #po-planning-context .po-planning-review ul{margin:3px 0;padding-left:18px}
+:root[data-po-theme="dark"] body.ops-unified #workspace #po-planning-context :is(.po-planning-warning,.po-planning-review summary){color:#ff9393}

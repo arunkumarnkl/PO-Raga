@@ -32,6 +32,10 @@ body>:not(#po-raga-lab):not(script):not(style){display:none!important}
 
 #lab-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
 #lab-workspace[data-editing="yes"]{grid-template-columns:minmax(0,1fr) minmax(280px,350px)}
+#lab-workspace[data-editing="yes"][data-menu-build-only]{grid-template-columns:minmax(300px,380px) minmax(0,1fr)}
+#lab-workspace[data-menu-build-only] #lab-editor{grid-column:1;grid-row:1}
+#lab-workspace[data-menu-build-only] #po-raga-lab-output{grid-column:2;grid-row:1}
+@media(max-width:900px){#lab-workspace[data-editing="yes"][data-menu-build-only]{grid-template-columns:minmax(0,1fr)}#lab-workspace[data-menu-build-only] #po-raga-lab-output{grid-column:1;grid-row:2}}
 #lab-editor{min-width:0;max-height:calc(100vh - 165px);overflow:auto;border:1px solid #ccc;border-radius:6px;padding:10px;background:#fff;color:#111;position:sticky;top:135px}
 #lab-editor [hidden],#lab-editor[hidden]{display:none!important}
 #lab-editor .summary-editor-rail{display:block!important;min-width:0;width:auto;max-width:none;height:auto;overflow:visible;position:static}

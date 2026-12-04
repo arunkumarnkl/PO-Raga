@@ -222,7 +222,9 @@ export function cleanOrder(raw,kind="CCLG"){
   }
   const id=cleanText(d.id,20),lineKey=cleanText(d.lineKey,12);
   if(lineKey&&!extraLines.some(x=>x.key===lineKey&&x.baseId===id))throw Error("Unknown additional PO delivery.");
-  return {id,...(lineKey?{lineKey}:{}),hall:cleanText(d.hall,120),name:cleanText(d.name,200),variety:cleanText(d.variety),source:cleanText(d.source,160),qty:number(d.qty),pack:number(d.pack),order:number(d.order)};
+  const o=d.supplierOffer;
+  if(o!=null&&(!o||typeof o!=="object"||Array.isArray(o)||! /^[a-z0-9-]{1,64}$/i.test(o.offerId||"")||!Number.isSafeInteger(o.revision)||o.revision<1||! /^\d{1,24}$/.test(o.supplierId||"")||! /^\d+$/.test(o.masterSku||"")))throw Error("Invalid reviewed supplier offer.");
+  return {id,...(lineKey?{lineKey}:{}),hall:cleanText(d.hall,120),name:cleanText(d.name,200),variety:cleanText(d.variety),source:cleanText(d.source,160),qty:number(d.qty),pack:number(d.pack),order:number(d.order),...(o?{supplierOffer:{offerId:o.offerId,revision:o.revision,supplierId:o.supplierId,masterSku:o.masterSku,minimumQuantity:number(o.minimumQuantity)}}:{})};
  });
  if(deliveries.length>2000||new Set(deliveries.filter(d=>d.financeExtraId).map(d=>d.id)).size!==deliveries.filter(d=>d.financeExtraId).length)throw Error("Too many or duplicate CCLG deliveries.");
  if(raw.finalised===true&&customDeliveries.some(d=>!deliveries.some(r=>r.id===d.id)))throw Error("Review all custom deliveries before finalising.");
@@ -256,7 +258,7 @@ export function suggestedRoute(id,event,venue,line={}){
  const [category]=items[id],glass=category==="Glass Ware";
  // An event-specific manual route is applied by the CCLG editor before this suggestion.
  // Admin routing rules: venue+hire > venue > hire > global product fallback.
- const matches=(event?.smartRoutingRules||[]).filter(r=>
+ const matches=(event?.smartRoutingRules||[]).filter(r=>r.enabled!==0&&r.enabled!==false&&
   (String(r.product_sku)===String(line.sku||"")||String(r.product_sku)===String(id))&&
   (!r.venue_id||String(r.venue_id)===String(event?.venueId||venue?.id||""))&&
   (!r.hire_type||String(r.hire_type)===String(venue?.hire||venue?.hireType||""))
@@ -313,6 +315,15 @@ export function formula(expr,g,t){
  if(!m[2])return base;
  if(m[4])return Math.ceil(base*(m[2]==="/"?n:m[2]==="+"?100+n:100-n)/100);
  return Math.ceil(m[2]==="/"?base/n:m[2]==="+"?base+n:base*n);
+}
+// Shared session defaults for PO and independent venue preparation.
+export function cclgSessionSettings(event,session,saved){
+ const basis=event.cclgInputs?.floorBasis?.find(x=>x.session===session.name&&x.synced);
+ const style=basis?.style||session.style||session.servingStyle||"";
+ const mapped=["Table service","Plated"].includes(style)?"Table service":Object.hasOwn(rules,style)?style:"Buffet";
+ const settings=saved?{...saved,qty:{...saved.qty}}:{style:mapped,hall:"",qty:{},...(style==="Thali"?{thali:true}:{})};
+ if(settings.tables==null)settings.tables=(basis?.complete&&basis.hasLayout?basis.tables:null)??event.cclgInputs?.tables?.[session.name]??(Number(event.calc?.tables)||Math.ceil(Number(session.pax||0)/(Number(event.calc?.guestsPerTable)||12)));
+ return settings;
 }
 export function suggestion(id,session,s){
  const g=session.pax,t=s.tables||0,style=s.style,name=session.name.toLowerCase();
