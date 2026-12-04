@@ -108,6 +108,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  };
  const splitEligible=!standalone&&kind==="CCLG"&&!order.finalised&&!event.po?.id&&!glassInputs.drinksReady&&!(glassInputs.glassDemand||[]).length&&!["Prepared","Printed","Needs review","Needs reprint"].includes(event.dispatch);
  const checkHallRoute=(id,line,cells,name,issues)=>{
+  if(cells.some(c=>c.qty>0)){const routes=line.autoRoute?routeDecision(id,line,cells).routes.map(r=>r.source):[line.source];if(routes.some(r=>r&&!sourceList.includes(r)))issues.add(name+": review supplier service classification before finalising.");}
   if(line.autoRoute){
    const d=routeDecision(id,line,cells);
    if(d.mixed&&!splitEligible)issues.add(name+": split hall preview ready ("+d.routes.map(r=>(r.hall||"Unspecified hall")+": "+r.source).join("; ")+"). Split-source finalisation is not enabled yet; existing saved deliveries are unchanged.");
@@ -124,10 +125,10 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const extraLine=key=>order.extraLines.find(x=>x.key===key);
  const extraNextKey=()=>{let n=1;while(order.extraLines.some(x=>x.key==="v"+n))n++;return "v"+n;};
  const availableFor=(id,product,glass,typed)=>locations?(glass?product?.locations||[]:(typed||mapped(id))&&product?.locations?product.locations:locations[id]||[]):sourceList;
- const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(allowVenueSource&&route===venueRoute?[venueRoute]:[]),...(route&&!sourceList.includes(route)?[route]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])]
+ const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(allowVenueSource&&route===venueRoute?[venueRoute]:[]),...(!line.autoRoute&&line.source&&!sourceList.includes(line.source)?[line.source]:[])])]
   .filter(v=>allowVenueSource||v!==venueRoute)
-  .map(v=>[v,routeLabel(v),!sourceList.includes(v)||available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
- const automaticChoice=route=>[auto,"Auto · "+routeLabel(route||"Split by hall")];
+  .map(v=>[v,sourceList.includes(v)?routeLabel(v):"Saved route · review required",!sourceList.includes(v)||available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
+ const automaticChoice=route=>[auto,"Auto · "+(route&&!sourceList.includes(route)?"Review supplier":routeLabel(route||"Split by hall"))];
  const sourceForHall=(id,line,h)=>line.autoRoute?autoRouteForHall(id,line,h):line.source;
  const externalSummary=(deliveries,glass,pack,active)=>{const external=deliveries.filter(d=>d.source!==venueRoute);if(external.some(d=>d.order===null))return "Confirm crate size";return !external.length?(active?"Venue provided":"—"):external.reduce((n,d)=>n+(d.order||0),0)+(glass?(pack>1?" crates":" each"):"")+(deliveries.some(d=>d.source===venueRoute)?" + venue":"");};
  function checkMapped(id,line,product,deliveries,name,issues){
