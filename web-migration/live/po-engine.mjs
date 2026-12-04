@@ -261,6 +261,9 @@ export function reconcilePackageMeals(policy,details,masters,input){
   if(!master){issues.push(item.label+": selected package product no longer exists.");continue;}
   if(!isSoftPackageProduct(master))continue;
   for(const session of item.sessions||[]){
+   // Table juice for a combined alcohol Reception/Dinner scope is served
+   // at dinner. Reception bar/recipe juices remain separate requirements.
+   if(item.groupId==="table-juice"&&session==="Reception"&&item.sessions.includes("Dinner")&&(policy.scopes||[]).some(scope=>scope.type==="alcohol"&&scope.packageId===item.packageId&&scope.sessions.includes("Reception")&&scope.sessions.includes("Dinner")))continue;
    if(!named.has(session)||session==="Breakfast"&&/coke|coca[\s-]*cola|\blemonade\b/i.test(master.item))continue;
    const key=iid+"|"+session;
    selected.set(key,{iid,session,item});

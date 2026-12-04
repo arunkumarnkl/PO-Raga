@@ -1135,7 +1135,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    }
    if(returnAfterSave&&planningContext&&!warnings.length)returnToPlanning("saved");
    else await showSavedPreviews();
-  }catch(e){if(version===workspaceSerial){const message="Could not save draft: "+e.message;$("po-save-status").textContent=message;say(message);}}
+  }catch(e){if(version===workspaceSerial){const details=Array.isArray(e.details)?e.details:[];
+   const message="Could not save draft: "+(details.length?details.join(" · "):e.message);
+   $("po-save-status").textContent=message;say(message);
+   if(details.length){const issues=$("po-issues");issues.textContent=details.join(" · ");issues.hidden=false;liveStatus("Resolve calculation warnings","error");}}}
   finally{if(savingVersion===version)savingVersion=null;if(version===workspaceSerial)applyPOControls();}
  }
  async function showSavedPreviews(){

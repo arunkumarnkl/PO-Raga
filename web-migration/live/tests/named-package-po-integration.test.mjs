@@ -75,3 +75,22 @@ test("Linked approved package is authoritative and planner ownership and input s
 test("Stale standalone master revision blocks package calculation",async()=>{
  await assert.rejects(resolvePOPackagePolicy(mockDB(),{standalonePackageSelection:{masterRevision:6,selection:selection("gold")}},plan(),{role:"Admin"}),/DRINKS_MASTER_CHANGED/);
 });
+
+test("110 lunch and 100 dinner guests use separate approved 12-bottle table juice formulas without a spurious reception order",async()=>{
+ const data=structuredClone(masters);
+ data.po_rules=[
+  ["rule_id","meal","ingredient_id","group","formula","quantity_basis","package"],
+  ["B-Any-TABLE_JUICE-8","Breakfast","TABLE_JUICE","Juices","GST/100/PACK","Purchase","Any"],
+  ["L-Any-TABLE_JUICE-9","Lunch","TABLE_JUICE","Juices","GST*0.25/PACK","Purchase","Any"],
+  ["D-Any-TABLE_JUICE-10","Dinner","TABLE_JUICE","Juices","GST/120/PACK","Purchase","Any"]
+ ];
+ const input={...plan(),guests:{Breakfast:0,Lunch:110,Dinner:100},mealPackages:{Breakfast:"None",Lunch:"Full",Dinner:"Full"},juiceIds:{Lunch:"1",Dinner:"2"},packagePolicy:{
+ scopes:[{type:"soft",packageId:"silver-soft",sessions:["Lunch"]},{type:"alcohol",packageId:"gold",sessions:["Reception","Dinner"]}],
+ items:[{kind:"product",groupId:"table-juice",packageId:"silver-soft",ref:"product:1",label:"Orange",sessions:["Lunch"],formula:{method:"existing-po"}},
+ {kind:"product",groupId:"table-juice",packageId:"gold",ref:"product:2",label:"Apple",sessions:["Reception","Dinner"],formula:{method:"existing-po"}}]
+ }};
+ const result=calculateOrder(data,input);
+ assert.deepEqual(result.issues,[]);
+ assert.deepEqual(Object.fromEntries(result.order.map(x=>[x.id,x.quantity])),{"1":3,"2":1});
+ assert.equal(result.breakdownRows.find(x=>x.id==="2").sessionQuantities.Reception,0);
+});
