@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {menuChangeDiff,menuChangeCandidate,menuChangeReceiptId} from '../menu-change-approval.mjs';
-import {makePin,DRAFT_KIND,PIN} from '../menu-approval-lock.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {menuChangeRoute,menuChangeDiff,menuChangeCandidate,menuChangeReceiptId} from '../menu-change-approval.mjs';
+import {makePin,canonicalMenus,DRAFT_KIND,PIN} from '../menu-approval-lock.mjs';
 const draft=()=>({sourceRevision:3,snapshot:{format:'ragasaan-event-v2',sessions:[{id:'dinner',name:'Dinner',serviceMode:'Buffet'}],items:[{id:'d1',name:'Paneer',sessionId:'dinner',menuCourse:'Other',allergens:['Milk'],mayContain:[],dietaryType:'vegetarian'}]},designs:{}});
 const old=draft(),pin=makePin({ok:true,sourceRevision:3,revision:4,saved:old},3);
 const sheet={event_id:'e1',status:'Final',revision:4,planner_approved_at:1,client_approved_at:1,payload:JSON.stringify({[PIN]:pin})};
@@ -24,4 +26,59 @@ test('Stale or unapproved bases cannot create final menu amendment; structural c
  assert.equal(await menuChangeCandidate({...sheet,status:'Draft'},row(a)),null);
  assert.equal(await menuChangeCandidate(sheet,{...row(a),planning_event_id:'other'}),null);
  assert.equal(menuChangeDiff(old,old).changes.length,0);
+});
+
+function fixture(){
+ const sql=new DatabaseSync(':memory:');
+ sql.exec(`
+ CREATE TABLE ops_event_sheet(event_id TEXT PRIMARY KEY,revision INTEGER,status TEXT,payload TEXT,planner_approved_at INTEGER,client_approved_at INTEGER,updated_by TEXT,updated_at INTEGER);
+ CREATE TABLE ms_events(id TEXT PRIMARY KEY,planning_event_id TEXT,status TEXT,revision INTEGER,event_json TEXT);
+ CREATE TABLE weekly_planning_state(singleton INTEGER PRIMARY KEY,revision INTEGER,payload TEXT);
+ CREATE TABLE ops_operations_audit(id TEXT PRIMARY KEY,event_id TEXT,record_type TEXT,record_id TEXT,action TEXT,payload TEXT,actor_id TEXT,recorded_at INTEGER DEFAULT (unixepoch()));
+ CREATE TABLE ops_event_section_release(event_id TEXT,section_id TEXT,fingerprint TEXT,state TEXT,reason TEXT,updated_by TEXT,updated_at INTEGER DEFAULT (unixepoch()),PRIMARY KEY(event_id,section_id));
+ `);
+ const event={id:'e1',date:'2026-12-01',no:'EV1',title:'Test event',venueId:'v',sessions:[{name:'Dinner',pax:100,hall:'Hall A'}]};
+ const base={...sheet,payload:JSON.stringify({[PIN]:pin,menus:canonicalMenus(pin),clientApprovalEvidence:'Original approval'})};
+ const a=draft();a.sourceRevision=4;a.snapshot.items[0].allergens.push('Mustard');
+ const r=row(a);
+ sql.prepare('INSERT INTO weekly_planning_state VALUES(1,7,?)').run(JSON.stringify({events:[event]}));
+ sql.prepare('INSERT INTO ops_event_sheet VALUES(?,?,?,?,?,?,?,?)').run(base.event_id,base.revision,base.status,base.payload,1,1,'original',1);
+ sql.prepare('INSERT INTO ms_events VALUES(?,?,?,?,?)').run(r.id,r.planning_event_id,r.status,r.revision,r.event_json);
+ sql.exec(readFileSync(new URL('../migrations/20261128c_event_release_history.sql',import.meta.url),'utf8'));
+ const db={
+  prepare(q){return {bind(...args){const stmt=sql.prepare(q);return {async first(){return stmt.get(...args)||null},async all(){return {results:stmt.all(...args)}},async run(){return {meta:stmt.run(...args)}}}}}},
+  async batch(stmts){sql.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sql.exec('COMMIT');return out;}catch(e){sql.exec('ROLLBACK');throw e;}}
+ };
+ const route=(method,body)=>menuChangeRoute(new Request('https://example.test',{method,...(method==='POST'?{body:JSON.stringify(body)}:{})}),db,{event,planningRevision:7,actor:'authorised-user'});
+ return {sql,base,route,a};
+}
+test('Real SQLite: dual approval releases revised menu atomically and preserves original archive',async()=>{
+ const {sql,base,route}=fixture();
+ try{
+  const {proposal:p}=await route('GET');
+  assert.ok(p);const exact={baseRevision:p.baseRevision,menuRevision:p.menuRevision,fingerprint:p.fingerprint};
+  assert.equal((await route('POST',{...exact,menuRevision:99,action:'planner'})).ok,false);
+  assert.equal((await route('POST',{...exact,action:'client'})).error,'CLIENT_ACCEPTANCE_EVIDENCE_REQUIRED');
+  const first=await route('POST',{...exact,action:'planner'});
+  assert.equal(first.ok,true);assert.equal(first.release.released,false);
+  assert.equal(sql.prepare('SELECT payload FROM ops_event_sheet').get().payload,base.payload);
+  const second=await route('POST',{...exact,action:'client',evidence:'Verified acceptance via email'});
+  assert.equal(second.ok,true);assert.equal(second.release.released,true,JSON.stringify(second));
+  const saved=sql.prepare('SELECT revision,status,payload FROM ops_event_sheet').get();
+  assert.equal(saved.revision,5);assert.equal(saved.status,'Final');
+  assert.deepEqual(JSON.parse(saved.payload)[PIN].saved.snapshot.items[0].allergens,['Milk','Mustard']);
+  const history=sql.prepare('SELECT sheet_revision,sheet_payload FROM ops_event_release_history ORDER BY sheet_revision').all();
+  assert.deepEqual(history.map(r=>r.sheet_revision),[4,5]);
+  assert.equal(history[0].sheet_payload,base.payload);assert.equal(history[1].sheet_payload,saved.payload);
+  assert.equal((await route('POST',{...exact,action:'release'})).ok,false);
+ }finally{sql.close();}
+});
+test('Real SQLite: declined changes cannot release the approved menu',async()=>{
+ const {sql,base,route}=fixture();
+ try{
+  const {proposal:p}=await route('GET');const exact={baseRevision:p.baseRevision,menuRevision:p.menuRevision,fingerprint:p.fingerprint};
+  assert.equal((await route('POST',{...exact,action:'decline'})).ok,true);
+  assert.equal((await route('POST',{...exact,action:'planner'})).error,'MENU_CHANGE_DECLINED');
+  assert.equal(sql.prepare('SELECT payload FROM ops_event_sheet').get().payload,base.payload);
+ }finally{sql.close();}
 });
