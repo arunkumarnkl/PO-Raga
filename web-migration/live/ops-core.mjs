@@ -46,6 +46,7 @@ import {HANDOVER_DEPARTMENTS,readHandoverSettings,handoverDocument} from "./even
 import {reviewedHandoverEmails,submitHandoverEmail,automaticHandoverEmails} from "./event-handover-mail-dispatch.mjs";
 import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
+import {historicalMenuCandidates,linkHistoricalMenu} from "./historical-menu-link.mjs";
 import {temporaryMenuRoute} from "./temporary-menu.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
@@ -1027,6 +1028,20 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  }
 
   // Independent Basic Menu Studio preview: explicit permission, local QA only.
+  const historical=path.match(/^\/api\/ops\/menu\/historical-link\/([a-zA-Z0-9:_-]{1,128})$/);
+  if(historical){
+   if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+   if((session.policyRole||session.role)!=="Admin"||!permitted(session,"menuAdmin")||!permitted(session,"planning")||method==="POST"&&(!permitted(session,"menuAdmin","edit")||env.MENU_STUDIO_WRITE_ENABLED==="false"))return fail("ROLE_FORBIDDEN",403);
+   const id=historical[1],row=await db.prepare("SELECT id,name,event_date,venue,party_no,status,revision,planning_event_id FROM ms_events WHERE id=? AND COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1'").bind(id).first();
+   if(!row)return fail("MENU_EVENT_NOT_FOUND",404);
+   const rec=await state(db),lookup=await loadLookupMasters(db),venues=[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])];
+   const candidates=historicalMenuCandidates(row,(rec.data.events||[]).map(e=>evMeta(e,venues,lookup.contacts||[])));
+   if(method==="GET")return reply({ok:true,revision:row.revision,planningRevision:rec.revision,linkedEventId:row.planning_event_id||"",candidates});
+   const input=await body(request);
+   if(!input||input.confirm!==true||input.expectedRevision!==row.revision||input.planningRevision!==rec.revision||row.planning_event_id||!candidates.some(e=>e.id===input.eventId)||typeof input.evidence!=="string"||input.evidence.trim().length<10||input.evidence.length>500)return fail("HISTORICAL_MENU_REVIEW_REQUIRED",409);
+   const result=await linkHistoricalMenu(db,row,input,session.id);
+   return reply(result,result.ok?200:409);
+  }
   if(path==="/api/ops/menu/temporary"){
    if(!serverMenuOriginAllowed(u.origin,env)||!["OPM","Planner"].includes(access.role)||!permitted(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
    return temporaryMenuRoute(request,db,session.id);
