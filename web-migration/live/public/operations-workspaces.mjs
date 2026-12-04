@@ -104,7 +104,7 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
    out+=blueNote(status==="Not created"?"Drinks PO not created or not linked. Create or save the event's Drinks PO and assign warehouse quantities.":status==="Needs review"?"Saved Drinks PO inputs have changed. Review and save the PO before dispatch.":status==="Deleted"?"The linked Drinks PO was deleted.":status==="Unknown"?"No current allocation returned. Review the saved PO and its routing.":"Drinks PO: "+status+". Check whether items are supplier-routed or assigned to Yellow Zone.");
   }
  }
- if(!all.length)out+=blueNote("No Blue Zone warehouse products configured. Review Product availability for Warehouse / Warehouse-ALC.");
+ if(!all.length)out+=blueNote("No Blue Zone warehouse products configured. Review Product availability for Raga-Unit.");
  const heads=view==="event"?["Product name","Unit","Hall allocation","Packing Qty","Stock picked","Still due in"]:["Product name","Unit",...group.map(compactDispatchEventHeader),"Combined Qty"];
  const body=[];
  for(const [cat,matching] of dispatchGroups(rows)){
@@ -288,7 +288,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  // Search filters are deliberately local and preserve the exact master ID as
  // each select's value; labels are only for humans and never used as PO IDs.
  const routingLabel=(kind,item)=>kind==="product"
-  ?item.id+" · "+item.name+" ("+(item.kind==="CCLG"?"CCLG":item.category||"Product")+")"
+  ?item.name+" ("+(item.kind==="CCLG"?"CCLG":item.category||"Product")+")"
   :item.name+" · ID "+item.id;
  const routingPicker=(kind,title,name,optional=false)=>{
   const rows=kind==="product"?state.routeOptions.products:state.routeOptions.venues;
@@ -296,9 +296,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const initial=rows.slice(0,65);const existing=rows.find(x=>x.id===selected);if(existing&&!initial.includes(existing))initial.unshift(existing);
   const first=initial.map(x=>opt(x.id,routingLabel(kind,x),selected)).join("");
   return '<label class="ops-route-picker">'+title+
-   '<input type="search" autocomplete="off" data-ops-route-filter="'+kind+'" placeholder="Search '+(kind==="product"?"SKU, CCLG ID or product name":"venue name or ID")+'" aria-label="Search '+title+'">'+
+   '<input type="search" autocomplete="off" data-ops-route-filter="'+kind+'" placeholder="Search '+(kind==="product"?"product name":"venue name or ID")+'" aria-label="Search '+title+'">'+
    '<select name="'+name+'" '+(optional?"":"required")+' aria-label="'+title+'">'+
-   opt("",optional?"All venues":"Choose a saved SKU / CCLG ID",selected)+first+
+   opt("",optional?"All venues":"Choose product",selected)+first+
    '</select><small data-ops-route-count="'+kind+'">'+(rows.length?"Showing first "+Math.min(rows.length,65)+" of "+rows.length+" · Search to narrow":"No saved "+(kind==="product"?"products or CCLG items":"venues")+" found")+'</small></label>';
  };
  function filterRoutingOptions(kind,query){
@@ -309,7 +309,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const matches=term?all.filter(x=>(routingLabel(kind,x)+" "+(x.category||"")).toLocaleLowerCase("en-GB").includes(term)):all;
   const chosen=select.value;
   const fragment=document.createDocumentFragment(),first=document.createElement("option");
-  first.value="";first.textContent=kind==="venue"?"All venues":"Choose a saved SKU / CCLG ID";fragment.append(first);
+  first.value="";first.textContent=kind==="venue"?"All venues":"Choose product";fragment.append(first);
   for(const x of matches.slice(0,65)){
    const option=document.createElement("option");option.value=x.id;option.textContent=routingLabel(kind,x);fragment.append(option);
   }
@@ -1097,19 +1097,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   let out=header("Smart Routing · Routed Items","Product, venue and hire-type rules")+notes("Rules apply only to required calculated items. More specific venue/hire rules take precedence; priority breaks ties. Existing orders are not rewritten by this editor.");
   const productNames=new Map(state.routeOptions.products.map(x=>[x.id,x.name])),venueNames=new Map(state.routeOptions.venues.map(x=>[x.id,x.name]));
   const edit=state.routeRules.find(x=>x.id===state.routeEdit);
-  const inline=()=>'<tr data-route-inline-editor><td>'+routingPicker("product","Existing Product SKU / CCLG ID","productSku")+'</td><td>'+
+  const inline=()=>'<tr data-route-inline-editor><td>'+routingPicker("product","Product","productSku")+'</td><td>'+
    routingPicker("venue","Venue (optional)","venueId",true)+'</td><td><select name="hireType" aria-label="Hire type">'+
    ["","Full Hire","Dry Hire","Only Linen","Limited Availability",...(edit?.hire_type&&!["Full Hire","Dry Hire","Only Linen","Limited Availability"].includes(edit.hire_type)?[edit.hire_type]:[])].map(t=>opt(t,t||"All hire types",edit?.hire_type||"")).join("")+'</select></td>'+
-   '<td><select name="source" required aria-label="Route to">'+[...new Set(["Warehouse","Warehouse-ALC","Venue provided",...(state.routeOptions.suppliers||[]).map(n=>"Supplier: "+n),...(edit?.source?[edit.source]:[])])].map(t=>opt(t,t,edit?.source||"Warehouse")).join("")+'</select></td>'+
+   '<td><select name="source" required aria-label="Route to">'+[...new Set(["Warehouse","Venue provided",...(state.routeOptions.suppliers||[]).map(n=>"Supplier: "+n),...(edit?.source&&edit.source!=="Warehouse-ALC"?[edit.source]:[])])].map(t=>opt(t,t==="Warehouse"?"Raga-Unit":t,edit?.source==="Warehouse-ALC"?"Warehouse":edit?.source||"Warehouse")).join("")+'</select></td>'+
    '<td><input name="priority" aria-label="Priority" type="number" required min="0" max="10000" value="'+esc(edit?.priority??100)+'"></td>'+
    '<td><select name="enabled" aria-label="Enabled">'+opt("yes","Y",edit&&!edit.enabled?"no":"yes")+opt("no","N",edit&&!edit.enabled?"no":"yes")+'</select></td>'+
    '<td><button type="submit">'+(edit?"Save":"+ Add")+'</button> '+(edit?'<button type="button" data-ops-action="routing-cancel">Cancel</button>':"")+'</td></tr>';
   const rows=state.routeRules.map(x=>x.id===state.routeEdit?inline():
-   '<tr><td>'+esc(x.product_sku)+(productNames.has(x.product_sku)?'<small class="ops-route-name"> · '+esc(productNames.get(x.product_sku))+'</small>':"")+'</td>'+
-   '<td>'+esc(x.venue_id?venueNames.get(x.venue_id)||x.venue_id:"All venues")+'</td><td>'+esc(x.hire_type||"All")+'</td><td>'+esc(x.source)+'</td><td>'+esc(x.priority)+'</td><td>'+(x.enabled?"Y":"N")+'</td>'+
+   '<tr><td>'+esc(productNames.get(x.product_sku)||"Product mapping requires review")+'</td>'+
+   '<td>'+esc(x.venue_id?venueNames.get(x.venue_id)||x.venue_id:"All venues")+'</td><td>'+esc(x.hire_type||"All")+'</td><td>'+esc(["Warehouse","Warehouse-ALC"].includes(x.source)?"Raga-Unit":x.source)+'</td><td>'+esc(x.priority)+'</td><td>'+(x.enabled?"Y":"N")+'</td>'+
    '<td><button type="button" data-ops-action="routing-edit" data-rule-id="'+esc(x.id)+'">Edit</button> <button type="button" data-ops-action="routing-delete" data-rule-id="'+esc(x.id)+'">Delete</button></td></tr>');
   if(!edit)rows.push(inline());
-  out+='<form data-ops-form="routing"><h3>Routed Items</h3>'+table(["Product / SKU","Venue","Hire type","Route to","Priority","Enabled","Actions"],rows,"ops-routing-inline-table")+'</form>';
+  out+='<form data-ops-form="routing"><h3>Routed Items</h3>'+table(["Product","Venue","Hire type","Route to","Priority","Enabled","Actions"],rows,"ops-routing-inline-table")+'</form>';
   out+='<p class="ops-work-note">Existing built-in CCLG exceptions remain active: Full Hire Martini/Whisky glasses and Sofitel T5 jugs, trays and ramekins. These defaults are not yet editable saved rules.</p>';
   return out;
  }
