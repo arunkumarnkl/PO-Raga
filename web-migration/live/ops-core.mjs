@@ -46,6 +46,7 @@ import {HANDOVER_DEPARTMENTS,readHandoverSettings,handoverDocument} from "./even
 import {reviewedHandoverEmails,submitHandoverEmail,automaticHandoverEmails} from "./event-handover-mail-dispatch.mjs";
 import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
+import {temporaryMenuRoute} from "./temporary-menu.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
 import {menuExportResponse} from "./menu-approved-export.mjs";
@@ -1026,6 +1027,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  }
 
   // Independent Basic Menu Studio preview: explicit permission, local QA only.
+  if(path==="/api/ops/menu/temporary"){
+   if(!serverMenuOriginAllowed(u.origin,env)||!["OPM","Planner"].includes(access.role)||!permitted(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
+   return temporaryMenuRoute(request,db,session.id);
+  }
   if(path==="/api/ops/menu/basic-catalog"&&method==="GET"){
    if(!serverMenuOriginAllowed(u.origin,env)||!["OPM","Planner"].includes(access.role)||!(permitted(session,"menuEvents","add")||permitted(session,"eventSheets","edit")))return fail("ROLE_FORBIDDEN",403);
    const result=await db.prepare("SELECT id,name,category,subcategory,data_json FROM ms_dishes WHERE archived=0 ORDER BY id LIMIT 5001").all();
