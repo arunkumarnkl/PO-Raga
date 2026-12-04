@@ -934,23 +934,33 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<form data-ops-form="planner-approve"><button type="submit" class="secondary">Planner: Approve Current Revision</button></form>'+
    (canVerifyClient?'<form data-ops-form="client-approve" class="ops-work-fields"><label>Client written acceptance evidence (reference / date)<input required maxlength="500" name="evidence" placeholder="Signed approval or dated email reference"></label><button type="submit">Verify Client Acceptance</button></form>':''))+'</section>';
   if(state.venuePrep?.fullHire){
-   const v=state.venuePrep,existing=v.sheet?.data?.lines,lines=existing?.length?existing:v.calculated||[];
-   out+='<section class="ops-work-panel"><h3>Venue Mis-en-place Sheet — Full Hire</h3>'+
-    '<p>Calculated from linked CCLG service quantities and product routing. Only venue-provided items are included; Warehouse/Supplier items remain in their dispatch or PO lists. Review before sending.</p>'+
-    '<form data-ops-form="venue-prep">'+table(["ID","Equipment","Meal breakdown","Hall","Venue prepare Qty","Instruction"],lines.map((row,i)=>
-      '<tr data-venue-line="'+i+'" data-item="'+esc(row.itemId||"")+'">'+
-      '<td>'+esc(row.itemId||"")+'</td><td><input name="item" maxlength="180" value="'+esc(row.item||"")+'"></td>'+
-      '<td>'+esc(Object.entries(row.meals||{}).map(([k,n])=>k+": "+n).join(" · ")||"—")+'</td>'+
-      '<td><input name="hall" maxlength="100" value="'+esc(row.hall||"")+'"></td>'+
-      '<td><input name="quantity" type="number" min="0" max="1000000" value="'+esc(row.quantity??0)+'"></td>'+
-      '<td><input name="note" maxlength="500" value="'+esc(row.note||"")+'"></td></tr>'))+
-    '<div class="ops-work-fields"><label>Venue Operations email (not yet sent)<input type="email" maxlength="180" name="recipient" value="'+esc(v.sheet?.recipient||"")+'" placeholder="Venue operations email"></label>'+
-    '<label>Review status<select name="status">'+opt("Draft","Draft",v.sheet?.status||"Draft")+opt("Reviewed","Reviewed",v.sheet?.status||"Draft")+'</select></label>'+
-    '<button type="submit">Save Venue Mis-en-place Draft</button></div></form>'+
-    '<p class="ops-work-note">Email sending, recipient confirmation and document folder archiving are not enabled in this build.</p></section>';
+   const v=state.venuePrep,lines=v.sheet? v.sheet.data?.lines||[]:v.calculated||[],editable=v.canEdit===true;
+   out+='<section class="ops-work-panel" data-venue-prep-panel><h3>Venue Mis-en-place Sheet — Full Hire</h3>'+
+    '<p>Only venue-provided items. Calculated from shared CCLG requirements; manual adjustments are saved separately.</p>'+
+    '<form data-ops-form="venue-prep">'+table(["Equipment","Meal breakdown","Hall","Venue prepare Qty","Instruction","Actions"],lines.map((row,i)=>venuePrepRow(row,i,editable)),"ops-venue-prep-table")+
+    '<div class="ops-work-actions">'+(editable?'<button type="button" data-ops-action="venue-prep-add">+ Add item</button><button type="button" data-ops-action="venue-prep-recalculate">Recalculate</button><button type="submit">Save draft</button>':"")+
+    (v.sheet&&editable?'<button type="button" data-ops-action="venue-prep-print">Print / PDF draft</button><a href="/api/ops/venue-prep/'+encodeURIComponent(state.eventId)+'?format=docx&amp;revision='+v.sheet.revision+'" download>Word draft</a>':"")+'</div>'+
+    '<div class="ops-work-fields"><label>Venue Operations email<input type="email" maxlength="180" name="recipient" value="'+esc(v.sheet?.recipient||"")+'" '+(editable?"":"disabled")+'></label>'+
+    '<label>Review status<select name="status" '+(editable?"":"disabled")+'>'+opt("Draft","Draft",v.sheet?.status||"Draft")+opt("Reviewed","Reviewed",v.sheet?.status||"Draft")+'</select></label></div></form>'+
+    '<p class="ops-work-note">Draft outputs only. Final external issue and email remain subject to approval.</p></section>';
   }
   out+=extraChargePanel();
   return out;
+ }
+ function venuePrepRow(row,i,editable=true){
+  const disabled=editable?"":" disabled",meta=JSON.stringify({itemId:row.itemId||"",category:row.category||"",variant:row.variant||"",meals:row.meals||{}});
+  return '<tr data-venue-line="'+i+'" data-venue-meta="'+esc(meta)+'">'+
+   '<td><input required name="item" aria-label="Equipment" maxlength="180" value="'+esc(row.item||"")+'"'+disabled+'></td>'+
+   '<td>'+esc(Object.entries(row.meals||{}).map(([k,n])=>k+": "+n).join(" · ")||"—")+'</td>'+
+   '<td><input name="hall" aria-label="Hall" maxlength="100" value="'+esc(row.hall||"")+'"'+disabled+'></td>'+
+   '<td><input required name="quantity" aria-label="Venue quantity" type="number" min="0" max="1000000" step="1" value="'+esc(row.quantity??0)+'"'+disabled+'></td>'+
+   '<td><input name="note" aria-label="Instruction" maxlength="500" value="'+esc(row.note||"")+'"'+disabled+'></td>'+
+   '<td>'+(editable?'<button type="button" data-ops-action="venue-prep-delete" aria-label="Remove item">×</button>':"")+'</td></tr>';
+ }
+ function readVenuePrepRows(form){
+  return [...form.querySelectorAll("[data-venue-line]")].map(tr=>({...JSON.parse(tr.dataset.venueMeta||"{}"),
+   item:tr.querySelector('[name="item"]').value,hall:tr.querySelector('[name="hall"]').value,
+   quantity:Number(tr.querySelector('[name="quantity"]').value),note:tr.querySelector('[name="note"]').value}));
  }
  const extraCategories=["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","CCLG","Linen","Furniture","Ice","Equipment","Parking","Hotel","Other"];
  const extraCategoryLabel=t=>t==="Guests"?"Additional Guests":t;
@@ -1282,6 +1292,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=extra('prints','Print Studio & Event Sheet Documents','#46458a');p.append(printOptions);anchor('Print documents',p,'#46458a');}
    const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section')||[...layout.children].find(n=>n.querySelector(':scope > h3')?.textContent==='Event Sheet approval / department handover');
    anchor('Client approvals',approval,'#24527a');
+   const venuePrep=layout.querySelector('[data-venue-prep-panel]');anchor('Venue Mis-en-place',venuePrep,'#8a531b');
    const collaboration=[...layout.children].find(n=>n.querySelector('[data-ops-client-review-result]'));anchor('Client Portal',collaboration,'#92733d');
    const content=document.createElement('div');content.className='ops-event-fixed-content';
    const shell=document.createElement('div');shell.className='ops-event-fixed-shell';const below=[...layout.children].slice([...layout.children].indexOf(nav)+1);
@@ -1291,7 +1302,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const reuse=layout.querySelector('[data-event-reuse-top]');if(reuse)banner.before(reuse);
    const sections=[...form.querySelectorAll('[data-doc-section]')];
    const independent=[...content.children].filter(n=>n!==main);
-   const extraPanels=independent.filter(n=>n!==approval&&n!==collaboration);
+   const extraPanels=independent.filter(n=>n!==approval&&n!==collaboration&&n!==venuePrep);
    if(extraPanels.length){const other=document.createElement('button');other.type='button';other.textContent='Event records & extras';other.dataset.opsProTab='other';other.onclick=()=>showSection('other');nav.append(other);}
    const validTabs=new Set([...nav.querySelectorAll('[data-ops-pro-tab]')].map(b=>b.dataset.opsProTab));
    const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
@@ -1304,7 +1315,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     setInactive(compact,![...compact.children].some(n=>!n.hasAttribute('data-event-inactive')));
     const hasForm=sections.some(n=>tabForSection(n.dataset.docSection)===which)||which==='floor';
     setInactive(main,!hasForm);
-    for(const node of independent)setInactive(node,which==='other'?node===approval||node===collaboration:node!==chosen);
+    for(const node of independent)setInactive(node,which==='other'?node===approval||node===collaboration||node===venuePrep:node!==chosen);
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
    };
    const requested=state.eventSectionView==='overview'?'details':state.eventSectionView==='summary'?'menu':state.eventSectionView;
@@ -2144,6 +2155,27 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      timingClean=null;say(result.message,true);
     }finally{panel.inert=wasInert;busy=false;b.disabled=false;}return;
    }
+   if(a.startsWith("venue-prep-")){
+    const form=b.closest('[data-ops-form="venue-prep"]'),body=form?.querySelector("tbody");
+    if(!form||!body||!state.venuePrep?.canEdit||busy)return;
+    if(a==="venue-prep-add"){body.querySelector("tr:not([data-venue-line])")?.remove();body.insertAdjacentHTML("beforeend",venuePrepRow({},body.rows.length));body.lastElementChild.querySelector("input")?.focus();return;}
+    if(a==="venue-prep-delete"){b.closest("[data-venue-line]")?.remove();return;}
+    if(a==="venue-prep-recalculate"){
+     if(!window.confirm("Replace the editable draft rows with current calculated requirements? Saved venue quantities remain unchanged until you save."))return;
+     const id=state.eventId,fresh=await call("/api/ops/venue-prep/"+encodeURIComponent(id));if(!form.isConnected||state.eventId!==id)return;
+     if(fresh.sheet?.revision!==state.venuePrep.sheet?.revision)throw Error("Saved venue sheet changed. Reopen it before recalculating.");
+     state.venuePrep=fresh;body.innerHTML=fresh.calculated.map((r,i)=>venuePrepRow(r,i)).join("");return;
+    }
+    if(a==="venue-prep-print"){
+     const id=state.eventId,revision=state.venuePrep.sheet?.revision;if(!revision)throw Error("Save the venue draft first.");
+     const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups for print preview.");popup.opener=null;
+     try{
+      const fresh=await call("/api/ops/venue-prep/"+encodeURIComponent(id));if(fresh.sheet?.revision!==revision||id!==state.eventId)throw Error("Saved revision changed. Reopen the venue sheet.");
+      const lines=fresh.sheet.data.lines||[],e=fresh.event||event();
+      popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Venue Mis-en-place – Draft</title><style>@page{size:A4 portrait;margin:12mm}body{font:12px Arial;color:#111}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px;border-bottom:1px solid #ddd}thead{display:table-header-group}tr{break-inside:avoid}@media print{button{display:none}}</style></head><body><h2>RAGASAAN · Venue Mis-en-place</h2><p>DRAFT – NOT ISSUED · Revision '+revision+'</p><p>'+esc([e.title,e.date,e.venue].filter(Boolean).join(" · "))+'</p><table><thead><tr><th>Equipment</th><th>Meal breakdown</th><th>Hall</th><th>Qty</th><th>Instructions</th></tr></thead><tbody>'+lines.map(r=>'<tr>'+[r.item,Object.entries(r.meals||{}).map(([k,n])=>k+": "+n).join(" · "),r.hall,r.quantity,r.note].map(x=>'<td>'+esc(x)+'</td>').join("")+'</tr>').join("")+'</tbody></table><button onclick="window.print()">Print / Save PDF</button></body></html>');popup.document.close();
+     }catch(err){popup.close();throw err;}return;
+    }
+   }
    if(a==="preview-archived-release"){
     const id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch,rev=Number(b.dataset.releaseRevision);
     if(!state.sheet?.source?.releaseHistory?.releases?.some(r=>r.revision===rev))throw Error("Refresh the release history.");
@@ -2751,12 +2783,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      if(ev.submitter?.dataset?.opsMenuSave==="yes")host()?.querySelector('[data-ops-pro-tab="menu"]')?.click();
     }
    }else if(kind==="venue-prep"){
-    const rows=[...form.querySelectorAll("[data-venue-line]")].map(tr=>({
-      item:tr.querySelector('[name="item"]').value,
-      hall:tr.querySelector('[name="hall"]').value,
-      quantity:Number(tr.querySelector('[name="quantity"]').value),
-      note:tr.querySelector('[name="note"]').value
-    }));
+    const rows=readVenuePrepRows(form);
     await call("/api/ops/venue-prep/"+encodeURIComponent(state.eventId),"POST",{
       expectedRevision:state.venuePrep?.sheet?.revision||0,lines:rows,
       status:x.status,recipient:x.recipient||""
