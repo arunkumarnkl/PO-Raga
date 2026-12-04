@@ -1,4 +1,5 @@
 import {renderPackagePicker} from "./drinks-package-ui.mjs";
+import {paintQuantityCell} from "./quantity-cell.mjs";
 import {can} from "./permissions.mjs";
 import {packagePOPrefill,eventPackageRows} from "./drinks-package-master.mjs";
 import "./planning-engine.mjs";
@@ -455,7 +456,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     if(!products.length&&!existing.length)continue;
     const section=el("tbody");table.append(section);
     const header=el("tr"),label=el("th"),controls=el("div");
-    header.className="po-category-header";label.colSpan=9;label.scope="rowgroup";controls.className="po-category-tools";
+    header.className="po-category-header";label.colSpan=8;label.scope="rowgroup";controls.className="po-category-tools";
     const open=!!search||(!collapsedCategories.has(key)&&(existing.length>0||expandedCategories.has(key)||category===name));
     const toggle=action((open?"▾ ":"▸ ")+categoryText(name)+(existing.length?" · "+existing.length:""),()=>{
      if(open){collapsedCategories.add(key);expandedCategories.delete(key);}else{collapsedCategories.delete(key);expandedCategories.add(key);}renderTable();$("po-category-toggle-"+idx)?.focus();
@@ -514,7 +515,11 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    input.dataset.poCell=row.id+"|"+key;input.setAttribute("aria-label",key+" quantity for "+row.ingredient);
    const hasOverride=key==="Order Qty"?Object.hasOwn(quantityOverrides,row.id):
        Object.hasOwn(mealColumnOverrides[row.id]||{},key)||Object.hasOwn(mealOverrides[row.id]||{},key);
-   if(hasOverride)cell.classList.add("po-edited");
+   const component=key==="Reception"?["RecDrinks"]:key==="Dinner"?["Dinner","Alcohol"]:[key];
+   const manual=hasOverride||key!=="Order Qty"&&component.some(k=>Object.hasOwn(componentOverrides[row.id]||{},k));
+   paintQuantityCell(input,manual);
+   if(empty)delete input.dataset.quantityMode;
+   input.readOnly=!canSave();
    if(key==="Order Qty"){
     input.title="Calculated "+row.computed+" "+row.unit+" before any manual override";
     input.setAttribute("aria-description","Automatic quantity: "+row.computed+" "+row.unit);
@@ -525,6 +530,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     const field=order?row.id:key;
     if(input.value===""){if(!Object.hasOwn(overrides,field))return;delete overrides[field];}
     else {const qty=Number(input.value);if(overrides[field]===qty)return;overrides[field]=qty;}
+    paintQuantityCell(input,input.value!=="");
     markUnsaved();scheduleCalculation();
    });
    input.addEventListener("blur",()=>{
@@ -639,7 +645,6 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    ingredient.append(details);
    tr.append(ingredient);
    for(const col of columns)tr.append(makeInput(row,col,mealAmount(row,col)));
-   const calculated=el("td",row.pending?"—":String(row.computed??"—"));calculated.className="po-calculated-total";calculated.dataset.label="Total calc.";tr.append(calculated);
    tr.append(makeInput(row,"Order Qty",row.quantity));
    const unitCell=el("td",row.unit||"—");unitCell.className="po-unit-col";unitCell.dataset.label="Unit";tr.append(unitCell);
    const actions=el("td");actions.className="po-row-action";
@@ -659,7 +664,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   }
   if(activeKey){
    const next=[...body.querySelectorAll("[data-po-cell]")].find(node=>node.dataset.poCell===activeKey);
-   if(next){next.value=activeValue;next.focus({preventScroll:true});}
+   if(next){if(activeValue===""||next.dataset.quantityMode==="manual"||!next.dataset.quantityMode)next.value=activeValue;next.focus({preventScroll:true});}
   }else if(focusedProduct){
    [...body.querySelectorAll(".po-select-product")].find(box=>box.dataset.poSelect===focusedProduct)?.focus({preventScroll:true});
   }else if(focusedSelect){

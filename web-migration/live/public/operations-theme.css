@@ -1628,3 +1628,17 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[dat
 body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="progress"]{background:#fff2b3!important;color:#111!important;-webkit-text-fill-color:#111!important}
 body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="complete"]{background:#d8efdc!important;color:#111!important;-webkit-text-fill-color:#111!important}
 body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[aria-current="location"]{font-weight:700!important;text-decoration:underline;text-underline-offset:3px}
+
+/* Shared PO calculated / manual cell design. Dark theme uses a light manual
+   foreground for contrast; no tinted input backgrounds or duplicate cells. */
+:root body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode]{
+ border:0!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;
+ font-variant-numeric:tabular-nums;
+}
+:root body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"],
+:root[data-po-theme="gold"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"]{color:#a52c2c!important;-webkit-text-fill-color:#a52c2c!important;font-weight:500!important}
+:root body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"],
+:root[data-po-theme="gold"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"]{color:#111!important;-webkit-text-fill-color:#111!important;font-weight:700!important}
+:root[data-po-theme="dark"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"]{color:#ff9393!important;-webkit-text-fill-color:#ff9393!important}
+:root[data-po-theme="dark"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"]{color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
+:root body.ops-unified #workspace .po-unified-table :is(td.po-order-qty,td.po-edited){background:transparent!important}
