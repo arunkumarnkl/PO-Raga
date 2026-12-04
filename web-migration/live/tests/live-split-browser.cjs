@@ -1250,14 +1250,10 @@ async function verify(){
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
   await adminPage.locator('[data-workspace-target="open-recipes"]').click();
   const card=adminPage.locator(".recipe-card").filter({hasText:"Virgin Mojito"});
-  await card.getByText("Glassware",{exact:true}).waitFor();
-  await card.getByText("Garnish",{exact:true}).waitFor();
-  assert.equal(await card.locator(".recipe-serving-footer .recipe-serving-line").count(),2);
-  assert.equal(await card.locator("details").getAttribute("open"),"");
-  await card.getByText("Hide ingredients",{exact:true}).click();
-  assert.equal(await card.locator("details").getAttribute("open"),null);
-  await card.getByText("Show ingredients (0)",{exact:true}).click();
-  assert.equal(await card.locator("details").getAttribute("open"),"");
+  await card.waitFor();
+  assert.equal(await card.getByText("Glassware",{exact:true}).count(),0);
+  assert.equal(await card.getByText("Garnish",{exact:true}).count(),0);
+  assert.equal(await card.locator(".recipe-serving-footer,details").count(),0,"Public presentation does not show recipe preparation details");
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
