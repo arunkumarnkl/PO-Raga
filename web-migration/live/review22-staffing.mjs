@@ -7,12 +7,9 @@ export function kitchenAgencyOptions(teams=[]){
 export function chefProfiles(staffRecords=[]){
  return staffRecords.filter(r=>r.role==="Chef"&&!r.agencyId&&!r.agency&&typeof r.id==="string"&&r.id&&typeof r.name==="string"&&r.name.trim()).map(r=>({id:r.id,name:r.name}));
 }
-export function porterProfiles(staffRecords=[]){
- return staffRecords.filter(r=>r.role==="Kitchen Porter"&&!r.agencyId&&!r.agency&&r.id&&r.name).map(r=>({id:r.id,name:r.name}));
-}
 export function cleanKitchenStaffing(input,teams=[],staffRecords=[],previousRows=[]){
  if(!input||!Array.isArray(input.rows)||input.rows.length>100||!["draft","confirmed"].includes(input.status))throw Error("INVALID_KITCHEN_STAFFING");
- const ids=new Set(),assignedChefs=new Set(),assignedPorters=new Set(),profiles=chefProfiles(staffRecords),porters=porterProfiles(staffRecords);
+ const ids=new Set(),assignedChefs=new Set(),profiles=chefProfiles(staffRecords);
  const rows=input.rows.map(r=>{
   const id=str(r.id,64),role=r.role,agencyId=str(r.agencyId??"",64),name=str(r.name??"",90);
   if(!id||ids.has(id)||!KITCHEN_ROLES.includes(role)||agencyId===null||name===null||agencyId&&!teams.some(t=>t.id===agencyId&&Array.isArray(t.roles)&&t.roles.includes(role))||!Number.isSafeInteger(r.quantity)||r.quantity<1||r.quantity>1000)throw Error("INVALID_KITCHEN_STAFFING_ROW");
@@ -37,11 +34,10 @@ export function cleanKitchenStaffing(input,teams=[],staffRecords=[],previousRows
    if(!old||JSON.stringify(r)!==JSON.stringify(old))throw Error("PORTER_LEGACY_CONVERSION_REQUIRED");
    return old;
   }
-  const shift=r.shift??"",porterId=str(r.porterId??"",64),matches=porters.filter(p=>p.id===porterId);
-  if(r.quantity!==1||porterId===null||porterId&&matches.length!==1||agencyId&&porterId||!["","Single","Double"].includes(shift)||input.status==="confirmed"&&(!shift||!agencyId&&!porterId))throw Error("PORTER_SHIFT_ASSIGNMENT_REQUIRED");
-  if(porterId&&assignedPorters.has(porterId))throw Error("DUPLICATE_PORTER_ASSIGNMENT");
-  if(porterId)assignedPorters.add(porterId);
-  return {id,...link,department:"kitchen",role,quantity:1,agencyId,porterId,name:matches[0]?.name||name,shift,payBasis:"shift",start:"",finish:"",plannedMinutes:null};
+  const shift=r.shift??"";
+  if(!["","Single","Double"].includes(shift)||input.status==="confirmed"&&(!shift||!agencyId))throw Error("PORTER_AGENCY_SHIFT_REQUIRED");
+  // Grouped agency headcount. No individual Porter identity is collected.
+  return {id,...link,department:"kitchen",role,quantity:r.quantity,agencyId,name:"",shift,payBasis:"shift",start:"",finish:"",plannedMinutes:null};
  });
  return {rows,status:input.status};
 }

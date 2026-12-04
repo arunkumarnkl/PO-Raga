@@ -8,7 +8,7 @@ const chef={id:"row",role:"Chef",quantity:1,chefId:"c1",agencyId:"",shift:"Doubl
 const porter={id:"p",role:"Kitchen Porter",quantity:1,agencyId:"a",shift:"Single",payBasis:"shift"};
 const clean=rows=>cleanKitchenStaffing({status:"confirmed",rows},teams,profiles).rows;
 test("Chef and Kitchen Porter both use fixed shifts",()=>{
- assert.equal(clean([chef])[0].plannedMinutes,null);assert.equal(clean([chef])[0].name,"Sample Chef");assert.equal(clean([porter])[0].plannedMinutes,null);assert.equal(clean([porter])[0].payBasis,"shift");assert.throws(()=>clean([{...porter,quantity:2}]));
+ assert.equal(clean([chef])[0].plannedMinutes,null);assert.equal(clean([chef])[0].name,"Sample Chef");assert.equal(clean([porter])[0].plannedMinutes,null);assert.equal(clean([porter])[0].payBasis,"shift");assert.equal(clean([{...porter,quantity:2}])[0].quantity,2);
  assert.throws(()=>clean([{...chef,shift:""}]));assert.throws(()=>clean([{...chef,role:"Floor waiter"}]));assert.throws(()=>clean([{...porter,agencyId:"floor"}]));
 });
 test("only independent named profiles can be assigned once per event",()=>{

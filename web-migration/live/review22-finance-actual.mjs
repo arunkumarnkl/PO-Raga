@@ -8,8 +8,16 @@ export function actualLabour(labour,input,finalise=false){
  const rows=labour.rows.map((row,i)=>{
   const actual=input[i];
   if(!actual||typeof actual!=="object")throw Error("INVALID_ACTUAL_ROW");
-  let actualMinutes=null,actualShift=null,actualRatePence=null,actualCostPence=null;
-  if(row.payBasis==="shift"){
+  let actualMinutes=null,actualShift=null,actualRatePence=null,actualCostPence=null,actualShiftCounts=null;
+  if(row.payBasis==="shift"&&row.role==="Kitchen Porter"&&row.quantity>1){
+   if(actual.actualShiftCounts!=null){
+    const c=actual.actualShiftCounts;
+    if(!c||typeof c!=="object"||Array.isArray(c)||!["Single","Double","Not worked"].every(k=>Number.isSafeInteger(c[k])&&c[k]>=0)||c.Single+c.Double+c["Not worked"]!==row.quantity)throw Error("INVALID_PORTER_ACTUAL_COUNTS");
+    actualShiftCounts={Single:c.Single,Double:c.Double,"Not worked":c["Not worked"]};
+    const single=row.shiftRates?.Single??null,dbl=row.shiftRates?.Double??null;
+    if((!c.Single||single!==null)&&(!c.Double||dbl!==null))actualCostPence=c.Single*(single??0)+c.Double*(dbl??0);
+   }
+  }else if(row.payBasis==="shift"){
    actualShift=actual.actualShift??null;
    if(![null,"Single","Double","Not worked"].includes(actualShift))throw Error("INVALID_ACTUAL_SHIFT");
    if(actualShift==="Not worked")actualCostPence=0;
@@ -22,7 +30,7 @@ export function actualLabour(labour,input,finalise=false){
    else if(actualMinutes!==null&&actualRatePence!==null)actualCostPence=Math.round(actualRatePence*actualMinutes/60);
   }
   if(actualCostPence!==null&&!Number.isSafeInteger(actualCostPence))throw Error("INVALID_ACTUAL_COST");
-  return {...row,actualShift,actualMinutes,actualRatePence,actualCostPence};
+  return {...row,actualShift,actualMinutes,actualRatePence,actualCostPence,...(actualShiftCounts?{actualShiftCounts}:{})};
  });
  const incomplete=rows.some(r=>r.actualCostPence===null);
  if(finalise&&(labour.incomplete||incomplete))throw Error("LABOUR_REVIEW_REQUIRED");
