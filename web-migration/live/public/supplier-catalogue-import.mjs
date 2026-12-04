@@ -17,6 +17,9 @@ export function planCatalogueImport(matrix,data){
   const k=key(payload);let issue="";
   if(!data.masters.some(p=>p.sku===masterSku))issue="Master SKU not matched";
   else if(!data.suppliers.some(s=>s.id===supplierId))issue="Supplier ID not matched";
+  else if(["soft","alcohol"].includes(data.masters.find(p=>p.sku===masterSku)?.masterType)&&!data.suppliers.find(s=>s.id===supplierId)?.masterTypes?.includes(data.masters.find(p=>p.sku===masterSku).masterType))issue="Supplier routing does not match product master";
+  else if(data.masters.find(p=>p.sku===masterSku)?.masterType==="cclg"&&data.suppliers.find(s=>s.id===supplierId)?.masterTypes?.length&&!data.suppliers.find(s=>s.id===supplierId).masterTypes.includes("cclg"))issue="Supplier routing does not match product master";
+  else if(["soft","alcohol"].includes(data.masters.find(p=>p.sku===masterSku)?.masterType)&&(priceBasis!=="purchase"||calculationCode))issue="Drinks require purchase basis and no CCLG calculation code";
   else if(offerId&&(!old||old.master_sku!==masterSku))issue="Offer ID / supplier / SKU mismatch";
   else if(!supplierName)issue="Supplier item required";
   else if(!pack||!Number.isSafeInteger(packSize)||packSize<1||packSize>100000||!Number.isSafeInteger(minimumQuantity)||minimumQuantity<0||minimumQuantity>1000000)issue="Invalid pack or minimum quantity";
