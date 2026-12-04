@@ -216,7 +216,13 @@ async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
  const response=await fetch(path,{method,signal,credentials:"same-origin",headers,body:data===null?undefined:JSON.stringify(data),cache:"no-store"});
- let result;try{result=await response.json();}catch{throw Error("Invalid server response");}
+ let result;try{result=await response.json();}catch{
+  // An upstream proxy error or sign-in redirect can return HTML rather than
+  // the Worker's JSON error envelope. Keep diagnostics without leaking bodies.
+  const ray=response.headers.get("cf-ray")||"";
+  const details="HTTP "+response.status+(response.redirected?" · redirected":"")+(/^[a-zA-Z0-9-]{1,80}$/.test(ray)?" · Ref "+ray:"");
+  throw Error("Invalid server response · "+details+(response.redirected?" · Check sign-in":""));
+ }
  if(!response.ok){const reason=errorText[result.error]||(result.error==="INVALID_INPUT"&&result.message?result.message:result.error)||"Request failed";const e=Error(reason);if(Array.isArray(result.details))e.details=result.details.filter(x=>typeof x==="string").slice(0,200);throw e;}
  return result;
 }

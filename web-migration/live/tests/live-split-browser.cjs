@@ -788,8 +788,7 @@ async function verify(){
   assert.equal(await $('[data-po-summary="Breakfast"]').textContent(),"Breakfast · 140 guests · 14 tables");
   assert.equal(await $("#po-review-popout").isVisible(),false);
   assert.equal(await $("#po-review-inline").getByText("Review breakfast table juice",{exact:true}).count(),1);
-  // Calculation inputs are intentionally collapsed by default in the current UI.
-  // Use the actual review link to reveal and focus the unresolved juice input.
+  // The input pane remains visible on opening; review links focus the existing field.
   await $("#po-review-inline").getByRole("button",{name:"Review breakfast table juice",exact:true}).click();
   assert.equal(await $("#po-calc-input-panel").isVisible(),true);
   assert.equal(await $("#po-juice-Breakfast").evaluate(el=>el===document.activeElement),true);
@@ -960,14 +959,16 @@ async function verify(){
   assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1,
    "At laptop width, supplier groups stack to preserve readable product names beside the operations sidebar");
   await page.setViewportSize({width:1650,height:900});
+  assert.equal(await $(".po-calculation-layout").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
+  assert.ok(await $("#po-calc-input-panel").evaluate(el=>el.contains(document.getElementById("po-manual-qty"))));
   // The calculation-first unified table has four editable meal columns,
-  // calculated total, order quantity, unit and actions. Keep each supplier
-  // group full-width rather than squeezing two 790px tables beside the sidebar.
+  // order quantity, unit and actions. Keep each supplier group full-width
+  // within the right-hand calculation pane.
   assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1,
    "Calculation-first supplier tables remain full width at wide desktop sizes");
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),true,
    "Full-width calculation tables must not introduce document horizontal overflow");
-  assert.ok(await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.every(t=>t.getBoundingClientRect().width>=790)),
+  assert.ok(await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.every(t=>t.getBoundingClientRect().width>=690)),
    "Supplier calculation tables retain readable minimum width");
   await page.setViewportSize({width:1100,height:900});
   assert.equal(await $("#po-build-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");

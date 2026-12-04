@@ -231,16 +231,19 @@
       </section>
     </aside>
     <section id="po-live-main" class="po-live-main" role="tabpanel" aria-labelledby="po-tab-calc" hidden>
-      <div class="po-session-workbench" aria-label="Session and package summary"><div id="po-package-session-summary"></div><button type="button" id="po-show-calc-inputs" class="secondary" aria-expanded="false" aria-controls="po-calc-input-panel">Show calculation inputs</button></div>
-      <div id="po-calc-input-panel" class="po-calc-inputs" hidden>
+      <div class="po-calculation-layout">
+      <aside class="po-calculation-sidebar" aria-label="Calculation inputs">
+      <div class="po-input-heading"><h3>Calculation inputs</h3><button type="button" id="po-show-calc-inputs" class="secondary" aria-expanded="true" aria-controls="po-calc-input-panel">Hide inputs</button></div>
+      <div id="po-calc-input-panel" class="po-calc-inputs">
+      <div class="po-session-workbench" aria-label="Session and package summary"><div id="po-package-session-summary"></div></div>
         <div id="po-soft-options">
           <fieldset id="po-small-water-field" class="po-review-card">
-            <legend>Small water bottles required for Breakfast/Lunch</legend>
+            <legend>Small water · Breakfast/Lunch</legend>
             <label><input type="radio" name="po-water-choice" id="po-small-water" value="yes"> Required</label>
             <label><input type="radio" name="po-water-choice" id="po-no-small-water" value="no"> Not needed</label>
           </fieldset>
           <fieldset class="po-juice-fieldset po-review-card">
-            <legend>Table Juices · choose separately for each meal</legend>
+            <legend>Table juices</legend>
             <div class="po-juice-grid">
               <label id="po-juice-field-Breakfast">Breakfast<select id="po-juice-Breakfast" aria-label="Breakfast table juice"></select></label>
               <label id="po-juice-field-Lunch">Lunch<select id="po-juice-Lunch" aria-label="Lunch table juice"></select></label>
@@ -252,7 +255,7 @@
       <section class="po-ribbon-block" id="po-recipe-inputs" aria-labelledby="po-recipe-heading">
         <h3 id="po-recipe-heading" data-section-title="cocktails">Cocktails &amp; Mocktails</h3>
           <div class="po-inline"><input id="po-drink-filter" type="search" placeholder="Search drink" aria-label="Find a cocktail or mocktail"><input id="po-drink-servings" type="number" min="1" max="100000" placeholder="Total servings" aria-label="Total servings"><button type="button" id="po-add-drink" class="secondary" aria-label="Add cocktail or mocktail">+ Add</button></div>
-          <p id="po-drink-split-note" class="po-hint" hidden>Different halls. Enter the total to start with a 50:50 split, then adjust either session if needed.</p>
+          <p id="po-drink-split-note" class="po-hint" hidden>Different halls · initial 50:50 split.</p>
           <div id="po-drink-split" class="po-grid" hidden>
            <label>Reception servings<input id="po-drink-reception" type="number" min="0" max="100000" placeholder="0 if not served"></label>
            <label>Dinner servings<input id="po-drink-dinner" type="number" min="0" max="100000" placeholder="0 if not served"></label>
@@ -261,12 +264,7 @@
           <div id="po-drink-selected" class="po-selected"></div>
           <button type="button" id="po-drinks-none" class="secondary" aria-pressed="false">None needed</button>
       </section>
-      </div>
-      <div class="po-live-title">
-        <h3 id="po-live-heading" tabindex="-1" data-section-title="drinks">Live calculation</h3>
-        <span id="po-live-status" class="po-live-status" role="status" aria-live="polite">Ready to calculate</span>
-      </div>
-      <p id="po-no-soft-note" class="po-hint" hidden>No meal drink packages selected. Selected recipes and manually added products are still included.</p>
+      <p id="po-no-soft-note" class="po-hint" hidden>No soft drinks package selected.</p>
       <p id="po-no-alcohol-note" class="po-hint">Alcohol package off. Alcoholic ingredients are excluded.</p>
       <details class="po-manual-entry"><summary>Add a manual item</summary>
         <div class="po-grid po-manual-grid">
@@ -283,6 +281,10 @@
         <button type="button" id="po-manual-add" class="secondary">Add to this PO</button>
         <div id="po-manual-list" class="po-selected"></div>
       </details>
+      </div>
+      </aside>
+      <div class="po-calculation-results">
+      <div class="po-live-title"><h3 id="po-live-heading" tabindex="-1" data-section-title="drinks">Drinks Selection</h3><span id="po-live-status" class="po-live-status" role="status" aria-live="polite">Ready to calculate</span></div>
   <div id="po-output">
     <div id="po-session-filters" class="po-session-filters" role="group" aria-label="Filter products by session"><button type="button" class="secondary" data-po-session-filter="" aria-pressed="true">All Sessions</button><button type="button" class="secondary" data-po-session-filter="Breakfast" aria-pressed="false">Breakfast</button><button type="button" class="secondary" data-po-session-filter="Lunch" aria-pressed="false">Lunch</button><button type="button" class="secondary" data-po-session-filter="Reception" aria-pressed="false">Reception</button><button type="button" class="secondary" data-po-session-filter="Dinner" aria-pressed="false">Dinner</button></div>
     <div class="po-table-tools">
@@ -299,7 +301,6 @@
       <label>Move to<select id="po-bulk-destination"><option value="">Choose supplier…</option><option value="Supplier">Champers</option><option value="Majestics">Majestics</option><option value="Unit">Warehouse</option></select></label>
       <button type="button" id="po-move-products" class="secondary">Move selected</button>
     </div>
-    <p class="po-hint">Add products from their categories. Tick calculated lines to move them together.</p>
     <p id="po-row-count" class="po-hint" aria-live="polite"></p>
     <div id="po-order-table" class="po-supplier-tables" aria-label="Live purchase quantities by category"></div>
     <template id="po-supplier-table-template"><table class="po-unified-table">
@@ -317,6 +318,8 @@
       <div class="po-final-action">
         <button type="button" class="secondary" id="po-back-event">Back to Event</button>
         <button type="button" id="po-toggle-export" aria-controls="po-save-export">Preview &amp; Save</button>
+      </div>
+      </div>
       </div>
     </section>
     <section id="po-save-export" class="po-save-export" role="tabpanel" aria-labelledby="po-tab-preview" hidden>

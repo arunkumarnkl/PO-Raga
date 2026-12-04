@@ -587,7 +587,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    }
    if(calculations.length){
     const full=calculations.map(item=>item.full).join(" · ");
-    const note=el("button",calculations.map(item=>item.short).join(" · "));
+    const note=el("button","ⓘ");
     note.className="po-inline-calc-note"+(row.hallRounding?.difference>0?" po-hall-note":"");
     note.type="button";note.title=full;note.setAttribute("aria-label","Calculation for "+row.ingredient+": "+full);
     note.setAttribute("popovertarget","po-item-calculation-details");
@@ -674,7 +674,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   for(const b of $("po-session-filters").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.poSessionFilter===sessionFilter));
   applyPOControls();syncBulk();
  }
- function setCalcInputs(open){$("po-calc-input-panel").hidden=!open;const b=$("po-show-calc-inputs");b.setAttribute("aria-expanded",String(open));b.textContent=open?"Hide calculation inputs":"Show calculation inputs";}
+ function setCalcInputs(open){$("po-calc-input-panel").hidden=!open;const b=$("po-show-calc-inputs");b.setAttribute("aria-expanded",String(open));b.textContent=open?"Hide inputs":"Show inputs";}
  function renderSessionWorkbench(){
   $("po-standalone-packages").hidden=!!planningContext;
   const host=$("po-package-session-summary");host.replaceChildren();
@@ -1174,7 +1174,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     }
     renderPlanningContext();
    }
-  if(!options){options=lookupOptions;populateOptions();}sessionFilter="";setCalcInputs(false);
+  if(!options){options=lookupOptions;populateOptions();}sessionFilter="";setCalcInputs(true);
   $("po-delivery-suggestion").hidden=true;
   workspaceSerial++;cancelCalculation();selectedProducts.clear();$("po-bulk-destination").value="";$("po-word-export").hidden=true;
   savedDraft=doc.order.status==="Draft"?{id:doc.order.id,number:doc.order.number,revision:doc.order.revision}:null;
@@ -1757,7 +1757,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  searchable("po-manual-catalog",()=>availableCatalog().map(x=>({...x,detail:sourceLabel(x.source)})),item=>{},{showMeta:true,searchMeta:true});
  function resetWorkspace(){
    standalonePackageSelection=null;standaloneCollect=null;standaloneModel=null;$("po-standalone-picker").replaceChildren();$("po-standalone-apply").hidden=true;$("po-standalone-package-status").textContent="";
-   sessionFilter="";setCalcInputs(false);planningContext=null;planningReview=null;planningSyncNotice=null;planningSyncRetry=false;planningExports=null;renderPlanningContext();if($("po-venue-facilities"))$("po-venue-facilities").hidden=true;
+   sessionFilter="";setCalcInputs(true);planningContext=null;planningReview=null;planningSyncNotice=null;planningSyncRetry=false;planningExports=null;renderPlanningContext();if($("po-venue-facilities"))$("po-venue-facilities").hidden=true;
    readOnlyOrder=false;hasSavedDeliveryTime=false;
    workspaceSerial++;lookupSerial++;cancelCalculation();
    options=last=savedDraft=autoContact=null;selectedProducts.clear();$("po-bulk-supplier").hidden=true;dirty=true;historyOrders=[];historyOffset=null;

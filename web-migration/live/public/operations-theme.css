@@ -1642,3 +1642,28 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[ari
 :root[data-po-theme="dark"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"]{color:#ff9393!important;-webkit-text-fill-color:#ff9393!important}
 :root[data-po-theme="dark"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"]{color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
 :root body.ops-unified #workspace .po-unified-table :is(td.po-order-qty,td.po-edited){background:transparent!important}
+
+/* Calculation workbench: input controls on the left, quantities on the right.
+   Supplier groups remain stacked and scroll locally on narrow screens. */
+body.ops-unified #workspace #po-live-main .po-calculation-layout{display:grid;grid-template-columns:minmax(210px,1fr) minmax(0,3fr);gap:10px;align-items:start}
+body.ops-unified #workspace #po-live-main .po-calculation-layout:has(#po-calc-input-panel[hidden]){grid-template-columns:112px minmax(0,1fr)}
+body.ops-unified #workspace #po-live-main .po-calculation-sidebar{min-width:0;padding-right:8px;border-right:1px solid var(--ui-input-border,#b69a58)}
+body.ops-unified #workspace #po-live-main .po-calculation-results{min-width:0}
+body.ops-unified #workspace #po-live-main .po-input-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;margin-bottom:5px}
+body.ops-unified #workspace #po-live-main .po-input-heading h3{margin:0;font-size:13px}
+body.ops-unified #workspace #po-live-main #po-calc-input-panel:not([hidden]),body.ops-unified #workspace #po-live-main #po-soft-options:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:0}
+body.ops-unified #workspace #po-live-main #po-calc-input-panel[hidden]{display:none!important}
+body.ops-unified #workspace #po-live-main #po-package-session-summary{grid-template-columns:minmax(0,1fr);flex:1 1 auto;gap:3px}
+body.ops-unified #workspace #po-live-main .po-session-workbench{margin:0;padding:0 0 4px}
+body.ops-unified #workspace #po-live-main :is(.po-juice-grid,.po-manual-grid,#po-drink-split){grid-template-columns:minmax(0,1fr);gap:4px}
+body.ops-unified #workspace #po-live-main #po-recipe-inputs .po-inline{grid-template-columns:minmax(0,1fr) 74px auto;gap:3px}
+body.ops-unified #workspace #po-live-main #po-recipe-inputs .po-inline button{padding-inline:4px;white-space:nowrap}
+body.ops-unified #workspace #po-live-main .po-calculation-sidebar :is(.po-ribbon-block,fieldset,details){min-width:0;margin:0;padding:5px 0;border:0;border-bottom:1px solid var(--ui-input-border,#ddd);border-radius:0}
+body.ops-unified #workspace #po-live-main .po-calculation-sidebar .po-selected{max-height:180px;overflow-y:auto}
+body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table{min-width:690px}
+body.ops-unified #workspace #po-live-main #po-order-table .po-inline-calc-note{display:inline-flex;width:auto;min-width:0;max-width:none;padding:0 3px!important;line-height:1;white-space:nowrap}
+body.ops-unified #workspace #po-live-main #po-order-table .po-product-text{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+body.ops-unified #workspace #po-live-main #po-order-table .po-product-name{flex:1 1 65px}
+body.ops-unified #workspace #po-live-main #po-live-status[data-state="error"]{font-weight:700;color:#a52c2c!important;white-space:normal;overflow-wrap:anywhere}
+:root[data-po-theme="dark"] body.ops-unified #workspace #po-live-main #po-live-status[data-state="error"]{color:#ff9393!important}
+@media(max-width:950px){body.ops-unified #workspace #po-live-main .po-calculation-layout,body.ops-unified #workspace #po-live-main .po-calculation-layout:has(#po-calc-input-panel[hidden]){grid-template-columns:minmax(0,1fr)}body.ops-unified #workspace #po-live-main .po-calculation-sidebar{border-right:0;padding-right:0}body.ops-unified #workspace #po-live-main #po-package-session-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
