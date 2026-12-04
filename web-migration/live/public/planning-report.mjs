@@ -21,12 +21,12 @@ function packages(event){
 function suppliers(event,service,directory){
  const bookings=event.bookings||{};
  const pairs=[
-  ["Drinks",event.drinkSupplier],...(event.reportDrinkRoutes||[]).map(src=>["Drinks",src==="Unit"?"Warehouse / Unit":src==="warehouse-alc"?"Warehouse-ALC":src==="Supplier"?"Champers":src.startsWith("vendor:")?directory.get("vendor-"+src.slice(7)):src]),["CCLG",bookings.CCG?.supplier],
+  ["Drinks",event.drinkSupplier],...(event.reportDrinkRoutes||[]).map(src=>["Drinks",src==="Unit"||src==="warehouse-alc"?"Raga-Unit":src==="Supplier"?"Champers":src.startsWith("vendor:")?directory.get("vendor-"+src.slice(7)):src]),["CCLG",bookings.CCG?.supplier],
   ["Linen",bookings.Linen?.supplier],["Ice",bookings.Ice?.supplier],["Furniture",bookings.Furniture?.supplier],
   ...(event.cclg?.deliveries||[]).map(line=>["CCLG",line.source]),...(event.linen?.deliveries||[]).map(line=>["Linen",line.source]),...(event.furniture?.deliveries||[]).map(line=>["Furniture",line.source]),...(event.ice?.deliveries||[]).map(line=>["Ice",line.source])
  ];
  const selected=pairs.filter(([kind,name])=>label(name)&&!["venue provided","unassigned"].includes(key(name))&&(!service||service===kind))
-  .map(([kind,name])=>group(["warehouse","warehouse / unit"].includes(key(name))?"Warehouse / Unit":name,kind));
+  .map(([kind,name])=>group(["warehouse","warehouse / unit","warehouse-alc","unit","ragasaan unit","raga-unit"].includes(key(name))?"Raga-Unit":name,kind));
  return selected.length?selected:fallback("suppliers");
 }
 function assigned(kind,id,lookup){
