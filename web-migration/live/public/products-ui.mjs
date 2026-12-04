@@ -39,7 +39,9 @@ export function productVariantGroup(p){
 export function groupProductVariants(rows){
  return [...rows].sort((a,b)=>{
   if(!a.p||!b.p)return Number(!a.p)-Number(!b.p);
-  return productVariantGroup(a.p).localeCompare(productVariantGroup(b.p))||
+  return productMasterType(a.p).localeCompare(productMasterType(b.p))||
+   normal(a.p.category).localeCompare(normal(b.p.category))||
+   normal(a.p.item).replace(/\s+/g," ").localeCompare(normal(b.p.item).replace(/\s+/g," "))||
    Number(a.p["Bottle Size"]||0)-Number(b.p["Bottle Size"]||0)||
    String(a.p.unit||"").localeCompare(String(b.p.unit||""))||
    Number(a.p["case size"]||0)-Number(b.p["case size"]||0)||

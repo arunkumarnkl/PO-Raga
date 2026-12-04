@@ -314,6 +314,15 @@ export function formula(expr,g,t){
  if(m[4])return Math.ceil(base*(m[2]==="/"?n:m[2]==="+"?100+n:100-n)/100);
  return Math.ceil(m[2]==="/"?base/n:m[2]==="+"?base+n:base*n);
 }
+// Shared session defaults for PO and independent venue preparation.
+export function cclgSessionSettings(event,session,saved){
+ const basis=event.cclgInputs?.floorBasis?.find(x=>x.session===session.name&&x.synced);
+ const style=basis?.style||session.style||session.servingStyle||"";
+ const mapped=["Table service","Plated"].includes(style)?"Table service":Object.hasOwn(rules,style)?style:"Buffet";
+ const settings=saved?{...saved,qty:{...saved.qty}}:{style:mapped,hall:"",qty:{},...(style==="Thali"?{thali:true}:{})};
+ if(settings.tables==null)settings.tables=(basis?.complete&&basis.hasLayout?basis.tables:null)??event.cclgInputs?.tables?.[session.name]??(Number(event.calc?.tables)||Math.ceil(Number(session.pax||0)/(Number(event.calc?.guestsPerTable)||12)));
+ return settings;
+}
 export function suggestion(id,session,s){
  const g=session.pax,t=s.tables||0,style=s.style,name=session.name.toLowerCase();
  if(!g)return 0;

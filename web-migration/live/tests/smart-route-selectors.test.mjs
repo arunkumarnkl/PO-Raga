@@ -109,3 +109,15 @@ test("Venue preparation excludes smart-routed warehouse items and respects expli
  const manual={...routed,cclg:{...event.cclg,lines:{SG10:{autoRoute:false,source:"Venue provided"}}}};
  assert.ok(proposeVenueMiseenplace(manual,venue).some(x=>x.itemId==="SG10"));
 });
+
+test("Full Hire venue prep calculates without a saved CCLG PO using shared formula overrides",()=>{
+ const venue={id:"v1",hire:"Full Hire",name:"Example",facilities:{CCLG:{status:"Provided"},Crockery:{status:"Provided"}}};
+ const event={venueId:"v1",sessions:[{name:"Lunch",pax:100,hall:"Main"}]};
+ const rules={"Buffet|Lunch||C103":{base:"guests",factor:2,min:0}};
+ const result=proposeVenueMiseenplace(event,venue,rules);
+ assert.equal(result.find(x=>x.itemId==="C103").quantity,200);
+ assert.equal(event.cclg,undefined);
+ assert.deepEqual(proposeVenueMiseenplace(event,{...venue,hire:"Dry Hire"},rules),[]);
+ const mixed={...venue,hallProfiles:[{name:"Main",hire:"Dry Hire",facilities:{}}]};
+ assert.deepEqual(proposeVenueMiseenplace(event,mixed,rules),[]);
+});

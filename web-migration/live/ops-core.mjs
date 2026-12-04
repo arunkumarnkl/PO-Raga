@@ -54,7 +54,7 @@ import {guestExtraPlan} from "./guest-extra-application.mjs";
 import {logoRequest,checkLogoReferences,putEventLogo} from "./menu-logo-storage.mjs";
 import {readLogoUpload} from "./company-logo.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
-import {validateSeating,validateFloorFixtures,withoutGuestNames} from "./public/event-seating.mjs";
+import {validateSeating,validateFloorFixtures,withoutGuestNames,floorSessionBasis} from "./public/event-seating.mjs";
 import {sharedEventTemplate,EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
@@ -65,7 +65,7 @@ import {loadLookupMasters} from "./po-api.mjs";
 import {warehouseExtraReview,saveWarehouseExtraReview,cancelWarehouseExtraReview,readWarehouseDispatchExtras,financePackingBasis} from "./finance-warehouse-review.mjs";
 import {financeExtraCatalog,resolveExtraLink,projectExtraDemand,customExtraCategories} from "./finance-extra-operational.mjs";
 import {records} from "./po-engine.mjs";
-import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute} from "./public/cclg-engine.mjs";
+import {items as cclgItems,cclgQuantity,suggestedRoute,reuseWithinHall,deliveryRows,venueRoute,cclgSessionSettings,isDryHire} from "./public/cclg-engine.mjs";
 
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(code,status=422)=>reply({ok:false,error:code},status);
@@ -112,20 +112,25 @@ const evMeta=(event,venues,people)=>({
  title:event.title||"",eventType:event.eventType||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||""})),
  hall:event.hall||"",hireType:event.hireType||""
 });
-export function proposeVenueMiseenplace(event,venue){
- if(String(venue?.hire||venue?.hireType||"")!=="Full Hire")return [];
- const order=event?.cclg;
- if(!order?.sessions||!event?.sessions?.length)return [];
+export function proposeVenueMiseenplace(event,venue,formulaRules={}){
+ const hire=venue?.hire||venue?.hireType;
+ if(hire!=="Full Hire"||!event?.sessions?.length)return [];
+ const order=event.cclg||{sessions:{},lines:{},reuseService:true};
  const results=[];
  for(const [id,record] of Object.entries(cclgItems)){
-  const [category,name]=record,line=order.lines?.[id]||{};
-  const route=line.autoRoute===false?line.source:suggestedRoute(id,event,venue,line);
-  if(route!==venueRoute)continue;
-  const cells=event.sessions.map(session=>{
-   const settings=order.sessions?.[session.name]||{style:"Buffet",tables:Math.ceil(Number(session.pax||0)/12),qty:{}};
-   const calc=cclgQuantity(id,session,settings);
-   const qty=settings.qty?.[id]??calc.quantity;
-   return {name:session.name,hall:settings.hall||session.hall||event.hall||venue.name||"Main",qty:Number.isFinite(qty)?Math.max(0,qty):0};
+  const [category,name,,reusable]=record;
+  if(category==="Ice")continue; // Separate Ice PO is not part of the CCLG calculation.
+  const line=order.lines?.[id]||{autoRoute:true,reuse:!!reusable};
+  const cells=event.sessions.flatMap(session=>{
+   const settings=cclgSessionSettings(event,session,order.sessions?.[session.name]);
+   const hall=settings.hall||session.hall||event.hall||venue.name||"Main";
+   const profile=globalThis.WeeklyPlanning.hallVenue(venue,hall);
+   const savedHallRoute=line.hallRoutes?.find(r=>r.hall===hall);
+   const route=savedHallRoute?.source||(line.autoRoute===false?line.source:suggestedRoute(id,event,profile,line));
+   if(route!==venueRoute||isDryHire(profile))return [];
+   const calc=cclgQuantity(id,session,settings,formulaRules);
+   const qty=settings.qty?.[id]??(calc.quantity+(event.cclgInputs?.glassDemand?.find(d=>d.id===line.sku)?.sessions?.[session.name]||0));
+   return [{name:session.name,hall,qty:Number.isFinite(qty)?Math.max(0,qty):0}];
   });
   const consolidated=deliveryRows(cells,1,reuseWithinHall(id,line,order));
   for(const row of consolidated){
@@ -1413,7 +1418,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const base=(masters.venues||[]).find(v=>v.id===found.event.venueId)||{};
    const venue={...base,...(rec.data.venueProfiles?.[found.event.venueId]||{})};
    const smartRoutingRules=(await db.prepare("SELECT product_sku,venue_id,hire_type,source,priority FROM ops_routing_rules WHERE enabled=1 ORDER BY priority DESC").all()).results||[];
-   const proposed=proposeVenueMiseenplace({...found.event,smartRoutingRules},venue);
+   const eventSheet=await db.prepare("SELECT payload FROM ops_event_sheet WHERE event_id=?").bind(found.event.id).first();
+   const floorBasis=eventSheet?floorSessionBasis(found.event,JSON.parse(eventSheet.payload||"{}")):null;
+   const proposed=proposeVenueMiseenplace({...found.event,smartRoutingRules,cclgInputs:{...found.event.cclgInputs,...(floorBasis?{floorBasis}:{})}},venue,rec.data.cclgRules||{});
    return reply({ok:true,event:await details(db,found.event),fullHire:(venue.hire||venue.hireType)==="Full Hire",
     calculated:proposed,sheet:prev?{revision:prev.revision,data:JSON.parse(prev.payload),status:prev.status,recipient:prev.recipient_email,sentAt:prev.sent_at}:null,
     canSend:false});
