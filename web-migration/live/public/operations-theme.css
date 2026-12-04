@@ -1614,3 +1614,7 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  #workspace .raga-client-preview-hero .raga-portal-cover{display:block;width:100%;max-height:280px;object-fit:cover;border-radius:8px;margin-bottom:12px}
  #workspace .raga-client-preview-hero .raga-portal-logo{display:block;max-width:190px;max-height:65px;object-fit:contain;margin:0 auto 10px}
 }
+
+/* Shared calculation-flow presentation: theme-neutral, readable and compact. */
+body.ops-unified #workspace .unified-calculation-guide{margin:8px 0 12px;padding:8px;border:1px solid var(--ui-border,#bdbdbd);border-radius:6px;background:var(--ui-surface,#fff);color:var(--ui-text,#222)}
+.unified-calculation-guide h3{margin:0 0 6px}.unified-calculation-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px}.unified-calculation-step{padding:6px;border:1px solid var(--ui-border,#bdbdbd);border-radius:4px;background:transparent;color:inherit}.unified-calculation-step summary{cursor:pointer;font-weight:600;color:inherit}.unified-calculation-step p{margin:6px 0 0;font-size:.85rem;color:inherit}
