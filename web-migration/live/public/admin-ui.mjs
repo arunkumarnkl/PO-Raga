@@ -972,7 +972,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(activeProductView==="routing")await onRoutingOpen();
   else if(activeProductView==="supplier"){
    const profile=getProfile(),active=()=>activeTab==="ingredients"&&activeProductView==="supplier"&&!$("admin-studio").hidden&&profile===getProfile();
-   const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active});
+   const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients")});
   }else await showDataset("ingredients",parentFor("ingredients"));
  }
  async function showTab(tab){

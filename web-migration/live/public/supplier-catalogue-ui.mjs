@@ -14,7 +14,7 @@ export function filterOffers(offers,masters,suppliers,f){
   return (!f.masterType||(p?.masterType||(!p?"review":"cclg"))===f.masterType)&&(!f.category||p?.category===f.category)&&(!f.supplier||r.supplier_id===f.supplier)&&(!f.variety||norm(r.variety).includes(norm(f.variety)))&&(!f.availability||(f.availability==="yes")===!!r.available)&&(!f.basis||r.price_basis===f.basis)&&(!f.cost||f.cost==="missing"&&r.pack_price_pence==null||f.cost==="priced"&&r.pack_price_pence!=null)&&(!f.query||norm([r.master_sku,p?.name,r.supplier_name,r.supplier_code,r.variety,names.get(r.supplier_id),r.calculation_code].join(" ")).includes(norm(f.query)));
  });
 }
-export async function mountSupplierCatalogue({host,call,active}){
+export async function mountSupplierCatalogue({host,call,active,canCreateProduct=false}){
  const path="/api/ops/supplier-catalogue",status=el("p","Loading supplier catalogue…");status.setAttribute("role","status");host.replaceChildren(status);
  let data,editing=null,busy=false;const filters={};
  try{data=await call(path);}catch(e){if(active())status.textContent=e.message;return;}
@@ -101,5 +101,5 @@ export async function mountSupplierCatalogue({host,call,active}){
  }
  status.textContent="Supplier rates are per pack; cost per item is derived. Existing routing and issued POs are unchanged.";
  host.replaceChildren(el("h3","Supplier Item Catalogue"),toolbar,controls,wrap,status,history);draw();
- if(data.editable&&data.mayEditPrices)mountCatalogueImport({host,call,active,getData:()=>data,canStart:()=>!editing&&!busy,onApplied:async()=>{data=await call(path);if(active())draw();}});
+ if(data.editable&&data.mayEditPrices)mountCatalogueImport({host,call,active,canCreateProduct,getData:()=>data,canStart:()=>!editing&&!busy,onApplied:async()=>{data=await call(path);if(active())draw();}});
 }

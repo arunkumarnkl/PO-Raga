@@ -43,7 +43,7 @@ function download(rows,name){
  const url=URL.createObjectURL(new Blob(["\uFEFF"+rows.map(r=>r.map(csv).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
  const a=el("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-export function mountCatalogueImport({host,call,active,getData,onApplied,canStart}){
+export function mountCatalogueImport({host,call,active,getData,onApplied,canStart,canCreateProduct=false}){
  const section=el("details"),file=el("input"),sheet=el("select"),status=el("p"),preview=el("div");file.type="file";file.accept=".xlsx,.csv";status.setAttribute("role","status");sheet.setAttribute("aria-label","Catalogue worksheet");
  let version=0,workbook=null,busy=false,draftRows=null,draftRevision=0,draftReady=false;
  const template=button("Download CSV template",()=>download([HEADERS],"CCLG-Catalogue-Template.csv"));
@@ -54,6 +54,42 @@ export function mountCatalogueImport({host,call,active,getData,onApplied,canStar
  const draftPath="/api/ops/supplier-catalogue-draft";
  const saveDraft=button("Save matching draft",async()=>{if(busy||!active()||!draftRows||!draftReady)return;busy=true;try{const saved=await call(draftPath,"POST",{expectedRevision:draftRevision,rows:draftRows});draftRevision=saved.revision;status.textContent="Matching draft saved · revision "+draftRevision+". No supplier offers changed.";}catch(e){status.textContent=e.message;}finally{busy=false;}});
  const resume=button("Resume saved draft",async()=>{if(busy||!active())return;if(draftRows&&!window.confirm("Replace current unsaved matching work with saved draft?"))return;try{const d=await call(draftPath);if(!active())return;draftRevision=d.revision;draftReady=true;draftRows=d.rows.length?d.rows:null;if(!draftRows){status.textContent="No saved matching draft.";return;}await render(draftRows);}catch(e){status.textContent=e.message;}});
+ function createProductEditor(target,row,indexes,fresh,kind){
+  if(busy||!active()||!canStart())return;
+  preview.querySelector("[data-matching-create]")?.remove();
+  const panel=el("section");panel.dataset.matchingCreate="";panel.className="product-editor-strip";
+  const fields={};const field=(key,label,node)=>{fields[key]=node;const l=el("label",label);l.append(node);panel.append(l);return node;};
+  const select=(pairs,value)=>{const n=el("select");for(const [id,name] of pairs)n.add(new Option(name,id));n.value=value;return n;};
+  const input=(value,type="text")=>{const n=el("input");n.type=type;n.value=String(value??"");if(type==="number"){n.min="0.000001";n.step="any";}return n;};
+  panel.append(el("h4",kind==="variant"?"New variant · create distinct master SKU":"New product · create master SKU"));
+  const masterType=field("masterType","Master",select([["","Choose master"],["soft","Soft Beverages"],["alcohol","Alcohol"],["cclg","CCLG"]],""));
+  const parent=kind==="variant"?field("parentSku","Parent SKU",select([["","Choose existing product"],...fresh.masters.map(m=>[m.sku,m.sku+" · "+m.name+" · "+m.category])],row.payload.masterSku)) : null;
+  const name=field("item","Master product name",input(row.payload.supplierName)),category=field("category","Category",input(""));
+  const unit=field("unit","Unit",input("")),size=field("size","Size / volume",input("","number")),pack=field("pack","Master pack",input(Number.isSafeInteger(row.payload.packSize)?row.payload.packSize:"","number")),yieldQty=field("yield","Yield",input("","number"));
+  pack.min="1";pack.step="1";
+  const categories=el("datalist");categories.id="matching-create-categories";for(const c of [...new Set(fresh.masters.map(m=>m.category))]){const o=el("option");o.value=c;categories.append(o);}category.setAttribute("list",categories.id);panel.append(categories);
+  if(parent){const useParent=()=>{const p=fresh.masters.find(m=>m.sku===parent.value);if(!p)return;name.value=p.name;category.value=p.category;masterType.value=p.masterType;unit.value=p.unit||"";size.value=p.size||"";};parent.onchange=useParent;useParent();}
+  panel.append(el("p","Create only the master record. The imported offer and its price remain staged until Save selected rows. Enter actual product measures; do not copy a supplier pack quantity if the master pack differs."));
+  const save=button("Create & match SKU",async()=>{
+   if(busy||!active()||!canStart())return;
+   const values={kind,masterType:masterType.value,parentSku:parent?.value||"",item:name.value.trim(),category:category.value.trim(),unit:unit.value.trim(),size:Number(size.value),pack:Number(pack.value),yield:Number(yieldQty.value)};
+   if(!values.masterType||!values.item||!values.category||!values.unit||!values.size||!values.pack||!values.yield||kind==="variant"&&!values.parentSku){status.textContent="Complete the master, category and actual product measures.";return;}
+   if(!window.confirm("Create a new master SKU for "+values.item+"? No supplier offer or imported price will be saved yet."))return;
+   busy=true;save.disabled=true;
+   try{
+    const path="/api/admin/studio/master/ingredients",master=await call(path);
+    if(!active())return;
+    const result=await call(path,"POST",{operation:"add",expectedRevision:master.revision,matchingCreate:values});
+    const sku=result.createdProduct?.sku;
+    if(!sku)throw Error("Master saved, but its SKU could not be confirmed. Reload the catalogue before retrying.");
+    if(!active())return;
+    draftRows[row.line-1][indexes["Master SKU"]]=String(sku);
+    await onApplied();await render(draftRows);
+    status.textContent="Created SKU "+sku+" and matched the draft row. Supplier offer not saved.";
+   }catch(e){if(active())status.textContent=e.message;}finally{busy=false;save.disabled=false;}
+  });
+  panel.append(save,button("Cancel",()=>{if(!busy)panel.remove();}));target.append(panel);panel.scrollIntoView({block:"nearest"});
+ }
  const render=async(matrix)=>{
   const epoch=++version;preview.replaceChildren();status.textContent="Checking workbook…";
   try{
@@ -82,6 +118,7 @@ export function mountCatalogueImport({host,call,active,getData,onApplied,canStar
     const result=cell(r.issue||(v.offerId?"Update existing":"Add offer"));
     const existing=fresh.offers.filter(o=>key(fromOffer(o))===r.key);
     if(!v.offerId&&existing.length===1)result.append(button("Match existing offer",()=>setValue("Offer ID",existing[0].offer_id)));
+    if(canCreateProduct&&!v.offerId){result.append(button("New product",()=>createProductEditor(preview,r,indexes,fresh,"product")),button("New variant",()=>createProductEditor(preview,r,indexes,fresh,"variant")));}
     result.append(button("Ignore row",()=>{if(!busy&&window.confirm("Remove this row from the matching draft?")){draftRows.splice(r.line-1,1);void render(draftRows);}}));
    }
    const all=button("Select all valid",()=>{if(!busy)selected.slice(0,100).forEach(x=>x.ck.checked=true);});
