@@ -1082,7 +1082,9 @@ async function verify(){
   await page.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
   await page.locator('[data-workspace-target="open-recipes"]').click();
   await $("#recipe-catalogue").waitFor();
-  await $("#recipe-results details").first().waitFor();
+  await $("#recipe-results .recipe-card").first().waitFor();
+  assert.equal(await $("#recipe-results details").count(),0,"Menu Card must not expose recipe ingredients");
+  assert.equal(await page.locator('[data-workspace-target="open-menu-studio"],[data-workspace-target="open-event-print-studio"]').count(),0,"Menu Card must not contain Studio tabs");
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
   assert.equal(await $("#po-workspace").isVisible(),false);
