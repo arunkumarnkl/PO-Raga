@@ -34,7 +34,9 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   show(title,'<p class="notice warning">Add a meal session to this event in Weekly Planning before building its CCLG order.</p>');
   return;
  }
- const supplierNames=[...new Set((suppliers||[]).map(v=>String(v.name||"").trim()).filter(v=>v&&v!==unitRoute&&v!==venueRoute&&!/^suppliers?$/i.test(v)))];
+ const serviceType=linen?"LINEN":furniture?"FURNITURE":ice?"ICE":"CCLG";
+ const supplierNames=[...new Set((suppliers||[]).filter(v=>(v.types||v.routing||[v.type]).includes(serviceType)||(linen&&(v.types||v.routing||[v.type]).includes("CCLG"))).map(v=>String(v.name||"").trim()).filter(v=>v&&v!==unitRoute&&v!==venueRoute&&!/^suppliers?$/i.test(v)))];
+ const routeLabel=v=>[unitRoute,"Warehouse-ALC","Raga-Unit","Unit","Warehouse"].includes(v)?"Raga-Unit":v;
  const allowVenueSource=ice||!isDryHire(venue);
  const sourceList=[unitRoute,...supplierNames,...(allowVenueSource?[venueRoute]:[])];
  for(const s of sessions){
@@ -124,8 +126,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const availableFor=(id,product,glass,typed)=>locations?(glass?product?.locations||[]:(typed||mapped(id))&&product?.locations?product.locations:locations[id]||[]):sourceList;
  const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(allowVenueSource&&route===venueRoute?[venueRoute]:[]),...(route&&!sourceList.includes(route)?[route]:[]),...(line.source&&!sourceList.includes(line.source)?[line.source]:[])])]
   .filter(v=>allowVenueSource||v!==venueRoute)
-  .map(v=>[v,v,available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
- const automaticChoice=route=>[auto,"Auto · "+(route||"Split by hall")];
+  .map(v=>[v,routeLabel(v),!sourceList.includes(v)||available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
+ const automaticChoice=route=>[auto,"Auto · "+routeLabel(route||"Split by hall")];
  const sourceForHall=(id,line,h)=>line.autoRoute?autoRouteForHall(id,line,h):line.source;
  const externalSummary=(deliveries,glass,pack,active)=>{const external=deliveries.filter(d=>d.source!==venueRoute);if(external.some(d=>d.order===null))return "Confirm crate size";return !external.length?(active?"Venue provided":"—"):external.reduce((n,d)=>n+(d.order||0),0)+(glass?(pack>1?" crates":" each"):"")+(deliveries.some(d=>d.source===venueRoute)?" + venue":"");};
  function checkMapped(id,line,product,deliveries,name,issues){
