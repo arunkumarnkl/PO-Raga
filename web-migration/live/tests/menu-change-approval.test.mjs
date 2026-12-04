@@ -34,6 +34,8 @@ function fixture(){
  CREATE TABLE ops_event_sheet(event_id TEXT PRIMARY KEY,revision INTEGER,status TEXT,payload TEXT,planner_approved_at INTEGER,client_approved_at INTEGER,updated_by TEXT,updated_at INTEGER);
  CREATE TABLE ms_events(id TEXT PRIMARY KEY,planning_event_id TEXT,status TEXT,revision INTEGER,event_json TEXT);
  CREATE TABLE weekly_planning_state(singleton INTEGER PRIMARY KEY,revision INTEGER,payload TEXT);
+ CREATE TABLE ms_client_links(id TEXT PRIMARY KEY,menu_event_id TEXT,label TEXT,revoked_at TEXT);
+ CREATE TABLE ms_design_submissions(id TEXT PRIMARY KEY,menu_event_id TEXT,client_link_id TEXT,revision INTEGER,design_json TEXT,status TEXT,submitted_at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE ops_operations_audit(id TEXT PRIMARY KEY,event_id TEXT,record_type TEXT,record_id TEXT,action TEXT,payload TEXT,actor_id TEXT,recorded_at INTEGER DEFAULT (unixepoch()));
  CREATE TABLE ops_event_section_release(event_id TEXT,section_id TEXT,fingerprint TEXT,state TEXT,reason TEXT,updated_by TEXT,updated_at INTEGER DEFAULT (unixepoch()),PRIMARY KEY(event_id,section_id));
  `);
@@ -80,5 +82,23 @@ test('Real SQLite: declined changes cannot release the approved menu',async()=>{
   assert.equal((await route('POST',{...exact,action:'decline'})).ok,true);
   assert.equal((await route('POST',{...exact,action:'planner'})).error,'MENU_CHANGE_DECLINED');
   assert.equal(sql.prepare('SELECT payload FROM ops_event_sheet').get().payload,base.payload);
+ }finally{sql.close();}
+});
+
+test('Real SQLite: only a current accepted client portal receipt can approve the revised menu',async()=>{
+ const {sql,route}=fixture();
+ try{
+  const {proposal:p}=await route('GET'),exact={baseRevision:p.baseRevision,menuRevision:p.menuRevision,fingerprint:p.fingerprint};
+  assert.equal((await route('POST',{...exact,action:'client-receipt',receiptId:'forged'})).error,'CLIENT_ACCEPTANCE_RECEIPT_REQUIRED');
+  const label=JSON.stringify({revisionReview:true,sheetRevision:p.baseRevision,menuRevision:p.menuRevision});
+  const evidence=JSON.stringify({revisionReview:true,reviewed:true,sheetRevision:p.baseRevision,menuRevision:p.menuRevision,decision:'accept',note:''});
+  sql.prepare('INSERT INTO ms_client_links VALUES(?,?,?,NULL)').run('link','unified-draft:e1',label);
+  sql.prepare('INSERT INTO ms_design_submissions(id,menu_event_id,client_link_id,revision,design_json,status) VALUES(?,?,?,?,?,?)').run('receipt','unified-draft:e1','link',p.menuRevision,evidence,'submitted');
+  assert.equal((await route('GET')).proposal.clientResponse.decision,'accept');
+  assert.equal((await route('POST',{...exact,action:'client-receipt',receiptId:'wrong'})).ok,false);
+  const accepted=await route('POST',{...exact,action:'client-receipt',receiptId:'receipt'});
+  assert.equal(accepted.proposal.approvals.client,true);assert.equal(accepted.release.released,false);
+  assert.equal((await route('POST',{...exact,action:'planner'})).release.released,true);
+  assert.match(JSON.parse(sql.prepare('SELECT payload FROM ops_event_sheet').get().payload).clientApprovalEvidence,/receipt$/);
  }finally{sql.close();}
 });

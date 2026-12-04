@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {normalizeSavedDraft} from '../public/menu-saved-draft.mjs';
-import {DRAFT_KIND} from '../menu-approval-lock.mjs';
+import {DRAFT_KIND,PIN,makePin} from '../menu-approval-lock.mjs';
 import {manageClientReview,clientReviewApi,clientReviewPage,clientTokenHash,reviewExpiry} from '../menu-client-review.mjs';
 const origin='https://ragasaan-po-menu-staging.example.workers.dev';
 const date=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
@@ -42,3 +42,31 @@ test('Selection link is explicitly opted in and catalogue projection excludes pr
 test('Structured selections and preferences are canonical receipt evidence only',async()=>{const {db,sql}=fixture();try{addMaster(sql,'d2','Dal');const link=await invite(db,true),before=sql.prepare('SELECT * FROM ms_events').get(),sheet=sql.prepare('SELECT * FROM ops_event_sheet').get();const selection={add:[{mealIndex:0,course:'General / Buffet Items',dishId:'d2',dishRevision:1}],remove:[{mealIndex:0,dishIndex:0}],preferences:{welcome:'Welcome',dietaryNotes:'Check dairy'}};assert.equal((await api(db,link,{...answer,proposals:{selection}})).status,400);assert.equal((await api(db,link,{...answer,decision:'changes',proposals:{selection}})).status,200);const r=(await (await manage(db,{action:'receipts'})).json()).receipts[0];assert.match(r.proposalSummary,/add Dal/);assert.match(r.proposalSummary,/remove Paneer/);assert.match(r.proposalSummary,/Table Menu Card welcome message/);assert.deepEqual(r.proposals.selection.add[0].declared,['Milk']);assert.deepEqual(sql.prepare('SELECT * FROM ms_events').get(),before);assert.deepEqual(sql.prepare('SELECT * FROM ops_event_sheet').get(),sheet);}finally{sql.close();}});
 test('Forged dish IDs, revisions, courses, declarations and removals fail; changed catalogue invalidates opt-in link',async()=>{const {db,sql}=fixture();try{addMaster(sql,'d2','Dal');const ordinary=await invite(db),link=await invite(db,true),a={mealIndex:0,course:'General / Buffet Items',dishId:'d2',dishRevision:1};for(const selection of [{add:[{...a,dishId:'missing'}]},{add:[{...a,dishRevision:9}]},{add:[{...a,course:'Unknown'}]},{add:[{...a,declared:[]}]},{add:[a,a]},{remove:[{mealIndex:0,dishIndex:99}]},{preferences:{allergens:[]}}])assert.equal((await api(db,link,{...answer,decision:'changes',proposals:{selection}})).status,400);assert.equal((await api(db,ordinary,{...answer,decision:'changes',proposals:{selection:{add:[a]}}})).status,400);sql.exec('UPDATE ms_dishes SET revision=2');assert.equal((await api(db,link,{action:'view'})).status,404);assert.equal((await api(db,link,{...answer,decision:'changes',proposals:{selection:{add:[a]}}})).status,404);assert.equal(sql.prepare('SELECT COUNT(*) n FROM ms_design_submissions').get().n,0);}finally{sql.close();}});
 test('Selection UI remains opt-in, searchable, uses textContent and browser script parses',async()=>{const page=await clientReviewPage(new Request(origin+'/client-review')).text();assert.match(page,/Choose dishes from the shared catalogue/);assert.match(page,/Array.isArray\(model.catalogue\)/);assert.match(page,/function collectSelection/);assert.doesNotThrow(()=>new Function(page.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]));});
+
+test('Final-menu revision review uses narrow two-secret portal and rejects stale or forbidden invitations',async()=>{
+ const {sql,db}=fixture();
+ try{
+  const saved=JSON.parse(sql.prepare('SELECT event_json FROM ms_events').get().event_json),pin=makePin({ok:true,sourceRevision:3,revision:4,saved:saved.draft},3);
+  const payload=JSON.parse(sql.prepare('SELECT payload FROM ops_event_sheet').get().payload);payload[PIN]=pin;
+  sql.prepare("UPDATE ops_event_sheet SET status='Final',revision=4,planner_approved_at=1,client_approved_at=1,payload=?").run(JSON.stringify(payload));
+  saved.draft.sourceRevision=4;saved.draft.snapshot.items[0].allergens.push('Mustard');
+  sql.prepare('UPDATE ms_events SET revision=5,event_json=?').run(JSON.stringify(saved));
+  sql.exec('CREATE TABLE weekly_planning_state(singleton INTEGER PRIMARY KEY,payload TEXT,revision INTEGER)');
+  sql.prepare('INSERT INTO weekly_planning_state VALUES(1,?,7)').run(JSON.stringify({events:[{id:'e1'}]}));
+  const issue=()=>manageClientReview(new Request(origin+'/api/ops/client-review/e1',{method:'POST',body:JSON.stringify({action:'create-revision',sheetRevision:4,menuRevision:5})}),db,'e1','actor',{authorizedPlanningRevision:7});
+  assert.equal((await manage(db,{action:'create',sheetRevision:4,menuRevision:5})).status,409);
+  const result=await issue();assert.equal(result.status,200);
+  const j=await result.json(),link={token:new URL(j.url).hash.slice(1),accessCode:j.accessCode};
+  const view=await api(db,link,{action:'view'});assert.equal(view.status,200);
+  const model=await view.json();assert.equal(model.revisionReview,true);assert.deepEqual(model.event.sessions,[]);assert.ok(model.menu[0].dishes[0].declared.includes('Mustard'));
+  assert.equal(model.portal,undefined);assert.equal(model.catalogue,undefined);assert.equal(model.drinks,undefined);assert.doesNotMatch(JSON.stringify(model),/secret phone|secret finance|secret supplier/);
+  assert.equal((await api(db,{...link,accessCode:'0'.repeat(32)},{action:'view'})).status,404);
+  assert.equal((await api(db,link,{...answer,sheetRevision:4,menuRevision:5,proposals:{guestCounts:[{sessionIndex:0,guests:200}]}})).status,400);
+  assert.equal((await api(db,link,{...answer,sheetRevision:4,menuRevision:5})).status,200);
+  const receipt=JSON.parse(sql.prepare('SELECT design_json FROM ms_design_submissions').get().design_json);assert.equal(receipt.revisionReview,true);assert.equal(receipt.decision,'accept');
+  assert.equal(sql.prepare('SELECT revision FROM ops_event_sheet').get().revision,4);
+  sql.exec('UPDATE ms_events SET revision=6');assert.equal((await api(db,link,{action:'view'})).status,404);
+  sql.prepare('UPDATE weekly_planning_state SET payload=?').run(JSON.stringify({events:[{id:'e1',clientPortalSettings:{revision:1,permissions:{food:'hidden'}}}]}));
+  assert.equal((await issue()).status,409);
+ }finally{sql.close();}
+});
