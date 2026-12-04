@@ -7,9 +7,12 @@ export function kitchenAgencyOptions(teams=[]){
 export function chefProfiles(staffRecords=[]){
  return staffRecords.filter(r=>r.role==="Chef"&&!r.agencyId&&!r.agency&&typeof r.id==="string"&&r.id&&typeof r.name==="string"&&r.name.trim()).map(r=>({id:r.id,name:r.name}));
 }
-export function cleanKitchenStaffing(input,teams=[],staffRecords=[]){
+export function porterProfiles(staffRecords=[]){
+ return staffRecords.filter(r=>r.role==="Kitchen Porter"&&!r.agencyId&&!r.agency&&r.id&&r.name).map(r=>({id:r.id,name:r.name}));
+}
+export function cleanKitchenStaffing(input,teams=[],staffRecords=[],previousRows=[]){
  if(!input||!Array.isArray(input.rows)||input.rows.length>100||!["draft","confirmed"].includes(input.status))throw Error("INVALID_KITCHEN_STAFFING");
- const ids=new Set(),assignedChefs=new Set(),profiles=chefProfiles(staffRecords);
+ const ids=new Set(),assignedChefs=new Set(),assignedPorters=new Set(),profiles=chefProfiles(staffRecords),porters=porterProfiles(staffRecords);
  const rows=input.rows.map(r=>{
   const id=str(r.id,64),role=r.role,agencyId=str(r.agencyId??"",64),name=str(r.name??"",90);
   if(!id||ids.has(id)||!KITCHEN_ROLES.includes(role)||agencyId===null||name===null||agencyId&&!teams.some(t=>t.id===agencyId&&Array.isArray(t.roles)&&t.roles.includes(role))||!Number.isSafeInteger(r.quantity)||r.quantity<1||r.quantity>1000)throw Error("INVALID_KITCHEN_STAFFING_ROW");
@@ -29,17 +32,16 @@ export function cleanKitchenStaffing(input,teams=[],staffRecords=[]){
    if(chefId)assignedChefs.add(chefId);
    return {id,...link,department:"kitchen",role,quantity:1,agencyId:"",chefId,name:matches[0]?.name||"",shift,payBasis:"shift",start,finish,plannedMinutes:null};
   }
-  const row={id,...link,department:"kitchen",role,quantity:r.quantity,agencyId,name,start,finish,payBasis:"hourly",breakMinutes:r.breakMinutes??0};
-  if(r.finishDayOffset!==undefined)row.finishDayOffset=r.finishDayOffset;
-  // Incomplete timings may be saved in draft, but never counted as zero confirmed hours.
-  let plannedMinutes=null;
-  if(row.start||row.finish||input.status==="confirmed"){
-   if(!row.start||!row.finish){if(input.status==="confirmed")throw Error("KITCHEN_TIMINGS_REQUIRED");}
-   else plannedMinutes=staffingMinutes(row);
+  const old=previousRows.find(x=>x.id===id&&x.role==="Kitchen Porter"&&x.payBasis==="hourly");
+  if(r.payBasis==="hourly"){
+   if(!old||JSON.stringify(r)!==JSON.stringify(old))throw Error("PORTER_LEGACY_CONVERSION_REQUIRED");
+   return old;
   }
-  if(!Number.isSafeInteger(row.breakMinutes)||row.breakMinutes<0||row.breakMinutes>1440)throw Error("INVALID_BREAK");
-  if(input.status==="confirmed"&&!agencyId&&!name)throw Error("KITCHEN_ASSIGNMENT_REQUIRED");
-  return {...row,plannedMinutes};
+  const shift=r.shift??"",porterId=str(r.porterId??"",64),matches=porters.filter(p=>p.id===porterId);
+  if(r.quantity!==1||porterId===null||porterId&&matches.length!==1||agencyId&&porterId||!["","Single","Double"].includes(shift)||input.status==="confirmed"&&(!shift||!agencyId&&!porterId))throw Error("PORTER_SHIFT_ASSIGNMENT_REQUIRED");
+  if(porterId&&assignedPorters.has(porterId))throw Error("DUPLICATE_PORTER_ASSIGNMENT");
+  if(porterId)assignedPorters.add(porterId);
+  return {id,...link,department:"kitchen",role,quantity:1,agencyId,porterId,name:matches[0]?.name||name,shift,payBasis:"shift",start:"",finish:"",plannedMinutes:null};
  });
  return {rows,status:input.status};
 }
@@ -64,6 +66,11 @@ export function chefShiftCost(row,teams=[],staffRecords=[]){
  // Missing legacy rates may be stored as zero. Flag for review, never substitute agency rates.
  const value=Number(raw),ratePence=raw==null||raw===""||!Number.isFinite(value)||value<=0?null:Math.round(value*100);
  return {payBasis:"shift",shift,plannedMinutes:null,ratePence,totalPence:Number.isSafeInteger(ratePence)?ratePence:null,chefName:named.length===1?named[0].name:row.name||"",profileReviewRequired:!!row.agencyId||row.quantity!==1||named.length!==1};
+}
+export function porterShiftProfile(row,teams=[],staffRecords=[]){
+ if(row.agencyId){const matches=teams.filter(t=>t.id===row.agencyId&&t.roles?.includes("Kitchen Porter"));return matches.length===1?{name:matches[0].name,singleShiftRate:matches[0].porterSingleShiftRate,doubleShiftRate:matches[0].porterDoubleShiftRate}:null;}
+ const matches=staffRecords.filter(p=>p.id===row.porterId&&p.role==="Kitchen Porter"&&!p.agency&&!p.agencyId);
+ return matches.length===1?matches[0]:null;
 }
 export function financeStaffingProjection(event,kitchenPlan,teams=[],staffRecords=[],people=[]){
  const s=event.staffing||{},withoutKitchen=obj=>Object.fromEntries(Object.entries(obj||{}).filter(([k])=>!KITCHEN_ROLES.includes(k)));

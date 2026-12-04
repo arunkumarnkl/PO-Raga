@@ -843,7 +843,7 @@ function emailStaffingPlan(){
 
 function viewFinanceRates(){
  if(!["Finance","OPM"].includes(role)||rights.staffView===false)return;
- show("Staffing rates · read only",table(["Agency","Hourly rate","Chef single shift","Chef double shift"],state.teams.map(x=>"<tr>"+td(html(x.name))+td(displayMoney(x.hourlyRate))+td(displayMoney(x.chefSingleShiftRate))+td(displayMoney(x.chefDoubleShiftRate))+"</tr>").join("")||empty("No agency rates saved.",4))+"<h3>Independent staff / manager rates</h3>"+table(["Contact","Agency","Role","Hourly","Single shift","Double shift"],
+ show("Staffing rates · read only",table(["Agency","Hourly rate","Porter single shift","Porter double shift"],state.teams.map(x=>"<tr>"+td(html(x.name))+td(displayMoney(x.hourlyRate))+td(displayMoney(x.porterSingleShiftRate))+td(displayMoney(x.porterDoubleShiftRate))+"</tr>").join("")||empty("No agency rates saved.",4))+"<h3>Independent staff / manager rates</h3>"+table(["Contact","Agency","Role","Hourly","Single shift","Double shift"],
   state.staffRecords.map(x=>`<tr>${td(html(x.name))}${td(html(x.agency||byId(state.teams,x.agencyId)?.name||"—"))}${td(html(x.role))}${td(displayMoney(x.rate))}${td(displayMoney(x.singleShiftRate))}${td(displayMoney(x.doubleShiftRate))}</tr>`).join("")||empty("No staffing rates saved.",6)));
 }
 function visiblePlanEvents(periodEvents){
@@ -1745,8 +1745,8 @@ function registerEdit(kind,id){
     field("agencyName","Agency name",team.name,"text",'maxlength="90"')+
     field("mailGroup","Agency email group (To)",team.mailGroup||"","text",'maxlength="2550" placeholder="bookings@example.com"')+
     field("agencyHourly","Agency hourly rate (£)",team.hourlyRate??"","number",'min="0" step=".01"')+
-    field("chefSingle","Chef single shift (£)",team.chefSingleShiftRate??"","number",'min="0" step=".01"')+
-    field("chefDouble","Chef double shift (£)",team.chefDoubleShiftRate??"","number",'min="0" step=".01"')+
+    field("porterSingle","Kitchen Porter single shift (£)",team.porterSingleShiftRate??"","number",'min="0" step=".01"')+
+    field("porterDouble","Kitchen Porter double shift (£)",team.porterDoubleShiftRate??"","number",'min="0" step=".01"')+
     `<fieldset><legend>Roles supplied</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${team.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset>`+
     `<h4>Named agency Event Managers</h4><div id="agency-manager-rows">${(team.managerProfiles||[]).map(agencyManagerRow).join("")}</div>${button("+ Add agency Event Manager","add-agency-manager")}<p class="muted">Only named Event Managers are recorded here. Do not create individual records for other agency workers.</p></div>`+
     `<div data-contact-kind="Independent">`+
@@ -1755,8 +1755,8 @@ function registerEdit(kind,id){
     select("plannerContactId","Linked Planner contact (Planner profiles only)",[["","Select contact"],...lookup(state.people)],person.plannerContactId||"")+
     field("phone","Phone",person.phone||"","tel",'maxlength="35"')+field("email","Email",person.email||"","email",'maxlength="254"')+
     field("rate","Hourly pay rate · £",person.rate,"number",'min="0" step=".01"')+
-    field("single","Planner / Manager / Chef single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
-    field("double","Planner / Manager / Chef double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
+    field("single","Planner / Manager / Chef / Porter single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
+    field("double","Planner / Manager / Chef / Porter double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
     `</div>`;
   form(isNew?"Add staffing contact":"Edit staffing contact",`<div class="contact-compact">${content}</div>`,f=>{
     const type=val(f,"contactType");
@@ -1767,7 +1767,7 @@ function registerEdit(kind,id){
          singleShiftRate:Number(f.getAll("agencyManagerSingle")[i]||0),doubleShiftRate:Number(f.getAll("agencyManagerDouble")[i]||0)
        })).filter(m=>m.name);
        if(new Set(profiles.map(m=>M.norm(m.name))).size!==profiles.length)throw Error("Use distinct Event Manager names for this agency.");
-       Object.assign(team,{name,mailGroup:val(f,"mailGroup"),hourlyRate:val(f,"agencyHourly"),chefSingleShiftRate:val(f,"chefSingle"),chefDoubleShiftRate:val(f,"chefDouble"),roles:[...new Set([...f.getAll("agencyRole"),...(profiles.length?["Event Manager"]:[])])],managerProfiles:profiles});
+       Object.assign(team,{name,mailGroup:val(f,"mailGroup"),hourlyRate:val(f,"agencyHourly"),porterSingleShiftRate:val(f,"porterSingle"),porterDoubleShiftRate:val(f,"porterDouble"),roles:[...new Set([...f.getAll("agencyRole"),...(profiles.length?["Event Manager"]:[])])],managerProfiles:profiles});
       if(!oldTeam)state.teams.push(team);
     }else{
       const name=val(f,"staffName");if(!name)throw Error("Enter a staff name.");

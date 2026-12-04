@@ -106,8 +106,8 @@ export function kitchenMailSections(ev,plan,staffingState,venue,masters){
    if(profiles.length!==1||!["Single","Double"].includes(r.shift)){warnings.push("Named Chef or shift requires review.");continue;}
    id="chef:"+r.chefId;row={role:"Chef · "+profiles[0].name+" ("+r.shift+" shift)",count:1,line:"Chef · "+profiles[0].name+" · "+r.shift+" shift"};
   }else if(r.role==="Kitchen Porter"&&r.agencyId){
-   if(!r.start||!r.finish||!staffingState.teams.some(t=>t.id===r.agencyId&&t.roles?.includes("Kitchen Porter"))){warnings.push("Porter agency or timings require review.");continue;}
-   id=r.agencyId;row={role:"Kitchen Porter",count:r.quantity,start:r.start,end:r.finish,line:"Kitchen Porter "+r.quantity+" · Reporting "+r.start+" · Finish "+r.finish};
+   if((r.payBasis==="shift"?!["Single","Double"].includes(r.shift):!r.start||!r.finish)||!staffingState.teams.some(t=>t.id===r.agencyId&&t.roles?.includes("Kitchen Porter"))){warnings.push("Porter agency or timings require review.");continue;}
+   id=r.agencyId;row=r.payBasis==="shift"?{role:"Kitchen Porter · "+r.shift+" shift",count:r.quantity,line:"Kitchen Porter "+r.quantity+" · "+r.shift+" shift"}:{role:"Kitchen Porter",count:r.quantity,start:r.start,end:r.finish,line:"Kitchen Porter "+r.quantity+" · Reporting "+r.start+" · Finish "+r.finish};
   }else continue;
   const section=sections.get(id)||{title,details,rows:[]};section.rows.push(row);sections.set(id,section);
  }

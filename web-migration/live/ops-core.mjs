@@ -11,7 +11,7 @@ import {pettyCashRoute} from "./review22-petty-cash.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
 import {planningMailRoute,notifyKitchenAmendments} from "./planning-mail.mjs";
-import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
+import {chefProfiles,porterProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
@@ -350,14 +350,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,eventId,...view,basis,editable:!finalise,record:{revision:(stored?.revision||0)+1,status,stale:false,...JSON.parse(payload)}});
   }
   if(method==="GET"){
-   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[]),chefs:chefProfiles(found.data.staffRecords||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
+   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[]),chefs:chefProfiles(found.data.staffRecords||[]),porters:porterProfiles(found.data.staffRecords||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!kitchenView||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);
   if(row?.status==="finance_finalised")return fail("STAFFING_FINANCE_FINALISED",409);
   const input=await body(request);
   if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(row?.revision||0)||input.planningRevision!==found.planningRevision)return fail("REVISION_CONFLICT",409);
-  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[],found.data.staffRecords||[]);validateKitchenExtraAllocations(cleaned.rows,plan?.rows,financeKitchenDemand,cleaned.status);}catch(e){return fail(e.message);}
+  let cleaned;try{cleaned=cleanKitchenStaffing(input,found.data.teams||[],found.data.staffRecords||[],plan?.rows||[]);validateKitchenExtraAllocations(cleaned.rows,plan?.rows,financeKitchenDemand,cleaned.status);}catch(e){return fail(e.message);}
   const legacyAcknowledged=hasLegacyKitchenStaffing(legacy)?input.legacyAcknowledged===true:false;
   if(hasLegacyKitchenStaffing(legacy)&&!legacyAcknowledged&&cleaned.status==="confirmed")return fail("LEGACY_KITCHEN_REVIEW_REQUIRED",409);
   const payload=JSON.stringify({rows:cleaned.rows,legacyAcknowledged});

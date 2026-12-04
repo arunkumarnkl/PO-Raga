@@ -5,10 +5,10 @@ import {can,defaults,normalizePermissions} from "../public/permissions.mjs";
 const profiles=[{id:"c1",role:"Chef",name:"Sample Chef",singleShiftRate:120,doubleShiftRate:210},{id:"c2",role:"Chef",name:"Another Chef",singleShiftRate:150,doubleShiftRate:240},{id:"bad",role:"Chef",name:"Agency Chef",agencyId:"a"}];
 const teams=[{id:"a",roles:["Chef","Kitchen Porter"],chefSingleShiftRate:999,chefDoubleShiftRate:999},{id:"floor",roles:["Floor waiter"]}];
 const chef={id:"row",role:"Chef",quantity:1,chefId:"c1",agencyId:"",shift:"Double"};
-const porter={id:"p",role:"Kitchen Porter",quantity:2,agencyId:"a",start:"18:00",finish:"01:00",breakMinutes:30};
+const porter={id:"p",role:"Kitchen Porter",quantity:1,agencyId:"a",shift:"Single",payBasis:"shift"};
 const clean=rows=>cleanKitchenStaffing({status:"confirmed",rows},teams,profiles).rows;
-test("named Chef has fixed shift pay and only Kitchen Porter calculates hours",()=>{
- assert.equal(clean([chef])[0].plannedMinutes,null);assert.equal(clean([chef])[0].name,"Sample Chef");assert.equal(clean([porter])[0].plannedMinutes,780);
+test("Chef and Kitchen Porter both use fixed shifts",()=>{
+ assert.equal(clean([chef])[0].plannedMinutes,null);assert.equal(clean([chef])[0].name,"Sample Chef");assert.equal(clean([porter])[0].plannedMinutes,null);assert.equal(clean([porter])[0].payBasis,"shift");assert.throws(()=>clean([{...porter,quantity:2}]));
  assert.throws(()=>clean([{...chef,shift:""}]));assert.throws(()=>clean([{...chef,role:"Floor waiter"}]));assert.throws(()=>clean([{...porter,agencyId:"floor"}]));
 });
 test("only independent named profiles can be assigned once per event",()=>{

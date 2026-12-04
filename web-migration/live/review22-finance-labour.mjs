@@ -1,6 +1,6 @@
 // Finance-only projection. Existing planning allocations are not actual attendance.
 import {staffingMinutes} from "./review22-domain.mjs";
-import {financeStaffingProjection} from "./review22-staffing.mjs";
+import {financeStaffingProjection,porterShiftProfile} from "./review22-staffing.mjs";
 const pence=v=>v==null||v===""||!Number.isFinite(Number(v))||Number(v)<=0?null:Math.round(Number(v)*100);
 const canonical=r=>r==="Bartender"?"Bar staff":r;
 const qty=n=>Number.isSafeInteger(Number(n))&&Number(n)>0?Number(n):0;
@@ -53,7 +53,11 @@ export function financeLabourView(event,kitchenPlan,teams=[],staffRecords=[],peo
  for(const r of projected.kitchen?.rows||[]){
   if(!linked(r,r.role,qty(r.quantity)))continue;
   if(r.role==="Chef")fixed("kitchen","Chef",r.chefName||r.name||"Unassigned Chef",r.shift,r.ratePence,r.totalPence,r.quantity,staffRecords.filter(p=>p.id===r.chefId&&p.role==="Chef"&&!p.agency&&!p.agencyId).length===1?staffRecords.find(p=>p.id===r.chefId&&p.role==="Chef"&&!p.agency&&!p.agencyId):null,tag(r));
-  else if(r.role==="Kitchen Porter")hourly("kitchen",r.role,r,r.agencyId||"");
+  else if(r.role==="Kitchen Porter"&&r.payBasis==="shift"){
+   const profile=porterShiftProfile(r,teams,staffRecords),shift=["Single","Double"].includes(r.shift)?r.shift:null;
+   const rate=shift?pence(profile?.[shift==="Single"?"singleShiftRate":"doubleShiftRate"]):null;
+   fixed("kitchen",r.role,[profile?.name,r.agencyId?r.name:""].filter(Boolean).join(" · ")||r.name||"Unassigned Porter",shift,rate,qty(r.quantity)===1?rate:null,r.quantity,profile,tag(r));
+  }else if(r.role==="Kitchen Porter")hourly("kitchen",r.role,r,r.agencyId||"");
  }
  for(const x of approved)if((linkedCounts.get(x.extraId)||0)!==x.quantity)warnings.push(x.name+" · approved Finance staff quantity not fully allocated.");
  if(projected.legacyReviewRequired)warnings.push("Legacy Kitchen allocations require reconciliation; excluded from totals.");
