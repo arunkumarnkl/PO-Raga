@@ -52,6 +52,7 @@ import {readMenuDraft,readEditableMenuDraft,writeMenuDraft} from "./menu-saved-d
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
 import {menuExportResponse} from "./menu-approved-export.mjs";
 import {currentAllergenRoute,allergenPrintDepartments,attachAllergenReprints} from "./menu-allergen-revisions.mjs";
+import {menuChangeRoute,attachMenuChangeNotices} from "./menu-change-approval.mjs";
 import {serverMenuOriginAllowed,eventArtworkStorageEnabled,clientCollaborationEnabled,productionPrintEnabled} from "./public/menu-staging-origin.mjs";
 import {manageClientReview} from "./menu-client-review.mjs";
 import {eventPortalSettings} from "./client-portal-model.mjs";
@@ -829,7 +830,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const departments=allergenPrintDepartments(session,access,kitchen,permitted);
    const notices=await attachHandoverNotices(db,permittedEvents);
    let eventsWithPrints=notices;try{eventsWithPrints=await attachAllergenReprints(db,notices,maps,departments);}catch{if(departments.length)return reply({ok:true,events:notices,allergenPrintReviewUnavailable:true});}
-   return reply({ok:true,events:eventsWithPrints});
+   return reply({ok:true,events:await attachMenuChangeNotices(db,eventsWithPrints,maps)});
   }
   if(method!=="POST"||!id)return fail("METHOD_NOT_ALLOWED",405);
   const event=visible[0];if(!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);
@@ -1313,6 +1314,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const found=await eventContext(db,session,access,clientReviewPath[1],false);
   if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
   return manageClientReview(request,db,clientReviewPath[1],session.id,{canEditPlanning:permitted(session,"planning","edit"),authorizedPlanningRevision:found.planningRevision,artworkBucket:eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null});
+ }
+ // A final menu change is a revision-scoped proposal; only existing assigned editors may record approval or verified client acceptance.
+ const menuChangePath=path.match(/^\/api\/ops\/menu-change\/([a-z0-9][a-z0-9-]{0,63})$/i);
+ if(menuChangePath){
+  const found=await eventContext(db,session,access,menuChangePath[1],false);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
+  const result=await menuChangeRoute(request,db,{event:found.event,planningRevision:found.planningRevision,actor:session.id});
+  return reply(result,result.status||200);
  }
  // Current allergen document is independent of approval. No broadening of event access.
  const currentAllergens=path.match(/^\/api\/ops\/menu-allergens\/([a-z0-9][a-z0-9-]{0,63})$/i);
