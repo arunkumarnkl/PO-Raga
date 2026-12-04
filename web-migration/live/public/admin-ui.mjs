@@ -73,7 +73,7 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
   original=doc.guides.find(g=>String(g.ingredient_id)===row.id&&g.meal===meal)||null;
   revision=Number(original?.revision||0);
   $("admin-hybrid-title").textContent="Edit · "+row.name+" · "+meal;
-  $("admin-hybrid-meta").textContent="ID "+row.id+" · Supplier "+row.source+" · Case size "+row.caseSize+" · Unit "+row.unit+" · Yield "+row.yield;
+  $("admin-hybrid-meta").textContent="Supplier "+row.source+" · Case size "+row.caseSize+" · Unit "+row.unit+" · Yield "+row.yield;
   $("admin-hybrid-method").value=original?.method||"per_guest";
   $("admin-hybrid-rate").value=String(original?.rate||0);
   $("admin-hybrid-fixed").value=String(original?.fixed_units||0);
@@ -619,7 +619,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     }
     if(activeTab==="formulas")await refreshGrid();
     status(syncMessage);
-   }catch(e){status("Save failed: "+(e.message==="DUPLICATE_WAREHOUSE_PRODUCT"?"That warehouse product already exists. Match to its existing SKU.":e.message),true);}finally{save.disabled=false;}
+   }catch(e){status("Save failed: "+(e.message==="DUPLICATE_WAREHOUSE_PRODUCT"?"That warehouse product already exists. Match to the existing product.":e.message),true);}finally{save.disabled=false;}
   });
   const cancel=el("button","Cancel");cancel.type="button";cancel.className="secondary";cancel.addEventListener("click",close);
   buttons.append(save,cancel);
