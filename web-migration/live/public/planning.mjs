@@ -2003,7 +2003,7 @@ function cclgFormulaSettings(){
  ${field("min","Minimum",selected.min,"number",'required min="0" max="1000000" step="1"')}</div>
  <h3>Current vs proposed</h3><p class="muted">Compare both hall quantities using the current calculation engine. A minimum protects small events; pack quantities round the result up to whole crates.</p><div class="tools formula-fields">${field("mainGuests","Main hall guests",180,"number",'min="0" max="10000" required')}${field("mainTables","Main hall tables",18,"number",'min="0" max="10000" required')}
  ${field("otherGuests","Second hall guests",50,"number",'min="0" max="10000" required')}${field("otherTables","Second hall tables",5,"number",'min="0" max="10000" required')}</div>
- ${cclgItems[item][0]==="Glass Ware"?select("samplePack","Glass SKU",[["","Show loose quantities"],...(state.glassProducts||[]).filter(p=>p.pack>0).map(p=>[String(p.pack),p.name+" · "+p.pack+"/crate"])],""):""}
+ ${cclgItems[item][0]==="Glass Ware"?select("samplePack","Glass type",[["","Show loose quantities"],...(state.glassProducts||[]).filter(p=>p.pack>0).map(p=>[String(p.pack),p.name+" · "+p.pack+"/crate"])],""):""}
  <div id="cclg-formula-result" aria-live="polite"></div><div class="actions"><button class="primary">Save formula</button>${state.cclgRules?.[formulaKey()]?button("Restore built-in","cclg-rule-reset"):""}</div>
  <p class="muted">Rules apply to new calculations. Saved PO quantities stay unchanged until reviewed and saved again.</p></form></section></div>`;
 }
