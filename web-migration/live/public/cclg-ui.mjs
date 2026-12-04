@@ -5,19 +5,8 @@ import "./planning-engine.mjs";
 import {financeCustomDeliveries,cleanFinanceCustomLines,hallRouteDecision,routedHallDeliveries,cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument,isWarehouseBlueRoute,thaliTypes,defaultKatoriPerThali} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(values,current)=>values.map(([value,label,disabled])=>`<option value="${esc(value)}"${value===current?" selected":""}${disabled?" disabled":""}>${esc(label)}</option>`).join("");
-// Display labels only; option values remain the exact linked master IDs.
-export function cclgVariantLabel(product,baseName=""){
- const name=String(product?.name||"").trim();
- const variant=String(product?.variant||product?.variety||"").trim();
- if(variant)return variant;
- const parts=name.split(/\s+[-–—]\s+/);
- if(parts.length>1)return parts.slice(1).join(" – ");
- const base=String(baseName||"").trim();
- if(!name||name.toLowerCase()===base.toLowerCase())return "Regular";
- if(base&&name.toLowerCase().startsWith(base.toLowerCase()+" "))return name.slice(base.length).trim()||"Regular";
- // Legacy catalogue names may identify a distinct type without a variant field.
- return name;
-}
+import {cclgVariantLabel,defaultCCLGVariant,cclgRouteAvailable,cclgRouteLabel} from "./cclg-variant-selection.mjs";
+export {cclgVariantLabel} from "./cclg-variant-selection.mjs";
 const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/champagne|flute/i,/lassi/i,/coupe/i,/rock/i,/mule/i,/hurricane/i,/sling/i,/martini/i,/whisk/i,/shot/i,/pint/i];
 const stages=["Event setup","Service choices","Edit quantities","Review & save"];
 const categories=["Cutlery","Crockery","Linen","Glass Ware","Service Gears","Coffee/Tea","Furniture","Ice","Warehouse"];
@@ -36,7 +25,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  }
  const serviceType=linen?"LINEN":furniture?"FURNITURE":ice?"ICE":"CCLG";
  const supplierNames=[...new Set((suppliers||[]).filter(v=>(v.types||v.routing||[v.type]).includes(serviceType)||(linen&&(v.types||v.routing||[v.type]).includes("CCLG"))).map(v=>String(v.name||"").trim()).filter(v=>v&&v!==unitRoute&&v!==venueRoute&&!/^suppliers?$/i.test(v)))];
- const routeLabel=v=>[unitRoute,"Warehouse-ALC","Raga-Unit","Unit","Warehouse"].includes(v)?"Raga-Unit":v;
+ const routeLabel=cclgRouteLabel;
  const allowVenueSource=ice||!isDryHire(venue);
  const sourceList=[unitRoute,...supplierNames,...(allowVenueSource?[venueRoute]:[])];
  for(const s of sessions){
@@ -51,13 +40,12 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const mapped=id=>productLinks[id]||null;
  const explicitReview=new Set(["C100b","G101","G102","G104","G106","G112","IC10"]);
  const assignedGlassSkus=new Set();
- for(const [id,[category]] of rows){
+ for(const [id,[category,name]] of rows){
   const line=order.lines[id];
   if(line.autoRoute===undefined&&!line.source)line.autoRoute=true;
   if(mapped(id)){
    const candidates=mapped(id);
-   if(!line.sku&&candidates.length===1&&!explicitReview.has(id))
-    line.sku=candidates[0].id;
+   if(!line.sku)line.sku=defaultCCLGVariant(candidates,name,{savedVariety:line.variety,allowSingle:!explicitReview.has(id)});
    continue;
   }
   if(category==="Glass Ware"){
@@ -127,7 +115,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const availableFor=(id,product,glass,typed)=>locations?(glass?product?.locations||[]:(typed||mapped(id))&&product?.locations?product.locations:locations[id]||[]):sourceList;
  const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(allowVenueSource&&route===venueRoute?[venueRoute]:[]),...(!line.autoRoute&&line.source&&!sourceList.includes(line.source)?[line.source]:[])])]
   .filter(v=>allowVenueSource||v!==venueRoute)
-  .map(v=>[v,sourceList.includes(v)?routeLabel(v):"Saved route · review required",!sourceList.includes(v)||available.length>0&&!available.includes(v)&&v!==route&&v!==venueRoute]);
+  .map(v=>[v,sourceList.includes(v)?routeLabel(v):"Saved route · review required",!sourceList.includes(v)||available.length>0&&!cclgRouteAvailable(available,v)&&v!==route&&v!==venueRoute]);
  const automaticChoice=route=>[auto,"Auto · "+(route&&!sourceList.includes(route)?"Review supplier":routeLabel(route||"Split by hall"))];
  const sourceForHall=(id,line,h)=>line.autoRoute?autoRouteForHall(id,line,h):line.source;
  const externalSummary=(deliveries,glass,pack,active)=>{const external=deliveries.filter(d=>d.source!==venueRoute);if(external.some(d=>d.order===null))return "Confirm crate size";return !external.length?(active?"Venue provided":"—"):external.reduce((n,d)=>n+(d.order||0),0)+(glass?(pack>1?" crates":" each"):"")+(deliveries.some(d=>d.source===venueRoute)?" + venue":"");};
@@ -137,8 +125,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   if(product.requiresCrateConfirmation)
    issues.add("Confirm glassware crate size in Products: "+product.name);
   if(product.requiresAvailability&&deliveries.some(d=>
-   d.source!==venueRoute&&!product.locations.includes(d.source)))
-   issues.add("Confirm product availability in Products: "+product.name);
+   d.source!==venueRoute&&!cclgRouteAvailable(product.locations,d.source)))
+   issues.add("Confirm product availability in Products: "+product.name+" · "+[...new Set(deliveries.filter(d=>d.qty>0&&d.source!==venueRoute&&!cclgRouteAvailable(product.locations,d.source)).map(d=>routeLabel(d.source)))].join(", ")+". Select an available route or update the product location.");
  }
  function calculate(includeRows=true){
   const output=[],groups=new Map(),issues=new Set();
