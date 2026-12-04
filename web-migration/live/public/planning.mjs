@@ -508,7 +508,7 @@ function po(e,{applyLatest=false}={}){
   location.href="/?"+query.toString();
 }
 const stockQty=n=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:3}).format(n);
-const sourceLabel=source=>source==="Unit"?"Warehouse":source==="warehouse-alc"?"Warehouse-ALC":source.startsWith("vendor:")?state.suppliers.find(v=>v.id==="vendor-"+source.slice(7))?.name||source:source;
+const sourceLabel=source=>source==="Unit"||source==="warehouse-alc"||source==="Warehouse / Unit"?"Raga-Unit":source.startsWith("vendor:")?state.suppliers.find(v=>v.id==="vendor-"+source.slice(7))?.name||source:source;
 function stockTable(p,rows,{editable=true,eventIds=null,actions=false,compact=false}={}){
   const es=E.eventList(state,p).filter(e=>(!eventIds||eventIds.has(e.id))&&(actions||rows.some(r=>r.eventNeeds[e.id])));
   const heads=["Item",...es.map(e=>{
@@ -1176,8 +1176,8 @@ function bookingV2(e,k) {
   const b=e.bookings[k];if(!b)return;
   const type=M.supplierType(k), title=`${k==="CCG"?"CCLG PO":k} · ${eventLabel(e)}`, profile=profileHTML(E.venueFor(state,e));
   const explicit=b.userSet||b.status!=="Not required",current=explicit?b.status:M.bookingDefault(state,e,k);
-  const note=k==="Furniture"?"Furniture uses a separate supplier and PO. Dry Hire venues do not provide CCLG or furniture.":k==="Linen"?"Linen uses the assigned CCLG supplier by default but keeps its own PO status. Change supplier to override.":k==="Ice"?"Choose Warehouse / Unit, Venue provided or an ICE supplier. Unit ice is dispatched without a warehouse stock count.":"Check the venue facilities and select the CCLG supplier.";
-  const choices=[["","No supplier"],...(k==="Ice"?[["Warehouse / Unit","Warehouse / Unit"],["Venue provided","Venue provided"]]:[]),...(k==="Linen"?[["__inherit__","Use CCLG supplier (default)"]]:[]),...M.contactsFor(state,type).map(x=>[x.name,x.name])];
+  const note=k==="Furniture"?"Furniture uses a separate supplier and PO. Dry Hire venues do not provide CCLG or furniture.":k==="Linen"?"Linen uses the assigned CCLG supplier by default but keeps its own PO status. Change supplier to override.":k==="Ice"?"Choose Raga-Unit, Venue provided or an ICE supplier. Unit ice is dispatched without a warehouse stock count.":"Check the venue facilities and select the CCLG supplier.";
+  const choices=[["","No supplier"],...(k==="Ice"?[["Warehouse / Unit","Raga-Unit"],["Venue provided","Venue provided"]]:[]),...(k==="Linen"?[["__inherit__","Use CCLG supplier (default)"]]:[]),...M.contactsFor(state,type).map(x=>[x.name,x.name])];
   if(b.supplier&&!choices.some(x=>x[0]===b.supplier))choices.push([b.supplier,b.supplier+" (saved)"]);
   if(!canEditEvent(e)){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}<p>${html(note)}</p>`);return;}
   const unitBody=k==="CCG"&&allowed("unit:manage")&&(e.cclg?.finalised||e.cclg?.deliveries?.length)?'<p class="notice">This event’s Unit items come from its saved CCLG PO. Edit the CCLG PO to update the dispatch list.</p>':k==="CCG"&&allowed("unit:manage")?`<h3>CCLG items to send from Unit</h3><div id="ccg-entries">${(e.ccgUnit||[]).map(extraRow).join("")}</div>${button("+ Add Unit item","add-ccg-unit")}`:"";
@@ -1804,7 +1804,7 @@ function printWeeklyPO(only=null){
     const printRows=rows=>Object.entries(Object.groupBy(rows,x=>E.stockCategory(x.item.category))).map(([group,items])=>
       `<tr class="section"><td colspan="3">${html(group)}</td></tr>`+
       items.map(x=>`<tr>${td(html(x.item.name))}${td(html(x.qty),"num")}${td(html(units(x.item)))}</tr>`).join("")).join("");
-    return `<section class="print-page"><h2>${html(eventLabel(e))}</h2><p>${html(dateText(e.date,true))} · ${html(e.po.number)} · Revision ${e.po.revision} · ${html(e.po.status)}</p><p>Weekly internal copy. Use the linked PO for supplier-ready documents.</p>${Object.entries(by).map(([source,rows])=>`<h3>${html(source==="Unit"?"Warehouse / Unit":source==="Supplier"?"Champers":source)}</h3>${table(["Item","Qty","Unit"],printRows(rows))}`).join("")}</section>`;
+    return `<section class="print-page"><h2>${html(eventLabel(e))}</h2><p>${html(dateText(e.date,true))} · ${html(e.po.number)} · Revision ${e.po.revision} · ${html(e.po.status)}</p><p>Weekly internal copy. Use the linked PO for supplier-ready documents.</p>${Object.entries(by).map(([source,rows])=>`<h3>${html(source==="Unit"||source==="warehouse-alc"?"Raga-Unit":source==="Supplier"?"Champers":source)}</h3>${table(["Item","Qty","Unit"],printRows(rows))}`).join("")}</section>`;
   }).join("");
   window.print();
 }
