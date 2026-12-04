@@ -213,7 +213,7 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
   return json({ok:true,message:'Bride & Groom logo updated in Menu Studio. Review the menu designs before approval.',menuRevision:model.menuRevision+1});
  }
  if(x?.action==='apply-food'){
-  if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!int(x.sheetRevision)||!int(x.menuRevision)||x.confirm!==true||x.declarationsReviewed!==true)return error('INVALID_CLIENT_REQUEST',400);
+  if(typeof x.receiptId!=='string'||!x.receiptId.startsWith(prefix)||!int(x.sheetRevision)||!int(x.menuRevision)||x.confirm!==true)return error('INVALID_CLIENT_REQUEST',400);
   const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
   let model;try{model=reviewProjection(row);}catch{return error('CLIENT_REVIEW_STALE');}
   if(model.sheetRevision!==x.sheetRevision||model.menuRevision!==x.menuRevision||JSON.parse(row.sheet_payload).proMenuApproval)return error('CLIENT_REVIEW_STALE');

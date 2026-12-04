@@ -15,7 +15,7 @@ function fixture(){const sql=new DatabaseSync(':memory:');sql.exec(`CREATE TABLE
  }
  const draft=normalizeSavedDraft({sourceRevision:3,snapshot:{format:'ragasaan-event-v2',title:'Test',venue:'Venue',date,sessions:[{id:'dinner',name:'Dinner',serviceMode:'Buffet'}],items:[{id:'d1',name:'Paneer',sessionId:'dinner',menuCourse:'Other',allergens:['Milk'],mayContain:['Nuts'],dietaryType:'vegetarian'}]},designs:{}});
  sql.prepare('INSERT INTO ops_event_sheet VALUES(?,?,?,?,NULL,NULL)').run('e1',3,'Draft',JSON.stringify({eventInfo:{sessions:[{name:'Dinner',pax:120,hall:'Main'}],dayPhone:'secret phone'},financeNotes:'secret finance',supplierNotes:'secret supplier'}));sql.prepare('INSERT INTO ms_events VALUES(?,?,?,?,?,?)').run('unified-draft:e1','e1',date,'draft',JSON.stringify({kind:DRAFT_KIND,draft}),4);
- const db={prepare(q){const s=sql.prepare(q);return {all:async()=>({results:s.all()}),bind(...a){return {first:async()=>s.get(...a),run:async()=>({meta:s.run(...a)}),all:async()=>({results:s.all(...a)})}}}}};return {sql,db};}
+ const db={prepare(q){const s=sql.prepare(q);return {first:async()=>s.get(),all:async()=>({results:s.all()}),bind(...a){return {first:async()=>s.get(...a),run:async()=>({meta:s.run(...a)}),all:async()=>({results:s.all(...a)})}}}}};return {sql,db};}
 const manage=(db,x)=>manageClientReview(new Request(origin+'/api/ops/client-review/e1',{method:'POST',body:JSON.stringify(x)}),db,'e1','actor');
 const api=(db,invite,x,o=origin)=>clientReviewApi(new Request(origin+'/api/client-review',{method:'POST',headers:{Origin:o,'Content-Type':'application/json',Authorization:'Bearer '+(invite?.token??invite)},body:JSON.stringify({accessCode:invite?.accessCode,...x})}),db,origin);
 async function invite(db,shareCatalogue=false){const r=await manage(db,{action:'create',sheetRevision:3,menuRevision:4,...(shareCatalogue?{shareCatalogue}:{})});assert.equal(r.status,200);const j=await r.json();assert.match(j.accessCode,/^[a-f0-9]{4}(?:-[a-f0-9]{4}){7}$/);assert.ok(!j.url.includes(j.accessCode));return {token:new URL(j.url).hash.slice(1),accessCode:j.accessCode};}
@@ -65,8 +65,8 @@ test('Final-menu revision review uses narrow two-secret portal and rejects stale
   assert.equal((await api(db,link,{...answer,sheetRevision:4,menuRevision:5})).status,200);
   const receipt=JSON.parse(sql.prepare('SELECT design_json FROM ms_design_submissions').get().design_json);assert.equal(receipt.revisionReview,true);assert.equal(receipt.decision,'accept');
   assert.equal(sql.prepare('SELECT revision FROM ops_event_sheet').get().revision,4);
-  sql.exec('UPDATE ms_events SET revision=6');assert.equal((await api(db,link,{action:'view'})).status,404);
   sql.prepare('UPDATE weekly_planning_state SET payload=?').run(JSON.stringify({events:[{id:'e1',clientPortalSettings:{revision:1,permissions:{food:'hidden'}}}]}));
   assert.equal((await issue()).status,409);
+  sql.exec('UPDATE ms_events SET revision=6');assert.equal((await api(db,link,{action:'view'})).status,404);
  }finally{sql.close();}
 });
