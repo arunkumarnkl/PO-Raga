@@ -604,7 +604,12 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    const select=el("select");select.setAttribute("aria-label","Source for "+row.ingredient);select.className="po-row-source";select.dataset.poSource=row.id;
    if(row.routeParts?.length){select.disabled=true;select.title="Split saved in Stock & orders. Clear the allocation to use one destination.";}
    if(garnish(row)){select.dataset.warehouseOnly="1";select.disabled=true;select.title="Garnishes are warehouse-only.";}
-   for(const name of garnish(row)?["Unit"]:[...new Set([row.source,...routeChoices(row.id).map(c=>c.source)])]){const option=el("option",sourceLabel(name));option.value=name;option.selected=name===row.source;select.append(option);}
+   const availableRoutes=routeChoices(row.id).map(c=>c.source);
+   const sameUnit=availableRoutes.filter(warehouseSource);
+   const unitChoice=warehouseSource(row.source)?row.source:sameUnit.includes("Unit")?"Unit":sameUnit[0];
+   const validSaved=availableRoutes.includes(row.source)||row.source==="Supplier"&&availableRoutes.some(x=>/^champers$/i.test(sourceLabel(x)))||row.source==="Majestics"&&availableRoutes.some(x=>/^majestics?$/i.test(sourceLabel(x)));
+   const shownRoutes=garnish(row)?["Unit"]:[...new Set([row.source,...availableRoutes.filter(x=>!warehouseSource(x)),...(unitChoice?[unitChoice]:[])])];
+   for(const name of shownRoutes){const isLegacy=name===row.source&&!warehouseSource(name)&&!validSaved;const option=el("option",isLegacy?"Saved route · review required":sourceLabel(name));option.value=name;option.selected=name===row.source;option.disabled=isLegacy;select.append(option);}
    select.addEventListener("change",()=>{
     delete supplierOffers[row.id];sourceOverrides[row.id]=select.value;
     const name=categoryOf({...row,source:select.value}),destination=groupKey(select.value,name);
