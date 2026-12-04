@@ -163,7 +163,8 @@ async function routingMasterOptions(db){
  }
  return {
   products:[...catalog.values()].sort((a,b)=>a.kind.localeCompare(b.kind)||a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),
-  venues:(lookup.venues||[]).filter(v=>validId(String(v.id))&&v.name).map(v=>({id:String(v.id),name:String(v.name).slice(0,150)}))
+  venues:(lookup.venues||[]).filter(v=>validId(String(v.id))&&v.name).map(v=>({id:String(v.id),name:String(v.name).slice(0,150)})),
+  suppliers:[...new Set((lookup.vendors||[]).filter(v=>v.vendor_name&&String(v.vendor_name).length<=120).map(v=>String(v.vendor_name).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b))
  };
 }
 

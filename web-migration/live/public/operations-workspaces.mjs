@@ -283,7 +283,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  async function loadRouting(){
   const [rules,master]=await Promise.all([call("/api/ops/routing"),call("/api/ops/routing/options")]);
   state.routeRules=rules.rules||[];
-  state.routeOptions={products:master.products||[],venues:master.venues||[]};
+  state.routeOptions={products:master.products||[],venues:master.venues||[],suppliers:master.suppliers||[]};
  }
  // Search filters are deliberately local and preserve the exact master ID as
  // each select's value; labels are only for humans and never used as PO IDs.
@@ -1068,7 +1068,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const inline=()=>'<tr data-route-inline-editor><td>'+routingPicker("product","Existing Product SKU / CCLG ID","productSku")+'</td><td>'+
    routingPicker("venue","Venue (optional)","venueId",true)+'</td><td><select name="hireType" aria-label="Hire type">'+
    ["","Full Hire","Dry Hire","Only Linen","Limited Availability",...(edit?.hire_type&&!["Full Hire","Dry Hire","Only Linen","Limited Availability"].includes(edit.hire_type)?[edit.hire_type]:[])].map(t=>opt(t,t||"All hire types",edit?.hire_type||"")).join("")+'</select></td>'+
-   '<td><input name="source" list="ops-route-sources" required maxlength="130" aria-label="Route to" value="'+esc(edit?.source||"Warehouse")+'"><datalist id="ops-route-sources">'+["Warehouse","Warehouse-ALC","Venue provided"].map(t=>opt(t,t,"")).join("")+'</datalist></td>'+
+   '<td><select name="source" required aria-label="Route to">'+[...new Set(["Warehouse","Warehouse-ALC","Venue provided",...(state.routeOptions.suppliers||[]).map(n=>"Supplier: "+n),...(edit?.source?[edit.source]:[])])].map(t=>opt(t,t,edit?.source||"Warehouse")).join("")+'</select></td>'+
    '<td><input name="priority" aria-label="Priority" type="number" required min="0" max="10000" value="'+esc(edit?.priority??100)+'"></td>'+
    '<td><select name="enabled" aria-label="Enabled">'+opt("yes","Y",edit&&!edit.enabled?"no":"yes")+opt("no","N",edit&&!edit.enabled?"no":"yes")+'</select></td>'+
    '<td><button type="submit">'+(edit?"Save":"+ Add")+'</button> '+(edit?'<button type="button" data-ops-action="routing-cancel">Cancel</button>':"")+'</td></tr>';
