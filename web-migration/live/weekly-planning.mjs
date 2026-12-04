@@ -191,6 +191,8 @@ function cleanEvent(raw,old,admin,workflow,masters){
  }
  return event;
 }
+import {reviewedDelivery,cclgDeliveryKey} from "./public/cclg-supplier-quote.mjs";
+import {catalogueMasters} from "./review22-supplier-catalogue.mjs";
 import {mappedProductOptions,validateMappedDelivery} from "./cclg-product-links.mjs";
 const cclgAliases={SG11:"Trays",SG19:"Tea / coffee flasks",SG20:"Hot water urn"};
 function cclgRouteOptions(masters,locations){
@@ -238,10 +240,22 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
   const mapped=mappedProductOptions(masters.ingredients,locations);
   for(const d of order.deliveries){
    if(d.financeExtraId)continue;
-   const problem=validateMappedDelivery(d,findLine(order,d),mapped);
+   const line=findLine(order,d);
+   if(d.supplierOffer){
+    if(key!=="cclg"||hasSplitRoutes(order))bad("Review supplier packs on an unsplit CCLG PO.");
+    const previous=prev?.deliveries?.find(x=>cclgDeliveryKey(x)===cclgDeliveryKey(d));
+    if(prev?.finalised&&JSON.stringify(previous)!==JSON.stringify(d))bad("Saved supplier offer requires a controlled amendment.");
+    if(!prev?.finalised){
+     const catalogue={masters:catalogueMasters(masters.productRows),suppliers:masters.vendorRows.map(v=>({id:String(v.id),name:String(v.vendor_name||"").trim()})),offers:masters.reviewedCCLGOffers||[]};
+     const expected=reviewedDelivery(d,line,catalogue,event.date,d.supplierOffer);
+     if(expected.pack!==d.pack||expected.order!==d.order||JSON.stringify(expected.supplierOffer)!==JSON.stringify(d.supplierOffer))bad("Review the current supplier pack and minimum order.");
+    }
+   }
+   const problem=validateMappedDelivery(d,line,mapped,{reviewedPack:!!d.supplierOffer});
    if(problem)bad(problem);
   }
  }
+ if(prev?.finalised&&(prev.deliveries||[]).some(d=>d.supplierOffer&&!order.deliveries.some(x=>JSON.stringify(x)===JSON.stringify(d))))bad("Saved supplier offer requires a controlled amendment.");
  const split=hasSplitRoutes(order),priorSplit=hasSplitRoutes(prev);
  if(priorSplit&&JSON.stringify(cleanOrder(prev,key==="cclg"?"CCLG":key==="linen"?"Linen":key==="furniture"?"Furniture":"Ice"))!==JSON.stringify(order))bad("SAVED_SPLIT_ORDER_REVIEW_REQUIRED");
  if(split&&!priorSplit){
@@ -394,6 +408,9 @@ function cleanState(raw,prior,masters,admin){
  const gridDefaults=admin?{width:select(gridRaw.width,["Fit","Standard","Wide"],"Standard"),spacing:select(gridRaw.spacing,["Compact","Standard","Roomy"],"Standard")}:prior.gridDefaults;
 
  return {venueArchive:prior.venueArchive||{},cclgRules:admin?cleanCCLGRules(x.cclgRules??prior.cclgRules):prior.cclgRules||{},workflow,temporaryVenues:retainRegisteredVenues(temporaryVenues,previous,events),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
+}
+async function loadReviewedCCLGOffers(db,masters){
+ masters.reviewedCCLGOffers=(await db.prepare("SELECT * FROM r22_supplier_offers WHERE available=1 AND price_basis='hire'").all()).results||[];
 }
 async function masterData(db){
  const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
@@ -947,7 +964,8 @@ async function standaloneCCLG(request,env,session,access,path){
   if(!cclg||Object.keys(cclg.sessions).some(name=>!sessions.some(s=>s.name===name)))return fail("INVALID_CCLG_ORDER");
   if(id&&input.expectedRevision!==row.revision)return fail("REVISION_CONFLICT",409);
   const [ccMasters,ccRecord]=await Promise.all([masterData(db),stored(db)]);
-  updateCCLGRouting({cclg},prior,ccMasters,poLocations(ccMasters.productRows,ccMasters.vendorRows,ccRecord.data.warehouseMatches));
+  if(cclg.deliveries.some(d=>d.supplierOffer))await loadReviewedCCLGOffers(db,ccMasters);
+  updateCCLGRouting({cclg,date:eventDate},prior,ccMasters,poLocations(ccMasters.productRows,ccMasters.vendorRows,ccRecord.data.warehouseMatches));
   const contact=ccMasters.people.find(p=>p.id===input.contactId);
   const payload=JSON.stringify({sessions,cclg,kind,deliveryAddress:txt(input.deliveryAddress,350),contactId:contact?.id||"",dayName:contact?.name||"",dayPhone:contact?.phone||""});
   if(!id){
@@ -1367,6 +1385,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    try{
     const masters=await masterData(db),workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     masters.splitContext=await splitContext(db,rec,masters,[input.event]);
+    if(input.event.cclg?.deliveries?.some(d=>d.supplierOffer))await loadReviewedCCLGOffers(db,masters);
     const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,plannerEvents(rec.data.events,session))].map(v=>pickVenue(v,rec.data));
     const saved=cleanEvent(staffingGuard(input.event,old,session),old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     for(const key of ["cclg","linen","furniture","ice"]){
@@ -1462,6 +1481,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
    return safe;
   });
   masters.splitContext=await splitContext(db,rec,masters,raw.state.events||[]);
+  if((raw.state.events||[]).some(e=>e.cclg?.deliveries?.some(d=>d.supplierOffer)))await loadReviewedCCLGOffers(db,masters);
   data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin);
   for(const e of data.events){await validateChangedFinanceStaff(db,e,before.get(e.id),{...masters,teams:data.teams,staffRecords:data.staffRecords});await validateChangedFinanceCustomOrders(db,e,before.get(e.id),masters);}
   if(masters.splitContext?.validated.size&&(changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles).length||JSON.stringify(rec.data.cclgRules||{})!==JSON.stringify(data.cclgRules||{})))bad("Save master settings separately before finalising split CCLG.");

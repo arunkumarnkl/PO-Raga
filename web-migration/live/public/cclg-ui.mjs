@@ -1,5 +1,5 @@
 import {cclgSessionSettings} from "./cclg-engine.mjs";
-import {mountSupplierQuotes} from "./cclg-supplier-quote.mjs";
+import {mountSupplierQuotes,reviewedDelivery,cclgDeliveryKey} from "./cclg-supplier-quote.mjs";
 import "./planning-engine.mjs";
 import {financeCustomDeliveries,cleanFinanceCustomLines,hallRouteDecision,routedHallDeliveries,cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument,isWarehouseBlueRoute,thaliTypes,defaultKatoriPerThali} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
@@ -304,7 +304,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   show(title,`<div id="cclg-work"><header class="cclg-event"><div><h3>${esc(venue?.name||"Venue not set")}</h3><p>${esc(event.date)}${event.title?" · "+esc(event.title):""}</p></div><span class="badge blue">${standalone?"Standalone order":"From Weekly Planning"}</span></header>${extraReview}${customPanel}<div class="cclg-layout"><nav aria-label="${esc(kind)} purchase order steps">${nav}</nav><section class="cclg-panel" aria-label="${stages[step]}"><h3>${stages[step]}</h3>${body}<p role="status" class="cclg-status"></p>${buttons}</section></div></div>`);
   const root=host("cclg-work");
   const status=root.querySelector('[role="status"]');
-  if(step===3&&kind==="CCLG"&&supplierCatalogue){const quote=document.createElement("section");quote.className="cclg-catalogue-quote";root.querySelector(".cclg-preview")?.after(quote);mountSupplierQuotes({host:quote,deliveries:deliverySnapshot,order,catalogue:supplierCatalogue,date:event.date,selections:quoteSelections});}
+  if(step===3&&kind==="CCLG"&&supplierCatalogue){const quote=document.createElement("section");quote.className="cclg-catalogue-quote";root.querySelector(".cclg-preview")?.after(quote);mountSupplierQuotes({host:quote,deliveries:deliverySnapshot,order,catalogue:supplierCatalogue,date:event.date,selections:quoteSelections,allowApply:!order.finalised});}
   const update=t=>{
    if(t.hasAttribute("data-finance-field"))return;
    if(t.hasAttribute("data-extra-base")){
@@ -431,7 +431,26 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
      extraLines:order.extraLines.map(x=>saveLine(x.baseId,x))
     },kind);
     if(t.hasAttribute("data-final")){
-     payload.deliveries=deliverySnapshot;payload.finalised=true;
+     if(kind==="CCLG"&&quoteSelections.size&&!order.finalised){
+      if(splitRequested)throw Error("Reviewed supplier packs require a non-split CCLG order.");
+      const seen=new Set();
+      payload.deliveries=deliverySnapshot.map(d=>{
+       const k=cclgDeliveryKey(d),selection=quoteSelections.get(k);if(!selection)return d;
+       seen.add(k);
+       const line=d.lineKey?payload.extraLines.find(x=>x.key===d.lineKey):payload.lines[d.id];
+       return reviewedDelivery(d,line,supplierCatalogue,event.date,selection);
+      });
+      if([...quoteSelections.keys()].some(k=>!seen.has(k)))throw Error("Supplier delivery changed. Clear or review the selected offer.");
+     }else if(order.finalised&&(order.deliveries||[]).some(d=>d.supplierOffer)){
+      const saved=new Map(order.deliveries.map(d=>[cclgDeliveryKey(d),d]));
+      payload.deliveries=deliverySnapshot.map(d=>{
+       const prior=saved.get(cclgDeliveryKey(d));
+       if(prior?.supplierOffer){if(prior.qty!==d.qty)throw Error("Review an amendment to change a saved supplier offer.");return prior;}
+       return d;
+      });
+      if(order.deliveries.some(d=>d.supplierOffer&&!payload.deliveries.some(x=>cclgDeliveryKey(x)===cclgDeliveryKey(d))))throw Error("Review an amendment to remove a saved supplier offer.");
+     }else payload.deliveries=deliverySnapshot;
+     payload.finalised=true;
      payload.linkedGlassSkus=(glassInputs.glassDemand||[]).map(d=>d.id).filter(sku=>deliverySnapshot.some(d=>{
       const line=d.lineKey?payload.extraLines.find(x=>x.key===d.lineKey):payload.lines[d.id];
       return line?.sku===sku;
