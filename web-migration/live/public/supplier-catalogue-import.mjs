@@ -61,20 +61,20 @@ export function mountCatalogueImport({host,call,active,getData,onApplied,canStar
   const fields={};const field=(key,label,node)=>{fields[key]=node;const l=el("label",label);l.append(node);panel.append(l);return node;};
   const select=(pairs,value)=>{const n=el("select");for(const [id,name] of pairs)n.add(new Option(name,id));n.value=value;return n;};
   const input=(value,type="text")=>{const n=el("input");n.type=type;n.value=String(value??"");if(type==="number"){n.min="0.000001";n.step="any";}return n;};
-  panel.append(el("h4",kind==="variant"?"New variant · create distinct master SKU":"New product · create master SKU"));
+  panel.append(el("h4",kind==="variant"?"New variant · create distinct product":"New product · create master record"));
   const masterType=field("masterType","Master",select([["","Choose master"],["soft","Soft Beverages"],["alcohol","Alcohol"],["cclg","CCLG"]],""));
-  const parent=kind==="variant"?field("parentSku","Parent SKU",select([["","Choose existing product"],...fresh.masters.map(m=>[m.sku,m.sku+" · "+m.name+" · "+m.category])],row.payload.masterSku)) : null;
+  const parent=kind==="variant"?field("parentSku","Parent product",select([["","Choose existing product"],...fresh.masters.map(m=>[m.sku,m.name+" · "+m.category+" · "+[m.size,m.unit,m.packSize+" / pack"].filter(Boolean).join(" ")])],row.payload.masterSku)) : null;
   const name=field("item","Master product name",input(row.payload.supplierName)),category=field("category","Category",input(""));
   const unit=field("unit","Unit",input("")),size=field("size","Size / volume",input("","number")),pack=field("pack","Master pack",input(Number.isSafeInteger(row.payload.packSize)?row.payload.packSize:"","number")),yieldQty=field("yield","Yield",input("","number"));
   pack.min="1";pack.step="1";
   const categories=el("datalist");categories.id="matching-create-categories";for(const c of [...new Set(fresh.masters.map(m=>m.category))]){const o=el("option");o.value=c;categories.append(o);}category.setAttribute("list",categories.id);panel.append(categories);
   if(parent){const useParent=()=>{const p=fresh.masters.find(m=>m.sku===parent.value);if(!p)return;name.value=p.name;category.value=p.category;masterType.value=p.masterType;unit.value=p.unit||"";size.value=p.size||"";};parent.onchange=useParent;useParent();}
   panel.append(el("p","Create only the master record. The imported offer and its price remain staged until Save selected rows. Enter actual product measures; do not copy a supplier pack quantity if the master pack differs."));
-  const save=button("Create & match SKU",async()=>{
+  const save=button("Create & match product",async()=>{
    if(busy||!active()||!canStart())return;
    const values={kind,masterType:masterType.value,parentSku:parent?.value||"",item:name.value.trim(),category:category.value.trim(),unit:unit.value.trim(),size:Number(size.value),pack:Number(pack.value),yield:Number(yieldQty.value)};
    if(!values.masterType||!values.item||!values.category||!values.unit||!values.size||!values.pack||!values.yield||kind==="variant"&&!values.parentSku){status.textContent="Complete the master, category and actual product measures.";return;}
-   if(!window.confirm("Create a new master SKU for "+values.item+"? No supplier offer or imported price will be saved yet."))return;
+   if(!window.confirm( "Create a new master record for "+values.item+"? No supplier offer or imported price will be saved yet."))return;
    busy=true;save.disabled=true;
    try{
     const path="/api/admin/studio/master/ingredients",master=await call(path);
@@ -85,7 +85,7 @@ export function mountCatalogueImport({host,call,active,getData,onApplied,canStar
     if(!active())return;
     draftRows[row.line-1][indexes["Master SKU"]]=String(sku);
     await onApplied();await render(draftRows);
-    status.textContent="Created SKU "+sku+" and matched the draft row. Supplier offer not saved.";
+    status.textContent="Product created and matched to the draft row. Supplier offer not saved.";
    }catch(e){if(active())status.textContent=e.message;}finally{busy=false;save.disabled=false;}
   });
   panel.append(save,button("Cancel",()=>{if(!busy)panel.remove();}));target.append(panel);panel.scrollIntoView({block:"nearest"});
@@ -100,7 +100,7 @@ export function mountCatalogueImport({host,call,active,getData,onApplied,canStar
    const indexes=Object.fromEntries(HEADERS.map(h=>[h,draftRows[0].map(norm).indexOf(norm(h))]));
    if(!planned.length){status.textContent="No offer rows found.";return;}
    const wrap=el("div");wrap.className="cclg-catalogue-scroll";const t=el("table");t.className="cclg-catalogue-table";wrap.append(t);
-   const head=t.createTHead().insertRow();for(const h of ["Select","Row","SKU / match","Supplier","Item","Variant","Pack","Old £/pack","New £/pack","Result / action"])head.append(el("th",h));
+   const head=t.createTHead().insertRow();for(const h of ["Select","Row","Product match","Supplier","Item","Variant","Pack","Old £/pack","New £/pack","Result / action"])head.append(el("th",h));
    const body=t.createTBody(),selected=[];
    for(const r of planned){
     const tr=body.insertRow(),choice=tr.insertCell(),v=r.payload;
@@ -108,9 +108,9 @@ export function mountCatalogueImport({host,call,active,getData,onApplied,canStar
     const cell=(value)=>{const td=tr.insertCell();td.textContent=String(value??"");return td;};
     const setValue=(header,value)=>{if(busy)return;draftRows[r.line-1][indexes[header]]=String(value);void render(draftRows);};
     cell(r.line);
-    const skuCell=tr.insertCell(),skuInput=el("input");skuInput.value=v.masterSku;skuInput.setAttribute("aria-label","Match SKU for row "+r.line);skuInput.setAttribute("list","matching-master-skus");skuInput.onchange=()=>setValue("Master SKU",skuInput.value);skuCell.append(skuInput);
+    const skuCell=tr.insertCell(),skuInput=el("select");skuInput.add(new Option("Select product",""));for(const m of fresh.masters)skuInput.add(new Option(m.name+" · "+m.category+" · "+[m.size,m.unit,m.packSize+" / pack"].filter(Boolean).join(" "),m.sku));skuInput.value=v.masterSku;skuInput.setAttribute("aria-label","Match product for row "+r.line);skuInput.onchange=()=>setValue("Master SKU",skuInput.value);skuCell.append(skuInput);
     const suggested=exactMatchSuggestions(v.supplierName,fresh.masters);
-    if(!v.masterSku&&suggested.length===1)skuCell.append(button("Use "+suggested[0],()=>setValue("Master SKU",suggested[0])));
+    if(!v.masterSku&&suggested.length===1)skuCell.append(button("Use "+(fresh.masters.find(m=>m.sku===suggested[0])?.name||"matched product"),()=>setValue("Master SKU",suggested[0])));
     const supplierCell=tr.insertCell(),supplierSelect=el("select");supplierSelect.add(new Option("Select supplier",""));for(const s of fresh.suppliers)supplierSelect.add(new Option(s.name,s.id));supplierSelect.value=v.supplierId;supplierSelect.onchange=()=>setValue("Supplier ID",supplierSelect.value);supplierCell.append(supplierSelect);
     const editCell=(header,value,type="text")=>{const td=tr.insertCell(),n=el("input");n.type=type;n.value=String(value??"");n.setAttribute("aria-label",header+" row "+r.line);n.onchange=()=>setValue(header,n.value);td.append(n);};
     editCell("Supplier item",v.supplierName);editCell("Variant",v.variety);editCell("Pack size",draftRows[r.line-1][indexes["Pack size"]],"number");
@@ -132,7 +132,7 @@ export function mountCatalogueImport({host,call,active,getData,onApplied,canStar
     try{for(const r of chosen){if(!active()){failure="Import stopped because catalogue was closed.";break;}try{await call("/api/ops/supplier-catalogue","POST",r.payload);saved++;savedLines.push(r.line);}catch(e){failure="Row "+r.line+": "+e.message;break;}}}
     finally{busy=false;if(active()){const done=new Set(savedLines);draftRows=draftRows.filter((_,i)=>!done.has(i+1));await onApplied();await render(draftRows);status.textContent=saved+" of "+chosen.length+" rows saved."+(failure?" "+failure:"")+" Save matching draft to retain remaining work.";file.disabled=sheet.disabled=false;}}
    });
-   const suggestions=el("datalist");suggestions.id="matching-master-skus";for(const m of fresh.masters){const o=el("option");o.value=m.sku;o.label=m.name;suggestions.append(o);}preview.append(suggestions,wrap,all,apply);status.textContent=planned.length+" rows · "+selected.length+" ready. Select rows explicitly before saving.";
+   preview.append(wrap,all,apply);status.textContent=planned.length+" rows · "+selected.length+" ready. Select rows explicitly before saving.";
   }catch(e){if(active()&&epoch===version)status.textContent=e.message;}
  };
  file.onchange=async()=>{if(busy)return;const epoch=++version;preview.replaceChildren();sheet.replaceChildren();if(!file.files[0])return;try{workbook=await openPriceWorkbook(file.files[0]);if(!active()||epoch!==version)return;workbook.names.forEach((s,i)=>sheet.add(new Option(s,String(i))));await render();}catch(e){if(active()&&epoch===version)status.textContent=e.message;}};
