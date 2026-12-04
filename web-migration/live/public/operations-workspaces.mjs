@@ -1137,7 +1137,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(active()){
     region.innerHTML=eventMenuSummaryMarkup(display,revision,id);
     const chronology=host()?.querySelector("[data-ops-chronology]");if(chronology)chronology.innerHTML=chronologyMarkup(event(),{...state.sheet.sheet,menuReview:display});
-    if(["draft","preview"].includes(eventMenuSummary(display,revision).state)){
+    if(["draft","preview"].includes(eventMenuSummary(display,revision).state)&&!host()?.querySelector("[data-ops-pro-editor][data-native-editor-ready]")){
      const fallback=document.createElement("div");while(region.firstChild)fallback.append(region.firstChild);
      const native=document.createElement("div");native.className="ops-native-summary-mount";region.append(native,fallback);
      try{await openIntegratedRenderer(async()=>{
@@ -1171,14 +1171,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const overview=document.createElement('button'),details=document.createElement('button'),menu=document.createElement('button'),allergens=document.createElement('button'),floor=document.createElement('button');
   overview.type=details.type=menu.type=allergens.type=floor.type='button';overview.textContent='Event Overview';details.textContent='Event Sheet details';menu.textContent='Menu Studio (Pro)';allergens.textContent='Menu & Allergen Summary';floor.textContent='Floor Plan / Dietary Documents';
   overview.dataset.opsProTab='overview';details.dataset.opsProTab='details';menu.dataset.opsProTab='menu';allergens.dataset.opsProTab='summary';floor.dataset.opsProTab='floor';nav.append(details,menu,floor);
-  const print=document.createElement('button');print.type='button';print.textContent='Menu / Label Print Studio';print.hidden=!!document.getElementById('open-event-print-studio')?.hidden;print.addEventListener('click',()=>{const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}const target=document.getElementById('open-event-print-studio');if(target&&!target.hidden&&state.eventId){target.dataset.requestedEventId=state.eventId;target.click();}});nav.append(print);
+  const print=document.createElement('button');print.type='button';print.textContent='Menu & Label Print Studio';print.hidden=!!document.getElementById('open-event-print-studio')?.hidden;print.addEventListener('click',()=>{const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return;closer.click();if(mount.firstElementChild)return;}const target=document.getElementById('open-event-print-studio');if(target&&!target.hidden&&state.eventId){target.dataset.requestedEventId=state.eventId;target.click();}});nav.append(print);
   const panel=document.createElement('section');panel.className='ops-event-pro-panel';panel.hidden=true;
   const mount=document.createElement('div');mount.dataset.opsProEditor='';
-  const openMenu=document.createElement('button');openMenu.type='button';openMenu.dataset.opsAction='open-local-renderer';openMenu.dataset.opsRevision=String(state.sheet?.sheet?.revision||0);openMenu.textContent='Open Pro Menu Studio';
+  const openMenu=document.createElement('button');openMenu.type='button';openMenu.dataset.opsAction='open-local-renderer';openMenu.dataset.opsRevision=String(state.sheet?.sheet?.revision||0);openMenu.textContent='Retry menu editor';openMenu.hidden=true;
   const menuWarning=document.createElement('p');menuWarning.dataset.menuRecoveryWarning='';menuWarning.setAttribute('role','status');menuWarning.className='ops-work-note';
   review.prepend(openMenu,menuWarning);panel.append(review,mount);
   const summary=review.querySelector('[data-ops-inline-menu-summary]')?.closest('section');
-  if(summary){summary.classList.add('ops-work-panel');const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section');if(approval?.parentElement===layout)layout.insertBefore(summary,approval);else layout.append(summary);}
+  if(summary){summary.classList.add('ops-work-panel','ops-saved-menu-summary');const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section');if(approval?.parentElement===layout)layout.insertBefore(summary,approval);else layout.append(summary);}
   const children=[...layout.children];const after=children.indexOf(banner);
   const retained=new Set(children.slice(0,after+1));const detailNodes=children.filter(n=>!retained.has(n));
   const previous=new Map(detailNodes.map(n=>[n,n.hidden]));banner.after(nav,panel);
@@ -1197,26 +1197,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   details.addEventListener('click',()=>showSection('details'));
   allergens.addEventListener('click',()=>showSection('summary'));
   floor.addEventListener('click',()=>showSection('floor'));
-  menu.addEventListener('click',()=>{
-   showSection('menu');if(mount.firstElementChild)return;
-   if(state.menuApprovalReview?.result?.locked){
-    const current=state.menuApprovalReview;
-    if(current.result.approvalStatus!=='Final'){mount.textContent='Menu locked while approvals are collected. Original format review becomes available in Print Studio after both approvals.';return;}
-    if(!document.getElementById('open-event-print-studio')?.hidden){mount.textContent='Approved menu is ready. Use Open Print Studio to select the event and review its original formats.';return;}
-    const id=state.eventId,revision=state.sheet?.sheet?.revision,menuRevision=current.result.revision;
-    if(current.id!==id||current.revision!==revision||!Number.isSafeInteger(menuRevision)){mount.textContent='Refresh the Event Sheet before opening Print Studio.';return;}
-    void openIntegratedRenderer(async()=>{
-     const response=await call('/api/ops/menu-summary-export/'+encodeURIComponent(id)+'/print-review?sheetRevision='+revision+'&menuRevision='+menuRevision);
-     if(state.eventId!==id||state.sheet?.sheet?.revision!==revision||response?.sheetRevision!==revision||response?.menuRevision!==menuRevision||response?.printReviewOnly!==true)throw Error('Approved menu changed; reload the Event Sheet.');
-     return response;
-    },window,null,{mount,printReviewOnly:true}).catch(error=>{mount.textContent=error.message;showError(error);});
-    return;
-   }
-   // Opening an existing menu must not depend on successful conversion of
-   // the legacy Event Sheet source rows.
-   const open=review.querySelector('[data-ops-action="open-local-renderer"]');
-   if(open&&!open.disabled)open.click();
+  const activateMenu=()=>{
+   if(!mount.isConnected||!state.sheet?.sheet?.revision||mount.firstElementChild||openMenu.disabled)return;
+   const current=state.menuApprovalReview?.result;
+   if(current?.locked||state.sheet.sheet.status==='Final'||state.sheet.sheet.plannerApproved||state.sheet.sheet.clientApproved){openMenu.hidden=true;return;}
+   openMenu.click();
+  };
+  menu.addEventListener('click',()=>{showSection('menu');activateMenu();});
+  const watchMenu=new MutationObserver(()=>{
+   if(!mount.firstElementChild){mount.removeAttribute('data-native-editor-ready');openMenu.hidden=!!state.menuApprovalReview?.result?.locked||state.sheet?.sheet?.status==='Final';}
   });
+  watchMenu.observe(mount,{childList:true});
   // The older source form is retained solely to prepare or repair the Event
   // Sheet handoff, never as a parallel copy of the saved designer draft.
   const table=root.querySelector('table.ops-event-menu-table');
@@ -1296,8 +1287,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const info=section('information');action(info,'Edit planning event','edit-event');action(info,'Upload Event Sheet','upload-event');action(info,'Move to another plan','move-event');action(info,'Remove event','remove-event');
    const tabTargets=new Map();
    const anchor=(label,target,colour)=>{if(!target)return;const key=target.dataset.docSection||label.toLowerCase().replace(/[^a-z]+/g,'-');const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsProTab=key;b.style.setProperty('--nav-ink',colour);tabTargets.set(key,target);b.onclick=()=>showSection(key);nav.append(b);};
-   nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Food menu & allergens';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
-   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Finance','finance','#9d4564'],['Suppliers','suppliers','#3d5368'],['Special instructions','instructions','#80452e'],['Personalisation','personalisation','#24527a'],['Client menu & tasting','client','#21634c']])anchor(label,section(id),colour);
+   nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Menu & Allergens';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
+   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Finance','finance','#9d4564'],['Suppliers','suppliers','#3d5368'],['Special instructions','instructions','#80452e'],['Personalisation','personalisation','#24527a'],['Client Menu & Tasting','client','#21634c']])anchor(label,section(id),colour);
    // Wide sections retain their full width. Smaller sections flow through
    // balanced independent columns rather than sharing fixed-height grid rows.
    // Move existing nodes only; all inputs and handlers stay in the same form.
@@ -1340,6 +1331,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    };
    const requested=state.eventSectionView==='overview'?'details':state.eventSectionView==='summary'?'menu':state.eventSectionView;
    state.eventSectionView=validTabs.has(requested)?requested:'details';applyTabVisibility(state.eventSectionView);
+   if(state.eventSectionView==='menu')queueMicrotask(()=>{if(mount.isConnected&&state.eventSectionView==='menu')activateMenu();});
   }
   // Preserve focus for section navigation; do not jump on a background refresh.
   for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.style.setProperty('--nav-ink',({overview:'#24527a',details:'#24527a',menu:'#21634c',summary:'#21634c',floor:'#0e7490'})[b.dataset.opsProTab]||'#24527a');
@@ -2558,7 +2550,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(a==="open-local-renderer"){
      const id=state.eventId,revision=Number(b.dataset.opsRevision);
      if(!id||!Number.isSafeInteger(revision)||revision<1)throw Error("Save the Event Sheet draft first.");
-     b.disabled=true;
+     b.disabled=true;b.hidden=true;
      const root=host(),mount=root?.querySelector("[data-ops-pro-editor]"),profile=getProfile(),warning=root?.querySelector("[data-menu-recovery-warning]");
      const active=()=>state.mode==="event"&&state.eventId===id&&state.sheet?.sheet?.revision===revision&&root===host()&&!root.hidden&&profile===getProfile();
      if(warning)warning.textContent="Opening saved menu…";
@@ -2567,9 +2559,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       const saved=await call(draftPath+"&recover=1");
       if(!active()||saved.sourceRevision!==revision)throw Error("Event Sheet changed. Reopen the selected event.");
       if(saved.locked){
-       if(warning)warning.textContent="Menu is locked for approval. Opening the saved summary read-only.";
-       await openIntegratedRenderer(async()=>({savedDraft:saved.saved,summaryFinal:saved.approvalStatus==="Final"}),window,null,{mount,summaryOnly:true});
-       return;
+       if(warning)warning.textContent="Menu locked for approval. Saved summary is read-only.";
+       b.hidden=true;return;
       }
       const recovered=recoverMenuDraft(saved,revision);
       let recoveryPending=saved.stale===true;
@@ -2592,8 +2583,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
        void refreshInlineMenuSummary();void loadSectionProgress(root);
        return result;
       },{mount,menuBuildOnly:true});
+      if(active()&&mount?.firstElementChild)mount.dataset.nativeEditorReady="";
       say(message||"Original local renderer loaded the saved draft. Not approved for printing.",!message);
-     }catch(e){if(active()&&warning)warning.textContent="Menu opening failed: "+(e.message||String(e));throw e;}finally{b.disabled=false;}
+     }catch(e){if(active()){b.hidden=false;if(warning)warning.textContent="Menu opening failed: "+(e.message||String(e));}throw e;}finally{b.disabled=false;}
      return;
     }
     if(a==="export-renderer-preview"){

@@ -462,7 +462,7 @@ if(peer&&validNonce(nonce)){
    const envelope=e.data.draft;
    const saved=envelope?.savedDraft;
    clientPreview=envelope?.clientPreview===true;
-   summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;
+   summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;workspace.toggleAttribute('data-menu-build-only',menuBuildOnly);draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;
    if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
    artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
    loadDraft(validateRendererPreviewPackage(saved||envelope),saved?.designs||{});

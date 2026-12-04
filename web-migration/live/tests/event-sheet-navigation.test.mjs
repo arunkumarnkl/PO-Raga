@@ -147,3 +147,5 @@ test("Event Sheet and Purchase Orders open dedicated permission-scoped queues",(
  assert.match(planning,/case "new-standalone-drinks":if\(cfg\.createDrinks\)/);
  assert.match(planning,/function poQueueReadiness/);
 });
+
+test("Menu tab opens native builder automatically and retains only one visible allergen summary",()=>{const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-workspaces.css");assert.match(ops,/showSection\('menu'\);activateMenu\(\)/);assert.match(ops,/mount\.dataset\.nativeEditorReady=""/);assert.match(ops,/mount\.removeAttribute\('data-native-editor-ready'\)/);assert.match(css,/:has\(\[data-native-editor-ready\]\) \.ops-saved-menu-summary\{display:none!important\}/);assert.match(ops,/Menu & Label Print Studio/);assert.match(ops,/Client Menu & Tasting/);});

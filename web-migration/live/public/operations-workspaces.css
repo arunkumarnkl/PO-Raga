@@ -528,3 +528,7 @@
 .ops-venue-prep-table input{width:100%;min-height:26px;padding:3px 5px;font-size:12px}.ops-venue-prep-table input[name="quantity"]{width:80px}.ops-venue-prep-table td{vertical-align:middle;padding:4px 5px}.ops-venue-prep-table td:last-child button{min-height:26px;padding:3px 7px}
 
 .ops-kitchen-staff-event{border-bottom:1px solid var(--border,#9995);padding:4px 0}.ops-kitchen-staff-expand{display:grid!important;grid-template-columns:minmax(90px,auto) minmax(140px,1fr) auto auto auto;align-items:center;gap:10px;text-align:left;width:100%;background:transparent!important;border:0!important;padding:6px!important}.ops-kitchen-staff-body{padding:4px 8px 10px}.ops-kitchen-staff-body .ops-work-grid td{padding:4px}.ops-kitchen-staff-body .ops-work-grid input,.ops-kitchen-staff-body .ops-work-grid select{min-height:26px}.ops-kitchen-staff-expand[aria-expanded=true]{font-weight:600}@media(max-width:650px){.ops-kitchen-staff-expand{grid-template-columns:1fr 2fr}.ops-kitchen-staff-expand span:last-child{display:none}}
+
+/* Keep one original live summary visible; the saved projection is the fallback. */
+.ops-event-document-section[data-doc-section="food"]:has([data-native-editor-ready]) .ops-saved-menu-summary{display:none!important}
+.ops-event-document-section[data-doc-section="food"] [data-ops-pro-editor]{min-width:0;width:100%}
