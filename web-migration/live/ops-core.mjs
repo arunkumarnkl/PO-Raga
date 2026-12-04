@@ -2,7 +2,7 @@ import {venuePrepDocx,cleanVenuePrepLines} from "./venue-prep-document.mjs";
 import {sha256Hex} from "./auth.mjs";
 import {cleanVenueRecipient} from "./venue-handover-recipient.mjs";
 import {reviewVenuePrepMail,submitVenuePrepMail} from "./venue-prep-mail.mjs";
-import {readOperationalExtras,projectExtraDemand} from "./finance-extra-operational.mjs";
+import {readOperationalExtras} from "./finance-extra-operational.mjs";
 import {kitchenRequirementsRoute} from './review22-kitchen-requirements.mjs';
 import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";

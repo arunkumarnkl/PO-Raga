@@ -1,3 +1,4 @@
+import {zipStored} from "./document-export.mjs";
 // Department staffing workspace. Finance read-only until cost integration.
 const el=(tag,text="")=>{const n=document.createElement(tag);n.textContent=text;return n;};
 const roles=["Chef","Kitchen Porter"];
@@ -151,6 +152,37 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  const optional=el("details");optional.append(el("summary","Optional email · Chef / Kitchen Porter"),el("p","Save and confirm staffing without sending email. Open only if you need to notify a named Chef or a Porter agency."),mail,mailPanel);host.append(extraPanel,wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;
 }
 
+const xmlEscape=v=>String(v??"").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]));
+export function weeklyLabourSheets(data){
+ const heads=["Quantity","Planned hours","Known planned GBP","Draft actual GBP","Finalised actual GBP","Unpriced rows","Unrecorded rows"];
+ const values=r=>[r.quantity,r.plannedMinutes/60,r.plannedPence/100,r.draftActualPence/100,r.finalActualPence/100,r.unpricedRows,r.unrecordedRows];
+ return [
+  {name:"Weekly summary",rows:[["Week commencing",data.week],["Known amounts only; draft and finalised actual are separate. Stale drafts excluded."],["Department",...heads],...Object.entries(data.departments).map(([k,r])=>[k==="kitchen"?"Kitchen":"Operations",...values(r)]),["Weekly total",...values(data.total)]]},
+  {name:"Events",rows:[["Date","Venue","Event","Attendance status","Review required",...heads,"Warnings"],...data.events.map(e=>[e.date,e.venue,e.title,e.status,e.reviewRequired?"Yes":"No",...values(e),(e.warnings||[]).join("; ")])]},
+  {name:"Agency and individual",rows:[["Department","Agency / person (saved label)","Role",...heads],...data.groups.map(r=>[r.department,r.name,r.role,...values(r)])]}
+ ];
+}
+export function weeklyLabourWorkbook(data){
+ const sheets=weeklyLabourSheets(data),ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main",rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+ const entries={
+  "[Content_Types].xml":'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+sheets.map((s,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join("")+'</Types>',
+  "_rels/.rels":'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+  "xl/workbook.xml":'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets>'+sheets.map((s,i)=>'<sheet name="'+xmlEscape(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join("")+'</sheets></workbook>',
+  "xl/_rels/workbook.xml.rels":'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join("")+'</Relationships>'
+ };
+ for(const [i,s] of sheets.entries())entries["xl/worksheets/sheet"+(i+1)+".xml"]='<worksheet xmlns="'+ns+'"><sheetData>'+s.rows.map((r,j)=>'<row r="'+(j+1)+'">'+r.map((v,k)=>{
+  const ref=String.fromCharCode(65+k)+(j+1);
+  return typeof v==="number"&&Number.isFinite(v)?'<c r="'+ref+'"><v>'+v+'</v></c>':'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xmlEscape(v)+'</t></is></c>';
+ }).join("")+'</row>').join("")+'</sheetData></worksheet>';
+ return new Blob([zipStored(entries)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+export function weeklyLabourPrintMarkup(data){
+ const sheets=weeklyLabourSheets(data);
+ return '<!doctype html><html><head><meta charset="utf-8"><title>Weekly Labour '+xmlEscape(data.week)+'</title><style>@page{size:A4 landscape;margin:10mm}body{font:11px Arial;color:#111}h1{font-size:18px}h2{font-size:14px}table{border-collapse:collapse;width:100%;margin-bottom:16px}td,th{border-bottom:1px solid #ccc;padding:5px;text-align:left;overflow-wrap:anywhere}th{background:#eee}thead{display:table-header-group}tr{break-inside:avoid}@media print{button{display:none}}</style></head><body><h1>Ragasaan · Weekly Staffing &amp; Labour Payments</h1><p>Week commencing '+xmlEscape(data.week)+' · Known amounts only. Stale drafts excluded; finalised snapshots retained. Not a ledger payment instruction.</p>'+sheets.map((s,i)=>{
+ const rows=i===0?s.rows.slice(2):s.rows;
+ return '<h2>'+xmlEscape(s.name)+'</h2><table><thead><tr>'+rows[0].map(v=>'<th>'+xmlEscape(v)+'</th>').join("")+'</tr></thead><tbody>'+rows.slice(1).map(r=>'<tr>'+r.map(v=>'<td>'+xmlEscape(typeof v==="number"&&!Number.isInteger(v)?v.toFixed(2):v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+ }).join("")+'</body></html>';
+}
 export async function mountWeeklyFinanceLabour({host,week,call,active}){
  const heading=el("h3","Weekly staffing & labour payments"),status=el("p","Loading weekly labour costs…");host.replaceChildren(heading,status);
  const refresh=async()=>{
@@ -165,7 +197,11 @@ export async function mountWeeklyFinanceLabour({host,week,call,active}){
   const eventDetail=el("details");eventDetail.open=true;eventDetail.append(el("summary","Event-wise breakdown"),events);
   const reload=button("Refresh report");reload.onclick=()=>{reload.disabled=true;refresh().catch(e=>{if(active())status.textContent=e.message;}).finally(()=>reload.disabled=false);};
   status.textContent="Week commencing "+week+" · "+data.events.length+" events. Known amounts only. Stale drafts excluded from actual pay; finalised snapshots retained.";
-  host.replaceChildren(heading,status,reload,totals,eventDetail,detail);
+  const excel=button("Excel (.xlsx)"),pdf=button("Print / Save PDF");
+  const fresh=async()=>{const next=await call("/api/ops/finance/labour-week?week="+encodeURIComponent(week));if(!active())throw Error("Report scope changed.");if(JSON.stringify(next)!==JSON.stringify(data))throw Error("Report changed. Refresh and review before exporting.");return next;};
+  excel.onclick=async()=>{excel.disabled=true;try{const next=await fresh(),blob=weeklyLabourWorkbook(next),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="Ragasaan-Weekly-Labour-"+week+".xlsx";host.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){if(active())status.textContent=e.message;}finally{excel.disabled=false;}};
+  pdf.onclick=async()=>{const popup=window.open("","_blank");if(!popup){status.textContent="Allow pop-ups to print the report.";return;}popup.opener=null;pdf.disabled=true;try{const next=await fresh();popup.document.write(weeklyLabourPrintMarkup(next));popup.document.close();const print=popup.document.createElement("button");print.textContent="Print / Save PDF";print.onclick=()=>popup.print();popup.document.body.prepend(print);}catch(e){popup.close();if(active())status.textContent=e.message;}finally{pdf.disabled=false;}};
+  host.replaceChildren(heading,status,reload,excel,pdf,totals,eventDetail,detail);
  };
  await refresh();
 }
