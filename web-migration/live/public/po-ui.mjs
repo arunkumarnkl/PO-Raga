@@ -52,7 +52,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  const warehouseSource=source=>source==="Unit"||source==="warehouse-alc";
  const routeMap=new Map();
  const routeChoices=id=>catalogItem(id)?.locations||[];
- const sourceLabel=source=>routeMap.get(source)||(source==="warehouse-alc"?"Warehouse-ALC":warehouseSource(source)?"Warehouse":source==="Supplier"?"Champers":source);
+ const sourceLabel=source=>warehouseSource(source)?"Raga-Unit":routeMap.get(source)||(source==="Supplier"?"Champers":source);
  const pickers=new Map();
  function searchable(id,items,chosen,{showMeta=false,searchMeta=false}={}){
   const field=$(id),wrap=el("div"),toggle=el("button",""),list=el("div");
@@ -924,7 +924,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const previews=[];
   for(const source of info.sources){
    const card=el("article");card.className="po-export-supplier";card.dataset.poPreviewSource=source;
-   const unit=warehouseSource(source),group=el("h4",unit?"Warehouse → Blue Zone Dispatch":sourceLabel(source)+" PO"),label=el("label",unit?"Event No":"Supplier");
+   const unit=warehouseSource(source),group=el("h4",unit?"Raga-Unit → Blue Zone Dispatch":sourceLabel(source)+" PO"),label=el("label",unit?"Event No":"Supplier");
    const toolbar=el("div");toolbar.className="po-export-toolbar";
    const eventNo=el("input");eventNo.maxLength=60;eventNo.value=info.eventNumber||value("po-event-no");eventNo.placeholder="Event reference";
    const select=el("select");select.setAttribute("aria-label","Supplier for "+source);
@@ -1012,7 +1012,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(branding.logo){
     const logo=el("img");logo.className="po-word-company-logo";logo.alt="Company logo";logo.src=branding.logo;header.append(logo);
    }
-   const title=el("h4",warehouseSource(source)?"WAREHOUSE → BLUE ZONE DISPATCH":"SUPPLIER PURCHASE ORDER");
+   const title=el("h4",warehouseSource(source)?"RAGA-UNIT → BLUE ZONE DISPATCH":"SUPPLIER PURCHASE ORDER");
    header.append(title);target.append(header);
    const halls=Object.entries(data.halls||{}).filter(([,hall])=>hall);
    if(halls.length)target.append(el("p",halls.map(([session,hall])=>session+": "+hall).join(" · ")));
@@ -1307,7 +1307,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    await Promise.all(sources.map(async source=>{
     const unit=warehouseSource(source),card=el("article"),view=el("div"),title=sourceLabel(source);
     card.className="po-export-supplier";card.dataset.poArchiveSource=source;view.className="po-word-preview";
-    card.append(el("h4",unit?"Warehouse → Blue Zone Dispatch":title+" PO"));
+    card.append(el("h4",unit?"Raga-Unit → Blue Zone Dispatch":title+" PO"));
    if(unit)card.append(el("p","Warehouse items remain visible here and are included in the event-wise Blue Zone dispatch. No Warehouse Word PO is generated."));
     const select=el("select"),eventNo=el("input");
     eventNo.value=plan.eventNumber||info?.eventNumber||"";eventNo.maxLength=60;
