@@ -2,13 +2,14 @@ import {venuePrepDocx,cleanVenuePrepLines} from "./venue-prep-document.mjs";
 import {sha256Hex} from "./auth.mjs";
 import {cleanVenueRecipient} from "./venue-handover-recipient.mjs";
 import {reviewVenuePrepMail,submitVenuePrepMail} from "./venue-prep-mail.mjs";
-import {readOperationalExtras} from "./finance-extra-operational.mjs";
+import {readOperationalExtras,projectExtraDemand} from "./finance-extra-operational.mjs";
 import {kitchenRequirementsRoute} from './review22-kitchen-requirements.mjs';
 import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
 import {supplierMatchingDraftRoute} from "./supplier-matching-draft.mjs";
 import {pettyCashRoute} from "./review22-petty-cash.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
+import {weeklyLabourReport} from "./weekly-finance-labour.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
 import {planningMailRoute,notifyKitchenAmendments} from "./planning-mail.mjs";
 import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
@@ -341,6 +342,34 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(path==="/api/ops/kitchen/staffing-week"){
   if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
   return kitchenStaffingWeek(db,session,access,kitchen,new URL(request.url).searchParams.get("week")||"");
+ }
+ if(path==="/api/ops/finance/labour-week"){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  if(!["Finance","OPM"].includes(access.role)||!permitted(session,"financeStaffing")||!permitted(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+  const week=new URL(request.url).searchParams.get("week")||"",date=new Date(week+"T12:00:00Z");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+date)||date.toISOString().slice(0,10)!==week||date.getUTCDay()!==1)return fail("INVALID_WEEK");
+  date.setUTCDate(date.getUTCDate()+7);const end=date.toISOString().slice(0,10);
+  const {data}=await state(db),lookup=await loadLookupMasters(db),venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
+  const events=(data.events||[]).filter(e=>e.date>=week&&e.date<end&&allowedEvent(session,access,e,false));
+  const reports=[];
+  for(let i=0;i<events.length;i+=50){
+   const batch=events.slice(i,i+50),ids=batch.map(e=>e.id),q=ids.map(()=>"?").join(",");
+   const [plans,records,extras]=await Promise.all([
+    db.prepare("SELECT event_id,revision,status,payload FROM r22_staffing_plans WHERE department='kitchen' AND event_id IN ("+q+")").bind(...ids).all(),
+    db.prepare("SELECT event_id,revision,status,basis,payload FROM r22_finance_labour WHERE event_id IN ("+q+")").bind(...ids).all(),
+    db.prepare("SELECT event_id,id,operational_key,operational_target,description,quantity,units,client_status,revision FROM ops_finance_extras WHERE operational_key<>'' AND event_id IN ("+q+")").bind(...ids).all()
+   ]);
+   for(const e of batch){
+    const p=(plans.results||[]).find(r=>r.event_id===e.id),s=(records.results||[]).find(r=>r.event_id===e.id);
+    const plan=p?{...JSON.parse(p.payload),revision:p.revision,status:p.status}:null;
+    const demand=projectExtraDemand((extras.results||[]).filter(r=>r.event_id===e.id));
+    const {labour}=financeLabourView(e,plan,data.teams||[],data.staffRecords||[],people,demand);
+    const basis=await labourBasis(e,labour,plan?.revision||0);
+    const record=s?{...JSON.parse(s.payload),status:s.status,revision:s.revision,stale:s.basis!==basis}:null;
+    const m=evMeta(e,venues,people);reports.push({id:e.id,date:e.date,title:m.title,venue:m.venue,labour,record});
+   }
+  }
+  return reply({ok:true,week,...weeklyLabourReport(reports)});
  }
  const kitchenMail=path.match(/^\/api\/ops\/department-staffing\/([a-z0-9-]{1,64})\/kitchen\/mail$/i);
  if(kitchenMail){

@@ -150,3 +150,22 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  if(data.legacyReviewRequired||data.plan?.legacyAcknowledged)host.append(legacyView(data.legacy),review);
  const optional=el("details");optional.append(el("summary","Optional email · Chef / Kitchen Porter"),el("p","Save and confirm staffing without sending email. Open only if you need to notify a named Chef or a Porter agency."),mail,mailPanel);host.append(extraPanel,wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;
 }
+
+export async function mountWeeklyFinanceLabour({host,week,call,active}){
+ const heading=el("h3","Weekly staffing & labour payments"),status=el("p","Loading weekly labour costs…");host.replaceChildren(heading,status);
+ const refresh=async()=>{
+  const data=await call("/api/ops/finance/labour-week?week="+encodeURIComponent(week));if(!active())return;
+  const money=n=>"£"+(n/100).toFixed(2),heads=["Qty","Hours","Known planned","Draft actual","Finalised actual","Review rows"];
+  const values=r=>[r.quantity,(r.plannedMinutes/60).toFixed(2),money(r.plannedPence),money(r.draftActualPence),money(r.finalActualPence),r.unpricedRows+" unpriced / "+r.unrecordedRows+" unrecorded"];
+  const draw=(labels,rows)=>{const {wrap,body}=grid([...labels,...heads]);for(const [keys,r] of rows){const tr=body.insertRow();[...keys,...values(r)].forEach(x=>cell(tr,x));}return wrap;};
+  const totals=draw(["Department"],[...Object.entries(data.departments).map(([k,r])=>[[k==="kitchen"?"Kitchen":"Operations"],r]),[["Weekly total"],data.total]]);
+  const events=draw(["Date","Event / venue","Attendance status"],data.events.map(e=>[[e.date,e.venue+" · "+e.title,e.status+(e.reviewRequired?" · Review":"")],e]));
+  const groups=draw(["Department","Agency / person (saved label)","Role"],data.groups.map(r=>[[r.department,r.name,r.role],r]));
+  const detail=el("details");detail.append(el("summary","Agency / individual breakdown"),groups);
+  const eventDetail=el("details");eventDetail.open=true;eventDetail.append(el("summary","Event-wise breakdown"),events);
+  const reload=button("Refresh report");reload.onclick=()=>{reload.disabled=true;refresh().catch(e=>{if(active())status.textContent=e.message;}).finally(()=>reload.disabled=false);};
+  status.textContent="Week commencing "+week+" · "+data.events.length+" events. Known amounts only. Stale drafts excluded from actual pay; finalised snapshots retained.";
+  host.replaceChildren(heading,status,reload,totals,eventDetail,detail);
+ };
+ await refresh();
+}

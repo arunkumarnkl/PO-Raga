@@ -1065,6 +1065,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   out+='<div class="ops-finance-kpis">'+[["Revised contract value",cash(totals("revisedSalePence"))],["Accepted extras",cash(totals("acceptedExtrasPence"))],["Proposed extras",cash(totals("pendingExtrasPence"))],["Outstanding receivables",cash(totals("outstandingPence"))]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+b+'</strong></div>').join("")+'</div>';
   const rows=list.map(e=>'<tr><td>'+esc(e.no||e.id)+'</td><td>'+esc(e.date)+'</td><td>'+esc(e.venue)+'</td><td>'+esc(e.planner)+'</td><td>'+esc(e.originalSalePence==null?"Not entered":cash(e.originalSalePence))+'</td><td>'+cash(e.acceptedExtrasPence)+'</td><td>'+cash(e.revisedSalePence)+'</td><td>'+cash(e.outstandingPence)+'</td></tr>');
   out+='<section class="ops-work-panel"><h3>Event financial overview</h3>'+table(["Event No","Date","Venue","Planner","Original contract","Accepted extras","Revised sale","Outstanding"],rows)+'</section>';
+  if(staffingPermission(getProfile(),"financeStaffing")&&staffingPermission(getProfile(),"planning"))out+='<section class="ops-work-panel" data-finance-labour-week></section>';
   if(staffingPermission(getProfile(),"pettyCash"))out+='<section class="ops-work-panel" data-petty-cash></section>';
   if(!event())return out;
   if(staffingPermission(getProfile(),"supplierCataloguePrices"))out+='<section class="ops-work-panel" data-cclg-cost-quote></section>';
@@ -1711,6 +1712,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(quote&&state.eventId){
    const id=state.eventId,profile=getProfile(),active=()=>quote.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&state.eventId===id&&getProfile()===profile;
    void import("./cclg-cost-quote-ui.mjs").then(m=>{if(active())m.mountCclgCostQuote({host:quote,eventId:id,call,active});}).catch(e=>{if(active())quote.textContent=e.message;});
+  }
+  const labourWeek=root.querySelector("[data-finance-labour-week]");
+  if(labourWeek){
+   const profile=getProfile(),week=state.week,active=()=>labourWeek.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&state.week===week&&getProfile()===profile;
+   void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountWeeklyFinanceLabour({host:labourWeek,week,call,active});}).catch(e=>{if(active())labourWeek.textContent=e.message;});
   }
   const cashbook=root.querySelector("[data-petty-cash]");
   if(cashbook){
@@ -2388,7 +2394,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(a==="kitchen-staffing-week"){if(!kitchenAllowed()||!staffingPermission(getProfile(),"kitchenStaffing"))throw Error("Kitchen staffing unavailable.");state.mode="kitchen";state.kitchenYellow=false;state.kitchenStaffingWeek=true;state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}
    if(a==="kitchen-staffing-expand"){if(!state.kitchenStaffingWeek||!state.kitchenStaffingData?.events.some(e=>e.id===b.dataset.eventId))return;state.kitchenStaffingExpanded=state.kitchenStaffingExpanded===b.dataset.eventId?"":b.dataset.eventId;render();return;}
    if(a==="kitchen-overview"){state.kitchenStaffingWeek=false;if(!kitchenAllowed())throw Error("Kitchen overview unavailable.");state.mode="kitchen";state.kitchenYellow=false;await refresh();return;}
-   if(a.startsWith("kitchen-dispatch:")){state.kitchenStaffingWeek=false;const zone=a.split(":")[1];if(!dispatchAllowed()||!["PURPLE","GREEN","YELLOW","BLUE"].includes(zone)||zone==="BLUE"&&!blueAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=zone;state.view="event";state.page=0;state.kitchenYellow=false;state.department="";if(event())state.week=monday(event().date);await refresh();return;}
+   if(a.startsWith("kitchen-dispatch:")){const zone=a.split(":")[1];state.kitchenStaffingWeek=false;if(!dispatchAllowed()||!["PURPLE","GREEN","YELLOW","BLUE"].includes(zone)||zone==="BLUE"&&!blueAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=zone;state.view="event";state.page=0;state.kitchenYellow=false;state.department="";if(event())state.week=monday(event().date);await refresh();return;}
    if(a.startsWith("zone:")){state.zone=a.split(":")[1];state.view="event";state.department="";state.zoneSettingDepartment="";state.zoneGuidance=null;await refresh();return;}
    if(a.startsWith("view:")){const view=a.split(":")[1];if(!["event","weekly","settings"].includes(view))return;state.view=view;state.page=0;if(state.view==="settings"){blueEpoch++;await loadZoneSettings();render();}else if(state.zone==="BLUE"){await refresh();}else render();return;}
    if(a==="prev-page"){state.page=Math.max(0,state.page-1);render();return;}
