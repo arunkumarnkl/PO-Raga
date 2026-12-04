@@ -1,5 +1,5 @@
 import {mountCatalogueImport} from "./supplier-catalogue-import.mjs";
-// Compact inline CCLG offer editor. Product and supplier IDs come from masters.
+// Compact inline CCLG offer editor and staged Product Matching. Product and supplier IDs come from masters.
 const el=(tag,text="")=>{const n=document.createElement(tag);n.textContent=String(text??"");return n;};
 const button=(label,fn)=>{const n=el("button",label);n.type="button";n.onclick=fn;return n;};
 const input=(type,value,label)=>{const n=el("input");n.type=type;n.value=String(value??"");n.setAttribute("aria-label",label);return n;};

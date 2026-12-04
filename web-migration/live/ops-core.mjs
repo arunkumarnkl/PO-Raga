@@ -6,6 +6,7 @@ import {readOperationalExtras} from "./finance-extra-operational.mjs";
 import {kitchenRequirementsRoute} from './review22-kitchen-requirements.mjs';
 import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
+import {supplierMatchingDraftRoute} from "./supplier-matching-draft.mjs";
 import {pettyCashRoute} from "./review22-petty-cash.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
@@ -288,6 +289,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const found=await eventContext(db,session,access,cclgQuote[1],false);
   if(!found)return fail("EVENT_NOT_FOUND",404);
   return cclgCostQuoteRoute(request,db,session,found,permitted(session,"supplierCataloguePrices","edit"));
+ }
+ if(path==="/api/ops/supplier-catalogue-draft"){
+  if(!["OPM","Finance"].includes(access.role)||!permitted(session,"supplierCatalogue","edit")||!permitted(session,"supplierCataloguePrices","edit")||!permitted(session,"supplierCataloguePrices"))return fail("ROLE_FORBIDDEN",403);
+  return supplierMatchingDraftRoute(request,db,session.id);
  }
  if(path==="/api/ops/supplier-catalogue"){
   if(!["OPM","Finance"].includes(access.role)||!permitted(session,"supplierCatalogue"))return fail("ROLE_FORBIDDEN",403);

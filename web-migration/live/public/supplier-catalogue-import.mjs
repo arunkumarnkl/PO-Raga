@@ -2,6 +2,7 @@ import {openPriceWorkbook} from "./price-import.mjs";
 export const HEADERS=["Master SKU","Supplier ID","Offer ID","Supplier item","Supplier code","Variant","Pack size","Minimum quantity","Basis","Cost per pack GBP","Available","Effective date","Calculation code"];
 const clean=v=>String(v??"").trim(),norm=v=>clean(v).toLowerCase();
 const key=r=>JSON.stringify([r.supplierId,r.masterSku,norm(r.supplierCode||r.supplierName),norm(r.variety),r.priceBasis]);
+export const exactMatchSuggestions=(name,masters)=>{const n=norm(name).replace(/\s+/g," ");return n?masters.filter(p=>norm(p.name).replace(/\s+/g," ")===n).map(p=>p.sku):[];};
 const fromOffer=r=>({supplierId:r.supplier_id,masterSku:r.master_sku,supplierName:r.supplier_name,supplierCode:r.supplier_code,variety:r.variety,priceBasis:r.price_basis});
 export function planCatalogueImport(matrix,data){
  const header=(matrix[0]||[]).map(norm),indices=HEADERS.map(h=>header.indexOf(norm(h)));
@@ -41,41 +42,61 @@ function download(rows,name){
 }
 export function mountCatalogueImport({host,call,active,getData,onApplied,canStart}){
  const section=el("details"),file=el("input"),sheet=el("select"),status=el("p"),preview=el("div");file.type="file";file.accept=".xlsx,.csv";status.setAttribute("role","status");sheet.setAttribute("aria-label","Catalogue worksheet");
- let version=0,workbook=null,busy=false;
+ let version=0,workbook=null,busy=false,draftRows=null,draftRevision=0,draftReady=false;
  const template=button("Download CSV template",()=>download([HEADERS],"CCLG-Catalogue-Template.csv"));
  const exportBtn=button("Export current offers",()=>{
   const d=getData();download([HEADERS,...d.offers.map(r=>[r.master_sku,r.supplier_id,r.offer_id,r.supplier_name,r.supplier_code,r.variety,r.pack_size,r.minimum_quantity,r.price_basis,r.pack_price_pence==null?"":(r.pack_price_pence/100).toFixed(2),r.available?"Yes":"No",r.effective_date,r.calculation_code||""])],"CCLG-Current-Offers.csv");
  });
  const ids=button("Export SKU and supplier references",()=>{const d=getData();download([["Master SKU","Common item","Category","Supplier ID","Supplier"],...d.masters.map(p=>[p.sku,p.name,p.category,"",""]),...d.suppliers.map(s=>["","","",s.id,s.name])],"CCLG-Reference-IDs.csv");});
- const render=async()=>{
+ const draftPath="/api/ops/supplier-catalogue-draft";
+ const saveDraft=button("Save matching draft",async()=>{if(busy||!active()||!draftRows||!draftReady)return;busy=true;try{const saved=await call(draftPath,"POST",{expectedRevision:draftRevision,rows:draftRows});draftRevision=saved.revision;status.textContent="Matching draft saved · revision "+draftRevision+". No supplier offers changed.";}catch(e){status.textContent=e.message;}finally{busy=false;}});
+ const resume=button("Resume saved draft",async()=>{if(busy||!active())return;if(draftRows&&!window.confirm("Replace current unsaved matching work with saved draft?"))return;try{const d=await call(draftPath);if(!active())return;draftRevision=d.revision;draftReady=true;draftRows=d.rows.length?d.rows:null;if(!draftRows){status.textContent="No saved matching draft.";return;}await render(draftRows);}catch(e){status.textContent=e.message;}});
+ const render=async(matrix)=>{
   const epoch=++version;preview.replaceChildren();status.textContent="Checking workbook…";
   try{
-   const rows=await workbook.read(Number(sheet.value));if(!active()||epoch!==version)return;
+   const rows=matrix||await workbook.read(Number(sheet.value));if(!active()||epoch!==version)return;
+   draftRows=rows.map(r=>[...r]);
    const fresh=await call("/api/ops/supplier-catalogue");if(!active()||epoch!==version)return;
-   const planned=planCatalogueImport(rows,fresh);
+   const planned=planCatalogueImport(draftRows,fresh);
+   const indexes=Object.fromEntries(HEADERS.map(h=>[h,draftRows[0].map(norm).indexOf(norm(h))]));
    if(!planned.length){status.textContent="No offer rows found.";return;}
    const wrap=el("div");wrap.className="cclg-catalogue-scroll";const t=el("table");t.className="cclg-catalogue-table";wrap.append(t);
-   const head=t.createTHead().insertRow();for(const h of ["Select","Row","SKU","Supplier","Item","Variant","Pack","Old £/pack","New £/pack","Result"])head.append(el("th",h));
+   const head=t.createTHead().insertRow();for(const h of ["Select","Row","SKU / match","Supplier","Item","Variant","Pack","Old £/pack","New £/pack","Result / action"])head.append(el("th",h));
    const body=t.createTBody(),selected=[];
    for(const r of planned){
     const tr=body.insertRow(),choice=tr.insertCell(),v=r.payload;
     if(!r.issue){const ck=el("input");ck.type="checkbox";ck.setAttribute("aria-label","Import workbook row "+r.line);choice.append(ck);selected.push({ck,r});}
-    for(const value of [r.line,v.masterSku,fresh.suppliers.find(s=>s.id===v.supplierId)?.name||v.supplierId,v.supplierName,v.variety,v.packSize,r.oldPrice==null?"—":(r.oldPrice/100).toFixed(2),v.packPricePence==null?"—":(v.packPricePence/100).toFixed(2),r.issue||(v.offerId?"Update existing":"Add offer")])tr.insertCell().textContent=String(value);
+    const cell=(value)=>{const td=tr.insertCell();td.textContent=String(value??"");return td;};
+    const setValue=(header,value)=>{if(busy)return;draftRows[r.line-1][indexes[header]]=String(value);void render(draftRows);};
+    cell(r.line);
+    const skuCell=tr.insertCell(),skuInput=el("input");skuInput.value=v.masterSku;skuInput.setAttribute("aria-label","Match SKU for row "+r.line);skuInput.setAttribute("list","matching-master-skus");skuInput.onchange=()=>setValue("Master SKU",skuInput.value);skuCell.append(skuInput);
+    const suggested=exactMatchSuggestions(v.supplierName,fresh.masters);
+    if(!v.masterSku&&suggested.length===1)skuCell.append(button("Use "+suggested[0],()=>setValue("Master SKU",suggested[0])));
+    const supplierCell=tr.insertCell(),supplierSelect=el("select");supplierSelect.add(new Option("Select supplier",""));for(const s of fresh.suppliers)supplierSelect.add(new Option(s.name,s.id));supplierSelect.value=v.supplierId;supplierSelect.onchange=()=>setValue("Supplier ID",supplierSelect.value);supplierCell.append(supplierSelect);
+    const editCell=(header,value,type="text")=>{const td=tr.insertCell(),n=el("input");n.type=type;n.value=String(value??"");n.setAttribute("aria-label",header+" row "+r.line);n.onchange=()=>setValue(header,n.value);td.append(n);};
+    editCell("Supplier item",v.supplierName);editCell("Variant",v.variety);editCell("Pack size",draftRows[r.line-1][indexes["Pack size"]],"number");
+    cell(r.oldPrice==null?"—":(r.oldPrice/100).toFixed(2));editCell("Cost per pack GBP",draftRows[r.line-1][indexes["Cost per pack GBP"]],"number");
+    const result=cell(r.issue||(v.offerId?"Update existing":"Add offer"));
+    const existing=fresh.offers.filter(o=>key(fromOffer(o))===r.key);
+    if(!v.offerId&&existing.length===1)result.append(button("Match existing offer",()=>setValue("Offer ID",existing[0].offer_id)));
+    result.append(button("Ignore row",()=>{if(!busy&&window.confirm("Remove this row from the matching draft?")){draftRows.splice(r.line-1,1);void render(draftRows);}}));
    }
+   const all=button("Select all valid",()=>{if(!busy)selected.slice(0,100).forEach(x=>x.ck.checked=true);});
    const apply=button("Save selected rows",async()=>{
     if(busy||!active()||!canStart())return;
     const chosen=selected.filter(x=>x.ck.checked).map(x=>x.r);
     if(!chosen.length||chosen.length>100){status.textContent="Select 1–100 valid rows.";return;}
     if(!window.confirm("Save "+chosen.length+" reviewed offers? Each row is saved individually. If a row fails, remaining rows are not submitted. Confirm any listed calculation mappings."))return;
     busy=true;apply.disabled=file.disabled=sheet.disabled=true;selected.forEach(x=>x.ck.disabled=true);
-    let saved=0,failure="";
-    try{for(const r of chosen){if(!active()){failure="Import stopped because catalogue was closed.";break;}try{await call("/api/ops/supplier-catalogue","POST",r.payload);saved++;}catch(e){failure="Row "+r.line+": "+e.message;break;}}}
-    finally{busy=false;if(active()){await onApplied();preview.replaceChildren();status.textContent=saved+" of "+chosen.length+" rows saved."+(failure?" "+failure+" Reload workbook to review remaining rows.":"");file.disabled=sheet.disabled=false;}}
+    let saved=0,failure="";const savedLines=[];
+    try{for(const r of chosen){if(!active()){failure="Import stopped because catalogue was closed.";break;}try{await call("/api/ops/supplier-catalogue","POST",r.payload);saved++;savedLines.push(r.line);}catch(e){failure="Row "+r.line+": "+e.message;break;}}}
+    finally{busy=false;if(active()){const done=new Set(savedLines);draftRows=draftRows.filter((_,i)=>!done.has(i+1));await onApplied();await render(draftRows);status.textContent=saved+" of "+chosen.length+" rows saved."+(failure?" "+failure:"")+" Save matching draft to retain remaining work.";file.disabled=sheet.disabled=false;}}
    });
-   preview.append(wrap,apply);status.textContent=planned.length+" rows · "+selected.length+" ready. Select rows explicitly before saving.";
+   const suggestions=el("datalist");suggestions.id="matching-master-skus";for(const m of fresh.masters){const o=el("option");o.value=m.sku;o.label=m.name;suggestions.append(o);}preview.append(suggestions,wrap,all,apply);status.textContent=planned.length+" rows · "+selected.length+" ready. Select rows explicitly before saving.";
   }catch(e){if(active()&&epoch===version)status.textContent=e.message;}
  };
  file.onchange=async()=>{if(busy)return;const epoch=++version;preview.replaceChildren();sheet.replaceChildren();if(!file.files[0])return;try{workbook=await openPriceWorkbook(file.files[0]);if(!active()||epoch!==version)return;workbook.names.forEach((s,i)=>sheet.add(new Option(s,String(i))));await render();}catch(e){if(active()&&epoch===version)status.textContent=e.message;}};
  sheet.onchange=()=>{if(workbook&&!busy)void render();};
- section.append(el("summary","Excel / CSV catalogue import"),el("p","Use template headers and existing IDs. Export current offers to update them. Blank price means not set. Effective dates must be YYYY-MM-DD text."),template,exportBtn,ids,file,sheet,status,preview);host.append(section);
+ section.append(el("summary","Product Matching · Excel / CSV"),el("p","Use template headers and existing IDs. Export current offers to update them. Blank price means not set. Effective dates must be YYYY-MM-DD text."),template,exportBtn,ids,resume,saveDraft,file,sheet,status,preview);host.append(section);
+ void call(draftPath).then(d=>{if(active()&&!draftReady){draftRevision=d.revision;draftReady=true;if(d.rows.length)status.textContent="Saved matching draft available. Select Resume saved draft.";}}).catch(e=>{if(active())status.textContent="Draft storage unavailable: "+e.message;});
 }
