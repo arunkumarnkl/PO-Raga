@@ -883,3 +883,24 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .five-week-grid [hidden]{display:none!important}
 .five-week-range{font-size:.85rem;margin:5px 0}
 @media print{.five-week-grid thead th{position:static}.five-move{display:none!important}.grid:has(>.five-week-grid){max-height:none;overflow:visible}}
+
+/* Explicit surface/text pairs for the guided PO and milestone strip.
+   Screen-only: preserve the existing print palette. */
+@media screen {
+ :host([data-ops-unified="true"]) :is(.cclg-event,.cclg-panel,.cclg-logistics,.cclg-facilities,.cclg-facility,.milestones){
+  background:var(--plan-surface,#fff)!important;color:var(--plan-text,#222)!important;
+  border-color:var(--plan-border,#e7dece)!important;
+ }
+ :host([data-ops-unified="true"]) :is(.cclg-event,.cclg-facilities,.milestones){background:var(--plan-soft,#f4eddf)!important}
+ :host([data-ops-unified="true"]) :is(.cclg-event,.cclg-panel,.cclg-logistics,.cclg-facilities,.milestones) :is(h3,h4,strong,label,legend,summary){
+  color:var(--plan-text,#222)!important;-webkit-text-fill-color:currentColor!important;
+ }
+ :host([data-ops-unified="true"]) :is(.cclg-event,.cclg-panel,.milestones) :is(.muted,.cclg-tools span,.cclg-session-tabs span){
+  color:var(--plan-muted,#514b42)!important;-webkit-text-fill-color:currentColor!important;
+ }
+ :host([data-ops-unified="true"][data-po-theme="gold"]) :is(.cclg-event,.cclg-panel,.cclg-logistics,.cclg-facilities,.milestones){
+  color-scheme:light!important;
+ }
+ :host([data-ops-unified="true"][data-po-theme="gold"]) :is(.cclg-event,.cclg-panel,.milestones) :is(input,select,textarea){color:#222!important;-webkit-text-fill-color:#222!important;color-scheme:light!important}
+ :host([data-ops-unified="true"][data-po-theme="gold"]) :is(.cclg-event,.cclg-panel,.milestones) :is(input,textarea)::placeholder{color:#514b42!important;-webkit-text-fill-color:#514b42!important}
+}
