@@ -445,7 +445,8 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Kitchen Porter",{exact:true}).check();
  await agency.getByLabel("Chef",{exact:true}).check();
  await agency.getByLabel("Agency hourly rate (£)",{exact:true}).fill("15.50");
- await agency.getByLabel("Chef single shift (£)",{exact:true}).fill("150");
+ await agency.getByLabel("Kitchen Porter single shift (£)",{exact:true}).fill("80");
+ await agency.getByLabel("Kitchen Porter double shift (£)",{exact:true}).fill("150");
  assert.equal(await agency.getByLabel("Bartender",{exact:true}).count(),0);
  await agency.getByRole("button",{name:"Save",exact:true}).click();
  await page.getByText("Staffing contact saved.",{exact:true}).waitFor();
