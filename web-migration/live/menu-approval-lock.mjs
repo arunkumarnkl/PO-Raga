@@ -39,13 +39,25 @@ export function approvalGuard(eventId,row){
  if(row.planning_event_id!==eventId||row.status!=='draft'||!integer(row.revision))throw Error('PRO_MENU_REVIEW_REQUIRED');
  return {sql:" AND EXISTS (SELECT 1 FROM ms_events WHERE id=? AND planning_event_id=? AND status='draft' AND revision=? AND event_json=?)",args:[key(eventId),eventId,row.revision,row.event_json]};
 }
+// Presentation-only edits must not invalidate a material approval.
+// Compare normalized content without layout, formatting, item display order or
+// print assignment metadata. Meal/course timings and declarations are material.
+export function menuMaterialBasis(input){
+ const s=normalizeSavedDraft(input).snapshot;
+ const sessions=s.sessions.map(({id,name,time,serviceMode,courseTimes,courseServices,stations})=>JSON.stringify([id,name,time,serviceMode,courseTimes,courseServices,stations||[]])).sort();
+ const items=s.items.map(({id,name,category,subcategory,desc,allergens,mayContain,dietaryType,sessionId,menuCourse})=>JSON.stringify([id,name,category,subcategory,desc,[...allergens].sort(),[...mayContain].sort(),dietaryType,sessionId,menuCourse])).sort();
+ return JSON.stringify([sessions,items]);
+}
 export function resolveApproval({eventId,row,previous,revision,expectedMenuRevision,existingPin}){
  const guard=approvalGuard(eventId,row);
  if(!row){if(existingPin)throw Error('PRO_MENU_REVIEW_REQUIRED');return {pin:null,guard};}
  let payload;try{payload=JSON.parse(row.event_json);}catch{throw Error('PRO_MENU_REVIEW_REQUIRED');}
  if(payload.kind!==DRAFT_KIND||expectedMenuRevision!==row.revision)throw Error('PRO_MENU_REVIEW_REQUIRED');
- const pin=existingPin||makePin({ok:true,revision:row.revision,sourceRevision:revision,saved:payload.draft},revision);
- if(pin.revision!==row.revision||pin.sourceRevision!==payload.draft?.sourceRevision||JSON.stringify(normalizeSavedDraft(pin.draft))!==JSON.stringify(normalizeSavedDraft(payload.draft)))throw Error('PRO_MENU_REVIEW_REQUIRED');
  if(existingPin&&!previous)throw Error('PRO_MENU_REVIEW_REQUIRED');
- return {pin,guard};
+ if(existingPin&&menuMaterialBasis(existingPin.draft)===menuMaterialBasis(payload.draft)){
+  if(![revision,existingPin.sourceRevision].includes(payload.draft.sourceRevision))throw Error('PRO_MENU_REVIEW_REQUIRED');
+  return {pin:existingPin,guard};
+ }
+ // A material edit gets a new pin, never inherits the other approval.
+ return {pin:makePin({ok:true,revision:row.revision,sourceRevision:revision,saved:payload.draft},revision),guard};
 }

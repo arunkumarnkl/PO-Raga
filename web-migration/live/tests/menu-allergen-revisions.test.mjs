@@ -24,5 +24,5 @@ test('Current menu is available before approval; approved pin survives a sheet r
  const pin=makePin({ok:true,revision:4,sourceRevision:3,saved:draft},3);
  const final={...sheet,revision:4,status:'Final',planner_approved_at:1,client_approved_at:1,payload:JSON.stringify({[PIN]:pin})};
  assert.equal(currentAllergenDraft(final,row).revision,4);
- assert.equal(currentAllergenDraft(final,{...row,revision:5}),null);
+ const changed=base();changed.snapshot.items[0].name='Changed dish';assert.equal(currentAllergenDraft(final,{...row,revision:5,event_json:JSON.stringify({kind:DRAFT_KIND,draft:changed})}),null);
 });

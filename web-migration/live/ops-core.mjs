@@ -48,11 +48,11 @@ import {previewAmendmentTiming} from "./event-amendment-timing-preview.mjs";
 import {buildDesignerDraft} from "./menu-designer-draft.mjs";
 import {historicalMenuCandidates,linkHistoricalMenu} from "./historical-menu-link.mjs";
 import {temporaryMenuRoute} from "./temporary-menu.mjs";
-import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
+import {readMenuDraft,readEditableMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
 import {menuExportResponse} from "./menu-approved-export.mjs";
 import {currentAllergenRoute} from "./menu-allergen-revisions.mjs";
-import {serverMenuOriginAllowed,eventArtworkStorageEnabled,clientCollaborationEnabled} from "./public/menu-staging-origin.mjs";
+import {serverMenuOriginAllowed,eventArtworkStorageEnabled,clientCollaborationEnabled,productionPrintEnabled} from "./public/menu-staging-origin.mjs";
 import {manageClientReview} from "./menu-client-review.mjs";
 import {eventPortalSettings} from "./client-portal-model.mjs";
 import {buildDraftCatalog} from "./public/menu-saved-draft.mjs";
@@ -1061,18 +1061,18 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const eventId=u.searchParams.get("eventId")||"";
    const found=await eventContext(db,session,access,eventId,false);
    if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
-   const sheet=await db.prepare("SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
+   const sheet=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
    if(!sheet)return fail("SAVE_EVENT_SHEET_FIRST",409);
-   return logoRequest(request,env.EVENT_LOGOS,eventId,sheet,()=>readMenuDraft(db,eventId,sheet.revision));
+   return logoRequest(request,env.EVENT_LOGOS,eventId,sheet,()=>readEditableMenuDraft(db,eventId,sheet));
   }
   if(path==="/api/ops/menu/event-artwork"||path==="/api/ops/menu/ai-artwork"){
    if(!eventArtworkStorageEnabled(u.origin,env))return fail("AI_DESIGN_NOT_CONFIGURED",503);
    const eventId=u.searchParams.get("eventId")||"";
    const found=await eventContext(db,session,access,eventId,false);
    if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
-   const sheet=await db.prepare("SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
+   const sheet=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
    if(!sheet)return fail("SAVE_EVENT_SHEET_FIRST",409);
-   const readDraft=()=>readMenuDraft(db,eventId,sheet.revision);
+   const readDraft=()=>readEditableMenuDraft(db,eventId,sheet);
    return path==="/api/ops/menu/event-artwork"?artworkRequest(request,env.EVENT_LOGOS,eventId,sheet,readDraft):generateArtwork(request,env,db,session.id,sheet,readDraft);
   }
   if(path==="/api/ops/menu/saved-draft"&&(method==="GET"||method==="POST")){
@@ -1082,10 +1082,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const sheet=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
    if(!sheet||!whole(sheet.revision)||sheet.revision<1)return fail("SAVE_EVENT_SHEET_FIRST",409);
    if(method==="GET"){
-    try{const locked=lockedSummary(JSON.parse(sheet.payload||"{}"),sheet);return reply(locked||await readMenuDraft(db,eventId,sheet.revision,{recover:u.searchParams.get('recover')==='1'}));}
+    try{
+     const recover=u.searchParams.get('recover')==='1';
+     if(u.searchParams.get('working')==='1')return reply({...await readEditableMenuDraft(db,eventId,sheet,{recover}),workingPrintReady:productionPrintEnabled(u.origin,env)});
+     const locked=lockedSummary(JSON.parse(sheet.payload||"{}"),sheet);return reply(locked||await readMenuDraft(db,eventId,sheet.revision,{recover}));
+    }
     catch(e){if(e.message==="MENU_DRAFT_RECORD_PROTECTED")return fail(e.message,409);throw e;}
    }
-   if(sheet.status==="Final"||sheet.planner_approved_at||sheet.client_approved_at)return fail("PRO_MENU_APPROVAL_LOCKED",409);
+   if((sheet.status==="Final"||sheet.planner_approved_at||sheet.client_approved_at)&&u.searchParams.get("working")!=="1")return fail("PRO_MENU_APPROVAL_LOCKED",409);
    const raw=await request.text();if(raw.length>1000000)return fail("MENU_DRAFT_TOO_LARGE",413);
    let x;try{x=JSON.parse(raw);}catch{return fail("INVALID_MENU_DRAFT");}
    if(!obj(x)||!whole(x.expectedRevision,1000000)||!whole(x.sourceRevision,1000000)||x.draft?.sourceRevision!==x.sourceRevision)return fail("INVALID_MENU_DRAFT");
@@ -1472,7 +1476,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     const row=await draftRow(db,es[1]);
     if(row&&(revised||!prev))return fail("SAVE_EVENT_SHEET_BEFORE_MENU_APPROVAL",409);
     const resolved=resolveApproval({eventId:es[1],row,previous:prev,revision:prev?.revision||0,expectedMenuRevision:x.expectedMenuRevision,existingPin:pin});
-    newPin=!!resolved.pin&&!pin;pin=resolved.pin;guard=resolved.guard;
+    newPin=!!resolved.pin&&resolved.pin!==pin;pin=resolved.pin;guard=resolved.guard;
    }catch(e){if(e.message==="PRO_MENU_REVIEW_REQUIRED"||/^(Invalid|Missing|Unsupported|Only an unapproved)/.test(String(e.message)))return fail("PRO_MENU_REVIEW_REQUIRED",409);throw e;}
   }
   // Material edits reset the two approvals. First-time Pro pinning never inherits

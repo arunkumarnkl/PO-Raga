@@ -1,6 +1,6 @@
 import {normalizeSavedDraft} from './public/menu-saved-draft.mjs';
 import {eventMenuSummary} from './public/menu-event-summary.mjs';
-import {DRAFT_KIND,lockedSummary,draftRow} from './menu-approval-lock.mjs';
+import {DRAFT_KIND,lockedSummary,draftRow,menuMaterialBasis} from './menu-approval-lock.mjs';
 import {approvedSummaryHtml,approvedSummaryDocx} from './menu-approved-export.mjs';
 
 const canonicalList=values=>[...new Set(values.map(v=>String(v).trim().toLowerCase()))].sort();
@@ -33,7 +33,7 @@ export function currentAllergenDraft(sheet,row){
   if(draft.sourceRevision===sheet.revision)return {ok:true,sourceRevision:sheet.revision,revision:row.revision,saved:draft};
   // Approval advances the sheet revision without editing the menu. Only the
   // exact pinned draft is eligible for this fallback; never use a stale newer draft.
-  if(pin&&row.revision===pin.revision&&JSON.stringify(draft)===JSON.stringify(normalizeSavedDraft({...pin.saved,sourceRevision:pin.approvedSourceRevision})))return pin;
+  if(pin&&draft.sourceRevision===pin.approvedSourceRevision&&menuMaterialBasis(draft)===menuMaterialBasis(pin.saved))return {...pin,revision:row.revision,saved:{...draft,sourceRevision:sheet.revision}};
   return null;
  }
  return pin;

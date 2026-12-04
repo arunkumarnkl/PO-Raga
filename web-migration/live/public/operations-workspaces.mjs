@@ -902,7 +902,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const portalModes=[["contact","Client Contact Details","edit"],["guests","Guest Numbers","review"],["itinerary","Event Itinerary","review"],["food","Food Menu","edit"],["drinks","Drinks Packages","edit"],["hallSetup","Hall Setup","review"],["floorPlan","Floor Plan","review"],["dietary","Table-wise Dietary Requirements","edit"],["personalisation","Menu Card Personalisation","edit"],["extras","Additional Charges","review"]];
   if(window.location.origin===PRODUCTION_ORIGIN||(validStagingOrigin(STAGING_ORIGIN)&&window.location.origin===STAGING_ORIGIN))out+='<section class="ops-work-panel"><h3>Client Portal</h3><div class="ops-work-actions">'+buttons([["client-review-preview","Preview portal",false],["client-review-drinks","Share portal",false],["client-review-receipts","Review responses",false]])+'</div><details class="ops-event-more-actions"><summary>Portal branding</summary><div class="ops-work-fields"><label class="ops-work-full">Welcome message<input data-portal-welcome maxlength="300" value="'+esc(portalBranding.welcome||"")+'" placeholder="Welcome to your event portal"></label><label><input type="checkbox" data-portal-company-logo'+(portalBranding.showCompanyLogo!==false?' checked':'')+'> Show company logo</label><label>Cover photograph<input type="file" data-portal-cover accept="image/png,image/jpeg,image/webp"'+(state.sheet?.source?.portalCoverAvailable?'':' disabled')+'></label><label><input type="checkbox" data-portal-remove-cover> Remove saved cover</label><span data-portal-cover-status>'+ (portalBranding.coverRef?'Cover saved':state.sheet?.source?.portalCoverAvailable?'No cover selected':'Cover storage unavailable')+'</span></div><div class="ops-work-actions"><button type="button" data-ops-action="client-review-save-branding"'+(state.sheet?.source?.canEditPortalSettings?'':' disabled')+'>Save branding</button></div></details><details class="ops-event-more-actions"><summary>Client permissions</summary><div class="ops-work-fields raga-portal-permissions">'+portalModes.map(([key,label,mode])=>'<label>'+esc(label)+'<select data-portal-permission="'+key+'">'+["hidden","view","review",...(mode==="edit"?["edit"]:[])].map(m=>opt(m,m==="edit"?"Edit preference (planner review)":m==="review"?"Request review":m==="view"?"View only":"Hidden",portalSettings.permissions[key]||mode)).join("")+'</select></label>').join("")+'</div><div class="ops-work-actions"><button type="button" data-ops-action="client-review-save-permissions"'+(state.sheet?.source?.canEditPortalSettings?'':' disabled')+'>Save permissions</button></div><small>Permissions saved for this event. Existing links retain their permissions; revoke them to withdraw prior access.</small></details><details class="ops-event-more-actions"><summary>More options</summary><div class="ops-work-actions">'+buttons([["client-review-create","Review link only",false],["client-review-select","Menu selection only",false],["client-review-revoke","Revoke links",false]])+'</div></details><div data-ops-client-review-result role="status" aria-live="polite"></div></section>';
 
-  out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Approve the exact saved menu with the Event Sheet; use Print Studio to verify an approved snapshot before printing.</p>';
+  out+='<p class="ops-work-note">Pro Menu Studio is linked to this Event Sheet. Save its current details before opening the designer. Saved Pro drafts appear in the Menu &amp; Allergen Summary below. Menu editing and design are independent of approval; use Print Studio for current print layouts.</p>';
   out+='<section class="ops-work-panel" data-event-main-form><h3>Event Type &amp; Menu Card Personalisation</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
    '<div class="ops-work-fields"><label>Event type<select name="eventType" required aria-label="Choose event type">'+opt("","Choose event type",eventType)+EVENT_TYPES.map(t=>opt(t,t,eventType)).join("")+'</select></label>'+
    '<div class="ops-event-template-controls"><strong data-ops-event-type-desc>'+esc(eventType?eventTypeDescription(eventType):"Select an event type to receive suggested activities")+'</strong>'+
@@ -1129,7 +1129,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(!id||!revision){region.innerHTML=eventMenuSummaryMarkup(null,0);return;}
   region.textContent="Loading saved Pro menu and allergen declarations…";
   try{
-   const result=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id));
+   const result=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id)+"&working=1");
    if(!active())return;
    state.menuApprovalReview={id,revision,result};
    let display=result;
@@ -1200,13 +1200,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   floor.addEventListener('click',()=>showSection('floor'));
   const activateMenu=()=>{
    if(!mount.isConnected||!state.sheet?.sheet?.revision||mount.firstElementChild||openMenu.disabled)return;
-   const current=state.menuApprovalReview?.result;
-   if(current?.locked||state.sheet.sheet.status==='Final'||state.sheet.sheet.plannerApproved||state.sheet.sheet.clientApproved){openMenu.hidden=true;return;}
    openMenu.click();
   };
   menu.addEventListener('click',()=>{showSection('menu');activateMenu();});
   const watchMenu=new MutationObserver(()=>{
-   if(!mount.firstElementChild){mount.removeAttribute('data-native-editor-ready');openMenu.hidden=!!state.menuApprovalReview?.result?.locked||state.sheet?.sheet?.status==='Final';}
+   if(!mount.firstElementChild){mount.removeAttribute('data-native-editor-ready');openMenu.hidden=false;}
   });
   watchMenu.observe(mount,{childList:true});
   // The older source form is retained solely to prepare or repair the Event
@@ -2563,13 +2561,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      const active=()=>state.mode==="event"&&state.eventId===id&&state.sheet?.sheet?.revision===revision&&root===host()&&!root.hidden&&profile===getProfile();
      if(warning)warning.textContent="Opening saved menu…";
      try{
-      const draftPath="/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id);
+      const draftPath="/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id)+"&working=1";
       const saved=await call(draftPath+"&recover=1");
       if(!active()||saved.sourceRevision!==revision)throw Error("Event Sheet changed. Reopen the selected event.");
-      if(saved.locked){
-       if(warning)warning.textContent="Menu locked for approval. Saved summary is read-only.";
-       b.hidden=true;return;
-      }
+      if(saved.locked)throw Error("Editable menu unavailable; reload the event.");
       const recovered=recoverMenuDraft(saved,revision);
       let recoveryPending=saved.stale===true;
       const handoffPath="/api/ops/menu/designer-handoff?eventId="+encodeURIComponent(id)+"&format=designer-draft&catalog=1";
@@ -2577,22 +2572,22 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       try{result=await call(handoffPath);}catch(error){if(!recovered)throw error;}
       if(!active()||result&&result.source?.revision!==revision)throw Error("Saved Event Sheet revision changed. Reopen the event.");
       const fresh=recovered||makeRendererPreviewPackage(result);
-      const message=recoveryPending?"Warning: previous menu from Event Sheet revision "+saved.previousDraft.sourceRevision+" opened against revision "+revision+". Review meal changes, dishes, allergens and design. Save to confirm this revision; food release remains blocked until saved.":!result?.readyForDesignerDraft&&recovered?"Saved menu opened. Event Sheet source requires review; compare meal details and declarations before saving.":"";
+      const message=saved.pendingMaterial?"Menu content changes pending approval. The previous approved handover remains unchanged.":recoveryPending?"Warning: previous menu from Event Sheet revision "+saved.previousDraft.sourceRevision+" opened against revision "+revision+". Review meal changes, dishes, allergens and design. Save to confirm this revision; food release remains blocked until saved.":!result?.readyForDesignerDraft&&recovered?"Saved menu opened. Event Sheet source requires review; compare meal details and declarations before saving.":"";
       if(warning)warning.textContent=message;
       await openIntegratedRenderer(async()=>{
        if(!active())throw Error("Event selection changed.");
        return {...fresh,draftRevision:saved.revision,savedDraft:recovered,catalog:result?.catalog||{items:[]},recoveryWarning:message};
       },window,async(draft,expectedRevision)=>{
        if(!active()||draft?.sourceRevision!==revision||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid or changed draft revision");
-       if(recoveryPending&&!window.confirm("Confirm you reviewed the previous menu against the current Event Sheet, including meal changes and allergen declarations. Save it as the current menu revision?"))throw Error("Previous menu retained. Save cancelled.");
+       // Saving the current working revision does not constitute allergen confirmation or release approval.
        const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft});
        if(!result?.ok)throw Error(result?.error||"Draft save failed");
-       recoveryPending=false;if(warning?.isConnected)warning.textContent="Current menu revision saved. Food release can now be reviewed.";
+       recoveryPending=false;if(warning?.isConnected)warning.textContent="Current menu saved. The approved service snapshot remains separate.";
        void refreshInlineMenuSummary();void loadSectionProgress(root);
        return result;
       },{mount,menuBuildOnly:true});
       if(active()&&mount?.firstElementChild)mount.dataset.nativeEditorReady="";
-      say(message||"Original local renderer loaded the saved draft. Not approved for printing.",!message);
+      say(message||"Current menu loaded. Editing does not alter the approved handover.",!message);
      }catch(e){if(active()){b.hidden=false;if(warning)warning.textContent="Menu opening failed: "+(e.message||String(e));}throw e;}finally{b.disabled=false;}
      return;
     }

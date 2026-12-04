@@ -23,7 +23,7 @@ export async function reserveArtworkAttempt(db,userId,now=Math.floor(Date.now()/
 export async function generateArtwork(request,env,db,userId,sheet,readDraft,reserve=reserveArtworkAttempt){
  if(request.method!=='POST')return fail('METHOD_NOT_ALLOWED',405);
  if(!env.MENU_DESIGN_AI?.run||env.MENU_DESIGN_AI_ENABLED!=='yes')return fail('AI_DESIGN_NOT_CONFIGURED',503);
- if(!sheet||sheet.status==='Final'||sheet.planner_approved_at||sheet.client_approved_at)return fail('PRO_MENU_APPROVAL_LOCKED',409);
+ if(!sheet)return fail('SAVE_EVENT_SHEET_FIRST',409);
  try{
   const reader=request.body?.getReader();if(!reader)return fail('INVALID_AI_REQUEST',422);let size=0;const parts=[],decoder=new TextDecoder();
   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>4096){await reader.cancel();return fail('AI_REQUEST_TOO_LARGE',413);}parts.push(decoder.decode(value,{stream:true}));}parts.push(decoder.decode());}finally{reader.releaseLock();}
