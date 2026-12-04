@@ -530,7 +530,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      const p600=Number(row[m.headers.indexOf("600")]||0);const preview=(p600*700/600).toFixed(3);
      const f=makeInput("700 (projected)",preview,{type:"number"});f.input.dataset.column="700";f.input.dataset.auto700=preview;inputs.set(name,f.input);fields.append(f.label);
     }else{
-     const f=makeInput(m.dataset==="ingredients"&&name==="unit_inventory_qty"?"Unit inventory (pieces · optional)":
+     const f=makeInput(m.dataset==="ingredients"&&name==="unit_inventory_qty"?"Raga-Unit stock (pieces · optional)":
       m.dataset==="ingredients"&&name==="Source"?"PO source (separate)":m.dataset==="ingredients"&&name==="item"?"Product / variety name":m.dataset==="ingredients"&&name==="case size"?"Units per pack / glasses per crate":directoryLabels[name]||name,value,
       name==="unit_inventory_qty"?{type:"number"}:{}); 
       if(name==="unit_inventory_qty"){
@@ -550,7 +550,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
       const select=el("select");
       if(m.dataset==="ingredients"&&name==="Source")select.setAttribute("aria-label","PO source (separate)");
       if(name==="price_basis")f.label.firstChild.textContent="Price is per";
-      for(const choice of choices)select.append(new Option(name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):name==="Source"&&choice==="Supplier"?"Champers":choice,choice));
+      for(const choice of choices)select.append(new Option(name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):name==="Source"&&choice==="Supplier"?"Champers":name==="Source"&&choice==="Unit"?"Raga-Unit":choice,choice));
       if(m.dataset==="ingredients"&&isNew&&(name==="category"||name==="Source")){
        select.prepend(new Option(name==="Source"?"Choose PO source":"Choose a product category",""));select.required=true;
       }
