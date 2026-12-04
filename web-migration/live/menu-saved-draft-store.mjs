@@ -21,7 +21,7 @@ export async function readEditableMenuDraft(db,eventId,sheet,{recover=false}={})
  const same=!!pin&&!!draft&&menuMaterialBasis(draft)===menuMaterialBasis(pin.saved);
  // A sheet revision bump due to approval is not an edit to menu content.
  // Preserve the latest layout even if the pinned material was approved earlier.
- if(current.stale&&same&&draft.sourceRevision===pin.approvedSourceRevision){
+ if(current.stale&&same&&draft.sourceRevision>=pin.approvedSourceRevision&&draft.sourceRevision<sheet.revision){
   current.saved={...draft,sourceRevision:sheet.revision};current.stale=false;
  }
  if(!recover||!current.stale)delete current.previousDraft;

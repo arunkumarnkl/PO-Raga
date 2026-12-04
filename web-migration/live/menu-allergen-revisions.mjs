@@ -33,7 +33,7 @@ export function currentAllergenDraft(sheet,row){
   if(draft.sourceRevision===sheet.revision)return {ok:true,sourceRevision:sheet.revision,revision:row.revision,saved:draft};
   // Approval advances the sheet revision without editing the menu. Only the
   // exact pinned draft is eligible for this fallback; never use a stale newer draft.
-  if(pin&&draft.sourceRevision===pin.approvedSourceRevision&&menuMaterialBasis(draft)===menuMaterialBasis(pin.saved))return {...pin,revision:row.revision,saved:{...draft,sourceRevision:sheet.revision}};
+  if(pin&&draft.sourceRevision>=pin.approvedSourceRevision&&draft.sourceRevision<sheet.revision&&menuMaterialBasis(draft)===menuMaterialBasis(pin.saved))return {...pin,revision:row.revision,saved:{...draft,sourceRevision:sheet.revision}};
   return null;
  }
  return pin;

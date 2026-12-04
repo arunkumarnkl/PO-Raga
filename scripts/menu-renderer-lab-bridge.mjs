@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-output');
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
 let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
-let printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false,clientPreview=false;
+let printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false,workingPrintReady=false,clientPreview=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
 const saveButton=$('lab-save-draft'),saveStatus=$('lab-save-status');
 const saveMealButton=document.createElement('button');saveMealButton.type='button';saveMealButton.textContent='Save selected meal only';saveMealButton.hidden=true;saveButton.after(saveMealButton);
@@ -349,8 +349,8 @@ function proofControls(){
  const entry=proofFormatEntry(proofReview,selector.value),enabled=proofEnabled(),draft=draftProofEnabled();
  proofButton.hidden=!printStudio&&!enabled;proofNote.hidden=!printStudio&&!enabled;showFormatActions();
  proofButton.disabled=draft?!currentFormatHasDishes():!enabled||!entry||!!proofPending;
- if(draft){proofButton.textContent='Print '+selectedFormatName()+' — draft proof / PDF';proofNote.textContent='Watermarked DRAFT — NOT FOR SERVICE. Save the design and obtain both approvals for clean service printing.';}
- else if(!enabled){proofButton.textContent='Print '+selectedFormatName()+' (approval required)';proofNote.textContent='Save the design and obtain both approvals before service printing.';}
+ if(draft){proofButton.textContent='Print '+selectedFormatName()+(workingPrintReady?' / Save PDF':' — draft proof / PDF');proofNote.textContent=workingPrintReady?'Current menu print. Operational handover approval remains separate.':'Watermarked DRAFT — NOT FOR SERVICE. Clean working-menu printing is not enabled in this deployment.';}
+ else if(!enabled){proofButton.textContent='Print '+selectedFormatName()+' (unavailable)';proofNote.textContent='Printing is not enabled in this environment.';}
  else if(!entry){proofButton.textContent='Print '+selectedFormatName();proofNote.textContent='Select a non-empty service format with complete saved assignments.';}
  else if(!proofPending&&!proofVerified){proofButton.textContent=(servicePrint()?'Verify & print ':'Verify proof: ')+selectedFormatName();proofNote.textContent='Verify this saved format before printing or saving PDF.';}
 }
@@ -364,7 +364,7 @@ function printDraftProof(){
   const sheets=[...root.querySelectorAll(':scope > .print-sheet')];
   if(!sheets.length||hasMenuPrintOverflow(root))throw Error('Original layout is empty or overflows. Correct the design before printing a proof.');
   const cards=[...root.querySelectorAll('.paper-a8-single,.paper-foldtags-single,.paper-a6-single,.paper-canape-single')];
-  for(const node of [...sheets,...cards]){
+  if(!workingPrintReady)for(const node of [...sheets,...cards]){
    const stamp=document.createElement('span');stamp.className='lab-proof-stamp';stamp.textContent='DRAFT — NOT FOR SERVICE';node.style.position='relative';node.append(stamp);
   }
   readOnly(root);proofButton.disabled=true;window.addEventListener('afterprint',cleanup,{once:true});nativeProofPrint();
@@ -462,12 +462,12 @@ if(peer&&validNonce(nonce)){
    const envelope=e.data.draft;
    const saved=envelope?.savedDraft;
    clientPreview=envelope?.clientPreview===true;
-   summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;workspace.toggleAttribute('data-menu-build-only',menuBuildOnly);draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;
+   summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;workspace.toggleAttribute('data-menu-build-only',menuBuildOnly);draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;workingPrintReady=draftProof&&envelope?.workingPrintReady===true;
    if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
    artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
    loadDraft(validateRendererPreviewPackage(saved||envelope),saved?.designs||{});
    if(clientPreview){
-    linkedRevision=null;editing=false;printStudio=false;printReviewOnly=false;draftProof=false;
+    linkedRevision=null;editing=false;printStudio=false;printReviewOnly=false;draftProof=false;workingPrintReady=false;
     toggle.hidden=true;toggle.disabled=true;saveButton.hidden=true;saveButton.disabled=true;saveMealButton.hidden=true;workTabs.hidden=true;editor.hidden=true;$('lab-file').disabled=true;$('lab-file').closest('label').hidden=true;
     for(const o of [...selector.options])if(!['a4','half-a4'].includes(o.value))o.remove();
     const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Menu card design';
@@ -535,7 +535,7 @@ if(peer&&validNonce(nonce)){
  window.addEventListener('message',receive);
  proofButton.addEventListener('click',()=>{
   if(draftProofEnabled()){
-   try{printDraftProof();proofNote.textContent='Watermarked draft proof. Review the physical layout; not approved for service.';}catch(error){proofNote.textContent=error.message;}
+   try{printDraftProof();proofNote.textContent=workingPrintReady?'Current menu sent to the print dialogue.':'Watermarked draft proof. Review the physical layout; not approved for service.';}catch(error){proofNote.textContent=error.message;}
    return;
   }
   if(!proofEnabled()||!proofFormatEntry(proofReview,selector.value))return;

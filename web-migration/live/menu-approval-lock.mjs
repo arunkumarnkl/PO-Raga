@@ -55,7 +55,7 @@ export function resolveApproval({eventId,row,previous,revision,expectedMenuRevis
  if(payload.kind!==DRAFT_KIND||expectedMenuRevision!==row.revision)throw Error('PRO_MENU_REVIEW_REQUIRED');
  if(existingPin&&!previous)throw Error('PRO_MENU_REVIEW_REQUIRED');
  if(existingPin&&menuMaterialBasis(existingPin.draft)===menuMaterialBasis(payload.draft)){
-  if(![revision,existingPin.sourceRevision].includes(payload.draft.sourceRevision))throw Error('PRO_MENU_REVIEW_REQUIRED');
+  if(!integer(payload.draft.sourceRevision)||payload.draft.sourceRevision<existingPin.sourceRevision||payload.draft.sourceRevision>revision)throw Error('PRO_MENU_REVIEW_REQUIRED');
   return {pin:existingPin,guard};
  }
  // A material edit gets a new pin, never inherits the other approval.
