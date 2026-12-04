@@ -1,3 +1,4 @@
+import {prepareReviewedOffers} from "./po-reviewed-offers.mjs";
 import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
 import {sha256Hex} from "./auth.mjs";
@@ -175,6 +176,7 @@ export async function calculateSnapshot(env,input,session=null){const plan=valid
  const contact=masterSelection(lookup.contacts,meta.contactOnDayName,meta.contactOnDayPhone,meta.contactOnDayId);
  if(await warehouseRecipeGlasses(env.DB,meta.venue,lookup))plan.warehouseRecipeGlasses=true;
  validateOrderLocations(plan,data.ingredients,await orderLocations(env.DB,data.ingredients,lookup.vendors));
+ await prepareReviewedOffers(env.DB,data,plan,meta.eventDate);
  Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
 // Auto-send only to an exact previously submitted source/vendor pair.
 export function drinksAmendmentLogistics(previous,saved,oldSaved,record){
@@ -354,6 +356,7 @@ export async function historyRoute(request,env,session,csrfOkay){
    const locations=await orderLocations(env.DB,data.ingredients);
    validateOrderLocations({sourceOverrides:Object.fromEntries(Object.entries(changes).filter(([,x])=>x.warehouseQty>0).map(([id])=>[id,"Unit"]))},data.ingredients,locations);
    if(saved.warehouseRecipeGlasses===true)updatedPlan.warehouseRecipeGlasses=true;
+   await prepareReviewedOffers(env.DB,data,updatedPlan,saved.eventDate);
    snapshot=calculateOrder(data,updatedPlan);
   }catch(e){return refuse(e?.status===503||e.message==="PRODUCT_NOT_AVAILABLE_AT_LOCATION"?e.message:"INVALID_SOURCE_ALLOCATION",e?.status===503?503:422);}
   if(snapshot.issues.length||snapshot.unresolvedGuides.length)
