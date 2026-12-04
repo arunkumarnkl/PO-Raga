@@ -1150,16 +1150,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
   }catch(e){if(active())region.textContent="Saved menu summary unavailable. Review the Event Sheet menu and permissions.";}
  }
- function menuApprovalArgs(client=false){
+ function menuApprovalArgs(){
   const current=state.menuApprovalReview;
   if(!current||current.id!==state.eventId||current.revision!==state.sheet?.sheet?.revision)throw Error("Load the saved Menu & Allergen Summary before approval.");
   const r=current.result;
   if(!r?.ok||r.stale||r.sourceRevision!==current.revision)throw Error("Review and save the current Pro menu before approval.");
   if(!r.revision)return {};
   if(!r.saved)throw Error("Saved Pro menu unavailable. Review it before approval.");
-  const wording=client?"Confirm the written client acceptance covers this exact saved menu and its allergen declarations.":"Confirm you reviewed this exact menu, including all declared and may-contain allergens, empty declarations, ingredient changes and cross-contact risks.";
-  if(!window.confirm(wording+" Menu revision "+r.revision+"."))throw Error("Approval cancelled; no changes saved.");
-  return {expectedMenuRevision:r.revision,menuDeclarationsReviewed:true};
+  // The existing Event Sheet approval is sufficient; exact menu revision remains mandatory.
+  return {expectedMenuRevision:r.revision};
  }
  function installProMenuTab(root){
   const review=root.querySelector('[data-ops-menu-review]'),layout=root.querySelector('.ops-work-layout');

@@ -39,11 +39,11 @@ export function approvalGuard(eventId,row){
  if(row.planning_event_id!==eventId||row.status!=='draft'||!integer(row.revision))throw Error('PRO_MENU_REVIEW_REQUIRED');
  return {sql:" AND EXISTS (SELECT 1 FROM ms_events WHERE id=? AND planning_event_id=? AND status='draft' AND revision=? AND event_json=?)",args:[key(eventId),eventId,row.revision,row.event_json]};
 }
-export function resolveApproval({eventId,row,previous,revision,expectedMenuRevision,verified,existingPin}){
+export function resolveApproval({eventId,row,previous,revision,expectedMenuRevision,existingPin}){
  const guard=approvalGuard(eventId,row);
  if(!row){if(existingPin)throw Error('PRO_MENU_REVIEW_REQUIRED');return {pin:null,guard};}
  let payload;try{payload=JSON.parse(row.event_json);}catch{throw Error('PRO_MENU_REVIEW_REQUIRED');}
- if(payload.kind!==DRAFT_KIND||expectedMenuRevision!==row.revision||verified!==true)throw Error('PRO_MENU_REVIEW_REQUIRED');
+ if(payload.kind!==DRAFT_KIND||expectedMenuRevision!==row.revision)throw Error('PRO_MENU_REVIEW_REQUIRED');
  const pin=existingPin||makePin({ok:true,revision:row.revision,sourceRevision:revision,saved:payload.draft},revision);
  if(pin.revision!==row.revision||pin.sourceRevision!==payload.draft?.sourceRevision||JSON.stringify(normalizeSavedDraft(pin.draft))!==JSON.stringify(normalizeSavedDraft(payload.draft)))throw Error('PRO_MENU_REVIEW_REQUIRED');
  if(existingPin&&!previous)throw Error('PRO_MENU_REVIEW_REQUIRED');

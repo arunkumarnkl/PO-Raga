@@ -1458,7 +1458,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    try{
     const row=await draftRow(db,es[1]);
     if(row&&(revised||!prev))return fail("SAVE_EVENT_SHEET_BEFORE_MENU_APPROVAL",409);
-    const resolved=resolveApproval({eventId:es[1],row,previous:prev,revision:prev?.revision||0,expectedMenuRevision:x.expectedMenuRevision,verified:x.menuDeclarationsReviewed===true,existingPin:pin});
+    const resolved=resolveApproval({eventId:es[1],row,previous:prev,revision:prev?.revision||0,expectedMenuRevision:x.expectedMenuRevision,existingPin:pin});
     newPin=!!resolved.pin&&!pin;pin=resolved.pin;guard=resolved.guard;
    }catch(e){if(e.message==="PRO_MENU_REVIEW_REQUIRED"||/^(Invalid|Missing|Unsupported|Only an unapproved)/.test(String(e.message)))return fail("PRO_MENU_REVIEW_REQUIRED",409);throw e;}
   }
