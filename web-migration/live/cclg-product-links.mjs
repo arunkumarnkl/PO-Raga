@@ -34,7 +34,7 @@ export function validateMappedDelivery(delivery,line,products,{reviewedPack=fals
  const candidates=products[delivery.id];
  if(!candidates)return "";
  const p=candidates.find(x=>x.id===String(line?.sku||""));
- if(!p)return "Choose a linked Products SKU for "+delivery.name;
+ if(!p)return "Choose a linked product variety for "+delivery.name;
  if(p.requiresCrateConfirmation)
   return "Confirm glassware crate size in Products: "+p.name;
  if(p.requiresAvailability&&!p.locations.includes(delivery.source))
