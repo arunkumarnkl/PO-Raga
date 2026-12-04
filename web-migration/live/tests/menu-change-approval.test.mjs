@@ -66,7 +66,7 @@ test('Real SQLite: dual approval releases revised menu atomically and preserves 
   assert.equal(second.ok,true);assert.equal(second.release.released,true,JSON.stringify(second));
   const saved=sql.prepare('SELECT revision,status,payload FROM ops_event_sheet').get();
   assert.equal(saved.revision,5);assert.equal(saved.status,'Final');
-  assert.deepEqual(JSON.parse(saved.payload)[PIN].saved.snapshot.items[0].allergens,['Milk','Mustard']);
+  assert.deepEqual(JSON.parse(saved.payload)[PIN].draft.snapshot.items[0].allergens,['Milk','Mustard']);
   const history=sql.prepare('SELECT sheet_revision,sheet_payload FROM ops_event_release_history ORDER BY sheet_revision').all();
   assert.deepEqual(history.map(r=>r.sheet_revision),[4,5]);
   assert.equal(history[0].sheet_payload,base.payload);assert.equal(history[1].sheet_payload,saved.payload);
