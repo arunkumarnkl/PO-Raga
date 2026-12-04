@@ -1,4 +1,7 @@
 import {venuePrepDocx,cleanVenuePrepLines} from "./venue-prep-document.mjs";
+import {sha256Hex} from "./auth.mjs";
+import {cleanVenueRecipient} from "./venue-handover-recipient.mjs";
+import {reviewVenuePrepMail,submitVenuePrepMail} from "./venue-prep-mail.mjs";
 import {readOperationalExtras} from "./finance-extra-operational.mjs";
 import {kitchenRequirementsRoute} from './review22-kitchen-requirements.mjs';
 import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
@@ -1414,14 +1417,20 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(kitchen&&!access.role)return fail("ROLE_FORBIDDEN",403);
   const found=await eventContext(db,session,access,venuePath[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
   const prev=await db.prepare("SELECT * FROM ops_venue_miseenplace WHERE event_id=?").bind(venuePath[1]).first();
-  if(method==="GET"){
-   const rec=await state(db),masters=await loadLookupMasters(db);
-   const base=[...(masters.venues||[]),...(rec.data.temporaryVenues||[])].find(v=>v.id===found.event.venueId)||{};
+  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+  if(method==="POST"&&!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db),masters=await loadLookupMasters(db);
+  const base=[...(masters.venues||[]),...(rec.data.temporaryVenues||[])].find(v=>v.id===found.event.venueId)||{};
    const venue={...base,...(rec.data.venueProfiles?.[found.event.venueId]||{})};
    const smartRoutingRules=(await db.prepare("SELECT product_sku,venue_id,hire_type,source,priority FROM ops_routing_rules WHERE enabled=1 ORDER BY priority DESC").all()).results||[];
-   const eventSheet=await db.prepare("SELECT payload FROM ops_event_sheet WHERE event_id=?").bind(found.event.id).first();
+   const eventSheet=await db.prepare("SELECT * FROM ops_event_sheet WHERE event_id=?").bind(found.event.id).first();
    const floorBasis=eventSheet?floorSessionBasis(found.event,JSON.parse(eventSheet.payload||"{}")):null;
    const proposed=proposeVenueMiseenplace({...found.event,smartRoutingRules,cclgInputs:{...found.event.cclgInputs,...(floorBasis?{floorBasis}:{})}},venue,rec.data.cclgRules||{});
+   const basis=await sha256Hex(JSON.stringify([found.event.date,found.event.title,found.event.venueId,venue.name,venue.hire||venue.hireType,found.event.sessions,proposed]));
+   const payload=prev?JSON.parse(prev.payload):null;
+   const canIssue=!!(prev&&prev.status==="Reviewed"&&payload?.basis===basis&&eventSheet?.status==="Final"&&eventSheet.planner_approved_at&&eventSheet.client_approved_at&&payload?.eventRevision===eventSheet.revision&&(venue.hire||venue.hireType)==="Full Hire");
+   const context={eventId:found.event.id,event:{...found.event,venue:venue.name},prev,payload,eventSheet,planningRevision:rec.revision,canIssue,actor:session.id,origin:u.origin};
+   if(method==="GET"){
    const format=new URL(request.url).searchParams.get("format");
    if(format==="docx"){
     if(!prev||String(prev.revision)!==new URL(request.url).searchParams.get("revision"))return fail("REVISION_CONFLICT",409);
@@ -1429,12 +1438,17 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     const data=JSON.parse(prev.payload);
     return new Response(venuePrepDocx({...found.event,venue:venue.name},prev.revision,data.lines||[]),{headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","Content-Disposition":'attachment; filename="Venue-Mis-en-place-DRAFT-r'+prev.revision+'.docx"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
    }
-   return reply({ok:true,event:await details(db,found.event),canEdit:canPlannerEdit(session,access,found.event),fullHire:(venue.hire||venue.hireType)==="Full Hire",
+   return reply({ok:true,event:await details(db,found.event),canIssue,canEdit:canPlannerEdit(session,access,found.event),fullHire:(venue.hire||venue.hireType)==="Full Hire",
     calculated:proposed,sheet:prev?{revision:prev.revision,data:JSON.parse(prev.payload),status:prev.status,recipient:prev.recipient_email,sentAt:prev.sent_at}:null,
     canSend:false});
   }
   if(method!=="POST"||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request);
+  if(x?.action==="preview-mail"||x?.action==="send-mail"){
+   if(!canIssue||!cleanVenueRecipient(prev?.recipient_email)||x.expectedRevision!==prev?.revision)return fail("VENUE_PREP_REVIEW_REQUIRED",409);
+   const result=x.action==="send-mail"?await submitVenuePrepMail(env,context,x):await reviewVenuePrepMail(env,context);
+   return reply(result,result.ok?200:result.status||422);
+  }
   if(!whole(x?.expectedRevision,100000)||x.expectedRevision!==(prev?.revision||0)||!Array.isArray(x.lines)||x.lines.length>600||
      !x.lines.every(l=>text(l.item,180)&&whole(l.quantity,1000000)&&text(l.hall||"",100)!==null&&text(l.note||"",500)!==null)||
      !["Draft","Reviewed"].includes(x.status)||text(x.recipient||"",180)===null)return fail("INVALID_VENUE_PREP");
@@ -1442,7 +1456,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const rev=(prev?.revision||0)+1;
   const result=await db.prepare("INSERT INTO ops_venue_miseenplace(event_id,revision,payload,status,recipient_email,updated_by) VALUES(?,?,?,?,?,?) "+
    "ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,status=excluded.status,recipient_email=excluded.recipient_email,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_venue_miseenplace.revision=?")
-   .bind(venuePath[1],rev,JSON.stringify({lines:cleaned}),x.status,x.recipient||"",session.id,x.expectedRevision).run();
+   .bind(venuePath[1],rev,JSON.stringify({lines:cleaned,basis,eventRevision:eventSheet?.revision||0}),x.status,x.recipient||"",session.id,x.expectedRevision).run();
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
   await audit(db,venuePath[1],"venue-prep",venuePath[1],"revision",session.id,{revision:rev,status:x.status});
   return reply({ok:true,revision:rev,status:x.status,sendEnabled:false});

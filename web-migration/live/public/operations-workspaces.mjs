@@ -939,10 +939,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     '<p>Only venue-provided items. Calculated from shared CCLG requirements; manual adjustments are saved separately.</p>'+
     '<form data-ops-form="venue-prep">'+table(["Equipment","Meal breakdown","Hall","Venue prepare Qty","Instruction","Actions"],lines.map((row,i)=>venuePrepRow(row,i,editable)),"ops-venue-prep-table")+
     '<div class="ops-work-actions">'+(editable?'<button type="button" data-ops-action="venue-prep-add">+ Add item</button><button type="button" data-ops-action="venue-prep-recalculate">Recalculate</button><button type="submit">Save draft</button>':"")+
-    (v.sheet&&editable?'<button type="button" data-ops-action="venue-prep-print">Print / PDF draft</button><a href="/api/ops/venue-prep/'+encodeURIComponent(state.eventId)+'?format=docx&amp;revision='+v.sheet.revision+'" download>Word draft</a>':"")+'</div>'+
+    (v.sheet&&editable?'<button type="button" data-ops-action="venue-prep-print">Print / PDF draft</button><a href="/api/ops/venue-prep/'+encodeURIComponent(state.eventId)+'?format=docx&amp;revision='+v.sheet.revision+'" download>Word draft</a>':"")+(v.canIssue&&editable?'<button type="button" data-ops-action="venue-prep-email">Preview email</button>':"")+'</div><div data-venue-prep-mail-review aria-live="polite"></div>'+
     '<div class="ops-work-fields"><label>Venue Operations email<input type="email" maxlength="180" name="recipient" value="'+esc(v.sheet?.recipient||"")+'" '+(editable?"":"disabled")+'></label>'+
     '<label>Review status<select name="status" '+(editable?"":"disabled")+'>'+opt("Draft","Draft",v.sheet?.status||"Draft")+opt("Reviewed","Reviewed",v.sheet?.status||"Draft")+'</select></label></div></form>'+
-    '<p class="ops-work-note">Draft outputs only. Final external issue and email remain subject to approval.</p></section>';
+    '<p class="ops-work-note">Word / PDF previews are drafts. Email issue requires the current final client and planner approvals and a reviewed venue revision. Save the reviewed venue sheet after final approval.</p></section>';
   }
   out+=extraChargePanel();
   return out;
@@ -2165,6 +2165,24 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      const id=state.eventId,fresh=await call("/api/ops/venue-prep/"+encodeURIComponent(id));if(!form.isConnected||state.eventId!==id)return;
      if(fresh.sheet?.revision!==state.venuePrep.sheet?.revision)throw Error("Saved venue sheet changed. Reopen it before recalculating.");
      state.venuePrep=fresh;body.innerHTML=fresh.calculated.map((r,i)=>venuePrepRow(r,i)).join("");return;
+    }
+    if(a==="venue-prep-email"){
+     const id=state.eventId,revision=state.venuePrep.sheet?.revision,region=form.querySelector("[data-venue-prep-mail-review]");
+     if(!revision||!state.venuePrep.canIssue||!region)return;
+     const unchanged=()=>JSON.stringify(readVenuePrepRows(form).map(r=>[r.item,r.itemId,r.category,r.variant,r.hall,r.quantity,r.note,r.meals]))===JSON.stringify((state.venuePrep.sheet.data.lines||[]).map(r=>[r.item,r.itemId,r.category,r.variant,r.hall,r.quantity,r.note,r.meals]))&&form.elements.recipient.value===state.venuePrep.sheet.recipient&&form.elements.status.value==="Reviewed";
+     // Do not issue a stale draft when any visible input has been edited.
+     if(!unchanged())throw Error("Save your reviewed venue changes before previewing email.");
+     const path="/api/ops/venue-prep/"+encodeURIComponent(id);
+     b.disabled=true;
+     try{
+      const review=await call(path,"POST",{action:"preview-mail",expectedRevision:revision});if(!form.isConnected||state.eventId!==id)return;
+      region.innerHTML='<h4>Venue email preview</h4><p>From: '+esc(review.from||"Mailbox not connected")+' · To: '+esc(review.to)+'</p><p>'+esc(review.subject)+'</p><p style="white-space:pre-wrap">'+esc(review.body)+'</p><p>Attachment: '+esc(review.attachment)+'</p><p>'+esc(review.state)+'</p>';
+      if(review.from&&review.state==="not-sent"){
+       const send=document.createElement("button");send.type="button";send.textContent="Confirm & send";
+       send.onclick=async()=>{if(busy||!form.isConnected||state.eventId!==id||!unchanged())return;if(!window.confirm("Send the approved venue preparation document to "+review.to+"?"))return;busy=true;send.disabled=true;try{await call(path,"POST",{action:"send-mail",expectedRevision:revision,reviewKey:review.reviewKey,confirm:true});region.textContent="Email submitted. Duplicate sending of this revision is blocked.";}catch(e){region.textContent=e.message;}finally{busy=false;}};
+       region.append(send);
+      }
+     }finally{b.disabled=false;}return;
     }
     if(a==="venue-prep-print"){
      const id=state.eventId,revision=state.venuePrep.sheet?.revision;if(!revision)throw Error("Save the venue draft first.");
