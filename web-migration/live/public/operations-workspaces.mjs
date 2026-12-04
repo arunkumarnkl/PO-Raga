@@ -252,7 +252,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label>Existing venue'+venuePicker("newVenueId",d.venueId,true)+'</label>'+
    '<label>Or enter a new venue<input name="newVenueName" maxlength="150" value="'+esc(d.venueName)+'" placeholder="Venue not in master"></label>'+
    '<label>Default hall<input name="newHall" maxlength="65" value="'+esc(d.hall)+'"></label>'+
-   '<label>Event arrival / start<input name="newArrival" type="time" value="'+esc(d.arrivalTime)+'"></label></div>'+
+   '<input name="newArrival" type="hidden" value="'+esc(d.arrivalTime||"")+'"></div>'+
    '<h4>Meal / Session &amp; Guests</h4><p class="ops-work-note">Enter sessions and guest numbers. Add additional meals as required. These are editable after creation.</p>'+
    '<datalist id="ops-create-session-options">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
    table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
@@ -577,12 +577,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   return '<section class="ops-work-panel ops-event-master"><details open><summary>Editable Event Information &amp; Meal Guest Counts</summary>'+
    '<p class="ops-work-note">Any changes to date, venue, meal sessions or guest numbers must be synchronised to Weekly Planning. Linked Drinks / CCLG POs will be flagged for review; existing orders are never overwritten.</p>'+
    '<div class="ops-work-fields"><label>Event date<input type="date" name="eventDate" value="'+esc(masterDate)+'" required></label>'+
-   '<label>Event number<input name="eventNumber" maxlength="48" value="'+esc(details.eventNo??e.no??"")+'" placeholder="Auto-generated if blank"></label>'+
+   '<input type="hidden" name="eventNumber" value="'+esc(details.eventNo??e.no??"")+'">'+
    '<label>Event title<input name="eventTitle" maxlength="100" value="'+esc(details.title??e.title??"")+'"></label>'+
    '<label>Venue'+venuePicker("eventVenueId",savedVenue,true).replace("</select>",extra+"</select>")+'</label>'+
    '<label>Or new venue name<input name="eventVenueName" maxlength="150" value="'+esc(details.venueName||"")+'" placeholder="If not listed, choose no saved venue"></label>'+
    '<label>Default hall / room<input name="eventDefaultHall" maxlength="65" value="'+esc(details.hall??e.hall??"")+'"></label>'+
-   '<label>Event arrival / start<input name="eventArrivalTime" type="time" value="'+esc(details.arrivalTime??source.arrivalTime??"")+'"></label>'+
+   '<input name="eventArrivalTime" type="hidden" value="'+esc(details.arrivalTime??source.arrivalTime??"")+'">'+
    '<label>Contact on the day<input name="eventDayName" maxlength="80" value="'+esc(details.dayName??source.dayName??"")+'"></label>'+
    '<label>Contact telephone<input name="eventDayPhone" maxlength="35" value="'+esc(details.dayPhone??source.dayPhone??"")+'"></label></div>'+
    '<div class="ops-event-contact-group"><h4>Venue Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventVenueContactName" maxlength="80" value="'+esc(details.venueContactName??source.venueContactName??"")+'"></label>'+

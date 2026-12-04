@@ -74,7 +74,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   metricRows={
    events:{title:"Events this week",rows:week.map(eventLabel),eventRows:week,target:accessible("planning")?"open-planning":""},
    orders:{title:"Saved purchase orders",rows:orders.map(o=>[o.poNumber||o.po_number||"Saved PO",o.venue,o.eventDate||o.event_date].filter(Boolean).join(" · ")),target:accessible("history")?"po-history-open":""},
-   menus:{title:"Menus awaiting approval",rows:null,target:accessible("menu")?"open-menu-studio":""},
+   menus:{title:"Menus awaiting approval",rows:null,target:accessible("event")?"open-ops-event-sheet":""},
    staff:{title:"Staffing to finalise",rows:incomplete.map(eventLabel),eventRows:incomplete,target:accessible("staffing")?"open-staffing":""}
   };
   if(activeMetric)renderMetric();
