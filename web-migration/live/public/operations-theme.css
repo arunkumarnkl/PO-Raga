@@ -1621,3 +1621,10 @@ body.ops-unified #workspace .unified-calculation-guide{margin:8px 0 12px;padding
 
 .unified-calculation-nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.unified-calculation-nav button[aria-pressed=true]{border-bottom:2px solid var(--ui-action,#92733d);font-weight:700}
 body.ops-unified #workspace :is(.ops-menu-archive,.ops-menu-archive-detail,.ops-menu-items-group) :is(h3,h4,li,p,span,td,th){color:var(--ui-text,#222)!important;-webkit-text-fill-color:var(--ui-text,#222)!important}
+
+/* Active Event Sheet tab only. Keep the original form and its conditional states. */
+body.ops-unified #workspace #ops-event-workspace [data-event-inactive]{display:none!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="empty"]{background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="progress"]{background:#fff2b3!important;color:#111!important;-webkit-text-fill-color:#111!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="complete"]{background:#d8efdc!important;color:#111!important;-webkit-text-fill-color:#111!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[aria-current="location"]{font-weight:700!important;text-decoration:underline;text-underline-offset:3px}
