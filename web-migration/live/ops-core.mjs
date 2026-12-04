@@ -51,6 +51,7 @@ import {temporaryMenuRoute} from "./temporary-menu.mjs";
 import {readMenuDraft,writeMenuDraft} from "./menu-saved-draft-store.mjs";
 import {PIN,sheetData,lockedSummary,canonicalMenus,draftRow,resolveApproval} from "./menu-approval-lock.mjs";
 import {menuExportResponse} from "./menu-approved-export.mjs";
+import {currentAllergenRoute} from "./menu-allergen-revisions.mjs";
 import {serverMenuOriginAllowed,eventArtworkStorageEnabled,clientCollaborationEnabled} from "./public/menu-staging-origin.mjs";
 import {manageClientReview} from "./menu-client-review.mjs";
 import {eventPortalSettings} from "./client-portal-model.mjs";
@@ -1305,6 +1306,18 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const found=await eventContext(db,session,access,clientReviewPath[1],false);
   if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
   return manageClientReview(request,db,clientReviewPath[1],session.id,{canEditPlanning:permitted(session,"planning","edit"),authorizedPlanningRevision:found.planningRevision,artworkBucket:eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null});
+ }
+ // Current allergen document is independent of approval. No broadening of event access.
+ const currentAllergens=path.match(/^\/api\/ops\/menu-allergens\/([a-z0-9][a-z0-9-]{0,63})$/i);
+ if(currentAllergens){
+  if(!serverMenuOriginAllowed(u.origin,env))return fail("ROLE_FORBIDDEN",403);
+  const department=u.searchParams.get("department")||"";
+  const kitchenAccess=kitchen&&permitted(session,"kitchenDashboard");
+  const opsAccess=["OPM","GM"].includes(access.role)&&permitted(session,"eventSheets")&&!["Planner","Standard user"].includes(session.policyRole);
+  const plannerAccess=access.role==="Planner"&&permitted(session,"eventSheets");
+  if(department==="Kitchen"&&!(kitchenAccess||opsAccess&&permitted(session,"kitchenDashboard"))||department==="Operations"&&!opsAccess||!department&&!(kitchenAccess||opsAccess||plannerAccess)||!["","Kitchen","Operations"].includes(department))return fail("ROLE_FORBIDDEN",403);
+  if(!await eventContext(db,session,access,currentAllergens[1],kitchen))return fail("EVENT_NOT_FOUND",404);
+  return currentAllergenRoute(request,db,currentAllergens[1],session.id,department);
  }
  // Local authenticated handover export; production renderer stays disabled.
  const menuExport=path.match(/^\/api\/ops\/menu-summary-export\/([a-z0-9][a-z0-9-]{0,63})\/(html|docx|print-review)$/i);

@@ -574,6 +574,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     (sheet.menuReview?.approvalStatus==="Final"?eventMenuSummaryMarkup(sheet.menuReview,sheet.revision,state.eventId):'<p>Legacy event: approved allergen snapshot unavailable. Verify against the approved Menu Studio record before service.</p>')+'</section>';
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
+  out+='<section class="ops-work-panel" data-current-allergen-controls data-allergen-department="Kitchen"></section>';
   if(staffingPermission(getProfile(),"kitchenStaffing"))out+='<section class="ops-work-panel" data-department-staffing="kitchen"></section>';
   out+='<section class="ops-work-panel"><h3>Kitchen · Additional item requirements</h3><div data-kitchen-requirements></div></section>';
   return out;
@@ -884,6 +885,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<section class="ops-work-panel" data-event-print-options><h3>Print / Save PDF · Event Sheet versions</h3><div class="ops-work-actions">'+
    [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
    '<button type="button" data-ops-action="print-menu-formats">Menu / Label Print Studio</button></div><p class="ops-work-note">'+(sheet.revision>0?'Prints the saved revision. Save changes first. Operations preview is limited to overview and run sheet until final approval. Staffing handover requires both approvals.':'Save the Event Sheet to enable its PDF versions.')+'</p></section>';
+  if(sheet.revision>0)out+='<section class="ops-work-panel" data-current-allergen-controls></section>';
   const history=state.sheet?.source?.releaseHistory;
   if(history?.releases?.length){
    const releaseRows=history.releases.map(r=>'<tr><td>'+esc(r.revision)+'</td><td>'+esc(r.provenance==="legacy-capture"?"Legacy capture":"At final approval")+'</td><td>'+esc(r.capturedAt?new Date(r.capturedAt*1000).toLocaleString("en-GB",{timeZone:"Europe/London"}):"")+'</td><td><button type="button" data-ops-action="preview-archived-release" data-release-revision="'+esc(r.revision)+'">View saved revision</button></td></tr>');
@@ -1670,6 +1672,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      const name=document.createElement("span");name.textContent=label.replace(/^Print /,"").replace(/ \(A4\)$/,"");control.append(name);
     }
    }
+  }
+  const allergenHost=root.querySelector("[data-current-allergen-controls]");
+  if(allergenHost&&state.eventId){
+   const id=state.eventId,profile=getProfile(),mode=state.mode;
+   const department=allergenHost.dataset.allergenDepartment||(profile?.policyRole==="GM"?"Operations":"");
+   const active=()=>allergenHost.isConnected&&root===host()&&!root.hidden&&state.mode===mode&&state.eventId===id&&getProfile()===profile;
+   void import("./menu-allergen-controls.mjs").then(m=>{if(active())return m.mountCurrentAllergenControls({host:allergenHost,call,eventId:id,department,active});}).catch(()=>{if(active())allergenHost.textContent="Current allergen summary unavailable.";});
   }
   installTaskOverview(root);
   const warehouseExtra=root.querySelector("[data-finance-warehouse-review]");
