@@ -16,6 +16,9 @@ export function vendorProfileCategories(vendor,legacy=[]){
  const raw=String(vendor.planning_types??"").trim();
  const id="vendor-"+String(vendor.id).replace(/\.0+$/,"");
  const matches=legacy.filter(x=>x.id===id||String(x.name??"").trim().toLowerCase()===String(vendor.vendor_name??"").trim().toLowerCase());
- const route=raw?split(raw):matches.flatMap(x=>x.types||[x.type]);
+ const name=String(vendor.vendor_name||"").trim(),cat=String(vendor.category||vendor.vendor_type||vendor.type||"");
+ // Match the existing Planning master inference when no routing types were configured.
+ const inferred=/unit|warehouse/i.test(name+" "+cat)?"Warehouse":/linen/i.test(cat)?"LINEN":/furniture|chairs?|chiavari|chivari/i.test(cat)?"FURNITURE":/glass|cutlery|crockery|cclg|equipment|hire/i.test(cat)?"CCLG":/\bice\b/i.test(cat)?"ICE":/drink|wine|alcohol|beverage/i.test(cat+" "+name)?"DRINKS":null;
+ const route=raw?split(raw):[...matches.flatMap(x=>x.types||[x.type]),inferred];
  return supplierCategories(vendor.event_supplier_categories,route);
 }
