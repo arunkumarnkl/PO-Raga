@@ -18,7 +18,7 @@ const EDITABLE={
  po_supplier_prices:["Source","ingredient_id","net_price","price_basis","updated_at"]
 };
 const extraMasterFields={vendor_data:["planning_types","mail_group"],contacts:["team_role","team_status"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD]};
-const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse"];
+const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"];
 const teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
 function masterHeaders(dataset,header){
  return [...header,...(extraMasterFields[dataset]||[]).filter(name=>!header.includes(name))];
