@@ -40,6 +40,9 @@ body>:not(#po-raga-lab):not(script):not(style){display:none!important}
 .lab-menu-guide-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
 .lab-menu-guide button,.lab-menu-guide-button{border:1px solid #c6aa69;border-radius:5px;padding:6px 10px;background:#f5eedf;color:#171717}
 .lab-menu-guide button:disabled{opacity:.5}
+.lab-menu-review-list{max-height:45vh;overflow:auto;margin:8px 0;border-top:1px solid #e6decd}
+.lab-menu-review-list article{padding:8px 0;border-bottom:1px solid #e6decd;overflow-wrap:anywhere}
+.lab-menu-review-list p{font-size:13px;line-height:1.35;margin:3px 0}
 @media print{.lab-menu-guide,.lab-menu-guide-button{display:none!important}}
 
 #lab-workspace[data-editing="yes"]{grid-template-columns:minmax(0,1fr) minmax(280px,350px)}
