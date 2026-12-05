@@ -49,7 +49,7 @@ test("CCLG warehouse sources are excluded from supplier print documents",()=>{
 
 test("Drinks saved-PO screens keep warehouse quantities without Warehouse Word buttons",()=>{
  const ui=source("../public/po-ui.mjs");
- assert.match(ui,/Warehouse → Blue Zone Dispatch/);
+ assert.match(ui,/Raga-Unit → Blue Zone Dispatch/);
  assert.match(ui,/if\(unit\)\{const route=/);
  assert.match(ui,/if\(info&&!unit\)/);
  assert.match(ui,/needed:new Set\(info\.sources\.filter\(source=>!warehouseSource\(source\)\)\)/);
