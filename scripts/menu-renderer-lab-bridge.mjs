@@ -52,34 +52,6 @@ function syncQuickDesign(){
  for(const [key,{input,type}] of controls){const value=state.design[key];if(type==='checkbox')input.checked=key==='autoFitText'?value!==false:value===true;else input.value=String(value??(type==='color'?'#000000':type==='number'?10:'double'));}
 }
 function chooseDesignMode(mode){designMode=mode;if(mode==='pro')renderContextualControls();showEditors();}
-const guideDesign=button('Guided personalisation');guideDesign.className='lab-menu-guide-button';modeBar.append(guideDesign);
-guideDesign.onclick=()=>{
- if(!active||!editing||printReviewOnly||clientPreview||linkedRevision===null||selector.value==='summary'||document.querySelector('.lab-menu-guide[open]'))return;
- const fmt=selector.value,revision=linkedRevision,record=active;
- const questions=[['printEventTitle','What event title should appear?'],['menuHeading','What menu heading should appear?'],['showDescription','Include dish descriptions?'],['borderStyle','Which border style would you like?']];
- const values={};let index=0;
- const dlg=document.createElement('dialog');dlg.className='lab-menu-guide';dlg.setAttribute('aria-label','Guided menu personalisation');
- const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};const close=()=>{dlg.close();dlg.remove();};
- function drawGuide(){
-  dlg.replaceChildren();const top=node('div');top.className='lab-menu-guide-actions';const cancel=button('Close');cancel.onclick=close;top.append(node('h2','Guided personalisation'),cancel);dlg.append(top);
-  const [key,prompt]=questions[index];dlg.append(node('p','Question '+(index+1)+' of '+questions.length+' · '+selector.selectedOptions[0].text),node('h3',prompt));
-  const input=node(key==='borderStyle'||key==='showDescription'?'select':'input');input.setAttribute('aria-label',prompt);
-  const value=values[key]??state.design[key]??(key==='showDescription'?true:key==='borderStyle'?'double':'');
-  if(key==='borderStyle')fill(input,['double','solid','dashed','triple','none'].map(x=>[x,x]),value);
-  else if(key==='showDescription')fill(input,[['true','Yes'],['false','No']],String(value));
-  else {input.maxLength=180;input.value=value;}
-  dlg.append(input);const msg=node('p');msg.setAttribute('role','status');dlg.append(msg);
-  const actions=node('div');actions.className='lab-menu-guide-actions';const back=button('Previous');back.disabled=index===0;back.onclick=()=>{index--;drawGuide();};const next=button(index===questions.length-1?'Apply to editable design':'Next');
-  next.onclick=()=>{
-   if(active!==record||linkedRevision!==revision||selector.value!==fmt||!editing||printReviewOnly){msg.textContent='The draft or format changed. Reopen Guided personalisation.';return;}
-   values[key]=key==='showDescription'?input.value==='true':input.value;
-   if(index<questions.length-1){index++;drawGuide();return;}
-   const patch=draftDesigns({[fmt]:values})[fmt];if(Object.keys(patch).length!==Object.keys(values).length){msg.textContent='Review the wording and design options.';return;}
-   Object.assign(state.design,patch);close();draw();saveStatus.textContent='Personalisation applied to the current format. Save the draft to retain it.';
-  };actions.append(back,next);dlg.append(actions);
- }
- dlg.addEventListener('cancel',e=>{e.preventDefault();close();});document.body.append(dlg);dlg.showModal();drawGuide();
-};
 basic.addEventListener('click',()=>chooseDesignMode('basic'));
 pro.addEventListener('click',()=>chooseDesignMode('pro'));
 details.addEventListener('click',()=>{selector.value='summary';draw();});
@@ -206,85 +178,6 @@ function editStructure(type){
 }
 for(const [btn,cmd] of [[newMeal,'add-meal'],[editMeal,'edit-meal'],[removeMeal,'remove-meal'],[newStation,'add-station'],[editStation,'edit-station'],[removeStation,'remove-station']])btn.addEventListener('click',()=>editStructure(cmd));
  
-// Guided meal setup wraps the existing validated editor. Dish selection stays
-// in the searchable master picker, never in a large questionnaire dropdown.
-const menuGuide=button('Guided Input'),menuGuideReview=button('Review menu & allergens');
-menuGuide.className='lab-menu-guide-button';menuGuideReview.className='lab-menu-guide-button';
-heading.after(menuGuide,menuGuideReview);
-menuGuideReview.onclick=()=>{
- if(!active||!editing||linkedRevision===null||printReviewOnly||clientPreview||document.querySelector('.lab-menu-guide[open]'))return;
- const record=active,revision=linkedRevision;
- const meals=eventSessions.filter(m=>eventRecords.some(i=>i.sessionId===m.id));
- if(!meals.length){count.textContent='Add dishes before reviewing the menu.';return;}
- let index=0;
- const dlg=document.createElement('dialog');dlg.className='lab-menu-guide';dlg.setAttribute('aria-label','Guided allergen review');
- const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
- const close=()=>{dlg.close();dlg.remove();};
- function drawReview(){
-  dlg.replaceChildren();
-  const head=node('div');head.className='lab-menu-guide-actions';const exit=button('Close');exit.onclick=close;head.append(node('h2','Review menu & allergens'),exit);dlg.append(head);
-  const meal=meals[index],items=eventRecords.filter(i=>i.sessionId===meal.id);
-  dlg.append(node('p','Meal '+(index+1)+' of '+meals.length+' · '+meal.name),node('p','Verify every declaration against current ingredients and kitchen information. Empty declarations are not proof that allergens are absent.'));
-  const list=node('div');list.className='lab-menu-review-list';
-  for(const dish of items){
-   const row=node('article');row.append(node('strong',dish.name),node('p',dish.menuCourse||'General / Buffet Items'),node('p','Contains: '+(dish.allergens?.length?dish.allergens.join(', '):'No declaration listed — verify')),node('p','May contain: '+(dish.mayContain?.length?dish.mayContain.join(', '):'No declaration listed — verify')));list.append(row);
-  }
-  dlg.append(list);
-  const actions=node('div');actions.className='lab-menu-guide-actions';
-  const previous=button('Previous meal');previous.disabled=index===0;previous.onclick=()=>{index--;drawReview();};
-  const edit=button('Edit declarations');edit.onclick=()=>{close();workSelect('build');mealPick.value=meal.id;updateBuilderCourses();const panel=$('lab-native-details');if(panel){panel.open=true;panel.scrollIntoView({block:'nearest'});}};
-  const next=button(index===meals.length-1?'Open full allergen summary':'Next meal');
-  next.onclick=()=>{if(active!==record||linkedRevision!==revision){close();return;}if(index<meals.length-1){index++;drawReview();}else{close();workSelect('summary');status.textContent='Review the complete summary, save edits, then confirm allergens in the Event Sheet. This guide does not approve the menu.';}};
-  actions.append(previous,edit,next);dlg.append(actions);
- }
- dlg.addEventListener('cancel',e=>{e.preventDefault();close();});document.body.append(dlg);dlg.showModal();drawReview();
-};
-menuGuide.onclick=()=>{
- if(!active||!editing||linkedRevision===null||printReviewOnly||clientPreview||document.querySelector('.lab-menu-guide[open]'))return;
- const original=active,revision=linkedRevision,initial=baseMeal();
- let step=0,mealId=initial?.id||active.snapshot.sessions[0]?.id,mode=initial?.serviceMode||'',time=initial?.time||'',course=coursePick.value;
- const dlg=document.createElement('dialog');dlg.className='lab-menu-guide';dlg.setAttribute('aria-label','Guided menu setup');
- const node=(tag,label)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=label;return n;};
- const close=()=>{dlg.close();dlg.remove();};
- const selected=()=>active?.snapshot.sessions.find(m=>m.id===mealId);
- const valid=()=>active===original&&linkedRevision===revision&&editing&&!printReviewOnly&&!clientPreview;
- function renderGuide(){
-  dlg.replaceChildren();const top=node('div');top.className='lab-menu-guide-actions';const exit=button('Close');exit.onclick=close;top.append(node('h2','Guided menu setup'),exit);dlg.append(top);
-  const questions=['Which meal are you preparing?','What is the serving style?','What time will this meal be served?','Which course or station are you preparing?'];
-  dlg.append(node('p','Question '+(step+1)+' of '+questions.length),node('h3',questions[step]));
-  const progress=node('progress');progress.max=questions.length;progress.value=step;progress.setAttribute('aria-label','Question navigation progress');dlg.append(progress);
-  const field=step===2?node('input'):node('select');field.setAttribute('aria-label',questions[step]);
-  const meal=selected();
-  if(step===0)fill(field,active.snapshot.sessions.map(m=>[m.id,m.name]),mealId);
-  if(step===1){fill(field,[...mealMode.options].map(o=>[o.value,o.textContent]),mode);if(eventRecords.some(i=>i.sessionId===mealId)){field.disabled=true;dlg.append(node('p','This meal already contains dishes. The existing serving style is protected; use Meal & station management to review structural changes.'));}}
-  if(step===2){field.type='time';field.value=time;}
-  if(step===3){fill(field,builderCourses(meal).map(c=>[c,c==='Other'?'General / Buffet Items':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]),course);}
-  dlg.append(field);
-  const note=node('p');note.setAttribute('role','status');dlg.append(note);
-  const actions=node('div');actions.className='lab-menu-guide-actions';
-  const back=button('Previous');back.disabled=step===0;back.onclick=()=>{step--;renderGuide();};
-  const next=button(step===3?'Open searchable dish selection':'Next');
-  next.onclick=()=>{
-   if(!valid()){note.textContent='The draft changed. Close and reopen Guided Input.';return;}
-   if(!field.checkValidity())return;
-   if(step===0){mealId=field.value;const m=selected();if(!m)return;mode=m.serviceMode;time=m.time||'';course='';}
-   if(step===1)mode=field.value;
-   if(step===2){
-    time=field.value;const m=selected();if(!m)return;
-    if(mode!==m.serviceMode||time!==(m.time||'')){
-     manageMeal.value=mealId;refreshMealControls();mealMode.value=mode;mealTime.value=time;
-     if(!editStructure('edit-meal')){note.textContent=mealNote.textContent;return;}
-    }
-   }
-   if(step===3){mealPick.value=mealId;updateBuilderCourses();coursePick.value=field.value;coursePick.dispatchEvent(new Event('change'));close();dishSearch.focus();count.textContent='Search and add dishes for '+selected().name+' · '+coursePick.options[coursePick.selectedIndex]?.textContent+'. Review menu and allergens before saving.';return;}
-   step++;renderGuide();
-  };
-  actions.append(back,next);dlg.append(actions);
- }
- dlg.addEventListener('cancel',e=>{e.preventDefault();close();});
- document.body.append(dlg);dlg.showModal();renderGuide();
-};
-
 // Print Studio planning: explicit format assignments and tag copies are stored
 // separately from the original preview's temporary format routing.
 const printBox=document.createElement('details');printBox.id='lab-print-plan';const printTitle=document.createElement('summary');printTitle.textContent='Print Studio · Draft format assignments';printBox.append(printTitle);summarySlot.append(printBox);
