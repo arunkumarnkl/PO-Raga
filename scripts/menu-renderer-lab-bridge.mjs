@@ -62,7 +62,7 @@ details.addEventListener('click',()=>{selector.value='summary';draw();});
 let dishCatalogue=[],catalogueExcluded=0;
 const builder=document.createElement('section');builder.id='lab-dish-builder';
 const heading=document.createElement('h3');heading.textContent='Build event menu';builder.append(heading);
-const hint=document.createElement('p');hint.textContent='Choose a meal and course, then search and add dishes. Meal and station changes remain in this linked draft.';builder.append(hint);
+const hint=document.createElement('p');hint.textContent='Choose a meal, confirm its time and serving type, then select a course and search dishes.';builder.append(hint);
 const field=(label,control)=>{const wrap=document.createElement('label');wrap.className='lab-quick-field';const name=document.createElement('span');name.textContent=label;control.setAttribute('aria-label',label);wrap.append(name,control);builder.append(wrap);return control;};
 const mealPick=field('Meal / section',document.createElement('select')),coursePick=field('Course',document.createElement('select')),servicePick=field('Course service',document.createElement('select'));
 const dishSearch=field('Search dishes',document.createElement('input'));dishSearch.type='search';dishSearch.placeholder='Dish, category or subcategory';
@@ -78,10 +78,24 @@ function refreshBulkRows(){
  for(const item of eventRecords){const row=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selectedItems.has(item.eventUid);check.onchange=()=>{if(check.checked)selectedItems.add(item.eventUid);else selectedItems.delete(item.eventUid);};row.append(check,document.createTextNode(' '+item.name+' · '+(eventSessions.find(m=>m.id===item.sessionId)?.name||'')+' · '+item.menuCourse+(item.printCategory?' · '+item.printCategory:'')));selectedRows.append(row);}
 }
 selectAll.onclick=()=>{eventRecords.forEach(i=>selectedItems.add(i.eventUid));refreshBulkRows();};clearAll.onclick=()=>{selectedItems.clear();refreshBulkRows();};
-function applyBulk(move){if(!active||!editing||linkedRevision===null||printReviewOnly)return;try{const meal=move?baseMeal():null;if(move&&!meal)throw Error('Select a destination meal');eventRecords=bulkMenuItems(eventRecords,[...selectedItems],meal,coursePick.value,move?undefined:bulkLabel.value);selectedItems.clear();onEventRecordsChanged();draw();refreshBuilder();count.textContent='Selected dishes updated. Save linked draft to retain the changes.';}catch(e){count.textContent=e.message;}}
+function applyBulk(move){if(!active||!editing||linkedRevision===null||printReviewOnly)return;try{const meal=move?baseMeal():null;if(move&&!mealReady(meal))throw Error('Complete the destination meal session, time and serving type before moving dishes');eventRecords=bulkMenuItems(eventRecords,[...selectedItems],meal,coursePick.value,move?undefined:bulkLabel.value);selectedItems.clear();onEventRecordsChanged();draw();refreshBuilder();count.textContent='Selected dishes updated. Save linked draft to retain the changes.';}catch(e){count.textContent=e.message;}}
 bulkMove.onclick=()=>applyBulk(true);bulkHeading.onclick=()=>applyBulk(false);
 const fill=(select,rows,selected=select.value)=>{select.replaceChildren();for(const [id,label] of rows){const opt=document.createElement('option');opt.value=id;opt.textContent=label;select.append(opt);}if(rows.some(row=>row[0]===selected))select.value=selected;};
 const baseMeal=()=>active?.snapshot.sessions.find(s=>s.id===mealPick.value);
+const mealReady=meal=>!!meal?.id&&!!meal?.name?.trim()&&!!meal?.serviceMode&&/^([01]\d|2[0-3]):[0-5]\d$/.test(eventSessions.find(m=>m.id===meal.id)?.time||meal.time||'');
+const setupMessage=document.createElement('p');setupMessage.className='lab-meal-required';setupMessage.setAttribute('role','status');
+const setupButton=button('Set meal time & serving type');setupButton.className='lab-meal-required-button';
+mealPick.closest('label').after(setupMessage,setupButton);
+setupButton.onclick=()=>{if(!active||!baseMeal())return;manageMeal.value=mealPick.value;refreshMealControls();mealBox.open=true;mealBox.scrollIntoView({block:'nearest'});mealTime.focus();};
+function updateMealGate(){
+ const meal=baseMeal(),ready=mealReady(meal);
+ setupMessage.textContent=ready?meal.name+' · '+(eventSessions.find(m=>m.id===meal.id)?.time||meal.time)+' · '+meal.serviceMode:'Meal session, meal time and serving type are required before selecting dishes.';
+ setupButton.textContent=ready?'Edit meal details':'Set meal time & serving type';
+ dishSearch.disabled=!ready;dishPick.disabled=!ready;
+ resultList.hidden=!ready;
+ if(!ready)addDish.disabled=true;
+ return ready;
+}
 
 const mealChips=document.createElement('div'),courseChips=document.createElement('div');
 mealChips.className=courseChips.className='lab-chip-row';mealChips.setAttribute('role','group');mealChips.setAttribute('aria-label','Meal sections');courseChips.setAttribute('role','group');courseChips.setAttribute('aria-label','Courses and stations');
@@ -93,7 +107,7 @@ function chips(select,container){
 }
 function quickResults(result){
  resultList.replaceChildren();for(const dish of result.items){const row=document.createElement('div');row.className='lab-search-item';const info=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=dish.name;meta.textContent=[dish.category,dish.subcategory,dish.dietaryType==='vegan'?'VG':dish.dietaryType==='vegetarian'?'V':''].filter(Boolean).join(' · ');info.append(name,meta);
- const already=eventRecords.some(i=>i.id===dish.id&&i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);const add=button(already?'Added':'+ Add');add.disabled=already||!baseMeal()||!coursePick.value;add.setAttribute('aria-label','Add '+dish.name);add.addEventListener('click',()=>{dishPick.value=dish.id;updateBuilderService();addDish.click();quickResults(result);});row.append(info,add);resultList.append(row);}
+ const already=eventRecords.some(i=>i.id===dish.id&&i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);const add=button(already?'Added':'+ Add');add.disabled=already||!mealReady(baseMeal())||!coursePick.value;add.setAttribute('aria-label','Add '+dish.name);add.addEventListener('click',()=>{dishPick.value=dish.id;updateBuilderService();addDish.click();quickResults(result);});row.append(info,add);resultList.append(row);}
  if(!result.items.length){const n=document.createElement('p');n.textContent='No matching dishes. Try another name or category.';resultList.append(n);}
 }
 
@@ -101,7 +115,7 @@ function updateBuilderService(){
  const meal=baseMeal(),course=coursePick.value,enabled=meal?.serviceMode==='Plated Service'&&['Starter','Main Course','Dessert'].includes(course);
  fill(servicePick,enabled?['Plated Service','Buffet','Bowl Food','Thali'].map(v=>[v,v]):[[meal?.serviceMode||'',meal?.serviceMode||'Select meal']],enabled?(meal.courseServices?.[course]||'Plated Service'):(meal?.serviceMode||''));
  servicePick.disabled=!enabled;applyService.disabled=!enabled;
- addDish.disabled=!meal||!course||!dishPick.value||!dishCatalogue.length;
+ addDish.disabled=!mealReady(meal)||!course||!dishPick.value||!dishCatalogue.length;updateMealGate();
 }
 function updateBuilderCourses(){const meal=baseMeal();fill(coursePick,builderCourses(meal).map(c=>[c,c==='Other'?'General / Buffet Items':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);updateBuilderSearch();}
 function updateBuilderSearch(){const result=searchDraftCatalog(dishCatalogue,dishSearch.value);fill(dishPick,result.items.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')]));count.textContent='Showing '+result.items.length+' of '+result.total+' matching dishes. '+catalogueExcluded+' master records excluded for review.';updateBuilderService();quickResults(result);}
@@ -111,6 +125,7 @@ addDish.addEventListener('click',()=>{
  if(!active||!editing||linkedRevision===null)return;
  try{
   const meal=baseMeal(),native=eventSessions.find(s=>s.id===meal?.id);if(!native)throw Error('Meal section unavailable');
+  if(!mealReady(meal))throw Error('Complete meal session, meal time and serving type before adding dishes.');
   const item=createBuilderDish(dishCatalogue,dishPick.value,meal,coursePick.value,eventRecords,eventUid());
   // Preserve the master record for inherited dietary labels, not as an edit.
   if(!state.masterDB.some(x=>x.id===item.id))state.masterDB.push(structuredClone(dishCatalogue.find(x=>x.id===item.id)));
@@ -142,7 +157,7 @@ function workSelect(view){
  workView=view;editing=view!=='summary';
  selector.value=(view==='style'||(printStudio&&view==='print'))?lastFormat:'summary';if(view==='style'&&selector.value==='summary')selector.value='a4';
  draw();if(view==='print'){printBox.open=true;if(!printStudio)printBox.scrollIntoView({block:'nearest'});}
- if(view==='build'){editor.scrollTop=0;dishSearch.focus();}
+ if(view==='build'){editor.scrollTop=0;if(mealReady(baseMeal()))dishSearch.focus();else setupButton.focus();}
 }
 for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.addEventListener('click',()=>workSelect(view));
 function syncWorkTabs(){workTabs.hidden=linkedRevision===null;workBuild.hidden=workSummary.hidden=printStudio;workStyle.hidden=workPrint.hidden=menuBuildOnly;for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.setAttribute('aria-pressed',String(workView===view));}
@@ -152,7 +167,7 @@ function syncWorkTabs(){workTabs.hidden=linkedRevision===null;workBuild.hidden=w
 const mealBox=document.createElement('details');mealBox.id='lab-meal-structure';
 const mealTitle=document.createElement('summary');mealTitle.textContent='Meal & station management';mealBox.append(mealTitle);builder.after(mealBox);
 const labelled=(container,label,type)=>{const row=document.createElement('label');row.className='lab-quick-field';const name=document.createElement('span');name.textContent=label;const control=document.createElement(type==='select'?'select':'input');if(type!=='select')control.type=type;control.setAttribute('aria-label',label);row.append(name,control);container.append(row);return control;};
-const manageMeal=labelled(mealBox,'Meal to manage','select'),mealName=labelled(mealBox,'Meal / live station name','text'),mealTime=labelled(mealBox,'Meal time','time'),mealMode=labelled(mealBox,'Serving style','select');mealName.maxLength=100;
+const manageMeal=labelled(mealBox,'Meal to manage','select'),mealName=labelled(mealBox,'Meal / live station name','text'),mealTime=labelled(mealBox,'Meal time','time'),mealMode=labelled(mealBox,'Serving style','select');mealName.maxLength=100;mealName.required=mealTime.required=mealMode.required=true;
 fill(mealMode,['Buffet','Thali','Multi Stations','Plated Service','Bowl Food','Canapé','Live Station','Other'].map(x=>[x,x]));
 const mealActions=document.createElement('div');mealActions.className='lab-action-row';const newMeal=button('Add new meal'),editMeal=button('Update meal'),removeMeal=button('Remove empty meal');mealActions.append(newMeal,editMeal,removeMeal);mealBox.append(mealActions);
 const stationBox=document.createElement('div');stationBox.id='lab-stations';mealBox.append(stationBox);
@@ -169,6 +184,7 @@ function editStructure(type){
  if(!active||!editing||linkedRevision===null)return;
  try{
   const station=type.endsWith('station'),adding=type.startsWith('add-');const id=adding?eventUid():station?stationPick.value:manageMeal.value;
+  if(['add-meal','edit-meal'].includes(type)&&(!mealName.value.trim()||!mealMode.value||!/^([01]\d|2[0-3]):[0-5]\d$/.test(mealTime.value)))throw Error('Enter meal session, meal time and serving type before continuing.');
   const result=changeDraftMeal(active,eventSnapshot(),state.designs,{type,id,mealId:manageMeal.value,name:station?stationName.value:mealName.value,mode:mealMode.value,time:mealTime.value});
   active.snapshot=structuredClone(result.snapshot);eventSessions=structuredClone(result.snapshot.sessions);if(type==='add-meal')manageMeal.value=id;
   if(!eventSessions.some(m=>m.id===currentBuilderSession))currentBuilderSession=eventSessions[0].id;
