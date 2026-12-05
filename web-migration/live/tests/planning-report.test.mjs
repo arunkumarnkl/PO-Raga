@@ -23,7 +23,7 @@ test("Supplier reports deduplicate assignments, include finalized CCLG sources a
   cclg:{deliveries:[{source:"Other Hire"},{source:"Warehouse / Unit"},{source:"Warehouse"},{source:"Other Hire"},{source:"Venue provided"},{source:"Unassigned"}]}});
  const b=event("b","2026-11-03",{bookings:{Ice:{supplier:"Example Supplier"}}});
  const all=groupPlanningEvents([a,b],"suppliers");
- assert.deepEqual(all.map(g=>g.label),["Example Supplier","Other Hire","Warehouse / Unit"]);
+ assert.deepEqual(all.map(g=>g.label),["Example Supplier","Other Hire","Raga-Unit"]);
  assert.deepEqual(idList(all[0]),["b","a"]);
  assert.deepEqual(all[0].rows[1].details,["Drinks","Linen"]);
  assert.deepEqual(all[1].rows[0].details,["CCLG"]);
@@ -50,7 +50,7 @@ test("Event type report groups saved categories and preserves missing data",()=>
 });
 test("Supplier report includes actual ice delivery allocation without duplicate events",()=>{
  const a=event("a","2026-11-04",{bookings:{Ice:{supplier:"Ice Co"}},ice:{deliveries:[{source:"Ice Co"},{source:"Warehouse"}]}});
- assert.deepEqual(groupPlanningEvents([a],"suppliers",{service:"Ice"}).map(g=>[g.label,idList(g),g.rows[0].details]),[["Ice Co",["a"],["Ice"]],["Warehouse / Unit",["a"],["Ice"]]]);
+ assert.deepEqual(groupPlanningEvents([a],"suppliers",{service:"Ice"}).map(g=>[g.label,idList(g),g.rows[0].details]),[["Ice Co",["a"],["Ice"]],["Raga-Unit",["a"],["Ice"]]]);
 });
 
 test("Reports exclude the duplicate weekly planning overview",()=>{assert.equal(REPORT_VIEWS.length,8);assert.equal(REPORT_VIEWS[0][0],"packages");assert.ok(!REPORT_VIEWS.some(([key])=>key==="overview"));});
