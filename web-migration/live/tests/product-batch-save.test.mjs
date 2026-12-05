@@ -31,7 +31,7 @@ test("Product batch control requires selection, explicit preview and separate Sa
  assert.match(ui,/operations\.push\(\{operation:"patch",index:index\+m\.rowStart,changes\}\)/);
  assert.match(ui,/await batch\(operations\)/);
  assert.match(ui,/Maximum 50 products selected/);
- assert.match(ui,/Product SKUs remain unchanged/);
+ assert.match(ui,/Product identities remain unchanged/);
  assert.match(ui,/save\.disabled=true/);
 });
 
