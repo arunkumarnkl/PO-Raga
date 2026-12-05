@@ -512,6 +512,9 @@ function enableDraftCanvas(){
  for(const n of paper.querySelectorAll('[contenteditable]')){
   if(!n.dataset.printCopy&&n.getAttribute('onblur')?.includes('state.design.menuHeading='))n.dataset.printCopy='menuHeading';
   const key=n.dataset.printCopy;
+  if(n.dataset.printDishField&&n.dataset.printDishUid&&['name','desc'].includes(n.dataset.printDishField)){
+   n.setAttribute('contenteditable','plaintext-only');n.removeAttribute('oninput');n.removeAttribute('onblur');n.title='Edit printed wording only — verify it accurately describes the dish';continue;
+  }
   n.setAttribute('contenteditable',['printEventTitle','clientCoupleTitle','tableMenuHeading','menuHeading','liveTitle','mealHeading'].includes(key)?'plaintext-only':'false');
   if(key){n.dataset.headingFormat=state.layout;n.removeAttribute('oninput');n.removeAttribute('onblur');n.title='Edit printed heading only';}
  }
@@ -525,6 +528,17 @@ function captureHeading(n){
  if(key==='mealHeading'){const session=eventSessions.find(s=>s.id===n.dataset.printSession);if(!session)return false;session.printHeading=value;return true;}
  const patch=draftDesigns({[fmt]:{[key]:value}})[fmt];if(!patch||!Object.hasOwn(patch,key))return false;Object.assign(state.designs[fmt],patch);return true;
 }
+function capturePrintDish(n){
+ const item=eventRecords.find(i=>String(i.eventUid)===n.dataset.printDishUid),key=n.dataset.printDishField,fmt=selector.value;
+ if(!item||!['name','desc'].includes(key)||!['a4','a4-live','half-a4','a8-grid','foldtags-grid','a6-grid','canape-grid'].includes(fmt))return false;
+ const value=n.innerText.replace(/\s+/g,' ').trim();
+ if((key==='name'&&!value)||value.length>(key==='name'?180:3000)||/[<>\x00-\x1f]/.test(value))return false;
+ item.printText={...(item.printText||{}),[fmt]:{...(item.printText?.[fmt]||{}),[key]:value}};
+ return true;
+}
+paper.addEventListener('input',e=>{const n=e.target.closest('[data-print-dish-field]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();if(!capturePrintDish(n))status.textContent='Enter valid printed dish wording; the original dish and allergens are retained.';},true);
+paper.addEventListener('focusout',e=>{const n=e.target.closest('[data-print-dish-field]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();const ok=capturePrintDish(n);draw();if(!ok)status.textContent='Invalid printed wording — previous valid value retained.';else saveStatus.textContent='Printed wording changed. Save the design to retain it. Dish identity and allergens are unchanged.';},true);
+paper.addEventListener('keydown',e=>{if(canEditCanvas()&&e.key==='Enter'&&e.target.closest('[data-print-dish-field]')){e.preventDefault();e.target.blur();}},true);
 paper.addEventListener('input',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();if(!captureHeading(n))status.textContent='Use plain text up to 180 characters.';},true);
 paper.addEventListener('focusout',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();if(!captureHeading(n))status.textContent='Heading not saved: use plain text, up to 180 characters.';draw();},true);
 paper.addEventListener('keydown',e=>{if(canEditCanvas()&&e.key==='Enter'&&e.target.closest('[data-print-copy]')){e.preventDefault();e.target.blur();}},true);
