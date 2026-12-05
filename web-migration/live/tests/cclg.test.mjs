@@ -58,7 +58,7 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
   bookings:{CCG:{supplier:"Event Hire"}},cclg:{
    sessions:{Lunch:{style:"Buffet",qty:quantities(3,2)},Dinner:{style:"Buffet",qty:quantities(5,4)}},
    lines:{SG10:{source:"",autoRoute:true,reuse:true},SG11:{source:"Warehouse / Unit",autoRoute:false,reuse:true}}}};
- openCCLG({event,venue:{name:"Example",facilities:{Jugs:{status:"Provided"}}},products:[],suppliers:[{name:"Event Hire"}],
+ openCCLG({event,venue:{name:"Example",facilities:{Jugs:{status:"Provided"}}},products:[],suppliers:[{name:"Event Hire",types:["CCLG"]},{name:"Drinks Only",types:["DRINKS"]},{name:"Unclassified"}],
   show:(_title,body)=>{html=body;},host:()=>root,save:async order=>{saved=order;}});
  const click=(attrs,dataset={})=>root.onclick({target:{closest:()=>({dataset,hasAttribute:k=>attrs.includes(k),matches:()=>true})}});
  const setRoute=(id,value)=>root.onchange({target:{tagName:"SELECT",dataset:{line:"source",id},value,hasAttribute:()=>false}});
@@ -69,6 +69,8 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
  await click(["data-step"],{step:"2"});
  assert.match(html,/class="cclg-category"><th scope="rowgroup" colspan="\d+"><span>Service equipment<\/span><button[^>]*data-add-category="Service Gears"/);
  assert.match(html,/Water Jugs route/);
+ assert.doesNotMatch(html,/value="Drinks Only"|value="Unclassified"/);
+ assert.match(html,/value="Event Hire"/);
  setRoute("SG11","Event Hire");
  assert.match(html,/value="Event Hire" selected/);
  await click(["data-step"],{step:"3"});
@@ -108,7 +110,7 @@ test("Glass quantities auto-round by catalogue crate size separately for each de
   },lines:{G100:{sku:"709",source:"Event Hire",autoRoute:false,reuse:false,variety:"Clear"}}}};
  const clicks=attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  openCCLG({event,venue:{name:"Addington Palace",address:"Example Street"},products:[{id:"709",name:"Highball Glass",pack:24,locations:["Event Hire"]}],
-  suppliers:[{name:"Event Hire"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
+  suppliers:[{name:"Event Hire",types:["CCLG"]},{name:"Drinks Only",types:["DRINKS"]},{name:"Unclassified"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
  await clicks({step:"2"});
  assert.doesNotMatch(markup,/Set crate size|Choose a Products SKU with a whole glasses-per-crate size/);
  await clicks({step:"3"});
@@ -125,7 +127,7 @@ test("Unknown glass crate size silently uses individual units rather than blocki
  const event={no:"GL-33",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:20}],
   cclg:{sessions:{Reception:{style:"Buffet",qty}},lines:{G100:{sku:"710",source:"Event Hire",autoRoute:false,variety:"Clear"}}}};
  openCCLG({event,venue:{name:"Addington Palace"},products:[{id:"710",name:"Highball Glass",pack:0,locations:["Event Hire"]}],
-  suppliers:[{name:"Event Hire"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
+  suppliers:[{name:"Event Hire",types:["CCLG"]},{name:"Drinks Only",types:["DRINKS"]},{name:"Unclassified"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  await click({step:"3"});assert.doesNotMatch(markup,/Set crate size|Choose a Products SKU with a whole glasses-per-crate size/);
  await click({final:true});
@@ -147,7 +149,7 @@ test("Linen PO opens with every linen product even when no quantity was calculat
  let html="";const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
  const event={no:"LIN-001",date:"2026-11-21",sessions:[{name:"Breakfast",hall:"West",pax:80}],
   bookings:{Linen:{supplier:"UKLinen"},CCG:{supplier:"Celebration"}}};
- openCCLG({event,venue:{name:"Sample Venue"},products:[],suppliers:[{name:"UKLinen"},{name:"Celebration"}],
+ openCCLG({event,venue:{name:"Sample Venue"},products:[],suppliers:[{name:"UKLinen",types:["LINEN"]},{name:"Celebration",types:["CCLG"]}],
   kind:"Linen",show:(_title,body)=>{html=body;},host:()=>root,save:async()=>true});
  await root.onclick({target:{closest:()=>({dataset:{step:"2"},hasAttribute:k=>k==="data-step",matches:()=>false})}});
  assert.doesNotMatch(html,/Choose supplier|Choose glass SKU/);
@@ -157,7 +159,7 @@ test("Linen PO opens with every linen product even when no quantity was calculat
  assert.match(html,/value="__venue_profile__" selected>Auto · UKLinen<\/option>/);
  assert.match(html,/value="UKLinen">UKLinen<\/option>/);
  assert.match(html,/value="Celebration">Celebration<\/option>/);
- assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Warehouse \/ Unit<\/option>/);
+ assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Raga-Unit<\/option>/);
  assert.match(html,/placeholder="e.g. White, Damask"/);
  assert.match(html,/data-line="variety" value="" maxlength="120"/);
 });
@@ -173,13 +175,13 @@ test("CCLG glass selection is mapped internally to the correct SKU and routes li
   {id:"wrong",name:"JaggerBomb Glass",pack:50,locations:["Celebration"]},
   {id:"slim",name:"SlimJim Glass",pack:40,locations:["Celebration"]}
  ];
- openCCLG({event,venue:{name:"Sample Venue"},products,locations:{},suppliers:[{name:"Celebration"},{name:"Second Hire"}],
+ openCCLG({event,venue:{name:"Sample Venue"},products,locations:{},suppliers:[{name:"Celebration",types:["CCLG"]},{name:"Second Hire",types:["CCLG"]}],
   show:(_title,body)=>{html=body;},host:()=>root,save:async o=>{saved=o;}});
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:k=>k==="data-step"&&attrs.step!==undefined||k==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  await click({step:"2"});
  assert.match(html,/<th scope="col">Product \/ variety<\/th>/);
  assert.doesNotMatch(html,/Choose supplier|Choose glass SKU|Glass product and crate size/);
- assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Warehouse \/ Unit<\/option>/);
+ assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Raga-Unit<\/option>/);
  assert.match(html,/value="__venue_profile__" selected>Auto · Celebration<\/option>/);
  assert.match(html,/value="Celebration">Celebration<\/option>/);
  assert.match(html,/value="Second Hire" disabled>Second Hire<\/option>/);
@@ -203,7 +205,7 @@ test("Unmatched glass products are not substituted into other SKU rows",async()=
   {id:"glass-a",name:"Highball Glass Clear",pack:24,locations:["Celebration"]},
   {id:"glass-b",name:"Slim Jim Glass Black",pack:48,locations:["Celebration"]},
   {id:"unrelated",name:"JaggerBomb Glass",pack:50,locations:["Celebration"]}
- ],suppliers:[{name:"Celebration"}],show:(_title,body)=>html=body,host:()=>root,save:async order=>{saved=order;}});
+ ],suppliers:[{name:"Celebration",types:["CCLG"]}],show:(_title,body)=>html=body,host:()=>root,save:async order=>{saved=order;}});
  assert.equal(event.cclg?.sessions?.Dinner?.qty?.G100,14);
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  await click({step:"2"});
@@ -219,7 +221,7 @@ test("Dedicated Ice PO opens from a Planning event, prefills Unit bags and saves
  const event={no:"ICE-42",date:"2026-11-21",sessions:[{name:"Dinner",pax:250,hall:"Ballroom"}],
   bookings:{Ice:{supplier:"Warehouse / Unit",unitQty:18,status:"Supplier assigned"}}};
  const venue={name:"Example Hotel",hire:"Dry Hire",facilities:{Ice:{status:"Provided"},CCLG:{status:"Not provided"}}};
- openCCLG({kind:"Ice",event,venue,products:[],suppliers:[{name:"Chill Supplies"}],
+ openCCLG({kind:"Ice",event,venue,products:[],suppliers:[{name:"Chill Supplies",types:["ICE"]}],
   show:(_title,body)=>{markup=body;},host:()=>root,save:async order=>{saved=order;}});
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  await click({step:"1"});
@@ -228,8 +230,8 @@ test("Dedicated Ice PO opens from a Planning event, prefills Unit bags and saves
  await click({step:"2"});
  assert.match(markup,/data-qty="IC10"/);
  assert.doesNotMatch(markup,/data-qty="LN10"|data-qty="FR14"/);
- assert.match(markup,/value="__venue_profile__" selected>Auto · Warehouse \/ Unit<\/option>/);
- assert.match(markup,/value="Warehouse \/ Unit">Warehouse \/ Unit<\/option>/);
+ assert.match(markup,/value="__venue_profile__" selected>Auto · Raga-Unit<\/option>/);
+ assert.match(markup,/value="Warehouse \/ Unit">Raga-Unit<\/option>/);
  await click({step:"3"});
  assert.match(markup,/Supplier \/ dispatch source/);
  await click({final:true});
