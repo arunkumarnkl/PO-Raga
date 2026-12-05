@@ -4,7 +4,7 @@ const E = root.WeeklyPlanning;
 const norm = s => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
 const ROLES = [...E.STAFF,...E.LEGACY_STAFF];
 const VALID_ROLES = [...new Set(ROLES.flatMap(E.roleKeys))];
-const TYPES = ["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse"];
+const TYPES = ["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"];
 // A legacy unqualified Porter is ambiguous; never offer it as a floor waiter.
 // Keep historical count aliases in the calculation engine unchanged.
 const roleFits = (eventRole, recordRole) => E.roleKeys(E.canonicalStaffRole(eventRole)).some(x=>norm(x)!=="porter"&&norm(x)===norm(recordRole));
