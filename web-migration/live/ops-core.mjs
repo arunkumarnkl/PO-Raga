@@ -206,7 +206,7 @@ function validEventSheetLogistics(data){
   rowSet("supplierPlan",80,{kind:80,supplier:160,supplierId:80,status:80,arrival:"time",collection:"time",contact:160,phone:50,email:180,notes:400});
 }
 const eventSupplierCategories=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
-function eventSupplierDirectory(lookup,planning,{includeAgencyEmail=false}={}){
+export function eventSupplierDirectory(lookup,planning,{includeAgencyEmail=false}={}){
  const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
  const norm=v=>String(v??"").trim().toUpperCase();
  const categories=values=>eventSupplierCategories.filter(c=>values.some(v=>norm(v)===norm(c)));
