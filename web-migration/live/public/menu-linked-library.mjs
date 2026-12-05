@@ -107,7 +107,7 @@ export function printPresentationDraft(base,input){
   if(idx<0)throw Error('Menu changed; reopen Print Studio.');
   const [{item}]=remaining.splice(idx,1);
   const plan=Object.hasOwn(other,'draftPrintFormats')?{draftPrintFormats:other.draftPrintFormats,draftTagCopies:other.draftTagCopies||{}}:{};
-  return {...item,...plan};
+  return {...item,...plan,...(Object.hasOwn(other,'printText')?{printText:other.printText}:{})};
  });
  return normalizeSavedDraft({sourceRevision:original.sourceRevision,snapshot:{...original.snapshot,items},designs:input.designs});
 }
