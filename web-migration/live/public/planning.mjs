@@ -1818,7 +1818,7 @@ function poQueueReadiness(e,venue){
  return {ready:missing.length===0,missing};
 }
 function poQueueTypes(e){
- const kinds=[["Drinks",e.po,e.po?.status||"Not created"],...["CCLG","Linen","Furniture","Ice"].map(kind=>{const order=e[kind.toLowerCase()];return [kind,order,order?.finalised||order?.deliveries?.length?"Ready":order?"Draft":"Not created"];})];
+ const kinds=[["Drinks",e.po,e.po?.status||"Not created"],...["CCLG","Linen","Furniture","Ice"].map(kind=>{const order=e[kind.toLowerCase()];return [kind,order,order?.finalised?"Ready":order?"Draft":"Not created"];})];
  return kinds.filter(([kind])=>poQueueKind==="all"||kind===poQueueKind);
 }
 function poList(){
@@ -1840,7 +1840,7 @@ function poList(){
    const label=order?"Open "+kind+" PO":"Create "+kind+" PO";
    const action=actionable?(kind==="Drinks"?button(label,"po",e.id,"secondary"):button(label,"match-cclg",e.id+"|"+kind,"secondary")):"";
    const progress=poProgress(status);
-   return '<div class="po-navigator-section"><strong>'+html(kind)+'</strong> <span data-progress-state="'+html(progress.state)+'" class="po-progress-label">'+html(progress.percent===null?progress.label:progress.percent+"% · "+progress.label)+'</span> '+action+(kind==="Drinks"&&!order&&ready&&cfg.eventTasks?.().packages&&canEditEvent(e)?button("Review packages","event-task",e.id+"|packages","quiet"):"")+'</div>';
+   return '<div class="po-navigator-section"><strong>'+html(kind)+'</strong> <span data-progress-state="'+html(progress.state)+'" class="po-progress-label" title="PO milestone: not created 0%, saved draft 50%, ready / final 100%">'+html(progress.percent===null?progress.label:progress.percent+"% · "+progress.label)+'</span> '+action+(kind==="Drinks"&&!order&&ready&&cfg.eventTasks?.().packages&&canEditEvent(e)?button("Review packages","event-task",e.id+"|packages","quiet"):"")+'</div>';
   }).join("");
   return '<article class="ops-po-queue-row" data-po-document-view="'+html(poDocumentMode)+'"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:3px 0">'+html(title)+'</h3><div>'+html(venue?.name||"Venue not set")+'</div><small>'+html((e.sessions||[]).map(s=>s.name+" · "+s.pax).join(" / "))+'</small><div>'+html(ready?"Planning inputs ready":"Awaiting "+missing.join(", "))+'</div></div><div style="display:grid;gap:4px">'+actions+'</div></article>';
  }).join("");
