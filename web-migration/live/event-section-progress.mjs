@@ -143,8 +143,23 @@ export function planningReadiness(models,event,sheet){
   state("suppliers",list(sup.rows).some(r=>validStr(r.supplier))||list(sup.bookings).some(r=>validStr(r.supplier)),list(sup.rows).filter(r=>validStr(r.supplier)).every(r=>["Confirmed","Delivered","Completed","Booked","Cancelled"].includes(r.status))&&list(sup.bookings).filter(r=>validStr(r.supplier)).every(r=>["Confirmed","Delivered","Completed","Booked","Cancelled"].includes(r.status)),list(sup.rows).length>0||validStr(sup.notes)),
   state("instructions",false,false,validStr(ins.notes))
  ];
+ // Fractions use saved checklist criteria, not visited slides. Preserve the existing
+ // readiness status and release rules. Incomplete sections cannot score 100%.
+ const hasMenu=n=>list(f.meals).some(m=>m.name===n&&list(m.dishes).length>0);
+ const supplierRows=[...list(sup.rows),...list(sup.bookings)].filter(r=>validStr(r.supplier));
+ const criteria={
+  information:[!!sheet&&validStr(i.date),!!sheet&&validStr(i.venue),!!sheet&&validStr(i.title),!!sheet&&validStr(i.type)],
+  sessions:[!!sheet&&sessions.length>0,...sessions.flatMap(s=>[validStr(s.name),s.pax>0,validStr(s.hall)])],
+  itinerary:[list(it.rows).length>0,...list(it.rows).map(timed),...names.map(n=>list(it.rows).some(r=>r.session===n&&timed(r)))],
+  setup:names.map(n=>list(h.rows).some(r=>r.session===n&&completeSetup(r))),
+  food:[list(f.meals).some(m=>list(m.dishes).length>0),!by.food?.blocked&&!!f.meals,...foodNames.map(hasMenu)],
+  drinks:bookedDrinks.map(s=>list(d.packages).some(p=>list(p.sessions).includes(s.name))),
+  staffing:[["Confirmed","Not required"].includes(staff.status)],
+  suppliers:supplierRows.map(r=>["Confirmed","Delivered","Completed","Booked","Cancelled"].includes(r.status))
+ };
+ for(const row of rows){const checks=criteria[row.id]||[];row.checksCompleted=checks.filter(Boolean).length;row.checksTotal=checks.length;row.percent=!row.applicable?null:row.state==="complete"?100:Math.min(99,checks.length?Math.floor(100*row.checksCompleted/checks.length):0);}
  const applicable=rows.filter(r=>r.applicable),complete=applicable.filter(r=>r.state==="complete").length;
- return {sections:rows,complete,total:applicable.length,percent:applicable.length?Math.round(100*complete/applicable.length):0};
+ return {sections:rows,complete,total:applicable.length,percent:applicable.length?Math.round(100*complete/applicable.length):0,progressPercent:applicable.length?Math.floor(applicable.reduce((sum,r)=>sum+r.percent,0)/applicable.length):0};
 }
 export function departmentScope(session,access,kitchen,permitted){
  if(kitchen&&!access.role)return permitted(session,"kitchenDashboard")?["Kitchen"]:[];
