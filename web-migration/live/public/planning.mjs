@@ -1,3 +1,4 @@
+import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
 import {staffingShiftSuggestion,staffingSessionSuggestions} from "./staffing-summary.mjs";
 const EVENT_TYPES=["Wedding","Sangeet","Gala Dinner","Corporate Event","Birthday Party","Business Lunch","House Party","Engagement","Awards Ceremony","Anniversary","Private Dining","Festival / Cultural Event","Other"];
@@ -1808,6 +1809,7 @@ function printWeeklyPO(only=null){
   }).join("");
   window.print();
 }
+let poDocumentMode=readDocumentView(cfg.getProfile?.(),"po"),poSlideKind="Drinks";
 let poQueueSearch="",poQueueStatus="ready",poQueueKind=["CCLG","Linen","Furniture","Ice"].includes(tab)?tab:"all";
 function poQueueReadiness(e,venue){
  const missing=[];
@@ -1826,23 +1828,28 @@ function poList(){
  const q=poQueueSearch.toLowerCase(),matches=rows.filter(x=>(poQueueStatus==="all"||poQueueStatus==="ready"&&x.ready&&x.pending||poQueueStatus==="review"&&x.review||poQueueStatus==="waiting"&&!x.ready&&x.pending||poQueueStatus==="saved"&&!x.pending&&!x.review)&&(!q||[x.e.title,x.e.eventType,x.venue?.name].some(v=>String(v||"").toLowerCase().includes(q))));
  const control=select("queue-kind","PO type",[["all","All PO types"],...["Drinks","CCLG","Linen","Furniture","Ice"].map(x=>[x,x])],poQueueKind,'id="po-queue-kind"');
  const counts=[["ready","Ready to create",rows.filter(x=>x.ready&&x.pending).length],["review","Draft / review",rows.filter(x=>x.review).length],["waiting","Awaiting inputs",rows.filter(x=>!x.ready&&x.pending).length],["saved","Saved POs",rows.filter(x=>!x.pending&&!x.review).length],["all","All events",rows.length]];
+ const slideKinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];
+ if(!slideKinds.includes(poSlideKind))poSlideKind=slideKinds[0];
+ const slideIndex=slideKinds.indexOf(poSlideKind);
+ const docControls='<div class="tools po-document-modes">'+DOCUMENT_VIEWS.map(mode=>button(DOCUMENT_VIEW_LABELS[mode],"po-document-mode",mode,mode===poDocumentMode?"primary":"secondary")).join("")+'</div>'+(poDocumentMode==="slide"?'<div class="tools po-document-steps">'+button("‹ Previous","po-document-step","-1",slideIndex===0?"quiet":"secondary")+'<span>PO '+(slideIndex+1)+' of '+slideKinds.length+'</span>'+select("po-slide-kind","PO section",slideKinds,poSlideKind,'id="po-slide-kind"')+button("Next ›","po-document-step","1",slideIndex===slideKinds.length-1?"quiet":"secondary")+'</div>':"");
  const cards=matches.map(({e,venue,ready,missing,types})=>{
   const title=e.title||e.eventType||venue?.name||"Event";
-  const actions=types.map(([kind,order,status])=>{
+  const actions=types.filter(([kind])=>poDocumentMode!=="slide"||kind===poSlideKind).map(([kind,order,status])=>{
    const allowed=kind==="Drinks"?cfg.plannerPO&&((role==="OPM"||editOwn(e))):canCCLG(e);
    const actionable=allowed&&(order||ready)&&status!=="Deleted";
    const label=order?"Open "+kind+" PO":"Create "+kind+" PO";
    const action=actionable?(kind==="Drinks"?button(label,"po",e.id,"secondary"):button(label,"match-cclg",e.id+"|"+kind,"secondary")):"";
-   return '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><strong>'+html(kind)+'</strong> '+flag(status)+' '+action+(kind==="Drinks"&&!order&&ready&&cfg.eventTasks?.().packages&&canEditEvent(e)?button("Review packages","event-task",e.id+"|packages","quiet"):"")+'</div>';
+   const progress=poProgress(status);
+   return '<div class="po-navigator-section"><strong>'+html(kind)+'</strong> <span data-progress-state="'+html(progress.state)+'" class="po-progress-label">'+html(progress.percent===null?progress.label:progress.percent+"% · "+progress.label)+'</span> '+action+(kind==="Drinks"&&!order&&ready&&cfg.eventTasks?.().packages&&canEditEvent(e)?button("Review packages","event-task",e.id+"|packages","quiet"):"")+'</div>';
   }).join("");
-  return '<article class="ops-po-queue-row"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:3px 0">'+html(title)+'</h3><div>'+html(venue?.name||"Venue not set")+'</div><small>'+html((e.sessions||[]).map(s=>s.name+" · "+s.pax).join(" / "))+'</small><div>'+html(ready?"Planning inputs ready":"Awaiting "+missing.join(", "))+'</div></div><div style="display:grid;gap:4px">'+actions+'</div></article>';
+  return '<article class="ops-po-queue-row" data-po-document-view="'+html(poDocumentMode)+'"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:3px 0">'+html(title)+'</h3><div>'+html(venue?.name||"Venue not set")+'</div><small>'+html((e.sessions||[]).map(s=>s.name+" · "+s.pax).join(" / "))+'</small><div>'+html(ready?"Planning inputs ready":"Awaiting "+missing.join(", "))+'</div></div><div style="display:grid;gap:4px">'+actions+'</div></article>';
  }).join("");
  const independent=cfg.createCCLG||cfg.createDrinks?'<section class="panel ops-queue-profiles"><h2>Standalone PO</h2><p class="muted">Create a separate order without selecting an event. Existing matching and reconciliation rules still apply.</p><div class="tools">'+(cfg.createDrinks?button("Drinks","new-standalone-drinks","","primary"):"")+(cfg.createCCLG&&cfg.standaloneCCLG?["CCLG","Linen","Furniture","Ice"].map(kind=>button(kind,"new-cclg",kind)).join(""):"")+'</div></section>':"";
  return '<div class="bar"><h1>Purchase Orders</h1><div class="tools"><select id="plan-mode" aria-label="PO period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="PO week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","po-queue-refresh")+'</div></div>'+
  '<p class="muted">Ready means venue and guest counts are available; it does not mean every PO type is required or approved. Review package approval, quantities, routing and supplier checks in the existing calculators.</p>'+
  '<div class="tools">'+counts.map(([key,label,count])=>button(label+" ("+count+")","po-queue-status",key,poQueueStatus===key?"primary":"secondary")).join("")+'</div>'+
  '<div class="tools">'+control+'<label>Search <input type="search" id="po-queue-search" value="'+html(poQueueSearch)+'" placeholder="Event or venue"></label></div>'+
- '<div class="ops-po-queue"><section class="panel ops-queue-events"><h2>Available events · '+matches.length+'</h2>'+(cards||'<p class="muted">No events match. Choose another period or status.</p>')+'</section>'+independent+'</div>';
+ docControls+'<div class="ops-po-queue" data-po-document-view="'+html(poDocumentMode)+'"><section class="panel ops-queue-events"><h2>Available events · '+matches.length+'</h2>'+(cards||'<p class="muted">No events match. Choose another period or status.</p>')+'</section>'+independent+'</div>';
 }
 async function loadStandalone(){
  if(!cfg.standaloneCCLG)return;
@@ -2047,6 +2054,7 @@ function render() {
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
   $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
+  const poQueue=$("screen").querySelector(".ops-po-queue");if(poQueue&&poDocumentMode==="slide")attachHorizontalSwipe(poQueue,delta=>{if(busy)return;const kinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];const next=kinds[kinds.indexOf(poSlideKind)+delta];if(next){poSlideKind=next;render();}});
   if(tab==="CCLG formulas")compareFormula();
   if(tab==="Matrix")compareStaffMatrix();
 }
@@ -2057,6 +2065,8 @@ host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
   const op=b.dataset.op, [id,sub]=String(b.dataset.id||"").split("|"), e=event(id);
   switch(op){
+   case "po-document-mode":if(DOCUMENT_VIEWS.includes(id)){poDocumentMode=id;writeDocumentView(cfg.getProfile?.(),"po",id);render();}break;
+   case "po-document-step":{const kinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];const next=kinds[kinds.indexOf(poSlideKind)+Number(id)];if(next){poSlideKind=next;render();}break;}
    case "po-queue-refresh":void refreshPlanning();break;
    case "po-queue-status":if(["all","ready","review","waiting","saved"].includes(id)){poQueueStatus=id;render();}break;
    case "new-standalone-drinks":if(cfg.createDrinks)cfg.onStandaloneDrinks?.();break;
@@ -2251,6 +2261,7 @@ host.addEventListener("change",async ev=>{
     try{await api("/api/planning/access",{userId:t.dataset.member,role:t.value});load(await api(),current);render();say("Account access updated.");}
     catch(e){render();say(e.message);}finally{busy=false;}
   }
+  else if(t.id==="po-slide-kind"){poSlideKind=t.value;render();}
   else if(t.id==="po-queue-kind"){poQueueKind=t.value;render();}
   else if(t.id==="po-queue-search"){poQueueSearch=t.value;render();}
   else if(t.id==="staffing-search"){staffingSearch=t.value;render();}
