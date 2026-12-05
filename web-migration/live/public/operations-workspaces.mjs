@@ -9,7 +9,7 @@ import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList} from "./event-seating-ui.mjs";
-import {combinedRunSheet,runSheetFinish} from "./run-sheet-model.mjs";
+import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish} from "./run-sheet-model.mjs";
 import {drinksReconciliationMarkup} from "./drinks-reconciliation.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
@@ -645,7 +645,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
   const itineraryRows=itinerary.map((x,i)=>'<tr data-itinerary-row="'+i+'">'+
    '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"></td>'+
-   '<td><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"><label><input name="itinNextDay" type="checkbox" aria-label="Itinerary finish next day"'+(x.endDay===1?' checked':'')+'> +1 day</label></td>'+
+   '<td><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"><label><input name="itinNextDay" type="checkbox" aria-label="Itinerary finish next day"'+((x.endDay===1||inferOvernightFinish(x.start,x.end))?' checked':'')+'> +1 day</label></td>'+
    '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"></td>'+
    '<td><select name="itinSession" aria-label="Related meal">'+opt("","General",x.session||"")+optionList(sessionNames,x.session)+'</select></td>'+
    '<td><input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"></td>'+
@@ -760,7 +760,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const value=(row,name)=>row.querySelector('[name="'+name+'"]')?.value||"";
   const field=name=>form.elements.namedItem(name)?.value||"";
   const itinerary=[...form.querySelectorAll("[data-itinerary-row]")].map(tr=>({
-   start:value(tr,"itinStart"),end:value(tr,"itinEnd"),...(tr.querySelector('[name="itinNextDay"]')?.checked?{endDay:1}:{}),activity:value(tr,"itinActivity"),session:value(tr,"itinSession"),
+   start:value(tr,"itinStart"),end:value(tr,"itinEnd"),...(inferOvernightFinish(value(tr,"itinStart"),value(tr,"itinEnd"))?{endDay:1}:{}),activity:value(tr,"itinActivity"),session:value(tr,"itinSession"),
    hall:value(tr,"itinHall"),team:value(tr,"itinTeam"),notes:value(tr,"itinNotes")
   })).filter(x=>x.activity||x.start||x.end||x.notes);
   const hallSetup=[...form.querySelectorAll("[data-hall-row]")].filter(tr=>tr!==omitHallRow).map(tr=>({
@@ -1147,6 +1147,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(active()){
     region.innerHTML=eventMenuSummaryMarkup(display,revision,id);
     const chronology=host()?.querySelector("[data-ops-chronology]");if(chronology)chronology.innerHTML=chronologyMarkup(event(),{...state.sheet.sheet,menuReview:display});
+    if(eventMenuSummary(display,revision).state==="draft"&&!display.locked&&display.saved?.snapshot)syncMenuItinerary(host(),display.saved.snapshot);
     if(["draft","preview"].includes(eventMenuSummary(display,revision).state)&&!host()?.querySelector("[data-ops-pro-editor][data-native-editor-ready]")){
      const fallback=document.createElement("div");while(region.firstChild)fallback.append(region.firstChild);
      const native=document.createElement("div");native.className="ops-native-summary-mount";region.append(native,fallback);
@@ -1757,7 +1758,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const active=()=>department.isConnected&&!root.hidden&&root===host()&&(weekly?state.kitchenStaffingWeek&&state.kitchenStaffingExpanded===id:state.eventId===id)&&state.mode===mode&&getProfile()===profile;
    void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountDepartmentStaffing({host:department,eventId:id,mode,call,active,onSaved:weekly?async()=>{if(!active())return;const next=await call("/api/ops/kitchen/staffing-week?week="+encodeURIComponent(state.week));if(!active())return;state.kitchenStaffingData=next;const row=next.events.find(e=>e.id===id),button=department.closest(".ops-kitchen-staff-event")?.querySelector("button");if(row&&button){button.children[2].textContent="Chefs "+row.chefs+" · Porters "+row.porters;button.children[3].textContent=row.status;} }:undefined});}).catch(e=>{if(active())department.textContent=e.message;});
   }
-  root.onclick=click;root.onchange=ev=>{const row=ev.target?.closest("[data-menu-row]");if(row)syncMenuCourseGate(row);return change(ev);};root.onsubmit=submit;
+  root.onclick=click;root.onchange=ev=>{
+   const target=ev.target,row=target?.closest("[data-menu-row]");
+   if(row){syncMenuCourseGate(row);if(["session","course","time"].includes(target.name))syncMenuItinerary(root);}
+   if(target?.name==="itinStart")delete target.dataset.menuAutoStart;
+   const timingRow=target?.closest("[data-itinerary-row],[data-shared-timing-row],[data-amendment-row]");
+   if(timingRow&&target.type==="time")syncOvernightControls(timingRow);
+   return change(ev);
+  };root.onsubmit=submit;
   if(state.mode==="event"&&!state.eventQueue)void refreshInlineMenuSummary();
   if(state.mode==="event"&&!state.eventQueue)bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
   root.oninput=ev=>{
@@ -2750,6 +2758,26 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     render();return;
    }
   }catch(e){showError(e);}
+ }
+ function syncOvernightControls(row){
+  const start=row.querySelector('[name="itinStart"],[data-shared-start],[data-amend-field="start"]'),end=row.querySelector('[name="itinEnd"],[data-shared-end],[data-amend-field="end"]'),next=row.querySelector('[name="itinNextDay"],[data-shared-next-day],[data-amend-next]');
+  if(start&&end&&next)next.checked=inferOvernightFinish(start.value,end.value);
+ }
+ function syncMenuItinerary(root,snapshot=null){
+  const form=root?.querySelector('[data-ops-form="event"]');
+  if(!form||state.sheet?.sheet?.status==="Final"||state.sheet?.sheet?.plannerApproved||state.sheet?.sheet?.clientApproved)return;
+  const val=(row,name)=>row.querySelector('[name="'+name+'"]')?.value||"";
+  const menus=[...form.querySelectorAll("[data-menu-row]")].map(row=>({session:val(row,"session"),course:val(row,"course"),time:val(row,"time")}));
+  const starts=menuMealStarts(menus,snapshot),rows=[...form.querySelectorAll("[data-itinerary-row]")];let changed=0;const conflicts=[];
+  for(const meal of starts){
+   const matches=rows.filter(row=>mealServiceMatches({session:val(row,"itinSession"),activity:val(row,"itinActivity")},meal.session));
+   if(matches.length!==1){if(matches.length>1)conflicts.push(meal.session);continue;}
+   const row=matches[0],start=row.querySelector('[name="itinStart"]');
+   if(!start||start.disabled||start.readOnly)continue;
+   if(!start.value||start.value===start.dataset.menuAutoStart){if(start.value!==meal.start){start.value=meal.start;start.dataset.menuAutoStart=meal.start;syncOvernightControls(row);changed++;}}
+   else if(start.value!==meal.start)conflicts.push(meal.session);
+  }
+  if(changed||conflicts.length){const status=form.querySelector("[data-event-save-status]");const msg=[changed?changed+" meal start(s) filled from menu. Save Event Sheet to retain timings.":"",conflicts.length?"Review differing or duplicate itinerary starts for "+[...new Set(conflicts)].join(", ")+". Manual timings kept.":""].filter(Boolean).join(" ");if(status)status.textContent=msg;say(msg,!conflicts.length);}
  }
  function syncMenuCourseGate(row){
   const field=name=>row.querySelector('[name="'+name+'"]'),session=field("session"),time=field("time"),service=field("servingType");
