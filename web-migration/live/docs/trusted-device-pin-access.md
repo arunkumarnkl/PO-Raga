@@ -3,7 +3,9 @@
 Status: design only; not deployed. Existing password authentication remains unchanged until implementation and security acceptance.
 
 ## User experience
-- Normal staff use their existing username and a masked numeric four-digit PIN on an enrolled device. Preserve leading zeros. Do not list staff usernames to unauthenticated visitors.
+- On a trusted enrolled device, preselect the last successfully used account and show its display name or username. If multiple accounts are enrolled on that device, provide a compact searchable dropdown of only those enrolled accounts. Use the stable internal user ID as the option value, never as a visible label unless the account has a distinct approved staff-facing login ID.
+- Normal staff enter a masked numeric four-digit PIN after account selection; no repeated username typing. Preserve leading zeros. On an unenrolled device show the existing username/password sign-in, with no public staff directory or account list. Do not persist PINs or authentication secrets in browser storage; fetch enrolled account labels using the trusted device credential.
+- If an enrolled account is removed, disabled or revoked, remove it from the device picker. Keep a separate "Use another account" password-login action for enrolment. A selected account label or ID is not proof of authentication.
 - First login/enrolment and recovery use the existing strong password and an authenticated, CSRF-protected enrolment flow. A user can opt out and use their password.
 - Admin can disable PIN access and revoke trusted devices per account, without seeing a user's PIN. User can revoke their own devices or reset PIN after strong reauthentication.
 - Existing effective role and permissions remain authoritative. Do not create Event Manager or other new login roles as part of this work. Exclude Admin, finance and any account with equivalent elevated permissions from PIN-only authentication.
@@ -26,5 +28,5 @@ Status: design only; not deployed. Existing password authentication remains unch
 6. All existing assigned-event visibility and permissions remain unchanged.
 7. Logout clears session; explicit remove-device revokes trust. Password reset, deletion and access changes revoke appropriate credentials.
 8. No PIN or device secret appears in logs, responses, exports, or localStorage. Verify CSRF, replay resistance, and account enumeration protection.
-9. Mobile keyboard and masked four-digit input work, including leading zero, and fallback login remains available.
+9. Mobile keyboard and masked four-digit input work, including leading zero. Last enrolled account is preselected, multi-account devices show only enrolled accounts, revoked accounts disappear, and fallback login remains available. Unenrolled devices cannot enumerate staff accounts.
 10. Run Node, D1 migration, browser and security tests in staging before any production deployment.
