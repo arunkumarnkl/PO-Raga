@@ -31,6 +31,17 @@ body>:not(#po-raga-lab):not(script):not(style){display:none!important}
 #po-raga-lab-output .summary-a4-page::after,#po-raga-lab-output .print-sheet::after{content:'DRAFT — NOT FOR SERVICE';position:absolute;top:1mm;left:3mm;z-index:999;font:bold 9px sans-serif;color:#a00;pointer-events:none}
 
 #lab-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+.lab-menu-guide{width:min(92vw,540px);max-height:88vh;overflow:auto;margin:auto;padding:18px;border:1px solid #c6aa69;border-radius:10px;background:#fffdf7;color:#171717}
+.lab-menu-guide::backdrop{background:#142c4380}
+.lab-menu-guide h2{font-size:20px;font-weight:650;color:#80652c;margin:0}
+.lab-menu-guide h3{font-size:18px;font-weight:600;margin:10px 0}
+.lab-menu-guide select,.lab-menu-guide input{display:block;width:100%;padding:9px;box-sizing:border-box;background:#fff;color:#171717;border:1px solid #c6aa69;border-radius:5px;font-size:16px}
+.lab-menu-guide progress{display:block;width:100%;accent-color:#a7863e;margin:8px 0}
+.lab-menu-guide-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
+.lab-menu-guide button,.lab-menu-guide-button{border:1px solid #c6aa69;border-radius:5px;padding:6px 10px;background:#f5eedf;color:#171717}
+.lab-menu-guide button:disabled{opacity:.5}
+@media print{.lab-menu-guide,.lab-menu-guide-button{display:none!important}}
+
 #lab-workspace[data-editing="yes"]{grid-template-columns:minmax(0,1fr) minmax(280px,350px)}
 #lab-workspace[data-editing="yes"][data-menu-build-only]{grid-template-columns:minmax(300px,380px) minmax(0,1fr)}
 #lab-workspace[data-menu-build-only] #lab-editor{grid-column:1;grid-row:1}
