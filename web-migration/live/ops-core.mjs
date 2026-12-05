@@ -206,12 +206,12 @@ function validEventSheetLogistics(data){
   rowSet("supplierPlan",80,{kind:80,supplier:160,supplierId:80,status:80,arrival:"time",collection:"time",contact:160,phone:50,email:180,notes:400});
 }
 const eventSupplierCategories=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
-function eventSupplierDirectory(lookup,planning){
+function eventSupplierDirectory(lookup,planning,{includeAgencyEmail=false}={}){
  const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
  const norm=v=>String(v??"").trim().toUpperCase();
  const categories=values=>eventSupplierCategories.filter(c=>values.some(v=>norm(v)===norm(c)));
  const profiles=planning?.suppliers||[];
- return (lookup.vendors||[]).filter(v=>v.vendor_name&&v.id!=null).map(v=>{
+ const vendors=(lookup.vendors||[]).filter(v=>v.vendor_name&&v.id!=null).map(v=>{
   const id=clean("vendor-"+String(v.id).replace(/\.0+$/,""),80);
   const explicit=String(v.planning_types||"").trim();
   const legacy=profiles.filter(p=>p.id===id||norm(p.name)===norm(v.vendor_name)).flatMap(p=>p.types||[p.type]);
@@ -219,6 +219,10 @@ function eventSupplierDirectory(lookup,planning){
   const fallback=/linen/i.test(raw)?"Linen":/furniture|chairs?|chiavari|chivari/i.test(raw)?"Furniture":/glass|cutlery|crockery|cclg|equipment|hire/i.test(raw)?"CCLG":/\bice\b/i.test(raw)?"Ice":/drink|wine|alcohol|beverage/i.test(raw+" "+v.vendor_name)?"Drinks":"";
   return {id,name:clean(v.vendor_name,160),categories:categories(explicit?explicit.split(/[|,]/):[...legacy,...raw.split(/[|,]/),fallback]),contact:clean(v.contact1_name||v.contact2_name,160),phone:clean(v.contact1_phone||v.contact2_phone,50),email:clean(v.contact1_email||v.contact2_email,180)};
  });
+ const agencies=(planning?.teams||[]).filter(t=>t.id&&t.name).map(t=>({id:clean('agency-'+t.id,80),name:clean(t.name,160),categories:['Staffing'],contact:'',phone:'',email:includeAgencyEmail?clean(t.mailGroup,180):''}));
+ // Keep existing vendor IDs for historical allocations; avoid presenting a duplicate agency name as a new staffing choice.
+ for(const vendor of vendors)if(agencies.some(a=>norm(a.name)===norm(vendor.name)))vendor.categories=vendor.categories.filter(c=>c!=='Staffing');
+ return [...vendors,...agencies];
 }
 function sheetPlanningSource(found){
  const event=found.event,data=found.data;
@@ -1428,7 +1432,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     const venue=(lookup.venues||[]).find(v=>v.id===found.event.venueId);
     source.venueContactName=clean(venue?.contactName,80);source.venueContactPhone=clean(venue?.contactPhone,35);
     source.clientContactName=clean(found.event.clientContactName,80);source.clientContactPhone=clean(found.event.clientContactPhone,35);
-    source.supplierDirectory=eventSupplierDirectory(lookup,found.data);
+    source.supplierDirectory=eventSupplierDirectory(lookup,found.data,{includeAgencyEmail:session.role==="Admin"});
    }
    return reply({ok:true,event:await details(db,found.event),source,sheet:prev?{revision:prev.revision,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
   }
