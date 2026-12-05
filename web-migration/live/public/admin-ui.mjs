@@ -120,8 +120,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  };
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
  const directoryFields={vendor_data:["vendor_name","contact1_name","Address","planning_types","mail_group"],contacts:["name","phone","email","team_role","team_status"]};
- const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Planning types",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group"};
- const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
+ const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Supplier categories",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group"};
+ const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
  const panes=["vendors","ingredients","additional","recipes","drinkpackages","formulas","menustudio","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas"];
@@ -331,6 +331,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const m=currentEditor,cols=directoryFields[m.dataset];
   container.replaceChildren();
   const search=makeToolbar(container);
+  const category=el("select");if(m.dataset==="vendor_data"){category.setAttribute("aria-label","Supplier category");category.append(new Option("All categories",""),...routingTypes.map(v=>new Option(v,v)),new Option("Unclassified","__unclassified"));const label=el("label","Supplier category");label.append(category);container.append(label);}
   const wrap=el("div"),table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
   wrap.className="admin-directory";wrap.append(table);container.append(wrap);
   for(const col of [...cols,"Actions"]){const th=el("th",directoryLabels[col]||col);th.scope="col";head.append(th);}
@@ -346,6 +347,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    m.rows.forEach((row,i)=>{
     if(!Array.isArray(row))return;
     const values=cols.map(col=>directoryValue(m,row,col));
+    if(m.dataset==="vendor_data"&&category.value){const types=directoryValue(m,row,"planning_types").split(" · ").filter(Boolean);if(category.value==="__unclassified"?types.length:!types.includes(category.value))return;}
     if(query&&![...row,...values].some(value=>String(value??"").toLowerCase().includes(query)))return;
     found++;
     const tr=body.insertRow();
@@ -361,7 +363,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    if(!found){const cell=body.insertRow().insertCell();cell.colSpan=cols.length+1;cell.textContent="No matching records.";}
   };
   search.value=searchText;
-  search.addEventListener("input",list);
+  search.addEventListener("input",list);category.addEventListener("change",list);
   list();
  }
  function renderMaster(container,searchText=""){
@@ -508,7 +510,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    if(m.dataset==="venue"&&getProfile()?.role==="Admin")editable=editable.filter(name=>!["hire_type","hall_name","cclg","ice","linen","cutlery","crockery","glassware","cloakroom","furniture","chairs","tables","hot_water"].includes(name)&&!name.startsWith("facility:"));
    for(const name of editable){
     if(m.dataset==="vendor_data"&&name==="planning_types"){
-     const typeSet=el("fieldset");typeSet.className="admin-routing-types";typeSet.append(el("legend","Planning types"));
+     const typeSet=el("fieldset");typeSet.className="admin-routing-types";typeSet.append(el("legend","Supplier categories · select all applicable"));
      const prior=directoryValue(m,row,name).split(" · ");
      const checkboxes=routingTypes.map(type=>{
       const label=el("label",type),check=el("input");check.type="checkbox";check.value=type;check.checked=prior.includes(type);
