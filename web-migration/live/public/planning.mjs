@@ -1755,7 +1755,7 @@ function registerEdit(kind,id){
     field("porterSingle","Kitchen Porter single shift (£)",team.porterSingleShiftRate??"","number",'min="0" step=".01"')+
     field("porterDouble","Kitchen Porter double shift (£)",team.porterDoubleShiftRate??"","number",'min="0" step=".01"')+
     `<fieldset><legend>Roles supplied</legend>${agencyRoles.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${team.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset>`+
-    `<h4>Named agency Event Managers</h4><div id="agency-manager-rows">${(team.managerProfiles||[]).map(agencyManagerRow).join("")}</div>${button("+ Add agency Event Manager","add-agency-manager")}<p class="muted">Only named Event Managers are recorded here. Do not create individual records for other agency workers.</p></div>`+
+    (kitchenContact?"":`<h4>Named agency Event Managers</h4><div id="agency-manager-rows">${(team.managerProfiles||[]).map(agencyManagerRow).join("")}</div>${button("+ Add agency Event Manager","add-agency-manager")}<p class="muted">Only named Event Managers are recorded here. Do not create individual records for other agency workers.</p>`)+`</div>`+
     `<div data-contact-kind="Independent">`+
     field("staffName","Staff name",person.name,"text",'maxlength="90"')+
     select("role","Role",[["","Choose role"],...personRoles],E.canonicalStaffRole(person.role))+
