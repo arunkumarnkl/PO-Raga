@@ -45,7 +45,13 @@ export function approvalGuard(eventId,row){
 export function menuMaterialBasis(input){
  const s=normalizeSavedDraft(input).snapshot;
  const sessions=s.sessions.map(({id,name,time,serviceMode,courseTimes,courseServices,stations})=>JSON.stringify([id,name,time,serviceMode,courseTimes,courseServices,stations||[]])).sort();
- const items=s.items.map(({id,name,category,subcategory,desc,allergens,mayContain,dietaryType,sessionId,menuCourse})=>JSON.stringify([id,name,category,subcategory,desc,[...allergens].sort(),[...mayContain].sort(),dietaryType,sessionId,menuCourse])).sort();
+ // Printed wording can change what guests understand a dish to be. Treat
+ // meaningful wording edits as material, not as border/font/layout changes.
+ // Preserve the exact legacy basis when there is no meaningful override.
+ const items=s.items.map(({id,name,category,subcategory,desc,allergens,mayContain,dietaryType,sessionId,menuCourse,printText})=>{
+  const wording=Object.entries(printText||{}).sort(([a],[b])=>a.localeCompare(b)).flatMap(([fmt,fields])=>Object.entries(fields).sort(([a],[b])=>a.localeCompare(b)).filter(([key,value])=>value!==(key==='name'?name:desc)).map(([key,value])=>[fmt,key,value]));
+  return JSON.stringify([id,name,category,subcategory,desc,[...allergens].sort(),[...mayContain].sort(),dietaryType,sessionId,menuCourse,...(wording.length?[wording]:[])]);
+ }).sort();
  return JSON.stringify([sessions,items]);
 }
 export function resolveApproval({eventId,row,previous,revision,expectedMenuRevision,existingPin}){
