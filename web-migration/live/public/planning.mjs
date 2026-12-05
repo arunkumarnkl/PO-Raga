@@ -418,7 +418,7 @@ function specialistSuggestion(e){
 
 const staffGroup=role=>["Bar staff","Mixologist"].includes(E.canonicalStaffRole(role))?"bar":role==="Kitchen Porter"?"kitchen":role==="Floor waiter"?"floor":"other";
 function agencyChoices(id,role){
- const eligible=role?state.teams.filter(t=>t.roles?.some(r=>M.roleFits(role,r))):state.teams;
+ const eligible=role?state.teams.filter(t=>M.agencySupportsRole(t,role)):state.teams;
  return [["","Unassigned"],...lookup(eligible),...(id&&!byId(eligible,id)?[[id,(byId(state.teams,id)?.name||id)+" · existing allocation (review role)"]]:[])];
 }
 function roleAgency(staff,role){
@@ -426,10 +426,13 @@ function roleAgency(staff,role){
  const existing=role==="Bar staff"?staff.roleAgencies?.Bartender:"";
  if(existing)return existing;
  const assigned=byId(state.staffRecords||[],E.staffAssignment(staff,role));
- return assigned?.agencyId||byId(state.teams,E.staffAssignment(staff,role))?.id||state.teams.find(t=>assigned?.agency&&M.norm(t.name)===M.norm(assigned.agency))?.id||"";
+ const eligible=t=>M.agencySupportsRole(t,role);
+ if(assigned&&!M.roleFits(role,assigned.role))return "";
+ const agency=byId(state.teams,assigned?.agencyId||E.staffAssignment(staff,role))||state.teams.find(t=>assigned?.agency&&M.norm(t.name)===M.norm(assigned.agency));
+ return agency&&eligible(agency)?agency.id:"";
 }
 function chefRow(entry={}){
- return '<div class="entry panel additional-manager-row" data-chef-row>'+select("chefAgency","Chef agency",agencyChoices(entry.agencyId),entry.agencyId,'aria-label="Chef agency"')+
+ return '<div class="entry panel additional-manager-row" data-chef-row>'+select("chefAgency","Chef agency",agencyChoices(entry.agencyId,"Chef"),entry.agencyId,'aria-label="Chef agency"')+
   field("chefName","Chef name (optional)",entry.name||"","text",'maxlength="90" aria-label="Chef name (optional)"')+
   field("chefCount","Chefs",entry.count??1,"number",'min="1" max="1000" step="1" required aria-label="Chefs"')+
   select("chefShift","Pay shift",["Single","Double"],entry.shift||"Single",'aria-label="Pay shift"')+button("Remove","remove-entry")+'</div>';
@@ -1097,8 +1100,8 @@ function staffingWorkspace(){
  const activity=matching.filter(x=>x.activity&&!x.notRequired).sort((a,b)=>Number(b.status==="Needs review")-Number(a.status==="Needs review")||a.e.date.localeCompare(b.e.date));
  const q=staffingSearch.toLowerCase();
  const rows=matching.filter(x=>(staffingFilter==="all"||staffingFilter==="ready"&&x.ready&&!x.done&&!x.notRequired||staffingFilter==="planned"&&x.done||staffingFilter==="waiting"&&!x.ready&&!x.done&&!x.notRequired)&&(!q||[x.title,x.venue,x.e.date].some(v=>String(v).toLowerCase().includes(q))));
- const agencies=(state.teams||[]).map(x=>({name:x.name,detail:x.roles?.join(" · ")||"Agency contact",contact:x.mailGroup||"",id:x.id,kind:"Agency"}));
- const kitchen=(state.staffRecords||[]).filter(x=>/chef|kitchen porter/i.test(x.role||"")).map(x=>({name:x.name,detail:[x.role,byId(state.teams||[],x.agencyId)?.name||x.agency].filter(Boolean).join(" · "),contact:x.email||x.phone||"",id:x.id,kind:"Staff"}));
+ const agencies=(state.teams||[]).filter(x=>!x.roles?.length||x.roles.some(r=>!M.kitchenRole(r))).map(x=>({name:x.name,detail:x.roles?.join(" · ")||"Agency contact",contact:x.mailGroup||"",id:x.id,kind:"Agency"}));
+ const kitchen=[...(state.staffRecords||[]).filter(x=>M.kitchenRole(x.role)).map(x=>({name:x.name,detail:[x.role,byId(state.teams||[],x.agencyId)?.name||x.agency].filter(Boolean).join(" · "),contact:x.email||x.phone||"",id:x.id,kind:"Staff"})),...(state.teams||[]).filter(x=>x.roles?.some(M.kitchenRole)).map(x=>({name:x.name,detail:"Kitchen agency · "+x.roles.filter(M.kitchenRole).join(" · "),contact:x.mailGroup||"",id:x.id,kind:"Agency"}))];
  const managers=(state.managers||[]).map(x=>({name:x.name,detail:byId(state.teams||[],x.agencyId)?.name||x.agency||"Independent",contact:x.email||x.phone||"",id:x.agencyId&&byId(state.teams||[],x.agencyId)?x.agencyId:x.id,kind:x.agencyId&&byId(state.teams||[],x.agencyId)?"Agency":"Manager",editable:!!(byId(state.staffRecords||[],x.id)||x.agencyId&&byId(state.teams||[],x.agencyId))}));
  const groups=[["agency","Agencies",agencies],["kitchen","Kitchen Staff",kitchen],["managers","Event Managers",managers]];
  const profiles=(groups.find(x=>x[0]===staffingProfiles)||groups[0])[2].filter(x=>[x.name,x.detail].some(v=>String(v).toLowerCase().includes(staffingProfileSearch.toLowerCase())));
@@ -1112,7 +1115,7 @@ function staffingWorkspace(){
  '<section class="panel ops-queue-events"><div class="bar"><h2>Event Sheets</h2><label>Search<input id="staffing-search" type="search" value="'+html(staffingSearch)+'" placeholder="Event or venue"></label></div>'+
  (rows.map(({e,venue,title,validSessions,status,done,notRequired,sheet})=>'<article class="ops-queue-row"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:4px 0">'+html(title)+'</h3><div>'+html(venue)+'</div><small>'+html(validSessions.map(s=>(s.name||"Meal")+" · "+s.pax).join(" / ")||"No guest counts")+'</small><div><strong>'+html(status)+'</strong>'+(sheet?.final?' · Final Event Sheet':'')+'</div></div><div class="tools">'+(!notRequired?button(done?"Review staffing":"Plan staffing","staffing",e.id,"primary"):"")+(cfg.eventTasks?.().event?button("Event Sheet","open-event-sheet",e.id,"quiet"):"")+'</div></article>').join("")||'<p class="muted">No events match this period and status. Select All events to include incomplete sheets.</p>')+'</section>'+
  '<section class="panel ops-queue-profiles"><h2>Staff Profiles</h2><div class="tools" role="group" aria-label="Profile category">'+groups.map(([key,label,items])=>button(label+" ("+items.length+")","staffing-profiles",key,staffingProfiles===key?"primary":"secondary")).join("")+'</div><label>Search profiles<input id="staffing-profile-search" type="search" value="'+html(staffingProfileSearch)+'"></label><p class="muted">Directory records only. Availability is not confirmed by this list.</p>'+
- (profiles.map(x=>'<article class="ops-profile-row"><strong>'+html(x.name)+'</strong><div>'+html(x.detail)+'</div>'+(x.contact?'<small>'+html(x.contact)+'</small>':'')+(canManageDirectory&&x.editable!==false?'<div>'+button("Edit profile","edit-register",x.kind+"|"+x.id,"quiet")+'</div>':'')+'</article>').join("")||'<p class="muted">No matching profiles.</p>')+(canManageDirectory?button("+ Add contact","add-register","Contact","secondary"):"")+'</section></div>';
+ (profiles.map(x=>'<article class="ops-profile-row"><strong>'+html(x.name)+'</strong><div>'+html(x.detail)+'</div>'+(x.contact?'<small>'+html(x.contact)+'</small>':'')+(canManageDirectory&&x.editable!==false?'<div>'+button("Edit profile","edit-register",x.kind+"|"+x.id,"quiet")+'</div>':'')+'</article>').join("")||'<p class="muted">No matching profiles.</p>')+(canManageDirectory?button(staffingProfiles==="kitchen"?"+ Add kitchen contact":staffingProfiles==="managers"?"+ Add Event Manager":"+ Add contact","add-register",staffingProfiles==="kitchen"?"KitchenContact":staffingProfiles==="managers"?"ManagerContact":"Contact","secondary"):"")+'</section></div>';
 }
 function planViewV2() {
   const groups=PMode==="five"?E.fiveWeekGroups(state.plans,fiveAnchor):[];
@@ -1256,7 +1259,8 @@ function staffTimingProjectionHTML(state,event,ratioExpanded=false){
  '<div class="staff-timing-projection">'+projection.roles.filter(r=>r.count>0||["Floor waiter","Bar staff"].includes(r.role)).map(r=>'<span><strong>'+html(staffRoleLabel(r.role))+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+(r.count?r.count+" staff · "+(r.minutes==null?"Needs timings":hour(r.minutes/60)+" labour hrs"):"No staff count")+'</span>').join("")+'</div>';
 }
 function staffShiftRow(shift={},primary=null,status="saved"){
- const canonical=E.canonicalStaffRole(shift.role),shiftRole=liveShiftRoles.includes(canonical)?canonical:"Floor waiter";
+ const canonical=E.canonicalStaffRole(shift.role),shiftRole=liveShiftRoles.includes(canonical)?canonical:"";
+ if(!shiftRole)throw Error("Kitchen or unsupported shift must be managed in its own department.");
  const label=staffRoleLabel(shiftRole);
  const breakMinutes=shift.breakMinutes??(shift.breakStart||shift.breakEnd?M.actualShift(shift).breakMinutes:0);
  const input=(key,title,value,type="text",attrs="")=>'<input aria-label="'+html(title)+'" name="allocation'+key+'" type="'+type+'" value="'+html(value??"")+'" '+attrs+'>';
@@ -1692,7 +1696,7 @@ function register(kind){
     const auditMarkup=unresolved.length?'<div class="notice warning"><strong>Directory mapping needs review.</strong> Saved allocations reference missing IDs. Do not recreate agencies with new IDs. '+table(["Type","Saved ID","References","Examples"],unresolved.map(([kind,x])=>"<tr>"+[kind,x.id,x.references,x.examples.join(", ")].map(v=>td(html(v))).join("")+"</tr>").join(""))+"</div>":"";
     const legacy=(audit.legacy||[]).filter(x=>!x.resolved);
     const legacyMarkup=legacy.length?'<details><summary>Unmapped legacy agency contacts ('+legacy.length+')</summary>'+table(["Saved contact","Role","Saved agency","Agency ID"],legacy.map(x=>"<tr>"+[x.name,x.role,x.agency,x.agencyId].map(v=>td(html(v))).join("")+"</tr>").join(""))+"</details>":"";
-    const agencies=state.teams.map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.mailGroup||"Email not set")}</div>`)}${td(html(x.roles?.join(", ")||"All roles"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
+    const agencies=state.teams.map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.mailGroup||"Email not set")}</div>`)}${td(html(x.roles?.join(", ")||"Not classified — review roles"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
     const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html([x.phone,x.email].filter(Boolean).join(" · ")||"Contact details not set")}</div>`)}${td(html(x.role))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
     return `<div class="bar"><h1>Staffing Contacts</h1><div class="tools">${button("+ Add contact","add-register","Contact","primary")}</div></div>
       <p class="muted">Agency contacts only; no agency worker names are collected.</p>${auditMarkup}${legacyMarkup}
@@ -1721,7 +1725,7 @@ function agencyManagerRow(person={}){
 
 function registerEdit(kind,id){
   if(!allowed("plan:manage"))return;
-  const isNew=kind==="Contact";
+  const isNew=["Contact","KitchenContact","ManagerContact"].includes(kind),kitchenContact=kind==="KitchenContact",managerContact=kind==="ManagerContact";
   const oldTeam=kind==="Agency"?byId(state.teams,id):null;
   const oldPerson=(kind==="Staff"||kind==="Manager")?byId(state.staffRecords,id):null;
   if(!isNew&&!oldTeam&&!oldPerson){
@@ -1736,9 +1740,11 @@ function registerEdit(kind,id){
       store("Planning supplier saved.");
     });return;
   }
-  const initial=oldTeam?"Agency":oldPerson?"Independent":"Agency";
-  const person=oldPerson||{id:uid("record-"),name:"",role:kind==="Manager"?"Event Manager":"Floor waiter",phone:"",email:"",rate:"",singleShiftRate:"",doubleShiftRate:""};
-  const team=oldTeam||{id:uid("record-"),name:"",mailGroup:"",roles:[],managers:[],managerProfiles:[]};
+  const initial=oldTeam?"Agency":oldPerson||kitchenContact||managerContact?"Independent":"Agency";
+  const person=oldPerson||{id:uid("record-"),name:"",role:kind==="Manager"||managerContact?"Event Manager":kitchenContact?"Chef":"",phone:"",email:"",rate:"",singleShiftRate:"",doubleShiftRate:""};
+  const team=oldTeam||{id:uid("record-"),name:"",mailGroup:"",roles:kitchenContact?["Kitchen Porter"]:[],managers:[],managerProfiles:[]};
+  const agencyRoles=kitchenContact?["Kitchen Porter","Chef"]:E.STAFF;
+  const personRoles=kitchenContact?["Chef","Kitchen Porter"]:managerContact?["Event Manager"]:[...new Set([...M.ROLES,"Planner",E.canonicalStaffRole(person.role)])].filter(Boolean);
   const typeSelect=isNew?select("contactType","Contact type",[["Agency","Staffing agency"],["Independent","Independent staff"]],initial):
     `<input type="hidden" name="contactType" value="${initial}">`;
   const content=typeSelect+
@@ -1748,18 +1754,18 @@ function registerEdit(kind,id){
     field("agencyHourly","Agency hourly rate (£)",team.hourlyRate??"","number",'min="0" step=".01"')+
     field("porterSingle","Kitchen Porter single shift (£)",team.porterSingleShiftRate??"","number",'min="0" step=".01"')+
     field("porterDouble","Kitchen Porter double shift (£)",team.porterDoubleShiftRate??"","number",'min="0" step=".01"')+
-    `<fieldset><legend>Roles supplied</legend>${E.STAFF.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${team.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset>`+
+    `<fieldset><legend>Roles supplied</legend>${agencyRoles.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${team.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset>`+
     `<h4>Named agency Event Managers</h4><div id="agency-manager-rows">${(team.managerProfiles||[]).map(agencyManagerRow).join("")}</div>${button("+ Add agency Event Manager","add-agency-manager")}<p class="muted">Only named Event Managers are recorded here. Do not create individual records for other agency workers.</p></div>`+
     `<div data-contact-kind="Independent">`+
     field("staffName","Staff name",person.name,"text",'maxlength="90"')+
-    select("role","Role",[...new Set([...M.ROLES,"Planner",E.canonicalStaffRole(person.role)])],E.canonicalStaffRole(person.role))+
+    select("role","Role",[["","Choose role"],...personRoles],E.canonicalStaffRole(person.role))+
     select("plannerContactId","Linked Planner contact (Planner profiles only)",[["","Select contact"],...lookup(state.people)],person.plannerContactId||"")+
     field("phone","Phone",person.phone||"","tel",'maxlength="35"')+field("email","Email",person.email||"","email",'maxlength="254"')+
     field("rate","Hourly pay rate · £",person.rate,"number",'min="0" step=".01"')+
     field("single","Planner / Manager / Chef / Porter single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
     field("double","Planner / Manager / Chef / Porter double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
     `</div>`;
-  form(isNew?"Add staffing contact":"Edit staffing contact",`<div class="contact-compact">${content}</div>`,f=>{
+  form(kitchenContact?"Add kitchen staffing contact":managerContact?"Add Event Manager":isNew?"Add staffing contact":"Edit staffing contact",`<div class="contact-compact">${content}</div>`,f=>{
     const type=val(f,"contactType");
     if(type==="Agency"){
       const name=val(f,"agencyName");if(!name)throw Error("Enter an agency name.");
@@ -1768,10 +1774,13 @@ function registerEdit(kind,id){
          singleShiftRate:Number(f.getAll("agencyManagerSingle")[i]||0),doubleShiftRate:Number(f.getAll("agencyManagerDouble")[i]||0)
        })).filter(m=>m.name);
        if(new Set(profiles.map(m=>M.norm(m.name))).size!==profiles.length)throw Error("Use distinct Event Manager names for this agency.");
+       if(!f.getAll("agencyRole").length&&!profiles.length)throw Error("Select the roles supplied by this agency.");
+       if(kitchenContact&&profiles.length)throw Error("Create Event Manager profiles separately from kitchen agencies.");
        Object.assign(team,{name,mailGroup:val(f,"mailGroup"),hourlyRate:val(f,"agencyHourly"),porterSingleShiftRate:val(f,"porterSingle"),porterDoubleShiftRate:val(f,"porterDouble"),roles:[...new Set([...f.getAll("agencyRole"),...(profiles.length?["Event Manager"]:[])])],managerProfiles:profiles});
       if(!oldTeam)state.teams.push(team);
     }else{
       const name=val(f,"staffName");if(!name)throw Error("Enter a staff name.");
+      if(!personRoles.includes(val(f,"role")))throw Error("Choose the correct staff role.");
       Object.assign(person,{name,agency:"",agencyId:"",role:val(f,"role"),plannerContactId:val(f,"role")==="Planner"?val(f,"plannerContactId"):"",phone:val(f,"phone"),email:val(f,"email"),
         rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")});
       if(!oldPerson)state.staffRecords.push(person);
