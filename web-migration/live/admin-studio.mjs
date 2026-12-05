@@ -1,3 +1,4 @@
+import {validSupplierCategories} from "./public/supplier-profiles.mjs";
 import {matchingProductValues} from "./matching-product-create.mjs";
 import {numberProductRows} from "./warehouse-items.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
@@ -17,7 +18,7 @@ const EDITABLE={
  po_alcohol_matrix:["ingredient_id","category","service","bottles_per_guide_unit","guide_unit","100","200","300","400","500","600","700"],
  po_supplier_prices:["Source","ingredient_id","net_price","price_basis","updated_at"]
 };
-const extraMasterFields={vendor_data:["planning_types","mail_group"],contacts:["team_role","team_status"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD]};
+const extraMasterFields={vendor_data:["planning_types","mail_group","event_supplier_categories"],contacts:["team_role","team_status"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD]};
 const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse"];
 const teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
 function masterHeaders(dataset,header){
@@ -67,6 +68,7 @@ function checkRow(dataset,row,header,all){
   if(obj.Setting==="Company_Name"&&!safeText(String(obj.Value),80))throw Error("INVALID_SETTING_VALUE");
  }else if(dataset==="vendor_data"||dataset==="contacts"){
   if(!/^\d+$/.test(id(obj.id))||!trimmed(dataset==="contacts"?obj.name:obj.vendor_name))throw Error("INVALID_DIRECTORY_RECORD");
+  if(dataset==="vendor_data"&&!validSupplierCategories(obj.event_supplier_categories))throw Error("INVALID_EVENT_SUPPLIER_CATEGORIES");
   if(dataset==="vendor_data"&&obj.mail_group&&!normalizeEmailList(obj.mail_group))throw Error("INVALID_EMAIL_RECIPIENTS");
   if(dataset==="contacts"&&obj.team_role&&!teamRoles.includes(obj.team_role))throw Error("INVALID_TEAM_ROLE");
   if(dataset==="contacts"&&obj.team_status&&!["Active","Inactive"].includes(obj.team_status))throw Error("INVALID_TEAM_STATUS");
