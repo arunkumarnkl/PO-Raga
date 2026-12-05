@@ -1,9 +1,33 @@
 // Read-only chronology from saved itinerary and explicitly entered course starts.
 const norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ");
 function minute(v){return typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null}
+// Only exact meal service rows are eligible for automatic timing fill.
+// Never guess a finish or overwrite a different confirmed manual start.
+export function menuMealStarts(menus=[],snapshot=null){
+ const groups=new Map();
+ const add=(session,time,priority)=>{if(!norm(session)||minute(time)===null)return;const key=norm(session),entry=groups.get(key)||{session,priority,times:[]};if(priority<entry.priority){entry.priority=priority;entry.times=[];}if(priority===entry.priority)entry.times.push(time);groups.set(key,entry);};
+ if(snapshot){for(const m of snapshot.sessions||[])add(m.name,m.time,0);}
+ else for(const m of menus||[])add(m.session,m.time,/^(single menu|general|buffet)$/i.test(String(m.course||"").trim())?0:1);
+ return [...groups.values()].filter(x=>x.times.length).map(x=>({session:x.session,start:x.times.sort()[0]}));
+}
+export function mealServiceMatches(row,session){
+ return norm(row.session)===norm(session)&&[norm(session),norm(session)+" service"].includes(norm(row.activity));
+}
+export function inferOvernightFinish(start,end){return minute(start)!==null&&minute(end)!==null&&minute(end)<minute(start);}
+export function fillMealStarts(rows,starts){
+ const warnings=[],next=rows.map(r=>({...r}));
+ for(const m of starts){
+  const matches=next.filter(r=>mealServiceMatches(r,m.session));
+  if(matches.length!==1){if(matches.length>1)warnings.push("Multiple service rows for "+m.session+" — review timing.");continue;}
+  const row=matches[0];
+  if(!row.start){row.start=m.start;row.source="Menu timing";if(inferOvernightFinish(row.start,row.end))row.endDay=1;}
+  else if(row.start!==m.start)warnings.push("Different meal start for "+m.session+" — review saved itinerary and menu.");
+ }
+ return {rows:next,warnings};
+}
 export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="unavailable"}={}){
  const d=sheet?.data||{},list=v=>Array.isArray(v)?v:[],sessions=list(d.eventInfo?.sessions??event?.sessions);
- const rows=list(d.itinerary).map(r=>({...r,source:"Itinerary"}));
+ let rows=list(d.itinerary).map(r=>({...r,source:"Itinerary"}));
  const warnings=[];
  const final=sheet?.status==="Final";
  const review=sheet?.menuReview;
@@ -32,6 +56,10 @@ export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="una
   if(courses.length&&review?.stale)warnings.push("Menu Studio source is stale; course times shown from the Event Sheet draft only.");
  }else if(includeCourses&&final&&!native&&list(d.menus).some(m=>minute(m.time)!==null)){
   warnings.push("Course timing projection unavailable for the approved menu revision; verify saved itinerary and approved menu.");
+ }
+ if(includeCourses){
+  const starts=native?menuMealStarts([],review?.saved?.snapshot):!final?menuMealStarts(list(d.menus)):[];
+  const filled=fillMealStarts(rows,starts);rows=filled.rows;warnings.push(...filled.warnings);
  }
  const seen=new Set();
  for(const c of courses){
