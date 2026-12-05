@@ -1,3 +1,4 @@
+import {SUPPLIER_CATEGORIES,supplierCategories} from "./supplier-profiles.mjs";
 import {mountCalculationGuide} from "./calculation-guide.mjs";
 import {mountPriceImport} from "./price-import.mjs";
 import {permissionModuleRows} from "./permission-modules.mjs";
@@ -119,8 +120,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   po_supplier_prices:["Source","ingredient_id","net_price","price_basis","updated_at"]
  };
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
- const directoryFields={vendor_data:["vendor_name","contact1_name","Address","planning_types","mail_group"],contacts:["name","phone","email","team_role","team_status"]};
- const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Planning types",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group"};
+ const directoryFields={vendor_data:["vendor_name","contact1_name","Address","event_supplier_categories","planning_types","mail_group"],contacts:["name","phone","email","team_role","team_status"]};
+ const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",event_supplier_categories:"Supplier categories",planning_types:"PO routing types",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group"};
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
@@ -285,9 +286,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const [doc,planning]=await Promise.all([fetchMaster(dataset),dataset==="vendor_data"&&getProfile()?.role==="Admin"?call("/api/planning").catch(()=>null):null]);
    if(dataset==="ingredients")productsUI??=await import("./products-ui.mjs");
    const routing=new Map((planning?.state?.suppliers||[]).filter(x=>x.master).map(x=>[x.id,x.types||[x.type]]));
-   currentEditor={...doc,dataset,container,routing,reviewIds:dataset==="ingredients"?reviewIds:[]};
+   const profileCategory=currentEditor?.dataset===dataset?currentEditor.profileCategory:"";
+   currentEditor={...doc,dataset,container,routing,profileCategory,reviewIds:dataset==="ingredients"?reviewIds:[]};
    if(dataset==="vendor_data"&&!currentEditor.headers.includes("planning_types"))currentEditor.headers=[...currentEditor.headers,"planning_types"];
-   const extra=dataset==="vendor_data"?["mail_group"]:dataset==="contacts"?["team_role","team_status"]:[];
+   const extra=dataset==="vendor_data"?["mail_group","event_supplier_categories"]:dataset==="contacts"?["team_role","team_status"]:[];
    currentEditor.headers=[...currentEditor.headers,...extra.filter(name=>!currentEditor.headers.includes(name))];
    if(dataset==="po_supplier_prices"&&container===$("admin-vendor-editor")){
     const canImport=datasetAllowed(dataset,"add")||datasetAllowed(dataset,"edit");
@@ -320,6 +322,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  }
  function directoryValue(m,row,key){
   const raw=row[m.headers.indexOf(key)]??"";
+  if(key==="event_supplier_categories")return supplierCategories(raw,directoryValue(m,row,"planning_types").split(" · ")).join(" · ");
   if(key==="planning_types"){
    if(raw)return String(raw).split(/[|,]/).filter(t=>routingTypes.includes(t)).join(" · ");
    return (m.routing.get("vendor-"+String(row[m.headers.indexOf("id")]).replace(/\.0+$/,""))||[]).filter(t=>routingTypes.includes(t)).join(" · ");
@@ -331,6 +334,14 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const m=currentEditor,cols=directoryFields[m.dataset];
   container.replaceChildren();
   const search=makeToolbar(container);
+  let categoryFilter=null;
+  if(m.dataset==="vendor_data"){
+   const label=el("label","Supplier profiles · Category ");categoryFilter=el("select");categoryFilter.setAttribute("aria-label","Supplier profile category");
+   for(const c of ["",...SUPPLIER_CATEGORIES.filter(x=>x!=="Staffing"),"__unclassified"])categoryFilter.append(new Option(c==="__unclassified"?"Needs category review":c||"All suppliers",c));
+   categoryFilter.value=m.profileCategory||"";label.append(categoryFilter);container.querySelector(".admin-edit-toolbar").append(label);
+   const note=el("p","Choose a category to view its supplier profiles. Existing PO routing is included; staffing profiles remain in Staffing Contacts.");note.className="po-hint";container.append(note);
+   categoryFilter.addEventListener("change",()=>{m.profileCategory=categoryFilter.value;list();});
+  }
   const wrap=el("div"),table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
   wrap.className="admin-directory";wrap.append(table);container.append(wrap);
   for(const col of [...cols,"Actions"]){const th=el("th",directoryLabels[col]||col);th.scope="col";head.append(th);}
@@ -346,6 +357,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    m.rows.forEach((row,i)=>{
     if(!Array.isArray(row))return;
     const values=cols.map(col=>directoryValue(m,row,col));
+    if(categoryFilter?.value){const categories=directoryValue(m,row,"event_supplier_categories").split(" · ").filter(Boolean);if(categoryFilter.value==="__unclassified"?categories.length:!categories.includes(categoryFilter.value))return;}
     if(query&&![...row,...values].some(value=>String(value??"").toLowerCase().includes(query)))return;
     found++;
     const tr=body.insertRow();
@@ -473,7 +485,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const fields=el("div");fields.className="admin-fields";
 
   const inputs=new Map();
-  let recipeAdded=null,routingInput=null,locations=null,categoryNewInput=null;
+  let recipeAdded=null,routingInput=null,profileInput=null,locations=null,categoryNewInput=null;
   const productName=j=>m.ingredientNames?.[String(m.headers[j]).replace(/\.0+$/,"")]||m.ingredientLabels?.[j]||"Unnamed product";
   if(m.dataset==="recipe"&&!isNew){
    for(const [field,pos] of [["Category",0],["Drink name",1]]){
@@ -507,6 +519,13 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     }
    if(m.dataset==="venue"&&getProfile()?.role==="Admin")editable=editable.filter(name=>!["hire_type","hall_name","cclg","ice","linen","cutlery","crockery","glassware","cloakroom","furniture","chairs","tables","hot_water"].includes(name)&&!name.startsWith("facility:"));
    for(const name of editable){
+    if(m.dataset==="vendor_data"&&name==="event_supplier_categories"){
+     const set=el("fieldset");set.className="admin-routing-types";set.append(el("legend","Event Sheet supplier categories"));
+     const prior=String(row[m.headers.indexOf(name)]||"").split(/[|,]/).map(x=>x.trim());
+     if(isNew&&SUPPLIER_CATEGORIES.includes(m.profileCategory))prior.push(m.profileCategory);
+     const checks=SUPPLIER_CATEGORIES.filter(x=>x!=="Staffing").map(category=>{const label=el("label",category),check=el("input");check.type="checkbox";check.value=category;check.checked=prior.includes(category);label.prepend(check);set.append(label);return check;});
+     profileInput={checks,initial:checks.filter(c=>c.checked).map(c=>c.value).join("|")};fields.append(set);continue;
+    }
     if(m.dataset==="vendor_data"&&name==="planning_types"){
      const typeSet=el("fieldset");typeSet.className="admin-routing-types";typeSet.append(el("legend","Planning types"));
      const prior=directoryValue(m,row,name).split(" · ");
@@ -593,6 +612,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      if(isNew||String(original??"")!==entered)changes[name]=entered;
    }
    if(recipeAdded?.sel.value&&recipeAdded.qty.value!=="")changes[recipeAdded.sel.value]=recipeAdded.qty.value;
+   if(profileInput){const value=profileInput.checks.filter(c=>c.checked).map(c=>c.value).join("|");if(isNew||value!==profileInput.initial)changes.event_supplier_categories=value;}
    if(routingInput){
     const value=routingInput.checkboxes.filter(c=>c.checked).map(c=>c.value).join("|");
     if(isNew||value!==routingInput.initial)changes.planning_types=value||"-";
