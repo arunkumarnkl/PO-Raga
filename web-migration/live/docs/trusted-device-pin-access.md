@@ -1,0 +1,30 @@
+# Trusted-device four-digit PIN access — proposed implementation
+
+Status: design only; not deployed. Existing password authentication remains unchanged until implementation and security acceptance.
+
+## User experience
+- Normal staff use their existing username and a masked numeric four-digit PIN on an enrolled device. Preserve leading zeros. Do not list staff usernames to unauthenticated visitors.
+- First login/enrolment and recovery use the existing strong password and an authenticated, CSRF-protected enrolment flow. A user can opt out and use their password.
+- Admin can disable PIN access and revoke trusted devices per account, without seeing a user's PIN. User can revoke their own devices or reset PIN after strong reauthentication.
+- Existing effective role and permissions remain authoritative. Do not create Event Manager or other new login roles as part of this work. Exclude Admin, finance and any account with equivalent elevated permissions from PIN-only authentication.
+- Do not enable PIN automatically for existing accounts or change passwords, access assignments, or production data.
+
+## Security implementation gates
+- Require an unguessable device-bound credential (prefer a user-verifying WebAuthn credential, or a high-entropy Secure HttpOnly SameSite cookie plus PIN). A username and four-digit PIN alone must never create a session.
+- Store only hashes of device tokens, and a salted, server-secret-protected PIN verifier if implementing an app-managed PIN. Never store or log plaintext PINs. Do not expose the secret to browser JavaScript. Use a separate Worker secret, fail closed if absent.
+- New D1 tables must be additive and reviewed before rollout. Keep expiry, revocation, and failed-attempt counters server-side; use atomic attempt accounting and a maximum of five failed attempts before requiring strong reauthentication. Apply per-account and device limits independently of IP and prevent parallel-request bypass. Avoid common repeated and sequential PINs.
+- Revoke enrolled credentials on password reset/change, role/permission elevation, account deletion, and explicit device removal. Recheck effective permissions for each PIN login, including finance/management overlays. Use short-lived sessions and existing secure cookie/CSRF mechanisms; sensitive operations require strong reauthentication.
+- Keep password recovery operational. No new default PIN, shared PIN, or administrative bypass.
+- Existing public Workers application must not accept a four-digit PIN through its current password endpoint.
+
+## Acceptance
+1. Existing password login and forced password change continue to work.
+2. A normal staff account can enrol after strong login, then sign in on the same device using a four-digit PIN.
+3. PIN login fails from an unenrolled, expired, or revoked device.
+4. Five failed attempts lock PIN access, including concurrent and multi-IP attempts; password recovery remains possible.
+5. Admin/finance and elevated accounts cannot enrol or use PIN access, including after role changes.
+6. All existing assigned-event visibility and permissions remain unchanged.
+7. Logout clears session; explicit remove-device revokes trust. Password reset, deletion and access changes revoke appropriate credentials.
+8. No PIN or device secret appears in logs, responses, exports, or localStorage. Verify CSRF, replay resistance, and account enumeration protection.
+9. Mobile keyboard and masked four-digit input work, including leading zero, and fallback login remains available.
+10. Run Node, D1 migration, browser and security tests in staging before any production deployment.
