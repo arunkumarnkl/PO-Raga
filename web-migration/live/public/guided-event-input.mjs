@@ -28,6 +28,9 @@ export function guideCheckpointKey(account,scope,record,revision){
  if(!account||!record||!scope)return null;
  return "raga.guide.v2."+JSON.stringify([String(account),String(scope),String(record),String(revision??0)]);
 }
+export function clearGuideCheckpoints(storage){
+ try{const target=storage??globalThis.sessionStorage;for(let i=target.length-1;i>=0;i--){const k=target.key(i);if(k?.startsWith("raga.guide.v2."))target.removeItem(k);}}catch{}
+}
 export function readGuideCheckpoint(storage,key,questions){
  if(!key)return null;
  try{
