@@ -205,6 +205,21 @@ function validEventSheetLogistics(data){
   rowSet("hallSetup",40,{session:80,activity:180,hall:100,tables:"int",layout:80,seating:140,stage:140,equipment:200,notes:400})&&
   rowSet("supplierPlan",80,{kind:80,supplier:160,supplierId:80,status:80,arrival:"time",collection:"time",contact:160,phone:50,email:180,notes:400});
 }
+const eventSupplierCategories=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
+function eventSupplierDirectory(lookup,planning){
+ const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
+ const norm=v=>String(v??"").trim().toUpperCase();
+ const categories=values=>eventSupplierCategories.filter(c=>values.some(v=>norm(v)===norm(c)));
+ const profiles=planning?.suppliers||[];
+ return (lookup.vendors||[]).filter(v=>v.vendor_name&&v.id!=null).map(v=>{
+  const id=clean("vendor-"+String(v.id).replace(/\.0+$/,""),80);
+  const explicit=String(v.planning_types||"").trim();
+  const legacy=profiles.filter(p=>p.id===id||norm(p.name)===norm(v.vendor_name)).flatMap(p=>p.types||[p.type]);
+  const raw=String(v.category||v.vendor_type||v.type||"");
+  const fallback=/linen/i.test(raw)?"Linen":/furniture|chairs?|chiavari|chivari/i.test(raw)?"Furniture":/glass|cutlery|crockery|cclg|equipment|hire/i.test(raw)?"CCLG":/\bice\b/i.test(raw)?"Ice":/drink|wine|alcohol|beverage/i.test(raw+" "+v.vendor_name)?"Drinks":"";
+  return {id,name:clean(v.vendor_name,160),categories:categories(explicit?explicit.split(/[|,]/):[...legacy,...raw.split(/[|,]/),fallback]),contact:clean(v.contact1_name||v.contact2_name,160),phone:clean(v.contact1_phone||v.contact2_phone,50),email:clean(v.contact1_email||v.contact2_email,180)};
+ });
+}
 function sheetPlanningSource(found){
  const event=found.event,data=found.data;
  const sessions=(event.sessions||[]).map(s=>({name:s.name,pax:Number(s.pax||0),hall:s.hall||event.hall||"",
@@ -1413,7 +1428,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     const venue=(lookup.venues||[]).find(v=>v.id===found.event.venueId);
     source.venueContactName=clean(venue?.contactName,80);source.venueContactPhone=clean(venue?.contactPhone,35);
     source.clientContactName=clean(found.event.clientContactName,80);source.clientContactPhone=clean(found.event.clientContactPhone,35);
-    source.supplierDirectory=(lookup.vendors||[]).filter(v=>v.vendor_name&&v.id!=null).map(v=>({id:clean("vendor-"+String(v.id).replace(/\.0+$/,""),80),name:clean(v.vendor_name,160),contact:clean(v.contact1_name||v.contact2_name,160),phone:clean(v.contact1_phone||v.contact2_phone,50),email:clean(v.contact1_email||v.contact2_email,180)}));
+    source.supplierDirectory=eventSupplierDirectory(lookup,found.data);
    }
    return reply({ok:true,event:await details(db,found.event),source,sheet:prev?{revision:prev.revision,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
   }
@@ -1445,6 +1460,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }
   if(x.data.eventType!==undefined&&!["",...EVENT_TYPES].includes(x.data.eventType))return fail("INVALID_EVENT_TYPE");
   if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");
+  if(Array.isArray(x.data.supplierPlan)){
+   const prior=JSON.parse(prev?.payload||"{}").supplierPlan||[];
+   const changed=x.data.supplierPlan.filter(row=>row.supplierId&&!prior.some(old=>old.kind===row.kind&&old.supplierId===row.supplierId));
+   if(changed.length){
+    const directory=eventSupplierDirectory(await loadLookupMasters(db),found.data);
+    if(changed.some(row=>!directory.some(v=>v.id===row.supplierId&&v.categories.includes(row.kind))))return fail("SUPPLIER_CATEGORY_MISMATCH",409);
+   }
+  }
   if(!validateSeating(x.data.seating,found.event.sessions||[],found.event.hall||""))return fail("INVALID_SEATING_REQUIREMENTS");
   if(!validateFloorFixtures(x.data.floorFixtures,found.event.sessions||[],found.event.hall||""))return fail("INVALID_FLOOR_FIXTURES");
   if(prev&&JSON.parse(prev.payload||"{}").floorFixtures?.length&&x.data.floorFixtures===undefined)return fail("FLOOR_FIXTURES_MISSING");
