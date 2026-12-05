@@ -5,7 +5,7 @@
   "captureDate": "2026-11-25",
   "purpose": "Exact, non-deployed source preservation for complete Menu Studio parity migration; NOT a ready production integration.",
   "assets": {
-    "index.html": "9dc403fd53386c3acac59703f048b84006540e22",
+    "index.html": "bf78f310af870571eea9801b3f199e20bb4d4829",
     "security-app.js": "1528e40a2d9ec51509e63b8b9017740c30889737",
     "preprint-editor.js": "d0a755308bfb25d935ab2291d68ef32bc83d1e5e",
     "batch-print.js": "f69b30ea1d05849cc1d06bf784191202eef60170",
