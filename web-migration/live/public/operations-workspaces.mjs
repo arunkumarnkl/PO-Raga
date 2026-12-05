@@ -1,3 +1,4 @@
+import {SUPPLIER_CATEGORIES,categorySuppliers} from "./supplier-profiles.mjs";
 import {documentIcon} from "./document-export.mjs";
 import {can as staffingPermission} from "./permissions.mjs";
 import {combineTaskSummaries,sameSummaryScope,taskMatchesStatus} from "./task-overview-summary.mjs";
@@ -640,7 +641,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const itinerary=rowsOr("itinerary",suggested.itinerary);
   const halls=rowsOr("hallSetup",suggested.hallSetup);
   const suppliers=rowsOr("supplierPlan",[]);
-  const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
+  const types=SUPPLIER_CATEGORIES;
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
   const itineraryRows=itinerary.map((x,i)=>'<tr data-itinerary-row="'+i+'">'+
    '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"></td>'+
@@ -686,7 +687,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const directory=Array.isArray(source.supplierDirectory)?source.supplierDirectory:[];
   const supplierRows=suppliers.map((x,i)=>'<tr data-supplier-row="'+i+'">'+
    '<td><select name="supplierKind">'+optionList(types,x.kind||"Other")+'</select></td>'+
-   '<td><select name="supplierId" aria-label="Choose supplier from master">'+opt("","Manual / existing name",x.supplierId||"")+(x.supplierId&&!directory.some(v=>v.id===x.supplierId)?opt(x.supplierId,(x.supplier||"Saved supplier")+" (unavailable)",x.supplierId):"")+directory.map(v=>opt(v.id,v.name,x.supplierId||"")).join("")+'</select><input name="supplierName" list="ops-event-supplier-list" maxlength="160" placeholder="Supplier name" value="'+esc(x.supplier||"")+'"></td>'+
+   '<td><select name="supplierId" aria-label="Choose supplier from selected category">'+opt("","Select supplier / manual",x.supplierId||"")+(x.supplierId&&!categorySuppliers(directory,x.kind||"Other").some(v=>v.id===x.supplierId)?opt(x.supplierId,(x.supplier||"Saved supplier")+" (saved · category review)",x.supplierId):"")+categorySuppliers(directory,x.kind||"Other").map(v=>opt(v.id,v.name,x.supplierId||"")).join("")+'</select><input name="supplierName" maxlength="160" placeholder="Manual / existing name" value="'+esc(x.supplier||"")+'"></td>'+
    '<td><select name="supplierStatus">'+optionList(statuses,x.status||"To confirm")+'</select></td>'+
    '<td><input name="supplierArrival" type="time" value="'+esc(x.arrival||"")+'" aria-label="Supplier delivery time"></td>'+
    '<td><input name="supplierCollection" type="time" value="'+esc(x.collection||"")+'" aria-label="Supplier collection time"></td>'+
@@ -738,9 +739,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label class="ops-work-full">Venue setup / access / restrictions<textarea name="venueNotes" maxlength="1800" rows="2">'+esc(data.venueNotes||"")+'</textarea></label>'+
    '</details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
-   '<p class="ops-work-note">Confirmed planning bookings are shown below. Extra coordination entries are Event Sheet notes, not supplier purchase orders or automatic booking changes.</p>'+
+   '<p class="ops-work-note">Confirmed planning bookings are shown below. Choose a supplier category first, then its matching profile. Manual coordination entries do not create suppliers, purchase orders or booking changes.</p>'+
    table(["Booking type","Planning status","Assigned supplier"],bookingRows)+
-   '<datalist id="ops-event-supplier-list">'+(source.suppliers||[]).map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    table(["Type","Supplier","Status","Delivery","Collection","Contact","Instructions",""],supplierRows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-supplier","+ Add supplier / delivery",false]])+'</div>'+
    '<label class="ops-work-full">Supplier handover notes<textarea name="supplierNotes" maxlength="1800" rows="2">'+esc(data.supplierNotes||"")+'</textarea></label></details></section>'+
@@ -1823,14 +1823,25 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    return;
   }
   if(t.matches("[data-blue-qty]")){await saveBlueQuantity(t);return;}
+  if(t.matches('[name="supplierKind"]')){
+   const row=t.closest("[data-supplier-row]"),pick=row?.querySelector('[name="supplierId"]');if(!pick)return;
+   const old=pick.value,available=categorySuppliers(state.sheet?.source?.supplierDirectory,t.value);
+   pick.innerHTML=opt("","Select supplier / manual","")+available.map(v=>opt(v.id,v.name,old)).join("");
+   if(old&&!available.some(v=>v.id===old))for(const field of ["supplierName","supplierContact","supplierPhone","supplierEmail"])row.querySelector('[name="'+field+'"]').value="";
+   return;
+  }
   if(t.matches('[name="supplierId"]')){
-   const row=t.closest("[data-supplier-row]"),v=state.sheet?.source?.supplierDirectory?.find(x=>x.id===t.value);
-   if(row&&v)for(const [field,key] of [["supplierName","name"],["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]])row.querySelector('[name="'+field+'"]').value=v[key]||"";
+   const row=t.closest("[data-supplier-row]");if(!row)return;
+   const v=categorySuppliers(state.sheet?.source?.supplierDirectory,row.querySelector('[name="supplierKind"]').value).find(x=>x.id===t.value);
+   if(v||!t.value)for(const [field,key] of [["supplierName","name"],["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]])row.querySelector('[name="'+field+'"]').value=v?.[key]||"";
    return;
   }
   if(t.matches('[name="supplierName"]')){
-   const row=t.closest("[data-supplier-row]"),matches=(state.sheet?.source?.supplierDirectory||[]).filter(v=>v.name.toLowerCase()===t.value.trim().toLowerCase());
-   if(row){const pick=row.querySelector('[name="supplierId"]');if(matches.length===1){pick.value=matches[0].id;for(const [field,key] of [["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]]){const input=row.querySelector('[name="'+field+'"]');if(!input.value)input.value=matches[0][key]||"";}}else pick.value="";}
+   const row=t.closest("[data-supplier-row]");if(!row)return;
+   const matches=categorySuppliers(state.sheet?.source?.supplierDirectory,row.querySelector('[name="supplierKind"]').value).filter(v=>v.name.toLowerCase()===t.value.trim().toLowerCase());
+   const pick=row.querySelector('[name="supplierId"]'),old=pick.value;
+   if(matches.length===1){pick.value=matches[0].id; t.value=matches[0].name;for(const [field,key] of [["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]]){const input=row.querySelector('[name="'+field+'"]');if(old!==pick.value||!input.value)input.value=matches[0][key]||"";}}
+   else {pick.value="";if(old)for(const field of ["supplierContact","supplierPhone","supplierEmail"])row.querySelector('[name="'+field+'"]').value="";}
    return;
   }
   if(t.matches('[name="eventType"]')){
