@@ -1,3 +1,4 @@
+import {vendorProfileCategories,categorySuppliers} from "./public/supplier-profiles.mjs";
 import {venuePrepDocx,cleanVenuePrepLines} from "./venue-prep-document.mjs";
 import {sha256Hex} from "./auth.mjs";
 import {cleanVenueRecipient} from "./venue-handover-recipient.mjs";
@@ -204,6 +205,12 @@ function validEventSheetLogistics(data){
  return rowSet("itinerary",80,{start:"time",end:"time",endDay:"endDay",activity:180,session:80,hall:100,team:80,notes:500})&&
   rowSet("hallSetup",40,{session:80,activity:180,hall:100,tables:"int",layout:80,seating:140,stage:140,equipment:200,notes:400})&&
   rowSet("supplierPlan",80,{kind:80,supplier:160,supplierId:80,status:80,arrival:"time",collection:"time",contact:160,phone:50,email:180,notes:400});
+}
+function eventSupplierDirectory(lookup,data,session){
+ const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
+ const vendors=(lookup.vendors||[]).filter(v=>v.vendor_name&&v.id!=null).map(v=>({id:clean("vendor-"+String(v.id).replace(/\.0+$/,""),80),name:clean(v.vendor_name,160),categories:vendorProfileCategories(v,data.suppliers||[]),contact:clean(v.contact1_name||v.contact2_name,160),phone:clean(v.contact1_phone||v.contact2_phone,50),email:clean(v.contact1_email||v.contact2_email,180)}));
+ const agencies=(data.teams||[]).filter(v=>v.id&&v.name).map(v=>({id:clean("agency-"+v.id,80),name:clean(v.name,160),categories:["Staffing"],contact:"",phone:"",email:session.role==="Admin"?clean(v.mailGroup,180):""}));
+ return [...vendors,...agencies];
 }
 function sheetPlanningSource(found){
  const event=found.event,data=found.data;
@@ -1413,7 +1420,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     const venue=(lookup.venues||[]).find(v=>v.id===found.event.venueId);
     source.venueContactName=clean(venue?.contactName,80);source.venueContactPhone=clean(venue?.contactPhone,35);
     source.clientContactName=clean(found.event.clientContactName,80);source.clientContactPhone=clean(found.event.clientContactPhone,35);
-    source.supplierDirectory=(lookup.vendors||[]).filter(v=>v.vendor_name&&v.id!=null).map(v=>({id:clean("vendor-"+String(v.id).replace(/\.0+$/,""),80),name:clean(v.vendor_name,160),contact:clean(v.contact1_name||v.contact2_name,160),phone:clean(v.contact1_phone||v.contact2_phone,50),email:clean(v.contact1_email||v.contact2_email,180)}));
+    source.supplierDirectory=eventSupplierDirectory(lookup,found.data,session);
    }
    return reply({ok:true,event:await details(db,found.event),source,sheet:prev?{revision:prev.revision,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
   }
@@ -1445,6 +1452,15 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }
   if(x.data.eventType!==undefined&&!["",...EVENT_TYPES].includes(x.data.eventType))return fail("INVALID_EVENT_TYPE");
   if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");
+  // Existing historical links survive reclassification; new or changed links must match the chosen category.
+  if(Array.isArray(x.data.supplierPlan)){
+   const saved=sheetData(JSON.parse(prev?.payload||"{}")).supplierPlan||[];
+   const directory=eventSupplierDirectory(await loadLookupMasters(db),found.data,session);
+   for(const row of x.data.supplierPlan){
+    if(!row.supplierId||saved.some(old=>old.supplierId===row.supplierId&&old.kind===row.kind&&old.supplier===row.supplier))continue;
+    if(!categorySuppliers(directory,row.kind).some(v=>v.id===row.supplierId&&v.name===row.supplier))return fail("SUPPLIER_CATEGORY_MISMATCH");
+   }
+  }
   if(!validateSeating(x.data.seating,found.event.sessions||[],found.event.hall||""))return fail("INVALID_SEATING_REQUIREMENTS");
   if(!validateFloorFixtures(x.data.floorFixtures,found.event.sessions||[],found.event.hall||""))return fail("INVALID_FLOOR_FIXTURES");
   if(prev&&JSON.parse(prev.payload||"{}").floorFixtures?.length&&x.data.floorFixtures===undefined)return fail("FLOOR_FIXTURES_MISSING");
