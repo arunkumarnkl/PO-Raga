@@ -5,7 +5,11 @@ const norm = s => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u03
 const ROLES = [...E.STAFF,...E.LEGACY_STAFF];
 const VALID_ROLES = [...new Set(ROLES.flatMap(E.roleKeys))];
 const TYPES = ["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse"];
-const roleFits = (eventRole, recordRole) => E.roleKeys(eventRole).some(x=>norm(x)===norm(recordRole));
+// A legacy unqualified Porter is ambiguous; never offer it as a floor waiter.
+// Keep historical count aliases in the calculation engine unchanged.
+const roleFits = (eventRole, recordRole) => E.roleKeys(E.canonicalStaffRole(eventRole)).some(x=>norm(x)!=="porter"&&norm(x)===norm(recordRole));
+const kitchenRole = role => ["chef","kitchen porter","porter"].includes(norm(role));
+const agencySupportsRole = (agency,role) => Array.isArray(agency?.roles)&&agency.roles.some(r=>roleFits(role,r));
 const contactsFor = (s,t) => (s.suppliers||[]).filter(x=>x.type===t||x.types?.includes(t));
 function init(s) {
   s.suppliers ||= [];
@@ -521,6 +525,6 @@ function suggestedShift(e,kind,count){
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,kitchenRole,agencySupportsRole,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);
