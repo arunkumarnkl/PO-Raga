@@ -79,7 +79,7 @@ test("Smart Route choices remain manager-restricted",async()=>{
 test("Smart Route uses searchable dropdowns and saves exact master IDs, not typed names",()=>{
  const ui=readFileSync(new URL("../public/operations-workspaces.mjs",import.meta.url),"utf8");
  assert.match(ui,/call\("\/api\/ops\/routing\/options"\)/);
- assert.match(ui,/routingPicker\("product","Existing Product SKU \/ CCLG ID","productSku"\)/);
+ assert.match(ui,/routingPicker\("product","Product","productSku"\)/);
  assert.match(ui,/routingPicker\("venue","Venue \(optional\)","venueId",true\)/);
  assert.match(ui,/type="search" autocomplete="off" data-ops-route-filter=/);
  assert.match(ui,/option\.value=x\.id/);
