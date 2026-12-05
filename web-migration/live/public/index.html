@@ -379,7 +379,7 @@
   <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Master Settings</h2><p class="po-hint">Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
   <div id="admin-status" role="status" aria-live="polite"></div>
   <nav class="admin-nav" aria-label="Administrator sections">
-    <button type="button" data-admin-tab="vendors" class="secondary">📦 Vendors & Venues</button>
+    <button type="button" data-admin-tab="vendors" class="secondary">📦 Suppliers & Venues</button>
     <button type="button" data-admin-tab="ingredients" class="secondary">📦 Products</button><button type="button" data-admin-tab="additional" class="secondary">＋ Additional Packing Records</button>
     <button type="button" data-admin-tab="recipes" class="secondary">Cocktail &amp; Mocktail Recipes</button>
     <button type="button" data-admin-tab="drinkpackages" class="secondary" hidden>Drinks Package Master</button>
@@ -440,7 +440,7 @@
     <fieldset class="po-appearance-options">
       <legend>Drinks, CCLG and Linen purchase orders</legend>
       <label>Reply to<input id="admin-email-po" type="email"></label>
-      <p class="po-hint">Set each To group in Vendors. Use the RAGASAAN-UNIT vendor for internal Warehouse POs.</p>
+      <p class="po-hint">Set each To group in Supplier Profiles. Use the RAGASAAN-UNIT vendor for internal Warehouse POs.</p>
     </fieldset>
     </div><button id="admin-email-routing-save" type="button">Save live email routing</button><p class="po-hint">Live staffing and PO dispatch use the connected Gmail account. The Ragasaan addresses above receive replies.</p>
     <div class="po-live-actions"><button id="admin-edit-agency-recipients" type="button" class="secondary">Edit agency recipients</button><button id="admin-edit-supplier-recipients" type="button" class="secondary">Edit supplier recipients</button></div>
@@ -477,9 +477,9 @@
     <p id="admin-company-logo-status" role="status"></p>
   </section>
   <section class="admin-pane" data-admin-pane="vendors" hidden>
-    <h3 data-section-title="vendors">Vendors, Venues, Contacts & Supplier Prices</h3>
+    <h3 data-section-title="vendors">Supplier Profiles, Venues, Contacts & Supplier Prices</h3>
     <p>Master records are editable individually and saved to protected D1 with revision checks. Back up before editing.</p>
-    <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Team</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
+    <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Supplier Profiles</option><option value="venue">Venues</option><option value="contacts">Ragasaan Team</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
     <details id="admin-price-import" class="po-price-import" hidden>
       <summary>Upload supplier prices from Excel</summary>
       <p>Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file. Column names and order can vary. Choose the sheet and header row, then confirm the matched fields before reviewing changes.</p>
