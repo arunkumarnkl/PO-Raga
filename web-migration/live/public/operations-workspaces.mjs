@@ -225,8 +225,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    hall:row.querySelector('[name="newSessionHall"]').value.trim(),
    pack:row.querySelector('[name="newSessionPack"]').value
   }));
-  if(sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");
-  const namedSessions=sessions.filter(x=>x.name);
+  if(!keepBlankSessions&&sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");
+  const namedSessions=keepBlankSessions?sessions:sessions.filter(x=>x.name);
   return {title:value("newTitle"),date:value("newDate"),eventType:value("newEventType"),
    venueId:value("newVenueId"),venueName:value("newVenueName"),hall:value("newHall"),
    arrivalTime:value("newArrival"),sessions:namedSessions};
@@ -618,7 +618,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<p class="ops-work-note">PAX is editable for each meal separately. Repeated guests across meals must not be added together as one unique guest total.</p>'+
    '</details></section>';
  }
- function readEventMasterForm(form){
+ function readEventMasterForm(form,{keepBlankSessions=false}={}){
   const value=n=>form.elements.namedItem(n)?.value||"";
   const sessions=[...form.querySelectorAll("[data-event-session-row]")].map(tr=>({
    name:tr.querySelector('[name="eventSessionName"]').value.trim(),
@@ -1197,6 +1197,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   function showSection(which){
    if(which==='overview')which='details';if(which==='summary')which='menu';
    if(documentMode==='overview')documentMode='slide';
+   state.activeEventDocumentView={eventId:state.eventId,mode:documentMode};
    state.eventSectionView=which;
    applyTabVisibility(which);refreshNavigator();
    const anchor=which==='details'?main?.querySelector('[data-doc-section="information"]'):which==='menu'?panel:which==='floor'?floorContent:nav;
@@ -1342,7 +1343,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    };
    const requested=state.eventSectionView==='overview'?'details':state.eventSectionView==='summary'?'menu':state.eventSectionView;
    state.eventSectionView=validTabs.has(requested)?requested:'details';
-   documentMode=readDocumentView(getProfile(),'event');
+   documentMode=state.activeEventDocumentView?.eventId===state.eventId?state.activeEventDocumentView.mode:readDocumentView(getProfile(),'event');
    const navBar=document.createElement('div');navBar.className='raga-document-navigator';
    const modes=document.createElement('div');modes.className='raga-document-modes';
    const steps=document.createElement('div');steps.className='raga-document-steps';
@@ -1354,7 +1355,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const changeSection=delta=>{const index=tabs.findIndex(b=>b.dataset.opsProTab===state.eventSectionView);tabs[index+delta]?.click();};
    prev.onclick=()=>changeSection(-1);next.onclick=()=>changeSection(1);jump.onchange=()=>tabs.find(b=>b.dataset.opsProTab===jump.value)?.click();
    steps.append(prev,counter,jump,next);navBar.append(modes,steps);shell.prepend(navBar);
-   for(const mode of DOCUMENT_VIEWS){const b=document.createElement('button');b.type='button';b.textContent=DOCUMENT_VIEW_LABELS[mode];b.onclick=()=>{documentMode=mode;if(!writeDocumentView(getProfile(),'event',mode))say('View changed for this session only; preference storage unavailable.');applyTabVisibility(state.eventSectionView);refreshNavigator();};modes.append(b);modeButtons.set(mode,b);}
+   for(const mode of DOCUMENT_VIEWS){const b=document.createElement('button');b.type='button';b.textContent=DOCUMENT_VIEW_LABELS[mode];b.onclick=()=>{documentMode=mode;state.activeEventDocumentView={eventId:state.eventId,mode};if(!writeDocumentView(getProfile(),'event',mode))say('View changed for this session only; preference storage unavailable.');applyTabVisibility(state.eventSectionView);refreshNavigator();};modes.append(b);modeButtons.set(mode,b);}
    refreshNavigator=()=>{const index=Math.max(0,tabs.findIndex(b=>b.dataset.opsProTab===state.eventSectionView));counter.textContent='Section '+(index+1)+' of '+tabs.length;jump.value=state.eventSectionView;prev.disabled=index===0;next.disabled=index===tabs.length-1;steps.hidden=documentMode!=='slide';for(const [mode,b] of modeButtons)b.setAttribute('aria-pressed',String(mode===documentMode));};
    navBar.addEventListener('keydown',ev=>{if(documentMode!=='slide'||!['ArrowLeft','ArrowRight'].includes(ev.key)||ev.target===jump)return;ev.preventDefault();changeSection(ev.key==='ArrowLeft'?-1:1);});
    attachHorizontalSwipe(content,delta=>{if(documentMode==='slide'&&!busy)changeSection(delta);});
@@ -2349,14 +2350,28 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     state.createDraft=draft;render();return;
    }
    if(a==="add-event-session"||a==="remove-event-session"){
-    stashEventForm();
-    const draft=state.sheet.sheet.data,info=draft.eventInfo||{},list=Array.isArray(info.sessions)?info.sessions:[];
-    if(a==="add-event-session")list.push({name:"",pax:0,hall:"",pack:"No drinks"});
-    else{
-     const index=Number(b.dataset.index);
-     if(Number.isSafeInteger(index)&&index>=0&&index<list.length)list.splice(index,1);
-    }
-    draft.eventInfo={...info,sessions:list};render();return;
+    const root=host(),form=root?.querySelector('[data-ops-form="event"]');
+    if(!form||busy||state.sheet?.sheet?.status==="Final")return;
+    // Preserve row order, including other unfinished rows, during local edits.
+    // The normal save path still validates and excludes unnamed sessions.
+    const data=readEventForm(form,null,{keepBlankSessions:true}),info=data.eventInfo,list=info.sessions;
+    const adding=a==="add-event-session";
+    let index=Number(b.dataset.index);
+    if(adding){index=list.length;list.push({name:"",pax:0,hall:"",pack:"No drinks"});}
+    else{if(!Number.isSafeInteger(index)||index<0||index>=list.length)return;list.splice(index,1);}
+    if(!state.sheet)state.sheet={sheet:null,source:{}};
+    if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
+    state.sheet.sheet.data={...state.sheet.sheet.data,...data,eventInfo:{...info,sessions:list}};
+    const mode=root.querySelector(".ops-event-fixed-shell")?.dataset.documentView;
+    state.activeEventDocumentView={eventId:state.eventId,mode:mode==="full"?"full":"slide"};
+    state.eventSectionView="details";
+    render();
+    const section=host()?.querySelector('[data-doc-section="sessions"]');
+    const rows=section?.querySelectorAll("[data-event-session-row]");
+    const target=rows?.[Math.min(index,list.length-1)]?.querySelector('[name="eventSessionName"]')||section?.querySelector('[data-ops-action="add-event-session"]');
+    target?.focus({preventScroll:true});
+    (target||section)?.scrollIntoView({block:"nearest",behavior:"auto"});
+    return;
    }
    if(a==="find-past-sheets"){
     stashEventForm();
@@ -2788,14 +2803,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const count=row.querySelector("[data-menu-course-count]");if(count)count.textContent=(field("dishes")?.value||"").split(/\\r?\\n/).filter(x=>x.trim()).length+" dishes";
   return ready;
  }
- function readEventForm(form,omitHallRow=null){
+ function readEventForm(form,omitHallRow=null,{keepBlankSessions=false}={}){
   const input=name=>form.elements.namedItem(name)?.value||"";
   const menus=[...form.querySelectorAll("[data-menu-row]")].map(tr=>({
    session:tr.querySelector('[name="session"]').value,course:tr.querySelector('[name="course"]').value,
    servingType:tr.querySelector('[name="servingType"]').value,time:tr.querySelector('[name="time"]').value,
    dishes:tr.querySelector('[name="dishes"]').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
   }));
-  return {eventType:input("eventType"),eventInfo:readEventMasterForm(form),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),printWording:input("printWording"),
+  return {eventType:input("eventType"),eventInfo:readEventMasterForm(form,{keepBlankSessions}),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),printWording:input("printWording"),
    logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
    clientMenu:{status:state.sheet?.sheet?.data?.clientMenu?.status||"Awaiting selection",reference:input("clientMenuReference"),
     notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
