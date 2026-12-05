@@ -1,3 +1,4 @@
+import {openQuestionGuide,guideCheckpointKey} from "./guided-event-input.mjs";
 import {renderPackagePicker} from "./drinks-package-ui.mjs";
 import {paintQuantityCell} from "./quantity-cell.mjs";
 import {can} from "./permissions.mjs";
@@ -1592,6 +1593,16 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    else renderPlanningContext();
   }else await openNew(context);
  }
+ const guideButton=el("button","Guided Input");guideButton.type="button";guideButton.id="po-guided-input";guideButton.className="secondary";
+ $("po-ribbon").prepend(guideButton);
+ guideButton.onclick=()=>{
+  if(!options||!canSave()||savingVersion===workspaceSerial)return;
+  const serial=workspaceSerial,profile=getProfile(),record=savedDraft?.id||planningContext?.event?.id;
+  const prompts={"po-date":"When is the event?","po-venue":"Which venue is hosting the event?","po-b":"How many breakfast guests?","po-l":"How many lunch guests?","po-d":"How many dinner guests?","po-bt":"How many breakfast tables?","po-lt":"How many lunch tables?","po-dt":"How many dinner tables?","po-alcohol-enabled":"Is alcohol required?","po-alcohol-guests":"How many guests require alcohol?","po-delivery-date":"What is the delivery date?","po-delivery-hour":"Delivery hour?","po-delivery-minute":"Delivery minute?","po-contact-name":"Who is the contact?","po-contact-phone":"What is the contact telephone?","po-delivery-address":"Where should the supplier deliver?"};
+  for(const meal of MEALS){prompts["po-soft-"+meal]="Is a full soft drinks package required for "+meal+"?";prompts["po-table-only-"+meal]="Are table-only drinks required for "+meal+"?";}
+  const questions=Object.entries(prompts).map(([id,prompt])=>({key:id,control:$(id),prompt,section:metadataInputs.has(id)?"Event & delivery":"Guests & drinks"})).filter(q=>q.control&&!q.control.disabled&&!q.control.readOnly&&!q.control.closest("[hidden]"));
+  openQuestionGuide({questions,title:"Guided Drinks PO",checkpointKey:guideCheckpointKey(profile?.id||profile?.username,"Drinks",record,savedDraft?.revision||planningContext?.stamp||0),canEdit:()=>serial===workspaceSerial&&profile===getProfile()&&canSave()&&savingVersion!==workspaceSerial,onMessage:say,onApply:answers=>{for(const [q] of answers)if(!q.control.isConnected)throw Error("Order changed. Reopen Guided Input.");for(const [q,v] of answers){q.control.value=v;q.control.dispatchEvent(new Event("change",{bubbles:true}));}showAlcohol();showSoftPackage();updateHallControls();},onReview:()=>{setTab("calc",false);say("Guided answers applied. Review calculated products and quantities before saving.",true);}});
+ };
  $("open-po").addEventListener("click",()=>onOpenQueue?onOpenQueue():openNew());
  $("po-start-new").addEventListener("click",()=>{
   if(dirty&&options&&!window.confirm("Start a new Drinks PO? Save the current draft before continuing to avoid losing unsaved changes."))return;
