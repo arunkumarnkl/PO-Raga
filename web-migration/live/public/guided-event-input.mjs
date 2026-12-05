@@ -20,7 +20,9 @@ export function eventQuestions(form){
  add(field("eventDayName"),"Contacts","Who is the contact on the day?");
  add(field("eventDayPhone"),"Contacts","What is their contact telephone?");
  add(field("runSheet"),"Itinerary","Are there any general timing or run sheet instructions?");
- add(field("specialRequests"),"Instructions","Are there any special requests?");
+ add(field("specialRequests"),"Instructions","Are there any special Chef or dietary instructions for the event?");
+ add(field("welcomeNote"),"Menu personalisation","What welcome message or host note should appear on the menu?");
+ add(field("printWording"),"Menu personalisation","Is any additional print wording required?");
  return questions;
 }
 // Session-only checkpoints avoid placing event details in long-lived local storage.
