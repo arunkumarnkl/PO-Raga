@@ -21,21 +21,21 @@ export function sectionProgress(section,readiness){
  if(!section&&!readiness)return {percent:null,state:"unknown",label:"Not assessed"};
  const units=section?.units||[];
  const complete=readiness?readiness.state==="complete":section?.status==="Complete";
- const percent=complete?100:readiness?0:units.length?Math.round(100*units.filter(u=>u.status==="Complete").length/units.length):0;
+ const percent=complete?100:readiness?Math.max(0,Math.min(99,Number(readiness.percent)||0)):units.length?Math.round(100*units.filter(u=>u.status==="Complete").length/units.length):0;
  const state=complete?"complete":section?.status==="Needs review"?"review":readiness?.state==="progress"||percent>0||section?.contentPresent?"progress":"empty";
  return {percent,state,label:state==="complete"?"Complete":state==="review"?"Needs review":state==="progress"?"In progress":"Not started"};
 }
 export function combinedProgress(entries){
  const applicable=entries.filter(p=>p.percent!==null);
  if(!applicable.length)return entries.length&&entries.every(p=>p.state==="na")?{percent:null,state:"na",label:"Not applicable"}:{percent:null,state:"unknown",label:"Not assessed"};
- const percent=Math.round(applicable.reduce((a,p)=>a+p.percent,0)/applicable.length);
+ const percent=Math.floor(applicable.reduce((a,p)=>a+p.percent,0)/applicable.length);
  const state=applicable.some(p=>p.state==="review")?"review":percent===100?"complete":applicable.some(p=>p.state==="progress"||p.percent>0)?"progress":"empty";
  return {percent,state,label:state==="complete"?"Complete":state==="review"?"Needs review":state==="progress"?"In progress":"Not started"};
 }
 export function poProgress(status){
  if(status==="Not required")return {percent:null,state:"na",label:status};
  const complete=["Ready","Final","Issued","Sent","Completed","Saved"].includes(status);
- return {percent:complete?100:0,state:complete?"complete":["Needs review","Deleted","Needs reprint"].includes(status)?"review":status==="Not created"?"empty":"progress",label:status};
+ return {percent:complete?100:status==="Draft"?50:0,state:complete?"complete":["Needs review","Deleted","Needs reprint"].includes(status)?"review":status==="Not created"?"empty":"progress",label:status};
 }
 export function attachHorizontalSwipe(node,callback){
  let start=null;
