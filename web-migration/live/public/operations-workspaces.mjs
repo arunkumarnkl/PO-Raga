@@ -687,7 +687,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const directory=Array.isArray(source.supplierDirectory)?source.supplierDirectory:[];
   const supplierRows=suppliers.map((x,i)=>'<tr data-supplier-row="'+i+'">'+
    '<td><select name="supplierKind">'+optionList(types,x.kind||"Other")+'</select></td>'+
-   '<td><select name="supplierId" aria-label="Choose supplier from master">'+opt("","Manual / existing name",x.supplierId||"")+(x.supplierId&&!directory.some(v=>v.id===x.supplierId)?opt(x.supplierId,(x.supplier||"Saved supplier")+" (unavailable)",x.supplierId):"")+directory.map(v=>opt(v.id,v.name,x.supplierId||"")).join("")+'</select><input name="supplierName" list="ops-event-supplier-list" maxlength="160" placeholder="Supplier name" value="'+esc(x.supplier||"")+'"></td>'+
+   '<td><select name="supplierId" aria-label="Choose supplier from master">'+opt("","Manual / existing name",x.supplierId||"")+(x.supplierId&&!directory.some(v=>v.id===x.supplierId&&v.categories?.includes(x.kind))?opt(x.supplierId,(x.supplier||"Saved supplier")+" (existing allocation — review category)",x.supplierId):"")+directory.filter(v=>v.categories?.includes(x.kind)).map(v=>opt(v.id,v.name,x.supplierId||"")).join("")+'</select><input name="supplierName" maxlength="160" placeholder="Supplier name" value="'+esc(x.supplier||"")+'"></td>'+
    '<td><select name="supplierStatus">'+optionList(statuses,x.status||"To confirm")+'</select></td>'+
    '<td><input name="supplierArrival" type="time" value="'+esc(x.arrival||"")+'" aria-label="Supplier delivery time"></td>'+
    '<td><input name="supplierCollection" type="time" value="'+esc(x.collection||"")+'" aria-label="Supplier collection time"></td>'+
@@ -1861,13 +1861,20 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    return;
   }
   if(t.matches("[data-blue-qty]")){await saveBlueQuantity(t);return;}
+  if(t.matches('[name="supplierKind"]')){
+   const row=t.closest("[data-supplier-row]");if(!row)return;
+   const pick=row.querySelector('[name="supplierId"]'),eligible=(state.sheet?.source?.supplierDirectory||[]).filter(v=>v.categories?.includes(t.value)),previous=pick.value,kept=eligible.some(v=>v.id===previous);
+   pick.innerHTML=opt("","Manual / existing name","")+eligible.map(v=>opt(v.id,v.name,kept?previous:"")).join("");
+   if(previous&&!kept){for(const field of ["supplierName","supplierContact","supplierPhone","supplierEmail"])row.querySelector('[name="'+field+'"]').value="";}
+   return;
+  }
   if(t.matches('[name="supplierId"]')){
-   const row=t.closest("[data-supplier-row]"),v=state.sheet?.source?.supplierDirectory?.find(x=>x.id===t.value);
+   const row=t.closest("[data-supplier-row]"),v=state.sheet?.source?.supplierDirectory?.find(x=>x.id===t.value&&x.categories?.includes(row?.querySelector('[name="supplierKind"]')?.value));
    if(row&&v)for(const [field,key] of [["supplierName","name"],["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]])row.querySelector('[name="'+field+'"]').value=v[key]||"";
    return;
   }
   if(t.matches('[name="supplierName"]')){
-   const row=t.closest("[data-supplier-row]"),matches=(state.sheet?.source?.supplierDirectory||[]).filter(v=>v.name.toLowerCase()===t.value.trim().toLowerCase());
+   const row=t.closest("[data-supplier-row]"),matches=(state.sheet?.source?.supplierDirectory||[]).filter(v=>v.categories?.includes(row?.querySelector('[name="supplierKind"]')?.value)&&v.name.toLowerCase()===t.value.trim().toLowerCase());
    if(row){const pick=row.querySelector('[name="supplierId"]');if(matches.length===1){pick.value=matches[0].id;for(const [field,key] of [["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]]){const input=row.querySelector('[name="'+field+'"]');if(!input.value)input.value=matches[0][key]||"";}}else pick.value="";}
    return;
   }
