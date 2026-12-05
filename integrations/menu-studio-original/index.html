@@ -4665,8 +4665,6 @@ body.ragasaan-locked.raga-client-pdf-active > :not(#ragasaan-auth-root):not(scri
       const bodyHeader = () => `<div class="text-center" style="border-bottom:1px solid ${d.accentColor}44;padding-bottom:12px">
           <h1 contenteditable="true" oninput="state.event.title=this.innerText; document.getElementById('cfg-couple').value=this.innerText" class="font-bold tracking-wide" style="font-family:${titleFamily};color:${d.accentColor};${font(d.titleFontSize)}">${escText(state.event.title)}</h1>
           ${wedding()}
-          <p contenteditable="true" class="menu-body-font tracking-wide" oninput="state.event.venue=this.innerText;document.getElementById('cfg-venue').value=this.innerText" style="${font(d.descFontSize)}">${escText(state.event.venue)}</p>
-          <p contenteditable="true" class="menu-body-font" oninput="state.event.date=this.innerText;syncDatePicker()" style="${font(d.descFontSize)}">${escText(state.event.date)}</p>
         </div>`;
       const visibleItems = items.map((item,idx)=>({item,idx})).filter(({item})=>item && String(item.name||'').trim());
       const collection = () => visibleItems.length ? visibleItems.map(({item,idx}) => `
