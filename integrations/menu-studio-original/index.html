@@ -1772,7 +1772,7 @@ body.ragasaan-locked.raga-client-pdf-active > :not(#ragasaan-auth-root):not(scri
     body.print-all-formats #raga-batch-print-root > .print-sheet.paper-a8-grid,
     body.print-all-formats #raga-batch-print-root > .print-sheet.paper-foldtags-grid,
     body.print-all-formats #raga-batch-print-root > .print-sheet.paper-canape-grid{display:grid!important}
-    body.print-all-formats #raga-batch-print-root > .print-sheet.paper-a6-grid{display:flex!important}
+    body.print-all-formats #raga-batch-print-root > .print-sheet.paper-a6-grid{display:grid!important}
     @page{size:A4 portrait;margin:0}
   }
 </style>
@@ -2696,8 +2696,13 @@ body.ragasaan-locked.raga-client-pdf-active > :not(#ragasaan-auth-root):not(scri
    body.app-light #tab-builder .raga-selected-counter {color:#30445e!important}
    body.app-light #tab-builder .raga-print-heading-settings input {color:#16243a!important;background:#fff!important}
    body.app-light #tab-builder .builder-status {background:#e4f5eb!important;color:#15532d!important;border-color:#7abb91!important}
-   .paper-a6-grid {display:grid!important;grid-template-columns:repeat(2,103mm)!important;grid-template-rows:repeat(2,146.5mm)!important;gap:2mm!important;padding:1mm!important;align-content:center;justify-content:center}
-   .paper-a6-single {width:103mm!important;height:146.5mm!important}
+   .paper-a6-grid,.paper-a6-grid.print-sheet {display:grid!important;width:210mm!important;height:297mm!important;grid-template-columns:repeat(2,103mm)!important;grid-template-rows:repeat(2,146.5mm)!important;gap:2mm!important;padding:1mm!important;align-content:start!important;justify-content:start!important;box-sizing:border-box!important;overflow:hidden!important}
+   .paper-a6-single {width:103mm!important;height:146.5mm!important;box-sizing:border-box!important;min-width:0!important;min-height:0!important;margin:0!important;align-self:start;justify-self:start}
+   .paper-a6-single [data-label-logo-top]:empty,.paper-a6-single [data-label-logo-bottom]:empty{display:none}
+   .paper-a6-single [data-label-logo-bottom]{flex:0 0 auto}
+   .paper-a6-single [data-label-body]{display:flex!important;flex-direction:column;justify-content:center;align-items:center;text-align:center;flex:1 1 0%!important}
+   .paper-a6-single [data-label-text]{flex:0 0 auto}
+   @media print{.paper-a6-grid.print-sheet{display:grid!important;padding:1mm!important}}
    @media print {body.app-light .print-sheet {color:inherit!important}}
   </style>
   <!-- APPLICATION STATE & LOGIC -->
@@ -4658,8 +4663,8 @@ body.ragasaan-locked.raga-client-pdf-active > :not(#ragasaan-auth-root):not(scri
       const itemBlock = (item, idx, factor=1) => `
         <div class="menu-body-font text-center space-y-1" data-preview-drop-item-uid="${esc(item.eventUid||'')}" style="overflow-wrap:anywhere;position:relative;">
           ${(fmt==='a4'||fmt==='half-a4')&&item.eventUid?`<span role="button" class="raga-drag-handle no-print" title="Drag to reorder or move into another course" aria-label="Drag ${escText(item.name)}" draggable="true" data-preview-drag-uid="${esc(item.eventUid)}">↕ Move</span>`:''}
-          <h4 contenteditable="true" oninput="updateActiveItem(${idx},'name',this.innerText)" onblur="finishCanvasItemEdit(${idx})" class="font-bold leading-tight" style="color:${d.textColor};${font(d.dishNameFontSize*factor)}">${escText(ragaDisplayText(item.name,'dish',fmt))}</h4>
-          ${d.showDescription && item.desc?`<p contenteditable="true" oninput="updateActiveItem(${idx},'desc',this.innerText)" class="leading-snug" style="${font(d.descFontSize*factor)}">${escText(ragaDisplayText(item.desc,'description',fmt))}</p>`:''}
+          <h4 data-print-dish-field="name" data-print-dish-uid="${esc(item.eventUid||'')}" contenteditable="true" oninput="updateActiveItem(${idx},'name',this.innerText)" onblur="finishCanvasItemEdit(${idx})" class="font-bold leading-tight" style="color:${d.textColor};${font(d.dishNameFontSize*factor)}">${escText(ragaDisplayText(item.printText?.[fmt]?.name??item.name,'dish',fmt))}</h4>
+          ${d.showDescription && (item.printText?.[fmt]?.desc??item.desc)?`<p data-print-dish-field="desc" data-print-dish-uid="${esc(item.eventUid||'')}" contenteditable="true" oninput="updateActiveItem(${idx},'desc',this.innerText)" class="leading-snug" style="${font(d.descFontSize*factor)}">${escText(ragaDisplayText(item.printText?.[fmt]?.desc??item.desc,'description',fmt))}</p>`:''}
           <div class="leading-tight" style="${font(d.allergenFontSize*factor)}">${allergies(item,idx)}</div>
         </div>`;
       const bodyHeader = () => `<div class="text-center" style="border-bottom:1px solid ${d.accentColor}44;padding-bottom:12px">
@@ -4926,10 +4931,11 @@ body.ragasaan-locked.raga-client-pdf-active > :not(#ragasaan-auth-root):not(scri
         });
         const sheets=[];
         const compact=fmt!=='a6-grid';
+        // A6: fill all four cells before starting the next sheet, including across courses/meals.
         let slots=[];
         const flush=()=>{if(slots.some(Boolean))sheets.push(slots);slots=[];};
         for(const group of tagGroups){
-          if(!compact)flush();
+          // A6 is a fixed two-by-two cutting grid; group changes do not force a new sheet.
           // A new meal starts on the next whole row, preserving the cutting grid.
           if(compact&&slots.length%2===1&&slots.filter(Boolean).at(-1)?.session.id!==group.session.id)slots.push(null);
           if(slots.length===perPage)flush();
@@ -4976,8 +4982,8 @@ body.ragasaan-locked.raga-client-pdf-active > :not(#ragasaan-auth-root):not(scri
                 <div style="height:${topHeight}cm;flex:0 0 50%;border-bottom:0.25mm solid ${dividerColor};box-sizing:border-box"></div>
                 <div style="isolation:isolate;position:relative;height:3cm;flex:0 0 50%;margin:0 ${inset}mm;border:${dividerWidth}mm solid ${dividerColor};display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:0.7mm 1.5mm;box-sizing:border-box;overflow:hidden">
                   ${aiFrame()}<div style="flex:0 0 auto;margin-bottom:1.2mm;line-height:1">${brandMark(Number(d.foldTagsLogoWidth)||100)}</div>
-                  <div data-label-body class="menu-body-font" style="min-width:0;max-width:100%;min-height:0;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;gap:1.2mm;flex:1">
-                    <div data-label-text style="width:100%;display:flex;flex-direction:column;align-items:center;gap:1.2mm"><h4 contenteditable="true" oninput="updateActiveItem(${i},'name',this.innerText)" onblur="finishCanvasItemEdit(${i})" class="font-bold leading-tight" style="margin:0;color:${d.textColor};${font(Math.max(10,(Number(d.dishNameFontSize)||10)*0.96))};text-transform:uppercase">${escText(ragaDisplayText(item.name,'dish',fmt))}</h4>
+                  <div data-label-body class="menu-body-font" style="min-width:0;max-width:100%;min-height:0;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1.2mm;flex:1">
+                    <div data-label-text style="width:100%;display:flex;flex-direction:column;align-items:center;gap:1.2mm"><h4 data-print-dish-field="name" data-print-dish-uid="${esc(item.eventUid||'')}" contenteditable="true" oninput="updateActiveItem(${i},'name',this.innerText)" onblur="finishCanvasItemEdit(${i})" class="font-bold leading-tight" style="margin:0;color:${d.textColor};${font(Math.max(10,(Number(d.dishNameFontSize)||10)*0.96))};text-transform:uppercase">${escText(ragaDisplayText(item.printText?.[fmt]?.name??item.name,'dish',fmt))}</h4>
                     <div class="leading-tight" style="${font(Math.max(9,(Number(d.allergenFontSize)||10)*0.84))}">${allergies(item,i)}</div></div>
                   </div>
                 </div>`;
@@ -4988,7 +4994,7 @@ body.ragasaan-locked.raga-client-pdf-active > :not(#ragasaan-auth-root):not(scri
               const logoTop = fmt==='a6-grid'?wedding():brand(d.logoWidth);
               const logoBottom = fmt==='a6-grid'?footerLogo():'';
               if(fmt==='a6-grid')label.style.paddingBottom=d.borderStyle==='none'?'2mm':'calc('+labelInset+'mm + 1px)';
-              label.innerHTML=`${aiFrame()}${miniFrame}<div data-label-logo-top>${logoTop}</div><div data-label-body class="menu-body-font" style="min-width:0;min-height:0;flex:1;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal;">
+              label.innerHTML=`${aiFrame()}${miniFrame}<div data-label-logo-top>${logoTop}</div><div data-label-body class="menu-body-font" style="min-width:0;min-height:0;flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal;">
                 <div data-label-text style="width:100%;min-width:0">${itemBlock(item,i)}</div>
               </div><div data-label-logo-bottom>${logoBottom}</div>`;
             }
