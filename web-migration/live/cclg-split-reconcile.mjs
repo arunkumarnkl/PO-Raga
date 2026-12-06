@@ -23,8 +23,9 @@ export function reconcileNewSplitCCLG(event,order,venue,{rules={},routingRules=[
     if(saved.source===venueRoute&&category!=="Ice"&&(isDryHire(venue)||isDryHire(profile)))errors.push("Dry Hire cannot supply "+id+" / "+hall);
     return saved.source;
    }
-   if(order.defaultSupplier)return order.defaultSupplier;
    const suggested=suggestedRoute(id,context,profile,saved);
+   if(suggested===venueRoute&&(category==="Ice"||!isDryHire(venue)&&!isDryHire(profile)))return venueRoute;
+   if(order.defaultSupplier)return order.defaultSupplier;
    return suggested===venueRoute&&(isDryHire(venue)||isDryHire(profile))?unitRoute:suggested||event.bookings?.CCG?.supplier||unitRoute;
   };
   const d=hallRouteDecision(cells,routeForHall),hallRoutes=d.mixed&&saved.autoRoute?d.routes:[];
