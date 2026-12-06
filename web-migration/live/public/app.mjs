@@ -1,3 +1,4 @@
+import {routineSaveMessage,saveNotice} from "./save-notice.mjs";
 import {clearGuideCheckpoints} from "./guided-event-input.mjs";
 import {can,canManage,ROLE_DESCRIPTIONS} from "./permissions.mjs";
 import {resolvedAppearance,logoGold} from "./appearance-preferences.mjs";
@@ -188,7 +189,7 @@ const errorText={
  REVISION_CONFLICT:"This order has changed. Refresh Stored POs and try again.",
  SERVER_ERROR:"The server encountered an error. Check Cloudflare logs without sharing secrets."
 };
-function say(message,success=false){const target=$("status");target.textContent=message;target.classList.toggle("success",success);}
+function say(message,success=false){const target=$("status");target.classList.toggle("success",success);if(success&&routineSaveMessage(message)){saveNotice(target);return;}target.textContent=message;}
 function paintCompanyLogo(){
  const image=$("po-company-header-logo");
  const visible=companyLogo&&!$("workspace").hidden;
