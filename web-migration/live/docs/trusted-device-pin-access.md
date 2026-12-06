@@ -1,6 +1,6 @@
 # Trusted-device four-digit PIN access — proposed implementation
 
-Status: design only; not deployed. Existing password authentication remains unchanged until implementation and security acceptance.
+Status: draft implementation in feature/trusted-device-pin-20261206; not tested or deployed. Existing password authentication remains available. PIN stays disabled unless the migration and dedicated AUTH_PIN_SECRET are configured. Do not enable on production before security acceptance.
 
 ## User experience
 - On a trusted enrolled device, preselect the last successfully used account and show its display name or username. If multiple accounts are enrolled on that device, provide a compact searchable dropdown of only those enrolled accounts. Use the stable internal user ID as the option value, never as a visible label unless the account has a distinct approved staff-facing login ID.
@@ -30,3 +30,9 @@ Status: design only; not deployed. Existing password authentication remains unch
 8. No PIN or device secret appears in logs, responses, exports, or localStorage. Verify CSRF, replay resistance, and account enumeration protection.
 9. Mobile keyboard and masked four-digit input work, including leading zero. Last enrolled account is preselected, multi-account devices show only enrolled accounts, revoked accounts disappear, and fallback login remains available. Unenrolled devices cannot enumerate staff accounts.
 10. Run Node, D1 migration, browser and security tests in staging before any production deployment.
+
+## Draft rollout requirements
+- Review and apply the additive 20261206_trusted_device_pin.sql migration to a staging D1 database first.
+- Provision a unique high-entropy AUTH_PIN_SECRET via Worker secrets, never source control. Do not reuse the password rate-limiting secret.
+- This draft uses a secure browser cookie (not hardware-bound WebAuthn), 30-day device trust and two-hour PIN sessions. Conservative permission allowlist excludes elevated and master-data accounts. The native account picker is not yet searchable. Individual device inventory and sensitive-operation step-up coverage still require review.
+- Run npm test, real D1 concurrent-attempt and revocation tests, and browser acceptance before production. Do not deploy the draft branch as a complete release.
