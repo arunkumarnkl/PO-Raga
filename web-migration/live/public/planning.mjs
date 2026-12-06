@@ -1033,12 +1033,12 @@ const sessionStaff=e=>["B","L","D"].map(code=>`<div class="session-line"><b>${co
 function orderSummary(e,kind){
  const b=kind==="Drinks"?null:e.bookings?.[kind==="CCLG"?"CCG":kind],po=kind==="Drinks"?e.po:kind==="CCLG"?e.cclg:kind==="Linen"?e.linen:kind==="Furniture"?e.furniture:kind==="Ice"?e.ice:null;
  const supplier=kind==="Drinks"?e.drinkSupplier:kind==="Linen"&&!b?.supplierOverridden?(e.bookings?.CCG?.supplier||b?.supplier):b?.supplier;
- const name=b?.status==="Not required"&&!po&&!supplier?"Not required":supplier||"Not Assigned";
+ const name=b&&bookingLabel(e,kind==="CCLG"?"CCG":kind)==="Not required"&&!po&&!supplier?"Not required":supplier||"Not Assigned";
  const sent=kind==="Drinks"?e.drinkOrder==="Order sent"||po?.status==="Issued":b?.status==="Order sent";
  const saved=kind==="Drinks"?po&&po.status!=="Deleted":po&&(po.finalised||po.deliveries?.length||po.lines);
  const message=E.orderCompletion(e,kind);
  const where=kind==="Drinks"?e.id:e.id+"|"+(kind==="CCLG"?"CCG":kind);
- return `<div class="po-status-cell">${button(name,kind==="Drinks"?"drinks-package":"booking",where,"quiet")}${flag(message)}</div>`;
+ return `<div class="po-status-cell">${button(name,kind==="Drinks"?"assign-drinks-supplier":"booking",where,"quiet")}${flag(message)}</div>`;
 }
 
 
@@ -1485,6 +1485,16 @@ function refreshStaffLabour(frm){
   }catch{out.textContent="Check shift";incomplete=true;}
  }
  shown.textContent=hour(floor)+" / "+hour(bar)+" / "+hour(floor+bar)+" / "+hour(other)+" / "+hour(extras)+" hrs"+(incomplete?" · incomplete row":"");
+}
+function assignDrinksSupplier(e){
+  if(!canEditEvent(e))return show("Drinks supplier · "+eventLabel(e),"<p>"+html(e.drinkSupplier||"Not assigned")+"</p>");
+  const choices=[["","Unassigned"],...M.contactsFor(state,"DRINKS").map(x=>[x.name,x.name])];
+  if(e.drinkSupplier&&!choices.some(x=>x[0]===e.drinkSupplier))choices.push([e.drinkSupplier,e.drinkSupplier+" (saved)"]);
+  form("Drinks supplier · "+eventLabel(e),fields(select("supplier","Drinks supplier",choices,e.drinkSupplier)),f=>{
+   const next=val(f,"supplier");
+   if(["Order sent","Confirmed"].includes(e.drinkOrder)&&next!==e.drinkSupplier)throw Error("Review the issued order before changing its supplier.");
+   e.drinkSupplier=next;E.markChange(e,false);store("Drinks supplier saved.");
+  },{extra:button("Review drinks packages","drinks-package",e.id)});
 }
 function drinkPackages(e) {
   if(workspaceMode&&cfg.eventTasks?.().packages&&canEditEvent(e)){close();void cfg.onEventTask?.("packages",e).catch(error=>say(error.message));return;}
@@ -2164,6 +2174,7 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
    case "event-task":if(e&&cfg.onEventTask){close();void cfg.onEventTask(sub,e).catch(error=>say(error.message));}break;
    case "event-sheet":eventSheetPanel(e);break;
    case "staff-calc":if(e)staffCalcPanel(e,{legacy:true});break;
+   case "assign-drinks-supplier":if(e)assignDrinksSupplier(e);break;
    case "drinks-package":if(e)drinkPackages(e);break;
    case "add-ccg-unit":$("ccg-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
    case "add-register":registerEdit(id);break;
