@@ -31,7 +31,7 @@ export function mappedProductOptions(ingredients,locations={}){
  ]));
 }
 
-export function validateMappedDelivery(delivery,line,products,{reviewedPack=false}={}){
+export function validateMappedDelivery(delivery,line,products,{reviewedPack=false,allowUnlistedRoute=false}={}){
  if(!delivery.qty||delivery.source==="Venue provided")return "";
  const candidates=products[delivery.id];
  if(!candidates)return "";
@@ -39,7 +39,7 @@ export function validateMappedDelivery(delivery,line,products,{reviewedPack=fals
  if(!p)return "Choose a linked product variety for "+delivery.name;
  if(p.requiresCrateConfirmation)
   return "Confirm glassware crate size in Products: "+p.name;
- if(p.requiresAvailability&&!cclgRouteAvailable(p.locations,delivery.source))
+ if(p.requiresAvailability&&!allowUnlistedRoute&&!cclgRouteAvailable(p.locations,delivery.source))
   return "Confirm product availability in Products: "+p.name;
  if(!reviewedPack&&p.requiresAvailability&&/^G[0-9]+$/.test(delivery.id)&&
   (delivery.pack!==p.pack||delivery.order!==Math.ceil(delivery.qty/p.pack)))
