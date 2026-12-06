@@ -325,7 +325,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
    if(internal)sections.push(boxNotes("Chef / dietary instructions","event-notes",[para("Special requests",d.specialRequests)]));
    if(client)sections.push(boxNotes("Personalisation","event-overview",[para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & "))]));
   }
-  if(internal||client)sections.push('<section class="event-drinks"><h2>Drinks packages — selected items by session</h2>'+drinksSessionList(sessions,d.approvedDrinksPackages)+'</section>');
+  // Selected package items are already shown once in the hall-grouped Bar Setup.
   if(internal){sections.push(boxNotes("Packages / service","event-drinks",[para("Service instructions",d.packageNotes)]),boxNotes("Staffing & briefing","event-staffing",[para("Staff briefing",d.staffingBriefing),para("Staffing / transport",d.staffingNotes)]));}
   if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Contact","Status","Arrival","Collection","Instructions"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,[x.contact,x.phone,x.email].filter(Boolean).join(" · "),x.status,x.arrival,x.collection,x.notes]),"event-supplier"));
   if(venue)sections.push('<p>Use the separate Venue Mis-en-place Sheet for venue-provided CCLG equipment and quantities.</p>');
@@ -338,7 +338,7 @@ export function groupedSetupPrint(sessions,d,event,includeBar=true){
  const entries=records.map(x=>({...x,hall:hallFor(x)}));
  for(const meal of sessions){const hall=hallFor({hall:meal.hall,session:meal.name});if(meal.name&&!entries.some(x=>x.session===meal.name&&x.hall===hall))entries.push({session:meal.name,hall});}
  for(const row of entries){if(!groups.has(row.hall))groups.set(row.hall,[]);groups.get(row.hall).push(row);}
- return [false,...(includeBar?[true]:[])].map(bar=>'<section class="event-setup"><h2>'+(bar?'Bar Setup &amp; Drinks Instructions':'Setup Instructions')+'</h2><table class="hall-grouped-print"><tbody>'+[...groups].map(([hall,rows])=>'<tr><th colspan="2" style="background:#d8e6f1;color:#11465c;text-align:left">'+esc(hall)+'</th></tr>'+rows.map((x,i)=>{
+ return [false,...(includeBar?[true]:[])].map(bar=>'<section class="'+(bar?'event-drinks':'event-setup')+'"><h2>'+(bar?'Bar Setup &amp; Drinks Instructions':'Setup Instructions')+'</h2><table class="hall-grouped-print"><tbody>'+[...groups].map(([hall,rows])=>'<tr><th colspan="2" style="background:#d8e6f1;color:#11465c;text-align:left">'+esc(hall)+'</th></tr>'+rows.map((x,i)=>{
   const meal=sessions.find(m=>m.name===x.session),pkg=bar&&meal&&!rows.slice(0,i).some(r=>r.session===x.session)?drinksSessionList([meal],d.approvedDrinksPackages):'';
   const note=bar?x.stage:[x.activity,x.tables!=null&&x.tables!==''?x.tables+' tables':'',x.layout,x.seating,x.equipment,x.notes].filter(Boolean).join(' · ');
   return '<tr><th style="width:24%;text-align:center;vertical-align:middle;background:#f1f6f9;color:#11465c">'+esc(x.session||'General / activity')+'</th><td style="white-space:pre-wrap;min-height:30px">'+pkg+esc(note||'')+'</td></tr>';
