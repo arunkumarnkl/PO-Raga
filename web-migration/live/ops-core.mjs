@@ -198,10 +198,12 @@ function validEventSheetLogistics(data){
    const v=row[k];if(v===undefined)return true;
    if(spec==="int")return v===""||Number.isSafeInteger(v)&&v>=0&&v<=3000;
    if(spec==="time")return time(v);
+   if(spec==="hidden")return typeof v==="boolean"&&typeof row.timingLink==="string"&&!!row.timingLink;
+   if(spec==="timingLink"){try{const k=JSON.parse(v);return typeof v==="string"&&v.length<=260&&Array.isArray(k)&&k.length===3&&["meal","course","bar"].includes(k[0])&&typeof k[1]==="string"&&k[1]===row.session&&typeof k[2]==="string"&&k[2].length<=120;}catch{return false;}}
    if(spec==="endDay")return v===1&&time(row.start)&&time(row.end)&&!!row.start&&!!row.end&&row.end<row.start;
    return text(v,spec)!==null;
   })));
- return rowSet("itinerary",80,{start:"time",end:"time",endDay:"endDay",activity:180,session:80,hall:100,team:80,notes:500})&&
+ return rowSet("itinerary",80,{start:"time",end:"time",endDay:"endDay",timingLink:"timingLink",hidden:"hidden",activity:180,session:80,hall:100,team:80,notes:500})&&
   rowSet("hallSetup",40,{session:80,activity:180,hall:100,tables:"int",layout:80,seating:140,stage:140,equipment:200,notes:400})&&
   rowSet("supplierPlan",80,{kind:80,supplier:160,supplierId:80,status:80,arrival:"time",collection:"time",contact:160,phone:50,email:180,notes:400});
 }
