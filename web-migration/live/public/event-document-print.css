@@ -100,3 +100,16 @@ body.document-seating .floor-print-page svg{width:100%;max-width:180mm!important
 .po-document{--section-ink:#213a4f;--section-tint:#edf1f5;--section-line:#bac8d3;break-inside:auto}.po-document h2{background:transparent;color:#17263a;border:0;padding:0;margin:0}.supplier-draft{font-weight:bold;color:#713f12;background:#fef3c7;padding:5px}.document-supplier{page:supplier}.document-supplier .po-document{break-inside:auto}.document-supplier .po-doc-category{break-after:avoid-page}
 @page supplier{size:A4 landscape;margin:12mm}
 @media print{.document-supplier .po-document{border:0;padding:0;margin:0;break-inside:auto}.document-supplier .po-doc-lines tr{break-inside:avoid-page}}
+
+/* Mixed event / supplier batch. Menu labels remain in their native renderer. */
+@page eventBatch{size:A4 portrait;margin:11mm}
+@page floorBatch{size:A4 portrait;margin:12mm}
+.print-batch-document.document-event{page:eventBatch}
+.print-batch-document.document-seating{page:floorBatch}
+.print-batch-document.document-supplier{page:supplier}
+.print-batch-document.document-seating h1{color:#142c43;border-bottom:3px solid #24527a;padding-bottom:5px}
+.print-batch-document.document-seating h2{color:#142c43;background:#e4edf5;padding:6px}
+.print-batch-document.document-seating .floor-print-page{break-inside:avoid}
+.print-batch-document.document-seating .floor-print-page svg{width:100%;max-width:180mm!important;max-height:180mm;height:auto}
+@media screen{.print-batch-document{padding:8px 0 14px;border-bottom:2px dashed #94a3b8;margin-bottom:14px}}
+@media print{.print-batch-document+.print-batch-document{break-before:page;page-break-before:always}.print-batch-document .print-queue-copy{break-inside:auto}}
