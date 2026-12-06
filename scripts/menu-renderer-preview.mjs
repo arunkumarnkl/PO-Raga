@@ -217,6 +217,7 @@ export function startPreview(){
   if(name==='menu-renderer-preview-package.mjs')return send(200,'text/javascript; charset=utf-8',pkg);
   if(name==='menu-renderer-direct.mjs')return send(200,'text/javascript; charset=utf-8',direct);
   if(name==='menu-staging-origin.mjs')return send(200,'text/javascript; charset=utf-8',readFileSync(resolve(root,'web-migration/live/public/menu-staging-origin.mjs')));
+  if(name==='save-notice.mjs')return send(200,'text/javascript; charset=utf-8',readFileSync(resolve(root,'web-migration/live/public/save-notice.mjs')));
   if(name==='menu-saved-draft.mjs')return send(200,'text/javascript; charset=utf-8',readFileSync(resolve(root,'web-migration/live/public/menu-saved-draft.mjs')));
   if(name==='menu-master-defaults.mjs')return send(200,'text/javascript; charset=utf-8',readFileSync(resolve(root,'web-migration/live/public/menu-master-defaults.mjs')));
   if(assetNames.includes(name))return send(200,name.endsWith('.png')?'image/png':name.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8',readFileSync(resolve(source,name)));
