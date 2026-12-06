@@ -37,9 +37,7 @@ function installTitleEditors(admin){
   if(node.tagName==="LEGEND")node.parentElement.insertBefore(edit,node.nextSibling);else node.after(edit);
  }
 }
-// Keep the existing PO, Staffing, Menu Studio and Recipe Book screens, but present
-// them as grouped application workspaces. Existing draft and saved PO storage
-// remains unchanged; the tabs only select an existing feature view.
+// Group existing workspaces without changing PO storage.
 let activeWorkspaceGroup="",activeWorkspaceTab="",recipeWorkspaceView="drinks";
 let lastPurchaseTab="open-po",lastMenuTab="open-food-recipes";
 const purchaseTabs=[
@@ -438,7 +436,7 @@ async function showProfile(profile){
   profile.role==="Admin"?loadUsers():Promise.resolve()
  ]);
  if(signedIn!==profile)return;
- // All authenticated roles start with the shared home; access remains server-scoped.
+ // Shared home; server-scoped access.
  if(!openedWorkspace){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
@@ -462,7 +460,7 @@ async function showProfile(profile){
   else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
-  // One common landing page for every authenticated role. Explicit deep links remain supported.
+  // Shared landing page; retain deep links.
   else openDashboardHome();
  }
 }
