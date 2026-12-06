@@ -11,7 +11,7 @@ const font=one('font-serif','font-cormorant','font-script','font-montserrat','fo
 const casing=one('title','upper','sentence','lower','original');
 const plain=v=>typeof v==='string'&&v.length<=180&&!/[<>\x00-\x1f]/.test(v);
 const rules={titleFont:font,bodyFont:font,textColor:color,accentColor:color,bgColor:color,borderColor:color,foldTagsDividerColor:color,
- titleFontSize:num(10,72),dishNameFontSize:num(10,72),descFontSize:num(10,72),allergenFontSize:num(10,72),autoFitText:bool,showDescription:bool,
+ titleFontSize:num(10,72),dishNameFontSize:num(10,72),descFontSize:num(10,72),allergenFontSize:num(10,72),autoFitText:bool,showDescription:bool,showMenuHeading:bool,showEventDate:bool,
  dishTextCase:casing,descriptionTextCase:casing,allergenTextCase:casing,borderStyle:one('double','solid','dashed','triple','none'),borderWidth:num(.2,5),borderOutsetCm:num(.2,.5),
  logoWidth:num(20,400),a4LogoWidth:num(20,400),halfLogoWidth:num(20,400),canapeLogoWidth:num(20,400),coupleLogoWidth:num(20,400),showCoupleLogo:bool,coupleOffsetX:num(-250,250),coupleOffsetY:num(-250,250),coupleLogoRef:v=>typeof v==='string'&&(v===''||/^[a-f0-9]{64}$/.test(v)),
  halfTitleTop:num(0,150),halfVenueBottom:num(0,500),foldTagsPanelInsetMm:num(1,8),foldTagsDividerWidthMm:num(.2,2),foldTagsLogoWidth:num(20,120),liveTitle:plain};
