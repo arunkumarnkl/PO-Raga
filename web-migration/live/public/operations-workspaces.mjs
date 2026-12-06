@@ -724,11 +724,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
    '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
    '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingNotices+timingReview+barReview+
-   '<details><summary>Chronological run sheet (saved preview)</summary><div data-ops-chronology>'+chronologyMarkup(e,state.sheet?.sheet)+'</div></details>'+
+   '<details><summary>Chronological run sheet (live draft preview)</summary><div data-ops-chronology>'+chronologyMarkup(e,state.sheet?.sheet)+'</div></details>'+
    (state.sheet?.event?.id===e.id?drinksReconciliationMarkup(e,source,state.savedDrinksEventId===e.id?state.savedDrinksInfo:null):"")+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
-   table(["Start","End","Activity / itinerary","Meal","Hall","Team","Instructions",""],itineraryRows,"ops-event-line-table")+
+   table(["Start","End","Activity / itinerary","Meal","Hall","Team","Instructions",""],itineraryRows,"ops-event-line-table ops-itinerary-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'</div></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
    '<p class="ops-work-note">Meal headings and hall details come from Planning. Bar package items are read-only; existing CCLG/venue routes remain unchanged.</p>'+
@@ -1121,11 +1121,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   out+='<p class="ops-work-note">Existing built-in CCLG exceptions remain active: Full Hire Martini/Whisky glasses and Sofitel T5 jugs, trays and ramekins. These defaults are not yet editable saved rules.</p>';
   return out;
  }
- function chronologyMarkup(e,sheet){
-  if(!sheet?.revision)return '<p>Save the Event Sheet first.</p>';
-  const timeline=combinedRunSheet(e,sheet,{menuState:eventMenuSummary(sheet.menuReview,sheet.revision).state});
+ function chronologyMarkup(e,sheet,live=false){
+  if(!sheet?.revision&&!live)return '<p>Save the Event Sheet first.</p>';
+  const timeline=combinedRunSheet(e,sheet,{menuState:live&&sheet.menuReview?.saved?.snapshot?"draft":eventMenuSummary(sheet.menuReview,sheet.revision).state});
   const rows=timeline.rows.map(r=>'<tr>'+[r.start||"—",runSheetFinish(r)||"—",r.activity,[r.session,r.hall].filter(Boolean).join(" / "),r.source+(r.review?" · Review":"")].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>');
-  return '<p class="ops-work-note">Saved timings only. Course finish is not assumed. Edit the original itinerary or Menu Studio to change source values.</p>'+table(["Start","Finish","Activity","Meal / hall","Source"],rows)+timeline.warnings.map(w=>'<p class="ops-work-note">'+esc(w)+'</p>').join("");
+  return '<p class="ops-work-note">Live draft timings are shown when edited; save the source to retain changes. Course finish is not assumed.</p>'+table(["Start","Finish","Activity","Meal / hall","Source"],rows)+timeline.warnings.map(w=>'<p class="ops-work-note">'+esc(w)+'</p>').join("");
  }
  let menuSummaryEpoch=0;
  async function refreshInlineMenuSummary(){
@@ -1764,13 +1764,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(row){syncMenuCourseGate(row);if(["session","course","time"].includes(target.name))syncMenuItinerary(root);}
    if(target?.name==="itinStart")delete target.dataset.menuAutoStart;
    const timingRow=target?.closest("[data-itinerary-row],[data-shared-timing-row],[data-amendment-row]");
-   if(timingRow&&target.type==="time")syncOvernightControls(timingRow);
+   if(timingRow&&target.type==="time"){syncOvernightControls(timingRow);if(timingRow.hasAttribute("data-itinerary-row"))refreshLiveChronology(root);}
    return change(ev);
   };root.onsubmit=submit;
   if(state.mode==="event"&&!state.eventQueue)void refreshInlineMenuSummary();
   if(state.mode==="event"&&!state.eventQueue)bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
   root.oninput=ev=>{
-   const menuRow=ev.target?.closest("[data-menu-row]");if(menuRow&&ev.target.name==="dishes")syncMenuCourseGate(menuRow);
+   const menuRow=ev.target?.closest("[data-menu-row]");if(menuRow){syncMenuCourseGate(menuRow);if(ev.target.name==="time")syncMenuItinerary(root);}
+   const timingRow=ev.target?.closest("[data-itinerary-row],[data-shared-timing-row],[data-amendment-row]");
+   if(timingRow&&ev.target.type==="time"){if(ev.target.name==="itinStart")delete ev.target.dataset.menuAutoStart;syncOvernightControls(timingRow);if(timingRow.hasAttribute("data-itinerary-row"))refreshLiveChronology(root);}
    const extraRowElement=ev.target?.closest("[data-extra-row]");if(extraRowElement){if(!ev.target.hasAttribute("data-guest-meal"))updateExtraRow(extraRowElement);return;}
     if(ev.target?.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}
    if(ev.target?.hasAttribute("data-ops-dish-filter")){
@@ -2648,7 +2650,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
        void refreshInlineMenuSummary();void loadSectionProgress(root);
        const changeHost=root?.querySelector("[data-menu-change-notification]");if(changeHost)void import("./menu-change-controls.mjs").then(m=>{if(active()&&changeHost.isConnected)return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active:()=>active()&&changeHost.isConnected,onChange:()=>refresh()});}).catch(()=>{});
        return result;
-      },{mount,menuBuildOnly:true});
+      },{mount,menuBuildOnly:true,onTimingPreview:snapshot=>{if(active())syncMenuItinerary(root,snapshot);}});
       if(active()&&mount?.firstElementChild)mount.dataset.nativeEditorReady="";
       say(message||"Current menu loaded. Editing does not alter the approved handover.",!message);
      }catch(e){if(active()){b.hidden=false;if(warning)warning.textContent="Menu opening failed: "+(e.message||String(e));}throw e;}finally{b.disabled=false;}
@@ -2791,15 +2793,41 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const val=(row,name)=>row.querySelector('[name="'+name+'"]')?.value||"";
   const menus=[...form.querySelectorAll("[data-menu-row]")].map(row=>({session:val(row,"session"),course:val(row,"course"),time:val(row,"time")}));
   const starts=menuMealStarts(menus,snapshot),rows=[...form.querySelectorAll("[data-itinerary-row]")];let changed=0;const conflicts=[];
+  if(snapshot)form.menuTimingSnapshot=snapshot;
+  else delete form.menuTimingSnapshot;
   for(const meal of starts){
    const matches=rows.filter(row=>mealServiceMatches({session:val(row,"itinSession"),activity:val(row,"itinActivity")},meal.session));
-   if(matches.length!==1){if(matches.length>1)conflicts.push(meal.session);continue;}
+   if(matches.length>1){conflicts.push(meal.session);continue;}
+   if(!matches.length){
+    const body=form.querySelector(".ops-itinerary-table tbody");
+    if(!body||rows.length>=80)continue;
+    const session=event()?.sessions?.find(x=>x.name===meal.session);
+    const rowData={session:meal.session,activity:meal.session+" service",start:meal.start,end:"",hall:session?.hall||event()?.hall||"",team:"Kitchen",notes:""};
+    const temp=document.createElement("template");temp.innerHTML=eventSheetLogistics(event(),{...(state.sheet?.sheet?.data||{}),itinerary:[rowData]},state.sheet?.source||{});
+    const newRow=temp.content.querySelector("[data-itinerary-row]");
+    if(!newRow)continue;
+    newRow.dataset.itineraryRow=String(rows.length);
+    newRow.querySelector("[data-ops-action='remove-itinerary']").dataset.index=String(rows.length);
+    newRow.querySelector('[name="itinStart"]').dataset.menuAutoStart=meal.start;
+    if(!rows.length)body.replaceChildren();
+    body.append(newRow);rows.push(newRow);changed++;continue;
+   }
    const row=matches[0],start=row.querySelector('[name="itinStart"]');
    if(!start||start.disabled||start.readOnly)continue;
    if(!start.value||start.value===start.dataset.menuAutoStart){if(start.value!==meal.start){start.value=meal.start;start.dataset.menuAutoStart=meal.start;syncOvernightControls(row);changed++;}}
    else if(start.value!==meal.start)conflicts.push(meal.session);
   }
+  refreshLiveChronology(root);
   if(changed||conflicts.length){const status=form.querySelector("[data-event-save-status]");const msg=[changed?changed+" meal start(s) filled from menu. Save Event Sheet to retain timings.":"",conflicts.length?"Review differing or duplicate itinerary starts for "+[...new Set(conflicts)].join(", ")+". Manual timings kept.":""].filter(Boolean).join(" ");if(status)status.textContent=msg;say(msg,!conflicts.length);}
+ }
+ function refreshLiveChronology(root){
+  const form=root?.querySelector('[data-ops-form="event"]'),region=root?.querySelector("[data-ops-chronology]"),sheet=state.sheet?.sheet;
+  if(!form||!region||sheet?.status==="Final")return;
+  const val=(row,name)=>row.querySelector('[name="'+name+'"]')?.value||"";
+  const menus=[...form.querySelectorAll("[data-menu-row]")].map(row=>({session:val(row,"session"),course:val(row,"course"),time:val(row,"time")}));
+  const itinerary=[...form.querySelectorAll("[data-itinerary-row]")].map(row=>({start:val(row,"itinStart"),end:val(row,"itinEnd"),activity:val(row,"itinActivity"),session:val(row,"itinSession"),hall:val(row,"itinHall"),...(inferOvernightFinish(val(row,"itinStart"),val(row,"itinEnd"))?{endDay:1}:{})}));
+  const snapshot=form.menuTimingSnapshot;
+  region.innerHTML=chronologyMarkup(event(),{...sheet,status:"Draft",data:{...sheet?.data,itinerary,menus},menuReview:snapshot?{saved:{snapshot},locked:false}:null},true);
  }
  function syncMenuCourseGate(row){
   const field=name=>row.querySelector('[name="'+name+'"]'),session=field("session"),time=field("time"),service=field("servingType");
