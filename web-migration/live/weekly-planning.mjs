@@ -73,6 +73,13 @@ export function plannerOwnsEvent(session,e){
  return e.plannerId?Boolean(session.planner_contact_id&&session.planner_contact_id===e.plannerId):Boolean(e.ownerAccountId&&e.ownerAccountId===session.id);
 }
 const plannerEvents=(events,session)=>events.filter(e=>plannerOwnsEvent(session,e));
+// Both Event Planning views use the same server-side, explicit assignment scope.
+// Existing owner fallback is retained for separate unallocated-draft workflows.
+export function eventPlanningViewEvents(events,access){
+ if(!can(access.session,"planning"))return [];
+ if(access.role==="Planner")return events.filter(e=>Boolean(e.plannerId)&&plannerOwnsEvent(access.session,e));
+ return ["OPM","GM","Finance"].includes(access.role)?events:[];
+}
 // Reports are more restrictive than ownership fallback for unassigned drafts.
 // Derive membership on the server; clients must not supply a planner identity.
 export function reportEventIds(events,access){
@@ -519,7 +526,7 @@ async function projected(db,rec,access,masters){
  const d=rec.data,admin=access.role==="OPM",finance=access.role==="Finance",planner=access.role==="Planner";
  const locations=poLocations(masters.productRows||[],masters.vendorRows||[],d.warehouseMatches);
  const smartRoutingRules=admin||planner?(await db.prepare("SELECT product_sku,venue_id,hire_type,source,priority FROM ops_routing_rules WHERE enabled=1 ORDER BY priority DESC").all()).results||[]:[];
- const visible=planner?plannerEvents(d.events,access.session):d.events,linked=await links(db,visible);
+ const visible=eventPlanningViewEvents(d.events,access),linked=await links(db,visible);
  const sheetRows=[];
  for(const ids of batches(visible.map(e=>e.id))){const r=await db.prepare("SELECT event_id,status,revision,payload FROM ops_event_sheet WHERE event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();sheetRows.push(...(r.results||[]));}
  const savedSheets=new Map(sheetRows.map(r=>[r.event_id,r]));
