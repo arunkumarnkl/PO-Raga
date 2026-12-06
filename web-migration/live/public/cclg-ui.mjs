@@ -87,9 +87,11 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const occupiedCells=(id,line)=>sessions.map(s=>({hall:hall(s),qty:line.key?Number(line.qty?.[s.name])||0:total(id,s)}));
  const hallProfile=h=>globalThis.WeeklyPlanning.hallVenue(venue,h);
  const autoRouteForHall=(id,line,h)=>{
-  if(defaultSupplier&&supplierNames.includes(defaultSupplier))return defaultSupplier;
   const profile=hallProfile(h);
   const candidate=suggestedRoute(id,event,profile,line);
+  // Never purchase items already supplied by the venue unless explicitly overridden.
+  if(candidate===venueRoute&&allowVenueSource&&(ice||!isDryHire(profile)))return venueRoute;
+  if(defaultSupplier&&supplierNames.includes(defaultSupplier))return defaultSupplier;
   const assigned=linen?(event.bookings?.Linen?.supplier||event.bookings?.CCG?.supplier):furniture?event.bookings?.Furniture?.supplier:ice?event.bookings?.Ice?.supplier:event.bookings?.CCG?.supplier;
   // Do not offer a venue route prohibited by the existing Dry Hire rules.
   return candidate===venueRoute&&(!allowVenueSource||(!ice&&isDryHire(profile)))?unitRoute:candidate||assigned||unitRoute;
@@ -119,7 +121,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const extraLine=key=>order.extraLines.find(x=>x.key===key);
  const extraNextKey=()=>{let n=1;while(order.extraLines.some(x=>x.key==="v"+n))n++;return "v"+n;};
  const availableFor=(id,product,glass,typed)=>locations?(glass?product?.locations||[]:(typed||mapped(id))&&product?.locations?product.locations:locations[id]||[]):sourceList;
- const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(allowVenueSource&&route===venueRoute?[venueRoute]:[]),...(!line.autoRoute&&line.source&&!sourceList.includes(line.source)?[line.source]:[])])]
+ const routeChoices=(line,route,available)=>[...new Set([unitRoute,...supplierNames,...(allowVenueSource?[venueRoute]:[]),...(!line.autoRoute&&line.source&&!sourceList.includes(line.source)?[line.source]:[])])]
   .filter(v=>allowVenueSource||v!==venueRoute)
   .map(v=>[v,sourceList.includes(v)?routeLabel(v):"Saved route · review required",!sourceList.includes(v)]);
  const automaticChoice=route=>[auto,"Auto · "+(route&&!sourceList.includes(route)?"Review supplier":routeLabel(route||"Split by hall"))];
