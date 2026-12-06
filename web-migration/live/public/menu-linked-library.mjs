@@ -185,7 +185,7 @@ export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=wi
   if(!active()||r?.sheetRevision!==revision||r?.menuRevision!==menuRevision||r?.printReviewOnly!==true)throw Error('Approved menu changed. Select the event again.');
   const [logos,art]=await Promise.all([loadLogoImages(call,id,r.savedDraft),loadArtworkImages(call,id,r.savedDraft)]);
   if(!active())throw Error('Event selection changed.');
-  return {...r,...logos,...art,...printSelection};
+  return Object.keys(logos).length||Object.keys(art).length||Object.keys(printSelection).length?{...r,...logos,...art,...printSelection}:r;
  },w,null,{mount,printReviewOnly:true,printStudio:true});
  let expected=menuRevision;
  return open(async()=>{
