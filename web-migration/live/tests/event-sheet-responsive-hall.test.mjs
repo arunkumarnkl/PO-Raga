@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {suggestEventSheet} from '../public/event-sheet-templates.mjs';
 import {drinksSessionList} from '../public/event-seating-ui.mjs';
+import {inferOvernightFinish} from '../public/run-sheet-model.mjs';
 
 const source=readFileSync(new URL('../public/operations-workspaces.mjs',import.meta.url),'utf8');
 const css=readFileSync(new URL('../public/operations-workspaces.css',import.meta.url),'utf8');
@@ -11,7 +12,7 @@ const end=source.indexOf('\n function reusePastEventSheet(',start);
 assert.ok(start>=0&&end>start,'Event Sheet renderer source must exist');
 // Execute the real renderer and form reader with isolated, non-persistent state.
 const common=source.slice(source.indexOf('const esc='),source.indexOf('const statusText='));
-const {eventSheetLogistics,readEventSheetLogistics}=new Function('suggestEventSheet','drinksSessionList',common+'\n'+source.slice(start,end)+'\nconst state={sheet:null}; const chronologyMarkup=()=>""; const drinksReconciliationMarkup=()=>""; return {eventSheetLogistics,readEventSheetLogistics};')(suggestEventSheet,drinksSessionList);
+const {eventSheetLogistics,readEventSheetLogistics}=new Function('suggestEventSheet','drinksSessionList','inferOvernightFinish',common+'\n'+source.slice(start,end)+'\nconst state={sheet:null}; const chronologyMarkup=()=>""; const drinksReconciliationMarkup=()=>""; return {eventSheetLogistics,readEventSheetLogistics};')(suggestEventSheet,drinksSessionList,inferOvernightFinish);
 const sessions=[{name:'Lunch',hall:'Hall A',pax:140,pack:'Full'},{name:'Dinner',hall:'Hall B',pax:220,pack:'TableOnly'}];
 const event={id:'test',hall:'Default Hall',sessions,eventType:'Wedding'};
 const data={eventInfo:{sessions},hallSetup:[{session:'Dinner',hall:'Hall B',layout:'Round tables',tables:22,notes:'Keep entrance clear'},{session:'Breakfast',hall:'Old Hall',notes:'Saved old setup'},{session:'Lunch',hall:'Hall A',equipment:'Tray stand'},{session:'Lunch',hall:'Hall A',notes:'Extra setup'}],approvedDrinksPackages:[{name:'Gold',sessions:['Dinner'],items:[{group:'Wine',label:'Merlot'}]},{name:'Standard Soft',sessions:['Lunch'],items:[{group:'Soft Drinks',label:'Coke'}]}]};
