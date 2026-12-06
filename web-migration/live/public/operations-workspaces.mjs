@@ -1908,7 +1908,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    busy=true;autoSaving=true;if(status)saveNotice(status,{state:"Saving…",auto:true,anchor:form.querySelector("[data-ops-sync]")});
    const priorInert=form.inert;form.inert=true;
    try{
-    const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:sheet?.revision||0,sectionSave:section,data,plannerApproved:false,clientApproved:false});
+    const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:sheet?.revision||0,sectionSave:section,data,...(section==="itinerary"&&state.menuApprovalReview?.id===id&&state.menuApprovalReview?.revision===sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
     if(!active())return;
     const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
     state.sheet=fresh;
@@ -2131,13 +2131,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      // Release those saved snapshots without re-saving the legacy menu source.
      const save=!release||(!["food","drinks"].includes(section)&&state.sheet?.sheet?.status!=="Final");
      if(save){
-      const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,sectionSave:section,...(u0?{sessionSave:u0.session}:{}),data:readEventForm(form),plannerApproved:false,clientApproved:false});
+      const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,sectionSave:section,...(u0?{sessionSave:u0.session}:{}),data:readEventForm(form),...(section==="itinerary"&&state.menuApprovalReview?.id===id&&state.menuApprovalReview?.revision===state.sheet?.sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
       if(!active())return;
       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
       if(!active())return;
       state.sheet=fresh;state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
       await loadSectionProgress(root);
       if(!active())return;
+      if(section==="itinerary")void refreshInlineMenuSummary();
       if(!release){status("Section saved successfully · revision "+fresh.sheet.revision+". Other unsaved inputs remain on screen.");say("Section saved. Other unsaved inputs remain on screen.",true);return;}
       if(saved.revision!==fresh.sheet?.revision)throw Error("Saved revision changed. Review the section again.");
      }
