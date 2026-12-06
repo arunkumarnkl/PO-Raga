@@ -6,13 +6,14 @@ import {BASIC_FORMATS,basicCourses,basicPreview} from './menu-basic-workspace.mj
 import {eventSheetPrintDocument,seatingPrintDocument} from './event-seating-ui.mjs';
 import {resolveEventMenuSummary} from './menu-event-summary.mjs';
 import {installDocumentToolbar} from './document-export.mjs';
+import {readSupplierDocuments} from './event-supplier-print.mjs';
 export function printQueueCopies(value){const n=Number(value);if(!Number.isInteger(n)||n<1||n>100)throw Error('Enter a whole print quantity from 1 to 100.');return n;}
 export function repeatSavedDocument(markup,count){
  const n=printQueueCopies(count),match=markup.match(/<body>([\s\S]*)<\/body>/i);if(!match)throw Error('Invalid saved document layout.');
  const body=match[1].replace(/<button id="print-(?:event-sheet|seating)">[^<]*<\/button>/g,'');
  return markup.replace(match[0],()=>'<body>'+Array.from({length:n},(_,i)=>'<div class="print-queue-copy"'+(i?' style="break-before:page"':'')+'>'+body+'</div>').join('')+'</body>');
 }
-async function readQueueDocuments(call,id){
+async function readQueueDocuments(call,id,includeSuppliers=false){
  const saved=await call('/api/ops/event-sheet/'+encodeURIComponent(id));
  if(!saved.source||!saved.sheet?.revision||!saved.event)throw Error('Saved Event Sheet with Planner or Admin access required.');
  const sheet=saved.sheet,revision=sheet.revision;
@@ -22,7 +23,9 @@ async function readQueueDocuments(call,id){
  const docs=[{id:'event',title:'Full Event Sheet',markup:eventSheetPrintDocument('planner',saved.event,sheet),seating:false}];
  const tables=sheet.data?.seating||[],fixtures=sheet.data?.floorFixtures||[];
  if(tables.length||fixtures.length)docs.push({id:'floor',title:'Floor Plan',markup:seatingPrintDocument('floor',tables,saved.event,sheet),seating:true});
- return {revision,docs};
+ let supplierNotes=[];
+ if(includeSuppliers){try{const suppliers=await readSupplierDocuments(call,id);docs.push(...suppliers.docs);supplierNotes=suppliers.notes;}catch(e){supplierNotes=[e.message];}}
+ return {revision,docs,supplierNotes};
 }
 export const linkedMenuAccess=(profile,can,origin)=>menuOriginAllowed(origin)&&!!profile&&can(profile,'eventSheets','edit')&&(profile.role==='Admin'||profile.policyRole==='Admin'||profile.policyRole==='Planner'||profile.planningRole==='Planner'||profile.planningRole==='OPM');
 export function filterMenuEvents(events,query){const q=String(query||'').trim().toLowerCase();return events.filter(e=>[e.no,e.title,e.venue,e.date,e.planner].join(' ').toLowerCase().includes(q));}
@@ -227,11 +230,13 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
  function showDocument(doc){previewTitle.textContent=doc.title;preview.srcdoc=doc.markup.replace(/<button id="print-(?:event-sheet|seating)">[^<]*<\/button>/g,'');}
  async function loadQueue(){
   clearQueue();const id=select.value,token=queueEpoch;if(!id||!active())return;
-  try{const data=await readQueueDocuments(call,id);if(!active()||token!==queueEpoch||select.value!==id)return;
+  try{const data=await readQueueDocuments(call,id,can(getProfile(),'orders')&&can(getProfile(),'word'));if(!active()||token!==queueEpoch||select.value!==id)return;
    queueId=id;queueRevision=data.revision;queue.hidden=false;queueList.append(el('h3','Event documents'));
    const head=el('div','Document / Print Qty');head.className='event-print-queue-heading';queueList.append(head);
-   for(const doc of data.docs){const row=el('div');row.className='event-print-queue-row';const checked=el('input');checked.type='checkbox';checked.setAttribute('aria-label','Select '+doc.title);const label=el('button',doc.title);label.type='button';label.className='secondary';const qty=el('input');qty.type='number';qty.min='1';qty.max='100';qty.step='1';qty.value='1';qty.setAttribute('aria-label',doc.title+' print quantity');row.append(checked,label,qty);queueList.append(row);queueRows.push({doc,checked,qty});checked.onchange=updateQueue;label.onclick=()=>showDocument(doc);}
+   let supplierHeading=false;
+   for(const doc of data.docs){if(doc.kind==='supplier'&&!supplierHeading){queueList.append(el('h3','Supplier Purchase Orders'));supplierHeading=true;}const row=el('div');row.className='event-print-queue-row';const checked=el('input');checked.type='checkbox';checked.setAttribute('aria-label','Select '+doc.title);const label=el('button',doc.title);label.type='button';label.className='secondary';const qty=el('input');qty.type='number';qty.min='1';qty.max='100';qty.step='1';qty.value='1';qty.setAttribute('aria-label',doc.title+' print quantity');row.append(checked,label,qty);queueList.append(row);queueRows.push({doc,checked,qty});checked.onchange=updateQueue;label.onclick=()=>showDocument(doc);}
    if(!data.docs.some(x=>x.id==='floor'))queueList.append(el('small','Floor Plan — no saved layout.'));
+   if(can(getProfile(),'orders')&&can(getProfile(),'word')){if(!supplierHeading)queueList.append(el('h3','Supplier Purchase Orders'),el('small','No available saved external supplier POs.'));for(const note of data.supplierNotes||[])queueList.append(el('small',note));}
    showDocument(data.docs[0]);updateQueue();
    const menus=el('section');menus.className='event-print-menu-list';menus.append(el('h3','Menu Cards & Labels'));queueList.append(menus);
    try{
@@ -256,9 +261,10 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
   const token=queueEpoch,id=queueId,revision=queueRevision,popups=[];
   try{
    for(const row of chosen){const n=printQueueCopies(row.qty.value);const popup=w.open('','_blank');if(!popup)throw Error('Allow pop-ups to open the selected print previews.');popup.opener=null;popups.push({id:row.doc.id,n,popup});}
-   batch.disabled=true;const fresh=await readQueueDocuments(call,id);
+   batch.disabled=true;const fresh=await readQueueDocuments(call,id,can(getProfile(),'orders')&&can(getProfile(),'word'));
    if(!active()||token!==queueEpoch||select.value!==id||fresh.revision!==revision)throw Error('Event selection or saved revision changed. Reload before printing.');
-   for(const item of popups){const doc=fresh.docs.find(x=>x.id===item.id);if(!doc||doc.markup!==chosen.find(r=>r.doc.id===item.id)?.doc.markup)throw Error('Selected document changed. Reload before printing.');installDocumentToolbar(item.popup,repeatSavedDocument(doc.markup,item.n),{seating:doc.seating});}
+   for(const item of popups){const doc=fresh.docs.find(x=>x.id===item.id),original=chosen.find(r=>r.doc.id===item.id)?.doc;if(!doc||doc.markup!==original?.markup||JSON.stringify(doc.word)!==JSON.stringify(original?.word))throw Error('Selected document changed. Reload before printing.');}
+   for(const item of popups){const doc=fresh.docs.find(x=>x.id===item.id);installDocumentToolbar(item.popup,repeatSavedDocument(doc.markup,item.n),{seating:doc.seating,supplier:doc.kind==='supplier',word:doc.kind==='supplier'?false:true,downloadWord:doc.word&&doc.kind==='supplier'?async()=>{const profile=getProfile();if(!active()||!can(profile,'word')||!can(profile,'orders'))throw Error('Sign in with purchase order access again.');const response=await w.fetch(doc.word.path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':profile?.csrf||''},body:JSON.stringify(doc.word.fields)});if(!response.ok||!String(response.headers.get('Content-Type')).includes('wordprocessingml.document'))throw Error('Supplier Word export unavailable. Review the saved order.');const blob=await response.blob();const filename=/filename="([^"]+\.docx)"/.exec(response.headers.get('Content-Disposition')||'')?.[1]||doc.title+'.docx';return {blob,filename};}:null});}
    queueStatus.textContent='Print previews opened. Use Print, Save PDF or Word in each preview.';
   }catch(e){for(const item of popups)item.popup.close();queueStatus.textContent=e.message;}finally{if(token===queueEpoch)batch.disabled=false;}
  };
