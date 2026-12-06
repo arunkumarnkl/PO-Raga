@@ -1,6 +1,6 @@
 // Routine save feedback. No database writes or approval logic in this module.
 let lastAction=null,lastRoot=null,audio=null,lastTone=0;
-const timers=new WeakMap();
+const timers=new WeakMap(),notices=new WeakMap();
 const isSaveButton=n=>n?.matches?.('button,input[type="submit"]')&&/\bsave\b|\bapply\b|\bupdate\b|\bcreate\b/i.test(n.textContent||n.value||"");
 const remember=e=>{
  const path=e.composedPath?.()||[];
@@ -12,7 +12,7 @@ const remember=e=>{
 if(typeof document!=="undefined"){document.addEventListener("pointerdown",remember,true);document.addEventListener("keydown",remember,true);}
 export function routineSaveMessage(message){
  const s=String(message||"").trim();
- if(!s||/\||\b(?:failed|failure|error|unable|unsaved|not saved|not updated|not approved|could not|cannot|retry|review|warning|must|please|awaiting|incomplete|conflict|remain unsaved|before|sign in|signed out)\b/i.test(s))return false;
+ if(!s||/\||\b(?:but|failed|failure|error|unable|unsaved|not saved|not updated|not approved|could not|cannot|retry|review|warning|must|please|awaiting|incomplete|conflict|remain unsaved|before|sign in|signed out)\b/i.test(s))return false;
  return /^(?:saved|deleted|restored|imported|sent)(?:[.! ]|$)/i.test(s)||/\b(?:saved|updated|created|added|restored|deleted|imported|sent)\b[.!]?(?:\s*(?:·\s*(?:revision|D1 revision)\b[^|]*|for\s+[^|]+|to\s+live\s+D1[^|]*|\.\s*GitHub JSON publishes automatically\.?))?$/i.test(s)||/\bsaved\b.*\b(?:D1 revision|GitHub JSON publishes automatically)\b/i.test(s);
 }
 export function saveTone(){
@@ -26,6 +26,7 @@ export function saveNotice(status,{state="Saved",anchor=null,auto=false}={}){
  if(!button)button=[...(scope.querySelectorAll?.("button,input[type=submit]")||[])].find(n=>isSaveButton(n)&&visible(n));
  let note=status;
  if(button){note=button.parentElement.querySelector(":scope > .raga-save-notice");if(!note){note=document.createElement("span");note.className="raga-save-notice";button.after(note);}if(note!==status)status.textContent="";}
+ notices.set(status,note);
  const old=timers.get(note);if(old)clearTimeout(old);
  note.setAttribute("role","status");note.setAttribute("aria-live","polite");
  note.hidden=false;note.textContent=state==="Saved"?"✓ Saved":state;
@@ -40,7 +41,7 @@ export function errorMessage(message){
 export function errorPopup(message,status=null){
  const detail=String(message?.message||message||"Unable to complete the action.").trim();
  if(!detail||typeof document==="undefined")return;
- if(status){status.textContent="";}
+ if(status){const note=notices.get(status);if(note){clearTimeout(timers.get(note));note.textContent="";if(note!==status)note.remove();notices.delete(status);}status.textContent="";}
  if((errorDialog?.open&&currentError===detail)||errorQueue.includes(detail))return;
  errorQueue.push(detail);
  if(errorDialog?.open)return;
