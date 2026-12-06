@@ -1,3 +1,4 @@
+import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {cclgSessionSettings} from "./cclg-engine.mjs";
 import {quantityCellState,paintQuantityCell} from "./quantity-cell.mjs";
 import {mountSupplierQuotes,reviewedDelivery,cclgDeliveryKey} from "./cclg-supplier-quote.mjs";
@@ -410,7 +411,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     try{const line={extraId:x.extraId,extraRevision:x.revision,category:x.category,name:x.name,qty:Number(value("qty")),unit:value("unit"),hall:value("hall"),source:value("source")};
      if(x.status!=="Confirmed"&&!confirm("This extra is provisional. Add it to the PO draft for review?"))return;
      order.customLines=cleanFinanceCustomLines([...order.customLines,line],kind);render();
-    }catch(e){status.textContent=e.message;}return;
+    }catch(e){errorPopup(e,status);}return;
    }
    if(t.hasAttribute("data-remove-finance")){if(!event.cclg?.finalised){order.customLines=order.customLines.filter(l=>l.extraId!==t.dataset.removeFinance);render();}return;}
    if(!valid())return;
@@ -479,7 +480,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     }
     if(await save(cleanOrder(payload,kind))===false)status.textContent="Unable to save. Reopen the order and try again.";
     else {order.deliveries=payload.deliveries;order.finalised=payload.finalised;order.linkedGlassSkus=payload.linkedGlassSkus;}
-   }catch(e){status.textContent=e.message;}
+   }catch(e){errorPopup(e,status);}
    finally{busy=false;t.disabled=false;}
   };
   if(focus)root.querySelector(focus)?.focus({preventScroll:true});
