@@ -70,6 +70,7 @@ export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="una
   if(seen.has(key))continue;seen.add(key);
   const existing=rows.filter(r=>norm(r.session)===norm(c.session)&&(!r.hall||norm(r.hall)===norm(hall))&&[norm(c.course),norm(c.course)+" service"].includes(norm(r.activity)));
   if(existing.length===1&&existing[0].start===c.start)continue;
+  if(/^(single menu|general|buffet)$/i.test(c.course)&&rows.some(r=>mealServiceMatches(r,c.session)&&r.start===c.start))continue;
   const conflict=existing.length>0||courses.some(x=>norm(x.session)===norm(c.session)&&norm(x.course)===norm(c.course)&&x.start!==c.start);
   if(conflict)warnings.push("Review different course timings: "+c.session+" / "+c.course);
   rows.push({start:c.start,end:"",activity:c.course+" service",session:c.session,hall,team:"",source:courseSource,...(conflict?{review:true}:{})});
