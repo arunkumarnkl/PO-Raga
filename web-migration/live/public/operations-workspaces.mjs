@@ -572,8 +572,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   out+='<section class="ops-work-panel"><h3>Meal sessions / serving information</h3>'+table(["Meal","Guests","Hall","Serving style"],rows)+'</section>';
   if(sheet?.status==="Final"){
    const dishRows=Array.isArray(menus)?menus.map(m=>'<tr><td>'+esc(m.session||"")+'</td><td>'+esc(m.course||"")+'</td><td>'+esc(m.time||"")+'</td><td>'+esc(m.servingType||"")+'</td><td>'+esc(Array.isArray(m.dishes)?m.dishes.join(", "):m.dishes||"")+'</td></tr>'):[];
-   out+='<section class="ops-work-panel"><h3>Confirmed Menu · Course-wise</h3>'+table(["Session","Course","Time","Serving","Dishes"],dishRows)+
-    (sheet.menuReview?.approvalStatus==="Final"?eventMenuSummaryMarkup(sheet.menuReview,sheet.revision,state.eventId):'<p>Legacy event: approved allergen snapshot unavailable. Verify against the approved Menu Studio record before service.</p>')+'</section>';
+   const approved=sheet.menuReview?.locked===true&&sheet.menuReview?.approvalStatus==="Final"&&eventMenuSummary(sheet.menuReview,sheet.revision).state==="draft";
+   out+='<section class="ops-work-panel"><h3>Confirmed Food Menu &amp; Allergens</h3>'+
+    (approved?eventMenuSummaryMarkup(sheet.menuReview,sheet.revision,state.eventId):table(["Session","Course","Time","Serving","Dishes"],dishRows)+'<p class="ops-warning">Legacy event: approved allergen snapshot unavailable. The source course list is not an allergen declaration. Verify against the approved Menu Studio record before service.</p>')+
+    (sheet.data?.specialRequests?'<h4>Chef / dietary instructions &amp; special requests</h4><p class="ops-kitchen-special-requests">'+esc(sheet.data.specialRequests)+'</p>':'')+'</section>';
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
   out+='<section class="ops-work-panel" data-current-allergen-controls data-allergen-department="Kitchen"></section>';
