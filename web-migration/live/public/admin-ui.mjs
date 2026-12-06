@@ -261,6 +261,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  function displayRow(dataset,record,index){
   if(dataset==="recipe")return {key:index,description:String(record[0])+" · "+record[1],detail:record.filter((v,i)=>i>1&&Number(v)>0).length+" ingredients"};
   const header=currentEditor.headers,lookup=Object.fromEntries(header.map((name,i)=>[name,record[i]??""]));
+  if(dataset==="po_supplier_prices"){const iid=String(lookup.ingredient_id||"").replace(/\.0+$/,"");return {key:lookup.Source||"",description:currentEditor.ingredientNames?.[iid]||"Unmatched product",detail:[lookup.net_price,lookup.price_basis].filter(Boolean).join(" · ")};}
   const key=lookup.id??lookup.rule_id??lookup.code??lookup.Setting??(index+1);
   const name=lookup.item??lookup.name??lookup.vendor_name??lookup.category??lookup.Source??lookup.recipe_name??lookup.Setting??"Item";
   return {key,description:String(name),detail:shortText(lookup.formula??lookup.service??lookup.address??lookup.category??lookup.Source??"",75)};
@@ -544,7 +545,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
       f.input.maxLength=2000;f.input.placeholder="orders@example.com; ops@example.com";f.input.setAttribute("aria-label","PO mail group");
       f.label.append(el("small","Separate To addresses with commas or semicolons."));
      }
-     const choices=name==="team_status"?["Active","Inactive"]:(m.dataset==="ingredients"&&name==="category")?
+     const choices=m.dataset==="po_supplier_prices"&&name==="ingredient_id"?Object.keys(m.ingredientNames||{}):name==="team_status"?["Active","Inactive"]:(m.dataset==="ingredients"&&name==="category")?
       [...new Set([...m.rows.map(record=>record[m.headers.indexOf("category")]),...(ref?.category?[ref.category]:[])].filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
       (["ingredients","po_supplier_prices"].includes(m.dataset)&&name==="price_basis")?["Single","Pack"]:
       name==="Source"&&m.dataset==="po_supplier_prices"?["Champers","Majestics","Unit"]:(m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:null;
@@ -552,7 +553,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
       const select=el("select");
       if(m.dataset==="ingredients"&&name==="Source")select.setAttribute("aria-label","PO source (separate)");
       if(name==="price_basis")f.label.firstChild.textContent="Price is per";
-      for(const choice of choices)select.append(new Option(name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):name==="Source"&&choice==="Supplier"?"Champers":name==="Source"&&choice==="Unit"?"Raga-Unit":choice,choice));
+      for(const choice of choices)select.append(new Option(m.dataset==="po_supplier_prices"&&name==="ingredient_id"?(m.ingredientNames?.[choice]||"Unmatched product"):name==="price_basis"?(choice==="Single"?"Single bottle / item":"Pack / case"):name==="Source"&&choice==="Supplier"?"Champers":name==="Source"&&choice==="Unit"?"Raga-Unit":choice,choice));
       if(m.dataset==="ingredients"&&isNew&&(name==="category"||name==="Source")){
        select.prepend(new Option(name==="Source"?"Choose PO source":"Choose a product category",""));select.required=true;
       }
