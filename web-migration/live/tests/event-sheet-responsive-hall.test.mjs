@@ -18,27 +18,24 @@ const event={id:'test',hall:'Default Hall',sessions,eventType:'Wedding'};
 const data={eventInfo:{sessions},hallSetup:[{session:'Dinner',hall:'Hall B',layout:'Round tables',tables:22,notes:'Keep entrance clear'},{session:'Breakfast',hall:'Old Hall',notes:'Saved old setup'},{session:'Lunch',hall:'Hall A',equipment:'Tray stand'},{session:'Lunch',hall:'Hall A',notes:'Extra setup'}],approvedDrinksPackages:[{name:'Gold',sessions:['Dinner'],items:[{group:'Wine',label:'Merlot'}]},{name:'Standard Soft',sessions:['Lunch'],items:[{group:'Soft Drinks',label:'Coke'}]}]};
 const html=eventSheetLogistics(event,data,{});
 const hall=html.slice(html.indexOf('Hall Setup &amp; Venue Instructions'),html.indexOf('Suppliers, Bookings &amp; Delivery Plan'));
-const group=name=>{
- const index=hall.indexOf('data-hall-group="'+name+'"');
- const next=hall.indexOf('<section class="ops-hall-meal"',index+1);
- assert.ok(index>=0,'Missing meal: '+name);
- return hall.slice(index,next<0?undefined:next);
-};
-test('planning meal headings retain order, halls and guest counts',()=>{
- assert.ok(hall.indexOf('data-hall-group="Lunch"')<hall.indexOf('data-hall-group="Dinner"'));
- assert.ok(group('Lunch').includes('140 guests'));assert.ok(group('Dinner').includes('Hall B'));
+test('hall-first setup renders both separate tables with saved notes and actual meal allocations',()=>{
+ assert.ok(hall.includes('Setup Instructions'));
+ assert.ok(hall.includes('Bar Setup &amp; Drinks Instructions'));
+ for(const name of ['Hall A','Hall B','Old Hall','Lunch','Dinner','Breakfast'])assert.ok(hall.includes(name));
+ assert.ok(hall.includes('Keep entrance clear'));assert.ok(hall.includes('Saved old setup'));
+ assert.ok(hall.includes('Tray stand'));assert.ok(hall.includes('Extra setup'));
+ assert.ok(hall.includes('Coke'));assert.ok(hall.includes('Merlot'));
+ assert.equal((hall.match(/Standard Soft/g)||[]).length,1);
+ assert.equal((hall.match(/data-hall-row=/g)||[]).length,4);
+ assert.equal((hall.match(/data-bar-row=/g)||[]).length,4);
 });
-test('venue, table and bar groups and session-specific selected drinks',()=>{
- for(const label of ['Venue Setup','Table Setup','Bar Setup'])assert.ok(group('Lunch').includes(label));
- assert.ok(group('Lunch').includes('Coke'));assert.ok(!group('Lunch').includes('Merlot'));
- assert.ok(group('Dinner').includes('Merlot'));assert.ok(!group('Dinner').includes('Coke'));
- assert.equal((group('Lunch').match(/Standard Soft/g)||[]).length,1);
-});
-test('unlinked saved setup remains visible and no missing session setup is invented',()=>{
- assert.ok(group('Breakfast').includes('Saved old setup'));assert.ok(group('Breakfast').includes('Previous / unlinked session'));
+test('blank setup is available for actual meal sessions only',()=>{
  const empty=eventSheetLogistics(event,{eventInfo:{sessions},hallSetup:[]},{});
- for(const name of ['Lunch','Dinner'])assert.ok(empty.includes('data-hall-group="'+name+'"'));
- assert.ok(eventSheetLogistics({id:'empty',sessions:[],hall:''},{eventInfo:{sessions:[]},hallSetup:[]},{}).includes('data-hall-group=""'));
+ const setup=empty.slice(empty.indexOf('Hall Setup &amp; Venue Instructions'),empty.indexOf('Suppliers, Bookings &amp; Delivery Plan'));
+ assert.equal((setup.match(/data-hall-row=/g)||[]).length,2);
+ assert.ok(setup.includes('Hall A'));assert.ok(setup.includes('Hall B'));
+ assert.ok(!setup.includes('Breakfast'));
+ assert.ok(!setup.includes('Default Hall'));
 });
 test('removing the selected row preserves other saved entries, including layout-only data',()=>{
  const row=(id,fields)=>({dataset:{hallRow:id},querySelector(sel){const name=sel.match(/\[name="([^"]+)"\]/)?.[1];return {value:fields[name]??''};}});
