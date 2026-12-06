@@ -138,7 +138,7 @@ body.lab-staging-proof-print #raga-single-print-root{display:block!important;pos
 #po-raga-lab:has(#lab-workspace[data-studio-view]:not([data-studio-view=""]))>header{position:static!important;flex:none;padding:6px 10px!important;max-height:32dvh;overflow:auto}
 #lab-canvas-tools:not([hidden]){display:flex;flex:none;align-items:center;gap:5px;background:white;border-bottom:1px solid #ccc;padding:4px 10px;font-size:12px}#lab-canvas-tools strong{margin-right:auto}#lab-canvas-tools button{border:1px solid #aaa;border-radius:4px;padding:3px 8px;background:#fff;color:#111;white-space:nowrap}#lab-canvas-tools[hidden],#lab-original-theme-gallery[hidden]{display:none!important}
 #lab-workspace[data-studio-view]:not([data-studio-view=""]){flex:1;min-height:0;height:auto!important;align-items:stretch!important;overflow:hidden;gap:0!important}
-#lab-workspace[data-studio-view="style"]{grid-template-columns:minmax(225px,25fr) minmax(0,50fr) minmax(205px,25fr)!important;grid-template-areas:"editor canvas gallery"}
+#lab-workspace[data-studio-view="style"]{grid-template-columns:minmax(0,20fr) minmax(0,65fr) minmax(0,15fr)!important;grid-template-areas:"editor canvas gallery"}
 #lab-workspace[data-studio-view="print"]{grid-template-columns:minmax(0,78fr) minmax(245px,22fr)!important;grid-template-areas:"canvas editor"}
 #lab-workspace[data-studio-view="review"]{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"canvas"}
 #lab-workspace[data-studio-view]:not([data-studio-view=""]) #po-raga-lab-output{grid-area:canvas;align-items:center!important;justify-content:flex-start;max-height:none!important;height:auto!important;min-height:0;overflow:auto!important;background:#f1f1f1!important;padding:12px!important}
@@ -147,6 +147,21 @@ body.lab-staging-proof-print #raga-single-print-root{display:block!important;pos
 #lab-original-theme-gallery h2{font-size:14px;font-weight:700;margin:0 0 4px}.lab-theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.lab-theme-choice{min-width:0;text-align:left;border:1px solid #ccc;border-radius:5px;padding:4px;background:white;color:#111;display:grid;gap:3px;font-size:11px}.lab-theme-choice[aria-pressed=true]{outline:2px solid #333}.lab-theme-choice strong{overflow-wrap:anywhere}.lab-theme-choice small{color:#555}.lab-theme-sample{display:grid;place-items:center;background:white;border-width:2px;height:40px;font:700 12px Georgia,serif}
 #lab-workspace[data-studio-view]:not([data-studio-view=""])[data-expanded=yes]{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"canvas"}#lab-workspace[data-expanded=yes] #lab-editor,#lab-workspace[data-expanded=yes] #lab-original-theme-gallery{display:none!important}
 @media(max-width:850px){#lab-workspace[data-studio-view="style"]{grid-template-columns:minmax(190px,33fr) minmax(0,67fr)!important;grid-template-areas:"editor canvas"}#lab-workspace[data-studio-view="style"] #lab-original-theme-gallery{display:none!important}#lab-workspace[data-studio-view="style"][data-expanded=yes]{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"canvas"}#lab-workspace[data-studio-view="print"]{grid-template-columns:minmax(0,65fr) minmax(180px,35fr)!important}}
+}
+
+@media screen{
+#lab-workspace[data-studio-view="style"] #po-raga-lab-output{justify-content:center;overflow:hidden!important;box-sizing:border-box}
+#lab-workspace[data-studio-view="style"] #paper-render-target{flex:none;margin:0!important}
+#lab-workspace[data-studio-view="style"] #paper-render-target>.print-sheet[data-lab-page-inactive]{display:none!important}
+#lab-original-theme-gallery .lab-theme-grid{grid-template-columns:minmax(0,1fr);gap:4px}
+#lab-original-theme-gallery .lab-theme-choice{padding:4px;gap:2px;text-align:center}
+#lab-original-theme-gallery .lab-theme-sample{height:auto;min-height:24px;border:0!important;line-height:1.25;background:transparent}
+#lab-original-theme-gallery .lab-theme-choice strong{font-size:10px}
+#lab-original-theme-gallery .lab-theme-choice small{display:none}
+#lab-original-theme-gallery input,#lab-original-theme-gallery textarea,#lab-original-theme-gallery button{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal}
+#lab-original-theme-gallery textarea{width:100%}
+#lab-workspace[data-studio-view="style"] #lab-editor,#lab-original-theme-gallery{overflow-y:auto!important;overflow-x:hidden!important}
+@media(max-width:850px){#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]){grid-template-columns:minmax(0,27fr) minmax(0,50fr) minmax(0,23fr)!important;grid-template-areas:"editor canvas gallery"}#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]) #lab-original-theme-gallery:not([hidden]){display:block!important}}
 }
 
 /* Compact personalisation controls, scoped to Print Studio's left rail. */
