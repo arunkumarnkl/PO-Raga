@@ -36,7 +36,7 @@ function hallBooking(s,v,k){
   if(k==="Linen"){const st=p.facilities.find(x=>x.name==="Linen")?.status;return st==="Provided"?"Not required":st==="Not provided"?"To assign":"Check availability";}
   if(k==="Furniture"){const st=p.facilities.find(x=>x.name==="Furniture")?.status;return st==="Provided"?"Not required":st==="Not provided"?"To assign":"Check availability";}
   if(k==="CCG"){
-    if(p.cclgToOrder)return "To assign";
+    if(p.cclgToOrder||/^(dry hire|limited availability|linen only|only linen)$/i.test(String(v?.hire||p.hire||"").trim()))return "To assign";
     const relevant=p.facilities.filter(x=>["CCLG","Cutlery","Crockery","Glassware","Ramekins","Jugs"].includes(x.name));
     if(v?.hire==="Limited Availability"||relevant.some(x=>["Limited","Not provided"].includes(x.status)))return "Check availability";
     return (v?.hire==="Full Hire"||relevant.some(x=>x.name==="CCLG"&&x.status==="Provided"))?"Not required":"Check availability";
