@@ -595,3 +595,5 @@
  .ops-menu-course-card>.ops-work-actions{padding:4px 8px}
  @media(max-width:650px){.ops-menu-course-card .ops-menu-add-dish{grid-template-columns:minmax(0,1fr) auto}.ops-menu-course-card .ops-menu-add-dish input{grid-column:1/-1}}
 }
+
+.ops-hall-note-table{border:1px solid var(--line,#a894c7);margin:6px 0;min-width:0}.ops-hall-note-table h4{background:var(--review-accent,#45246e);color:#fff;margin:0;padding:8px 10px;font-weight:700}.ops-hall-note-table h5{background:#e5dcf0;color:#281743;margin:0;padding:6px 10px}.ops-hall-note-row{display:grid;grid-template-columns:minmax(90px,23%) minmax(0,1fr);border-top:1px solid #d2cadb}.ops-hall-note-meal{display:flex;align-items:center;justify-content:center;text-align:center;background:#f4f0f8;color:#281743;font-weight:600;padding:8px;border-right:1px solid #d2cadb}.ops-hall-note-entry{min-width:0;padding:3px}.ops-hall-note-entry textarea{width:100%;min-height:42px;resize:vertical;color:#111827!important;background:#fff!important;border:0!important;box-sizing:border-box}.ops-hall-note-entry details{font-size:11px}.ops-hall-note-entry .ops-drinks-session{margin:2px;padding:3px}
