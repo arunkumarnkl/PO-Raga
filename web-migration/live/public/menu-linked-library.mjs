@@ -109,7 +109,8 @@ export function printPresentationDraft(base,input){
   const plan=Object.hasOwn(other,'draftPrintFormats')?{draftPrintFormats:other.draftPrintFormats,draftTagCopies:other.draftTagCopies||{}}:{};
   return {...item,...plan,...(Object.hasOwn(other,'printText')?{printText:other.printText}:{})};
  });
- return normalizeSavedDraft({sourceRevision:original.sourceRevision,snapshot:{...original.snapshot,items},designs:input.designs});
+ const sessions=original.snapshot.sessions.map(meal=>{const edit=input.snapshot.sessions?.find(x=>x.id===meal.id);return typeof edit?.printHeading==='string'?{...meal,printHeading:edit.printHeading}:meal;});
+ return normalizeSavedDraft({sourceRevision:original.sourceRevision,snapshot:{...original.snapshot,sessions,items},designs:input.designs});
 }
 // Image bytes travel only through the authorised parent and isolated preview.
 const logoPath=id=>'/api/ops/menu/event-logo?eventId='+encodeURIComponent(id);
