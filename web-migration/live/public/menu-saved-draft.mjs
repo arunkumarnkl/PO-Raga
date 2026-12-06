@@ -11,7 +11,7 @@ const font=one('font-serif','font-cormorant','font-script','font-montserrat','fo
 const casing=one('title','upper','sentence','lower','original');
 const plain=v=>typeof v==='string'&&v.length<=180&&!/[<>\x00-\x1f]/.test(v);
 const rules={titleFont:font,bodyFont:font,textColor:color,accentColor:color,bgColor:color,borderColor:color,foldTagsDividerColor:color,
- titleFontSize:num(10,72),dishNameFontSize:num(10,72),descFontSize:num(10,72),allergenFontSize:num(10,72),autoFitText:bool,showDescription:bool,showMenuHeading:bool,showEventDate:bool,
+ titleFontSize:num(10,72),dishNameFontSize:num(10,72),descFontSize:num(10,72),allergenFontSize:num(10,72),autoFitText:bool,showDescription:bool,showMenuHeading:bool,showEventDate:bool,printWelcomeOverride:bool,
  dishTextCase:casing,descriptionTextCase:casing,allergenTextCase:casing,borderStyle:one('double','solid','dashed','triple','none'),borderWidth:num(.2,5),borderOutsetCm:num(.2,.5),
  logoWidth:num(20,400),a4LogoWidth:num(20,400),halfLogoWidth:num(20,400),canapeLogoWidth:num(20,400),coupleLogoWidth:num(20,400),showCoupleLogo:bool,coupleOffsetX:num(-250,250),coupleOffsetY:num(-250,250),coupleLogoRef:v=>typeof v==='string'&&(v===''||/^[a-f0-9]{64}$/.test(v)),
  halfTitleTop:num(0,150),halfVenueBottom:num(0,500),foldTagsPanelInsetMm:num(1,8),foldTagsDividerWidthMm:num(.2,2),foldTagsLogoWidth:num(20,120),liveTitle:plain};
@@ -44,6 +44,7 @@ export function draftDesigns(designs){
    if(valid(value))clean[key]=value;
   }
   for(const key of ['printEventTitle','menuHeading','tableMenuHeading','clientCoupleTitle','clientWelcomeMessage'])if(plain(designs[fmt][key]))clean[key]=designs[fmt][key];
+  if(typeof designs[fmt].clientWelcomeMessage==='string'&&designs[fmt].clientWelcomeMessage.length<=1800&&!/[<>\x00-\x08\x0b\x0c\x0e-\x1f]/.test(designs[fmt].clientWelcomeMessage))clean.clientWelcomeMessage=designs[fmt].clientWelcomeMessage;
   if(one('none','fine-line','corner-flourish','art-deco','botanical','ai-hires')(designs[fmt].frameMotif))clean.frameMotif=designs[fmt].frameMotif;
   if(AI_ART_FORMATS.includes(fmt)){const ref=designs[fmt].aiBorderRef;if(typeof ref==='string'&&/^[a-f0-9]{64}$/.test(ref))clean.aiBorderRef=ref;else if(validFramePng(designs[fmt].aiBorderImage))clean.aiBorderImage=designs[fmt].aiBorderImage;if(num(3,9)(designs[fmt].aiFrameBandMm))clean.aiFrameBandMm=designs[fmt].aiFrameBandMm;}
   result[fmt]=clean;
