@@ -1107,7 +1107,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(method==="GET"){
     try{
      const recover=u.searchParams.get('recover')==='1';
-     if(u.searchParams.get('working')==='1')return reply({...await readEditableMenuDraft(db,eventId,sheet,{recover}),workingPrintReady:productionPrintEnabled(u.origin,env)});
+     if(u.searchParams.get('working')==='1')return reply({...await readEditableMenuDraft(db,eventId,sheet,{recover}),workingPrintReady:productionPrintEnabled(u.origin,env),hostWelcomeNote:String(JSON.parse(sheet.payload||"{}").welcomeNote||"").slice(0,1800)});
      const locked=lockedSummary(JSON.parse(sheet.payload||"{}"),sheet);return reply(locked||await readMenuDraft(db,eventId,sheet.revision,{recover}));
     }
     catch(e){if(e.message==="MENU_DRAFT_RECORD_PROTECTED")return fail(e.message,409);throw e;}
