@@ -1,3 +1,4 @@
+import {saveNotice,errorPopup} from "./save-notice.mjs";
 // Supplier price import. Files are parsed in the browser; only confirmed rows are sent.
 export const PRICE_FIELDS={
  id:["Ingredient ID","ingredient id","item id","product id","ragasaan id","id"],
@@ -202,7 +203,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
    if(request!==version)return;
    rows=imported;header.value=String(guessPriceHeader(rows)+1);
    header.disabled=false;renderMapping();setStatus("Check the detected header row and column matches.");
-  }catch(e){if(request===version)setStatus(e.message);}
+  }catch(e){if(request===version)errorPopup(e,status);}
  }
  file.addEventListener("change",async()=>{
   const request=++version;
@@ -214,7 +215,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
    if(request!==version)return;
    workbook=loaded;workbook.names.forEach((name,i)=>sheet.append(new Option(name,String(i))));
    sheet.disabled=workbook.names.length===1;await readSheet();
-  }catch(e){if(request===version)setStatus(e.message);}
+  }catch(e){if(request===version)errorPopup(e,status);}
  });
  sheet.addEventListener("change",readSheet);
  header.addEventListener("change",renderMapping);
@@ -300,7 +301,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
   try{
    const out=await call("/api/admin/studio/master/po_supplier_prices","POST",{operation:"price-import",rows:chosen,expectedRevision:previewRevision});
    await onSaved();invalidate();
-   setStatus(out.updated+" supplier price"+(out.updated===1?"":"s")+" saved. Existing PO snapshots are unchanged.");
+   saveNotice(status);
   }catch(error){
    invalidate();await onSaved();
    setStatus(error.message+" Review the workbook again before retrying.");
