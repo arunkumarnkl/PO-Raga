@@ -13,6 +13,19 @@ export function repeatSavedDocument(markup,count){
  const body=match[1].replace(/<button id="print-(?:event-sheet|seating)">[^<]*<\/button>/g,'');
  return markup.replace(match[0],()=>'<body>'+Array.from({length:n},(_,i)=>'<div class="print-queue-copy"'+(i?' style="break-before:page"':'')+'>'+body+'</div>').join('')+'</body>');
 }
+export function combinedOperationalPrint(entries){
+ if(!entries.length)throw Error('Select at least one event or supplier document.');
+ const total=entries.reduce((n,x)=>n+printQueueCopies(x.copies),0);
+ if(total>200)throw Error('Select up to 200 document copies per batch.');
+ const parts=[];
+ for(const {doc,copies} of entries){
+  const markup=repeatSavedDocument(doc.markup,copies),match=markup.match(/<body>([\s\S]*)<\/body>/i);
+  if(!match)throw Error('Saved document body unavailable.');
+  const type=doc.kind==='supplier'?'document-supplier':doc.seating?'document-seating':'document-event';
+  parts.push('<div class="print-batch-document '+type+'">'+match[1]+'</div>');
+ }
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Ragasaan event print batch</title><style>body{font:11px Arial,sans-serif}</style><body>'+parts.join('')+'</body></html>';
+}
 async function readQueueDocuments(call,id,includeSuppliers=false){
  const saved=await call('/api/ops/event-sheet/'+encodeURIComponent(id));
  if(!saved.source||!saved.sheet?.revision||!saved.event)throw Error('Saved Event Sheet with Planner or Admin access required.');
@@ -223,11 +236,13 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  const previewTitle=el('h3','Document preview'),preview=el('iframe');preview.title='Saved event document preview';preview.setAttribute('sandbox','');preview.className='event-print-preview-frame';
  previewPane.append(previewTitle,preview);queueLayout.append(queueList,previewPane);
  const queueStatus=el('p');queueStatus.setAttribute('role','status');const actions=el('div');actions.className='ops-work-actions';
- const batch=el('button','Open selected print previews');batch.type='button';batch.disabled=true;actions.append(batch,queueStatus);
+ const batch=el('button','Prepare selected documents');batch.type='button';batch.disabled=true;const nextMenu=el('button','Open next menu format');nextMenu.type='button';nextMenu.hidden=true;const cancelBatch=el('button','Clear batch');cancelBatch.type='button';cancelBatch.hidden=true;actions.append(batch,nextMenu,cancelBatch,queueStatus);
  queue.append(queueLayout,actions);
- let queueEpoch=0,queueRevision=0,queueId='',queueRows=[];
- function clearQueue(){queueEpoch++;queueRevision=0;queueId='';queueRows=[];queue.hidden=true;queueList.replaceChildren();preview.removeAttribute('srcdoc');batch.disabled=true;}
- function updateQueue(){batch.disabled=!queueRows.some(r=>r.checked.checked);queueStatus.textContent=queueRows.filter(r=>r.checked.checked).length+' documents selected';}
+ let queueEpoch=0,queueRevision=0,queueId='',queueRows=[],menuBatch=[],batchRunning=false;
+ function clearMenuBatch(){menuBatch=[];nextMenu.hidden=cancelBatch.hidden=true;}
+ function updateMenuBatch(){nextMenu.hidden=!menuBatch.length;cancelBatch.hidden=!menuBatch.length;nextMenu.textContent=menuBatch.length?'Open next: '+menuBatch[0].doc.title+' ('+menuBatch.length+' remaining)':'Open next menu format';}
+ function clearQueue(){clearMenuBatch();queueEpoch++;queueRevision=0;queueId='';queueRows=[];queue.hidden=true;queueList.replaceChildren();preview.removeAttribute('srcdoc');batch.disabled=true;}
+ function updateQueue(){batch.disabled=batchRunning||!queueRows.some(r=>r.checked.checked);queueStatus.textContent=queueRows.filter(r=>r.checked.checked).length+' documents selected';}
  function showDocument(doc){previewTitle.textContent=doc.title;preview.srcdoc=doc.markup.replace(/<button id="print-(?:event-sheet|seating)">[^<]*<\/button>/g,'');}
  async function loadQueue(){
   clearQueue();const id=select.value,token=queueEpoch;if(!id||!active()||designOnly)return;
@@ -248,26 +263,42 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
     if(!active()||token!==queueEpoch||select.value!==id)return;
     const labels={'half-a4':'Table Menu Card','a4':'A4 Menu','a4-live':'Live Station A4','a6-grid':'A6 Tags','a8-grid':'A8 Tags','foldtags-grid':'Fold Tags','canape-grid':'Canapé Labels'};
     for(const format of ['half-a4','a4','a4-live','a6-grid','a8-grid','foldtags-grid','canape-grid'].filter(f=>formatIds.includes(f))){
-     const row=el('div');row.className='event-print-menu-row';const b=el('button',labels[format]);b.type='button';b.className='secondary';const qty=el('input');qty.type='number';qty.min='1';qty.max='100';qty.step='1';qty.value='1';qty.setAttribute('aria-label',labels[format]+' print quantity');row.append(b,qty);menus.append(row);
+     const row=el('div');row.className='event-print-queue-row';const checked=el('input');checked.type='checkbox';checked.setAttribute('aria-label','Select '+labels[format]);const b=el('button',labels[format]);b.type='button';b.className='secondary';const qty=el('input');qty.type='number';qty.min='1';qty.max='100';qty.step='1';qty.value='1';qty.setAttribute('aria-label',labels[format]+' print quantity');row.append(checked,b,qty);menus.append(row);queueRows.push({doc:{id:'menu:'+format,title:labels[format],kind:'menu',format,revision:current.revision,menuRevision:current.menuRevision,locked:current.locked},checked,qty});checked.onchange=updateQueue;
      b.onclick=()=>{try{const n=printQueueCopies(qty.value);void launch(format,n);}catch(e){queueStatus.textContent=e.message;}};
     }
     if(!formatIds.length)menus.append(el('small','No printable formats assigned.'));
-    else menus.append(el('small','Select a format to open its original live print preview. Quantity applies to the complete format, including saved tag assignments.'));
+    else menus.append(el('small','Select formats for the batch, or click a name to open its preview. Menu formats use separate print dialogs to preserve paper and tray settings.'));updateQueue();
    }catch(e){if(token===queueEpoch&&active())menus.append(el('small',e.message));}
   }catch(e){if(token===queueEpoch&&active()){queue.hidden=false;queueList.append(el('p',e.message));queueStatus.textContent='Save or review the Event Sheet before printing.';}}
  }
+ cancelBatch.onclick=()=>{clearMenuBatch();queueStatus.textContent='Remaining menu batch cleared.';};
+ nextMenu.onclick=async()=>{
+  if(batchRunning||!active()||queueId!==select.value||!menuBatch.length||!close())return;
+  const item=menuBatch[0],id=queueId,token=queueEpoch;batchRunning=true;nextMenu.disabled=true;updateQueue();
+  try{const current=await loadPrintEvent(call,id);if(!active()||token!==queueEpoch||queueId!==id||current.revision!==item.doc.revision||current.menuRevision!==item.doc.menuRevision||current.locked!==item.doc.locked)throw Error('Saved menu changed. Refresh the event and prepare the batch again.');
+   const opened=await launch(item.doc.format,item.copies);
+   if(opened&&token===queueEpoch){menuBatch.shift();updateMenuBatch();queueStatus.textContent=menuBatch.length?'Preview opened. Print or save PDF, close the preview, then open the next menu format.':'Last menu preview opened. Complete printing in the native dialog.';}
+  }catch(e){clearMenuBatch();queueStatus.textContent=e.message;}finally{batchRunning=false;nextMenu.disabled=false;if(token===queueEpoch)updateQueue();}
+ };
  batch.onclick=async()=>{
-  if(!active()||queueId!==select.value)return;
+  if(batchRunning||!active()||queueId!==select.value||!close())return;
   const chosen=queueRows.filter(r=>r.checked.checked);if(!chosen.length)return;
-  const token=queueEpoch,id=queueId,revision=queueRevision,popups=[];
+  const token=queueEpoch,id=queueId,revision=queueRevision;let popup=null;
   try{
-   for(const row of chosen){const n=printQueueCopies(row.qty.value);const popup=w.open('','_blank');if(!popup)throw Error('Allow pop-ups to open the selected print previews.');popup.opener=null;popups.push({id:row.doc.id,n,popup});}
-   batch.disabled=true;const fresh=await readQueueDocuments(call,id,can(getProfile(),'orders')&&can(getProfile(),'word'));
+   const entries=chosen.map(r=>({doc:r.doc,copies:printQueueCopies(r.qty.value)}));
+   const operational=entries.filter(r=>r.doc.kind!=='menu'),menus=entries.filter(r=>r.doc.kind==='menu');
+   if(operational.length){popup=w.open('','_blank');if(!popup)throw Error('Allow pop-ups to open the combined document preview.');popup.opener=null;}
+   clearMenuBatch();batchRunning=true;updateQueue();
+   const fresh=await readQueueDocuments(call,id,can(getProfile(),'orders')&&can(getProfile(),'word'));
    if(!active()||token!==queueEpoch||select.value!==id||fresh.revision!==revision)throw Error('Event selection or saved revision changed. Reload before printing.');
-   for(const item of popups){const doc=fresh.docs.find(x=>x.id===item.id),original=chosen.find(r=>r.doc.id===item.id)?.doc;if(!doc||doc.markup!==original?.markup||JSON.stringify(doc.word)!==JSON.stringify(original?.word))throw Error('Selected document changed. Reload before printing.');}
-   for(const item of popups){const doc=fresh.docs.find(x=>x.id===item.id);installDocumentToolbar(item.popup,repeatSavedDocument(doc.markup,item.n),{seating:doc.seating,supplier:doc.kind==='supplier',word:doc.kind==='supplier'?false:true,downloadWord:doc.word&&doc.kind==='supplier'?async()=>{const profile=getProfile();if(!active()||!can(profile,'word')||!can(profile,'orders'))throw Error('Sign in with purchase order access again.');const response=await w.fetch(doc.word.path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':profile?.csrf||''},body:JSON.stringify(doc.word.fields)});if(!response.ok||!String(response.headers.get('Content-Type')).includes('wordprocessingml.document'))throw Error('Supplier Word export unavailable. Review the saved order.');const blob=await response.blob();const filename=/filename="([^"]+\.docx)"/.exec(response.headers.get('Content-Disposition')||'')?.[1]||doc.title+'.docx';return {blob,filename};}:null});}
-   queueStatus.textContent='Print previews opened. Use Print, Save PDF or Word in each preview.';
-  }catch(e){for(const item of popups)item.popup.close();queueStatus.textContent=e.message;}finally{if(token===queueEpoch)batch.disabled=false;}
+   for(const item of operational){const doc=fresh.docs.find(x=>x.id===item.doc.id);if(!doc||doc.markup!==item.doc.markup||JSON.stringify(doc.word)!==JSON.stringify(item.doc.word))throw Error('Selected document changed. Reload before printing.');}
+   if(menus.length){const current=await loadPrintEvent(call,id);if(!active()||token!==queueEpoch||menus.some(x=>current.revision!==x.doc.revision||current.menuRevision!==x.doc.menuRevision||current.locked!==x.doc.locked))throw Error('Saved menu changed. Refresh the event and prepare the batch again.');}
+   if(popup){
+    if(operational.length===1){const {doc,copies}=operational[0];installDocumentToolbar(popup,repeatSavedDocument(doc.markup,copies),{seating:doc.seating,supplier:doc.kind==='supplier',word:doc.kind!=='supplier',downloadWord:doc.word&&doc.kind==='supplier'?async()=>{const profile=getProfile();if(!active()||!can(profile,'word')||!can(profile,'orders'))throw Error('Sign in with purchase order access again.');const response=await w.fetch(doc.word.path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':profile?.csrf||''},body:JSON.stringify(doc.word.fields)});if(!response.ok||!String(response.headers.get('Content-Type')).includes('wordprocessingml.document'))throw Error('Supplier Word export unavailable. Review the saved order.');const blob=await response.blob();const filename=/filename="([^"]+\.docx)"/.exec(response.headers.get('Content-Disposition')||'')?.[1]||doc.title+'.docx';return {blob,filename};}:null});}
+    else installDocumentToolbar(popup,combinedOperationalPrint(operational),{word:false,logo:false});
+   }
+   menuBatch=menus;updateMenuBatch();queueStatus.textContent=(operational.length?'Event/PO print preview prepared. Print or save PDF there. ':'')+(menus.length?'Use Open next to review and print each selected menu format.':'');
+  }catch(e){popup?.close();clearMenuBatch();queueStatus.textContent=e.message;}finally{batchRunning=false;if(token===queueEpoch)batch.disabled=!queueRows.some(r=>r.checked.checked);}
  };
 
  const temporary=el('details');temporary.append(el('summary','Temporary menus · no Planning event'));
@@ -316,7 +347,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  function close(){const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return false;closer.click();if(mount.firstElementChild)return false;}return true;}
  function options(){const id=select.value;select.replaceChildren(el('option','Choose event…'));select.options[0].value='';for(const e of filterMenuEvents(events,search.value)){const opt=el('option',[e.no,e.date,e.venue,e.title].filter(Boolean).join(' · '));opt.value=e.id;select.append(opt);}select.value=[...select.options].some(o=>o.value===id)?id:'';open.disabled=!select.value;}
  async function refresh(requestedId=''){if(!close())return;clearQueue();tempCatalog=null;temporaryList.replaceChildren();tempDish.replaceChildren();temporary.open=false;tempTitle.value='';tempSearch.value='';const token=++epoch;events=[];search.value='';options();status.textContent='Loading assigned events…';if(!active())return;try{const r=await call('/api/ops/events');if(token!==epoch||!active())return;events=r.events||[];options();if(typeof requestedId==='string'&&requestedId){if(!events.some(e=>e.id===requestedId))throw Error('Requested event unavailable or not assigned.');select.value=requestedId;mount.dataset.eventId=requestedId;open.disabled=false;status.textContent=designOnly?'Open Styling & Graphics to edit this saved menu.':'Select a document to print.';if(!designOnly)await loadQueue();}else status.textContent=events.length?(designOnly?'Select an event to edit its design.':'Select an event to view its saved documents.'):'No assigned events found.';}catch(e){if(token===epoch)status.textContent=e.message;}}
- async function launch(initialFormat='',initialCopies=1){if(busy||!active()||!select.value||!close())return;const id=select.value,token=++epoch;busy=true;for(const n of [search,select,reload,open])n.disabled=true;status.textContent='Loading saved menu and design…';try{await launchEventPrint({call,id,w,mount,initialFormat,initialCopies,workspaceMode:designOnly?'style':'print',active:()=>active()&&epoch===token&&select.value===id});if(epoch===token)status.textContent=designOnly?'Current menu design loaded. Historical service snapshots remain unchanged.':'Saved menu print preview loaded. Edit designs in Menu Studio.';}catch(e){if(epoch===token)status.textContent=e.message;}finally{busy=false;for(const n of [search,select,reload])n.disabled=false;open.disabled=!select.value;}}
+ async function launch(initialFormat='',initialCopies=1){if(busy||!active()||!select.value||!close())return;const id=select.value,token=++epoch;busy=true;for(const n of [search,select,reload,open])n.disabled=true;status.textContent='Loading saved menu and design…';try{await launchEventPrint({call,id,w,mount,initialFormat,initialCopies,workspaceMode:designOnly?'style':'print',active:()=>active()&&epoch===token&&select.value===id});if(epoch===token){status.textContent=designOnly?'Current menu design loaded. Historical service snapshots remain unchanged.':'Saved menu print preview loaded. Edit designs in Menu Studio.';return true;}}catch(e){if(epoch===token)status.textContent=e.message;}finally{busy=false;for(const n of [search,select,reload])n.disabled=false;open.disabled=!select.value;}}
  search.addEventListener('input',()=>{if(!close()){search.value='';return;}epoch++;options();clearQueue();});select.addEventListener('change',()=>{if(!close()){select.value=mount.dataset.eventId||'';return;}mount.dataset.eventId=select.value;open.disabled=!select.value;if(select.value)void loadQueue();else clearQueue();});reload.addEventListener('click',()=>refresh(select.value));open.addEventListener('click',()=>{if(designOnly)void launch();else if(select.value&&close()){const target=$('open-menu-studio');if(target&&!target.hidden){target.dataset.requestedEventId=select.value;target.click();}}});repair.addEventListener('click',()=>{if(close())$('open-ops-event-sheet').click();});
  return {open:refresh};
 }
