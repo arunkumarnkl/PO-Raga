@@ -177,10 +177,13 @@ export function makePreviewHtml(original){
  s=once(s,"session&&session.showPrintHeading!==false?","session&&session.showPrintHeading!==false&&String(session.printHeading??session.name??'').trim()?");
  s=once(s,"d.showMenuHeading!==false?formatHeading(d.menuHeading??'Menu','buffet'):''","d.showMenuHeading!==false&&String(d.menuHeading??'Menu').trim()?formatHeading(d.menuHeading??'Menu','buffet'):''");
  s=once(s,"<div class=\"leading-tight\" style=\"${font(d.allergenFontSize*factor)}\">${allergies(item,idx)}</div>","${allergies(item,idx)?`<div class=\"leading-tight\" style=\"${font(d.allergenFontSize*factor)}\">${allergies(item,idx)}</div>`:''}");
- s=once(s,"<p class=\"menu-body-font\" style=\"${font(d.descFontSize)};margin:5px auto 0\">${escText(state.event.date)}</p>","${d.showEventDate===true&&String(state.event.date||'').trim()?`<p class=\"menu-body-font\" style=\"${font(d.descFontSize)};margin:5px auto 0\">${escText(state.event.date)}</p>`:''}");
+ s=once(s,"<p class=\"menu-body-font\" style=\"${font(d.descFontSize)};margin:5px auto 0\">${escText(state.event.date)}</p>","${d.showEventDate!==false&&String(state.event.date||'').trim()?`<p class=\"menu-body-font\" style=\"${font(d.descFontSize)};margin:5px auto 0\">${escText(state.event.date)}</p>`:''}");
  s=once(s,"<div style=\"display:flex;justify-content:center;margin:7px 0\">${wedding()}</div>","${wedding()?`<div style=\"display:flex;justify-content:center;margin:7px 0\">${wedding()}</div>`:''}");
  s=once(s,"${escText(d.clientCoupleTitle||state.event.title)}","${escText(d.clientCoupleTitle??state.event.title)}");
  }
+ // In the working print workspace inherit the host note unless explicitly overridden.
+ s=s.replace("d.clientWelcomeMessage?\x60<p class=", "(d.printWelcomeOverride===true?d.clientWelcomeMessage:(state.event.hostWelcomeNote??d.clientWelcomeMessage))?\x60<p class=");
+ s=s.replace("\x24{escText(d.clientWelcomeMessage)}</p>", "\x24{escText(d.printWelcomeOverride===true?d.clientWelcomeMessage:(state.event.hostWelcomeNote??d.clientWelcomeMessage))}</p>");
  // Print labels once per contiguous group without introducing dummy dishes.
  s=s.replace("records.map(({item,idx})=>`<div style=\"margin:0 0 9px\">${itemBlock(item,idx)}</div>`).join('')", "records.map(({item,idx},i)=>`${item.printCategory&&(i===0||records[i-1].item.printCategory!==item.printCategory)?'<h3 class=\"menu-body-font text-center\" style=\"font-weight:bold;margin:8px 0 5px\">'+escText(item.printCategory)+'</h3>':''}<div style=\"margin:0 0 9px\">${itemBlock(item,idx)}</div>`).join('')");
  s=s.replace("const p=page('paper-half-a4','flex flex-col'); p.style.padding=","const p=page('paper-half-a4','flex flex-col'); p.style.padding=");
