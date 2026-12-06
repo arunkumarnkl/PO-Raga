@@ -37,3 +37,87 @@ CREATE TRIGGER IF NOT EXISTS auth_pin_revoke_user_delete
  DELETE FROM auth_pin_devices WHERE user_id=NEW.user_id;
  UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=NEW.user_id;
  END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_auth_staff_access_insert
+ AFTER INSERT ON auth_staff_access
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=NEW.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=NEW.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_auth_staff_access_update
+ AFTER UPDATE ON auth_staff_access
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=NEW.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=NEW.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_auth_staff_access_delete
+ AFTER DELETE ON auth_staff_access
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=OLD.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=OLD.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_weekly_planning_members_insert
+ AFTER INSERT ON weekly_planning_members
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=NEW.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=NEW.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_weekly_planning_members_update
+ AFTER UPDATE ON weekly_planning_members
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=NEW.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=NEW.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_weekly_planning_members_delete
+ AFTER DELETE ON weekly_planning_members
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=OLD.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=OLD.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_ops_team_access_insert
+ AFTER INSERT ON ops_team_access
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=NEW.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=NEW.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_ops_team_access_update
+ AFTER UPDATE ON ops_team_access
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=NEW.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=NEW.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_ops_team_access_delete
+ AFTER DELETE ON ops_team_access
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=OLD.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=OLD.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_r22_user_policy_overrides_insert
+ AFTER INSERT ON r22_user_policy_overrides
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=NEW.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=NEW.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_r22_user_policy_overrides_update
+ AFTER UPDATE ON r22_user_policy_overrides
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=NEW.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=NEW.user_id;
+ END;
+
+CREATE TRIGGER IF NOT EXISTS pin_revoke_r22_user_policy_overrides_delete
+ AFTER DELETE ON r22_user_policy_overrides
+ BEGIN
+ DELETE FROM auth_pin_devices WHERE user_id=OLD.user_id;
+ UPDATE auth_pin_accounts SET generation=lower(hex(randomblob(16))),failures=0 WHERE user_id=OLD.user_id;
+ END;
