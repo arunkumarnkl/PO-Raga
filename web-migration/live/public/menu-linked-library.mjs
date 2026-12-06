@@ -173,12 +173,13 @@ export async function saveArtworkChanges(call,id,base,draft,sourceRevision,expec
  }
  return draft;
 }
-export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=window,mount,active=()=>true,initialFormat='',initialCopies=1}){
+export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=window,mount,active=()=>true,initialFormat='',initialCopies=1,workspaceMode=''}){
  const printSelection=FORMATS.includes(initialFormat)?{initialPrintFormat:initialFormat,initialPrintCopies:printQueueCopies(initialCopies)}:{};
  let current=await loadPrintEvent(call,id);
  if(!active())throw Error('Event selection changed.');
  const revision=current.revision,menuRevision=current.menuRevision;
  const assertCurrent=next=>{if(!active()||next.revision!==revision||next.menuRevision!==menuRevision||next.locked!==current.locked)throw Error('Saved menu changed. Select the event again.');};
+ if(current.locked&&workspaceMode==='style')throw Error('This approved menu is locked. Open Print Studio to print the approved snapshot. Use the existing amendment workflow to make changes.');
  if(current.locked)return open(async()=>{
   assertCurrent(await loadPrintEvent(call,id));
   const r=await call('/api/ops/menu-summary-export/'+encodeURIComponent(id)+'/print-review?sheetRevision='+revision+'&menuRevision='+menuRevision);
@@ -193,27 +194,27 @@ export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=wi
   const [logos,art]=await Promise.all([loadLogoImages(call,id,current.base),loadArtworkImages(call,id,current.base)]);
   if(!active())throw Error('Event selection changed.');
   return {...current.base,savedDraft:current.base,draftRevision:expected,printStudio:true,workingPrintReady:current.workingPrintReady,approvalStatus:current.approvalStatus,hostWelcomeNote:current.hostWelcomeNote,...logos,...art,...printSelection};
- },w,async(input,expectedRevision)=>{
+ },w,workspaceMode==='print'?null:async(input,expectedRevision)=>{
   if(!active()||expectedRevision!==expected)throw Error('Saved menu changed. Select the event again.');
   const draft=await saveLogoChange(call,id,current.base,input,printPresentationDraft(current.base,input),revision,expectedRevision);
   if(w.location?.origin!=='http://127.0.0.1:8787')await saveArtworkChanges(call,id,current.base,draft,revision,expectedRevision);
   const result=await call(savedPath(id),'POST',{sourceRevision:revision,expectedRevision,draft});
   if(!result?.ok||result.sourceRevision!==revision||result.revision!==expected+1)throw Error(result?.error||'Print design save failed.');
   current.base=draft;expected=result.revision;return {...result,coupleLogoRef:Object.values(draft.designs).find(d=>d.coupleLogoRef)?.coupleLogoRef||'',artworkRefs:Object.fromEntries(AI_ART_FORMATS.map(f=>[f,draft.designs[f]?.aiBorderRef||'']))};
- },{mount,printStudio:true,generateArtwork:async(prompt,format,expectedRevision)=>{
+ },{mount,printStudio:true,workspaceMode,generateArtwork:workspaceMode==='print'?null:async(prompt,format,expectedRevision)=>{
   if(!active()||expectedRevision!==expected||!AI_ART_FORMATS.includes(format))throw Error('Saved menu changed. Reopen Print Studio.');
   const latest=await loadPrintEvent(call,id);if(latest.locked||latest.revision!==revision||latest.menuRevision!==expected)throw Error('Saved menu changed. Reopen Print Studio.');
   const result=await call('/api/ops/menu/ai-artwork?eventId='+encodeURIComponent(id),'POST',{prompt,format,sourceRevision:revision,expectedRevision});
   if(!result?.ok||typeof result.image!=='string'||!result.image.startsWith('data:image/jpeg;base64,')||result.image.length>3500030)throw Error('AI artwork unavailable.');return result.image;
  }});
 }
-export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
- const d=w.document,host=$('ops-event-print-workspace');
+export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly=false}){
+ const d=w.document,host=$(designOnly?'ops-menu-design-workspace':'ops-event-print-workspace');
  const el=(tag,label)=>{const n=d.createElement(tag);if(label!==undefined)n.textContent=label;return n;};
- const heading=el('h2','Print Studio'),hint=el('p','Select an event to preview and print saved documents. Menu and label printing uses the existing approved renderer.');hint.className='po-hint';
+ const heading=el('h2',designOnly?'Event Styling & Graphics':'Print Studio'),hint=el('p',designOnly?'Select an event to edit its saved menu designs and print assignments. Print finished documents in Print Studio.':'Select an event to preview and print saved documents. Edit designs in Menu Studio.');hint.className='po-hint';
  const search=el('input');search.type='search';search.placeholder='Search event no, date or venue';search.setAttribute('aria-label','Search events');
  const select=el('select');select.setAttribute('aria-label','Select event for Print Studio');
- const reload=el('button','Refresh events'),open=el('button','Open Styling & Graphics / Menu & Label Printing'),repair=el('button','Go to Event Sheet');for(const b of [reload,open,repair])b.type='button';
+ const reload=el('button','Refresh events'),open=el('button',designOnly?'Open Styling & Graphics':'Edit menu design in Menu Studio'),repair=el('button','Go to Event Sheet');for(const b of [reload,open,repair])b.type='button';
  const bar=el('div');bar.className='ops-work-actions';bar.append(search,select,reload,open,repair);
  const status=el('p');status.setAttribute('role','status');const mount=el('div');mount.dataset.opsPrintEditor='';
  const queue=el('section');queue.className='ops-work-panel';queue.hidden=true;
@@ -229,7 +230,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
  function updateQueue(){batch.disabled=!queueRows.some(r=>r.checked.checked);queueStatus.textContent=queueRows.filter(r=>r.checked.checked).length+' documents selected';}
  function showDocument(doc){previewTitle.textContent=doc.title;preview.srcdoc=doc.markup.replace(/<button id="print-(?:event-sheet|seating)">[^<]*<\/button>/g,'');}
  async function loadQueue(){
-  clearQueue();const id=select.value,token=queueEpoch;if(!id||!active())return;
+  clearQueue();const id=select.value,token=queueEpoch;if(!id||!active()||designOnly)return;
   try{const data=await readQueueDocuments(call,id,can(getProfile(),'orders')&&can(getProfile(),'word'));if(!active()||token!==queueEpoch||select.value!==id)return;
    queueId=id;queueRevision=data.revision;queue.hidden=false;queueList.append(el('h3','Event documents'));
    const head=el('div','Document / Print Qty');head.className='event-print-queue-heading';queueList.append(head);
@@ -277,7 +278,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
  const tempControls=el('div');tempControls.className='ops-work-actions';tempControls.append(temporaryList,tempLoad,tempEdit,tempPrint);
  const tempFields=el('div');tempFields.className='ops-work-fields';tempFields.append(tempTitle,tempFormat,tempCourse,tempSearch,tempDish,tempNew);
  temporary.append(tempControls,tempFields,tempStatus);
- host.append(heading,hint,bar,status,queue,temporary,mount);
+ host.append(heading,hint,bar,status);if(designOnly)host.append(temporary);else host.append(queue);host.append(mount);
  const tempPath='/api/ops/menu/temporary';
  let tempCatalog=null,tempBusy=false;
  function tempCourses(){tempCourse.replaceChildren(...basicCourses(tempFormat.value).map(c=>{const o=el('option',c);o.value=c;return o;}));}
@@ -311,11 +312,11 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
  };
  tempEdit.onclick=()=>tempOpen(false);tempPrint.onclick=()=>tempOpen(true);
  let events=[],epoch=0,busy=false;
- const active=()=>linkedMenuAccess(getProfile(),can,w.location.origin)&&!host.hidden;
+ const active=()=>linkedMenuAccess(getProfile(),can,w.location.origin)&&!host.hidden&&!host.closest('#menu-workspace')?.hidden;
  function close(){const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return false;closer.click();if(mount.firstElementChild)return false;}return true;}
  function options(){const id=select.value;select.replaceChildren(el('option','Choose event…'));select.options[0].value='';for(const e of filterMenuEvents(events,search.value)){const opt=el('option',[e.no,e.date,e.venue,e.title].filter(Boolean).join(' · '));opt.value=e.id;select.append(opt);}select.value=[...select.options].some(o=>o.value===id)?id:'';open.disabled=!select.value;}
- async function refresh(requestedId=''){if(!close())return;clearQueue();tempCatalog=null;temporaryList.replaceChildren();tempDish.replaceChildren();temporary.open=false;tempTitle.value='';tempSearch.value='';const token=++epoch;events=[];search.value='';options();status.textContent='Loading assigned events…';if(!active())return;try{const r=await call('/api/ops/events');if(token!==epoch||!active())return;events=r.events||[];options();if(typeof requestedId==='string'&&requestedId){if(!events.some(e=>e.id===requestedId))throw Error('Requested event unavailable or not assigned.');select.value=requestedId;mount.dataset.eventId=requestedId;open.disabled=false;status.textContent='Select a document or open menu and label printing.';await loadQueue();}else status.textContent=events.length?'Select an event to view its saved documents.':'No assigned events found.';}catch(e){if(token===epoch)status.textContent=e.message;}}
- async function launch(initialFormat='',initialCopies=1){if(busy||!active()||!select.value||!close())return;const id=select.value,token=++epoch;busy=true;for(const n of [search,select,reload,open])n.disabled=true;status.textContent='Loading saved menu and design…';try{await launchEventPrint({call,id,w,mount,initialFormat,initialCopies,active:()=>active()&&epoch===token&&select.value===id});if(epoch===token)status.textContent='Current menu loaded. Styling and print assignments are editable; historical service snapshots remain unchanged.';}catch(e){if(epoch===token)status.textContent=e.message;}finally{busy=false;for(const n of [search,select,reload])n.disabled=false;open.disabled=!select.value;}}
- search.addEventListener('input',()=>{if(!close()){search.value='';return;}epoch++;options();clearQueue();});select.addEventListener('change',()=>{if(!close()){select.value=mount.dataset.eventId||'';return;}mount.dataset.eventId=select.value;open.disabled=!select.value;if(select.value)void loadQueue();else clearQueue();});reload.addEventListener('click',()=>refresh(select.value));open.addEventListener('click',()=>launch());repair.addEventListener('click',()=>{if(close())$('open-ops-event-sheet').click();});
+ async function refresh(requestedId=''){if(!close())return;clearQueue();tempCatalog=null;temporaryList.replaceChildren();tempDish.replaceChildren();temporary.open=false;tempTitle.value='';tempSearch.value='';const token=++epoch;events=[];search.value='';options();status.textContent='Loading assigned events…';if(!active())return;try{const r=await call('/api/ops/events');if(token!==epoch||!active())return;events=r.events||[];options();if(typeof requestedId==='string'&&requestedId){if(!events.some(e=>e.id===requestedId))throw Error('Requested event unavailable or not assigned.');select.value=requestedId;mount.dataset.eventId=requestedId;open.disabled=false;status.textContent=designOnly?'Open Styling & Graphics to edit this saved menu.':'Select a document to print.';if(!designOnly)await loadQueue();}else status.textContent=events.length?(designOnly?'Select an event to edit its design.':'Select an event to view its saved documents.'):'No assigned events found.';}catch(e){if(token===epoch)status.textContent=e.message;}}
+ async function launch(initialFormat='',initialCopies=1){if(busy||!active()||!select.value||!close())return;const id=select.value,token=++epoch;busy=true;for(const n of [search,select,reload,open])n.disabled=true;status.textContent='Loading saved menu and design…';try{await launchEventPrint({call,id,w,mount,initialFormat,initialCopies,workspaceMode:designOnly?'style':'print',active:()=>active()&&epoch===token&&select.value===id});if(epoch===token)status.textContent=designOnly?'Current menu design loaded. Historical service snapshots remain unchanged.':'Saved menu print preview loaded. Edit designs in Menu Studio.';}catch(e){if(epoch===token)status.textContent=e.message;}finally{busy=false;for(const n of [search,select,reload])n.disabled=false;open.disabled=!select.value;}}
+ search.addEventListener('input',()=>{if(!close()){search.value='';return;}epoch++;options();clearQueue();});select.addEventListener('change',()=>{if(!close()){select.value=mount.dataset.eventId||'';return;}mount.dataset.eventId=select.value;open.disabled=!select.value;if(select.value)void loadQueue();else clearQueue();});reload.addEventListener('click',()=>refresh(select.value));open.addEventListener('click',()=>{if(designOnly)void launch();else if(select.value&&close()){const target=$('open-menu-studio');if(target&&!target.hidden){target.dataset.requestedEventId=select.value;target.click();}}});repair.addEventListener('click',()=>{if(close())$('open-ops-event-sheet').click();});
  return {open:refresh};
 }
