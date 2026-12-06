@@ -210,6 +210,10 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
  const order=event[key],prev=old?.[key];
  if(!order)return;
  const options=cclgRouteOptions(masters,locations);
+ const service=({linen:"LINEN",furniture:"FURNITURE",ice:"ICE"})[key]||"CCLG";
+ const suppliers=(masters.suppliers||[]).filter(v=>{const types=v.routing??v.types??[v.type];return types.includes(service)||service==="LINEN"&&types.includes("CCLG");}).map(v=>v.name);
+ const permittedRoute=source=>source===unitRoute||suppliers.includes(source);
+ if(order.defaultSupplier&&!suppliers.includes(order.defaultSupplier)&&order.defaultSupplier!==prev?.defaultSupplier)bad("Choose a registered supplier for this PO type.");
  const findLine=(source,d)=>d.financeExtraId?source?.customLines?.find(x=>x.extraId===d.financeExtraId):d.lineKey?source?.extraLines?.find(x=>x.key===d.lineKey&&x.baseId===d.id):source?.lines?.[d.id];
  const allLines=[
   ...Object.entries(order.lines).map(([id,line])=>({id,line,prior:prev?.lines?.[id]})),
@@ -231,7 +235,7 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
    cclgItems[id][0]==="Ice"?
     [unitRoute,...(masters.suppliers||[]).filter(v=>v.type==="ICE"||v.routing?.includes("ICE")).map(v=>v.name)]:
     options[id];
-  if(!cclgRouteAvailable(valid,line.source)&&line.source!==venueRoute)bad("Product unavailable at "+line.source+" for "+cclgItems[id][1]+". Update Products availability first.");
+  if(!permittedRoute(line.source)&&!cclgRouteAvailable(valid,line.source)&&line.source!==venueRoute)bad("Product unavailable at "+line.source+" for "+cclgItems[id][1]+". Update Products availability first.");
  }
  if((order.customLines?.length||prev?.customLines?.length)&&(hasSplitRoutes(order)||hasSplitRoutes(prev)))bad("Custom extras with split routes require separate review.");
  const replacing=JSON.stringify(order.deliveries)!==JSON.stringify(prev?.deliveries||[])||!!order.finalised!==!!prev?.finalised;
@@ -252,7 +256,7 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
      if(expected.pack!==d.pack||expected.order!==d.order||JSON.stringify(expected.supplierOffer)!==JSON.stringify(d.supplierOffer))bad("Review the current supplier pack and minimum order.");
     }
    }
-   const problem=validateMappedDelivery(d,line,mapped,{reviewedPack:!!d.supplierOffer});
+   const problem=validateMappedDelivery(d,line,mapped,{reviewedPack:!!d.supplierOffer,allowUnlistedRoute:permittedRoute(d.source)});
    if(problem)bad(problem);
   }
  }
