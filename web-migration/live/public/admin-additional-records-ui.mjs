@@ -1,7 +1,7 @@
 /* Admin additional-record interface; module types beyond warehouse packing are staged references until their native adapters are available. */
 export function mountAdditionalRecordsUI({call,$,say}){
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- let data=null,selectedType="Blue Zone",filter="All",showArchived=false;
+ let data=null,categories=[],units=[],selectedType="Blue Zone",filter="All",showArchived=false;
  const root=()=>$("admin-additional-root");
  const choices=(arr,selected)=>arr.map(x=>`<option value="${esc(x)}"${selected===x?" selected":""}>${esc(x)}</option>`).join("");
  const integrated=new Set(["Blue Zone","Purple Zone","Green Zone"]);
@@ -10,13 +10,13 @@ export function mountAdditionalRecordsUI({call,$,say}){
   if(type)selectedType=type;
   if(!root())return;
   root().textContent="Loading additional records…";
-  try{data=await call("/api/admin/extra-records");if(!data.types.includes(selectedType))selectedType=data.types[0];render();}
+  try{const [records,master]=await Promise.all([call("/api/admin/extra-records"),call("/api/admin/studio/master/ingredients").catch(()=>null)]);data=records;const values=key=>[...new Set((master?.rows||[]).map(r=>String(r[master.headers.indexOf(key)]||"").trim()).filter(Boolean))].sort();categories=values("category");units=values("unit");if(!data.types.includes(selectedType))selectedType=data.types[0];render();}
   catch(e){root().textContent="Could not load: "+e.message;say(e.message);}
  }
  function render(){
   if(!data)return;
   const records=data.records.filter(r=>(filter==="All"||r.recordType===filter)&&(showArchived||r.active));
-  const itemRows=records.map(r=>`<tr><td><strong>${esc(r.name)}</strong><small>${esc(r.id)} · ${esc(r.category)}</small></td>
+  const itemRows=records.map(r=>`<tr><td><strong>${esc(r.name)}</strong><small>${esc(r.category)}</small></td>
    <td>${esc(r.recordType)}</td><td>${esc(r.scope)}${r.eventId?" · "+esc(r.eventId):""}${r.validTo?" · until "+esc(r.validTo):""}</td>
    <td>${esc(r.nativeStatus)}</td><td>${r.active?"Active":"Archived"}</td>
    <td>${r.active?`<button type="button" data-archive-extra="${esc(r.id)}">Archive</button>`:"—"}</td></tr>`).join("");
@@ -25,8 +25,8 @@ export function mountAdditionalRecordsUI({call,$,say}){
    <form id="admin-additional-form" class="ops-work-fields">
     <label>Record type<select id="additional-type" name="recordType">${choices(data.types,selectedType)}</select></label>
     <label>Name<input name="name" required maxlength="150" placeholder="Extra serving accessory"></label>
-    <label>Category / department<input name="category" maxlength="90"></label>
-    <label>Unit<input name="unit" maxlength="35" required value="Each"></label>
+    <label>Category / department<select name="category"><option value="">Choose category</option>${choices(categories,"")}</select></label>
+    <label>Unit<select name="unit" required>${choices(units,units.includes("Each")?"Each":"")}</select></label>
     <label>Duration<select id="additional-scope" name="scope">${choices(["Permanent","Temporary"],"Permanent")}</select></label>
     <label data-additional-temporary hidden>Event<select name="eventId"><option value="">All eligible events in date window</option>${data.events.map(e=>`<option value="${esc(e.id)}">${esc(e.no)} · ${esc(e.date)} · ${esc(e.venueId)}</option>`).join("")}</select></label>
     <label data-additional-temporary hidden>Start date<input type="date" name="validFrom"></label>
