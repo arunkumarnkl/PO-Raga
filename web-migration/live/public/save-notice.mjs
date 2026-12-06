@@ -32,3 +32,32 @@ export function saveNotice(status,{state="Saved",anchor=null,auto=false}={}){
  if(note!==status)note.style.cssText="display:inline-block;vertical-align:middle;white-space:nowrap;margin:0 4px;padding:2px 6px;border-radius:4px;background:#e7f4e9;color:#195d2b;font:600 12px/1.4 system-ui,sans-serif";
  if(state==="Saved"){saveTone();timers.set(note,setTimeout(()=>{if(note.textContent==="✓ Saved"){note.textContent="";if(note!==status)note.remove();}},2000));}
 }
+
+let errorDialog=null,errorQueue=[],currentError="";
+export function errorMessage(message){
+ return /\b(?:failed|failure|error|unable|cannot|could not|not saved|invalid|conflict|denied|not allowed|required)\b/i.test(String(message||""));
+}
+export function errorPopup(message,status=null){
+ const detail=String(message?.message||message||"Unable to complete the action.").trim();
+ if(!detail||typeof document==="undefined")return;
+ if(status){status.textContent="";status.hidden=true;}
+ if(errorDialog?.open&&currentError===detail||errorQueue.includes(detail))return;
+ errorQueue.push(detail);
+ if(errorDialog?.open)return;
+ showNextError();
+}
+function showNextError(){
+ if(!errorQueue.length)return;
+ if(!errorDialog){
+  errorDialog=document.createElement("dialog");
+  errorDialog.setAttribute("aria-labelledby","raga-error-title");
+  errorDialog.style.cssText="box-sizing:border-box;width:min(440px,92vw);max-height:80vh;overflow:auto;background:#fff;color:#172033;border:1px solid #b83c3c;border-radius:9px;padding:18px;box-shadow:0 12px 48px #0004;font:14px/1.5 system-ui,sans-serif";
+  const title=document.createElement("h2");title.id="raga-error-title";title.textContent="Unable to complete action";title.style.cssText="color:#a02626;font-size:17px;margin:0 0 10px";
+  const body=document.createElement("p");body.dataset.errorDetail="";body.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 16px";
+  const close=document.createElement("button");close.type="button";close.textContent="OK";close.style.cssText="display:block;margin-left:auto;background:#a02626;color:white;border:1px solid #852020;border-radius:4px;padding:6px 18px;cursor:pointer";
+  close.onclick=()=>errorDialog.close();errorDialog.append(title,body,close);document.body.append(errorDialog);
+  errorDialog.addEventListener("close",()=>{currentError="";showNextError();});
+ }
+ currentError=errorQueue.shift();errorDialog.querySelector("[data-error-detail]").textContent=currentError;
+ errorDialog.showModal();
+}
