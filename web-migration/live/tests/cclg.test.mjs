@@ -161,7 +161,8 @@ test("Linen PO opens with every linen product even when no quantity was calculat
  assert.match(html,/value="Celebration">Celebration<\/option>/);
  assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Raga-Unit<\/option>/);
  assert.match(html,/placeholder="e.g. White, Damask"/);
- assert.match(html,/data-line="variety" value="" maxlength="120"/);
+ assert.match(html,/data-variety-choice data-id="LN10" list="variant-LN10" maxlength="120"/);
+ assert.match(html,/data-apply-category="Linen"/);
 });
 
 test("CCLG glass selection is mapped internally to the correct SKU and routes list suppliers plus Warehouse",async()=>{
@@ -184,9 +185,10 @@ test("CCLG glass selection is mapped internally to the correct SKU and routes li
  assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Raga-Unit<\/option>/);
  assert.match(html,/value="__venue_profile__" selected>Auto · Celebration<\/option>/);
  assert.match(html,/value="Celebration">Celebration<\/option>/);
- assert.match(html,/value="Second Hire" disabled>Second Hire<\/option>/);
+ assert.match(html,/value="Second Hire">Second Hire<\/option>/);
  assert.match(html,/placeholder="e.g. Gold, Silver, Black"/);
- root.oninput({target:{tagName:"INPUT",type:"text",dataset:{id:"G100",line:"variety"},value:"Gold",checkValidity:()=>true,hasAttribute:()=>false}});
+ const finish={tagName:"INPUT",type:"text",dataset:{id:"G100"},value:"Gold",checkValidity:()=>true,hasAttribute:k=>k==="data-variety-choice"};
+ root.oninput({target:finish});root.onchange({target:finish});
  await click({step:"3"});
  assert.match(html,/Crate × 40/);
  await click({final:true});
@@ -210,6 +212,7 @@ test("Unmatched glass products are not substituted into other SKU rows",async()=
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  await click({step:"2"});
  assert.match(html,/placeholder="e.g. Gold, Silver, Black"/);
+ assert.match(html,/id="variant-G100"/);assert.match(html,/Highball Glass Clear/);assert.match(html,/Slim Jim Glass Black/);assert.doesNotMatch(html,/JaggerBomb Glass/);
  await click({final:true});
  assert.equal(saved.lines.G100.sku,"","Multiple candidate SKUs must not be guessed or substituted");
  assert.equal(saved.lines.G100.variety,"");
