@@ -730,7 +730,7 @@ test("PO ownership cannot expose an event or purchase order after a Planner assi
   const stored=JSON.parse(sql.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").get().payload);
   for(const e of stored.events)if(e.id!=="assigned-event")e.ownerAccountId=PLANNER;
   sql.prepare("UPDATE weekly_planning_state SET payload=? WHERE singleton=1").run(JSON.stringify(stored));
-  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),["auto-owned-event"]);
+  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),[],"An unmapped Planner cannot list even their unallocated drafts in Event Planning");
   sql.prepare("INSERT INTO auth_staff_access(user_id,planner_contact_id) VALUES (?,?)").run(PLANNER,"2");
   const ids=["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222","33333333-3333-4333-8333-333333333333","44444444-4444-4444-8444-444444444444"];
   const insert=sql.prepare("INSERT INTO po_orders(id,po_number,created_by,event_name,event_date,venue,status,plan_json,snapshot_json,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,'Draft','{}','{}',1,?,?)");
@@ -743,7 +743,7 @@ test("PO ownership cannot expose an event or purchase order after a Planner assi
   assert.deepEqual(new Set(archive.orders.map(o=>o.id)),new Set([ids[0],ids[1],ids[3]]));
   assert.deepEqual(archive.venues,["Assigned Hall","Auto-owned Hall","Standalone Hall"]);
   assert.equal((await (await request("/api/po/orders?venue=Private%20Hall",PLANNER)).json()).orders.length,0);
-  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),["assigned-event","auto-owned-event"]);
+  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),["assigned-event"],"Planning and Folder Views share the strict allocation projection");
   for(const eventId of ["assigned-event","auto-owned-event"])
    assert.equal((await request("/api/planning/event/"+eventId,PLANNER)).status,200);
   assert.equal((await request("/api/planning/event/reassigned-event",PLANNER)).status,404);
@@ -759,6 +759,7 @@ test("PO ownership cannot expose an event or purchase order after a Planner assi
   changed.state.events.find(e=>e.id==="assigned-event").plannerId="3";
   assert.equal((await save(request,changed)).status,200);
   assert.equal((await request("/api/planning/event/assigned-event",PLANNER)).status,404);
+  assert.deepEqual((await load(request,PLANNER)).state.events.map(e=>e.id),[],"Reallocation removes the event from both views");
   assert.equal((await request("/api/po/orders/"+ids[0],PLANNER)).status,403);
   assert.deepEqual(new Set((await (await request("/api/po/orders",PLANNER)).json()).orders.map(o=>o.id)),new Set([ids[1],ids[3]]));
  }finally{sql.close();}
