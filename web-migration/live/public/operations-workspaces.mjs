@@ -1,3 +1,4 @@
+import {saveNotice} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,sectionProgress,combinedProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {documentIcon} from "./document-export.mjs";
 import {can as staffingPermission} from "./permissions.mjs";
@@ -1916,7 +1917,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(busy){note("Unsaved edit — use Save Event Sheet when the current action finishes.");return;}
    if(!target.checkValidity()){note("Check the changed field before saving.");return;}
    let data;try{data=readEventForm(form);}catch(e){note("Draft not saved: "+e.message);return;}
-   busy=true;autoSaving=true;note("Saving draft…");
+   busy=true;autoSaving=true;if(status)saveNotice(status,{state:"Saving…",auto:true,anchor:form.querySelector("[data-ops-sync]")});
    const priorInert=form.inert;form.inert=true;
    try{
     const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:sheet?.revision||0,sectionSave:section,data,plannerApproved:false,clientApproved:false});
@@ -1925,9 +1926,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     state.sheet=fresh;
     if(saved.revision!==(sheet?.revision||0))state.menuApprovalReview=null;
     await loadSectionProgress(root);if(!active())return;
-    note("Draft saved · revision "+fresh.sheet.revision+(section==="information"||section==="sessions"?" · Save & Sync to update Weekly Planning":""));
+    if(status)saveNotice(status,{auto:true,anchor:form.querySelector("[data-ops-sync]")});
     if(saved.revision!==(sheet?.revision||0))void refreshInlineMenuSummary();
-   }catch(e){if(active())note("Draft save failed: "+e.message+" · Use Save Event Sheet to retry.");}
+   }catch(e){if(active()){if(status)saveNotice(status,{state:"Unable to save · Retry",auto:true,anchor:form.querySelector("[data-ops-sync]")});note("Draft save failed: "+e.message+" · Use Save Event Sheet to retry.");}}
    finally{form.inert=priorInert;busy=false;autoSaving=false;}
   });
  }
@@ -2633,7 +2634,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
        void refreshInlineMenuSummary();void loadSectionProgress(root);
        const changeHost=root?.querySelector("[data-menu-change-notification]");if(changeHost)void import("./menu-change-controls.mjs").then(m=>{if(active()&&changeHost.isConnected)return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active:()=>active()&&changeHost.isConnected,onChange:()=>refresh()});}).catch(()=>{});
        return result;
-      },{mount,menuBuildOnly:true,onTimingPreview:snapshot=>{if(active())syncMenuItinerary(root,snapshot);}});
+      },Object.assign({mount,menuBuildOnly:true},{onTimingPreview:snapshot=>{if(active())syncMenuItinerary(root,snapshot);}}));
       if(active()&&mount?.firstElementChild)mount.dataset.nativeEditorReady="";
       say(message||"Current menu loaded. Editing does not alter the approved handover.",!message);
      }catch(e){if(active()){b.hidden=false;if(warning)warning.textContent="Menu opening failed: "+(e.message||String(e));}throw e;}finally{b.disabled=false;}
