@@ -1,3 +1,4 @@
+import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {renderPackagePicker} from "./drinks-package-ui.mjs";
 import {paintQuantityCell} from "./quantity-cell.mjs";
 import {can} from "./permissions.mjs";
@@ -700,7 +701,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
 
  }
  function liveStatus(message,state="idle"){
-  const status=$("po-live-status");status.textContent=message;status.dataset.state=state;
+  const status=$("po-live-status");status.dataset.state=state;if(state==="error"){errorPopup(message,status);return;}status.textContent=message;
  }
  function cancelCalculation(){
   clearTimeout(calculationTimer);calculationTimer=null;requestSerial++;
@@ -881,8 +882,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  }
 
  function exportStatus(message,isError=false){
-  const target=$("po-export-message");target.textContent=message;
-  target.classList.toggle("error",isError);
+  const target=$("po-export-message");target.classList.toggle("error",isError);if(isError){errorPopup(message,target);return;}target.textContent=message;
  }
  function markUnsaved(){
   editSerial++;dirty=true;$("po-word-export").hidden=true;applyPOControls();
@@ -1131,7 +1131,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    cancelCalculation();dirty=false;
    if(result.snapshot)renderResult(result.snapshot);
    liveStatus("Saved quantities shown","ready");
-   $("po-save-status").textContent="Saved draft "+savedDraft.number+" · revision "+savedDraft.revision;
+   saveNotice($("po-save-status"));
    if(result.mail?.submitted)$("po-save-status").textContent+=" · "+result.mail.submitted+" supplier update email(s) submitted.";
    const warnings=[result.dispatchAlert,result.routingAlert,...(result.mail?.warnings||[]),...(result.mailOutcomes||[]).map(x=>x.status+": "+x.message)].filter(Boolean);
    if(warnings.length){
@@ -1281,7 +1281,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     edit.disabled=true;try{await openDraft(draft);}catch(e){status("Could not open PO: "+e.message,true);}
     finally{edit.disabled=false;}
    }):null;
-   const status=(message,error=false)=>{if(current()){notice.textContent=message;notice.classList.toggle("error",error);}};
+   const status=(message,error=false)=>{if(current()){notice.classList.toggle("error",error);if(error)errorPopup(message,notice);else notice.textContent=message;}};
    if(edit)footer.append(edit);
    host.replaceChildren(heading,meta,fields,cards,footer,notice);
    const exportable=active&&permitted("word");
