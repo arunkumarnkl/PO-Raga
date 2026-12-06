@@ -1,5 +1,6 @@
 import {readUserRestriction,validateUserRestrictions,restrictUserPermissions} from "./review22-user-restrictions.mjs";
 import {resolveAccountPolicy,reminderAccount} from "./account-policy.mjs";
+import {pinRoute,validatePinSession} from "./trusted-device-pin.mjs";
 import {POLICY_ROLES,defaults,normalizePermissions} from "./public/permissions.mjs";
 import recipeAtlas0 from "./generated-recipe-assets-0.mjs";
 import recipeAtlas1 from "./generated-recipe-assets-1.mjs";
@@ -46,13 +47,14 @@ const expireCookie="ragasaan_session=; Path=/api; HttpOnly; Secure; SameSite=Str
 const anonymous=()=>fault(401,"LOGIN_REQUIRED");
 async function audit(db,actor,action){await db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),actor||null,action,now()).run();}
 async function installation(db){return await db.prepare("SELECT user_id FROM auth_setup WHERE singleton=1").first();}
-async function sessionFor(request,db){
+async function sessionFor(request,db,env){
  const token=cookieValue(request.headers.get("Cookie"),"ragasaan_session");
  if(!/^[A-Za-z0-9_-]{40,90}$/.test(token))return null;
  const hash=await sha256Hex(token);
  const session=await db.prepare("SELECT s.token_hash,s.csrf_token,s.expires_at,u.id,u.username,u.role,u.must_reset,p.permissions_json,a.finance,a.planner_contact_id FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id LEFT JOIN auth_role_permissions p ON p.role=u.role LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(hash,now()).first();
  if(!session)return null;
- return resolveAccountPolicy(db,session);
+ const resolved=await resolveAccountPolicy(db,session);
+ return await validatePinSession(db,resolved,env)?resolved:null;
 }
 function authorized(session,role){return !!session&&(!role||session.role===role)&&!session.must_reset;}
 function csrfOkay(request,session){
@@ -290,7 +292,8 @@ async function route(request,env){
  if(path==="/api/setup/admin"&&method==="POST")return installAdmin(request,env);
  if(path==="/api/auth/login"&&method==="POST")return signIn(request,env);
  if(path==="/api/admin/email-config/google/callback"&&method==="GET")return googleMailCallback(request,env);
- const session=await sessionFor(request,env.DB);
+ const session=await sessionFor(request,env.DB,env);
+ if(path.startsWith("/api/auth/pin/"))return pinRoute(request,env,session,{json,fault,body,csrfOkay,rateKey,rateStatus,failLogin});
  if(path==="/api/auth/me"&&method==="GET"){
   if(!session)return anonymous();
   const access=await planningAccess(env.DB,session);
