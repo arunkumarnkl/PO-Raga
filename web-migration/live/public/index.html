@@ -380,7 +380,7 @@
   <div id="admin-status" role="status" aria-live="polite"></div>
   <nav class="admin-nav" aria-label="Administrator sections">
     <button type="button" data-admin-tab="vendors" class="secondary">📦 Vendors & Venues</button>
-    <button type="button" data-admin-tab="ingredients" class="secondary">📦 Products</button><button type="button" data-admin-tab="additional" class="secondary">＋ Additional Packing Records</button>
+    <button type="button" data-admin-tab="ingredients" class="secondary">📦 Products</button><button type="button" data-admin-tab="additional" class="secondary">＋ Additional Packing Records</button><button type="button" data-admin-tab="prices" class="secondary">Supplier prices</button>
     <button type="button" data-admin-tab="recipes" class="secondary">Cocktail &amp; Mocktail Recipes</button>
     <button type="button" data-admin-tab="drinkpackages" class="secondary" hidden>Drinks Package Master</button>
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
@@ -388,14 +388,14 @@
     <button type="button" data-admin-tab="cclgformulas" class="secondary">CCLG Calculations</button><button type="button" data-admin-tab="staffmatrix" class="secondary">Staffing Calculation Matrix</button>
     <button type="button" data-admin-tab="menustudio" class="secondary">Food Menu Master</button>
     <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts &amp; Access</button>
-    <button type="button" data-admin-tab="portfolio" class="secondary">☑ Portfolio Allocation</button>
+    <button type="button" data-admin-tab="portfolio" class="secondary">☑ Portfolio Allocation</button><button type="button" data-admin-tab="workflow" class="secondary">Workflow statuses</button>
     <button type="button" data-admin-tab="company" class="secondary">🏢 Company Profile</button>
     <button type="button" data-admin-tab="email" class="secondary">Email Configuration</button>
     <button type="button" data-admin-tab="appearance" class="secondary" hidden>Appearance</button>
     
   </nav>
   <section class="admin-pane" data-admin-pane="portfolio" hidden><div id="admin-portfolio-root"></div></section>
-  <section class="admin-pane" data-admin-pane="additional" hidden><div id="admin-additional-root"></div></section>
+  <section class="admin-pane" data-admin-pane="workflow" hidden><div id="admin-workflow-root"></div></section><section class="admin-pane" data-admin-pane="prices" hidden><div id="admin-prices-root"></div></section><section class="admin-pane" data-admin-pane="additional" hidden><div id="admin-additional-root"></div></section>
   <section class="admin-pane" data-admin-pane="appearance" hidden>
     <h3>Appearance</h3>
     <p>Select Violet or Gold for the entire application. Layout density and PO navigation are independent. Document formats remain separate.</p>
@@ -480,7 +480,7 @@
     <h3 data-section-title="vendors">Vendors, Venues, Contacts & Supplier Prices</h3>
     <p>Master records are editable individually and saved to protected D1 with revision checks. Back up before editing.</p>
     <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Team</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
-    <details id="admin-price-import" class="po-price-import" hidden>
+    <div id="admin-vendor-editor-home"><details id="admin-price-import" class="po-price-import" hidden>
       <summary>Upload supplier prices from Excel</summary>
       <p>Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file. Column names and order can vary. Choose the sheet and header row, then confirm the matched fields before reviewing changes.</p>
       <div class="po-price-format">
@@ -505,7 +505,7 @@
       <div id="admin-price-preview" class="tablewrap"></div>
       <button type="button" id="admin-price-save" hidden>Apply selected prices</button>
     </details>
-    <div id="admin-vendor-ops" hidden></div><div id="admin-vendor-editor"></div>
+    <div id="admin-vendor-editor"></div></div><div id="admin-vendor-ops" hidden></div>
   </section>
   <section class="admin-pane" data-admin-pane="ingredients" hidden>
     <h3 data-section-title="ingredients">Products</h3>
