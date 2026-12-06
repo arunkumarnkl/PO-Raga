@@ -644,15 +644,25 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const suppliers=rowsOr("supplierPlan",[]);
   const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
-  const itineraryRows=itinerary.map((x,i)=>'<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'">'+
-   '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"></td>'+
-   '<td><div class="ops-itin-end"><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"><span data-itin-next'+(inferOvernightFinish(x.start,x.end)?'':' hidden')+'>+1 day</span></div></td>'+
+  const timing=source.sharedTiming;
+  const sharedEligible=(x,kind)=>!!x&&(kind==="bar"?timing.canSave&&x.matchCount<=1&&x.recordCount<=1:timing.canSave&&x.supported&&x.matchCount<=1);
+  const itineraryRows=itinerary.map((x,i)=>{
+   let kind="";try{kind=JSON.parse(x.timingLink||"[]")[0]||"";}catch{}
+   const shared=!!timing&&["meal","bar"].includes(kind);
+   const match=(kind==="bar"?timing?.barSessions:timing?.sessions)?.find(v=>v.session===x.session);
+   const eligible=shared&&sharedEligible(match,kind);
+   // Keep pending shared edits out of the ordinary Event Sheet form values.
+   const startField=eligible?'<input type="time" data-shared-start aria-label="Itinerary start time" value="'+esc(x.start||"")+'"><input type="hidden" name="itinStart" value="'+esc(x.start||"")+'">':'<input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"'+(shared?' readonly':'')+'>';
+   const endField=eligible?'<input type="time" data-shared-end aria-label="Itinerary end time" value="'+esc(x.end||"")+'"><input type="hidden" name="itinEnd" value="'+esc(x.end||"")+'"><input type="checkbox" data-shared-next-day hidden'+(inferOvernightFinish(x.start,x.end)?' checked':'')+'>':'<input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"'+(shared?' readonly':'')+'>';
+   return '<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'"'+(eligible?' data-shared-timing-row="'+esc(x.session)+'" data-shared-timing-kind="'+kind+'"':'')+'">'+
+   '<td>'+startField+'</td>'+
+   '<td><div class="ops-itin-end">'+endField+'<span data-itin-next'+(inferOvernightFinish(x.start,x.end)?'':' hidden')+'>+1 day</span></div></td>'+
    '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(x.timingLink?' readonly':'')+'></td>'+
    '<td><select name="itinSession" aria-label="Related meal"'+(x.timingLink?' disabled':'')+'>'+opt("","General",x.session||"")+optionList(sessionNames,x.session)+'</select></td>'+
    '<td><input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"'+(x.timingLink?' readonly':'')+'></td>'+
    '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select></td>'+
    '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes==="Suggested · confirm timing and scope"?"":x.notes||"")+'"></td>'+
-   '<td><button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'Show':'Hide'):'×')+'</button></td></tr>');
+   '<td><button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'Show':'Hide'):'×')+'</button>'+(eligible?'<button type="button" data-ops-action="save-shared-timing" aria-label="Save linked timing">Save timing</button>':'')+'</td></tr>';});
   // Hall-first layout. Both tables edit the same existing setup records.
   const hallRows=halls.map(x=>({...x,hall:x.hall||origin.find(m=>m.name===x.session)?.hall||data.eventInfo?.hall||e.hall||""}));
   for(const meal of origin){const hall=meal.hall||data.eventInfo?.hall||e.hall||"";if(meal.name&&!hallRows.some(x=>x.session===meal.name&&x.hall===hall))hallRows.push({session:meal.name,hall,generated:true});}
@@ -690,7 +700,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const alertRows=(notice?.alerts||[]).map(x=>'<tr><td>'+esc(x.session+" · "+x.kind)+'</td><td>'+esc(x.start+" – "+x.end+(x.endDay===1?" (+1 day)":""))+'</td><td>'+esc(x.sheetRevision)+'</td><td><button type="button" data-ops-action="record-timing-review" data-alert-id="'+esc(x.id)+'">Record review note</button></td></tr>');
   const timingNotices=alertRows.length?'<section data-timing-notices><h4>Timing changes — operational review</h4><p class="ops-work-note">Review affected staffing, orders and dispatch before reissue. Recording a note does not approve, reissue or release a document.</p>'+table(["Changed session","Confirmed time","Revision","Review"],alertRows)+(notice.more?'<p>More outstanding records are available after reviewing the newest entries.</p>':'')+'</section>':"";
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
-   '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
+   '<p class="ops-work-note">Meal and bar times with a Save timing button update both records using current revisions. Save other draft edits first; course and general activities stay in the itinerary.</p>'+
    '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingNotices+
    (state.sheet?.event?.id===e.id?drinksReconciliationMarkup(e,source,state.savedDrinksEventId===e.id?state.savedDrinksInfo:null):"")+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
@@ -2069,8 +2079,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const active=()=>state.mode==="event"&&state.eventId===id&&profile===getProfile()&&epoch===eventLoadEpoch&&root===host()&&!root.hidden;
     if(!active()||!form||!row||!timing?.canSave||!timingClean||timingClean.id!==id||timingClean.profile!==profile||timingClean.epoch!==epoch||timingClean.sheet!==JSON.stringify(state.sheet)||timingClean.form!==JSON.stringify(readEventForm(form)))throw Error("Save other Event Sheet changes and reopen the event before saving shared timings.");
     const session=row.dataset.sharedTimingRow,start=row.querySelector("[data-shared-start]").value,end=row.querySelector("[data-shared-end]").value;
-    const endDay=row.querySelector("[data-shared-next-day]").checked?1:0;
-    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start===end||(endDay===0?start>end:end>=start))throw Error("Enter a valid start and finish; confirm +1 day for an overnight finish.");
+    const endDay=inferOvernightFinish(start,end)?1:0;
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start===end||(endDay===0?start>end:end>=start))throw Error("Enter a valid start and finish; overnight finishes are detected automatically.");
     busy=true;b.disabled=true;const layout=root.querySelector(".ops-work-layout"),wasInert=layout?.inert;
     if(layout)layout.inert=true;
     let saved=false;
