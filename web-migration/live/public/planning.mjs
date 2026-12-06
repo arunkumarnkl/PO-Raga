@@ -32,7 +32,7 @@ const byId = (list,id) => list.find(x => x.id === id);
 const lookup = list => list.map(x => [x.id,x.name]);
 let state, role, rights, revision, csrf, stable, busy=false, tab = cfg.initialTab||"Plan", attention = false, browse = false;
 const href=new URL(location.href);
-const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"Users",staffmatrix:"Matrix",cclgformulas:"CCLG formulas",grid:"Grid"};
+const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"Users",staffmatrix:"Matrix",cclgformulas:"CCLG formulas",grid:"Grid",workflow:"Workflow"};
 const localKey="raga-planning-view";
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let venueFilters={},standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
@@ -1980,7 +1980,7 @@ function editStatus(group,id){
  });
 }
 function gridSettings(){
-  return `<section class="panel"><h2>Planning Sheet grid</h2><p class="muted">Set the default width and row spacing. Staff can override these on their own screen.</p><form id="grid-settings" class="tools">${select("width","Default column width",widths,state.gridDefaults?.width, 'aria-label="Default column width"')}${select("spacing","Default row spacing",spacings,state.gridDefaults?.spacing, 'aria-label="Default row spacing"')}<button class="primary">Save grid defaults</button></form></section>`+statusSettings();
+  return `<section class="panel"><h2>Planning Sheet grid</h2><p class="muted">Set the default width and row spacing. Staff can override these on their own screen.</p><form id="grid-settings" class="tools">${select("width","Default column width",widths,state.gridDefaults?.width, 'aria-label="Default column width"')}${select("spacing","Default row spacing",spacings,state.gridDefaults?.spacing, 'aria-label="Default row spacing"')}<button class="primary">Save grid defaults</button></form></section>`;
 }
 function matrixSettings(){
  const ruleHelp={breakfastGuests:"Guests per waiter; breakfast staff = ceiling(guests ÷ this value).",breakfastMinutes:"Minutes per breakfast waiter for the labour-minute estimate.",lunchGuests:"Guests per waiter; lunch buffet staff = ceiling(guests ÷ this value).",lunchMinutes:"Minutes per lunch buffet waiter for the labour-minute estimate.",regularNearRatio:"Staff per near table. The current engine assigns floor(tables ÷ 2) tables to this group.",regularFarRatio:"Staff per remaining regular table; added to the near-table requirement before rounding up.",premiumRatio:"Staff per premium table; multiplied by table count and rounded up.",dinnerServiceMinutes:"Service labour minutes per calculated table-service waiter.",regularSetupMinutes:"Setup labour minutes per regular table.",premiumSetupMinutes:"Setup labour minutes per premium table.",regularClearMinutes:"Clearance labour minutes per regular table.",premiumClearMinutes:"Clearance labour minutes per premium table.",barFirstGuests:"Upper guest limit for the first bar staff band.",barFirstCount:"Number of bar staff in the first guest band.",barSecondGuests:"Upper guest limit for the second bar staff band; above this limit the current engine requires review.",barSecondCount:"Number of bar staff in the second guest band."};
@@ -2070,7 +2070,7 @@ function render() {
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
+  $("screen").innerHTML=tab==="Plan"?planViewV2():tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Workflow"?statusSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   if(tab==="Plan")resizePlanningColumns();
   const poQueue=$("screen").querySelector(".ops-po-queue");if(poQueue&&poDocumentMode==="slide")attachHorizontalSwipe(poQueue,delta=>{if(busy)return;const kinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];const next=kinds[kinds.indexOf(poSlideKind)+delta];if(next){poSlideKind=next;render();}});
   if(tab==="CCLG formulas")compareFormula();
