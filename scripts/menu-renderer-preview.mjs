@@ -28,7 +28,7 @@ body>:not(#po-raga-lab):not(script):not(style){display:none!important}
 #lab-import-art{border-top:1px solid #bbb;margin-top:12px;padding-top:8px;display:grid;gap:5px}#lab-import-art button{border:1px solid #aaa;background:#fff;color:#111;padding:4px 7px;border-radius:4px}#lab-import-art input{max-width:100%}
 @media print{#po-raga-lab-output [data-print-copy]{outline:none!important}}
 #po-raga-lab-output .summary-a4-page,#po-raga-lab-output .print-sheet{position:relative}
-#po-raga-lab-output .summary-a4-page::after,#po-raga-lab-output .print-sheet::after{content:'DRAFT — NOT FOR SERVICE';position:absolute;top:1mm;left:3mm;z-index:999;font:bold 9px sans-serif;color:#a00;pointer-events:none}
+body:not(.raga-clean-print-preview) #po-raga-lab-output .summary-a4-page::after,body:not(.raga-clean-print-preview) #po-raga-lab-output .print-sheet::after{content:'DRAFT — NOT FOR SERVICE';position:absolute;top:1mm;left:3mm;z-index:999;font:bold 9px sans-serif;color:#a00;pointer-events:none}
 
 #lab-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
 .lab-menu-guide{width:min(92vw,540px);max-height:88vh;overflow:auto;margin:auto;padding:18px;border:1px solid #c6aa69;border-radius:10px;background:#fffdf7;color:#171717}
@@ -165,6 +165,15 @@ export function makePreviewHtml(original){
  s=s.replace('data-preview-text="tableMenuHeading"','data-preview-text="tableMenuHeading" data-print-copy="tableMenuHeading"');
  s=s.replace(`editable?'contenteditable="true" onblur="state.design.'+(editable==='buffet'?'menuHeading':'liveTitle')`,`editable?'contenteditable="true" data-print-copy="'+(editable==='buffet'?'menuHeading':'liveTitle')+'" onblur="state.design.'+(editable==='buffet'?'menuHeading':'liveTitle')`);
  s=s.replace('title="Edit the printed meal heading" onblur="ragaUpdatePrintedMealName','data-print-copy="mealHeading" data-print-session="${esc(session.id)}" title="Edit the printed meal heading" onblur="ragaUpdatePrintedMealName');
+ // Collapse optional print fields before measuring/paginating the actual sheets.
+ s=once(s,"const bodyHeader = () => `<div","const bodyHeader = () => !String(d.printEventTitle??state.event.title??'').trim()&&!wedding()?'':`<div");
+ s=once(s,"<h1 contenteditable=\"true\" data-print-copy=\"printEventTitle\" oninput=\"state.event.title=this.innerText; document.getElementById('cfg-couple').value=this.innerText\" class=\"font-bold tracking-wide\" style=\"font-family:${titleFamily};color:${d.accentColor};${font(d.titleFontSize)}\">${escText(d.printEventTitle??state.event.title)}</h1>","${String(d.printEventTitle??state.event.title??'').trim()?`<h1 contenteditable=\"true\" data-print-copy=\"printEventTitle\" class=\"font-bold tracking-wide\" style=\"font-family:${titleFamily};color:${d.accentColor};${font(d.titleFontSize)}\">${escText(d.printEventTitle??state.event.title)}</h1>`:''}");
+ s=once(s,"session&&session.showPrintHeading!==false?","session&&session.showPrintHeading!==false&&String(session.printHeading??session.name??'').trim()?");
+ s=once(s,"d.showMenuHeading!==false?formatHeading(d.menuHeading??'Menu','buffet'):''","d.showMenuHeading!==false&&String(d.menuHeading??'Menu').trim()?formatHeading(d.menuHeading??'Menu','buffet'):''");
+ s=once(s,"<div class=\"leading-tight\" style=\"${font(d.allergenFontSize*factor)}\">${allergies(item,idx)}</div>","${allergies(item,idx)?`<div class=\"leading-tight\" style=\"${font(d.allergenFontSize*factor)}\">${allergies(item,idx)}</div>`:''}");
+ s=once(s,"<p class=\"menu-body-font\" style=\"${font(d.descFontSize)};margin:5px auto 0\">${escText(state.event.date)}</p>","${d.showEventDate===true&&String(state.event.date||'').trim()?`<p class=\"menu-body-font\" style=\"${font(d.descFontSize)};margin:5px auto 0\">${escText(state.event.date)}</p>`:''}");
+ s=once(s,"<div style=\"display:flex;justify-content:center;margin:7px 0\">${wedding()}</div>","${wedding()?`<div style=\"display:flex;justify-content:center;margin:7px 0\">${wedding()}</div>`:''}");
+ s=once(s,"${escText(d.clientCoupleTitle||state.event.title)}","${escText(d.clientCoupleTitle??state.event.title)}");
  // Print labels once per contiguous group without introducing dummy dishes.
  s=s.replace("records.map(({item,idx})=>`<div style=\"margin:0 0 9px\">${itemBlock(item,idx)}</div>`).join('')", "records.map(({item,idx},i)=>`${item.printCategory&&(i===0||records[i-1].item.printCategory!==item.printCategory)?'<h3 class=\"menu-body-font text-center\" style=\"font-weight:bold;margin:8px 0 5px\">'+escText(item.printCategory)+'</h3>':''}<div style=\"margin:0 0 9px\">${itemBlock(item,idx)}</div>`).join('')");
  s=s.replace("const p=page('paper-half-a4','flex flex-col'); p.style.padding=","const p=page('paper-half-a4','flex flex-col'); p.style.padding=");
