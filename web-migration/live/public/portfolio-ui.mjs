@@ -1,3 +1,4 @@
+import {errorPopup} from "./save-notice.mjs";
 const CATEGORY_ORDER=["Event Sheet","Menu","Venue","Staffing","Orders","Warehouse","Finance"];
 export function groupPortfolioTasks(tasks){
  const groups=new Map();
@@ -11,7 +12,7 @@ export function mountPortfolioUI({call,$,say,getProfile=()=>null}){
  let config=null,events=[],eventId="",view=null,role="",showAll=false,profile=null,epoch=0;
  const targetPresets=["Before handover","Before venue handover","Before event approval","Before printing","1 week before event","3 days before event","48 hours before event","Event week","Event day","Monday 09:00","Tuesday 09:00","Friday 10:00","As changes arise","Per agreement"];
  const options=(values,selected,emptyLabel="")=>(emptyLabel?`<option value="">${esc(emptyLabel)}</option>`:"")+values.map(v=>`<option value="${esc(v)}"${v===selected?" selected":""}>${esc(v)}</option>`).join("");
- const fail=e=>{say(e.message||String(e));const node=$("portfolio-live-status")||$("portfolio-admin-status");if(node)node.textContent=e.message||String(e);};
+ const fail=e=>errorPopup(e,$("portfolio-live-status")||$("portfolio-admin-status"));
  const targetControl=r=>{
   const known=targetPresets.includes(r.dueLabel);
   return `<div class="portfolio-target-control"><select data-portfolio-target-select aria-label="Target preset for ${esc(r.label)}">${options(targetPresets,known?r.dueLabel:"")}<option value="__custom__"${known?"":" selected"}>Custom target…</option></select><input data-portfolio-field="dueLabel" value="${esc(r.dueLabel)}" maxlength="80" aria-label="Custom target for ${esc(r.label)}"${known?" hidden":""}></div>`;
