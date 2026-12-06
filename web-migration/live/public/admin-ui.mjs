@@ -1,4 +1,4 @@
-import {routineSaveMessage,saveNotice} from "./save-notice.mjs";
+import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {mountCalculationGuide} from "./calculation-guide.mjs";
 import {mountPriceImport} from "./price-import.mjs";
 import {permissionModuleRows} from "./permission-modules.mjs";
@@ -251,7 +251,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const masterPath=name=>"/api/admin/studio/master/"+encodeURIComponent(name);
  const fieldType=name=>["Bottle Size","Yield","case size","unit_price","bottles_per_guide_unit","net_price","100","200","300","400","500","600","700"].includes(name)?"number":"text";
  const shortText=(x,limit=60)=>{const s=String(x??"");return s.length>limit?s.slice(0,limit-1)+"…":s;};
- function status(message,isError=false){const n=$("admin-status");n.classList.toggle("error",isError);if(!isError&&routineSaveMessage(message)){saveNotice(n);return;}n.textContent=message;}
+ function status(message,isError=false){const n=$("admin-status");n.classList.toggle("error",isError);if(isError){errorPopup(message,n);return;}if(routineSaveMessage(message)){saveNotice(n);return;}n.hidden=false;n.textContent=message;}
  function parentFor(tab){return {vendors:$("admin-vendor-editor"),ingredients:$("admin-ingredient-editor"),recipes:$("admin-recipe-editor"),formulas:$("admin-formula-editor")}[tab];}
  function previewCell(row){return row[1]||row[0]||"";}
  function editableFields(dataset,header){
