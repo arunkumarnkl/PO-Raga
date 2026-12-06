@@ -11,14 +11,14 @@ export function menuMealStarts(menus=[],snapshot=null){
  return [...groups.values()].filter(x=>x.times.length).map(x=>({session:x.session,start:x.times.sort()[0]}));
 }
 export function mealServiceMatches(row,session){
- return norm(row.session)===norm(session)&&[norm(session),norm(session)+" service"].includes(norm(row.activity));
+ const meal=norm(session),activity=norm(row.activity);return !!meal&&norm(row.session)===meal&&([meal,meal+" service","formal "+meal+" service"].includes(activity));
 }
 export function inferOvernightFinish(start,end){return minute(start)!==null&&minute(end)!==null&&minute(end)<minute(start);}
 export function fillMealStarts(rows,starts){
  const warnings=[],next=rows.map(r=>({...r}));
  for(const m of starts){
   const matches=next.filter(r=>mealServiceMatches(r,m.session));
-  if(matches.length!==1){if(matches.length>1)warnings.push("Multiple service rows for "+m.session+" — review timing.");continue;}
+  if(matches.length!==1){if(matches.length>1)warnings.push("Multiple service rows for "+m.session+" — review timing.");else next.push({session:m.session,activity:m.session+" service",start:m.start,end:"",source:"Menu timing"});continue;}
   const row=matches[0];
   if(!row.start){row.start=m.start;row.source="Menu timing";if(inferOvernightFinish(row.start,row.end))row.endDay=1;}
   else if(row.start!==m.start)warnings.push("Different meal start for "+m.session+" — review saved itinerary and menu.");
@@ -27,7 +27,7 @@ export function fillMealStarts(rows,starts){
 }
 export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="unavailable"}={}){
  const d=sheet?.data||{},list=v=>Array.isArray(v)?v:[],sessions=list(d.eventInfo?.sessions??event?.sessions);
- let rows=list(d.itinerary).map(r=>({...r,source:"Itinerary"}));
+ let rows=list(d.itinerary).map(r=>({...r,source:"Itinerary",...(sheet?.status!=="Final"&&inferOvernightFinish(r.start,r.end)?{endDay:1}:{})}));
  const warnings=[];
  const final=sheet?.status==="Final";
  const review=sheet?.menuReview;
@@ -59,7 +59,7 @@ export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="una
  }
  if(includeCourses){
   const starts=native?menuMealStarts([],review?.saved?.snapshot):!final?menuMealStarts(list(d.menus)):[];
-  const filled=fillMealStarts(rows,starts);rows=filled.rows;warnings.push(...filled.warnings);
+  const filled=fillMealStarts(rows,starts);rows=filled.rows.map(r=>r.source==="Menu timing"&&!r.hall?{...r,hall:sessions.find(s=>norm(s.name)===norm(r.session))?.hall||event?.hall||""}:r);warnings.push(...filled.warnings);
  }
  const seen=new Set();
  for(const c of courses){
@@ -78,4 +78,4 @@ export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="una
  if(sorted.some(r=>minute(r.start)!==null&&minute(r.end)!==null&&r.end<r.start&&r.endDay!==1))warnings.push("One or more overnight finishes require confirmation.");
  return {rows:sorted,warnings:[...new Set(warnings)],courseSource};
 }
-export function runSheetFinish(row){return (row.end||"")+(row.endDay===1&&row.end?" (+1 day)":"")}
+export function runSheetFinish(row){return (row.end||"")+((row.endDay===1||inferOvernightFinish(row.start,row.end))&&row.end?" (+1 day)":"")}
