@@ -198,6 +198,10 @@ function editStructure(type){
   mealNote.textContent='Draft structure updated. Save linked draft to retain changes.';publishTimingPreview();return true;
  }catch(error){mealNote.textContent=error.message;return false;}
 }
+// Original meal ribbon, builder and summary controls update eventSessions in their own handlers.
+document.addEventListener('change',e=>{
+ if(e.target?.matches('input[type="time"]'))queueMicrotask(publishTimingPreview);
+});
 mealTime.addEventListener('change',()=>{
  const m=active?.snapshot.sessions.find(x=>x.id===manageMeal.value);
  if(m&&m.name===mealName.value&&m.serviceMode===mealMode.value&&/^([01]\d|2[0-3]):[0-5]\d$/.test(mealTime.value))editStructure('edit-meal');
