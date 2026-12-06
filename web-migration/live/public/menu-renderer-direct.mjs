@@ -63,7 +63,8 @@ export function sameProofReview(initial,fresh,format){return !!proofFormatEntry(
 
 export async function openIntegratedRenderer(load,w=window,save=null,options={}){
  if(!menuOriginAllowed(w.location.origin))throw Error('Integrated draft editor is available only on the local or explicitly prepared staging server.');
- if((options.printReviewOnly===true||options.summaryOnly===true||options.workspaceMode==='print')&&save!==null)throw Error('Print review cannot save changes.');
+ if((options.printReviewOnly===true||options.summaryOnly===true)&&save!==null)throw Error('Print review cannot save changes.');
+ if(options.workspaceMode==='print'&&save!==null)throw Error('Print workspace cannot save changes.');
  if(options.summaryOnly===true&&(!options.mount?.isConnected||options.printStudio||options.printReviewOnly))throw Error('Event summary must be mounted read only.');
  const d=w.document,nonce=Array.from(w.crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
  const mount=options.mount&&options.mount.isConnected?options.mount:null;
