@@ -12,6 +12,6 @@ test('generated renderer collapses omitted buffet headings and Table Menu Card d
  assert.ok(html.includes("!String(d.printEventTitle??state.event.title??'').trim()&&!wedding()"));
  assert.ok(html.includes("String(session.printHeading??session.name??'').trim()"));
  assert.ok(html.includes("String(d.menuHeading??'Menu').trim()"));
- assert.ok(html.includes("d.showEventDate===true&&String(state.event.date"));
+ assert.ok(html.includes("d.showEventDate!==false&&String(state.event.date"));
  assert.ok(html.includes("body:not(.raga-clean-print-preview) #po-raga-lab-output"));
 });
