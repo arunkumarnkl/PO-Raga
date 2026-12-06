@@ -727,7 +727,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(serial===requestSerial){
     renderResult(result);
     const unresolved=result.unresolvedGuides?.length||0;
-    liveStatus(result.issues.length?"Check calculation errors":unresolved?"Enter quantities on "+unresolved+" red "+(unresolved===1?"row":"rows"):"Quantities up to date",result.issues.length||unresolved?"error":"ready");
+    liveStatus(result.issues.length?"Check calculation errors":unresolved?"Enter quantities on "+unresolved+" red "+(unresolved===1?"row":"rows"):"Quantities up to date",result.issues.length?"error":unresolved?"warning":"ready");
    }
   }catch(e){
    if(serial===requestSerial)liveStatus((last?"Quantities not updated · ":"Calculation unavailable · ")+e.message,"error");
