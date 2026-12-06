@@ -1,3 +1,4 @@
+import {routineSaveMessage,saveNotice} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
 import {staffingShiftSuggestion,staffingSessionSuggestions} from "./staffing-summary.mjs";
@@ -129,7 +130,7 @@ const table = (heads, body, cls="") => `<div class="grid"><table class="${cls}">
 const empty = (text,cols) => `<tr><td colspan="${cols}" class="empty">${html(text)}</td></tr>`;
 const td = (v,cls="") => `<td class="${cls}">${v}</td>`;
 function say(message = "") {
-  const n = $("notice"); n.textContent = message; n.hidden = !message;
+  const n = $("notice"); if(routineSaveMessage(message)){saveNotice(n);return;}n.textContent = message; n.hidden = !message;
 }
 function close() { if ($("drawer").open) $("drawer").close(); }
 async function store(message = "", finish = true, staffingDirectoryEdit = false) {
