@@ -1,4 +1,4 @@
-import {routineSaveMessage,saveNotice} from "./save-notice.mjs";
+import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
 import {staffingShiftSuggestion,staffingSessionSuggestions} from "./staffing-summary.mjs";
@@ -171,7 +171,7 @@ function show(title, content) {
 }
 function failure(message) {
   const area = $("form-error");
-  if (area) { area.textContent = message; area.hidden = false; } else say(message);
+  errorPopup(message,area||$("notice"));
 }
 function form(title, body, onSubmit, { save = "Save", extra = "" } = {}) {
   show(title, `<form id="active-form">${body}<p id="form-error" class="notice warning" role="alert" hidden></p><div class="actions"><button type="submit" class="primary">${html(save)}</button>${extra}${button("Cancel","close")}</div></form>`);
