@@ -1123,7 +1123,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  function chronologyMarkup(e,sheet,live=false){
   if(!sheet?.revision&&!live)return '<p>Save the Event Sheet first.</p>';
-  const timeline=combinedRunSheet(e,sheet,{menuState:live&&sheet.menuReview?.saved?.snapshot?"draft":eventMenuSummary(sheet.menuReview,sheet.revision).state});
+  const timeline=combinedRunSheet(e,sheet,{live,menuState:live&&sheet.menuReview?.saved?.snapshot?"draft":eventMenuSummary(sheet.menuReview,sheet.revision).state});
   const rows=timeline.rows.map(r=>'<tr>'+[r.start||"—",runSheetFinish(r)||"—",r.activity,[r.session,r.hall].filter(Boolean).join(" / "),r.source+(r.review?" · Review":"")].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>');
   return '<p class="ops-work-note">Live draft timings are shown when edited; save the source to retain changes. Course finish is not assumed.</p>'+table(["Start","Finish","Activity","Meal / hall","Source"],rows)+timeline.warnings.map(w=>'<p class="ops-work-note">'+esc(w)+'</p>').join("");
  }
