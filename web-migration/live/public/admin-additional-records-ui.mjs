@@ -1,3 +1,4 @@
+import {saveNotice,errorPopup} from "./save-notice.mjs";
 /* Admin additional-record interface; module types beyond warehouse packing are staged references until their native adapters are available. */
 export function mountAdditionalRecordsUI({call,$,say}){
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -57,21 +58,21 @@ export function mountAdditionalRecordsUI({call,$,say}){
   typeNote();adjust();
   form.addEventListener("submit",async e=>{
    e.preventDefault();const v=Object.fromEntries(new FormData(form).entries());
-   if(v.scope==="Temporary"&&!v.eventId&&!v.validTo)return alert("A temporary record requires an event or expiry date.");
+   if(v.scope==="Temporary"&&!v.eventId&&!v.validTo)return errorPopup("A temporary record requires an event or expiry date.");
    const payload={recordType:v.recordType,name:v.name,category:v.category||"",unit:v.unit||"Each",description:v.description||"",scope:v.scope};
    if(v.scope==="Temporary"){if(v.eventId)payload.eventId=v.eventId;if(v.validFrom)payload.validFrom=v.validFrom;if(v.validTo)payload.validTo=v.validTo;}
    const submit=form.querySelector('button[type="submit"]');submit.disabled=true;
    try{const result=await call("/api/admin/extra-records","POST",payload);await open(selectedType);
-    alert("Created "+result.id+" · "+result.scope+" · "+result.nativeStatus+". Original masters unchanged.");
-   }catch(err){alert(err.message);}finally{submit.disabled=false;}
+    saveNotice($("admin-additional-status"),{anchor:$("admin-additional-form")?.querySelector('button[type="submit"]')});
+   }catch(err){errorPopup(err,$("admin-additional-status"));}finally{submit.disabled=false;}
   });
   root().querySelectorAll("[data-archive-extra]").forEach(b=>b.addEventListener("click",async()=>{
    const r=data.records.find(x=>x.id===b.dataset.archiveExtra);
    if(!r||!window.confirm("Archive "+r.name+"? Existing event history and quantities will be retained."))return;
    b.disabled=true;
    try{await call("/api/admin/extra-records/"+encodeURIComponent(r.id),"PATCH",{action:"archive",expectedRevision:r.revision});
-    await open(selectedType);alert(r.name+" archived; history retained.");
-   }catch(err){alert(err.message);b.disabled=false;}
+    await open(selectedType);saveNotice($("admin-additional-status"),{state:"Archived"});
+   }catch(err){errorPopup(err,$("admin-additional-status"));b.disabled=false;}
   }));
  }
  return {open};
