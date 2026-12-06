@@ -1106,7 +1106,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(!id||!revision){region.innerHTML=eventMenuSummaryMarkup(null,0);return;}
   region.textContent="Loading saved Pro menu and allergen declarations…";
   try{
-   const result=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id)+"&working=1");
+   // Final Event Sheet and Kitchen must present the same pinned food menu, not a newer working amendment.
+   const final=state.sheet.sheet.status==="Final";
+   const result=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id)+(final?"":"&working=1"));
    if(!active())return;
    state.menuApprovalReview={id,revision,result};
    let display=result;
