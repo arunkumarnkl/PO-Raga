@@ -189,7 +189,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
      const brand=make("small","RAGASAAN");brand.className="raga-package-menu-brand";main.append(brand,make("h3",p.name));
      const terms=[typeof p.price==="number"?"£"+p.price.toFixed(2)+" + VAT / guest":"",p.duration?p.duration/60+" hours":"",p.minGuests?"Minimum "+p.minGuests+" guests":""].filter(Boolean);
      if(terms.length){const line=make("p",terms.join(" · "));line.style.textAlign="center";main.append(line);}
-     for(const g of p.groups){const section=make("section");section.className="raga-menu-category";section.append(make("h4",g.name+(g.fixed?" · Included":g.limit===null?"":g.optional?" · Choose up to "+g.limit+" (optional)":" · Choose "+g.limit)),make("p",g.choices.map(x=>x.label).join(" · ")||"Recipe Book selection"));main.append(section);}
+     for(const g of p.groups){const section=make("section");section.className="raga-menu-category";section.append(make("h4",g.name+(g.fixed?" · Included":g.limit===null?"":g.optional?" · Choose up to "+g.limit+" (optional)":" · Choose "+g.limit)),...(/cocktail|mocktail/i.test(g.name)?[]:[make("p",g.choices.map(x=>x.label).join(" · ")||"Recipe Book selection")]));main.append(section);}
      if(p.included?.length){const section=make("section");section.className="raga-menu-category";section.append(make("h4","Included extras"),make("p",p.included.join(" · ")));main.append(section);}
      if(p.notes){const note=make("p",p.notes);note.style.textAlign="center";main.append(note);}
     }
