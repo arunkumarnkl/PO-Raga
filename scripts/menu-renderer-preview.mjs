@@ -120,7 +120,11 @@ body:not(.raga-clean-print-preview) #po-raga-lab-output .summary-a4-page::after,
 /* Only an isolated staging proof action may expose the original sheets. */
 body.lab-staging-proof-print #raga-single-print-root{display:block!important;position:fixed;left:-10000px;top:0;width:210mm;visibility:visible!important;background:white;pointer-events:none}
 .lab-proof-stamp{position:absolute!important;top:1mm!important;left:1mm!important;right:1mm!important;z-index:99999!important;font:700 7pt/1 Arial,sans-serif!important;color:#a00000!important;text-align:center!important;pointer-events:none!important;background:#fff!important;white-space:normal!important}
+#po-raga-lab #lab-print-selected{background:#654294!important;border:1px solid #46246f!important;color:white!important;border-radius:5px;padding:7px 12px!important;font-weight:700;cursor:pointer}
+#po-raga-lab #lab-print-selected:disabled{opacity:.55;cursor:not-allowed}
 @media print{
+ html body.lab-staging-proof-print > #po-raga-lab,html body.lab-staging-proof-print > :not(#raga-single-print-root){display:none!important}
+ html body.lab-staging-proof-print{height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important;padding:0!important}
  body.lab-staging-proof-print::before{content:none!important;display:none!important}
  body.lab-staging-proof-print #raga-single-print-root{display:block!important;position:static!important;left:auto!important;top:auto!important;width:210mm!important;visibility:visible!important;margin:0!important;padding:0!important}
  body.lab-staging-proof-print #raga-single-print-root>.print-sheet{box-shadow:none!important;margin:0!important;break-inside:avoid!important;page-break-inside:avoid!important}
