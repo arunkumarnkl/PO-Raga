@@ -1,3 +1,4 @@
+import {errorPopup} from "./save-notice.mjs";
 const endpoint="/api/admin/email-config";
 const outcomes={
  connected:"Gmail connected. Save a Ragasaan test inbox before sending a test.",
@@ -54,7 +55,7 @@ function create(host,call){
  const handover=host.querySelector("[data-handover-settings]"),handoverStatus=handover.querySelector("[data-handover-status]");let handoverData=null,handoverBusy=false;
  const handoverFields=["Operations","Kitchen","Staffing","Bar","Warehouse","Finance","Venue"];
  const enableHandover=()=>{for(const field of handover.elements)field.disabled=!handoverData||handoverBusy;};
- async function loadHandover(){try{handoverData=await call(endpoint+"/handover");for(const name of handoverFields){handover.elements.namedItem(name).value=handoverData.recipients[name]||"";handover.elements.namedItem("auto-"+name).checked=(handoverData.automaticDepartments||[]).includes(name);}handoverStatus.textContent="";}catch(e){handoverStatus.textContent=e.message;}enableHandover();}
+ async function loadHandover(){try{handoverData=await call(endpoint+"/handover");for(const name of handoverFields){handover.elements.namedItem(name).value=handoverData.recipients[name]||"";handover.elements.namedItem("auto-"+name).checked=(handoverData.automaticDepartments||[]).includes(name);}handoverStatus.textContent="";}catch(e){errorPopup(e,handoverStatus);}enableHandover();}
  handover.addEventListener("submit",async e=>{e.preventDefault();if(!handoverData||handoverBusy)return;const automaticDepartments=handoverFields.filter(name=>handover.elements.namedItem("auto-"+name).checked);if(automaticDepartments.some(name=>!handover.elements.namedItem(name).value.trim())){handoverStatus.textContent="Enter recipients for each automatic department.";return;}if(automaticDepartments.some(name=>!(handoverData.automaticDepartments||[]).includes(name))&&!window.confirm("Enable automatic handover emails on future final approvals for the selected departments?"))return;handoverBusy=true;enableHandover();try{handoverData=await call(endpoint+"/handover","POST",{revision:handoverData.revision,automaticDepartments,recipients:Object.fromEntries(handoverFields.map(name=>[name,handover.elements.namedItem(name).value]))});for(const name of handoverFields){handover.elements.namedItem(name).value=handoverData.recipients[name]||"";handover.elements.namedItem("auto-"+name).checked=(handoverData.automaticDepartments||[]).includes(name);}handoverStatus.textContent="Handover recipients saved. No emails sent.";}catch(e){handoverStatus.textContent=e.message;}finally{handoverBusy=false;enableHandover();}});
  const changed=()=>data&&[["gmail","gmailAddress"],["outlook","outlookAddress"],["recipient","internalTo"]]
   .some(([field,key])=>input(field).value.trim().toLowerCase()!==data[key]);
@@ -80,7 +81,7 @@ function create(host,call){
  async function request(task){
   if(busy)return;
   busy=true;update();node("notice").textContent="Working…";
-  try{await task();}catch(e){node("notice").textContent=errors[e.message]||e.message;}
+  try{await task();}catch(e){errorPopup(errors[e.message]||e.message,node("notice"));}
   finally{busy=false;update();}
  }
  form.addEventListener("input",update);
