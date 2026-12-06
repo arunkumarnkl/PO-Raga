@@ -1,4 +1,4 @@
-import {saveNotice} from "./save-notice.mjs";
+import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,sectionProgress,combinedProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {documentIcon} from "./document-export.mjs";
 import {can as staffingPermission} from "./permissions.mjs";
@@ -188,7 +188,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   '<label>Event <select data-ops-event>'+opt("","Select event…",state.eventId)+state.events.map(e=>opt(e.id,(e.no||e.id)+" · "+(e.date||"")+" · "+e.venue,state.eventId)).join("")+'</select></label></div>';
  const eventBanner=()=>{const e=event();return e?'<div class="ops-work-event"><strong>'+esc(e.no||e.id)+' · '+esc(e.venue)+'</strong><span>'+esc(e.date)+' · Planner: '+esc(e.planner||"Not assigned")+'</span><span>'+e.sessions.map(s=>esc(s.name)+": "+Number(s.pax||0)).join(" | ")+'</span><small>Event Sheet: '+esc(statusText(e.sheetStatus))+'</small></div>':'<p class="notice">Select an event from Weekly Planning.</p>';};
  const notes=message=>'<p class="ops-work-note" role="status">'+esc(message)+'</p>';
- const showError=e=>{const message=e.message||String(e);say(message);const region=host()?.querySelector("[data-ops-status]");if(region)region.textContent=message;const studio=host()?.querySelector("dialog.ops-floor-studio-dialog[open] [data-floor-studio-status]");if(studio)studio.textContent=message;};
+ const showError=e=>errorPopup(e,host()?.querySelector("[data-ops-status]"));
  async function loadEvents(){
   const x=await call("/api/ops/events");state.events=x.events||[];
   if(!state.events.some(e=>e.id===state.eventId))state.eventId=eventsThisWeek()[0]?.id||state.events[0]?.id||"";
@@ -1928,7 +1928,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     await loadSectionProgress(root);if(!active())return;
     if(status)saveNotice(status,{auto:true,anchor:form.querySelector("[data-ops-sync]")});
     if(saved.revision!==(sheet?.revision||0))void refreshInlineMenuSummary();
-   }catch(e){if(active()){if(status)saveNotice(status,{state:"Unable to save · Retry",auto:true,anchor:form.querySelector("[data-ops-sync]")});note("Draft save failed: "+e.message+" · Use Save Event Sheet to retry.");}}
+   }catch(e){if(active())errorPopup("Draft save failed: "+e.message+" · Use Save Event Sheet to retry.",status);}
    finally{form.inert=priorInert;busy=false;autoSaving=false;}
   });
  }
