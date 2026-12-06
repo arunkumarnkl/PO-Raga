@@ -92,6 +92,11 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
   }
   if(options.summaryOnly===true&&['rendering','active'].includes(stage)&&integratedMatch(e,peer,nonce,'summary-size')){const n=Number(e.data.height);if(Number.isFinite(n)&&n>=200&&n<=12000)frame.style.height=Math.ceil(n)+'px';return;}
   if(stage==='rendering'&&integratedMatch(e,peer,nonce,'rendered')){stage='active';w.clearTimeout(timer);resolveReady();return;}
+  if(stage==='active'&&options.menuBuildOnly===true&&typeof options.onTimingPreview==='function'&&integratedMatch(e,peer,nonce,'timing-preview')){
+   const x=e.data.snapshot;
+   if(x&&Array.isArray(x.sessions)&&x.sessions.length<=30&&Array.isArray(x.items)&&x.items.length<=3000&&x.sessions.every(m=>m&&typeof m.name==='string'&&m.name.length<=100&&typeof m.id==='string'&&m.id.length<=160))options.onTimingPreview(x);
+   return;
+  }
   if(stage!=='active'&&integratedMatch(e,peer,nonce,'error')){rejectReady(Error(String(e.data.message||'Renderer failed').slice(0,300)));return;}
   if(proof&&stage==='active'&&!busy&&integratedMatch(e,peer,nonce,'proof-check')){
    const format=e.data.format;busy=true;close.disabled=true;
