@@ -32,6 +32,6 @@ export function buildLocalMenuAssets(){
  const read=p=>readFileSync(resolve(root,p),'utf8');
  const map={'index.html':integratedHtml(read('integrations/menu-studio-original/index.html'),logo),'lab-bridge.mjs':integratedBridge(read('scripts/menu-renderer-lab-bridge.mjs')),'assets/company-logo.png':logo};
  for(const name of [...allowedScripts,'master-batch.css','meal-workspace.css','basic-mode.css','workspace-mode.css','security.css'])map[name]=read('integrations/menu-studio-original/'+name);
- for(const name of ['menu-renderer-preview-package.mjs','menu-renderer-direct.mjs','menu-saved-draft.mjs','menu-staging-origin.mjs','menu-master-defaults.mjs'])map[name]=read('web-migration/live/public/'+name);
+ for(const name of ['save-notice.mjs','menu-renderer-preview-package.mjs','menu-renderer-direct.mjs','menu-saved-draft.mjs','menu-staging-origin.mjs','menu-master-defaults.mjs'])map[name]=read('web-migration/live/public/'+name);
  writeFileSync(resolve(root,'scripts/menu-local-assets.generated.mjs'),'// Generated locally; never commit or deploy.\nexport const MENU_LOCAL_ASSETS='+JSON.stringify(map)+';\n');
 }
