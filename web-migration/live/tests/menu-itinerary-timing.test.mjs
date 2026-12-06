@@ -28,3 +28,12 @@ test("Final itinerary does not project unapproved source menu starts",()=>{
  const draft=combinedRunSheet(e,{status:"Draft",data});
  assert.ok(draft.rows.some(r=>r.activity==="Dinner service"&&r.start==="19:00"));
 });
+
+test("Missing meal itinerary rows appear immediately, without duplicate generic service or guessed finish",()=>{
+ const draft=combinedRunSheet({sessions:[{name:"Dinner",hall:"Hall B"}]},{status:"Draft",data:{menus:[{session:"Dinner",course:"Single Menu",time:"20:00"}],itinerary:[]}});
+ assert.equal(draft.rows.length,1);assert.equal(draft.rows[0].activity,"Dinner service");assert.equal(draft.rows[0].start,"20:00");assert.equal(draft.rows[0].hall,"Hall B");assert.equal(draft.rows[0].end,"");
+});
+test("Existing overnight itinerary rows infer next day even when no flag was saved",()=>{
+ const draft=combinedRunSheet({}, {status:"Draft",data:{itinerary:[{activity:"Bar",start:"22:00",end:"01:00"}]}});
+ assert.equal(draft.rows[0].endDay,1);assert.deepEqual(draft.warnings,[]);
+});
