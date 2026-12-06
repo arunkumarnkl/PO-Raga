@@ -1132,6 +1132,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(result.snapshot)renderResult(result.snapshot);
    liveStatus("Saved quantities shown","ready");
    saveNotice($("po-save-status"));
+   // Keep the saved PO identity visible after the transient success notification.
+   $("po-save-status").textContent="Saved draft "+savedDraft.number+" · revision "+savedDraft.revision;
    if(result.mail?.submitted)$("po-save-status").textContent+=" · "+result.mail.submitted+" supplier update email(s) submitted.";
    const warnings=[result.dispatchAlert,result.routingAlert,...(result.mail?.warnings||[]),...(result.mailOutcomes||[]).map(x=>x.status+": "+x.message)].filter(Boolean);
    if(warnings.length){
