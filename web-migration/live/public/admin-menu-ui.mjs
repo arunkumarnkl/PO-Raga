@@ -1,3 +1,4 @@
+import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {renderDishGrid} from "./food-recipe-ui.mjs";
 // Unified Menu Studio master editor: same login, database, CSRF and role matrix as PO-Raga.
 // No calls to the old Menu Studio Worker; existing data stays untouched until migration.
@@ -6,7 +7,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
  const settingsSelect=$("admin-menu-settings-key"),settingsJson=$("admin-menu-settings-json"),settingsStatus=$("admin-menu-settings-status");
  let dishes=[],editing=null,revision=0,sections=[],writesEnabled=false;
  const el=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);return n;};
- const notice=(target,value)=>{target.textContent=String(value||"");};
+ const notice=(target,value)=>{if(routineSaveMessage(value)){saveNotice(target);return;}target.textContent=String(value||"");};
  const csv=value=>String(value||"").split(/[,;\n]/).map(x=>x.trim()).filter(Boolean);
  const permission=(feature,action="view")=>!!allowed(feature,action);
  const closeDish=()=>{editing=null;form.reset();form.hidden=true;};
@@ -43,7 +44,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
     if(part.length<100){dishes=fresh;draw();return;}
    }
    throw Error("Dish result exceeds supported limit; narrow search before editing.");
-  }catch(e){if(ticket===dishLoadEpoch){dishes=[];list.textContent="Dish Master unavailable — refresh or narrow the search.";notice(status,"Dish database: "+e.message);}}
+  }catch(e){if(ticket===dishLoadEpoch){dishes=[];list.textContent="Dish Master unavailable — refresh or narrow the search.";errorPopup("Dish database: "+e.message,status);}}
  }
  function renderSimpleSettings(data,editable){
   const host=$("admin-menu-settings-fields");host.replaceChildren();
@@ -80,7 +81,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
    revision=data.revision;settingsJson.value=JSON.stringify(data.value??{},null,2);
    renderSimpleSettings(data.value,section.canEdit);
    notice(settingsStatus,data.value===null?"Not yet imported — no live defaults will be overwritten.":"Loaded revision "+revision);
-  }catch(e){notice(settingsStatus,e.message);}
+  }catch(e){errorPopup(e,settingsStatus);}
  }
  async function loadSections(){
   try{
@@ -90,7 +91,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
    $("admin-menu-settings-save").disabled=!sections.length;
    if(sections.length)await loadSettings();
    else notice(settingsStatus,"This account has no Menu Studio settings permission.");
-  }catch(e){notice(settingsStatus,e.message);}
+  }catch(e){errorPopup(e,settingsStatus);}
  }
  async function loadOverview(){
   const root=$("admin-menu-overview");root.replaceChildren();
@@ -120,7 +121,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
    if(editing)await call("/api/menu/admin/dishes/"+encodeURIComponent(editing.id),"PATCH",{expectedRevision:editing.revision,dish});
    else await call("/api/menu/admin/dishes","POST",{dish});
    closeDish();notice(status,"Dish saved to unified master.");await Promise.all([loadDishes(),loadOverview()]);
-  }catch(err){notice(status,err.message);}finally{save.disabled=false;}
+  }catch(err){errorPopup(err,status);}finally{save.disabled=false;}
  });
  settingsSelect.addEventListener("change",loadSettings);
  $("admin-menu-settings-reload").addEventListener("click",loadSettings);
@@ -132,7 +133,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
   try{
    await call("/api/menu/admin/settings?key="+encodeURIComponent(key),"PATCH",{value,expectedRevision:revision});
    notice(settingsStatus,"Configuration saved to unified D1.");await Promise.all([loadSettings(),loadOverview()]);
-  }catch(err){notice(settingsStatus,err.message);}
+  }catch(err){errorPopup(err,settingsStatus);}
  });
  $("admin-menu-role-permissions").addEventListener("click",openPermissions);
  return {async open(){
