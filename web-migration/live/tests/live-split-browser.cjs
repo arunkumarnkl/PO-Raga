@@ -994,7 +994,7 @@ async function verify(){
   if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
   assert.equal(await $("#po-live-main").isVisible(),false);
   assert.equal(await $("#po-save-draft").isVisible(),false);
-  await page.getByText("WAREHOUSE → BLUE ZONE DISPATCH",{exact:true}).waitFor();
+  await page.getByText("RAGA-UNIT → BLUE ZONE DISPATCH",{exact:true}).waitFor();
   assert.deepEqual(savedPlan.mealPackages,{Breakfast:"Full",Lunch:"TableOnly",Dinner:"Full"});
   assert.equal(savedPlan.eventName,undefined);assert.equal(savedPlan.review.water,"no");assert.equal(savedPlan.review.juices.Breakfast,"72");assert.equal(savedPlan.review.tables.Breakfast,"140:8");assert.equal(savedPlan.guestsPerTable,8);assert.equal(savedPlan.halls.Reception,"Garden hall");assert.deepEqual(savedPlan.drinks.map(x=>[x.session,x.servings]),[["Reception",15],["Dinner",35]]);assert.equal(savedPlan.contactOnDayId,"11");assert.equal(savedPlan.manualItems[0].quantity,1.4);
   assert.equal(creates,1);assert.equal(updates,0);
