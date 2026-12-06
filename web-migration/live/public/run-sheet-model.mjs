@@ -81,3 +81,40 @@ export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="una
  return {rows:sorted,warnings:[...new Set(warnings)],courseSource};
 }
 export function runSheetFinish(row){return (row.end||"")+((row.endDay===1||inferOvernightFinish(row.start,row.end))&&row.end?" (+1 day)":"")}
+
+const timingKey=(kind,session,course="")=>JSON.stringify([kind,session,course]);
+const unpackKey=k=>{try{const v=JSON.parse(k);return Array.isArray(v)&&v.length===3?v:[];}catch{return [];}};
+// The integrated draft keeps general activities and linked rows together.
+export function integratedItinerary(rows,sessions,{snapshot=null,menus=[],shared=null,packages=[],preferMenu=false}={}){
+ const out=(rows||[]).map(r=>({...r})),slots=[];
+ const add=(kind,session,course,start,end,activity,known)=>{if(!session)return;const meal=sessions.find(s=>norm(s.name)===norm(session));if(!meal)return;const key=timingKey(kind,meal.name,course);if(!slots.some(x=>x.key===key))slots.push({key,session:meal.name,hall:meal.hall||"",activity,start:start||"",end:end||"",team:kind==="bar"?"Bar":"Kitchen",known});};
+ for(const meal of sessions){const m=snapshot?.sessions?.find(x=>norm(x.name)===norm(meal.name)),p=shared?.sessions?.find(x=>norm(x.session)===norm(meal.name)),legacy=menus.find(x=>norm(x.session)===norm(meal.name)&&/^(single menu|general|buffet)$/i.test(x.course||""));
+  add("meal",meal.name,"",m?.time??legacy?.time??p?.candidate?.start,p?.candidate?.end,meal.name+" service",!!m||!!legacy);
+  const bar=shared?.barSessions?.find(x=>norm(x.session)===norm(meal.name));
+  const applicable=!!(bar?.candidate?.start||bar?.candidate?.end||packages.some(p=>p.sessions?.includes(meal.name)&&p.calculationMode!=="None")||["Full","Reception","Soft Drink Package","Standard Soft"].includes(meal.pack));
+  if(applicable)add("bar",meal.name,"",bar?.candidate?.start,bar?.candidate?.end,"Bar service",false);
+  if(m){const keys=new Set([...Object.keys(m.courseTimes||{}),...(snapshot.items||[]).filter(x=>x.sessionId===m.id).map(x=>x.menuCourse).filter(Boolean)]);
+   for(const k of keys){if(k==="Other"||k==="Single Menu")continue;const label=k.startsWith("station:")?(m.stations||[]).find(x=>"station:"+x.id===k)?.name||k:k;add("course",meal.name,k,m.courseTimes?.[k],"",label+" service",true);}
+  }else for(const c of menus.filter(x=>norm(x.session)===norm(meal.name)&&x.course&&!/^(single menu|general|buffet)$/i.test(x.course)))add("course",meal.name,c.course,c.time,"",c.course+" service",true);
+ }
+ for(const slot of slots){const [kind,,course]=unpackKey(slot.key);let row=out.find(r=>r.timingLink===slot.key);
+  if(!row){const matches=out.filter(r=>!r.timingLink&&norm(r.session)===norm(slot.session)&&(kind==="meal"?mealServiceMatches(r,slot.session):kind==="bar"?/^(bar service|bar opening|bar)$/i.test(r.activity||""):[norm(slot.activity),norm(slot.activity.replace(/ service$/,""))].includes(norm(r.activity))));
+   if(matches.length===1)row=matches[0];
+  }
+  if(!row){if(out.length>=80)continue;row={activity:slot.activity,session:slot.session,hall:slot.hall,team:slot.team,notes:"",start:slot.start,end:slot.end,timingLink:slot.key};out.push(row);}
+  else {row.timingLink=slot.key;if(!row.hall)row.hall=slot.hall;if(preferMenu&&kind!=="bar"&&slot.known)row.start=slot.start;else if(!row.start)row.start=slot.start;if(!row.end)row.end=slot.end;}
+ }
+ return sortIntegratedItinerary(out);
+}
+export function sortIntegratedItinerary(rows){
+ const next=rows.map(r=>{const x={...r};delete x.endDay;if(inferOvernightFinish(x.start,x.end))x.endDay=1;return x;});
+ // Infer after-midnight starts only within a recorded overnight service window.
+ const cutoff=Math.max(-1,...next.filter(r=>r.endDay===1).map(r=>minute(r.end)));
+ const clock=r=>{const n=minute(r.start);return n===null?2880:n<=cutoff&&n<720?n+1440:n;};
+ return next.map((r,i)=>({r,i})).sort((a,b)=>clock(a.r)-clock(b.r)||a.i-b.i).map(x=>x.r);
+}
+export function applyItineraryToSnapshot(snapshot,rows){
+ const copy={...snapshot,sessions:(snapshot.sessions||[]).map(m=>({...m,courseTimes:{...m.courseTimes}}))};
+ for(const r of rows||[]){const [kind,session,course]=unpackKey(r.timingLink);const m=copy.sessions.find(x=>x.name===session);if(!m||!(r.start===""||minute(r.start)!==null))continue;if(kind==="meal")m.time=r.start;if(kind==="course"&&(Object.hasOwn(m.courseTimes,course)||(snapshot.items||[]).some(x=>x.sessionId===m.id&&x.menuCourse===course)))m.courseTimes[course]=r.start;}
+ return copy;
+}
