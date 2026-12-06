@@ -14,18 +14,18 @@ export function mealServiceMatches(row,session){
  const meal=norm(session),activity=norm(row.activity);return !!meal&&norm(row.session)===meal&&([meal,meal+" service","formal "+meal+" service"].includes(activity));
 }
 export function inferOvernightFinish(start,end){return minute(start)!==null&&minute(end)!==null&&minute(end)<minute(start);}
-export function fillMealStarts(rows,starts){
+export function fillMealStarts(rows,starts,{createMissing=true}={}){
  const warnings=[],next=rows.map(r=>({...r}));
  for(const m of starts){
   const matches=next.filter(r=>mealServiceMatches(r,m.session));
-  if(matches.length!==1){if(matches.length>1)warnings.push("Multiple service rows for "+m.session+" — review timing.");else next.push({session:m.session,activity:m.session+" service",start:m.start,end:"",source:"Menu timing"});continue;}
+  if(matches.length!==1){if(matches.length>1)warnings.push("Multiple service rows for "+m.session+" — review timing.");else if(createMissing)next.push({session:m.session,activity:m.session+" service",start:m.start,end:"",source:"Menu timing"});continue;}
   const row=matches[0];
   if(!row.start){row.start=m.start;row.source="Menu timing";if(inferOvernightFinish(row.start,row.end))row.endDay=1;}
   else if(row.start!==m.start)warnings.push("Different meal start for "+m.session+" — review saved itinerary and menu.");
  }
  return {rows:next,warnings};
 }
-export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="unavailable"}={}){
+export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="unavailable",live=false}={}){
  const d=sheet?.data||{},list=v=>Array.isArray(v)?v:[],sessions=list(d.eventInfo?.sessions??event?.sessions);
  let rows=list(d.itinerary).map(r=>({...r,source:"Itinerary",...(sheet?.status!=="Final"&&inferOvernightFinish(r.start,r.end)?{endDay:1}:{})}));
  const warnings=[];
@@ -59,7 +59,8 @@ export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="una
  }
  if(includeCourses){
   const starts=native?menuMealStarts([],review?.saved?.snapshot):!final?menuMealStarts(list(d.menus)):[];
-  const filled=fillMealStarts(rows,starts);rows=filled.rows.map(r=>r.source==="Menu timing"&&!r.hall?{...r,hall:sessions.find(s=>norm(s.name)===norm(r.session))?.hall||event?.hall||""}:r);warnings.push(...filled.warnings);
+  const filled=fillMealStarts(rows,starts,{createMissing:live});
+  if(!live&&!final&&!native){const explicit=menuMealStarts(list(d.menus).filter(m=>/^(single menu|general|buffet)$/i.test(String(m.course||"").trim())));const projected=fillMealStarts(filled.rows,explicit.filter(m=>!filled.rows.some(r=>mealServiceMatches(r,m.session))));filled.rows=projected.rows;}rows=filled.rows.map(r=>r.source==="Menu timing"&&!r.hall?{...r,hall:sessions.find(s=>norm(s.name)===norm(r.session))?.hall||event?.hall||""}:r);warnings.push(...filled.warnings);
  }
  const seen=new Set();
  for(const c of courses){
