@@ -67,3 +67,5 @@ body.document-seating .number div{font-size:52px;font-weight:bold}
 body.document-seating .floor-print-page{break-inside:avoid}
 body.document-seating .floor-print-page svg{width:100%;max-width:180mm!important;max-height:180mm;height:auto}
 @media print{.document-toolbar{display:none!important}body{max-width:none;border:0;padding:0;margin:0}}
+
+@media print{.print-queue-copy+.print-queue-copy{break-before:page;page-break-before:always}}
