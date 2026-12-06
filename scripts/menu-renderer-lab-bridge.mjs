@@ -7,6 +7,7 @@ const $=id=>document.getElementById(id);
 const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-output');
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
 let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
+let hostWelcomeNote=null;
 let printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false,workingPrintReady=false,clientPreview=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
 const saveButton=$('lab-save-draft'),saveStatus=$('lab-save-status');
@@ -236,12 +237,15 @@ let defaultsConfirmation=false;
 removeDish.addEventListener('click',()=>{if(!active||!editing||linkedRevision===null)return;const item=selectedPrintDish();if(!item||eventRecords.length<=1){printNote.textContent='Keep at least one dish in the draft.';return;}removeEventRecord(item.eventUid);draw();refreshPrintPicker();printNote.textContent='Dish removed from this draft only. Save to retain the change.';});
 const printFields=document.createElement('fieldset');printFields.className='lab-action-row';printFields.hidden=true;
 const dateToggle=document.createElement('input');dateToggle.type='checkbox';const dateLabel=document.createElement('label');dateLabel.append(dateToggle,' Show event date');
+const welcomeLabel=document.createElement('label');welcomeLabel.textContent='Welcome / host note (print only)';const welcomeInput=document.createElement('textarea');welcomeInput.maxLength=1800;welcomeInput.rows=2;welcomeLabel.append(welcomeInput);const welcomeReset=button('Use Event Sheet note');printFields.append(welcomeLabel,welcomeReset);
+welcomeInput.addEventListener('change',()=>{if(!canEditCanvas()||selector.value!=='half-a4')return;Object.assign(state.designs['half-a4'],{clientWelcomeMessage:welcomeInput.value,printWelcomeOverride:true});draw();});
+welcomeReset.addEventListener('click',()=>{if(!canEditCanvas())return;delete state.designs['half-a4'].printWelcomeOverride;draw();});
 const headingReset=button('Restore default headings');printFields.append(dateLabel,headingReset);styleSlot.prepend(printFields);
 dateToggle.addEventListener('change',()=>{if(!canEditCanvas()||selector.value!=='half-a4')return;state.designs['half-a4'].showEventDate=dateToggle.checked;draw();});
 headingReset.addEventListener('click',()=>{if(!canEditCanvas())return;const fmt=selector.value,d=state.designs[fmt];if(fmt==='a4'){delete d.printEventTitle;d.menuHeading='Menu';d.showMenuHeading=true;for(const m of eventSessions)m.printHeading=m.name;}else if(fmt==='half-a4'){delete d.clientCoupleTitle;d.tableMenuHeading='Menu';}draw();});
 function showEditors(){
  printFields.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','half-a4'].includes(selector.value);
- dateLabel.hidden=selector.value!=='half-a4';dateToggle.checked=state.designs['half-a4']?.showEventDate===true;
+ dateLabel.hidden=selector.value!=='half-a4';dateToggle.checked=state.designs['half-a4']?.showEventDate!==false;welcomeLabel.hidden=welcomeReset.hidden=selector.value!=='half-a4';welcomeInput.value=state.designs['half-a4']?.printWelcomeOverride?state.designs['half-a4'].clientWelcomeMessage||'':hostWelcomeNote??state.designs['half-a4']?.clientWelcomeMessage??'';
  if(clientPreview){editor.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
  if(printReviewOnly){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
  const isSummary=selector.value==='summary';
@@ -499,7 +503,7 @@ function loadDraft(value,designs={}){
  candidate.designs=structuredClone(initialDesigns);
  for(const [fmt,design] of Object.entries(draftDesigns(designs))){Object.assign(candidate.designs[fmt]||{},design);if(design.aiBorderRef&&artworkImages[design.aiBorderRef])candidate.designs[fmt].aiBorderImage=artworkImages[design.aiBorderRef];}
  if(!restoreEventSnapshot(candidate))throw Error('Draft loading cancelled');
- state.event.planningEventNo=value.snapshot.planningEventNo||'';
+ state.event.planningEventNo=value.snapshot.planningEventNo||'';if(hostWelcomeNote!==null)state.event.hostWelcomeNote=hostWelcomeNote;
  state.masterDB=structuredClone(value.snapshot.items);
  active=structuredClone(value);editing=false;toggle.disabled=false;selector.disabled=false;selector.value=printStudio?'a4':'summary';draw();
 }
@@ -513,7 +517,7 @@ if(peer&&validNonce(nonce)){
   history.replaceState(null,'',location.pathname+location.search);
   try{
    const envelope=e.data.draft;
-   const saved=envelope?.savedDraft;
+   const saved=envelope?.savedDraft;hostWelcomeNote=typeof envelope?.hostWelcomeNote==='string'?envelope.hostWelcomeNote:null;
    clientPreview=envelope?.clientPreview===true;
    summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;workspace.toggleAttribute('data-menu-build-only',menuBuildOnly);draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;workingPrintReady=draftProof&&envelope?.workingPrintReady===true;document.body.classList.toggle('raga-clean-print-preview',workingPrintReady);
    if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
