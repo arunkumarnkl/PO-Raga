@@ -370,7 +370,7 @@ function editEvent(existing) {
 function newFivePlan(start){
  if(!allowed("plan:manage")||!E.parseDay(start))return;
  const end=E.addDays(start,6);
- if(state.plans.some(p=>p.start<=end&&p.end>=start))return say("An existing planning period overlaps this week. Use Week options to review its dates.");
+ if(state.plans.some(p=>p.start<=end&&p.end>=start))return say("An existing planning period overlaps this week. Select the existing planning period in the monthly or 5-week view.");
  if(!confirm("Create planning period "+range({start,end})+"?"))return;
  const p={id:uid("plan-"),mode:"Mon–Sun",start,end,fixed:true};state.plans.push(p);state.selected=p.id;store("Planning period created.",false);
 }
@@ -1155,7 +1155,7 @@ function planViewV2() {
     return header+rows;
    }).join("");
   }).join("");
-  return `<div class="bar"><h1>${PMode==="five"?"5-week":PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
+  return `<div class="bar planning-period-bar"><h1>${PMode==="five"?"5-week":PMode==="month"?"Monthly":PMode==="year"?"Yearly":"Weekly"} Planning Sheet</h1><div class="tools">
     ${dateControls("Planning view")}
     ${PMode==="five"?button("‹ Previous","move-five-week","-1")+button("Today","five-today")+button("Next ›","move-five-week","1"):PMode==="week"?button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"):""}
     ${allowed("plan:manage")?'<details class="plan-actions"><summary>Week options</summary><div class="tools">'+button("Change dates","edit-plan")+button("New plan","new-plan")+button("Share week","share")+button("Review booking upload","import")+'</div></details>':""}
