@@ -1,3 +1,4 @@
+import {routineSaveMessage,saveNotice} from "./save-notice.mjs";
 import {mountCalculationGuide} from "./calculation-guide.mjs";
 import {mountPriceImport} from "./price-import.mjs";
 import {permissionModuleRows} from "./permission-modules.mjs";
@@ -240,7 +241,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   finally{updateRoleMatrix();}
  });
  let formulaGroup="meal",batchMode=false,formulaRevision=0,formulaRequest=0;
- const syncMessage="Saved to live D1. GitHub JSON publishes automatically.";
+ const syncMessage="Saved";
  const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Product",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
  let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null;
  const priceImport=mountPriceImport({call,$,allowed:action=>datasetAllowed("po_supplier_prices",action),
@@ -250,7 +251,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const masterPath=name=>"/api/admin/studio/master/"+encodeURIComponent(name);
  const fieldType=name=>["Bottle Size","Yield","case size","unit_price","bottles_per_guide_unit","net_price","100","200","300","400","500","600","700"].includes(name)?"number":"text";
  const shortText=(x,limit=60)=>{const s=String(x??"");return s.length>limit?s.slice(0,limit-1)+"…":s;};
- function status(message,isError=false){const n=$("admin-status");n.textContent=message;n.classList.toggle("error",isError);}
+ function status(message,isError=false){const n=$("admin-status");n.classList.toggle("error",isError);if(!isError&&routineSaveMessage(message)){saveNotice(n);return;}n.textContent=message;}
  function parentFor(tab){return {vendors:$("admin-vendor-editor"),ingredients:$("admin-ingredient-editor"),recipes:$("admin-recipe-editor"),formulas:$("admin-formula-editor")}[tab];}
  function previewCell(row){return row[1]||row[0]||"";}
  function editableFields(dataset,header){
@@ -602,7 +603,6 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    }
    if(locations&&(isNew||locations.value()!==locations.initial))changes.available_locations=locations.value();
    if(!isNew&&!Object.keys(changes).length)return status("No unsaved changes.");
-   if(!window.confirm("Save this change to live D1 and queue automatic GitHub publishing? Existing saved POs will not change."))return;
    save.disabled=true;
    try{
     let body;
@@ -814,7 +814,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   try{
    const result=await call("/api/po/company-logo","POST",{logo:value});
    onCompanyLogo(result.logo);
-   if(serial===logoSerial){savedLogo=result.logo;pendingLogo=null;logoFile.value="";displayLogo(savedLogo);logoStatus.textContent="Company logo saved.";}
+   if(serial===logoSerial){savedLogo=result.logo;pendingLogo=null;logoFile.value="";displayLogo(savedLogo);saveNotice(logoStatus);}
   }catch(e){if(serial===logoSerial){logoStatus.textContent=e.message;logoSave.disabled=false;}}
   finally{logoFile.disabled=false;}
  });
@@ -833,7 +833,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  reviewSave.addEventListener("click",async()=>{
   if(!paneAllowed("appearance")||getProfile()?.role!=="Admin")return;
   lockReview(true);reviewStatus.textContent="Saving app defaults…";
-  try{const data=await call("/api/appearance/defaults","POST",{mode:"light",density:reviewDensity.value,accent:"#5b348e"});showReview(data);reviewStatus.textContent="App defaults saved.";}
+  try{const data=await call("/api/appearance/defaults","POST",{mode:"light",density:reviewDensity.value,accent:"#5b348e"});showReview(data);saveNotice(reviewStatus);}
   catch(e){reviewStatus.textContent=e.message;}
   finally{lockReview(false);}
  });
@@ -855,7 +855,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(!paneAllowed("appearance"))return;
   const request={navigation:navChoice.value,theme:themeChoice.value,scope:"workspace"};
   lockAppearance(true);appearanceStatus.textContent="Saving appearance…";
-  try{appearanceData=await call("/api/po/workspace-settings","POST",request);onWorkspaceAppearance(appearanceData);appearanceStatus.textContent="Appearance saved.";}
+  try{appearanceData=await call("/api/po/workspace-settings","POST",request);onWorkspaceAppearance(appearanceData);saveNotice(appearanceStatus);}
   catch(e){appearanceStatus.textContent=e.message;}
   finally{lockAppearance(false);applyAppearanceChoice();}
  });
@@ -875,7 +875,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   lockCompanyProfile(true);profileStatus.textContent="Saving company profile…";
   try{const saved=await call("/api/po/company-profile","POST",profile);
    for(const [key,id] of Object.entries(profileFields))$(id).value=saved.profile[key]||"";
-   profileStatus.textContent="Company details saved and will appear on new PO Word exports.";
+   saveNotice(profileStatus);
   }catch(e){profileStatus.textContent=e.message;}
   finally{lockCompanyProfile(false);}
  });
@@ -902,7 +902,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    emailStaffing.value=routing.staffingFrom;
    $("admin-email-staffing-cc").value=routing.staffingCc;
    emailPO.value=routing.poFrom;
-   emailStatus.textContent="Email routing saved. New drafts will use these reply and CC settings.";
+   saveNotice(emailStatus);
   }catch(e){emailStatus.textContent=e.message;}
   finally{btn.disabled=false;}
  });
@@ -920,7 +920,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  templateForm.addEventListener("submit",async ev=>{
   ev.preventDefault();templateSubmit.disabled=true;templateStatus.textContent="Saving email templates…";
   try{setTemplateValues((await call("/api/po/email-templates","POST",Object.fromEntries(new FormData(templateForm)))).templates);
-   templateStatus.textContent="Templates saved. New email reviews will use these templates.";
+   saveNotice(templateStatus);
   }catch(e){templateStatus.textContent=e.message;}
   finally{templateSubmit.disabled=false;}
  });
