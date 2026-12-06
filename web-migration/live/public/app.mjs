@@ -305,7 +305,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      }
      const module=await import("./planning.mjs");
      if(epoch!==planningEpoch)return;
-     const mounted=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
+     const mounted=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,viewAccount:signedIn?.username||"",
       plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),createDrinks:can(signedIn,"orders","add"),onStandaloneDrinks:()=>poUI.openNew(),
       eventTasks:()=>({event:!$("open-ops-event-sheet").hidden,packages:!$("open-drinks-packages").hidden&&can(signedIn,"eventSheets","edit"),finance:!$("open-ops-finance").hidden,kitchen:!$("open-ops-kitchen").hidden,dispatch:!$("open-stock").hidden,print:!$("open-event-print-studio").hidden}),
       onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,
