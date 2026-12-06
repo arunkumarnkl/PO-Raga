@@ -40,8 +40,8 @@ export function errorMessage(message){
 export function errorPopup(message,status=null){
  const detail=String(message?.message||message||"Unable to complete the action.").trim();
  if(!detail||typeof document==="undefined")return;
- if(status){status.textContent="";status.hidden=true;}
- if(errorDialog?.open&&currentError===detail||errorQueue.includes(detail))return;
+ if(status){status.textContent="";}
+ if((errorDialog?.open&&currentError===detail)||errorQueue.includes(detail))return;
  errorQueue.push(detail);
  if(errorDialog?.open)return;
  showNextError();
