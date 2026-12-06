@@ -362,7 +362,7 @@ new MutationObserver(()=>{if(active&&selector.value==='summary'){refreshLiveTota
 const nativeProofPrint=window.print.bind(window);
 window.print=()=>{status.textContent='Printing disabled in local QA preview.';};
 let proofReview=null,proofPending='',proofVerified='',proofExpires=0;
-const proofButton=document.createElement('button');proofButton.type='button';proofButton.hidden=true;proofButton.textContent='Verify staging print proof';saveStatus.after(proofButton);
+const proofButton=document.createElement('button');proofButton.type='button';proofButton.id='lab-print-selected';proofButton.hidden=true;proofButton.textContent='Verify staging print proof';saveStatus.after(proofButton);
 const proofNote=document.createElement('span');proofNote.hidden=true;saveStatus.after(proofNote);
 const formatActions=document.createElement('div');formatActions.className='lab-format-actions';formatActions.hidden=true;formatActions.setAttribute('aria-label','Print menu formats');proofNote.after(formatActions);
 const draftProofEnabled=()=>draftProof&&printStudio&&!printReviewOnly&&productionPrintAllowed(new URL(location.href).origin,true)&&new URLSearchParams(location.search).get('draft-proof')==='1';
