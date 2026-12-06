@@ -180,6 +180,12 @@ function refreshMealControls(){
  stationBox.hidden=m.serviceMode!=='Multi Stations'||!Array.isArray(m.stations);fill(stationPick,(m.stations||[]).map(x=>[x.id,x.name]));stationName.value=m.stations?.find(x=>x.id===stationPick.value)?.name||'';
 }
 manageMeal.addEventListener('change',refreshMealControls);stationPick.addEventListener('change',()=>{stationName.value=active?.snapshot.sessions.find(x=>x.id===manageMeal.value)?.stations?.find(x=>x.id===stationPick.value)?.name||'';});
+function publishTimingPreview(){
+ if(!active||!peer||!validNonce(nonce)||printReviewOnly||!menuBuildOnly)return;
+ const snapshot=eventSnapshot(),sessions=(snapshot.sessions||[]).map(m=>({id:m.id,name:m.name,time:m.time||"",courseTimes:m.courseTimes||{},stations:(m.stations||[]).map(x=>({id:x.id,name:x.name}))}));
+ const items=(snapshot.items||[]).map(i=>({sessionId:i.sessionId,menuCourse:i.menuCourse}));
+ peer.postMessage({protocol:PROTOCOL,nonce,type:'timing-preview',snapshot:{sessions,items}},MAIN);
+}
 function editStructure(type){
  if(!active||!editing||linkedRevision===null)return;
  try{
@@ -189,9 +195,13 @@ function editStructure(type){
   active.snapshot=structuredClone(result.snapshot);eventSessions=structuredClone(result.snapshot.sessions);if(type==='add-meal')manageMeal.value=id;
   if(!eventSessions.some(m=>m.id===currentBuilderSession))currentBuilderSession=eventSessions[0].id;
   updateSessionPicker();onEventRecordsChanged();draw();refreshBuilder();if(type==='add-meal'){manageMeal.value=id;mealPick.value=id;refreshMealControls();updateBuilderCourses();}
-  mealNote.textContent='Draft structure updated. Save linked draft to retain changes.';return true;
+  mealNote.textContent='Draft structure updated. Save linked draft to retain changes.';publishTimingPreview();return true;
  }catch(error){mealNote.textContent=error.message;return false;}
 }
+mealTime.addEventListener('change',()=>{
+ const m=active?.snapshot.sessions.find(x=>x.id===manageMeal.value);
+ if(m&&m.name===mealName.value&&m.serviceMode===mealMode.value&&/^([01]\d|2[0-3]):[0-5]\d$/.test(mealTime.value))editStructure('edit-meal');
+});
 for(const [btn,cmd] of [[newMeal,'add-meal'],[editMeal,'edit-meal'],[removeMeal,'remove-meal'],[newStation,'add-station'],[editStation,'edit-station'],[removeStation,'remove-station']])btn.addEventListener('click',()=>editStructure(cmd));
  
 // Print Studio planning: explicit format assignments and tag copies are stored
@@ -458,6 +468,7 @@ paper.addEventListener('drop',e=>{if(!draggingPrintUid||!canEditCanvas())return;
 paper.addEventListener('dragend',()=>{draggingPrintUid='';},true);
 function draw(){
  if(!active)return;
+ publishTimingPreview();
  const fmt=selector.value;output.replaceChildren();
  if(fmt==='summary'){
   output.append(summary,liveTotals);renderEventSummary();refreshLiveTotals();fitWorkingSummary();readOnly(summary);showEditors();
