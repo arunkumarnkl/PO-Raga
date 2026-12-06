@@ -32,6 +32,11 @@ export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="una
  const final=sheet?.status==="Final";
  const review=sheet?.menuReview;
  const native=(menuState==="draft"||!final&&menuState==="preview")&&(!final||review?.locked===true&&review?.approvalStatus==="Final");
+ if(list(d.itinerary).some(r=>r.timingLink)){
+  const snapshot=includeCourses&&native?review?.saved?.snapshot:null;
+  const merged=integratedItinerary(list(d.itinerary),sessions,{snapshot,menus:includeCourses&&!final&&!snapshot?list(d.menus):[],packages:list(d.approvedDrinksPackages),preferMenu:!!snapshot});
+  return {rows:merged.filter(r=>!r.hidden).map(r=>({...r,source:"Itinerary"})),warnings,courseSource:snapshot?"Saved Menu Studio":"Integrated itinerary"};
+ }
  let courseSource="none";
  const courses=[];
  if(includeCourses&&native){
@@ -102,7 +107,7 @@ export function integratedItinerary(rows,sessions,{snapshot=null,menus=[],shared
    if(matches.length===1)row=matches[0];
   }
   if(!row){if(out.length>=80)continue;row={activity:slot.activity,session:slot.session,hall:slot.hall,team:slot.team,notes:"",start:slot.start,end:slot.end,timingLink:slot.key};out.push(row);}
-  else {row.timingLink=slot.key;if(!row.hall)row.hall=slot.hall;if(preferMenu&&kind!=="bar"&&slot.known)row.start=slot.start;else if(!row.start)row.start=slot.start;if(!row.end)row.end=slot.end;}
+  else {const wasLinked=!!row.timingLink;row.timingLink=slot.key;if(!row.hall)row.hall=slot.hall;if(preferMenu&&kind!=="bar"&&slot.known)row.start=slot.start;else if(!wasLinked&&!row.start)row.start=slot.start;if(!wasLinked&&!row.end)row.end=slot.end;}
  }
  return sortIntegratedItinerary(out);
 }
