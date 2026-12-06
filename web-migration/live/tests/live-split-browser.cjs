@@ -933,7 +933,7 @@ async function verify(){
   await $("#po-filter-supplier").selectOption("Supplier");
   await source.selectOption("Unit");
   assert.equal(await $("#po-filter-supplier").inputValue(),"");
-  await $(".po-live-warehouse tbody").filter({has:pickerFor("Water","Warehouse")}).getByText("Still Water",{exact:true}).waitFor();
+  await $(".po-live-warehouse tbody").filter({has:pickerFor("Water","Raga-Unit")}).getByText("Still Water",{exact:true}).waitFor();
   assert.equal(await water.locator(".po-unit-col").innerText(),"Case");
   await source.selectOption("Majestics");
   await $('[data-po-group="Majestics"]').getByText("Still Water",{exact:true}).waitFor();
