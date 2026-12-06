@@ -23,10 +23,12 @@ const sessionCookie=token=>"ragasaan_session="+token+"; Path=/api; Secure; HttpO
 const hashDevice=async request=>{const t=deviceToken(request);return tokenPattern.test(t)?sha256Hex(t):null;};
 const record=(db,device,id)=>db.prepare("SELECT d.*,a.disabled,a.failures AS account_failures,a.generation FROM auth_pin_devices d JOIN auth_pin_accounts a ON a.user_id=d.user_id WHERE d.token_hash=? AND d.user_id=? AND d.expires_at>?").bind(device,id,clock()).first();
 async function eligibleRecord(db,r){if(!r||r.disabled||r.failures>=MAX||r.account_failures>=MAX)return null;const s=await identity(db,r.user_id);return pinEligible(s)&&await pinBinding(s)===r.binding?s:null;}
-export async function validatePinSession(db,session,env){
- let marker;
- try{marker=await db.prepare("SELECT * FROM auth_pin_sessions WHERE token_hash=?").bind(session.token_hash).first();}catch(e){if(/no such table.*auth_pin_sessions/i.test(String(e.message)))return true;throw e;}
- if(!marker)return true;
+export async function validatePinSession(db,session,env,token){
+ // Legacy password tokens are exactly 43 characters; PIN tokens have a distinct prefix and length.
+ if(!/^pin_[A-Za-z0-9_-]{43}$/.test(token))return true;
+ if(!pinEnabled(env))return false;
+ const marker=await db.prepare("SELECT * FROM auth_pin_sessions WHERE token_hash=?").bind(session.token_hash).first();
+ if(!marker)return false;
  if(!pinEnabled(env)||!pinEligible(session)||await pinBinding(session)!==marker.binding)return false;
  const r=await record(db,marker.device_hash,marker.user_id);
  return !!r&&!r.disabled&&r.generation===marker.generation&&r.binding===marker.binding&&r.user_id===session.id;
@@ -45,7 +47,8 @@ export async function pinRoute(request,env,session,h){
    const rows=(await db.prepare("SELECT d.*,a.disabled,a.failures AS account_failures,a.generation FROM auth_pin_devices d JOIN auth_pin_accounts a ON a.user_id=d.user_id WHERE d.token_hash=? AND d.expires_at>? ORDER BY d.last_used DESC LIMIT 30").bind(device,clock()).all()).results||[];
    for(const r of rows){const s=await eligibleRecord(db,r);if(s)accounts.push({id:s.id,label:s.username});}
   }
-  return json({ok:true,available:true,accounts,canEnroll:pinEligible(session)});
+  const policy=pinEligible(session)?await db.prepare("SELECT disabled FROM auth_pin_accounts WHERE user_id=?").bind(session.id).first():null;
+  return json({ok:true,available:true,accounts,canEnroll:pinEligible(session)&&!policy?.disabled});
  }
  if(path.endsWith("/login")&&method==="POST"){
   if(!device)return fault(401,"PIN_LOGIN_FAILED");
@@ -63,7 +66,7 @@ export async function pinRoute(request,env,session,h){
   const actual=await verifier(env.AUTH_PIN_SECRET,r.salt,device,id,pin);
   if(!equalBytes(enc.encode(actual),enc.encode(r.verifier)))return fault(401,"PIN_LOGIN_FAILED");
   const fresh=await identity(db,id);if(!pinEligible(fresh)||await pinBinding(fresh)!==r.binding)return fault(401,"PIN_LOGIN_FAILED");
-  const token=randomToken(),hash=await sha256Hex(token),csrf=randomToken(),stamp=clock();
+  const token="pin_"+randomToken(),hash=await sha256Hex(token),csrf=randomToken(),stamp=clock();
   const result=await db.batch([
    db.prepare("INSERT INTO auth_sessions(token_hash,user_id,csrf_token,expires_at,created_at) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM auth_pin_accounts a JOIN auth_pin_devices d ON d.user_id=a.user_id WHERE a.user_id=? AND a.generation=? AND a.disabled=0 AND d.token_hash=? AND d.binding=? AND d.verifier=? AND d.expires_at>?)").bind(hash,id,csrf,stamp+PIN_SESSION,stamp,id,r.generation,device,r.binding,r.verifier,stamp),
    db.prepare("INSERT INTO auth_pin_sessions(token_hash,device_hash,user_id,binding,generation) SELECT ?,?,?,?,? WHERE changes()=1").bind(hash,device,id,r.binding,r.generation),
@@ -87,7 +90,7 @@ export async function pinRoute(request,env,session,h){
   if(!pinEligible(s)||!await verifyPassword(password,s.password_hash)){await failLogin(db,key);return fault(401,"INVALID_CREDENTIALS");}
   const current=await db.prepare("SELECT disabled FROM auth_pin_accounts WHERE user_id=?").bind(s.id).first();
   if(current?.disabled)return fault(403,"PIN_NOT_ALLOWED");
-  const token=device||!deviceToken(request)?(device?deviceToken(request):randomToken()):randomToken(),hash=await sha256Hex(token),salt=randomToken(16),binding=await pinBinding(s),stamp=clock();
+  const token=device?deviceToken(request):randomToken(),hash=await sha256Hex(token),salt=randomToken(16),binding=await pinBinding(s),stamp=clock();
   const digest=await verifier(env.AUTH_PIN_SECRET,salt,hash,s.id,pin);
   // Existing strong reauthentication unlocks the account and rotates the generation,
   // invalidating previously issued PIN sessions. Existing trusted devices keep their own PIN.
