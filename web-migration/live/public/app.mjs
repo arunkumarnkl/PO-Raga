@@ -153,7 +153,7 @@ function recipeResults(){
  }
 }
 const errorText={
- LOGIN_REQUIRED:"Sign in to continue.",INVALID_CREDENTIALS:"Incorrect username or password.",
+ LOGIN_REQUIRED:"Sign in to continue.",INVALID_CREDENTIALS:"Incorrect username or password.",PIN_LOGIN_FAILED:"PIN sign-in failed. After five failed attempts use your password to re-enrol.",PIN_WEAK:"Choose four digits, not a common or sequential PIN.",PIN_NOT_ALLOWED:"PIN access is not permitted for this account.",PIN_NOT_ENABLED:"PIN access has not been enabled.",
  TOO_MANY_ATTEMPTS:"Too many login attempts. Try again in 15 minutes.",
  SETUP_SECRET_REQUIRED:"The one-time Admin setup secret is not configured.",
  RATE_LIMIT_SECRET_REQUIRED:"Login rate limiting is not configured.",
@@ -213,7 +213,7 @@ function setCompanyLogo(value){
   }catch{/* Keep the safe fallback if logo pixels are unavailable. */}
  };image.src=companyLogo;
 }
-function show(id){for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace"){companyLogo=null;document.documentElement.style.removeProperty("--brand-logo-gold");}paintCompanyLogo();}
+function show(id){if(id==="login")void refreshPinLogin();if(id==="workspace")void refreshPinSettings();for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace"){companyLogo=null;document.documentElement.style.removeProperty("--brand-logo-gold");}paintCompanyLogo();}
 async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
@@ -229,6 +229,28 @@ async function call(path,method="GET",data=null,extra={},signal){
  return result;
 }
 const fields=form=>Object.fromEntries(new FormData(form).entries());
+let pinLoginEpoch=0;
+function pinLoginMode(pin){$("pin-login-form").hidden=!pin;$("login-form").hidden=pin;$("pin-login-toggle").textContent=pin?"Use password instead":"Use PIN instead";$("pin-login-form").elements.pin.value="";}
+async function refreshPinLogin(){
+ const epoch=++pinLoginEpoch;pinLoginMode(false);$("pin-login-toggle").hidden=true;
+ try{const r=await call("/api/auth/pin/options");if(epoch!==pinLoginEpoch||signedIn||$("login").hidden)return;const select=$("pin-login-form").elements.id;select.replaceChildren();for(const account of r.accounts||[]){const option=document.createElement("option");option.value=account.id;option.textContent=account.label;select.append(option);}if(select.options.length){$("pin-login-toggle").hidden=false;pinLoginMode(true);}}catch{/* Password sign-in remains usable. */}
+}
+async function refreshPinSettings(){const profile=signedIn;const panel=$("pin-account-settings");panel.hidden=true;try{const r=await call("/api/auth/pin/options");if(signedIn===profile&&profile&&!profile.mustReset)panel.hidden=!r.canEnroll;}catch{}}
+$("pin-login-toggle").addEventListener("click",()=>pinLoginMode($("pin-login-form").hidden));
+$("pin-login-form").addEventListener("submit",async event=>{
+ event.preventDefault();const form=event.currentTarget,values=fields(form);buttonBusy(form,true);
+ try{const profile=await call("/api/auth/pin/login","POST",{id:values.id,pin:values.pin});++pinLoginEpoch;form.reset();say("Signed in.",true);await showProfile(profile);}
+ catch(e){say(e.message);}
+ finally{form.elements.pin.value="";buttonBusy(form,false);}
+});
+$("pin-enroll-form").addEventListener("submit",async event=>{
+ event.preventDefault();const form=event.currentTarget,values=fields(form);if(values.pin!==values.confirmPin)return say("PIN entries do not match.");buttonBusy(form,true);
+ try{await call("/api/auth/pin/enroll","POST",{password:values.password,pin:values.pin});say("PIN enabled on this device.",true);form.reset();}
+ catch(e){say(e.message);}
+ finally{form.reset();buttonBusy(form,false);}
+});
+$("pin-remove-device").addEventListener("click",async()=>{try{await call("/api/auth/pin/remove-device","POST",{});$("pin-enroll-form").reset();say("Device trust removed. Use your password next time.",true);}catch(e){say(e.message);}});
+
 const buttonBusy=(form,yes)=>{const button=form.querySelector('button[type="submit"]');if(button)button.disabled=yes;};
 async function start(){
  say("");try{
@@ -563,6 +585,7 @@ async function loadUsers(){
     dismiss.addEventListener("click",()=>{editor.remove();edit.focus();});
     const controls=accountNode("div");controls.className="po-live-actions";
     controls.append(loginLabel,roleLabel,plannerPOLabel,contactLabel,save,passLabel,reset,dismiss);td.append(controls,details);
+    if(canRole&&user.role!=="Admin"){for(const [label,disabled] of [["Disable PIN & revoke devices",true],["Allow PIN enrolment",false]]){const b=accountNode("button",label);b.type="button";b.className="secondary";b.addEventListener("click",async()=>{if(!window.confirm(label+" for "+user.username+"?"))return;b.disabled=true;try{await call("/api/auth/pin/admin-disable","POST",{id:user.id,disabled});say("PIN access updated; existing trusted devices revoked.",true);}catch(e){notice.textContent=e.message;}finally{b.disabled=false;}});controls.append(b);}}
     if(canRole&&user.role!=="Admin"){
      const permissions=accountNode("button","Individual permissions"),restrictionHost=accountNode("div");
      permissions.type="button";permissions.className="secondary";
