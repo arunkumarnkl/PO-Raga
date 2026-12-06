@@ -108,7 +108,7 @@ function showWorkspaceTabs(group,activeId=""){
   if(active==="dashboard-home"||!active||active==="ops-event-workspace")eventWorkspaceReturnId="";
   $("selected-event-return").hidden=!active||active==="dashboard-home"||(!eventWorkspaceReturnId&&active==="planning-workspace")||!selectedPlanningEvent;
   const returnButton=$("selected-event-return").querySelector("button");
-  if(returnButton)returnButton.textContent=eventWorkspaceReturnId?"← Return to Event Sheet":"← Return to Weekly Planning / selected event";
+  if(returnButton)returnButton.textContent=eventWorkspaceReturnId?"← Return to Event Sheet":"← Return to Event Planning / selected event";
   if(selectedPlanningEvent)$("selected-event-caption").textContent=[selectedPlanningEvent.no,selectedPlanningEvent.date,selectedPlanningEvent.venue].filter(Boolean).join(" · ");
   if(active!=="po-workspace")poUI.leave();
   if(active!=="recipe-catalogue")drinksPackages.close();
@@ -300,7 +300,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      }
      if(!shadow.querySelector("#planning-shell")){
       const shell=document.createElement("div");shell.id="planning-shell";
-      shell.innerHTML='<span id="role-label" hidden></span><nav id="navigation" aria-label="Planning view"></nav><div id="notice" role="status" aria-live="polite" hidden></div><div id="screen"><p>Loading weekly planning…</p></div><dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><section id="print-area" aria-label="Planning print layout"></section>';
+      shell.innerHTML='<span id="role-label" hidden></span><nav id="navigation" aria-label="Planning view"></nav><div id="notice" role="status" aria-live="polite" hidden></div><div id="screen"><p>Loading event planning…</p></div><dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><section id="print-area" aria-label="Planning print layout"></section>';
       shadow.append(shell);
      }
      const module=await import("./planning.mjs");
@@ -614,6 +614,7 @@ $("password-form").addEventListener("submit",async(event)=>{
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
+$("ops-main-logout").addEventListener("click",()=>$("logout").click());
 $("logout").addEventListener("click",async()=>{
  try{await call("/api/auth/logout","POST",{});showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
