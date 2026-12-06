@@ -920,3 +920,13 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  .ops-po-queue[data-po-document-view="full"] .ops-po-queue-row{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 }
 @media print{.po-document-modes,.po-document-steps{display:none!important}}
+
+/* Main planning toolbar only: one row, compact controls, no page overflow. */
+.planning-period-bar{display:block;min-width:0}
+.planning-period-bar>h1{margin-bottom:6px}
+.planning-period-bar>.planning-period-toolbar{display:flex;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:4px!important;width:100%;min-width:0;overflow-x:auto;padding:2px 2px 4px}
+.planning-period-toolbar>*{flex:0 0 auto;white-space:nowrap;margin:0!important}
+.planning-period-toolbar :is(button,select,input){font-size:12px!important;min-height:29px!important;padding:4px 6px!important;white-space:nowrap;line-height:1.15}
+.planning-period-toolbar #active-plan{max-width:215px}
+.planning-period-toolbar #plan-mode{max-width:90px}
+:host([data-ops-unified="true"][data-po-density]) .planning-period-toolbar button{min-height:29px!important}
