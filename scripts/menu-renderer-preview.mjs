@@ -170,6 +170,8 @@ export function makePreviewHtml(original){
  s=s.replace(`editable?'contenteditable="true" onblur="state.design.'+(editable==='buffet'?'menuHeading':'liveTitle')`,`editable?'contenteditable="true" data-print-copy="'+(editable==='buffet'?'menuHeading':'liveTitle')+'" onblur="state.design.'+(editable==='buffet'?'menuHeading':'liveTitle')`);
  s=s.replace('title="Edit the printed meal heading" onblur="ragaUpdatePrintedMealName','data-print-copy="mealHeading" data-print-session="${esc(session.id)}" title="Edit the printed meal heading" onblur="ragaUpdatePrintedMealName');
  // Collapse optional print fields before measuring/paginating the actual sheets.
+ // Minimal security-test fixtures intentionally omit the print renderer.
+ if(s.includes("const bodyHeader =")||s.includes("const makeTableFront=")){
  s=once(s,"const bodyHeader = () => `<div","const bodyHeader = () => !String(d.printEventTitle??state.event.title??'').trim()&&!wedding()?'':`<div");
  s=once(s,"<h1 contenteditable=\"true\" data-print-copy=\"printEventTitle\" oninput=\"state.event.title=this.innerText; document.getElementById('cfg-couple').value=this.innerText\" class=\"font-bold tracking-wide\" style=\"font-family:${titleFamily};color:${d.accentColor};${font(d.titleFontSize)}\">${escText(d.printEventTitle??state.event.title)}</h1>","${String(d.printEventTitle??state.event.title??'').trim()?`<h1 contenteditable=\"true\" data-print-copy=\"printEventTitle\" class=\"font-bold tracking-wide\" style=\"font-family:${titleFamily};color:${d.accentColor};${font(d.titleFontSize)}\">${escText(d.printEventTitle??state.event.title)}</h1>`:''}");
  s=once(s,"session&&session.showPrintHeading!==false?","session&&session.showPrintHeading!==false&&String(session.printHeading??session.name??'').trim()?");
@@ -178,6 +180,7 @@ export function makePreviewHtml(original){
  s=once(s,"<p class=\"menu-body-font\" style=\"${font(d.descFontSize)};margin:5px auto 0\">${escText(state.event.date)}</p>","${d.showEventDate===true&&String(state.event.date||'').trim()?`<p class=\"menu-body-font\" style=\"${font(d.descFontSize)};margin:5px auto 0\">${escText(state.event.date)}</p>`:''}");
  s=once(s,"<div style=\"display:flex;justify-content:center;margin:7px 0\">${wedding()}</div>","${wedding()?`<div style=\"display:flex;justify-content:center;margin:7px 0\">${wedding()}</div>`:''}");
  s=once(s,"${escText(d.clientCoupleTitle||state.event.title)}","${escText(d.clientCoupleTitle??state.event.title)}");
+ }
  // Print labels once per contiguous group without introducing dummy dishes.
  s=s.replace("records.map(({item,idx})=>`<div style=\"margin:0 0 9px\">${itemBlock(item,idx)}</div>`).join('')", "records.map(({item,idx},i)=>`${item.printCategory&&(i===0||records[i-1].item.printCategory!==item.printCategory)?'<h3 class=\"menu-body-font text-center\" style=\"font-weight:bold;margin:8px 0 5px\">'+escText(item.printCategory)+'</h3>':''}<div style=\"margin:0 0 9px\">${itemBlock(item,idx)}</div>`).join('')");
  s=s.replace("const p=page('paper-half-a4','flex flex-col'); p.style.padding=","const p=page('paper-half-a4','flex flex-col'); p.style.padding=");
