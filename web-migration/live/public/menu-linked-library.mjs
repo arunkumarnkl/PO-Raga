@@ -90,7 +90,7 @@ export async function loadPrintEvent(call,id){
   }
   base={...makeRendererPreviewPackage(result),designs:{}};
  }
- return {locked:false,revision:saved.sourceRevision,menuRevision:saved.revision,base:normalizeSavedDraft(base),workingPrintReady:saved.workingPrintReady===true,approvalStatus:saved.approvalStatus};
+ return {locked:false,revision:saved.sourceRevision,menuRevision:saved.revision,base:normalizeSavedDraft(base),workingPrintReady:saved.workingPrintReady===true,approvalStatus:saved.approvalStatus,hostWelcomeNote:saved.hostWelcomeNote||""};
 }
 // The dedicated print workspace may alter only presentation fields and print
 // assignments. Original dishes, meal timings, and declarations come from the
@@ -167,7 +167,7 @@ export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=wi
   const next=await loadPrintEvent(call,id);assertCurrent(next);current=next;
   const [logos,art]=await Promise.all([loadLogoImages(call,id,current.base),loadArtworkImages(call,id,current.base)]);
   if(!active())throw Error('Event selection changed.');
-  return {...current.base,savedDraft:current.base,draftRevision:expected,printStudio:true,workingPrintReady:current.workingPrintReady,approvalStatus:current.approvalStatus,...logos,...art};
+  return {...current.base,savedDraft:current.base,draftRevision:expected,printStudio:true,workingPrintReady:current.workingPrintReady,approvalStatus:current.approvalStatus,hostWelcomeNote:current.hostWelcomeNote,...logos,...art};
  },w,async(input,expectedRevision)=>{
   if(!active()||expectedRevision!==expected)throw Error('Saved menu changed. Select the event again.');
   const draft=await saveLogoChange(call,id,current.base,input,printPresentationDraft(current.base,input),revision,expectedRevision);
