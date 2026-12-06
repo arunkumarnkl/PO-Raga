@@ -1,3 +1,4 @@
+import {saveNotice,errorPopup} from './save-notice.mjs';
 import {validateRendererPreviewPackage} from '/menu-renderer-preview-package.mjs';
 import {MAIN,PROTOCOL,validNonce,match,stagingProofAllowed,productionPrintAllowed,proofFormatEntry} from '/menu-renderer-direct.mjs';
 import {prepareRendererDraft,mergeSavedMenuMeal,normalizeSavedDraft,draftDesigns,quickDesignPatch,buildDraftCatalog,searchDraftCatalog,builderCourses,builderCourseService,createBuilderDish,changeDraftMeal,draftPrintPlan,reorderPrintItems,bulkMenuItems,AI_ART_FORMATS,validFramePng} from '/menu-saved-draft.mjs';
@@ -602,12 +603,12 @@ if(peer&&validNonce(nonce)){
  window.addEventListener('message',e=>{
   if(!proofEnabled())return;
   if(match(e,MAIN,peer,nonce,'proof-checked')&&proofPending&&e.data.format===proofPending&&selector.value===proofPending){proofVerified=proofPending;proofPending='';proofExpires=Date.now()+30000;proofButton.disabled=false;proofButton.textContent=servicePrint()?'Print '+selectedFormatName()+' / Save as PDF':'Print '+selectedFormatName()+' watermarked proof / PDF';proofNote.textContent=servicePrint()?'Verified. Print within 30 seconds.':'Verified. Print within 30 seconds; proof is not for service.';}
-  if(match(e,MAIN,peer,nonce,'proof-error')){resetProof();proofNote.textContent=String(e.data.message||'Proof verification failed');}
+  if(match(e,MAIN,peer,nonce,'proof-error')){resetProof();errorPopup(e.data.message||'Proof verification failed',proofNote);}
  });
  window.addEventListener('message',e=>{
   if(match(e,MAIN,peer,nonce,'saved')){
-   linkedRevision=e.data.result.revision;if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveStatus.textContent=(pendingMeal?pendingMeal+' saved · other meal edits remain unsaved. ':'All meals saved. ')+'Draft revision '+linkedRevision+' · not approved.';pendingMeal='';
-  }else if(match(e,MAIN,peer,nonce,'save-error')){pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;saveStatus.textContent='Save failed: '+e.data.message;}
+   linkedRevision=e.data.result.revision;if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveNotice(saveStatus,{anchor:pendingMeal?saveMealButton:saveButton});if(pendingMeal)saveStatus.textContent='Other meal edits remain unsaved.';pendingMeal='';
+  }else if(match(e,MAIN,peer,nonce,'save-error')){pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;errorPopup('Save failed: '+e.data.message,saveStatus);}
  });
  aiGenerate.addEventListener('click',()=>{if(!stagingProofAllowed(new URL(location.href).origin,true)&&!productionPrintAllowed(new URL(location.href).origin,true)){artMessage.textContent='AI generation requires an enabled HTTPS deployment.';return;}if(!canEditCanvas()||!AI_ART_FORMATS.includes(selector.value)||aiPending||saveButton.disabled)return;const prompt=aiPrompt.value.trim();if(prompt.length<3){artMessage.textContent='Describe your theme first.';return;}aiPending=true;aiGenerate.disabled=true;saveButton.disabled=true;aiChoices.replaceChildren();artMessage.textContent='Generating artwork…';peer.postMessage({protocol:PROTOCOL,nonce,type:'ai-generate',prompt,format:selector.value,expectedRevision:linkedRevision},MAIN);});
  window.addEventListener('message',async e=>{
@@ -626,9 +627,9 @@ if(peer&&validNonce(nonce)){
     const name=active.snapshot.sessions.find(m=>m.id===mealPick.value)?.name;
     draft=mergeSavedMenuMeal(savedBaseline,draft,mealPick.value);pendingMeal=name||'Selected meal';
    }else{pendingMeal='';if(printStudio&&logoChange)draft.logoChange=logoChange;}
-   pendingDraft=structuredClone(draft);saveButton.disabled=true;saveMealButton.disabled=true;saveStatus.textContent='Saving through the authenticated Operations Studio…';
+   pendingDraft=structuredClone(draft);saveButton.disabled=true;saveMealButton.disabled=true;saveNotice(saveStatus,{state:'Saving…',anchor:onlyMeal?saveMealButton:saveButton});
    peer.postMessage({protocol:PROTOCOL,nonce,type:'save',draft,expectedRevision:linkedRevision},MAIN);
-  }catch(error){pendingDraft=null;pendingMeal='';saveStatus.textContent='Cannot save (v3): '+error.message;}
+  }catch(error){pendingDraft=null;pendingMeal='';errorPopup(error,saveStatus);}
  };
  saveButton.addEventListener('click',()=>saveDraft());
  saveMealButton.addEventListener('click',()=>saveDraft(true));
