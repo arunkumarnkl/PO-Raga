@@ -243,7 +243,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  function updateMenuBatch(){nextMenu.hidden=!menuBatch.length;cancelBatch.hidden=!menuBatch.length;nextMenu.textContent=menuBatch.length?'Open next: '+menuBatch[0].doc.title+' ('+menuBatch.length+' remaining)':'Open next menu format';}
  function clearQueue(){clearMenuBatch();queueEpoch++;queueRevision=0;queueId='';queueRows=[];queue.hidden=true;queueList.replaceChildren();preview.removeAttribute('srcdoc');batch.disabled=true;}
  function updateQueue(){batch.disabled=batchRunning||!queueRows.some(r=>r.checked.checked);queueStatus.textContent=queueRows.filter(r=>r.checked.checked).length+' documents selected';}
- function showDocument(doc){previewTitle.textContent=doc.title;preview.srcdoc=doc.markup.replace(/<button id="print-(?:event-sheet|seating)">[^<]*<\/button>/g,'');}
+ function showDocument(doc){previewTitle.textContent=doc.title;const source=w.location.origin+'/event-document-print.css';const cls=doc.kind==='supplier'?'document-supplier':doc.seating?'document-seating':'document-event';preview.srcdoc=doc.markup.replace(/<style>[\s\S]*?<\/style>/gi,'').replace(/<link rel="stylesheet" href="\/event-document-print\.css">/gi,'').replace('<body>','<link rel="stylesheet" href="'+source+'"><body class="'+cls+'">').replace(/<button id="print-(?:event-sheet|seating)">[^<]*<\/button>/g,'');}
  async function loadQueue(){
   clearQueue();const id=select.value,token=queueEpoch;if(!id||!active()||designOnly)return;
   try{const data=await readQueueDocuments(call,id,can(getProfile(),'orders')&&can(getProfile(),'word'));if(!active()||token!==queueEpoch||select.value!==id)return;
