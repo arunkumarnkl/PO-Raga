@@ -559,7 +559,8 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"Back to Planning Sheet",exact:true}).click();
  await openPurchaseTab(page,"open-cclg");
  // Unified purchase navigation opens the PO queue. Explicitly start a standalone CCLG order.
- const standaloneCCLG=page.locator('#planning-host .ops-queue-profiles [data-op="new-cclg"][data-id="CCLG"]');
+ await expandStandalonePO(page);
+ const standaloneCCLG=page.locator('#planning-host .standalone-po-menu [data-op="new-cclg"][data-id="CCLG"]');
  await standaloneCCLG.waitFor({state:"visible"});
  await standaloneCCLG.click();
  await agency.getByRole("heading",{name:"New CCLG PO",exact:true}).waitFor();
@@ -680,12 +681,19 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"Print order-to-Unit shortages",exact:true}).click();
  await page.getByText("No Unit shortages for this period.",{exact:true}).waitFor();
 }
+async function expandStandalonePO(page){
+ const menu=page.locator('#planning-host .standalone-po-menu');
+ await menu.waitFor({state:"visible"});
+ if(await menu.getAttribute("open")===null)await menu.locator("summary").click();
+ assert.notEqual(await menu.getAttribute("open"),null,"Standalone PO dropdown expands");
+}
 async function openPurchaseTab(page,target){
  await page.locator('.ops-side-nav [data-ops-target="open-purchase-group"]').click();
  await page.locator('[data-workspace-target="'+target+'"]').click();
  if(target==="open-po"){
   // The current Drinks PO navigation opens the event/standalone queue, not a blank calculator.
-  const standalone=page.locator('#planning-host [data-op="new-standalone-drinks"]');
+  await expandStandalonePO(page);
+  const standalone=page.locator('#planning-host .standalone-po-menu [data-op="new-standalone-drinks"]');
   await standalone.waitFor({state:"visible"});
   await standalone.click();
   await page.locator("#po-workspace").waitFor({state:"visible"});
