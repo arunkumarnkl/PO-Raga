@@ -580,8 +580,8 @@
  .ops-menu-course-card>summary::before{content:"▸";font-size:12px}
  .ops-menu-course-card[open]>summary::before{content:"▾"}
  .ops-menu-course-card>summary small{margin-left:auto;font-weight:400}
- .ops-menu-course-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:6px;padding:8px;align-items:start}
- .ops-menu-course-meta label{display:grid;gap:3px;min-width:0;text-align:center}
+ .ops-menu-course-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px;align-items:start}
+ .ops-menu-course-meta label{display:grid;gap:3px;min-width:0;text-align:left;font-size:12px}
  .ops-menu-course-meta :is(input,select){width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box;appearance:auto;background-image:none!important;text-align:center;min-height:28px}
  .ops-menu-course-card [data-menu-required-note]{margin:0 8px 4px;font-weight:600}
  .ops-menu-course-card [data-menu-required-note]:empty{display:none}
@@ -614,3 +614,15 @@
 .event-print-menu-row{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border,#d4ddd8)}
 .event-print-menu-row>button{min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .event-print-menu-row>input{width:100%;min-width:0;box-sizing:border-box;padding:4px}
+
+@media screen{
+body.ops-unified #workspace #ops-event-workspace .ops-menu-course-card :is(input:not([type=hidden]),select,textarea){border:1px solid var(--ui-input-border,var(--ui-border,#9e90b3))!important;border-radius:4px!important;background:var(--ui-input,var(--ui-surface,#fff))!important;color:var(--ui-input-text,var(--ui-text,#111827))!important;-webkit-text-fill-color:currentColor!important;text-align:left;min-height:30px;box-sizing:border-box}
+body.ops-unified #workspace .ops-menu-course-card .ops-menu-add-dish{grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto!important;gap:6px!important}
+body.ops-unified #workspace .ops-menu-course-card .ops-menu-add-dish :is(input,select,button){grid-column:auto!important;grid-row:auto!important;min-height:30px}
+body.ops-unified #workspace .ops-menu-course-card .ops-menu-add-dish small{grid-column:1/-1!important;grid-row:auto!important}
+body.ops-unified #workspace .ops-menu-course-items textarea{min-height:64px}
+@media(max-width:700px){
+.ops-menu-course-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.ops-unified #workspace .ops-menu-course-card .ops-menu-add-dish{grid-template-columns:minmax(0,1fr) auto!important}
+body.ops-unified #workspace .ops-menu-course-card .ops-menu-add-dish input{grid-column:1/-1!important}
+}}
