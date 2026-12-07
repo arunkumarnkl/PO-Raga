@@ -37,7 +37,7 @@ export function basicPreview(catalog,entries,format,meta={}){
 export function mountBasicMenu({call,$,getProfile,can,w=window}){
  const d=w.document,host=$('menu-workspace');
  const el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
- const section=el('section');section.className='ops-work-panel';section.hidden=true;
+ const section=el('details');section.className='ops-work-panel';section.hidden=true;
  const hint=el('p','Quick menus without a Planning event. Local standalone draft; print a watermarked proof / PDF where enabled. No database save or approved event output.');hint.className='po-hint';
  const fields=el('div');fields.className='ops-work-fields';
  const field=(label,control)=>{const n=el('label',label);n.append(control);fields.append(n);return control;};
@@ -71,7 +71,7 @@ export function mountBasicMenu({call,$,getProfile,can,w=window}){
  move.onclick=()=>{try{entries=moveBasicEntries(catalog,entries,[...selected],destination.value,fmt.value);selected.clear();render();}catch(e){status.textContent=e.message;}};
  manualAdd.onclick=()=>{try{const entry={id:'manual-basic-'+(++sequence),course:course.value,manual:{name:name.value,desc:desc.value,dietaryType:dietary.value,allergens:labels(allergens.value),mayContain:labels(may.value),reviewed:reviewed.checked}};const next=[...entries,entry];basicPreview(catalog,next,fmt.value);entries=next;name.value=desc.value=allergens.value=may.value='';reviewed.checked=false;render();}catch(e){status.textContent=e.message;}};
  const status=el('p');status.setAttribute('role','status');const list=el('div');list.className='ops-work-grid';
- section.append(el('h3','Basic Menu Studio'),hint,fields,actions,manual,bulk,status,list);host.querySelector('.ops-menu-original-entry')?.before(section);
+ section.append(el('summary','Quick menu · Basic Menu Studio'),hint,fields,actions,manual,bulk,status,list);host.querySelector('.ops-menu-original-entry')?.before(section);
  let catalog=[],entries=[],epoch=0,previous=fmt.value;
  const fill=(control,rows)=>{const before=control.value;control.replaceChildren();for(const [id,label] of rows){const o=el('option',label);o.value=id;control.append(o);}if(rows.some(r=>r[0]===before))control.value=before;};
  const update=()=>{const r=searchDraftCatalog(catalog,search.value);fill(pick,r.items.map(i=>[i.id,[i.name,i.category,i.subcategory].filter(Boolean).join(' · ')]));add.disabled=!pick.value;preview.disabled=!entries.length;status.textContent=r.total+' matching dishes · '+entries.length+' selected';};
@@ -84,6 +84,7 @@ export function mountBasicMenu({call,$,getProfile,can,w=window}){
  add.addEventListener('click',()=>{try{const next=[...entries,{id:pick.value,course:course.value}];basicPreview(catalog,next,fmt.value);entries=next;render();}catch(e){status.textContent=e.message;}});
  reset.addEventListener('click',()=>{if(entries.length&&!w.confirm('Clear this standalone menu?'))return;entries=[];selected.clear();render();});
  preview.addEventListener('click',async()=>{try{const data=basicPreview(catalog,entries,fmt.value,{title:title.value,date:date.value,venue:venue.value});preview.disabled=true;await openIntegratedRenderer(async()=>data,w,null,{returnLabel:'Return to Menu Studio',standalone:true,printStudio:true});}catch(e){status.textContent=e.message;}finally{preview.disabled=!entries.length;}});
- async function refresh(){const token=++epoch;section.hidden=!basicMenuAccess(getProfile(),can,w.location.origin);catalog=[];entries=[];selected.clear();title.value='';date.value='';venue.value='';search.value='';render();if(section.hidden)return;status.textContent='Loading shared dish master…';try{const result=await call('/api/ops/menu/basic-catalog');if(token!==epoch)return;catalog=result.items||[];render();if(result.excluded)status.textContent+=' · '+result.excluded+' master entries require review';}catch(e){if(token===epoch)status.textContent=e.message||'Cannot load dish master';}}
+ const linkedMenuAccessForBasic=()=>!$('ops-menu-design-workspace')?.hidden;
+ async function refresh(){const token=++epoch;section.hidden=!basicMenuAccess(getProfile(),can,w.location.origin);catalog=[];entries=[];selected.clear();title.value='';date.value='';venue.value='';search.value='';render();section.open=!linkedMenuAccessForBasic();if(section.hidden)return;status.textContent='Loading shared dish master…';try{const result=await call('/api/ops/menu/basic-catalog');if(token!==epoch)return;catalog=result.items||[];render();if(result.excluded)status.textContent+=' · '+result.excluded+' master entries require review';}catch(e){if(token===epoch)status.textContent=e.message||'Cannot load dish master';}}
  return {refresh};
 }
