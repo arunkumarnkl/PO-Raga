@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import "../public/planning-engine.mjs";
 import "../public/planning-method.mjs";
-import {staffingShiftSuggestion} from "../public/staffing-summary.mjs";
+import {staffingShiftSuggestion,halfHourChoices} from "../public/staffing-summary.mjs";
 import {buildEventFloorPlan} from "../public/multi-session-floor-batches.mjs";
 
 const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
@@ -16,7 +16,7 @@ const liveShiftRoles=["Floor waiter","Bar staff","Mixologist",...M.specialistRol
 const staffGroup=r=>["Bar staff","Mixologist"].includes(r)?"bar":r==="Kitchen Porter"?"kitchen":r==="Floor waiter"?"floor":"other";
 const escapeHTML=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(list,current)=>list.map(entry=>{const [value,label]=Array.isArray(entry)?entry:[entry,entry];return '<option value="'+escapeHTML(value)+'"'+(String(value)===String(current??"")?' selected':'')+'>'+escapeHTML(label)+'</option>';}).join("");
-const deps={E,M,staffingShiftSuggestion,buildEventFloorPlan,role:"OPM",nameOf:(list,id)=>list?.find(p=>p.id===id)?.name||"Not assigned",liveShiftRoles,staffGroup,roleAgency:(s,r)=>s.roleAgencies?.[r]||"",html:escapeHTML,td:(x,cls="")=>'<td class="'+cls+'">'+x+'</td>',options,agencyChoices:id=>[["","Default"],["a","Agency A"],["b","Agency B"],...(id&&!["a","b"].includes(id)?[[id,id]]:[])],select:()=>"",lookup:()=>[],state:{teams:[],managers:[],people:[]},workflowOptions:()=>[],additionalManagerRow:()=>"",button:(label,op)=>'<button data-op="'+op+'">'+label+'</button>',chefRow:()=>""};
+const deps={E,M,staffingShiftSuggestion,halfHourChoices,buildEventFloorPlan,role:"OPM",nameOf:(list,id)=>list?.find(p=>p.id===id)?.name||"Not assigned",liveShiftRoles,staffGroup,roleAgency:(s,r)=>s.roleAgencies?.[r]||"",html:escapeHTML,td:(x,cls="")=>'<td class="'+cls+'">'+x+'</td>',options,agencyChoices:id=>[["","Default"],["a","Agency A"],["b","Agency B"],...(id&&!["a","b"].includes(id)?[[id,id]]:[])],select:()=>"",lookup:()=>[],state:{teams:[],managers:[],people:[]},workflowOptions:()=>[],additionalManagerRow:()=>"",button:(label,op)=>'<button data-op="'+op+'">'+label+'</button>',chefRow:()=>""};
 const totals={textContent:""};
 const api=Function(...Object.keys(deps),"$","hour",
  extract("function staffRoleLabel(","function staffShifts(")+
@@ -43,7 +43,7 @@ const rowMock=(data,index="0")=>{
 };
 test("Floor and bar opening suggestions derive from event timing; bar closing is independent",()=>{
  assert.deepEqual(api.staffTimeSuggestion(synthetic,"Floor waiter",10),{label:"Floor Staff shift",count:10,start:"14:00",end:"01:00",breakMinutes:0});
- assert.deepEqual(api.staffTimeSuggestion(synthetic,"Bar staff",3),{label:"Bar Staff shift",count:3,start:"14:15",end:"00:30",breakMinutes:0});
+ assert.deepEqual(api.staffTimeSuggestion(synthetic,"Bar staff",3),{label:"Bar Staff shift",count:3,start:"14:00",end:"00:30",breakMinutes:0});
  assert.equal(api.staffTimeSuggestion({staffing:{}},"Floor waiter",0).start,"");
  assert.equal(api.staffTimeSuggestion({staffing:{}},"Wine waiter",0).start,"");
 });
@@ -76,8 +76,8 @@ test("A saved single shift renders in its primary row, not a duplicate row below
  const markup=api.staffingControls({...synthetic,waiterShifts:[saved]},()=>"-");
  assert.equal((markup.match(/data-staff-primary=/g)||[]).length,liveShiftRoles.length);
  assert.equal((markup.match(/name="allocationRole" type="hidden" value="Floor waiter"/g)||[]).length,1);
- assert.match(markup,/aria-label="Floor Staff opening" name="allocationStart" type="time" value="14:00"/);
- assert.match(markup,/aria-label="Floor Staff closing" name="allocationEnd" type="time" value="23:00"/);
+ assert.match(markup,/aria-label="Floor Staff opening" name="allocationStart">[^<]*(?:<option[^>]*>[^<]*<\/option>)*<option value="14:00" selected>/);
+ assert.match(markup,/aria-label="Floor Staff closing" name="allocationEnd">[^<]*(?:<option[^>]*>[^<]*<\/option>)*<option value="23:00" selected>/);
  assert.equal((markup.match(/Additional shift<\/small>/g)||[]).length,0);
  assert.match(markup,/name="allocationDraft" type="hidden" value="saved"/);
  const two=api.staffingControls({...synthetic,waiterShifts:[saved,{...saved,count:3,agencyId:"b"}]},()=>"-");
@@ -86,8 +86,8 @@ test("A saved single shift renders in its primary row, not a duplicate row below
 });
 test("New primary rows have editable suggested times before allocation",()=>{
  const markup=api.staffingControls(synthetic,()=>"-");
- assert.match(markup,/aria-label="Floor Staff opening" name="allocationStart" type="time" value="14:00"/);
- assert.match(markup,/aria-label="Bar Staff closing" name="allocationEnd" type="time" value="00:30"/);
+ assert.match(markup,/aria-label="Floor Staff opening" name="allocationStart">[^<]*(?:<option[^>]*>[^<]*<\/option>)*<option value="14:00" selected>/);
+ assert.match(markup,/aria-label="Bar Staff closing" name="allocationEnd">[^<]*(?:<option[^>]*>[^<]*<\/option>)*<option value="00:30" selected>/);
  assert.match(markup,/data-staff-apply/);assert.match(markup,/data-staff-state="pending"/);assert.match(markup,/staff-required-inline/);
  assert.doesNotMatch(markup,/data-chef-row|staff-allocation-kitchen|Default staffing agency/);
  assert.doesNotMatch(markup,/Edit shifts below/);
