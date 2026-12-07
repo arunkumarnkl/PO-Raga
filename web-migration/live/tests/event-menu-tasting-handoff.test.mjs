@@ -26,7 +26,8 @@ test("Event Sheet starts with Planning meal sessions and Bride/Groom names, then
  assert.match(ui,/select name="servingType"/);
  assert.match(ui,/data-ops-action="add-dish"/);
  assert.match(ui,/name="welcomeNote"/);
- assert.match(ui,/Advanced print wording \(optional\)/);
+ assert.doesNotMatch(ui,/Advanced print wording \(optional\)/);
+ assert.match(ui,/<input type="hidden" name="printWording"/);
 });
 
 test("Menu master and explicitly linked approved menu endpoints enforce Planning event access",()=>{
