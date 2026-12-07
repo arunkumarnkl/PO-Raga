@@ -175,9 +175,18 @@ export function changeDraftMeal(active,rendered,designs,action){
   const used=items.filter(i=>i.sessionId===meal.id);
   if(action.type==='edit-meal'){
    if(!safeName(action.name)||!mealModes.includes(mode)||action.name.trim().toLowerCase()==='reception'||duplicateName(action.name.trim(),meal.id))throw Error('Invalid or duplicate meal section');
-   if(mode!==meal.serviceMode&&used.length)throw Error('Remove or reassign the dishes before changing the meal service mode');
+   if(mode!==meal.serviceMode&&used.length&&action.reassign!==true)throw Error('Remove or reassign the dishes before changing the meal service mode');
    meal.name=action.name.trim();meal.time=action.time||'';
-   if(mode!==meal.serviceMode){meal.serviceMode=mode;meal.courseTimes={};meal.courseServices={};delete meal.stations;if(mode==='Multi Stations')meal.stations=[{id:'station-1',name:'Station 1'}];}
+   if(mode!==meal.serviceMode){
+    meal.serviceMode=mode;meal.courseTimes={};meal.courseServices={};delete meal.stations;if(mode==='Multi Stations')meal.stations=[{id:'station-1',name:'Station 1'}];
+    const courses=builderCourses(meal),destination=mode==='Plated Service'?'Main Course':courses[0],seen=new Set();
+    for(const item of used){
+     const course=courses.includes(item.menuCourse)?item.menuCourse:destination;
+     const key=JSON.stringify([item.id,course]);if(seen.has(key))throw Error('Duplicate dish after service change. Move or remove the duplicate before changing style.');seen.add(key);
+     item.menuCourse=course;const allowed=allowedDraftFormats(meal,course),prior=item.draftPrintFormats||[];const formats=prior.filter(f=>allowed.includes(f));
+     Object.assign(item,draftPrintPlan(item,meal,formats.length?formats:allowed.slice(0,1),Object.fromEntries(Object.entries(item.draftTagCopies||{}).filter(([f])=>formats.includes(f)))));
+    }
+   }
   }else if(action.type==='remove-meal'){
    if(used.length||sessions.length===1)throw Error('Remove the dishes first and keep at least one meal section');
    snap.sessions=sessions.filter(m=>m.id!==meal.id);
