@@ -372,28 +372,30 @@ export function glassCrateSize(product){
 
 export const ruleSessions=["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"];
 export const ruleCourses=["Starter","Main","Dessert"];
-export const ruleBases=["guests","tables","fixed"];
+export const ruleBases=["guests","tables","fixed","plates"];
 export const cclgRuleKey=(style,session,course,id)=>[style,session,course,id].join("|");
 export function cleanCCLGRules(raw){
  const output={};
  for(const [key,entry] of entries(raw,3000)){
   const [style,session,course,id,...rest]=key.split("|");
-  if(rest.length||!Object.hasOwn(rules,style)||!ruleSessions.includes(session)||!Object.hasOwn(items,id)||
+  if(rest.length||!(Object.hasOwn(rules,style)||thaliTypes.some(t=>style==="Thali:"+t)&&["Lunch","Dinner"].includes(session)&&!course&&["THALI","KATORI"].includes(id))||!ruleSessions.includes(session)||!Object.hasOwn(items,id)||
    !(course===""||style==="Table service"&&session!=="Reception"&&ruleCourses.includes(course))||
    !entry||!ruleBases.includes(entry.base)||typeof entry.factor!=="number"||!Number.isFinite(entry.factor)||entry.factor<0||entry.factor>10000)
    throw Error("Invalid CCLG formula rule.");
-  output[key]={base:entry.base,factor:entry.factor,min:number(entry.min??0)};
+  const offset=entry.offset??0;if(typeof offset!=="number"||!Number.isSafeInteger(offset)||Math.abs(offset)>1000000||entry.base==="fixed"&&offset)throw Error("Invalid formula offset.");
+  if(entry.base==="plates"&&!(style.startsWith("Thali:")&&id==="KATORI"))throw Error("Plate basis is only valid for Thali Katori rules.");
+  output[key]={base:entry.base,factor:entry.factor,min:number(entry.min??0),...(offset?{offset}:{})};
  }
  return output;
 }
-export function evaluateCCLGRule(entry,guests,tables){
+export function evaluateCCLGRule(entry,guests,tables,plates=0){
  if(!guests)return 0;
- const basis=entry.base==="guests"?guests:entry.base==="tables"?tables:1;
- return Math.max(entry.min||0,Math.ceil(basis*entry.factor-1e-8));
+ const basis=entry.base==="guests"?guests:entry.base==="tables"?tables:entry.base==="plates"?plates:1;
+ return Math.max(entry.min||0,Math.ceil(basis*entry.factor+(entry.offset||0)-1e-8));
 }
 export function explainCCLGRule(entry){
  if(!entry)return "Built-in rule";
- const base=entry.base==="fixed"?String(entry.factor):(entry.base==="guests"?"Guests":"Tables")+" × "+entry.factor;
+ const base=(entry.base==="fixed"?String(entry.factor):(entry.base==="guests"?"Guests":entry.base==="plates"?"Thali plates":"Tables")+" × "+entry.factor)+(entry.offset? (entry.offset>0?" + ":" − ")+Math.abs(entry.offset):"");
  return entry.min?base+" · min "+entry.min:base;
 }
 export function cclgQuantity(id,session,settings,overrides={},course=null){
@@ -409,6 +411,8 @@ export function cclgQuantity(id,session,settings,overrides={},course=null){
   const override=activeRule(course);
   return {quantity:override?evaluate(override):builtinPart(course),basis:override?explainCCLGRule(override):rules[style]?.[course]?.[id]||"Built-in rule · no course quantity"};
  }
+ const typed=style==="Buffet"&&settings.thali&&["Lunch","Dinner"].includes(name)&&["THALI","KATORI"].includes(id)?overrides[cclgRuleKey("Thali:"+(settings.thaliType||"Steel"),name,"",id)]:null;
+ if(typed){const plates=id==="KATORI"?(settings.qty?.THALI??cclgQuantity("THALI",session,settings,overrides).quantity):0;return {quantity:evaluateCCLGRule(typed,session.pax,settings.tables||0,plates),basis:explainCCLGRule(typed)};}
  if(activeRule(""))return {quantity:evaluate(activeRule("")),basis:explainCCLGRule(activeRule(""))};
  if(style==="Buffet"&&settings.thali&&["Lunch","Dinner"].includes(name)){
   if(id==="THALI")return {quantity:thaliQuantity(session.pax),basis:"Thali · Guests × 1.05, rounded up"};
@@ -421,4 +425,32 @@ export function cclgQuantity(id,session,settings,overrides={},course=null){
  const meal=Object.keys(rules.Buffet).find(k=>k.toLowerCase()===name.toLowerCase())||(name==="Reception"?"Drinks":"");
  const basis=plated?ruleCourses.map(c=>rules[style]?.[c]?.[id]).filter(Boolean).join(" + "):rules[style]?.[meal]?.[id];
  return {quantity:suggestion(id,session,settings),basis:basis?("Built-in · "+basis):"Built-in service rules"};
+}
+
+/** Deliberately bounded formula grammar; no dynamic execution. Empty restores the inherited rule. */
+export function parseMatrixFormula(raw){
+ const parts=String(raw??"").trim().toUpperCase().replace(/×/g,"*").replace(/÷/g,"/").replace(/−/g,"-").split(";");
+ if(!parts[0].trim())return null;
+ if(parts.length>2)throw Error("Use formula; min N.");
+ const expr=parts[0].replace(/\s+/g,"");
+ const min=parts.length===2?Number(/^\s*MIN\s*(\d+)\s*$/.exec(parts[1])?.[1]):0;
+ if(!Number.isSafeInteger(min)||min<0||min>1000000)throw Error("Invalid minimum.");
+ const n="(\\d+(?:\\.\\d+)?)";
+ if(/^\d+(?:\.\d+)?$/.test(expr)){const factor=Number(expr);if(factor>10000)throw Error("Fixed quantity too large.");return {base:"fixed",factor,min};}
+ const m=new RegExp("^(PAX|GST|TBL|PLATES)(?:([*/+-])"+n+"(%)?)?(?:([+-])(\\d+))?$").exec(expr);
+ if(!m)throw Error("Use PAX, TBL, PLATES or fixed quantity; e.g. PAX+15%, TBL/3, TBL+5; min 30.");
+ const [,unit,op,amount,pct,sign,tail]=m,x=Number(amount||0);
+ let factor=1,offset=0;
+ if(op==="*"&&!pct)factor=x;
+ else if(op==="/"&&!pct&&x>0)factor=1/x;
+ else if(op==="+"||op==="-"){if(pct)factor=1+(op==="+"?x:-x)/100;else offset=(op==="+"?x:-x);}
+ else if(op)throw Error("Invalid formula operation.");
+ if(sign)offset+=(sign==="+"?1:-1)*Number(tail);
+ if(!Number.isFinite(factor)||factor<0||factor>10000||!Number.isSafeInteger(offset)||Math.abs(offset)>1000000)throw Error("Formula outside permitted range.");
+ return {base:unit==="TBL"?"tables":unit==="PLATES"?"plates":"guests",factor,min,...(offset?{offset}:{})};
+}
+export function matrixFormulaText(rule){
+ if(!rule)return "";
+ const unit=rule.base==="tables"?"TBL":rule.base==="plates"?"PLATES":"PAX";
+ return (rule.base==="fixed"?String(rule.factor):unit+(rule.factor===1?"":" × "+rule.factor))+(rule.offset?(rule.offset>0?" + ":" - ")+Math.abs(rule.offset):"")+(rule.min?"; min "+rule.min:"");
 }
