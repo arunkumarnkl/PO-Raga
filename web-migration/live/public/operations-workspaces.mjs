@@ -2892,7 +2892,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      acknowledgement=await duplicateConfirmation({...data.eventInfo,eventType:data.eventType},state.eventId);
     }
     const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
-     expectedRevision:state.sheet?.sheet?.revision||0,data,plannerApproved:false,clientApproved:false});
+     expectedRevision:state.sheet?.sheet?.revision||0,data,...(state.menuApprovalReview?.id===state.eventId&&state.menuApprovalReview?.revision===state.sheet?.sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
     if(syncRequested){
      try{
       const result=await call("/api/ops/event-sheet/sync","POST",{
