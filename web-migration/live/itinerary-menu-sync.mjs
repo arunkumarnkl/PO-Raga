@@ -43,3 +43,20 @@ export function prepareMenuItinerarySync({event,sheet,draft,previousDraft}){
  if(JSON.stringify(next)===JSON.stringify(rows))return null;
  return {...raw,itinerary:next};
 }
+
+// A full-sheet save may include changed meal definitions or other material
+// data. Do not silently mark that menu reviewed against the new source.
+const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
+const comparable=value=>JSON.stringify(canonical(value));
+export function prepareWholeSheetItinerarySync(input){
+ const {raw,next}=input;
+ if(comparable(raw.itinerary||[])===comparable(next.itinerary||[]))return null;
+ const sync=prepareItineraryMenuSync(input);
+ if(!sync)return null;
+ const other=data=>Object.fromEntries(Object.entries(data).filter(([k])=>k!=='itinerary'&&k!=='runSheet'&&k!=='clientApprovalEvidence'));
+ if(comparable(other(raw))===comparable(other(next)))return sync;
+ const old=normalizeSavedDraft(JSON.parse(sync.previousRow.event_json).draft);
+ const updated=normalizeSavedDraft(JSON.parse(sync.row.event_json).draft);
+ if(comparable(old.snapshot)!==comparable(updated.snapshot))throw Error('SAVE_ITINERARY_BEFORE_OTHER_CHANGES');
+ return null;
+}
