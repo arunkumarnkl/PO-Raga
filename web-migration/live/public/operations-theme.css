@@ -1846,3 +1846,10 @@ body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-
 #admin-studio #admin-menu-settings-json{width:100%;box-sizing:border-box;max-width:none;font-family:monospace}
 #admin-studio .ms-setting-empty{grid-column:1/-1}
 @media(max-width:850px){#admin-studio .ms-setup-layout{grid-template-columns:minmax(0,1fr)}#admin-studio #admin-menu-settings-nav{display:none}#admin-studio .ms-setup-select{display:block}}
+
+#admin-studio .admin-formula-wrap:has(.admin-matrix-cell){max-height:68vh;overflow:auto}
+#admin-studio .admin-formula-table:has(.admin-matrix-cell) th:first-child{position:sticky;left:0;background:#eee7f8!important;color:#29183c!important;z-index:2;min-width:155px}
+#admin-studio .admin-formula-table:has(.admin-matrix-cell) thead th{position:sticky;top:0;z-index:3;background:#e9e1f4!important;color:#29183c!important}
+#admin-studio .admin-matrix-cell{min-width:125px;width:100%;box-sizing:border-box;color:#211b30!important;background:#fff!important;padding:4px;font-size:12px}
+#admin-studio .admin-formula-table td:has(.admin-matrix-cell) small{display:block;color:#51465e!important;font-size:11px}
+#admin-studio .admin-formula-table td[data-changed=true]{background:#fff3d9!important}
