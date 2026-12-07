@@ -42,11 +42,21 @@ let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");
 let venueFilters={},standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
 async function api(path="/api/planning",input,method="POST"){
-  const r=await fetch(path,{credentials:"same-origin",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
+  // Refresh the CSRF token after same-account reauthentication, without replaying writes.
+  if(input&&cfg.viewAccount){
+   const auth=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"});
+   if(auth.status===401)throw Error("Your sign-in session has expired. Keep this draft open, sign in to the same PO workspace and account in another browser tab, then retry Save.");
+   if(!auth.ok)throw Error("Unable to verify your sign-in. No changes submitted.");
+   const profile=await auth.json();
+   if(profile.username!==cfg.viewAccount)throw Error("A different account is signed in. Sign in with the original account before retrying this draft.");
+   if(!profile.csrf)throw Error("Unable to verify the session token. No changes submitted.");
+   csrf=profile.csrf;
+  }
+  const r=await fetch(path,{credentials:"same-origin",cache:"no-store",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
   const type=r.headers.get("content-type")||"";
   if(!type.includes("application/json"))throw Error("Planning server returned a non-JSON response (HTTP "+r.status+"). Save not confirmed; reload the event to check the saved state before retrying.");
   const j=await r.json();
-  if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",MAILBOX_CONNECTION_REQUIRED:"Connect Gmail in Email Configuration before sending.",GMAIL_RECONNECT_REQUIRED:"Reconnect Gmail in Email Configuration before sending.",PO_ALREADY_SUBMITTED_OR_PENDING:"This email was already submitted or is pending. Check Gmail Sent.",LOGIN_REQUIRED:"Sign in to the PO workspace to open planning.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",BATCH_PREVIEW_CHANGED:"The allocations or approvals changed after preview. Open Batch Assign and preview again.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
+  if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",MAILBOX_CONNECTION_REQUIRED:"Connect Gmail in Email Configuration before sending.",GMAIL_RECONNECT_REQUIRED:"Reconnect Gmail in Email Configuration before sending.",PO_ALREADY_SUBMITTED_OR_PENDING:"This email was already submitted or is pending. Check Gmail Sent.",LOGIN_REQUIRED:"Your PO workspace sign-in is no longer valid. Keep this draft open and sign in again using the same account in another tab before retrying.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",BATCH_PREVIEW_CHANGED:"The allocations or approvals changed after preview. Open Batch Assign and preview again.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
   return j;
 }
 let savedMailOutcomes=[];
@@ -1887,22 +1897,29 @@ function openEventOrder(e,kind="CCLG"){
  const lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]===duplicateCategory);
  if(lettered&&!window.confirm("This event already has "+duplicateCategory.toLowerCase()+" on another PO. Review quantities to avoid ordering twice. Continue?"))return;
  Promise.all([import("./cclg-ui.mjs"),kind==="CCLG"?api("/api/ops/supplier-catalogue").catch(()=>null):Promise.resolve(null)]).then(([{openCCLG},supplierCatalogue])=>openCCLG({kind,supplierCatalogue,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,show,host:$,save:async order=>{
-  const before=JSON.stringify(e[key]?.routingUpdates||[]);e[key]=order;
-  const ok=await store(kind+" PO saved for "+eventLabel(e));
-  if(ok&&before!==JSON.stringify(event(e.id)?.[key]?.routingUpdates||[]))say(kind+" routing changed after save. Tell Operations to replace affected lists and review supplier updates.");
-  return ok;
- },close})).catch(err=>failure(err.message));
+  const current=event(e.id);if(!current)throw Error("Event no longer available. Reopen the PO.");
+  const before=JSON.stringify(current[key]?.routingUpdates||[]);current[key]=order;
+  const ok=await store(kind+" PO saved for "+eventLabel(current),false);
+  if(!ok)return false;
+  const saved=event(e.id)?.[key];
+  if(!saved)throw Error("Save response did not contain the order. Check Order History before retrying.");
+  if(before!==JSON.stringify(saved.routingUpdates||[]))say(kind+" routing changed after save. Tell Operations to replace affected lists and review supplier updates.");
+  return {order:saved};
+ },reviewEmail:()=>reviewPlanningMail("cclg",[event(e.id)||e],false,kind),close})).catch(err=>failure(err.message));
 }
 function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":tab==="Ice"?"Ice":"CCLG"){
  const make=async(event,venue)=>{
+  let savedId=existing?.id,savedRevision=existing?.revision;
   const [{openCCLG},supplierCatalogue]=await Promise.all([import("./cclg-ui.mjs"),kind==="CCLG"?api("/api/ops/supplier-catalogue").catch(()=>null):Promise.resolve(null)]);
   openCCLG({kind,supplierCatalogue,event,venue,products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,standalone:true,show,host:$,close,
    save:async order=>{
-    const id=existing?.id;
-    const saved=await api("/api/planning/cclg"+(id?"/"+encodeURIComponent(id):""),{kind,expectedRevision:existing?.revision,
+    const id=savedId;
+    const saved=await api("/api/planning/cclg"+(id?"/"+encodeURIComponent(id):""),{kind,expectedRevision:savedRevision,
       title:event.title,venue:venue.name,date:event.date,deliveryAddress:event.deliveryAddress,contactId:event.contactId,sessions:event.sessions,cclg:order},id?"PATCH":"POST");
-    close();await loadStandalone();say(saved.routingUpdates?.length?kind+" routing changed. Tell Operations to reprint or review supplier updates.":"Standalone "+kind+" PO saved.");
-   }});
+    savedId=saved.id;savedRevision=saved.revision;
+    await loadStandalone();say(saved.routingUpdates?.length?kind+" routing changed. Tell Operations to reprint or review supplier updates.":"Standalone "+kind+" PO saved.");
+    return {order:{...order,routingUpdates:saved.routingUpdates||[]},number:({Linen:"LIN-",Furniture:"FUR-",Ice:"ICE-",CCLG:"CCLG-"}[kind])+savedId.slice(0,8).toUpperCase()};
+   },reviewEmail:cfg.editCCLG?()=>savedId&&reviewPlanningMail("cclg",[{id:savedId}],true,kind):null});
  };
  if(existing){
   if(!cfg.editCCLG)return;
