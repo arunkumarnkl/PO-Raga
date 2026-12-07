@@ -2593,7 +2593,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     return;
    }
    if(a==="open-local-renderer"){
-     const id=state.eventId,revision=Number(b.dataset.opsRevision);
+     const id=state.eventId;let revision=Number(b.dataset.opsRevision);
      if(!id||!Number.isSafeInteger(revision)||revision<1)throw Error("Save the Event Sheet draft first.");
      b.disabled=true;b.hidden=true;
      const root=host(),mount=root?.querySelector("[data-ops-pro-editor]"),profile=getProfile(),warning=root?.querySelector("[data-menu-recovery-warning]");
@@ -2621,9 +2621,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       },window,async(draft,expectedRevision)=>{
        if(!active()||draft?.sourceRevision!==revision||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid or changed draft revision");
        // Saving the current working revision does not constitute allergen confirmation or release approval.
-       const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft});
+       const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft,syncItinerary:true});
        if(!result?.ok)throw Error(result?.error||"Draft save failed");
-       recoveryPending=false;if(warning?.isConnected)warning.textContent="Current menu saved. The approved service snapshot remains separate.";
+       if(result.itinerarySynced&&active()){
+        try{const updated=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(active()&&updated.sheet?.revision===result.sourceRevision){revision=result.sourceRevision;state.sheet=updated;b.dataset.opsRevision=String(revision);syncMenuItinerary(root,draft.snapshot);}else if(warning?.isConnected)warning.textContent="Menu saved. Reopen the event to load the latest itinerary.";}
+        catch{if(warning?.isConnected)warning.textContent="Menu saved. Reopen the event to load the saved itinerary.";}
+       }
+       recoveryPending=false;if(warning?.isConnected&&active())warning.textContent="Current menu saved. The approved service snapshot remains separate.";
        void refreshInlineMenuSummary();void loadSectionProgress(root);
        const changeHost=root?.querySelector("[data-menu-change-notification]");if(changeHost)void import("./menu-change-controls.mjs").then(m=>{if(active()&&changeHost.isConnected)return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active:()=>active()&&changeHost.isConnected,onChange:()=>refresh()});}).catch(()=>{});
        return result;
