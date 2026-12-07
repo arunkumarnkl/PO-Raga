@@ -10,7 +10,7 @@ import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList} from "./event-seating-ui.mjs";
-import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,applyItineraryToSnapshot} from "./run-sheet-model.mjs";
+import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot} from "./run-sheet-model.mjs";
 import {drinksReconciliationMarkup} from "./drinks-reconciliation.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
@@ -614,7 +614,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
 
  function eventMasterEditor(e,data){
   const source=state.sheet?.source||{},details=data.eventInfo||{};
-  const sessions=Array.isArray(details.sessions)?details.sessions:(source.sessions||e.sessions||[]);
+  const sessions=orderMealSessions(Array.isArray(details.sessions)?details.sessions:(source.sessions||e.sessions||[]),data.itinerary||[]);
   const rows=sessions.map((x,i)=>'<tr data-event-session-row="'+i+'">'+
    '<td><input name="eventSessionName" list="ops-event-session-master" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Session name" aria-label="Meal/session name"></td>'+
    '<td><input name="eventSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Guest quantity"></td>'+
@@ -1760,6 +1760,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(target?.name==="itinStart")delete target.dataset.menuAutoStart;
    const timingRow=target?.closest("[data-itinerary-row],[data-shared-timing-row],[data-amendment-row]");
    if(timingRow&&target.type==="time"){syncOvernightControls(timingRow);if(timingRow.hasAttribute("data-itinerary-row"))refreshLiveChronology(root);}
+   if(target?.name==="eventSessionName"||timingRow?.hasAttribute("data-itinerary-row"))refreshMealOrder(root);
    return change(ev);
   };root.onsubmit=submit;
   if(state.mode==="event"&&!state.eventQueue)void refreshInlineMenuSummary();
@@ -2813,7 +2814,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(snapshot)form.menuTimingSnapshot=snapshot;
   const body=form.querySelector(".ops-itinerary-table tbody");if(!body)return;
   const temp=document.createElement("template");temp.innerHTML=eventSheetLogistics(e,{...data,itinerary:next},source);
-  const newBody=temp.content.querySelector(".ops-itinerary-table tbody");if(newBody)body.replaceChildren(...newBody.children);
+  const newBody=temp.content.querySelector(".ops-itinerary-table tbody");if(newBody){body.replaceChildren(...newBody.children);refreshMealOrder(root);}
+ }
+ function refreshMealOrder(root){
+  const rows=[...(root?.querySelectorAll("[data-event-session-row]")||[])];if(!rows.length)return;
+  const form=rows[0].closest("form"),values=rows.map(row=>({row,name:row.querySelector('[name="eventSessionName"]').value}));
+  const itinerary=readEventSheetLogistics(form).itinerary;
+  for(const [i,x] of orderMealSessions(values,itinerary).entries()){x.row.parentNode.append(x.row);x.row.dataset.eventSessionRow=String(i);const remove=x.row.querySelector('[data-ops-action="remove-event-session"]');if(remove)remove.dataset.index=String(i);}
  }
  function refreshLiveChronology(root){
   const body=root?.querySelector(".ops-itinerary-table tbody");if(!body)return;
