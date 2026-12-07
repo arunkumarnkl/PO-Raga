@@ -128,14 +128,14 @@ export function guessPriceHeader(rows){
  return index;
 }
 const lookup=(record,key)=>Object.hasOwn(record,key)?record[key]:undefined;
-const sourceValue=s=>lookup({champers:"Champers",supplier:"Supplier",suppliers:"Supplier",majestic:"Majestics",majestics:"Majestics",unit:"Unit",warehouse:"Unit",internal:"Unit"},norm(s));
+const sourceValue=s=>lookup({champers:"Champers",timesaver:"Timesavers",timesavers:"Timesavers",supplier:"Supplier",suppliers:"Supplier",majestic:"Majestics",majestics:"Majestics",unit:"Unit",warehouse:"Unit",internal:"Unit"},norm(s));
 const basisValue=s=>lookup({"pack":"Pack","case":"Pack","pack case":"Pack","per pack":"Pack","per case":"Pack","box":"Pack","single":"Single","unit":"Single","bottle":"Single","each":"Single","item":"Single","per bottle":"Single","per unit":"Single","per item":"Single","piece":"Single"},norm(s));
 function netPrice(value){
  let s=text(value).replace(/^(?:£|GBP)\s*/i,"").replace(/\s*(?:GBP)$/i,"").replace(/\s/g,"");
  if(/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(s))s=s.replace(/,/g,"");
  else if(/^\d+,\d{1,2}$/.test(s))s=s.replace(",",".");
- if(!/^\d+(?:\.\d{1,4})?$/.test(s))return null;
- const n=Number(s);return n<=1000000?n:null;
+ if(!/^\d+(?:\.\d+)?$/.test(s))return null;
+ const n=Number(s);return n<=1000000?Math.round((n+Number.EPSILON)*100)/100:null;
 }
 export function planPriceImport(rows,header,map,defaults,ingredients,approved=new Map(),skus={}){
  const catalog=new Map(Object.entries(ingredients).map(([id,name])=>[String(Number(id)),name]));
@@ -151,8 +151,8 @@ export function planPriceImport(rows,header,map,defaults,ingredients,approved=ne
   let issue="";
   if(!id||!catalog.has(id))issue=name&&byName===null?"Item name is ambiguous. Use the Ragasaan ingredient ID.":"Ingredient not matched. Map a Ragasaan ID or exact item name.";
   else if(rawId&&byName&&id!==byName)issue="Ingredient ID and item name refer to different items.";
-  else if(price===null)issue="Enter a net GBP amount from £0 to £1,000,000 (up to four decimal places).";
-  else if(!source)issue="Choose Champers, Majestics or Warehouse.";
+  else if(price===null)issue="Enter a net GBP amount from £0 to £1,000,000 (rounded to two decimal places).";
+  else if(!source)issue="Choose Champers, Timesavers, Majestics or Warehouse.";
   else if(!basis)issue="Choose or map Pack/Case or Single/Each.";
   const key=source+"|"+id;
   if(!issue){if(seen.has(key))duplicates.add(key);seen.add(key);}
@@ -242,7 +242,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
    const col=node("th",label);col.scope="col";head.append(col);
   }
   thead.append(head);table.append(thead,tbody);
-  const prices=new Intl.NumberFormat("en-GB",{minimumFractionDigits:2,maximumFractionDigits:4});
+  const prices=new Intl.NumberFormat("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
   let eligible=0,unchanged=0,skipped=0;
   for(const record of result){
    const row=node("tr"),old=current.get(record.key),before=old?.price;
