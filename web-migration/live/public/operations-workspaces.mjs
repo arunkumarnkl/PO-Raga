@@ -1,3 +1,4 @@
+import {halfHourChoices} from "./staffing-summary.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,sectionProgress,combinedProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {documentIcon} from "./document-export.mjs";
@@ -700,8 +701,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td><select name="supplierKind">'+optionList(types,x.kind||"Other")+'</select></td>'+
    '<td><select name="supplierId" aria-label="Choose supplier from master">'+opt("","Manual / existing name",x.supplierId||"")+(x.supplierId&&!directory.some(v=>v.id===x.supplierId&&v.categories?.includes(x.kind))?opt(x.supplierId,(x.supplier||"Saved supplier")+" (existing allocation — review category)",x.supplierId):"")+directory.filter(v=>v.categories?.includes(x.kind)).map(v=>opt(v.id,v.name,x.supplierId||"")).join("")+'</select><input name="supplierName" maxlength="160" placeholder="Supplier name" value="'+esc(x.supplier||"")+'"></td>'+
    '<td><select name="supplierStatus">'+optionList(statuses,x.status||"To confirm")+'</select></td>'+
-   '<td><input name="supplierArrival" type="time" value="'+esc(x.arrival||"")+'" aria-label="Supplier delivery time"></td>'+
-   '<td><input name="supplierCollection" type="time" value="'+esc(x.collection||"")+'" aria-label="Supplier collection time"></td>'+
+   '<td><select name="supplierArrival" aria-label="Supplier delivery time">'+halfHourChoices(x.arrival).map(([v,t])=>opt(v,t,x.arrival||"")).join("")+'</select></td>'+
+   '<td><select name="supplierCollection" aria-label="Supplier collection time">'+halfHourChoices(x.collection).map(([v,t])=>opt(v,t,x.collection||"")).join("")+'</select></td>'+
    '<td class="ops-event-contact-cell"><input name="supplierContact" maxlength="160" value="'+esc(x.contact||"")+'" placeholder="Contact name" aria-label="Supplier contact"><input name="supplierPhone" maxlength="50" value="'+esc(x.phone||"")+'" placeholder="Telephone" aria-label="Supplier phone"><input name="supplierEmail" maxlength="180" value="'+esc(x.email||"")+'" placeholder="Email" aria-label="Supplier email"></td>'+
    '<td><input name="supplierNotes" maxlength="400" value="'+esc(x.notes||"")+'" aria-label="Supplier notes"></td>'+
    '<td><button type="button" data-ops-action="remove-supplier" data-index="'+i+'" aria-label="Remove supplier entry">×</button></td></tr>');
