@@ -109,7 +109,7 @@ test("Editable event guest counts and sessions are revision-safe and trigger PO 
  assert.match(ui,/if\(syncRequested\)\{\s*try\{\s*const result=await call\("\/api\/ops\/event-sheet\/sync","POST",\{\s*eventId:state\.eventId,expectedRevision:state\.createOptions\?\.revision,/);
  assert.match(ui,/result\.ordersNeedReview/);
  assert.match(ui,/Create Event Sheet &amp; Sync to Planning/);
- assert.match(ui,/duplicateConfirmation\(draft\)/);
+ assert.match(ui,/const \{details,selection\}=newEventPackageInput\(draft,state\.createPackageMaster\);\s*const acknowledgement=await duplicateConfirmation\(details\);\s*const created=await call\("\/api\/ops\/event-sheet\/create","POST",\{\.\.\.details,\.\.\.acknowledgement\}\)/);
  assert.match(ui,/Reuse \/ Duplicate a Past Event Sheet/);
 });
 
