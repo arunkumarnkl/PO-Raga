@@ -93,11 +93,11 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  const searchLabel=search.closest("label")||search;
  filters.append(searchLabel);for(const node of [...tools.children])productTools.append(node);tools.remove();
  container.append(productTools,filters);
- let catalogueView=reviewIds.length?"all":"soft";
+ let catalogueView="all";
  const catalogueTabs=element("div");
  catalogueTabs.className="admin-form-actions";
  const tabs=new Map();
- for(const [key,title] of [["soft","Soft Beverages"],["alcohol","Alcohol"],["cclg","CCLG"],["review","Classification review"],["all","All Products · review"],["matching","Product Matching"]]){
+ for(const [key,title] of [["soft","Soft Beverages"],["alcohol","Alcohol"],["cclg","CCLG"],["review","Classification review"],["all","All Items"],["matching","Product Matching"]]){
   const tab=action(title,()=>changeView(key));tabs.set(key,tab);catalogueTabs.append(tab);
  }
  function changeView(view){
