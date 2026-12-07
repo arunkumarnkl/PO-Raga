@@ -54,6 +54,26 @@ export function menuDishOptions(rows,query=""){
  }).join("")};
 }
 
+// Convert named controls to legacy planning modes and an unapproved package request.
+export function newEventPackageInput(draft,master){
+ const {alcoholPackageId,...details}=draft;
+ const available=(master?.packages||[]).filter(p=>p.enabled!==false);
+ const find=(id,type)=>available.find(p=>p.id===id&&p.type===type);
+ const defaults=p=>Object.fromEntries((p.groups||[]).filter(g=>!g.fixed&&g.choices?.some(c=>c.defaultSelected)).map(g=>[g.id,g.choices.filter(c=>c.defaultSelected).map(c=>c.label)]));
+ const alcohol=alcoholPackageId?find(alcoholPackageId,"alcohol"):null;
+ if(alcoholPackageId&&!alcohol)throw Error("Select an available alcohol package.");
+ if(alcohol&&!details.sessions.some(s=>["Reception","Dinner"].includes(s.name)))throw Error("Add a Reception or Dinner session for the selected alcohol package.");
+ const soft=[];
+ details.sessions=details.sessions.map(s=>{
+  const id=({"No drinks":"no-drinks","Full":"standard-soft","Table drinks":"table-only"})[s.pack]||s.pack;
+  const p=find(id,"soft");
+  if(master&&!p)throw Error("Select an available soft drinks package for "+s.name+".");
+  if(p)soft.push({session:s.name,packageId:p.id,selected:defaults(p)});
+  const pack=alcohol&&["Reception","Dinner"].includes(s.name)?"Reception":id==="no-drinks"?"No drinks":id==="table-only"?"Table drinks":p?"Full":"No drinks";
+  return {...s,pack};
+ });
+ return {details,selection:master?{alcohol:alcohol?{packageId:alcohol.id,selected:defaults(alcohol),tableWine:false}:null,soft,special:[]}:null};
+}
 // Fetch fresh, authorised records; never cache permissions or approvals.
 export async function fetchEventWorkspaceReads(call,eventId,creating=false){
  const options=call("/api/ops/event-sheet/create/options").catch(()=>({canCreate:false,venues:[],revision:null}));
@@ -218,7 +238,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     opt("",optional?"Choose existing venue or enter a new one":"Choose venue",selected)+
     rows.map(v=>opt(v.id,v.name+" · "+v.id,selected)).join("")+'</select>';
  };
- const readNewEventForm=form=>{
+ const readNewEventForm=(form,{keepBlankSessions=false}={})=>{
   const value=n=>form.elements.namedItem(n)?.value||"";
   const sessions=[...form.querySelectorAll("[data-create-session-row]")].map(row=>({
    name:row.querySelector('[name="newSessionName"]').value.trim(),
@@ -230,18 +250,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const namedSessions=keepBlankSessions?sessions:sessions.filter(x=>x.name);
   return {title:value("newTitle"),date:value("newDate"),eventType:value("newEventType"),
    venueId:value("newVenueId"),venueName:value("newVenueName"),hall:value("newHall"),
-   arrivalTime:value("newArrival"),sessions:namedSessions};
+   arrivalTime:value("newArrival"),alcoholPackageId:value("newAlcoholPackage"),sessions:namedSessions};
  };
  function newEventSheet(){
   const d=state.createDraft||{date:currentDate(),title:"",eventType:"",venueId:"",venueName:"",
    hall:"",arrivalTime:"",sessions:[{name:"Dinner",pax:0,hall:"",pack:"No drinks"}]};
   if(!state.createOptions?.canCreate)return header("New Event Sheet","Access required")+
    '<p class="notice warning">Your role needs permission to add a Planning event. Contact an administrator.</p>';
-  const rows=(d.sessions||[]).map((x,i)=>'<tr data-create-session-row="'+i+'">'+
+  const packages=(state.createPackageMaster?.packages||[]).filter(p=>p.enabled!==false),soft=packages.filter(p=>p.type==="soft"),alcohol=packages.filter(p=>p.type==="alcohol");
+   const rows=(d.sessions||[]).map((x,i)=>'<tr data-create-session-row="'+i+'">'+
    '<td><input name="newSessionName" list="ops-create-session-options" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Dinner / Reception / custom" aria-label="Meal session name"></td>'+
    '<td><input name="newSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Number of guests"></td>'+
    '<td><input name="newSessionHall" maxlength="65" placeholder="Hall / room" value="'+esc(x.hall||"")+'"></td>'+
-   '<td><select name="newSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(y=>opt(y,({"No drinks":"No Drinks","Full":"Standard Soft","Table drinks":"Table Only","Reception":"Alcohol tier review required"})[y],x.pack||"No drinks")).join("")+'</select></td>'+
+   '<td><select name="newSessionPack" aria-label="Soft drinks package">'+(soft.length?soft.map(p=>opt(p.id,p.name,({"No drinks":"no-drinks","Full":"standard-soft","Table drinks":"table-only"})[x.pack]||x.pack||"no-drinks")).join(""):opt("No drinks","No Drinks","No drinks"))+'</select></td>'+
    '<td><button type="button" data-ops-action="remove-create-session" data-index="'+i+'" aria-label="Remove session">×</button></td></tr>');
   return header("New Event Sheet","Create directly without importing a Planning Sheet · Auto-synchronised with Weekly Planning")+
    '<div class="ops-work-actions">'+buttons([["cancel-new-event","Back to Event Sheet",false]])+'</div>'+
@@ -255,9 +276,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label>Or enter a new venue<input name="newVenueName" maxlength="150" value="'+esc(d.venueName)+'" placeholder="Venue not in master"></label>'+
    '<label>Default hall<input name="newHall" maxlength="65" value="'+esc(d.hall)+'"></label>'+
    '<input name="newArrival" type="hidden" value="'+esc(d.arrivalTime||"")+'"></div>'+
-   '<h4>Meal / Session &amp; Guests</h4><p class="ops-work-note">Enter sessions and guest numbers. Add additional meals as required. These are editable after creation.</p>'+
+   '<h4>Meal / Session &amp; Guests</h4><div class="ops-work-fields"><label>Alcohol package · Reception / Dinner<select name="newAlcoholPackage">'+opt("","No alcohol package",d.alcoholPackageId||"")+alcohol.map(p=>opt(p.id,p.name,d.alcoholPackageId)).join("")+'</select></label></div>'+
+   (!state.createPackageMaster?'<p class="ops-work-note">Drinks package master is unavailable or your role cannot select packages. You can create the event without drinks and review packages later.</p>':'<p class="ops-work-note">Select the event-wide alcohol tier and a soft drinks package for each meal. Alcohol covers Reception / Dinner under the existing package rules. Selections are saved as a draft for review, not automatically approved.</p>')+
    '<datalist id="ops-create-session-options">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
-   table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
+   table(["Meal / Session","No. of PAX","Hall","Soft drinks package",""],rows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-create-session","+ Add meal / session",false]])+'</div>'+
    '<div class="ops-work-actions">'+buttons([["check-new-duplicates","Check for duplicate events",false]])+
    '<button type="submit" class="primary">Create Event Sheet &amp; Sync to Planning</button></div>'+
@@ -366,6 +388,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    catch(e){if(active()){root.innerHTML='<p class="notice warning" role="alert">'+esc(e.message)+'</p>';throw e;}return;}
    if(!active())return;
    state.createOptions=data.options;
+   if(creating){const master=await call("/api/drinks-packages").catch(()=>null);if(!active())return;state.createPackageMaster=master?.canSelect?master:null;}
    if(!creating){
     if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.floorStudioOpen=false;state.eventSectionView="overview";}
     state.sheet=data.sheet;
@@ -629,8 +652,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    hall:tr.querySelector('[name="eventSessionHall"]').value.trim(),
    pack:tr.querySelector('[name="eventSessionPack"]').value
   }));
-  if(sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");
-  const namedSessions=sessions.filter(x=>x.name);
+  if(!keepBlankSessions&&sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");
+  const namedSessions=keepBlankSessions?sessions:sessions.filter(x=>x.name);
   return {date:value("eventDate"),title:value("eventTitle"),eventNo:value("eventNumber"),
    venueId:value("eventVenueId"),venueName:value("eventVenueName"),hall:value("eventDefaultHall"),
    arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),venueContactName:value("eventVenueContactName"),venueContactPhone:value("eventVenueContactPhone"),clientContactName:value("eventClientContactName"),clientContactPhone:value("eventClientContactPhone"),sessions:namedSessions};
@@ -2073,8 +2096,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const active=()=>state.mode==="event"&&state.eventId===id&&profile===getProfile()&&epoch===eventLoadEpoch&&root===host()&&!root.hidden;
     if(!active()||!form||!row||!timing?.canSave||!timingClean||timingClean.id!==id||timingClean.profile!==profile||timingClean.epoch!==epoch||timingClean.sheet!==JSON.stringify(state.sheet)||timingClean.form!==JSON.stringify(readEventForm(form)))throw Error("Save other Event Sheet changes and reopen the event before saving shared timings.");
     const session=row.dataset.sharedTimingRow,start=row.querySelector("[data-shared-start]").value,end=row.querySelector("[data-shared-end]").value;
-    const endDay=row.querySelector("[data-shared-next-day]").checked?1:0;
-    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start===end||(endDay===0?start>end:end>=start))throw Error("Enter a valid start and finish; confirm +1 day for an overnight finish.");
+    const endDay=inferOvernightFinish(start,end)?1:0;
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start===end||(endDay===0?start>end:end>=start))throw Error("Enter a valid start and finish; overnight finishes are detected automatically.");
     busy=true;b.disabled=true;const layout=root.querySelector(".ops-work-layout"),wasInert=layout?.inert;
     if(layout)layout.inert=true;
     let saved=false;
@@ -2304,7 +2327,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(!form)return;
     const draft=readNewEventForm(form);
     if(!draft.date||!draft.venueId&&!draft.venueName)throw Error("Enter the date and venue before checking.");
-    const result=await call("/api/ops/event-sheet/duplicate-check","POST",draft);
+    const result=await call("/api/ops/event-sheet/duplicate-check","POST",newEventPackageInput(draft,state.createPackageMaster).details);
     const n=result.conflicts?.length||0;
     state.duplicateMessage=n?result.message+" ("+n+" related event"+(n===1?"":"s")+
      " — review before saving).":"No other event found for this venue and date.";
@@ -2325,7 +2348,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(a==="add-create-session"||a==="remove-create-session"){
     const form=host()?.querySelector('[data-ops-form="new-event"]');
     if(!form)return;
-    const draft=readNewEventForm(form);
+    const draft=readNewEventForm(form,{keepBlankSessions:true});
     if(a==="add-create-session")draft.sessions.push({name:"",pax:0,hall:"",pack:"No drinks"});
     else{
      const index=Number(b.dataset.index);
@@ -2874,13 +2897,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const draft=readNewEventForm(form);
     if(!draft.venueId&&!draft.venueName.trim())throw Error("Select an existing venue or enter a new venue name.");
     if(!draft.date)throw Error("Enter the event date.");
-    const acknowledgement=await duplicateConfirmation(draft);
-    const created=await call("/api/ops/event-sheet/create","POST",{...draft,...acknowledgement});
+    const {details,selection}=newEventPackageInput(draft,state.createPackageMaster);
+    const acknowledgement=await duplicateConfirmation(details);
+    const created=await call("/api/ops/event-sheet/create","POST",{...details,...acknowledgement});
     state.creatingEvent=false;state.createDraft=null;state.eventId=created.id;
     state.copySources=[];state.copySource=null;
+    let packageMessage="";
+    if(selection){try{await call("/api/drinks-packages/event/"+encodeURIComponent(created.id),"POST",{selection,expectedRevision:0,masterRevision:state.createPackageMaster.revision,shareWithClient:false,showPrices:false});packageMessage=" Drinks package draft saved; review and approve it in Drinks packages.";}catch(error){packageMessage=" Event created, but drinks package draft was not saved: "+error.message+". Open the existing event and select packages again; do not create a duplicate.";}}
     await loadEvents();
     await done(created.sheetReady===false?"Planning event "+created.eventNo+" was created, but its Draft Event Sheet could not be stored. Check D1 migrations before continuing.":
-     "Event "+created.eventNo+" and Draft Event Sheet created in Weekly Planning. You can now edit the sheet or reuse a past one.");
+     "Event "+created.eventNo+" and Draft Event Sheet created in Weekly Planning. You can now edit the sheet or reuse a past one."+packageMessage);
    }else if(kind==="event"){
     if(state.sheet?.sheet?.status==="Final")throw Error("Final Event Sheets are locked. Reopen through the approved revision workflow.");
     const data={...state.sheet?.sheet?.data,...readEventForm(form)};

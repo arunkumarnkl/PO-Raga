@@ -71,3 +71,15 @@ test('compact Event Sheet sections use independent balanced columns; wide sectio
  assert.match(css,/@container \(min-width:1350px\)\{\.ops-event-fixed-content \.ops-event-compact-stack\{column-count:3\}\}/);
  assert.match(css,/break-inside:avoid-column/);
 });
+
+test('integrated itinerary shows shared meal start and finish in its single live-editable row',()=>{
+ const sharedTiming={canSave:true,planningRevision:7,sessions:[{session:'Lunch',supported:true,matchCount:1,candidate:{start:'12:00',end:'14:00'}},{session:'Dinner',supported:true,matchCount:2,candidate:{start:'18:00',end:'20:00'}}],barSessions:[]};
+ const html=eventSheetLogistics(event,{...data,itinerary:[]},{sharedTiming});
+ const meal=html.split('<tr data-itinerary-row=').find(x=>x.includes('value="Lunch service"'));
+ assert.ok(meal);
+ assert.match(meal,/name="itinStart" type="time"[^>]*value="12:00"/);
+ assert.match(meal,/name="itinEnd" type="time"[^>]*value="14:00"/);
+ assert.equal((html.match(/<input name="itinActivity"[^>]*value="Lunch service"/g)||[]).length,1);
+ assert.doesNotMatch(html,/data-ops-action="save-shared-timing"/);
+ assert.match(meal,/data-timing-link=/);
+});

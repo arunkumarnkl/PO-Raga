@@ -82,6 +82,11 @@ const server=http.createServer(async(req,res)=>{
    return json({templates:data||DEFAULT_TEMPLATES});
   }
   if(p==="/api/planning/cclg")return json({orders:[]});
+  if(p==="/api/admin/email-config/handover"){
+   assert.ok(req.headers.cookie?.includes("test-admin=1"));
+   assert.equal(req.method,"GET","This browser scenario must not enable automatic handover emails");
+   return json({revision:0,recipients:{},automaticDepartments:[]});
+  }
   if(p==="/api/admin/email-config"){
    assert.ok(req.headers.cookie?.includes("test-admin=1"));
    if(req.method==="POST"){
@@ -229,6 +234,13 @@ const server=http.createServer(async(req,res)=>{
     snapshot:warehouse,source:"Unit",delivery:{...data,halls},companyLogo});
    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.wordprocessingml.document");
    res.setHeader("Content-Disposition",'attachment; filename="warehouse.docx"');return res.end(bytes);
+  }
+  if(["/api/menu/admin/dishes","/api/menu/admin/settings","/api/menu/admin/overview"].includes(p)){
+   assert.ok(req.headers.cookie?.includes("test-admin=1"));
+   assert.equal(req.method,"GET","Menu master access in this scenario is read-only");
+   if(p.endsWith("/dishes"))return json({dishes:[],total:0});
+   if(p.endsWith("/settings"))return json({sections:[]});
+   return json({writesEnabled:false,migrated:true,counts:{dishes:0,settings:0,events:0}});
   }
   if(p==="/api/menu/food-catalog")return json({ok:true,items:[],total:0,dishAccess:{canEdit:false,canDelete:false}});
   if(p==="/api/menu/food-collections")return json({ok:true,menus:[]});
@@ -1174,28 +1186,30 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
-  await adminPage.locator('[data-admin-tab="ingredients"]').click();
+  await adminPage.locator("#ops-products-link").click();
+  await adminPage.locator('#admin-studio[data-admin-mode="products"]').waitFor();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
-  await productEditor.getByRole("columnheader",{name:"Warehouse",exact:true}).waitFor();
+  await productEditor.getByRole("columnheader",{name:"Raga-Unit",exact:true}).waitFor();
   assert.equal(await productEditor.getByRole("columnheader",{name:"Warehouse-ALC",exact:true}).count(),0);
   await productEditor.getByRole("columnheader",{name:"Example Drinks Ltd",exact:true}).waitFor();
   assert.equal(await adminPage.getByRole("button",{name:"Warehouse Items",exact:true}).count(),0);
   await productEditor.getByRole("button",{name:"Edit Still Water",exact:true}).click();
-  await productEditor.getByLabel("Warehouse",{exact:true}).check();
+  await productEditor.getByLabel("Raga-Unit",{exact:true}).check();
   await productEditor.getByLabel("Example Drinks Ltd",{exact:true}).check();
   adminPage.once("dialog",d=>d.accept());
   await productEditor.getByRole("button",{name:"Save changes",exact:true}).click();
-  await productEditor.getByRole("cell",{name:"Warehouse available",exact:true}).waitFor();
+  await productEditor.getByRole("cell",{name:"Raga-Unit available",exact:true}).waitFor();
   assert.deepEqual(lastProductEdit.changes,{available_locations:'["vendor:19","warehouse"]'});
   assert.equal(productRows[1][5],"Supplier");
   assert.equal(await productEditor.getByRole("button",{name:"+ Add warehouse item",exact:true}).count(),0,
    "There must be no hard-coded warehouse product shortcuts");
   await productEditor.getByRole("button",{name:"+ Add product",exact:true}).click();
-  assert.equal(await productEditor.getByLabel("Warehouse",{exact:true}).isChecked(),false,
+  assert.equal(await productEditor.getByLabel("Raga-Unit",{exact:true}).isChecked(),false,
    "The generic Products editor must not assume a warehouse location");
   assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).inputValue(),"",
    "New products must explicitly choose their PO source");
   await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
   await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
   await adminPage.locator('[data-admin-tab="email"]').click();
   await adminPage.getByText("Google OAuth setup is required before connecting.",{exact:true}).waitFor();
@@ -1204,13 +1218,13 @@ async function verify(){
   assert.equal(await adminPage.getByRole("button",{name:"Send Outlook test",exact:true}).isDisabled(),true);
   await adminPage.getByLabel("Ragasaan test inbox",{exact:true}).fill("internal-test@ragasaan.com");
   await adminPage.getByRole("button",{name:"Save email settings",exact:true}).click();
-  await adminPage.locator(".raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
+  await adminPage.locator('[data-mail="notice"]').getByText("Email settings saved.",{exact:true}).waitFor();
   assert.equal(emailSettings.internalTo,"internal-test@ragasaan.com");
   assert.equal(await adminPage.locator("#admin-email-staffing").inputValue(),"eventsteam4@ragasaan.com");
   await adminPage.getByRole("button",{name:"Preview templates",exact:true}).click();
   await adminPage.getByText("Still water · 3 cases",{exact:false}).waitFor();
   await adminPage.getByRole("button",{name:"Save email templates",exact:true}).click();
-  await adminPage.getByText("Templates saved. New email reviews will use these templates.",{exact:true}).waitFor();
+  await adminPage.locator('#admin-email-templates button[type="submit"] + .raga-save-notice').getByText("✓ Saved",{exact:true}).waitFor();
   await adminPage.getByRole("button",{name:"Edit supplier recipients",exact:true}).click();
   await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
   const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
@@ -1245,6 +1259,7 @@ async function verify(){
   await teamForm.getByRole("button",{name:"Save changes",exact:true}).click();
   await adminPage.getByRole("cell",{name:"Planner",exact:true}).waitFor();
   assert.equal(directory.contacts.rows[1][directory.contacts.rows[0].indexOf("team_role")],"Planner");
+  await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).click();
   await adminPage.locator('[data-admin-tab="recipes"]').click();
   const lines=adminPage.locator("#admin-recipe-editor .admin-item-line");
   await lines.first().waitFor();
@@ -1252,7 +1267,9 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Image for Virgin Mojito",exact:true}).click();
   await adminPage.getByLabel("Upload recipe photo (JPG, PNG or WebP)").setInputFiles(path.join(root,"recipe-photos/rob-roy.jpg"));
   await adminPage.getByRole("button",{name:"Save image",exact:true}).click();
-  await adminPage.getByText("Recipe image updated.",{exact:true}).waitFor();
+  // Saving rebuilds the editor, so its transient confirmation is removed with the old button.
+  await adminPage.locator("#admin-recipe-editor").getByText("Your uploaded photo",{exact:true}).waitFor();
+  assert.ok((await adminPage.locator("#admin-recipe-editor .admin-recipe-photo").getAttribute("src")).startsWith("data:image/jpeg;base64,"),"Persisted image must be a JPEG data URL");
   assert.equal(photoSave.fingerprint,"52:12");
   assert.match(photoSave.data,/^data:image\/jpeg;base64,/);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
@@ -1265,11 +1282,12 @@ async function verify(){
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
+  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
+  await adminPage.locator('[data-admin-tab="appearance"]').click();
   await adminPage.locator("#admin-po-navigation").selectOption("wizard");
   await adminPage.locator("#admin-po-theme").selectOption("sage");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
-  await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
+  await adminPage.locator("#admin-po-save-appearance + .raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
   await openPurchaseTab(adminPage,"open-po");
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
@@ -1283,11 +1301,12 @@ async function verify(){
   await adminPage.locator("#po-back-event").click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"25");
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
+  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
+  await adminPage.locator('[data-admin-tab="appearance"]').click();
   await adminPage.locator("#admin-po-navigation").selectOption("workbench");
   await adminPage.locator("#admin-po-theme").selectOption("gold");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
-  await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
+  await adminPage.locator("#admin-po-save-appearance + .raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
   await openPurchaseTab(adminPage,"open-po");
   await adminPage.locator("#po-ribbon").waitFor();
   await adminPage.locator("#po-live-main").waitFor();
@@ -1298,9 +1317,8 @@ async function verify(){
   assert.equal(await adminPage.locator("#po-live-main").isVisible(),true);
   await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.locator('[data-admin-tab="vendors"]').click();
-  await adminPage.getByLabel("Data table").selectOption("po_supplier_prices");
+  await adminPage.locator("#ops-products-link").click();
+  await adminPage.locator('[data-admin-tab="prices"]').click();
   await adminPage.locator("#admin-price-import summary").click();
   const xlsx=execFileSync("python3",["-c",[
     "import io,sys,zipfile",
