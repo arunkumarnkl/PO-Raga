@@ -1177,22 +1177,22 @@ async function verify(){
   await adminPage.locator("#ops-products-link").click();
   await adminPage.locator('#admin-studio[data-admin-mode="products"]').waitFor();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
-  await productEditor.getByRole("columnheader",{name:"Warehouse",exact:true}).waitFor();
+  await productEditor.getByRole("columnheader",{name:"Raga-Unit",exact:true}).waitFor();
   assert.equal(await productEditor.getByRole("columnheader",{name:"Warehouse-ALC",exact:true}).count(),0);
   await productEditor.getByRole("columnheader",{name:"Example Drinks Ltd",exact:true}).waitFor();
   assert.equal(await adminPage.getByRole("button",{name:"Warehouse Items",exact:true}).count(),0);
   await productEditor.getByRole("button",{name:"Edit Still Water",exact:true}).click();
-  await productEditor.getByLabel("Warehouse",{exact:true}).check();
+  await productEditor.getByLabel("Raga-Unit",{exact:true}).check();
   await productEditor.getByLabel("Example Drinks Ltd",{exact:true}).check();
   adminPage.once("dialog",d=>d.accept());
   await productEditor.getByRole("button",{name:"Save changes",exact:true}).click();
-  await productEditor.getByRole("cell",{name:"Warehouse available",exact:true}).waitFor();
+  await productEditor.getByRole("cell",{name:"Raga-Unit available",exact:true}).waitFor();
   assert.deepEqual(lastProductEdit.changes,{available_locations:'["vendor:19","warehouse"]'});
   assert.equal(productRows[1][5],"Supplier");
   assert.equal(await productEditor.getByRole("button",{name:"+ Add warehouse item",exact:true}).count(),0,
    "There must be no hard-coded warehouse product shortcuts");
   await productEditor.getByRole("button",{name:"+ Add product",exact:true}).click();
-  assert.equal(await productEditor.getByLabel("Warehouse",{exact:true}).isChecked(),false,
+  assert.equal(await productEditor.getByLabel("Raga-Unit",{exact:true}).isChecked(),false,
    "The generic Products editor must not assume a warehouse location");
   assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).inputValue(),"",
    "New products must explicitly choose their PO source");
