@@ -329,7 +329,7 @@ function showEditors(){
  builder.hidden=printStudio||!isSummary||linkedRevision===null;mealBox.hidden=builder.hidden;printBox.hidden=menuBuildOnly||(!isSummary&&!printPanel)||linkedRevision===null;
  if(summaryRail){const wrap=$('lab-native-details');if(wrap)wrap.hidden=printStudio;}
  details.hidden=printStudio;removeDish.hidden=printStudio;
- if(menuBuildOnly){selector.closest('label').hidden=true;output.hidden=true;workTabs.hidden=true;toggle.hidden=true;}
+ if(menuBuildOnly){selector.closest('label').hidden=true;output.hidden=true;workTabs.hidden=true;toggle.hidden=true;bulkLabel.hidden=bulkHeading.hidden=true;styleSlot.hidden=true;details.hidden=true;}
  if(printStudio)toggle.hidden=true;
  basic.setAttribute('aria-pressed',String(designMode==='basic'));pro.setAttribute('aria-pressed',String(designMode==='pro'));
  quick.hidden=designMode!=='basic';if(styleControls)styleControls.hidden=designMode!=='pro';
