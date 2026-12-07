@@ -94,7 +94,7 @@ export function buildDesignerDraft(handoff,masters){
   const initial=meals.filter(m=>key(m.name)!=='reception').map((m,i)=>{
    const name=str(m.name),matching=rows.filter(r=>key(r.session)===key(name)),mode=styles.get(key(matching[0]?.servingType||m.style))|| (key(name)==='dinner'?'Plated Service':'Buffet');
    const time=str(matching.find(r=>r.time)?.time||m.time||m.start);
-   return {id:'initial-meal-'+(i+1),name,serviceMode:mode,time:/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)?time:'',courseTimes:{},courseServices:{},formatSelection:[]};
+   return {id:'initial-meal-'+(i+1),name,serviceMode:mode,time:/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)?time:'',courseTimes:{},courseServices:{},formatSelection:[]};
   });
   return initial.length?{format:'ragasaan-event-v2',name:event.title||event.no,title:event.title||'',date:event.date,venue:event.venue,partyNo:'',planningEventNo:str(event.no),includeClientSummary:false,sessions:initial,items:[],pageTextSizes:[]}:null;
  })():null;
