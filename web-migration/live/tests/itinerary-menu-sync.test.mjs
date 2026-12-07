@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {writeMenuDraft} from '../menu-saved-draft-store.mjs';
-import {prepareItineraryMenuSync,prepareMenuItinerarySync} from '../itinerary-menu-sync.mjs';
+import {prepareItineraryMenuSync,prepareMenuItinerarySync,prepareWholeSheetItinerarySync} from '../itinerary-menu-sync.mjs';
 import {DRAFT_KIND,PIN} from '../menu-approval-lock.mjs';
 import {normalizeSavedDraft} from '../public/menu-saved-draft.mjs';
 const draft=normalizeSavedDraft({sourceRevision:3,designs:{a4:{textColor:'#123456'}},snapshot:{format:'ragasaan-event-v2',sessions:[{id:'d',name:'Dinner',time:'19:00',serviceMode:'Plated Service',courseTimes:{Starter:'19:30'}}],items:[{id:'one',name:'Example dish',sessionId:'d',menuCourse:'Starter',dietaryType:'vegetarian',allergens:['Milk'],mayContain:['Nuts']}]}});
@@ -66,4 +66,14 @@ test('menu save and itinerary revision persist together in a SQLite transaction'
  assert.equal((await writeMenuDraft(db,event,'staff',3,8,updated,{timingSheet:sheet,validateItinerary:()=>true})).ok,false);
  assert.equal(sql.prepare('SELECT revision FROM ops_event_sheet').get().revision,4);
  }finally{sql.close();}
+});
+
+test('whole-sheet timing-only edit synchronizes but unrelated material changes stay subject to review',()=>{
+ const before={...raw,specialRequests:'Keep existing instructions',eventInfo:{date:'2026-12-20',title:'Example'}};
+ const after={...next,eventInfo:{title:'Example',date:'2026-12-20'},specialRequests:before.specialRequests};
+ const result=prepareWholeSheetItinerarySync({...input,raw:before,next:after});
+ assert.equal(result.row.revision,9);
+ assert.equal(JSON.parse(result.row.event_json).draft.sourceRevision,4);
+ assert.throws(()=>prepareWholeSheetItinerarySync({...input,raw:before,next:{...after,specialRequests:'Changed instructions'}}),/SAVE_ITINERARY_BEFORE_OTHER_CHANGES/);
+ assert.equal(prepareWholeSheetItinerarySync({...input,raw:before,next:{...before,specialRequests:'Changed instructions'}}),null);
 });
