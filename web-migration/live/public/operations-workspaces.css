@@ -608,6 +608,7 @@
 .event-print-queue-row>button{text-align:left;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:5px 6px}
 .event-print-queue-row>input[type=number]{min-width:0;width:100%;box-sizing:border-box;padding:4px}
 .event-print-preview-frame{display:block;width:100%;height:clamp(260px,64vh,850px);box-sizing:border-box;border:1px solid var(--border,#d4ddd8);background:white}
+#ops-event-print-workspace .event-print-queue-preview [hidden],#ops-event-print-workspace .event-print-queue-list [hidden]{display:none!important}
 @media(max-width:700px){.event-print-queue-layout{grid-template-columns:minmax(0,1fr)}}
 
 .event-print-menu-list{margin-top:14px}
