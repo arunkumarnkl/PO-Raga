@@ -137,12 +137,12 @@ const mealStyleValue=meal=>meal?.serviceMode==='Plated Service'&&namedCourses.ev
 mealStyle.addEventListener('change',()=>{
  const meal=baseMeal();if(!meal||!editing||linkedRevision===null)return;const desired=mealStyle.value,prior=mealStyleValue(meal);
  if(desired===prior)return;
- if(eventRecords.some(i=>i.sessionId===meal.id)){count.textContent='Existing dishes retained. Change individual course service, or move the dishes before changing the meal structure.';mealStyle.value=prior;return;}
  manageMeal.value=meal.id;refreshMealControls();mealMode.value=desired==='course-buffet'?'Plated Service':desired;
  if(!editStructure('edit-meal')){count.textContent=mealNote.textContent;mealStyle.value=prior;return;}
  const updated=baseMeal(),native=eventSessions.find(m=>m.id===updated?.id);
  if(updated?.serviceMode==='Plated Service'&&native){
  for(const c of namedCourses){const next=builderCourseService(updated,c,desired==='course-buffet'?'Buffet':'Plated Service');updated.courseServices=next.courseServices;native.courseServices={...next.courseServices};}
+ for(const item of eventRecords.filter(i=>i.sessionId===updated.id&&namedCourses.includes(i.menuCourse)))Object.assign(item,draftPrintPlan(item,updated,sharedFormats(updated,native,item.menuCourse)));
  onEventRecordsChanged();draw();refreshBuilder();
  }
 });
@@ -204,7 +204,7 @@ applyService.addEventListener('click',()=>{
 
 
 const workTabs=document.createElement('nav');workTabs.id='lab-work-tabs';workTabs.setAttribute('aria-label','Menu Studio sections');workTabs.hidden=true;
-const workBuild=button('Build Menu'),workSummary=button('Allergen Summary'),workStyle=button('Styling & Graphics'),workPrint=button('Print Studio (draft)');workTabs.append(workBuild,workSummary,workStyle,workPrint);$('lab-format').closest('label').before(workTabs);
+const workBuild=button('Build Menu'),workSummary=button('Allergen Summary'),workStyle=button('Design'),workPrint=button('Print');workTabs.append(workBuild,workSummary,workStyle,workPrint);$('lab-format').closest('label').before(workTabs);
 let workView='build',lastFormat='a4';
 function workSelect(view){
  if(!active||linkedRevision===null)return;
@@ -248,11 +248,11 @@ function editStructure(type){
  try{
   const station=type.endsWith('station'),adding=type.startsWith('add-');const id=adding?eventUid():station?stationPick.value:manageMeal.value;
   if(['add-meal','edit-meal'].includes(type)&&(!mealName.value.trim()||!mealMode.value||mealTime.value&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(mealTime.value)))throw Error('Enter meal session and serving type, and a valid time if available.');
-  const result=changeDraftMeal(active,eventSnapshot(),state.designs,{type,id,mealId:manageMeal.value,name:station?stationName.value:mealName.value,mode:mealMode.value,time:mealTime.value});
-  active.snapshot=structuredClone(result.snapshot);eventSessions=structuredClone(result.snapshot.sessions);if(type==='add-meal')manageMeal.value=id;
+  const result=changeDraftMeal(active,eventSnapshot(),state.designs,{type,id,mealId:manageMeal.value,name:station?stationName.value:mealName.value,mode:mealMode.value,time:mealTime.value,reassign:true});
+  active.snapshot=structuredClone(result.snapshot);eventSessions=structuredClone(result.snapshot.sessions);eventRecords=structuredClone(result.snapshot.items);selectedItems.clear();if(type==='add-meal')manageMeal.value=id;
   if(!eventSessions.some(m=>m.id===currentBuilderSession))currentBuilderSession=eventSessions[0].id;
   updateSessionPicker();onEventRecordsChanged();draw();refreshBuilder();if(type==='add-meal'){manageMeal.value=id;mealPick.value=id;refreshMealControls();updateBuilderCourses();}
-  mealNote.textContent='Draft structure updated. Save linked draft to retain changes.';publishTimingPreview();return true;
+  mealNote.textContent='Draft structure updated. Dishes retained; incompatible courses reassigned (Main Course for plated service). Save linked draft to retain changes.';publishTimingPreview();return true;
  }catch(error){mealNote.textContent=error.message;return false;}
 }
 // Original meal ribbon, builder and summary controls update eventSessions in their own handlers.
@@ -424,7 +424,7 @@ prevPage.setAttribute('aria-label','Previous preview page');nextPage.setAttribut
 canvasTools.append(prevPage,pageLabel,nextPage);
 prevPage.addEventListener('click',()=>{pageIndex=Math.max(0,pageIndex-1);fitPrintCanvas();});
 nextPage.addEventListener('click',()=>{pageIndex++;fitPrintCanvas();});
-function fitPrintCanvas(){if(!printStudio||selector.value==='summary'||!output.clientWidth)return;const pages=[...paper.querySelectorAll(':scope > .print-sheet')];const styling=workspace.dataset.studioView==='style';prevPage.hidden=nextPage.hidden=pageLabel.hidden=!styling;zoomIn.hidden=zoomOut.hidden=styling;if(!pages.length){pageLabel.textContent='No pages';return;}pageIndex=Math.min(pageIndex,pages.length-1);const page=pages[styling?pageIndex:0];pages.forEach((node,i)=>node.toggleAttribute('data-lab-page-inactive',styling&&i!==pageIndex));const width=page.offsetWidth||794,height=page.offsetHeight||1123;const availableWidth=output.clientWidth-24,availableHeight=output.clientHeight-24;if(availableWidth<=0||availableHeight<=0)return;const fitted=Math.min(1,availableWidth/width,availableHeight/height);const scale=styling||canvasZoom===null?fitted:canvasZoom;paper.style.zoom=String(scale);zoomText.textContent=Math.round(scale*100)+'%';pageLabel.textContent=(pageIndex+1)+' / '+pages.length;prevPage.disabled=pageIndex===0;nextPage.disabled=pageIndex>=pages.length-1;}
+function fitPrintCanvas(){if(!printStudio||selector.value==='summary'||!output.clientWidth)return;const pages=[...paper.querySelectorAll(':scope > .print-sheet')];const styling=workspace.dataset.studioView==='style';prevPage.hidden=nextPage.hidden=pageLabel.hidden=!styling;zoomIn.hidden=zoomOut.hidden=false;if(!pages.length){pageLabel.textContent='No pages';return;}pageIndex=Math.min(pageIndex,pages.length-1);const page=pages[styling?pageIndex:0];pages.forEach((node,i)=>node.toggleAttribute('data-lab-page-inactive',styling&&i!==pageIndex));const width=page.offsetWidth||794,height=page.offsetHeight||1123;const availableWidth=output.clientWidth-24,availableHeight=output.clientHeight-24;if(availableWidth<=0||availableHeight<=0)return;const fitted=Math.min(1,availableWidth/width,availableHeight/height);const scale=canvasZoom===null?fitted:canvasZoom;paper.style.zoom=String(scale);zoomText.textContent=Math.round(scale*100)+'%';pageLabel.textContent=(pageIndex+1)+' / '+pages.length;prevPage.disabled=pageIndex===0;nextPage.disabled=pageIndex>=pages.length-1;}
 const setZoom=delta=>{const prior=Number(paper.style.zoom)||1;canvasZoom=Math.max(.2,Math.min(1.5,prior+delta));fitPrintCanvas();};
 zoomOut.addEventListener('click',()=>setZoom(-.1));zoomIn.addEventListener('click',()=>setZoom(.1));fitBtn.addEventListener('click',()=>{canvasZoom=null;fitPrintCanvas();});
 expandBtn.addEventListener('click',()=>{const expanded=workspace.dataset.expanded!=='yes';workspace.dataset.expanded=expanded?'yes':'no';expandBtn.setAttribute('aria-pressed',String(expanded));expandBtn.textContent=expanded?'Show controls':'Expand preview';canvasZoom=null;requestAnimationFrame(fitPrintCanvas);});
@@ -459,7 +459,7 @@ const draftProofEnabled=()=>draftProof&&printStudio&&!printReviewOnly&&productio
 const currentFormatHasDishes=()=>selector.value!=='summary'&&(state.formatMenus?.[selector.value]||[]).length>0;
 const selectedFormatName=()=>selector.selectedOptions[0]?.textContent||'selected format';
 function showFormatActions(){
- formatActions.hidden=!printStudio||workspaceMode==='style';if(formatActions.hidden)return;
+ formatActions.hidden=!printStudio||workspaceMode!=='print';if(formatActions.hidden)return;
  formatActions.replaceChildren();
  const label=document.createElement('strong');label.textContent='Menu print formats';formatActions.append(label);
  for(const option of selector.options){
@@ -474,7 +474,7 @@ const servicePrint=()=>productionPrintAllowed(new URL(location.href).origin,prin
 const proofEnabled=()=>servicePrint()||stagingProofAllowed(new URL(location.href).origin,printReviewOnly)&&new URLSearchParams(location.search).get('staging-proof')==='1';
 function resetProof(){proofPending='';proofVerified='';proofExpires=0;proofButton.disabled=false;proofButton.textContent=servicePrint()?'Verify approved service print':'Verify staging print proof';}
 function proofControls(){
- if(workspaceMode==='style'){proofButton.hidden=proofNote.hidden=copyField.hidden=formatActions.hidden=true;return;}
+ if(workspaceMode==='style'||(!printReviewOnly&&workView==='style')){proofButton.hidden=proofNote.hidden=copyField.hidden=formatActions.hidden=true;return;}
  const entry=proofFormatEntry(proofReview,selector.value),enabled=proofEnabled(),draft=draftProofEnabled();
  proofButton.hidden=!printStudio&&!enabled;proofNote.hidden=!printStudio&&!enabled;copyField.hidden=!(draft||enabled)||selector.value==='summary';copyInput.value=formatCopies.get(selector.value)??'1';showFormatActions();
  proofButton.disabled=draft?!currentFormatHasDishes():!enabled||!entry||!!proofPending;
@@ -526,11 +526,11 @@ document.addEventListener('submit',e=>e.preventDefault(),true);
 function readOnly(target){for(const el of target.querySelectorAll('[contenteditable]'))el.setAttribute('contenteditable','false');target.inert=true;}
 // Native renderer nodes are regenerated after every style change. Reapply the same
 // narrow editing policy every time, including after the original event handlers.
-const canEditCanvas=()=>workspaceMode!=='print'&&printStudio&&editing&&!printReviewOnly&&(linkedRevision!==null||draftProof)&&selector.value!=='summary';
+const canEditCanvas=()=>workspaceMode!=='print'&&workView==='style'&&printStudio&&editing&&!printReviewOnly&&(linkedRevision!==null||draftProof)&&selector.value!=='summary';
 function enableDraftCanvas(){
  if(!canEditCanvas()){readOnly(paper);return;}
  paper.inert=false;
- for(const n of paper.querySelectorAll('[contenteditable]')){
+ for(const n of paper.querySelectorAll('[contenteditable],[data-print-copy],[data-print-dish-field]')){
   if(!n.dataset.printCopy&&n.getAttribute('onblur')?.includes('state.design.menuHeading='))n.dataset.printCopy='menuHeading';
   const key=n.dataset.printCopy;
   if(n.dataset.printDishField&&n.dataset.printDishUid&&['name','desc'].includes(n.dataset.printDishField)){
