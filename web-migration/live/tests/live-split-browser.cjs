@@ -235,6 +235,20 @@ const server=http.createServer(async(req,res)=>{
    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.wordprocessingml.document");
    res.setHeader("Content-Disposition",'attachment; filename="warehouse.docx"');return res.end(bytes);
   }
+  // Synthetic read-only Menu Studio admin fixtures.
+  if(req.method==="GET" && p==="/api/menu/admin/dishes")
+   return json({ok:true,dishes:[],limit:100,offset:0});
+
+  if(req.method==="GET" && p==="/api/menu/admin/settings"){
+   const section={key:"choices",label:"Menu choices & defaults",permission:"menuTemplates",canEdit:true};
+   if(url.searchParams.get("key")==="choices")
+    return json({ok:true,key:"choices",label:section.label,value:null,revision:0,updatedAt:null});
+   return json({ok:true,sections:[section]});
+  }
+
+  if(req.method==="GET" && p==="/api/menu/admin/overview")
+   return json({ok:true,counts:{dishes:0,settings:0,events:0,pendingMenus:0},migrated:false,writesEnabled:true});
+
   if(p==="/api/menu/food-catalog")return json({ok:true,items:[],total:0,dishAccess:{canEdit:false,canDelete:false}});
   if(p==="/api/menu/food-collections")return json({ok:true,menus:[]});
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
@@ -326,7 +340,8 @@ async function verifyPlanningHandoff(page,base){
   }
   // The fixture date is intentionally historical; explicitly choose its saved period.
   await page.locator("#planning-host #active-plan").selectOption("period-test");
-  await page.locator('[data-op="drinks-package"][data-id="'+plannedEventId+'"]').click();
+  await page.locator('#planning-host [data-op="assign-drinks-supplier"][data-id="'+plannedEventId+'"]').click();
+  await page.locator("#drawer").getByRole("button",{name:"Review drinks packages",exact:true}).click();
  };
  const toBuilder=async()=>{
   const nextCalculation=page.waitForResponse(response=>response.url().endsWith("/api/po/calculate")&&response.request().postDataJSON()?.planningEventId===plannedEventId);
@@ -412,7 +427,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(plannedCalculation.quantityOverrides["54"],22);
  await openPackages();
  await page.getByRole("button",{name:"Save packages only",exact:true}).click();
- await page.getByText("Packages saved.",{exact:true}).waitFor();
+ await page.locator("#notice:visible, .raga-save-notice:visible").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
  assert.equal(planningWrites,3);
  assert.equal(await page.locator("#planning-workspace").isVisible(),true,"Save packages only returns to Planning without navigation");
  assert.equal(creates,priorCreates);
@@ -444,7 +459,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(planningWrites,3,"Reviewing the Word sheet does not change saved events");
 
  legacyPackageFixture=false;
- await page.goto(base+"/?workspace=admin&section=staffing");
+ await page.goto(base+"/?workspace=admin&section=staffing"); await page.getByRole("button",{name:"Agency Profile",exact:true}).click();
  await page.getByRole("button",{name:"+ Add contact",exact:true}).click();
  const agency=page.locator("#drawer");
  await agency.getByLabel("Agency name",{exact:true}).fill("Example Agency");
@@ -457,7 +472,7 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Kitchen Porter double shift (£)",{exact:true}).fill("150");
  assert.equal(await agency.getByLabel("Bartender",{exact:true}).count(),0);
  await agency.getByRole("button",{name:"Save",exact:true}).click();
- await page.getByText("Staffing contact saved.",{exact:true}).waitFor();
+ await page.locator("#notice:visible, .raga-save-notice:visible").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
  assert.match(await page.locator("#screen").innerText(),/Example Agency.*Bar staff/s);
  assert.equal(await page.getByRole("button",{name:"Teams",exact:true}).count(),0);
  await page.goto(base+"/planning.html");
@@ -487,7 +502,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.getByRole("button",{name:"+ Add Kitchen Porter",exact:true}).count(),0,"Porter assignments belong to Kitchen Staffing");
  assert.match(await agency.innerText(),/Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing/);
  await agency.getByRole("button",{name:"Save staffing",exact:true}).click();
- await page.getByText("Staffing updated.",{exact:true}).waitFor();
+ await page.locator("#notice:visible, .raga-save-notice:visible").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
  assert.equal(planningState.events[0].staffing.counts["Bar staff"],5,"Bar staff entered manually");
  assert.equal(planningState.events[0].staffing.counts.Bartender,undefined);
  assert.equal(planningState.events[0].staffing.roleAgencies["Bar staff"],planningState.teams[0].id);
@@ -607,10 +622,10 @@ async function verifyPlanningHandoff(page,base){
  assert.match(staffSummary,/Shift 1 · 4 staff\s+20:00–02:00 \(0\.5 hrs break\)/);
  assert.equal(await page.locator('[data-op="staff-calc"].quiet').innerText(),"22 hrs");
 
- await page.goto(base+"/?workspace=admin&section=venues");
+ await page.goto(base+"/?workspace=planning&section=venues");
  const iceBeforeDryHire=await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue();
  await page.getByLabel("Sample Hall hire type",{exact:true}).selectOption("Dry Hire");
- await page.getByText("Venue profile updated.",{exact:true}).waitFor();
+ await page.locator("#notice:visible, .raga-save-notice:visible").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
  assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),iceBeforeDryHire,"Ice availability is independent of the Dry Hire CCLG rule");
  await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Full Hire");
  await page.getByText("No venues match these filters.",{exact:true}).waitFor();
@@ -624,12 +639,12 @@ async function verifyPlanningHandoff(page,base){
  await page.getByText("Updated 1 venue profiles.",{exact:true}).waitFor();
  assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Provided");
 
- await page.getByRole("button",{name:"Appearance",exact:true}).click();
+ await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("button",{name:"Company & Email",exact:true}).click(); await page.locator('[data-admin-tab="appearance"]').click();
  await page.locator("#admin-grid-ops #grid-settings").waitFor();
  await page.getByLabel("Default column width",{exact:true}).selectOption("Wide");
  await page.getByLabel("Default row spacing",{exact:true}).selectOption("Compact");
  await page.getByRole("button",{name:"Save grid defaults",exact:true}).click();
- await page.getByText("Planning grid defaults saved.",{exact:true}).waitFor();
+ await page.locator("#notice:visible, .raga-save-notice:visible").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
  await page.goto(base+"/planning.html");
  await page.locator('#screen[data-grid-width="Wide"][data-grid-spacing="Compact"]').waitFor();
  await page.locator(".grid-view-options summary").click();
@@ -650,7 +665,7 @@ async function verifyPlanningHandoff(page,base){
  await page.goto(base+"/planning.html?section=stock");
  await page.getByLabel("Still Water stock",{exact:true}).fill("1");
  await page.getByLabel("Still Water stock",{exact:true}).press("Tab");
- await page.getByText("Warehouse count updated.",{exact:true}).waitFor();
+ await page.locator("#notice:visible, .raga-save-notice:visible").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
  await page.getByRole("button",{name:"Find warehouse matches",exact:true}).click();
  await agency.getByText("Best matches by category",{exact:true}).waitFor();
  await agency.getByRole("button",{name:"Review suggested allocation",exact:true}).first().click();
@@ -1189,7 +1204,6 @@ async function verify(){
   await productEditor.getByRole("button",{name:"Edit Still Water",exact:true}).click();
   await productEditor.getByLabel("Raga-Unit",{exact:true}).check();
   await productEditor.getByLabel("Example Drinks Ltd",{exact:true}).check();
-  adminPage.once("dialog",d=>d.accept());
   await productEditor.getByRole("button",{name:"Save changes",exact:true}).click();
   await productEditor.getByRole("cell",{name:"Raga-Unit available",exact:true}).waitFor();
   assert.deepEqual(lastProductEdit.changes,{available_locations:'["vendor:19","warehouse"]'});
@@ -1239,7 +1253,6 @@ async function verify(){
   await vendorForm.getByRole("checkbox",{name:"ICE",exact:true}).check();
   await vendorForm.getByRole("checkbox",{name:"DRINKS",exact:true}).check();
   await vendorForm.getByRole("textbox",{name:"PO mail group",exact:true}).fill("orders@example.test");
-  adminPage.once("dialog",d=>d.accept());
   await vendorForm.getByRole("button",{name:"Save changes",exact:true}).click();
   await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("planning_types")],"ICE|DRINKS");
@@ -1248,7 +1261,6 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
   const teamForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
   await teamForm.getByRole("combobox",{name:"Role",exact:true}).selectOption("Planner");
-  adminPage.once("dialog",d=>d.accept());
   await teamForm.getByRole("button",{name:"Save changes",exact:true}).click();
   await adminPage.getByRole("cell",{name:"Planner",exact:true}).waitFor();
   assert.equal(directory.contacts.rows[1][directory.contacts.rows[0].indexOf("team_role")],"Planner");
@@ -1260,7 +1272,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Image for Virgin Mojito",exact:true}).click();
   await adminPage.getByLabel("Upload recipe photo (JPG, PNG or WebP)").setInputFiles(path.join(root,"recipe-photos/rob-roy.jpg"));
   await adminPage.getByRole("button",{name:"Save image",exact:true}).click();
-  await adminPage.getByText("Recipe image updated.",{exact:true}).waitFor();
+  await adminPage.locator("#admin-recipe-editor .admin-form-actions .raga-save-notice").filter({hasText:/^\u2713 Saved$/}).waitFor();
   assert.equal(photoSave.fingerprint,"52:12");
   assert.match(photoSave.data,/^data:image\/jpeg;base64,/);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
@@ -1278,7 +1290,7 @@ async function verify(){
   await adminPage.locator("#admin-po-navigation").selectOption("wizard");
   await adminPage.locator("#admin-po-theme").selectOption("sage");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
-  await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
+  await adminPage.locator("#admin-po-save-appearance + .raga-save-notice").filter({hasText:/^\u2713 Saved$/}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
   await openPurchaseTab(adminPage,"open-po");
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
@@ -1297,7 +1309,7 @@ async function verify(){
   await adminPage.locator("#admin-po-navigation").selectOption("workbench");
   await adminPage.locator("#admin-po-theme").selectOption("gold");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
-  await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
+  await adminPage.locator("#admin-po-save-appearance + .raga-save-notice").filter({hasText:/^\u2713 Saved$/}).waitFor();
   await openPurchaseTab(adminPage,"open-po");
   await adminPage.locator("#po-ribbon").waitFor();
   await adminPage.locator("#po-live-main").waitFor();
@@ -1309,7 +1321,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.locator('[data-admin-tab="vendors"]').click();
+  await adminPage.getByRole("button",{name:"Suppliers & Venues",exact:true}).click();
   await adminPage.getByLabel("Data table").selectOption("po_supplier_prices");
   await adminPage.locator("#admin-price-import summary").click();
   const xlsx=execFileSync("python3",["-c",[
@@ -1333,7 +1345,7 @@ async function verify(){
   await adminPage.getByText("Update existing",{exact:true}).waitFor();
   await adminPage.getByText(/Ingredient not matched/).waitFor();
   await adminPage.getByRole("button",{name:"Apply 1 selected price",exact:true}).click();
-  await adminPage.getByText("1 supplier price saved. Existing PO snapshots are unchanged.",{exact:true}).waitFor();
+  await adminPage.locator("#admin-price-import-status, [data-admin-pane=vendors] .raga-save-notice").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
   assert.deepEqual(priceRequest.rows,[{ingredientId:"54",source:"Champers",basis:"Pack",price:9.25}]);
   await verifyPlanningHandoff(adminPage,"http://127.0.0.1:"+server.address().port);
   await context.close();

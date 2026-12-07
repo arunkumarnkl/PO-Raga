@@ -451,7 +451,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     try{
      const data=action==="upload"?await uploadData(file.files[0]):undefined;
      await call("/api/admin/studio/recipe-image","POST",{name:String(row[1]),action,data,fingerprint:digest});
-     onRecipesChanged();status("Recipe image updated.");await showRecipeImage(index);
+     onRecipesChanged();await showRecipeImage(index);if(panel.isConnected&&currentEditor===m)saveNotice($("admin-status"),{anchor:panel.querySelector(".admin-form-actions button")});
     }catch(e){status("Could not save recipe image: "+e.message,true);}
     finally{button.disabled=false;}
    });buttons.append(button);
