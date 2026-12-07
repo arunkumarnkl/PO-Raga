@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {builderCourses,builderCourseService,createBuilderDish,changeDraftMeal,normalizeSavedDraft,reorderPrintItems} from '../public/menu-saved-draft.mjs';
+const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+const bridge=read('../../../scripts/menu-renderer-lab-bridge.mjs');
+const css=read('../../../scripts/menu-renderer-preview.mjs');
+test('linked menu creation has course tabs, independent style-scoped filters and two equal panes without summary preview',()=>{
+ assert.match(bridge,/mealChips\.after\(styleRow,setupMessage,setupButton,courseChips\)/);
+ assert.match(bridge,/const filterKey=\(\)=>JSON\.stringify\(\[mealPick\.value,baseMeal\(\)\?\.serviceMode,coursePick\.value,baseMeal\(\)\?\.courseServices\?\.\[coursePick\.value\]/);
+ assert.match(bridge,/filterState\.set\(key,/);
+ assert.match(bridge,/categoryFilter/);
+ assert.match(bridge,/subcategoryFilter/);
+ assert.match(bridge,/for\(const \[category,rows\] of grouped\(items\)\)/);
+ assert.match(bridge,/i\.sessionId===mealPick\.value&&i\.menuCourse===coursePick\.value/);
+ assert.match(bridge,/workSummary\.hidden=printStudio\|\|menuBuildOnly/);
+ assert.match(bridge,/if\(menuBuildOnly\)\{showEditors\(\);status\.textContent='Menu creation/);
+ assert.match(css,/\.lab-menu-columns\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
+ assert.match(css,/#lab-workspace\[data-menu-build-only\] #po-raga-lab-output\{display:none!important\}/);
+ assert.match(bridge,/output\.append\(summary,liveTotals\)/);
+});
+test('course-wise buffet reuses existing validated per-course service and preserves dish declarations',()=>{
+ let meal={id:'dinner',name:'Dinner',serviceMode:'Plated Service',time:'',courseServices:{},courseTimes:{}};
+ for(const course of ['Starter','Main Course','Dessert'])meal=builderCourseService(meal,course,'Buffet');
+ assert.deepEqual(meal.courseServices,{Starter:'Buffet','Main Course':'Buffet',Dessert:'Buffet'});
+ assert.ok(builderCourses(meal).includes('Main Course'));
+ const catalog=[{id:'d1',name:'Dal',category:'Vegetarian',subcategory:'Lentils',dietaryType:'vegetarian',allergens:['Milk'],mayContain:[]}];
+ const row=createBuilderDish(catalog,'d1',meal,'Main Course',[],'uid-1');
+ assert.deepEqual(row.allergens,['Milk']);
+ assert.throws(()=>createBuilderDish(catalog,'d1',meal,'Main Course',[row],'uid-2'),/already selected/);
+});

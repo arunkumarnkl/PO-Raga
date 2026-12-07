@@ -46,10 +46,10 @@ export function validatePrintText(value){
 }
 const labels=v=>{if(!Array.isArray(v)||v.length>100)throw Error('Missing or invalid allergen declaration');return v.map(x=>txt(x,110));};
 const time=v=>{v=txt(v??'',5);if(v&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('Invalid meal time');return v;};
-export function validateRendererPreviewPackage(value){
+export function validateRendererPreviewPackage(value,{allowEmpty=false}={}){
  if(!value||value.format!=='po-raga-renderer-preview-v1'||value.printApproval!==false||!Number.isSafeInteger(value.sourceRevision)||value.sourceRevision<1)throw Error('Only an unapproved PO-Raga saved-menu preview file is accepted');
  const s=value.snapshot;
- if(!s||s.format!=='ragasaan-event-v2'||!Array.isArray(s.sessions)||!s.sessions.length||s.sessions.length>50||!Array.isArray(s.items)||!s.items.length||s.items.length>5000)throw Error('Invalid or empty menu snapshot');
+ if(!s||s.format!=='ragasaan-event-v2'||!Array.isArray(s.sessions)||!s.sessions.length||s.sessions.length>50||!Array.isArray(s.items)||(!allowEmpty&&!s.items.length)||s.items.length>5000)throw Error('Invalid or empty menu snapshot');
  const ids=new Set();
  const sessions=s.sessions.map(x=>{
   const id=txt(x.id,100),name=txt(x.name,100);

@@ -98,7 +98,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshPla
 $("drawer").addEventListener("close",()=>{if(refreshNeeded)refreshPlanning();});
 let planningViewMode=["five","week","month","year"].includes(localView.planningMode)?localView.planningMode:"five";
 let fiveAnchor=E.periodRange("Mon–Sun",cfg.initialPlan||href.searchParams.get("plan")?(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())).start;
-const collapsedWeeks=new Set();
+const collapsedWeeks=new Set(),expandedEmptyWeeks=new Set();
 let PMode=tab==="Plan"?planningViewMode:"week",month=(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start.slice(0,7),year=month.slice(0,4),showCalc=true,planDetailView="overview";
 const hour=x=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:2}).format(x);
 const allowed = action => E.can(role,action)&&(action!=="plan:edit"||rights.edit!==false);
@@ -480,12 +480,12 @@ function staffingControls(e,suggestionCell) {
    '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+button("+ Add Event Manager","add-event-manager",e.id)+
    '<p class="muted">Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing.</p>'+
 
-   '<p class="muted">One primary shift per role. Required headcount and actual shift staff are separate. Suggested opening / closing values are editable; use the suggestion or edit a shift to include it in the saved plan. Add another shift only for a separate allocation. Labour hours = staff × (shift duration − break).</p>'+
-   '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Role","Suggested B / L / D","Required","Shift staff","Opening","Closing","Break (hrs)","Labour hrs","Description","Role agency","Shift agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
+   '<p class="muted">Enter actual staff on each shift. Calculated demand remains a suggestion; review role requirements separately if needed. Labour hours = staff × (shift duration − break).</p>'+
+   '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Shift / Role","Staff","Opening","Closing","Break (hrs)","Labour hrs","Description","Agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
    [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"],["other","Other / planner-arranged roles",""]].map(([group,label,add])=>
-    '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="12">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
-   (financeStaffRows(e).length?'<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="12">Post-contract staff · separate labour</th></tr>'+financeStaffRows(e).map(r=>staffShiftRow(r,null,r.start&&r.end?"saved":"pending")).join("")+'</tbody>':"")+
-   '<tfoot><tr><td colspan="7">Floor hrs / Bar hrs / Standard hrs / Other hrs / Finance extra hrs</td><td colspan="5"><strong id="staff-live-totals" aria-live="polite">0 / 0 / 0 / 0 / 0 hrs</strong></td></tr></tfoot></table></div>';
+    '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
+   (financeStaffRows(e).length?'<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">Post-contract staff · separate labour</th></tr>'+financeStaffRows(e).map(r=>staffShiftRow(r,null,r.start&&r.end?"saved":"pending")).join("")+'</tbody>':"")+
+   '<tfoot><tr><td colspan="5">Floor hrs / Bar hrs / Standard hrs / Other hrs / Finance extra hrs</td><td colspan="4"><strong id="staff-live-totals" aria-live="polite">0 / 0 / 0 / 0 / 0 hrs</strong></td></tr></tfoot></table></div>';
 }
 function bindStaffingControls(frm){
   function managers(){
@@ -1157,15 +1157,16 @@ function planViewV2() {
        ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
   };
   const filter=e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter);
+  const visibleColumnCount=planDetailView==="overview"?10:8;
   const weekRows=groups.map(w=>{
    const visible=w.plans.map(q=>({q,events:visiblePlanEvents(E.eventList(state,q).filter(filter))}));
-   const count=visible.reduce((n,x)=>n+x.events.length,0),closed=collapsedWeeks.has(w.start),label=range(w);
-   const head='<tr class="five-week-heading" data-week-heading="'+html(w.start)+'"><th colspan="'+heads.length+'" scope="rowgroup">'+button((closed?"▸ ":"▾ ")+label+" · "+count+" events","toggle-five-week",w.start,"five-week-toggle")+'</th></tr>';
-   if(!visible.length)return head+(closed?"":'<tr><td colspan="'+heads.length+'" class="empty">No separate planning period'+(allowed("plan:manage")?' '+button("New plan","new-five-plan",w.start,"quiet"):"")+'</td></tr>');
+   const count=visible.reduce((n,x)=>n+x.events.length,0),closed=collapsedWeeks.has(w.start)||(!count&&!expandedEmptyWeeks.has(w.start)),label=range(w);
+   const head='<tr class="five-week-heading" data-week-heading="'+html(w.start)+'"><th colspan="'+visibleColumnCount+'" scope="rowgroup">'+button((closed?"▸ ":"▾ ")+label+" · "+count+" events","toggle-five-week",w.start,"five-week-toggle")+'</th></tr>';
+   if(!visible.length)return head+(closed?"":'<tr><td colspan="'+visibleColumnCount+'" class="empty">No separate planning period'+(allowed("plan:manage")?' '+button("New plan","new-five-plan",w.start,"quiet"):"")+'</td></tr>');
    return head+visible.map(({q,events})=>{
     const active=q.id===state.selected;
-    const header='<tr class="five-plan-heading'+(active?' selected':'')+'" data-five-drop="'+html(q.id)+'"'+(closed?' hidden':'')+'><th colspan="'+heads.length+'">'+button(range(q)+(active?" · Selected":" · Select"),"select-five-plan",q.id,"quiet")+(allowed("plan:manage")?" · Drop event here":"")+'</th></tr>';
-    const rows=events.map(e=>closed?row(e).replace("<tr ","<tr hidden "):row(e)).join("")||'<tr data-plan-row="'+html(q.id)+'"'+(closed?' hidden':'')+'><td colspan="'+heads.length+'" class="empty">No events match this planning period.</td></tr>';
+    const header='<tr class="five-plan-heading'+(active?' selected':'')+'" data-five-drop="'+html(q.id)+'"'+(closed?' hidden':'')+'><th colspan="'+visibleColumnCount+'">'+button(range(q)+(active?" · Selected":" · Select"),"select-five-plan",q.id,"quiet")+(allowed("plan:manage")?" · Drop event here":"")+'</th></tr>';
+    const rows=events.map(e=>closed?row(e).replace("<tr ","<tr hidden "):row(e)).join("")||'<tr data-plan-row="'+html(q.id)+'"'+(closed?' hidden':'')+'><td colspan="'+visibleColumnCount+'" class="empty">No events match this planning period.</td></tr>';
     return header+rows;
    }).join("");
   }).join("");
@@ -1186,7 +1187,7 @@ function planViewV2() {
   <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width" aria-label="Column width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing" aria-label="Row spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
   ${PMode==="five"?`<p class="five-week-range">${html(range({start:groups[0].start,end:groups[4].end}))} · Print, email and batch actions: ${fiveVisiblePlans().some(q=>q.id===p.id)?html(range(p)):"select a planning period"}</p>`:PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
    ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),total=monthTotals.get(key)||{count:0,pax:0};return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${total.count}</b><span>events</span><small>${hour(total.pax)} guests</small></div>`;}).join("")}</section>`:""}
-  ${table(heads,PMode==="five"?weekRows:es.map(row).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",15),"weekly compact-weekly "+planDetailView+"-view"+(PMode==="five"?" five-week-grid":""))}
+  ${table(heads,PMode==="five"?weekRows:es.map(row).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",visibleColumnCount),"weekly compact-weekly "+planDetailView+"-view"+(PMode==="five"?" five-week-grid":""))}
   <div class="legend" aria-label="Status key">${["N","Y","PE","—"].map(x=>flag(x)).join("")+" <small>N · Pending / review · Y · Saved · PE · Print or email recorded · — Not required</small>"}</div>`;
 }
 function bookingV2(e,k) {
@@ -1281,18 +1282,16 @@ function staffShiftRow(shift={},primary=null,status="saved"){
  const finance=!!shift.financeExtraId;
  const roleMarkup=finance?'<strong>'+html(label)+'</strong>'+hidden("Role",shiftRole)+'<small class="sub">'+html(shift.financeStatus||"Finance extra")+'</small>':primary?'<strong>'+html(label)+'</strong>'+hidden("Role",shiftRole):'<small class="muted">Additional shift</small><select name="allocationRole" aria-label="Staff role">'+options(liveShiftRoles.filter(r=>staffGroup(r)===staffGroup(shiftRole)),shiftRole)+'</select>';
  const required=primary?'<input aria-label="'+html(label)+' required" '+(primary.kind?'data-role-count="'+primary.kind+'" ':"")+'data-required-index="'+primary.index+'" type="number" name="staff'+primary.index+'" min="0" max="1000" step="1" value="'+html(primary.required)+'">':'<small class="muted">Split</small>';
- const agency=primary?'<select name="roleAgency'+primary.index+'" aria-label="'+html(label)+' role agency">'+options(agencyChoices(primary.agency,shiftRole),primary.agency)+'</select>':'<small class="muted">Role default</small>';
+ const agency=primary?'<input type="hidden" name="roleAgency'+primary.index+'" value="'+html(primary.agency)+'">':"";
  const actions=finance?(shift.cancelled?'<small>Cancelled</small>':shift.financeChanged&&shift.latest?'<button type="button" data-review-finance-staff="'+html(shift.financeExtraId)+'">Review change</button>':shift.financeChanged?'<button type="button" data-cancel-finance-staff="'+html(shift.financeExtraId)+'">Confirm cancellation</button>':status==="pending"?'<small>Enter shift times</small>':'<small>Linked</small>'):primary?'<button type="button" class="quiet" data-op="staff-use-suggestion" data-staff-apply'+(status==="pending"?"":" hidden")+'>Use suggestion</button><button type="button" class="quiet danger" data-op="staff-clear-shift" data-staff-clear'+(status==="pending"?" hidden":"")+'>Clear shift</button>':button("Remove","remove-entry","","quiet danger");
  return '<tr class="entry shift-row'+(primary?' staff-required-row':'')+'" data-live-shift'+(primary?' data-staff-primary="'+primary.index+'"':'')+(primary?.hidden?' hidden':'')+'>'+
-  td(roleMarkup+hidden("FinanceId",shift.financeExtraId||"")+hidden("FinanceRevision",shift.financeExtraRevision||"")+hidden("Cancelled",shift.cancelled?"1":"")+hidden("CancellationReason",shift.cancellationReason||"")+hidden("Draft",status)+hidden("Label",shift.label||label+" shift")+'<small class="muted staff-row-status" data-staff-row-status>'+ (status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New shift")+'</small>')+
-  td(primary?'<div data-staff-suggestion="'+html(primary.kind||primary.role)+'">'+primary.suggestion+'</div>':'',"staff-suggestion-cell")+
-  td(required,"num compact")+
+  td(roleMarkup+hidden("FinanceId",shift.financeExtraId||"")+hidden("FinanceRevision",shift.financeExtraRevision||"")+hidden("Cancelled",shift.cancelled?"1":"")+hidden("CancellationReason",shift.cancellationReason||"")+hidden("Draft",status)+hidden("Label",shift.label||label+" shift")+'<small class="muted staff-row-status" data-staff-row-status>'+ (status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New shift")+'</small>'+(primary?'<small class="staff-demand-hint" data-staff-suggestion="'+html(primary.kind||primary.role)+'">'+primary.suggestion+'</small>':'')+(shift.label?'<small class="sub">'+html(shift.label)+'</small>':'')+(primary?'<details class="staff-required-review"><summary>Required headcount</summary>'+required+'</details>':''))+
   td(input("Count",label+" shift staff",shift.count,"number",'min="0" max="1000" step="1"'+(finance?' readonly':"")))+
   td(input("Start",label+" opening",shift.start,"time"))+
   td(input("End",label+" closing",shift.end,"time"))+
   td(input("Break",label+" break hours",breakMinutes/60,"number",'min="0" max="23.9833333333" step="any"')+'<span class="staff-break-window" data-break-window '+(shift.breakStart||shift.breakEnd?"":"hidden")+'>'+input("BreakStart",label+" break start",shift.breakStart||"","time")+input("BreakEnd",label+" break finish",shift.breakEnd||"","time")+'</span>')+
-  td('<span data-shift-hours>Not allocated</span>')+td(input("Description",label+" description",shift.description||"","text",'maxlength="240" style="border:0;background:transparent"'))+td(agency)+
-  td('<select name="allocationAgency" aria-label="'+html(label)+' shift agency">'+options(agencyChoices(shift.agencyId,shiftRole),shift.agencyId||"")+'</select>')+
+  td('<span data-shift-hours>Not allocated</span>')+td(input("Description",label+" description",shift.description||"","text",'maxlength="240" style="border:0;background:transparent"'))+
+  td(agency+'<select name="allocationAgency" aria-label="'+html(label)+' '+(primary?"agency":"shift agency")+'">'+options(agencyChoices(shift.agencyId,shiftRole),shift.agencyId||"")+'</select>')+
   td(actions)+'</tr>';
 }
 function staffRowRecord(value){
@@ -1362,7 +1361,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   const configFrom=f=>M.staffingTimingConfig({...c,...ratioDraft(f),canapeStart:val(f,"receptionStart"),...Object.fromEntries(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key)).map(([key])=>[key,val(f,key)])),
    ...(M.usesSessionStaffBasis(e)?{}:{tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")})});
   const suggestionCell=(key,candidate)=>{
-    if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),{},key);
+    if(Object.hasOwn(M.staffingRoles,key)){const rec=M.staffingSuggestions(state,candidate)[key];return rec?.count==null?"Suggestion pending":"Suggested demand: "+html(rec.count);}
     return "—";
   };
   form(title,header+financeStaffExtrasHTML(e)+'<div class="staff-workbench-summary"><section><h3>Session &amp; guest summary</h3>'+table(["Session","Guests","Hall"],e.sessions.map(x=>"<tr>"+td(html(x.name))+td(x.pax)+td(html(x.hall||"—"))+"</tr>").join(""))+'</section><section><h3>Saved event timings</h3>'+(timingSummary||'<p class="muted">Timings not recorded.</p>')+'<p class="muted">Briefing: 30 minutes. Reuse and overlap checks follow existing staffing rules.</p></section></div>'+
@@ -1424,19 +1423,20 @@ function staffCalcPanel(e,{legacy=false}={}){
      const target=ev.target,row=target.closest("[data-live-shift]");
      if(target.hasAttribute("data-add-other-role")&&target.value){
       const chosen=target.value,i=roles.indexOf(chosen),primary=frm.querySelector('[data-staff-primary="'+i+'"]');
-      if(primary?.hidden){primary.hidden=false;frm.elements["staff"+i]?.focus();}
+      if(primary?.hidden){primary.hidden=false;staffRowField(primary,"Count").focus();}
       else if(primary&&["active","saved"].includes(staffRowField(primary,"Draft").value)){
        $("staff-allocation-other")?.insertAdjacentHTML("beforeend",staffShiftRow({...staffTimeSuggestion(e,chosen,""),role:chosen,agencyId:frm.elements["roleAgency"+i]?.value||""},null,"active"));
-      }else if(primary)frm.elements["staff"+i]?.focus();
+      }else if(primary)staffRowField(primary,"Count").focus();
       target.value="";refreshStaffLabour(frm);return;
      }
-     if(row&&target.name==="allocationAgency")row.dataset.agencyEdited="yes";
+     if(row&&target.name==="allocationAgency"){row.dataset.agencyEdited="yes";const i=row.dataset.staffPrimary;if(i!==undefined&&frm.elements["roleAgency"+i])frm.elements["roleAgency"+i].value=target.value;}
      if(row&&target.name==="allocationRole"){
       const agency=staffRowField(row,"Agency"),selected=agency.value;
       agency.innerHTML=options(agencyChoices("",target.value),selected);
       if(!agency.value)agency.value="";row.dataset.agencyEdited="yes";
      }
-     if(row&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd)$/.test(target.name||"")&&["pending","cleared"].includes(staffRowField(row,"Draft").value))staffRowState(row,"active");
+     if(row&&target.name==="allocationCount"&&row.dataset.staffPrimary!==undefined){const demand=frm.elements["staff"+row.dataset.staffPrimary];if(demand&&demand.value==="")demand.value=target.value;}
+      if(row&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd)$/.test(target.name||"")&&["pending","cleared"].includes(staffRowField(row,"Draft").value))staffRowState(row,"active");
      if(/^staffRatio/.test(target.name||"")||target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
      if(row&&target.name==="allocationBreak"){
       const window=row.querySelector("[data-break-window]");
@@ -1866,7 +1866,7 @@ function poList(){
  const docControls='<div class="tools po-document-modes">'+DOCUMENT_VIEWS.map(mode=>button(DOCUMENT_VIEW_LABELS[mode],"po-document-mode",mode,mode===poDocumentMode?"primary":"secondary")).join("")+'</div>'+(poDocumentMode==="slide"?'<div class="tools po-document-steps">'+button("‹ Previous","po-document-step","-1",slideIndex===0?"quiet":"secondary")+'<span>PO '+(slideIndex+1)+' of '+slideKinds.length+'</span>'+select("po-slide-kind","PO section",slideKinds,poSlideKind,'id="po-slide-kind"')+button("Next ›","po-document-step","1",slideIndex===slideKinds.length-1?"quiet":"secondary")+'</div>':"");
  const cards=matches.map(({e,venue,ready,missing,types})=>{
   const title=e.title||e.eventType||venue?.name||"Event";
-  const actions=types.filter(([kind])=>poDocumentMode!=="slide"||kind===poSlideKind).map(([kind,order,status])=>{
+  const actions=types.map(([kind,order,status])=>{
    const allowed=kind==="Drinks"?cfg.plannerPO&&((role==="OPM"||editOwn(e))):canCCLG(e);
    const actionable=allowed&&(order||ready)&&status!=="Deleted";
    const label=order?"Open "+kind+" PO":"Create "+kind+" PO";
@@ -1874,14 +1874,14 @@ function poList(){
    const progress=poProgress(status);
    return '<div class="po-navigator-section"><strong>'+html(kind)+'</strong> <span data-progress-state="'+html(progress.state)+'" class="po-progress-label" title="PO milestone: not created 0%, saved draft 50%, ready / final 100%">'+html(progress.percent===null?progress.label:progress.percent+"% · "+progress.label)+'</span> '+action+(kind==="Drinks"&&!order&&ready&&cfg.eventTasks?.().packages&&canEditEvent(e)?button("Review packages","event-task",e.id+"|packages","quiet"):"")+'</div>';
   }).join("");
-  return '<article class="ops-po-queue-row" data-po-document-view="'+html(poDocumentMode)+'"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:3px 0">'+html(title)+'</h3><div>'+html(venue?.name||"Venue not set")+'</div><small>'+html((e.sessions||[]).map(s=>s.name+" · "+s.pax).join(" / "))+'</small><div>'+html(ready?"Planning inputs ready":"Awaiting "+missing.join(", "))+'</div></div><div style="display:grid;gap:4px">'+actions+'</div></article>';
+  return '<article class="ops-po-queue-row compact-po-event"><div class="compact-po-meta"><small>'+html(dateText(e.date,true))+' · '+html(e.no||"")+'</small><strong>'+html(title)+' · '+html(venue?.name||"Venue not set")+'</strong><small>'+html((e.sessions||[]).map(s=>s.name+" · "+s.pax).join(" / "))+'</small><small>'+html(ready?"Planning inputs ready":"Awaiting "+missing.join(", "))+'</small></div><div class="compact-po-actions">'+actions+'</div></article>';
  }).join("");
- const independent=cfg.createCCLG||cfg.createDrinks?'<section class="panel ops-queue-profiles"><h2>Standalone PO</h2><p class="muted">Create a separate order without selecting an event. Existing matching and reconciliation rules still apply.</p><div class="tools">'+(cfg.createDrinks?button("Drinks","new-standalone-drinks","","primary"):"")+(cfg.createCCLG&&cfg.standaloneCCLG?["CCLG","Linen","Furniture","Ice"].map(kind=>button(kind,"new-cclg",kind)).join(""):"")+'</div></section>':"";
- return '<div class="bar"><h1>Purchase Orders</h1><div class="tools"><select id="plan-mode" aria-label="PO period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="PO week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","po-queue-refresh")+'</div></div>'+
+ const independent=cfg.createCCLG||cfg.createDrinks?'<details class="standalone-po-menu"><summary>+ Standalone PO</summary><div class="tools">'+(cfg.createDrinks?button("Drinks","new-standalone-drinks","","primary"):"")+(cfg.createCCLG&&cfg.standaloneCCLG?["CCLG","Linen","Furniture","Ice"].map(kind=>button(kind,"new-cclg",kind)).join(""):"")+'</div></details>':"";
+ return '<div class="bar compact-po-title"><h1>Purchase Orders</h1>'+independent+'<div class="tools"><select id="plan-mode" aria-label="PO period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="PO week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","po-queue-refresh")+'</div></div>'+
  '<p class="muted">Ready means venue and guest counts are available; it does not mean every PO type is required or approved. Review package approval, quantities, routing and supplier checks in the existing calculators.</p>'+
  '<div class="tools">'+counts.map(([key,label,count])=>button(label+" ("+count+")","po-queue-status",key,poQueueStatus===key?"primary":"secondary")).join("")+'</div>'+
  '<div class="tools">'+control+'<label>Search <input type="search" id="po-queue-search" value="'+html(poQueueSearch)+'" placeholder="Event or venue"></label></div>'+
- docControls+'<div class="ops-po-queue" data-po-document-view="'+html(poDocumentMode)+'"><section class="panel ops-queue-events"><h2>Available events · '+matches.length+'</h2>'+(cards||'<p class="muted">No events match. Choose another period or status.</p>')+'</section>'+independent+'</div>';
+ '<div class="ops-po-queue compact-po-queue"><section class="panel ops-queue-events"><h2>Available events · '+matches.length+'</h2>'+(cards||'<p class="muted">No events match. Choose another period or status.</p>')+'</section></div>';
 }
 async function loadStandalone(){
  if(!cfg.standaloneCCLG)return;
@@ -2087,7 +2087,7 @@ function render() {
   $("screen").innerHTML=tab==="Plan"?eventViewSwitch()+(eventView==="folder"?folderView():planViewV2()):tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Workflow"?statusSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   cfg.onEventPlanningView?.(tab==="Plan"?eventView:"");
    if(tab==="Plan"&&eventView==="planning")resizePlanningColumns();
-  const poQueue=$("screen").querySelector(".ops-po-queue");if(poQueue&&poDocumentMode==="slide")attachHorizontalSwipe(poQueue,delta=>{if(busy)return;const kinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];const next=kinds[kinds.indexOf(poSlideKind)+delta];if(next){poSlideKind=next;render();}});
+
   if(tab==="CCLG formulas")compareFormula();
   if(tab==="Matrix")compareStaffMatrix();
 }
@@ -2114,8 +2114,8 @@ host.addEventListener("click",ev=>{
     case "plan-detail":if(["overview","staffing","orders"].includes(id)){planDetailView=id;render();}break;
     case "move-week":{const i=state.plans.findIndex(x=>x.id===state.selected),next=state.plans[i+Number(id)];if(next){state.selected=next.id;month=next.start.slice(0,7);year=month.slice(0,4);render();}break;}
    case "move-five-week":fiveAnchor=E.addDays(fiveAnchor,7*Number(id));render();break;
-   case "five-today":fiveAnchor=E.periodRange("Mon–Sun",today()).start;collapsedWeeks.clear();render();break;
-   case "toggle-five-week":if(collapsedWeeks.has(id))collapsedWeeks.delete(id);else collapsedWeeks.add(id);render();break;
+   case "five-today":fiveAnchor=E.periodRange("Mon–Sun",today()).start;collapsedWeeks.clear();expandedEmptyWeeks.clear();render();break;
+   case "toggle-five-week":{const control=$("screen").querySelectorAll("[data-week-heading] button");const current=[...control].find(b=>b.dataset.id===id);if(current?.textContent.trim().startsWith("▸")){collapsedWeeks.delete(id);expandedEmptyWeeks.add(id);}else{collapsedWeeks.add(id);expandedEmptyWeeks.delete(id);}render();break;}
    case "select-five-plan":if(fiveVisiblePlans().some(p=>p.id===id)){state.selected=id;render();}break;
    case "move-five-event":if(e)move(e);break;
    case "new-five-plan":if(allowed("plan:manage"))newFivePlan(id);break;

@@ -30,7 +30,11 @@ test("PO layout retains editable quantity, supplier routing, and calculation tot
 test("Shared screen design preserves separate scoped staffing and PO queues and existing shift form",()=>{
  const p=text("../public/planning.mjs"),css=text("../public/planning.css"),theme=text("../public/operations-theme.css"),c=text("../public/cclg-ui.mjs");
  assert.match(p,/class="ops-staffing-queue"/);
- assert.match(p,/class="ops-po-queue"/);
+ assert.match(p,/class="ops-po-queue compact-po-queue"/);
+ assert.match(p,/class="ops-po-queue-row compact-po-event"/);
+ assert.match(p,/class="standalone-po-menu"/);
+ assert.match(p,/"Description","Agency",""/);
+ assert.doesNotMatch(p,/"Description","Role agency","Shift agency"/);
  assert.match(p,/class="staff-workbench-links"/);
  assert.match(p,/if\(!canEditEvent\(e\)\|\|rights\.staffEdit===false\)/);
  assert.match(p,/bindStaffingControls\(frm\);refreshStaffLabour\(frm\)/);

@@ -534,7 +534,7 @@ body.ops-unified .ops-menu-items-group li{font-size:11px;line-height:1.35;color:
  body.ops-unified #workspace .ops-operations-workspace .ops-work-event,
  body.ops-unified #workspace .ops-operations-workspace .ops-finance-kpis>div{background:#213149}
  body.ops-unified #workspace .ops-operations-workspace :is(.ops-work-header p,.ops-work-event span,.ops-work-event small,.ops-work-note,.ops-finance-kpis small,.ops-work-tools label,.ops-work-fields label){
-  color:#c4d2e4;
+  color:var(--ui-muted,#c4d2e4);
  }
  body.ops-unified #workspace .ops-operations-workspace :is(.ops-work-grid,.ops-work-grid tr,.ops-work-grid td){
   color:#eaf0fa;background:#19283b;border-color:#45566d;
@@ -543,7 +543,7 @@ body.ops-unified .ops-menu-items-group li{font-size:11px;line-height:1.35;color:
   color:#f2d49b;background:#293a51;border-color:#45566d;
  }
  body.ops-unified #workspace .ops-operations-workspace :is(.ops-kitchen-entry td:first-child,.ops-weekly-matrix td:first-child,.ops-kitchen-entry td:nth-child(2),.ops-weekly-matrix td:nth-child(2)){
-  color:#f0f4fc;background:#22334a;
+  color:var(--ui-text,#f0f4fc);background:var(--ui-surface,#22334a);
  }
  body.ops-unified #workspace .ops-operations-workspace .ops-work-grid input:not([type="checkbox"]),
  body.ops-unified #workspace .ops-operations-workspace .ops-work-grid select,
@@ -556,7 +556,7 @@ body.ops-unified .ops-menu-items-group li{font-size:11px;line-height:1.35;color:
  body.ops-unified #workspace .ops-operations-workspace :is(input,textarea)::placeholder{color:#63768c!important;opacity:1}
  body.ops-unified #workspace .ops-operations-workspace .ops-work-missing{background:#4b2b29;color:#fff}
  body.ops-unified #workspace .ops-operations-workspace .ops-warning{color:#ffd5a4}
- body.ops-unified #workspace .ops-operations-workspace .ops-finance-kpis strong{color:#fff}
+ body.ops-unified #workspace .ops-operations-workspace .ops-finance-kpis strong{color:var(--ui-text,#fff)}
  body.ops-unified #workspace #recipe-catalogue .food-recipe-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;margin-top:10px}
  body.ops-unified #workspace #recipe-catalogue .food-recipe-card,
  body.ops-unified #workspace #recipe-catalogue .food-menu-collection{
@@ -1736,3 +1736,35 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-document-section[dat
 #dashboard-portfolio-root .ops-work-tools>label:first-child{display:flex;flex:0 1 320px;min-width:min(100%,180px);flex-direction:column;white-space:nowrap;overflow-wrap:normal;word-break:normal}
 #dashboard-portfolio-root #portfolio-event-select{width:100%;min-width:0}
 #dashboard-portfolio-root .ops-work-tools>label:has(#portfolio-show-all){display:flex;align-items:center;white-space:nowrap;flex:0 0 auto}
+
+@media screen{
+body.ops-unified #dashboard-home .ops-module-grid{display:none!important}
+body.ops-unified #workspace .ops-operations-workspace :is(.ops-finance-kpis strong,.ops-kitchen-entry td:nth-child(2),.ops-weekly-matrix td:nth-child(2)){color:var(--ui-text,#111827)!important;-webkit-text-fill-color:currentColor!important}
+body.ops-unified #workspace .ops-operations-workspace :is(.ops-finance-kpis small,.ops-work-event span,.ops-work-event small,.ops-work-note){color:var(--ui-muted,#425161)!important;-webkit-text-fill-color:currentColor!important}
+body.ops-unified #workspace .ops-operations-workspace .ops-finance-kpis>div{background:var(--ui-surface,#fff)!important;color:var(--ui-text,#111827)!important}
+body.ops-unified #workspace .ops-event-sheet-layout .ops-event-section-head :is(h3,span,strong):not([data-completion]){color:var(--ui-text,#111827)!important;-webkit-text-fill-color:currentColor!important}
+body.ops-unified #workspace .event-print-queue-row input[type=number]{border:1px solid var(--ui-input-border,#8794a5)!important;border-radius:4px!important;background:var(--ui-input,#fff)!important;color:var(--ui-input-text,#111)!important;-webkit-text-fill-color:currentColor!important}
+body.ops-unified #workspace .ops-topbar .ops-personal-appearance select{background:var(--ui-input,#fff)!important;color:var(--ui-input-text,#111)!important;-webkit-text-fill-color:currentColor!important;border:1px solid var(--ui-input-border,#9ca3af)!important}
+:root:not([data-po-theme="dark"]) body.ops-unified #workspace .ops-operations-workspace .ops-warning{color:#86420c!important;-webkit-text-fill-color:currentColor!important}
+body.ops-unified #workspace :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]),select,textarea):focus-visible{outline:2px solid var(--ui-action,#24527a)!important;outline-offset:1px}
+}
+
+/* Grouped operational tables: shared screen appearance only. */
+@media screen{
+:root body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,.dish-master-grid,.po-category-table,#cclg-work) table{font-variant-numeric:tabular-nums;border-collapse:separate;border-spacing:0}
+:root body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,.dish-master-grid,.po-category-table,#cclg-work) thead th{background:var(--ui-soft)!important;color:var(--ui-text)!important;-webkit-text-fill-color:currentColor!important;border-bottom:1px solid var(--ui-border)!important;font-weight:650;padding:6px}
+:root body.ops-unified #workspace :is(.ops-dispatch-category,.ops-yellow-group,.admin-category-heading,.po-category-header,.cclg-category) :is(th,td){background:var(--ui-soft)!important;color:var(--ui-text)!important;-webkit-text-fill-color:currentColor!important;border-top:2px solid var(--ui-action)!important;border-bottom:1px solid var(--ui-border)!important;font-weight:700;padding:5px 7px}
+:root body.ops-unified #workspace .ops-dispatch-category-content{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+:root body.ops-unified #workspace .ops-dispatch-category-content .ops-work-actions{margin:0;gap:4px}
+:root body.ops-unified #workspace :is(.ops-dispatch-category,.ops-yellow-group,.admin-category-heading,.po-category-header,.cclg-category) button{font-size:11px;min-height:26px}
+:root body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,.dish-master-grid,.po-category-table,#cclg-work) tbody tr:hover:not(.ops-dispatch-category,.ops-yellow-group,.admin-category-heading,.po-category-header,.cclg-category)>td{box-shadow:inset 0 -1px var(--ui-border)}
+:root body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,.dish-master-grid,.po-category-table,#cclg-work) td :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=button],[type=submit],[data-quantity-mode]),select,textarea){border:1px solid var(--ui-input-border)!important;border-radius:4px!important;min-height:26px;max-width:100%}
+}
+
+@media screen{
+body.ops-unified [data-dispatch-zone=BLUE]{--zone-accent:#5189bc}
+body.ops-unified [data-dispatch-zone=GREEN]{--zone-accent:#48936a}
+body.ops-unified [data-dispatch-zone=PURPLE]{--zone-accent:#9166bf}
+body.ops-unified [data-dispatch-zone=YELLOW]{--zone-accent:#b99436}
+:root body.ops-unified #workspace [data-dispatch-zone] :is(.ops-dispatch-category,.ops-yellow-group,.ops-blue-category) :is(td,th){border-top-color:var(--zone-accent,var(--ui-action))!important;border-inline-start:3px solid var(--zone-accent,var(--ui-action))}
+}

@@ -46,7 +46,7 @@ body:not(.raga-clean-print-preview) #po-raga-lab-output .summary-a4-page::after,
 @media print{.lab-menu-guide,.lab-menu-guide-button{display:none!important}}
 
 #lab-workspace[data-editing="yes"]{grid-template-columns:minmax(0,1fr) minmax(280px,350px)}
-#lab-workspace[data-editing="yes"][data-menu-build-only]{grid-template-columns:minmax(300px,380px) minmax(0,1fr)}
+#lab-workspace[data-editing="yes"][data-menu-build-only]{grid-template-columns:minmax(0,1fr)}
 #lab-workspace[data-menu-build-only] #lab-editor{grid-column:1;grid-row:1}
 #lab-workspace[data-menu-build-only] #po-raga-lab-output{grid-column:2;grid-row:1}
 @media(max-width:900px){#lab-workspace[data-editing="yes"][data-menu-build-only]{grid-template-columns:minmax(0,1fr)}#lab-workspace[data-menu-build-only] #po-raga-lab-output{grid-column:1;grid-row:2}}
@@ -107,6 +107,26 @@ body:not(.raga-clean-print-preview) #po-raga-lab-output .summary-a4-page::after,
 #lab-dish-builder .lab-search-item>div{flex:1;min-width:0;overflow-wrap:anywhere}#lab-dish-builder .lab-search-item small{display:block;font-size:11px;color:#444}
 #lab-dish-builder .lab-search-item button{flex-shrink:0}#lab-dish-builder .lab-search-item button:disabled{opacity:.65}
 #lab-dish-builder [hidden]{display:none!important}#lab-dish-builder h3{font-size:14px!important}
+#lab-workspace[data-menu-build-only]{display:block!important;min-width:0!important}
+#lab-workspace[data-menu-build-only] #po-raga-lab-output{display:none!important}
+#lab-workspace[data-menu-build-only] #lab-editor{position:static!important;width:100%!important;max-width:none!important;max-height:none!important;box-sizing:border-box!important;overflow:visible!important}
+#lab-workspace[data-menu-build-only] #lab-editor-heading,#lab-workspace[data-menu-build-only] .lab-draft-note{display:none}
+#lab-dish-builder .lab-menu-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
+#lab-dish-builder .lab-menu-pane{min-width:0;border:1px solid #a69ab8;border-radius:6px;padding:8px;display:grid;gap:6px;background:#fff;color:#251b35}
+#lab-dish-builder .lab-menu-pane .lab-quick-field{display:block!important;border:0;padding:0!important}
+#lab-dish-builder .lab-menu-pane .lab-quick-field span{display:block;margin-bottom:3px}
+#lab-dish-builder .lab-menu-pane :is(input,select){background:#fff;color:#251b35;border:1px solid #9888ac}
+#lab-dish-builder .lab-search-results,#lab-dish-builder .lab-selected-course{height:clamp(240px,48vh,520px);max-height:none;overflow:auto;border:1px solid #d4c8e2;border-radius:4px}
+#lab-dish-builder .lab-category-heading{position:sticky;top:0;margin:0;padding:5px 8px;font-size:12px;background:#e8def5;color:#38215a;z-index:1}
+#lab-dish-builder .lab-search-item button{min-width:24px;padding:3px 5px}
+#lab-dish-builder .lab-chip-row button[aria-pressed=true]{background:#523181!important;color:#fff!important}
+#lab-dish-builder .lab-course-service{display:flex;align-items:center;gap:6px}
+#lab-dish-builder .lab-course-service label{flex:1}
+#lab-dish-builder .lab-meal-required-button{justify-self:start}
+#lab-dish-builder #lab-bulk-menu input[type=checkbox]{width:auto!important;max-width:none}
+#lab-bulk-menu label{display:flex;align-items:center;gap:6px}
+@media(max-width:680px){#lab-dish-builder .lab-menu-columns{grid-template-columns:minmax(0,1fr)}}
+
 #lab-native-details{border:1px solid #ccc;padding:5px;border-radius:4px;margin-top:5px}#lab-native-details>summary{cursor:pointer;font-weight:600}
 #lab-live-totals{background:#fff;border:1px solid #bbb;padding:6px;width:100%;box-sizing:border-box;font-size:12px;margin-top:6px}#lab-live-totals h3{font-size:13px;margin:0 0 4px}#lab-live-totals p{margin:3px 0!important}
 @media(max-width:800px){#lab-workspace[data-editing=yes]{grid-template-columns:minmax(0,1fr)!important}#lab-editor{position:static!important;max-height:none!important;grid-row:1}#po-raga-lab-output{max-height:none!important}}
@@ -205,8 +225,8 @@ export function makePreviewHtml(original){
  s=once(s,"session&&session.showPrintHeading!==false?","session&&session.showPrintHeading!==false&&String(session.printHeading??session.name??'').trim()?");
  s=once(s,"d.showMenuHeading!==false?formatHeading(d.menuHeading??'Menu','buffet'):''","d.showMenuHeading!==false&&String(d.menuHeading??'Menu').trim()?formatHeading(d.menuHeading??'Menu','buffet'):''");
  s=once(s,"<div class=\"leading-tight\" style=\"${font(d.allergenFontSize*factor)}\">${allergies(item,idx)}</div>","${allergies(item,idx)?`<div class=\"leading-tight\" style=\"${font(d.allergenFontSize*factor)}\">${allergies(item,idx)}</div>`:''}");
- s=once(s,"<p class=\"menu-body-font\" style=\"${font(d.descFontSize)};margin:5px auto 0\">${escText(state.event.date)}</p>","${d.showEventDate!==false&&String(state.event.date||'').trim()?`<p class=\"menu-body-font\" data-table-event-date style=\"color:${d.textColor};${font(d.descFontSize)};text-align:center;line-height:1.3;margin:5px auto 0;overflow-wrap:anywhere\">${escText(state.event.date)}</p>`:''}");
- s=once(s,"<p contenteditable=\"true\" oninput=\"state.event.venue=this.innerText\" style=\"max-width:100%;overflow-wrap:anywhere\">${escText(state.event.venue)}</p>","<p class=\"menu-body-font\" contenteditable=\"true\" oninput=\"state.event.venue=this.innerText\" data-table-event-venue style=\"color:${d.textColor};${font(d.descFontSize)};text-align:center;line-height:1.3;margin:0;max-width:100%;overflow-wrap:anywhere\">${escText(state.event.venue)}</p>");
+ s=once(s,"<p class=\"menu-body-font\" style=\"${font(d.descFontSize)};margin:5px auto 0\">${escText(state.event.date)}</p>","${d.showEventDate!==false&&String(d.printDate??state.event.date??'').trim()?`<p contenteditable=\"true\" data-print-copy=\"printDate\" data-table-event-date class=\"${d.printDateFont||d.titleFont||'menu-body-font'}\" style=\"color:${d.printDateColor||d.accentColor};${font(d.printDateSize||d.descFontSize)};text-align:${d.printDateAlign||'center'};line-height:1.3;margin:5px auto 0;overflow-wrap:anywhere\">${escText(d.printDate??(/^\\d{4}-\\d{2}-\\d{2}$/.test(state.event.date)?new Date(state.event.date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):state.event.date))}</p>`:''}");
+ s=once(s,"<p contenteditable=\"true\" oninput=\"state.event.venue=this.innerText\" style=\"max-width:100%;overflow-wrap:anywhere\">${escText(state.event.venue)}</p>","${d.showEventVenue!==false&&String(d.printVenue??state.event.venue??'').trim()?`<p contenteditable=\"true\" data-print-copy=\"printVenue\" data-table-event-venue class=\"${d.printVenueFont||d.titleFont||'menu-body-font'}\" style=\"color:${d.printVenueColor||d.accentColor};${font(d.printVenueSize||d.descFontSize)};text-align:${d.printVenueAlign||'center'};line-height:1.3;margin:0;width:100%;overflow-wrap:anywhere\">${escText(d.printVenue??state.event.venue)}</p>`:''}");
  s=once(s,"<div style=\"display:flex;justify-content:center;margin:7px 0\">${wedding()}</div>","${wedding()?`<div style=\"display:flex;justify-content:center;margin:7px 0\">${wedding()}</div>`:''}");
  s=once(s,"${escText(d.clientCoupleTitle||state.event.title)}","${escText(d.clientCoupleTitle??state.event.title)}");
  }

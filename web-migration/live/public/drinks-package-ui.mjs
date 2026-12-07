@@ -61,13 +61,8 @@ export function renderPackagePicker(root,model,initial={}){
  const alcohol={type:"alcohol",session:"",select:{value:initialAlcohol?.packageId||""},groups:[],tableWine:null,content:alcoholChoices,cache:new Map()};picks.push(alcohol);
  const tierButtons=[];
  const tierOptions=[{id:"",name:"No alcohol package"},...available("alcohol")];
- let alcoholDropdown=null;
- if(model.compactAlcohol){
-  tierGrid.hidden=true;
-  alcoholDropdown=select(alcoholArea,"Alcohol tier",tierOptions.map(p=>[p.id,p.name+(priceLabel(p)?" · "+priceLabel(p):"")]),alcohol.select.value);
-  alcoholDropdown.setAttribute("aria-label","Event-wide alcohol package");
-  alcoholDropdown.onchange=()=>change(alcohol,alcoholDropdown.value);
- }
+ const alcoholDropdowns=[];
+ if(model.compactAlcohol){alcoholArea.hidden=true;mealArea.querySelector("h4").textContent="Meal / Session packages";sidebar.classList.add("dp-inline-meal-packages");}
  for(const p of tierOptions){
   const b=make("button");b.type="button";b.className="dp-tier";b.append(make("strong",p.name));
   if(priceLabel(p))b.append(make("small",priceLabel(p)));
@@ -80,23 +75,24 @@ export function renderPackagePicker(root,model,initial={}){
   const row=make("div");row.className="dp-meal-row";row.append(make("strong",session));
   const s=select(row,session+" soft package",[["","Not selected"],...available("soft").map(p=>[p.id,p.name+(priceLabel(p)?" · "+priceLabel(p):"")])],prior?.packageId);
   if(!available("soft").some(p=>p.id===s.value))s.value="";
+  if(model.compactAlcohol){if(["Reception","Dinner"].includes(session)){const a=select(row,session+" alcohol package",tierOptions.map(p=>[p.id,p.name]),alcohol.select.value);alcoholDropdowns.push(a);a.onchange=()=>change(alcohol,a.value);}else row.append(make("small","Alcohol: not applicable"));}
   const coverage=make("span");coverage.className="dp-coverage";row.append(coverage);
   const detail=make("details");detail.className="dp-meal-details";const summary=make("summary","Choose drinks for "+session),content=make("div");detail.append(summary,content);main.append(detail);mealArea.append(row);
-  const entry={type:"soft",session,select:s,groups:[],tableWine:null,content,cache:new Map(),coverage,detail,lastValue:s.value};picks.push(entry);const view=make("button","View menu");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{if(entry.select.value&&!isCovered(entry))focusEntry(entry);};row.append(view);entry.view=view;
+  const entry={type:"soft",session,select:s,groups:[],tableWine:null,content,cache:new Map(),coverage,detail,lastValue:s.value};picks.push(entry);const view=make("button","View menu");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{if(isCovered(entry))focusEntry(alcohol);else if(entry.select.value)focusEntry(entry);};row.append(view);entry.view=view;
   s.onchange=()=>{const value=s.value;s.value=entry.lastValue;change(entry,value);entry.lastValue=s.value;detail.open=!!s.value&&!isCovered(entry);};render(entry,prior);
  }
  function isCovered(entry){return !!alcohol.select.value&&["Reception","Dinner"].includes(entry.session);}
  function refreshCoverage(){
-  if(alcoholDropdown)alcoholDropdown.value=alcohol.select.value;
+  for(const a of alcoholDropdowns)a.value=alcohol.select.value;
   for(const {id,b,selected} of tierButtons){const on=id===alcohol.select.value;b.setAttribute("aria-pressed",String(on));selected.textContent=on?"Selected":"Select";}
   for(const entry of picks.filter(x=>x.type==="soft")){
    const covered=isCovered(entry);entry.coverage.textContent=covered?"Included in alcohol package at approval"+(entry.select.value?" · soft draft retained":""):entry.select.value?"Separate soft package":"No soft package selected";
-   entry.detail.hidden=!entry.select.value||covered;entry.view.disabled=!entry.select.value||covered;
+   entry.detail.hidden=!entry.select.value||covered;entry.view.disabled=!entry.select.value&&!covered;
   }
   if(!focused||!focused.select.value||focused.type==="soft"&&isCovered(focused))focusEntry(picks.find(x=>x.select.value&&(x.type==="alcohol"||!isCovered(x)))||alcohol);
  }
  render(alcohol,initialAlcohol||{});refreshCoverage();
- if(alcohol.select.value&&!sessions.some(s=>["Reception","Dinner"].includes(s)))alcoholArea.append(make("p","Alcohol package requires a Reception or Dinner session for approval."));
+ if(alcohol.select.value&&!sessions.some(s=>["Reception","Dinner"].includes(s)))root.append(make("p","Alcohol package requires a Reception or Dinner session for approval."));
  const requestsHost=make("section");requestsHost.className="dp-section";root.append(requestsHost,make("p","Special requests are not included automatically and will require planner review."));
  requestsHost.append(make("h3","Special requests / add item"));
  const rows=make("div");rows.className="dp-request-list";requestsHost.append(rows);
@@ -248,6 +244,35 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
   const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true},initial);
+  // Keep the original package editor and approval collector as the only source
+  // of selection state. Mirror its selectors into the saved meal table.
+  const sessionTable=host.closest('[data-doc-section="sessions"]')?.querySelector('table:has([data-event-session-row])');
+  const inlineControls=[];
+  if(sessionTable){
+   const details=make("details"),summary=make("summary","Drinks choices, special requests & package details");details.className="dp-inline-details";details.append(summary);picker.before(details);details.append(picker);
+   const sidebar=picker.querySelector(".dp-premium-side"),layout=picker.querySelector(".dp-premium-layout");
+   const rows=[...sessionTable.querySelectorAll("[data-event-session-row]")];
+   const sources=[...picker.querySelectorAll(".dp-meal-row")];
+   const findRow=name=>sources.find(row=>row.querySelector("strong")?.textContent.trim().toLowerCase()===name);
+   const synchronise=()=>{for(const {control,source} of inlineControls)control.value=source.value;};
+   const mirror=(cell,source,label)=>{const control=source.cloneNode(true);control.value=source.value;control.removeAttribute("name");control.removeAttribute("id");control.setAttribute("aria-label",label);control.disabled=locked;cell.append(control);inlineControls.push({control,source});control.onchange=()=>{source.value=control.value;source.dispatchEvent(new Event("change",{bubbles:true}));synchronise();};};
+   const headers=sessionTable.tHead?.rows[0];
+   if(headers&&headers.cells.length===5){
+    headers.cells[3].textContent="Soft drinks package";const th=make("th","Alcohol package");headers.insertBefore(th,headers.cells[4]);
+    for(const row of rows){
+     const name=row.querySelector('[name="eventSessionName"]')?.value.trim().toLowerCase()||"";
+     const legacy=row.querySelector('[name="eventSessionPack"]'),sourceRow=findRow(name),sourceSelects=sourceRow?[...sourceRow.querySelectorAll("select")]:[];
+     if(legacy)legacy.hidden=true;
+     const alcoholCell=row.insertCell(4);
+     if(sourceSelects[0])mirror(row.cells[3],sourceSelects[0],name+" soft drinks package");else row.cells[3].append(make("small","Save session first"));
+     if(sourceSelects[1])mirror(alcoholCell,sourceSelects[1],name+" alcohol package");else alcoholCell.append(make("small",sourceRow?"Not applicable":"Save session first"));
+     if(sourceRow){const view=make("button","Choices");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{details.open=true;sourceRow.querySelector('button[data-menu-view-only]')?.click();};alcoholCell.append(view);const mealName=row.querySelector('[name="eventSessionName"]');mealName?.addEventListener("input",()=>{const changed=mealName.value.trim().toLowerCase()!==name;for(const {control} of inlineControls.filter(x=>row.contains(x.control)))control.disabled=locked||changed;view.disabled=changed;});}
+    }
+    if(sidebar)sidebar.hidden=true;if(layout)layout.style.gridTemplateColumns="minmax(0,1fr)";
+    picker.addEventListener("change",synchronise);
+    const note=make("small","Reception and Dinner share one alcohol package. Save and approve packages below; newly added or renamed sessions must be saved first.");details.before(note);
+   }
+  }
   host.dataset.packagePending=event.draft&&!approved?"yes":"no";
   const markPending=()=>{host.dataset.packagePending="yes";status.textContent="Package changes not approved";};
   picker.addEventListener("change",markPending);

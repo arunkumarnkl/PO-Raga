@@ -5,7 +5,8 @@ import {mountBasicMenu} from "./menu-basic-workspace.mjs";
 export function mountMenuArchive({call,$,getProfile,can}){
  const basic=mountBasicMenu({call,$,getProfile,can});
  const table=$("ops-menu-archive-rows"),detail=$("ops-menu-archive-detail");
- const status=$("ops-menu-status"),content=$("ops-menu-archive-content");
+ const status=$("ops-menu-status"),content=$("ops-menu-archive-content"),archive=$("ops-menu-archive");
+ const archivePanel=document.createElement("details"),archiveTitle=document.createElement("summary");archiveTitle.textContent="Historical menus · administrator archive";archivePanel.className="ops-work-panel";status.before(archivePanel);archivePanel.append(archiveTitle,status,archive);
  const elt=(tag,value)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=String(value);return e;};
  let current=[],busy=false;
  const allowed=()=>{const user=getProfile();return user&&can(user,"menuAdmin","view");};
@@ -90,5 +91,5 @@ export function mountMenuArchive({call,$,getProfile,can}){
  }
  $("ops-menu-archive-filter").addEventListener("change",refresh);
  $("ops-menu-archive-refresh").addEventListener("click",refresh);
- return {open:()=>{const admin=allowed();$("ops-menu-archive").hidden=!admin;$("ops-menu-status").hidden=!admin;$("ops-menu-master-open").hidden=!admin;$("menu-workspace").querySelector(".ops-menu-original-entry").hidden=true;return Promise.all([admin?refresh():Promise.resolve(),basic.refresh()]);}};
+ return {open:()=>{const admin=allowed();archivePanel.hidden=!admin;archivePanel.open=false;$("ops-menu-archive").hidden=!admin;$("ops-menu-status").hidden=!admin;$("ops-menu-master-open").hidden=!admin;$("menu-workspace").querySelector(".ops-menu-original-entry").hidden=true;return Promise.all([admin?refresh():Promise.resolve(),basic.refresh()]);}};
 }

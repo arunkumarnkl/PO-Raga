@@ -480,22 +480,24 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"2 suggested",exact:true}).waitFor();
  await page.locator('[data-op="staffing"]').click();
  assert.match(await page.locator("#drawer-title").innerText(),/Staffing Planner/);
- await agency.locator('[data-staff-suggestion="bar"]').getByText("— / — / 2",{exact:true}).waitFor();
+ await agency.locator('[data-staff-suggestion="bar"]').getByText("Suggested demand: 2",{exact:true}).waitFor();
  const barCount=agency.getByLabel("Bar Staff required",{exact:true});
  assert.equal(await barCount.inputValue(),"");
  assert.equal(await agency.getByRole("button",{name:"Use and confirm Bar Staff count",exact:true}).count(),0);
+ await barCount.locator("xpath=ancestor::details").locator("summary").click();
  await barCount.fill("5");
- await agency.getByLabel("Bar Staff role agency",{exact:true}).selectOption({label:"Example Agency"});
+ await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator("[data-staff-tab]").count(),0,"No separate staffing tabs");
  await agency.getByRole("button",{name:"+ Add bar shift",exact:true}).click();
  assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"00:05");
  await agency.getByLabel("Bar Staff opening",{exact:true}).fill("20:00");
  await agency.getByLabel("Bar Staff closing",{exact:true}).fill("00:00");
- await agency.getByLabel("Bar Staff shift agency",{exact:true}).selectOption({label:"Example Agency"});
+ await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator(".staff-live-table-wrap").first().locator(".staff-live-table").count(),1,"All staffing allocation rows use one table");
- assert.equal(await agency.locator(".staff-live-table th").filter({hasText:"Suggested B / L / D"}).count(),1);
+ assert.equal(await agency.locator(".staff-live-table th").filter({hasText:"Suggested B / L / D"}).count(),0);
+ assert.equal(await agency.locator(".staff-live-table").first().getByRole("columnheader",{name:"Staff",exact:true}).count(),1);
  assert.equal(await agency.locator('select[name="allocationRole"]').count(),0,"First shift activates the existing primary allocation");
- assert.equal(await agency.getByLabel("Bar Staff shift agency",{exact:true}).count(),1);
+ assert.equal(await agency.getByLabel("Bar Staff agency",{exact:true}).count(),1);
  assert.equal(await agency.getByLabel("Bartender required",{exact:true}).count(),0);
  assert.equal(await agency.locator(".staff-group-heading").count(),3);
  assert.equal(await agency.getByRole("button",{name:"+ Add Chef",exact:true}).count(),0,"Chef assignments belong to Kitchen Staffing");
@@ -559,7 +561,8 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"Back to Planning Sheet",exact:true}).click();
  await openPurchaseTab(page,"open-cclg");
  // Unified purchase navigation opens the PO queue. Explicitly start a standalone CCLG order.
- const standaloneCCLG=page.locator('#planning-host .ops-queue-profiles [data-op="new-cclg"][data-id="CCLG"]');
+ await expandStandalonePO(page);
+ const standaloneCCLG=page.locator('#planning-host .standalone-po-menu [data-op="new-cclg"][data-id="CCLG"]');
  await standaloneCCLG.waitFor({state:"visible"});
  await standaloneCCLG.click();
  await agency.getByRole("heading",{name:"New CCLG PO",exact:true}).waitFor();
@@ -672,20 +675,27 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.getByLabel("Warehouse quantity for Still Water",{exact:true}).inputValue(),"1");
  await agency.getByRole("button",{name:"Save allocation to PO",exact:true}).click();
  await page.getByText("PO "+plannedOrder.number+" updated to revision 3.",{exact:true}).waitFor();
- assert.match(await page.locator("#screen").innerText(),/Supplier · 1 case.*Warehouse · 1 case/s);
+ assert.match(await page.locator("#screen").innerText(),/Supplier · 1 case.*Raga-Unit · 1 case/s);
  await page.evaluate(()=>{window.print=()=>{};});
  await page.getByRole("button",{name:"Print PO",exact:true}).click();
  const printed=await page.locator("#print-area").textContent();
- assert.match(printed,/Revision 3/);assert.match(printed,/Warehouse \/ Unit/);
+ assert.match(printed,/Revision 3/);assert.match(printed,/Raga-Unit/);assert.match(printed,/Champers/);
  await page.getByRole("button",{name:"Print order-to-Unit shortages",exact:true}).click();
  await page.getByText("No Unit shortages for this period.",{exact:true}).waitFor();
+}
+async function expandStandalonePO(page){
+ const menu=page.locator('#planning-host .standalone-po-menu');
+ await menu.waitFor({state:"visible"});
+ if(await menu.getAttribute("open")===null)await menu.locator("summary").click();
+ assert.notEqual(await menu.getAttribute("open"),null,"Standalone PO dropdown expands");
 }
 async function openPurchaseTab(page,target){
  await page.locator('.ops-side-nav [data-ops-target="open-purchase-group"]').click();
  await page.locator('[data-workspace-target="'+target+'"]').click();
  if(target==="open-po"){
   // The current Drinks PO navigation opens the event/standalone queue, not a blank calculator.
-  const standalone=page.locator('#planning-host [data-op="new-standalone-drinks"]');
+  await expandStandalonePO(page);
+  const standalone=page.locator('#planning-host .standalone-po-menu [data-op="new-standalone-drinks"]');
   await standalone.waitFor({state:"visible"});
   await standalone.click();
   await page.locator("#po-workspace").waitFor({state:"visible"});

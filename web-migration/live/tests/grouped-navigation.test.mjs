@@ -40,7 +40,7 @@ test("Menu Card contains presentation tabs only; Print Studio has an independent
  assert.doesNotMatch(html,/data-ops-target="open-menu-studio"/);
  assert.match(app,/basicMenuAccess\(profile,can,location\.origin\)/);
  assert.match(app,/side\.hidden=\$\("open-menu-studio"\)\.hidden/);
- assert.match(app,/showTool\("menu-workspace"\);menuArchive\.open\(\)/);
+ assert.match(app,/showTool\("menu-workspace"\);\$\("ops-menu-design-workspace"\)\.hidden=!linkedMenuAccess\(signedIn,can,location\.origin\);menuArchive\.open\(\)/);
  assert.match(app,/recipeWorkspaceView="food"/);
  assert.match(app,/recipeWorkspaceView="drinks"/);
  assert.match(dashboard,/module==="menuGroup"/);

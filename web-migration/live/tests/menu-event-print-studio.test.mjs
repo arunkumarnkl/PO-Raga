@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadPrintEvent,printPresentationDraft,launchEventPrint} from '../public/menu-linked-library.mjs';
+import {loadPrintEvent,printPresentationDraft,launchEventPrint,launchEventMenuCreation} from '../public/menu-linked-library.mjs';
 import {makeRendererPreviewPackage} from '../public/menu-renderer-preview-package.mjs';
 const snapshot={format:'ragasaan-event-v2',name:'Test event',sessions:[{id:'lunch',name:'Lunch',time:'12:00',serviceMode:'Buffet'}],items:[{id:'dish1',name:'Paneer Tikka',sessionId:'lunch',menuCourse:'Other',dietaryType:'vegetarian',allergens:['Milk'],mayContain:['Mustard']}]};
 const handoff={readyForDesignerDraft:true,printApproval:false,issues:[],source:{saved:true,revision:21},snapshot};
@@ -15,7 +15,32 @@ test('Locked incomplete approvals cannot be edited; final approval is immutable 
 test('Opening must stop when the selection or saved revision changes',async()=>{await assert.rejects(launchEventPrint({call:async()=>saved,id:'e1',w:{},active:()=>false}),/selection changed/);let n=0;await assert.rejects(launchEventPrint({id:'e1',w:{},call:async()=>++n===1?saved:{...saved,revision:3},open:load=>load()}),/Saved menu changed/);});
 
 import {readFileSync} from 'node:fs';
-test('Dedicated permission-gated top-level navigation and styling-first original renderer remain separate from event builder',()=>{const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');const html=read('../public/index.html'),app=read('../public/app.mjs'),dash=read('../public/operations-dashboard.mjs'),ops=read('../public/operations-workspaces.mjs'),bridge=read('../../../scripts/menu-renderer-lab-bridge.mjs');assert.match(html,/data-ops-target="open-event-print-studio"/);assert.match(html,/id="ops-event-print-workspace" hidden/);assert.match(app,/showTool\("ops-event-print-workspace"\)/);assert.match(dash,/if\(module==="printStudio"\)return linkedMenuAccess/);assert.match(ops,/menuBuildOnly:true/);assert.match(bridge,/if\(printStudio\)\{/);assert.match(bridge,/workSelect\('style'\)/);assert.match(bridge,/workBuild.hidden=workSummary.hidden=printStudio/);assert.match(bridge,/workStyle.hidden=workPrint.hidden=menuBuildOnly/);});
+test('Dedicated permission-gated top-level navigation and dedicated creation and styling remain separate from Event Sheet',()=>{const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');const html=read('../public/index.html'),app=read('../public/app.mjs'),dash=read('../public/operations-dashboard.mjs'),ops=read('../public/operations-workspaces.mjs'),bridge=read('../../../scripts/menu-renderer-lab-bridge.mjs');assert.match(html,/data-ops-target="open-event-print-studio"/);assert.match(html,/id="ops-event-print-workspace" hidden/);assert.match(app,/showTool\("ops-event-print-workspace"\)/);assert.match(dash,/if\(module==="printStudio"\)return linkedMenuAccess/);const library=read('../public/menu-linked-library.mjs');assert.match(library,/menuBuildOnly:true/);assert.doesNotMatch(ops,/openIntegratedRenderer/);assert.match(library,/Menu Creation/);assert.match(library,/Independent menus/);assert.match(bridge,/if\(printStudio\)\{/);assert.match(bridge,/workSelect\('style'\)/);assert.match(bridge,/workBuild\.hidden=printStudio;/);assert.match(bridge,/workSummary\.hidden=printStudio\|\|menuBuildOnly;/);assert.match(bridge,/workStyle.hidden=workPrint.hidden=menuBuildOnly/);});
 
 
-test('Print Studio excludes summary and Event Sheet hosts the original renderer in read-only mode',()=>{const bridge=readFileSync(new URL('../../../scripts/menu-renderer-lab-bridge.mjs',import.meta.url),'utf8');const ws=readFileSync(new URL('../public/operations-workspaces.mjs',import.meta.url),'utf8');const direct=readFileSync(new URL('../public/menu-renderer-direct.mjs',import.meta.url),'utf8');assert.match(bridge,/summaryOption\.remove\(\)/);assert.match(bridge,/querySelector\('option\[value="summary"\]'\)\?\.remove\(\)/);assert.match(ws,/mount:native,summaryOnly:true/);assert.match(direct,/options\.summaryOnly===true\)\&\&save!==null/);});
+test('Print Studio excludes summary and Event Sheet uses read-only markup without a renderer',()=>{const bridge=readFileSync(new URL('../../../scripts/menu-renderer-lab-bridge.mjs',import.meta.url),'utf8');const ws=readFileSync(new URL('../public/operations-workspaces.mjs',import.meta.url),'utf8');const direct=readFileSync(new URL('../public/menu-renderer-direct.mjs',import.meta.url),'utf8');assert.match(bridge,/summaryOption\.remove\(\)/);assert.match(bridge,/querySelector\('option\[value="summary"\]'\)\?\.remove\(\)/);assert.match(ws,/region\.innerHTML=eventMenuSummaryMarkup\(display,revision,id\)/);assert.doesNotMatch(ws,/mount:native,summaryOnly:true/);assert.doesNotMatch(ws,/Menu & Label Print Studio/);assert.match(direct,/options\.summaryOnly===true\)\&\&save!==null/);});
+
+test('Dedicated creation saves valid menu changes with exact revisions and synchronises itinerary',async()=>{
+ const writes=[];let latest=structuredClone(saved);
+ const call=async(p,m,b)=>{
+  if(m==='POST'){writes.push(b);latest={...latest,revision:latest.revision+1,sourceRevision:latest.sourceRevision+1,saved:{...b.draft,sourceRevision:latest.sourceRevision+1}};return {ok:true,revision:latest.revision,sourceRevision:latest.sourceRevision,itinerarySynced:true};}
+  return p.includes('designer-handoff')?handoff:latest;
+ };
+ await launchEventMenuCreation({call,id:'e1',w:{},open:async(load,w,save,opts)=>{
+  assert.equal(opts.menuBuildOnly,true);const draft=await load();
+  assert.equal(draft.liveSave,true);assert.equal(draft.draftRevision,2);
+  const input=structuredClone(draft.savedDraft);input.snapshot.sessions[0].time='12:30';
+  const first=await save(input,2);assert.equal(first.sourceRevision,22);
+  await assert.rejects(save(input,2),/Menu changed/);
+  const next={...input,sourceRevision:22};await save(next,3);
+ }});
+ assert.equal(writes.length,2);assert.deepEqual(writes.map(x=>[x.sourceRevision,x.expectedRevision,x.syncItinerary]),[[21,2,true],[22,3,true]]);
+});
+test('Dedicated creation never opens a locked event or silently replaces a stale menu',async()=>{
+ let opened=0;
+ await assert.rejects(launchEventMenuCreation({call:async()=>({...saved,locked:true}),id:'e1',w:{},open:()=>{opened++;}}),/editable Event Sheet/);
+ const stale={...saved,sourceRevision:22,stale:true,saved:null,previousDraft:base};
+ const call=async p=>p.includes('designer-handoff')?{...handoff,source:{saved:true,revision:22}}:stale;
+ assert.equal(await launchEventMenuCreation({call,id:'e1',w:{confirm:()=>false},open:()=>{opened++;}}),false);
+ assert.equal(opened,0);
+});

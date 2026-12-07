@@ -88,8 +88,18 @@ export function buildDesignerDraft(handoff,masters){
  }
  for(const row of rows)if(!seen.has(key(row.session)))issue('MENU_SESSION_NOT_IN_PLANNING',{session:row.session});
  if(!source.saved)issue('SAVE_EVENT_SHEET_FIRST',{});
+ // A new saved Event Sheet with no dishes may start the builder, but is not
+ // a valid renderer preview or a released menu until dishes have been saved.
+ const initialSnapshot=source.saved&&source.status==='Draft'&&issues.length===0&&rows.every(r=>!r.dishes?.length)&&meals.length<=50?(()=>{
+  const initial=meals.filter(m=>key(m.name)!=='reception').map((m,i)=>{
+   const name=str(m.name),matching=rows.filter(r=>key(r.session)===key(name)),mode=styles.get(key(matching[0]?.servingType||m.style))|| (key(name)==='dinner'?'Plated Service':'Buffet');
+   const time=str(matching.find(r=>r.time)?.time||m.time||m.start);
+   return {id:'initial-meal-'+(i+1),name,serviceMode:mode,time:/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)?time:'',courseTimes:{},courseServices:{},formatSelection:[]};
+  });
+  return initial.length?{format:'ragasaan-event-v2',name:event.title||event.no,title:event.title||'',date:event.date,venue:event.venue,partyNo:'',planningEventNo:str(event.no),includeClientSummary:false,sessions:initial,items:[],pageTextSizes:[]}:null;
+ })():null;
  if(!sessions.length)issue('NO_SUPPORTED_MEALS',{});
  if(!items.length)issue('NO_MATCHED_DISHES',{});
  if(sessions.length>50||items.length>5000)issue('MENU_PREVIEW_LIMIT_EXCEEDED',{});
- return {ok:true,readyForDesignerDraft:issues.length===0,printApproval:false,issues,excludedSessions,mappingNotes,source,personalisation:{brideName:menu.brideName,groomName:menu.groomName,welcomeNote:menu.welcomeNote,logoUrl:menu.logoUrl,printWording:menu.printWording,specialRequests:menu.specialRequests},snapshot:issues.length?null:{format:'ragasaan-event-v2',name:event.title||event.no,title:event.title||'',date:event.date,venue:event.venue,partyNo:'',planningEventNo:str(event.no),includeClientSummary:false,sessions,items,pageTextSizes:[]}};
+ return {ok:true,readyForDesignerDraft:issues.length===0,printApproval:false,issues,excludedSessions,mappingNotes,source,...(initialSnapshot?{initialSnapshot}:{}),personalisation:{brideName:menu.brideName,groomName:menu.groomName,welcomeNote:menu.welcomeNote,logoUrl:menu.logoUrl,printWording:menu.printWording,specialRequests:menu.specialRequests},snapshot:issues.length?null:{format:'ragasaan-event-v2',name:event.title||event.no,title:event.title||'',date:event.date,venue:event.venue,partyNo:'',planningEventNo:str(event.no),includeClientSummary:false,sessions,items,pageTextSizes:[]}};
 }

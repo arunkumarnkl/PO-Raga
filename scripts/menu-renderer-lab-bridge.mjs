@@ -8,6 +8,7 @@ const $=id=>document.getElementById(id);
 const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-output');
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
 let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
+let liveSave=false,liveTimer=null,liveFingerprint="",liveFailed=false;
 let hostWelcomeNote=null;
 let workspaceMode='',printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false,workingPrintReady=false,clientPreview=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
@@ -64,7 +65,7 @@ details.addEventListener('click',()=>{selector.value='summary';draw();});
 let dishCatalogue=[],catalogueExcluded=0;
 const builder=document.createElement('section');builder.id='lab-dish-builder';
 const heading=document.createElement('h3');heading.textContent='Build event menu';builder.append(heading);
-const hint=document.createElement('p');hint.textContent='Choose a meal, confirm its time and serving type, then select a course and search dishes.';builder.append(hint);
+const hint=document.createElement('p');hint.textContent='Select a meal, choose serving style and course, then add dishes from the master.';builder.append(hint);
 const field=(label,control)=>{const wrap=document.createElement('label');wrap.className='lab-quick-field';const name=document.createElement('span');name.textContent=label;control.setAttribute('aria-label',label);wrap.append(name,control);builder.append(wrap);return control;};
 const mealPick=field('Meal / section',document.createElement('select')),coursePick=field('Course',document.createElement('select')),servicePick=field('Course service',document.createElement('select'));
 const dishSearch=field('Search dishes',document.createElement('input'));dishSearch.type='search';dishSearch.placeholder='Dish, category or subcategory';
@@ -80,19 +81,19 @@ function refreshBulkRows(){
  for(const item of eventRecords){const row=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selectedItems.has(item.eventUid);check.onchange=()=>{if(check.checked)selectedItems.add(item.eventUid);else selectedItems.delete(item.eventUid);};row.append(check,document.createTextNode(' '+item.name+' · '+(eventSessions.find(m=>m.id===item.sessionId)?.name||'')+' · '+item.menuCourse+(item.printCategory?' · '+item.printCategory:'')));selectedRows.append(row);}
 }
 selectAll.onclick=()=>{eventRecords.forEach(i=>selectedItems.add(i.eventUid));refreshBulkRows();};clearAll.onclick=()=>{selectedItems.clear();refreshBulkRows();};
-function applyBulk(move){if(!active||!editing||linkedRevision===null||printReviewOnly)return;try{const meal=move?baseMeal():null;if(move&&!mealReady(meal))throw Error('Complete the destination meal session, time and serving type before moving dishes');eventRecords=bulkMenuItems(eventRecords,[...selectedItems],meal,coursePick.value,move?undefined:bulkLabel.value);selectedItems.clear();onEventRecordsChanged();draw();refreshBuilder();count.textContent='Selected dishes updated. Save linked draft to retain the changes.';}catch(e){count.textContent=e.message;}}
+function applyBulk(move){if(!active||!editing||linkedRevision===null||printReviewOnly)return;try{const meal=move?baseMeal():null;if(move&&!mealReady(meal))throw Error('Choose the destination meal session and serving style before moving dishes');eventRecords=bulkMenuItems(eventRecords,[...selectedItems],meal,coursePick.value,move?undefined:bulkLabel.value);selectedItems.clear();onEventRecordsChanged();draw();refreshBuilder();count.textContent='Selected dishes updated. Save linked draft to retain the changes.';}catch(e){count.textContent=e.message;}}
 bulkMove.onclick=()=>applyBulk(true);bulkHeading.onclick=()=>applyBulk(false);
 const fill=(select,rows,selected=select.value)=>{select.replaceChildren();for(const [id,label] of rows){const opt=document.createElement('option');opt.value=id;opt.textContent=label;select.append(opt);}if(rows.some(row=>row[0]===selected))select.value=selected;};
 const baseMeal=()=>active?.snapshot.sessions.find(s=>s.id===mealPick.value);
-const mealReady=meal=>!!meal?.id&&!!meal?.name?.trim()&&!!meal?.serviceMode&&/^([01]\d|2[0-3]):[0-5]\d$/.test(eventSessions.find(m=>m.id===meal.id)?.time||meal.time||'');
+const mealReady=meal=>!!meal?.id&&!!meal?.name?.trim()&&!!meal?.serviceMode;
 const setupMessage=document.createElement('p');setupMessage.className='lab-meal-required';setupMessage.setAttribute('role','status');
 const setupButton=button('Set meal time & serving type');setupButton.className='lab-meal-required-button';
 mealPick.closest('label').after(setupMessage,setupButton);
 setupButton.onclick=()=>{if(!active||!baseMeal())return;manageMeal.value=mealPick.value;refreshMealControls();mealBox.open=true;mealBox.scrollIntoView({block:'nearest'});mealTime.focus();};
 function updateMealGate(){
  const meal=baseMeal(),ready=mealReady(meal);
- setupMessage.textContent=ready?meal.name+' · '+(eventSessions.find(m=>m.id===meal.id)?.time||meal.time)+' · '+meal.serviceMode:'Meal session, meal time and serving type are required before selecting dishes.';
- setupButton.textContent=ready?'Edit meal details':'Set meal time & serving type';
+ setupMessage.textContent=ready?meal.name+' · '+(eventSessions.find(m=>m.id===meal.id)?.time||meal.time||'Time not set')+' · '+meal.serviceMode:'Choose a meal and serving style.';
+ setupButton.textContent='Meal timing / stations';
  dishSearch.disabled=!ready;dishPick.disabled=!ready;
  resultList.hidden=!ready;
  if(!ready)addDish.disabled=true;
@@ -103,36 +104,90 @@ const mealChips=document.createElement('div'),courseChips=document.createElement
 mealChips.className=courseChips.className='lab-chip-row';mealChips.setAttribute('role','group');mealChips.setAttribute('aria-label','Meal sections');courseChips.setAttribute('role','group');courseChips.setAttribute('aria-label','Courses and stations');
 mealPick.closest('label').after(mealChips);coursePick.closest('label').after(courseChips);
 mealPick.closest('label').hidden=true;coursePick.closest('label').hidden=true;dishPick.closest('label').hidden=true;addDish.hidden=true;
-const resultList=document.createElement('div');resultList.className='lab-search-results';resultList.setAttribute('aria-label','Matching master dishes');dishPick.closest('label').after(resultList);
+const resultList=document.createElement('div');resultList.className='lab-search-results';resultList.setAttribute('aria-label','Matching master dishes');
+const mealStyle=document.createElement('select');mealStyle.setAttribute('aria-label','Meal serving style');
+const styleRow=document.createElement('label');styleRow.className='lab-quick-field';styleRow.append('Serving style',mealStyle);
+mealChips.after(styleRow,setupMessage,setupButton,courseChips);
+const serviceBar=document.createElement('div');serviceBar.className='lab-course-service';courseChips.after(serviceBar);serviceBar.append(servicePick.closest('label'),applyService);
+const columns=document.createElement('div');columns.className='lab-menu-columns';
+const masterPane=document.createElement('section'),chosenPane=document.createElement('section');masterPane.className=chosenPane.className='lab-menu-pane';
+const masterTitle=document.createElement('h3'),chosenTitle=document.createElement('h3');masterTitle.textContent='Dish Master';chosenTitle.textContent='Selected menu';
+const categoryFilter=document.createElement('select');categoryFilter.setAttribute('aria-label','Dish category filter');
+const subcategoryFilter=document.createElement('select');subcategoryFilter.setAttribute('aria-label','Dish subcategory filter');
+const selectedCourseRows=document.createElement('div');selectedCourseRows.className='lab-selected-course';selectedCourseRows.setAttribute('aria-label','Selected course dishes');
+masterPane.append(masterTitle,dishSearch.closest('label'),categoryFilter,subcategoryFilter,resultList,count);chosenPane.append(chosenTitle,selectedCourseRows);columns.append(masterPane,chosenPane);builder.insertBefore(columns,bulk);
+bulkTitle.textContent='More options · move dishes / printed headings';
+const filterState=new Map();let lastFilterKey='';
+const filterKey=()=>JSON.stringify([mealPick.value,baseMeal()?.serviceMode,coursePick.value,baseMeal()?.courseServices?.[coursePick.value]||'']);
+const groupName=d=>d.category||'Uncategorised';
+const grouped=items=>{const groups=new Map();for(const d of items){const key=groupName(d);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}return groups;};
+function categoryHeading(parent,name){const h=document.createElement('h4');h.className='lab-category-heading';h.textContent=name;parent.append(h);}
+function activeCourseItems(){return eventRecords.filter(i=>i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);}
+function refreshSelectedCourse(){
+ const items=activeCourseItems();chosenTitle.textContent='Selected menu · '+items.length;selectedCourseRows.replaceChildren();
+ if(!items.length){const p=document.createElement('p');p.textContent='Add dishes from the master.';selectedCourseRows.append(p);return;}
+ for(const [category,rows] of grouped(items)){categoryHeading(selectedCourseRows,category);for(const item of rows){
+ const row=document.createElement('div');row.className='lab-search-item';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=item.name;const meta=document.createElement('small');meta.textContent=item.subcategory||'';info.append(name,meta);
+ row.draggable=true;row.addEventListener('dragstart',e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',item.eventUid);});row.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';});row.addEventListener('drop',e=>{e.preventDefault();if(!editing||linkedRevision===null||printReviewOnly)return;const from=e.dataTransfer.getData('text/plain');if(from===item.eventUid||!rows.some(x=>x.eventUid===from))return;eventRecords=reorderPrintItems(eventRecords,from,item.eventUid);onEventRecordsChanged();draw();refreshBuilder();});
+ const index=rows.indexOf(item);for(const [label,offset] of [['↑',-1],['↓',1]]){const move=button(label);move.setAttribute('aria-label',(offset<0?'Move up ':'Move down ')+item.name);move.disabled=!rows[index+offset];move.onclick=()=>{if(!editing||linkedRevision===null||printReviewOnly)return;eventRecords=reorderPrintItems(eventRecords,item.eventUid,rows[index+offset].eventUid);onEventRecordsChanged();draw();refreshBuilder();};row.append(move);}
+ const remove=button('×');remove.setAttribute('aria-label','Remove '+item.name);remove.onclick=()=>{if(!editing||linkedRevision===null||printReviewOnly)return;removeEventRecord(item.eventUid);draw();refreshBuilder();};row.prepend(info);row.append(remove);selectedCourseRows.append(row);
+ }}
+}
+const namedCourses=['Starter','Main Course','Dessert'];
+const mealStyleValue=meal=>meal?.serviceMode==='Plated Service'&&namedCourses.every(c=>meal.courseServices?.[c]==='Buffet')?'course-buffet':meal?.serviceMode||'';
+mealStyle.addEventListener('change',()=>{
+ const meal=baseMeal();if(!meal||!editing||linkedRevision===null)return;const desired=mealStyle.value,prior=mealStyleValue(meal);
+ if(desired===prior)return;
+ if(eventRecords.some(i=>i.sessionId===meal.id)){count.textContent='Existing dishes retained. Change individual course service, or move the dishes before changing the meal structure.';mealStyle.value=prior;return;}
+ manageMeal.value=meal.id;refreshMealControls();mealMode.value=desired==='course-buffet'?'Plated Service':desired;
+ if(!editStructure('edit-meal')){count.textContent=mealNote.textContent;mealStyle.value=prior;return;}
+ const updated=baseMeal(),native=eventSessions.find(m=>m.id===updated?.id);
+ if(updated?.serviceMode==='Plated Service'&&native){
+ for(const c of namedCourses){const next=builderCourseService(updated,c,desired==='course-buffet'?'Buffet':'Plated Service');updated.courseServices=next.courseServices;native.courseServices={...next.courseServices};}
+ onEventRecordsChanged();draw();refreshBuilder();
+ }
+});
+categoryFilter.addEventListener('change',()=>{subcategoryFilter.value='';updateBuilderSearch();});subcategoryFilter.addEventListener('change',updateBuilderSearch);
 function chips(select,container){
- container.replaceChildren();for(const opt of select.options){const b=button(opt.textContent);b.setAttribute('aria-pressed',String(opt.value===select.value));b.addEventListener('click',()=>{select.value=opt.value;select.dispatchEvent(new Event('change'));});container.append(b);}
+ container.replaceChildren();for(const opt of select.options){const n=eventRecords.filter(i=>select===mealPick?i.sessionId===opt.value:i.sessionId===mealPick.value&&i.menuCourse===opt.value).length;const b=button(opt.textContent+' ('+n+')');b.setAttribute('aria-pressed',String(opt.value===select.value));b.addEventListener('click',()=>{select.value=opt.value;select.dispatchEvent(new Event('change'));});container.append(b);}
 }
 function quickResults(result){
- resultList.replaceChildren();for(const dish of result.items){const row=document.createElement('div');row.className='lab-search-item';const info=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=dish.name;meta.textContent=[dish.category,dish.subcategory,dish.dietaryType==='vegan'?'VG':dish.dietaryType==='vegetarian'?'V':''].filter(Boolean).join(' · ');info.append(name,meta);
- const already=eventRecords.some(i=>i.id===dish.id&&i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);const add=button(already?'Added':'+ Add');add.disabled=already||!mealReady(baseMeal())||!coursePick.value;add.setAttribute('aria-label','Add '+dish.name);add.addEventListener('click',()=>{dishPick.value=dish.id;updateBuilderService();addDish.click();quickResults(result);});row.append(info,add);resultList.append(row);}
+ resultList.replaceChildren();for(const [category,rows] of grouped(result.items)){categoryHeading(resultList,category);for(const dish of rows){const row=document.createElement('div');row.className='lab-search-item';const info=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=dish.name;meta.textContent=[dish.category,dish.subcategory,dish.dietaryType==='vegan'?'VG':dish.dietaryType==='vegetarian'?'V':''].filter(Boolean).join(' · ');info.append(name,meta);
+ const already=eventRecords.some(i=>i.id===dish.id&&i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);const add=button(already?'Added':'+ Add');add.disabled=already||!mealReady(baseMeal())||!coursePick.value;add.setAttribute('aria-label','Add '+dish.name);add.addEventListener('click',()=>{dishPick.value=dish.id;updateBuilderService();addDish.click();});row.append(info,add);resultList.append(row);}}
  if(!result.items.length){const n=document.createElement('p');n.textContent='No matching dishes. Try another name or category.';resultList.append(n);}
 }
 
 function updateBuilderService(){
  const meal=baseMeal(),course=coursePick.value,enabled=meal?.serviceMode==='Plated Service'&&['Starter','Main Course','Dessert'].includes(course);
  fill(servicePick,enabled?['Plated Service','Buffet','Bowl Food','Thali'].map(v=>[v,v]):[[meal?.serviceMode||'',meal?.serviceMode||'Select meal']],enabled?(meal.courseServices?.[course]||'Plated Service'):(meal?.serviceMode||''));
- servicePick.disabled=!enabled;applyService.disabled=!enabled;
+ servicePick.disabled=!enabled;applyService.disabled=!enabled;serviceBar.hidden=!enabled;
  addDish.disabled=!mealReady(meal)||!course||!dishPick.value||!dishCatalogue.length;updateMealGate();
 }
-function updateBuilderCourses(){const meal=baseMeal();fill(coursePick,builderCourses(meal).map(c=>[c,c==='Other'?'General / Buffet Items':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);updateBuilderSearch();}
-function updateBuilderSearch(){const result=searchDraftCatalog(dishCatalogue,dishSearch.value);fill(dishPick,result.items.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')]));count.textContent='Showing '+result.items.length+' of '+result.total+' matching dishes. '+catalogueExcluded+' master records excluded for review.';updateBuilderService();quickResults(result);}
-function refreshBuilder(){if(!active)return;refreshBulkRows();fill(mealPick,active.snapshot.sessions.map(s=>[s.id,s.name]));updateBuilderCourses();updateBuilderSearch();refreshMealControls();refreshPrintPicker();}
+function updateBuilderCourses(){const meal=baseMeal();fill(mealStyle,[['Buffet','Buffet · single menu'],['course-buffet','Buffet · course-wise'],['Plated Service','Plated service / mixed courses'],...['Bowl Food','Thali','Multi Stations','Canapé','Live Station','Other'].map(v=>[v,v])],mealStyleValue(meal));fill(coursePick,builderCourses(meal).slice().sort((a,b)=>{const order=['Canapé','Starter','Main Course','Dessert','Live Station'];return (order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99);}).map(c=>[c,c==='Other'?'Single Menu':c==='Canapé'?'Canapés':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);updateBuilderSearch();}
+function updateBuilderSearch(){
+ const key=filterKey();const stored=filterState.get(key)||{query:'',category:'',subcategory:''};
+ const changed=key!==lastFilterKey;if(changed){dishSearch.value=stored.query;lastFilterKey=key;}
+ const names=[...new Set(dishCatalogue.map(groupName))].sort((a,b)=>a.localeCompare(b));
+ fill(categoryFilter,[['','All categories'],...names.map(x=>[x,x])],changed?stored.category:categoryFilter.value);
+ const pool=dishCatalogue.filter(d=>!categoryFilter.value||groupName(d)===categoryFilter.value);
+ const subs=[...new Set(pool.map(d=>d.subcategory||'').filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ fill(subcategoryFilter,[['','All subcategories'],...subs.map(x=>[x,x])],changed?stored.subcategory:subcategoryFilter.value);
+ filterState.set(key,{query:dishSearch.value,category:categoryFilter.value,subcategory:subcategoryFilter.value});
+ const result=searchDraftCatalog(pool.filter(d=>!subcategoryFilter.value||d.subcategory===subcategoryFilter.value),dishSearch.value);
+ fill(dishPick,result.items.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')]));count.textContent='Showing '+result.items.length+' of '+result.total+' matching dishes. '+catalogueExcluded+' master records excluded for review.';updateBuilderService();quickResults(result);refreshSelectedCourse();
+}
+function refreshBuilder(){if(!active)return;refreshBulkRows();fill(mealPick,active.snapshot.sessions.map(s=>[s.id,s.name]));updateBuilderCourses();refreshMealControls();refreshPrintPicker();}
 mealPick.addEventListener('change',updateBuilderCourses);coursePick.addEventListener('change',()=>{updateBuilderService();chips(coursePick,courseChips);updateBuilderSearch();});dishSearch.addEventListener('input',updateBuilderSearch);dishPick.addEventListener('change',updateBuilderService);
 addDish.addEventListener('click',()=>{
  if(!active||!editing||linkedRevision===null)return;
  try{
   const meal=baseMeal(),native=eventSessions.find(s=>s.id===meal?.id);if(!native)throw Error('Meal section unavailable');
-  if(!mealReady(meal))throw Error('Complete meal session, meal time and serving type before adding dishes.');
+  if(!mealReady(meal))throw Error('Choose a meal session and serving style before adding dishes.');
   const item=createBuilderDish(dishCatalogue,dishPick.value,meal,coursePick.value,eventRecords,eventUid());
   // Preserve the master record for inherited dietary labels, not as an edit.
   if(!state.masterDB.some(x=>x.id===item.id))state.masterDB.push(structuredClone(dishCatalogue.find(x=>x.id===item.id)));
   item.printFormats=sharedFormats(meal,native,item.menuCourse);Object.assign(item,draftPrintPlan(item,meal,item.printFormats));eventRecords.push(item);onEventRecordsChanged();draw();refreshPrintPicker();
-  refreshBulkRows();count.textContent=item.name+' added to '+meal.name+' · '+item.menuCourse+'. Save linked draft to retain it.';
+  refreshBuilder();count.textContent=item.name+' added to '+meal.name+' · '+item.menuCourse+'. Save linked draft to retain it.';
  }catch(error){count.textContent=error.message;}
 });
 applyService.addEventListener('click',()=>{
@@ -144,7 +199,7 @@ applyService.addEventListener('click',()=>{
   // defaults remain excluded from the V3 save contract.
   meal.courseServices=next.courseServices;native.courseServices={...(native.courseServices||{}),...next.courseServices};
   for(const item of eventRecords.filter(i=>i.sessionId===meal.id&&i.menuCourse===coursePick.value))Object.assign(item,draftPrintPlan(item,meal,sharedFormats(meal,native,item.menuCourse)));
-  onEventRecordsChanged();draw();refreshPrintPicker();count.textContent=coursePick.value+' service updated; original print defaults reapplied for this course. Save linked draft to retain it.';
+  onEventRecordsChanged();draw();refreshBuilder();count.textContent=coursePick.value+' service updated; original print defaults reapplied for this course. Save linked draft to retain it.';
  }catch(error){count.textContent=error.message;}
 });
 
@@ -156,21 +211,21 @@ function workSelect(view){
  if(!active||linkedRevision===null)return;
  if(workspaceMode==='style'&&view!=='style'||workspaceMode==='print'&&view!=='print')return;
  if(printStudio&&!['style','print'].includes(view))return;
- if(menuBuildOnly&&!['build','summary'].includes(view))return;
+ if(menuBuildOnly&&view!=='build')return;
  workView=view;editing=view!=='summary';
  selector.value=(view==='style'||(printStudio&&view==='print'))?lastFormat:'summary';if(view==='style'&&selector.value==='summary')selector.value='a4';
  draw();if(view==='print'){printBox.open=true;if(!printStudio)printBox.scrollIntoView({block:'nearest'});}
  if(view==='build'){editor.scrollTop=0;if(mealReady(baseMeal()))dishSearch.focus();else setupButton.focus();}
 }
 for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.addEventListener('click',()=>workSelect(view));
-function syncWorkTabs(){workTabs.hidden=linkedRevision===null||workspaceMode==='style'||workspaceMode==='print';workBuild.hidden=workSummary.hidden=printStudio;workStyle.hidden=workPrint.hidden=menuBuildOnly;for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.setAttribute('aria-pressed',String(workView===view));}
+function syncWorkTabs(){workTabs.hidden=linkedRevision===null||workspaceMode==='style'||workspaceMode==='print';workBuild.hidden=printStudio;workSummary.hidden=printStudio||menuBuildOnly;workStyle.hidden=workPrint.hidden=menuBuildOnly;for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.setAttribute('aria-pressed',String(workView===view));}
 
 // Compact meal, buffet station and print planning controls. No native modal
 // prompts are needed in the isolated frame.
 const mealBox=document.createElement('details');mealBox.id='lab-meal-structure';
 const mealTitle=document.createElement('summary');mealTitle.textContent='Meal & station management';mealBox.append(mealTitle);builder.after(mealBox);
 const labelled=(container,label,type)=>{const row=document.createElement('label');row.className='lab-quick-field';const name=document.createElement('span');name.textContent=label;const control=document.createElement(type==='select'?'select':'input');if(type!=='select')control.type=type;control.setAttribute('aria-label',label);row.append(name,control);container.append(row);return control;};
-const manageMeal=labelled(mealBox,'Meal to manage','select'),mealName=labelled(mealBox,'Meal / live station name','text'),mealTime=labelled(mealBox,'Meal time','time'),mealMode=labelled(mealBox,'Serving style','select');mealName.maxLength=100;mealName.required=mealTime.required=mealMode.required=true;
+const manageMeal=labelled(mealBox,'Meal to manage','select'),mealName=labelled(mealBox,'Meal / live station name','text'),mealTime=labelled(mealBox,'Meal time','time'),mealMode=labelled(mealBox,'Serving style','select');mealName.maxLength=100;mealName.required=mealMode.required=true;
 fill(mealMode,['Buffet','Thali','Multi Stations','Plated Service','Bowl Food','Canapé','Live Station','Other'].map(x=>[x,x]));
 const mealActions=document.createElement('div');mealActions.className='lab-action-row';const newMeal=button('Add new meal'),editMeal=button('Update meal'),removeMeal=button('Remove empty meal');mealActions.append(newMeal,editMeal,removeMeal);mealBox.append(mealActions);
 const stationBox=document.createElement('div');stationBox.id='lab-stations';mealBox.append(stationBox);
@@ -193,7 +248,7 @@ function editStructure(type){
  if(!active||!editing||linkedRevision===null)return;
  try{
   const station=type.endsWith('station'),adding=type.startsWith('add-');const id=adding?eventUid():station?stationPick.value:manageMeal.value;
-  if(['add-meal','edit-meal'].includes(type)&&(!mealName.value.trim()||!mealMode.value||!/^([01]\d|2[0-3]):[0-5]\d$/.test(mealTime.value)))throw Error('Enter meal session, meal time and serving type before continuing.');
+  if(['add-meal','edit-meal'].includes(type)&&(!mealName.value.trim()||!mealMode.value||mealTime.value&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(mealTime.value)))throw Error('Enter meal session and serving type, and a valid time if available.');
   const result=changeDraftMeal(active,eventSnapshot(),state.designs,{type,id,mealId:manageMeal.value,name:station?stationName.value:mealName.value,mode:mealMode.value,time:mealTime.value});
   active.snapshot=structuredClone(result.snapshot);eventSessions=structuredClone(result.snapshot.sessions);if(type==='add-meal')manageMeal.value=id;
   if(!eventSessions.some(m=>m.id===currentBuilderSession))currentBuilderSession=eventSessions[0].id;
@@ -242,12 +297,30 @@ const dateToggle=document.createElement('input');dateToggle.type='checkbox';cons
 const welcomeLabel=document.createElement('label');welcomeLabel.textContent='Welcome / host note (print only)';const welcomeInput=document.createElement('textarea');welcomeInput.maxLength=1800;welcomeInput.rows=2;welcomeLabel.append(welcomeInput);const welcomeReset=button('Use Event Sheet note');printFields.append(welcomeLabel,welcomeReset);
 welcomeInput.addEventListener('change',()=>{if(!canEditCanvas()||selector.value!=='half-a4')return;Object.assign(state.designs['half-a4'],{clientWelcomeMessage:welcomeInput.value,printWelcomeOverride:true});draw();});
 welcomeReset.addEventListener('click',()=>{if(!canEditCanvas())return;delete state.designs['half-a4'].printWelcomeOverride;draw();});
+const venueDateBox=document.createElement('details');venueDateBox.className='lab-venue-date';const venueDateTitle=document.createElement('summary');venueDateTitle.textContent='Venue & date · print only';venueDateBox.append(venueDateTitle);printFields.append(venueDateBox);
+const headingFields=[];
+for(const kind of ['Venue','Date']){
+ const cap=document.createElement('h4');cap.textContent=kind;venueDateBox.append(cap);
+ const showKey='showEvent'+kind,show=labelled(venueDateBox,'Show '+kind.toLowerCase(),'checkbox');headingFields.push({input:show,key:showKey,type:'checkbox'});
+ const wording=labelled(venueDateBox,'Printed '+kind.toLowerCase(),'text');wording.maxLength=180;headingFields.push({input:wording,key:'print'+kind,type:'text'});
+ const fontPick=labelled(venueDateBox,kind+' font','select');fill(fontPick,[['','Follow theme'],['font-serif','Serif'],['font-cormorant','Cormorant'],['font-script','Script'],['font-montserrat','Montserrat'],['font-sans','Sans']]);headingFields.push({input:fontPick,key:'print'+kind+'Font',type:'select'});
+ const size=labelled(venueDateBox,kind+' size','number');size.min='10';size.max='72';size.placeholder='Theme';headingFields.push({input:size,key:'print'+kind+'Size',type:'number'});
+ const colour=labelled(venueDateBox,kind+' colour','text');colour.placeholder='Theme / #123456';colour.maxLength=7;headingFields.push({input:colour,key:'print'+kind+'Color',type:'text'});
+ const align=labelled(venueDateBox,kind+' alignment','select');fill(align,[['','Default'],['left','Left'],['center','Centre'],['right','Right']]);headingFields.push({input:align,key:'print'+kind+'Align',type:'select'});
+}
+for(const {input,key,type} of headingFields)input.addEventListener('change',()=>{
+ if(!canEditCanvas()||selector.value!=='half-a4')return;
+ const d=state.designs['half-a4'];const value=type==='checkbox'?input.checked:type==='number'?Number(input.value):input.value;
+ if(type!=='checkbox'&&!input.value){delete d[key];draw();return;}
+ const clean=draftDesigns({'half-a4':{[key]:value}})['half-a4'];
+ if(Object.hasOwn(clean,key)){Object.assign(d,clean);draw();}else{status.textContent='Invalid venue/date setting. Use valid plain text, size or hexadecimal colour.';}
+});
 const headingReset=button('Restore default headings');printFields.append(dateLabel,headingReset);styleSlot.prepend(printFields);
 dateToggle.addEventListener('change',()=>{if(!canEditCanvas()||selector.value!=='half-a4')return;state.designs['half-a4'].showEventDate=dateToggle.checked;draw();});
-headingReset.addEventListener('click',()=>{if(!canEditCanvas())return;const fmt=selector.value,d=state.designs[fmt];if(fmt==='a4'){delete d.printEventTitle;d.menuHeading='Menu';d.showMenuHeading=true;for(const m of eventSessions)m.printHeading=m.name;}else if(fmt==='half-a4'){delete d.clientCoupleTitle;d.tableMenuHeading='Menu';}draw();});
+headingReset.addEventListener('click',()=>{if(!canEditCanvas())return;const fmt=selector.value,d=state.designs[fmt];if(fmt==='a4'){delete d.printEventTitle;d.menuHeading='Menu';d.showMenuHeading=true;for(const m of eventSessions)m.printHeading=m.name;}else if(fmt==='half-a4'){delete d.clientCoupleTitle;d.tableMenuHeading='Menu';for(const {key} of headingFields)delete d[key];}draw();});
 function showEditors(){
  printFields.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','half-a4'].includes(selector.value);
- dateLabel.hidden=selector.value!=='half-a4';dateToggle.checked=state.designs['half-a4']?.showEventDate!==false;welcomeLabel.hidden=welcomeReset.hidden=selector.value!=='half-a4';welcomeInput.value=state.designs['half-a4']?.printWelcomeOverride?state.designs['half-a4'].clientWelcomeMessage||'':hostWelcomeNote??state.designs['half-a4']?.clientWelcomeMessage??'';
+ dateLabel.hidden=true;venueDateBox.hidden=selector.value!=='half-a4';for(const {input,key,type} of headingFields){const d=state.designs['half-a4']||{};if(type==='checkbox')input.checked=d[key]!==false;else input.value=d[key]??'';if(key==='printVenue')input.placeholder=state.event.venue||'Event venue';if(key==='printDate')input.placeholder=state.event.date||'Event date';}dateToggle.checked=state.designs['half-a4']?.showEventDate!==false;welcomeLabel.hidden=welcomeReset.hidden=selector.value!=='half-a4';welcomeInput.value=state.designs['half-a4']?.printWelcomeOverride?state.designs['half-a4'].clientWelcomeMessage||'':hostWelcomeNote??state.designs['half-a4']?.clientWelcomeMessage??'';
  if(clientPreview){editor.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
  if(printReviewOnly||workspaceMode==='print'){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
  const isSummary=selector.value==='summary';
@@ -257,7 +330,7 @@ function showEditors(){
  builder.hidden=printStudio||!isSummary||linkedRevision===null;mealBox.hidden=builder.hidden;printBox.hidden=menuBuildOnly||(!isSummary&&!printPanel)||linkedRevision===null;
  if(summaryRail){const wrap=$('lab-native-details');if(wrap)wrap.hidden=printStudio;}
  details.hidden=printStudio;removeDish.hidden=printStudio;
- if(menuBuildOnly)selector.closest('label').hidden=true;
+ if(menuBuildOnly){selector.closest('label').hidden=true;output.hidden=true;workTabs.hidden=true;toggle.hidden=true;}
  if(printStudio)toggle.hidden=true;
  basic.setAttribute('aria-pressed',String(designMode==='basic'));pro.setAttribute('aria-pressed',String(designMode==='pro'));
  quick.hidden=designMode!=='basic';if(styleControls)styleControls.hidden=designMode!=='pro';
@@ -464,7 +537,7 @@ function enableDraftCanvas(){
   if(n.dataset.printDishField&&n.dataset.printDishUid&&['name','desc'].includes(n.dataset.printDishField)){
    n.setAttribute('contenteditable','plaintext-only');n.removeAttribute('oninput');n.removeAttribute('onblur');n.title='Edit printed wording only — verify it accurately describes the dish';continue;
   }
-  n.setAttribute('contenteditable',['printEventTitle','clientCoupleTitle','tableMenuHeading','menuHeading','liveTitle','mealHeading'].includes(key)?'plaintext-only':'false');
+  n.setAttribute('contenteditable',['printEventTitle','clientCoupleTitle','tableMenuHeading','menuHeading','liveTitle','mealHeading','printVenue','printDate'].includes(key)?'plaintext-only':'false');
   if(key){n.dataset.headingFormat=state.layout;n.removeAttribute('oninput');n.removeAttribute('onblur');n.title='Edit printed heading only';}
  }
  for(const n of paper.querySelectorAll('.canvas-remove-class'))n.hidden=true;
@@ -498,9 +571,11 @@ paper.addEventListener('drop',e=>{if(!draggingPrintUid||!canEditCanvas())return;
 paper.addEventListener('dragend',()=>{draggingPrintUid='';},true);
 function draw(){
  if(!active)return;
+ queueLiveSave();
  publishTimingPreview();
  const fmt=selector.value;output.replaceChildren();
  if(fmt==='summary'){
+  if(menuBuildOnly){showEditors();status.textContent='Menu creation · draft revision '+active.sourceRevision;return;}
   output.append(summary,liveTotals);renderEventSummary();refreshLiveTotals();fitWorkingSummary();readOnly(summary);showEditors();
   status.textContent='Original summary · revision '+active.sourceRevision+' · '+($('summary-page-count')?.textContent||'fit not checked')+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT');return;
  }
@@ -524,6 +599,15 @@ function loadDraft(value,designs={}){
 }
 const nonce=new URLSearchParams(location.hash.slice(1)).get('handoff');
 const peer=window.opener;
+function liveCandidate(){return prepareRendererDraft(active,eventSnapshot(),state.designs);}
+function queueLiveSave(){
+ if(!liveSave||!active||linkedRevision===null||printReviewOnly)return;
+ let dirty=true;try{dirty=JSON.stringify(liveCandidate())!==liveFingerprint;}catch{}
+ peer.postMessage({protocol:PROTOCOL,nonce,type:'draft-state',live:true,dirty},MAIN);
+ if(liveFailed)return;
+ clearTimeout(liveTimer);liveTimer=setTimeout(()=>{if(saveButton.disabled){queueLiveSave();return;}try{if(JSON.stringify(liveCandidate())!==liveFingerprint){saveStatus.textContent="Saving menu changes…";saveButton.click();}}catch{saveStatus.textContent="Draft contains incomplete selections. Complete the menu before automatic save.";}},700);
+}
+
 if(peer&&validNonce(nonce)){
  const reply=(type,message)=>peer.postMessage({protocol:PROTOCOL,nonce,type,message},MAIN);
  const receive=e=>{
@@ -538,7 +622,8 @@ if(peer&&validNonce(nonce)){
    summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;workspace.toggleAttribute('data-menu-build-only',menuBuildOnly);draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;workingPrintReady=draftProof&&envelope?.workingPrintReady===true;document.body.classList.toggle('raga-clean-print-preview',workingPrintReady);
    if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
    artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
-   loadDraft(validateRendererPreviewPackage(saved||envelope),saved?.designs||{});
+   const allowEmpty=menuBuildOnly&&envelope.initialEmptyDraft===true&&envelope.draftRevision===0&&!saved;
+    loadDraft(validateRendererPreviewPackage(saved||envelope,{allowEmpty}),saved?.designs||{});
    if(clientPreview){
     linkedRevision=null;editing=false;printStudio=false;printReviewOnly=false;draftProof=false;workingPrintReady=false;
     toggle.hidden=true;toggle.disabled=true;saveButton.hidden=true;saveButton.disabled=true;saveMealButton.hidden=true;workTabs.hidden=true;editor.hidden=true;$('lab-file').disabled=true;$('lab-file').closest('label').hidden=true;
@@ -581,7 +666,7 @@ if(peer&&validNonce(nonce)){
    }else{basic.hidden=true;pro.hidden=false;designMode='pro';}
    if(Number.isSafeInteger(envelope?.draftRevision)&&envelope.draftRevision>=0){
     linkedRevision=envelope.draftRevision;saveButton.disabled=false;$('lab-file').disabled=true;
-    savedBaseline=normalizeSavedDraft({...validateRendererPreviewPackage(saved||envelope),designs:saved?.designs||{}});
+    savedBaseline=normalizeSavedDraft({...validateRendererPreviewPackage(saved||envelope,{allowEmpty}),designs:saved?.designs||{}},{allowEmpty});
     saveMealButton.hidden=!menuBuildOnly;
     masterDefaults=envelope.catalog?.defaults||null;
     const defaultsNotice=document.createElement('p');defaultsNotice.className='lab-defaults-note';defaultsNotice.textContent=masterDefaults?.status==='configured'?'Master Settings meal defaults loaded · revision '+masterDefaults.revision+' · New dishes only unless you apply defaults to all.':masterDefaults?.status==='unavailable'?'Master Settings unavailable — original print defaults are used.':'No shared meal defaults configured — original print defaults are used.';printBox.prepend(defaultsNotice);
@@ -601,6 +686,7 @@ if(peer&&validNonce(nonce)){
      if(workspaceMode==='print'||initialFormat&&workspaceMode!=='style')workSelect('print');else workSelect('style');proofControls();
     }
    }
+   if(envelope.liveSave===true&&menuBuildOnly&&!printReviewOnly){liveSave=true;try{liveFingerprint=JSON.stringify(liveCandidate());}catch{liveFingerprint='';}saveStatus.textContent='Live save enabled · valid changes are saved automatically.';queueMicrotask(queueLiveSave);}
    reply('rendered');
   }
   catch(error){status.textContent='Preview unavailable: '+error.message;reply('error',error.message);}
@@ -622,8 +708,8 @@ if(peer&&validNonce(nonce)){
  });
  window.addEventListener('message',e=>{
   if(match(e,MAIN,peer,nonce,'saved')){
-   linkedRevision=e.data.result.revision;if(Number.isSafeInteger(e.data.result.sourceRevision)&&e.data.result.sourceRevision>=active.sourceRevision){active={...active,sourceRevision:e.data.result.sourceRevision};if(pendingDraft)pendingDraft.sourceRevision=active.sourceRevision;}if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveNotice(saveStatus,{anchor:pendingMeal?saveMealButton:saveButton});if(pendingMeal)saveStatus.textContent='Other meal edits remain unsaved.';pendingMeal='';
-  }else if(match(e,MAIN,peer,nonce,'save-error')){pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;errorPopup('Save failed: '+e.data.message,saveStatus);}
+   linkedRevision=e.data.result.revision;if(Number.isSafeInteger(e.data.result.sourceRevision)&&e.data.result.sourceRevision>=active.sourceRevision){active={...active,sourceRevision:e.data.result.sourceRevision};if(pendingDraft)pendingDraft.sourceRevision=active.sourceRevision;}if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);liveFingerprint=JSON.stringify(savedBaseline);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveNotice(saveStatus,{anchor:pendingMeal?saveMealButton:saveButton});if(pendingMeal)saveStatus.textContent='Other meal edits remain unsaved.';pendingMeal='';if(liveSave)queueLiveSave();
+  }else if(match(e,MAIN,peer,nonce,'save-error')){liveFailed=true;pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;errorPopup('Save failed: '+e.data.message,saveStatus);if(liveSave)queueLiveSave();}
  });
  aiGenerate.addEventListener('click',()=>{if(!stagingProofAllowed(new URL(location.href).origin,true)&&!productionPrintAllowed(new URL(location.href).origin,true)){artMessage.textContent='AI generation requires an enabled HTTPS deployment.';return;}if(!canEditCanvas()||!AI_ART_FORMATS.includes(selector.value)||aiPending||saveButton.disabled)return;const prompt=aiPrompt.value.trim();if(prompt.length<3){artMessage.textContent='Describe your theme first.';return;}aiPending=true;aiGenerate.disabled=true;saveButton.disabled=true;aiChoices.replaceChildren();artMessage.textContent='Generating artwork…';peer.postMessage({protocol:PROTOCOL,nonce,type:'ai-generate',prompt,format:selector.value,expectedRevision:linkedRevision},MAIN);});
  window.addEventListener('message',async e=>{
@@ -635,6 +721,7 @@ if(peer&&validNonce(nonce)){
  });
  const saveDraft=(onlyMeal=false)=>{
   if(printReviewOnly||!active||linkedRevision===null||peer.closed||aiPending||saveButton.disabled)return;
+  liveFailed=false;clearTimeout(liveTimer);
   try{
    let draft=prepareRendererDraft(active,eventSnapshot(),state.designs);
    if(onlyMeal){
@@ -646,6 +733,7 @@ if(peer&&validNonce(nonce)){
    peer.postMessage({protocol:PROTOCOL,nonce,type:'save',draft,expectedRevision:linkedRevision},MAIN);
   }catch(error){pendingDraft=null;pendingMeal='';errorPopup(error,saveStatus);}
  };
+ document.addEventListener('change',()=>queueLiveSave());
  saveButton.addEventListener('click',()=>saveDraft());
  saveMealButton.addEventListener('click',()=>saveDraft(true));
  reply('ready');
