@@ -248,9 +248,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   }));
   if(!keepBlankSessions&&sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");
   const namedSessions=keepBlankSessions?sessions:sessions.filter(x=>x.name);
+  const alcoholPackageId=[...form.querySelectorAll('[name="newAlcoholPackage"]')].find(n=>n.value&&["reception","dinner"].includes(n.closest("tr")?.querySelector('[name="newSessionName"]')?.value.trim().toLowerCase()))?.value||"";
   return {title:value("newTitle"),date:value("newDate"),eventType:value("newEventType"),
    venueId:value("newVenueId"),venueName:value("newVenueName"),hall:value("newHall"),
-   arrivalTime:value("newArrival"),alcoholPackageId:value("newAlcoholPackage"),sessions:namedSessions};
+   arrivalTime:value("newArrival"),alcoholPackageId,sessions:namedSessions};
  };
  function newEventSheet(){
   const d=state.createDraft||{date:currentDate(),title:"",eventType:"",venueId:"",venueName:"",
@@ -263,6 +264,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td><input name="newSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Number of guests"></td>'+
    '<td><input name="newSessionHall" maxlength="65" placeholder="Hall / room" value="'+esc(x.hall||"")+'"></td>'+
    '<td><select name="newSessionPack" aria-label="Soft drinks package">'+(soft.length?soft.map(p=>opt(p.id,p.name,({"No drinks":"no-drinks","Full":"standard-soft","Table drinks":"table-only"})[x.pack]||x.pack||"no-drinks")).join(""):opt("No drinks","No Drinks","No drinks"))+'</select></td>'+
+   '<td><select name="newAlcoholPackage" aria-label="Alcohol package · '+esc(x.name||"session")+'"'+(["reception","dinner"].includes(String(x.name||"").toLowerCase())?"":" disabled")+'>'+opt("","No alcohol package",d.alcoholPackageId||"")+alcohol.map(p=>opt(p.id,p.name,d.alcoholPackageId)).join("")+'</select></td>'+ 
    '<td><button type="button" data-ops-action="remove-create-session" data-index="'+i+'" aria-label="Remove session">×</button></td></tr>');
   return header("New Event Sheet","Create directly without importing a Planning Sheet · Auto-synchronised with Weekly Planning")+
    '<div class="ops-work-actions">'+buttons([["cancel-new-event","Back to Event Sheet",false]])+'</div>'+
@@ -276,10 +278,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label>Or enter a new venue<input name="newVenueName" maxlength="150" value="'+esc(d.venueName)+'" placeholder="Venue not in master"></label>'+
    '<label>Default hall<input name="newHall" maxlength="65" value="'+esc(d.hall)+'"></label>'+
    '<input name="newArrival" type="hidden" value="'+esc(d.arrivalTime||"")+'"></div>'+
-   '<h4>Meal / Session &amp; Guests</h4><div class="ops-work-fields"><label>Alcohol package · Reception / Dinner<select name="newAlcoholPackage">'+opt("","No alcohol package",d.alcoholPackageId||"")+alcohol.map(p=>opt(p.id,p.name,d.alcoholPackageId)).join("")+'</select></label></div>'+
-   (!state.createPackageMaster?'<p class="ops-work-note">Drinks package master is unavailable or your role cannot select packages. You can create the event without drinks and review packages later.</p>':'<p class="ops-work-note">Select the event-wide alcohol tier and a soft drinks package for each meal. Alcohol covers Reception / Dinner under the existing package rules. Selections are saved as a draft for review, not automatically approved.</p>')+
+   '<h4>Meal / Session &amp; Guests</h4>'+
+   (!state.createPackageMaster?'<p class="ops-work-note">Drinks package master is unavailable or your role cannot select packages. You can create the event without drinks and review packages later.</p>':'<p class="ops-work-note">Choose the soft and alcohol packages in the meal rows. Reception and Dinner share one alcohol package under the existing package rules. Selections are saved as a draft for review, not automatically approved.</p>')+
    '<datalist id="ops-create-session-options">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
-   table(["Meal / Session","No. of PAX","Hall","Soft drinks package",""],rows,"ops-event-line-table")+
+   table(["Meal / Session","No. of PAX","Hall","Soft drinks package","Alcohol package",""],rows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-create-session","+ Add meal / session",false]])+'</div>'+
    '<div class="ops-work-actions">'+buttons([["check-new-duplicates","Check for duplicate events",false]])+
    '<button type="submit" class="primary">Create Event Sheet &amp; Sync to Planning</button></div>'+
@@ -479,7 +481,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   }
   if(!state.eventId||!event())return out;
   const ss=event().sessions||[];
-  const headings=["ID","Kitchen item","Unit",...ss.map(s=>s.name),"Combined Qty",...(state.zone==="PURPLE"?["Pack Override"]:[]),"Required","Details"];
+  const headings=["ID","Kitchen item","Unit",...ss.map(s=>s.name),"Combined Qty",...(state.zone==="PURPLE"?["Pack Override"]:[]),"Details"];
   const body=grouped.flatMap(([department,matching])=>{
    const review=data.sections.find(s=>s.zone===state.zone&&s.department===department);
    const pending=review?.required==null?"Department not assessed":review.required===1&&state.zoneReview?.status==="N"?"Save event after review":"";
@@ -493,14 +495,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     ss.map((s,i)=>'<td><input class="ops-qty-input" inputmode="numeric" type="number" min="0" max="1000000" placeholder="—" data-ops-qty="'+esc(item.id)+'" data-ops-session="'+esc(s.name)+'" value="'+esc(qtys[i]?.quantity??"")+'" aria-label="'+esc(item.name+" "+s.name+" quantity")+'"></td>').join("")+
     '<td class="num"><strong>'+esc(qtys.every(q=>q?.quantity==null)&&pack?.prepareQty==null?"—":sum)+'</strong></td>'+
     (state.zone==="PURPLE"?'<td><input class="ops-qty-input" type="number" min="0" data-ops-override="'+esc(item.id)+'" placeholder="Auto" value="'+esc(pack?.prepareQty??"")+'" aria-label="'+esc(item.name+" final pack quantity")+'"></td>':"")+
-    '<td><select data-ops-required="'+esc(item.id)+'">'+opt("","Review",pack?.required==null?"":String(pack.required))+opt("1","Required",pack?.required==null?"":String(pack.required))+opt("0","Not required",pack?.required==null?"":String(pack.required))+'</select></td>'+
+
     '<td>'+(missing?'<span class="ops-warning">Missing quantity</span>':pack?.prepareQty!=null?'<small title="'+esc(pack.reason)+'">Override</small>':'')+'</td></tr>';
    })];
   });
   out+='<section class="ops-work-panel"><div class="ops-work-panel-head"><h3>'+esc(state.zone==="GREEN"?"Food Preparation":"Kitchen Equipment")+'</h3></div>'+
    table(headings,body,"ops-kitchen-entry")+
    ((data.financeDispatch?.[state.zone]?.allocations||[]).length?'<h3>Finance additions</h3>'+table(["Item","Unit","Hall","Combined qty"],data.financeDispatch[state.zone].allocations.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td><td>'+esc(r.hall)+'</td><td>'+esc(r.quantity)+'</td></tr>')):"")+
-   notes("Blank = not entered. Zero = explicitly none. Purple Zone pack overrides require a reason. No Porter tick controls appear in the app.")+'</section>';
+   notes("Review each category. Blank = not entered; zero = explicitly none. Existing required-item and conflicting-quantity checks remain in force. Purple Zone pack overrides require a reason.")+'</section>';
   return out;
  }
  async function fillWeek(){
@@ -1840,6 +1842,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  async function change(ev){
   const t=ev.target;
+  if(t.matches('[name="newAlcoholPackage"],[name="newSessionName"]')){
+   const form=t.closest('[data-ops-form="new-event"]');if(!form)return;
+   const controls=[...form.querySelectorAll('[name="newAlcoholPackage"]')];
+   const shared=t.name==="newAlcoholPackage"?t.value:(controls.find(n=>!n.disabled&&n.value)?.value||"");
+   for(const n of controls){const name=n.closest("tr").querySelector('[name="newSessionName"]').value.trim().toLowerCase();n.disabled=!["reception","dinner"].includes(name);n.value=n.disabled?"":shared;}
+   return;
+  }
   if(t.matches("[data-extra-filter]")){
    const pick=t.form.elements.operationalKey,custom=t.form.elements.customCategory;
    pick.disabled=t.value==="Finance only";pick.required=!pick.disabled;
