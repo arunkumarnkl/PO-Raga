@@ -1760,3 +1760,11 @@ body.ops-unified #workspace :is(input:not([type=hidden]):not([type=checkbox]):no
 :root body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,.dish-master-grid,.po-category-table,#cclg-work) tbody tr:hover:not(.ops-dispatch-category,.ops-yellow-group,.admin-category-heading,.po-category-header,.cclg-category)>td{box-shadow:inset 0 -1px var(--ui-border)}
 :root body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,.dish-master-grid,.po-category-table,#cclg-work) td :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=button],[type=submit],[data-quantity-mode]),select,textarea){border:1px solid var(--ui-input-border)!important;border-radius:4px!important;min-height:26px;max-width:100%}
 }
+
+@media screen{
+body.ops-unified [data-dispatch-zone=BLUE]{--zone-accent:#5189bc}
+body.ops-unified [data-dispatch-zone=GREEN]{--zone-accent:#48936a}
+body.ops-unified [data-dispatch-zone=PURPLE]{--zone-accent:#9166bf}
+body.ops-unified [data-dispatch-zone=YELLOW]{--zone-accent:#b99436}
+:root body.ops-unified #workspace [data-dispatch-zone] :is(.ops-dispatch-category,.ops-yellow-group,.ops-blue-category) :is(td,th){border-top-color:var(--zone-accent,var(--ui-action))!important;border-inline-start:3px solid var(--zone-accent,var(--ui-action))}
+}
