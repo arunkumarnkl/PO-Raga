@@ -601,7 +601,10 @@ const nonce=new URLSearchParams(location.hash.slice(1)).get('handoff');
 const peer=window.opener;
 function liveCandidate(){return prepareRendererDraft(active,eventSnapshot(),state.designs);}
 function queueLiveSave(){
- if(!liveSave||!active||linkedRevision===null||printReviewOnly||liveFailed)return;
+ if(!liveSave||!active||linkedRevision===null||printReviewOnly)return;
+ let dirty=true;try{dirty=JSON.stringify(liveCandidate())!==liveFingerprint;}catch{}
+ peer.postMessage({protocol:PROTOCOL,nonce,type:'draft-state',live:true,dirty},MAIN);
+ if(liveFailed)return;
  clearTimeout(liveTimer);liveTimer=setTimeout(()=>{if(saveButton.disabled){queueLiveSave();return;}try{if(JSON.stringify(liveCandidate())!==liveFingerprint){saveStatus.textContent="Saving menu changes…";saveButton.click();}}catch{saveStatus.textContent="Draft contains incomplete selections. Complete the menu before automatic save.";}},700);
 }
 
@@ -683,7 +686,7 @@ if(peer&&validNonce(nonce)){
      if(workspaceMode==='print'||initialFormat&&workspaceMode!=='style')workSelect('print');else workSelect('style');proofControls();
     }
    }
-   if(envelope.liveSave===true&&menuBuildOnly&&!printReviewOnly){liveSave=true;try{liveFingerprint=JSON.stringify(liveCandidate());}catch{liveFingerprint='';}saveStatus.textContent='Live save enabled · valid changes are saved automatically.';}
+   if(envelope.liveSave===true&&menuBuildOnly&&!printReviewOnly){liveSave=true;try{liveFingerprint=JSON.stringify(liveCandidate());}catch{liveFingerprint='';}saveStatus.textContent='Live save enabled · valid changes are saved automatically.';queueMicrotask(queueLiveSave);}
    reply('rendered');
   }
   catch(error){status.textContent='Preview unavailable: '+error.message;reply('error',error.message);}
@@ -706,7 +709,7 @@ if(peer&&validNonce(nonce)){
  window.addEventListener('message',e=>{
   if(match(e,MAIN,peer,nonce,'saved')){
    linkedRevision=e.data.result.revision;if(Number.isSafeInteger(e.data.result.sourceRevision)&&e.data.result.sourceRevision>=active.sourceRevision){active={...active,sourceRevision:e.data.result.sourceRevision};if(pendingDraft)pendingDraft.sourceRevision=active.sourceRevision;}if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);liveFingerprint=JSON.stringify(savedBaseline);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveNotice(saveStatus,{anchor:pendingMeal?saveMealButton:saveButton});if(pendingMeal)saveStatus.textContent='Other meal edits remain unsaved.';pendingMeal='';if(liveSave)queueLiveSave();
-  }else if(match(e,MAIN,peer,nonce,'save-error')){liveFailed=true;pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;errorPopup('Save failed: '+e.data.message,saveStatus);}
+  }else if(match(e,MAIN,peer,nonce,'save-error')){liveFailed=true;pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;errorPopup('Save failed: '+e.data.message,saveStatus);if(liveSave)queueLiveSave();}
  });
  aiGenerate.addEventListener('click',()=>{if(!stagingProofAllowed(new URL(location.href).origin,true)&&!productionPrintAllowed(new URL(location.href).origin,true)){artMessage.textContent='AI generation requires an enabled HTTPS deployment.';return;}if(!canEditCanvas()||!AI_ART_FORMATS.includes(selector.value)||aiPending||saveButton.disabled)return;const prompt=aiPrompt.value.trim();if(prompt.length<3){artMessage.textContent='Describe your theme first.';return;}aiPending=true;aiGenerate.disabled=true;saveButton.disabled=true;aiChoices.replaceChildren();artMessage.textContent='Generating artwork…';peer.postMessage({protocol:PROTOCOL,nonce,type:'ai-generate',prompt,format:selector.value,expectedRevision:linkedRevision},MAIN);});
  window.addEventListener('message',async e=>{
