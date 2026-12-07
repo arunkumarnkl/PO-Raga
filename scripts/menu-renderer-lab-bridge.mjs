@@ -296,12 +296,30 @@ const dateToggle=document.createElement('input');dateToggle.type='checkbox';cons
 const welcomeLabel=document.createElement('label');welcomeLabel.textContent='Welcome / host note (print only)';const welcomeInput=document.createElement('textarea');welcomeInput.maxLength=1800;welcomeInput.rows=2;welcomeLabel.append(welcomeInput);const welcomeReset=button('Use Event Sheet note');printFields.append(welcomeLabel,welcomeReset);
 welcomeInput.addEventListener('change',()=>{if(!canEditCanvas()||selector.value!=='half-a4')return;Object.assign(state.designs['half-a4'],{clientWelcomeMessage:welcomeInput.value,printWelcomeOverride:true});draw();});
 welcomeReset.addEventListener('click',()=>{if(!canEditCanvas())return;delete state.designs['half-a4'].printWelcomeOverride;draw();});
+const venueDateBox=document.createElement('details');venueDateBox.className='lab-venue-date';const venueDateTitle=document.createElement('summary');venueDateTitle.textContent='Venue & date · print only';venueDateBox.append(venueDateTitle);printFields.append(venueDateBox);
+const headingFields=[];
+for(const kind of ['Venue','Date']){
+ const cap=document.createElement('h4');cap.textContent=kind;venueDateBox.append(cap);
+ const showKey='showEvent'+kind,show=labelled(venueDateBox,'Show '+kind.toLowerCase(),'checkbox');headingFields.push({input:show,key:showKey,type:'checkbox'});
+ const wording=labelled(venueDateBox,'Printed '+kind.toLowerCase(),'text');wording.maxLength=180;headingFields.push({input:wording,key:'print'+kind,type:'text'});
+ const fontPick=labelled(venueDateBox,kind+' font','select');fill(fontPick,[['','Follow theme'],['font-serif','Serif'],['font-cormorant','Cormorant'],['font-script','Script'],['font-montserrat','Montserrat'],['font-sans','Sans']]);headingFields.push({input:fontPick,key:'print'+kind+'Font',type:'select'});
+ const size=labelled(venueDateBox,kind+' size','number');size.min='10';size.max='72';size.placeholder='Theme';headingFields.push({input:size,key:'print'+kind+'Size',type:'number'});
+ const colour=labelled(venueDateBox,kind+' colour','text');colour.placeholder='Theme / #123456';colour.maxLength=7;headingFields.push({input:colour,key:'print'+kind+'Color',type:'text'});
+ const align=labelled(venueDateBox,kind+' alignment','select');fill(align,[['','Default'],['left','Left'],['center','Centre'],['right','Right']]);headingFields.push({input:align,key:'print'+kind+'Align',type:'select'});
+}
+for(const {input,key,type} of headingFields)input.addEventListener('change',()=>{
+ if(!canEditCanvas()||selector.value!=='half-a4')return;
+ const d=state.designs['half-a4'];const value=type==='checkbox'?input.checked:type==='number'?Number(input.value):input.value;
+ if(type!=='checkbox'&&!input.value){delete d[key];draw();return;}
+ const clean=draftDesigns({'half-a4':{[key]:value}})['half-a4'];
+ if(Object.hasOwn(clean,key)){Object.assign(d,clean);draw();}else{status.textContent='Invalid venue/date setting. Use valid plain text, size or hexadecimal colour.';}
+});
 const headingReset=button('Restore default headings');printFields.append(dateLabel,headingReset);styleSlot.prepend(printFields);
 dateToggle.addEventListener('change',()=>{if(!canEditCanvas()||selector.value!=='half-a4')return;state.designs['half-a4'].showEventDate=dateToggle.checked;draw();});
-headingReset.addEventListener('click',()=>{if(!canEditCanvas())return;const fmt=selector.value,d=state.designs[fmt];if(fmt==='a4'){delete d.printEventTitle;d.menuHeading='Menu';d.showMenuHeading=true;for(const m of eventSessions)m.printHeading=m.name;}else if(fmt==='half-a4'){delete d.clientCoupleTitle;d.tableMenuHeading='Menu';}draw();});
+headingReset.addEventListener('click',()=>{if(!canEditCanvas())return;const fmt=selector.value,d=state.designs[fmt];if(fmt==='a4'){delete d.printEventTitle;d.menuHeading='Menu';d.showMenuHeading=true;for(const m of eventSessions)m.printHeading=m.name;}else if(fmt==='half-a4'){delete d.clientCoupleTitle;d.tableMenuHeading='Menu';for(const {key} of headingFields)delete d[key];}draw();});
 function showEditors(){
  printFields.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','half-a4'].includes(selector.value);
- dateLabel.hidden=selector.value!=='half-a4';dateToggle.checked=state.designs['half-a4']?.showEventDate!==false;welcomeLabel.hidden=welcomeReset.hidden=selector.value!=='half-a4';welcomeInput.value=state.designs['half-a4']?.printWelcomeOverride?state.designs['half-a4'].clientWelcomeMessage||'':hostWelcomeNote??state.designs['half-a4']?.clientWelcomeMessage??'';
+ dateLabel.hidden=true;venueDateBox.hidden=selector.value!=='half-a4';for(const {input,key,type} of headingFields){const d=state.designs['half-a4']||{};if(type==='checkbox')input.checked=d[key]!==false;else input.value=d[key]??'';if(key==='printVenue')input.placeholder=state.event.venue||'Event venue';if(key==='printDate')input.placeholder=state.event.date||'Event date';}dateToggle.checked=state.designs['half-a4']?.showEventDate!==false;welcomeLabel.hidden=welcomeReset.hidden=selector.value!=='half-a4';welcomeInput.value=state.designs['half-a4']?.printWelcomeOverride?state.designs['half-a4'].clientWelcomeMessage||'':hostWelcomeNote??state.designs['half-a4']?.clientWelcomeMessage??'';
  if(clientPreview){editor.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
  if(printReviewOnly||workspaceMode==='print'){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
  const isSummary=selector.value==='summary';
@@ -518,7 +536,7 @@ function enableDraftCanvas(){
   if(n.dataset.printDishField&&n.dataset.printDishUid&&['name','desc'].includes(n.dataset.printDishField)){
    n.setAttribute('contenteditable','plaintext-only');n.removeAttribute('oninput');n.removeAttribute('onblur');n.title='Edit printed wording only — verify it accurately describes the dish';continue;
   }
-  n.setAttribute('contenteditable',['printEventTitle','clientCoupleTitle','tableMenuHeading','menuHeading','liveTitle','mealHeading'].includes(key)?'plaintext-only':'false');
+  n.setAttribute('contenteditable',['printEventTitle','clientCoupleTitle','tableMenuHeading','menuHeading','liveTitle','mealHeading','printVenue','printDate'].includes(key)?'plaintext-only':'false');
   if(key){n.dataset.headingFormat=state.layout;n.removeAttribute('oninput');n.removeAttribute('onblur');n.title='Edit printed heading only';}
  }
  for(const n of paper.querySelectorAll('.canvas-remove-class'))n.hidden=true;
