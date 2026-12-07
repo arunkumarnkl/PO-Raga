@@ -135,7 +135,12 @@ test("Dedicated staffing entry retains the permission-checked event shift editor
 
 test("Event Sheet and Purchase Orders open dedicated permission-scoped queues",()=>{
  const app=text("../public/app.mjs"),ops=text("../public/operations-workspaces.mjs"),api=text("../ops-core.mjs"),planning=text("../public/planning.mjs");
- assert.match(app,/\$\("open-ops-event-sheet"\)\.addEventListener\("click",async\(\)=>\{if\(\$\("open-ops-event-sheet"\)\.hidden\)return;showTool\("ops-event-workspace"\);await operations\.open\("event"\)/);
+ const route=app.match(/\$\("open-ops-event-sheet"\)\.addEventListener\("click",async\(\)=>\{[^\n]+\}\);/)?.[0]||"";
+ assert.match(route,/const target=\$\("open-ops-event-sheet"\);if\(target\.hidden\)return/);
+ assert.match(route,/id=target\.dataset\.requestedEventId\|\|""/);
+ assert.match(route,/delete target\.dataset\.requestedEventId;delete target\.dataset\.requestedEventSection/);
+ assert.match(route,/showTool\("ops-event-workspace"\);await operations\.open\("event",id\)/);
+ assert.match(route,/if\(id&&section==="menu"\)/);
  assert.match(ops,/call\("\/api\/ops\/event-queue"\)/);
  assert.match(api,/if\(!permitted\(session,"eventSheets"\)\|\|!/);
  assert.match(api,/canEdit:canPlannerEdit\(session,access,e\)/);
