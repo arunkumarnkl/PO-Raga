@@ -32,7 +32,7 @@ export function basicPreview(catalog,entries,format,meta={}){
   item.draftPrintFormats=[format];item.draftTagCopies={};if(entry.printCategory!==undefined)item.printCategory=entry.printCategory;items.push(item);
  }
  const snapshot={format:'ragasaan-event-v2',name:String(meta.title||'Quick Menu'),title:String(meta.title||''),date:String(meta.date||''),venue:String(meta.venue||''),sessions:[session],items};
- return {...validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:1,snapshot}),standaloneFormat:format};
+ return {...validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:1,snapshot}),standaloneFormat:format,designs:{}};
 }
 // Temporary menus reuse the exact Event Sheet menu-builder renderer. No Planning
 // event, approval, warehouse demand or master record is created by this workflow.
@@ -41,7 +41,7 @@ export function basicInitialDraft({title,date='',venue='',meal,style,time=''}) {
  const name=String(meal||'').trim(),heading=String(title||'').trim();
  if(!heading||!name||name.toLowerCase()==='reception')throw Error('Enter a menu title and meal session.');
  const sessions=[{id:'basic-meal',name,time,serviceMode:mode,courseServices:style==='course-buffet'?{'Starter':'Buffet','Main Course':'Buffet','Dessert':'Buffet'}:{},...(mode==='Multi Stations'?{stations:[{id:'station-1',name:'Station 1'}]}:{})}];
- return validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:1,snapshot:{format:'ragasaan-event-v2',name:heading,title:heading,date,venue,sessions,items:[]}},{allowEmpty:true});
+ return {...validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:1,snapshot:{format:'ragasaan-event-v2',name:heading,title:heading,date,venue,sessions,items:[]}},{allowEmpty:true}),designs:{}};
 }
 export function mountBasicMenu({call,$,getProfile,can,w=window}){
  const d=w.document,host=$('ops-basic-menu-workspace'),path='/api/ops/menu/temporary';
