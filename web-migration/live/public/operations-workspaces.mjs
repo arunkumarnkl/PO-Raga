@@ -698,8 +698,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(source.drinkSupplier||source.drinkOrder)bookingRows.push('<tr><td>Drinks PO</td><td>'+esc(source.drinkOrder||"Not set")+'</td><td>'+esc(source.drinkSupplier||"Not assigned")+'</td></tr>');
   const directory=Array.isArray(source.supplierDirectory)?source.supplierDirectory:[];
   const supplierRows=suppliers.map((x,i)=>'<tr data-supplier-row="'+i+'">'+
-   '<td><select name="supplierKind">'+optionList(types,x.kind||"Other")+'</select></td>'+
-   '<td><select name="supplierId" aria-label="Choose supplier from master">'+opt("","Manual / existing name",x.supplierId||"")+(x.supplierId&&!directory.some(v=>v.id===x.supplierId&&v.categories?.includes(x.kind))?opt(x.supplierId,(x.supplier||"Saved supplier")+" (existing allocation — review category)",x.supplierId):"")+directory.filter(v=>v.categories?.includes(x.kind)).map(v=>opt(v.id,v.name,x.supplierId||"")).join("")+'</select><input name="supplierName" maxlength="160" placeholder="Supplier name" value="'+esc(x.supplier||"")+'"></td>'+
+   '<td><select name="supplierKind" aria-label="Supplier category">'+opt("","Choose category",x.kind||"")+optionList(types,x.kind||"")+'</select></td>'+
+   '<td><select name="supplierId" aria-label="Choose supplier from master">'+opt("",!x.kind?"Choose category first":directory.some(v=>v.categories?.includes(x.kind))?"Choose supplier":"No matching supplier — check master",x.supplierId||"")+(x.supplierId&&!directory.some(v=>v.id===x.supplierId&&v.categories?.includes(x.kind))?opt(x.supplierId,(x.supplier||"Saved supplier")+" (existing allocation — review category)",x.supplierId):"")+directory.filter(v=>v.categories?.includes(x.kind)).map(v=>opt(v.id,v.name,x.supplierId||"")).join("")+'</select><input name="supplierName" maxlength="160" placeholder="Supplier name" value="'+esc(x.supplier||"")+'"></td>'+
    '<td><select name="supplierStatus">'+optionList(statuses,x.status||"To confirm")+'</select></td>'+
    '<td><select name="supplierArrival" aria-label="Supplier delivery time">'+halfHourChoices(x.arrival).map(([v,t])=>opt(v,t,x.arrival||"")).join("")+'</select></td>'+
    '<td><select name="supplierCollection" aria-label="Supplier collection time">'+halfHourChoices(x.collection).map(([v,t])=>opt(v,t,x.collection||"")).join("")+'</select></td>'+
@@ -734,7 +734,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label class="ops-work-full">Venue setup / access / restrictions<textarea name="venueNotes" maxlength="1800" rows="2">'+esc(data.venueNotes||"")+'</textarea></label>'+
    '</details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
-   '<p class="ops-work-note">Confirmed planning bookings are shown below. Extra coordination entries are Event Sheet notes, not supplier purchase orders or automatic booking changes.</p>'+
+   '<p class="ops-work-note">Choose the supplier category, then select a supplier. Missing supplier? Add it or update its categories in Master Settings → Suppliers &amp; Venues → Suppliers. Coordination entries do not change linked purchase orders or bookings.</p>'+
    table(["Booking type","Planning status","Assigned supplier"],bookingRows)+
    '<datalist id="ops-event-supplier-list">'+(source.suppliers||[]).map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    table(["Type","Supplier","Status","Delivery","Collection","Contact","Instructions",""],supplierRows,"ops-event-line-table")+
@@ -1870,7 +1870,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(t.matches('[name="supplierKind"]')){
    const row=t.closest("[data-supplier-row]");if(!row)return;
    const pick=row.querySelector('[name="supplierId"]'),eligible=(state.sheet?.source?.supplierDirectory||[]).filter(v=>v.categories?.includes(t.value)),previous=pick.value,kept=eligible.some(v=>v.id===previous);
-   pick.innerHTML=opt("","Manual / existing name","")+eligible.map(v=>opt(v.id,v.name,kept?previous:"")).join("");
+   pick.innerHTML=opt("",!t.value?"Choose category first":eligible.length?"Choose supplier":"No matching supplier — check master","")+eligible.map(v=>opt(v.id,v.name,kept?previous:"")).join("");
    if(previous&&!kept){for(const field of ["supplierName","supplierContact","supplierPhone","supplierEmail"])row.querySelector('[name="'+field+'"]').value="";}
    return;
   }
@@ -2741,7 +2741,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
        const meal=draft.eventInfo?.sessions?.find(x=>x.name===session);
        list.push({session,activity:"",hall:meal?.hall||draft.eventInfo?.hall||e?.hall||"",tables:"",layout:"",seating:"",stage:"",equipment:"",notes:""});
       }
-      if(a==="add-supplier")list.push({kind:"Other",supplier:"",supplierId:"",status:"To confirm",arrival:"",collection:"",contact:"",phone:"",email:"",notes:""});
+      if(a==="add-supplier")list.push({kind:"",supplier:"",supplierId:"",status:"To confirm",arrival:"",collection:"",contact:"",phone:"",email:"",notes:""});
      }else if(a!=="remove-hall"){
       const index=Number(b.dataset.index);
       if(!Number.isSafeInteger(index)||index<0||index>=list.length)return;
