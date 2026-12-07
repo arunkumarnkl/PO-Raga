@@ -33,3 +33,19 @@ export function cclgRouteAvailable(locations,source){
 export function cclgRouteLabel(source){
  return cclgRouteKey(source)==="warehouse / unit"?"Raga-Unit":String(source||"");
 }
+
+// A service type is not a product ID. Resolve only uniquely matching master records.
+export function thaliProductType(product){
+ const name=normal([product?.name,product?.variant,product?.variety].filter(Boolean).join(" "));
+ if(/\bcompartment\b/.test(name))return "Compartment";
+ if(/\bepns\b/.test(name))return "EPNS";
+ if(/\bcopper\b/.test(name))return "Copper";
+ if(/\bsteel\b/.test(name))return "Steel";
+ return "";
+}
+export function resolveThaliProduct(candidates,type,savedSku=""){
+ const matching=(candidates||[]).filter(p=>thaliProductType(p)===type);
+ const saved=matching.find(p=>String(p.id)===String(savedSku));
+ if(saved)return String(saved.id);
+ return matching.length===1?String(matching[0].id):"";
+}
