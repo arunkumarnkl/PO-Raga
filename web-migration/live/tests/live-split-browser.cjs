@@ -251,7 +251,7 @@ const server=http.createServer(async(req,res)=>{
 
   if(p==="/api/menu/food-catalog")return json({ok:true,items:[],total:0,dishAccess:{canEdit:false,canDelete:false}});
   if(p==="/api/menu/food-collections")return json({ok:true,menus:[]});
-  if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
+  if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:i===7?"Vodka":"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
   if(p!=="/" && (!/^[a-zA-Z0-9_-]+[.](mjs|css|html)$/.test(p.slice(1)) || !fs.existsSync(path.join(root,p)))){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
@@ -1131,13 +1131,20 @@ async function verify(){
   await page.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
   await page.locator('[data-workspace-target="open-recipes"]').click();
   await $("#recipe-catalogue").waitFor();
-  await $("#recipe-results .recipe-card").first().waitFor();
+  await $("#recipe-results .recipe-card").filter({hasText:"Sample Recipe 7"}).waitFor();
+  assert.equal(await $("#recipe-results .catalogue-choice").count(),1,"Cocktail tab excludes mocktails");
+  await page.locator('[data-workspace-target="open-mocktails"]').click();
+  await $("#recipe-results .recipe-card").filter({hasText:"Virgin Mojito"}).waitFor();
+  assert.equal(await $("#recipe-results .catalogue-choice").count(),7,"Mocktail tab excludes cocktails");
+  await $("#recipe-results .catalogue-choice").filter({hasText:"Sample Recipe 1"}).click();
+  await $("#recipe-results .recipe-card").filter({hasText:"Sample Recipe 1"}).waitFor();
+  assert.equal(await $("#recipe-results .recipe-card").count(),1,"Only the selected card is previewed");
   assert.equal(await $("#recipe-results details").count(),0,"Menu Card must not expose recipe ingredients");
   assert.equal(await page.locator('[data-workspace-target="open-menu-studio"],[data-workspace-target="open-event-print-studio"]').count(),0,"Menu Card must not contain Studio tabs");
    assert.equal(await page.locator('.ops-side-nav [data-ops-target="open-menu-studio"]').count(),1,"One dedicated Menu Studio module");
    assert.equal(await page.locator('.ops-side-nav [data-ops-target="open-event-print-studio"]').count(),0,"No separate Print Studio module");
   await page.setViewportSize({width:1280,height:900});
-  assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
+  assert.equal(await $("#recipe-results .catalogue-split").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2,"Desktop catalogue has left selection and right preview");
   assert.equal(await $("#po-workspace").isVisible(),false);
   await openPurchaseTab(page,"po-history-open");
   await openFolders(page);
@@ -1302,7 +1309,7 @@ async function verify(){
   assert.equal(photoSave.fingerprint,"52:12");
   assert.match(photoSave.data,/^data:image\/jpeg;base64,/);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
-  await adminPage.locator('[data-workspace-target="open-recipes"]').click();
+  await adminPage.locator('[data-workspace-target="open-mocktails"]').click();
   const card=adminPage.locator(".recipe-card").filter({hasText:"Virgin Mojito"});
   await card.waitFor();
   assert.equal(await card.getByText("Glassware",{exact:true}).count(),0);
