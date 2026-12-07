@@ -8,9 +8,9 @@ const dashboard=read("operations-dashboard.mjs");
 const css=read("operations-theme.css");
 const ui=read("po-ui.mjs");
 
-test("Purchase Orders, Staffing, Menu Card, Menu Studio and Print Studio appear exactly once in main sidebar",()=>{
+test("Purchase Orders, Staffing, Menu Card and Menu Studio appear exactly once; Print Studio is removed",()=>{
  const sidebar=html.match(/<nav class="ops-side-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]||"";
- for(const [target,count] of [["open-purchase-group",1],["open-staffing",1],["open-menu-group",1],["open-menu-studio",1],["open-event-print-studio",1]]){
+ for(const [target,count] of [["open-purchase-group",1],["open-staffing",1],["open-menu-group",1],["open-menu-studio",1],["open-event-print-studio",0],["open-basic-menu",0]]){
   assert.equal((sidebar.match(new RegExp('data-ops-target="'+target+'"',"g"))||[]).length,count,target);
  }
  for(const target of ["open-po","po-history-open","open-cclg","open-linen","open-furniture","open-ice","open-recipes"]){
@@ -30,18 +30,18 @@ test("Group tab navigation retains all PO types and existing Saved PO type selec
  assert.match(css,/ops-workspace-tabs\[hidden\]/);
 });
 
-test("Menu Card contains presentation tabs only; both Studios have independent routes",()=>{
+test("Menu Card contains catalogue tabs only; Menu Studio is independent and Basic creation belongs to Event Sheet",()=>{
  const tabs=app.match(/const menuTabs=\[([\s\S]*?)\];/)?.[1]||"";
  for(const t of ["open-food-recipes","open-recipes","open-drinks-packages"])
   assert.ok(tabs.includes('["'+t+'",'),"Recipe Book group missing "+t);
  assert.doesNotMatch(tabs,/"open-menu-studio"/);
  assert.doesNotMatch(tabs,/"open-event-print-studio"/);
- assert.match(app,/active==="ops-event-print-workspace"\)\{showWorkspaceTabs\(null\);dashboard.highlight\("printStudio"\)/);
+ assert.match(app,/active==="ops-basic-menu-workspace"\)\{showWorkspaceTabs\(null\);dashboard.highlight\("event"\)/);
  assert.match(html,/data-ops-target="open-menu-studio" data-ops-module="menu"/);
  assert.match(dashboard,/module==="menu"\)return \$\("open-menu-studio"\)\?\.hidden===false/);
  assert.match(app,/basicMenuAccess\(profile,can,location\.origin\)/);
  assert.match(app,/side\.hidden=\$\("open-menu-studio"\)\.hidden/);
- assert.match(app,/showTool\("menu-workspace"\);\$\("ops-menu-design-workspace"\)\.hidden=!linkedMenuAccess\(signedIn,can,location\.origin\);menuArchive\.open\(\)/);
+ assert.match(app,/showTool\("menu-workspace"\);\$\("ops-menu-design-workspace"\)\.hidden=!\(linkedMenuAccess\(signedIn,can,location\.origin\)\|\|basicMenuAccess\(signedIn,can,location\.origin\)\);menuArchive\.open\(\)/);
  assert.match(app,/recipeWorkspaceView="food"/);
  assert.match(app,/recipeWorkspaceView="drinks"/);
  assert.match(dashboard,/module==="menuGroup"/);
