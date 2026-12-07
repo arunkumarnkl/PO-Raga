@@ -36,7 +36,8 @@ test("assigned Event Sheet deep link selects the specific Planning event",()=>{
 
 test("Event Sheet remains the existing role-scoped form, and missing Planning data is explained",()=>{
  const ops=text("../public/operations-workspaces.mjs");
- assert.match(ops,/<h3>Event Type &amp; Menu Card Personalisation<\/h3>/);
+ assert.match(ops,/<h3>Event Details<\/h3>/);
+ assert.doesNotMatch(ops,/Event Type &amp; Menu Card Personalisation/);
  assert.match(ops,/Save Event Sheet Draft/);
  assert.match(ops,/Planner: Approve Current Revision/);
  assert.match(ops,/No planning event is available to select/);
