@@ -24,7 +24,7 @@ let emailSettings={revision:0,gmailAddress:"test.person@gmail.com",gmailSetup:fa
 let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
 const allMeals=["Breakfast","Lunch","Dinner"];
 let appearance={navigation:"tabs",theme:"plum"},priceRevision=1,priceRequest=null;
-let priceRows=[["Champers","54",8,"Pack",""]];
+let priceRows=[["vendor:19","54",8,"Pack",""]];
 let productRevision=1,lastProductEdit=null;
 let productRows=[["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","available_locations"],
  [54,"Still Water","Water",1000,"ml","Supplier",1000,12,8,"Pack",""]];
@@ -70,7 +70,10 @@ const server=http.createServer(async(req,res)=>{
     priceRequest=data;priceRows=data.rows.map(x=>[x.source,x.ingredientId,x.price,x.basis,""]);
     return json({updated:data.rows.length});
    }
-   return json({headers:["Source","ingredient_id","net_price","price_basis","updated_at"],ingredientNames:{"54":"Still Water","72":"Orange Juice"},rows:priceRows,revision:priceRevision,rowStart:1});
+   const {priceSupplierOptions}=await import("../admin-studio.mjs");
+   const [header,...vendors]=directory.vendor_data.rows;
+   const priceSuppliers=priceSupplierOptions(vendors.map(row=>Object.fromEntries(header.map((h,i)=>[h,row[i]]))));
+   return json({headers:["Source","ingredient_id","net_price","price_basis","updated_at"],ingredientNames:{"54":"Still Water","72":"Orange Juice"},priceSuppliers,rows:priceRows,revision:priceRevision,rowStart:1});
   }
   if(p==="/api/po/company-profile"){
    if(req.method==="POST"){assert.equal(req.headers["x-csrf-token"],"local");companyProfile=data;}
@@ -1290,9 +1293,10 @@ async function verify(){
   await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("planning_types")],"ICE|DRINKS");
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("mail_group")],"orders@example.test");
-  await adminPage.locator("#admin-vendor-dataset").selectOption("contacts");
+  await adminPage.getByRole("button",{name:"Staff",exact:true}).click();
+  await adminPage.locator("[data-admin-pane=staffing]").waitFor();
   await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
-  const teamForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
+  const teamForm=adminPage.locator("#admin-team-editor [data-edit-index='0']");
   await teamForm.getByRole("combobox",{name:"Role",exact:true}).selectOption("Planner");
   await teamForm.getByRole("button",{name:"Save changes",exact:true}).click();
   await adminPage.getByRole("cell",{name:"Planner",exact:true}).waitFor();
@@ -1355,7 +1359,7 @@ async function verify(){
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
   await adminPage.getByRole("button",{name:"Suppliers & Venues",exact:true}).click();
-  await adminPage.getByLabel("Data table").selectOption("po_supplier_prices");
+  await adminPage.locator('[data-directory-tab="po_supplier_prices"]').click();
   await adminPage.locator("#admin-price-import summary").click();
   const xlsx=execFileSync("python3",["-c",[
     "import io,sys,zipfile",
@@ -1372,14 +1376,14 @@ async function verify(){
   await adminPage.getByText("Check the detected header row and column matches.",{exact:true}).waitFor();
   assert.equal(await adminPage.getByLabel("Header row",{exact:true}).inputValue(),"2");
   assert.equal(await adminPage.getByLabel("Item Name column",{exact:true}).inputValue(),"0");
-  await adminPage.getByLabel("Default source").selectOption("Champers");
+  await adminPage.getByLabel("Default source").selectOption("vendor:19");
   await adminPage.getByLabel("Default price basis").selectOption("Pack");
   await adminPage.getByRole("button",{name:"Review price changes",exact:true}).click();
   await adminPage.getByText("Update existing",{exact:true}).waitFor();
   await adminPage.getByText(/Ingredient not matched/).waitFor();
   await adminPage.getByRole("button",{name:"Apply 1 selected price",exact:true}).click();
   await adminPage.locator("#admin-price-import-status, [data-admin-pane=vendors] .raga-save-notice").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
-  assert.deepEqual(priceRequest.rows,[{ingredientId:"54",source:"Champers",basis:"Pack",price:9.25}]);
+  assert.deepEqual(priceRequest.rows,[{ingredientId:"54",source:"vendor:19",basis:"Pack",price:9.25}]);
   await verifyPlanningHandoff(adminPage,"http://127.0.0.1:"+server.address().port);
   await context.close();
   console.log("Live Split browser smoke test passed");
