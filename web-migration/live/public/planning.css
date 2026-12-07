@@ -931,3 +931,32 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .planning-period-toolbar #active-plan{max-width:215px}
 .planning-period-toolbar #plan-mode{max-width:90px}
 :host([data-ops-unified="true"][data-po-density]) .planning-period-toolbar button{min-height:29px!important}
+
+@media screen{
+:host([data-ops-unified="true"]) :is(.compact-po-meta,.compact-weekly .session-line b,.five-week-range,.five-plan-heading,.staff-row-status){color:var(--plan-text,#182333)!important;-webkit-text-fill-color:currentColor!important}
+:host([data-ops-unified="true"]) :is(.compact-po-meta small,.compact-weekly .sub,.staff-live-table small):not(.badge){color:var(--plan-muted,#405166)!important;-webkit-text-fill-color:currentColor!important}
+:host([data-ops-unified="true"]:not([data-po-theme="dark"])) button.quiet:not(.danger){color:var(--navy,#32145f)!important;-webkit-text-fill-color:currentColor!important}
+:host([data-ops-unified="true"][data-po-theme="gold"]) button.quiet:not(.danger){color:#694713!important;-webkit-text-fill-color:currentColor!important}
+:host([data-ops-unified="true"]) :is(.staff-live-table,.compact-plan-filters,.planning-period-toolbar) :is(input:not([type=hidden]):not([type=checkbox]),select){border:1px solid var(--plan-field-border,#9ca3af)!important;border-radius:4px!important;background:var(--plan-field,#fff)!important;color:var(--plan-field-text,#111827)!important;-webkit-text-fill-color:currentColor!important}
+:host([data-ops-unified="true"]) .staff-live-table [name=allocationAgency]{min-width:130px;width:100%}
+:host([data-ops-unified="true"]) .staff-live-table [name=allocationDescription]{min-width:110px}
+:host([data-ops-unified="true"]) .compact-po-queue{display:block}
+:host([data-ops-unified="true"]) .compact-po-event{grid-template-columns:minmax(170px,1.1fr) minmax(0,4fr);align-items:center;padding:7px 4px;border-bottom:1px solid var(--plan-border,#ddd)}
+.compact-po-meta{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.compact-po-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px;min-width:0}
+.compact-po-actions .po-navigator-section{flex-direction:column;align-items:flex-start;gap:3px;padding:4px;border-left:1px solid var(--plan-border,#ddd)}
+.compact-po-actions button{font-size:11px;min-height:26px;padding:3px 5px;white-space:normal;text-align:left}
+.compact-po-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.compact-po-title h1{margin:0}
+.standalone-po-menu{position:relative;flex:0 0 auto;border:1px solid var(--plan-border,#aaa);border-radius:5px;padding:5px 8px;background:var(--plan-surface,#fff)}
+.standalone-po-menu summary{cursor:pointer;font-weight:600}
+.standalone-po-menu[open]>.tools{position:absolute;top:100%;left:0;z-index:8;background:var(--plan-surface,#fff);border:1px solid var(--plan-border,#aaa);padding:6px;min-width:145px;display:grid;gap:4px;box-shadow:0 4px 12px #0002}
+.compact-weekly{width:100%!important;table-layout:auto}
+.compact-weekly th{white-space:normal;overflow-wrap:normal;word-break:normal}
+.compact-weekly :is(th,td){min-width:0}
+.compact-weekly .row-title{word-break:normal}
+.compact-weekly th:first-child{min-width:100px}
+.compact-weekly th:nth-child(3){min-width:145px}
+.five-week-heading button{font-weight:700}
+@media(max-width:900px){:host([data-ops-unified="true"]) .compact-po-event{grid-template-columns:1fr}.compact-po-actions{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
+}
