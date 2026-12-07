@@ -25,7 +25,10 @@ test("Shared selector preserves per-meal saves, card changes, selection limits a
  const diamond=buttons().find(b=>b.children[0].textContent==="Diamond");
  diamond.onclick();assert.equal(collect().alcohol.packageId,"diamond");assert.deepEqual(collect().alcohol.selected.beer,[]);
  gold.onclick();assert.deepEqual(collect().alcohol.selected.beer,["A"]);assert.equal(collect().alcohol.tableWine,true);
- assert.ok(walk(root).filter(x=>x.type==="checkbox").some(x=>x.disabled===true));
+ const slots=walk(root).filter(x=>x.tagName==="select"&&x.attrs["aria-label"]==="Beer choice 1");
+ assert.ok(slots.length>=1);assert.ok(slots.some(x=>x.value==="A"));assert.ok(!walk(root).some(x=>x.className==="dp-choice-grid"));
+ diamond.onclick();const diamondSlots=walk(root).filter(x=>x.tagName==="select"&&x.attrs["aria-label"]?.startsWith("Beer choice ")&&x.parentElement?.parentElement?.parentElement?.children?.[0]?.textContent==="Diamond · category selections");
+ assert.equal(diamondSlots.length,2);diamondSlots[0].value="A";diamondSlots[0].onchange();assert.ok(diamondSlots[1].children.find(o=>o.value==="A").disabled);diamondSlots[1].value="B";diamondSlots[1].onchange();assert.deepEqual(collect().alcohol.selected.beer,["A","B"]);gold.onclick();
  const no=buttons().find(b=>b.children[0].textContent==="No alcohol package");no.onclick();assert.equal(collect().alcohol,null);assert.deepEqual(collect("Reception").soft[0].selected.beer,["C"]);
 });
 test("Client page includes the same picker and nonce-authorized stylesheet",async()=>{const html=await clientReviewPage(new Request("https://example.test/client-review")).text();assert.ok(html.includes(DRINKS_PICKER_CSS));assert.match(html,/dp-tier-grid/);assert.match(html,/function renderPackagePicker/);assert.doesNotThrow(()=>new Function(html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]));});
