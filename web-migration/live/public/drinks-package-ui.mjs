@@ -176,15 +176,15 @@ export function mountDrinksPackages({call,$,getProfile,say}){
  const input=(parent,label,value,change,type="text")=>{const n=make("input");n.type=type;if(type==="checkbox")n.checked=!!value;else n.value=value??"";n.onchange=()=>change(type==="checkbox"?n.checked:type==="number"?Number(n.value):n.value);field(parent,label,n);return n;};
  const select=(parent,label,items,value,change)=>{const n=make("select");for(const [v,t] of items){const o=make("option",t);o.value=v;n.append(o);}n.value=value??"";n.onchange=()=>change(n.value);field(parent,label,n);return n;};
  let serial=0;
- async function open(requestedEventId="",receiptId=""){
+ async function open(requestedEventId="",receiptId="",browseType=""){
   const token=++serial,profile=getProfile();host.hidden=false;host.replaceChildren(make("p","Loading drinks packages…"));
   try{
    const data=await call("/api/drinks-packages");if(token!==serial||profile!==getProfile()||host.hidden)return;
-   host.replaceChildren(make("h2","Drinks Packages"));
+   host.replaceChildren();
    const actions=make("div"),body=make("div");host.append(actions,body);
    function browse(){
-    body.replaceChildren();const layout=make("div"),main=make("article"),list=make("aside");layout.className="raga-package-menu-layout";main.className="raga-package-menu-main";list.className="raga-package-menu-list";layout.append(main,list);body.append(layout);
-    const available=data.packages.filter(p=>p.enabled!==false),buttons=[];
+    body.replaceChildren();const layout=make("div"),main=make("article"),list=make("aside");layout.className="raga-package-menu-layout";main.className="raga-package-menu-main";list.className="raga-package-menu-list";layout.append(list,main);body.append(layout);
+    const available=data.packages.filter(p=>p.enabled!==false&&(!browseType||p.type===browseType)),buttons=[];
     function show(p){
      main.replaceChildren();for(const x of buttons)x.button.setAttribute("aria-pressed",String(x.id===p.id));
      const brand=make("small","RAGASAAN");brand.className="raga-package-menu-brand";main.append(brand,make("h3",p.name));
@@ -197,7 +197,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
     for(const type of ["alcohol","soft"]){const group=available.filter(p=>p.type===type);if(!group.length)continue;list.append(make("h4",type==="alcohol"?"Alcohol packages":"Soft drinks packages"));for(const p of group){const b=button(list,p.name,()=>show(p));buttons.push({id:p.id,button:b});}}
     if(available.length)show(available[0]);else main.append(make("p","No enabled packages."));
    }
-   button(actions,"Package list",browse);
+   if(requestedEventId)button(actions,"Package list",browse);else actions.hidden=true;
    if(data.canSelect&&requestedEventId)button(actions,"Plan event packages",async()=>{
     body.replaceChildren(make("p","Loading assigned events…"));try{
      const x=await call("/api/ops/events");if(token!==serial||profile!==getProfile()||host.hidden)return;body.replaceChildren();
