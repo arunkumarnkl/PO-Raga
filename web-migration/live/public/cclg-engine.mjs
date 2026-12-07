@@ -322,6 +322,7 @@ export function cclgSessionSettings(event,session,saved){
  const style=basis?.style||session.style||session.servingStyle||"";
  const mapped=["Table service","Plated"].includes(style)?"Table service":Object.hasOwn(rules,style)?style:"Buffet";
  const settings=saved?{...saved,qty:{...saved.qty}}:{style:mapped,hall:"",qty:{},...(style==="Thali"?{thali:true}:{})};
+ if(settings.thali){settings.thaliType||="Steel";if(settings.katori==null)settings.katori=defaultKatoriPerThali(settings.thaliType);}
  if(settings.tables==null)settings.tables=(basis?.complete&&basis.hasLayout?basis.tables:null)??event.cclgInputs?.tables?.[session.name]??(Number(event.calc?.tables)||Math.ceil(Number(session.pax||0)/(Number(event.calc?.guestsPerTable)||12)));
  return settings;
 }
@@ -409,6 +410,10 @@ export function cclgQuantity(id,session,settings,overrides={},course=null){
   return {quantity:override?evaluate(override):builtinPart(course),basis:override?explainCCLGRule(override):rules[style]?.[course]?.[id]||"Built-in rule · no course quantity"};
  }
  if(activeRule(""))return {quantity:evaluate(activeRule("")),basis:explainCCLGRule(activeRule(""))};
+ if(style==="Buffet"&&settings.thali&&["Lunch","Dinner"].includes(name)){
+  if(id==="THALI")return {quantity:thaliQuantity(session.pax),basis:"Thali · Guests × 1.05, rounded up"};
+  if(id==="KATORI"){const per=settings.katori??defaultKatoriPerThali(settings.thaliType);const plates=settings.thaliType==="Compartment"?(settings.qty?.THALI??cclgQuantity("THALI",session,settings,overrides).quantity):session.pax;return {quantity:plates*per,basis:(settings.thaliType==="Compartment"?"Required Thali plates":"Guests")+" × "+per+" Katori"};}
+ }
  if(plated&&ruleCourses.some(c=>activeRule(c))){
   const parts=ruleCourses.map(c=>({course:c,...cclgQuantity(id,session,settings,overrides,c)}));
   return {quantity:parts.reduce((n,p)=>n+p.quantity,0),basis:parts.map(p=>p.course+": "+p.quantity).join(" · ")};
