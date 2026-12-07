@@ -80,7 +80,7 @@ function refreshBulkRows(){
  for(const item of eventRecords){const row=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selectedItems.has(item.eventUid);check.onchange=()=>{if(check.checked)selectedItems.add(item.eventUid);else selectedItems.delete(item.eventUid);};row.append(check,document.createTextNode(' '+item.name+' · '+(eventSessions.find(m=>m.id===item.sessionId)?.name||'')+' · '+item.menuCourse+(item.printCategory?' · '+item.printCategory:'')));selectedRows.append(row);}
 }
 selectAll.onclick=()=>{eventRecords.forEach(i=>selectedItems.add(i.eventUid));refreshBulkRows();};clearAll.onclick=()=>{selectedItems.clear();refreshBulkRows();};
-function applyBulk(move){if(!active||!editing||linkedRevision===null||printReviewOnly)return;try{const meal=move?baseMeal():null;if(move&&!mealReady(meal))throw Error('Complete the destination meal session, time and serving type before moving dishes');eventRecords=bulkMenuItems(eventRecords,[...selectedItems],meal,coursePick.value,move?undefined:bulkLabel.value);selectedItems.clear();onEventRecordsChanged();draw();refreshBuilder();count.textContent='Selected dishes updated. Save linked draft to retain the changes.';}catch(e){count.textContent=e.message;}}
+function applyBulk(move){if(!active||!editing||linkedRevision===null||printReviewOnly)return;try{const meal=move?baseMeal():null;if(move&&!mealReady(meal))throw Error('Choose the destination meal session and serving style before moving dishes');eventRecords=bulkMenuItems(eventRecords,[...selectedItems],meal,coursePick.value,move?undefined:bulkLabel.value);selectedItems.clear();onEventRecordsChanged();draw();refreshBuilder();count.textContent='Selected dishes updated. Save linked draft to retain the changes.';}catch(e){count.textContent=e.message;}}
 bulkMove.onclick=()=>applyBulk(true);bulkHeading.onclick=()=>applyBulk(false);
 const fill=(select,rows,selected=select.value)=>{select.replaceChildren();for(const [id,label] of rows){const opt=document.createElement('option');opt.value=id;opt.textContent=label;select.append(opt);}if(rows.some(row=>row[0]===selected))select.value=selected;};
 const baseMeal=()=>active?.snapshot.sessions.find(s=>s.id===mealPick.value);
@@ -167,7 +167,7 @@ addDish.addEventListener('click',()=>{
  if(!active||!editing||linkedRevision===null)return;
  try{
   const meal=baseMeal(),native=eventSessions.find(s=>s.id===meal?.id);if(!native)throw Error('Meal section unavailable');
-  if(!mealReady(meal))throw Error('Complete meal session, meal time and serving type before adding dishes.');
+  if(!mealReady(meal))throw Error('Choose a meal session and serving style before adding dishes.');
   const item=createBuilderDish(dishCatalogue,dishPick.value,meal,coursePick.value,eventRecords,eventUid());
   // Preserve the master record for inherited dietary labels, not as an edit.
   if(!state.masterDB.some(x=>x.id===item.id))state.masterDB.push(structuredClone(dishCatalogue.find(x=>x.id===item.id)));
@@ -210,7 +210,7 @@ function syncWorkTabs(){workTabs.hidden=linkedRevision===null||workspaceMode==='
 const mealBox=document.createElement('details');mealBox.id='lab-meal-structure';
 const mealTitle=document.createElement('summary');mealTitle.textContent='Meal & station management';mealBox.append(mealTitle);builder.after(mealBox);
 const labelled=(container,label,type)=>{const row=document.createElement('label');row.className='lab-quick-field';const name=document.createElement('span');name.textContent=label;const control=document.createElement(type==='select'?'select':'input');if(type!=='select')control.type=type;control.setAttribute('aria-label',label);row.append(name,control);container.append(row);return control;};
-const manageMeal=labelled(mealBox,'Meal to manage','select'),mealName=labelled(mealBox,'Meal / live station name','text'),mealTime=labelled(mealBox,'Meal time','time'),mealMode=labelled(mealBox,'Serving style','select');mealName.maxLength=100;mealName.required=mealTime.required=mealMode.required=true;
+const manageMeal=labelled(mealBox,'Meal to manage','select'),mealName=labelled(mealBox,'Meal / live station name','text'),mealTime=labelled(mealBox,'Meal time','time'),mealMode=labelled(mealBox,'Serving style','select');mealName.maxLength=100;mealName.required=mealMode.required=true;
 fill(mealMode,['Buffet','Thali','Multi Stations','Plated Service','Bowl Food','Canapé','Live Station','Other'].map(x=>[x,x]));
 const mealActions=document.createElement('div');mealActions.className='lab-action-row';const newMeal=button('Add new meal'),editMeal=button('Update meal'),removeMeal=button('Remove empty meal');mealActions.append(newMeal,editMeal,removeMeal);mealBox.append(mealActions);
 const stationBox=document.createElement('div');stationBox.id='lab-stations';mealBox.append(stationBox);
