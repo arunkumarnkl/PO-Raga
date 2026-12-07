@@ -1,6 +1,6 @@
 import {DRAFT_KIND,PIN,approvalGuard} from './menu-approval-lock.mjs';
 import {normalizeSavedDraft} from './public/menu-saved-draft.mjs';
-import {applyItineraryToSnapshot} from './public/run-sheet-model.mjs';
+import {applyItineraryToSnapshot,integratedItinerary} from './public/run-sheet-model.mjs';
 
 // Only the current unapproved menu is eligible. Do not auto-rebase stale
 // drafts, approved snapshots, or unrelated Event Sheet changes.
@@ -28,4 +28,18 @@ export function prepareItineraryMenuSync({eventId,previous,raw,next,row,expected
 export function itineraryMenuWrite(db,eventId,sync,sheetRevision,sheetPayload){
  const old=sync.previousRow;
  return db.prepare("UPDATE ms_events SET event_json=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND planning_event_id=? AND status='draft' AND revision=? AND event_json=? AND EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND payload=? AND status='Draft' AND planner_approved_at IS NULL AND client_approved_at IS NULL)").bind(sync.row.event_json,old.id,eventId,old.revision,old.event_json,eventId,sheetRevision,sheetPayload);
+}
+
+// Menu builder saves only project the validated saved menu times into the
+// itinerary. Preserve manually entered finishes, notes and hidden flags.
+export function prepareMenuItinerarySync({event,sheet,draft,previousDraft}){
+ if(!sheet||sheet.status!=='Draft'||sheet.planner_approved_at||sheet.client_approved_at)return null;
+ const raw=JSON.parse(sheet.payload||'{}');if(raw[PIN])return null;
+ const times=s=>(s?.sessions||[]).map(m=>[m.name,m.time,Object.entries(m.courseTimes||{}).sort()]);
+ if(previousDraft&&JSON.stringify(times(previousDraft.snapshot))===JSON.stringify(times(draft.snapshot)))return null;
+ const rows=Array.isArray(raw.itinerary)?raw.itinerary:[];
+ const sessions=raw.eventInfo?.sessions||event.sessions||[];
+ const next=integratedItinerary(rows,sessions,{snapshot:draft.snapshot,menus:raw.menus||[],preferMenu:true});
+ if(JSON.stringify(next)===JSON.stringify(rows))return null;
+ return {...raw,itinerary:next};
 }
