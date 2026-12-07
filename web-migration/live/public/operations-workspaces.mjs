@@ -1190,6 +1190,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
   let foodBox=null,applyTabVisibility=()=>{},refreshNavigator=()=>{},documentMode='slide';
   function showSection(which){
+   if(!['menu','summary'].includes(which)&&mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return false;closer.click();if(mount.firstElementChild)return false;}
    if(which==='overview')which='details';if(which==='summary')which='menu';
    if(documentMode==='overview')documentMode='slide';
    state.activeEventDocumentView={eventId:state.eventId,mode:documentMode};
@@ -2654,7 +2655,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       if(warning)warning.textContent=message;
       await openIntegratedRenderer(async()=>{
        if(!active())throw Error("Event selection changed.");
-       return {...fresh,draftRevision:saved.revision,savedDraft:recovered,catalog:result?.catalog||{items:[]},recoveryWarning:message,initialEmptyDraft:!!initialEmptyDraft};
+       return {...fresh,draftRevision:saved.revision,savedDraft:recovered,catalog:result?.catalog||{items:[]},recoveryWarning:message,initialEmptyDraft:!!initialEmptyDraft,liveSave:!message&&!saved.stale};
       },window,async(draft,expectedRevision)=>{
        if(!active()||draft?.sourceRevision!==revision||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid or changed draft revision");
        // Saving the current working revision does not constitute allergen confirmation or release approval.
