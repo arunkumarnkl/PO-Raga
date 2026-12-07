@@ -1,4 +1,4 @@
-import {renderEventFolder} from "./event-folder-view.mjs";
+import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
@@ -36,10 +36,8 @@ let state, role, rights, revision, csrf, stable, busy=false, tab = cfg.initialTa
 const href=new URL(location.href);
 const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"Users",staffmatrix:"Matrix",cclgformulas:"CCLG formulas",grid:"Grid",workflow:"Workflow"};
 const localKey="raga-planning-view";
-const eventViewKey="raga-event-view:"+String(cfg.viewAccount||"default");
-let eventView="planning",folderEventId="",folderSearch="";
-try{if(localStorage.getItem(eventViewKey)==="folder")eventView="folder";}catch{}
-function setEventView(next){eventView=next;try{localStorage.setItem(eventViewKey,next);}catch{}}
+let eventView="planning",folderEventId="",folderSearch="",folderYear="",folderMonth="";
+function setEventView(next){eventView=next;}
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let venueFilters={},standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
@@ -54,6 +52,7 @@ async function api(path="/api/planning",input,method="POST"){
 let savedMailOutcomes=[];
 function load(j,selected) {
   savedMailOutcomes=Array.isArray(j.mailOutcomes)?j.mailOutcomes:[];
+  if(role!==j.role){eventView=defaultEventPlanningView(j.role);folderEventId="";folderSearch="";folderYear="";folderMonth="";}
   state=j.state;role=j.role;rights=j.rights||{};revision=j.revision;csrf=j.csrf;
   const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   state.selected=state.plans.some(p=>p.id===selected)?selected:E.planForDate(state.plans,date)?.id||[...state.plans].sort((a,b)=>b.end.localeCompare(a.end))[0].id;
@@ -1131,7 +1130,7 @@ function chooseFolder(e){
  folderEventId=e.id;
  cfg.onSelectEvent?.({...e,venue:E.venueFor(state,e)?.name||""});
 }
-function folderView(){return renderEventFolder({folderSearch,folderEventId,state,E,chooseFolder,html,button,dateText,cfg,role,editOwn,canCCLG,canEditEvent,nameOf});}
+function folderView(){return renderEventFolder({folderSearch,folderEventId,folderYear,folderMonth,state,E,chooseFolder,html,button,dateText,cfg,role,editOwn,canCCLG,canEditEvent,nameOf});}
 function planViewV2() {
   const groups=PMode==="five"?E.fiveWeekGroups(state.plans,fiveAnchor):[];
   if(PMode==="five"&&!groups.some(w=>w.plans.some(p=>p.id===state.selected))){const first=groups.flatMap(w=>w.plans)[0];if(first)state.selected=first.id;}
@@ -2086,7 +2085,8 @@ function render() {
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
   $("screen").innerHTML=tab==="Plan"?eventViewSwitch()+(eventView==="folder"?folderView():planViewV2()):tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Workflow"?statusSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
-  if(tab==="Plan"&&eventView==="planning")resizePlanningColumns();
+  cfg.onEventPlanningView?.(tab==="Plan"?eventView:"");
+   if(tab==="Plan"&&eventView==="planning")resizePlanningColumns();
   const poQueue=$("screen").querySelector(".ops-po-queue");if(poQueue&&poDocumentMode==="slide")attachHorizontalSwipe(poQueue,delta=>{if(busy)return;const kinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];const next=kinds[kinds.indexOf(poSlideKind)+delta];if(next){poSlideKind=next;render();}});
   if(tab==="CCLG formulas")compareFormula();
   if(tab==="Matrix")compareStaffMatrix();
@@ -2101,9 +2101,10 @@ host.addEventListener("click",ev=>{
    case "po-document-mode":if(DOCUMENT_VIEWS.includes(id)){poDocumentMode=id;writeDocumentView(cfg.getProfile?.(),"po",id);render();}break;
    case "po-document-step":{const kinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];const next=kinds[kinds.indexOf(poSlideKind)+Number(id)];if(next){poSlideKind=next;render();}break;}
    case "event-view":if(["planning","folder"].includes(id)){setEventView(id);render();}break;
-   case "event-folder-open":if(e){folderSearch="";chooseFolder(e);setEventView("folder");render();}break;
+   case "event-folder-open":if(e){folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);chooseFolder(e);setEventView("folder");render();}break;
    case "event-folder-select":if(e){chooseFolder(e);render();}break;
-   case "event-folder-search":folderSearch=$("event-folder-search")?.value||"";render();$("event-folder-search")?.focus();break;
+   case "event-folder-reset":folderYear="";folderMonth="";folderSearch="";folderEventId="";render();break;
+    case "event-folder-search":folderSearch=$("event-folder-search")?.value||"";render();$("event-folder-search")?.focus();break;
     case "po-queue-refresh":void refreshPlanning();break;
    case "po-queue-status":if(["all","ready","review","waiting","saved"].includes(id)){poQueueStatus=id;render();}break;
    case "new-standalone-drinks":if(cfg.createDrinks)cfg.onStandaloneDrinks?.();break;
@@ -2256,6 +2257,10 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
 host.addEventListener("input",ev=>{if(ev.target.closest("#cclg-formula-settings"))compareFormula();if(ev.target.closest("#matrix-settings"))compareStaffMatrix();});
  host.addEventListener("change",ev=>{if(ev.target.closest("#matrix-settings"))compareStaffMatrix();});
 host.addEventListener("change",ev=>{
+  if(tab==="Plan"&&eventView==="folder"&&["event-folder-year","event-folder-month"].includes(ev.target.id)){
+   if(ev.target.id==="event-folder-year")folderYear=ev.target.value;else folderMonth=ev.target.value;
+   render();$(ev.target.id)?.focus();return;
+  }
   if(["extraItem","extraTypeSku"].includes(ev.target?.name))syncExtraType(ev.target.closest(".unit-extra-row"),ev.target.name==="extraItem");
  if(ev.target.name==="samplePack")compareFormula();
  const type=ev.target.dataset.formulaScope;if(!type)return;
@@ -2348,7 +2353,7 @@ if(!embedded&&href.searchParams.get("returned")==="saved")say("Purchase order sa
 return {
  dispose(){lifecycle.abort();changes?.close();close();},
  startOrder(kind){if(cfg.createCCLG)openStandalone(null,kind);},
- async selectEvent(id){close();await refreshPlanning();const e=event(id);if(!e){say("Event is no longer accessible.");return;}if(byId(state.plans,e.planId)){state.selected=e.planId;PMode="week";month=e.date.slice(0,7);year=month.slice(0,4);if(eventView==="folder"){folderSearch="";chooseFolder(e);}render();}if(eventView!=="folder")eventDetails(e);},
+ async selectEvent(id){close();await refreshPlanning();const e=event(id);if(!e){say("Event is no longer accessible.");return;}if(byId(state.plans,e.planId)){state.selected=e.planId;PMode="week";month=e.date.slice(0,7);year=month.slice(0,4);if(eventView==="folder"){folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);chooseFolder(e);}render();}if(eventView!=="folder")eventDetails(e);},
  async openEventAction(id,task){
   close();await refreshPlanning();const e=event(id);if(!e)throw Error("Event is no longer accessible.");
   if(task==="staffing"&&rights.staffView!==false){staffCalcPanel(e);return;}
