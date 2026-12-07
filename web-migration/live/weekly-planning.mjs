@@ -1329,6 +1329,18 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  const cclgPath=u.pathname.match(/^\/api\/planning\/cclg(?:\/([a-z0-9-]{1,64})(\/mail)?)?$/i);
  if(cclgPath)return standaloneCCLG(request,env,session,access,cclgPath);
  if(!access.role||!can(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+ if(u.pathname==="/api/planning/cclg-formulas"){
+  if(!admin||!can(session,"formulas","edit"))return fail("ROLE_FORBIDDEN",403);
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const input=await request.json().catch(()=>null);
+  if(!input||!Number.isSafeInteger(input.revision)||!input.rules||typeof input.rules!=="object"||Array.isArray(input.rules))return fail("INVALID_CCLG_RULES");
+  const rec=await stored(db);
+  if(input.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+  let rules;try{rules=cleanCCLGRules(input.rules);}catch(e){return fail("INVALID_CCLG_RULES",400);}
+  const next={...rec.data,cclgRules:rules};
+  const [write]=await db.batch([stateWrite(db,rec,JSON.stringify(next),session.id),db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","cclg-formulas","master","updated",JSON.stringify({before:rec.data.cclgRules||{},after:rules}),session.id)]);
+  return write.meta?.changes?json({ok:true,revision:rec.revision+1,rules}):fail("PLANNING_REVISION_CONFLICT",409);
+ }
  if(u.pathname==="/api/planning/venue-archive"){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!admin||!can(session,"planning","edit"))return fail("ROLE_FORBIDDEN",403);
