@@ -313,7 +313,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    a.href=url;a.download="Ragasaan-"+m.dataset+"-backup.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
   });
   const add=el("button",currentEditor.dataset==="recipe"?"+ New recipe":currentEditor.dataset==="ingredients"?"+ Add product":"+ New item");add.type="button";add.className="secondary";add.hidden=!ALLOW_ADD.has(currentEditor.dataset)||!datasetAllowed(currentEditor.dataset,"add");
-  if(directoryFields[currentEditor.dataset])add.textContent=currentEditor.dataset==="contacts"?"+ Add team member":"+ Add vendor";
+  if(directoryFields[currentEditor.dataset])add.textContent=currentEditor.dataset==="contacts"?"+ Add team member":"+ Add supplier";
   add.addEventListener("click",()=>showEditForm(-1,true));
   const info=el("span",currentEditor.rows.length+" records · Revision "+currentEditor.revision);info.className="po-hint";
   toolbar.append(search.label,backup,add,info);
@@ -632,6 +632,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const method=isNew?"POST":"PATCH";
     const find=m.container.querySelector(".admin-find input")?.value||"";
     await call(masterPath(m.dataset),method,body);
+    if(m.dataset==="vendor_data"&&typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("supplier-master-saved");channel.close();}
     if(m.dataset==="recipe")onRecipesChanged();
     const editedId=m.dataset==="ingredients"&&!isNew?String(row[m.headers.indexOf("id")]??"").replace(/\.0+$/,""):"";
     const fresh=await showDataset(m.dataset,m.container,false,editedId?[editedId]:[]);
