@@ -240,7 +240,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }catch(e){$("role-status").textContent=e.message;}
   finally{updateRoleMatrix();}
  });
- let formulaGroup="meal",batchMode=false,formulaRevision=0,formulaRequest=0;
+ let formulaGroup="matrix",batchMode=false,formulaRevision=0,formulaRequest=0;
+ let drinkMatrix=null,drinkEdits=new Map(),drinkSaving=false;
  const syncMessage="Saved";
  const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Product",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
  let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null,priceVendorScope=null;
@@ -658,6 +659,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   p.append(heading,fields,buttons);p.scrollIntoView({behavior:"smooth",block:"nearest"});
  }
  async function refreshGrid(){
+  if(["matrix","alcmatrix"].includes(formulaGroup))return refreshDrinkMatrix();
   const serial=++formulaRequest;
   const params=new URLSearchParams({includeMissing:"1",meal:$("admin-formula-meal").value,soft:$("admin-formula-soft").value,mixer:$("admin-formula-mixer").value,service:$("admin-formula-service").value||"Bar"});
   try{
@@ -677,16 +679,90 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }catch(e){status("Could not calculate 100–700 guide: "+e.message,true);}
  }
  const bands=[100,200,300,400,500,600,700];
+ $("admin-matrix-pax").replaceChildren(...bands.map(v=>new Option(String(v),String(v))));$("admin-matrix-pax").value="200";
+ const isDrinkMatrix=()=>["matrix","alcmatrix"].includes(formulaGroup);
+ const indexedMaster=m=>m.rows.map((row,i)=>({index:i+m.rowStart,fields:Object.fromEntries(m.headers.map((key,j)=>[key,row[j]]))}));
+ async function refreshDrinkMatrix(){
+  if(drinkSaving)return;
+  if(drinkEdits.size&&!confirm("Discard unsaved formula changes and reload?"))return;
+  const serial=++formulaRequest,mode=formulaGroup,alcohol=mode==="alcmatrix";
+  drinkEdits.clear();drinkMatrix=null;$("admin-formula-grid-body").replaceChildren();$("admin-hybrid-designer").hidden=true;
+  try{
+   const master=await fetchMaster(alcohol?"po_alcohol_matrix":"po_rules");
+   const docs=alcohol?[]:await Promise.all(["Breakfast","Lunch","Dinner"].map(meal=>call("/api/admin/studio/grid?"+new URLSearchParams({includeMissing:"1",meal,soft:$("admin-formula-soft").value,mixer:$("admin-formula-mixer").value,service:"Bar"}))));
+   if(serial!==formulaRequest||mode!==formulaGroup)return;
+   drinkMatrix={master,docs,records:indexedMaster(master),alcohol};
+   const cats=[...new Set(alcohol?drinkMatrix.records.map(x=>x.fields.category):docs.flatMap(d=>d.rows.filter(r=>r.group!=="alcohol").map(r=>r.category)))].filter(Boolean).sort();
+   const category=$("admin-formula-category"),prior=category.value;category.replaceChildren(new Option("All categories",""),...cats.map(x=>new Option(x,x)));category.value=cats.includes(prior)?prior:"";
+   drawDrinkMatrix();
+  }catch(e){if(serial===formulaRequest)status("Could not load formula matrix: "+e.message,true);}
+ }
+ function drawDrinkMatrix(){
+  const target=$("admin-formula-grid-body");target.replaceChildren();if(!drinkMatrix)return;
+  const {records,docs,alcohol}=drinkMatrix,pax=$("admin-matrix-pax").value,search=$("admin-formula-search").value.toLowerCase(),category=$("admin-formula-category").value;
+  const cols=alcohol?[...new Set(records.map(r=>r.fields.service).filter(Boolean))]:docs.map(d=>d.meal);
+  $("admin-formula-columns").replaceChildren(...[alcohol?"Category / product guide":"Product",...cols].map(x=>el("th",x)));
+  const match=(cat,label)=>(!category||cat===category)&&[cat,label].join(" ").toLowerCase().includes(search);
+  const editable=allowed("formulas","edit");
+  function cell(tr,record,field,label,detail,numeric=false){
+   const td=el("td");tr.append(td);
+   if(!record){td.append(el("span",label),el("small",detail));return;}
+   const key=record.index+":"+field,input=el("input");input.className="admin-matrix-cell";input.type=numeric?"number":"text";if(numeric){input.min="0";input.step="any";}
+   input.value=drinkEdits.has(key)?String(drinkEdits.get(key).value):String(record.fields[field]??"");input.disabled=!editable;input.setAttribute("aria-label",label);
+   input.oninput=()=>{const value=numeric?(input.value===""?"":Number(input.value)):input.value.trim();if(String(value)===String(record.fields[field]??""))drinkEdits.delete(key);else drinkEdits.set(key,{index:record.index,field,value});td.dataset.changed=String(drinkEdits.has(key));$("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;};
+   td.dataset.changed=String(drinkEdits.has(key));td.append(input,el("small",detail));
+  }
+  let count=0;
+  if(alcohol){
+   // Preserve distinct guide codes when more than one record shares a service.
+   const groups=new Map();for(const rec of records){const f=rec.fields,key=JSON.stringify([f.category,String(f.ingredient_id||"")]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(rec);}
+   for(const rs of groups.values()){
+    const f=rs[0].fields,label=f.category+(f.ingredient_id?" · Product "+f.ingredient_id:"");if(!match(f.category,label))continue;
+    const tr=el("tr");tr.append(el("th",label));
+    for(const service of cols){const matching=rs.filter(r=>r.fields.service===service);if(matching.length===1){const r=matching[0];cell(tr,r,pax,label+" · "+service+" · "+pax+" PAX",(r.fields.guide_unit||"Guide units")+" · "+r.fields.bottles_per_guide_unit+" items/unit",true);}else cell(tr,null,pax,matching.length?"Multiple guides":"—",matching.length?"Use full guest-band guide":"Add in full guide");}
+    target.append(tr);count++;
+   }
+  }else{
+   const all=new Map();for(const d of docs)for(const row of d.rows)if(row.group!=="alcohol"&&!all.has(row.id))all.set(row.id,row);
+   const sorted=[...all.values()].sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
+   let prior="";for(const row of sorted){if(!match(row.category,row.name+" "+row.id))continue;
+    if(prior!==row.category){const group=el("tr"),th=el("th",row.category);th.colSpan=cols.length+1;group.className="admin-category-heading";group.append(th);target.append(group);prior=row.category;}
+    const tr=el("tr");tr.append(el("th",row.name+" · "+row.id));
+    for(const d of docs){const r=d.rows.find(x=>x.id===row.id),ids=r?.ruleIds||[],record=ids.length===1&&!r.hybridMethod?records.find(x=>String(x.fields.rule_id)===String(ids[0])):null;
+     const qty=r?.quantity?.[pax],detail=(qty==null?"No estimate":qty+" "+r.unit+" · saved estimate")+(record?" · "+record.fields.quantity_basis:"");
+     cell(tr,record,"formula",row.name+" · "+d.meal,record?detail:(r?.formula||r?.mode||"Not configured")+" · "+detail);
+    }target.append(tr);count++;
+   }
+  }
+  $("admin-formula-count").textContent=count+" rows · "+pax+" PAX";
+  $("admin-formula-note").textContent=alcohol?"Edit guide quantities at the selected guest band across services. Existing guide units and pack conversion are unchanged. Add or edit complete guides in Full guest-band guide.":"Edit existing unambiguous meal formulas directly; use GST for guests, TBL for tables. Estimates show saved rules until refreshed. Hybrid, missing or multiple rules remain editable in the existing By meal view.";
+  $("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;
+ }
+ $("admin-matrix-pax").addEventListener("change",()=>{if(isDrinkMatrix())drawDrinkMatrix();});
+ $("admin-matrix-save").addEventListener("click",async()=>{
+  if(!drinkMatrix||!drinkEdits.size||drinkSaving||!allowed("formulas","edit"))return;
+  try{
+   const byIndex=new Map();for(const {index,field,value} of drinkEdits.values()){if(!byIndex.has(index))byIndex.set(index,{});byIndex.get(index)[field]=value;}
+   if(byIndex.size>50)throw Error("Save up to 50 modified master records at a time.");
+   const operations=[...byIndex].map(([index,changes])=>({operation:"patch",index,changes}));
+   drinkSaving=true;$("admin-matrix-save").disabled=true;
+   await call(masterPath(drinkMatrix.alcohol?"po_alcohol_matrix":"po_rules"),"POST",{operation:"batch",operations,expectedRevision:drinkMatrix.master.revision});
+   drinkEdits.clear();drinkSaving=false;await refreshDrinkMatrix();status(syncMessage);
+  }catch(e){status(e.message,true);}finally{drinkSaving=false;$("admin-matrix-save").disabled=!drinkEdits.size;}
+ });
  const categorySort=["Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne","Beer","Wines","Spirits","Tequila","Liqueur","Puree & Syrups","Garnish","Glassware"];
  const categoryPosition=category=>categorySort.includes(category)?categorySort.indexOf(category):categorySort.length;
  const formulaCategory=row=>formulaGroup==="alcohol"?
   (/prosecco|sparkling|champagne/i.test(row.rawCategory)?"Sparkling Wine / Champagne":row.rawCategory):
   /tequila/i.test(row.rawCategory)?"Tequila":row.category;
  const applyFormulaView=()=>{
-  const alcohol=formulaGroup==="alcohol";
+  const matrix=isDrinkMatrix(),alcohol=formulaGroup==="alcohol"||formulaGroup==="alcmatrix";
+  $("admin-matrix-pax-wrap").hidden=$("admin-matrix-save").hidden=!matrix;
+  $("admin-formula-meal").parentElement.hidden=matrix||alcohol;
   $("admin-alcohol-scope-field").hidden=$("admin-formula-service").parentElement.hidden=!alcohol;
-  for(const id of ["admin-formula-meal","admin-formula-soft","admin-formula-mixer","admin-formula-type"])$(id).parentElement.hidden=alcohol;
-  $("admin-batch-guide").hidden=!allowed("formulas","add")&&!allowed("formulas","edit");
+  for(const id of ["admin-formula-meal","admin-formula-soft","admin-formula-mixer","admin-formula-type"])$(id).parentElement.hidden=alcohol||matrix&&["admin-formula-meal","admin-formula-type"].includes(id);
+  if(matrix){$("admin-alcohol-scope-field").hidden=true;$("admin-formula-service").parentElement.hidden=true;}
+  $("admin-batch-guide").hidden=matrix||!allowed("formulas","add")&&!allowed("formulas","edit");
   $("admin-batch-guide").textContent=alcohol?"Edit guides as batch":"Apply rule to visible products";
   $("admin-formula-search").placeholder=alcohol?"Product, category or guide":"ID, product or category";
  };
@@ -727,6 +803,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }
  }
  function renderGuide(){
+  if(isDrinkMatrix())return drawDrinkMatrix();
   const target=$("admin-formula-grid-body"),designer=$("admin-hybrid-designer");
   if(target.contains(designer)){designer.hidden=true;target.closest("table").parentElement.after(designer);}
   target.replaceChildren();if(!latestGuide)return;
@@ -1101,6 +1178,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  for(const b of document.querySelectorAll("[data-directory-tab]"))b.onclick=()=>{priceVendorScope=null;$("admin-vendor-dataset").value=b.dataset.directoryTab;showVendorDataset(b.dataset.directoryTab).catch(e=>status(e.message,true));};
  $("admin-vendor-dataset").addEventListener("change",e=>showVendorDataset(e.target.value).catch(error=>status(error.message,true)));
  for(const button of document.querySelectorAll("[data-formula-group]"))button.addEventListener("click",()=>{
+  if(drinkSaving)return;if(drinkEdits.size&&!confirm("Discard unsaved matrix changes?"))return;drinkEdits.clear();
   formulaGroup=button.dataset.formulaGroup;batchMode=false;
   for(const tab of document.querySelectorAll("[data-formula-group]"))tab.setAttribute("aria-pressed",String(tab===button));
   $("admin-formula-type").value="";applyFormulaView();
