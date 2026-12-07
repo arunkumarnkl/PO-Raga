@@ -397,9 +397,9 @@ function staffingCounts(staff){return E.staffRoles(staff).flatMap(role=>E.staffC
 
 function additionalManagerRow(entry={}){
  const people=state.managers||[];
- return `<div class="entry panel additional-manager-row">
+ return `<div class="entry additional-manager-row staff-person-row">
  <input type="hidden" name="managerFinanceId" value="${html(entry.financeExtraId||"")}"><input type="hidden" name="managerFinanceRevision" value="${html(entry.financeExtraRevision||"")}">
- ${entry.financeExtraId?`<strong>Post-contract extra · ${html(entry.financeStatus||"Saved")}</strong>`:""}
+ <strong>${entry.financeExtraId?"Extra Event Manager":"Event Manager"}</strong>
  ${select("additionalManagerId","Agency / independent Event Manager",[["","Choose manager"],...people.map(m=>[m.id,m.name+" · "+(byId(state.teams,m.agencyId)?.name||m.agency||"Independent")])],entry.managerId||"")}
  ${select("additionalManagerShift","Pay shift",["Single","Double"],entry.managerShift||"Single")}
  ${entry.financeExtraId?`<small>Linked Finance allocation</small>`:button("Remove","remove-entry")}</div>`;
@@ -473,12 +473,12 @@ function staffingControls(e,suggestionCell) {
  });
  return '<div class="staff-compact-header"><input type="hidden" name="agency" value="'+html(s.teamId||"")+'">'+
    select("status","Staffing status",workflowOptions("staffing",s.status),s.status)+'</div>'+
-   '<div class="entry panel additional-manager-row"><strong>Planner on the day</strong>'+
+   '<div class="staff-people"><div class="staff-person-head"><strong>Role</strong><strong>Assigned person / agency</strong><strong>Pay shift</strong><span></span></div><div class="entry additional-manager-row staff-person-row"><strong>Planner</strong>'+
    (role==="OPM"?select("staffingPlanner","Planner",[[ "", "Use assigned Planner · "+nameOf(state.people,e.plannerId)],...lookup(state.people)],s.plannerPay&&!s.plannerPay.useAssigned?s.plannerPay.plannerId:"",'aria-label="Staffing Planner"')+
    select("plannerPayShift","Pay shift",[["","Select shift"],"Single","Double"],s.plannerPay&&(!s.plannerPay.useAssigned||s.plannerPay.plannerId===e.plannerId)?s.plannerPay.shift:"",'aria-label="Planner pay shift"'):'<span>'+html(nameOf(state.people,s.plannerPay&&!s.plannerPay.useAssigned?s.plannerPay.plannerId:e.plannerId))+'</span>')+'</div>'+
-   '<div class="entry panel additional-manager-row">'+select("manager","Event Manager",[["","Choose manager"],...lookup(state.managers||[])],s.managerId,'aria-label="Event manager"')+
+   '<div class="entry additional-manager-row staff-person-row"><strong>Event Manager</strong>'+select("manager","Event Manager",[["","Choose manager"],...lookup(state.managers||[])],s.managerId,'aria-label="Event manager"')+
    select("managerShift","Pay shift",["Single","Double"],s.managerShift||"Single",'aria-label="Manager shift"')+'<span id="manager-rate" class="muted" aria-live="polite"></span></div>'+
-   '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+button("+ Add Event Manager","add-event-manager",e.id)+
+   '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+(s.chefAssignments||[]).map(x=>'<div class="staff-person-row"><strong>Chef</strong><span>'+html([x.name,nameOf(state.teams,x.agencyId||s.teamId),x.count+" staff"].filter(Boolean).join(" · "))+'</span><span>'+html(x.shift||"—")+'</span><small>Kitchen</small></div>').join("")+'</div>'+button("+ Add Event Manager","add-event-manager",e.id)+
    '<p class="muted">Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing.</p>'+
 
    '<p class="muted"><span class="staff-inline-key staff-suggested-key">Suggested</span> · <span class="staff-inline-key staff-edited-key">Edited</span> · <span class="staff-inline-key staff-saved-key">Saved</span> · Confirm or edit suggestions before saving.</p>'+
