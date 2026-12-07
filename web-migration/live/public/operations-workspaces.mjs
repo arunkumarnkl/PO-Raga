@@ -2673,7 +2673,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
        const changeHost=root?.querySelector("[data-menu-change-notification]");if(changeHost)void import("./menu-change-controls.mjs").then(m=>{if(active()&&changeHost.isConnected)return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active:()=>active()&&changeHost.isConnected,onChange:()=>refresh()});}).catch(()=>{});
        return result;
       },Object.assign({mount,menuBuildOnly:true},{onTimingPreview:snapshot=>{if(active())syncMenuItinerary(root,snapshot);}}));
-      if(active()&&mount?.firstElementChild)mount.dataset.nativeEditorReady="";
+      if(active()&&mount?.firstElementChild){mount.dataset.nativeEditorReady="";const repair=root.querySelector(".ops-menu-source");if(repair){repair.open=false;repair.hidden=true;}const review=root.querySelector("[data-ops-designer-review]");if(review)review.hidden=true;}
       say(message||"Current menu loaded. Editing does not alter the approved handover.",!message);
      }catch(e){if(active()){b.hidden=false;if(warning)warning.textContent="Menu opening failed: "+(e.message||String(e));}throw e;}finally{b.disabled=false;}
      return;
