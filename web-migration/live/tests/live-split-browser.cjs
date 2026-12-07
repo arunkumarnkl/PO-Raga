@@ -235,6 +235,13 @@ const server=http.createServer(async(req,res)=>{
    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.wordprocessingml.document");
    res.setHeader("Content-Disposition",'attachment; filename="warehouse.docx"');return res.end(bytes);
   }
+  if(["/api/menu/admin/dishes","/api/menu/admin/settings","/api/menu/admin/overview"].includes(p)){
+   assert.ok(req.headers.cookie?.includes("test-admin=1"));
+   assert.equal(req.method,"GET","Menu master access in this scenario is read-only");
+   if(p.endsWith("/dishes"))return json({dishes:[],total:0});
+   if(p.endsWith("/settings"))return json({sections:[]});
+   return json({writesEnabled:false,migrated:true,counts:{dishes:0,settings:0,events:0}});
+  }
   if(p==="/api/menu/food-catalog")return json({ok:true,items:[],total:0,dishAccess:{canEdit:false,canDelete:false}});
   if(p==="/api/menu/food-collections")return json({ok:true,menus:[]});
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
@@ -1278,7 +1285,7 @@ async function verify(){
   await adminPage.locator("#admin-po-navigation").selectOption("wizard");
   await adminPage.locator("#admin-po-theme").selectOption("sage");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
-  await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
+  await adminPage.locator("#admin-po-save-appearance + .raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
   assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
   await openPurchaseTab(adminPage,"open-po");
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
@@ -1297,7 +1304,7 @@ async function verify(){
   await adminPage.locator("#admin-po-navigation").selectOption("workbench");
   await adminPage.locator("#admin-po-theme").selectOption("gold");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
-  await adminPage.getByText("Appearance saved.",{exact:true}).waitFor();
+  await adminPage.locator("#admin-po-save-appearance + .raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
   await openPurchaseTab(adminPage,"open-po");
   await adminPage.locator("#po-ribbon").waitFor();
   await adminPage.locator("#po-live-main").waitFor();
@@ -1308,9 +1315,8 @@ async function verify(){
   assert.equal(await adminPage.locator("#po-live-main").isVisible(),true);
   await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.locator('[data-admin-tab="vendors"]').click();
-  await adminPage.getByLabel("Data table").selectOption("po_supplier_prices");
+  await adminPage.locator("#ops-products-link").click();
+  await adminPage.locator('[data-admin-tab="prices"]').click();
   await adminPage.locator("#admin-price-import summary").click();
   const xlsx=execFileSync("python3",["-c",[
     "import io,sys,zipfile",
