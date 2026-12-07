@@ -23,7 +23,7 @@ body>:not(#po-raga-lab):not(script):not(style){display:none!important}
 #po-raga-lab .lab-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 #po-raga-lab-output{overflow:auto;padding:14px;background:#eee;min-height:300px;display:flex;flex-direction:column;align-items:flex-start}
 #po-raga-lab-output [contenteditable]{pointer-events:none;user-select:none}
-#po-raga-lab-output [data-print-copy][contenteditable="plaintext-only"]{pointer-events:auto;user-select:text;cursor:text;outline:1px dashed #b6a56e;outline-offset:2px}
+#po-raga-lab-output [data-print-copy][contenteditable="plaintext-only"],#po-raga-lab-output [data-print-dish-field][contenteditable="plaintext-only"]{pointer-events:auto;user-select:text;cursor:text;outline:1px dashed #b6a56e;outline-offset:2px;overflow-wrap:anywhere}
 #po-raga-lab-output [data-preview-drag-uid]{cursor:grab}
 #lab-import-art{border-top:1px solid #bbb;margin-top:12px;padding-top:8px;display:grid;gap:5px}#lab-import-art button{border:1px solid #aaa;background:#fff;color:#111;padding:4px 7px;border-radius:4px}#lab-import-art input{max-width:100%}
 @media print{#po-raga-lab-output [data-print-copy]{outline:none!important}}
@@ -156,7 +156,7 @@ body.lab-staging-proof-print #raga-single-print-root{display:block!important;pos
 @media screen{
 #po-raga-lab:has(#lab-workspace[data-studio-view]:not([data-studio-view=""])){height:100dvh!important;min-height:0!important;display:flex!important;flex-direction:column;overflow:hidden!important;padding:0!important}
 #po-raga-lab:has(#lab-workspace[data-studio-view]:not([data-studio-view=""]))>header{position:static!important;flex:none;padding:6px 10px!important;max-height:32dvh;overflow:auto}
-#lab-canvas-tools:not([hidden]){display:flex;flex:none;align-items:center;gap:5px;background:white;border-bottom:1px solid #ccc;padding:4px 10px;font-size:12px}#lab-canvas-tools strong{margin-right:auto}#lab-canvas-tools button{border:1px solid #aaa;border-radius:4px;padding:3px 8px;background:#fff;color:#111;white-space:nowrap}#lab-canvas-tools[hidden],#lab-original-theme-gallery[hidden]{display:none!important}
+#lab-canvas-tools:not([hidden]){display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:5px;background:white;border-bottom:1px solid #ccc;padding:4px 10px;font-size:12px}#lab-canvas-tools strong{margin-right:auto}#lab-canvas-tools button{border:1px solid #aaa;border-radius:4px;padding:3px 8px;background:#fff;color:#111;white-space:nowrap}#lab-canvas-tools[hidden],#lab-original-theme-gallery[hidden]{display:none!important}
 #lab-workspace[data-studio-view]:not([data-studio-view=""]){flex:1;min-height:0;height:auto!important;align-items:stretch!important;overflow:hidden;gap:0!important}
 #lab-workspace[data-studio-view="style"]{grid-template-columns:minmax(0,20fr) minmax(0,65fr) minmax(0,15fr)!important;grid-template-areas:"editor canvas gallery"}
 #lab-workspace[data-studio-view="print"]{grid-template-columns:minmax(0,78fr) minmax(245px,22fr)!important;grid-template-areas:"canvas editor"}
@@ -170,7 +170,7 @@ body.lab-staging-proof-print #raga-single-print-root{display:block!important;pos
 }
 
 @media screen{
-#lab-workspace[data-studio-view="style"] #po-raga-lab-output{justify-content:center;overflow:hidden!important;box-sizing:border-box}
+#lab-workspace[data-studio-view="style"] #po-raga-lab-output{justify-content:flex-start;overflow:auto!important;box-sizing:border-box}
 #lab-workspace[data-studio-view="style"] #paper-render-target{flex:none;margin:0!important}
 #lab-workspace[data-studio-view="style"] #paper-render-target>.print-sheet[data-lab-page-inactive]{display:none!important}
 #lab-original-theme-gallery .lab-theme-grid{grid-template-columns:minmax(0,1fr);gap:4px}
