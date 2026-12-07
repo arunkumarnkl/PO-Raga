@@ -943,7 +943,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label class="ops-work-full">Client tasting notes / feedback<textarea name="tastingClientNotes" rows="2">'+esc(tasting.clientNotes||"")+'</textarea></label>'+
    '<label class="ops-work-full">Planner follow-up / actions<textarea name="tastingFollowupNote" rows="2">'+esc(tasting.followupNote||"")+'</textarea></label></div></section>'+
    '<label class="ops-work-full">Special Chef / dietary instructions<textarea name="specialRequests" rows="2">'+esc(d.specialRequests||"")+'</textarea></label>'+
-   '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes"'+finalSaveAttributes+'>Save Event Sheet</button><button type="submit" class="secondary"'+finalSaveAttributes+'>Save Event Sheet Draft (without syncing)</button></div>'+(sheet.status==="Final"?'<p class="ops-work-note" role="status">Final Event Sheet — reopen through the approved revision workflow to make changes.</p>':'')+'</form>'+
+   '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes"'+finalSaveAttributes+'>Save Event Sheet</button></div>'+(sheet.status==="Final"?'<p class="ops-work-note" role="status">Final Event Sheet — reopen through the approved revision workflow to make changes.</p>':'')+'</form>'+
    '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
    '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
   out+=seatingPrintControls(state.savedSeating||[],sheet.status,state.savedFloorFixtures||[]);
@@ -1279,7 +1279,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const section=(id)=>form.querySelector('[data-doc-section="'+id+'"]');
    const food=section('food');if(food){food.append(panel);if(summary)food.append(summary);}
    const save=form.querySelector('.ops-event-document-toolbar');
-   if(save){const back=[...save.querySelectorAll('button')].find(b=>b.textContent==='Back to Event Overview');back?.remove();const status=document.createElement("span");status.dataset.eventSaveStatus="";status.setAttribute("role","status");status.setAttribute("aria-live","polite");save.prepend(status);const secondary=[...save.querySelectorAll("button")].filter(b=>b.type==="submit"&&!b.dataset.opsSync);if(secondary.length){const more=document.createElement("details");more.className="ops-event-more-actions";const summary=document.createElement("summary");summary.textContent="More options";const row=document.createElement("div");row.className="ops-work-actions";row.append(...secondary);more.append(summary,row);save.append(more);}form.addEventListener("invalid",ev=>{status.textContent="Required or invalid field: "+(ev.target.getAttribute("aria-label")||ev.target.name||"Check input")+". Correct it before saving.";},true);}
+   if(save){const back=[...save.querySelectorAll('button')].find(b=>b.textContent==='Back to Event Overview');back?.remove();const status=document.createElement("span");status.dataset.eventSaveStatus="";status.setAttribute("role","status");status.setAttribute("aria-live","polite");save.prepend(status);const secondary=[...save.querySelectorAll("button")].filter(b=>b.type==="submit"&&!b.dataset.opsSync);if(secondary.length){secondary.forEach(b=>b.remove());}form.addEventListener("invalid",ev=>{status.textContent="Required or invalid field: "+(ev.target.getAttribute("aria-label")||ev.target.name||"Check input")+". Correct it before saving.";},true);}
    const headingFor=(target,caption,colour)=>{if(!target)return;target.classList.add('ops-event-fixed-card');target.style.setProperty('--doc-ink',colour);if(!target.querySelector(':scope > h3')){const h=document.createElement('h3');h.textContent=caption;target.prepend(h);}};
    const action=(target,label,task)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsAction='event-workspace-task:'+task;if(canEventTask(task,event())){let actions=target.querySelector(':scope > .ops-event-task-actions');if(!actions){actions=document.createElement('div');actions.className='ops-work-actions ops-event-task-actions';target.append(actions);}actions.append(b);}};
    action(section('drinks'),'Open Drinks Packages','packages');action(section('drinks'),'Open Drinks PO','drinks-po');
@@ -1943,6 +1943,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(!active())return;
     const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
     state.sheet=fresh;
+    if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}
     if(saved.revision!==(sheet?.revision||0))state.menuApprovalReview=null;
     await loadSectionProgress(root);if(!active())return;
     if(status)saveNotice(status,{auto:true,anchor:form.querySelector("[data-ops-sync]")});
@@ -2167,7 +2168,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       if(!active())return;
       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
       if(!active())return;
-      state.sheet=fresh;state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
+      state.sheet=fresh;if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
       await loadSectionProgress(root);
       if(!active())return;
       if(section==="itinerary")void refreshInlineMenuSummary();
@@ -2855,6 +2856,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     venue:input("tastingVenue"),clientNotes:input("tastingClientNotes"),followupDate:input("tastingFollowupDate"),
     followupNote:input("tastingFollowupNote"),finalisedDate:input("tastingFinalisedDate")}};
  }
+ async function syncSavedEventInfo(id,fresh){
+  const info=fresh?.sheet?.data?.eventInfo;if(!info)throw Error("Saved event information is unavailable for synchronisation.");
+  const details={...info,eventType:fresh.sheet.data.eventType||""};
+  try{const acknowledgement=await duplicateConfirmation(details,id),result=await call("/api/ops/event-sheet/sync","POST",{eventId:id,expectedRevision:state.createOptions?.revision,details,...acknowledgement});if(state.eventId===id){if(state.createOptions)state.createOptions.revision=result.revision;await loadEvents();if(state.eventId===id)state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(id));}return result;}
+  catch(e){throw Error("Event Sheet saved, but Planning synchronisation failed: "+e.message+" · Review and retry Save Event Sheet.");}
+ }
  async function duplicateConfirmation(details,excludeId=""){
   const check=await call("/api/ops/event-sheet/duplicate-check","POST",{...details,excludeId});
   const matches=check.conflicts||[];
@@ -2929,7 +2936,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(state.sheet?.sheet?.status==="Final")throw Error("Final Event Sheets are locked. Reopen through the approved revision workflow.");
     const data={...state.sheet?.sheet?.data,...readEventForm(form)};
     if(ev.submitter?.dataset?.opsMenuSave==="yes"&&data.menus.some(m=>m.dishes?.length&&(!m.session||!m.servingType||!/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time||""))))throw Error("Complete meal session, meal time and serving type for each course containing dishes before saving the menu.");
-    const syncRequested=ev.submitter?.dataset?.opsSync==="yes";
+    const syncRequested=true;
     let acknowledgement={confirmDuplicate:false,duplicateReason:""};
     if(syncRequested){
      if(!data.eventInfo?.venueId&&!data.eventInfo?.venueName)throw Error("Select or enter a venue before syncing Planning.");
@@ -2951,10 +2958,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       throw Error("Event Sheet draft was saved, but Weekly Planning was NOT synchronised: "+(error.message||error)+
        ". Review the event and retry Save & Sync. Existing orders were not replaced.");
      }
-    }else{
-     await done("Event Sheet draft saved without changing Weekly Planning. Client approval remains required.");
-     if(ev.submitter?.dataset?.opsMenuSave==="yes")host()?.querySelector('[data-ops-pro-tab="menu"]')?.click();
     }
+    if(ev.submitter?.dataset?.opsMenuSave==="yes")host()?.querySelector('[data-ops-pro-tab="menu"]')?.click();
    }else if(kind==="venue-prep"){
     const rows=readVenuePrepRows(form);
     await call("/api/ops/venue-prep/"+encodeURIComponent(state.eventId),"POST",{
