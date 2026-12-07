@@ -523,9 +523,9 @@
   </section>
   <section class="admin-pane" data-admin-pane="formulas" hidden>
     <nav class="admin-subnav" aria-label="Calculation views">
-      <button type="button" data-formula-group="alcohol" class="secondary" aria-pressed="false">Alcohol &amp; service</button>
+      <button type="button" data-formula-group="matrix" class="secondary" aria-pressed="true">Soft Drinks · Session matrix</button><button type="button" data-formula-group="alcmatrix" class="secondary" aria-pressed="false">Alcohol · Service matrix</button><button type="button" data-formula-group="alcohol" class="secondary" aria-pressed="false">Alcohol · Full guest-band guide</button>
       <button type="button" data-formula-group="category" class="secondary" aria-pressed="false">By item category</button>
-      <button type="button" data-formula-group="meal" class="secondary" aria-pressed="true">By meal</button>
+      <button type="button" data-formula-group="meal" class="secondary" aria-pressed="false">By meal</button>
     </nav>
     <div class="admin-note"><strong data-section-title="formulas">Editable calculations</strong> · Choose the view that matches the rule you want to edit. Recipe ingredients are still managed in Recipe Management.</div>
     <div class="admin-formula-toolbar">
@@ -539,7 +539,7 @@
       <label>Find ingredient<input id="admin-formula-search" type="search" placeholder="ID / name / category"></label>
       <button id="admin-batch-guide" type="button" class="secondary">Edit visible rows as batch</button>
       <button id="admin-save-guide-batch" type="button" hidden>Save checked rows</button>
-      <button id="admin-refresh-guide" type="button" class="secondary">Refresh 100–700 Guide</button>
+      <label id="admin-matrix-pax-wrap">Test PAX<select id="admin-matrix-pax"></select></label><button id="admin-matrix-save" type="button" hidden>Save matrix changes</button><button id="admin-refresh-guide" type="button" class="secondary">Refresh</button>
     </div>
     <p id="admin-formula-note" class="po-hint"></p><p id="admin-formula-count" class="po-hint" aria-live="polite"></p>
     <div class="tablewrap admin-formula-wrap"><table class="admin-formula-table">
