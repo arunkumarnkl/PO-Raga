@@ -480,15 +480,28 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"2 suggested",exact:true}).waitFor();
  await page.locator('[data-op="staffing"]').click();
  assert.match(await page.locator("#drawer-title").innerText(),/Staffing Planner/);
- await agency.locator('[data-staff-suggestion="bar"]').getByText("Suggested demand: 2",{exact:true}).waitFor();
+ const barHint=agency.locator('[data-staff-suggestion="bar"]');
+ await barHint.waitFor({state:"visible"});
+ assert.equal(await barHint.innerText(),"Suggested: 2");
+ const barRow=agency.locator("[data-staff-primary]").filter({has:page.locator('[data-staff-suggestion="bar"]')});
  const barCount=agency.getByLabel("Bar Staff required",{exact:true});
- assert.equal(await barCount.inputValue(),"");
+ const barShiftCount=barRow.getByLabel("Bar Staff shift staff",{exact:true});
+ await barCount.waitFor({state:"visible"});
+ assert.equal(await barCount.inputValue(),"","Advisory demand must not become a confirmed requirement");
+ assert.equal(await barShiftCount.inputValue(),"2","Calculated count is visible in the editable primary shift");
+ assert.equal(await barRow.getAttribute("data-staff-state"),"pending");
+ assert.equal(await barRow.locator('input[name="allocationDraft"]').inputValue(),"pending");
+ assert.equal(await agency.locator(".staff-live-table").count(),1,"Only one staffing table");
+ assert.equal(await agency.locator("#staff-settings,#staff-timing-preview,.staff-workbench-links").count(),0,"No duplicated calculation panels");
  assert.equal(await agency.getByRole("button",{name:"Use and confirm Bar Staff count",exact:true}).count(),0);
- await barCount.locator("xpath=ancestor::details").locator("summary").click();
+ const fieldStyle=await barShiftCount.evaluate(el=>({border:getComputedStyle(el).borderTopWidth,height:getComputedStyle(el).height}));
+ assert.deepEqual(fieldStyle,{border:"0px",height:"22px"},"Compact borderless staffing input");
  await barCount.fill("5");
+ assert.equal(await barShiftCount.inputValue(),"5","Pending shift follows manually entered demand");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator("[data-staff-tab]").count(),0,"No separate staffing tabs");
  await agency.getByRole("button",{name:"+ Add bar shift",exact:true}).click();
+ assert.equal(await barRow.getAttribute("data-staff-state"),"active","Accepted suggestion changes row state");
  assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"00:05");
  await agency.getByLabel("Bar Staff opening",{exact:true}).fill("20:00");
  await agency.getByLabel("Bar Staff closing",{exact:true}).fill("00:00");
@@ -513,6 +526,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(planningState.events[0].staffing.status,"To plan");
  assert.equal(planningState.events[0].staffing.countReview.bar.source,"manual");
  assert.equal(planningState.events[0].barShifts[0].end,"00:00");
+ assert.equal(planningState.events[0].barShifts[0].count,5);
  assert.equal(await page.locator('[data-op="bar-staffing"]').innerText(),"5","Canonical Bar staff count");
  await page.evaluate(()=>{window.print=()=>{
   const area=document.querySelector("#planning-host").shadowRoot.getElementById("print-area");
@@ -1120,6 +1134,8 @@ async function verify(){
   await $("#recipe-results .recipe-card").first().waitFor();
   assert.equal(await $("#recipe-results details").count(),0,"Menu Card must not expose recipe ingredients");
   assert.equal(await page.locator('[data-workspace-target="open-menu-studio"],[data-workspace-target="open-event-print-studio"]').count(),0,"Menu Card must not contain Studio tabs");
+   assert.equal(await page.locator('.ops-side-nav [data-ops-target="open-menu-studio"]').count(),1,"One dedicated Menu Studio module");
+   assert.equal(await page.locator('.ops-side-nav [data-ops-target="open-event-print-studio"]').count(),0,"No separate Print Studio module");
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
   assert.equal(await $("#po-workspace").isVisible(),false);
