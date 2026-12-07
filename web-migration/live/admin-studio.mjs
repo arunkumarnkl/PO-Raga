@@ -27,6 +27,7 @@ const guestBands=[100,200,300,400,500,600,700];
 const reply=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY"}});
 const fail=(error,status)=>reply({ok:false,error},status);
 const asNumber=x=>{const n=Number(x);return Number.isFinite(n)?n:NaN;};
+const pennyPrice=v=>v!==""&&Number.isFinite(Number(v))?Math.round((Number(v)+Number.EPSILON)*100)/100:v;
 const positive=(v,allowZero=false)=>Number.isFinite(asNumber(v))&&(allowZero?asNumber(v)>=0:asNumber(v)>0);
 const trimmed=x=>String(x??"").trim();
 const safeText=(x,max=200)=>typeof x==="string"&&x.length<=max&&!/[\u0000-\u0008\u000e-\u001f]/.test(x);
@@ -75,7 +76,7 @@ function checkRow(dataset,row,header,all){
    if(types.length!==new Set(types).size||types.some(type=>!routingTypes.includes(type)))throw Error("INVALID_SUPPLIER_ROUTING");
   }
  }else if(dataset==="po_supplier_prices"){
-  if(!["Champers","Supplier","Majestics","Unit"].includes(trimmed(obj.Source))||!/^\d+$/.test(id(obj.ingredient_id))||!positive(obj.net_price,true)||!["Pack","Single"].includes(trimmed(obj.price_basis)))throw Error("INVALID_SUPPLIER_PRICE");
+  if(!["Champers","Supplier","Timesavers","Majestics","Unit"].includes(trimmed(obj.Source))||!/^\d+$/.test(id(obj.ingredient_id))||!positive(obj.net_price,true)||!["Pack","Single"].includes(trimmed(obj.price_basis)))throw Error("INVALID_SUPPLIER_PRICE");
  }
  if(all){for(const cell of row)if(typeof cell==="string"&&!safeText(cell,2000))throw Error("INVALID_CELL_TEXT");}
  return obj;
@@ -137,6 +138,7 @@ export function applyMasterPatch(dataset,matrix,operation,input){
   if(dataset==="ingredients"&&rows.some((r,i)=>i>0&&id(r[0])===id(after[0])))throw Error("DUPLICATE_INGREDIENT_ID");
   if(dataset==="po_rules"&&rows.some((r,i)=>i>0&&r[0]===after[0]))throw Error("DUPLICATE_RULE_ID");
   if(dataset==="recipe"&&rows.some((r,i)=>i>1&&String(r[1]).toLowerCase()===String(after[1]).toLowerCase()))throw Error("DUPLICATE_RECIPE_NAME");
+  if(["ingredients","po_supplier_prices"].includes(dataset)){const pi=header.indexOf(dataset==="ingredients"?"unit_price":"net_price");if(pi>=0)after[pi]=pennyPrice(after[pi]);}
   if(dataset!=="recipe"){
    const product=checkRow(dataset,after,header,true);
    if(dataset==="ingredients"&&readProductLocations(product[PRODUCT_LOCATION_FIELD])?.some(x=>x==="warehouse"||x==="warehouse-alc")&&
@@ -167,7 +169,7 @@ export function applyMasterPatch(dataset,matrix,operation,input){
     }
     if(colIndex<0)throw Error("FIELD_NOT_FOUND");
     if(typeof value==="string"&&!safeText(value,2000))throw Error("INVALID_CELL_TEXT");
-    after[colIndex]=value;changed++;
+    after[colIndex]=["unit_price","net_price"].includes(col)?pennyPrice(value):value;changed++;
    }
   }
   if(changed===0||changed>20)throw Error("INVALID_EDIT_COUNT");
@@ -247,9 +249,9 @@ export function applyPriceImport(matrix,uploaded,ingredients){
  const seen=new Set(),changes=[];
  for(const row of uploaded){
   if(!row||typeof row.ingredientId!=="string"||!/^\d{1,8}$/.test(row.ingredientId)||!Object.hasOwn(ingredients,row.ingredientId)||
-     !["Champers","Supplier","Majestics","Unit"].includes(row.source)||!["Single","Pack"].includes(row.basis)||
+     !["Champers","Supplier","Timesavers","Majestics","Unit"].includes(row.source)||!["Single","Pack"].includes(row.basis)||
      typeof row.price!=="number"||!Number.isFinite(row.price)||row.price<0||row.price>1000000||
-     Math.abs(Math.round(row.price*10000)-row.price*10000)>0.00001)throw Error("INVALID_PRICE_IMPORT");
+     Math.abs(Math.round(row.price*100)-row.price*100)>0.00001)throw Error("INVALID_PRICE_IMPORT");
   const key=row.source+"|"+row.ingredientId;
   if(seen.has(key))throw Error("INVALID_PRICE_IMPORT");seen.add(key);
   if(repeated.has(key))throw Error("DUPLICATE_MASTER_PRICE");
@@ -382,12 +384,11 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
    if(!Array.isArray(body.rows)||!body.rows.length||body.rows.length>200)return fail("INVALID_PRICE_IMPORT",422);
    const ingredients=indexIngredients(records((await snapshot(env.DB,"ingredients")).rows));
    const {rows,changes}=applyPriceImport(current.rows,body.rows,ingredients);
-   const champersRows=changes.filter(c=>c.after[rows[0].indexOf("Source")]==="Champers");
-   if(champersRows.length){
-    const vendors=records(await vendorRowsForProducts(env.DB)).filter(v=>trimmed(v.vendor_name).toLowerCase()==="champers");
-    if(vendors.length!==1)throw Error("INVALID_SUPPLIER_PRICE");
+   const supplierRows=changes.filter(c=>["Champers","Timesavers"].includes(c.after[rows[0].indexOf("Source")]));
+   if(supplierRows.length){
+    const vendors=records(await vendorRowsForProducts(env.DB));
     if(!rows[0].includes("vendor_id"))rows[0].push("vendor_id");
-    for(const c of champersRows)c.after[rows[0].indexOf("vendor_id")]=id(vendors[0].id);
+    for(const c of supplierRows){const source=c.after[rows[0].indexOf("Source")];const names=source==="Timesavers"?["timesaver","timesavers"]:["champers"];const matched=vendors.filter(v=>names.includes(trimmed(v.vendor_name).toLowerCase()));if(matched.length!==1)throw Error(source+" supplier master record missing or ambiguous");c.after[rows[0].indexOf("vendor_id")]=id(matched[0].id);}
    }
    if(changes.some(change=>!can(session,"prices",change.before?"edit":"add")))return fail("ROLE_FORBIDDEN",403);
    if(!changes.length)return reply({ok:true,revision:current.revision,updated:0});
