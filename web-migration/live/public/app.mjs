@@ -729,6 +729,15 @@ $("ops-products-link").addEventListener("click",()=>{
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
 const eventPrintStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn});
 const menuDesignStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn,designOnly:true});
+ // Capture top-level navigation before an active menu editor can be hidden.
+ // The renderer owns its save-in-progress and discard confirmation guards.
+ document.addEventListener("click",ev=>{
+  if($("menu-workspace").hidden||!(ev.target instanceof Element))return;
+  const nav=ev.target.closest('[data-ops-target],#selected-event-return,button[id^="open-"]');
+  if(!nav||$("menu-workspace").contains(nav))return;
+  if(!menuDesignStudio.close()){ev.preventDefault();ev.stopImmediatePropagation();}
+ },true);
+
 $("open-event-print-studio").addEventListener("click",()=>{if(!signedIn||$("open-event-print-studio").hidden||!linkedMenuAccess(signedIn,can,location.origin))return;const id=$("open-event-print-studio").dataset.requestedEventId||"";delete $("open-event-print-studio").dataset.requestedEventId;showTool("ops-event-print-workspace");void eventPrintStudio.open(id);});
  const foodBook=mountFoodRecipeBook({call,$,say});
  const drinksPackages=mountDrinksPackages({call,$,say,getProfile:()=>signedIn});
