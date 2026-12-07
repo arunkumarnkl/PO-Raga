@@ -1132,7 +1132,8 @@ async function verify(){
   await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   assert.equal(savedPlan,null);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:/Company Profile/}).click();
+  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
+  await adminPage.locator('[data-admin-tab="company"]').click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();
   await adminPage.locator("#admin-company-name").fill("Ragasaan QA Company");
   await adminPage.getByRole("button",{name:"Save company details",exact:true}).click();
