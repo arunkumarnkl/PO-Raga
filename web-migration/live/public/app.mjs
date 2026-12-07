@@ -665,7 +665,7 @@ $("open-food-recipes").addEventListener("click",async()=>{
  }catch(e){say(e.message);}
 });
 
-$("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-studio").hidden)return;const target=$("open-menu-studio"),id=target.dataset.requestedEventId||"",temporaryId=target.dataset.requestedTemporaryId||"";delete target.dataset.requestedEventId;delete target.dataset.requestedTemporaryId;showTool("menu-workspace");$("ops-menu-design-workspace").hidden=!linkedMenuAccess(signedIn,can,location.origin);menuArchive.open();if(!$("ops-menu-design-workspace").hidden)void menuDesignStudio.open(id,temporaryId);});
+$("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-studio").hidden)return;const target=$("open-menu-studio"),id=target.dataset.requestedEventId||"",temporaryId=target.dataset.requestedTemporaryId||"";delete target.dataset.requestedEventId;delete target.dataset.requestedTemporaryId;showTool("menu-workspace");$("ops-menu-design-workspace").hidden=!(linkedMenuAccess(signedIn,can,location.origin)||basicMenuAccess(signedIn,can,location.origin));menuArchive.open();if(!$("ops-menu-design-workspace").hidden)void menuDesignStudio.open(id,temporaryId);});
 $("open-staffing").addEventListener("click",async()=>{if($("open-staffing").hidden)return;await openPlanningPanel("Staffing");});
 $("ops-menu-master-open").addEventListener("click",()=>{if($("open-admin-studio").hidden)return;$("open-admin-studio").click();document.querySelector('[data-admin-tab="menustudio"]')?.click();});
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
