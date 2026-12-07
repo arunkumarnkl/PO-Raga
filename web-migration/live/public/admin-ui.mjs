@@ -125,10 +125,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","ingredients","additional","recipes","drinkpackages","formulas","menustudio","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas","workflow","prices"];
+ const panes=["vendors","ingredients","additional","recipes","drinkpackages","formulas","menustudio","foodmenus","menuconfig","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas","workflow","prices"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>tab==="staffing"?getProfile()?.role==="Admin"||datasetAllowed("contacts"):tab==="workflow"?getProfile()?.role==="Admin":tab==="prices"?datasetAllowed("po_supplier_prices"):["drinkpackages","company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?["menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):tab==="ingredients"?allowed("ingredients")||allowed("supplierCatalogue"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ const paneAllowed=tab=>tab==="staffing"?getProfile()?.role==="Admin"||datasetAllowed("contacts"):tab==="workflow"?getProfile()?.role==="Admin":tab==="prices"?datasetAllowed("po_supplier_prices"):["drinkpackages","company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?allowed("menuMaster"):tab==="foodmenus"?allowed("menuMaster"):tab==="menuconfig"?["menuMaster","menuTemplates","menuClients"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):tab==="ingredients"?allowed("ingredients")||allowed("supplierCatalogue"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null,activeProductView="catalogue";
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
@@ -1002,9 +1002,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients")});
   }else await showDataset("ingredients",parentFor("ingredients"));
  }
- const adminGroups=[["Suppliers & Venues",["vendors"]],["Food & Drink Master",["menustudio","recipes"]],["Calc-Formula",["formulas","drinkpackages","cclgformulas","staffmatrix"]],["Staff",["staffing"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow"]],["Company & Email",["company","email","appearance"]]];
+ const adminGroups=[["Suppliers & Venues",["vendors"]],["Food & Drink Master",["foodmenus","recipes","menustudio"]],["Menu Studio Setup",["menuconfig"]],["Calc-Formula",["formulas","drinkpackages","cclgformulas","staffmatrix"]],["Staff",["staffing"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow"]],["Company & Email",["company","email","appearance"]]];
  const productGroup=["ingredients","additional","prices"];
- const tabLabels={vendors:"Venues & Suppliers",menustudio:"Food menu & allergens",recipes:"Cocktails & mocktails",formulas:"Drinks formulas",drinkpackages:"Drinks packages",cclgformulas:"CCLG calculations",staffmatrix:"Staffing matrix",staffing:"Staff Profiles",users:"Users & permissions",portfolio:"Allocation",workflow:"Workflow statuses",company:"Company profile",email:"Email configuration",appearance:"Appearance",ingredients:"Product master",additional:"Additional packing",prices:"Supplier price import"};
+ const tabLabels={vendors:"Venues & Suppliers",menustudio:"Menu Allergen Master",foodmenus:"Food Menu",menuconfig:"Menu Studio Setup",recipes:"Cocktails & Mocktails",formulas:"Drinks formulas",drinkpackages:"Drinks packages",cclgformulas:"CCLG calculations",staffmatrix:"Staffing matrix",staffing:"Staff Profiles",users:"Users & permissions",portfolio:"Allocation",workflow:"Workflow statuses",company:"Company profile",email:"Email configuration",appearance:"Appearance",ingredients:"Product master",additional:"Additional packing",prices:"Supplier price import"};
  const nav=document.querySelector("#admin-studio .admin-nav");
  const groupNav=el("nav");groupNav.className="admin-group-nav";groupNav.setAttribute("aria-label","Settings groups");nav.before(groupNav);
  function paintAdminNav(tab){
@@ -1032,9 +1032,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="recipes"){await showDataset("recipe",parentFor(tab));}
    else if(tab==="drinkpackages"){const profile=getProfile(),active=()=>activeTab==="drinkpackages"&&!$("admin-studio").hidden&&profile===getProfile();const module=await import("./drinks-package-ui.mjs");if(active())await module.mountPackageMaster({host:$("admin-drinks-package-root"),call,active});}
    else if(tab==="formulas"){mountCalculationGuide(document.querySelector('[data-admin-pane="formulas"]'),"drinks");applyFormulaView();await refreshGrid();hybridDesigner.close();}
-   else if(tab==="menustudio"){
+   else if(["menustudio","menuconfig","foodmenus"].includes(tab)){
     if(!menuMasterUI){const module=await import("./admin-menu-ui.mjs");menuMasterUI=module.mountMenuMaster({call,$,allowed,openPermissions:()=>showTab("users")});}
-    await menuMasterUI.open();
+    await menuMasterUI.open(tab);
    }
    else if(tab==="users"){
     $("admin-user-controls").append($("admin"));
