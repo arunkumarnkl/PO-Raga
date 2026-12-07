@@ -14,9 +14,10 @@ const stages=["Event setup","Service choices","Edit quantities","Review & save"]
 const categories=["Cutlery","Crockery","Linen","Glass Ware","Service Gears","Coffee/Tea","Furniture","Ice","Warehouse"];
 const categoryName={ "Glass Ware":"Glassware","Service Gears":"Service equipment","Coffee/Tea":"Tea & coffee" };
 const auto="__venue_profile__";
-export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,locations,productLinks={},formulaRules={},supplierCatalogue=null,show,host,save,close,standalone=false,kind="CCLG"}){
+export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,locations,productLinks={},formulaRules={},supplierCatalogue=null,show,host,save,reviewEmail,close,standalone=false,kind="CCLG"}){
  const linen=kind==="Linen",furniture=kind==="Furniture",ice=kind==="Ice",singleCategory=linen||furniture||ice,mealMatrix=kind==="CCLG",title="Build "+kind+" PO";
  const order=cleanOrder(event.cclg,kind)||{sessions:{},lines:{},extraLines:[],reuseService:true};
+ let savedOrder=order.finalised?structuredClone(order):null,savedNumber=event.no||event.reference||"";
  order.extraLines||=[];
  order.customLines||=[];
  order.logistics=defaultCCLGLogistics(event,venue,order.logistics);
@@ -304,9 +305,11 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    (pendingLogistics.length?'<p class="notice warning">Confirm before sending to supplier: '+esc(pendingLogistics.join(", "))+'. Return to Event setup to complete these details.</p>':"")+
    `<div class="cclg-preview">${blueZoneReview}${problems.some(p=>p.includes("Split-source finalisation is not enabled yet"))?'<p class="notice warning">DRAFT SPLIT-SOURCE PREVIEW · Not an issued order</p>':""}${supplierDocument(deliverySnapshot)}${venueSnapshot.length?`<details><summary>Venue-provided items · ${venueSnapshot.length} lines (excluded from PO)</summary>${table(["Item","Hall","Required"],venueSnapshot.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.hall)}</td><td class="num">${d.qty}</td></tr>`).join(""))}</details>`:""}</div>${low.length?"<p>Below three-course allowance: "+esc(low.join(", "))+"</p>":""}${problems.length?`<ul class="cclg-problems">${problems.map(p=>"<li>"+esc(p)+"</li>").join("")}</ul>`:""}`][step];
   const nav=stages.map((label,j)=>`<button type="button" data-step="${j}" ${j===step?'aria-current="step"':""}><span>0${j+1}</span> ${label}</button>`).join("");
-  const printRoutes=[...new Set((order.deliveries||[]).filter(x=>x.source!=="Venue provided"&&(kind!=="CCLG"||!isWarehouseBlueRoute(x.source))).map(x=>x.source))];
+  const printRoutes=[...new Set((savedOrder?.deliveries||[]).filter(x=>x.source!=="Venue provided"&&(kind!=="CCLG"||!isWarehouseBlueRoute(x.source))).map(x=>x.source))];
   const printChoice=printRoutes.length>1?`<label>Print location <select data-print-route>${options([["","All locations (internal copy)"],...printRoutes.map(x=>[x,x])],"")}</select></label>`:"";
-  const buttons=`<div class="cclg-actions"><button type="button" data-save>Save draft</button>${step>0?`<button type="button" data-step="${step-1}">Back</button>`:""}${step<3?`<button type="button" class="primary" data-step="${step+1}">${step===0?"Confirm event":step===2?"Review PO":"Continue"}</button>`:`${printRoutes.length?printChoice+'<button type="button" class="icon-action" data-saved-print aria-label="Print saved PO" title="Print saved PO"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6z"/><path d="M16 12h2"/></svg></button>':""}<button type="button" class="primary" data-final>Save PO</button>`}</div>`;
+  const canEmail=!!reviewEmail&&printRoutes.some(source=>!isWarehouseBlueRoute(source));
+  const savedActions=savedOrder?'<p class="muted">Saved PO actions use the confirmed saved version, not unsaved changes.</p>':'';
+  const buttons=`<div class="cclg-actions"><button type="button" data-save>Save draft</button>${step>0?`<button type="button" data-step="${step-1}">Back</button>`:""}${step<3?`<button type="button" class="primary" data-step="${step+1}">${step===0?"Confirm event":step===2?"Review PO":"Continue"}</button>`:`${printRoutes.length?printChoice+'<button type="button" data-saved-print>Print saved PO</button>':""}${canEmail?'<button type="button" data-review-email>Review PO email</button>':""}<button type="button" class="primary" data-final>Save PO</button>`}</div>${step===3?savedActions:""}`;
   const linkedExtras=(event.financeExtraDemand||[]).filter(x=>x.target===kind);
   const customEditor=linkedExtras.filter(x=>x.custom).map(x=>{
    const added=order.customLines.find(l=>l.extraId===x.extraId);
@@ -451,11 +454,12 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    if(t.hasAttribute("data-session")){sessionIndex=Number(t.dataset.session);render('[data-session="'+sessionIndex+'"]');return;}
    if(t.hasAttribute("data-step")){step=Number(t.dataset.step);render('[aria-current="step"]');return;}
    if(t.hasAttribute("data-saved-print")){
+    if(!savedOrder)return;
     const route=root.querySelector("[data-print-route]")?.value||"";
-    const saved=route?order.deliveries.filter(x=>x.source===route):order.deliveries;
-    host("print-area").innerHTML=supplierDocument(saved);
+    host("print-area").innerHTML=renderCCLGPrintDocument({kind,event:{...event,no:savedNumber},venue,order:savedOrder,source:route});
     window.print();return;
    }
+   if(t.hasAttribute("data-review-email")){if(savedOrder&&reviewEmail)await reviewEmail();return;}
    if(!t.matches("[data-save],[data-final]"))return;
    calculate(false);
    if(problems.some(p=>p.includes("Split-source finalisation is not enabled yet"))){status.textContent="Split-source preview only. Existing saved order is unchanged. Resolve split routes before saving.";return;}
@@ -496,8 +500,9 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
       return line?.sku===sku;
      }));
     }
-    if(await save(cleanOrder(payload,kind))===false)status.textContent="Unable to save. Reopen the order and try again.";
-    else {order.deliveries=payload.deliveries;order.finalised=payload.finalised;order.linkedGlassSkus=payload.linkedGlassSkus;}
+    const result=await save(cleanOrder(payload,kind));
+    if(result===false)status.textContent="Save not confirmed. Keep this draft open, check the error and retry only after resolving it.";
+    else {const confirmed=result?.order||payload;Object.assign(order,structuredClone(confirmed));savedNumber=result?.number||savedNumber;savedOrder=confirmed.finalised?structuredClone(confirmed):null;if(t.hasAttribute("data-final"))step=3;render();const note=host("cclg-work")?.querySelector('[role="status"]');if(note)note.textContent=confirmed.finalised?"PO saved. Print or review supplier email below.":"Draft saved."; }
    }catch(e){errorPopup(e,status);}
    finally{busy=false;t.disabled=false;}
   };
