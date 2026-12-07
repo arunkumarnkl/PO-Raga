@@ -734,6 +734,17 @@ $("ops-products-link").addEventListener("click",()=>{
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
 const basicMenu=mountBasicMenu({call,$,can,getProfile:()=>signedIn});
 const menuDesignStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn,designOnly:true});
+document.addEventListener("click",ev=>{
+ if(!(ev.target instanceof Element))return;
+ const nav=ev.target.closest('[data-ops-target],#selected-event-return,button[id^="open-"]');
+ if(!nav)return;
+ const menu=$("menu-workspace"),event=$("ops-event-workspace");
+ if(!menu.hidden&&!menu.contains(nav)&&!menuDesignStudio.close()){ev.preventDefault();ev.stopImmediatePropagation();return;}
+ if(!event.hidden&&!event.contains(nav)){
+  const mount=event.querySelector('[data-ops-pro-editor]');
+  if(mount?.firstElementChild){const close=mount.querySelector('[data-ops-close-editor]');if(close&&!close.disabled)close.click();if(mount.firstElementChild){ev.preventDefault();ev.stopImmediatePropagation();}}
+ }
+},true);
 $("open-basic-menu").addEventListener("click",()=>{if(!signedIn||$("open-basic-menu").hidden||!basicMenuAccess(signedIn,can,location.origin)||!can(signedIn,"eventSheets"))return;showTool("ops-basic-menu-workspace");basicMenu.open();});
  const foodBook=mountFoodRecipeBook({call,$,say});
  const drinksPackages=mountDrinksPackages({call,$,say,getProfile:()=>signedIn});
