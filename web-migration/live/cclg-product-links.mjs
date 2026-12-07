@@ -17,10 +17,10 @@ export function cclgMasterReady(ingredients){
 export function mappedProductOptions(ingredients,locations={}){
  if(!cclgMasterReady(ingredients))return {};
  return Object.fromEntries(Object.entries(cclgProductLinks).map(([ref,ids])=>[
-  ref,ids.filter(id=>ingredients[id]).map(id=>{
+  ref,[...new Set([...ids,...(["THALI","KATORI"].includes(ref)?Object.entries(ingredients||{}).filter(([,p])=>ref==="THALI"?/\bthalis?\b/i.test(p.item||"")&&!/\bkatoris?\b/i.test(p.item||""):/\bkatoris?\b/i.test(p.item||"")).map(([id])=>id):[])])].filter(id=>ingredients[id]).map(id=>{
    const p={...ingredients[id],id};
    return {
-    id,name:String(p.item),
+    id,name:String(p.item),variant:String(p.variant||p.variety||""),
     pack:glassCrateSize(p),
     requiresCrateConfirmation:requiresCrateConfirmation(p),
     requiresAvailability:newCCLGProductIds.includes(id),
