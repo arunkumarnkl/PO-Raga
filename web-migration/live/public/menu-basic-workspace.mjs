@@ -47,11 +47,11 @@ export function mountBasicMenu({call,$,getProfile,can,w=window}){
  const d=w.document,host=$('ops-basic-menu-workspace'),path='/api/ops/menu/temporary';
  const el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const button=text=>{const b=el('button',text);b.type='button';return b;};
- const back=button('← Event Sheets'),studio=button('Open Menu Studio'),reload=button('Refresh saved Basic menus'),edit=button('Continue selected menu'),start=button('Start menu builder');
+ const back=button('← Event Sheets'),reload=button('Refresh saved Basic menus'),edit=button('Continue selected menu'),start=button('Start menu builder');
  const heading=el('h2','Basic Menu · menu creation');
- const hint=el('p','Independent menus use the same meal, serving style, course and dish editor as Event Sheet. Save the menu here, then use Menu Studio for design and printing.');hint.className='po-hint';
+ const hint=el('p','Create or edit an independent menu by meal, serving style, course and dish.');hint.className='po-hint';
  const saved=el('select');saved.setAttribute('aria-label','Saved Basic menu');
- const tools=el('div');tools.className='ops-work-actions';tools.append(back,saved,edit,reload,studio);
+ const tools=el('div');tools.className='ops-work-actions';tools.append(back,saved,edit,reload);
  const fields=el('div');fields.className='ops-work-fields';
  const field=(label,control)=>{const n=el('label',label);n.append(control);fields.append(n);return control;};
  const title=field('Menu title',el('input'));title.maxLength=180;
@@ -68,7 +68,7 @@ export function mountBasicMenu({call,$,getProfile,can,w=window}){
  let busy=false,epoch=0;
  const active=()=>!host.hidden&&basicMenuAccess(getProfile(),can,w.location.origin)&&can(getProfile(),'eventSheets');
  const close=()=>{const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return false;closer.click();}return !mount.firstElementChild;};
- const sync=()=>{custom.closest('label').hidden=meal.value!=='Other';style.disabled=!meal.value;start.disabled=busy||!title.value.trim()||!meal.value||!style.value||(meal.value==='Other'&&!custom.value.trim());edit.disabled=busy||!saved.value;studio.disabled=busy||!saved.value||$('open-menu-studio').hidden;reload.disabled=busy;};
+ const sync=()=>{custom.closest('label').hidden=meal.value!=='Other';style.disabled=!meal.value;start.disabled=busy||!title.value.trim()||!meal.value||!style.value||(meal.value==='Other'&&!custom.value.trim());edit.disabled=busy||!saved.value;reload.disabled=busy;};
  for(const n of [title,meal,custom,style,saved]){n.addEventListener('input',sync);n.addEventListener('change',sync);}
  async function loadList(){const token=++epoch,profile=getProfile();const selected=saved.value;try{const rows=await call(path);if(token!==epoch||!active()||getProfile()!==profile)return;fill(saved,(rows.menus||[]).map(x=>[x.id,x.title+' · r'+x.revision]),'Choose saved menu');if([...saved.options].some(o=>o.value===selected))saved.value=selected;status.textContent='Choose a saved menu or start a new one.';}catch(e){if(token===epoch&&active())status.textContent=e.message;}finally{sync();}}
  async function launch(id='',initial=null){
@@ -89,7 +89,7 @@ export function mountBasicMenu({call,$,getProfile,can,w=window}){
     const clean=normalizeSavedDraft(input),result=await call(path+(key?'?id='+encodeURIComponent(key):''),'POST',{expectedRevision:expected,draft:clean});
     if(!result?.ok||result.revision!==expected+1||!result.id)throw Error('Basic menu save failed.');
     key=result.id;expected=result.revision;menuTitle=clean.snapshot.title||clean.snapshot.name;
-    let option=[...saved.options].find(o=>o.value===key);if(!option){option=el('option');option.value=key;saved.append(option);}option.textContent=menuTitle+' · r'+expected;saved.value=key;status.textContent='Basic menu saved. Open Menu Studio to design and print.';sync();return result;
+    let option=[...saved.options].find(o=>o.value===key);if(!option){option=el('option');option.value=key;saved.append(option);}option.textContent=menuTitle+' · r'+expected;saved.value=key;status.textContent='Basic menu saved.';sync();return result;
    },{mount,menuBuildOnly:true,temporaryMenu:true,returnLabel:'Return to Basic menus'});
   }catch(e){if(allowed())status.textContent=e.message;}finally{busy=false;sync();}
  }
@@ -97,6 +97,5 @@ export function mountBasicMenu({call,$,getProfile,can,w=window}){
  edit.onclick=()=>{if(saved.value)void launch(saved.value);};
  reload.onclick=()=>{if(close())void loadList();};
  back.onclick=()=>{if(close())$('open-ops-event-sheet').click();};
- studio.onclick=()=>{if(!saved.value||!close())return;const target=$('open-menu-studio');if(!target.hidden){target.dataset.requestedTemporaryId=saved.value;target.click();}};
  sync();return {open:()=>{if(active()&&close())void loadList();}};
 }
