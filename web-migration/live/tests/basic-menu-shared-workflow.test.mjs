@@ -7,7 +7,7 @@ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const master={id:'dish-1',name:'Paneer Tikka',category:'Starter',subcategory:'Indian',desc:'',dietaryType:'vegetarian',allergens:['Milk'],mayContain:['Mustard']};
 test('Basic uses meal and service before the common course and dish builder, without creating a Planning event',()=>{
  const d=basicInitialDraft({title:'Tasting menu',meal:'Dinner',style:'course-buffet'});
- assert.equal(d.sourceRevision,1);assert.equal(d.snapshot.planningEventNo,'');assert.deepEqual(d.snapshot.items,[]);
+ assert.equal(d.sourceRevision,1);assert.equal(d.snapshot.planningEventNo,'');assert.deepEqual(d.snapshot.items,[]);assert.deepEqual(d.designs,{});assert.deepEqual(normalizeSavedDraft(d,{allowEmpty:true}).designs,{});
  assert.deepEqual(d.snapshot.sessions[0].courseServices,{Starter:'Buffet','Main Course':'Buffet',Dessert:'Buffet'});
  const m=d.snapshot.sessions[0];assert.ok(builderCourses(m).includes('Starter'));
  const row=createBuilderDish([master],master.id,m,'Starter',[],'dish-uid');
