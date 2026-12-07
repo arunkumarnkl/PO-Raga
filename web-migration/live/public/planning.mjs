@@ -466,8 +466,8 @@ function staffingControls(e,suggestionCell) {
    const label=staffRoleLabel(k),count=E.staffCount(s,k),agency=roleAgency(s,k);
    const saved=shifts.filter(x=>x.role===k);
    const required=kind&&!count&&!s.countReview?.[kind]?"":count;
-   const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e),hidden:staffGroup(k)==="other"&&!count&&!saved.length&&!agency};
    const suggested=kind?M.staffingSuggestions(state,e)[kind]?.count:null;
+   const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e),hidden:staffGroup(k)==="other"&&!count&&!saved.length&&!agency&&!suggested};
    const initial=saved[0]||{...staffTimeSuggestion(e,k,required===""?suggested:required),role:k,agencyId:agency};
    return {group:staffGroup(k),markup:staffShiftRow(initial,primary,saved.length?"saved":"pending"),extra:saved.slice(1).map(x=>staffShiftRow(x,null,"saved")).join("")};
  });
@@ -1423,7 +1423,12 @@ function staffCalcPanel(e,{legacy=false}={}){
       if(!agency.value)agency.value="";row.dataset.agencyEdited="yes";
      }
      if(row&&target.name==="allocationCount"&&row.dataset.staffPrimary!==undefined){const demand=frm.elements["staff"+row.dataset.staffPrimary];if(demand&&demand.value==="")demand.value=target.value;}
-      if(row&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd)$/.test(target.name||"")&&["pending","cleared"].includes(staffRowField(row,"Draft").value))staffRowState(row,"active");
+     if(row&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd|Description|Agency|Role)$/.test(target.name||"")){
+      const draft=staffRowField(row,"Draft").value;
+      if(["pending","cleared"].includes(draft)&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd)$/.test(target.name)){
+       const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=staffRowField(row,"Count").value;staffRowState(row,"active");
+      }else if(draft==="saved"){row.dataset.staffState="active";const note=row.querySelector("[data-staff-row-status]");if(note)note.textContent="Edited · not saved";}
+     }
      if(/^staffRatio/.test(target.name||"")||target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
      if(row&&target.name==="allocationBreak"){
       const window=row.querySelector("[data-break-window]");
@@ -1451,7 +1456,7 @@ function staffCalcPanel(e,{legacy=false}={}){
       for(const r of batches.slice(1))target.insertAdjacentHTML("beforeend",staffShiftRow({...r,agencyId:agency},null,"active"));
       batchDraftApplied=true;
       const review=document.createElement("label");review.innerHTML='<input type="checkbox" name="batchRestConfirmed"> Confirm staff rest and availability';target.closest("table").parentElement.insertAdjacentElement("afterend",review);
-      ev.target.closest("[data-use-floor-batches]").hidden=true;
+      ev.target.closest("[data-floor-inline-control]").hidden=true;
       refreshStaffLabour(frm);primary.scrollIntoView({block:"nearest"});
      }catch(error){say(error.message);}
      return;
@@ -2159,7 +2164,7 @@ host.addEventListener("click",ev=>{
        const calc={...e.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(k=>frm.elements[k]).map(k=>[k,frm.elements[k].value]))};
        updatePendingStaffRows(frm,{...e,calc});
       }
-      staffRowState(primary,"active");refreshStaffLabour(frm);staffRowField(primary,"Count").focus();break;
+      const demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=staffRowField(primary,"Count").value;staffRowState(primary,"active");refreshStaffLabour(frm);staffRowField(primary,"Count").focus();break;
      }
      const target="staff-allocation-"+sub;
      if(!frm||$(target)?.children.length>=149){failure("This event can hold up to 150 actual staffing rows.");break;}
