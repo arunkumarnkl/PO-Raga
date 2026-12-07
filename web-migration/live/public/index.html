@@ -388,7 +388,7 @@
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
     <button type="button" data-admin-tab="staffing" class="secondary">Staff Profiles</button>
     <button type="button" data-admin-tab="cclgformulas" class="secondary">CCLG Calculations</button><button type="button" data-admin-tab="staffmatrix" class="secondary">Staffing Calculation Matrix</button>
-    <button type="button" data-admin-tab="menustudio" class="secondary">Food Menu Master</button>
+    <button type="button" data-admin-tab="foodmenus" class="secondary">Food Menu</button><button type="button" data-admin-tab="menustudio" class="secondary">Menu Allergen Master</button><button type="button" data-admin-tab="menuconfig" class="secondary">Menu Studio Setup</button>
     <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts &amp; Access</button>
     <button type="button" data-admin-tab="portfolio" class="secondary">☑ Portfolio Allocation</button><button type="button" data-admin-tab="workflow" class="secondary">Workflow statuses</button>
     <button type="button" data-admin-tab="company" class="secondary">🏢 Company Profile</button>
@@ -586,12 +586,13 @@
   </section>
   <section class="admin-pane" data-admin-pane="staffing" hidden><h3>Staff Profiles</h3><section id="admin-team-section"><h4>Ragasaan Team</h4><div id="admin-team-editor"></div></section><div id="admin-staffing-ops"></div></section>
   <section class="admin-pane" data-admin-pane="cclgformulas" hidden><div id="admin-cclg-formulas"></div></section><section class="admin-pane" data-admin-pane="staffmatrix" hidden><div id="admin-matrix-ops"></div></section>
-  <section class="admin-pane" data-admin-pane="menustudio" hidden>
-  <h3>Menu Studio · Master Database &amp; Configuration</h3>
-  <p class="po-hint">Menu Studio now uses the same role matrix and authenticated API as PO-Raga. Changes in this staging workspace do not update the old Menu Studio Worker. Import its existing data only after matching and verifying the live D1 records.</p>
-  <div class="ms-master-overview" id="admin-menu-overview" role="status">Reading integrated Menu Studio master…</div>
-  <div class="ms-master-grid">
-    <section class="ms-master-card" id="admin-menu-dishes-panel">
+<section class="admin-pane" data-admin-pane="foodmenus" hidden>
+  <div class="ms-master-toolbar"><h3>Food Menu</h3><button type="button" class="secondary" id="admin-food-card-open">Open Menu Cards / review dishes</button></div>
+  <div id="admin-food-card-list" class="ms-master-card" aria-live="polite"></div>
+</section>
+<section class="admin-pane" data-admin-pane="menustudio" hidden>
+  <div class="ms-master-overview" id="admin-menu-overview" role="status"></div>
+      <section class="ms-master-card" id="admin-menu-dishes-panel">
       <h4>Dish, allergen &amp; dietary database</h4>
       <p class="po-hint">One central dish master with Contains, May contain, Vegan/Vegetarian and additional dietary labels. No hard-coded menu items.</p>
       <div class="ms-master-toolbar">
@@ -620,25 +621,28 @@
       </form>
       <p id="admin-menu-status" class="po-hint" role="status"></p>
     </section>
-    <section class="ms-master-card" id="admin-menu-config-panel">
-      <h4>Menu Studio settings</h4>
+
+</section>
+<section class="admin-pane" data-admin-pane="menuconfig" hidden>
+      <section class="ms-master-card" id="admin-menu-config-panel">
+      <h3>Menu Studio Setup</h3>
       <p class="po-hint">Configure all Menu Studio defaults in Master Settings. Each section uses the same role-based access checks and audit trail.</p>
-      <label>Settings section<select id="admin-menu-settings-key"></select></label>
+      <div class="ms-setup-layout"><nav id="admin-menu-settings-nav" aria-label="Menu Studio settings sections"></nav><div class="ms-setup-detail"><label class="ms-setup-select">Settings section<select id="admin-menu-settings-key"></select></label>
       <p id="admin-menu-settings-summary" class="po-hint"></p>
       <div class="ms-setting-fields" id="admin-menu-settings-fields" aria-label="Menu Studio setting fields"></div>
       <details class="ms-master-advanced">
         <summary>Advanced configuration editor</summary>
-        <p class="po-hint">Edit the section's JSON configuration. Existing Menu Studio settings must be imported before replacing any live defaults. Changes are revision-checked and saved only to PO-Raga staging D1.</p>
+        <p class="po-hint">Review or paste a verified configuration object. Existing settings must be reconciled before saving.</p>
         <textarea id="admin-menu-settings-json" rows="12" spellcheck="false" aria-label="Menu Studio configuration JSON"></textarea>
       </details>
       <div class="ms-master-actions"><button type="button" id="admin-menu-settings-save">Save configuration</button><button type="button" class="secondary" id="admin-menu-settings-reload">Reload</button></div>
       <p id="admin-menu-settings-status" class="po-hint" role="status"></p>
-      <hr>
+      </div></div><hr>
       <h4>Clients &amp; event permissions</h4>
       <p class="po-hint">The unified Roles &amp; Permissions matrix controls menu access. Existing client invitation links and approval records remain protected in the original Menu Studio until migration and event-by-event validation are complete.</p>
       <button type="button" class="secondary" id="admin-menu-role-permissions">Open unified role permissions</button>
     </section>
-  </div>
+
 </section>
 <section class="admin-pane" data-admin-pane="users" hidden>
     <h3 data-section-title="users">User Accounts, Planning Access &amp; Roles</h3>
