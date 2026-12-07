@@ -82,12 +82,25 @@ test("Staffing uses saved session table counts and warns about theatre table-ser
  assert.equal(confirmed.incomplete,false);
  assert.ok(confirmed.rows.find(r=>r.session==="Dinner").staff>0);
 });
-test("Planning and staffing display preserve zero dining tables from saved theatre layouts",()=>{
+test("Inline staffing suggestions preserve zero dining tables and flag incompatible theatre layouts",()=>{
  const server=readFileSync(new URL("../weekly-planning.mjs",import.meta.url),"utf8");
  const ui=readFileSync(new URL("../public/planning.mjs",import.meta.url),"utf8");
  assert.ok(server.includes("filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables])"));
- assert.ok(ui.includes('td(x.hasLayout?x.tables:x.configuredTables||"—")'));
- assert.ok(ui.includes("M.usesSessionStaffBasis(e)"));
+ const state={venues:[{id:"v",band:"Regular"}]};
+ let n=0;
+ const seating=generateSessionTables([],event.sessions,"Dinner","H",10,"theatre",()=> "theatre-"+ ++n);
+ const data={seating,menus:[{session:"Lunch",servingType:"Buffet"},{session:"Dinner",servingType:"Plated"}],hallSetup:[{session:"Dinner",hall:"H",tables:3}]};
+ const basis=floorSessionBasis(event,data),dinner=basis.find(x=>x.session==="Dinner");
+ assert.equal(dinner.tables,0);assert.equal(dinner.hasLayout,true);assert.ok(dinner.complete);
+ const advice=M.staffingSuggestions(state,{...event,floorBasis:basis});
+ assert.equal(advice.floor.count,null);
+ assert.ok(advice.floor.missing.some(x=>x.includes("theatre-only")));
+ const round=convertScopeSeating(seating,JSON.stringify(["Dinner","H"]),"round");
+ const corrected=M.staffingSuggestions(state,{...event,floorBasis:floorSessionBasis(event,{...data,seating:round})});
+ assert.ok(corrected.floor.count>0);
+ assert.ok(ui.includes("Check floor plan / service"));
+ assert.ok(ui.includes('html(rec.missing.join(" · "))'));
+ assert.ok(!ui.includes('td(x.hasLayout?x.tables:x.configuredTables||"—")'));
 });
 
 test("Floor editor retains selection and layout history across draft redraws",()=>{
