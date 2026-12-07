@@ -386,7 +386,7 @@
     <button type="button" data-admin-tab="recipes" class="secondary">Cocktail &amp; Mocktail Recipes</button>
     <button type="button" data-admin-tab="drinkpackages" class="secondary" hidden>Drinks Package Master</button>
     <button type="button" data-admin-tab="formulas" class="secondary">🧮 Editable Formulas</button>
-    <button type="button" data-admin-tab="staffing" class="secondary">Agency Profile</button>
+    <button type="button" data-admin-tab="staffing" class="secondary">Agencies</button><button type="button" data-admin-tab="team" class="secondary">Ragasaan Team</button>
     <button type="button" data-admin-tab="cclgformulas" class="secondary">CCLG Calculations</button><button type="button" data-admin-tab="staffmatrix" class="secondary">Staffing Calculation Matrix</button>
     <button type="button" data-admin-tab="menustudio" class="secondary">Food Menu Master</button>
     <button type="button" data-admin-tab="users" class="secondary">🔐 User Accounts &amp; Access</button>
@@ -479,9 +479,9 @@
     <p id="admin-company-logo-status" role="status"></p>
   </section>
   <section class="admin-pane" data-admin-pane="vendors" hidden>
-    <h3 data-section-title="vendors">Vendors, Venues, Contacts & Supplier Prices</h3>
+    <h3 data-section-title="vendors">Venues &amp; Suppliers</h3>
     <p>Master records are editable individually and saved to protected D1 with revision checks. Back up before editing.</p>
-    <label>Data table<select id="admin-vendor-dataset"><option value="vendor_data">Vendors</option><option value="venue">Venues</option><option value="contacts">Ragasaan Team</option><option value="po_supplier_prices">Supplier Prices</option></select></label>
+    <nav class="admin-subnav directory-tabs" aria-label="Directory sections"><button type="button" data-directory-tab="venue">Venues</button><button type="button" data-directory-tab="vendor_data">Suppliers</button><button type="button" data-directory-tab="po_supplier_prices">Supplier prices</button></nav><select id="admin-vendor-dataset" aria-label="Directory dataset" hidden><option value="vendor_data">Suppliers</option><option value="venue">Venues</option><option value="po_supplier_prices">Supplier prices</option></select>
     <div id="admin-vendor-editor-home"><details id="admin-price-import" class="po-price-import" hidden>
       <summary>Upload supplier prices from Excel</summary>
       <p>Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file. Column names and order can vary. Choose the sheet and header row, then confirm the matched fields before reviewing changes.</p>
@@ -584,7 +584,7 @@
     </div>
     <div id="admin-formula-editor"></div></details>
   </section>
-  <section class="admin-pane" data-admin-pane="staffing" hidden><div id="admin-staffing-ops"></div></section>
+  <section class="admin-pane" data-admin-pane="staffing" hidden><div id="admin-staffing-ops"></div></section><section class="admin-pane" data-admin-pane="team" hidden><div id="admin-team-editor"></div></section>
   <section class="admin-pane" data-admin-pane="cclgformulas" hidden><div id="admin-cclg-formulas"></div></section><section class="admin-pane" data-admin-pane="staffmatrix" hidden><div id="admin-matrix-ops"></div></section>
   <section class="admin-pane" data-admin-pane="menustudio" hidden>
   <h3>Menu Studio · Master Database &amp; Configuration</h3>
