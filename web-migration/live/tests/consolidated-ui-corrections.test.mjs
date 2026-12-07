@@ -10,11 +10,12 @@ test('empty saved Event Sheet can start the builder without granting print appro
  assert.equal(r.printApproval,false);
  assert.equal(r.snapshot,null);
  assert.equal(r.initialSnapshot.sessions[0].time,'19:00');
- const p={format:'po-raga-renderer-preview-v1',sourceRevision:3,printApproval:false,snapshot:r.initialSnapshot};
+ const p={format:'po-raga-renderer-preview-v1',sourceRevision:3,printApproval:false,snapshot:r.initialSnapshot,designs:{}};
  assert.throws(()=>validateRendererPreviewPackage(p));
  assert.equal(validateRendererPreviewPackage(p,{allowEmpty:true}).snapshot.items.length,0);
- assert.throws(()=>normalizeSavedDraft(p));
+ assert.throws(()=>normalizeSavedDraft(p),/Invalid or empty menu snapshot/);
  assert.equal(normalizeSavedDraft(p,{allowEmpty:true}).snapshot.items.length,0);
+ assert.throws(()=>normalizeSavedDraft({...p,designs:undefined},{allowEmpty:true}),/Invalid design settings/);
 });
 test('initial builder cannot bypass a real unmapped dish or unsaved or final sheet',()=>{
  const f=event();f.menu.menus[0].dishes=['Unmapped dish'];
