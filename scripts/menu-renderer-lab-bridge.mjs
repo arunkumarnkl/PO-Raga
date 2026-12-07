@@ -455,7 +455,7 @@ function repeatPrintSheets(root,sheets){
  for(let i=1;i<n;i++)for(const sheet of sheets)root.append(sheet.cloneNode(true));
 }
 const formatActions=document.createElement('div');formatActions.className='lab-format-actions';formatActions.hidden=true;formatActions.setAttribute('aria-label','Print menu formats');proofNote.after(formatActions);
-const draftProofEnabled=()=>draftProof&&printStudio&&!printReviewOnly&&productionPrintAllowed(new URL(location.href).origin,true)&&new URLSearchParams(location.search).get('draft-proof')==='1';
+const draftProofEnabled=()=>draftProof&&printStudio&&!printReviewOnly&&(productionPrintAllowed(new URL(location.href).origin,true)||stagingProofAllowed(new URL(location.href).origin,true))&&new URLSearchParams(location.search).get('draft-proof')==='1';
 const currentFormatHasDishes=()=>selector.value!=='summary'&&(state.formatMenus?.[selector.value]||[]).length>0;
 const selectedFormatName=()=>selector.selectedOptions[0]?.textContent||'selected format';
 function showFormatActions(){
