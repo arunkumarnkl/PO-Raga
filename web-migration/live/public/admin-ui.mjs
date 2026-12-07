@@ -3,6 +3,19 @@ import {mountCalculationGuide} from "./calculation-guide.mjs";
 import {mountPriceImport} from "./price-import.mjs";
 import {permissionModuleRows} from "./permission-modules.mjs";
 import {ACTIONS,FEATURES,ROLE_DESCRIPTIONS,DATASET_FEATURE,PLANNING_ONLY_FEATURES,defaults,can,canManage} from "./permissions.mjs";
+// Compare against the displayed price, not the original storage representation.
+// Formatting or rounding an existing price for display must not dirty unrelated edits.
+export function masterPriceInputValue(value){
+ return value!==""&&value!=null&&Number.isFinite(Number(value))?Number(value).toFixed(2):String(value??"");
+}
+export function masterFieldChanged(name,original,entered){
+ if(["unit_price","net_price"].includes(name)){
+  const displayed=masterPriceInputValue(original);
+  if(displayed!==""&&entered!==""&&Number.isFinite(Number(displayed))&&Number.isFinite(Number(entered)))return Number(displayed)!==Number(entered);
+  return displayed!==entered;
+ }
+ return String(original??"")!==entered;
+}
 // Guided Option C editor. Converts simple business inputs to explicit individual-unit
 // rules; the server validates and applies these without changing legacy rules.
 function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
@@ -548,7 +561,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      label.append(select);inputs.set(name,select);fields.append(label);continue;
     }
     const raw=isNew?preset[name]??"":row[m.headers.indexOf(name)]??"";
-    const value=m.dataset==="contacts"&&name==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):["unit_price","net_price"].includes(name)&&raw!==""&&Number.isFinite(Number(raw))?Number(raw).toFixed(2):raw;
+    const value=m.dataset==="contacts"&&name==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):["unit_price","net_price"].includes(name)?masterPriceInputValue(raw):raw;
     if(name==="700"&&m.headers.indexOf(name)<0){
      // Show extrapolation as an editable proposed anchor, but do not save unless changed.
      const p600=Number(row[m.headers.indexOf("600")]||0);const preview=(p600*700/600).toFixed(3);
@@ -615,7 +628,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(!isNew&&name==="700"&&input.dataset.auto700===input.value)continue;
     const entered=m.dataset==="ingredients"&&name==="category"&&input.value==="__new__"?categoryNewInput?.value.trim()||"":input.value;
      if(m.dataset==="ingredients"&&name==="category"&&!entered)throw Error("Choose or enter a product category.");
-     if(isNew||String(original??"")!==entered)changes[name]=entered;
+     if(isNew||masterFieldChanged(name,original,entered))changes[name]=entered;
    }
    if(recipeAdded?.sel.value&&recipeAdded.qty.value!=="")changes[recipeAdded.sel.value]=recipeAdded.qty.value;
    if(routingInput){
