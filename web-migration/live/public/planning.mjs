@@ -8,7 +8,7 @@ import "./planning-engine.mjs";
 import "./planning-method.mjs";
 import {buildEventFloorPlan,editableFloorBatches,validateEditableFloorBatches} from "./multi-session-floor-batches.mjs";
 import "./planning-import.mjs";
-import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
+import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,parseMatrixFormula,matrixFormulaText,thaliTypes,defaultKatoriPerThali,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
 import {REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents,renderGroupedReport} from "./planning-report.mjs";
 
 export async function mountPlanning(cfg={}) {
@@ -2031,41 +2031,62 @@ function compareStaffMatrix(){
   output.innerHTML=table(["Calculation","Saved","Proposed","Basis"],rows+"<tr>"+td("Bar staffing")+td(html(bar(before.bar)))+td(html(bar(after.bar)))+td("Guest threshold")+"</tr>","compact-matrix");
  }catch(e){output.textContent=e.message;}
 }
-const formulaScope={style:"Buffet",session:"Dinner",course:"",item:"C103"};
-const formulaKey=()=>cclgRuleKey(formulaScope.style,formulaScope.session,formulaScope.course,formulaScope.item);
+
+const formulaScope={style:"Buffet",search:"",category:"",display:"both",pax:200,tables:20,optional:false};
+let formulaEdits=new Map(),formulaBaseRevision=null;
+function matrixColumns(){
+ if(formulaScope.style==="Thali")return thaliTypes.flatMap(type=>["Lunch","Dinner"].map(session=>({style:"Thali:"+type,session,course:"",label:type+" · "+session})));
+ const style=formulaScope.style;
+ return ["Breakfast","Lunch","Hi Tea","Reception","Dinner","Late Night Snack"].flatMap(session=>style==="Table service"&&session!=="Reception"?["",...ruleCourses].map(course=>({style,session,course,label:session+" · "+(course||"Total")})):[{style,session,course:"",label:session}]);
+}
+function effectiveMatrixRules(){
+ const merged={...state.cclgRules};
+ for(const [key,raw] of formulaEdits){const parsed=parseMatrixFormula(raw);if(parsed)merged[key]=parsed;else delete merged[key];}
+ return cleanCCLGRules(merged);
+}
+function matrixContext(style,session){
+ const type=style.startsWith("Thali:")?style.slice(6):null;
+ return [{name:session,pax:formulaScope.pax},{style:type?"Buffet":style,tables:formulaScope.tables,thali:!!type,thaliType:type||"Steel",katori:defaultKatoriPerThali(type),dessert:formulaScope.optional,coffee:formulaScope.optional,lassi:formulaScope.optional,qty:{}}];
+}
+function matrixValue(key,rules){
+ const [style,session,course,id]=key.split("|"),[meal,settings]=matrixContext(style,session);
+ return cclgQuantity(id,meal,settings,rules,course||null);
+}
 function cclgFormulaSettings(){
  if(!allowed("plan:manage"))return "";
- const {style,session,course,item:raw}=formulaScope,item=cclgItems[raw]?raw:Object.keys(cclgItems)[0];
- const selected=state.cclgRules?.[formulaKey()]||{base:"guests",factor:1,min:0};
- const grouped=Object.groupBy(Object.entries(cclgItems),([,r])=>r[0]);
- return `<h2>CCLG calculations</h2><div class="tools compact-plan-filters">
- ${select("formula-session","Session",ruleSessions,session,'data-formula-scope="session"')}
- ${select("formula-style","Service style",Object.keys(cclgRules),style,'data-formula-scope="style"')}
- ${select("formula-course","Course",[["","Whole session"],...(style==="Table service"&&session!=="Reception"?ruleCourses:[])],course,'data-formula-scope="course"')}
- </div><div class="matrix-settings-grid"><section class="formula-rules"><h3>Formula rules</h3>${table(["Item","Current rule"],Object.entries(grouped).map(([category,rows])=>`<tr class="section"><td colspan="2">${html(category)}</td></tr>`+rows.map(([id,r])=>`<tr>${td(button(r[1],"cclg-rule-pick",id,id===item?"primary":"quiet"))}${td(html(state.cclgRules?.[cclgRuleKey(style,session,course,id)]?explainCCLGRule(state.cclgRules[cclgRuleKey(style,session,course,id)]):cclgQuantity(id,{name:session,pax:180},{style,tables:18},{},course||null).basis))}</tr>`).join("")).join(""),"compact-matrix")}</section>
- <section><form id="cclg-formula-settings"><h3>${html(cclgItems[item][1])}</h3>
- <div class="tools formula-fields">${select("base","Calculation basis",[["guests","Guests × number"],["tables","Tables × number"],["fixed","Fixed quantity"]],selected.base)}
- ${field("factor","Number",selected.factor,"number",'required min="0" max="10000" step=".01"')}
- ${field("min","Minimum",selected.min,"number",'required min="0" max="1000000" step="1"')}</div>
- <h3>Current vs proposed</h3><p class="muted">Compare both hall quantities using the current calculation engine. A minimum protects small events; pack quantities round the result up to whole crates.</p><div class="tools formula-fields">${field("mainGuests","Main hall guests",180,"number",'min="0" max="10000" required')}${field("mainTables","Main hall tables",18,"number",'min="0" max="10000" required')}
- ${field("otherGuests","Second hall guests",50,"number",'min="0" max="10000" required')}${field("otherTables","Second hall tables",5,"number",'min="0" max="10000" required')}</div>
- ${cclgItems[item][0]==="Glass Ware"?select("samplePack","Glass type",[["","Show loose quantities"],...(state.glassProducts||[]).filter(p=>p.pack>0).map(p=>[String(p.pack),p.name+" · "+p.pack+"/crate"])],""):""}
- <div id="cclg-formula-result" aria-live="polite"></div><div class="actions"><button class="primary">Save formula</button>${state.cclgRules?.[formulaKey()]?button("Restore built-in","cclg-rule-reset"):""}</div>
- <p class="muted">Rules apply to new calculations. Saved PO quantities stay unchanged until reviewed and saved again.</p></form></section></div>`;
+ const columns=matrixColumns(),all=Object.entries(cclgItems),cats=[...new Set(all.map(([,r])=>r[0]))];
+ const rows=all.filter(([id,r])=>(formulaScope.style!=="Thali"||["THALI","KATORI"].includes(id))&&(!formulaScope.category||r[0]===formulaScope.category)&&[id,r[1],r[0]].join(" ").toLowerCase().includes(formulaScope.search.toLowerCase()));
+ const grouped=Object.groupBy(rows,([,r])=>r[0]);
+ const saved=state.cclgRules||{};
+ const body=Object.entries(grouped).map(([category,entries])=>'<tr class="section"><th colspan="'+(columns.length+1)+'">'+html(category)+'</th></tr>'+entries.map(([id,r])=>'<tr><th scope="row">'+html(r[1])+'</th>'+columns.map(col=>{
+  const key=cclgRuleKey(col.style,col.session,col.course,id),value=formulaEdits.has(key)?formulaEdits.get(key):matrixFormulaText(saved[key]),base=matrixValue(key,{...saved,[key]:undefined});
+  return '<td><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small><strong data-matrix-result="'+html(key)+'"></strong></td>';
+ }).join("")+'</tr>').join("")).join("");
+ return '<h2>CCLG formula matrix</h2><div class="tools compact-plan-filters">'+[...Object.keys(cclgRules),"Thali"].map(style=>button(style,"cclg-matrix-style",style,style===formulaScope.style?"primary":"secondary")).join("")+'</div><div class="tools compact-plan-filters">'+
+ '<label>Search <input data-matrix-control="search" value="'+html(formulaScope.search)+'" placeholder="Item or code"></label>'+select("matrix-category","Category",[["","All categories"],...cats],formulaScope.category,'data-matrix-control="category"')+
+ '<label>Test PAX <input type="number" min="0" max="10000" data-matrix-control="pax" value="'+formulaScope.pax+'"></label><label>Tables <input type="number" min="0" max="10000" data-matrix-control="tables" value="'+formulaScope.tables+'"></label>'+select("matrix-display","Display",[["both","Formula + quantity"],["formula","Formula"],["qty","Quantity"]],formulaScope.display,'data-matrix-control="display"')+
+ '<label><input type="checkbox" data-matrix-control="optional" '+(formulaScope.optional?"checked":"")+'> Optional service inputs</label></div><p class="muted">Type PAX+15%, TBL/3, TBL+5, 10 or PAX*0.5; min 30. Clear an override to inherit its existing rule. Thali Katori rules may use PLATES. Whole-session overrides take precedence over course rules. Conditional service rules and linked requirements are retained unless explicitly overridden.</p>'+
+ '<div id="cclg-matrix-scroll" class="grid cclg-matrix-scroll" data-display="'+html(formulaScope.display)+'"><table class="cclg-matrix-table"><thead><tr><th>Item</th>'+columns.map(col=>'<th>'+html(col.label)+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
+ '<div class="actions">'+button("Reset unsaved edits","cclg-matrix-discard")+button("Save all formula changes","cclg-matrix-save","","primary")+'<span id="cclg-matrix-status" role="status"></span></div><p class="muted">Saved purchase orders are not recalculated. Quantities are individual items before supplier pack rounding.</p>';
 }
 function compareFormula(){
- const form=$("cclg-formula-settings");if(!form)return;
- const f=new FormData(form),k=formulaKey(),proposal={base:val(f,"base"),factor:Number(val(f,"factor")),min:Number(val(f,"min"))};
- const {session,style,item,course}=formulaScope;
- const compare=(guests,tables,overrides)=>cclgQuantity(item,{name:session,pax:guests},{style,tables},overrides,course||null);
- const pack=Number(f.get("samplePack"))||0;
- const qty=x=>x.quantity+(pack?" ea · "+Math.ceil(x.quantity/pack)+" crate(s)":"");
- const compareRow=(label,g,t)=>{
-  const a=compare(Number(f.get(g)),Number(f.get(t)),state.cclgRules);
-  const b=compare(Number(f.get(g)),Number(f.get(t)),{...state.cclgRules,[k]:proposal});
-  return `<tr>${td(html(label))}${td(qty(a)+" <small>"+html(a.basis)+"</small>")}${td(qty(b)+" <small>"+html(b.basis)+"</small>")}</tr>`;
- };
- $("cclg-formula-result").innerHTML=table(["Hall","Current","Proposed"],compareRow("Main hall","mainGuests","mainTables")+compareRow("Second hall","otherGuests","otherTables"),"compact-matrix");
+ const area=$("cclg-matrix-scroll"),status=$("cclg-matrix-status");if(!area||!status)return;
+ let rules;
+ try{rules=effectiveMatrixRules();}catch(e){status.textContent=e.message;return;}
+ for(const input of area.querySelectorAll("[data-matrix-key]")){
+  const key=input.dataset.matrixKey;
+  try{input.setCustomValidity("");const result=matrixValue(key,rules),out=input.parentElement.querySelector("[data-matrix-result]");out.textContent=String(result.quantity);out.title=result.basis;input.parentElement.dataset.changed=String(formulaEdits.has(key));}
+  catch(e){input.setCustomValidity(e.message);}
+ }
+ status.textContent=formulaEdits.size+" unsaved formula changes.";
+}
+async function saveFormulaMatrix(){
+ if(busy||!allowed("plan:manage")||!formulaEdits.size)return;
+ try{
+  const rules=effectiveMatrixRules();busy=true;
+  const saved=await api("/api/planning/cclg-formulas",{revision:formulaBaseRevision??revision,rules});
+  state.cclgRules=saved.rules;stable.cclgRules=E.clone(saved.rules);revision=saved.revision;formulaEdits.clear();formulaBaseRevision=null;render();say("CCLG formulas saved. Existing POs unchanged.");changes?.postMessage("planning-updated");
+ }catch(e){failure(e.message);}finally{busy=false;}
 }
 async function renderSelected(){if(tab==="Staffing"&&rights.staffView===true)await refreshStaffingProgress();render();}
 function resizePlanningColumns(){
@@ -2127,8 +2148,9 @@ host.addEventListener("click",ev=>{
    case "move-five-event":if(e)move(e);break;
    case "new-five-plan":if(allowed("plan:manage"))newFivePlan(id);break;
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";if(tab==="Plan")planningViewMode="week";render();}break;
-   case "cclg-rule-pick":formulaScope.item=id;render();break;
-   case "cclg-rule-reset":{const next={...state.cclgRules};delete next[formulaKey()];state.cclgRules=next;store("Built-in CCLG rule restored.",false);break;}
+   case "cclg-matrix-style":formulaScope.style=id;formulaScope.category="";render();break;
+   case "cclg-matrix-discard":formulaEdits.clear();formulaBaseRevision=null;render();break;
+   case "cclg-matrix-save":void saveFormulaMatrix();break;
    case "tab":if(id==="Report"&&!canReport())return;if(!["Plan","Report"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
    case "close":close();break;
    case "edit-status":if(allowed("plan:manage")&&Object.hasOwn(E.workflows,id))editStatus(id,sub);break;
@@ -2261,7 +2283,7 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
 
   }
 });
-host.addEventListener("input",ev=>{if(ev.target.closest("#cclg-formula-settings"))compareFormula();if(ev.target.closest("#matrix-settings"))compareStaffMatrix();});
+host.addEventListener("input",ev=>{const t=ev.target;if(t.dataset.matrixKey){if(formulaBaseRevision===null)formulaBaseRevision=revision;const key=t.dataset.matrixKey;if(t.value===matrixFormulaText(state.cclgRules?.[key]))formulaEdits.delete(key);else formulaEdits.set(key,t.value);try{parseMatrixFormula(t.value);t.setCustomValidity("");}catch(e){t.setCustomValidity(e.message);}if(!formulaEdits.size)formulaBaseRevision=null;compareFormula();}if(t.closest("#matrix-settings"))compareStaffMatrix();});
  host.addEventListener("change",ev=>{if(ev.target.closest("#matrix-settings"))compareStaffMatrix();});
 host.addEventListener("change",ev=>{
   if(tab==="Plan"&&eventView==="folder"&&["event-folder-year","event-folder-month"].includes(ev.target.id)){
@@ -2269,23 +2291,12 @@ host.addEventListener("change",ev=>{
    render();$(ev.target.id)?.focus();return;
   }
   if(["extraItem","extraTypeSku"].includes(ev.target?.name))syncExtraType(ev.target.closest(".unit-extra-row"),ev.target.name==="extraItem");
- if(ev.target.name==="samplePack")compareFormula();
- const type=ev.target.dataset.formulaScope;if(!type)return;
- formulaScope[type]=ev.target.value;
- if(formulaScope.style!=="Table service"||formulaScope.session==="Reception")formulaScope.course="";
+ const type=ev.target.dataset.matrixControl;if(!type)return;
+ formulaScope[type]=["pax","tables"].includes(type)?Math.max(0,Math.min(10000,Number(ev.target.value)||0)):type==="optional"?ev.target.checked:ev.target.value;
  render();
 });
 host.addEventListener("submit",ev=>{
   const f=ev.target;
-  if(f.id==="cclg-formula-settings"){
-   ev.preventDefault();if(busy||!allowed("plan:manage"))return;
-   const data=new FormData(f);
-   try{
-    state.cclgRules=cleanCCLGRules({...state.cclgRules,[formulaKey()]:{base:val(data,"base"),factor:Number(val(data,"factor")),min:Number(val(data,"min"))}});
-    store("CCLG formula saved.",false);
-   }catch(e){say(e.message);}
-   return;
-  }
   if(!["matrix-settings","grid-settings"].includes(f.id))return;
   ev.preventDefault();if(busy)return;
   const data=new FormData(f);
