@@ -1124,7 +1124,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(!await checkArtworkReferences(eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null,eventId,x.draft.designs))return fail("EVENT_ARTWORK_REFERENCE_INVALID",422);
    const event=await details(db,found.event);
    let result;
-   try{result=await writeMenuDraft(db,event,session.id,x.sourceRevision,x.expectedRevision,x.draft);}
+   try{result=await writeMenuDraft(db,event,session.id,x.sourceRevision,x.expectedRevision,x.draft,x.syncItinerary===true?{timingSheet:sheet,validateItinerary:validEventSheetLogistics}:undefined);}
    catch(e){if(/^(Invalid|Missing|Unsupported|Only an unapproved|MENU_DRAFT_TOO_LARGE)/.test(String(e.message)))return fail("INVALID_MENU_DRAFT");throw e;}
    return result.ok?reply(result):fail(result.error,409);
   }
