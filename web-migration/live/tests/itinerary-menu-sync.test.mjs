@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {writeMenuDraft} from '../menu-saved-draft-store.mjs';
 import {prepareItineraryMenuSync,prepareMenuItinerarySync} from '../itinerary-menu-sync.mjs';
 import {DRAFT_KIND,PIN} from '../menu-approval-lock.mjs';
 import {normalizeSavedDraft} from '../public/menu-saved-draft.mjs';
@@ -40,4 +42,28 @@ test('menu builder timing projection updates linked starts and preserves finishe
  assert.equal(result.itinerary.find(r=>r.activity==='Speeches').notes,'Keep notes');
  assert.equal(prepareMenuItinerarySync({event:{},sheet:inputSheet,draft,previousDraft:draft}),null);
  assert.equal(prepareMenuItinerarySync({event:{},sheet:{...inputSheet,status:'Final'},draft:updated,previousDraft:draft}),null);
+});
+
+test('menu save and itinerary revision persist together in a SQLite transaction',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+ sql.exec("CREATE TABLE ops_event_sheet(event_id TEXT PRIMARY KEY,revision INTEGER,status TEXT,payload TEXT,planner_approved_at INTEGER,client_approved_at INTEGER,updated_by TEXT,updated_at INTEGER); CREATE TABLE ms_events(id TEXT PRIMARY KEY,planning_event_id TEXT,owner_po_user_id TEXT,name TEXT,event_date TEXT,venue TEXT,party_no TEXT,status TEXT,event_json TEXT,revision INTEGER,updated_at INTEGER); CREATE TABLE ops_event_section_release(event_id TEXT,section_id TEXT,state TEXT,updated_at INTEGER);");
+ const savedRaw={itinerary:[{...raw.itinerary[0],session:'Dinner',activity:'Dinner service',end:'01:00'},{...raw.itinerary[1],session:'Dinner',activity:'Starter service'}]};
+ const sheet={...previous,payload:JSON.stringify(savedRaw)};
+ sql.prepare('INSERT INTO ops_event_sheet(event_id,revision,status,payload) VALUES(?,?,?,?)').run('e1',3,'Draft',sheet.payload);
+ sql.prepare('INSERT INTO ms_events(id,planning_event_id,status,event_json,revision) VALUES(?,?,?,?,?)').run(row.id,'e1','draft',row.event_json,8);
+ sql.prepare('INSERT INTO ops_event_section_release(event_id,section_id,state) VALUES(?,?,?)').run('e1','itinerary','released');
+ const db={prepare(q){const st=sql.prepare(q);let a=[];return {bind(...x){a=x;return this;},first:async()=>st.get(...a)||null,run:async()=>({meta:{changes:Number(st.run(...a).changes)}})};},async batch(stmts){sql.exec('BEGIN');try{const results=[];for(const stmt of stmts)results.push(await stmt.run());sql.exec('COMMIT');return results;}catch(e){sql.exec('ROLLBACK');throw e;}}};
+ const event={id:'e1',title:'Example event',venue:'Example venue',date:'2026-12-20',sessions:[{name:'Dinner',hall:'Main Hall',pack:'Full'}]};
+ const updated={...draft,snapshot:{...draft.snapshot,sessions:draft.snapshot.sessions.map(m=>({...m,time:'20:00',courseTimes:{Starter:'20:15'}}))}};
+ const result=await writeMenuDraft(db,event,'staff',3,8,updated,{timingSheet:sheet,validateItinerary:()=>true});
+ assert.deepEqual(result,{ok:true,revision:9,sourceRevision:4,itinerarySynced:true});
+ const stored=sql.prepare('SELECT revision,payload FROM ops_event_sheet WHERE event_id=?').get('e1');
+ assert.equal(stored.revision,4);
+ assert.equal(JSON.parse(stored.payload).itinerary.find(r=>r.activity==='Dinner service').start,'20:00');
+ assert.equal(JSON.parse(sql.prepare('SELECT event_json FROM ms_events WHERE id=?').get(row.id).event_json).draft.sourceRevision,4);
+ assert.equal(sql.prepare('SELECT state FROM ops_event_section_release').get().state,'review');
+ assert.equal((await writeMenuDraft(db,event,'staff',3,8,updated,{timingSheet:sheet,validateItinerary:()=>true})).ok,false);
+ assert.equal(sql.prepare('SELECT revision FROM ops_event_sheet').get().revision,4);
+ }finally{sql.close();}
 });
