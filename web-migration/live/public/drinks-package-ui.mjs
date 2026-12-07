@@ -255,7 +255,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    const sources=[...picker.querySelectorAll(".dp-meal-row")];
    const findRow=name=>sources.find(row=>row.querySelector("strong")?.textContent.trim().toLowerCase()===name);
    const synchronise=()=>{for(const {control,source} of inlineControls)control.value=source.value;};
-   const mirror=(cell,source,label)=>{const control=source.cloneNode(true);control.removeAttribute("name");control.removeAttribute("id");control.setAttribute("aria-label",label);control.disabled=locked;cell.append(control);inlineControls.push({control,source});control.onchange=()=>{source.value=control.value;source.dispatchEvent(new Event("change",{bubbles:true}));synchronise();};};
+   const mirror=(cell,source,label)=>{const control=source.cloneNode(true);control.value=source.value;control.removeAttribute("name");control.removeAttribute("id");control.setAttribute("aria-label",label);control.disabled=locked;cell.append(control);inlineControls.push({control,source});control.onchange=()=>{source.value=control.value;source.dispatchEvent(new Event("change",{bubbles:true}));synchronise();};};
    const headers=sessionTable.tHead?.rows[0];
    if(headers&&headers.cells.length===5){
     headers.cells[3].textContent="Soft drinks package";const th=make("th","Alcohol package");headers.insertBefore(th,headers.cells[4]);
@@ -266,7 +266,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
      const alcoholCell=row.insertCell(4);
      if(sourceSelects[0])mirror(row.cells[3],sourceSelects[0],name+" soft drinks package");else row.cells[3].append(make("small","Save session first"));
      if(sourceSelects[1])mirror(alcoholCell,sourceSelects[1],name+" alcohol package");else alcoholCell.append(make("small",sourceRow?"Not applicable":"Save session first"));
-     if(sourceRow){const view=make("button","Choices");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{details.open=true;sourceRow.querySelector('button[data-menu-view-only]')?.click();};alcoholCell.append(view);}
+     if(sourceRow){const view=make("button","Choices");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{details.open=true;sourceRow.querySelector('button[data-menu-view-only]')?.click();};alcoholCell.append(view);const mealName=row.querySelector('[name="eventSessionName"]');mealName?.addEventListener("input",()=>{const changed=mealName.value.trim().toLowerCase()!==name;for(const {control} of inlineControls.filter(x=>row.contains(x.control)))control.disabled=locked||changed;view.disabled=changed;});}
     }
     if(sidebar)sidebar.hidden=true;if(layout)layout.style.gridTemplateColumns="minmax(0,1fr)";
     picker.addEventListener("change",synchronise);
