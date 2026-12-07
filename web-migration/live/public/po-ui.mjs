@@ -1,3 +1,4 @@
+import {halfHourChoices,roundShiftClock} from "./staffing-summary.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {renderPackagePicker} from "./drinks-package-ui.mjs";
 import {paintQuantityCell} from "./quantity-cell.mjs";
@@ -37,7 +38,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  const metadataInputs=new Set([...timeFields,"po-event-no","po-date","po-venue","po-contact-name","po-contact-phone","po-delivery-address","po-delivery-date"]);
  const validMinute=value=>/^[0-5]\d$/.test(value);
  const minuteInput=$(timeFields[1]);
- minuteInput.replaceChildren(...Array.from({length:60},(_,n)=>{const v=String(n).padStart(2,"0");return new Option(v,v);}));
+ minuteInput.replaceChildren(new Option("00","00"),new Option("30","30"));
  const el=(tag,content="")=>{const node=document.createElement(tag);node.textContent=String(content);return node;};
  const value=id=>$(id).value;
  const number=id=>Math.max(0,Number(value(id)||0));
@@ -322,7 +323,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  }
  function setDeliveryTime(time){
   const [hour,minute]=String(time||"").split(":");
-  $(timeFields[0]).value=hour||"";$(timeFields[1]).value=validMinute(minute)?minute:"00";
+  minuteInput.replaceChildren(new Option("00","00"),new Option("30","30"));
+  if(validMinute(minute)&&!["00","30"].includes(minute))minuteInput.append(new Option(minute+" (existing)",minute));
+  $(timeFields[0]).value=hour||"";minuteInput.value=validMinute(minute)?minute:"00";
  }
  function canSetDeliveryTime(){return canSave()||!!(readOnlyOrder&&savedDraft&&permitted("word")&&!hasSavedDeliveryTime);}
  let planningContext=null, planningReview=null, planningSyncNotice=null, planningSyncRetry=false, planningExports=null;
@@ -1300,7 +1303,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    };
    const deliveryDate=info&&field("Delivery date","date",info.eventDate);
    const savedTime=info?.deliveryTime||plan.deliveryTime||"";
-   const time=info&&!savedTime?field("Delivery time","time",""):null;
+   let time=null;if(info&&!savedTime){const wrapper=el("label","Delivery time");time=el("select");for(const [v,label] of halfHourChoices())time.append(new Option(label,v));time.disabled=!!getProfile()?.finance;wrapper.append(time);fields.append(wrapper);}
    const hasSupplier=info?.sources.some(x=>!warehouseSource(x));
    const address=hasSupplier?field("Delivery address","text",info.deliveryAddress):null;
    const contact=hasSupplier?field("Delivery contact","text",info.deliveryContact,130):null;
@@ -1532,8 +1535,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const deliveryNote=$("po-delivery-suggestion");
   deliveryNote.hidden=!suggestion;
   if(suggestion){
-   deliveryNote.textContent="Suggested delivery: "+suggestion.date+" at "+suggestion.time+" (30 minutes before arrival).";
-   if(!deliveryTime()){setDeliveryTime(suggestion.time);$("po-delivery-date").value=suggestion.date;}
+   const slot=roundShiftClock(suggestion.time);
+   deliveryNote.textContent="Suggested delivery: "+suggestion.date+" at "+slot+" (at least 30 minutes before arrival).";
+   if(!deliveryTime()){setDeliveryTime(slot);$("po-delivery-date").value=suggestion.date;}
   }
   $("po-export-date").value=value("po-delivery-date")||e.date;
   $("po-export-address").value=value("po-delivery-address");
