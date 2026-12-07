@@ -14,7 +14,6 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
  const accessible=(module)=>{
   if(!profile)return false;
   if(module==="dashboard")return true;
-  if(module==="printStudio")return linkedMenuAccess(profile,can,location.origin);
   if(module==="portfolio")return false;
   if(module==="planning")return can(profile,"planning");
   if(module==="reports")return can(profile,"planning")&&can(profile,"reports");
