@@ -485,13 +485,13 @@
     <div id="admin-vendor-editor-home"><details id="admin-price-import" class="po-price-import" hidden>
       <summary>Upload supplier prices from Excel</summary>
       <p>Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file. Column names and order can vary. Choose the sheet and header row, then confirm the matched fields before reviewing changes.</p>
-      <div class="po-price-format">
+      <details class="po-price-help"><summary>Import field guide</summary><div class="po-price-format">
         <div><strong>Ingredient ID or Item Name</strong><small>Use the numeric product SKU or the existing Ragasaan ingredient ID. Otherwise use the exact catalog name. Supplier SKUs are not Ragasaan IDs.</small></div>
         <div><strong>Net Price (£)</strong><small>Price excluding VAT in GBP, e.g. 12.50. Enter one price per row.</small></div>
-        <div><strong>Source</strong><small>Champers, Majestics or Warehouse (Unit). If it’s the same for the whole file, choose it below.</small></div>
+        <div><strong>Source</strong><small>Champers, Timesavers, Majestics or Warehouse (Unit). If it’s the same for the whole file, choose it below.</small></div>
         <div><strong>Price Basis</strong><small>Pack/Case or Single/Each. Match the price to its unit, or set one default for the file.</small></div>
       </div>
-      <button type="button" id="admin-price-template" class="secondary">Download CSV template</button>
+      </details><button type="button" id="admin-price-template" class="secondary">Download CSV template</button>
       <div class="po-price-file">
         <label>Choose Excel or CSV<input id="admin-price-file" type="file" accept=".xlsx,.csv"></label>
         <label>Worksheet<select id="admin-price-sheet" disabled></select></label>
@@ -499,7 +499,7 @@
       </div>
       <div id="admin-price-mapping" class="po-price-mapping"></div>
       <div class="po-price-file">
-        <label>Default source<select id="admin-price-default-source"><option value="">Use source column</option><option>Champers</option><option>Majestics</option><option value="Unit">Warehouse</option></select></label>
+        <label>Default source<select id="admin-price-default-source"><option value="">Use source column</option><option>Champers</option><option>Timesavers</option><option>Majestics</option><option value="Unit">Warehouse</option></select></label>
         <label>Default price basis<select id="admin-price-default-basis"><option value="">Use price-basis column</option><option value="Pack">Pack / case</option><option value="Single">Single / each</option></select></label>
       </div>
       <button type="button" class="secondary" id="admin-price-review" disabled>Review price changes</button>
