@@ -1363,7 +1363,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   const configFrom=()=>M.staffingTimingConfig({...e.calc});
   const suggestionCell=(key,candidate)=>{
     if(!Object.hasOwn(M.staffingRoles,key))return "";
-    const preview=M.staffingSuggestions(state,candidate),rec=preview[key];if(rec?.count==null)return "Suggestion pending";const per=staffingSessionSuggestions(M,candidate,preview)[key];return "Suggested: "+html(rec.count)+(key==="floor"?" · B/L/D "+html(per.join("/")):"");
+    const preview=M.staffingSuggestions(state,candidate),rec=preview[key];if(rec?.count==null)return rec?.missing?.length?'<span title="'+html(rec.missing.join(" · "))+'">Check floor plan / service</span>':"Suggestion pending";const per=staffingSessionSuggestions(M,candidate,preview)[key];return "Suggested: "+html(rec.count)+(key==="floor"?" · B/L/D "+html(per.join("/")):"");
   };
   form(title,header+staffingControls(e,suggestionCell),async f=>{
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
