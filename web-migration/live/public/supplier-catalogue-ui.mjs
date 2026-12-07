@@ -32,7 +32,7 @@ export async function mountSupplierCatalogue({host,call,active,canCreateProduct=
  addFilter("Category","category",select(opt([...new Set(data.masters.map(p=>p.category))].sort().map(x=>[x,x]),"All categories"),"","Category"));
  addFilter("Supplier","supplier",select(opt(data.suppliers.map(s=>[s.id,s.name]),"All suppliers"),"","Supplier filter"));
  addFilter("Variety","variety",input("search","","Variety / design filter"));
- addFilter("Availability","availability",select([["","All"],["yes","Available"],["no","Unavailable"]],"","Availability"));
+ addFilter("Availability","availability",select([["","All Items"],["yes","Available"],["no","Unavailable"]],"","Availability"));
  addFilter("Basis","basis",select([["","All"],["hire","Hire"],["purchase","Purchase"]],"","Price basis"));
  if(data.mayViewPrices)addFilter("Cost","cost",select([["","All"],["priced","Price entered"],["missing","Price missing"]],"","Cost filter"));
  const add=button("+ Add item / supplier",()=>{if(editing||busy)return;editing={master_sku:"",supplier_id:filters.supplier||"",supplier_name:"",supplier_code:"",variety:"",pack_size:1,minimum_quantity:0,pack_price_pence:null,price_basis:filters.masterType==="soft"||filters.masterType==="alcohol"?"purchase":filters.basis||"hire",available:1,effective_date:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())};draw();});
@@ -47,7 +47,7 @@ export async function mountSupplierCatalogue({host,call,active,canCreateProduct=
   const cat=display(tr,product(r.master_sku)?.category||"—");
   const sup=set("supplierId",select(opt(data.suppliers.map(x=>[x.id,x.name]),"Select supplier"),r.supplier_id,"Supplier"));sup.disabled=!!r.offer_id;
   const name=set("supplierName",input("text",r.supplier_name,"Supplier product name"));
-  const scopeSupplier=()=>{const p=product(master.value),prior=sup.value;if(!r.offer_id){sup.replaceChildren(new Option("Select supplier",""));for(const s of data.suppliers.filter(s=>!p||p.masterType==="cclg"?(!s.masterTypes?.length||s.masterTypes.includes("cclg")):s.masterTypes?.includes(p.masterType)))sup.add(new Option(s.name,s.id));sup.value=prior;}
+  const scopeSupplier=()=>{const p=product(master.value),prior=sup.value;if(!r.offer_id){sup.replaceChildren(new Option("Select supplier",""));for(const s of data.suppliers.filter(s=>!p||(p.masterType==="cclg"?(!s.masterTypes?.length||s.masterTypes.includes("cclg")):s.masterTypes?.includes(p.masterType))))sup.add(new Option(s.name,s.id));sup.value=prior;if(sup.options.length===1)sup.options[0].textContent="No eligible supplier — check Master Settings";}
    const drinks=p?.masterType==="soft"||p?.masterType==="alcohol";if(drinks){fields.priceBasis.value="purchase";fields.calculationCode.value="";}fields.priceBasis.disabled=!!drinks;fields.calculationCode.disabled=!!drinks;};
   master.onchange=()=>{const p=product(master.value);cat.textContent=p?.category||"—";if(!name.value)name.value=p?.name||"";if(p)fields.packSize.value=p.packSize;scopeSupplier();};
   set("supplierCode",input("text",r.supplier_code,"Supplier code"));set("variety",input("text",r.variety,"Variety / design"));
