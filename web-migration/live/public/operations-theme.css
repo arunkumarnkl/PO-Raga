@@ -1822,3 +1822,27 @@ body.ops-unified #workspace #recipe-catalogue .raga-package-menu-layout{grid-tem
 body.ops-unified #workspace #recipe-catalogue #recipe-results{display:block}
 body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-edit{display:none!important}
 #workspace-nav :is(#open-mocktails,#open-soft-packages){display:none!important}
+
+/* Full-width food/allergen and Menu Studio configuration workspaces. */
+#admin-studio :is([data-admin-pane=menustudio],[data-admin-pane=menuconfig],[data-admin-pane=foodmenus]){min-width:0;width:100%;box-sizing:border-box}
+#admin-studio :is(#admin-menu-dishes-panel,#admin-menu-config-panel){width:100%;box-sizing:border-box}
+#admin-studio #admin-menu-list{max-height:none!important;min-height:180px;overflow:visible}
+#admin-studio #admin-menu-list .dish-master-grid>div:last-child{max-height:68vh;overflow:auto!important}
+#admin-studio #admin-menu-list table{min-width:1320px;table-layout:auto}
+#admin-studio #admin-menu-list th{white-space:nowrap;position:sticky;top:0;z-index:1;background:#e9e1f4!important;color:#211435!important;-webkit-text-fill-color:#211435!important}
+#admin-studio #admin-menu-list td{color:#172033!important;-webkit-text-fill-color:#172033!important;background:#fff!important;overflow-wrap:normal;word-break:normal}
+#admin-studio #admin-menu-list td:nth-child(3),#admin-studio #admin-menu-list td:nth-child(4){min-width:110px}
+#admin-studio .ms-master-overview span{background:#eee7f8!important;color:#271638!important;-webkit-text-fill-color:#271638!important;border:1px solid #b8a7ce!important}
+#admin-studio .ms-setup-layout{display:grid;grid-template-columns:minmax(180px,24%) minmax(0,1fr);gap:12px;align-items:start}
+#admin-studio #admin-menu-settings-nav{display:grid;gap:4px;min-width:0}
+#admin-studio #admin-menu-settings-nav button{white-space:normal;text-align:left;min-height:32px;background:#f5effb!important;color:#29183c!important;-webkit-text-fill-color:#29183c!important;border:1px solid #c7b7db!important}
+#admin-studio #admin-menu-settings-nav button[aria-pressed=true]{background:#59358a!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+#admin-studio .ms-setup-detail{min-width:0}
+#admin-studio .ms-setup-select{display:none}
+#admin-studio #admin-menu-settings-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px}
+#admin-studio .ms-setting-group{display:grid;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;min-width:0;border:1px solid #c7b7db;border-radius:5px;padding:8px}
+#admin-studio :is(.ms-setting-fields,.ms-setting-group) :is(label,legend,span,small){color:#1d1830!important;-webkit-text-fill-color:#1d1830!important}
+#admin-studio :is(.ms-setting-fields,#admin-menu-config-panel) :is(input,select,textarea){color:#172033!important;-webkit-text-fill-color:#172033!important;background:#fff!important;border-color:#a99bbd!important}
+#admin-studio #admin-menu-settings-json{width:100%;box-sizing:border-box;max-width:none;font-family:monospace}
+#admin-studio .ms-setting-empty{grid-column:1/-1}
+@media(max-width:850px){#admin-studio .ms-setup-layout{grid-template-columns:minmax(0,1fr)}#admin-studio #admin-menu-settings-nav{display:none}#admin-studio .ms-setup-select{display:block}}
