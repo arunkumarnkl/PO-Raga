@@ -1748,3 +1748,15 @@ body.ops-unified #workspace .ops-topbar .ops-personal-appearance select{backgrou
 :root:not([data-po-theme="dark"]) body.ops-unified #workspace .ops-operations-workspace .ops-warning{color:#86420c!important;-webkit-text-fill-color:currentColor!important}
 body.ops-unified #workspace :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]),select,textarea):focus-visible{outline:2px solid var(--ui-action,#24527a)!important;outline-offset:1px}
 }
+
+/* Grouped operational tables: shared screen appearance only. */
+@media screen{
+:root body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,.dish-master-grid,.po-category-table,#cclg-work) table{font-variant-numeric:tabular-nums;border-collapse:separate;border-spacing:0}
+:root body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,.dish-master-grid,.po-category-table,#cclg-work) thead th{background:var(--ui-soft)!important;color:var(--ui-text)!important;-webkit-text-fill-color:currentColor!important;border-bottom:1px solid var(--ui-border)!important;font-weight:650;padding:6px}
+:root body.ops-unified #workspace :is(.ops-dispatch-category,.ops-yellow-group,.admin-category-heading,.po-category-header,.cclg-category) :is(th,td){background:var(--ui-soft)!important;color:var(--ui-text)!important;-webkit-text-fill-color:currentColor!important;border-top:2px solid var(--ui-action)!important;border-bottom:1px solid var(--ui-border)!important;font-weight:700;padding:5px 7px}
+:root body.ops-unified #workspace .ops-dispatch-category-content{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+:root body.ops-unified #workspace .ops-dispatch-category-content .ops-work-actions{margin:0;gap:4px}
+:root body.ops-unified #workspace :is(.ops-dispatch-category,.ops-yellow-group,.admin-category-heading,.po-category-header,.cclg-category) button{font-size:11px;min-height:26px}
+:root body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,.dish-master-grid,.po-category-table,#cclg-work) tbody tr:hover:not(.ops-dispatch-category,.ops-yellow-group,.admin-category-heading,.po-category-header,.cclg-category)>td{box-shadow:inset 0 -1px var(--ui-border)}
+:root body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,.dish-master-grid,.po-category-table,#cclg-work) td :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=button],[type=submit],[data-quantity-mode]),select,textarea){border:1px solid var(--ui-input-border)!important;border-radius:4px!important;min-height:26px;max-width:100%}
+}
