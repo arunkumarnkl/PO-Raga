@@ -4,7 +4,7 @@ import {documentIcon} from "./document-export.mjs";
 import {can as staffingPermission} from "./permissions.mjs";
 import {combineTaskSummaries,sameSummaryScope,taskMatchesStatus} from "./task-overview-summary.mjs";
 function approvalResultMessage(result,fallback){if(result?.status!=="Final")return fallback;const email=result.handover?.email;return "Final Event Sheet approved."+(email?.submitted?" "+email.submitted+" departmental email(s) submitted to Gmail.":"")+(email?.review||email?.reason?" Review departmental email status.":"");}
-import {makeRendererPreviewPackage} from "./menu-renderer-preview-package.mjs";
+import {makeRendererPreviewPackage,validateRendererPreviewPackage} from "./menu-renderer-preview-package.mjs";
 import {recoverMenuDraft} from "./menu-saved-draft.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
@@ -2642,7 +2642,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       let result;
       try{result=await call(handoffPath);}catch(error){if(!recovered)throw error;}
       if(!active()||result&&result.source?.revision!==revision)throw Error("Saved Event Sheet revision changed. Reopen the event.");
-      if(!recovered&&result?.readyForDesignerDraft!==true){
+      const initialEmptyDraft=!recovered&&saved.revision===0&&result?.initialSnapshot&&result.source?.saved&&result.source.status==='Draft'&&result.printApproval===false;
+      if(!recovered&&!initialEmptyDraft&&result?.readyForDesignerDraft!==true){
        const source=root.querySelector(".ops-menu-source");if(source)source.open=true;
        const region=root.querySelector("[data-ops-designer-review]");
        const empty=Array.isArray(result?.issues)&&result.issues.length>0&&result.issues.every(x=>["NO_SUPPORTED_MEALS","NO_MATCHED_DISHES"].includes(x.code));
@@ -2650,14 +2651,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
        if(warning)warning.textContent=empty?"Select dishes and save the menu draft to open Menu Builder.":"Review the meal or dish mapping and save the corrected menu.";
        b.hidden=false;return;
       }
-      const fresh=recovered||makeRendererPreviewPackage(result);
+      const fresh=recovered||(initialEmptyDraft?validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:revision,snapshot:result.initialSnapshot},{allowEmpty:true}):makeRendererPreviewPackage(result));
       const itinerary=readEventSheetLogistics(root.querySelector('[data-ops-form="event"]')).itinerary;
       if(saved.stale&&fresh.snapshot)fresh.snapshot=applyItineraryToSnapshot(fresh.snapshot,itinerary);
       const message=saved.pendingMaterial?"Menu content changes pending approval. The previous approved handover remains unchanged.":recoveryPending?"Warning: previous menu from Event Sheet revision "+saved.previousDraft.sourceRevision+" opened against revision "+revision+". Review meal changes, dishes, allergens and design. Save to confirm this revision; food release remains blocked until saved.":!result?.readyForDesignerDraft&&recovered?"Saved menu opened. Event Sheet source requires review; compare meal details and declarations before saving.":"";
       if(warning)warning.textContent=message;
       await openIntegratedRenderer(async()=>{
        if(!active())throw Error("Event selection changed.");
-       return {...fresh,draftRevision:saved.revision,savedDraft:recovered,catalog:result?.catalog||{items:[]},recoveryWarning:message};
+       return {...fresh,draftRevision:saved.revision,savedDraft:recovered,catalog:result?.catalog||{items:[]},recoveryWarning:message,initialEmptyDraft:!!initialEmptyDraft};
       },window,async(draft,expectedRevision)=>{
        if(!active()||draft?.sourceRevision!==revision||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid or changed draft revision");
        // Saving the current working revision does not constitute allergen confirmation or release approval.
