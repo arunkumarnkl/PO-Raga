@@ -459,7 +459,7 @@ const draftProofEnabled=()=>draftProof&&printStudio&&!printReviewOnly&&productio
 const currentFormatHasDishes=()=>selector.value!=='summary'&&(state.formatMenus?.[selector.value]||[]).length>0;
 const selectedFormatName=()=>selector.selectedOptions[0]?.textContent||'selected format';
 function showFormatActions(){
- formatActions.hidden=!printStudio||workspaceMode!=='print';if(formatActions.hidden)return;
+ formatActions.hidden=true;return;
  formatActions.replaceChildren();
  const label=document.createElement('strong');label.textContent='Menu print formats';formatActions.append(label);
  for(const option of selector.options){
@@ -657,6 +657,7 @@ if(peer&&validNonce(nonce)){
     linkedRevision=envelope.draftRevision;saveButton.disabled=false;$('lab-file').disabled=true;
     savedBaseline=normalizeSavedDraft({...validateRendererPreviewPackage(saved||envelope,{allowEmpty}),designs:saved?.designs||{}},{allowEmpty});
     saveMealButton.hidden=!menuBuildOnly;
+    if(menuBuildOnly){const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Menu Entry';const p=document.querySelector('#po-raga-lab header p');if(p)p.textContent='Choose meal, serving style, course and dishes.';saveButton.textContent='Save menu';$('lab-file').closest('label').hidden=true;}
     masterDefaults=envelope.catalog?.defaults||null;
     const defaultsNotice=document.createElement('p');defaultsNotice.className='lab-defaults-note';defaultsNotice.textContent=masterDefaults?.status==='configured'?'Master Settings meal defaults loaded · revision '+masterDefaults.revision+' · New dishes only unless you apply defaults to all.':masterDefaults?.status==='unavailable'?'Master Settings unavailable — original print defaults are used.':'No shared meal defaults configured — original print defaults are used.';printBox.prepend(defaultsNotice);
     const catalog=buildDraftCatalog(envelope.catalog?.items||[]);dishCatalogue=catalog.items;catalogueExcluded=(envelope.catalog?.excluded||0)+catalog.excluded;editing=true;refreshBuilder();showEditors();fitWorkingSummary();
@@ -666,12 +667,12 @@ if(peer&&validNonce(nonce)){
     const lockImages=()=>{for(const input of styleControls?.querySelectorAll('input[type=file]')||[]){input.disabled=true;const label=input.closest('label');if(label)label.hidden=true;}};
     lockImages();if(styleControls)new MutationObserver(lockImages).observe(styleControls,{childList:true,subtree:true});
     if(printStudio){
-     const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent=workspaceMode==='style'?'Menu Studio · Styling & Graphics':workspaceMode==='print'?'Print Studio · Saved menu preview':'Print Studio · Styling & Graphics';
+     const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Menu Studio';
      const formats=Array.from(selector.options).map(o=>o.value).filter(f=>f!=='summary');
      const eligible=f=>eventRecords.some(i=>{const m=eventSessions.find(x=>x.id===i.sessionId);return m&&ragaAllowedFormats(m,i.menuCourse).includes(f)&&(!Array.isArray(i.draftPrintFormats)||i.draftPrintFormats.includes(f));});
      lastFormat=formats.includes(initialFormat)&&eligible(initialFormat)?initialFormat:formats.find(eligible)||formats[0]||'a4';
-     const summaryOption=Array.from(selector.options).find(o=>o.value==='summary');if(summaryOption)summaryOption.remove();
-     saveButton.textContent='Save print design';saveStatus.textContent='Saved Event Sheet menu · styling and print assignments only';
+     const summaryOption=Array.from(selector.options).find(o=>o.value==='summary');if(summaryOption)summaryOption.remove();const notice=document.querySelector('#po-raga-lab header p');if(notice)notice.textContent='Draft menu · verify declarations before service.';
+     saveButton.textContent='Save design';saveStatus.textContent='Saved menu · design and print settings';
      if(workspaceMode==='print'||initialFormat&&workspaceMode!=='style')workSelect('print');else workSelect('style');proofControls();
     }
    }
