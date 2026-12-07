@@ -146,10 +146,11 @@ test("A supplier price import is permissioned, revision-checked, audited and key
  try{
   const h=await seed(sql),seedMaster=sql.prepare("INSERT INTO po_master_snapshots(dataset,payload,imported_at,row_count) VALUES(?,?,CURRENT_TIMESTAMP,?)");
   seedMaster.run("ingredients",JSON.stringify([["id","item"],[54,"Still Water"]]),1);
-  seedMaster.run("po_supplier_prices",JSON.stringify([["Source","ingredient_id","net_price","price_basis","updated_at"],["Supplier",54,10,"Pack",""]]),1);
+  seedMaster.run("vendor_data",JSON.stringify([["id","vendor_name","planning_types"],[19,"Champers","DRINKS"]]),1);
+  seedMaster.run("po_supplier_prices",JSON.stringify([["Source","ingredient_id","net_price","price_basis","updated_at"],["Champers",54,10,"Pack",""]]),1);
   const master=await (await req(env,url,h.get(admin))).json();
   assert.equal(master.ingredientNames["54"],"Still Water");
-  const purchase={ingredientId:"54",source:"Supplier",basis:"Pack",price:12.5},add={...purchase,source:"Unit",basis:"Single",price:1.25};
+  const purchase={ingredientId:"54",source:"Champers",basis:"Pack",price:12.5},add={...purchase,source:"Unit",basis:"Single",price:1.25};
   const post={operation:"price-import",expectedRevision:master.revision,rows:[purchase,add]};
   assert.equal((await req(env,url,h.get(staff),"POST",post)).status,403);
   assert.equal((await req(env,url,h.get(admin),"POST",{...post,rows:[purchase,purchase]})).status,422);
@@ -159,7 +160,7 @@ test("A supplier price import is permissioned, revision-checked, audited and key
   assert.equal((await result.json()).updated,2);
   assert.equal((await req(env,url,h.get(admin),"POST",post)).status,409);
   const updated=await (await req(env,url,h.get(admin))).json();
-  assert.deepEqual(updated.rows.map(row=>row.slice(0,4)),[["Supplier","54",12.5,"Pack"],["Unit","54",1.25,"Single"]]);
+  assert.deepEqual(updated.rows.map(row=>row.slice(0,4)),[["Champers","54",12.5,"Pack"],["Unit","54",1.25,"Single"]]);
   assert.equal(sql.prepare("SELECT operation FROM po_master_audit WHERE dataset='po_supplier_prices'").get().operation,"publish:price-import");
   assert.equal(sql.prepare("SELECT snapshot_json FROM po_orders WHERE id=?").get(order).snapshot_json,"{}");
  }finally{sql.close();}
