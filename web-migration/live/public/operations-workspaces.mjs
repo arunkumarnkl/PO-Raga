@@ -1128,7 +1128,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const active=()=>epoch===menuSummaryEpoch&&region.isConnected&&state.mode==="event"&&state.eventId===id&&state.sheet?.sheet?.revision===revision;
   state.menuApprovalReview=null;
   if(!id||!revision){region.innerHTML=eventMenuSummaryMarkup(null,0);return;}
-  region.textContent="Loading saved Pro menu and allergen declarations…";
+  region.textContent="Loading saved menu and allergen declarations…";
   try{
    // Final Event Sheet and Kitchen must present the same pinned food menu, not a newer working amendment.
    const final=state.sheet.sheet.status==="Final";
@@ -1140,7 +1140,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     try{display=await resolveEventMenuSummary(call,id,revision,result,{allowSourcePreview:true});}catch{/* Preserve exact saved-draft status. */}
    }
    if(active()){
-    region.innerHTML=eventMenuSummaryMarkup(display,revision,id);
+    region.innerHTML=eventMenuSummaryMarkup(display,revision);
     const chronology=host()?.querySelector("[data-ops-chronology]");if(chronology)chronology.innerHTML=chronologyMarkup(event(),{...state.sheet.sheet,menuReview:display});
     if(eventMenuSummary(display,revision).state==="draft"&&!display.locked&&display.saved?.snapshot)syncMenuItinerary(host(),display.saved.snapshot);
     if(["draft","preview"].includes(eventMenuSummary(display,revision).state)&&!host()?.querySelector("[data-ops-pro-editor][data-native-editor-ready]")){
@@ -1150,7 +1150,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       if(!active())throw Error("Event selection changed.");
       return {savedDraft:display.saved,summaryFinal:display.locked===true&&display.approvalStatus==="Final"};
      },window,null,{mount:native,summaryOnly:true});
-     if(active()){fallback.innerHTML=(display.sourcePreview?'<p class="ops-work-note">Current Event Sheet source preview — not a saved or approved Menu Studio revision. Review all declarations and save the menu before service.</p>':"")+approvedSummaryLinks(result,revision,id,window.location.origin);}
+     if(active()){fallback.innerHTML=(display.sourcePreview?'<p class="ops-work-note">Current Event Sheet source preview — not a saved or approved Menu Studio revision. Review all declarations and save the menu before service.</p>':"")+'';}
      }catch{native.remove();/* Preserve the validated text summary if native rendering is unavailable. */}
     }
    }
