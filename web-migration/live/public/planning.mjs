@@ -1157,15 +1157,16 @@ function planViewV2() {
        ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
   };
   const filter=e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter);
+  const visibleColumnCount=planDetailView==="overview"?10:8;
   const weekRows=groups.map(w=>{
    const visible=w.plans.map(q=>({q,events:visiblePlanEvents(E.eventList(state,q).filter(filter))}));
    const count=visible.reduce((n,x)=>n+x.events.length,0),closed=collapsedWeeks.has(w.start)||(!count&&!expandedEmptyWeeks.has(w.start)),label=range(w);
-   const head='<tr class="five-week-heading" data-week-heading="'+html(w.start)+'"><th colspan="'+heads.length+'" scope="rowgroup">'+button((closed?"▸ ":"▾ ")+label+" · "+count+" events","toggle-five-week",w.start,"five-week-toggle")+'</th></tr>';
-   if(!visible.length)return head+(closed?"":'<tr><td colspan="'+heads.length+'" class="empty">No separate planning period'+(allowed("plan:manage")?' '+button("New plan","new-five-plan",w.start,"quiet"):"")+'</td></tr>');
+   const head='<tr class="five-week-heading" data-week-heading="'+html(w.start)+'"><th colspan="'+visibleColumnCount+'" scope="rowgroup">'+button((closed?"▸ ":"▾ ")+label+" · "+count+" events","toggle-five-week",w.start,"five-week-toggle")+'</th></tr>';
+   if(!visible.length)return head+(closed?"":'<tr><td colspan="'+visibleColumnCount+'" class="empty">No separate planning period'+(allowed("plan:manage")?' '+button("New plan","new-five-plan",w.start,"quiet"):"")+'</td></tr>');
    return head+visible.map(({q,events})=>{
     const active=q.id===state.selected;
-    const header='<tr class="five-plan-heading'+(active?' selected':'')+'" data-five-drop="'+html(q.id)+'"'+(closed?' hidden':'')+'><th colspan="'+heads.length+'">'+button(range(q)+(active?" · Selected":" · Select"),"select-five-plan",q.id,"quiet")+(allowed("plan:manage")?" · Drop event here":"")+'</th></tr>';
-    const rows=events.map(e=>closed?row(e).replace("<tr ","<tr hidden "):row(e)).join("")||'<tr data-plan-row="'+html(q.id)+'"'+(closed?' hidden':'')+'><td colspan="'+heads.length+'" class="empty">No events match this planning period.</td></tr>';
+    const header='<tr class="five-plan-heading'+(active?' selected':'')+'" data-five-drop="'+html(q.id)+'"'+(closed?' hidden':'')+'><th colspan="'+visibleColumnCount+'">'+button(range(q)+(active?" · Selected":" · Select"),"select-five-plan",q.id,"quiet")+(allowed("plan:manage")?" · Drop event here":"")+'</th></tr>';
+    const rows=events.map(e=>closed?row(e).replace("<tr ","<tr hidden "):row(e)).join("")||'<tr data-plan-row="'+html(q.id)+'"'+(closed?' hidden':'')+'><td colspan="'+visibleColumnCount+'" class="empty">No events match this planning period.</td></tr>';
     return header+rows;
    }).join("");
   }).join("");
@@ -1186,7 +1187,7 @@ function planViewV2() {
   <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width" aria-label="Column width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing" aria-label="Row spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
   ${PMode==="five"?`<p class="five-week-range">${html(range({start:groups[0].start,end:groups[4].end}))} · Print, email and batch actions: ${fiveVisiblePlans().some(q=>q.id===p.id)?html(range(p)):"select a planning period"}</p>`:PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
    ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),total=monthTotals.get(key)||{count:0,pax:0};return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${total.count}</b><span>events</span><small>${hour(total.pax)} guests</small></div>`;}).join("")}</section>`:""}
-  ${table(heads,PMode==="five"?weekRows:es.map(row).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",15),"weekly compact-weekly "+planDetailView+"-view"+(PMode==="five"?" five-week-grid":""))}
+  ${table(heads,PMode==="five"?weekRows:es.map(row).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",visibleColumnCount),"weekly compact-weekly "+planDetailView+"-view"+(PMode==="five"?" five-week-grid":""))}
   <div class="legend" aria-label="Status key">${["N","Y","PE","—"].map(x=>flag(x)).join("")+" <small>N · Pending / review · Y · Saved · PE · Print or email recorded · — Not required</small>"}</div>`;
 }
 function bookingV2(e,k) {
@@ -2087,7 +2088,7 @@ function render() {
   $("screen").innerHTML=tab==="Plan"?eventViewSwitch()+(eventView==="folder"?folderView():planViewV2()):tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Workflow"?statusSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
   cfg.onEventPlanningView?.(tab==="Plan"?eventView:"");
    if(tab==="Plan"&&eventView==="planning")resizePlanningColumns();
-  const poQueue=$("screen").querySelector(".ops-po-queue");if(poQueue&&poDocumentMode==="slide")attachHorizontalSwipe(poQueue,delta=>{if(busy)return;const kinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];const next=kinds[kinds.indexOf(poSlideKind)+delta];if(next){poSlideKind=next;render();}});
+
   if(tab==="CCLG formulas")compareFormula();
   if(tab==="Matrix")compareStaffMatrix();
 }
