@@ -88,7 +88,7 @@ test("New primary rows have editable suggested times before allocation",()=>{
  const markup=api.staffingControls(synthetic,()=>"-");
  assert.match(markup,/aria-label="Floor Staff opening" name="allocationStart" type="time" value="14:00"/);
  assert.match(markup,/aria-label="Bar Staff closing" name="allocationEnd" type="time" value="00:30"/);
- assert.match(markup,/data-staff-apply/);
+ assert.match(markup,/data-staff-apply/);assert.match(markup,/data-staff-state="pending"/);assert.match(markup,/staff-required-inline/);
  assert.doesNotMatch(markup,/data-chef-row|staff-allocation-kitchen|Default staffing agency/);
  assert.doesNotMatch(markup,/Edit shifts below/);
 });
@@ -105,7 +105,7 @@ test("Changing linked timing or required count refreshes only pending rows, not 
 });
 test("Activation and clearing update the row state and actions explicitly",()=>{
  const row=rowMock({...shift,Draft:"pending"});
- api.staffRowState(row,"active");assert.equal(row.fields.Draft.value,"active");assert.equal(row.apply.hidden,true);assert.equal(row.clear.hidden,false);
+ api.staffRowState(row,"active");assert.equal(row.fields.Draft.value,"active");assert.equal(row.dataset.staffState,"active");assert.equal(row.apply.hidden,true);assert.equal(row.clear.hidden,false);
  api.staffRowState(row,"cleared");assert.equal(row.fields.Draft.value,"cleared");assert.equal(row.apply.hidden,false);assert.equal(row.clear.hidden,true);
 });
 test("Live labour totals use the same records and overnight calculation as save",()=>{
@@ -113,7 +113,7 @@ test("Live labour totals use the same records and overnight calculation as save"
  const frm={querySelectorAll:()=>[floor,bar,kitchen,pending]};
  api.refreshStaffLabour(frm);
  assert.equal(floor.hours.textContent,"85");assert.equal(bar.hours.textContent,"24");assert.equal(kitchen.hours.textContent,"Check shift");
- assert.equal(pending.hours.textContent,"Not allocated");assert.equal(totals.textContent,"85 / 24 / 109 / 0 / 0 hrs · incomplete row");
+ assert.equal(pending.hours.textContent,"85 suggested");assert.equal(totals.textContent,"85 / 24 / 109 / 0 / 0 hrs · incomplete row");
  bar.fields.End.value="";api.refreshStaffLabour(frm);assert.equal(bar.hours.textContent,"Check shift");assert.match(totals.textContent,/incomplete row/);
 });
 test("First Add Shift activates the primary; failed-save retry uses current event",()=>{
@@ -146,7 +146,7 @@ test("Unrecorded headcounts use matrix advice, explicit zero stays zero",()=>{
  assert.equal(api.staffTimingProjection(timingState,zero).roles.find(r=>r.role==="Floor waiter").count,0);
 });
 test("Timing projection is refreshed on input and change, separately from actual shift totals",()=>{
- assert.match(source,/const preview=\$\("staff-timing-preview"\);if\(preview\)preview\.innerHTML=staffTimingProjectionHTML\(state,candidate(?:,ratioExpanded)?\)/);
+ assert.match(source,/form\(title,header\+staffingControls\(e,suggestionCell\)/);assert.doesNotMatch(source,/id="staff-timing-preview"|id="staff-settings"/);assert.match(source,/updatePendingStaffRows\(frm,candidate\);refreshStaffLabour\(frm\)/);
  assert.match(source,/frm\.addEventListener\("input",onEdit\);frm\.addEventListener\("change",onEdit\);refresh\(\)/);
  assert.match(source,/updatePendingStaffRows\(frm,candidate\)/);
  assert.match(source,/timingFields\.map\(\(\[k\]\)=>k\)/);
