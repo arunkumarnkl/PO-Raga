@@ -34,7 +34,7 @@ import {venueExternalPreviewDocument} from "./venue-external-handover.mjs";
 import {mergeSection,sectionModels,readSectionRows,progressForEvent,departmentScope} from "./event-section-progress.mjs";
 import {projectSharedTimings} from "./event-timing-model.mjs";
 import {saveDraftMealTiming} from "./event-timing-save.mjs";
-import {prepareItineraryMenuSync,itineraryMenuWrite} from "./itinerary-menu-sync.mjs";
+import {prepareItineraryMenuSync,prepareWholeSheetItinerarySync,itineraryMenuWrite} from "./itinerary-menu-sync.mjs";
 import {pendingTimingAlerts,recordTimingReview} from "./timing-revision-alerts.mjs";
 import {listEventReleases,readEventRelease} from "./event-release-history.mjs";
 import {readAmendment,saveAmendment} from "./event-amendment-draft.mjs";
@@ -1531,9 +1531,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(JSON.stringify(payload).length>1150000||JSON.stringify(sheetData(payload)).length>80000)return fail("PRO_MENU_SNAPSHOT_TOO_LARGE",413);
   const rev=(prev?.revision||0)+1;
   let timingSync=null;
-  if(x.sectionSave==="itinerary"&&revised&&!approving&&status==="Draft"){
-   try{timingSync=prepareItineraryMenuSync({eventId:es[1],previous:prev,raw:previousRaw,next:x.data,row:await draftRow(db,es[1]),expectedMenuRevision:x.expectedMenuRevision});}
-   catch(e){if(e.message==="MENU_DRAFT_TOO_LARGE")return fail(e.message,413);return fail("MENU_DRAFT_REVISION_CONFLICT",409);}
+  if((x.sectionSave==="itinerary"||x.sectionSave===undefined&&JSON.stringify(previousData.itinerary||[])!==JSON.stringify(x.data.itinerary||[]))&&revised&&!approving&&status==="Draft"){
+   try{const prepare=x.sectionSave==="itinerary"?prepareItineraryMenuSync:prepareWholeSheetItinerarySync;timingSync=prepare({eventId:es[1],previous:prev,raw:previousRaw,next:x.data,row:await draftRow(db,es[1]),expectedMenuRevision:x.expectedMenuRevision});}
+   catch(e){if(e.message==="MENU_DRAFT_TOO_LARGE")return fail(e.message,413);if(e.message==="SAVE_ITINERARY_BEFORE_OTHER_CHANGES")return fail(e.message,409);return fail("MENU_DRAFT_REVISION_CONFLICT",409);}
    if(timingSync)guard={sql:guard.sql+timingSync.guard.sql,args:[...guard.args,...timingSync.guard.args]};
   }
   // A Final handover must be built from exactly the Planning snapshot being approved.
