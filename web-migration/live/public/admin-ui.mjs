@@ -528,7 +528,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      label.append(select);inputs.set(name,select);fields.append(label);continue;
     }
     const raw=isNew?preset[name]??"":row[m.headers.indexOf(name)]??"";
-    const value=m.dataset==="contacts"&&name==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):raw;
+    const value=m.dataset==="contacts"&&name==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):["unit_price","net_price"].includes(name)&&raw!==""&&Number.isFinite(Number(raw))?Number(raw).toFixed(2):raw;
     if(name==="700"&&m.headers.indexOf(name)<0){
      // Show extrapolation as an editable proposed anchor, but do not save unless changed.
      const p600=Number(row[m.headers.indexOf("600")]||0);const preview=(p600*700/600).toFixed(3);
@@ -537,6 +537,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      const f=makeInput(m.dataset==="ingredients"&&name==="unit_inventory_qty"?"Raga-Unit stock (pieces · optional)":
       m.dataset==="ingredients"&&name==="Source"?"PO source (separate)":m.dataset==="ingredients"&&name==="item"?"Product / variety name":m.dataset==="ingredients"&&name==="case size"?"Units per pack / glasses per crate":directoryLabels[name]||name,value,
       name==="unit_inventory_qty"?{type:"number"}:{}); 
+      if(["unit_price","net_price"].includes(name)){f.input.step="0.01";f.input.addEventListener("blur",()=>{if(f.input.value!==""&&Number.isFinite(Number(f.input.value)))f.input.value=Number(f.input.value).toFixed(2);});}
       if(name==="unit_inventory_qty"){
        f.input.min="0";f.input.step="1";f.input.max="1000000";f.input.placeholder="Blank = no shortage check";
        f.label.append(el("small","Leave blank to suppress equipment shortages. 0 = none available."));
@@ -549,7 +550,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      const choices=m.dataset==="po_supplier_prices"&&name==="ingredient_id"?Object.keys(m.ingredientNames||{}):name==="team_status"?["Active","Inactive"]:(m.dataset==="ingredients"&&name==="category")?
       [...new Set([...m.rows.map(record=>record[m.headers.indexOf("category")]),...(ref?.category?[ref.category]:[])].filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
       (["ingredients","po_supplier_prices"].includes(m.dataset)&&name==="price_basis")?["Single","Pack"]:
-      name==="Source"&&m.dataset==="po_supplier_prices"?["Champers","Majestics","Unit"]:(m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:null;
+      name==="Source"&&m.dataset==="po_supplier_prices"?["Champers","Timesavers","Majestics","Unit"]:(m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:null;
      if(choices){
       const select=el("select");
       if(m.dataset==="ingredients"&&name==="Source")select.setAttribute("aria-label","PO source (separate)");
