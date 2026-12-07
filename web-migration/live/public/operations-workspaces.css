@@ -636,3 +636,23 @@ body.ops-unified #workspace :is(.ops-kitchen-entry,.ops-weekly-matrix,.ops-yello
 body.ops-unified #workspace [data-doc-section=sessions] table select{max-width:100%;min-width:0;border:1px solid var(--ui-input-border,#9888ac)!important;border-radius:4px;color:var(--ui-input-text,#172337)!important;background:var(--ui-input,#fff)!important;-webkit-text-fill-color:currentColor!important}
 body.ops-unified #workspace [data-doc-section=sessions] table select[hidden]{display:none!important}
 }
+
+/* Compact event information and unified meal package controls. */
+@media screen{
+body.ops-unified #workspace #ops-event-workspace [data-doc-section=information]>.ops-work-fields{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px 10px!important;margin:3px 0}
+body.ops-unified #workspace #ops-event-workspace [data-doc-section=information]>[data-ops-couple-fields]{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+body.ops-unified #workspace #ops-event-workspace [data-doc-section=information]>[data-ops-couple-fields][hidden]{display:none!important}
+body.ops-unified #workspace #ops-event-workspace [data-doc-section=information] .ops-event-template-controls{grid-column:span 2}
+body.ops-unified #workspace #ops-event-workspace [data-doc-section=information] .ops-event-contact-group .ops-work-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+:root body.ops-unified #workspace #ops-event-workspace :is([data-doc-section=information],[data-doc-section=sessions] .ops-event-line-table) :is(label,small,th,td,input:not([type=hidden]),select,button){font-size:12px!important;line-height:1.25!important}
+:root body.ops-unified #workspace #ops-event-workspace :is([data-doc-section=information],[data-doc-section=sessions] .ops-event-line-table) :is(input:not([type=hidden],[type=checkbox]),select,button){min-height:26px!important;padding:2px 5px!important;box-sizing:border-box}
+body.ops-unified #workspace #ops-event-workspace .dp-combined-session-table{width:100%;table-layout:fixed;min-width:560px}
+.dp-combined-session-table th:nth-child(1){width:23%}.dp-combined-session-table th:nth-child(2){width:10%}.dp-combined-session-table th:nth-child(3){width:20%}.dp-combined-session-table th:last-child{width:38px}
+body.ops-unified #workspace #ops-event-workspace .dp-combined-session-table :is(th,td){padding:3px 6px!important;vertical-align:middle}
+.dp-combined-session-table td>input{width:100%;min-width:0;box-sizing:border-box}
+.dp-combined-package{display:flex;align-items:center;gap:4px;min-width:0}
+.dp-combined-package select{width:100%;flex:1 1 0;min-width:0!important}
+.dp-combined-package button{flex:none;white-space:nowrap!important}
+@media(max-width:950px){body.ops-unified #workspace #ops-event-workspace [data-doc-section=information]>.ops-work-fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}body.ops-unified #workspace #ops-event-workspace [data-doc-section=information] .ops-event-template-controls{grid-column:1/-1}}
+@media(max-width:600px){body.ops-unified #workspace #ops-event-workspace [data-doc-section=information] .ops-work-fields{grid-template-columns:minmax(0,1fr)!important}}
+}
