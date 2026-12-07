@@ -123,7 +123,7 @@ export async function loadPrintEvent(call,id){
   if(result?.source?.revision!==saved.sourceRevision)throw Error('Event Sheet changed. Select the event again.');
   if(result.readyForDesignerDraft!==true||result.issues?.length){
    const issues=(result.issues||[]).map(x=>[x.code==='UNMATCHED_DISH'?'No matching master dish':x.code,x.session,x.course,x.dish].filter(Boolean).join(' / '));
-   throw Error('Correct the saved Event Sheet menu before printing. '+issues.join('; '));
+   throw Error(result.initialSnapshot?'No saved menu dishes yet. Add and save dishes in Event Sheet → Menu Entry, then reopen Menu Studio.':'Saved menu requires review: '+issues.join('; '));
   }
   base={...makeRendererPreviewPackage(result),designs:{}};
  }
