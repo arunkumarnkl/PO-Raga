@@ -728,7 +728,7 @@ $("ops-products-link").addEventListener("click",()=>{
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
 const eventPrintStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn});
 const menuDesignStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn,designOnly:true});
-$("open-event-print-studio").addEventListener("click",()=>{if(!signedIn||$("open-event-print-studio").hidden||!linkedMenuAccess(signedIn,can,location.origin))return;const id=$("open-event-print-studio").dataset.requestedEventId||"";delete $("open-event-print-studio").dataset.requestedEventId;showTool("ops-event-print-workspace");void eventPrintStudio.open(id);});
+$("open-event-print-studio").addEventListener("click",()=>{if(!signedIn||$("open-event-print-studio").hidden||!linkedMenuAccess(signedIn,can,location.origin))return;const target=$("open-event-print-studio"),id=target.dataset.requestedEventId||"",group=target.dataset.requestedPrintGroup||"documents";delete target.dataset.requestedEventId;delete target.dataset.requestedPrintGroup;showTool("ops-event-print-workspace");void eventPrintStudio.open(id,group);});
  const foodBook=mountFoodRecipeBook({call,$,say});
  const drinksPackages=mountDrinksPackages({call,$,say,getProfile:()=>signedIn});
  $("open-drinks-packages").addEventListener("click",()=>{if(!signedIn||$("open-drinks-packages").hidden)return;recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;void drinksPackages.open();});
