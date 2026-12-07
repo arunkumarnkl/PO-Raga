@@ -132,7 +132,20 @@ function refreshSelectedCourse(){
  const remove=button('×');remove.setAttribute('aria-label','Remove '+item.name);remove.onclick=()=>{if(!editing||linkedRevision===null||printReviewOnly)return;removeEventRecord(item.eventUid);draw();refreshBuilder();};row.prepend(info);row.append(remove);selectedCourseRows.append(row);
  }}
 }
-mealStyle.addEventListener('change',()=>{const meal=baseMeal();if(!meal||!editing||linkedRevision===null)return;const desired=mealStyle.value;manageMeal.value=meal.id;refreshMealControls();mealMode.value=desired;if(!editStructure('edit-meal')){count.textContent=mealNote.textContent;mealStyle.value=meal.serviceMode;}});
+const namedCourses=['Starter','Main Course','Dessert'];
+const mealStyleValue=meal=>meal?.serviceMode==='Plated Service'&&namedCourses.every(c=>meal.courseServices?.[c]==='Buffet')?'course-buffet':meal?.serviceMode||'';
+mealStyle.addEventListener('change',()=>{
+ const meal=baseMeal();if(!meal||!editing||linkedRevision===null)return;const desired=mealStyle.value,prior=mealStyleValue(meal);
+ if(desired===prior)return;
+ if(eventRecords.some(i=>i.sessionId===meal.id)){count.textContent='Existing dishes retained. Change individual course service, or move the dishes before changing the meal structure.';mealStyle.value=prior;return;}
+ manageMeal.value=meal.id;refreshMealControls();mealMode.value=desired==='course-buffet'?'Plated Service':desired;
+ if(!editStructure('edit-meal')){count.textContent=mealNote.textContent;mealStyle.value=prior;return;}
+ const updated=baseMeal(),native=eventSessions.find(m=>m.id===updated?.id);
+ if(updated?.serviceMode==='Plated Service'&&native){
+ for(const c of namedCourses){const next=builderCourseService(updated,c,desired==='course-buffet'?'Buffet':'Plated Service');updated.courseServices=next.courseServices;native.courseServices={...next.courseServices};}
+ onEventRecordsChanged();draw();refreshBuilder();
+ }
+});
 categoryFilter.addEventListener('change',()=>{subcategoryFilter.value='';updateBuilderSearch();});subcategoryFilter.addEventListener('change',updateBuilderSearch);
 function chips(select,container){
  container.replaceChildren();for(const opt of select.options){const n=eventRecords.filter(i=>select===mealPick?i.sessionId===opt.value:i.sessionId===mealPick.value&&i.menuCourse===opt.value).length;const b=button(opt.textContent+' ('+n+')');b.setAttribute('aria-pressed',String(opt.value===select.value));b.addEventListener('click',()=>{select.value=opt.value;select.dispatchEvent(new Event('change'));});container.append(b);}
@@ -149,7 +162,7 @@ function updateBuilderService(){
  servicePick.disabled=!enabled;applyService.disabled=!enabled;serviceBar.hidden=!enabled;
  addDish.disabled=!mealReady(meal)||!course||!dishPick.value||!dishCatalogue.length;updateMealGate();
 }
-function updateBuilderCourses(){const meal=baseMeal();fill(mealStyle,['Buffet','Plated Service','Bowl Food','Thali','Multi Stations','Canapé','Live Station','Other'].map(v=>[v,v]),meal?.serviceMode);fill(coursePick,builderCourses(meal).slice().sort((a,b)=>{const order=['Canapé','Starter','Main Course','Dessert','Live Station'];return (order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99);}).map(c=>[c,c==='Other'?'Single Menu':c==='Canapé'?'Canapés':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);updateBuilderSearch();}
+function updateBuilderCourses(){const meal=baseMeal();fill(mealStyle,[['Buffet','Buffet · single menu'],['course-buffet','Buffet · course-wise'],['Plated Service','Plated service / mixed courses'],...['Bowl Food','Thali','Multi Stations','Canapé','Live Station','Other'].map(v=>[v,v])],mealStyleValue(meal));fill(coursePick,builderCourses(meal).slice().sort((a,b)=>{const order=['Canapé','Starter','Main Course','Dessert','Live Station'];return (order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99);}).map(c=>[c,c==='Other'?'Single Menu':c==='Canapé'?'Canapés':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);updateBuilderSearch();}
 function updateBuilderSearch(){
  const key=filterKey();const stored=filterState.get(key)||{query:'',category:'',subcategory:''};
  const changed=key!==lastFilterKey;if(changed){dishSearch.value=stored.query;lastFilterKey=key;}
