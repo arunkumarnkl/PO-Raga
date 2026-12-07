@@ -69,8 +69,9 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
  const d=w.document,nonce=Array.from(w.crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
  const mount=options.mount&&options.mount.isConnected?options.mount:null;
  if(mount?.firstElementChild)throw Error('Close the existing editor before opening another.');
- const fullscreen=options.printStudio===true||!mount;
- const dialog=options.printStudio===true?d.createElement('dialog'):d.createElement(mount?'div':'dialog');dialog.className=fullscreen?'ops-menu-integrated-dialog ops-menu-full-view':'ops-menu-inline-frame';if(fullscreen)dialog.setAttribute('aria-label','Menu Studio full view');
+ const inlinePrint=options.inlinePrint===true&&!!mount&&save===null&&(options.workspaceMode==='print'||options.printReviewOnly===true);
+ const fullscreen=!inlinePrint&&(options.printStudio===true||!mount);
+ const dialog=d.createElement(fullscreen?'dialog':'div');dialog.className=fullscreen?'ops-menu-integrated-dialog ops-menu-full-view':'ops-menu-inline-frame';if(fullscreen)dialog.setAttribute('aria-label','Menu Studio full view');
  const bar=d.createElement('div');bar.className='ops-menu-integrated-bar';
  const title=d.createElement('strong');title.textContent=options.printStudio===true?(options.printReviewOnly===true?'Print Studio · Approved snapshot / print proof':options.workspaceMode==='style'?'Menu Studio · Styling & Graphics':options.workspaceMode==='print'?'Print Studio · Saved menu preview':'Print Studio · Styling & Graphics'):options.printReviewOnly===true?'Pro Menu Studio · Approved snapshot / print review':options.temporaryMenu===true?'Pro Menu Studio · Temporary draft':options.standalone===true?'Basic Menu Studio · Standalone draft':'Pro Menu Studio · Linked event draft';
  const close=d.createElement('button');close.type='button';close.textContent=options.returnLabel==='Return to Menu Studio'?'Return to Menu Studio':'Return to Event Sheet';
