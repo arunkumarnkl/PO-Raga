@@ -1,4 +1,4 @@
-import {renderEventFolder} from "./event-folder-view.mjs";
+import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
@@ -36,10 +36,8 @@ let state, role, rights, revision, csrf, stable, busy=false, tab = cfg.initialTa
 const href=new URL(location.href);
 const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"Users",staffmatrix:"Matrix",cclgformulas:"CCLG formulas",grid:"Grid",workflow:"Workflow"};
 const localKey="raga-planning-view";
-const eventViewKey="raga-event-view:"+String(cfg.viewAccount||"default");
 let eventView="planning",folderEventId="",folderSearch="",folderYear="",folderMonth="";
-try{if(localStorage.getItem(eventViewKey)==="folder")eventView="folder";}catch{}
-function setEventView(next){eventView=next;try{localStorage.setItem(eventViewKey,next);}catch{}}
+function setEventView(next){eventView=next;}
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let venueFilters={},standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
@@ -54,6 +52,7 @@ async function api(path="/api/planning",input,method="POST"){
 let savedMailOutcomes=[];
 function load(j,selected) {
   savedMailOutcomes=Array.isArray(j.mailOutcomes)?j.mailOutcomes:[];
+  if(role!==j.role){eventView=defaultEventPlanningView(j.role);folderEventId="";folderSearch="";folderYear="";folderMonth="";}
   state=j.state;role=j.role;rights=j.rights||{};revision=j.revision;csrf=j.csrf;
   const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   state.selected=state.plans.some(p=>p.id===selected)?selected:E.planForDate(state.plans,date)?.id||[...state.plans].sort((a,b)=>b.end.localeCompare(a.end))[0].id;

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {renderEventFolder} from "../public/event-folder-view.mjs";
+import {renderEventFolder,defaultEventPlanningView} from "../public/event-folder-view.mjs";
 const html=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 const E={venueFor:(state,e)=>({name:e.venue}),parseDay:s=>new Date(s+"T00:00:00Z"),orderCompletion:()=>"Saved"};
 const button=(text,op,id="",css="")=>'<button data-op="'+html(op)+'" data-id="'+html(id)+'" class="'+html(css)+'">'+html(text)+'</button>';
@@ -38,4 +38,13 @@ test("folder controls use nonshrinking search button and hide portfolio only in 
  assert.match(css,/event-folder-search-row button\{[^}]*white-space:nowrap/);
  assert.ok(theme.includes('#planning-workspace[data-event-planning-view="folder"] #dashboard-portfolio-root{display:none!important}'));
  assert.ok(planning.includes('cfg.onEventPlanningView?.(tab==="Plan"?eventView:"")'));
+});
+
+test("role-specific initial views use the server Planning role",()=>{
+ assert.equal(defaultEventPlanningView("Planner"),"folder");
+ for(const role of ["OPM","GM","Finance",undefined])assert.equal(defaultEventPlanningView(role),"planning");
+ const source=readFileSync(new URL("../public/planning.mjs",import.meta.url),"utf8");
+ assert.ok(source.includes("if(role!==j.role){eventView=defaultEventPlanningView(j.role)"));
+ assert.ok(!source.includes("raga-event-view:"));
+ assert.ok(source.includes('case "event-view":if(["planning","folder"].includes(id)){setEventView(id);render();}'));
 });

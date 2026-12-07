@@ -1,3 +1,5 @@
+// Defaults follow the authenticated Planning role, not the previous browser user.
+export function defaultEventPlanningView(role){return role==="Planner"?"folder":"planning";}
 export function renderEventFolder({folderSearch,folderEventId,folderYear="",folderMonth="",calendarYear=new Date().getFullYear(),state,E,chooseFolder,html,button,dateText,cfg,role,editOwn,canCCLG,canEditEvent,nameOf}){
  const q=folderSearch.trim().toLowerCase();
  const all=state.events.filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date||"")).slice().sort((a,b)=>b.date.localeCompare(a.date)||String(E.venueFor(state,a)?.name||"").localeCompare(String(E.venueFor(state,b)?.name||""))||String(a.id).localeCompare(String(b.id)));
