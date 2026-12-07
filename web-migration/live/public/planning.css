@@ -117,7 +117,6 @@ nav button[aria-current=page],button.primary:hover:not(:disabled){background:var
 .stock-event-actions button{padding:4px 7px;font-size:11px}
 .allocation-grid input{max-width:90px}
 .stock-grid th{vertical-align:top}
-/* Personal grid settings affect screen only, never the packing-sheet print layout. */
 :host{display:block;--navy:var(--po-primary,#10294a);--text:#17263a;--muted:#506379;--blue:var(--po-primary,#1a53a5);--grid:#b9c9da;--pale:#e8f0f8;--line:#d6e0ea;--paper:#fff}
 :host button,:host input,:host textarea,:host select{max-width:100%}
 .venue-scroller{max-height:65dvh;overflow:auto}
@@ -156,7 +155,6 @@ nav button[aria-current=page],button.primary:hover:not(:disabled){background:var
 :host([data-po-theme="gold"]){--navy:#553716;--blue:#7a4e19;--pale:#f4f0ec;--grid:#e0d3c5;--line:#e9e2d9;background:#F7F7F7;color:var(--text)}
 
 
-/* Version 5 annual overview */
 .annual-overview{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:10px 0 14px}.annual-month{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 8px;padding:10px 12px;border:1px solid var(--line,#e7e4ee);border-radius:9px;background:var(--panel,#fff);min-width:0}.annual-month strong{grid-row:span 2;font-size:13px}.annual-month b{font-size:18px;font-variant-numeric:tabular-nums}.annual-month span,.annual-month small{font-size:10px;color:var(--muted,#777)}.annual-month small{grid-column:1/-1}@media(max-width:900px){.annual-overview{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:560px){.annual-overview{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.annual-month{padding:7px}}
 
 
@@ -274,7 +272,6 @@ dialog:has(#cclg-work){width:min(1200px,98vw)}
  #print-area .stock-print .sub{font-size:inherit;line-height:1.15}
 }
 
-/* Selected compact Weekly Planning views share one event record and one print layout. */
 .planning-view-switch{display:flex;gap:5px;flex-wrap:wrap;margin:3px 0 7px}
 .planning-view-switch button{font-size:12px;padding:4px 9px;min-height:28px}
 .compact-weekly{width:100%;min-width:0;table-layout:fixed;font-size:12px}
@@ -297,7 +294,6 @@ dialog:has(#cclg-work){width:min(1200px,98vw)}
  #print-area .compact-weekly :is(th,td){font-size:8px;vertical-align:top}
 }
 
-/* Staffing planner uses PO-style full-page workspace instead of narrow sidebar. */
 dialog.staff-planner-wide{width:min(1580px,calc(100vw - 22px));max-width:100%;margin:0 auto;left:0;right:0;border-radius:0 0 8px 8px}
 dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .staff-planner-columns{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);gap:12px;align-items:start}
@@ -322,7 +318,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 @media(max-width:1100px){.staff-planner-columns{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:660px){.specialist-shift-list,.staff-planner-actual .waiter-columns{grid-template-columns:minmax(0,1fr)}}
 
-/* Agency profile retains anonymous workforce while allowing named agency managers. */
 .agency-manager-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(0,.8fr) auto;gap:5px;align-items:end;padding:6px}
 .agency-manager-row>label{display:grid;gap:2px;min-width:0;font-size:12px}
 .agency-manager-row :is(input,select){width:100%;min-height:28px;height:28px;padding:3px 5px;font-size:12px}
@@ -330,7 +325,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .contact-compact h4{font-size:13px;margin:8px 0 3px}
 @media(max-width:600px){.agency-manager-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-/* Explicit type choice when adding generic Thali or Katori to Unit dispatch. */
 .unit-extra-row{padding:7px 9px;margin:4px 0}
 .unit-extra-row .field-grid{grid-template-columns:minmax(180px,1.6fr) minmax(75px,.5fr) minmax(130px,1fr);gap:5px;align-items:end}
 .unit-extra-row .field-grid :is(input,select){min-height:29px;height:29px;padding:3px 6px;font-size:12px}
@@ -342,7 +336,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .unit-inventory-shortages li{font-size:12px;line-height:1.35}
 @media(max-width:680px){.unit-extra-row .field-grid,.unit-extra-type{grid-template-columns:1fr}}
 
-/* Supplier-ready CCLG & Linen documents use the Drinks PO information hierarchy. */
 .cclg-logistics{margin:0 0 10px;padding:8px 10px;border:1px solid var(--grid);background:var(--paper);border-radius:6px}
 .cclg-logistics h4{margin:0 0 7px;font-size:14px}
 .cclg-logistics-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 8px;align-items:end}
@@ -389,10 +382,8 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  #print-area .po-document .po-doc-lines tr{break-inside:avoid-page}
 }
 
-/* Product / variety is a plain, independently editable finish description. */
 .cclg-items input[data-line="variety"]{display:block;width:100%;min-width:0;min-height:28px;height:28px;font-size:12px;padding:3px 6px}
 
-/* Unit accessory entry: accessory | quantity | hall | remove, one compact row. */
 .unit-extra-row{padding:4px 6px;margin:3px 0}
 .unit-extra-main{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:5px;align-items:end;min-width:0}
 .unit-extra-main>.field-grid{display:grid;grid-template-columns:minmax(150px,2.9fr) minmax(54px,.53fr) minmax(110px,1.3fr);gap:5px;align-items:end;min-width:0}
@@ -402,7 +393,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .unit-extra-main .unit-extra-remove{min-height:27px;height:27px;white-space:nowrap;line-height:1;padding:3px 7px;margin:0;font-size:11px}
 .unit-extra-row .unit-extra-type{margin:4px 0 0;grid-template-columns:minmax(145px,1fr) minmax(145px,1fr);gap:5px}
 .unit-extra-row .unit-extra-type[hidden]{display:none!important}
-/* Blue Zone dispatch: six event columns per compact screen/print matrix. */
 .blue-zone-group{margin:0 0 9px;min-width:0}
 .blue-zone-group>h2{font-size:12px;margin:4px 0;color:var(--muted)}
 .blue-zone-matrix{width:100%;min-width:0;table-layout:fixed;font-size:11px}
@@ -426,7 +416,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  #print-area .blue-zone-matrix th:first-child{width:22%}
 }
 
-/* Small add-item control in every CCLG/Linen category title. */
 .cclg-category th{position:relative}
 .cclg-category-add{display:inline-flex;align-items:center;justify-content:center;min-width:22px;width:22px;height:22px;min-height:22px;padding:0;border:1px solid var(--line);background:var(--paper);border-radius:4px;font-size:16px;font-weight:700;line-height:1;margin-left:8px;vertical-align:middle;color:var(--navy)}
 .cclg-category-add:hover{border-color:var(--blue);color:var(--blue)}
@@ -549,7 +538,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 }
 
 
-/* Keep Staffing / Planning headings legible on every light Appearance theme. */
 @media screen {
  :host([data-ops-unified="true"]) :is(.topbar .sub,.topbar small,.topbar .muted){
   color:#f4fff7!important;opacity:1!important;
@@ -564,9 +552,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
   color:var(--plan-text)!important;opacity:1!important;
  }
 }
-/* CCLG live meal-wise quantities: one horizontally scrolling table for all
-   sessions, with sticky item names and compact numeric input columns.
-   Linen/Furniture/Ice retain their existing single-session editor. */
 @media screen {
  #cclg-work .cclg-meal-matrix {
   display:block;max-width:100%;overflow-x:auto;overflow-y:visible;
@@ -616,7 +601,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  }
 }
 
-/* Staffing Planner: department-wise tab navigation, not one oversized form. */
 .staff-planner-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 11px;padding-bottom:7px;border-bottom:1px solid var(--line,#d4dce3)}
 .staff-planner-tabs button{padding:6px 10px;min-height:29px;border:1px solid var(--line,#c9d1da);border-radius:6px;background:var(--paper,#fff);color:var(--text,#1c2c3e);font-size:12px;font-weight:700}
 .staff-planner-tabs button[aria-pressed="true"]{border-color:var(--blue,#2563a9);background:var(--pale,#e9f1f9);color:var(--text,#19374f)}
@@ -678,7 +662,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  }
 }
 
-/* Compact PO-style staffing grid; scrolling stays within the grid. */
 .staff-live-table-wrap{overflow:auto;max-width:100%;margin:8px 0}
 .staff-live-table{border-collapse:collapse;width:100%;min-width:950px;table-layout:auto;font-size:12px}
 .staff-live-table :is(th,td){padding:3px 5px;vertical-align:middle;white-space:nowrap;border-bottom:1px solid var(--line,#ddd)}
@@ -694,7 +677,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .staff-live-suggestions h3{margin:0 0 4px}
 .staff-live-suggestions p{margin:3px 0}
 
-/* PO-style staffing table: inline formula review and editable allocation rows. */
 .staff-live-table{min-width:1050px}
 .staff-live-table .staff-suggestion-cell{white-space:normal;min-width:150px;max-width:240px}
 .staff-live-table .staff-suggestion-cell p{margin:0;padding:3px 4px;font-size:11px;line-height:1.25}
@@ -715,10 +697,8 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .staff-live-table .staff-suggestion-cell{text-align:center;font-variant-numeric:tabular-nums;min-width:100px;max-width:150px}
 .staff-live-table [name^=roleAgency]{min-width:145px}
 
-/* Compact status codes retain legacy detail in editor views. */
 .po-status-cell>.badge{align-self:flex-start;min-width:24px;text-align:center}
 
-/* One role row contains its actual shift; split rows remain separate table rows. */
 .staff-live-table{min-width:1180px}
 .staff-live-table tr.shift-row{display:table-row}
 .staff-live-table tr.shift-row>td{display:table-cell;vertical-align:middle}
@@ -729,7 +709,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .staff-live-table [data-shift-hours]{display:block;min-width:70px}
 .staff-live-table [hidden]{display:none!important}
 
-/* Unified calculation-first styling, scoped to the embedded planning UI. */
 @media screen {
  :host([data-ops-unified="true"]) .ops-staffing-queue,
  :host([data-ops-unified="true"]) .ops-po-queue{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:10px;align-items:start}
@@ -759,7 +738,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 }
 
 
-/* Unified violet for the isolated Planning and Staffing workspace. */
 @media screen{
  :root[data-po-theme="sage"],:host([data-po-theme="sage"]){
   --navy:#32145F;--blue:#5B348E;--pale:#E9DFF7;--grid:#A894C7;--line:#A894C7;
@@ -786,7 +764,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 }
 
 
-/* Borderless fields follow their actual canvas in explicit Dark mode. */
 @media screen{
  :host([data-ops-unified="true"][data-po-theme="dark"]){
   --plan-field:transparent;--plan-field-text:#f1f6f9;--plan-field-border:#55717f;
@@ -800,7 +777,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  :host([data-ops-unified="true"][data-po-theme="sage"]) select option{background:#FFFFFF!important;color:#111827!important}
 }
 
-/* Unified Gold for the isolated Planning and Staffing workspace. */
 @media screen{
  :root[data-po-theme="gold"],:host([data-po-theme="gold"]){
   --navy:#C9A552;--blue:#D6B76A;--pale:#F4E8C8;--grid:var(--brand-logo-gold,#B69A58);--line:var(--brand-logo-gold,#B69A58);
@@ -827,7 +803,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 }
 
 
-/* Borderless fields follow their actual canvas in explicit Dark mode. */
 @media screen{
  :host([data-ops-unified="true"][data-po-theme="dark"]){
   --plan-field:transparent;--plan-field-text:#f1f6f9;--plan-field-border:#55717f;
@@ -842,7 +817,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 }
 
 
-/* Same central density as the main workspace, inside the isolated Planning DOM. */
 @media screen {
  :host([data-ops-unified="true"][data-po-theme="gold"]){
   --plan-bg:#fff;--plan-surface:#fff;--plan-soft:#f4eddf;--plan-border:#e7dece;
@@ -866,13 +840,11 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
  .raga-report-card .tools{display:flex;flex-wrap:wrap;margin:8px 0 0}
 }
 
-/* Staffing batch table: one editable value per cell; timed break internals never print. */
 .staff-live-table :is(input,select){border:0;background:transparent;box-shadow:none}
 .staff-live-table [name=allocationDescription]{min-width:180px;max-width:300px}
 .staff-live-table [hidden]{display:none!important}
 @media print{.staff-break-window,[data-add-other-role],[data-use-floor-batches]{display:none!important}}
 
-/* Rolling five-week view: shared column layout and compact section headers. */
 .grid:has(>.five-week-grid){max-height:72vh;overflow:auto;overscroll-behavior:contain}
 .five-week-grid thead th{position:sticky;top:0;z-index:3;background:var(--panel,#fff)}
 .five-week-grid .five-week-heading th{padding:6px 8px;text-align:left;background:var(--surface-2,#edf1f5);color:var(--text,#171717)}
@@ -922,7 +894,6 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 }
 @media print{.po-document-modes,.po-document-steps{display:none!important}}
 
-/* Main planning toolbar only: one row, compact controls, no page overflow. */
 .planning-period-bar{display:block;min-width:0}
 .planning-period-bar>h1{margin-bottom:6px}
 .planning-period-bar>.planning-period-toolbar{display:flex;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:4px!important;width:100%;min-width:0;overflow-x:auto;padding:2px 2px 4px}
