@@ -114,7 +114,7 @@ test("Editable event guest counts and sessions are revision-safe and trigger PO 
 });
 
 
-test("Final Event Sheet disables all three draft save buttons without disabling Draft saves",()=>{
+test("Final Event Sheet disables draft save buttons without disabling Draft saves",()=>{
  const ui=code("../public/operations-workspaces.mjs");
  const declaration=ui.match(/const finalSaveAttributes=([^\n]+);/);
  assert.ok(declaration,"Final save state must be explicit");
@@ -123,7 +123,7 @@ test("Final Event Sheet disables all three draft save buttons without disabling 
  assert.match(attrs({status:"Final"}),/^\sdisabled\b/);
  assert.match(ui,/data-ops-sync="yes"'\+finalSaveAttributes\+'>Save Event Sheet/);
  assert.match(ui,/class="secondary"'\+finalSaveAttributes\+'>Save Event Sheet Draft/);
- assert.match(ui,/data-ops-menu-save="yes"'\+finalSaveAttributes\+'>Save menu draft/);
+ assert.doesNotMatch(ui,/data-ops-menu-save="yes"'\+finalSaveAttributes\+'>Save menu draft/);
  assert.match(ui,/if\(state\.sheet\?\.sheet\?\.status==="Final"\)throw Error\("Final Event Sheets are locked/);
  assert.match(ui,/submitter\.disabled=kind==="event"&&state\.sheet\?\.sheet\?\.status==="Final"/);
 });
@@ -131,7 +131,7 @@ test("Final Event Sheet disables all three draft save buttons without disabling 
 function portalHandler(){
  const ui=code("../public/operations-workspaces.mjs");
  const start=ui.indexOf('   if(["client-review-create"');
- const end=ui.indexOf('   if(a==="open-local-renderer")',start);
+ const end=ui.indexOf('   if(a==="export-renderer-preview")',start);
  assert.ok(start>=0&&end>start);
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
  return new AsyncFunction("a","b","state","host","window","call","clientPortalFeedback","showError",ui.slice(start,end));
