@@ -230,6 +230,8 @@ const server=http.createServer(async(req,res)=>{
    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.wordprocessingml.document");
    res.setHeader("Content-Disposition",'attachment; filename="warehouse.docx"');return res.end(bytes);
   }
+  if(p==="/api/menu/food-catalog")return json({ok:true,items:[],total:0,dishAccess:{canEdit:false,canDelete:false}});
+  if(p==="/api/menu/food-collections")return json({ok:true,menus:[]});
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
   if(p!=="/" && (!/^[a-zA-Z0-9_-]+[.](mjs|css|html)$/.test(p.slice(1)) || !fs.existsSync(path.join(root,p)))){res.statusCode=404;return res.end();}
