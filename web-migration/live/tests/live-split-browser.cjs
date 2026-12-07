@@ -82,6 +82,11 @@ const server=http.createServer(async(req,res)=>{
    return json({templates:data||DEFAULT_TEMPLATES});
   }
   if(p==="/api/planning/cclg")return json({orders:[]});
+  if(p==="/api/admin/email-config/handover"){
+   assert.ok(req.headers.cookie?.includes("test-admin=1"));
+   assert.equal(req.method,"GET","This browser scenario must not enable automatic handover emails");
+   return json({revision:0,recipients:{},automaticDepartments:[]});
+  }
   if(p==="/api/admin/email-config"){
    assert.ok(req.headers.cookie?.includes("test-admin=1"));
    if(req.method==="POST"){
@@ -1206,7 +1211,7 @@ async function verify(){
   assert.equal(await adminPage.getByRole("button",{name:"Send Outlook test",exact:true}).isDisabled(),true);
   await adminPage.getByLabel("Ragasaan test inbox",{exact:true}).fill("internal-test@ragasaan.com");
   await adminPage.getByRole("button",{name:"Save email settings",exact:true}).click();
-  await adminPage.locator(".raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
+  await adminPage.locator('[data-mail="notice"]').getByText("✓ Saved",{exact:true}).waitFor();
   assert.equal(emailSettings.internalTo,"internal-test@ragasaan.com");
   assert.equal(await adminPage.locator("#admin-email-staffing").inputValue(),"eventsteam4@ragasaan.com");
   await adminPage.getByRole("button",{name:"Preview templates",exact:true}).click();
