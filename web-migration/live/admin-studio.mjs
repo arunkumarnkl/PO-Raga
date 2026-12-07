@@ -30,6 +30,26 @@ const asNumber=x=>{const n=Number(x);return Number.isFinite(n)?n:NaN;};
 const pennyPrice=v=>v!==""&&Number.isFinite(Number(v))?Math.round((Number(v)+Number.EPSILON)*100)/100:v;
 const positive=(v,allowZero=false)=>Number.isFinite(asNumber(v))&&(allowZero?asNumber(v)>=0:asNumber(v)>0);
 const trimmed=x=>String(x??"").trim();
+const priceSourceKey=x=>["Champers","Supplier","Majestics","Unit"].includes(x)||/^vendor:[0-9]+$/.test(x);
+// The choices come from D1. Old price source keys are compatibility aliases, not supplier defaults.
+export function priceSupplierOptions(vendors){
+ const options=[{value:"Unit",label:"Warehouse",vendorId:null,aliases:["Warehouse","Unit","Internal"]}];
+ for(const v of vendors){
+  const label=trimmed(v.vendor_name),vendorId=id(v.id),configured=trimmed(v.planning_types);
+  if(!label||!/^\d+$/.test(vendorId)||/^(inactive|archived|disabled)$/i.test(trimmed(v.status||v.vendor_status))||v.active===false||v.active===0)continue;
+  const eligible=configured?configured.split(/[|,;]/).some(t=>t.trim().toUpperCase()==="DRINKS"):/drink|wine|alcohol|beverage/i.test([v.category,v.vendor_type,v.type].join(" "));
+  if(!eligible)continue;
+  const legacy=/^champers$/i.test(label)?"Champers":/^majestics?$/i.test(label)?"Majestics":null;
+  options.push({value:legacy||"vendor:"+vendorId,label,vendorId,aliases:[label,...(legacy==="Champers"?["Supplier"]:legacy==="Majestics"?["Majestic","Majestics"]:[])]});
+ }
+ return options;
+}
+function attachPriceVendor(matrix,row,options){
+ const header=matrix[0],source=row[header.indexOf("Source")],match=options.find(o=>o.value===source||(source==="Supplier"&&o.value==="Champers"));
+ if(!match)throw Error("INVALID_SUPPLIER_PRICE");
+ if(!header.includes("vendor_id"))header.push("vendor_id");
+ row[header.indexOf("vendor_id")]=match.vendorId||"";
+}
 const safeText=(x,max=200)=>typeof x==="string"&&x.length<=max&&!/[\u0000-\u0008\u000e-\u001f]/.test(x);
 const id=x=>String(x??"").trim().replace(/\.0+$/,"");
 const canonicalSettings=new Set(["Tables_Per_Guests","Default_VAT_Percent","Breakfast_Juice_ID","Lunch_Juice_ID","Dinner_Juice_ID","Alcohol_First_Variant_Share","Alcohol_Second_Variant_Share","Company_Name"]);
@@ -76,7 +96,7 @@ function checkRow(dataset,row,header,all){
    if(types.length!==new Set(types).size||types.some(type=>!routingTypes.includes(type)))throw Error("INVALID_SUPPLIER_ROUTING");
   }
  }else if(dataset==="po_supplier_prices"){
-  if(!["Champers","Supplier","Timesavers","Majestics","Unit"].includes(trimmed(obj.Source))||!/^\d+$/.test(id(obj.ingredient_id))||!positive(obj.net_price,true)||!["Pack","Single"].includes(trimmed(obj.price_basis)))throw Error("INVALID_SUPPLIER_PRICE");
+  if(!priceSourceKey(trimmed(obj.Source))||!/^\d+$/.test(id(obj.ingredient_id))||!positive(obj.net_price,true)||!["Pack","Single"].includes(trimmed(obj.price_basis)))throw Error("INVALID_SUPPLIER_PRICE");
  }
  if(all){for(const cell of row)if(typeof cell==="string"&&!safeText(cell,2000))throw Error("INVALID_CELL_TEXT");}
  return obj;
@@ -249,7 +269,7 @@ export function applyPriceImport(matrix,uploaded,ingredients){
  const seen=new Set(),changes=[];
  for(const row of uploaded){
   if(!row||typeof row.ingredientId!=="string"||!/^\d{1,8}$/.test(row.ingredientId)||!Object.hasOwn(ingredients,row.ingredientId)||
-     !["Champers","Supplier","Timesavers","Majestics","Unit"].includes(row.source)||!["Single","Pack"].includes(row.basis)||
+     !priceSourceKey(row.source)||!["Single","Pack"].includes(row.basis)||
      typeof row.price!=="number"||!Number.isFinite(row.price)||row.price<0||row.price>1000000||
      Math.abs(Math.round(row.price*100)-row.price*100)>0.00001)throw Error("INVALID_PRICE_IMPORT");
   const key=row.source+"|"+row.ingredientId;
@@ -362,7 +382,8 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   if(!ALLOWED.has(dataset))return fail("INVALID_DATASET",404);
   const current=await snapshot(env.DB,dataset);
   if(method==="GET"){
-   let ingredientNames,ingredientSKUs,productAvailability;
+   let ingredientNames,ingredientSKUs,productAvailability,priceSuppliers;
+   if(dataset==="po_supplier_prices")priceSuppliers=priceSupplierOptions(records(await vendorRowsForProducts(env.DB)));
    if(dataset==="recipe"||dataset==="po_supplier_prices"){
     const ingredientMaster=await snapshot(env.DB,"ingredients");
     ingredientSKUs=Object.fromEntries(records(ingredientMaster.rows).filter(p=>p.sku).map(p=>[p.sku,id(p.id)]));
@@ -374,7 +395,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
     const matches=planning?JSON.parse(planning.payload).warehouseMatches||{}:{};
     productAvailability=buildProductAvailability(current.rows,vendors,matches,planning?.revision||0);
    }
-   return reply({ok:true,dataset,headers:masterHeaders(dataset,current.rows[0]||[]),ingredientNames,ingredientSKUs,productAvailability,ingredientLabels:dataset==="recipe"?current.rows[1]:undefined,rows:current.rows.slice(dataset==="recipe"?2:1),rowStart:dataset==="recipe"?2:1,revision:current.revision,importedAt:current.importedAt});}
+   return reply({ok:true,dataset,headers:masterHeaders(dataset,current.rows[0]||[]),ingredientNames,ingredientSKUs,productAvailability,priceSuppliers,ingredientLabels:dataset==="recipe"?current.rows[1]:undefined,rows:current.rows.slice(dataset==="recipe"?2:1),rowStart:dataset==="recipe"?2:1,revision:current.revision,importedAt:current.importedAt});}
   if(method!=="PATCH"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const body=await safeBody(request);
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision!==current.revision)return fail("REVISION_CONFLICT",409);
@@ -384,12 +405,9 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
    if(!Array.isArray(body.rows)||!body.rows.length||body.rows.length>200)return fail("INVALID_PRICE_IMPORT",422);
    const ingredients=indexIngredients(records((await snapshot(env.DB,"ingredients")).rows));
    const {rows,changes}=applyPriceImport(current.rows,body.rows,ingredients);
-   const supplierRows=changes.filter(c=>["Champers","Timesavers"].includes(c.after[rows[0].indexOf("Source")]));
-   if(supplierRows.length){
-    const vendors=records(await vendorRowsForProducts(env.DB));
-    if(!rows[0].includes("vendor_id"))rows[0].push("vendor_id");
-    for(const c of supplierRows){const source=c.after[rows[0].indexOf("Source")];const names=source==="Timesavers"?["timesaver","timesavers"]:["champers"];const matched=vendors.filter(v=>names.includes(trimmed(v.vendor_name).toLowerCase()));if(matched.length!==1)throw Error(source+" supplier master record missing or ambiguous");c.after[rows[0].indexOf("vendor_id")]=id(matched[0].id);}
-   }
+   const options=priceSupplierOptions(records(await vendorRowsForProducts(env.DB)));
+   if(body.rows.some(row=>!options.some(o=>o.value===row.source)))throw Error("INVALID_SUPPLIER_PRICE");
+   for(const change of changes)attachPriceVendor(rows,change.after,options);
    if(changes.some(change=>!can(session,"prices",change.before?"edit":"add")))return fail("ROLE_FORBIDDEN",403);
    if(!changes.length)return reply({ok:true,revision:current.revision,updated:0});
    const revision=current.revision+1,stamp=Math.floor(Date.now()/1000);
@@ -435,6 +453,9 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
    }
    changed={rows,recordKey:"batch",before:null,after:{count:body.operations.length}};
   }else changed=applyMasterPatch(dataset,current.rows,action,body);
+  if(dataset==="po_supplier_prices"&&changed.after&&action!=="batch"){
+   const options=priceSupplierOptions(records(await vendorRowsForProducts(env.DB)));attachPriceVendor(changed.rows,changed.after,options);
+  }
   const serialized=JSON.stringify(changed.rows);
   const updated=await env.DB.prepare("UPDATE po_master_snapshots SET payload=?,row_count=?,revision=revision+1,imported_at=CURRENT_TIMESTAMP WHERE dataset=? AND revision=?").bind(serialized,changed.rows.length-(dataset==="recipe"?2:1),dataset,current.revision).run();
   if(!updated.meta?.changes)return fail("REVISION_CONFLICT",409);
