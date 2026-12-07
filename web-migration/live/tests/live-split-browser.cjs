@@ -673,11 +673,11 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.getByLabel("Warehouse quantity for Still Water",{exact:true}).inputValue(),"1");
  await agency.getByRole("button",{name:"Save allocation to PO",exact:true}).click();
  await page.getByText("PO "+plannedOrder.number+" updated to revision 3.",{exact:true}).waitFor();
- assert.match(await page.locator("#screen").innerText(),/Supplier · 1 case.*Warehouse · 1 case/s);
+ assert.match(await page.locator("#screen").innerText(),/Supplier · 1 case.*Raga-Unit · 1 case/s);
  await page.evaluate(()=>{window.print=()=>{};});
  await page.getByRole("button",{name:"Print PO",exact:true}).click();
  const printed=await page.locator("#print-area").textContent();
- assert.match(printed,/Revision 3/);assert.match(printed,/Warehouse \/ Unit/);
+ assert.match(printed,/Revision 3/);assert.match(printed,/Raga-Unit/);assert.match(printed,/Champers/);
  await page.getByRole("button",{name:"Print order-to-Unit shortages",exact:true}).click();
  await page.getByText("No Unit shortages for this period.",{exact:true}).waitFor();
 }
