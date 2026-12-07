@@ -415,7 +415,7 @@ function additionalManagerRow(entry={}){
  ${entry.financeExtraId?`<small>Linked Finance allocation</small>`:button("Remove","remove-entry")}</div>`;
 }
 function specialistRow(e,role){
- const previous=(e.specialShifts||[]).find(x=>x.role===role),suggest=M.specialistShift(e,role)||{},count=E.staffCount(e.staffing,role);
+ const previous=(e.specialShifts||[]).find(x=>x.role===role),suggest=M.specialistShift(e,role,state.staffMatrix)||{},count=E.staffCount(e.staffing,role);
  return `<div class="specialist-shift-row">
  <strong>${html(role)}</strong><span class="sub">${html(count)} assigned</span>
  <input type="hidden" name="specialRole" value="${html(role)}">
@@ -426,7 +426,7 @@ function specialistRow(e,role){
 }
 function specialistSuggestion(e){
  return M.specialistRoles.map(role=>{
- const x=M.specialistShift(e,role),window=x?.start&&x?.end?x.start+"–"+x.end:x?.reason||"Set Reception/Canapé start";
+ const x=M.specialistShift(e,role,state.staffMatrix),window=x?.start&&x?.end?x.start+"–"+x.end:x?.reason||"Set Reception/Canapé start";
  return `<tr>${td(html(role))}${td(html(String(x?.count||0)),"num")}${td(html(window))}</tr>`;
  }).join("");
 }
@@ -1225,7 +1225,7 @@ function bookingV2(e,k) {
 const liveBarRoles=["Bar staff","Mixologist"];
 const liveShiftRoles=["Floor waiter",...liveBarRoles,...M.specialistRoles.filter(r=>r!=="Kitchen Porter")];
 function staffRoleLabel(role){return role==="Floor waiter"?"Floor Staff":role==="Bar staff"?"Bar Staff":role;}
-function staffTimeSuggestion(e,role,count){return staffingShiftSuggestion(M,e,role,count);}
+function staffTimeSuggestion(e,role,count){return staffingShiftSuggestion(M,e,role,count,state.staffMatrix);}
 // Read-only timing projection; never writes to actual allocations or matrix.
 function staffTimingProjection(state,event){
  const t=M.staffingTimingConfig(event.calc||{}),recommendation=M.staffingSuggestions(state,event);
