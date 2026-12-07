@@ -466,7 +466,7 @@ function staffingControls(e,suggestionCell) {
    const label=staffRoleLabel(k),count=E.staffCount(s,k),agency=roleAgency(s,k);
    const saved=shifts.filter(x=>x.role===k);
    const required=kind&&!count&&!s.countReview?.[kind]?"":count;
-   const suggested=kind?M.staffingSuggestions(state,{...e,sessions:e.sessions||[]})[kind]?.count:null;
+   const suggested=kind&&required===""?M.staffingSuggestions(state,{...e,sessions:e.sessions||[]})[kind]?.count:null;
    const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e),hidden:staffGroup(k)==="other"&&!count&&!saved.length&&!agency&&!suggested};
    const initial=saved[0]||{...staffTimeSuggestion(e,k,required===""?suggested:required),role:k,agencyId:agency};
    return {group:staffGroup(k),markup:staffShiftRow(initial,primary,saved.length?"saved":"pending"),extra:saved.slice(1).map(x=>staffShiftRow(x,null,"saved")).join("")};
