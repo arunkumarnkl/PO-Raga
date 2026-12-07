@@ -538,7 +538,8 @@ if(peer&&validNonce(nonce)){
    summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;workspace.toggleAttribute('data-menu-build-only',menuBuildOnly);draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;workingPrintReady=draftProof&&envelope?.workingPrintReady===true;document.body.classList.toggle('raga-clean-print-preview',workingPrintReady);
    if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
    artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
-   loadDraft(validateRendererPreviewPackage(saved||envelope),saved?.designs||{});
+   const allowEmpty=menuBuildOnly&&envelope.initialEmptyDraft===true&&envelope.draftRevision===0&&!saved;
+    loadDraft(validateRendererPreviewPackage(saved||envelope,{allowEmpty}),saved?.designs||{});
    if(clientPreview){
     linkedRevision=null;editing=false;printStudio=false;printReviewOnly=false;draftProof=false;workingPrintReady=false;
     toggle.hidden=true;toggle.disabled=true;saveButton.hidden=true;saveButton.disabled=true;saveMealButton.hidden=true;workTabs.hidden=true;editor.hidden=true;$('lab-file').disabled=true;$('lab-file').closest('label').hidden=true;
@@ -581,7 +582,7 @@ if(peer&&validNonce(nonce)){
    }else{basic.hidden=true;pro.hidden=false;designMode='pro';}
    if(Number.isSafeInteger(envelope?.draftRevision)&&envelope.draftRevision>=0){
     linkedRevision=envelope.draftRevision;saveButton.disabled=false;$('lab-file').disabled=true;
-    savedBaseline=normalizeSavedDraft({...validateRendererPreviewPackage(saved||envelope),designs:saved?.designs||{}});
+    savedBaseline=normalizeSavedDraft({...validateRendererPreviewPackage(saved||envelope,{allowEmpty}),designs:saved?.designs||{}},{allowEmpty});
     saveMealButton.hidden=!menuBuildOnly;
     masterDefaults=envelope.catalog?.defaults||null;
     const defaultsNotice=document.createElement('p');defaultsNotice.className='lab-defaults-note';defaultsNotice.textContent=masterDefaults?.status==='configured'?'Master Settings meal defaults loaded · revision '+masterDefaults.revision+' · New dishes only unless you apply defaults to all.':masterDefaults?.status==='unavailable'?'Master Settings unavailable — original print defaults are used.':'No shared meal defaults configured — original print defaults are used.';printBox.prepend(defaultsNotice);
