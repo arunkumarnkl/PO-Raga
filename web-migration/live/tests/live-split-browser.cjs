@@ -1211,13 +1211,13 @@ async function verify(){
   assert.equal(await adminPage.getByRole("button",{name:"Send Outlook test",exact:true}).isDisabled(),true);
   await adminPage.getByLabel("Ragasaan test inbox",{exact:true}).fill("internal-test@ragasaan.com");
   await adminPage.getByRole("button",{name:"Save email settings",exact:true}).click();
-  await adminPage.locator('[data-mail="notice"]').getByText("✓ Saved",{exact:true}).waitFor();
+  await adminPage.locator('[data-mail="notice"]').getByText("Email settings saved.",{exact:true}).waitFor();
   assert.equal(emailSettings.internalTo,"internal-test@ragasaan.com");
   assert.equal(await adminPage.locator("#admin-email-staffing").inputValue(),"eventsteam4@ragasaan.com");
   await adminPage.getByRole("button",{name:"Preview templates",exact:true}).click();
   await adminPage.getByText("Still water · 3 cases",{exact:false}).waitFor();
   await adminPage.getByRole("button",{name:"Save email templates",exact:true}).click();
-  await adminPage.getByText("Templates saved. New email reviews will use these templates.",{exact:true}).waitFor();
+  await adminPage.locator('#admin-email-templates button[type="submit"] + .raga-save-notice').getByText("✓ Saved",{exact:true}).waitFor();
   await adminPage.getByRole("button",{name:"Edit supplier recipients",exact:true}).click();
   await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
   const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
