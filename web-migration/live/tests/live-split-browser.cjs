@@ -480,10 +480,11 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"2 suggested",exact:true}).waitFor();
  await page.locator('[data-op="staffing"]').click();
  assert.match(await page.locator("#drawer-title").innerText(),/Staffing Planner/);
- await agency.locator('[data-staff-suggestion="bar"]').getByText("— / — / 2",{exact:true}).waitFor();
+ await agency.locator('[data-staff-suggestion="bar"]').getByText("Suggested demand: 2",{exact:true}).waitFor();
  const barCount=agency.getByLabel("Bar Staff required",{exact:true});
  assert.equal(await barCount.inputValue(),"");
  assert.equal(await agency.getByRole("button",{name:"Use and confirm Bar Staff count",exact:true}).count(),0);
+ await barCount.locator("xpath=ancestor::details").locator("summary").click();
  await barCount.fill("5");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator("[data-staff-tab]").count(),0,"No separate staffing tabs");
@@ -493,7 +494,8 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Bar Staff closing",{exact:true}).fill("00:00");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator(".staff-live-table-wrap").first().locator(".staff-live-table").count(),1,"All staffing allocation rows use one table");
- assert.equal(await agency.locator(".staff-live-table th").filter({hasText:"Suggested B / L / D"}).count(),1);
+ assert.equal(await agency.locator(".staff-live-table th").filter({hasText:"Suggested B / L / D"}).count(),0);
+ assert.equal(await agency.locator(".staff-live-table").first().getByRole("columnheader",{name:"Staff",exact:true}).count(),1);
  assert.equal(await agency.locator('select[name="allocationRole"]').count(),0,"First shift activates the existing primary allocation");
  assert.equal(await agency.getByLabel("Bar Staff agency",{exact:true}).count(),1);
  assert.equal(await agency.getByLabel("Bartender required",{exact:true}).count(),0);
