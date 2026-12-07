@@ -197,6 +197,35 @@ body.lab-staging-proof-print #raga-single-print-root{display:block!important;pos
 #lab-couple-logo>button,#lab-style-editor-slot>fieldset.lab-action-row>button{min-width:0;width:100%;padding:5px 6px;border:1px solid #9ca3af;border-radius:4px;background:#fff;color:#111;font-size:11px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
 #lab-couple-logo>p:empty{display:none}#lab-couple-logo>p{margin:0;font-size:11px;overflow-wrap:anywhere}
 
+/* Original Menu Studio: styling rail | paper canvas | gallery, then canvas | print rail. */
+#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]){grid-template-columns:minmax(245px,25fr) minmax(0,50fr) minmax(245px,25fr)!important;grid-template-areas:"editor canvas gallery"!important}
+#lab-workspace[data-studio-view="print"]:not([data-expanded=yes]){grid-template-columns:minmax(0,1fr) minmax(225px,15fr)!important;grid-template-areas:"canvas editor"!important}
+#lab-workspace[data-studio-view="print"]:not([data-expanded=yes]){grid-template-columns:minmax(0,85fr) minmax(225px,15fr)!important}
+#lab-workspace[data-studio-view]:not([data-studio-view=""]) #po-raga-lab-output{background:#efe5d2!important}
+#lab-workspace[data-studio-view="style"] #lab-editor{background:#edf8fc!important}
+#lab-workspace[data-studio-view="print"] #lab-editor{background:#eaf6f1!important}
+#lab-original-theme-gallery{background:#f4f0fb!important}
+#lab-original-theme-gallery .lab-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px}
+#lab-original-theme-gallery .lab-theme-sample{height:40px!important;border-width:1px!important;border-style:solid!important;background:white!important}
+#lab-original-theme-gallery .lab-theme-choice small{display:block!important}
+#lab-original-theme-gallery .lab-theme-choice{background:#fff!important;text-align:left}
+#lab-work-tabs{display:flex;justify-content:center;gap:4px;width:100%;padding:5px;background:#efe2c8;border-radius:6px}
+#lab-work-tabs[hidden]{display:none!important}
+#lab-work-tabs button[aria-pressed=true]{background:#ac8533!important;color:#fff!important;border-color:#ac8533}
+#lab-design-formats,.lab-print-block{border:1px solid #c5cddd;border-radius:7px;padding:6px;margin:6px 0;background:#fff;color:#232c3b}
+#lab-design-formats h3,.lab-print-block h4,#lab-print-rail h3{margin:0 0 5px;font-size:12px;font-weight:700}
+.lab-format-tiles{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.lab-format-tiles button{white-space:normal;min-width:0;overflow-wrap:anywhere;padding:5px 2px;font-size:10px;min-height:46px;border:1px solid #aab3bd;background:#fff;color:#293342;border-radius:5px}
+.lab-format-tiles button[aria-pressed=true]{background:#fff4cf;border-color:#b88a24;color:#7a5000}
+.lab-individual-format,.lab-batch-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:3px;padding:4px 0;border-bottom:1px solid #e0e5e9;font-size:11px;line-height:1.3}
+.lab-individual-format button,.lab-batch-row input{font-size:10px;padding:3px 4px;border-radius:3px;border:1px solid #c8cdd5;background:white;color:#263345}
+.lab-individual-format button:last-child{background:#f5c843;border-color:#d4ad35;color:#47360a}
+.lab-individual-format button:disabled{opacity:.45}
+.lab-batch-row{grid-template-columns:auto minmax(0,1fr) 45px}
+.lab-batch-row input[type=number]{width:45px}
+.lab-print-block p{font-size:11px;margin:4px 0}
+#lab-workspace[data-studio-view="print"] #paper-render-target>.print-sheet[data-lab-page-inactive]{display:none!important}
+@media(max-width:1000px){#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]){grid-template-columns:minmax(150px,25fr) minmax(0,50fr) minmax(150px,25fr)!important}.lab-format-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>`;
 const labHtml=`<section id="po-raga-lab"><header><h1>Original Menu Studio · Local renderer preview</h1><p><strong>DRAFT — NOT FOR SERVICE.</strong> Linked draft saving uses the main app login. No client approval or printing. Fonts use local fallbacks.</p><div class="lab-toolbar"><label>Open saved-menu preview file <input id="lab-file" type="file" accept=".json,application/json"></label><label>Preview <select id="lab-format" disabled><option value="summary">Original A4 allergen summary</option><option value="a4">A4 Menu</option><option value="a4-live">Live Station A4</option><option value="half-a4">Table Menu Card</option><option value="a8-grid">A8 Tags</option><option value="foldtags-grid">FoldTags</option><option value="a6-grid">A6 Tags</option><option value="canape-grid">Canapé Labels</option></select></label></div><button id="lab-edit-toggle" type="button" disabled aria-pressed="false">Edit draft</button> <button id="lab-save-draft" type="button" disabled>Save linked draft</button><p id="lab-save-status" role="status"></p><p id="lab-status" role="status">Select the JSON file exported by the authenticated Event Sheet review.</p></header><div id="lab-workspace"><div id="po-raga-lab-output"></div><aside id="lab-editor" hidden aria-label="Original draft editing controls"><h2 id="lab-editor-heading">Original Menu Studio controls</h2><p class="lab-draft-note">Unsaved local edits until Save linked draft. Saves meal sections, dishes, timings, named buffet stations, format assignments, tag copies and supported styling. Image uploads and page-specific settings are not saved yet. Event Sheet, dish master and approval remain unchanged.</p><div id="lab-summary-editor-slot"></div><div id="lab-style-editor-slot" hidden></div></aside></div></section>`;
 export function makePreviewHtml(original){
