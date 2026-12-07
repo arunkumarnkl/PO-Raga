@@ -883,7 +883,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    (state.sheet?.source&&sheet.status!=="Final"?reusePastEventSheet():"")+
    '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>'+
    '<section class="ops-work-panel" data-event-print-options><h3>Event Sheet documents &amp; specialist handovers</h3><div class="ops-work-actions">'+
-   [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].filter(([kind])=>kind!=="planner"||document.getElementById("open-event-print-studio")?.hidden!==false).map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
+   [["planner","Print Event Sheet"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]] .map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
    '</div><p class="ops-work-note">'+(sheet.revision>0?'Prints the saved revision. Save changes first. Operations preview is limited to overview and run sheet until final approval. Staffing handover requires both approvals.':'Save the Event Sheet to enable its PDF versions.')+'</p></section>';
   if(sheet.revision>0)out+='<section class="ops-work-panel" data-current-allergen-controls></section>'+(state.sheet?.source?'<section class="ops-work-panel" data-menu-change-notification hidden></section>':"");
   const history=state.sheet?.source?.releaseHistory;
@@ -1212,7 +1212,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    // If the source panel could not be collapsed, retain every remaining field.
    for(const n of [...form.children])if(n.matches('section.ops-work-subpanel'))move(client,n);
    move(instructions,field('specialRequests')?.closest('label'));
-   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const preview=document.createElement('button');preview.type='button';preview.dataset.opsAction='print-event-sheet:planner';preview.textContent='Print saved Event Sheet';const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(preview,back);}
+   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(back);}
    const title=document.createElement('div');title.className='ops-event-document-title';title.dataset.docPage='details';title.textContent='RAGASAAN · EVENT SHEET';
    const mainHeading=main.querySelector(':scope > h3');if(mainHeading)mainHeading.hidden=true;const mainNote=main.querySelector(':scope > p');if(mainNote)mainNote.hidden=true;
    form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,instructions,personal,client);
@@ -1274,7 +1274,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const kitchenSection=section('kitchen');if(kitchenSection)form.append(kitchenSection);
    if(floorContent)form.append(floorContent);
    if(save)form.append(save);
-   const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=extra('prints','Event Sheet documents','#46458a');p.append(printOptions);p.hidden=true;}
+   const printOptions=layout.querySelector('[data-event-print-options]');if(printOptions){printOptions.hidden=false;printOptions.classList.add('ops-event-top-print');nav.before(printOptions);}
    const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section')||[...layout.children].find(n=>n.querySelector(':scope > h3')?.textContent==='Event Sheet approval / department handover');
    anchor('Client approvals',approval,'#24527a');
    const venuePrep=layout.querySelector('[data-venue-prep-panel]');anchor('Venue Mis-en-place',venuePrep,'#8a531b');
@@ -2254,7 +2254,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     }catch(error){popup.close();throw error;}return;
    }
    if(a.startsWith("print-event-sheet:")){
-    if(a==="print-event-sheet:planner"){const control=document.getElementById("open-event-print-studio");if(control&&!control.hidden&&state.eventId){control.dataset.requestedEventId=state.eventId;control.click();return;}}
     const selectedEvent=event(),id=selectedEvent?.id,revision=state.sheet?.sheet?.revision;
     if(!id||!revision)throw Error("Save the Event Sheet first.");
     const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups to preview the Event Sheet.");popup.opener=null;
