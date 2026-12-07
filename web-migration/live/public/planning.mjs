@@ -480,12 +480,12 @@ function staffingControls(e,suggestionCell) {
    '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+button("+ Add Event Manager","add-event-manager",e.id)+
    '<p class="muted">Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing.</p>'+
 
-   '<p class="muted">One primary shift per role. Required headcount and actual shift staff are separate. Suggested opening / closing values are editable; use the suggestion or edit a shift to include it in the saved plan. Add another shift only for a separate allocation. Labour hours = staff × (shift duration − break).</p>'+
-   '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Role","Suggested B / L / D","Required","Shift staff","Opening","Closing","Break (hrs)","Labour hrs","Description","Agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
+   '<p class="muted">Enter actual staff on each shift. Calculated demand remains a suggestion; review role requirements separately if needed. Labour hours = staff × (shift duration − break).</p>'+
+   '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Shift / Role","Staff","Opening","Closing","Break (hrs)","Labour hrs","Description","Agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
    [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"],["other","Other / planner-arranged roles",""]].map(([group,label,add])=>
-    '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="11">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
-   (financeStaffRows(e).length?'<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="11">Post-contract staff · separate labour</th></tr>'+financeStaffRows(e).map(r=>staffShiftRow(r,null,r.start&&r.end?"saved":"pending")).join("")+'</tbody>':"")+
-   '<tfoot><tr><td colspan="7">Floor hrs / Bar hrs / Standard hrs / Other hrs / Finance extra hrs</td><td colspan="4"><strong id="staff-live-totals" aria-live="polite">0 / 0 / 0 / 0 / 0 hrs</strong></td></tr></tfoot></table></div>';
+    '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
+   (financeStaffRows(e).length?'<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">Post-contract staff · separate labour</th></tr>'+financeStaffRows(e).map(r=>staffShiftRow(r,null,r.start&&r.end?"saved":"pending")).join("")+'</tbody>':"")+
+   '<tfoot><tr><td colspan="5">Floor hrs / Bar hrs / Standard hrs / Other hrs / Finance extra hrs</td><td colspan="4"><strong id="staff-live-totals" aria-live="polite">0 / 0 / 0 / 0 / 0 hrs</strong></td></tr></tfoot></table></div>';
 }
 function bindStaffingControls(frm){
   function managers(){
@@ -1285,9 +1285,7 @@ function staffShiftRow(shift={},primary=null,status="saved"){
  const agency=primary?'<input type="hidden" name="roleAgency'+primary.index+'" value="'+html(primary.agency)+'">':"";
  const actions=finance?(shift.cancelled?'<small>Cancelled</small>':shift.financeChanged&&shift.latest?'<button type="button" data-review-finance-staff="'+html(shift.financeExtraId)+'">Review change</button>':shift.financeChanged?'<button type="button" data-cancel-finance-staff="'+html(shift.financeExtraId)+'">Confirm cancellation</button>':status==="pending"?'<small>Enter shift times</small>':'<small>Linked</small>'):primary?'<button type="button" class="quiet" data-op="staff-use-suggestion" data-staff-apply'+(status==="pending"?"":" hidden")+'>Use suggestion</button><button type="button" class="quiet danger" data-op="staff-clear-shift" data-staff-clear'+(status==="pending"?" hidden":"")+'>Clear shift</button>':button("Remove","remove-entry","","quiet danger");
  return '<tr class="entry shift-row'+(primary?' staff-required-row':'')+'" data-live-shift'+(primary?' data-staff-primary="'+primary.index+'"':'')+(primary?.hidden?' hidden':'')+'>'+
-  td(roleMarkup+hidden("FinanceId",shift.financeExtraId||"")+hidden("FinanceRevision",shift.financeExtraRevision||"")+hidden("Cancelled",shift.cancelled?"1":"")+hidden("CancellationReason",shift.cancellationReason||"")+hidden("Draft",status)+hidden("Label",shift.label||label+" shift")+'<small class="muted staff-row-status" data-staff-row-status>'+ (status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New shift")+'</small>')+
-  td(primary?'<div data-staff-suggestion="'+html(primary.kind||primary.role)+'">'+primary.suggestion+'</div>':'',"staff-suggestion-cell")+
-  td(required,"num compact")+
+  td(roleMarkup+hidden("FinanceId",shift.financeExtraId||"")+hidden("FinanceRevision",shift.financeExtraRevision||"")+hidden("Cancelled",shift.cancelled?"1":"")+hidden("CancellationReason",shift.cancellationReason||"")+hidden("Draft",status)+hidden("Label",shift.label||label+" shift")+'<small class="muted staff-row-status" data-staff-row-status>'+ (status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New shift")+'</small>'+(primary?'<small class="staff-demand-hint" data-staff-suggestion="'+html(primary.kind||primary.role)+'">'+primary.suggestion+'</small>':'')+(shift.label?'<small class="sub">'+html(shift.label)+'</small>':'')+(primary?'<details class="staff-required-review"><summary>Required headcount</summary>'+required+'</details>':''))+
   td(input("Count",label+" shift staff",shift.count,"number",'min="0" max="1000" step="1"'+(finance?' readonly':"")))+
   td(input("Start",label+" opening",shift.start,"time"))+
   td(input("End",label+" closing",shift.end,"time"))+
@@ -1363,7 +1361,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   const configFrom=f=>M.staffingTimingConfig({...c,...ratioDraft(f),canapeStart:val(f,"receptionStart"),...Object.fromEntries(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key)).map(([key])=>[key,val(f,key)])),
    ...(M.usesSessionStaffBasis(e)?{}:{tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")})});
   const suggestionCell=(key,candidate)=>{
-    if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),{},key);
+    if(Object.hasOwn(M.staffingRoles,key)){const rec=M.staffingSuggestions(state,candidate)[key];return rec?.count==null?"Suggestion pending":"Suggested demand: "+html(rec.count);}
     return "—";
   };
   form(title,header+financeStaffExtrasHTML(e)+'<div class="staff-workbench-summary"><section><h3>Session &amp; guest summary</h3>'+table(["Session","Guests","Hall"],e.sessions.map(x=>"<tr>"+td(html(x.name))+td(x.pax)+td(html(x.hall||"—"))+"</tr>").join(""))+'</section><section><h3>Saved event timings</h3>'+(timingSummary||'<p class="muted">Timings not recorded.</p>')+'<p class="muted">Briefing: 30 minutes. Reuse and overlap checks follow existing staffing rules.</p></section></div>'+
@@ -1425,10 +1423,10 @@ function staffCalcPanel(e,{legacy=false}={}){
      const target=ev.target,row=target.closest("[data-live-shift]");
      if(target.hasAttribute("data-add-other-role")&&target.value){
       const chosen=target.value,i=roles.indexOf(chosen),primary=frm.querySelector('[data-staff-primary="'+i+'"]');
-      if(primary?.hidden){primary.hidden=false;frm.elements["staff"+i]?.focus();}
+      if(primary?.hidden){primary.hidden=false;staffRowField(primary,"Count").focus();}
       else if(primary&&["active","saved"].includes(staffRowField(primary,"Draft").value)){
        $("staff-allocation-other")?.insertAdjacentHTML("beforeend",staffShiftRow({...staffTimeSuggestion(e,chosen,""),role:chosen,agencyId:frm.elements["roleAgency"+i]?.value||""},null,"active"));
-      }else if(primary)frm.elements["staff"+i]?.focus();
+      }else if(primary)staffRowField(primary,"Count").focus();
       target.value="";refreshStaffLabour(frm);return;
      }
      if(row&&target.name==="allocationAgency"){row.dataset.agencyEdited="yes";const i=row.dataset.staffPrimary;if(i!==undefined&&frm.elements["roleAgency"+i])frm.elements["roleAgency"+i].value=target.value;}
@@ -1437,7 +1435,8 @@ function staffCalcPanel(e,{legacy=false}={}){
       agency.innerHTML=options(agencyChoices("",target.value),selected);
       if(!agency.value)agency.value="";row.dataset.agencyEdited="yes";
      }
-     if(row&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd)$/.test(target.name||"")&&["pending","cleared"].includes(staffRowField(row,"Draft").value))staffRowState(row,"active");
+     if(row&&target.name==="allocationCount"&&row.dataset.staffPrimary!==undefined){const demand=frm.elements["staff"+row.dataset.staffPrimary];if(demand&&demand.value==="")demand.value=target.value;}
+      if(row&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd)$/.test(target.name||"")&&["pending","cleared"].includes(staffRowField(row,"Draft").value))staffRowState(row,"active");
      if(/^staffRatio/.test(target.name||"")||target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
      if(row&&target.name==="allocationBreak"){
       const window=row.querySelector("[data-break-window]");
