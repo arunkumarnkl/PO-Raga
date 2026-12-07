@@ -1,6 +1,7 @@
 // Shared display calculations for Staffing Planner and read-only Event Sheet.
 export function staffingRoleLabel(role){return role==="Floor waiter"?"Floor Staff":role==="Bar staff"?"Bar Staff":role;}
-export function staffingShiftSuggestion(M,e,role,count){
+export function staffingShiftSuggestion(M,e,role,count,matrix={}){
+ const configured=M.configuredStaffShift?.(e,role,matrix);if(configured)return {label:staffingRoleLabel(role)+" shift",count:Number(count)>0?count:"",start:configured.start,end:configured.end,breakMinutes:0};
  if(role==="Crew meal staff")return {label:role+" shift",count:Number(count)>0?count:"",start:"",end:"",breakMinutes:0};
  const times=M.staffingTimingConfig(e.calc||{});
  const valid=x=>typeof x==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
@@ -30,7 +31,7 @@ export function staffingSheetSummary(E,M,state,e){
   const required=E.staffCount(staff,role),saved=shifts.filter(x=>x.role===role),kind=Object.keys(M.staffingRoles).find(k=>M.staffingRoles[k]===role);
   // Show only recorded requirements or positive saved allocations, not unused default roles.
   if(!required&&!saved.some(x=>Number(x.count)>0))continue;
-  const selected=saved.length?saved:[staffingShiftSuggestion(M,e,role,required)];
+  const selected=saved.length?saved:[staffingShiftSuggestion(M,e,role,required,state.staffMatrix)];
   for(const [index,shift] of selected.entries())rows.push({role:staffingRoleLabel(role),suggested:index===0&&kind?suggestions[kind]:null,required:index===0?required:null,count:saved.length?Number(shift.count)||0:null,start:shift.start||"",end:shift.end||"",breakMinutes:saved.length?M.actualShift(shift).breakMinutes:null,suggestedTiming:!saved.length});
  }
  const people=state.people||[],managers=state.managers||[],plannerId=staff.plannerPay&&!staff.plannerPay.useAssigned?staff.plannerPay.plannerId:e.plannerId;
