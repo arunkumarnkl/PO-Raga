@@ -313,7 +313,7 @@ function cleanStaffMatrix(raw={}){
  const matrix=Object.fromEntries(Object.entries(STAFF_MATRIX).map(([key,fallback])=>{
   const n=raw[key]===undefined?fallback:Number(raw[key]);
   const ratio=ratios.has(key),isGuests=key.endsWith("Guests");
-  if(!Number.isFinite(n)||n>(ratio?10:isGuests?10000:1440)||n<(ratio?0.01:isGuests?1:0)||(!ratio&&!Number.isInteger(n)))
+  if(!Number.isFinite(n)||n>(ratio?10:key.startsWith("bar")&&isGuests?100000:isGuests?10000:1440)||n<(ratio?0.01:isGuests?1:0)||(!ratio&&!Number.isInteger(n)))
    throw Error("Enter a valid staffing matrix value for "+key+".");
   return [key,Math.round(n*100)/100];
  }));
@@ -352,6 +352,7 @@ function configuredStaffShift(e,role,matrix={}){
  if(start===null||end===null)return {start:start===null?"":clock(start),end:end===null?"":clock(end),reason:"Complete the configured timing anchors."};
  const roundedStart=Math.floor(start/30)*30;
  const elapsed=((end-start)%1440+1440)%1440;
+ if(!elapsed)return {start:clock(roundedStart),end:"",reason:"Opening and closing anchors coincide; review timing."};
  const roundedEnd=Math.ceil((start+elapsed)/30)*30;
  const capped=rule.maxMinutes?Math.min(roundedEnd,roundedStart+rule.maxMinutes):roundedEnd;
  return {start:clock(roundedStart),end:clock(capped),reason:"Admin timing rule"};
