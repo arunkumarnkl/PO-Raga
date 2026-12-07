@@ -12,7 +12,7 @@ export function staffingShiftSuggestion(M,e,role,count){
  const specialist=special?M.specialistShift(e,role):null;
  const start=specialist?specialist.start:(bar?existing.start||clock(times.receptionStart,-15)||clock(first,-15):clock(first,-30));
  const end=specialist?specialist.end:(bar?[times.barClose,times.eventFinish].find(valid)||"":finish);
- return {label:staffingRoleLabel(role)+" shift",count:Number(count)>0?count:"",start,end,breakMinutes:0};
+ return {label:staffingRoleLabel(role)+" shift",count:Number(count)>0?count:"",start:roundShiftClock(start),end:roundShiftClock(end,true),breakMinutes:0};
 }
 export function staffingSessionSuggestions(M,e,preview){
  const floor=preview.floor?.rows||[],byName=n=>floor.find(r=>r.name===n)?.staff??"—";
@@ -37,4 +37,17 @@ export function staffingSheetSummary(E,M,state,e){
  const planner=people.find(p=>p.id===plannerId)?.name||"";
  const managerIds=[...new Set([staff.managerId,...(staff.managerAssignments||[]).map(m=>m.managerId)].filter(Boolean))];
  return {planner,managers:managerIds.map(id=>managers.find(m=>m.id===id)?.name||"Assigned manager"),rows,status:staff.status||""};
+}
+
+// Shared half-hour selection for staffing and supplier logistics only.
+export function halfHourChoices(saved=""){
+ const rows=[["","Not set"]];
+ for(let n=0;n<1440;n+=30){const h=Math.floor(n/60),m=n%60,v=String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");rows.push([v,(h%12||12)+":"+String(m).padStart(2,"0")+(h<12?" AM":" PM")]);}
+ if(/^([01]\d|2[0-3]):[0-5]\d$/.test(saved)&&!rows.some(([v])=>v===saved))rows.push([saved,saved+" (existing — review)"]);
+ return rows;
+}
+export function roundShiftClock(value,closing=false){
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value||""))return "";
+ const [h,m]=value.split(":").map(Number),n=(Math[closing?"ceil":"floor"]((h*60+m)/30)*30)%1440;
+ return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
 }
