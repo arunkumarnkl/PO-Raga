@@ -320,7 +320,41 @@ function cleanStaffMatrix(raw={}){
  if(matrix.barSecondGuests<=matrix.barFirstGuests||matrix.barFirstCount<1||matrix.barSecondCount<matrix.barFirstCount||matrix.barSecondCount>1000)throw Error("Enter increasing bar guest thresholds and positive staffing counts up to 1,000.");
  if(raw.ratioOptions!==undefined)matrix.ratioOptions=cleanStaffRatioOptions(raw.ratioOptions);
  if(raw.batchSettings!==undefined)matrix.batchSettings=cleanBatchSettings(raw.batchSettings);
+ if(raw.barBands!==undefined){matrix.barBands=cleanBarBands(raw.barBands);const [a,b]=matrix.barBands;Object.assign(matrix,{barFirstGuests:a.max,barFirstCount:a.count,barSecondGuests:b.max,barSecondCount:b.count});}
+ if(raw.timingRules!==undefined)matrix.timingRules=cleanStaffTimingRules(raw.timingRules);
  return matrix;
+}
+function cleanBarBands(rows){
+ if(!Array.isArray(rows)||rows.length<2||rows.length>30)throw Error("Enter 2–30 bar staff guest bands.");
+ let prev=0,count=0;return rows.map(r=>{const max=Number(r.max),n=Number(r.count);if(!Number.isSafeInteger(max)||max<=prev||max>100000||!Number.isSafeInteger(n)||n<1||n<count||n>1000)throw Error("Bar bands need increasing guest limits and non-decreasing positive staff counts.");prev=max;count=n;return {max,count:n};});
+}
+function staffBarBands(matrix={}){
+ return matrix.barBands||[{max:matrix.barFirstGuests??STAFF_MATRIX.barFirstGuests,count:matrix.barFirstCount??STAFF_MATRIX.barFirstCount},{max:matrix.barSecondGuests??STAFF_MATRIX.barSecondGuests,count:matrix.barSecondCount??STAFF_MATRIX.barSecondCount}];
+}
+const staffTimingAnchors=["arrival","firstService","reception","barOpen","barClose","dessert","eventFinish","lastService"];
+function cleanStaffTimingRules(raw={}){
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Invalid staff timing rules.");
+ const out={};
+ for(const [role,r] of Object.entries(raw)){
+  if(!ROLES.includes(role)||!r||!staffTimingAnchors.includes(r.start)||!staffTimingAnchors.includes(r.end))throw Error("Invalid staff timing role or anchor.");
+  const startOffset=Number(r.startOffset),endOffset=Number(r.endOffset),maxMinutes=Number(r.maxMinutes??0);
+  if(![startOffset,endOffset,maxMinutes].every(Number.isSafeInteger)||Math.abs(startOffset)>720||Math.abs(endOffset)>720||maxMinutes<0||maxMinutes>1440||[startOffset,endOffset,maxMinutes].some(n=>n%30))throw Error("Use 30-minute offsets and limits up to 24 hours.");
+  out[role]={start:r.start,end:r.end,startOffset,endOffset,maxMinutes};
+ }
+ return out;
+}
+function configuredStaffShift(e,role,matrix={}){
+ const rule=matrix.timingRules?.[role];if(!rule)return null;
+ const t=staffingTimingConfig(e.calc||{}),pick=(...xs)=>xs.find(x=>hm(x)!==null)||"";
+ const anchors={arrival:e.arrivalTime,firstService:pick(e.arrivalTime,t.breakfastStart,t.lunchStart,t.receptionStart,t.dinnerStart),reception:t.receptionStart,barOpen:t.barOpen,barClose:t.barClose,dessert:t.dessertEnd,eventFinish:t.eventFinish,lastService:pick(t.eventFinish,t.barClose,t.dinnerFinish,t.lunchEnd,t.breakfastEnd)};
+ const a=hm(anchors[rule.start]),b=hm(anchors[rule.end]),clock=n=>{n=(n%1440+1440)%1440;return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");};
+ const start=a===null?null:a+rule.startOffset,end=b===null?null:b+rule.endOffset;
+ if(start===null||end===null)return {start:start===null?"":clock(start),end:end===null?"":clock(end),reason:"Complete the configured timing anchors."};
+ const roundedStart=Math.floor(start/30)*30;
+ const elapsed=((end-start)%1440+1440)%1440;
+ const roundedEnd=Math.ceil((start+elapsed)/30)*30;
+ const capped=rule.maxMinutes?Math.min(roundedEnd,roundedStart+rule.maxMinutes):roundedEnd;
+ return {start:clock(roundedStart),end:clock(capped),reason:"Admin timing rule"};
 }
 function cleanBatchSettings(raw={}){
  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Invalid batch settings");
@@ -469,7 +503,8 @@ function tableServiceRequirement(n,band,m,override=null){
 const staffingRoles={floor:"Floor waiter",bar:"Bar staff"};
 const specialistRoles=["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant","Crew meal staff","Kitchen Porter"];
 const barStaffTotal=staff=>["Bar staff","Mixologist","Flairtender"].reduce((sum,role)=>sum+E.staffCount(staff,role),0);
-function specialistShift(e,role){
+function specialistShift(e,role,matrix={}){
+ const configured=configuredStaffShift(e,role,matrix);if(configured)return {...configured,role,count:E.staffCount(e.staffing,role)};
  if(!specialistRoles.includes(role)||role==="Kitchen Porter")return null;
  const timings=e.calc||{},startRaw=timings.receptionStart||timings.canapeStart||"";
  const reception=hm(startRaw);
@@ -489,11 +524,11 @@ function staffingSuggestions(s,e,calculated=null){
  const result=calculated||staffCalc(s,{...e,waiterShifts:[]});
  const sessions=(e.sessions||[]).map(x=>[norm(x.name),Number(x.pax)||0]);
  const pax=Math.max(0,...sessions.filter(([name])=>["reception","dinner","evening","late night snack"].includes(name)).map(([,n])=>n));
- const barCount=pax>0&&pax<=matrix.barFirstGuests?matrix.barFirstCount:pax>0&&pax<=matrix.barSecondGuests?matrix.barSecondCount:null;
+ const bands=staffBarBands(matrix),barCount=pax>0?(bands.find(b=>pax<=b.max)?.count??null):null;
  const floorCount=result.rows.length&&!result.incomplete?Math.max(...result.rows.map(row=>row.staff)):null;
  return {
   floor:{count:floorCount,basis:floorCount==null?"":JSON.stringify([floorCount,result.tables,...result.rows.map(r=>[r.name,r.formula,r.minutes])]),rows:result.rows,missing:result.missing},
-  bar:{count:barCount,pax,basis:barCount==null?"":JSON.stringify([pax,matrix.barFirstGuests,matrix.barFirstCount,matrix.barSecondGuests,matrix.barSecondCount])}
+  bar:{count:barCount,pax,basis:barCount==null?"":JSON.stringify([pax,...bands.flatMap(b=>[b.max,b.count])])}
  };
 }
 // Simulate using the same production functions and a synthetic isolated event.
@@ -525,6 +560,6 @@ function suggestedShift(e,kind,count){
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,kitchenRole,agencySupportsRole,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,kitchenRole,agencySupportsRole,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffBarBands,cleanBarBands,staffTimingAnchors,cleanStaffTimingRules,configuredStaffShift,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);
