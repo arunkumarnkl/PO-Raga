@@ -125,10 +125,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["vendors","team","ingredients","additional","recipes","drinkpackages","formulas","menustudio","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas","workflow","prices"];
+ const panes=["vendors","ingredients","additional","recipes","drinkpackages","formulas","menustudio","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas","workflow","prices"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
- const paneAllowed=tab=>tab==="team"?datasetAllowed("contacts"):tab==="workflow"?getProfile()?.role==="Admin":tab==="prices"?datasetAllowed("po_supplier_prices"):["drinkpackages","company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?["menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):tab==="ingredients"?allowed("ingredients")||allowed("supplierCatalogue"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
+ const paneAllowed=tab=>tab==="staffing"?getProfile()?.role==="Admin"||datasetAllowed("contacts"):tab==="workflow"?getProfile()?.role==="Admin":tab==="prices"?datasetAllowed("po_supplier_prices"):["drinkpackages","company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?["menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):tab==="ingredients"?allowed("ingredients")||allowed("supplierCatalogue"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null,activeProductView="catalogue";
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
@@ -975,7 +975,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }catch(e){opsMount=null;throw e;}
  }
  async function showVendorDataset(dataset){
-  if(dataset==="contacts")return showTab("team");
+  if(dataset==="contacts")return showTab("staffing");
   if(dataset!=="po_supplier_prices")priceVendorScope=null;
   for(const button of document.querySelectorAll("[data-directory-tab]")){button.hidden=!datasetAllowed(button.dataset.directoryTab);button.setAttribute("aria-pressed",String(button.dataset.directoryTab===dataset));}
   $("admin-vendor-editor-home").append($("admin-price-import"),$("admin-vendor-editor"));
@@ -1002,9 +1002,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients")});
   }else await showDataset("ingredients",parentFor("ingredients"));
  }
- const adminGroups=[["Suppliers & Venues",["vendors"]],["Food & Drink Master",["menustudio","recipes"]],["Calc-Formula",["formulas","drinkpackages","cclgformulas","staffmatrix"]],["Staff",["staffing","team"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow"]],["Company & Email",["company","email","appearance"]]];
+ const adminGroups=[["Suppliers & Venues",["vendors"]],["Food & Drink Master",["menustudio","recipes"]],["Calc-Formula",["formulas","drinkpackages","cclgformulas","staffmatrix"]],["Staff",["staffing"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow"]],["Company & Email",["company","email","appearance"]]];
  const productGroup=["ingredients","additional","prices"];
- const tabLabels={vendors:"Venues & Suppliers",team:"Ragasaan Team",menustudio:"Food menu & allergens",recipes:"Cocktails & mocktails",formulas:"Drinks formulas",drinkpackages:"Drinks packages",cclgformulas:"CCLG calculations",staffmatrix:"Staffing matrix",staffing:"Agencies",users:"Users & permissions",portfolio:"Allocation",workflow:"Workflow statuses",company:"Company profile",email:"Email configuration",appearance:"Appearance",ingredients:"Product master",additional:"Additional packing",prices:"Supplier price import"};
+ const tabLabels={vendors:"Venues & Suppliers",menustudio:"Food menu & allergens",recipes:"Cocktails & mocktails",formulas:"Drinks formulas",drinkpackages:"Drinks packages",cclgformulas:"CCLG calculations",staffmatrix:"Staffing matrix",staffing:"Staff Profiles",users:"Users & permissions",portfolio:"Allocation",workflow:"Workflow statuses",company:"Company profile",email:"Email configuration",appearance:"Appearance",ingredients:"Product master",additional:"Additional packing",prices:"Supplier price import"};
  const nav=document.querySelector("#admin-studio .admin-nav");
  const groupNav=el("nav");groupNav.className="admin-group-nav";groupNav.setAttribute("aria-label","Settings groups");nav.before(groupNav);
  function paintAdminNav(tab){
@@ -1044,8 +1044,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="workflow")await showOperations("workflow",$("admin-workflow-root"));
    else if(tab==="prices"){ priceVendorScope=null;$("admin-prices-root").append($("admin-price-import"),$("admin-vendor-editor"));await showDataset("po_supplier_prices",parentFor("vendors")); }
    else if(tab==="additional")await onAdditionalOpen();
-   else if(tab==="staffing")await showOperations(tab,$("admin-staffing-ops"));
-   else if(tab==="team")await showDataset("contacts",$("admin-team-editor"));
+   else if(tab==="staffing"){
+    const ops=$("admin-staffing-ops"),team=$("admin-team-section");ops.hidden=getProfile()?.role!=="Admin";team.hidden=!datasetAllowed("contacts");
+    if(!ops.hidden)await showOperations(tab,ops);
+    if(!team.hidden)await showDataset("contacts",$("admin-team-editor"));
+   }
    else if(tab==="cclgformulas"){mountCalculationGuide(document.querySelector('[data-admin-pane="cclgformulas"]'),"cclg");await showOperations(tab,$("admin-cclg-formulas"));}
    else if(tab==="staffmatrix"){mountCalculationGuide(document.querySelector('[data-admin-pane="staffmatrix"]'),"staffing");await showOperations(tab,$("admin-matrix-ops"));}
    else if(tab==="company")await Promise.all([showCompanyProfile(),showLogoSettings()]);
@@ -1059,7 +1062,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(!panes.includes(pane)||!paneAllowed(pane))return status("You do not have permission to open those settings.",true);
   if(pane==="vendors"&&dataset){
    if(!datasetAllowed(dataset))return status("You do not have permission to open this master dataset.",true);
-   if(dataset==="contacts"){showTool("admin-studio");await showTab("team");return;}
+   if(dataset==="contacts"){showTool("admin-studio");await showTab("staffing");return;}
    $("admin-vendor-dataset").value=dataset;
   }
   if(pane==="ingredients"){
@@ -1082,7 +1085,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   for(const button of document.querySelectorAll("[data-admin-formula-edit]"))button.hidden=!datasetAllowed(button.dataset.adminFormulaEdit);
   const query=new URL(location.href).searchParams;const requested=query.get("section")||(query.get("workspace")==="venues"?"venues":null);
   if(requested==="venues"||requested==="vendors"||requested==="contacts"){
-   activeTab=requested==="contacts"?"team":"vendors";if(requested!=="contacts")$("admin-vendor-dataset").value=({venues:"venue",vendors:"vendor_data"})[requested];
+   activeTab=requested==="contacts"?"staffing":"vendors";if(requested!=="contacts")$("admin-vendor-dataset").value=({venues:"venue",vendors:"vendor_data"})[requested];
   }else if(["warehouse","products"].includes(requested)&&paneAllowed("ingredients"))activeTab="ingredients";
   else if(panes.includes(requested)&&paneAllowed(requested))activeTab=requested;
   await showTab(paneAllowed(activeTab)&&!productGroup.includes(activeTab)?activeTab:panes.find(t=>!productGroup.includes(t)&&paneAllowed(t))||panes.find(paneAllowed));
