@@ -79,7 +79,7 @@ test('integrated itinerary shows shared meal start and finish in its single live
  assert.ok(meal);
  assert.match(meal,/name="itinStart" type="time"[^>]*value="12:00"/);
  assert.match(meal,/name="itinEnd" type="time"[^>]*value="14:00"/);
- assert.equal((html.match(/value="Lunch service"/g)||[]).length,1);
+ assert.equal((html.match(/<input name="itinActivity"[^>]*value="Lunch service"/g)||[]).length,1);
  assert.doesNotMatch(html,/data-ops-action="save-shared-timing"/);
  assert.match(meal,/data-timing-link=/);
 });
