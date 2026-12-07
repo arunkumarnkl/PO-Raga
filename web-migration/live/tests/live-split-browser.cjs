@@ -1269,7 +1269,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Save image",exact:true}).click();
   // Saving rebuilds the editor, so its transient confirmation is removed with the old button.
   await adminPage.locator("#admin-recipe-editor").getByText("Your uploaded photo",{exact:true}).waitFor();
-  assert.match(await adminPage.locator("#admin-recipe-editor .admin-recipe-photo").getAttribute("src"),/^data:image\\/jpeg;base64,/);
+  assert.ok((await adminPage.locator("#admin-recipe-editor .admin-recipe-photo").getAttribute("src")).startsWith("data:image/jpeg;base64,"),"Persisted image must be a JPEG data URL");
   assert.equal(photoSave.fingerprint,"52:12");
   assert.match(photoSave.data,/^data:image\/jpeg;base64,/);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
