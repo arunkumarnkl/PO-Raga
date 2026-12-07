@@ -187,6 +187,8 @@ const errorText={
  PO_MASTER_NOT_READY:"The purchase-order master is missing or incomplete. Check the PO D1 binding and master import.",
  MANUAL_GUIDE_QUANTITY_REQUIRED:"Enter a manual Reception or Dinner quantity on each red row before saving.",
  REVISION_CONFLICT:"This order has changed. Refresh Stored POs and try again.",
+ MENU_DRAFT_REVISION_CONFLICT:"The linked menu has changed. Reopen the event and review the latest menu and itinerary before saving.",
+ SAVE_ITINERARY_BEFORE_OTHER_CHANGES:"Save the Itinerary section first, then save the other Event Sheet changes. Review the linked menu before approval.",
  SERVER_ERROR:"The server encountered an error. Check Cloudflare logs without sharing secrets."
 };
 function say(message,success=false){const target=$("status");target.classList.toggle("success",success);if(success&&routineSaveMessage(message)){saveNotice(target);return;}if(!success&&errorMessage(message)){errorPopup(message,target);return;}target.hidden=false;target.textContent=message;}
