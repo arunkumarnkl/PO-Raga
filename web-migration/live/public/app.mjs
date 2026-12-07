@@ -54,7 +54,7 @@ const purchaseTabs=[
 ];
 const menuTabs=[
  ["open-food-recipes","Food Menu"],
- ["open-recipes","Cocktails & Mocktails"],["open-drinks-packages","Drinks Packages"]
+ ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"]
 ];
 function showWorkspaceTabs(group,activeId=""){
  const nav=$("ops-workspace-tabs");if(!nav)return;
@@ -127,7 +127,7 @@ function showWorkspaceTabs(group,activeId=""){
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
   else if(active==="menu-workspace"){showWorkspaceTabs(null);}
   else if(active==="ops-basic-menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("event");}
-  else if(active==="recipe-catalogue"){const heading=$("recipe-workspace-heading"),description=$("recipe-workspace-description");if(heading)heading.textContent=recipeWorkspaceView==="food"?"Food Menu":recipeWorkspaceView==="packages"?"Drinks Packages":"Cocktails & Mocktails";if(description)description.textContent=recipeWorkspaceView==="food"?"Browse food menu cards.":recipeWorkspaceView==="packages"?"Browse and compare available drinks packages.":"Browse cocktail and mocktail menu cards.";const target=recipeWorkspaceView==="food"?"open-food-recipes":recipeWorkspaceView==="packages"?"open-drinks-packages":"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
+  else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",soft:"open-soft-packages",packages:"open-drinks-packages"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else showWorkspaceTabs(null);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
   renderRelatedSettings(active);
@@ -136,11 +136,12 @@ function recipeResults(){
  const query=$("recipe-filter").value.trim().toLowerCase(),out=$("recipe-results");
  out.replaceChildren();
  const allItems=recipe=>[...recipe.ingredients,...(recipe.glassware||[]),...(recipe.garnish||[])];
- const filtered=(cachedRecipes||[]).filter(recipe=>[recipe.name,recipe.category,...allItems(recipe).map(x=>x.name)].join(" ").toLowerCase().includes(query));
+ const filtered=(cachedRecipes||[]).filter(recipe=>/mocktail/i.test(recipe.category||"")===(recipeWorkspaceView==="mocktails")&&[recipe.name,recipe.category,...allItems(recipe).map(x=>x.name)].join(" ").toLowerCase().includes(query));
  $("recipe-count").textContent=filtered.length+" matching drinks";
  const node=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
- const description=(item,showMeasure=false)=>item.qty+" "+(showMeasure&&item.unit&&/^(ml|g|kg|l)$/i.test(item.unit)?item.unit+" ":"")+item.name;
- for(const item of filtered.slice(0,150)){
+ const layout=node("div");layout.className="catalogue-split";const list=node("aside"),pane=node("section");list.className="catalogue-list";pane.className="catalogue-preview";layout.append(list,pane);out.append(layout);
+ const choices=[];function show(item){pane.replaceChildren();for(const c of choices)c.button.setAttribute("aria-pressed",String(c.item===item));draw(item);}
+ function draw(item){
   const card=node("article");card.className="recipe-card";
   const head=node("div");head.className="recipe-card-head";head.append(node("h3",item.name),node("small",item.category));
   if(item.photo?.path){
@@ -149,8 +150,10 @@ function recipeResults(){
    if(item.photo.reference||item.photo.illustration){const hint=node("small",item.photo.illustration?"AI serving illustration":"Reference photo"+(item.photo.credit?" · "+item.photo.credit:""));hint.className="recipe-photo-credit";card.append(hint);}
   }else card.append(head);
    if(item.description||item.desc)card.append(node("p",item.description||item.desc));
-   out.append(card);
+   pane.append(card);
  }
+ for(const item of filtered){const button=node("button",item.name);button.type="button";button.className="catalogue-choice";button.append(node("small",item.category));button.addEventListener("click",()=>show(item));choices.push({item,button});list.append(button);}
+ if(filtered.length)show(filtered[0]);else pane.append(node("p","No matching drinks."));
 }
 const errorText={
  LOGIN_REQUIRED:"Sign in to continue.",INVALID_CREDENTIALS:"Incorrect username or password.",PIN_LOGIN_FAILED:"PIN sign-in failed. After five failed attempts use your password to re-enrol.",PIN_WEAK:"Choose four digits, not a common or sequential PIN.",PIN_NOT_ALLOWED:"PIN access is not permitted for this account.",PIN_NOT_ENABLED:"PIN access has not been enabled.",
@@ -433,7 +436,9 @@ async function showProfile(profile){
  $("open-purchase-group").hidden=!purchaseEnabled;
  $("open-menu-group").hidden=!menuEnabled;
  $("open-food-recipes").hidden=!can(profile,"recipeBook");
+ $("open-mocktails").hidden=$("open-food-recipes").hidden;
  $("open-drinks-packages").hidden=!(can(profile,"recipeBook")||can(profile,"eventSheets","edit"));
+ $("open-soft-packages").hidden=$("open-drinks-packages").hidden;
  const kitchenOps=can(profile,"kitchenDashboard");
  const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance";
  const eventOps=opsAccess&&can(profile,"eventSheets");
@@ -684,7 +689,9 @@ $("open-ops-routing").addEventListener("click",()=>{$("open-admin-studio").click
 $("open-dispatch").addEventListener("click",()=>openPlanningPanel("Dispatch"));
 $("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin"));
 
-$("open-recipes").addEventListener("click",async()=>{if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}drinksPackages.close();recipeWorkspaceView="drinks";showTool("recipe-catalogue");foodBook.drinks();recipeResults();}catch(e){say(e.message);}});
+async function openDrinkCards(view){if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}drinksPackages.close();recipeWorkspaceView=view;showTool("recipe-catalogue");foodBook.drinks();recipeResults();}catch(e){say(e.message);}}
+$("open-recipes").addEventListener("click",()=>openDrinkCards("drinks"));
+$("open-mocktails").addEventListener("click",()=>openDrinkCards("mocktails"));
 $("close-recipes").addEventListener("click",()=>{const target="open-dashboard";$(target).click();$(target).focus();});
 $("recipe-filter").addEventListener("input",recipeResults);
 const newUserForm=$("new-user-form");
@@ -730,7 +737,9 @@ const menuDesignStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn
 $("open-basic-menu").addEventListener("click",()=>{if(!signedIn||$("open-basic-menu").hidden||!basicMenuAccess(signedIn,can,location.origin)||!can(signedIn,"eventSheets"))return;showTool("ops-basic-menu-workspace");basicMenu.open();});
  const foodBook=mountFoodRecipeBook({call,$,say});
  const drinksPackages=mountDrinksPackages({call,$,say,getProfile:()=>signedIn});
- $("open-drinks-packages").addEventListener("click",()=>{if(!signedIn||$("open-drinks-packages").hidden)return;recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;void drinksPackages.open();});
+ function openPackageCards(type){if(!signedIn||$("open-drinks-packages").hidden)return;recipeWorkspaceView=type==="soft"?"soft":"packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;void drinksPackages.open("","",type);}
+ $("open-drinks-packages").addEventListener("click",()=>openPackageCards("alcohol"));
+ $("open-soft-packages").addEventListener("click",()=>openPackageCards("soft"));
 $("recipe-tab-food").addEventListener("click",()=>{recipeWorkspaceView="food";lastMenuTab="open-food-recipes";showWorkspaceTabs("menu","open-food-recipes");});
 $("recipe-tab-drinks").addEventListener("click",()=>{recipeWorkspaceView="drinks";lastMenuTab="open-recipes";showWorkspaceTabs("menu","open-recipes");});
 function eventWorkspaceTaskAllowed(task,e){
