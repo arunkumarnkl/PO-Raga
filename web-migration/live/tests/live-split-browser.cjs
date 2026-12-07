@@ -349,7 +349,7 @@ async function verifyPlanningHandoff(page,base){
   await nextCalculation;
   assert.equal(await page.locator("#po-delivery-date").inputValue(),"2026-11-20");
   assert.equal(await page.locator("#po-delivery-hour").inputValue(),"23");
-  assert.equal(await page.locator("#po-delivery-minute").inputValue(),"50");
+  assert.equal(await page.locator("#po-delivery-minute").inputValue(),"30","Suggested delivery rounds down to a half-hour, retaining previous date");
   await page.locator("#po-ribbon").waitFor({state:"visible"});
   assert.equal(new URL(page.url()).searchParams.has("planningEvent"),false,"Planning opens the PO in-place without a route change");
   assert.equal(await page.locator("#planning-workspace").isVisible(),false,"PO workspace replaces Planning in the same shell");
@@ -813,7 +813,7 @@ async function verify(){
   await $("#po-event-no").fill("EVT-24");
   await $("#po-venue").fill(order.venue);
   await $("#po-date").fill(order.eventDate);
-  assert.equal(await $("#po-delivery-minute option").count(),60);
+  assert.deepEqual(await $("#po-delivery-minute option").evaluateAll(options=>options.map(o=>o.value)),["00","30"],"New delivery times must use half-hour slots");
   assert.equal(await $("#po-ribbon #po-delivery-hour").isVisible(),true);
   await $("#po-delivery-hour").selectOption("17");
   await $("#po-delivery-minute").selectOption("30");
