@@ -123,3 +123,18 @@ export function applyItineraryToSnapshot(snapshot,rows){
  for(const r of rows||[]){const [kind,session,course]=unpackKey(r.timingLink);const m=copy.sessions.find(x=>x.name===session);if(!m||!(r.start===""||minute(r.start)!==null))continue;if(kind==="meal")m.time=r.start;if(kind==="course"&&(Object.hasOwn(m.courseTimes,course)||(snapshot.items||[]).some(x=>x.sessionId===m.id&&x.menuCourse===course)))m.courseTimes[course]=r.start;}
  return copy;
 }
+
+// Prefer confirmed meal-service times; untimed meals retain conventional order.
+export function orderMealSessions(sessions,itinerary=[]){
+ const rank=new Map([["breakfast",0],["lunch",1],["hi tea",2],["high tea",2],["afternoon tea",2],["reception",3],["canapés",3],["dinner",4],["late night snack",5],["late night",5]]);
+ const ordered=sortIntegratedItinerary(itinerary),timed=new Map();
+ for(const row of ordered){
+  if(minute(row.start)===null||row.hidden===true)continue;
+  const name=norm(row.session);
+  if(!timed.has(name)&&mealServiceMatches(row,row.session))timed.set(name,timed.size);
+ }
+ const rows=sessions.map((v,i)=>({v,i,key:norm(v.name)}));
+ const named=rows.filter(x=>x.key);
+ const complete=named.length>0&&named.every(x=>timed.has(x.key));
+ return rows.sort((a,b)=>!a.key||!b.key?Number(!a.key)-Number(!b.key)||a.i-b.i:complete?timed.get(a.key)-timed.get(b.key)||a.i-b.i:(rank.get(a.key)??6)-(rank.get(b.key)??6)||a.i-b.i).map(x=>x.v);
+}
