@@ -105,7 +105,7 @@ test("Editable event guest counts and sessions are revision-safe and trigger PO 
  assert.match(ui,/name="eventSessionName"/);
  assert.match(ui,/\["add-event-session","\+ Add meal \/ session"/);
  assert.match(ui,/<button type="submit" class="primary" data-ops-sync="yes"'\+finalSaveAttributes\+'>Save Event Sheet<\/button>/);
- assert.match(ui,/const syncRequested=ev\.submitter\?\.dataset\?\.opsSync==="yes"/);
+ assert.match(ui,/const syncRequested=true/);assert.match(ui,/async function syncSavedEventInfo/);assert.doesNotMatch(ui,/without syncing|saved without changing Weekly Planning/);
  assert.match(ui,/if\(syncRequested\)\{\s*try\{\s*const result=await call\("\/api\/ops\/event-sheet\/sync","POST",\{\s*eventId:state\.eventId,expectedRevision:state\.createOptions\?\.revision,/);
  assert.match(ui,/result\.ordersNeedReview/);
  assert.match(ui,/Create Event Sheet &amp; Sync to Planning/);
@@ -114,7 +114,7 @@ test("Editable event guest counts and sessions are revision-safe and trigger PO 
 });
 
 
-test("Final Event Sheet disables all three draft save buttons without disabling Draft saves",()=>{
+test("Final Event Sheet disables both remaining save buttons without disabling Draft saves",()=>{
  const ui=code("../public/operations-workspaces.mjs");
  const declaration=ui.match(/const finalSaveAttributes=([^\n]+);/);
  assert.ok(declaration,"Final save state must be explicit");
@@ -122,7 +122,7 @@ test("Final Event Sheet disables all three draft save buttons without disabling 
  assert.equal(attrs({status:"Draft"}),"");
  assert.match(attrs({status:"Final"}),/^\sdisabled\b/);
  assert.match(ui,/data-ops-sync="yes"'\+finalSaveAttributes\+'>Save Event Sheet/);
- assert.match(ui,/class="secondary"'\+finalSaveAttributes\+'>Save Event Sheet Draft/);
+ assert.doesNotMatch(ui,/Save Event Sheet Draft \(without syncing\)/);
  assert.match(ui,/data-ops-menu-save="yes"'\+finalSaveAttributes\+'>Save menu draft/);
  assert.match(ui,/if\(state\.sheet\?\.sheet\?\.status==="Final"\)throw Error\("Final Event Sheets are locked/);
  assert.match(ui,/submitter\.disabled=kind==="event"&&state\.sheet\?\.sheet\?\.status==="Final"/);
