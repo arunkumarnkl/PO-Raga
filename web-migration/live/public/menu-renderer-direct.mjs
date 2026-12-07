@@ -75,7 +75,7 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
  const bar=d.createElement('div');bar.className='ops-menu-integrated-bar';
  const title=d.createElement('strong');title.textContent=options.printStudio===true?(options.printReviewOnly===true?'Print Studio · Approved snapshot / print proof':options.workspaceMode==='style'?'Menu Studio · Styling & Graphics':options.workspaceMode==='print'?'Print Studio · Saved menu preview':'Print Studio · Styling & Graphics'):options.printReviewOnly===true?'Pro Menu Studio · Approved snapshot / print review':options.temporaryMenu===true?'Pro Menu Studio · Temporary draft':options.standalone===true?'Basic Menu Studio · Standalone draft':'Pro Menu Studio · Linked event draft';
  const close=d.createElement('button');close.type='button';close.textContent=options.returnLabel==='Return to Menu Studio'?'Return to Menu Studio':'Return to Event Sheet';
- if(mount){close.dataset.opsCloseEditor='';close.textContent=options.temporaryMenu===true?'Back to Print Studio':options.printStudio===true?'Back to event selection':'Back to saved summary';}
+ if(mount){close.dataset.opsCloseEditor='';close.textContent=options.temporaryMenu===true?'Back to saved Basic menus':options.printStudio===true?'Back to menu selection':'Back to saved summary';}
  const frame=d.createElement('iframe');frame.title='Isolated Menu Studio draft editor';frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';
  const productionPrint=productionPrintAllowed(w.location.origin,options.printReviewOnly===true);
  const proof=options.summaryOnly!==true&&(productionPrint||stagingProofAllowed(w.location.origin,options.printReviewOnly===true));
@@ -88,7 +88,7 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
  const send=(type,payload={})=>{if(!disposed)peer.postMessage({protocol:PROTOCOL,nonce,type,...payload},'*');};
  const cleanup=()=>{if(disposed)return;disposed=true;w.clearTimeout(timer);w.removeEventListener('message',receive);observer?.disconnect();dialog.remove();};
  const receive=async e=>{
-  if(disposed||!peer||!dialog.isConnected||(mount&&mount.closest('#ops-event-workspace,#ops-event-print-workspace,#menu-workspace')?.hidden))return;
+  if(disposed||!peer||!dialog.isConnected||(mount&&mount.closest('#ops-event-workspace,#ops-basic-menu-workspace,#menu-workspace')?.hidden))return;
   if(stage==='ready'&&integratedMatch(e,peer,nonce,'ready')){
    stage='loading';try{const draft=await load();if(!disposed){if(proof)initialReview=structuredClone(draft);stage='rendering';send('draft',{draft:options.summaryOnly===true?{...draft,summaryOnly:true}:options.printStudio===true?{...draft,printStudio:true,draftProof,workspaceMode:options.workspaceMode||''}:options.menuBuildOnly===true?{...draft,menuBuildOnly:true}:draft});}}catch(error){rejectReady(error);}return;
   }
@@ -119,6 +119,6 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
  const closeEditor=()=>{if(busy)return;if(stage==='active'&&options.printReviewOnly!==true&&options.workspaceMode!=='print'&&!w.confirm(options.standalone===true?'Close this standalone preview? Preview styling changes will be lost.':'Close Menu Studio? Any changes not saved to the linked draft will be lost.'))return;if(stage!=='active')rejectReady(Error('Menu Studio opening cancelled'));if(fullscreen)dialog.close();cleanup();};
  close.addEventListener('click',closeEditor);dialog.addEventListener('cancel',e=>{e.preventDefault();closeEditor();});dialog.addEventListener('close',cleanup,{once:true});
  w.addEventListener('message',receive);timer=w.setTimeout(()=>rejectReady(Error('Integrated renderer did not load. Restart the local application and retry.')),90000);
- try{frame.src=proof?integratedURL(nonce).replace('#',productionPrint?'?production-print=1#':'?staging-proof=1#'):draftProof?integratedURL(nonce).replace('#','?draft-proof=1#'):integratedURL(nonce);(mount||d.body).append(dialog);peer=frame.contentWindow;if(fullscreen)dialog.showModal();if(mount&&w.MutationObserver){observer=new w.MutationObserver(()=>{if(!dialog.isConnected||mount.closest('#ops-event-workspace,#ops-event-print-workspace,#menu-workspace')?.hidden){if(stage!=='active')rejectReady(Error('Menu Studio opening cancelled'));cleanup();}});observer.observe(d.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});}await loaded;}
+ try{frame.src=proof?integratedURL(nonce).replace('#',productionPrint?'?production-print=1#':'?staging-proof=1#'):draftProof?integratedURL(nonce).replace('#','?draft-proof=1#'):integratedURL(nonce);(mount||d.body).append(dialog);peer=frame.contentWindow;if(fullscreen)dialog.showModal();if(mount&&w.MutationObserver){observer=new w.MutationObserver(()=>{if(!dialog.isConnected||mount.closest('#ops-event-workspace,#ops-basic-menu-workspace,#menu-workspace')?.hidden){if(stage!=='active')rejectReady(Error('Menu Studio opening cancelled'));cleanup();}});observer.observe(d.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});}await loaded;}
  catch(error){cleanup();throw error;}
 }
