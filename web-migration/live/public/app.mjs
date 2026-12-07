@@ -380,7 +380,8 @@ function openDashboardHome(){
 async function openSelectedEventTask(task,e){
  if(!signedIn||!e?.id)return;rememberPlanningEvent(e);
  const allowed=id=>!$(id)?.hidden;
- if((task==="event"||task==="menu"||task==="floor")&&allowed("open-ops-event-sheet")){showTool("ops-event-workspace");await operations.open("event",e.id);if(task!=="event")$("ops-event-workspace").querySelector('[data-ops-pro-tab="'+task+'"]')?.click();return;}
+ if(task==="menu"&&allowed("open-menu-studio")&&linkedMenuAccess(signedIn,can,location.origin)){$("open-menu-studio").dataset.requestedEventId=e.id;$("open-menu-studio").click();return;}
+ if((task==="event"||task==="floor")&&allowed("open-ops-event-sheet")){showTool("ops-event-workspace");await operations.open("event",e.id);if(task!=="event")$("ops-event-workspace").querySelector('[data-ops-pro-tab="'+task+'"]')?.click();return;}
  if(task==="packages"&&allowed("open-drinks-packages")&&can(signedIn,"eventSheets","edit")){recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;await drinksPackages.open(e.id);return;}
  if(task==="finance"&&allowed("open-ops-finance")){showTool("ops-finance-workspace");await operations.open("finance",e.id);return;}
  if(task==="kitchen"&&allowed("open-ops-kitchen")){showTool("ops-kitchen-workspace");await operations.open("kitchen",e.id);return;}
@@ -666,7 +667,7 @@ $("open-food-recipes").addEventListener("click",async()=>{
  }catch(e){say(e.message);}
 });
 
-$("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-studio").hidden)return;const id=$("open-menu-studio").dataset.requestedEventId||"";delete $("open-menu-studio").dataset.requestedEventId;showTool("menu-workspace");$("ops-menu-design-workspace").hidden=!linkedMenuAccess(signedIn,can,location.origin);menuArchive.open();if(!$("ops-menu-design-workspace").hidden)void menuDesignStudio.open(id);});
+$("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-studio").hidden)return;const id=$("open-menu-studio").dataset.requestedEventId||selectedPlanningEvent?.id||"";delete $("open-menu-studio").dataset.requestedEventId;showTool("menu-workspace");$("ops-menu-design-workspace").hidden=!linkedMenuAccess(signedIn,can,location.origin);menuArchive.open();if(!$("ops-menu-design-workspace").hidden)void menuDesignStudio.open(id);});
 $("open-staffing").addEventListener("click",async()=>{if($("open-staffing").hidden)return;await openPlanningPanel("Staffing");});
 $("ops-menu-master-open").addEventListener("click",()=>{if($("open-admin-studio").hidden)return;$("open-admin-studio").click();document.querySelector('[data-admin-tab="menustudio"]')?.click();});
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
