@@ -64,7 +64,7 @@ details.addEventListener('click',()=>{selector.value='summary';draw();});
 let dishCatalogue=[],catalogueExcluded=0;
 const builder=document.createElement('section');builder.id='lab-dish-builder';
 const heading=document.createElement('h3');heading.textContent='Build event menu';builder.append(heading);
-const hint=document.createElement('p');hint.textContent='Choose a meal, confirm its time and serving type, then select a course and search dishes.';builder.append(hint);
+const hint=document.createElement('p');hint.textContent='Select a meal, choose serving style and course, then add dishes from the master.';builder.append(hint);
 const field=(label,control)=>{const wrap=document.createElement('label');wrap.className='lab-quick-field';const name=document.createElement('span');name.textContent=label;control.setAttribute('aria-label',label);wrap.append(name,control);builder.append(wrap);return control;};
 const mealPick=field('Meal / section',document.createElement('select')),coursePick=field('Course',document.createElement('select')),servicePick=field('Course service',document.createElement('select'));
 const dishSearch=field('Search dishes',document.createElement('input'));dishSearch.type='search';dishSearch.placeholder='Dish, category or subcategory';
@@ -84,15 +84,15 @@ function applyBulk(move){if(!active||!editing||linkedRevision===null||printRevie
 bulkMove.onclick=()=>applyBulk(true);bulkHeading.onclick=()=>applyBulk(false);
 const fill=(select,rows,selected=select.value)=>{select.replaceChildren();for(const [id,label] of rows){const opt=document.createElement('option');opt.value=id;opt.textContent=label;select.append(opt);}if(rows.some(row=>row[0]===selected))select.value=selected;};
 const baseMeal=()=>active?.snapshot.sessions.find(s=>s.id===mealPick.value);
-const mealReady=meal=>!!meal?.id&&!!meal?.name?.trim()&&!!meal?.serviceMode&&/^([01]\d|2[0-3]):[0-5]\d$/.test(eventSessions.find(m=>m.id===meal.id)?.time||meal.time||'');
+const mealReady=meal=>!!meal?.id&&!!meal?.name?.trim()&&!!meal?.serviceMode;
 const setupMessage=document.createElement('p');setupMessage.className='lab-meal-required';setupMessage.setAttribute('role','status');
 const setupButton=button('Set meal time & serving type');setupButton.className='lab-meal-required-button';
 mealPick.closest('label').after(setupMessage,setupButton);
 setupButton.onclick=()=>{if(!active||!baseMeal())return;manageMeal.value=mealPick.value;refreshMealControls();mealBox.open=true;mealBox.scrollIntoView({block:'nearest'});mealTime.focus();};
 function updateMealGate(){
  const meal=baseMeal(),ready=mealReady(meal);
- setupMessage.textContent=ready?meal.name+' · '+(eventSessions.find(m=>m.id===meal.id)?.time||meal.time)+' · '+meal.serviceMode:'Meal session, meal time and serving type are required before selecting dishes.';
- setupButton.textContent=ready?'Edit meal details':'Set meal time & serving type';
+ setupMessage.textContent=ready?meal.name+' · '+(eventSessions.find(m=>m.id===meal.id)?.time||meal.time||'Time not set')+' · '+meal.serviceMode:'Choose a meal and serving style.';
+ setupButton.textContent='Meal timing / stations';
  dishSearch.disabled=!ready;dishPick.disabled=!ready;
  resultList.hidden=!ready;
  if(!ready)addDish.disabled=true;
@@ -103,25 +103,65 @@ const mealChips=document.createElement('div'),courseChips=document.createElement
 mealChips.className=courseChips.className='lab-chip-row';mealChips.setAttribute('role','group');mealChips.setAttribute('aria-label','Meal sections');courseChips.setAttribute('role','group');courseChips.setAttribute('aria-label','Courses and stations');
 mealPick.closest('label').after(mealChips);coursePick.closest('label').after(courseChips);
 mealPick.closest('label').hidden=true;coursePick.closest('label').hidden=true;dishPick.closest('label').hidden=true;addDish.hidden=true;
-const resultList=document.createElement('div');resultList.className='lab-search-results';resultList.setAttribute('aria-label','Matching master dishes');dishPick.closest('label').after(resultList);
+const resultList=document.createElement('div');resultList.className='lab-search-results';resultList.setAttribute('aria-label','Matching master dishes');
+const mealStyle=document.createElement('select');mealStyle.setAttribute('aria-label','Meal serving style');
+const styleRow=document.createElement('label');styleRow.className='lab-quick-field';styleRow.append('Serving style',mealStyle);
+mealChips.after(styleRow,setupMessage,setupButton,courseChips);
+const serviceBar=document.createElement('div');serviceBar.className='lab-course-service';courseChips.after(serviceBar);serviceBar.append(servicePick.closest('label'),applyService);
+const columns=document.createElement('div');columns.className='lab-menu-columns';
+const masterPane=document.createElement('section'),chosenPane=document.createElement('section');masterPane.className=chosenPane.className='lab-menu-pane';
+const masterTitle=document.createElement('h3'),chosenTitle=document.createElement('h3');masterTitle.textContent='Dish Master';chosenTitle.textContent='Selected menu';
+const categoryFilter=document.createElement('select');categoryFilter.setAttribute('aria-label','Dish category filter');
+const subcategoryFilter=document.createElement('select');subcategoryFilter.setAttribute('aria-label','Dish subcategory filter');
+const selectedCourseRows=document.createElement('div');selectedCourseRows.className='lab-selected-course';selectedCourseRows.setAttribute('aria-label','Selected course dishes');
+masterPane.append(masterTitle,dishSearch.closest('label'),categoryFilter,subcategoryFilter,resultList,count);chosenPane.append(chosenTitle,selectedCourseRows);columns.append(masterPane,chosenPane);builder.insertBefore(columns,bulk);
+bulkTitle.textContent='More options · move dishes / printed headings';
+const filterState=new Map();let lastFilterKey='';
+const filterKey=()=>JSON.stringify([mealPick.value,baseMeal()?.serviceMode,coursePick.value,baseMeal()?.courseServices?.[coursePick.value]||'']);
+const groupName=d=>d.category||'Uncategorised';
+const grouped=items=>{const groups=new Map();for(const d of items){const key=groupName(d);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}return groups;};
+function categoryHeading(parent,name){const h=document.createElement('h4');h.className='lab-category-heading';h.textContent=name;parent.append(h);}
+function activeCourseItems(){return eventRecords.filter(i=>i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);}
+function refreshSelectedCourse(){
+ const items=activeCourseItems();chosenTitle.textContent='Selected menu · '+items.length;selectedCourseRows.replaceChildren();
+ if(!items.length){const p=document.createElement('p');p.textContent='Add dishes from the master.';selectedCourseRows.append(p);return;}
+ for(const [category,rows] of grouped(items)){categoryHeading(selectedCourseRows,category);for(const item of rows){
+ const row=document.createElement('div');row.className='lab-search-item';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=item.name;const meta=document.createElement('small');meta.textContent=item.subcategory||'';info.append(name,meta);
+ const index=rows.indexOf(item);for(const [label,offset] of [['↑',-1],['↓',1]]){const move=button(label);move.setAttribute('aria-label',(offset<0?'Move up ':'Move down ')+item.name);move.disabled=!rows[index+offset];move.onclick=()=>{if(!editing||linkedRevision===null||printReviewOnly)return;eventRecords=reorderPrintItems(eventRecords,item.eventUid,rows[index+offset].eventUid);onEventRecordsChanged();draw();refreshBuilder();};row.append(move);}
+ const remove=button('×');remove.setAttribute('aria-label','Remove '+item.name);remove.onclick=()=>{if(!editing||linkedRevision===null||printReviewOnly)return;removeEventRecord(item.eventUid);draw();refreshBuilder();};row.prepend(info);row.append(remove);selectedCourseRows.append(row);
+ }}
+}
+mealStyle.addEventListener('change',()=>{const meal=baseMeal();if(!meal||!editing||linkedRevision===null)return;const desired=mealStyle.value;manageMeal.value=meal.id;refreshMealControls();mealMode.value=desired;if(!editStructure('edit-meal')){count.textContent=mealNote.textContent;mealStyle.value=meal.serviceMode;}});
+categoryFilter.addEventListener('change',()=>{subcategoryFilter.value='';updateBuilderSearch();});subcategoryFilter.addEventListener('change',updateBuilderSearch);
 function chips(select,container){
- container.replaceChildren();for(const opt of select.options){const b=button(opt.textContent);b.setAttribute('aria-pressed',String(opt.value===select.value));b.addEventListener('click',()=>{select.value=opt.value;select.dispatchEvent(new Event('change'));});container.append(b);}
+ container.replaceChildren();for(const opt of select.options){const n=eventRecords.filter(i=>select===mealPick?i.sessionId===opt.value:i.sessionId===mealPick.value&&i.menuCourse===opt.value).length;const b=button(opt.textContent+' ('+n+')');b.setAttribute('aria-pressed',String(opt.value===select.value));b.addEventListener('click',()=>{select.value=opt.value;select.dispatchEvent(new Event('change'));});container.append(b);}
 }
 function quickResults(result){
- resultList.replaceChildren();for(const dish of result.items){const row=document.createElement('div');row.className='lab-search-item';const info=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=dish.name;meta.textContent=[dish.category,dish.subcategory,dish.dietaryType==='vegan'?'VG':dish.dietaryType==='vegetarian'?'V':''].filter(Boolean).join(' · ');info.append(name,meta);
- const already=eventRecords.some(i=>i.id===dish.id&&i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);const add=button(already?'Added':'+ Add');add.disabled=already||!mealReady(baseMeal())||!coursePick.value;add.setAttribute('aria-label','Add '+dish.name);add.addEventListener('click',()=>{dishPick.value=dish.id;updateBuilderService();addDish.click();quickResults(result);});row.append(info,add);resultList.append(row);}
+ resultList.replaceChildren();for(const [category,rows] of grouped(result.items)){categoryHeading(resultList,category);for(const dish of rows){const row=document.createElement('div');row.className='lab-search-item';const info=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=dish.name;meta.textContent=[dish.category,dish.subcategory,dish.dietaryType==='vegan'?'VG':dish.dietaryType==='vegetarian'?'V':''].filter(Boolean).join(' · ');info.append(name,meta);
+ const already=eventRecords.some(i=>i.id===dish.id&&i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);const add=button(already?'Added':'+ Add');add.disabled=already||!mealReady(baseMeal())||!coursePick.value;add.setAttribute('aria-label','Add '+dish.name);add.addEventListener('click',()=>{dishPick.value=dish.id;updateBuilderService();addDish.click();});row.append(info,add);resultList.append(row);}}
  if(!result.items.length){const n=document.createElement('p');n.textContent='No matching dishes. Try another name or category.';resultList.append(n);}
 }
 
 function updateBuilderService(){
  const meal=baseMeal(),course=coursePick.value,enabled=meal?.serviceMode==='Plated Service'&&['Starter','Main Course','Dessert'].includes(course);
  fill(servicePick,enabled?['Plated Service','Buffet','Bowl Food','Thali'].map(v=>[v,v]):[[meal?.serviceMode||'',meal?.serviceMode||'Select meal']],enabled?(meal.courseServices?.[course]||'Plated Service'):(meal?.serviceMode||''));
- servicePick.disabled=!enabled;applyService.disabled=!enabled;
+ servicePick.disabled=!enabled;applyService.disabled=!enabled;serviceBar.hidden=!enabled;
  addDish.disabled=!mealReady(meal)||!course||!dishPick.value||!dishCatalogue.length;updateMealGate();
 }
-function updateBuilderCourses(){const meal=baseMeal();fill(coursePick,builderCourses(meal).map(c=>[c,c==='Other'?'General / Buffet Items':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);updateBuilderSearch();}
-function updateBuilderSearch(){const result=searchDraftCatalog(dishCatalogue,dishSearch.value);fill(dishPick,result.items.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')]));count.textContent='Showing '+result.items.length+' of '+result.total+' matching dishes. '+catalogueExcluded+' master records excluded for review.';updateBuilderService();quickResults(result);}
-function refreshBuilder(){if(!active)return;refreshBulkRows();fill(mealPick,active.snapshot.sessions.map(s=>[s.id,s.name]));updateBuilderCourses();updateBuilderSearch();refreshMealControls();refreshPrintPicker();}
+function updateBuilderCourses(){const meal=baseMeal();fill(mealStyle,['Buffet','Plated Service','Bowl Food','Thali','Multi Stations','Canapé','Live Station','Other'].map(v=>[v,v]),meal?.serviceMode);fill(coursePick,builderCourses(meal).map(c=>[c,c==='Other'?'Single Menu':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);updateBuilderSearch();}
+function updateBuilderSearch(){
+ const key=filterKey();const stored=filterState.get(key)||{query:'',category:'',subcategory:''};
+ const changed=key!==lastFilterKey;if(changed){dishSearch.value=stored.query;lastFilterKey=key;}
+ const names=[...new Set(dishCatalogue.map(groupName))].sort((a,b)=>a.localeCompare(b));
+ fill(categoryFilter,[['','All categories'],...names.map(x=>[x,x])],changed?stored.category:categoryFilter.value);
+ const pool=dishCatalogue.filter(d=>!categoryFilter.value||groupName(d)===categoryFilter.value);
+ const subs=[...new Set(pool.map(d=>d.subcategory||'').filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ fill(subcategoryFilter,[['','All subcategories'],...subs.map(x=>[x,x])],changed?stored.subcategory:subcategoryFilter.value);
+ filterState.set(key,{query:dishSearch.value,category:categoryFilter.value,subcategory:subcategoryFilter.value});
+ const result=searchDraftCatalog(pool.filter(d=>!subcategoryFilter.value||d.subcategory===subcategoryFilter.value),dishSearch.value);
+ fill(dishPick,result.items.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')]));count.textContent='Showing '+result.items.length+' of '+result.total+' matching dishes. '+catalogueExcluded+' master records excluded for review.';updateBuilderService();quickResults(result);refreshSelectedCourse();
+}
+function refreshBuilder(){if(!active)return;refreshBulkRows();fill(mealPick,active.snapshot.sessions.map(s=>[s.id,s.name]));updateBuilderCourses();refreshMealControls();refreshPrintPicker();}
 mealPick.addEventListener('change',updateBuilderCourses);coursePick.addEventListener('change',()=>{updateBuilderService();chips(coursePick,courseChips);updateBuilderSearch();});dishSearch.addEventListener('input',updateBuilderSearch);dishPick.addEventListener('change',updateBuilderService);
 addDish.addEventListener('click',()=>{
  if(!active||!editing||linkedRevision===null)return;
@@ -132,7 +172,7 @@ addDish.addEventListener('click',()=>{
   // Preserve the master record for inherited dietary labels, not as an edit.
   if(!state.masterDB.some(x=>x.id===item.id))state.masterDB.push(structuredClone(dishCatalogue.find(x=>x.id===item.id)));
   item.printFormats=sharedFormats(meal,native,item.menuCourse);Object.assign(item,draftPrintPlan(item,meal,item.printFormats));eventRecords.push(item);onEventRecordsChanged();draw();refreshPrintPicker();
-  refreshBulkRows();count.textContent=item.name+' added to '+meal.name+' · '+item.menuCourse+'. Save linked draft to retain it.';
+  refreshBuilder();count.textContent=item.name+' added to '+meal.name+' · '+item.menuCourse+'. Save linked draft to retain it.';
  }catch(error){count.textContent=error.message;}
 });
 applyService.addEventListener('click',()=>{
@@ -144,7 +184,7 @@ applyService.addEventListener('click',()=>{
   // defaults remain excluded from the V3 save contract.
   meal.courseServices=next.courseServices;native.courseServices={...(native.courseServices||{}),...next.courseServices};
   for(const item of eventRecords.filter(i=>i.sessionId===meal.id&&i.menuCourse===coursePick.value))Object.assign(item,draftPrintPlan(item,meal,sharedFormats(meal,native,item.menuCourse)));
-  onEventRecordsChanged();draw();refreshPrintPicker();count.textContent=coursePick.value+' service updated; original print defaults reapplied for this course. Save linked draft to retain it.';
+  onEventRecordsChanged();draw();refreshBuilder();count.textContent=coursePick.value+' service updated; original print defaults reapplied for this course. Save linked draft to retain it.';
  }catch(error){count.textContent=error.message;}
 });
 
@@ -156,14 +196,14 @@ function workSelect(view){
  if(!active||linkedRevision===null)return;
  if(workspaceMode==='style'&&view!=='style'||workspaceMode==='print'&&view!=='print')return;
  if(printStudio&&!['style','print'].includes(view))return;
- if(menuBuildOnly&&!['build','summary'].includes(view))return;
+ if(menuBuildOnly&&view!=='build')return;
  workView=view;editing=view!=='summary';
  selector.value=(view==='style'||(printStudio&&view==='print'))?lastFormat:'summary';if(view==='style'&&selector.value==='summary')selector.value='a4';
  draw();if(view==='print'){printBox.open=true;if(!printStudio)printBox.scrollIntoView({block:'nearest'});}
  if(view==='build'){editor.scrollTop=0;if(mealReady(baseMeal()))dishSearch.focus();else setupButton.focus();}
 }
 for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.addEventListener('click',()=>workSelect(view));
-function syncWorkTabs(){workTabs.hidden=linkedRevision===null||workspaceMode==='style'||workspaceMode==='print';workBuild.hidden=workSummary.hidden=printStudio;workStyle.hidden=workPrint.hidden=menuBuildOnly;for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.setAttribute('aria-pressed',String(workView===view));}
+function syncWorkTabs(){workTabs.hidden=linkedRevision===null||workspaceMode==='style'||workspaceMode==='print';workBuild.hidden=printStudio;workSummary.hidden=printStudio||menuBuildOnly;workStyle.hidden=workPrint.hidden=menuBuildOnly;for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.setAttribute('aria-pressed',String(workView===view));}
 
 // Compact meal, buffet station and print planning controls. No native modal
 // prompts are needed in the isolated frame.
@@ -193,7 +233,7 @@ function editStructure(type){
  if(!active||!editing||linkedRevision===null)return;
  try{
   const station=type.endsWith('station'),adding=type.startsWith('add-');const id=adding?eventUid():station?stationPick.value:manageMeal.value;
-  if(['add-meal','edit-meal'].includes(type)&&(!mealName.value.trim()||!mealMode.value||!/^([01]\d|2[0-3]):[0-5]\d$/.test(mealTime.value)))throw Error('Enter meal session, meal time and serving type before continuing.');
+  if(['add-meal','edit-meal'].includes(type)&&(!mealName.value.trim()||!mealMode.value||mealTime.value&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(mealTime.value)))throw Error('Enter meal session and serving type, and a valid time if available.');
   const result=changeDraftMeal(active,eventSnapshot(),state.designs,{type,id,mealId:manageMeal.value,name:station?stationName.value:mealName.value,mode:mealMode.value,time:mealTime.value});
   active.snapshot=structuredClone(result.snapshot);eventSessions=structuredClone(result.snapshot.sessions);if(type==='add-meal')manageMeal.value=id;
   if(!eventSessions.some(m=>m.id===currentBuilderSession))currentBuilderSession=eventSessions[0].id;
@@ -257,7 +297,7 @@ function showEditors(){
  builder.hidden=printStudio||!isSummary||linkedRevision===null;mealBox.hidden=builder.hidden;printBox.hidden=menuBuildOnly||(!isSummary&&!printPanel)||linkedRevision===null;
  if(summaryRail){const wrap=$('lab-native-details');if(wrap)wrap.hidden=printStudio;}
  details.hidden=printStudio;removeDish.hidden=printStudio;
- if(menuBuildOnly)selector.closest('label').hidden=true;
+ if(menuBuildOnly){selector.closest('label').hidden=true;output.hidden=true;workTabs.hidden=true;toggle.hidden=true;}
  if(printStudio)toggle.hidden=true;
  basic.setAttribute('aria-pressed',String(designMode==='basic'));pro.setAttribute('aria-pressed',String(designMode==='pro'));
  quick.hidden=designMode!=='basic';if(styleControls)styleControls.hidden=designMode!=='pro';
@@ -501,6 +541,7 @@ function draw(){
  publishTimingPreview();
  const fmt=selector.value;output.replaceChildren();
  if(fmt==='summary'){
+  if(menuBuildOnly){showEditors();status.textContent='Menu creation · draft revision '+active.sourceRevision;return;}
   output.append(summary,liveTotals);renderEventSummary();refreshLiveTotals();fitWorkingSummary();readOnly(summary);showEditors();
   status.textContent='Original summary · revision '+active.sourceRevision+' · '+($('summary-page-count')?.textContent||'fit not checked')+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT');return;
  }
