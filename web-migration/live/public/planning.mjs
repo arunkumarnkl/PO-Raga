@@ -467,7 +467,8 @@ function staffingControls(e,suggestionCell) {
    const saved=shifts.filter(x=>x.role===k);
    const required=kind&&!count&&!s.countReview?.[kind]?"":count;
    const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e),hidden:staffGroup(k)==="other"&&!count&&!saved.length&&!agency};
-   const initial=saved[0]||{...staffTimeSuggestion(e,k,required),role:k,agencyId:agency};
+   const suggested=kind?M.staffingSuggestions(state,e)[kind]?.count:null;
+   const initial=saved[0]||{...staffTimeSuggestion(e,k,required===""?suggested:required),role:k,agencyId:agency};
    return {group:staffGroup(k),markup:staffShiftRow(initial,primary,saved.length?"saved":"pending"),extra:saved.slice(1).map(x=>staffShiftRow(x,null,"saved")).join("")};
  });
  return '<div class="staff-compact-header"><input type="hidden" name="agency" value="'+html(s.teamId||"")+'">'+
@@ -480,10 +481,10 @@ function staffingControls(e,suggestionCell) {
    '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+button("+ Add Event Manager","add-event-manager",e.id)+
    '<p class="muted">Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing.</p>'+
 
-   '<p class="muted">Enter actual staff on each shift. Calculated demand remains a suggestion; review role requirements separately if needed. Labour hours = staff × (shift duration − break).</p>'+
+   '<p class="muted"><span class="staff-inline-key staff-suggested-key">Suggested</span> · <span class="staff-inline-key staff-edited-key">Edited</span> · <span class="staff-inline-key staff-saved-key">Saved</span> · Confirm or edit suggestions before saving.</p>'+
    '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Shift / Role","Staff","Opening","Closing","Break (hrs)","Labour hrs","Description","Agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
    [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"],["other","Other / planner-arranged roles",""]].map(([group,label,add])=>
-    '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
+    '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+(group==="floor"?'<tr data-floor-inline-control hidden><td colspan="9"><button type="button" data-use-floor-batches class="quiet">Use suggested floor shifts</button> <small data-floor-inline-note></small></td></tr>':"")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
    (financeStaffRows(e).length?'<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">Post-contract staff · separate labour</th></tr>'+financeStaffRows(e).map(r=>staffShiftRow(r,null,r.start&&r.end?"saved":"pending")).join("")+'</tbody>':"")+
    '<tfoot><tr><td colspan="5">Floor hrs / Bar hrs / Standard hrs / Other hrs / Finance extra hrs</td><td colspan="4"><strong id="staff-live-totals" aria-live="polite">0 / 0 / 0 / 0 / 0 hrs</strong></td></tr></tfoot></table></div>';
 }
@@ -1284,8 +1285,8 @@ function staffShiftRow(shift={},primary=null,status="saved"){
  const required=primary?'<input aria-label="'+html(label)+' required" '+(primary.kind?'data-role-count="'+primary.kind+'" ':"")+'data-required-index="'+primary.index+'" type="number" name="staff'+primary.index+'" min="0" max="1000" step="1" value="'+html(primary.required)+'">':'<small class="muted">Split</small>';
  const agency=primary?'<input type="hidden" name="roleAgency'+primary.index+'" value="'+html(primary.agency)+'">':"";
  const actions=finance?(shift.cancelled?'<small>Cancelled</small>':shift.financeChanged&&shift.latest?'<button type="button" data-review-finance-staff="'+html(shift.financeExtraId)+'">Review change</button>':shift.financeChanged?'<button type="button" data-cancel-finance-staff="'+html(shift.financeExtraId)+'">Confirm cancellation</button>':status==="pending"?'<small>Enter shift times</small>':'<small>Linked</small>'):primary?'<button type="button" class="quiet" data-op="staff-use-suggestion" data-staff-apply'+(status==="pending"?"":" hidden")+'>Use suggestion</button><button type="button" class="quiet danger" data-op="staff-clear-shift" data-staff-clear'+(status==="pending"?" hidden":"")+'>Clear shift</button>':button("Remove","remove-entry","","quiet danger");
- return '<tr class="entry shift-row'+(primary?' staff-required-row':'')+'" data-live-shift'+(primary?' data-staff-primary="'+primary.index+'"':'')+(primary?.hidden?' hidden':'')+'>'+
-  td(roleMarkup+hidden("FinanceId",shift.financeExtraId||"")+hidden("FinanceRevision",shift.financeExtraRevision||"")+hidden("Cancelled",shift.cancelled?"1":"")+hidden("CancellationReason",shift.cancellationReason||"")+hidden("Draft",status)+hidden("Label",shift.label||label+" shift")+'<small class="muted staff-row-status" data-staff-row-status>'+ (status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New shift")+'</small>'+(primary?'<small class="staff-demand-hint" data-staff-suggestion="'+html(primary.kind||primary.role)+'">'+primary.suggestion+'</small>':'')+(shift.label?'<small class="sub">'+html(shift.label)+'</small>':'')+(primary?'<details class="staff-required-review"><summary>Required headcount</summary>'+required+'</details>':''))+
+ return '<tr class="entry shift-row'+(primary?' staff-required-row':'')+'" data-live-shift data-staff-state="'+status+'"'+(primary?' data-staff-primary="'+primary.index+'"':'')+(primary?.hidden?' hidden':'')+'>'+
+  td(roleMarkup+hidden("FinanceId",shift.financeExtraId||"")+hidden("FinanceRevision",shift.financeExtraRevision||"")+hidden("Cancelled",shift.cancelled?"1":"")+hidden("CancellationReason",shift.cancellationReason||"")+hidden("Draft",status)+hidden("Label",shift.label||label+" shift")+'<small class="muted staff-row-status" data-staff-row-status>'+ (status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New shift")+'</small>'+(primary?'<small class="staff-demand-hint" data-staff-suggestion="'+html(primary.kind||primary.role)+'">'+primary.suggestion+'</small>':'')+(shift.label?'<small class="sub">'+html(shift.label)+'</small>':'')+(primary?'<label class="staff-required-inline">Required '+required+'</label>':''))+
   td(input("Count",label+" shift staff",shift.count,"number",'min="0" max="1000" step="1"'+(finance?' readonly':"")))+
   td(input("Start",label+" opening",shift.start,"time"))+
   td(input("End",label+" closing",shift.end,"time"))+
@@ -1313,7 +1314,7 @@ function readLiveStaffRows(f){
 }
 function staffRowField(row,key){return row.querySelector('[name="allocation'+key+'"]');}
 function staffRowState(row,status){
- staffRowField(row,"Draft").value=status;
+ staffRowField(row,"Draft").value=status;row.dataset.staffState=status;
  const note=row.querySelector("[data-staff-row-status]");if(note)note.textContent=status==="cleared"?"Cleared · not saved":status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New / edited shift";
  const apply=row.querySelector("[data-staff-apply]"),clear=row.querySelector("[data-staff-clear]");
  if(apply)apply.hidden=!["pending","cleared"].includes(status);if(clear)clear.hidden=["pending","cleared"].includes(status);
@@ -1321,8 +1322,9 @@ function staffRowState(row,status){
 function updatePendingStaffRows(frm,e){
  for(const row of frm.querySelectorAll("[data-staff-primary]")){
   if(staffRowField(row,"Draft").value!=="pending")continue;
-  const i=row.dataset.staffPrimary,count=frm.elements["staff"+i]?.value??"";
-  const suggestion=staffTimeSuggestion(e,staffRowField(row,"Role").value,count);
+  const i=row.dataset.staffPrimary,required=frm.elements["staff"+i]?.value??"",role=staffRowField(row,"Role").value,kind=Object.keys(M.staffingRoles).find(k=>M.staffingRoles[k]===role);
+  const count=required===""&&kind?M.staffingSuggestions(state,e)[kind]?.count:required;
+  const suggestion=staffTimeSuggestion(e,role,count);
   for(const [key,v] of Object.entries({Count:suggestion.count,Start:suggestion.start,End:suggestion.end,Break:suggestion.breakMinutes/60}))staffRowField(row,key).value=v;
   if(row.dataset.agencyEdited!=="yes")staffRowField(row,"Agency").value=frm.elements["roleAgency"+i]?.value||"";
  }
@@ -1356,28 +1358,14 @@ function staffCalcPanel(e,{legacy=false}={}){
     return;
   }
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
-  let ratioExpanded=false,batchDraftApplied=false;
-  const ratioDraft=f=>Object.fromEntries([...f.entries()].filter(([k])=>/^staffRatio(?:Breakfast|Lunch|Reception|Dinner)(?:Guests|Tables)$/.test(k)));
-  const configFrom=f=>M.staffingTimingConfig({...c,...ratioDraft(f),canapeStart:val(f,"receptionStart"),...Object.fromEntries(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key)).map(([key])=>[key,val(f,key)])),
-   ...(M.usesSessionStaffBasis(e)?{}:{tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")})});
+  let batchDraftApplied=false;
+  // Itinerary and calculation inputs are maintained at their source; staffing edits never erase them.
+  const configFrom=()=>M.staffingTimingConfig({...e.calc});
   const suggestionCell=(key,candidate)=>{
-    if(Object.hasOwn(M.staffingRoles,key)){const rec=M.staffingSuggestions(state,candidate)[key];return rec?.count==null?"Suggestion pending":"Suggested demand: "+html(rec.count);}
-    return "—";
+    if(!Object.hasOwn(M.staffingRoles,key))return "";
+    const rec=M.staffingSuggestions(state,candidate)[key];return rec?.count==null?"Suggestion pending":"Suggested: "+html(rec.count);
   };
-  form(title,header+financeStaffExtrasHTML(e)+'<div class="staff-workbench-summary"><section><h3>Session &amp; guest summary</h3>'+table(["Session","Guests","Hall"],e.sessions.map(x=>"<tr>"+td(html(x.name))+td(x.pax)+td(html(x.hall||"—"))+"</tr>").join(""))+'</section><section><h3>Saved event timings</h3>'+(timingSummary||'<p class="muted">Timings not recorded.</p>')+'<p class="muted">Briefing: 30 minutes. Reuse and overlap checks follow existing staffing rules.</p></section></div>'+
-   '<nav class="staff-workbench-links" aria-label="Staffing sections"><button type="button" data-staff-jump data-id="staff-allocations">01 · Allocations &amp; shifts</button><button type="button" data-staff-jump data-id="staff-settings">02 · Calculation inputs</button><button type="button" data-staff-jump data-id="staff-timing-preview">03 · Suggested timings</button></nav><h3 id="staff-allocations">Staffing allocations</h3>'+staffingControls(e,suggestionCell)+
-   '<details id="staff-settings" class="staff-live-settings"><summary>Event timings &amp; calculation settings</summary>'+
-   '<p class="muted">These inputs recalculate suggestions immediately. They do not approve headcounts or replace actual shifts.</p>'+
-   '<div class="staff-planner-settings-grid">'+fields(timingFields.filter(([key])=>!["arrivalTime","dinnerFinish"].includes(key))
-     .map(([key,label])=>field(key,label,c[key]||"","time")).join("")+'<label>Dinner finishes (automatic)<output id="staff-auto-dinner-finish">'+html(c.dinnerFinish||"Enter dessert finish")+'</output></label>')+'</div>'+
-   (M.usesSessionStaffBasis(e)?'<h4>Session-wise saved Event Sheet calculation inputs</h4>'+table(["Session","Service","Guests","Tables","Chairs","Review"],e.floorBasis.map(x=>"<tr>"+td(html(x.session))+td(html(x.style||"Not set"))+td(x.pax)+td(x.hasLayout?x.tables:x.configuredTables||"—")+td(x.hasLayout?x.chairs:"—")+td(html(!x.synced?"Sync required":x.complete?"Matched layout":x.hasLayout?"Check capacity":"Confirm floor plan"))+"</tr>").join(""))+ '<p class="muted">'+html(M.staffCalc(state,e).missing.join(" · "))+'</p>':
-   '<div class="checks">'+check("tableService","Table service",c.tableService)+
-    check("lunchBuffet","Lunch buffet",c.lunchBuffet!==false)+'</div>'+
-   '<div class="staff-planner-settings-grid">'+fields(select("guestsPerTable","Guests per table",[12,10],c.guestsPerTable||12)+
-    field("tables","Actual tables · optional",c.tables??"","number",'min="1" step="1"'))+'</div>')+
-   '<p class="muted">Blank times mean not confirmed. Global calculation matrices remain in Admin settings.</p></details>'+
-   '<section class="panel staff-timing-preview"><h3>Live timing calculation · suggested</h3><div id="staff-timing-preview" aria-live="polite">'+staffTimingProjectionHTML(state,e)+'</div></section>'+
-   '<p class="muted">Save Staffing to retain all allocations and timings. Suggested numbers are advisory only; enter actual requirements manually.</p>',async f=>{
+  form(title,header+staffingControls(e,suggestionCell),async f=>{
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
       const linkedStaff=actual.filter(r=>r.financeExtraId),standard=actual.filter(r=>!r.financeExtraId);
       const floor=standard.filter(r=>r.role==="Floor waiter"),bar=standard.filter(r=>liveBarRoles.includes(r.role)),specialties=standard.filter(r=>M.specialistRoles.includes(r.role));
@@ -1407,17 +1395,16 @@ function staffCalcPanel(e,{legacy=false}={}){
       $("staff-calc-result").textContent="Calculating and saving…";
       if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
     },{save:legacy?"Calculate and save":"Save staffing",extra:button("Upload event sheet","event-sheet",e.id)});
-  const frm=$("active-form");frm.dataset.staffEventId=e.id;for(const b of frm.querySelectorAll(".staff-workbench-links button")){b.addEventListener("click",ev=>{ev.stopPropagation();const target=$(b.dataset.id);if(target?.tagName==="DETAILS")target.open=true;target?.scrollIntoView({block:"start",behavior:"auto"});});}bindStaffingControls(frm);refreshStaffLabour(frm);
+  const frm=$("active-form");frm.dataset.staffEventId=e.id;bindStaffingControls(frm);refreshStaffLabour(frm);
    const refresh=()=>{
      const draft=new FormData(frm),countReview={...e.staffing.countReview};
      for(const [kind,key] of Object.entries(M.staffingRoles)){
       if(val(draft,"staff"+roles.indexOf(key))==="")delete countReview[kind];else countReview[kind]={source:"manual"};
      }
      const candidate={...e,calc:configFrom(draft),staffing:{...e.staffing,countReview,counts:Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(e.staffing,k):E.quantity(val(draft,"staff"+i))]))}};
-     const preview=$("staff-timing-preview");if(preview)preview.innerHTML=staffTimingProjectionHTML(state,candidate,ratioExpanded);
-     const finish=$("staff-auto-dinner-finish");if(finish)finish.textContent=candidate.calc.dinnerFinish||"Enter dessert finish";
+     const control=frm.querySelector("[data-floor-inline-control]");if(control){try{const batch=buildEventFloorPlan(state,candidate,M);const available=batch.enabled&&batch.complete&&batch.shifts.length&&!e.waiterShifts?.length&&!batchDraftApplied;control.hidden=!available;if(available)control.querySelector("[data-floor-inline-note]").textContent=batch.shifts.length+" suggested shifts";}catch{control.hidden=true;}}
      for(const node of frm.querySelectorAll("[data-staff-suggestion]"))node.innerHTML=suggestionCell(node.dataset.staffSuggestion,candidate);
-     updatePendingStaffRows(frm,candidate);
+     updatePendingStaffRows(frm,candidate);refreshStaffLabour(frm);
    };
    const onEdit=ev=>{
      const target=ev.target,row=target.closest("[data-live-shift]");
@@ -1475,9 +1462,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     if(review){const row=review.closest("[data-live-shift]"),x=(e.financeExtraDemand||[]).find(x=>x.extraId===review.dataset.reviewFinanceStaff);if(!row||!x)return;
      if(x.key.slice(6)!==staffRowField(row,"Role").value){say("Role changed; review the existing allocation separately.");return;}
      staffRowField(row,"Count").value=x.quantity;staffRowField(row,"FinanceRevision").value=x.revision;staffRowState(row,"active");review.disabled=true;refreshStaffLabour(frm);return;}
-    const b=ev.target.closest("[data-staff-ratios]");if(!b)return;
-    ratioExpanded=!ratioExpanded;b.setAttribute("aria-expanded",String(ratioExpanded));b.textContent=ratioExpanded?"Hide ratios":"Ratios ▸";
-    for(const cell of frm.querySelectorAll(".staff-ratio-col"))cell.hidden=!ratioExpanded;
+
    });
    frm.addEventListener("input",onEdit);frm.addEventListener("change",onEdit);refresh();
  }
@@ -1489,7 +1474,7 @@ function refreshStaffLabour(frm){
   const out=row.querySelector("[data-shift-hours]");
   try{
    const record=staffRowRecord(k=>staffRowField(row,k).value);
-   if(!record){out.textContent="Not allocated";continue;}
+   if(!record){const count=Number(staffRowField(row,"Count").value),start=staffRowField(row,"Start").value,end=staffRowField(row,"End").value;if(staffRowField(row,"Draft").value==="pending"&&count>0&&start&&end){try{out.textContent=hour(M.actualShift({count,start,end,breakMinutes:Math.round(Number(staffRowField(row,"Break").value||0)*60)}).minutes/60)+" suggested";}catch{out.textContent="Check timing";}}else out.textContent="Not allocated";continue;}
    if(record.cancelled){out.textContent="Cancelled";continue;}
    const r=M.actualShift(record),hours=r.minutes/60;out.textContent=hour(hours);
    if(record.financeExtraId)extras+=hours;
@@ -2156,7 +2141,7 @@ host.addEventListener("click",ev=>{
        updatePendingStaffRows(frm,{...active,calc});
       }
      }
-     staffRowState(row,"active");refreshStaffLabour(frm);staffRowField(row,"Count").focus();break;
+     const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=staffRowField(row,"Count").value;staffRowState(row,"active");refreshStaffLabour(frm);staffRowField(row,"Count").focus();break;
     }
     case "staff-clear-shift":{
      const row=b.closest("[data-staff-primary]"),frm=$("active-form");if(!row||!frm)break;
