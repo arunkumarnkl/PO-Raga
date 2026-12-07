@@ -466,7 +466,7 @@ function staffingControls(e,suggestionCell) {
    const label=staffRoleLabel(k),count=E.staffCount(s,k),agency=roleAgency(s,k);
    const saved=shifts.filter(x=>x.role===k);
    const required=kind&&!count&&!s.countReview?.[kind]?"":count;
-   const suggested=kind?M.staffingSuggestions(state,e)[kind]?.count:null;
+   const suggested=kind?M.staffingSuggestions(state,{...e,sessions:e.sessions||[]})[kind]?.count:null;
    const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e),hidden:staffGroup(k)==="other"&&!count&&!saved.length&&!agency&&!suggested};
    const initial=saved[0]||{...staffTimeSuggestion(e,k,required===""?suggested:required),role:k,agencyId:agency};
    return {group:staffGroup(k),markup:staffShiftRow(initial,primary,saved.length?"saved":"pending"),extra:saved.slice(1).map(x=>staffShiftRow(x,null,"saved")).join("")};
@@ -1323,7 +1323,7 @@ function updatePendingStaffRows(frm,e){
  for(const row of frm.querySelectorAll("[data-staff-primary]")){
   if(staffRowField(row,"Draft").value!=="pending")continue;
   const i=row.dataset.staffPrimary,required=frm.elements["staff"+i]?.value??"",role=staffRowField(row,"Role").value,kind=Object.keys(M.staffingRoles).find(k=>M.staffingRoles[k]===role);
-  const count=required===""&&kind?M.staffingSuggestions(state,e)[kind]?.count:required;
+  const count=required===""&&kind?M.staffingSuggestions(state,{...e,sessions:e.sessions||[]})[kind]?.count:required;
   const suggestion=staffTimeSuggestion(e,role,count);
   for(const [key,v] of Object.entries({Count:suggestion.count,Start:suggestion.start,End:suggestion.end,Break:suggestion.breakMinutes/60}))staffRowField(row,key).value=v;
   if(row.dataset.agencyEdited!=="yes")staffRowField(row,"Agency").value=frm.elements["roleAgency"+i]?.value||"";
@@ -1363,7 +1363,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   const configFrom=()=>M.staffingTimingConfig({...e.calc});
   const suggestionCell=(key,candidate)=>{
     if(!Object.hasOwn(M.staffingRoles,key))return "";
-    const rec=M.staffingSuggestions(state,candidate)[key];return rec?.count==null?"Suggestion pending":"Suggested: "+html(rec.count);
+    const preview=M.staffingSuggestions(state,candidate),rec=preview[key];if(rec?.count==null)return "Suggestion pending";const per=staffingSessionSuggestions(M,candidate,preview)[key];return "Suggested: "+html(rec.count)+(key==="floor"?" · B/L/D "+html(per.join("/")):"");
   };
   form(title,header+staffingControls(e,suggestionCell),async f=>{
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
