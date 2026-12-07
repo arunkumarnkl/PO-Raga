@@ -505,7 +505,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.locator("[data-staff-tab]").count(),0,"No separate staffing tabs");
  await agency.getByRole("button",{name:"+ Add bar shift",exact:true}).click();
  assert.equal(await barRow.getAttribute("data-staff-state"),"active","Accepted suggestion changes row state");
- assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"00:05");
+ assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"00:00","Suggested bar opening rounds down to the half-hour");
  await agency.getByLabel("Bar Staff opening",{exact:true}).selectOption("20:00");
  await agency.getByLabel("Bar Staff closing",{exact:true}).selectOption("00:00");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
@@ -1360,7 +1360,10 @@ async function verify(){
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
   await adminPage.getByRole("button",{name:"Suppliers & Venues",exact:true}).click();
   await adminPage.locator('[data-directory-tab="po_supplier_prices"]').click();
-  await adminPage.locator("#admin-price-import summary").click();
+  const uploadPanel=adminPage.locator("#admin-price-import");
+  await uploadPanel.waitFor({state:"visible"});
+  if(await uploadPanel.getAttribute("open")===null)await uploadPanel.locator(":scope > summary").click();
+  assert.notEqual(await uploadPanel.getAttribute("open"),null,"Supplier upload panel is expanded independently of its nested field guide");
   const xlsx=execFileSync("python3",["-c",[
     "import io,sys,zipfile",
     "out=io.BytesIO()",
