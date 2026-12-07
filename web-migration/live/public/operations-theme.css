@@ -1817,3 +1817,8 @@ body.ops-unified #workspace #recipe-catalogue .catalogue-food-card h3{font:itali
 body.ops-unified #workspace #recipe-catalogue .catalogue-food-card p{font:15px/1.35 Georgia,serif;margin:3px 0}
 body.ops-unified #workspace #recipe-catalogue .raga-package-menu-layout{grid-template-columns:minmax(180px,30%) minmax(0,1fr)}
 @media(max-width:700px){body.ops-unified #workspace #recipe-catalogue :is(.catalogue-split,.raga-package-menu-layout){grid-template-columns:minmax(0,1fr)}body.ops-unified #workspace #recipe-catalogue .catalogue-list{max-height:30vh}}
+
+/* Override the legacy multi-card grid and keep tab-only actions out of the global navigation. */
+body.ops-unified #workspace #recipe-catalogue #recipe-results{display:block}
+body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-edit{display:none!important}
+#workspace-nav :is(#open-mocktails,#open-soft-packages){display:none!important}
