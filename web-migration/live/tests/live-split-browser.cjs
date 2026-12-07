@@ -1174,7 +1174,8 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
-  await adminPage.locator('[data-admin-tab="ingredients"]').click();
+  await adminPage.locator("#ops-products-link").click();
+  await adminPage.locator('#admin-studio[data-admin-mode="products"]').waitFor();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
   await productEditor.getByRole("columnheader",{name:"Warehouse",exact:true}).waitFor();
   assert.equal(await productEditor.getByRole("columnheader",{name:"Warehouse-ALC",exact:true}).count(),0);
@@ -1196,6 +1197,7 @@ async function verify(){
   assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).inputValue(),"",
    "New products must explicitly choose their PO source");
   await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
   await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
   await adminPage.locator('[data-admin-tab="email"]').click();
   await adminPage.getByText("Google OAuth setup is required before connecting.",{exact:true}).waitFor();
@@ -1245,6 +1247,7 @@ async function verify(){
   await teamForm.getByRole("button",{name:"Save changes",exact:true}).click();
   await adminPage.getByRole("cell",{name:"Planner",exact:true}).waitFor();
   assert.equal(directory.contacts.rows[1][directory.contacts.rows[0].indexOf("team_role")],"Planner");
+  await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).click();
   await adminPage.locator('[data-admin-tab="recipes"]').click();
   const lines=adminPage.locator("#admin-recipe-editor .admin-item-line");
   await lines.first().waitFor();
@@ -1265,7 +1268,8 @@ async function verify(){
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
+  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
+  await adminPage.locator('[data-admin-tab="appearance"]').click();
   await adminPage.locator("#admin-po-navigation").selectOption("wizard");
   await adminPage.locator("#admin-po-theme").selectOption("sage");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
@@ -1283,7 +1287,8 @@ async function verify(){
   await adminPage.locator("#po-back-event").click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"25");
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Appearance",exact:true}).click();
+  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
+  await adminPage.locator('[data-admin-tab="appearance"]').click();
   await adminPage.locator("#admin-po-navigation").selectOption("workbench");
   await adminPage.locator("#admin-po-theme").selectOption("gold");
   await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
