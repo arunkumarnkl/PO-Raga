@@ -50,7 +50,7 @@ export function draftDesigns(designs){
   result[fmt]=clean;
  }return result;
 }
-export function normalizeSavedDraft(value){
+export function normalizeSavedDraft(value,{allowEmpty=false}={}){
  if(!object(value)||!object(value.snapshot)||!Array.isArray(value.snapshot.items))throw Error('Invalid draft');
  const items=value.snapshot.items.map(item=>{
   if(!object(item))throw Error('Invalid item');
@@ -58,7 +58,7 @@ export function normalizeSavedDraft(value){
   if(override!=null&&override!==''&&!['none','vegan','vegetarian'].includes(override))throw Error('Invalid dietary override');
   return {...item,dietaryType:override||item.dietaryType};
  });
- const clean=validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:value.sourceRevision,snapshot:{...value.snapshot,items}});
+ const clean=validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:value.sourceRevision,snapshot:{...value.snapshot,items}},{allowEmpty});
  // Require the user to review unknown labels before any future approval workflow.
  // This module does not grant approval, and never updates the dish master.
  return {...clean,designs:draftDesigns(value.designs)};
@@ -77,7 +77,7 @@ export function recoverMenuDraft(response,revision){
 // Meal-only saves retain the last server-acknowledged baseline for all other
 // meals and for shared print design. The API still checks the full draft revision.
 export function mergeSavedMenuMeal(previous,submitted,sessionId){
- const base=normalizeSavedDraft(previous),next=normalizeSavedDraft(submitted);
+ const base=normalizeSavedDraft(previous,{allowEmpty:true}),next=normalizeSavedDraft(submitted);
  if(base.sourceRevision!==next.sourceRevision)throw Error('Event Sheet revision changed; reopen the menu');
  const oldMeal=base.snapshot.sessions.find(s=>s.id===sessionId),newMeal=next.snapshot.sessions.find(s=>s.id===sessionId);
  if(!oldMeal||!newMeal)throw Error('Save all meals after adding or removing meal sections');
@@ -93,8 +93,8 @@ export function mergeSavedMenuMeal(previous,submitted,sessionId){
 
 // Only draft fields exposed by this local editor are writable. The renderer
 // mutates its session defaults as it renders each format; those are not edits.
-export function prepareRendererDraft(active, snapshot, designs){
- const base=validateRendererPreviewPackage(active);
+export function prepareRendererDraft(active, snapshot, designs,{allowEmpty=false}={}){
+ const base=validateRendererPreviewPackage(active,{allowEmpty:true});
  if(!object(snapshot)||!Array.isArray(snapshot.sessions)||!Array.isArray(snapshot.items))throw Error('Invalid renderer draft');
  const expected=new Map(base.snapshot.sessions.map(s=>[s.id,s]));
  if(snapshot.sessions.length!==expected.size)throw Error('Meal sections changed; reopen the Event Sheet draft');
@@ -108,7 +108,7 @@ export function prepareRendererDraft(active, snapshot, designs){
   // Reuse the immutable validated handoff, not the native internal map.
   return {...original,time:rendered.time??original.time,courseTimes:rendered.courseTimes??original.courseTimes,...(Object.hasOwn(rendered,'printHeading')&&rendered.printHeading!==undefined?{printHeading:menuLabel(rendered.printHeading,180)}:{})};
  });
- return normalizeSavedDraft({sourceRevision:base.sourceRevision,snapshot:{...base.snapshot,sessions,items:snapshot.items},designs});
+ return normalizeSavedDraft({sourceRevision:base.sourceRevision,snapshot:{...base.snapshot,sessions,items:snapshot.items},designs},{allowEmpty});
 }
 
 // Compact Basic design controls use the same format-scoped save allowlist as Pro.
@@ -162,7 +162,7 @@ const mealModes=['Buffet','Thali','Multi Stations','Plated Service','Bowl Food',
 const safeName=(v,max=100)=>typeof v==='string'&&v.trim()&&v.length<=max&&!/[<>\x00-\x1f]/.test(v);
 const safeKey=v=>typeof v==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(v);
 export function changeDraftMeal(active,rendered,designs,action){
- const current=prepareRendererDraft(active,rendered,designs),snap=current.snapshot;
+ const current=prepareRendererDraft(active,rendered,designs,{allowEmpty:true}),snap=current.snapshot;
  const sessions=snap.sessions,items=snap.items;
  const meal=sessions.find(m=>m.id===action.mealId);
  const mode=action.mode;
@@ -192,7 +192,7 @@ export function changeDraftMeal(active,rendered,designs,action){
    }
   }else throw Error('Unsupported meal command');
  }
- return normalizeSavedDraft(current);
+ return normalizeSavedDraft(current,{allowEmpty:true});
 }
 // Move only selected dishes. Category headings are presentation metadata, not
 // master categories, extra dishes or serving modes.
