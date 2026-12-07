@@ -34,7 +34,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(module==="stock")return profile.role==="Admin"||can(profile,"kitchenPacking");
   if(module==="products")return can(profile,"ingredients","view");
   if(module==="admin")return ["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuAdmin","accounts"].some(f=>can(profile,f));
-  if(module==="menu")return ["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
+  if(module==="menu")return $("open-menu-studio")?.hidden===false;
   return false;
  };
  function applyAccess(){
