@@ -6,7 +6,8 @@ import "./planning-engine.mjs";
 import {financeCustomDeliveries,cleanFinanceCustomLines,hallRouteDecision,routedHallDeliveries,cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument,isWarehouseBlueRoute,thaliTypes,defaultKatoriPerThali} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(values,current)=>values.map(([value,label,disabled])=>`<option value="${esc(value)}"${value===current?" selected":""}${disabled?" disabled":""}>${esc(label)}</option>`).join("");
-import {cclgVariantLabel,defaultCCLGVariant,cclgRouteAvailable,cclgRouteLabel} from "./cclg-variant-selection.mjs";
+import {cclgVariantLabel,defaultCCLGVariant,cclgRouteAvailable,cclgRouteLabel,resolveThaliProduct,thaliProductType} from "./cclg-variant-selection.mjs";
+import {halfHourChoices} from "./staffing-summary.mjs";
 export {cclgVariantLabel} from "./cclg-variant-selection.mjs";
 const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/champagne|flute/i,/lassi/i,/coupe/i,/rock/i,/mule/i,/hurricane/i,/sling/i,/martini/i,/whisk/i,/shot/i,/pint/i];
 const stages=["Event setup","Service choices","Edit quantities","Review & save"];
@@ -68,8 +69,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   }
  }
  const quoteSelections=new Map();
- let receiptId="",filter=singleCategory?"*":"",preview="",problems=[],deliverySnapshot=[],venueSnapshot=[],step=0,sessionIndex=0,busy=false;
- const logisticsField=(name,label,type="text",hint="")=>`<label>${esc(label)}<input data-logistics="${name}" type="${type}" value="${esc(order.logistics[name]||"")}" ${type==="text"?'maxlength="'+(name==="deliveryAddress"||name==="instructions"?350:name==="contactName"?100:40)+'"':""} ${hint?'placeholder="'+esc(hint)+'"':""}></label>`;
+ let receiptId="",filter="*",preview="",problems=[],deliverySnapshot=[],venueSnapshot=[],step=0,sessionIndex=0,busy=false;
+ const logisticsField=(name,label,type="text",hint="")=>type==="time"?`<label>${esc(label)}<select data-logistics="${name}">${options(halfHourChoices(order.logistics[name]),order.logistics[name]||"")}</select></label>`:`<label>${esc(label)}<input data-logistics="${name}" type="${type}" value="${esc(order.logistics[name]||"")}" ${type==="text"?'maxlength="'+(name==="deliveryAddress"||name==="instructions"?350:name==="contactName"?100:40)+'"':""} ${hint?'placeholder="'+esc(hint)+'"':""}></label>`;
  const logisticsEditor=()=>`<section class="cclg-logistics"><h4>Delivery & pickup details</h4><div class="cclg-logistics-grid">
  ${logisticsField("deliveryDate","Delivery date","date")}${logisticsField("deliveryTime","Delivery time","time")}
  ${logisticsField("pickupDate","Pickup date","date")}${logisticsField("pickupTime","Pickup time · closing / carriages","time")}
@@ -118,6 +119,12 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   return ice&&id==="IC10"?(s===sessions[0]?Number(event.bookings?.Ice?.unitQty)||0:0):cclgQuantity(id,s,c,formulaRules).quantity+(drink?.sessions?.[s.name]||0);
  }
  const total=(id,s)=>col(s).qty[id]??recommended(id,s);
+ function syncThaliSelection(){
+  if(singleCategory||!order.lines.THALI)return [];
+  const types=[...new Set(sessions.filter(s=>total("THALI",s)>0&&col(s).thali).map(s=>col(s).thaliType||"Steel"))];
+  if(types.length===1){const line=order.lines.THALI;line.sku=resolveThaliProduct(variantCandidates("THALI"),types[0],line.sku);line.variety=types[0];}
+  return types;
+ }
  const extraLine=key=>order.extraLines.find(x=>x.key===key);
  const extraNextKey=()=>{let n=1;while(order.extraLines.some(x=>x.key==="v"+n))n++;return "v"+n;};
  const availableFor=(id,product,glass,typed)=>locations?(glass?product?.locations||[]:(typed||mapped(id))&&product?.locations?product.locations:locations[id]||[]):sourceList;
@@ -137,10 +144,11 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   const output=[],groups=new Map(),issues=new Set();
   const summaries=new Map(),candidateRows=new Map();
   deliverySnapshot=[];venueSnapshot=[];
+  const serviceThaliTypes=syncThaliSelection();
   for(const d of glassInputs.glassDemand||[])if(!Object.values(order.lines).some(l=>l.sku===d.id))issues.add("Match Drinks PO glass "+(products.find(p=>p.id===d.id)?.name||"unmatched product")+" to a glass row.");
 
   for(const [id,[category,name,varieties,reusable]] of rows){
-   const line=order.lines[id],glass=category==="Glass Ware",typed=id==="THALI"||id==="KATORI",product=(mapped(id)||(glass?products:typed?equipmentProducts:[])).find(p=>p.id===line.sku);
+   const line=order.lines[id],glass=category==="Glass Ware",typed=id==="THALI"||id==="KATORI",product=variantCandidates(id).find(p=>String(p.id)===String(line.sku));
    // Known glass SKUs order in their crate size; unknown/loose sizes order by each.
    // Never interrupt PO creation or display a crate-size warning.
    const pack=glass&&Number.isSafeInteger(product?.pack)&&product.pack>1?product.pack:1;
@@ -155,6 +163,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    checkMapped(id,line,product,deliveries,name,issues);
    if(deliveries.some(d=>!d.source))issues.add("Choose a route for "+name+".");
 
+   if(active&&id==="THALI"&&serviceThaliTypes.length===1&&!line.sku)issues.add("No unique "+serviceThaliTypes[0]+" Thali product linked. Add or classify the correct product in Products before finalising.");
    if(active&&typed&&!line.sku&&!String(line.variety||"").trim())issues.add("Choose or specify the "+(id==="THALI"?"Thali plate":"Katori")+" type before ordering.");
    for(const d of deliveries){
     if(!d.hall)issues.add("Enter the delivery hall.");
@@ -184,12 +193,11 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   }
 
   if(!singleCategory&&order.lines.THALI){
-   const types=[...new Set(sessions.filter(sess=>total("THALI",sess)>0).map(sess=>col(sess).thaliType||"Steel"))];
+   const types=serviceThaliTypes;
    if(types.length>1)issues.add("Multiple Thali types across sessions: split into explicitly linked product variety rows before finalising the PO.");
-   const chosen=equipmentProducts.find(p=>p.id===order.lines.THALI.sku);
+   const chosen=variantCandidates("THALI").find(p=>String(p.id)===String(order.lines.THALI.sku));
    if(types.length===1&&chosen){
-    const canonical=types[0].toLowerCase();
-    if(!String(chosen.name||"").toLowerCase().includes(canonical))issues.add("Selected Thali variety does not match "+types[0]+".");
+    if(thaliProductType(chosen)!==types[0])issues.add("Selected Thali variety does not match "+types[0]+".");
    }
   }
   // Additional varieties are separate saved lines, not overrides of the base
@@ -344,7 +352,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     if(t.dataset.qty){if(t.value==="")delete settings.qty[t.dataset.qty];else settings.qty[t.dataset.qty]=Number(t.value);}
     else if(t.dataset.p){
      settings[t.dataset.p]=t.type==="checkbox"?t.checked:t.type==="number"?(t.value===""?undefined:Number(t.value)):t.value;
-     if(t.dataset.p==="thaliType"){settings.katori=defaultKatoriPerThali(t.value);if(order.lines.THALI)order.lines.THALI.sku="";}
+     if(t.dataset.p==="thaliType"){settings.katori=defaultKatoriPerThali(t.value);if(order.lines.THALI){order.lines.THALI.sku="";order.lines.THALI.variety=t.value;}}
     }
    }
   };
@@ -401,7 +409,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     const line=t.dataset.extraKey?extraLine(t.dataset.extraKey):order.lines[t.dataset.id];if(!line)return;
     const id=t.dataset.extraKey?line.baseId:t.dataset.id,name=items[id]?.[1],value=t.value.trim();
     const exact=variantCandidates(id).filter(p=>cclgVariantLabel(p,name).toLowerCase()===value.toLowerCase()||String(p.name).toLowerCase()===value.toLowerCase());
-    if(value&&exact.length===1){line.sku=String(exact[0].id);line.variety=t.dataset.extraKey?value:"";}else line.variety=value;
+    if(value&&exact.length===1){line.sku=String(exact[0].id);line.variety=t.dataset.extraKey?value:"";}else {line.variety=value;if(id==="THALI"||id==="KATORI")line.sku="";}
     updateLiveTotals();return;
    }
    if(busy||isText(t)||t.hasAttribute("data-finance-field")||t.hasAttribute("data-print-route")||!valid())return;
