@@ -1267,7 +1267,9 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Image for Virgin Mojito",exact:true}).click();
   await adminPage.getByLabel("Upload recipe photo (JPG, PNG or WebP)").setInputFiles(path.join(root,"recipe-photos/rob-roy.jpg"));
   await adminPage.getByRole("button",{name:"Save image",exact:true}).click();
-  await adminPage.getByText("Recipe image updated.",{exact:true}).waitFor();
+  // Saving rebuilds the editor, so its transient confirmation is removed with the old button.
+  await adminPage.locator("#admin-recipe-editor").getByText("Your uploaded photo",{exact:true}).waitFor();
+  assert.match(await adminPage.locator("#admin-recipe-editor .admin-recipe-photo").getAttribute("src"),/^data:image\\/jpeg;base64,/);
   assert.equal(photoSave.fingerprint,"52:12");
   assert.match(photoSave.data,/^data:image\/jpeg;base64,/);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
