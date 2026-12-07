@@ -163,8 +163,7 @@ export function mountFoodRecipeBook({call,$,say}){
   cover.append(preview,node("small","food-menu-size",entries.length+" dishes"),node("span","food-menu-view","View menu ›"));return cover;
  }
  function workbookMenu(menu,lookup){
-  const card=node("details","food-menu-collection");card.open=menu.code===expanded;
-  card.addEventListener("toggle",()=>{if(card.open)expanded=menu.code;});
+  const card=node("details","food-menu-collection");
   card.append(menuCover(menu,menu.dishes));const actions=node("div","food-menu-actions");actions.append(button("Guest preview / print",()=>guestPreview(menu)));if(canEdit)actions.append(button("Add menu item",()=>editCardItem(menu)));card.append(actions);
   const content=node("div","food-menu-sections");card.append(content);let previous=null,section=null;
   for(const r of menu.dishes){
@@ -187,24 +186,36 @@ export function mountFoodRecipeBook({call,$,say}){
   }else{
    let shown=0;
    const controls=node("div","ops-work-actions"),label=node("label",null,"Card design "),design=node("select");design.append(new Option("Automatic colour themes","auto"));for(const t of foodCardThemes)design.append(new Option(t.name,t.name));design.value=cardDesign;design.addEventListener("change",()=>{cardDesign=design.value;render();});label.append(design);controls.append(label);target.append(controls);
-   const gallery=node("div","food-menu-gallery");target.append(gallery);
+   const gallery=node("div","catalogue-split"),list=node("aside","catalogue-list"),pane=node("section","catalogue-preview");gallery.append(list,pane);target.append(gallery);const entries=[];
    const lookup=new Map(dishes.map(d=>[d.id,d]));
    for(const menu of menus){
     if(menu.code){
      if(![menu.title,...menu.dishes.flatMap(r=>[r.name,r.section])].join(" ").toLocaleLowerCase("en-GB").includes(term))continue;
-     gallery.append(workbookMenu(menu,lookup));shown++;continue;
+     entries.push({menu,rows:menu.dishes,makeDetails:()=>workbookMenu(menu,lookup)});shown++;continue;
     }
     const refs=(menu.dishes||[]).map(x=>({ref:x,dish:lookup.get(x.dishId)})).filter(x=>x.dish);
     if(![menu.title,menu.menuType,menu.sourceReference,...refs.map(x=>x.dish.name)].join(" ").toLocaleLowerCase("en-GB").includes(term))continue;
-    const card=node("details","food-menu-collection");card.append(menuCover(menu,refs.map(x=>x.ref)));
+    const makeDetails=()=>{const card=node("details","food-menu-collection");card.append(menuCover(menu,refs.map(x=>x.ref)));
     card.append(node("small",null,menu.menuType+(menu.sourceReference?" · "+menu.sourceReference:"")));
     const ordered=refs.sort((a,b)=>a.ref.order-b.ref.order),content=node("div","food-menu-sections");card.append(content);let previous=null,section=null;
     for(const {ref,dish} of ordered){
      const group=ref.course||dish.category||"Menu";if(!section||group!==previous){section=node("section","food-menu-section");section.append(node("h4",null,group));content.append(section);}previous=group;
      const row=node("div","food-menu-line");row.append(detail(dish));section.append(row);
     }
-    gallery.append(card);shown++;
+    return card;};entries.push({menu,rows:refs.map(({ref,dish})=>({...ref,name:dish.name,section:ref.course||dish.category})),makeDetails});shown++;
    }
+   const key=e=>String(e.menu.code||e.menu.id||e.menu.title),buttons=[];
+   function show(entry){
+    expanded=key(entry);for(const x of buttons)x.button.setAttribute("aria-pressed",String(x.entry===entry));pane.replaceChildren();
+    const theme=foodCardTheme(entry.menu,cardDesign),preview=node("article","catalogue-food-card");
+    preview.style.setProperty("--food-ink",theme.ink);preview.style.setProperty("--food-accent",theme.accent);preview.style.setProperty("--food-paper",theme.paper);
+    preview.append(node("small","food-menu-brand","RAGASAAN"),node("span","food-menu-ornament","✦"),node("h2","food-menu-title",entry.menu.title));
+    let previous=null;for(const row of entry.rows){const group=[row.section||row.course,row.subsection].filter(Boolean).join(" · ")||"Menu";if(group!==previous){preview.append(node("h3",null,group));previous=group;}preview.append(node("p",null,row.name));}
+    const details=entry.makeDetails(),summary=details.querySelector("summary");if(summary)summary.replaceWith(node("summary",null,"Dish details / review"));
+    const actions=details.querySelector(".food-menu-actions");if(actions)pane.append(actions);pane.append(preview,details);
+   }
+   for(const entry of entries){const choice=node("button","catalogue-choice"),name=node("strong",null,entry.menu.title),theme=foodCardTheme(entry.menu,cardDesign),swatch=node("span","catalogue-swatch","✦");swatch.style.background=theme.paper;swatch.style.color=theme.ink;swatch.style.borderColor=theme.accent;const label=node("span");label.append(name,node("small",null,entry.rows.length+" dishes"));choice.type="button";choice.append(swatch,label);choice.addEventListener("click",()=>show(entry));buttons.push({entry,button:choice});list.append(choice);}
+   if(entries.length)show(entries.find(e=>key(e)===expanded)||entries[0]);else gallery.hidden=true;
    text("food-recipe-count",shown+" menu cards, linked to "+dishes.length+" unique dish records");
    if(!shown)target.append(node("p","ops-work-note",(location.hostname==="127.0.0.1"||location.hostname==="localhost"?"Local test database: no Menu Card collections are imported here. This does not confirm whether live Menu Studio records exist. ":"")+"No menu collections imported yet. Imported menus will reference canonical dishes rather than duplicate allergens."));
   }
