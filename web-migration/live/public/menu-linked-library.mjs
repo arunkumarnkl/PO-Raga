@@ -226,14 +226,14 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  const d=w.document,host=$('ops-menu-design-workspace'),tempPath='/api/ops/menu/temporary';
  const el=(tag,label)=>{const n=d.createElement(tag);if(label!==undefined)n.textContent=label;return n;};
  const button=label=>{const b=el('button',label);b.type='button';return b;};
- const heading=el('h2','Design & Print'),hint=el('p','Choose a saved Event Sheet or Basic menu. Use Design for styling and printed wording, then Print for the selected layout.');hint.className='po-hint';
+ const hint=el('p','Select a saved menu.');hint.className='po-hint';
  const source=el('select');source.setAttribute('aria-label','Menu source');
  const search=el('input');search.type='search';search.placeholder='Search event or saved menu';search.setAttribute('aria-label','Search saved menus');
  const select=el('select');select.setAttribute('aria-label','Select saved menu');
  const reload=button('Refresh'),open=button('Open Design & Print');
- const bar=el('div');bar.className='ops-work-actions';bar.append(source,search,select,reload,open);
+ const bar=el('div');bar.className='ops-work-actions ops-studio-picker';bar.append(source,search,select,reload,open);
  const status=el('p');status.setAttribute('role','status');const mount=el('div');mount.dataset.opsPrintEditor='';
- host.append(heading,hint,bar,status,mount);
+ host.append(hint,bar,status,mount);
  let events=[],temporary=[],epoch=0,busy=false,owner=null;
  const eventAccess=()=>linkedMenuAccess(getProfile(),can,w.location.origin);
  const tempAccess=()=>basicMenuAccess(getProfile(),can,w.location.origin);
