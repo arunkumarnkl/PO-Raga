@@ -146,18 +146,18 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
  settingsSelect.addEventListener("change",()=>{if(!settingsBusy)void loadSettings();});
  settingsJson.addEventListener("input",syncSettingsSave);
  settingsJson.addEventListener("change",()=>{try{renderSimpleSettings(JSON.parse(settingsJson.value),!settingsJson.disabled);}catch{}syncSettingsSave();});
- $("admin-menu-settings-reload").addEventListener("click",loadSettings);
+ $("admin-menu-settings-reload").addEventListener("click",()=>{if(!settingsBusy)void loadSettings();});
  $("admin-menu-settings-save").addEventListener("click",async()=>{
   const key=settingsSelect.value,section=sections.find(x=>x.key===key);
   if(!section?.canEdit||!settingsReady||settingsBusy||loadedKey!==key||$("admin-menu-settings-fields").querySelector(":invalid"))return;
   let value;try{value=JSON.parse(settingsJson.value);}catch{notice(settingsStatus,"Invalid JSON. Check commas and quotation marks.");return;}
   if(!value||Array.isArray(value)||typeof value!=="object"||!Object.keys(value).length){notice(settingsStatus,"Configuration must be a non-empty JSON object.");return;}
   if(revision===0&&!window.confirm("Import this verified configuration into the unified database?"))return;
-  settingsBusy=true;settingsSelect.disabled=true;syncSettingsSave();
+  settingsBusy=true;settingsSelect.disabled=true;$("admin-menu-settings-reload").disabled=true;settingsJson.disabled=true;syncSettingsSave();
   try{
    await call("/api/menu/admin/settings?key="+encodeURIComponent(key),"PATCH",{value,expectedRevision:revision});
    notice(settingsStatus,"Configuration saved to unified D1.");await Promise.all([loadSettings(),loadOverview()]);
-  }catch(err){errorPopup(err,settingsStatus);}finally{settingsBusy=false;settingsSelect.disabled=!sections.length;syncSettingsSave();}
+  }catch(err){errorPopup(err,settingsStatus);}finally{settingsBusy=false;settingsSelect.disabled=!sections.length;$("admin-menu-settings-reload").disabled=false;settingsJson.disabled=!settingsReady||!sections.find(x=>x.key===loadedKey)?.canEdit;syncSettingsSave();}
  });
  $("admin-menu-role-permissions").addEventListener("click",openPermissions);
  $("admin-food-card-open").addEventListener("click",()=>{$("open-food-recipes")?.click();});
