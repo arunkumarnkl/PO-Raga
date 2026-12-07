@@ -254,23 +254,42 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    const rows=[...sessionTable.querySelectorAll("[data-event-session-row]")];
    const sources=[...picker.querySelectorAll(".dp-meal-row")];
    const findRow=name=>sources.find(row=>row.querySelector("strong")?.textContent.trim().toLowerCase()===name);
-   const synchronise=()=>{for(const {control,source} of inlineControls)control.value=source.value;};
-   const mirror=(cell,source,label)=>{const control=source.cloneNode(true);control.value=source.value;control.removeAttribute("name");control.removeAttribute("id");control.setAttribute("aria-label",label);control.disabled=locked;cell.append(control);inlineControls.push({control,source});control.onchange=()=>{source.value=control.value;source.dispatchEvent(new Event("change",{bubbles:true}));synchronise();};};
+   const synchronise=()=>{for(const {control,soft,alcohol} of inlineControls)control.value=alcohol?.value?"alcohol:"+alcohol.value:soft.value?"soft:"+soft.value:"";};
    const headers=sessionTable.tHead?.rows[0];
    if(headers&&headers.cells.length===5){
-    headers.cells[3].textContent="Soft drinks package";const th=make("th","Alcohol package");headers.insertBefore(th,headers.cells[4]);
+    sessionTable.classList.add("dp-combined-session-table");
+    headers.cells[3].textContent="Drinks package";
     for(const row of rows){
      const name=row.querySelector('[name="eventSessionName"]')?.value.trim().toLowerCase()||"";
      const legacy=row.querySelector('[name="eventSessionPack"]'),sourceRow=findRow(name),sourceSelects=sourceRow?[...sourceRow.querySelectorAll("select")]:[];
      if(legacy)legacy.hidden=true;
-     const alcoholCell=row.insertCell(4);
-     if(sourceSelects[0])mirror(row.cells[3],sourceSelects[0],name+" soft drinks package");else row.cells[3].append(make("small","Save session first"));
-     if(sourceSelects[1])mirror(alcoholCell,sourceSelects[1],name+" alcohol package");else alcoholCell.append(make("small",sourceRow?"Not applicable":"Save session first"));
-     if(sourceRow){const view=make("button","Choices");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{details.open=true;sourceRow.querySelector('button[data-menu-view-only]')?.click();};alcoholCell.append(view);const mealName=row.querySelector('[name="eventSessionName"]');mealName?.addEventListener("input",()=>{const changed=mealName.value.trim().toLowerCase()!==name;for(const {control} of inlineControls.filter(x=>row.contains(x.control)))control.disabled=locked||changed;view.disabled=changed;});}
+     const cell=row.cells[3],wrap=make("div");wrap.className="dp-combined-package";cell.append(wrap);
+     const [soft,alcohol]=sourceSelects;
+     if(!soft){wrap.append(make("small","Save session first"));continue;}
+     const control=make("select");control.setAttribute("aria-label",name+" drinks package");control.disabled=locked;
+     const add=(value,label)=>{const o=make("option",label);o.value=value;control.append(o);};
+     add("","No drinks package");
+     for(const o of soft.options)if(o.value)add("soft:"+o.value,o.textContent);
+     if(alcohol)for(const o of alcohol.options)if(o.value)add("alcohol:"+o.value,o.textContent+" · incl. soft drinks");
+     wrap.append(control);inlineControls.push({control,soft,alcohol});
+     const change=(source,value)=>{source.value=value;source.dispatchEvent(new Event("change",{bubbles:true}));};
+     control.onchange=()=>{
+      const selected=control.value,prior=alcohol?.value?"alcohol:"+alcohol.value:soft.value?"soft:"+soft.value:"";
+      if(selected.startsWith("alcohol:")&&alcohol)change(alcohol,selected.slice(8));
+      else{
+       if(alcohol?.value&&!doc.defaultView.confirm("Remove the event-wide alcohol package from Reception and Dinner?")){control.value=prior;return;}
+       if(alcohol?.value)change(alcohol,"");
+       change(soft,selected.startsWith("soft:")?selected.slice(5):"");
+      }
+      synchronise();
+     };
+     const view=make("button","Choices");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{details.open=true;sourceRow.querySelector('button[data-menu-view-only]')?.click();};wrap.append(view);
+     const mealName=row.querySelector('[name="eventSessionName"]');mealName?.addEventListener("input",()=>{const changed=mealName.value.trim().toLowerCase()!==name;control.disabled=locked||changed;view.disabled=changed;});
     }
+    synchronise();
     if(sidebar)sidebar.hidden=true;if(layout)layout.style.gridTemplateColumns="minmax(0,1fr)";
     picker.addEventListener("change",synchronise);
-    const note=make("small","Reception and Dinner share one alcohol package. Save and approve packages below; newly added or renamed sessions must be saved first.");details.before(note);
+    const note=make("small","Alcohol includes soft drinks for Reception and Dinner; other meals use their own soft package. Save and approve packages below. New or renamed sessions must be saved first.");details.before(note);
    }
   }
   host.dataset.packagePending=event.draft&&!approved?"yes":"no";
