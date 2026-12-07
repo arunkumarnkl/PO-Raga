@@ -2073,8 +2073,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const active=()=>state.mode==="event"&&state.eventId===id&&profile===getProfile()&&epoch===eventLoadEpoch&&root===host()&&!root.hidden;
     if(!active()||!form||!row||!timing?.canSave||!timingClean||timingClean.id!==id||timingClean.profile!==profile||timingClean.epoch!==epoch||timingClean.sheet!==JSON.stringify(state.sheet)||timingClean.form!==JSON.stringify(readEventForm(form)))throw Error("Save other Event Sheet changes and reopen the event before saving shared timings.");
     const session=row.dataset.sharedTimingRow,start=row.querySelector("[data-shared-start]").value,end=row.querySelector("[data-shared-end]").value;
-    const endDay=row.querySelector("[data-shared-next-day]").checked?1:0;
-    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start===end||(endDay===0?start>end:end>=start))throw Error("Enter a valid start and finish; confirm +1 day for an overnight finish.");
+    const endDay=inferOvernightFinish(start,end)?1:0;
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start===end||(endDay===0?start>end:end>=start))throw Error("Enter a valid start and finish; overnight finishes are detected automatically.");
     busy=true;b.disabled=true;const layout=root.querySelector(".ops-work-layout"),wasInert=layout?.inert;
     if(layout)layout.inert=true;
     let saved=false;
