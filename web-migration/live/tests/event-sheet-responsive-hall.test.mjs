@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {suggestEventSheet} from '../public/event-sheet-templates.mjs';
 import {drinksSessionList} from '../public/event-seating-ui.mjs';
-import {inferOvernightFinish} from '../public/run-sheet-model.mjs';
+import {inferOvernightFinish,integratedItinerary} from '../public/run-sheet-model.mjs';
 
 const source=readFileSync(new URL('../public/operations-workspaces.mjs',import.meta.url),'utf8');
 const css=readFileSync(new URL('../public/operations-workspaces.css',import.meta.url),'utf8');
@@ -12,7 +12,7 @@ const end=source.indexOf('\n function reusePastEventSheet(',start);
 assert.ok(start>=0&&end>start,'Event Sheet renderer source must exist');
 // Execute the real renderer and form reader with isolated, non-persistent state.
 const common=source.slice(source.indexOf('const esc='),source.indexOf('const statusText='));
-const {eventSheetLogistics,readEventSheetLogistics}=new Function('suggestEventSheet','drinksSessionList','inferOvernightFinish',common+'\n'+source.slice(start,end)+'\nconst state={sheet:null}; const chronologyMarkup=()=>""; const drinksReconciliationMarkup=()=>""; return {eventSheetLogistics,readEventSheetLogistics};')(suggestEventSheet,drinksSessionList,inferOvernightFinish);
+const {eventSheetLogistics,readEventSheetLogistics}=new Function('suggestEventSheet','drinksSessionList','inferOvernightFinish','integratedItinerary',common+'\n'+source.slice(start,end)+'\nconst state={sheet:null}; const chronologyMarkup=()=>""; const drinksReconciliationMarkup=()=>""; return {eventSheetLogistics,readEventSheetLogistics};')(suggestEventSheet,drinksSessionList,inferOvernightFinish,integratedItinerary);
 const sessions=[{name:'Lunch',hall:'Hall A',pax:140,pack:'Full'},{name:'Dinner',hall:'Hall B',pax:220,pack:'TableOnly'}];
 const event={id:'test',hall:'Default Hall',sessions,eventType:'Wedding'};
 const data={eventInfo:{sessions},hallSetup:[{session:'Dinner',hall:'Hall B',layout:'Round tables',tables:22,notes:'Keep entrance clear'},{session:'Breakfast',hall:'Old Hall',notes:'Saved old setup'},{session:'Lunch',hall:'Hall A',equipment:'Tray stand'},{session:'Lunch',hall:'Hall A',notes:'Extra setup'}],approvedDrinksPackages:[{name:'Gold',sessions:['Dinner'],items:[{group:'Wine',label:'Merlot'}]},{name:'Standard Soft',sessions:['Lunch'],items:[{group:'Soft Drinks',label:'Coke'}]}]};
@@ -70,4 +70,16 @@ test('compact Event Sheet sections use independent balanced columns; wide sectio
  assert.match(css,/@container \(min-width:850px\)\{\.ops-event-fixed-content \.ops-event-compact-stack\{column-count:2\}\}/);
  assert.match(css,/@container \(min-width:1350px\)\{\.ops-event-fixed-content \.ops-event-compact-stack\{column-count:3\}\}/);
  assert.match(css,/break-inside:avoid-column/);
+});
+
+test('integrated itinerary keeps guarded shared meal timings in the same row',()=>{
+ const sharedTiming={canSave:true,planningRevision:7,sessions:[{session:'Lunch',supported:true,matchCount:1,candidate:{start:'12:00',end:'14:00'}},{session:'Dinner',supported:true,matchCount:2,candidate:{start:'18:00',end:'20:00'}}],barSessions:[]};
+ const html=eventSheetLogistics(event,data,{sharedTiming});
+ assert.equal((html.match(/data-ops-action="save-shared-timing"/g)||[]).length,1);
+ assert.match(html,/data-shared-timing-row="Lunch"/);
+ assert.match(html,/data-shared-start[^>]*><input type="hidden" name="itinStart"/);
+ assert.ok(!html.includes('data-shared-timing-row="Dinner"'));
+ const denied=eventSheetLogistics(event,data,{sharedTiming:{...sharedTiming,canSave:false}});
+ assert.ok(!denied.includes('data-ops-action="save-shared-timing"'));
+ assert.match(denied,/name="itinStart" type="time"[^>]* readonly/);
 });
