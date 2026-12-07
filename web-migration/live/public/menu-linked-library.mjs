@@ -285,5 +285,5 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  source.onchange=()=>{if(close()){epoch++;search.value='';options('');status.textContent='Select a saved menu.';}};
  search.oninput=()=>{if(close()){epoch++;options();}};select.onchange=()=>{if(close()){epoch++;options();}};
  reload.onclick=()=>refresh(source.value==='event'?select.value:'',source.value==='temporary'?select.value:'');open.onclick=()=>void launch();
- return {open:refresh};
+ return {open:refresh,close};
 }
