@@ -230,6 +230,8 @@ const server=http.createServer(async(req,res)=>{
    res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.wordprocessingml.document");
    res.setHeader("Content-Disposition",'attachment; filename="warehouse.docx"');return res.end(bytes);
   }
+  if(p==="/api/menu/food-catalog")return json({ok:true,items:[],total:0,dishAccess:{canEdit:false,canDelete:false}});
+  if(p==="/api/menu/food-collections")return json({ok:true,menus:[]});
   if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
   if(p!=="/" && (!/^[a-zA-Z0-9_-]+[.](mjs|css|html)$/.test(p.slice(1)) || !fs.existsSync(path.join(root,p)))){res.statusCode=404;return res.end();}
@@ -933,7 +935,7 @@ async function verify(){
   await $("#po-filter-supplier").selectOption("Supplier");
   await source.selectOption("Unit");
   assert.equal(await $("#po-filter-supplier").inputValue(),"");
-  await $(".po-live-warehouse tbody").filter({has:pickerFor("Water","Warehouse")}).getByText("Still Water",{exact:true}).waitFor();
+  await $(".po-live-warehouse tbody").filter({has:pickerFor("Water","Raga-Unit")}).getByText("Still Water",{exact:true}).waitFor();
   assert.equal(await water.locator(".po-unit-col").innerText(),"Case");
   await source.selectOption("Majestics");
   await $('[data-po-group="Majestics"]').getByText("Still Water",{exact:true}).waitFor();
@@ -994,7 +996,7 @@ async function verify(){
   if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
   assert.equal(await $("#po-live-main").isVisible(),false);
   assert.equal(await $("#po-save-draft").isVisible(),false);
-  await page.getByText("WAREHOUSE → BLUE ZONE DISPATCH",{exact:true}).waitFor();
+  await page.getByText("RAGA-UNIT → BLUE ZONE DISPATCH",{exact:true}).waitFor();
   assert.deepEqual(savedPlan.mealPackages,{Breakfast:"Full",Lunch:"TableOnly",Dinner:"Full"});
   assert.equal(savedPlan.eventName,undefined);assert.equal(savedPlan.review.water,"no");assert.equal(savedPlan.review.juices.Breakfast,"72");assert.equal(savedPlan.review.tables.Breakfast,"140:8");assert.equal(savedPlan.guestsPerTable,8);assert.equal(savedPlan.halls.Reception,"Garden hall");assert.deepEqual(savedPlan.drinks.map(x=>[x.session,x.servings]),[["Reception",15],["Dinner",35]]);assert.equal(savedPlan.contactOnDayId,"11");assert.equal(savedPlan.manualItems[0].quantity,1.4);
   assert.equal(creates,1);assert.equal(updates,0);
@@ -1130,16 +1132,17 @@ async function verify(){
   await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   assert.equal(savedPlan,null);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:/Company Profile/}).click();
+  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
+  await adminPage.locator('[data-admin-tab="company"]').click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();
   await adminPage.locator("#admin-company-name").fill("Ragasaan QA Company");
   await adminPage.getByRole("button",{name:"Save company details",exact:true}).click();
-  await adminPage.locator("#admin-company-profile-status").getByText("Company details saved and will appear on new PO Word exports.",{exact:true}).waitFor();
+  await adminPage.locator("#admin-company-profile-save + .raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
   assert.equal(companyProfile.companyName,"Ragasaan QA Company");
   await adminPage.getByLabel("Choose logo").setInputFiles(path.join(root,"recipe-photos/rob-roy.jpg"));
   await adminPage.getByText("Logo preview ready to save.",{exact:true}).waitFor();
   await adminPage.getByRole("button",{name:"Save logo",exact:true}).click();
-  await adminPage.getByText("Company logo saved.",{exact:true}).waitFor();
+  await adminPage.locator("#admin-company-logo-save + .raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
   assert.match(companyLogo,/^data:image\/jpeg;base64,/);
   assert.equal(await adminPage.locator("#po-company-header-logo").getAttribute("src"),companyLogo);
   await adminPage.getByRole("button",{name:/User Accounts & Access/}).click();
@@ -1159,7 +1162,7 @@ async function verify(){
   await adminPage.getByLabel("Access level for event.team",{exact:true}).selectOption("Director");
   adminPage.once("dialog",d=>d.accept());
   await adminPage.getByRole("button",{name:"Save access",exact:true}).click();
-  await adminPage.getByText("Account access updated.",{exact:true}).waitFor();
+  // The access table and server mutation are asserted below; save feedback is transient and the edited row is replaced.
   await adminPage.locator("#users-body").getByRole("cell",{name:"Director",exact:true}).waitFor();
   assert.equal(accountPatch.role,"Standard user");
   assert.equal(accountPatch.planningRole,"GM");
@@ -1193,14 +1196,15 @@ async function verify(){
   assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).inputValue(),"",
    "New products must explicitly choose their PO source");
   await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
-  await adminPage.getByRole("button",{name:"Email Configuration",exact:true}).click();
+  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
+  await adminPage.locator('[data-admin-tab="email"]').click();
   await adminPage.getByText("Google OAuth setup is required before connecting.",{exact:true}).waitFor();
   assert.equal(await adminPage.getByLabel("Gmail sender",{exact:true}).inputValue(),"test.person@gmail.com");
   assert.equal(await adminPage.getByRole("button",{name:"Send Gmail test",exact:true}).isDisabled(),true);
   assert.equal(await adminPage.getByRole("button",{name:"Send Outlook test",exact:true}).isDisabled(),true);
   await adminPage.getByLabel("Ragasaan test inbox",{exact:true}).fill("internal-test@ragasaan.com");
   await adminPage.getByRole("button",{name:"Save email settings",exact:true}).click();
-  await adminPage.getByText("Email settings saved.",{exact:true}).waitFor();
+  await adminPage.locator(".raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
   assert.equal(emailSettings.internalTo,"internal-test@ragasaan.com");
   assert.equal(await adminPage.locator("#admin-email-staffing").inputValue(),"eventsteam4@ragasaan.com");
   await adminPage.getByRole("button",{name:"Preview templates",exact:true}).click();

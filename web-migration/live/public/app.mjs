@@ -187,6 +187,8 @@ const errorText={
  PO_MASTER_NOT_READY:"The purchase-order master is missing or incomplete. Check the PO D1 binding and master import.",
  MANUAL_GUIDE_QUANTITY_REQUIRED:"Enter a manual Reception or Dinner quantity on each red row before saving.",
  REVISION_CONFLICT:"This order has changed. Refresh Stored POs and try again.",
+ MENU_DRAFT_REVISION_CONFLICT:"The linked menu has changed. Reopen the event and review the latest menu and itinerary before saving.",
+ SAVE_ITINERARY_BEFORE_OTHER_CHANGES:"Save the Itinerary section first, then save the other Event Sheet changes. Review the linked menu before approval.",
  SERVER_ERROR:"The server encountered an error. Check Cloudflare logs without sharing secrets."
 };
 function say(message,success=false){const target=$("status");target.classList.toggle("success",success);if(success&&routineSaveMessage(message)){saveNotice(target);return;}if(!success&&errorMessage(message)){errorPopup(message,target);return;}target.hidden=false;target.textContent=message;}
@@ -435,7 +437,7 @@ async function showProfile(profile){
  const kitchenOps=can(profile,"kitchenDashboard");
  const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance";
  const eventOps=opsAccess&&can(profile,"eventSheets");
- $("open-menu-studio").hidden=!(can(profile,"menuAdmin","view")||(opsAccess&&basicMenuAccess(profile,can,location.origin)));
+ $("open-menu-studio").hidden=!(can(profile,"menuAdmin","view")||(opsAccess&&(basicMenuAccess(profile,can,location.origin)||linkedMenuAccess(profile,can,location.origin))));
  for(const side of document.querySelectorAll('[data-ops-target="open-menu-studio"]'))side.hidden=$("open-menu-studio").hidden;
  $("open-event-print-studio").hidden=!(opsAccess&&linkedMenuAccess(profile,can,location.origin));
  for(const side of document.querySelectorAll('[data-ops-target="open-event-print-studio"]'))side.hidden=$("open-event-print-studio").hidden;
@@ -652,7 +654,7 @@ $("open-purchase-group").addEventListener("click",()=>{
 });
 $("open-menu-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="menu")return;
- const target=[lastMenuTab,"open-food-recipes","open-recipes","open-drinks-packages"].find(id=>!$(id)?.hidden);
+ const target=[lastMenuTab,"open-menu-studio","open-food-recipes","open-recipes","open-drinks-packages"].find(id=>!$(id)?.hidden);
  if(target)$(target).click();
 });
 $("open-food-recipes").addEventListener("click",async()=>{
@@ -663,7 +665,7 @@ $("open-food-recipes").addEventListener("click",async()=>{
  }catch(e){say(e.message);}
 });
 
-$("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-studio").hidden)return;showTool("menu-workspace");menuArchive.open();});
+$("open-menu-studio").addEventListener("click",()=>{if(!signedIn||$("open-menu-studio").hidden)return;const id=$("open-menu-studio").dataset.requestedEventId||"";delete $("open-menu-studio").dataset.requestedEventId;showTool("menu-workspace");menuArchive.open();$("ops-menu-design-workspace").hidden=!linkedMenuAccess(signedIn,can,location.origin);if(!$("ops-menu-design-workspace").hidden)void menuDesignStudio.open(id);});
 $("open-staffing").addEventListener("click",async()=>{if($("open-staffing").hidden)return;await openPlanningPanel("Staffing");});
 $("ops-menu-master-open").addEventListener("click",()=>{if($("open-admin-studio").hidden)return;$("open-admin-studio").click();document.querySelector('[data-admin-tab="menustudio"]')?.click();});
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
@@ -724,6 +726,7 @@ $("ops-products-link").addEventListener("click",()=>{
 });
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
 const eventPrintStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn});
+const menuDesignStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn,designOnly:true});
 $("open-event-print-studio").addEventListener("click",()=>{if(!signedIn||$("open-event-print-studio").hidden||!linkedMenuAccess(signedIn,can,location.origin))return;const id=$("open-event-print-studio").dataset.requestedEventId||"";delete $("open-event-print-studio").dataset.requestedEventId;showTool("ops-event-print-workspace");void eventPrintStudio.open(id);});
  const foodBook=mountFoodRecipeBook({call,$,say});
  const drinksPackages=mountDrinksPackages({call,$,say,getProfile:()=>signedIn});

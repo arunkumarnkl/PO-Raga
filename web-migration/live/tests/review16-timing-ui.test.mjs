@@ -7,7 +7,15 @@ test("shared timing control uses matching server revisions and explicit eligible
  assert.ok(ops.includes("planningRevision:rec.revision"));
  assert.ok(ops.includes("source.sharedTiming.planningRevision=found.planningRevision"));
  assert.ok(ops.includes("!raw[PIN]&&!timingReleased"));
- assert.ok(ui.includes('timing.canSave&&x.supported&&x.matchCount<=1'));
+ // The separate shared timing controls have been replaced by revision-checked Event Sheet autosave.
+ const save=ui.slice(ui.indexOf('function installDraftAutosave('),ui.indexOf('function installSectionActions('));
+ assert.match(save,/!state\.sectionProgress\?\.canEdit\|\|sheet\?\.status==="Final"/);
+ assert.ok(save.includes('expectedRevision:sheet?.revision||0,sectionSave:section'));
+ assert.ok(save.includes('if(!active())return'));
+ assert.ok(ui.includes('data-timing-link='));
+ assert.ok(ui.includes("x.timingLink?' readonly':'')"));
+ assert.ok(ops.includes('if(!canPlannerEdit(session,access,found.event))'));
+ assert.ok(ops.includes('FINAL_EVENT_LOCKED'));
  assert.ok(ui.includes("expectedPlanningRevision:timing.planningRevision,expectedSheetRevision:state.sheet.sheet.revision"));
 });
 test("shared timing save checks both form and source snapshot before write and guards re-render",()=>{

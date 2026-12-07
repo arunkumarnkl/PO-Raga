@@ -1,8 +1,45 @@
-import {makeRendererPreviewPackage} from './menu-renderer-preview-package.mjs';
+import {makeRendererPreviewPackage,allowedDraftFormats} from './menu-renderer-preview-package.mjs';
 import {openIntegratedRenderer} from './menu-renderer-direct.mjs';
 import {normalizeSavedDraft,FORMATS,AI_ART_FORMATS,validFramePng} from './menu-saved-draft.mjs';
 import {menuOriginAllowed} from './menu-staging-origin.mjs';
 import {BASIC_FORMATS,basicCourses,basicPreview} from './menu-basic-workspace.mjs';
+import {eventSheetPrintDocument,seatingPrintDocument} from './event-seating-ui.mjs';
+import {resolveEventMenuSummary} from './menu-event-summary.mjs';
+import {installDocumentToolbar} from './document-export.mjs';
+import {readSupplierDocuments} from './event-supplier-print.mjs';
+export function printQueueCopies(value){const n=Number(value);if(!Number.isInteger(n)||n<1||n>100)throw Error('Enter a whole print quantity from 1 to 100.');return n;}
+export function repeatSavedDocument(markup,count){
+ const n=printQueueCopies(count),match=markup.match(/<body>([\s\S]*)<\/body>/i);if(!match)throw Error('Invalid saved document layout.');
+ const body=match[1].replace(/<button id="print-(?:event-sheet|seating)">[^<]*<\/button>/g,'');
+ return markup.replace(match[0],()=>'<body>'+Array.from({length:n},(_,i)=>'<div class="print-queue-copy"'+(i?' style="break-before:page"':'')+'>'+body+'</div>').join('')+'</body>');
+}
+export function combinedOperationalPrint(entries){
+ if(!entries.length)throw Error('Select at least one event or supplier document.');
+ const total=entries.reduce((n,x)=>n+printQueueCopies(x.copies),0);
+ if(total>200)throw Error('Select up to 200 document copies per batch.');
+ const parts=[];
+ for(const {doc,copies} of entries){
+  const markup=repeatSavedDocument(doc.markup,copies),match=markup.match(/<body>([\s\S]*)<\/body>/i);
+  if(!match)throw Error('Saved document body unavailable.');
+  const type=doc.kind==='supplier'?'document-supplier':doc.seating?'document-seating':'document-event';
+  parts.push('<div class="print-batch-document '+type+'">'+match[1]+'</div>');
+ }
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Ragasaan event print batch</title><style>body{font:11px Arial,sans-serif}</style><body>'+parts.join('')+'</body></html>';
+}
+async function readQueueDocuments(call,id,includeSuppliers=false){
+ const saved=await call('/api/ops/event-sheet/'+encodeURIComponent(id));
+ if(!saved.source||!saved.sheet?.revision||!saved.event)throw Error('Saved Event Sheet with Planner or Admin access required.');
+ const sheet=saved.sheet,revision=sheet.revision;
+ if(!sheet.menuReview&&sheet.status!=='Final'){
+  try{const menu=await call('/api/ops/menu/saved-draft?eventId='+encodeURIComponent(id));sheet.menuReview=await resolveEventMenuSummary(call,id,revision,menu,{allowSourcePreview:!sheet.plannerApproved&&!sheet.clientApproved});}catch{/* Existing renderer gives explicit unavailable allergen warning. */}
+ }
+ const docs=[{id:'event',title:'Full Event Sheet',markup:eventSheetPrintDocument('planner',saved.event,sheet),seating:false}];
+ const tables=sheet.data?.seating||[],fixtures=sheet.data?.floorFixtures||[];
+ if(tables.length||fixtures.length)docs.push({id:'floor',title:'Floor Plan',markup:seatingPrintDocument('floor',tables,saved.event,sheet),seating:true});
+ let supplierNotes=[];
+ if(includeSuppliers){try{const suppliers=await readSupplierDocuments(call,id);docs.push(...suppliers.docs);supplierNotes=suppliers.notes;}catch(e){supplierNotes=[e.message];}}
+ return {revision,docs,supplierNotes};
+}
 export const linkedMenuAccess=(profile,can,origin)=>menuOriginAllowed(origin)&&!!profile&&can(profile,'eventSheets','edit')&&(profile.role==='Admin'||profile.policyRole==='Admin'||profile.policyRole==='Planner'||profile.planningRole==='Planner'||profile.planningRole==='OPM');
 export function filterMenuEvents(events,query){const q=String(query||'').trim().toLowerCase();return events.filter(e=>[e.no,e.title,e.venue,e.date,e.planner].join(' ').toLowerCase().includes(q));}
 const handoff=id=>'/api/ops/menu/designer-handoff?eventId='+encodeURIComponent(id)+'&format=designer-draft';
@@ -149,48 +186,121 @@ export async function saveArtworkChanges(call,id,base,draft,sourceRevision,expec
  }
  return draft;
 }
-export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=window,mount,active=()=>true}){
+export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=window,mount,active=()=>true,initialFormat='',initialCopies=1,workspaceMode=''}){
+ const printSelection=FORMATS.includes(initialFormat)?{initialPrintFormat:initialFormat,initialPrintCopies:printQueueCopies(initialCopies)}:{};
  let current=await loadPrintEvent(call,id);
  if(!active())throw Error('Event selection changed.');
  const revision=current.revision,menuRevision=current.menuRevision;
  const assertCurrent=next=>{if(!active()||next.revision!==revision||next.menuRevision!==menuRevision||next.locked!==current.locked)throw Error('Saved menu changed. Select the event again.');};
+ if(current.locked&&workspaceMode==='style')throw Error('This approved menu is locked. Open Print Studio to print the approved snapshot. Use the existing amendment workflow to make changes.');
  if(current.locked)return open(async()=>{
   assertCurrent(await loadPrintEvent(call,id));
   const r=await call('/api/ops/menu-summary-export/'+encodeURIComponent(id)+'/print-review?sheetRevision='+revision+'&menuRevision='+menuRevision);
   if(!active()||r?.sheetRevision!==revision||r?.menuRevision!==menuRevision||r?.printReviewOnly!==true)throw Error('Approved menu changed. Select the event again.');
   const [logos,art]=await Promise.all([loadLogoImages(call,id,r.savedDraft),loadArtworkImages(call,id,r.savedDraft)]);
   if(!active())throw Error('Event selection changed.');
-  return Object.keys(logos).length||Object.keys(art).length?{...r,...logos,...art}:r;
+  return Object.keys(logos).length||Object.keys(art).length||Object.keys(printSelection).length?{...r,...logos,...art,...printSelection}:r;
  },w,null,{mount,printReviewOnly:true,printStudio:true});
  let expected=menuRevision;
  return open(async()=>{
   const next=await loadPrintEvent(call,id);assertCurrent(next);current=next;
   const [logos,art]=await Promise.all([loadLogoImages(call,id,current.base),loadArtworkImages(call,id,current.base)]);
   if(!active())throw Error('Event selection changed.');
-  return {...current.base,savedDraft:current.base,draftRevision:expected,printStudio:true,workingPrintReady:current.workingPrintReady,approvalStatus:current.approvalStatus,hostWelcomeNote:current.hostWelcomeNote,...logos,...art};
- },w,async(input,expectedRevision)=>{
+  return {...current.base,savedDraft:current.base,draftRevision:expected,printStudio:true,workingPrintReady:current.workingPrintReady,approvalStatus:current.approvalStatus,hostWelcomeNote:current.hostWelcomeNote,...logos,...art,...printSelection};
+ },w,workspaceMode==='print'?null:async(input,expectedRevision)=>{
   if(!active()||expectedRevision!==expected)throw Error('Saved menu changed. Select the event again.');
   const draft=await saveLogoChange(call,id,current.base,input,printPresentationDraft(current.base,input),revision,expectedRevision);
   if(w.location?.origin!=='http://127.0.0.1:8787')await saveArtworkChanges(call,id,current.base,draft,revision,expectedRevision);
   const result=await call(savedPath(id),'POST',{sourceRevision:revision,expectedRevision,draft});
   if(!result?.ok||result.sourceRevision!==revision||result.revision!==expected+1)throw Error(result?.error||'Print design save failed.');
   current.base=draft;expected=result.revision;return {...result,coupleLogoRef:Object.values(draft.designs).find(d=>d.coupleLogoRef)?.coupleLogoRef||'',artworkRefs:Object.fromEntries(AI_ART_FORMATS.map(f=>[f,draft.designs[f]?.aiBorderRef||'']))};
- },{mount,printStudio:true,generateArtwork:async(prompt,format,expectedRevision)=>{
+ },{mount,printStudio:true,workspaceMode,generateArtwork:workspaceMode==='print'?null:async(prompt,format,expectedRevision)=>{
   if(!active()||expectedRevision!==expected||!AI_ART_FORMATS.includes(format))throw Error('Saved menu changed. Reopen Print Studio.');
   const latest=await loadPrintEvent(call,id);if(latest.locked||latest.revision!==revision||latest.menuRevision!==expected)throw Error('Saved menu changed. Reopen Print Studio.');
   const result=await call('/api/ops/menu/ai-artwork?eventId='+encodeURIComponent(id),'POST',{prompt,format,sourceRevision:revision,expectedRevision});
   if(!result?.ok||typeof result.image!=='string'||!result.image.startsWith('data:image/jpeg;base64,')||result.image.length>3500030)throw Error('AI artwork unavailable.');return result.image;
  }});
 }
-export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
- const d=w.document,host=$('ops-event-print-workspace');
+export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly=false}){
+ const d=w.document,host=$(designOnly?'ops-menu-design-workspace':'ops-event-print-workspace');
  const el=(tag,label)=>{const n=d.createElement(tag);if(label!==undefined)n.textContent=label;return n;};
- const heading=el('h2','Print Studio'),hint=el('p','Choose a saved event, then select a service format. Current designs remain editable after approval; the approved service snapshot is retained separately.');hint.className='po-hint';
+ const heading=el('h2',designOnly?'Event Styling & Graphics':'Print Studio'),hint=el('p',designOnly?'Select an event to edit its saved menu designs and print assignments. Print finished documents in Print Studio.':'Select an event to preview and print saved documents. Edit designs in Menu Studio.');hint.className='po-hint';
  const search=el('input');search.type='search';search.placeholder='Search event no, date or venue';search.setAttribute('aria-label','Search events');
  const select=el('select');select.setAttribute('aria-label','Select event for Print Studio');
- const reload=el('button','Refresh events'),open=el('button','Open Styling & Graphics / Menu & Label Printing'),repair=el('button','Go to Event Sheet');for(const b of [reload,open,repair])b.type='button';
+ const reload=el('button','Refresh events'),open=el('button',designOnly?'Open Styling & Graphics':'Edit menu design in Menu Studio'),repair=el('button','Go to Event Sheet');for(const b of [reload,open,repair])b.type='button';
  const bar=el('div');bar.className='ops-work-actions';bar.append(search,select,reload,open,repair);
  const status=el('p');status.setAttribute('role','status');const mount=el('div');mount.dataset.opsPrintEditor='';
+ const queue=el('section');queue.className='ops-work-panel';queue.hidden=true;
+ const queueLayout=el('div');queueLayout.className='event-print-queue-layout';
+ const queueList=el('div'),previewPane=el('div');queueList.className='event-print-queue-list';previewPane.className='event-print-queue-preview';
+ const previewTitle=el('h3','Document preview'),preview=el('iframe');preview.title='Saved event document preview';preview.setAttribute('sandbox','');preview.className='event-print-preview-frame';
+ previewPane.append(previewTitle,preview);queueLayout.append(queueList,previewPane);
+ const queueStatus=el('p');queueStatus.setAttribute('role','status');const actions=el('div');actions.className='ops-work-actions';
+ const batch=el('button','Prepare selected documents');batch.type='button';batch.disabled=true;const nextMenu=el('button','Open next menu format');nextMenu.type='button';nextMenu.hidden=true;const cancelBatch=el('button','Clear batch');cancelBatch.type='button';cancelBatch.hidden=true;actions.append(batch,nextMenu,cancelBatch,queueStatus);
+ queue.append(queueLayout,actions);
+ let queueEpoch=0,queueRevision=0,queueId='',queueRows=[],menuBatch=[],batchRunning=false;
+ function clearMenuBatch(){menuBatch=[];nextMenu.hidden=cancelBatch.hidden=true;}
+ function updateMenuBatch(){nextMenu.hidden=!menuBatch.length;cancelBatch.hidden=!menuBatch.length;nextMenu.textContent=menuBatch.length?'Open next: '+menuBatch[0].doc.title+' ('+menuBatch.length+' remaining)':'Open next menu format';}
+ function clearQueue(){clearMenuBatch();queueEpoch++;queueRevision=0;queueId='';queueRows=[];queue.hidden=true;queueList.replaceChildren();preview.removeAttribute('srcdoc');batch.disabled=true;}
+ function updateQueue(){batch.disabled=batchRunning||!queueRows.some(r=>r.checked.checked);queueStatus.textContent=queueRows.filter(r=>r.checked.checked).length+' documents selected';}
+ function showDocument(doc){previewTitle.textContent=doc.title;preview.srcdoc=doc.markup.replace(/<button id="print-(?:event-sheet|seating)">[^<]*<\/button>/g,'');}
+ async function loadQueue(){
+  clearQueue();const id=select.value,token=queueEpoch;if(!id||!active()||designOnly)return;
+  try{const data=await readQueueDocuments(call,id,can(getProfile(),'orders')&&can(getProfile(),'word'));if(!active()||token!==queueEpoch||select.value!==id)return;
+   queueId=id;queueRevision=data.revision;queue.hidden=false;queueList.append(el('h3','Event documents'));
+   const head=el('div','Document / Print Qty');head.className='event-print-queue-heading';queueList.append(head);
+   let supplierHeading=false;
+   for(const doc of data.docs){if(doc.kind==='supplier'&&!supplierHeading){queueList.append(el('h3','Supplier Purchase Orders'));supplierHeading=true;}const row=el('div');row.className='event-print-queue-row';const checked=el('input');checked.type='checkbox';checked.setAttribute('aria-label','Select '+doc.title);const label=el('button',doc.title);label.type='button';label.className='secondary';const qty=el('input');qty.type='number';qty.min='1';qty.max='100';qty.step='1';qty.value='1';qty.setAttribute('aria-label',doc.title+' print quantity');row.append(checked,label,qty);queueList.append(row);queueRows.push({doc,checked,qty});checked.onchange=updateQueue;label.onclick=()=>showDocument(doc);}
+   if(!data.docs.some(x=>x.id==='floor'))queueList.append(el('small','Floor Plan — no saved layout.'));
+   if(can(getProfile(),'orders')&&can(getProfile(),'word')){if(!supplierHeading)queueList.append(el('h3','Supplier Purchase Orders'),el('small','No available saved external supplier POs.'));for(const note of data.supplierNotes||[])queueList.append(el('small',note));}
+   showDocument(data.docs[0]);updateQueue();
+   const menus=el('section');menus.className='event-print-menu-list';menus.append(el('h3','Menu Cards & Labels'));queueList.append(menus);
+   try{
+    const current=await loadPrintEvent(call,id);
+    let formatIds=[];
+    if(current.locked){const review=await call('/api/ops/menu-summary-export/'+encodeURIComponent(id)+'/print-review?sheetRevision='+current.revision+'&menuRevision='+current.menuRevision);formatIds=(review.manifest?.formats||[]).filter(f=>f.dishes>0).map(f=>f.id);}
+    else{const snapshot=current.base.snapshot;formatIds=FORMATS.filter(f=>snapshot.items.some(item=>{const meal=snapshot.sessions.find(s=>s.id===item.sessionId);return meal&&allowedDraftFormats(meal,item.menuCourse).includes(f)&&(!Array.isArray(item.draftPrintFormats)||item.draftPrintFormats.includes(f));}));}
+    if(!active()||token!==queueEpoch||select.value!==id)return;
+    const labels={'half-a4':'Table Menu Card','a4':'A4 Menu','a4-live':'Live Station A4','a6-grid':'A6 Tags','a8-grid':'A8 Tags','foldtags-grid':'Fold Tags','canape-grid':'Canapé Labels'};
+    for(const format of ['half-a4','a4','a4-live','a6-grid','a8-grid','foldtags-grid','canape-grid'].filter(f=>formatIds.includes(f))){
+     const row=el('div');row.className='event-print-queue-row';const checked=el('input');checked.type='checkbox';checked.setAttribute('aria-label','Select '+labels[format]);const b=el('button',labels[format]);b.type='button';b.className='secondary';const qty=el('input');qty.type='number';qty.min='1';qty.max='100';qty.step='1';qty.value='1';qty.setAttribute('aria-label',labels[format]+' print quantity');row.append(checked,b,qty);menus.append(row);queueRows.push({doc:{id:'menu:'+format,title:labels[format],kind:'menu',format,revision:current.revision,menuRevision:current.menuRevision,locked:current.locked},checked,qty});checked.onchange=updateQueue;
+     b.onclick=()=>{try{const n=printQueueCopies(qty.value);void launch(format,n);}catch(e){queueStatus.textContent=e.message;}};
+    }
+    if(!formatIds.length)menus.append(el('small','No printable formats assigned.'));
+    else menus.append(el('small','Select formats for the batch, or click a name to open its preview. Menu formats use separate print dialogs to preserve paper and tray settings.'));updateQueue();
+   }catch(e){if(token===queueEpoch&&active())menus.append(el('small',e.message));}
+  }catch(e){if(token===queueEpoch&&active()){queue.hidden=false;queueList.append(el('p',e.message));queueStatus.textContent='Save or review the Event Sheet before printing.';}}
+ }
+ cancelBatch.onclick=()=>{clearMenuBatch();queueStatus.textContent='Remaining menu batch cleared.';};
+ nextMenu.onclick=async()=>{
+  if(batchRunning||!active()||queueId!==select.value||!menuBatch.length||!close())return;
+  const item=menuBatch[0],id=queueId,token=queueEpoch;batchRunning=true;nextMenu.disabled=true;updateQueue();
+  try{const current=await loadPrintEvent(call,id);if(!active()||token!==queueEpoch||queueId!==id||current.revision!==item.doc.revision||current.menuRevision!==item.doc.menuRevision||current.locked!==item.doc.locked)throw Error('Saved menu changed. Refresh the event and prepare the batch again.');
+   const opened=await launch(item.doc.format,item.copies);
+   if(opened&&token===queueEpoch){menuBatch.shift();updateMenuBatch();queueStatus.textContent=menuBatch.length?'Preview opened. Print or save PDF, close the preview, then open the next menu format.':'Last menu preview opened. Complete printing in the native dialog.';}
+  }catch(e){clearMenuBatch();queueStatus.textContent=e.message;}finally{batchRunning=false;nextMenu.disabled=false;if(token===queueEpoch)updateQueue();}
+ };
+ batch.onclick=async()=>{
+  if(batchRunning||!active()||queueId!==select.value||!close())return;
+  const chosen=queueRows.filter(r=>r.checked.checked);if(!chosen.length)return;
+  const token=queueEpoch,id=queueId,revision=queueRevision;let popup=null;
+  try{
+   const entries=chosen.map(r=>({doc:r.doc,copies:printQueueCopies(r.qty.value)}));
+   const operational=entries.filter(r=>r.doc.kind!=='menu'),menus=entries.filter(r=>r.doc.kind==='menu');
+   if(operational.length){popup=w.open('','_blank');if(!popup)throw Error('Allow pop-ups to open the combined document preview.');popup.opener=null;}
+   clearMenuBatch();batchRunning=true;updateQueue();
+   const fresh=await readQueueDocuments(call,id,can(getProfile(),'orders')&&can(getProfile(),'word'));
+   if(!active()||token!==queueEpoch||select.value!==id||fresh.revision!==revision)throw Error('Event selection or saved revision changed. Reload before printing.');
+   for(const item of operational){const doc=fresh.docs.find(x=>x.id===item.doc.id);if(!doc||doc.markup!==item.doc.markup||JSON.stringify(doc.word)!==JSON.stringify(item.doc.word))throw Error('Selected document changed. Reload before printing.');}
+   if(menus.length){const current=await loadPrintEvent(call,id);if(!active()||token!==queueEpoch||menus.some(x=>current.revision!==x.doc.revision||current.menuRevision!==x.doc.menuRevision||current.locked!==x.doc.locked))throw Error('Saved menu changed. Refresh the event and prepare the batch again.');}
+   if(popup){
+    if(operational.length===1){const {doc,copies}=operational[0];installDocumentToolbar(popup,repeatSavedDocument(doc.markup,copies),{seating:doc.seating,supplier:doc.kind==='supplier',word:doc.kind!=='supplier',downloadWord:doc.word&&doc.kind==='supplier'?async()=>{const profile=getProfile();if(!active()||!can(profile,'word')||!can(profile,'orders'))throw Error('Sign in with purchase order access again.');const response=await w.fetch(doc.word.path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':profile?.csrf||''},body:JSON.stringify(doc.word.fields)});if(!response.ok||!String(response.headers.get('Content-Type')).includes('wordprocessingml.document'))throw Error('Supplier Word export unavailable. Review the saved order.');const blob=await response.blob();const filename=/filename="([^"]+\.docx)"/.exec(response.headers.get('Content-Disposition')||'')?.[1]||doc.title+'.docx';return {blob,filename};}:null});}
+    else installDocumentToolbar(popup,combinedOperationalPrint(operational),{word:false,logo:false});
+   }
+   menuBatch=menus;updateMenuBatch();queueStatus.textContent=(operational.length?'Event/PO print preview prepared. Print or save PDF there. ':'')+(menus.length?'Use Open next to review and print each selected menu format.':'');
+  }catch(e){popup?.close();clearMenuBatch();queueStatus.textContent=e.message;}finally{batchRunning=false;if(token===queueEpoch)batch.disabled=!queueRows.some(r=>r.checked.checked);}
+ };
+
  const temporary=el('details');temporary.append(el('summary','Temporary menus · no Planning event'));
  const temporaryList=el('select'),tempTitle=el('input'),tempFormat=el('select'),tempSearch=el('input'),tempDish=el('select'),tempCourse=el('select'),tempStatus=el('p');
  tempTitle.placeholder='Menu title';tempTitle.maxLength=180;tempTitle.setAttribute('aria-label','Temporary menu title');temporaryList.setAttribute('aria-label','Saved temporary menus');tempSearch.placeholder='Find first dish';tempSearch.type='search';tempDish.setAttribute('aria-label','First menu dish');tempCourse.setAttribute('aria-label','Course');tempFormat.setAttribute('aria-label','Service format');
@@ -199,7 +309,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
  const tempControls=el('div');tempControls.className='ops-work-actions';tempControls.append(temporaryList,tempLoad,tempEdit,tempPrint);
  const tempFields=el('div');tempFields.className='ops-work-fields';tempFields.append(tempTitle,tempFormat,tempCourse,tempSearch,tempDish,tempNew);
  temporary.append(tempControls,tempFields,tempStatus);
- host.append(heading,hint,bar,status,temporary,mount);
+ host.append(heading,hint,bar,status);if(designOnly)host.append(temporary);else host.append(queue);host.append(mount);
  const tempPath='/api/ops/menu/temporary';
  let tempCatalog=null,tempBusy=false;
  function tempCourses(){tempCourse.replaceChildren(...basicCourses(tempFormat.value).map(c=>{const o=el('option',c);o.value=c;return o;}));}
@@ -233,11 +343,11 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window}){
  };
  tempEdit.onclick=()=>tempOpen(false);tempPrint.onclick=()=>tempOpen(true);
  let events=[],epoch=0,busy=false;
- const active=()=>linkedMenuAccess(getProfile(),can,w.location.origin)&&!host.hidden;
+ const active=()=>linkedMenuAccess(getProfile(),can,w.location.origin)&&!host.hidden&&!host.closest('#menu-workspace')?.hidden;
  function close(){const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return false;closer.click();if(mount.firstElementChild)return false;}return true;}
  function options(){const id=select.value;select.replaceChildren(el('option','Choose event…'));select.options[0].value='';for(const e of filterMenuEvents(events,search.value)){const opt=el('option',[e.no,e.date,e.venue,e.title].filter(Boolean).join(' · '));opt.value=e.id;select.append(opt);}select.value=[...select.options].some(o=>o.value===id)?id:'';open.disabled=!select.value;}
- async function refresh(requestedId=''){if(!close())return;tempCatalog=null;temporaryList.replaceChildren();tempDish.replaceChildren();temporary.open=false;tempTitle.value='';tempSearch.value='';const token=++epoch;events=[];search.value='';options();status.textContent='Loading assigned events…';if(!active())return;try{const r=await call('/api/ops/events');if(token!==epoch||!active())return;events=r.events||[];options();if(typeof requestedId==='string'&&requestedId){if(!events.some(e=>e.id===requestedId))throw Error('Requested event unavailable or not assigned.');select.value=requestedId;mount.dataset.eventId=requestedId;open.disabled=false;status.textContent='Opening the selected event’s Print Studio…';await launch();}else status.textContent=events.length?'Select an event to open the original styling controls.':'No assigned events found.';}catch(e){if(token===epoch)status.textContent=e.message;}}
- async function launch(){if(busy||!active()||!select.value||!close())return;const id=select.value,token=++epoch;busy=true;for(const n of [search,select,reload,open])n.disabled=true;status.textContent='Loading saved menu and design…';try{await launchEventPrint({call,id,w,mount,active:()=>active()&&epoch===token&&select.value===id});if(epoch===token)status.textContent='Current menu loaded. Styling and print assignments are editable; historical service snapshots remain unchanged.';}catch(e){if(epoch===token)status.textContent=e.message;}finally{busy=false;for(const n of [search,select,reload])n.disabled=false;open.disabled=!select.value;}}
- search.addEventListener('input',()=>{if(!close()){search.value='';return;}epoch++;options();});select.addEventListener('change',()=>{if(!close()){select.value=mount.dataset.eventId||'';return;}mount.dataset.eventId=select.value;open.disabled=!select.value;if(select.value)void launch();});reload.addEventListener('click',refresh);open.addEventListener('click',launch);repair.addEventListener('click',()=>{if(close())$('open-ops-event-sheet').click();});
+ async function refresh(requestedId=''){if(!close())return;clearQueue();tempCatalog=null;temporaryList.replaceChildren();tempDish.replaceChildren();temporary.open=false;tempTitle.value='';tempSearch.value='';const token=++epoch;events=[];search.value='';options();status.textContent='Loading assigned events…';if(!active())return;try{const r=await call('/api/ops/events');if(token!==epoch||!active())return;events=r.events||[];options();if(typeof requestedId==='string'&&requestedId){if(!events.some(e=>e.id===requestedId))throw Error('Requested event unavailable or not assigned.');select.value=requestedId;mount.dataset.eventId=requestedId;open.disabled=false;status.textContent=designOnly?'Open Styling & Graphics to edit this saved menu.':'Select a document to print.';if(!designOnly)await loadQueue();}else status.textContent=events.length?(designOnly?'Select an event to edit its design.':'Select an event to view its saved documents.'):'No assigned events found.';}catch(e){if(token===epoch)status.textContent=e.message;}}
+ async function launch(initialFormat='',initialCopies=1){if(busy||!active()||!select.value||!close())return;const id=select.value,token=++epoch;busy=true;for(const n of [search,select,reload,open])n.disabled=true;status.textContent='Loading saved menu and design…';try{await launchEventPrint({call,id,w,mount,initialFormat,initialCopies,workspaceMode:designOnly?'style':'print',active:()=>active()&&epoch===token&&select.value===id});if(epoch===token){status.textContent=designOnly?'Current menu design loaded. Historical service snapshots remain unchanged.':'Saved menu print preview loaded. Edit designs in Menu Studio.';return true;}}catch(e){if(epoch===token)status.textContent=e.message;}finally{busy=false;for(const n of [search,select,reload])n.disabled=false;open.disabled=!select.value;}}
+ search.addEventListener('input',()=>{if(!close()){search.value='';return;}epoch++;options();clearQueue();});select.addEventListener('change',()=>{if(!close()){select.value=mount.dataset.eventId||'';return;}mount.dataset.eventId=select.value;open.disabled=!select.value;if(select.value)void loadQueue();else clearQueue();});reload.addEventListener('click',()=>refresh(select.value));open.addEventListener('click',()=>{if(designOnly)void launch();else if(select.value&&close()){const target=$('open-menu-studio');if(target&&!target.hidden){target.dataset.requestedEventId=select.value;target.click();}}});repair.addEventListener('click',()=>{if(close())$('open-ops-event-sheet').click();});
  return {open:refresh};
 }

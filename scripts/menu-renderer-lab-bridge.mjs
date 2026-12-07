@@ -9,7 +9,7 @@ const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-outp
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
 let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
 let hostWelcomeNote=null;
-let printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false,workingPrintReady=false,clientPreview=false;
+let workspaceMode='',printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false,workingPrintReady=false,clientPreview=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
 const saveButton=$('lab-save-draft'),saveStatus=$('lab-save-status');
 const saveMealButton=document.createElement('button');saveMealButton.type='button';saveMealButton.textContent='Save selected meal only';saveMealButton.hidden=true;saveButton.after(saveMealButton);
@@ -154,6 +154,7 @@ const workBuild=button('Build Menu'),workSummary=button('Allergen Summary'),work
 let workView='build',lastFormat='a4';
 function workSelect(view){
  if(!active||linkedRevision===null)return;
+ if(workspaceMode==='style'&&view!=='style'||workspaceMode==='print'&&view!=='print')return;
  if(printStudio&&!['style','print'].includes(view))return;
  if(menuBuildOnly&&!['build','summary'].includes(view))return;
  workView=view;editing=view!=='summary';
@@ -162,7 +163,7 @@ function workSelect(view){
  if(view==='build'){editor.scrollTop=0;if(mealReady(baseMeal()))dishSearch.focus();else setupButton.focus();}
 }
 for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.addEventListener('click',()=>workSelect(view));
-function syncWorkTabs(){workTabs.hidden=linkedRevision===null;workBuild.hidden=workSummary.hidden=printStudio;workStyle.hidden=workPrint.hidden=menuBuildOnly;for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.setAttribute('aria-pressed',String(workView===view));}
+function syncWorkTabs(){workTabs.hidden=linkedRevision===null||workspaceMode==='style'||workspaceMode==='print';workBuild.hidden=workSummary.hidden=printStudio;workStyle.hidden=workPrint.hidden=menuBuildOnly;for(const [b,view] of [[workBuild,'build'],[workSummary,'summary'],[workStyle,'style'],[workPrint,'print']])b.setAttribute('aria-pressed',String(workView===view));}
 
 // Compact meal, buffet station and print planning controls. No native modal
 // prompts are needed in the isolated frame.
@@ -248,7 +249,7 @@ function showEditors(){
  printFields.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','half-a4'].includes(selector.value);
  dateLabel.hidden=selector.value!=='half-a4';dateToggle.checked=state.designs['half-a4']?.showEventDate!==false;welcomeLabel.hidden=welcomeReset.hidden=selector.value!=='half-a4';welcomeInput.value=state.designs['half-a4']?.printWelcomeOverride?state.designs['half-a4'].clientWelcomeMessage||'':hostWelcomeNote??state.designs['half-a4']?.clientWelcomeMessage??'';
  if(clientPreview){editor.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
- if(printReviewOnly){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
+ if(printReviewOnly||workspaceMode==='print'){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
  const isSummary=selector.value==='summary';
  editor.hidden=!editing;workspace.dataset.editing=editing?'yes':'no';syncWorkTabs();
  const printPanel=printStudio&&workView==='print';workspace.dataset.studioView=printStudio?(printPanel?'print':'style'):'';canvasTools.hidden=!printStudio||isSummary;themeRail.hidden=!printStudio||printPanel||isSummary;
@@ -375,12 +376,18 @@ window.print=()=>{status.textContent='Printing disabled in local QA preview.';};
 let proofReview=null,proofPending='',proofVerified='',proofExpires=0;
 const proofButton=document.createElement('button');proofButton.type='button';proofButton.id='lab-print-selected';proofButton.hidden=true;proofButton.textContent='Verify staging print proof';saveStatus.after(proofButton);
 const proofNote=document.createElement('span');proofNote.hidden=true;saveStatus.after(proofNote);
+const formatCopies=new Map(),copyField=document.createElement('label'),copyInput=document.createElement('input');copyField.hidden=true;copyField.className='lab-action-row';copyField.append(document.createTextNode('Print Qty '),copyInput);copyInput.type='number';copyInput.min='1';copyInput.max='100';copyInput.step='1';copyInput.value='1';copyInput.setAttribute('aria-label','Complete format copies');copyInput.style.width='64px';proofButton.before(copyField);
+copyInput.addEventListener('input',()=>formatCopies.set(selector.value,copyInput.value));
+function repeatPrintSheets(root,sheets){
+ const n=Number(formatCopies.get(selector.value)??'1');if(!Number.isInteger(n)||n<1||n>100)throw Error('Enter a whole print quantity from 1 to 100.');if(n*sheets.length>500)throw Error('Print up to 500 pages in a batch. Reduce Print Qty.');
+ for(let i=1;i<n;i++)for(const sheet of sheets)root.append(sheet.cloneNode(true));
+}
 const formatActions=document.createElement('div');formatActions.className='lab-format-actions';formatActions.hidden=true;formatActions.setAttribute('aria-label','Print menu formats');proofNote.after(formatActions);
 const draftProofEnabled=()=>draftProof&&printStudio&&!printReviewOnly&&productionPrintAllowed(new URL(location.href).origin,true)&&new URLSearchParams(location.search).get('draft-proof')==='1';
 const currentFormatHasDishes=()=>selector.value!=='summary'&&(state.formatMenus?.[selector.value]||[]).length>0;
 const selectedFormatName=()=>selector.selectedOptions[0]?.textContent||'selected format';
 function showFormatActions(){
- formatActions.hidden=!printStudio;if(!printStudio)return;
+ formatActions.hidden=!printStudio||workspaceMode==='style';if(formatActions.hidden)return;
  formatActions.replaceChildren();
  const label=document.createElement('strong');label.textContent='Menu print formats';formatActions.append(label);
  for(const option of selector.options){
@@ -395,8 +402,9 @@ const servicePrint=()=>productionPrintAllowed(new URL(location.href).origin,prin
 const proofEnabled=()=>servicePrint()||stagingProofAllowed(new URL(location.href).origin,printReviewOnly)&&new URLSearchParams(location.search).get('staging-proof')==='1';
 function resetProof(){proofPending='';proofVerified='';proofExpires=0;proofButton.disabled=false;proofButton.textContent=servicePrint()?'Verify approved service print':'Verify staging print proof';}
 function proofControls(){
+ if(workspaceMode==='style'){proofButton.hidden=proofNote.hidden=copyField.hidden=formatActions.hidden=true;return;}
  const entry=proofFormatEntry(proofReview,selector.value),enabled=proofEnabled(),draft=draftProofEnabled();
- proofButton.hidden=!printStudio&&!enabled;proofNote.hidden=!printStudio&&!enabled;showFormatActions();
+ proofButton.hidden=!printStudio&&!enabled;proofNote.hidden=!printStudio&&!enabled;copyField.hidden=!(draft||enabled)||selector.value==='summary';copyInput.value=formatCopies.get(selector.value)??'1';showFormatActions();
  proofButton.disabled=draft?!currentFormatHasDishes():!enabled||!entry||!!proofPending;
  if(draft){proofButton.textContent='Print '+selectedFormatName()+(workingPrintReady?' / Save PDF':' — draft proof / PDF');proofNote.textContent=workingPrintReady?'Current menu print. Operational handover approval remains separate.':'Watermarked DRAFT — NOT FOR SERVICE. Clean working-menu printing is not enabled in this deployment.';}
  else if(!enabled){proofButton.textContent='Print '+selectedFormatName()+' (unavailable)';proofNote.textContent='Printing is not enabled in this environment.';}
@@ -416,7 +424,7 @@ function printDraftProof(){
   if(!workingPrintReady)for(const node of [...sheets,...cards]){
    const stamp=document.createElement('span');stamp.className='lab-proof-stamp';stamp.textContent='DRAFT — NOT FOR SERVICE';node.style.position='relative';node.append(stamp);
   }
-  readOnly(root);proofButton.disabled=true;window.addEventListener('afterprint',cleanup,{once:true});nativeProofPrint();
+  repeatPrintSheets(root,sheets);readOnly(root);proofButton.disabled=true;window.addEventListener('afterprint',cleanup,{once:true});nativeProofPrint();
  }catch(e){cleanup();throw e;}
 }
 function printStagingProof(){
@@ -436,7 +444,7 @@ function printStagingProof(){
   const cards=tags[fmt]?[...root.querySelectorAll(tags[fmt])]:[];
   if(entry.tagCopies!==null&&cards.length!==entry.tagCopies)throw Error('Original tag count differs from the approved manifest.');
   if(!servicePrint())for(const node of [...sheets,...cards]){const stamp=document.createElement('span');stamp.className='lab-proof-stamp';stamp.textContent='STAGING PROOF — NOT FOR SERVICE';node.style.position='relative';node.append(stamp);}
-  readOnly(root);resetProof();proofButton.disabled=true;window.addEventListener('afterprint',cleanup,{once:true});nativeProofPrint();
+  repeatPrintSheets(root,sheets);readOnly(root);resetProof();proofButton.disabled=true;window.addEventListener('afterprint',cleanup,{once:true});nativeProofPrint();
  }catch(e){cleanup();throw e;}
 }
 
@@ -446,7 +454,7 @@ document.addEventListener('submit',e=>e.preventDefault(),true);
 function readOnly(target){for(const el of target.querySelectorAll('[contenteditable]'))el.setAttribute('contenteditable','false');target.inert=true;}
 // Native renderer nodes are regenerated after every style change. Reapply the same
 // narrow editing policy every time, including after the original event handlers.
-const canEditCanvas=()=>printStudio&&editing&&!printReviewOnly&&(linkedRevision!==null||draftProof)&&selector.value!=='summary';
+const canEditCanvas=()=>workspaceMode!=='print'&&printStudio&&editing&&!printReviewOnly&&(linkedRevision!==null||draftProof)&&selector.value!=='summary';
 function enableDraftCanvas(){
  if(!canEditCanvas()){readOnly(paper);return;}
  paper.inert=false;
@@ -523,7 +531,8 @@ if(peer&&validNonce(nonce)){
   window.removeEventListener('message',receive);
   history.replaceState(null,'',location.pathname+location.search);
   try{
-   const envelope=e.data.draft;
+   const envelope=e.data.draft;workspaceMode=['style','print'].includes(envelope?.workspaceMode)?envelope.workspaceMode:'';
+   const initialFormat=typeof envelope?.initialPrintFormat==='string'&&[...selector.options].some(o=>o.value===envelope.initialPrintFormat&&o.value!=='summary')?envelope.initialPrintFormat:'';if(initialFormat&&Number.isInteger(envelope.initialPrintCopies)&&envelope.initialPrintCopies>=1&&envelope.initialPrintCopies<=100)formatCopies.set(initialFormat,String(envelope.initialPrintCopies));
    const saved=envelope?.savedDraft;hostWelcomeNote=typeof envelope?.hostWelcomeNote==='string'?envelope.hostWelcomeNote:null;
    clientPreview=envelope?.clientPreview===true;
    summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;workspace.toggleAttribute('data-menu-build-only',menuBuildOnly);draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;workingPrintReady=draftProof&&envelope?.workingPrintReady===true;document.body.classList.toggle('raga-clean-print-preview',workingPrintReady);
@@ -559,7 +568,7 @@ if(peer&&validNonce(nonce)){
     for(const f of envelope.manifest.formats){const row=document.createElement('p');row.textContent=f.name+': '+f.dishes+' dish(es)'+(f.tagCopies===null?'':' · '+f.tagCopies+' tag copies');manifest.append(row);}
     const missing=envelope.manifest.unassigned||[];if(missing.length){const info=document.createElement('p');info.textContent=missing.length+' dish(es) have no explicit print assignments. They will not appear in the original service format previews.';manifest.append(info);const detail=document.createElement('details');const sum=document.createElement('summary');sum.textContent='Review missing assignments';detail.append(sum);for(const item of missing){const row=document.createElement('p');row.textContent=[item.meal,item.course,item.dish,item.reason].join(' · ');detail.append(row);}manifest.append(detail);}
     saveStatus.after(manifest);proofReview=structuredClone(envelope);delete proofReview.printStudio;
-    if(printStudio){selector.querySelector('option[value="summary"]')?.remove();selector.value=envelope.manifest.formats.find(f=>f.dishes>0)?.id||'a4';if(!envelope.manifest.formats.some(f=>f.dishes>0)){const warning=document.createElement('p');warning.textContent='No saved service-format assignments. This final snapshot is locked; use a controlled amendment and reapprove before printing.';manifest.append(warning);}}
+    if(printStudio){selector.querySelector('option[value="summary"]')?.remove();selector.value=envelope.manifest.formats.find(f=>f.id===initialFormat&&f.dishes>0)?.id||envelope.manifest.formats.find(f=>f.dishes>0)?.id||'a4';if(!envelope.manifest.formats.some(f=>f.dishes>0)){const warning=document.createElement('p');warning.textContent='No saved service-format assignments. This final snapshot is locked; use a controlled amendment and reapprove before printing.';manifest.append(warning);}}
     else selector.value='summary';
     draw();proofControls();reply('rendered');return;
    }
@@ -583,13 +592,13 @@ if(peer&&validNonce(nonce)){
     const lockImages=()=>{for(const input of styleControls?.querySelectorAll('input[type=file]')||[]){input.disabled=true;const label=input.closest('label');if(label)label.hidden=true;}};
     lockImages();if(styleControls)new MutationObserver(lockImages).observe(styleControls,{childList:true,subtree:true});
     if(printStudio){
-     const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Print Studio · Styling & Graphics';
+     const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent=workspaceMode==='style'?'Menu Studio · Styling & Graphics':workspaceMode==='print'?'Print Studio · Saved menu preview':'Print Studio · Styling & Graphics';
      const formats=Array.from(selector.options).map(o=>o.value).filter(f=>f!=='summary');
      const eligible=f=>eventRecords.some(i=>{const m=eventSessions.find(x=>x.id===i.sessionId);return m&&ragaAllowedFormats(m,i.menuCourse).includes(f)&&(!Array.isArray(i.draftPrintFormats)||i.draftPrintFormats.includes(f));});
-     lastFormat=formats.find(eligible)||formats[0]||'a4';
+     lastFormat=formats.includes(initialFormat)&&eligible(initialFormat)?initialFormat:formats.find(eligible)||formats[0]||'a4';
      const summaryOption=Array.from(selector.options).find(o=>o.value==='summary');if(summaryOption)summaryOption.remove();
      saveButton.textContent='Save print design';saveStatus.textContent='Saved Event Sheet menu · styling and print assignments only';
-     workSelect('style');proofControls();
+     if(workspaceMode==='print'||initialFormat&&workspaceMode!=='style')workSelect('print');else workSelect('style');proofControls();
     }
    }
    reply('rendered');
@@ -613,7 +622,7 @@ if(peer&&validNonce(nonce)){
  });
  window.addEventListener('message',e=>{
   if(match(e,MAIN,peer,nonce,'saved')){
-   linkedRevision=e.data.result.revision;if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveNotice(saveStatus,{anchor:pendingMeal?saveMealButton:saveButton});if(pendingMeal)saveStatus.textContent='Other meal edits remain unsaved.';pendingMeal='';
+   linkedRevision=e.data.result.revision;if(Number.isSafeInteger(e.data.result.sourceRevision)&&e.data.result.sourceRevision>=active.sourceRevision){active={...active,sourceRevision:e.data.result.sourceRevision};if(pendingDraft)pendingDraft.sourceRevision=active.sourceRevision;}if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveNotice(saveStatus,{anchor:pendingMeal?saveMealButton:saveButton});if(pendingMeal)saveStatus.textContent='Other meal edits remain unsaved.';pendingMeal='';
   }else if(match(e,MAIN,peer,nonce,'save-error')){pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;errorPopup('Save failed: '+e.data.message,saveStatus);}
  });
  aiGenerate.addEventListener('click',()=>{if(!stagingProofAllowed(new URL(location.href).origin,true)&&!productionPrintAllowed(new URL(location.href).origin,true)){artMessage.textContent='AI generation requires an enabled HTTPS deployment.';return;}if(!canEditCanvas()||!AI_ART_FORMATS.includes(selector.value)||aiPending||saveButton.disabled)return;const prompt=aiPrompt.value.trim();if(prompt.length<3){artMessage.textContent='Describe your theme first.';return;}aiPending=true;aiGenerate.disabled=true;saveButton.disabled=true;aiChoices.replaceChildren();artMessage.textContent='Generating artwork…';peer.postMessage({protocol:PROTOCOL,nonce,type:'ai-generate',prompt,format:selector.value,expectedRevision:linkedRevision},MAIN);});

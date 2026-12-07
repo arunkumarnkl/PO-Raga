@@ -23,15 +23,16 @@ const sessionCookie=token=>"ragasaan_session="+token+"; Path=/api; Secure; HttpO
 const hashDevice=async request=>{const t=deviceToken(request);return tokenPattern.test(t)?sha256Hex(t):null;};
 const record=(db,device,id)=>db.prepare("SELECT d.*,a.disabled,a.failures AS account_failures,a.generation FROM auth_pin_devices d JOIN auth_pin_accounts a ON a.user_id=d.user_id WHERE d.token_hash=? AND d.user_id=? AND d.expires_at>?").bind(device,id,clock()).first();
 async function eligibleRecord(db,r){if(!r||r.disabled||r.failures>=MAX||r.account_failures>=MAX)return null;const s=await identity(db,r.user_id);return pinEligible(s)&&await pinBinding(s)===r.binding?s:null;}
-export async function validatePinSession(db,session,env,token){
+export async function validatePinSession(db,session,env,token,request){
  // Legacy password tokens are exactly 43 characters; PIN tokens have a distinct prefix and length.
- if(!/^pin_[A-Za-z0-9_-]{43}$/.test(token))return true;
+ if(!token.startsWith('pin_')||token.length===43)return true;
+ if(!/^pin_[A-Za-z0-9_-]{43}$/.test(token))return false;
  if(!pinEnabled(env))return false;
  const marker=await db.prepare("SELECT * FROM auth_pin_sessions WHERE token_hash=?").bind(session.token_hash).first();
- if(!marker)return false;
+ if(!marker||!request||await hashDevice(request)!==marker.device_hash)return false;
  if(!pinEnabled(env)||!pinEligible(session)||await pinBinding(session)!==marker.binding)return false;
  const r=await record(db,marker.device_hash,marker.user_id);
- return !!r&&!r.disabled&&r.generation===marker.generation&&r.binding===marker.binding&&r.user_id===session.id;
+ return !!r&&!r.disabled&&r.failures<MAX&&r.account_failures<MAX&&r.generation===marker.generation&&r.binding===marker.binding&&r.user_id===session.id;
 }
 export async function pinRoute(request,env,session,h){
  const {json,fault,body,csrfOkay,rateKey,rateStatus,failLogin}=h,db=env.DB,path=new URL(request.url).pathname,method=request.method;

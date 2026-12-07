@@ -34,6 +34,7 @@ import {venueExternalPreviewDocument} from "./venue-external-handover.mjs";
 import {mergeSection,sectionModels,readSectionRows,progressForEvent,departmentScope} from "./event-section-progress.mjs";
 import {projectSharedTimings} from "./event-timing-model.mjs";
 import {saveDraftMealTiming} from "./event-timing-save.mjs";
+import {prepareItineraryMenuSync,prepareWholeSheetItinerarySync,itineraryMenuWrite} from "./itinerary-menu-sync.mjs";
 import {pendingTimingAlerts,recordTimingReview} from "./timing-revision-alerts.mjs";
 import {listEventReleases,readEventRelease} from "./event-release-history.mjs";
 import {readAmendment,saveAmendment} from "./event-amendment-draft.mjs";
@@ -1123,7 +1124,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(!await checkArtworkReferences(eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null,eventId,x.draft.designs))return fail("EVENT_ARTWORK_REFERENCE_INVALID",422);
    const event=await details(db,found.event);
    let result;
-   try{result=await writeMenuDraft(db,event,session.id,x.sourceRevision,x.expectedRevision,x.draft);}
+   try{result=await writeMenuDraft(db,event,session.id,x.sourceRevision,x.expectedRevision,x.draft,x.syncItinerary===true?{timingSheet:sheet,validateItinerary:validEventSheetLogistics}:undefined);}
    catch(e){if(/^(Invalid|Missing|Unsupported|Only an unapproved|MENU_DRAFT_TOO_LARGE)/.test(String(e.message)))return fail("INVALID_MENU_DRAFT");throw e;}
    return result.ok?reply(result):fail(result.error,409);
   }
@@ -1529,6 +1530,12 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   // Snapshot is server-generated; the 80 KB client-input limit still applies.
   if(JSON.stringify(payload).length>1150000||JSON.stringify(sheetData(payload)).length>80000)return fail("PRO_MENU_SNAPSHOT_TOO_LARGE",413);
   const rev=(prev?.revision||0)+1;
+  let timingSync=null;
+  if((x.sectionSave==="itinerary"||x.sectionSave===undefined&&JSON.stringify(previousData.itinerary||[])!==JSON.stringify(x.data.itinerary||[]))&&revised&&!approving&&status==="Draft"){
+   try{const prepare=x.sectionSave==="itinerary"?prepareItineraryMenuSync:prepareWholeSheetItinerarySync;timingSync=prepare({eventId:es[1],previous:prev,raw:previousRaw,next:x.data,row:await draftRow(db,es[1]),expectedMenuRevision:x.expectedMenuRevision});}
+   catch(e){if(e.message==="MENU_DRAFT_TOO_LARGE")return fail(e.message,413);if(e.message==="SAVE_ITINERARY_BEFORE_OTHER_CHANGES")return fail(e.message,409);return fail("MENU_DRAFT_REVISION_CONFLICT",409);}
+   if(timingSync)guard={sql:guard.sql+timingSync.guard.sql,args:[...guard.args,...timingSync.guard.args]};
+  }
   // A Final handover must be built from exactly the Planning snapshot being approved.
   if(status==="Final"){guard={sql:guard.sql+" AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)",args:[...guard.args,found.planningRevision]};}
   const write=db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) VALUES(?,?,?,?,?,?,?) "+
@@ -1539,11 +1546,12 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const prepared=await finalDepartmentStatements(db,{event:found.event,sheet:{event_id:es[1],revision:rev,status,payload:JSON.stringify(payload),planner_approved_at:1,client_approved_at:1},planningRevision:found.planningRevision,actor:session.id});
    [result]=await db.batch([write,...prepared.statements]);handover=prepared.summary;
   }else if(revised&&prev){
-   const rows=await readSectionRows(db,[es[1]]),old=await sectionModels(found.event,prev,rows.drafts.get(es[1]),[]),next=await sectionModels(found.event,{...prev,revision:rev,status,payload:JSON.stringify(payload),planner_approved_at:plannerApproved?1:null,client_approved_at:clientApproved?1:null},rows.drafts.get(es[1]),[]);
+   const rows=await readSectionRows(db,[es[1]]),old=await sectionModels(found.event,prev,rows.drafts.get(es[1]),[]),next=await sectionModels(found.event,{...prev,revision:rev,status,payload:JSON.stringify(payload),planner_approved_at:plannerApproved?1:null,client_approved_at:clientApproved?1:null},timingSync?.row||rows.drafts.get(es[1]),[]);
    const flatten=xs=>xs.flatMap(m=>m.units.length?m.units.map(u=>({id:u.key,hash:u.hash})):[m]);
    const nextKeys=flatten(next);const changed=flatten(old).filter(m=>nextKeys.find(n=>n.id===m.id)?.hash!==m.hash).map(m=>m.id);
    const guards=changed.map(section=>db.prepare("UPDATE ops_event_section_release SET state='review',updated_at=unixepoch() WHERE event_id=? AND section_id=? AND EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND payload=?)").bind(es[1],section,es[1],rev,JSON.stringify(payload)));
-   [result]=await db.batch([write,...guards]);
+   const timingWrites=timingSync?[itineraryMenuWrite(db,es[1],timingSync,rev,JSON.stringify(payload))]:[];
+   [result]=await db.batch([write,...timingWrites,...guards]);
   }else result=await write.run();
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
   await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status,...(x.clientApproved===true?{clientAcceptanceVerified:true,acceptedMaterialRevision:prev.revision}:{}),...(pin?{proMenuRevision:pin.revision,proMenuSourceRevision:pin.sourceRevision}:{})});

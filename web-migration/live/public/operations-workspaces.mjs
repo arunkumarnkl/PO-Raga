@@ -572,8 +572,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   out+='<section class="ops-work-panel"><h3>Meal sessions / serving information</h3>'+table(["Meal","Guests","Hall","Serving style"],rows)+'</section>';
   if(sheet?.status==="Final"){
    const dishRows=Array.isArray(menus)?menus.map(m=>'<tr><td>'+esc(m.session||"")+'</td><td>'+esc(m.course||"")+'</td><td>'+esc(m.time||"")+'</td><td>'+esc(m.servingType||"")+'</td><td>'+esc(Array.isArray(m.dishes)?m.dishes.join(", "):m.dishes||"")+'</td></tr>'):[];
-   out+='<section class="ops-work-panel"><h3>Confirmed Menu · Course-wise</h3>'+table(["Session","Course","Time","Serving","Dishes"],dishRows)+
-    (sheet.menuReview?.approvalStatus==="Final"?eventMenuSummaryMarkup(sheet.menuReview,sheet.revision,state.eventId):'<p>Legacy event: approved allergen snapshot unavailable. Verify against the approved Menu Studio record before service.</p>')+'</section>';
+   const approved=sheet.menuReview?.locked===true&&sheet.menuReview?.approvalStatus==="Final"&&eventMenuSummary(sheet.menuReview,sheet.revision).state==="draft";
+   out+='<section class="ops-work-panel"><h3>Confirmed Food Menu &amp; Allergens</h3>'+
+    (approved?eventMenuSummaryMarkup(sheet.menuReview,sheet.revision,state.eventId):table(["Session","Course","Time","Serving","Dishes"],dishRows)+'<p class="ops-warning">Legacy event: approved allergen snapshot unavailable. The source course list is not an allergen declaration. Verify against the approved Menu Studio record before service.</p>')+
+    (sheet.data?.specialRequests?'<h4>Chef / dietary instructions &amp; special requests</h4><p class="ops-kitchen-special-requests">'+esc(sheet.data.specialRequests)+'</p>':'')+'</section>';
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
   out+='<section class="ops-work-panel" data-current-allergen-controls data-allergen-department="Kitchen"></section>';
@@ -857,9 +859,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+'<div class="ops-work-actions"><button type="button" data-ops-action="queue-back">← All Event Sheets</button></div>'+tools()+eventBanner()+
    (state.sheet?.source&&sheet.status!=="Final"?reusePastEventSheet():"")+
    '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>'+
-   '<section class="ops-work-panel" data-event-print-options><h3>Print / Save PDF · Event Sheet versions</h3><div class="ops-work-actions">'+
-   [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
-   '<button type="button" data-ops-action="print-menu-formats">Menu / Label Print Studio</button></div><p class="ops-work-note">'+(sheet.revision>0?'Prints the saved revision. Save changes first. Operations preview is limited to overview and run sheet until final approval. Staffing handover requires both approvals.':'Save the Event Sheet to enable its PDF versions.')+'</p></section>';
+   '<section class="ops-work-panel" data-event-print-options><h3>Print Studio &amp; specialist handovers</h3><div class="ops-work-actions">'+
+   [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].filter(([kind])=>kind!=="planner"||document.getElementById("open-event-print-studio")?.hidden!==false).map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
+   '<button type="button" data-ops-action="print-menu-formats">Open Print Studio</button></div><p class="ops-work-note">'+(sheet.revision>0?'Prints the saved revision. Save changes first. Operations preview is limited to overview and run sheet until final approval. Staffing handover requires both approvals.':'Save the Event Sheet to enable its PDF versions.')+'</p></section>';
   if(sheet.revision>0)out+='<section class="ops-work-panel" data-current-allergen-controls></section>'+(state.sheet?.source?'<section class="ops-work-panel" data-menu-change-notification hidden></section>':"");
   const history=state.sheet?.source?.releaseHistory;
   if(history?.releases?.length){
@@ -1104,7 +1106,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(!id||!revision){region.innerHTML=eventMenuSummaryMarkup(null,0);return;}
   region.textContent="Loading saved Pro menu and allergen declarations…";
   try{
-   const result=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id)+"&working=1");
+   // Final Event Sheet and Kitchen must present the same pinned food menu, not a newer working amendment.
+   const final=state.sheet.sheet.status==="Final";
+   const result=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id)+(final?"":"&working=1"));
    if(!active())return;
    state.menuApprovalReview={id,revision,result};
    let display=result;
@@ -1215,7 +1219,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    // If the source panel could not be collapsed, retain every remaining field.
    for(const n of [...form.children])if(n.matches('section.ops-work-subpanel'))move(client,n);
    move(instructions,field('specialRequests')?.closest('label'));
-   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const preview=document.createElement('button');preview.type='button';preview.dataset.opsAction='print-event-sheet:planner';preview.textContent='Print saved preview';const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(preview,back);}
+   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const preview=document.createElement('button');preview.type='button';preview.dataset.opsAction=document.getElementById('open-event-print-studio')?.hidden===false?'print-menu-formats':'print-event-sheet:planner';preview.textContent=preview.dataset.opsAction==='print-menu-formats'?'Open Print Studio':'Print saved preview';const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(preview,back);}
    const title=document.createElement('div');title.className='ops-event-document-title';title.dataset.docPage='details';title.textContent='RAGASAAN · EVENT SHEET';
    const mainHeading=main.querySelector(':scope > h3');if(mainHeading)mainHeading.hidden=true;const mainNote=main.querySelector(':scope > p');if(mainNote)mainNote.hidden=true;
    form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,instructions,personal,client);
@@ -1240,7 +1244,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const dialog=document.createElement('dialog');dialog.className='ops-floor-studio-dialog';dialog.setAttribute('aria-label','Floor Plan Studio');
     const bar=document.createElement('header');const title=document.createElement('strong');title.textContent='Floor Plan Studio · '+(event()?.no||'Event');
     const close=document.createElement('button');close.type='button';close.textContent='Close studio';close.onclick=()=>{state.floorStudioOpen=false;dialog.close();};bar.append(title,close);
-    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan & Event Sheet draft';saveButton.formNoValidate=true;dialog.append(saveButton);}const printPlan=document.createElement('button');printPlan.type='button';printPlan.dataset.opsAction='seating-print-floor';printPlan.dataset.floorStudioPrint='';printPlan.textContent='Print saved Floor Plan (A4)';bar.append(printPlan);const studioStatus=document.createElement("p");studioStatus.dataset.floorStudioStatus="";studioStatus.setAttribute("role","status");studioStatus.setAttribute("aria-live","polite");dialog.insertBefore(studioStatus,editor);
+    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan & Event Sheet draft';saveButton.formNoValidate=true;dialog.append(saveButton);}const printPlan=document.createElement('button');printPlan.type='button';printPlan.dataset.opsAction='seating-print-floor';printPlan.dataset.floorStudioPrint='';printPlan.textContent=document.getElementById("open-event-print-studio")?.hidden===false?"Print Studio · Floor Plan":"Print saved Floor Plan (A4)";bar.append(printPlan);const studioStatus=document.createElement("p");studioStatus.dataset.floorStudioStatus="";studioStatus.setAttribute("role","status");studioStatus.setAttribute("aria-live","polite");dialog.insertBefore(studioStatus,editor);
     const open=document.createElement('button');open.type='button';open.textContent='Create / Edit Plan ↗';open.onclick=()=>{state.floorStudioOpen=true;dialog.showModal();};
     const note=document.createElement('p');note.textContent='Session-wise schematic layout. Existing table positions are retained when adding missing capacity. Save changes before printing.';
     dialog.addEventListener('cancel',()=>{state.floorStudioOpen=false;});floorContent.append(note,open,dialog);
@@ -1904,7 +1908,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    busy=true;autoSaving=true;if(status)saveNotice(status,{state:"Saving…",auto:true,anchor:form.querySelector("[data-ops-sync]")});
    const priorInert=form.inert;form.inert=true;
    try{
-    const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:sheet?.revision||0,sectionSave:section,data,plannerApproved:false,clientApproved:false});
+    const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:sheet?.revision||0,sectionSave:section,data,...(section==="itinerary"&&state.menuApprovalReview?.id===id&&state.menuApprovalReview?.revision===sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
     if(!active())return;
     const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
     state.sheet=fresh;
@@ -2127,13 +2131,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      // Release those saved snapshots without re-saving the legacy menu source.
      const save=!release||(!["food","drinks"].includes(section)&&state.sheet?.sheet?.status!=="Final");
      if(save){
-      const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,sectionSave:section,...(u0?{sessionSave:u0.session}:{}),data:readEventForm(form),plannerApproved:false,clientApproved:false});
+      const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,sectionSave:section,...(u0?{sessionSave:u0.session}:{}),data:readEventForm(form),...(section==="itinerary"&&state.menuApprovalReview?.id===id&&state.menuApprovalReview?.revision===state.sheet?.sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
       if(!active())return;
       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
       if(!active())return;
       state.sheet=fresh;state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
       await loadSectionProgress(root);
       if(!active())return;
+      if(section==="itinerary")void refreshInlineMenuSummary();
       if(!release){status("Section saved successfully · revision "+fresh.sheet.revision+". Other unsaved inputs remain on screen.");say("Section saved. Other unsaved inputs remain on screen.",true);return;}
       if(saved.revision!==fresh.sheet?.revision)throw Error("Saved revision changed. Review the section again.");
      }
@@ -2249,6 +2254,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     }catch(error){popup.close();throw error;}return;
    }
    if(a.startsWith("print-event-sheet:")){
+    if(a==="print-event-sheet:planner"){const control=document.getElementById("open-event-print-studio");if(control&&!control.hidden&&state.eventId){control.dataset.requestedEventId=state.eventId;control.click();return;}}
     const selectedEvent=event(),id=selectedEvent?.id,revision=state.sheet?.sheet?.revision;
     if(!id||!revision)throw Error("Save the Event Sheet first.");
     const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups to preview the Event Sheet.");popup.opener=null;
@@ -2274,6 +2280,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const sheet=state.sheet?.sheet;if(!sheet)throw Error("Save the Event Sheet first.");
     const form=host()?.querySelector('[data-ops-form="event"]');if(form?.querySelector("[data-seating-editor]")&&(JSON.stringify(readSeating(form))!==JSON.stringify(state.savedSeating||[])||JSON.stringify(readFloorFixtures(form))!==JSON.stringify(state.savedFloorFixtures||[])))throw Error("Save the Floor Plan draft before printing. The saved revision has not been changed.");
     const panel=b.closest("[data-seating-print]"),scope=panel?.querySelector("[data-seating-print-scope]")?.value||((b.closest("[data-floor-print-shortcuts]")||b.hasAttribute("data-floor-studio-print"))?host()?.querySelector("[data-floor-scope]")?.value:"")||"",number=panel?.querySelector("[data-seating-print-number]")?.value||"",includeNames=!!panel?.querySelector("[data-seating-print-names]")?.checked,selectedEvent=event();
+    if(a==="seating-print-floor"&&!scope){const control=document.getElementById("open-event-print-studio");if(control&&!control.hidden&&state.eventId){const studio=b.closest("dialog");if(studio?.open){state.floorStudioOpen=false;studio.close();}control.dataset.requestedEventId=state.eventId;control.click();return;}}
     const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups to preview the print report.");popup.opener=null;
     try{const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(selectedEvent.id));
      if(!saved.sheet)throw Error("Save the Event Sheet first.");
@@ -2586,7 +2593,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     return;
    }
    if(a==="open-local-renderer"){
-     const id=state.eventId,revision=Number(b.dataset.opsRevision);
+     const id=state.eventId;let revision=Number(b.dataset.opsRevision);
      if(!id||!Number.isSafeInteger(revision)||revision<1)throw Error("Save the Event Sheet draft first.");
      b.disabled=true;b.hidden=true;
      const root=host(),mount=root?.querySelector("[data-ops-pro-editor]"),profile=getProfile(),warning=root?.querySelector("[data-menu-recovery-warning]");
@@ -2614,9 +2621,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       },window,async(draft,expectedRevision)=>{
        if(!active()||draft?.sourceRevision!==revision||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid or changed draft revision");
        // Saving the current working revision does not constitute allergen confirmation or release approval.
-       const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft});
+       const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft,syncItinerary:true});
        if(!result?.ok)throw Error(result?.error||"Draft save failed");
-       recoveryPending=false;if(warning?.isConnected)warning.textContent="Current menu saved. The approved service snapshot remains separate.";
+       if(result.itinerarySynced&&active()){
+        try{const updated=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(active()&&updated.sheet?.revision===result.sourceRevision){revision=result.sourceRevision;state.sheet=updated;b.dataset.opsRevision=String(revision);syncMenuItinerary(root,draft.snapshot);}else if(warning?.isConnected)warning.textContent="Menu saved. Reopen the event to load the latest itinerary.";}
+        catch{if(warning?.isConnected)warning.textContent="Menu saved. Reopen the event to load the saved itinerary.";}
+       }
+       recoveryPending=false;if(warning?.isConnected&&active())warning.textContent="Current menu saved. The approved service snapshot remains separate.";
        void refreshInlineMenuSummary();void loadSectionProgress(root);
        const changeHost=root?.querySelector("[data-menu-change-notification]");if(changeHost)void import("./menu-change-controls.mjs").then(m=>{if(active()&&changeHost.isConnected)return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active:()=>active()&&changeHost.isConnected,onChange:()=>refresh()});}).catch(()=>{});
        return result;
@@ -2881,7 +2892,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      acknowledgement=await duplicateConfirmation({...data.eventInfo,eventType:data.eventType},state.eventId);
     }
     const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
-     expectedRevision:state.sheet?.sheet?.revision||0,data,plannerApproved:false,clientApproved:false});
+     expectedRevision:state.sheet?.sheet?.revision||0,data,...(state.menuApprovalReview?.id===state.eventId&&state.menuApprovalReview?.revision===state.sheet?.sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
     if(syncRequested){
      try{
       const result=await call("/api/ops/event-sheet/sync","POST",{

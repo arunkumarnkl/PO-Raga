@@ -597,3 +597,20 @@
 }
 
 .ops-hall-note-table{border:1px solid var(--line,#a894c7);margin:6px 0;min-width:0}.ops-hall-note-table h4{background:var(--review-accent,#45246e);color:#fff;margin:0;padding:8px 10px;font-weight:700}.ops-hall-note-table h5{background:#e5dcf0;color:#281743;margin:0;padding:6px 10px}.ops-hall-note-row{display:grid;grid-template-columns:minmax(90px,23%) minmax(0,1fr);border-top:1px solid #d2cadb}.ops-hall-note-meal{display:flex;align-items:center;justify-content:center;text-align:center;background:#f4f0f8;color:#281743;font-weight:600;padding:8px;border-right:1px solid #d2cadb}.ops-hall-note-entry{min-width:0;padding:3px}.ops-hall-note-entry textarea{width:100%;min-height:42px;resize:vertical;color:#111827!important;background:#fff!important;border:0!important;box-sizing:border-box}.ops-hall-note-entry details{font-size:11px}.ops-hall-note-entry .ops-drinks-session{margin:2px;padding:3px}
+
+/* Event Print Studio: compact document selection and full-height preview. */
+.event-print-queue-layout{display:grid;grid-template-columns:minmax(0,35fr) minmax(0,65fr);gap:12px;align-items:start}
+.event-print-queue-list,.event-print-queue-preview{min-width:0}
+.event-print-queue-list h3,.event-print-queue-preview h3{margin:0 0 8px}
+.event-print-queue-heading{font-size:.8rem;font-weight:600;margin:0 0 6px}
+.event-print-queue-row{display:grid;grid-template-columns:18px minmax(0,1fr) 64px;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid var(--border,#d4ddd8)}
+.event-print-queue-row>input[type=checkbox]{width:auto;margin:0}
+.event-print-queue-row>button{text-align:left;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:5px 6px}
+.event-print-queue-row>input[type=number]{min-width:0;width:100%;box-sizing:border-box;padding:4px}
+.event-print-preview-frame{display:block;width:100%;height:clamp(260px,64vh,850px);box-sizing:border-box;border:1px solid var(--border,#d4ddd8);background:white}
+@media(max-width:700px){.event-print-queue-layout{grid-template-columns:minmax(0,1fr)}}
+
+.event-print-menu-list{margin-top:14px}
+.event-print-menu-row{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border,#d4ddd8)}
+.event-print-menu-row>button{min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.event-print-menu-row>input{width:100%;min-width:0;box-sizing:border-box;padding:4px}
