@@ -856,7 +856,7 @@ color-scheme:light!important;
 :host([data-ops-unified="true"]) :is(.compact-po-meta small,.compact-weekly .sub,.staff-live-table small):not(.badge){color:var(--plan-muted,#405166)!important;-webkit-text-fill-color:currentColor!important}
 :host([data-ops-unified="true"]:not([data-po-theme="dark"])) button.quiet:not(.danger){color:var(--navy,#32145f)!important;-webkit-text-fill-color:currentColor!important}
 :host([data-ops-unified="true"][data-po-theme="gold"]) button.quiet:not(.danger){color:#694713!important;-webkit-text-fill-color:currentColor!important}
-:host([data-ops-unified="true"]) :is(.staff-live-table,.compact-plan-filters,.planning-period-toolbar) :is(input:not([type=hidden]):not([type=checkbox]),select){border:1px solid var(--plan-field-border,#9ca3af)!important;border-radius:4px!important;background:var(--plan-field,#fff)!important;color:var(--plan-field-text,#111827)!important;-webkit-text-fill-color:currentColor!important}
+:host([data-ops-unified="true"]) :is(.compact-plan-filters,.planning-period-toolbar) :is(input:not([type=hidden]):not([type=checkbox]),select){border:1px solid var(--plan-field-border,#9ca3af)!important;border-radius:4px!important;background:var(--plan-field,#fff)!important;color:var(--plan-field-text,#111827)!important;-webkit-text-fill-color:currentColor!important}
 :host([data-ops-unified="true"]) .staff-live-table [name=allocationAgency]{min-width:130px;width:100%}
 :host([data-ops-unified="true"]) .staff-live-table [name=allocationDescription]{min-width:110px}
 :host([data-ops-unified="true"]) .compact-po-queue{display:block}
@@ -891,17 +891,28 @@ color-scheme:light!important;
 :host([data-ops-unified=true]) .compact-po-actions .po-navigator-section{background:var(--plan-soft);border:1px solid var(--plan-border);border-radius:5px;padding:5px}
 }
 
-/* Inline staffing suggestions are editable; state is also conveyed as text. */
-.staff-inline-key{font-weight:700;padding:2px 5px;border-radius:3px}
-.staff-suggested-key,.staff-live-table tr[data-staff-state="pending"] :is(input:not([type=hidden]),select){color:#8b3e0a!important;background:#fff3d9!important;border-color:#d9ad67!important}
-.staff-edited-key,.staff-live-table tr[data-staff-state="active"] :is(input:not([type=hidden]),select){color:#174a82!important;background:#e9f2ff!important;border-color:#92b7e5!important}
-.staff-saved-key,.staff-live-table tr[data-staff-state="saved"] :is(input:not([type=hidden]),select){color:#195e3b!important;background:#edf7ed!important;border-color:#a1cbb0!important}
-.staff-required-inline{display:flex;gap:4px;align-items:center;font-size:11px;margin-top:3px}
-.staff-required-inline input[type=number]{width:48px!important;min-width:42px!important;height:23px!important}
-.staff-live-table tr[data-staff-state="pending"] [data-shift-hours]{color:#8b3e0a;font-weight:600}
-.staff-live-table [data-staff-suggestion]{font-size:11px;font-weight:600}
+/* Compact borderless staffing fields; state colours override unified theme. */
+.staff-inline-key{font-weight:700;padding:2px 5px;border-radius:2px}
+.staff-suggested-key{color:#8b3e0a;background:#fff3d9}
+.staff-edited-key{color:#174a82;background:#e9f2ff}
+.staff-saved-key{color:#195e3b;background:#edf7ed}
+@media screen{
+.staff-live-table,:host([data-ops-unified=true]) .staff-live-table{min-width:900px;font-size:12px}
+:host .staff-live-table tr.shift-row>td,.staff-live-table tr.shift-row>td{padding:1px 4px!important;line-height:1.2!important}
+:host .staff-live-table :is(th,td),.staff-live-table :is(th,td){padding-block:2px!important;line-height:1.2!important}
+:host .staff-live-table tr.shift-row :is(input:not([type=hidden]):not([type=checkbox]),select),.staff-live-table tr.shift-row :is(input:not([type=hidden]):not([type=checkbox]),select){box-sizing:border-box;border:0!important;border-radius:0!important;box-shadow:none!important;height:22px!important;min-height:22px!important;padding:1px 3px!important;font-size:12px!important;line-height:18px!important}
+:host .staff-live-table tr[data-staff-state=pending]{--staff-field-bg:#fff3d9;--staff-field-fg:#8b3e0a}
+:host .staff-live-table tr[data-staff-state=active]{--staff-field-bg:#e9f2ff;--staff-field-fg:#174a82}
+:host .staff-live-table tr[data-staff-state=saved]{--staff-field-bg:#edf7ed;--staff-field-fg:#195e3b}
+:host([data-ops-unified=true]) .staff-live-table tr[data-staff-state] :is(input:not([type=hidden]):not([type=checkbox]),select),.staff-live-table tr[data-staff-state] :is(input:not([type=hidden]):not([type=checkbox]),select){border:0!important;background:var(--staff-field-bg,var(--plan-field,#fff))!important;color:var(--staff-field-fg,var(--plan-field-text,#111827))!important;-webkit-text-fill-color:currentColor!important}
+:host .staff-live-table tr.shift-row :is(input,select):focus-visible,.staff-live-table tr.shift-row :is(input,select):focus-visible{outline:2px solid var(--plan-action,#523181)!important;outline-offset:-2px}
+.staff-required-inline{display:flex;gap:3px;align-items:center;font-size:10px;margin:0;line-height:1.2}
+.staff-required-inline input[type=number]{width:44px!important;min-width:38px!important}
+.staff-live-table tr[data-staff-state=pending] [data-shift-hours]{color:#8b3e0a;font-weight:600}
+.staff-live-table [data-staff-suggestion]{font-size:10px;font-weight:600}
 .staff-live-table [data-floor-inline-control] td{white-space:normal}
-.staff-live-table tr.shift-row input[type=time]{width:106px;min-width:106px;max-width:106px}
-.staff-live-table [name=allocationDescription]{min-width:75px;max-width:130px}
-.staff-live-table [name=allocationAgency]{min-width:120px;max-width:160px}
-.staff-live-table{min-width:960px}
+:host .staff-live-table tr.shift-row input[type=time],.staff-live-table tr.shift-row input[type=time]{width:100px!important;min-width:100px!important;max-width:100px!important}
+:host .staff-live-table [name=allocationDescription],.staff-live-table [name=allocationDescription]{min-width:75px;max-width:130px}
+:host .staff-live-table [name=allocationAgency],.staff-live-table [name=allocationAgency]{min-width:120px;max-width:160px}
+:host .staff-live-table :is([data-staff-apply],[data-staff-clear]),.staff-live-table :is([data-staff-apply],[data-staff-clear]){min-height:22px!important;padding:1px 4px!important;font-size:10px!important}
+}
