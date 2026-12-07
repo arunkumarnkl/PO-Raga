@@ -503,8 +503,8 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByRole("button",{name:"+ Add bar shift",exact:true}).click();
  assert.equal(await barRow.getAttribute("data-staff-state"),"active","Accepted suggestion changes row state");
  assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"00:05");
- await agency.getByLabel("Bar Staff opening",{exact:true}).fill("20:00");
- await agency.getByLabel("Bar Staff closing",{exact:true}).fill("00:00");
+ await agency.getByLabel("Bar Staff opening",{exact:true}).selectOption("20:00");
+ await agency.getByLabel("Bar Staff closing",{exact:true}).selectOption("00:00");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator(".staff-live-table-wrap").first().locator(".staff-live-table").count(),1,"All staffing allocation rows use one table");
  assert.equal(await agency.locator(".staff-live-table th").filter({hasText:"Suggested B / L / D"}).count(),0);
@@ -616,13 +616,13 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByRole("button",{name:"+ Add shift",exact:true}).click();
  assert.equal(await agency.locator("[data-live-shift]").count(),shiftCount,"First Add shift activates the primary row");
  // Playwright has-locators are relative to each candidate row, not the drawer.
- const floorRow=agency.locator("[data-staff-primary]").filter({has:page.locator('input[name="allocationStart"][aria-label="Floor Staff opening"]')});
+ const floorRow=agency.locator("[data-staff-primary]").filter({has:page.locator('select[name="allocationStart"][aria-label="Floor Staff opening"]')});
  await floorRow.waitFor({state:"visible"});
  assert.equal(await floorRow.count(),1,"Exactly one primary Floor Staff row");
  assert.equal(await floorRow.locator('input[name="allocationRole"]').inputValue(),"Floor waiter");
  await floorRow.getByLabel("Floor Staff shift staff",{exact:true}).fill("4");
- await floorRow.getByLabel("Floor Staff opening",{exact:true}).fill("20:00");
- await floorRow.getByLabel("Floor Staff closing",{exact:true}).fill("02:00");
+ await floorRow.getByLabel("Floor Staff opening",{exact:true}).selectOption("20:00");
+ await floorRow.getByLabel("Floor Staff closing",{exact:true}).selectOption("02:00");
  assert.equal(await agency.getByLabel("Break start",{exact:true}).count(),0);
  assert.equal(await agency.getByLabel("Break end",{exact:true}).count(),0);
  await floorRow.getByLabel("Floor Staff break hours",{exact:true}).fill("0.5");
