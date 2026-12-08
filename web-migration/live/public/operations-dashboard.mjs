@@ -117,9 +117,25 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
    statusCell.append(pill);row.append(title,v,date,statusCell);rows.append(row);
   }
   const priorities=$("ops-priority-list");priorities.replaceChildren();
-  const flagged=relevant.filter(e=>e.date>=now&&["Needs review","Draft"].includes(e.po?.status)).slice(0,5);
-  for(const e of flagged)priorities.append(card("□","Review PO · "+(e.title||e.no||"Event"),(e.dashboardVenue||"Venue")+(e.date?" · "+dateFormat(e.date):"")));
-  if(!flagged.length){const hint=el("p","No PO review flags on the visible events.");hint.className="ops-empty";priorities.append(hint);}
+  const flagged=[];
+  for(const e of relevant){
+   if(e.date<now)continue;
+   if(e.dispatch==="Needs reprint")flagged.push({e,label:"Reprint UNIT list",urgent:true});
+   else if(e.dispatch==="Needs review")flagged.push({e,label:"Review UNIT list",urgent:false});
+   if(e.po?.status==="Needs review")flagged.push({e,label:"Review Drinks PO",urgent:false});
+   for(const [field,label] of [["cclg","CCLG"],["linen","Linen"],["furniture","Furniture"],["ice","Ice"]])if(e[field]?.routingUpdates?.length)flagged.push({e,label:"Review "+label+" PO routing",urgent:false});
+   const p=progress.find(x=>x.id===e.id);
+   if(p?.allergenReprints?.length)flagged.push({e,label:"Reprint allergen summary",urgent:true});
+   if(p?.menuChange)flagged.push({e,label:"Review menu approval",urgent:false});
+  }
+  flagged.sort((a,b)=>Number(b.urgent)-Number(a.urgent)||String(a.e.date).localeCompare(String(b.e.date)));
+  for(const {e,label,urgent} of flagged.slice(0,10)){
+   const row=el("div");row.className="ops-panel-row"+(urgent?" ops-warning":"");
+   const b=el("button",label+" · "+(e.title||e.no||"Event"));b.type="button";b.className="secondary";b.disabled=!selectEvent;b.addEventListener("click",()=>selectEvent?.(e));
+   row.append(el("span",urgent?"!":"•"),b,el("small",[e.dashboardVenue,dateFormat(e.date)].filter(Boolean).join(" · ")));priorities.append(row);
+  }
+  if(flagged.length>10)priorities.append(el("small","Showing 10 of "+flagged.length+" review alerts."));
+  if(!flagged.length){const hint=el("p","No current amendment review flags on visible upcoming events.");hint.className="ops-empty";priorities.append(hint);}
   const activity=$("ops-activity-list");activity.replaceChildren();
   const recent=orders.filter(o=>!term||[o.venue,o.event_name,o.po_number].join(" ").toLowerCase().includes(term))
    .sort((a,b)=>Number(b.updatedAt??b.updated_at??b.created_at??0)-Number(a.updatedAt??a.updated_at??a.created_at??0)).slice(0,5);
