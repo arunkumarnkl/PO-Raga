@@ -266,6 +266,7 @@ body.lab-staging-proof-print #raga-single-print-root{display:block!important;pos
 
 @media screen{
 #lab-workspace[data-studio-view="style"] #po-raga-lab-output{justify-content:flex-start;overflow:auto!important;box-sizing:border-box}
+#lab-workspace[data-studio-view]:not([data-studio-view=""]) #po-raga-lab-output{scrollbar-gutter:stable;overflow-anchor:none;min-width:0}
 #lab-workspace[data-studio-view="style"] #paper-render-target{flex:none;margin:0!important}
 #lab-workspace[data-studio-view="style"] #paper-render-target>.print-sheet[data-lab-page-inactive]{display:none!important}
 #lab-original-theme-gallery .lab-theme-grid{grid-template-columns:minmax(0,1fr);gap:4px}
