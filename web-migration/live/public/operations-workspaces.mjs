@@ -789,12 +789,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<div class="ops-event-reuse-checks">'+(selected.sections||REUSABLE_SHEET_SECTIONS).map(x=>
     '<label><input type="checkbox" data-ops-reuse-section="'+esc(x.key)+'" '+(["itinerary","hallSetup"].includes(x.key)?"checked":"")+'>'+esc(x.label)+'</label>').join("")+'</div>'+
    '<div class="ops-work-actions">'+buttons([["apply-past-sheet","Use selected sections as draft",false]])+'</div></div>':"";
-  return '<section class="ops-work-panel ops-event-reuse" data-event-reuse-top><details open><summary>Reuse / Duplicate a Past Event Sheet · Venue templates</summary>'+
-   '<p class="ops-work-note">Venue profiles are generated from previous events across planners. Review the suggested setup, itinerary and menu structure before copying. Private client details and confirmed quantities are not copied.</p>'+
-   '<div class="ops-reuse-inline"><label>Search previous sheets<input type="search" data-ops-copy-search placeholder="Date, venue, event number, event type" value="'+esc(state.copySearch||"")+'"></label>'+
-   '<label>Suggested venue profile<select data-ops-copy-select aria-label="Choose past Event Sheet">'+opt("","Select a past event…","")+choices+'</select></label>'+
+  return '<section class="ops-work-panel ops-event-reuse" data-event-reuse-top>'+
+   '<div class="ops-reuse-head"><strong>Reuse / Duplicate a Past Event Sheet · Venue templates</strong><details class="ops-heading-help ops-reuse-help"><summary aria-label="Venue template guidance" title="Venue template guidance">?</summary><div class="ops-heading-help-body">Venue profiles are generated from previous events across planners. Review the suggested setup, itinerary and menu structure before copying. Private client details and confirmed quantities are not copied.</div></details>'+
    '<div class="ops-work-actions">'+buttons([["find-past-sheets","Find past sheets",false],["preview-past-sheet","Preview selected",false]])+'</div></div>'+
-   preview+'</details></section>';
+   '<div class="ops-reuse-inline"><label>Search previous sheets<input type="search" data-ops-copy-search placeholder="Date, venue, event number, event type" value="'+esc(state.copySearch||"")+'"></label>'+
+   '<label>Suggested venue profile<select data-ops-copy-select aria-label="Choose past Event Sheet">'+opt("","Select a past event…","")+choices+'</select></label></div>'+
+   preview+'</section>';
  }
  function stashEventForm(){
   const form=host()?.querySelector('[data-ops-form="event"]');
@@ -881,9 +881,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     '<div class="ops-work-actions"><button type="button" data-ops-action="remove-menu" data-index="'+i+'">Remove course</button></div></details>';
   });
   const menuMealMarkup='<div class="ops-event-menu-table ops-menu-meal-layout" data-menu-source-layout><nav class="ops-menu-meal-tabs" aria-label="Meal sessions">'+mealOrder.map(name=>'<button type="button" data-ops-action="menu-meal-tab" data-menu-meal="'+esc(name)+'" aria-pressed="'+String(name===selectedMeal)+'">'+esc(name||"Choose meal")+'</button>').join("")+'</nav>'+mealOrder.map(name=>'<section data-menu-meal-panel="'+esc(name)+'"'+(name===selectedMeal?"":" hidden")+'><h4>'+esc(name||"Unassigned meal")+'</h4>'+menus.map((m,i)=>(m.session||"")===name?menuRows[i]:"").join("")+'<button type="button" data-ops-action="add-menu" data-menu-meal="'+esc(name)+'">+ Add course</button></section>').join("")+'</div>';
-  let out=header("Event Sheet","Planning-linked menus · Client selection review · Food tasting · Print handoff")+'<div class="ops-work-actions"><button type="button" data-ops-action="queue-back">← All Event Sheets</button></div>'+tools()+eventBanner()+
+  let out='<header class="ops-work-header ops-event-top-header"><div class="ops-event-top-title"><h2>Event Sheet</h2><details class="ops-heading-help"><summary aria-label="Event Sheet guidance" title="Event Sheet guidance">?</summary><div class="ops-heading-help-body">Planning-linked menus · Client selection review · Food tasting · Print handoff</div></details></div><div class="ops-work-actions" data-event-top-actions><button type="button" data-ops-action="queue-back">← All Event Sheets</button>'+buttons([["new-event","New Event Sheet",false],["refresh","Refresh",false]])+'</div></header><div class="ops-work-live" data-ops-status aria-live="polite"></div>'+tools()+eventBanner()+
    (state.sheet?.source&&sheet.status!=="Final"?reusePastEventSheet():"")+
-   '<div class="ops-work-actions">'+buttons([["new-event","New Event Sheet",false]])+'</div>'+
    '<section class="ops-work-panel" data-event-print-options><h3>Event Sheet · Print / Save PDF</h3><div class="ops-work-actions">'+
    [["planner","Planner"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
    '</div><p class="ops-work-note">'+(sheet.revision>0?'Prints the saved revision. Save changes first. Operations preview is limited to overview and run sheet until final approval. Staffing handover requires both approvals.':'Save the Event Sheet to enable its PDF versions.')+'</p></section>';
@@ -1376,7 +1375,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(state.mode!=="event"&&state.mode!=="finance")return;
   const mode=state.mode,profile=getProfile(),layout=root.querySelector(".ops-work-layout");if(!layout)return;
   const panel=document.createElement("section"),toggle=document.createElement("button"),body=document.createElement("div");
-  panel.className="ops-work-panel";toggle.type="button";toggle.textContent=mode==="finance"?"Finance tasks":"My Tasks / Event task overview";toggle.setAttribute("aria-expanded","false");body.hidden=true;panel.append(toggle,body);layout.prepend(panel);
+  panel.className="ops-work-panel";toggle.type="button";toggle.textContent=mode==="finance"?"Finance tasks":"My Tasks / Event task overview";toggle.setAttribute("aria-expanded","false");body.hidden=true;
+  const topActions=mode==="event"?layout.querySelector("[data-event-top-actions]"):null;
+  if(topActions){panel.classList.add("ops-event-task-expanded");panel.hidden=true;panel.append(body);topActions.prepend(toggle);topActions.closest("header").after(panel);}else{panel.append(toggle,body);layout.prepend(panel);}
   let page=0,epoch=0,rangeFrom="",rangeTo="",statusFilter="all",preferencesLoaded=false,showAllCategories=false,preferredCategories=null;
   const taskURL=(p,summary=false)=>"/api/ops/tasks?view="+(mode==="finance"?"finance":"planner")+"&page="+p+(rangeFrom?"&from="+encodeURIComponent(rangeFrom):"")+(rangeTo?"&to="+encodeURIComponent(rangeTo):"")+(summary?"&summary=1":"");
   const active=()=>state.mode===mode&&getProfile()===profile&&root===host()&&!root.hidden&&panel.isConnected;
@@ -1671,7 +1672,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     body.replaceChildren(title,hint,filters,period,preferencePanel,ownerDeadlinePanel,financeDeadlinePanel,reminderPanel,element("p",(data.tasks||[]).length+" open task(s) · "+data.overdueOnPage+" overdue on this page."),config,customPanel,visitPanel,supplierPanel,grid,nav);
    }catch(e){if(active()&&ticket===epoch&&!body.hidden)body.replaceChildren(element("p",e.message));}
   }
-  toggle.onclick=()=>{if(!active())return;body.hidden=!body.hidden;toggle.setAttribute("aria-expanded",String(!body.hidden));if(!body.hidden)void load();else{epoch++;body.replaceChildren();}};
+  toggle.onclick=()=>{if(!active())return;body.hidden=!body.hidden;if(topActions)panel.hidden=body.hidden;toggle.setAttribute("aria-expanded",String(!body.hidden));if(!body.hidden)void load();else{epoch++;body.replaceChildren();}};
  }
  function render(){
   const root=host();if(!root)return;
