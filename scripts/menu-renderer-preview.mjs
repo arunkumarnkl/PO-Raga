@@ -219,6 +219,26 @@ html[data-live-menu-editor] #lab-compact-menu :is(.lab-card-icon,.lab-card-picke
 html[data-live-menu-editor] #lab-compact-menu :is(.lab-card-icon,.lab-card-picker>summary,.lab-card-help>summary,.lab-card-dish-edit>summary):focus-visible{outline:2px solid var(--menu-action);outline-offset:-2px}
 html[data-live-menu-editor] #lab-compact-menu :is(.lab-card-picker-panel,.lab-card-dish-fields,.lab-card-help>p){background:var(--menu-surface);color:var(--menu-text);border-color:var(--menu-border);width:min(310px,calc(100vw - 24px))}
 html[data-live-menu-editor] #lab-advanced-menu{background:var(--menu-surface);color:var(--menu-text);border-color:var(--menu-border)}
+html[data-live-menu-editor] #lab-compact-menu .lab-card-picker-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;max-width:calc(100vw - 16px)}
+html[data-live-menu-editor] #lab-compact-menu .lab-card-picker-panel [hidden]{display:none!important}
+html[data-live-menu-editor] .lab-dish-picker-tabs{display:flex;gap:3px}
+html[data-live-menu-editor] .lab-dish-picker-tabs button{flex:1;min-width:0;font-size:11px;padding:5px;border:0;background:var(--menu-soft);color:var(--menu-text);border-radius:4px}
+html[data-live-menu-editor] .lab-dish-picker-tabs button[aria-pressed=true]{background:var(--menu-action);color:var(--menu-action-text)}
+html[data-live-menu-editor] #lab-compact-menu .lab-card-picker-panel input[type=search]{width:100%;margin:4px 0}
+html[data-live-menu-editor] .lab-instant-dish-results{max-height:min(250px,36vh);overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:0}
+html[data-live-menu-editor] #lab-compact-menu .lab-instant-dish-option{display:block;flex:none;width:100%;text-align:left;padding:5px 6px;border:0;border-bottom:1px solid var(--menu-border);background:transparent;color:var(--menu-text);white-space:normal;overflow-wrap:anywhere;font-size:12px;border-radius:0}
+html[data-live-menu-editor] .lab-instant-dish-option strong{display:block;font-size:12px}
+html[data-live-menu-editor] #lab-compact-menu .lab-instant-dish-option small{display:block;font-size:10px;color:var(--menu-muted)}
+html[data-live-menu-editor] #lab-compact-menu .lab-instant-dish-option:is(:hover,[aria-selected=true]){background:var(--menu-soft)}
+html[data-live-menu-editor] .lab-manual-dish-form{display:grid;gap:5px;min-width:0}
+html[data-live-menu-editor] .lab-manual-dish-form> :is(input,select,textarea){width:100%;min-width:0}
+html[data-live-menu-editor] .lab-manual-declarations .raga-tick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+html[data-live-menu-editor] .lab-manual-dish-form label{display:flex;gap:3px;align-items:center;font-size:11px}
+html[data-live-menu-editor] .lab-manual-dish-form input[type=checkbox]{width:auto;min-height:0;flex:none}
+html[data-live-menu-editor] .lab-manual-dish-form>button{background:var(--menu-action);color:var(--menu-action-text);border:0;border-radius:4px;padding:6px}
+html[data-live-menu-editor] .lab-manual-dish-marker{grid-column:2;font-size:10px;color:var(--menu-muted)}
+html[data-live-menu-editor] .lab-card-dish-actions{grid-column:3;grid-row:1}
+html[data-live-menu-editor] #lab-compact-menu .lab-manual-error{color:#b52626}
 @media(max-width:760px){html[data-live-menu-editor] .lab-card-session-grid{grid-template-columns:minmax(0,1fr)}}
 }
 
