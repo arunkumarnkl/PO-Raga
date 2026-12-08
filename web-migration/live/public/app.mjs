@@ -233,6 +233,7 @@ function recipeResults(book=false){
   }else card.append(head);
    if(item.description||item.desc)card.append(node("p",item.description||item.desc));
    if(book){for(const [label,items] of [["Ingredients",item.ingredients],["Glassware",item.glassware],["Garnish",item.garnish]]){card.append(node("h4",label));const ul=node("ul");for(const row of items||[])ul.append(node("li",[row.qty,row.unit,row.name].filter(v=>v!==undefined&&v!==null&&v!=="").join(" ")));card.append(ul);if(!items?.length)card.append(node("p","Not recorded"));}}
+   const print=node("button","Print / Save PDF");print.type="button";print.onclick=()=>{const win=window.open("","_blank");if(!win){say("Allow pop-ups to print the recipe.");return;}win.opener=null;const d=win.document;d.title=item.name;const style=d.createElement("style");style.textContent="@page{size:A4;margin:15mm}body{font:12pt Arial;color:#222}img{width:140px;height:auto;object-fit:contain}h4{margin-bottom:4px}li{margin:3px 0}@media print{button{display:none}}";d.head.append(style);const copy=d.importNode(card,true);copy.querySelectorAll("button").forEach(x=>x.remove());for(const img of copy.querySelectorAll("img")){img.loading="eager";img.src=new URL(img.getAttribute("src"),location.href).href;}d.body.append(copy);const b=d.createElement("button");b.textContent="Print / Save PDF";b.onclick=()=>win.print();d.body.append(b);};card.append(print);
    pane.append(card);
  }
  for(const item of filtered){const button=node("button",item.name);button.type="button";button.className="catalogue-choice";button.append(node("small",item.category));button.addEventListener("click",()=>show(item));choices.push({item,button});list.append(button);}
@@ -305,7 +306,10 @@ function show(id){if(id==="login")void refreshPinLogin();if(id==="workspace")voi
 async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
- const response=await fetch(path,{method,signal,credentials:"same-origin",headers,body:data===null?undefined:JSON.stringify(data),cache:"no-store"});
+ const request=()=>fetch(path,{method,signal,credentials:"same-origin",headers,body:data===null?undefined:JSON.stringify(data),cache:"no-store"});
+ let response=await request();
+ // Retry transient read failures once. Never replay a write with uncertain outcome.
+ if(method==="GET"&&[502,503,504].includes(response.status)&&!signal?.aborted){await new Promise(resolve=>setTimeout(resolve,350));response=await request();}
  let result;try{result=await response.json();}catch{
   // An upstream proxy error or sign-in redirect can return HTML rather than
   // the Worker's JSON error envelope. Keep diagnostics without leaking bodies.
