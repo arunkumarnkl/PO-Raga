@@ -194,7 +194,16 @@ html[data-live-menu-editor] #lab-compact-menu .lab-card-session-head{background:
 html[data-live-menu-editor] .lab-card-session-head>strong{font-size:15px;font-weight:750;min-width:65px}
 html[data-live-menu-editor] .lab-meal-dish-count{font-size:10px;color:inherit}
 html[data-live-menu-editor] #lab-compact-menu .lab-card-course-head,html[data-live-menu-editor] .lab-card-station-head{background:var(--menu-soft);color:var(--menu-text);padding:5px;gap:4px;font-size:12px;border-color:var(--menu-border)}
-html[data-live-menu-editor] #lab-compact-menu :is(input,select,textarea){background:var(--menu-input)!important;color:var(--menu-input-text)!important;border-color:var(--menu-input-border);font-size:12px;min-height:26px;max-width:100%;box-sizing:border-box;transform:none!important;zoom:1!important}
+/* Borderless inline fields keep the native select affordance and keyboard focus. */
+html[data-live-menu-editor] #lab-compact-menu :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:transparent!important;color:var(--menu-text)!important;border:0!important;border-radius:3px;box-shadow:none!important;font-size:12px;min-height:26px;max-width:100%;box-sizing:border-box;transform:none!important;zoom:1!important;padding:3px 5px}
+html[data-live-menu-editor] #lab-compact-menu .lab-card-session-head :is(input,select){color:var(--menu-action-text)!important;color-scheme:light}
+html[data-live-menu-editor] #lab-compact-menu .lab-card-session-head select option{background:var(--menu-input);color:var(--menu-input-text)}
+html[data-live-menu-editor] #lab-compact-menu .lab-card-session-head input[type=time]::-webkit-calendar-picker-indicator{opacity:.85}
+html[data-live-menu-editor] #lab-compact-menu :is(input:not([type=checkbox]):not([type=radio]),select,textarea):hover{background:color-mix(in srgb,currentColor 7%,transparent)!important}
+html[data-live-menu-editor] #lab-compact-menu :is(input:not([type=checkbox]):not([type=radio]),select,textarea):focus{outline:2px solid var(--menu-action)!important;outline-offset:-2px;background:var(--menu-input)!important;color:var(--menu-input-text)!important}
+html[data-live-menu-editor] #lab-compact-menu .lab-card-session-head :is(input,select):focus{outline-color:var(--menu-action-text)!important}
+html[data-live-menu-editor] #lab-compact-menu :is(.lab-card-picker-panel,.lab-card-dish-fields) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:var(--menu-soft)!important}
+html[data-live-menu-editor] #lab-compact-menu :is(input,textarea)::placeholder{color:var(--menu-muted);opacity:1}
 html[data-live-menu-editor] #lab-compact-menu .lab-card-course-head select{max-width:130px}
 html[data-live-menu-editor] #lab-compact-menu .lab-card-dish{font-size:12px;padding:5px;line-height:1.4;grid-template-columns:auto minmax(0,1fr) auto;border-color:var(--menu-border)}
 html[data-live-menu-editor] #lab-compact-menu .summary-item-name{font-size:13px!important;font-weight:700!important;color:var(--menu-text)!important;display:inline}
@@ -205,7 +214,9 @@ html[data-live-menu-editor] #lab-compact-menu .summary-item-none{color:var(--men
 html[data-live-menu-editor] #lab-compact-menu .lab-card-declarations{background:var(--menu-soft);font-size:11px;padding:5px;border-radius:0 0 6px 6px}
 html[data-live-menu-editor] #lab-compact-menu .lab-card-declarations strong{font-size:12px;color:var(--menu-text)}
 html[data-live-menu-editor] #lab-compact-menu .lab-card-warning{font-size:11px;color:var(--menu-text)}
-html[data-live-menu-editor] #lab-compact-menu :is(.lab-card-icon,.lab-card-picker>summary,.lab-card-help>summary,.lab-card-dish-edit>summary){background:var(--menu-input);color:var(--menu-input-text);border-color:var(--menu-border);border-radius:4px;min-height:25px;min-width:25px}
+html[data-live-menu-editor] #lab-compact-menu :is(.lab-card-icon,.lab-card-picker>summary,.lab-card-help>summary,.lab-card-dish-edit>summary){background:transparent;color:var(--menu-text);border:0!important;box-shadow:none;border-radius:4px;min-height:25px;min-width:25px}
+html[data-live-menu-editor] #lab-compact-menu :is(.lab-card-icon,.lab-card-picker>summary,.lab-card-help>summary,.lab-card-dish-edit>summary):hover{background:var(--menu-soft)}
+html[data-live-menu-editor] #lab-compact-menu :is(.lab-card-icon,.lab-card-picker>summary,.lab-card-help>summary,.lab-card-dish-edit>summary):focus-visible{outline:2px solid var(--menu-action);outline-offset:-2px}
 html[data-live-menu-editor] #lab-compact-menu :is(.lab-card-picker-panel,.lab-card-dish-fields,.lab-card-help>p){background:var(--menu-surface);color:var(--menu-text);border-color:var(--menu-border);width:min(310px,calc(100vw - 24px))}
 html[data-live-menu-editor] #lab-advanced-menu{background:var(--menu-surface);color:var(--menu-text);border-color:var(--menu-border)}
 @media(max-width:760px){html[data-live-menu-editor] .lab-card-session-grid{grid-template-columns:minmax(0,1fr)}}
