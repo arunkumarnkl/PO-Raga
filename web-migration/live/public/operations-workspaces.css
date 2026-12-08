@@ -747,3 +747,23 @@ body.ops-unified #workspace [data-kitchen-requirements]>p[role=status]:empty{dis
 body.ops-unified #workspace [data-doc-section=kitchen]>h3{display:flex;align-items:center;justify-content:space-between}
 @media(max-width:850px){body.ops-unified #workspace .ops-tasting-grid{grid-template-columns:repeat(3,minmax(0,1fr))}body.ops-unified #workspace .ops-tasting-grid label.ops-work-full{grid-column:span 3!important}}
 }
+
+/* Single Event Sheet navigation mode. Keep editor and parent at native viewport scale. */
+@media screen{
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]{min-width:0;width:100%;max-width:100%}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]>.ops-event-fixed-nav [data-ribbon-group][hidden]{display:none!important}
+ body.ops-unified #workspace .ops-menu-live-editor{box-sizing:border-box;width:100%;max-width:100%;min-width:0;background:var(--ui-bg,#f4f1fa);border-color:var(--ui-border,#aaa)}
+ body.ops-unified #workspace .ops-menu-live-editor .ops-menu-integrated-bar{justify-content:flex-end;flex-wrap:wrap;padding:3px 5px;background:var(--ui-surface,#fff);border-color:var(--ui-border,#aaa)}
+ body.ops-unified #workspace .ops-menu-live-editor .ops-menu-integrated-bar button{min-height:25px!important;font-size:11px!important;max-width:100%;white-space:normal;padding:3px 7px!important}
+ body.ops-unified #workspace .ops-menu-live-editor iframe{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;border:0;transform:none!important;zoom:1!important}
+ @media(min-width:741px){
+  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]{display:grid;grid-template-columns:minmax(150px,19%) minmax(0,1fr);gap:7px;align-items:start}
+  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]>.ops-event-fixed-nav{grid-column:1;display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;position:sticky;top:6px;max-height:85vh;overflow:auto;min-width:0}
+  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]>.ops-event-fixed-content{grid-column:2;min-width:0}
+ }
+ @media(max-width:740px){
+  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]{display:block}
+  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]>.ops-event-fixed-nav{position:relative;max-height:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:6px}
+  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon] :is(.ops-ribbon-switch,.ops-ribbon-group-title,[data-planning-readiness]){grid-column:1/-1}
+ }
+}
