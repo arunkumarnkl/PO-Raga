@@ -1,3 +1,4 @@
+import {eventDocumentKinds,finalEventDocument,printDocumentStatus} from "./event-document-prints.mjs";
 import {venuePrepDocx,cleanVenuePrepLines} from "./venue-prep-document.mjs";
 import {sha256Hex} from "./auth.mjs";
 import {cleanVenueRecipient} from "./venue-handover-recipient.mjs";
@@ -819,6 +820,23 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }
   return reply(result,result.status||200);
  }
+ const documentPrintPath=path.match(/^\/api\/ops\/event-document-print\/([a-z0-9-]{1,64})\/(planner|client|venue|operations|staffing)$/i);
+ if(documentPrintPath){
+  const [,id,kind]=documentPrintPath,found=await eventContext(db,session,access,id,false);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+  const sheet=await db.prepare("SELECT * FROM ops_event_sheet WHERE event_id=?").bind(id).first();
+  const doc=await finalEventDocument(kind,found.event,await details(db,found.event),sheet);
+  if(!doc)return fail("FINAL_EVENT_APPROVAL_REQUIRED",409);
+  const previous=await db.prepare("SELECT fingerprint,document_revision AS documentRevision,sheet_revision AS sheetRevision,printed_at AS printedAt FROM ops_event_document_prints WHERE event_id=? AND kind=?").bind(id,kind).first();
+  const nextVersion=previous?previous.documentRevision+(previous.fingerprint===doc.fingerprint?0:1):1;
+  if(method==="GET")return reply({ok:true,...doc,documentRevision:nextVersion,printStatus:printDocumentStatus(previous,doc),printedAt:previous?.printedAt||null});
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const x=await body(request);
+  if(x?.action!=="printed"||x.fingerprint!==doc.fingerprint||x.sheetRevision!==sheet.revision)return fail("REVISION_CONFLICT",409);
+  const write=await db.prepare("INSERT INTO ops_event_document_prints(event_id,kind,fingerprint,sheet_revision,document_revision,printed_at,printed_by) SELECT ?,?,?,?,1,unixepoch(),? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND payload=? AND status='Final') AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(event_id,kind) DO UPDATE SET document_revision=ops_event_document_prints.document_revision+CASE WHEN ops_event_document_prints.fingerprint<>excluded.fingerprint THEN 1 ELSE 0 END,fingerprint=excluded.fingerprint,sheet_revision=excluded.sheet_revision,printed_at=excluded.printed_at,printed_by=excluded.printed_by").bind(id,kind,doc.fingerprint,sheet.revision,session.id,id,sheet.revision,sheet.payload,found.planningRevision).run();
+  if(!write.meta?.changes)return fail("REVISION_CONFLICT",409);
+  return reply({ok:true});
+ }
  const releaseHistoryPath=path.match(/^\/api\/ops\/event-release-history\/([a-z0-9-]{1,64})(?:\/([1-9][0-9]{0,9}))?$/i);
  if(releaseHistoryPath){
   if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
@@ -852,7 +870,20 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const departments=allergenPrintDepartments(session,access,kitchen,permitted);
    const notices=await attachHandoverNotices(db,permittedEvents);
    let eventsWithPrints=notices;try{eventsWithPrints=await attachAllergenReprints(db,notices,maps,departments);}catch{if(departments.length)return reply({ok:true,events:notices,allergenPrintReviewUnavailable:true});}
-   return reply({ok:true,events:await attachMenuChangeNotices(db,eventsWithPrints,maps)});
+   const editors=new Set(permittedEvents.filter(e=>e.canEdit).map(e=>e.id)),receipts=[];
+   const ids=[...editors];
+   for(let i=0;i<ids.length;i+=40){const chunk=ids.slice(i,i+40),q=chunk.map(()=>"?").join(",");const r=await db.prepare("SELECT event_id,kind,fingerprint,document_revision,printed_at FROM ops_event_document_prints WHERE event_id IN ("+q+")").bind(...chunk).all();receipts.push(...(r.results||[]));}
+   const byEvent=new Map(visible.map(e=>[e.id,e]));
+   const documents=await Promise.all(eventsWithPrints.map(async p=>{
+    const printed=receipts.filter(r=>r.event_id===p.id);if(!printed.length)return p;
+    const event=byEvent.get(p.id),meta=await details(db,event),sheet=maps.sheets.get(p.id);
+    const documentPrints=await Promise.all(printed.filter(r=>eventDocumentKinds.includes(r.kind)).map(async r=>{
+     const doc=await finalEventDocument(r.kind,event,meta,sheet);
+     return {kind:r.kind,status:printDocumentStatus(r,doc),documentRevision:r.document_revision,printedAt:r.printed_at};
+    }));
+    return {...p,documentPrints};
+   }));
+   return reply({ok:true,events:await attachMenuChangeNotices(db,documents,maps)});
   }
   if(method!=="POST"||!id)return fail("METHOD_NOT_ALLOWED",405);
   const event=visible[0];if(!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);
