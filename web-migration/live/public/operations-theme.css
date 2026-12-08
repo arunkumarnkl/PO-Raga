@@ -1305,11 +1305,11 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  :root[data-po-theme="dark"] body.ops-unified #workspace :is(input,textarea)::placeholder{color:#c3d2dc!important;-webkit-text-fill-color:#c3d2dc!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace select option{background:#243945!important;color:#f1f6f9!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section{background:#1b2c35!important;color:#f1f6f9!important;border-color:#55717f!important}
- :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(label,legend,summary,p,small,td,h3,h4){color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(label,legend,summary,p,small,td,h3,h4){color:#9bdfad!important;-webkit-text-fill-color:#9bdfad!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace :is(.ops-event-document-title,.ops-event-section-head,.ops-hall-meal>h4,.ops-inline-menu-meal h4,.ops-drinks-session h4){background:#273c47!important;color:#f1f6f9!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-document-icon{color:#f1f6f9!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root{background:#1b2c35!important;color:#f1f6f9!important}
- :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root :is(h3,p,small,label,span,strong,summary,td,th,button,select,input:not([type=checkbox])){color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root :is(h3,p,small,label,span,strong,summary,td,th,button,select,input:not([type=checkbox])){color:#9bdfad!important;-webkit-text-fill-color:#9bdfad!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table th{background:#273c47!important;border-color:#55717f!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table td{background:#1b2c35!important;border-color:#55717f!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table tr:nth-child(even)>td{background:#273c47!important}
@@ -1412,11 +1412,11 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  :root[data-po-theme="dark"] body.ops-unified #workspace :is(input,textarea)::placeholder{color:#c3d2dc!important;-webkit-text-fill-color:#c3d2dc!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace select option{background:#243945!important;color:#f1f6f9!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section{background:#1b2c35!important;color:#f1f6f9!important;border-color:#55717f!important}
- :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(label,legend,summary,p,small,td,h3,h4){color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section :is(label,legend,summary,p,small,td,h3,h4){color:#9bdfad!important;-webkit-text-fill-color:#9bdfad!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace :is(.ops-event-document-title,.ops-event-section-head,.ops-hall-meal>h4,.ops-inline-menu-meal h4,.ops-drinks-session h4){background:#273c47!important;color:#f1f6f9!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-document-icon{color:#f1f6f9!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root{background:#1b2c35!important;color:#f1f6f9!important}
- :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root :is(h3,p,small,label,span,strong,summary,td,th,button,select,input:not([type=checkbox])){color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
+ :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root :is(h3,p,small,label,span,strong,summary,td,th,button,select,input:not([type=checkbox])){color:#9bdfad!important;-webkit-text-fill-color:#9bdfad!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table th{background:#273c47!important;border-color:#55717f!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table td{background:#1b2c35!important;border-color:#55717f!important}
  :root[data-po-theme="dark"] body.ops-unified #workspace #dashboard-portfolio-root .ops-portfolio-table tr:nth-child(even)>td{background:#273c47!important}
@@ -1596,8 +1596,8 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  body.ops-unified #workspace .raga-staff-names>div{display:grid;grid-template-columns:minmax(120px,160px) minmax(0,1fr);gap:8px;text-align:left}
  body.ops-unified #workspace .raga-event-staff-table{width:100%;min-width:650px}
  body.ops-unified #workspace .raga-event-staff-table :is(th,td){border:0!important;text-align:left;white-space:nowrap}
- body.ops-unified #workspace .raga-event-staff-table td.raga-staff-suggested{color:#a52c2c!important;font-weight:500}
- body.ops-unified #workspace .raga-event-staff-table td:not(.raga-staff-suggested){color:#222!important;font-weight:600}
+ body.ops-unified #workspace .raga-event-staff-table td.raga-staff-suggested{color:#806000!important;font-weight:600}
+ body.ops-unified #workspace .raga-event-staff-table td:not(.raga-staff-suggested){color:#185d35!important;font-weight:600}
 }
 
 @media screen{
@@ -1670,11 +1670,11 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-doc
  font-variant-numeric:tabular-nums;
 }
 :root body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"],
-:root[data-po-theme="gold"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"]{color:#a52c2c!important;-webkit-text-fill-color:#a52c2c!important;font-weight:500!important}
+:root[data-po-theme="gold"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"]{color:#806000!important;-webkit-text-fill-color:#806000!important;font-weight:600!important}
 :root body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"],
-:root[data-po-theme="gold"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"]{color:#111!important;-webkit-text-fill-color:#111!important;font-weight:700!important}
-:root[data-po-theme="dark"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"]{color:#ff9393!important;-webkit-text-fill-color:#ff9393!important}
-:root[data-po-theme="dark"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"]{color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
+:root[data-po-theme="gold"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"]{color:#185d35!important;-webkit-text-fill-color:#185d35!important;font-weight:700!important}
+:root[data-po-theme="dark"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="suggested"]{color:#e5c65e!important;-webkit-text-fill-color:#e5c65e!important}
+:root[data-po-theme="dark"] body.ops-unified #workspace :is(.po-unified-table,#cclg-work) input[data-quantity-mode="manual"]{color:#9bdfad!important;-webkit-text-fill-color:#9bdfad!important}
 :root body.ops-unified #workspace .po-unified-table :is(td.po-order-qty,td.po-edited){background:transparent!important}
 
 /* Calculation workbench: input controls on the left, quantities on the right.
@@ -1929,4 +1929,9 @@ body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-
  body.ops-unified .ops-sidebar{width:100%}
  body.ops-unified .ops-side-nav{overflow-x:auto}
  body.ops-unified .ops-side-nav button{flex:0 0 auto;width:auto;min-width:55px;min-height:43px}
+}
+
+@media screen{
+:root[data-po-theme=dark] body.ops-unified #workspace .raga-event-staff-table td.raga-staff-suggested{color:#e5c65e!important}
+:root[data-po-theme=dark] body.ops-unified #workspace .raga-event-staff-table td:not(.raga-staff-suggested){color:#9bdfad!important}
 }
