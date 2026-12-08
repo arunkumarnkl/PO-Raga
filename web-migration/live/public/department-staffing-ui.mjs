@@ -64,7 +64,7 @@ function financeView(host,data,{call,endpoint,active}){
   save.onclick=()=>submit("draft");finish.onclick=()=>submit("finalise");host.append(save,finish,note);
  }
 }
-export async function mountDepartmentStaffing({host,eventId,mode,call,active,onSaved=()=>{}}){
+export async function mountDepartmentStaffing({host,eventId,mode,call,active,onSaved=()=>{},addChefOnOpen=false}){
  const endpoint="/api/ops/department-staffing/"+encodeURIComponent(eventId)+"/"+mode;
  const status=el("p","Loading staffing…");status.setAttribute("role","status");host.replaceChildren(status);
  let data;try{data=await call(endpoint);}catch(e){if(active())status.textContent=e.message;return;}
@@ -74,7 +74,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  const planStatus=el("p","Status: "+(data.plan?.status||"Not planned"));
  const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Chef name","Pay shift",""]);
  const check=input("checkbox","","Legacy Kitchen staffing reviewed");check.checked=ack;const review=el("label"," Legacy Kitchen staffing reviewed");review.prepend(check);check.onchange=()=>{ack=check.checked;dirty=true;};
- const add=button("+ Chef"),addPorter=button("+ Porter"),save=button("Save Kitchen Staffing"),confirm=button("Confirm Kitchen Staffing");
+ const add=button("+ Add Chef"),addPorter=button("+ Porter"),save=button("Save Kitchen Staffing"),confirm=button("Confirm Kitchen Staffing");add.dataset.addKitchenChef="";
  const mail=button("Email staffing (optional)"),mailPanel=el("div");
  const actions=el("div");actions.className="ops-work-actions";actions.append(add,addPorter,save,confirm);
  const extraPanel=el("div");
@@ -149,7 +149,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  };
  host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Chef: named profile. Porter: agency and quantity. Single / Double shifts only for new allocations."),planStatus);
  if(data.legacyReviewRequired||data.plan?.legacyAcknowledged)host.append(legacyView(data.legacy),review);
- const optional=el("details");optional.append(el("summary","Optional email · Chef / Kitchen Porter"),el("p","Save and confirm staffing without sending email. Open only if you need to notify a named Chef or a Porter agency."),mail,mailPanel);host.append(extraPanel,wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;
+ const optional=el("details");optional.append(el("summary","Optional email · Chef / Kitchen Porter"),el("p","Save and confirm staffing without sending email. Open only if you need to notify a named Chef or a Porter agency."),mail,mailPanel);host.append(extraPanel,wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;if(addChefOnOpen&&editable)appendRole("Chef");
 }
 
 const xmlEscape=v=>String(v??"").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]));
