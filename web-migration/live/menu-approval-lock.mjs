@@ -16,9 +16,9 @@ export function canonicalMenus(pin){
  for(const dish of s.items){
   const m=s.sessions.find(v=>v.id===dish.sessionId),c=dish.menuCourse;
   if(!m)throw Error('PRO_MENU_REVIEW_REQUIRED');
-  const course=c.startsWith('station:')?(m.stations?.find(v=>'station:'+v.id===c)?.name||c):c==='Other'?'Single Menu':c;
+  const course=c==='Live Station'&&m.liveStations?(m.liveStations.find(st=>st.id===(dish.ragaLiveStationId||m.liveStations[0]?.id))?.name||c):c.startsWith('station:')?(m.stations?.find(v=>'station:'+v.id===c)?.name||c):c==='Other'?'Single Menu':c;
   const servingType=m.serviceMode==='Plated Service'?(['Canapé','Live Station'].includes(c)?c:m.courseServices?.[c]||'Plated Service'):m.serviceMode==='Multi Stations'?'Buffet':m.serviceMode;
-  const k=JSON.stringify([m.id,c]);if(!rows.has(k))rows.set(k,{session:m.name,course,servingType,time:m.courseTimes?.[c]||m.time||'',dishes:[]});
+  const k=JSON.stringify([m.id,c,c==='Live Station'&&m.liveStations?dish.ragaLiveStationId||m.liveStations[0]?.id:null]);if(!rows.has(k))rows.set(k,{session:m.name,course,servingType,time:m.courseTimes?.[c]||m.time||'',dishes:[]});
   rows.get(k).dishes.push(dish.name);
  }
  return [...rows.values()];
@@ -44,13 +44,13 @@ export function approvalGuard(eventId,row){
 // print assignment metadata. Meal/course timings and declarations are material.
 export function menuMaterialBasis(input){
  const s=normalizeSavedDraft(input).snapshot;
- const sessions=s.sessions.map(({id,name,time,serviceMode,courseTimes,courseServices,stations})=>JSON.stringify([id,name,time,serviceMode,courseTimes,courseServices,stations||[]])).sort();
+ const sessions=s.sessions.map(({id,name,time,serviceMode,courseTimes,courseServices,stations,liveStations})=>JSON.stringify([id,name,time,serviceMode,courseTimes,courseServices,stations||[],...(liveStations?[liveStations]:[])])).sort();
  // Printed wording can change what guests understand a dish to be. Treat
  // meaningful wording edits as material, not as border/font/layout changes.
  // Preserve the exact legacy basis when there is no meaningful override.
- const items=s.items.map(({id,name,category,subcategory,desc,allergens,mayContain,dietaryType,sessionId,menuCourse,printText})=>{
+ const items=s.items.map(({id,name,category,subcategory,desc,allergens,mayContain,dietaryType,sessionId,menuCourse,printText,ragaLiveStationId})=>{
   const wording=Object.entries(printText||{}).sort(([a],[b])=>a.localeCompare(b)).flatMap(([fmt,fields])=>Object.entries(fields).sort(([a],[b])=>a.localeCompare(b)).filter(([key,value])=>value!==(key==='name'?name:desc)).map(([key,value])=>[fmt,key,value]));
-  return JSON.stringify([id,name,category,subcategory,desc,[...allergens].sort(),[...mayContain].sort(),dietaryType,sessionId,menuCourse,...(wording.length?[wording]:[])]);
+  return JSON.stringify([id,name,category,subcategory,desc,[...allergens].sort(),[...mayContain].sort(),dietaryType,sessionId,menuCourse,...(wording.length?[wording]:[]),...(ragaLiveStationId?[{liveStation:ragaLiveStationId}]:[])]);
  }).sort();
  return JSON.stringify([sessions,items]);
 }
