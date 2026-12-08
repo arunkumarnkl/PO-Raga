@@ -912,9 +912,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<input type="hidden" name="printWording" value="'+esc(d.printWording||"")+'">'+
    eventMasterEditor(e,d)+
    eventSheetLogistics(e,d,state.sheet?.source||{})+
-   '<section class="ops-work-panel" data-event-floor-only hidden><h3>Floor Plan — separate document</h3><div class="ops-work-fields"><label>Floor plan / drawing reference<input name="floorPlanRef" maxlength="400" placeholder="Existing file reference or document URL" value="'+esc(d.floorPlanRef||"")+'"></label><label>Seating plan / table chart reference<input name="seatingPlanRef" maxlength="400" placeholder="Existing file reference" value="'+esc(d.seatingPlanRef||"")+'"></label></div><p class="ops-work-note">References are stored as text. The saved floor plan is printed separately; no schematic is embedded in Event Sheet PDFs.</p>'+
+   '<section class="ops-work-panel" data-event-floor-only hidden><h3>Floor Plan — separate document</h3><input type="hidden" name="floorPlanRef" value="'+esc(d.floorPlanRef||"")+'"><input type="hidden" name="seatingPlanRef" value="'+esc(d.seatingPlanRef||"")+'">'+
    (state.sheet?.source&&sheet.status!=="Final"?renderSeatingEditor(e,d.seating||[],d.floorFixtures||[]):"")+
-   '<div class="ops-work-actions" data-floor-print-shortcuts>'+["floor","report","labels","numbers"].map((k,i)=>'<button type="button" data-ops-action="seating-print-'+k+'"'+((state.savedSeating?.length||k==="floor"&&state.savedFloorFixtures?.length)?'':' disabled')+'>'+["Print Floor Plan (A4)","Print Dietary Report","Print Dietary Labels","Print Table Numbers"][i]+'</button>').join("")+'</div><p class="ops-work-note">Independent prints use saved tables. Save floor plan changes first.</p>'+
    (state.sheet?.source&&sheet.status!=="Final"?'<button type="submit" class="primary">Save Floor Plan (Event Sheet revision)</button>':"")+'</section>'+
    '<h4>Meal / Course Setup</h4><p>Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search the Dish Master or type dish names.</p>'+
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
@@ -1238,7 +1237,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    // If the source panel could not be collapsed, retain every remaining field.
    for(const n of [...form.children])if(n.matches('section.ops-work-subpanel'))move(client,n);
    move(instructions,field('specialRequests')?.closest('label'));
-   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const preview=document.createElement('button');preview.type='button';preview.dataset.opsAction='print-event-sheet:planner';preview.textContent='Print Event Sheet / PDF';preview.disabled=!state.sheet?.sheet?.revision;const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(preview,back);}
+   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(back);}
    const title=document.createElement('div');title.className='ops-event-document-title';title.dataset.docPage='details';title.textContent='RAGASAAN · EVENT SHEET';
    const mainHeading=main.querySelector(':scope > h3');if(mainHeading)mainHeading.hidden=true;const mainNote=main.querySelector(':scope > p');if(mainNote)mainNote.hidden=true;
    form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,instructions,personal,client);
@@ -1256,20 +1255,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    floorContent.querySelector('h3').textContent='Floor Plan & Dietary Documents';
    const attachments=state.sheet?.sheet?.data?.floorAttachments||[],canAttach=!!state.sheet?.source&&state.sheet?.sheet?.status!=="Final";
    const attached=document.createElement("div");attached.className="ops-floor-attachments";
-   attached.innerHTML='<h4>Session-wise floor plan files</h4>'+attachments.map(a=>'<div class="ops-work-actions"><span>'+esc(a.session+" · "+a.hall+" · "+a.name)+'</span>'+((state.savedFloorAttachments||[]).some(v=>v.id===a.id)?'<a href="/api/ops/floor-attachment/'+encodeURIComponent(state.eventId)+'/'+encodeURIComponent(a.id)+'" download>Download</a>':'<small>Save Event Sheet to keep attachment</small>')+(canAttach?'<button type="button" data-ops-action="floor-attachment-remove" data-attachment-id="'+esc(a.id)+'">Remove</button>':'')+'</div>').join("")+(canAttach?'<div class="ops-work-fields"><label>Meal / hall<select data-floor-attachment-scope>'+event().sessions.map(s=>'<option value="'+esc(JSON.stringify([s.name,s.hall||event().hall||""]))+'">'+esc(s.name+" · "+(s.hall||event().hall||""))+'</option>').join("")+'</select></label><label>Attach floor plan (PDF, PNG, JPG · up to 5 MB)<input type="file" accept=".pdf,.png,.jpg,.jpeg" data-floor-attachment-file></label><button type="button" data-ops-action="floor-attachment-upload">Attach file</button></div>':'');
+   attached.innerHTML=attachments.map(a=>'<div class="ops-work-actions"><span>'+esc(a.session+" · "+a.hall+" · "+a.name)+'</span>'+((state.savedFloorAttachments||[]).some(v=>v.id===a.id)?'<a href="/api/ops/floor-attachment/'+encodeURIComponent(state.eventId)+'/'+encodeURIComponent(a.id)+'" download>Download</a>':'<small>Save Event Sheet to keep attachment</small>')+(canAttach?'<button type="button" data-ops-action="floor-attachment-remove" data-attachment-id="'+esc(a.id)+'">Remove</button>':'')+'</div>').join("")+(canAttach?'<div class="ops-floor-inline"><label>Meal / hall<select data-floor-attachment-scope>'+event().sessions.map(s=>'<option value="'+esc(JSON.stringify([s.name,s.hall||event().hall||""]))+'">'+esc(s.name+" · "+(s.hall||event().hall||""))+'</option>').join("")+'</select></label><input type="file" accept=".pdf,.png,.jpg,.jpeg" data-floor-attachment-file aria-label="Select floor plan file (PDF, PNG, JPG up to 5 MB)"><button type="button" data-ops-action="floor-attachment-upload" class="ops-floor-icon" aria-label="Attach floor plan file" title="Attach floor plan file">📎</button></div>':'');
    floorContent.append(attached);
    const editor=floorContent.querySelector('[data-seating-editor]'),saveButton=floorContent.querySelector('button[type="submit"]');
    if(editor){
     const dialog=document.createElement('dialog');dialog.className='ops-floor-studio-dialog';dialog.setAttribute('aria-label','Floor Plan Studio');
     const bar=document.createElement('header');const title=document.createElement('strong');title.textContent='Floor Plan Studio · '+(event()?.no||'Event');
     const close=document.createElement('button');close.type='button';close.textContent='Close studio';close.onclick=()=>{state.floorStudioOpen=false;dialog.close();};bar.append(title,close);
-    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan & Event Sheet draft';saveButton.formNoValidate=true;dialog.append(saveButton);}const printPlan=document.createElement('button');printPlan.type='button';printPlan.dataset.opsAction='seating-print-floor';printPlan.dataset.floorStudioPrint='';printPlan.textContent="Print saved Floor Plan (A4)";bar.append(printPlan);const studioStatus=document.createElement("p");studioStatus.dataset.floorStudioStatus="";studioStatus.setAttribute("role","status");studioStatus.setAttribute("aria-live","polite");dialog.insertBefore(studioStatus,editor);
-    const open=document.createElement('button');open.type='button';open.textContent='Create / Edit Plan ↗';open.onclick=()=>{state.floorStudioOpen=true;dialog.showModal();};
-    const note=document.createElement('p');note.textContent='Session-wise schematic layout. Existing table positions are retained when adding missing capacity. Save changes before printing.';
-    dialog.addEventListener('cancel',()=>{state.floorStudioOpen=false;});floorContent.append(note,open,dialog);
+    dialog.append(bar,editor);if(saveButton){saveButton.textContent='Save Floor Plan & Event Sheet draft';saveButton.formNoValidate=true;dialog.append(saveButton);}const studioStatus=document.createElement("p");studioStatus.dataset.floorStudioStatus="";studioStatus.setAttribute("role","status");studioStatus.setAttribute("aria-live","polite");dialog.insertBefore(studioStatus,editor);
+    const open=document.createElement('button');open.type='button';open.textContent='✎';open.className='ops-floor-icon';open.title='Create / Edit Plan';open.setAttribute('aria-label','Create / Edit Plan');open.onclick=()=>{state.floorStudioOpen=true;dialog.showModal();};
+    dialog.addEventListener('cancel',()=>{state.floorStudioOpen=false;});(attached.querySelector('.ops-floor-inline')||attached).append(open);floorContent.append(dialog);
     if(state.floorStudioOpen)queueMicrotask(()=>{if(dialog.isConnected&&!dialog.open)dialog.showModal();});
    }
-   if(floorPrintPanel){floorPrintPanel.hidden=false;floorContent.append(floorPrintPanel);}
+
   }
   if(form){
    const section=(id)=>form.querySelector('[data-doc-section="'+id+'"]');
@@ -1300,11 +1298,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const kitchenSection=section('kitchen');if(kitchenSection)form.append(kitchenSection);
    if(floorContent)form.append(floorContent);
    if(save)form.append(save);
-   const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=extra('prints','Event Sheet Documents','#46458a');p.append(printOptions);anchor('Print documents',p,'#46458a');}
+   const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=document.createElement('section');p.className='ops-event-document-section';p.dataset.docSection='prints';p.style.setProperty('--doc-ink','#46458a');p.append(printOptions);if(floorPrintPanel){floorPrintPanel.hidden=false;p.append(floorPrintPanel);}layout.append(p);anchor('Event Sheet Documents',p,'#46458a');}
    const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section')||[...layout.children].find(n=>n.querySelector(':scope > h3')?.textContent==='Event Sheet approval / department handover');
-   anchor('Client approvals',approval,'#24527a');
+   anchor('Approval / department handover',approval,'#24527a');
    const venuePrep=layout.querySelector('[data-venue-prep-panel]');anchor('Venue Mis-en-place',venuePrep,'#8a531b');
    const collaboration=[...layout.children].find(n=>n.querySelector('[data-ops-client-review-result]'));anchor('Client Portal',collaboration,'#92733d');
+   const extras=layout.querySelector('[data-extra-charge-panel]');anchor('Extra charges / Post-contract extras',extras,'#9d4564');
+   const adminTabs=new Set([...tabTargets].filter(([key,target])=>key==='prints'||target===approval||target===collaboration||target===extras).map(([key])=>key));
+   for(const button of nav.querySelectorAll('[data-ops-pro-tab]'))if(adminTabs.has(button.dataset.opsProTab)){button.dataset.eventRibbonOnly='';nav.append(button);}
    const content=document.createElement('div');content.className='ops-event-fixed-content';
    const shell=document.createElement('div');shell.className='ops-event-fixed-shell';const below=[...layout.children].slice([...layout.children].indexOf(nav)+1);
    // Put the main fixed document first; keep other independent forms outside it.
@@ -1313,14 +1314,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const reuse=layout.querySelector('[data-event-reuse-top]');if(reuse)banner.before(reuse);
    const sections=[...form.querySelectorAll('[data-doc-section]')];
    const independent=[...content.children].filter(n=>n!==main);
-   const extraPanels=independent.filter(n=>n!==approval&&n!==collaboration&&n!==venuePrep);
+   const ribbonPanels=new Set([...adminTabs].map(key=>tabTargets.get(key)));
+   const extraPanels=independent.filter(n=>!ribbonPanels.has(n)&&n!==venuePrep);
    if(extraPanels.length){const other=document.createElement('button');other.type='button';other.textContent='Event records & extras';other.dataset.opsProTab='other';other.onclick=()=>showSection('other');nav.append(other);}
    const validTabs=new Set([...nav.querySelectorAll('[data-ops-pro-tab]')].map(b=>b.dataset.opsProTab));
    const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
    applyTabVisibility=which=>{
     if(!validTabs.has(which))which='details';
-    const chosen=tabTargets.get(which),full=documentMode==='full',overviewMode=documentMode==='overview';
+    const chosen=tabTargets.get(which),ribbonOnly=adminTabs.has(which),full=documentMode==='full'&&!ribbonOnly,overviewMode=documentMode==='overview';
     shell.dataset.documentView=documentMode;
     content.toggleAttribute('data-event-inactive',overviewMode);
     for(const node of sections)setInactive(node,!full&&tabForSection(node.dataset.docSection)!==which);
@@ -1328,7 +1330,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     setInactive(compact,![...compact.children].some(n=>!n.hasAttribute('data-event-inactive')));
     const hasForm=sections.some(n=>tabForSection(n.dataset.docSection)===which)||which==='floor';
     setInactive(main,!full&&!hasForm);
-    for(const node of independent)setInactive(node,!full&&(which==='other'?node===approval||node===collaboration||node===venuePrep:node!==chosen));
+    for(const node of independent)setInactive(node,ribbonPanels.has(node)?node!==chosen:!full&&(which==='other'?node===venuePrep:node!==chosen));
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
    };
    const requested=state.eventSectionView==='overview'?'details':state.eventSectionView==='summary'?'menu':state.eventSectionView;
@@ -1345,11 +1347,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const changeSection=delta=>{const index=tabs.findIndex(b=>b.dataset.opsProTab===state.eventSectionView);tabs[index+delta]?.click();};
    prev.onclick=()=>changeSection(-1);next.onclick=()=>changeSection(1);jump.onchange=()=>tabs.find(b=>b.dataset.opsProTab===jump.value)?.click();
    steps.append(prev,counter,jump,next);navBar.append(modes,steps);shell.prepend(navBar);
-   const versionBar=document.createElement('div');versionBar.className='ops-event-version-toolbar';versionBar.setAttribute('aria-label','Event Sheet print versions');
-   for(const [kind,label] of [['operations','Operations'],['venue','Venue'],['client','Client']]){
-    const button=document.createElement('button');button.type='button';button.dataset.opsAction='print-event-sheet:'+kind;button.textContent=label+' PDF';button.disabled=!state.sheet?.sheet?.revision;versionBar.append(button);
-   }
-   navBar.append(versionBar);
+
    for(const mode of DOCUMENT_VIEWS){const b=document.createElement('button');b.type='button';b.textContent=DOCUMENT_VIEW_LABELS[mode];b.onclick=()=>{documentMode=mode;state.activeEventDocumentView={eventId:state.eventId,mode};if(!writeDocumentView(getProfile(),'event',mode))say('View changed for this session only; preference storage unavailable.');applyTabVisibility(state.eventSectionView);refreshNavigator();};modes.append(b);modeButtons.set(mode,b);}
    refreshNavigator=()=>{const index=Math.max(0,tabs.findIndex(b=>b.dataset.opsProTab===state.eventSectionView));counter.textContent='Section '+(index+1)+' of '+tabs.length;jump.value=state.eventSectionView;prev.disabled=index===0;next.disabled=index===tabs.length-1;steps.hidden=documentMode!=='slide';for(const [mode,b] of modeButtons)b.setAttribute('aria-pressed',String(mode===documentMode));};
    navBar.addEventListener('keydown',ev=>{if(documentMode!=='slide'||!['ArrowLeft','ArrowRight'].includes(ev.key)||ev.target===jump)return;ev.preventDefault();changeSection(ev.key==='ArrowLeft'?-1:1);});
