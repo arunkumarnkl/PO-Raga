@@ -1935,3 +1935,13 @@ body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-
 :root[data-po-theme=dark] body.ops-unified #workspace .raga-event-staff-table td.raga-staff-suggested{color:#e5c65e!important}
 :root[data-po-theme=dark] body.ops-unified #workspace .raga-event-staff-table td:not(.raga-staff-suggested){color:#9bdfad!important}
 }
+
+/* Shared on-screen column dividers; keep printable menus and exports unchanged. */
+@media screen {
+ :root[data-po-theme] body.ops-unified #workspace :is(#ops-event-workspace,.panel,.ops-dashboard) table > :is(thead,tbody,tfoot) > tr > :is(th,td) {
+  border-inline-end:1px solid var(--ui-input-border,#b4b0b8)!important;
+ }
+ :root[data-po-theme] body.ops-unified #workspace :is(#ops-event-workspace,.panel,.ops-dashboard) table > :is(thead,tbody,tfoot) > tr > :is(th,td):last-child {
+  border-inline-end:0!important;
+ }
+}
