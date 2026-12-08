@@ -1,7 +1,7 @@
 import {saveNotice,errorPopup} from './save-notice.mjs';
 import {validateRendererPreviewPackage} from '/menu-renderer-preview-package.mjs';
 import {MAIN,PROTOCOL,validNonce,match,stagingProofAllowed,productionPrintAllowed,proofFormatEntry} from '/menu-renderer-direct.mjs';
-import {prepareRendererDraft,mergeSavedMenuMeal,normalizeSavedDraft,draftDesigns,quickDesignPatch,buildDraftCatalog,searchDraftCatalog,builderCourses,builderCourseService,createBuilderDish,liveStationList,liveStationFor,changeDraftMeal,draftPrintPlan,reorderPrintItems,bulkMenuItems,AI_ART_FORMATS,validFramePng} from '/menu-saved-draft.mjs';
+import {prepareRendererDraft,mergeSavedMenuMeal,normalizeSavedDraft,draftDesigns,quickDesignPatch,buildDraftCatalog,searchDraftCatalog,builderCourses,builderCourseService,createBuilderDish,createManualBuilderDish,liveStationList,liveStationFor,changeDraftMeal,draftPrintPlan,reorderPrintItems,bulkMenuItems,AI_ART_FORMATS,validFramePng} from '/menu-saved-draft.mjs';
 import {chooseMealFormats} from '/menu-master-defaults.mjs';
 // All rendering uses the original functions, not a replacement print template.
 const $=id=>document.getElementById(id);
@@ -210,7 +210,7 @@ function compactAddDish(meal,course,station,id){
   const item=createBuilderDish(dishCatalogue,id,current,course,eventRecords,eventUid(),station?.id);
   if(!state.masterDB.some(x=>x.id===item.id))state.masterDB.push(structuredClone(dishCatalogue.find(x=>x.id===item.id)));
   item.printFormats=sharedFormats(current,native,course);Object.assign(item,draftPrintPlan(item,current,item.printFormats));
-  eventRecords.push(item);compactChanged();
+  cardPickers.clear();eventRecords.push(item);compactChanged();
  }catch(error){saveStatus.textContent=error.message;}
 }
 function compactDishEditor(item){
@@ -232,10 +232,47 @@ function compactDishEditor(item){
 function compactPicker(meal,course,station,items,key){
  const details=cEl('details');details.className='lab-card-picker';const title=cEl('summary','+');title.title='Add dish';title.setAttribute('aria-label','Add dish to '+(station?.name||course)+' · '+meal.name);details.append(title);
  const saved=cardPickers.get(key)||{open:false,query:''};details.open=saved.open;
- const panel=cEl('div');panel.className='lab-card-picker-panel';const search=cInput('search','Search dish master for '+meal.name+' '+(station?.name||course),saved.query);search.placeholder='Search dish master…';
- const list=cEl('select');list.setAttribute('aria-label','Choose master dish');const count=cEl('small');const add=cButton('✓','Add selected master dish',()=>{if(list.value)compactAddDish(meal,course,station,list.value);});
- function update(){const matches=searchDraftCatalog(dishCatalogue,search.value);const available=matches.items.filter(d=>!items.some(i=>i.id===d.id));fill(list,[['','Choose dish'],...available.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')])],'');count.textContent=available.length+' available from '+matches.total+' matches';add.disabled=!available.length||!list.value;cardPickers.set(key,{open:details.open,query:search.value});}
- list.onchange=()=>{add.disabled=!list.value;};search.oninput=update;details.addEventListener('toggle',()=>{cardPickers.set(key,{open:details.open,query:search.value});if(details.open)search.focus();});panel.append(search,list,add,count);details.append(panel);update();return details;
+ const panel=cEl('div');panel.className='lab-card-picker-panel';
+ const search=cInput('search','Search and select dish',saved.query);search.placeholder='Search or select dish…';search.autocomplete='off';search.setAttribute('role','combobox');search.setAttribute('aria-autocomplete','list');search.setAttribute('aria-expanded','true');
+ const results=cEl('div');results.className='lab-instant-dish-results';results.id='dish-results-'+eventUid();results.setAttribute('role','listbox');search.setAttribute('aria-controls',results.id);
+ const count=cEl('small');count.setAttribute('aria-live','polite');let matches=[],selected=-1;
+ const master=cEl('div'),manual=cEl('div');manual.className='lab-manual-dish-form';manual.hidden=true;
+ const switcher=cEl('div');switcher.className='lab-dish-picker-tabs';const masterBtn=button('Select from master'),manualBtn=button('+ Manual entry');masterBtn.setAttribute('aria-pressed','true');manualBtn.setAttribute('aria-pressed','false');switcher.append(masterBtn,manualBtn);
+ const name=cInput('text','Manual dish name','');name.maxLength=180;name.placeholder='Dish name *';
+ const desc=cEl('textarea');desc.rows=2;desc.maxLength=3000;desc.placeholder='Description (optional)';desc.setAttribute('aria-label','Dish description');
+ const dietary=cSelect('Dietary type',[['none','Not specified'],['vegetarian','Vegetarian'],['vegan','Vegan']],'none');
+ const declaration=cEl('div');declaration.className='lab-manual-declarations';const uid=eventUid();declaration.innerHTML=ragaTickMarkup(uid,'allergens',[],'compact')+ragaTickMarkup(uid,'mayContain',[],'compact');
+ const checked=(label)=>{const wrap=cEl('label'),input=cEl('input');input.type='checkbox';wrap.append(input,document.createTextNode(' '+label));return {wrap,input};};
+ const reviewed=checked('I have reviewed the allergen and dietary declarations'),request=checked('Flag for master database review');
+ const error=cEl('small');error.className='lab-manual-error';error.setAttribute('role','alert');
+ const add=button('Add manual dish');add.onclick=()=>{
+  if(!compactEditable())return;
+  try{
+   const current=active.snapshot.sessions.find(m=>m.id===meal.id),native=eventSessions.find(m=>m.id===meal.id);
+   if(!mealReady(current)||!native)throw Error('Choose a meal and serving style first');
+   const chosen=k=>[...declaration.querySelectorAll('[data-raga-uk14-group="'+k+'"] input:checked')].map(x=>x.value);
+   const item=createManualBuilderDish({name:name.value,desc:desc.value,dietaryType:dietary.value,allergens:chosen('allergens'),mayContain:chosen('mayContain'),reviewed:reviewed.input.checked,masterReview:request.input.checked},current,course,eventRecords,eventUid(),station?.id);
+   item.printFormats=sharedFormats(current,native,course);Object.assign(item,draftPrintPlan(item,current,item.printFormats));
+   cardPickers.delete(key);eventRecords.push(item);compactChanged();
+  }catch(e){error.textContent=e.message;}
+ };
+ const resetReview=()=>{reviewed.input.checked=false;};for(const node of [name,desc,dietary,declaration])node.addEventListener('input',resetReview);declaration.addEventListener('change',resetReview);
+ manual.append(name,dietary,desc,declaration,reviewed.wrap,request.wrap,cEl('small','Event only. A review flag does not publish a master record. Empty declarations do not confirm allergen-free status.'),add,error);
+ function selectMode(isManual){manual.hidden=!isManual;master.hidden=isManual;masterBtn.setAttribute('aria-pressed',String(!isManual));manualBtn.setAttribute('aria-pressed',String(isManual));if(isManual){if(!name.value)name.value=search.value.trim();name.focus();}else search.focus();positionCompactDropdowns();}
+ masterBtn.onclick=()=>selectMode(false);manualBtn.onclick=()=>selectMode(true);
+ function choose(index){const dish=matches[index];if(!dish)return;cardPickers.delete(key);compactAddDish(meal,course,station,dish.id);}
+ function highlight(){[...results.children].forEach((row,i)=>row.setAttribute('aria-selected',String(i===selected)));const row=results.children[selected];if(row){search.setAttribute('aria-activedescendant',row.id);row.scrollIntoView({block:'nearest'});}else search.removeAttribute('aria-activedescendant');}
+ function update(){
+  const found=searchDraftCatalog(dishCatalogue.filter(d=>!items.some(i=>i.id===d.id)),search.value);matches=found.items;selected=-1;results.replaceChildren();
+  for(const [i,d] of matches.entries()){const row=button('');row.className='lab-instant-dish-option';row.id=results.id+'-'+i;row.setAttribute('role','option');row.setAttribute('aria-selected','false');row.tabIndex=-1;row.append(cEl('strong',d.name),cEl('small',[d.category,d.subcategory].filter(Boolean).join(' · ')));row.onclick=()=>choose(i);results.append(row);}
+  count.textContent=found.total?matches.length+' of '+found.total+' matches · select a dish to add':'No matching dishes. Use Manual entry for a new dish.';
+  cardPickers.set(key,{open:details.open,query:search.value});
+  if(details.open)positionCompactDropdowns();
+ }
+ search.oninput=update;
+ search.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();details.open=false;title.focus();return;}if(!matches.length)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();selected=e.key==='ArrowDown'?Math.min(matches.length-1,selected+1):Math.max(0,selected-1);highlight();}else if(e.key==='Enter'){e.preventDefault();if(selected>=0||matches.length===1)choose(selected>=0?selected:0);}};
+ details.addEventListener('toggle',()=>{cardPickers.set(key,{open:details.open,query:search.value});if(details.open&&!manual.hidden)name.focus();else if(details.open)search.focus();});
+ master.append(search,results,count);panel.append(switcher,master,manual);details.append(panel);update();return details;
 }
 function compactGroup(card,meal,native,course,station,number){
  const title=station?.name||(course==='Other'?'Single Menu':course==='Canapé'?'Canapés':course.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===course)?.name||course):course);
@@ -262,7 +299,7 @@ function compactGroup(card,meal,native,course,station,number){
   const rows=[...nativeRows.querySelectorAll('.summary-item-row')];
   items.forEach((item,index)=>{
    const row=rows[index]||cEl('div',item.name);row.classList.add('lab-card-dish');
-   const tools=cEl('span');tools.className='lab-card-dish-actions';tools.append(compactDishEditor(item),cButton('×','Remove '+item.name,()=>{if(compactEditable()){removeEventRecord(item.eventUid);draw();refreshBuilder();}}));row.append(tools);section.append(row);
+   const tools=cEl('span');tools.className='lab-card-dish-actions';tools.append(compactDishEditor(item),cButton('×','Remove '+item.name,()=>{if(compactEditable()){removeEventRecord(item.eventUid);draw();refreshBuilder();}}));if(item.category==='Manual'){const mark=cEl('small',item.subcategory==='Master review requested'?'Manual · master review requested':'Manual · event only');mark.className='lab-manual-dish-marker';row.append(mark);}row.append(tools);section.append(row);
   });
  }else section.append(cEl('small','No dishes selected'));
  card.append(section);
