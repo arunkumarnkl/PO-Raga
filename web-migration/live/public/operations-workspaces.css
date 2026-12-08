@@ -712,3 +712,16 @@ body.ops-unified #workspace :is(.ops-extra-inline-table,.raga-extras-table) inpu
 body.ops-unified #workspace [data-event-ribbon-only]{white-space:normal;line-height:1.2;min-height:28px!important;font-size:11px!important}
 body.ops-unified #workspace .ops-event-fixed-shell[data-document-view=slide] .ops-event-fixed-nav [data-event-ribbon-only]{display:block}
 }
+
+/* Shared finance and extras ribbon: dense editable rows, no nested forms. */
+@media screen{
+body.ops-unified #workspace .ops-merged-finance{min-width:0}
+body.ops-unified #workspace .ops-merged-finance .ops-work-panel{margin:4px 0!important;padding:5px!important}
+body.ops-unified #workspace .ops-merged-finance .ops-work-panel>h3{font-size:13px;margin:0 0 4px!important}
+body.ops-unified #workspace .ops-finance-row-scroll{max-width:100%;overflow-x:auto;margin:3px 0}
+body.ops-unified #workspace .ops-finance-inline-table{width:100%;border-collapse:collapse;table-layout:auto}
+body.ops-unified #workspace .ops-finance-inline-table :is(th,td){padding:3px 4px;font-size:11px;vertical-align:middle;text-align:left}
+body.ops-unified #workspace .ops-finance-inline-table :is(input,select){box-sizing:border-box;width:100%;min-width:85px;min-height:25px;padding:3px;font-size:11px;margin:0}
+body.ops-unified #workspace .ops-finance-inline-table input[type=number]{min-width:70px;max-width:105px}
+body.ops-unified #workspace .ops-finance-inline-table td:last-child{width:30px}
+}
