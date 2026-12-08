@@ -942,7 +942,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label class="ops-work-full">Planner follow-up / actions<textarea name="tastingFollowupNote" rows="2">'+esc(tasting.followupNote||"")+'</textarea></label></div></section>'+
    '<label class="ops-work-full">Special Chef / dietary instructions<textarea name="specialRequests" rows="2">'+esc(d.specialRequests||"")+'</textarea></label>'+
    '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes"'+finalSaveAttributes+'>Save Event Sheet</button></div>'+(sheet.status==="Final"?'<p class="ops-work-note" role="status">Final Event Sheet — reopen through the approved revision workflow to make changes.</p>':'')+'</form>'+
-   '<p class="ops-work-note">Current revision: '+sheet.revision+' · '+esc(sheet.status)+
+   '<p class="ops-work-note">Version R'+esc(sheet.revision)+' · '+esc(sheet.status)+(Number(sheet.updatedAt)>0?' · Last modified: '+esc(new Date(Number(sheet.updatedAt)*1000).toLocaleString('en-GB',{timeZone:'Europe/London'})):'')+
    '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
   out+=seatingPrintControls(state.savedSeating||[],sheet.status,state.savedFloorFixtures||[]);
   const canVerifyClient=!!state.sheet?.source&&!!sheet.revision;
