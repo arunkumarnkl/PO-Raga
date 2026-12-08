@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {deliveryRows,suggestion,items,cleanOrder,glassCrateSize,suggestedRoute,venueFacility,reuseWithinHall,unitRoute,venueRoute} from "../public/cclg-engine.mjs";
 import {openCCLG} from "../public/cclg-ui.mjs";
+import {serviceChoiceKeys} from "../public/cclg-engine.mjs";
+const reviewedBuffet=name=>Object.fromEntries(serviceChoiceKeys("Buffet",name).map(key=>[key,false]));
 test("Crates round upward per hall, including same-hall reuse and exact multiples",()=>{
  const cells=[{hall:"East",qty:25},{hall:"East",qty:23},{hall:"Grand",qty:1}];
  assert.deepEqual(deliveryRows(cells,24,false).map(d=>d.order),[2,1]);
@@ -17,7 +19,7 @@ test("Dinner bins by service and Gurudwara session plates",()=>{
   assert.equal(suggestion("C103",{pax:260,name},{style:"Gurudwara"}),299);
  }
  assert.equal(Object.keys(items).some(id=>id.toUpperCase()==="LN14"),false);
- assert.throws(()=>cleanOrder({sessions:{Lunch:{style:"Buffet",qty:{C103:-1}}}}));
+ assert.throws(()=>cleanOrder({sessions:{Lunch:{style:"Buffet",choiceReview:reviewedBuffet("Lunch"),qty:{C103:-1}}}}));
 });
 
 
@@ -56,7 +58,7 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
  const quantities=(jugs,trays)=>({...Object.fromEntries(Object.keys(items).map(id=>[id,0])),SG10:jugs,SG11:trays});
  const event={no:"42",date:"2026-12-12",sessions:[{name:"Lunch",hall:"House",pax:120},{name:"Dinner",hall:"Pavilion",pax:150}],
   bookings:{CCG:{supplier:"Event Hire"}},cclg:{
-   sessions:{Lunch:{style:"Buffet",qty:quantities(3,2)},Dinner:{style:"Buffet",qty:quantities(5,4)}},
+   sessions:{Lunch:{style:"Buffet",choiceReview:reviewedBuffet("Lunch"),qty:quantities(3,2)},Dinner:{style:"Buffet",choiceReview:reviewedBuffet("Dinner"),qty:quantities(5,4)}},
    lines:{SG10:{source:"",autoRoute:true,reuse:true},SG11:{source:"Warehouse / Unit",autoRoute:false,reuse:true}}}};
  openCCLG({event,venue:{name:"Example",facilities:{Jugs:{status:"Provided"}}},products:[],suppliers:[{name:"Event Hire",types:["CCLG"]},{name:"Drinks Only",types:["DRINKS"]},{name:"Unclassified"}],
   show:(_title,body)=>{html=body;},host:()=>root,save:async order=>{saved=order;}});
@@ -106,8 +108,8 @@ test("Glass quantities auto-round by catalogue crate size separately for each de
  const allZero=()=>Object.fromEntries(Object.keys(items).map(id=>[id,0]));
  const event={no:"GL-32",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:120},{name:"Dinner",hall:"Terrace",pax:45}],
   cclg:{sessions:{
-   Reception:{style:"Buffet",qty:{...allZero(),G100:49}},
-   Dinner:{style:"Buffet",qty:{...allZero(),G100:1}}
+   Reception:{style:"Buffet",choiceReview:reviewedBuffet("Reception"),qty:{...allZero(),G100:49}},
+   Dinner:{style:"Buffet",choiceReview:reviewedBuffet("Dinner"),qty:{...allZero(),G100:1}}
   },lines:{G100:{sku:"709",source:"Event Hire",autoRoute:false,reuse:false,variety:"Clear"}}}};
  const clicks=attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  openCCLG({event,venue:{name:"Addington Palace",address:"Example Street"},products:[{id:"709",name:"Highball Glass",pack:24,locations:["Event Hire"]}],
@@ -126,7 +128,7 @@ test("Unknown glass crate size silently uses individual units rather than blocki
  const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
  const qty=Object.fromEntries(Object.keys(items).map(id=>[id,0]));qty.G100=17;
  const event={no:"GL-33",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:20}],
-  cclg:{sessions:{Reception:{style:"Buffet",qty}},lines:{G100:{sku:"710",source:"Event Hire",autoRoute:false,variety:"Clear"}}}};
+  cclg:{sessions:{Reception:{style:"Buffet",choiceReview:reviewedBuffet("Reception"),qty}},lines:{G100:{sku:"710",source:"Event Hire",autoRoute:false,variety:"Clear"}}}};
  openCCLG({event,venue:{name:"Addington Palace"},products:[{id:"710",name:"Highball Glass",pack:0,locations:["Event Hire"]}],
   suppliers:[{name:"Event Hire",types:["CCLG"]},{name:"Drinks Only",types:["DRINKS"]},{name:"Unclassified"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
@@ -171,7 +173,7 @@ test("CCLG glass selection is mapped internally to the correct SKU and routes li
  const zero=Object.fromEntries(Object.keys(items).map(id=>[id,0]));zero.G100=41;
  const event={no:"CC-002",date:"2026-11-21",sessions:[{name:"Dinner",hall:"Main",pax:80}],
   bookings:{CCG:{supplier:"Celebration"}},
-  cclg:{sessions:{Dinner:{style:"Buffet",qty:zero}},
+  cclg:{sessions:{Dinner:{style:"Buffet",choiceReview:reviewedBuffet("Dinner"),qty:zero}},
    lines:{G100:{sku:"wrong",source:"",autoRoute:true,variety:"Regular"}}}};
  const products=[
   {id:"wrong",name:"JaggerBomb Glass",pack:50,locations:["Celebration"]},
@@ -203,7 +205,7 @@ test("Unmatched glass products are not substituted into other SKU rows",async()=
  const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
  const qty=Object.fromEntries(Object.keys(items).map(id=>[id,0]));qty.G100=14;
  const event={no:"NO-SWAP",date:"2026-11-21",sessions:[{name:"Dinner",hall:"Main",pax:14}],
-  bookings:{CCG:{supplier:"Celebration"}},cclg:{sessions:{Dinner:{style:"Buffet",qty}}}};
+  bookings:{CCG:{supplier:"Celebration"}},cclg:{sessions:{Dinner:{style:"Buffet",choiceReview:reviewedBuffet("Dinner"),qty}}}};
  openCCLG({event,venue:{name:"Example"},products:[
   {id:"glass-a",name:"Highball Glass Clear",pack:24,locations:["Celebration"]},
   {id:"glass-b",name:"Slim Jim Glass Black",pack:48,locations:["Celebration"]},
