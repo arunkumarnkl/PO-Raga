@@ -721,11 +721,12 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
  const blueRows=[...blue.values()].filter(r=>Object.keys(r.events).length).sort((a,b)=>E.CATEGORIES.indexOf(a.category)-E.CATEGORIES.indexOf(b.category)||a.name.localeCompare(b.name));
  const yellowRows=[...yellow.values()].filter(r=>Object.keys(r.events).length).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
  const inventoryAlerts=coveredPlans.flatMap(p=>E.unitInventoryAlerts(view,p).map(r=>({...r,planId:p.id})));
+ const printedByEvent=new Map(rec.data.events.filter(e=>allowedIds.has(e.id)).map(e=>[e.id,e]));
  const result={ok:true,week,weekEnd:end,rows:blueRows,yellowRows,catalog,inventoryAlerts,financeInventoryUnmatched:view.financeInventory?.unmatched.filter(r=>allowedIds.has(r.eventId))||[],canEdit:can(session,"planning","edit"),
   events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
    dispatch:e.dispatch||"To prepare",drinksPOStatus:e.po?.status||"Not created",halls:blueHallsFor(e,null),
    financeWarnings:financeBlue.get(e.id)?.warnings||[],yellowFinanceWarnings:financeYellow.get(e.id)?.warnings||[],staleOverrides:stale.get(e.id)||0,manualCount:Object.keys(e.blueDispatchOverrides||{}).length,
-   bluePrintedAt:e.bluePrintedAt||null,blueQuantityChanges:dispatchQuantityChanges(e.bluePrintedQuantities,dispatchQuantitySnapshot(blueRows,e.id)),
+   bluePrintedAt:printedByEvent.get(e.id)?.bluePrintedAt||null,blueQuantityChanges:dispatchQuantityChanges(printedByEvent.get(e.id)?.bluePrintedQuantities,dispatchQuantitySnapshot(blueRows,e.id)),
    blueItemCount:blueRows.filter(r=>Number(r.events[e.id]?.qty)>0).length,
    yellowItemCount:yellowRows.filter(r=>Number(r.events[e.id]?.qty)>0).length}))};
  result.reviewKey=await sha256Hex(JSON.stringify([rec.revision,result.rows,result.events]));
