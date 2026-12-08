@@ -29,7 +29,7 @@ test('Menu Studio has no second dish builder or separate print sidebar; Event Sh
  assert.match(app,/showTool\("ops-basic-menu-workspace"\);basicMenu.open\(\)/);
  assert.match(basic,/\{mount,menuBuildOnly:true,temporaryMenu:true/);
  assert.match(basic,/expectedRevision:expected,draft:clean/);
- assert.match(ops,/preview\.dataset\.opsAction='print-event-sheet:planner'/);
+ assert.match(ops,/\["planner","Planner"\]/);assert.ok(ops.includes("data-ops-action=\"print-event-sheet:'+kind+'\""));assert.match(ops,/a\.startsWith\("print-event-sheet:"\)/);
  assert.doesNotMatch(ops,/getElementById\("open-event-print-studio"\)/);
  assert.match(studio,/printPresentationDraft\(base,input\)/);
  assert.match(bridge,/workBuild\.hidden=printStudio/);
