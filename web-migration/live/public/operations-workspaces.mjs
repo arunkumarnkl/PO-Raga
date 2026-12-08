@@ -12,7 +12,6 @@ import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.m
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList} from "./event-seating-ui.mjs";
 import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot} from "./run-sheet-model.mjs";
-import {drinksReconciliationMarkup} from "./drinks-reconciliation.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
@@ -663,7 +662,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  function eventSheetLogistics(e,data,source={}){
   const origin=Array.isArray(data.eventInfo?.sessions)?data.eventInfo.sessions:Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[];
-  const sessionNames=[...new Set(origin.map(x=>x.name).filter(Boolean))];
   const optionList=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
   const rowsOr=(key,fallback)=>Array.isArray(data[key])?data[key]:fallback;
   const suggested=suggestEventSheet(data.eventType||e.eventType||"Other",origin,source.arrivalTime||"",e.hall||"");
@@ -675,8 +673,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const itineraryRows=itinerary.map((x,i)=>'<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'">'+
    '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"></td>'+
    '<td><div class="ops-itin-end"><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"><span data-itin-next'+(inferOvernightFinish(x.start,x.end)?'':' hidden')+'>+1 day</span></div></td>'+
-   '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(x.timingLink?' readonly':'')+'></td>'+
-   '<td><select name="itinSession" aria-label="Related meal"'+(x.timingLink?' disabled':'')+'>'+opt("","General",x.session||"")+optionList(sessionNames,x.session)+'</select></td>'+
+   '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(x.timingLink?' readonly':'')+'><input type="hidden" name="itinSession" value="'+esc(x.session||"")+'"></td>'+
    '<td><input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"'+(x.timingLink?' readonly':'')+'></td>'+
    '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select></td>'+
    '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes==="Suggested · confirm timing and scope"?"":x.notes||"")+'"></td>'+
@@ -706,7 +703,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td class="ops-event-contact-cell"><input name="supplierContact" maxlength="160" value="'+esc(x.contact||"")+'" placeholder="Contact name" aria-label="Supplier contact"><input name="supplierPhone" maxlength="50" value="'+esc(x.phone||"")+'" placeholder="Telephone" aria-label="Supplier phone"><input name="supplierEmail" maxlength="180" value="'+esc(x.email||"")+'" placeholder="Email" aria-label="Supplier email"></td>'+
    '<td><input name="supplierNotes" maxlength="400" value="'+esc(x.notes||"")+'" aria-label="Supplier notes"></td>'+
    '<td><button type="button" data-ops-action="remove-supplier" data-index="'+i+'" aria-label="Remove supplier entry">×</button></td></tr>');
-  const previewSessions=origin.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.pax??0)+'</td><td>'+esc(x.hall||e.hall||"Not set")+'</td><td>'+esc(x.pack||"Not recorded")+'</td></tr>');
   const staffing=source.staffing;
   const staffCell=value=>'<td>'+esc(value==null?"":value)+'</td>';
   const staffSummary=staffing?'<div data-event-staffing-summary class="raga-event-staff-summary">'+
@@ -718,15 +714,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const alertRows=(notice?.alerts||[]).map(x=>'<tr><td>'+esc(x.session+" · "+x.kind)+'</td><td>'+esc(x.start+" – "+x.end+(x.endDay===1?" (+1 day)":""))+'</td><td>'+esc(x.sheetRevision)+'</td><td><button type="button" data-ops-action="record-timing-review" data-alert-id="'+esc(x.id)+'">Record review note</button></td></tr>');
   const timingNotices=alertRows.length?'<section data-timing-notices><h4>Timing changes — operational review</h4><p class="ops-work-note">Review affected staffing, orders and dispatch before reissue. Recording a note does not approve, reissue or release a document.</p>'+table(["Changed session","Confirmed time","Revision","Review"],alertRows)+(notice.more?'<p>More outstanding records are available after reviewing the newest entries.</p>':'')+'</section>':"";
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
-   '<p class="ops-work-note">Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
-   '<div class="ops-work-grid">'+table(["Session","Guests","Hall","Drinks package"],previewSessions)+'</div>'+timingNotices+
-   (state.sheet?.event?.id===e.id?drinksReconciliationMarkup(e,source,state.savedDrinksEventId===e.id?state.savedDrinksInfo:null):"")+
+   '<p class="ops-work-note" data-event-help>Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
+   timingNotices+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
-   table(["Start","End","Activity / itinerary","Meal","Hall","Team","Instructions",""],itineraryRows,"ops-event-line-table ops-itinerary-table")+
+   table(["Start","End","Activity / itinerary","Hall","Team","Instructions",""],itineraryRows,"ops-event-line-table ops-itinerary-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'<label class="ops-show-hidden"><input type="checkbox" data-show-hidden-itinerary> Show hidden linked activities</label></div></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
-   '<p class="ops-work-note">Meal headings and hall details come from Planning. Bar package items are read-only; existing CCLG/venue routes remain unchanged.</p>'+
+   '<p class="ops-work-note" data-event-help>Meal headings and hall details come from Planning. Bar package items are read-only; existing CCLG/venue routes remain unchanged.</p>'+
    '<div class="ops-work-fields"><label class="ops-work-full">Seating and table layout instructions<textarea name="seatingNotes" rows="2" maxlength="1800">'+esc(data.seatingNotes||"")+'</textarea></label></div>'+
    '<datalist id="ops-setup-activities">'+[...new Set(itinerary.map(x=>x.activity).filter(Boolean))].map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    hallMarkup+
@@ -734,22 +729,21 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label class="ops-work-full">Venue setup / access / restrictions<textarea name="venueNotes" maxlength="1800" rows="2">'+esc(data.venueNotes||"")+'</textarea></label>'+
    '</details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
-   '<p class="ops-work-note">Choose the supplier category, then select a supplier. Missing supplier? Add it or update its categories in Master Settings → Suppliers &amp; Venues → Suppliers. Coordination entries do not change linked purchase orders or bookings.</p>'+
+   '<p class="ops-work-note" data-event-help>Choose the supplier category, then select a supplier. Missing supplier? Add it or update its categories in Master Settings → Suppliers &amp; Venues → Suppliers. Coordination entries do not change linked purchase orders or bookings.</p>'+
    table(["Booking type","Planning status","Assigned supplier"],bookingRows)+
    '<datalist id="ops-event-supplier-list">'+(source.suppliers||[]).map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
-   table(["Type","Supplier","Status","Delivery","Collection","Contact","Instructions",""],supplierRows,"ops-event-line-table")+
+   table(["Type","Supplier","Status","Delivery","Collection","Contact","Instructions",""],supplierRows,"ops-event-line-table ops-event-supplier-table")+
    '<div class="ops-work-actions">'+buttons([["add-supplier","+ Add supplier / delivery",false]])+'</div>'+
    '<label class="ops-work-full">Supplier handover notes<textarea name="supplierNotes" maxlength="1800" rows="2">'+esc(data.supplierNotes||"")+'</textarea></label></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Packages, Staffing &amp; Department Handover</summary>'+
-   '<p class="ops-work-note">Guest counts, drink packages and staffing status are already held in Planning. Editing the notes below does not change the linked Drinks/CCLG POs or staffing calculations.</p>'+
-   table(["Meal","Guests","Hall","Drinks package"],previewSessions)+
-   '<div data-inline-approved-drinks>'+drinksSessionList(origin,data.approvedDrinksPackages)+'</div>'+
+   '<p class="ops-work-note" data-event-help>Guest counts, drink packages and staffing status are already held in Planning. Editing the notes below does not change the linked Drinks/CCLG POs or staffing calculations.</p>'+
+   '<details class="ops-approved-package-details"><summary>Approved drinks selections</summary><div data-inline-approved-drinks>'+drinksSessionList(origin,data.approvedDrinksPackages)+'</div></details>'+
    '<div data-event-package-picker></div>'+
    '<button type="button" data-ops-action="open-drinks-package-planner">Plan / approve drinks packages</button>'+
    '<div class="ops-work-actions"><button type="button" data-ops-action="print-event-sheet:drinks-package"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Drinks Package (A4)</button></div>'+
    staffSummary+
    '<div class="ops-work-fields"><label class="ops-work-full">Packages / service notes<textarea name="packageNotes" rows="2" maxlength="1800">'+esc(data.packageNotes||"")+'</textarea></label></div>'+
-   '<p class="ops-work-note">Preliminary Operations may see only Event Overview and Run Sheet; full staffing and supplier handover requires final Client + Planner approval.</p></details></section>';
+   '<p class="ops-work-note" data-event-help>Preliminary Operations may see only Event Overview and Run Sheet; full staffing and supplier handover requires final Client + Planner approval.</p></details></section>';
  }
  function readEventSheetLogistics(form,omitHallRow=null){
   const value=(row,name)=>row.querySelector('[name="'+name+'"]')?.value||"";
@@ -1351,6 +1345,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const changeSection=delta=>{const index=tabs.findIndex(b=>b.dataset.opsProTab===state.eventSectionView);tabs[index+delta]?.click();};
    prev.onclick=()=>changeSection(-1);next.onclick=()=>changeSection(1);jump.onchange=()=>tabs.find(b=>b.dataset.opsProTab===jump.value)?.click();
    steps.append(prev,counter,jump,next);navBar.append(modes,steps);shell.prepend(navBar);
+   const versionBar=document.createElement('div');versionBar.className='ops-event-version-toolbar';versionBar.setAttribute('aria-label','Event Sheet print versions');
+   for(const [kind,label] of [['operations','Operations'],['venue','Venue'],['client','Client']]){
+    const button=document.createElement('button');button.type='button';button.dataset.opsAction='print-event-sheet:'+kind;button.textContent=label+' PDF';button.disabled=!state.sheet?.sheet?.revision;versionBar.append(button);
+   }
+   navBar.append(versionBar);
    for(const mode of DOCUMENT_VIEWS){const b=document.createElement('button');b.type='button';b.textContent=DOCUMENT_VIEW_LABELS[mode];b.onclick=()=>{documentMode=mode;state.activeEventDocumentView={eventId:state.eventId,mode};if(!writeDocumentView(getProfile(),'event',mode))say('View changed for this session only; preference storage unavailable.');applyTabVisibility(state.eventSectionView);refreshNavigator();};modes.append(b);modeButtons.set(mode,b);}
    refreshNavigator=()=>{const index=Math.max(0,tabs.findIndex(b=>b.dataset.opsProTab===state.eventSectionView));counter.textContent='Section '+(index+1)+' of '+tabs.length;jump.value=state.eventSectionView;prev.disabled=index===0;next.disabled=index===tabs.length-1;steps.hidden=documentMode!=='slide';for(const [mode,b] of modeButtons)b.setAttribute('aria-pressed',String(mode===documentMode));};
    navBar.addEventListener('keydown',ev=>{if(documentMode!=='slide'||!['ArrowLeft','ArrowRight'].includes(ev.key)||ev.target===jump)return;ev.preventDefault();changeSection(ev.key==='ArrowLeft'?-1:1);});
@@ -1670,7 +1669,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'"'+(state.mode==="dispatch"?' data-dispatch-zone="'+esc(state.zone)+'"':'')+'>'+html+'</div>';
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
   if(state.mode==="event"&&!state.eventQueue){
-   installProMenuTab(root);installSectionActions(root);installDraftAutosave(root);void loadSectionProgress(root);
+   installProMenuTab(root);installSectionActions(root);installCompactEventHelp(root);installDraftAutosave(root);void loadSectionProgress(root);
    const packageHost=root.querySelector("[data-event-package-picker]");
    if(packageHost&&state.eventId){
     const id=state.eventId,profile=getProfile(),sheet=state.sheet?.sheet;
@@ -1690,7 +1689,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     control.title=label+" — open print, PDF and Word options";control.setAttribute("aria-label",control.title);
     control.classList.add("ops-document-icon");
     control.innerHTML=documentIcon("print");
-    if(control.closest("[data-event-print-options]")){
+    if(control.closest("[data-event-print-options],.ops-event-version-toolbar")){
      const name=document.createElement("span");name.textContent=label.replace(/ PDF$/,"");control.append(name);
     }else if(control.closest("[data-seating-print]")||control.closest("[data-floor-print-shortcuts]")){
      const name=document.createElement("span");name.textContent=label.replace(/^Print /,"").replace(/ \(A4\)$/,"");control.append(name);
@@ -1953,6 +1952,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }catch(e){if(active())errorPopup("Draft save failed: "+e.message+" · Use Save Event Sheet to retry.",status);}
    finally{form.inert=priorInert;busy=false;autoSaving=false;}
   });
+ }
+ function installCompactEventHelp(root){
+  for(const section of root.querySelectorAll('[data-doc-section]')){
+   const notes=[...section.querySelectorAll(':scope > [data-event-help]')];
+   const heading=section.querySelector(':scope > .ops-event-section-head,:scope > h3');
+   if(!notes.length||!heading)continue;
+   const help=document.createElement('details'),trigger=document.createElement('summary'),body=document.createElement('div');
+   help.className='ops-heading-help';trigger.textContent='?';trigger.setAttribute('aria-label','Section help');trigger.title='Section help';body.className='ops-heading-help-body';
+   help.append(trigger,body);for(const note of notes)body.append(note);
+   if(heading.tagName==='H3'){const header=document.createElement('header');header.className='ops-event-section-head';heading.before(header);header.append(heading,help);}else heading.append(help);
+  }
  }
  function installSectionActions(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
