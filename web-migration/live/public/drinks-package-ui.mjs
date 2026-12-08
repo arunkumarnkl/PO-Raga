@@ -287,13 +287,13 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
       }
       synchronise();
      };
-     const view=make("button","Choices");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{details.open=true;sourceRow.querySelector('button[data-menu-view-only]')?.click();};wrap.append(view);
+     const view=make("button","⋯");view.type="button";view.title="Choose drinks for "+name;view.setAttribute("aria-label","Choose drinks for "+name);view.dataset.menuViewOnly="yes";view.onclick=()=>{details.open=true;sourceRow.querySelector('button[data-menu-view-only]')?.click();};wrap.append(view);
      const mealName=row.querySelector('[name="eventSessionName"]');mealName?.addEventListener("input",()=>{const changed=mealName.value.trim().toLowerCase()!==name;control.disabled=locked||changed;view.disabled=changed;});
     }
     synchronise();
     if(sidebar)sidebar.hidden=true;if(layout)layout.style.gridTemplateColumns="minmax(0,1fr)";
     picker.addEventListener("change",synchronise);
-    const note=make("small","Alcohol includes soft drinks for Reception and Dinner; other meals use their own soft package. Save and approve packages below. New or renamed sessions must be saved first.");details.before(note);
+    const note=make("small","Alcohol includes soft drinks for Reception and Dinner; other meals use their own soft package. Save and approve packages below. New or renamed sessions must be saved first.");const help=make("details"),trigger=make("summary","?");help.className="ops-heading-help";trigger.setAttribute("aria-label","Drinks package help");trigger.title="Drinks package help";const body=make("div");body.className="ops-heading-help-body";body.append(note);help.append(trigger,body);details.before(help);
    }
   }
   host.dataset.packagePending=event.draft&&!approved?"yes":"no";
@@ -301,7 +301,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   picker.addEventListener("change",markPending);
   picker.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.hasAttribute("data-menu-view-only"))markPending();});
   if(locked){for(const control of picker.querySelectorAll("button,input,select,textarea"))control.disabled=true;status.textContent="Event Sheet approval locks package editing. Reopen the Event Sheet before making changes.";return;}
-  const sharing=make("div");sharing.className="ops-work-actions";host.insertBefore(sharing,actions);
+  const sharing=make("div");sharing.className="ops-work-actions dp-client-sharing";host.insertBefore(sharing,actions);
   const checkbox=(label,value)=>{const l=make("label"),input=make("input");input.type="checkbox";input.checked=value===true;l.append(input,doc.createTextNode(label));sharing.append(l);return input;};
   const share=checkbox("Enable client package selection",draft.shareWithClient),prices=checkbox("Show client prices",draft.showPrices);
   const priceHost=make("div");host.insertBefore(priceHost,actions);
