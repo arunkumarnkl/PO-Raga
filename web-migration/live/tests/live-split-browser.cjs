@@ -519,7 +519,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.getByLabel("Bar Staff agency",{exact:true}).count(),1);
  assert.equal(await agency.getByLabel("Bartender required",{exact:true}).count(),0);
  assert.equal(await agency.locator(".staff-group-heading").count(),3);
- assert.equal(await agency.getByRole("button",{name:"+ Add Chef",exact:true}).count(),0,"Chef assignments belong to Kitchen Staffing");
+ assert.equal(await agency.getByRole("button",{name:"+ Add Chef",exact:true}).count(),1,"Admin can open canonical Kitchen Staffing from the compact assignment panel");
  assert.equal(await agency.getByRole("button",{name:"+ Add Kitchen Porter",exact:true}).count(),0,"Porter assignments belong to Kitchen Staffing");
  assert.match(await agency.innerText(),/Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing/);
  await agency.getByRole("button",{name:"Save staffing",exact:true}).click();
