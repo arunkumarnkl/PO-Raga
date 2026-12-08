@@ -2945,8 +2945,6 @@ body.ragasaan-locked.raga-client-pdf-active > :not(#ragasaan-auth-root):not(scri
       requestAnimationFrame(resetZoom);
     }
     function resetZoom() {
-      // The integrated studio owns fitting once the print target moves out of the legacy wrapper.
-      if(document.getElementById('paper-render-target')?.closest('#po-raga-lab-output'))return;
       const area=document.getElementById('preview-scroll-area'),sheet=document.querySelector('#paper-render-target .print-sheet:not([hidden])');
       if(!area||!sheet||!area.clientWidth||!area.clientHeight)return;
       state.zoom=Math.min(1,Math.max(.1,Math.min((area.clientWidth-24)/(sheet.offsetWidth||794),(area.clientHeight-24)/(sheet.offsetHeight||1123))));
