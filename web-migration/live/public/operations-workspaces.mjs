@@ -2384,7 +2384,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       }catch{/* retain explicit unavailable warning */}
      }
      if(state.eventId!==id||state.sheet?.sheet?.revision!==revision)throw Error("Event selection changed. Reopen the print preview.");
-     openEventSheetPrint(kind,saved.event||selectedEvent,saved.sheet,popup);
+     if(saved.sheet.status==="Final"&&saved.sheet.plannerApproved&&saved.sheet.clientApproved){
+      const path="/api/ops/event-document-print/"+encodeURIComponent(id)+"/"+kind,doc=await call(path);
+      if(doc.sheetRevision!==revision||state.eventId!==id||state.sheet?.sheet?.revision!==revision)throw Error("Saved revision changed. Reopen print preview.");
+      const {installDocumentToolbar}=await import("./document-export.mjs");
+      installDocumentToolbar(popup,doc.markup);
+      const bar=popup.document.querySelector(".document-toolbar"),status=bar.querySelector(".document-status"),confirmButton=popup.document.createElement("button");
+      status.textContent="Document R"+doc.documentRevision+" · "+doc.printStatus;
+      const version=popup.document.createElement("p");version.textContent="Document R"+doc.documentRevision+" · Event R"+doc.sheetRevision;popup.document.querySelector(".event-heading")?.append(version);
+      confirmButton.type="button";confirmButton.textContent="Confirm printed / PDF saved";
+      confirmButton.addEventListener("click",async()=>{
+       if(!popup.confirm("Confirm this exact document was printed or saved as PDF?"))return;
+       confirmButton.disabled=true;
+       try{await call(path,"POST",{action:"printed",fingerprint:doc.fingerprint,sheetRevision:doc.sheetRevision});status.textContent="Document R"+doc.documentRevision+" · Print recorded";if(state.eventId===id&&!host()?.hidden)void loadSectionProgress(host());}
+       catch(error){status.textContent=error.message;}
+       finally{confirmButton.disabled=false;}
+      });bar.append(confirmButton);
+     }else openEventSheetPrint(kind,saved.event||selectedEvent,saved.sheet,popup);
     }catch(err){popup.close();throw err;}return;
    }
    if(a.startsWith("seating-print-")){
