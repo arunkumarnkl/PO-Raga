@@ -484,7 +484,7 @@ async function verifyPlanningHandoff(page,base){
  const agency=page.locator("#planning-host #drawer");
  await page.locator("#screen table.weekly thead th").filter({hasText:"Bar Staff"}).waitFor();
  await page.getByRole("button",{name:"2 suggested",exact:true}).waitFor();
- await page.locator('[data-op="staffing"]').click();
+ await page.getByRole("button",{name:"Edit floor",exact:true}).click();
  assert.match(await page.locator("#drawer-title").innerText(),/Staffing Planner/);
  const barHint=agency.locator('[data-staff-suggestion="bar"]');
  await barHint.waitFor({state:"visible"});
