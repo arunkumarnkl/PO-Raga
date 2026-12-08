@@ -147,13 +147,17 @@ export function builderCourseService(session,course,service){
  if(session?.serviceMode!=='Plated Service'||!changeableCourses.includes(course)||!['Plated Service','Buffet','Bowl Food','Thali'].includes(service))throw Error('Unsupported course service');
  return {...session,courseServices:{...(session.courseServices||{}),[course]:service}};
 }
-export function createBuilderDish(catalog,id,session,course,items,uid){
+export const liveStationList=session=>['Live Station','Plated Service'].includes(session?.serviceMode)?(session.liveStations||[{id:'live-1',name:'Live Station 1'}]):[];
+export const liveStationFor=(item,session)=>item.ragaLiveStationId||liveStationList(session)[0]?.id;
+export function createBuilderDish(catalog,id,session,course,items,uid,liveStationId){
  if(!builderCourses(session).includes(course))throw Error('Unsupported meal course');
  if(!Array.isArray(items)||items.length>=5000)throw Error('Menu dish limit reached');
- if(items.some(x=>x.id===id&&x.sessionId===session.id&&x.menuCourse===course))throw Error('Dish already selected for this course');
+ const station=course==='Live Station'?liveStationId||liveStationList(session)[0]?.id:undefined;
+ if(station&&!liveStationList(session).some(s=>s.id===station))throw Error('Choose a valid Live Station');
+ if(items.some(x=>x.id===id&&x.sessionId===session.id&&x.menuCourse===course&&(!station||liveStationFor(x,session)===station)))throw Error('Dish already selected for this course');
  const master=catalog.find(x=>x.id===id);if(!master)throw Error('Choose a valid declared master dish');
  const clean=buildDraftCatalog([master]).items[0];if(!clean)throw Error('Master dish declaration requires review');
- return {...clean,eventUid:uid,sessionId:session.id,menuCourse:course,serviceType:'',printFormats:[],tagCopies:{}};
+ return {...clean,eventUid:uid,sessionId:session.id,menuCourse:course,serviceType:'',printFormats:[],tagCopies:{},...(station&&session.liveStations?{ragaLiveStationId:station}:{})};
 }
 
 // Explicit structural edits are allowed only through these draft commands.
@@ -178,18 +182,36 @@ export function changeDraftMeal(active,rendered,designs,action){
    if(mode!==meal.serviceMode&&used.length&&action.reassign!==true)throw Error('Remove or reassign the dishes before changing the meal service mode');
    meal.name=action.name.trim();meal.time=action.time||'';
    if(mode!==meal.serviceMode){
-    meal.serviceMode=mode;meal.courseTimes={};meal.courseServices={};delete meal.stations;if(mode==='Multi Stations')meal.stations=[{id:'station-1',name:'Station 1'}];
+    meal.serviceMode=mode;meal.courseTimes={};meal.courseServices={};delete meal.stations;if(!['Live Station','Plated Service'].includes(mode))delete meal.liveStations;if(mode==='Multi Stations')meal.stations=[{id:'station-1',name:'Station 1'}];
     const courses=builderCourses(meal),destination=mode==='Plated Service'?'Main Course':courses[0],seen=new Set();
     for(const item of used){
      const course=courses.includes(item.menuCourse)?item.menuCourse:destination;
-     const key=JSON.stringify([item.id,course]);if(seen.has(key))throw Error('Duplicate dish after service change. Move or remove the duplicate before changing style.');seen.add(key);
-     item.menuCourse=course;const allowed=allowedDraftFormats(meal,course),prior=item.draftPrintFormats||[];const formats=prior.filter(f=>allowed.includes(f));
+     const key=JSON.stringify([item.id,course,course==='Live Station'?liveStationFor(item,meal):null]);if(seen.has(key))throw Error('Duplicate dish after service change. Move or remove the duplicate before changing style.');seen.add(key);
+     item.menuCourse=course;if(course!=='Live Station')delete item.ragaLiveStationId;const allowed=allowedDraftFormats(meal,course),prior=item.draftPrintFormats||[];const formats=prior.filter(f=>allowed.includes(f));
      Object.assign(item,draftPrintPlan(item,meal,formats.length?formats:allowed.slice(0,1),Object.fromEntries(Object.entries(item.draftTagCopies||{}).filter(([f])=>formats.includes(f)))));
     }
    }
   }else if(action.type==='remove-meal'){
    if(used.length||sessions.length===1)throw Error('Remove the dishes first and keep at least one meal section');
    snap.sessions=sessions.filter(m=>m.id!==meal.id);
+  }else if(['add-live-station','edit-live-station','remove-live-station'].includes(action.type)){
+   if(!['Live Station','Plated Service'].includes(meal.serviceMode))throw Error('Choose Live Station first');
+   const list=liveStationList(meal).map(st=>({...st}));
+   const currentId=item=>item.ragaLiveStationId||list[0]?.id;
+   if(action.type==='add-live-station'){
+    if(list.length>=30||!safeKey(action.id)||!safeName(action.name)||list.some(st=>st.id===action.id||st.name.toLowerCase()===action.name.trim().toLowerCase()))throw Error('Invalid or duplicate Live Station');
+    meal.liveStations=[...list,{id:action.id,name:action.name.trim()}];
+   }else{
+    const st=list.find(x=>x.id===action.id);if(!st)throw Error('Choose a Live Station');
+    if(action.type==='edit-live-station'){
+     if(!safeName(action.name)||list.some(x=>x.id!==st.id&&x.name.toLowerCase()===action.name.trim().toLowerCase()))throw Error('Invalid or duplicate Live Station name');
+     st.name=action.name.trim();meal.liveStations=list;
+    }else{
+     if(list.length===1||used.some(i=>i.menuCourse==='Live Station'&&currentId(i)===st.id))throw Error('Remove or move the station dishes first and keep at least one station');
+     meal.liveStations=list.filter(x=>x.id!==st.id);
+    }
+   }
+   for(const item of used)if(item.menuCourse==='Live Station')item.ragaLiveStationId=currentId(item);
   }else if(['add-station','edit-station','remove-station'].includes(action.type)){
    if(meal.serviceMode!=='Multi Stations'||!Array.isArray(meal.stations))throw Error('Choose a named multi-station buffet');
    if(action.type==='add-station'){
@@ -205,18 +227,20 @@ export function changeDraftMeal(active,rendered,designs,action){
 }
 // Move only selected dishes. Category headings are presentation metadata, not
 // master categories, extra dishes or serving modes.
-export function bulkMenuItems(items,selected,session,course,category){
+export function bulkMenuItems(items,selected,session,course,category,liveStationId){
  const ids=new Set(selected);if(!ids.size||ids.size!==selected.length||selected.some(id=>!items.some(i=>i.eventUid===id)))throw Error('Select valid dishes');
  if(session&&!builderCourses(session).includes(course))throw Error('Choose a compatible meal and course');
  const heading=category===undefined?undefined:menuLabel(category);
  const next=items.map(i=>{
   if(!ids.has(i.eventUid))return {...i};
-  const moved=session&&(i.sessionId!==session.id||i.menuCourse!==course);
+  const destinationStation=session&&course==='Live Station'?(liveStationId||liveStationList(session)[0]?.id):undefined;
+  if(destinationStation&&!liveStationList(session).some(st=>st.id===destinationStation))throw Error('Choose a valid Live Station');
+  const moved=session&&(i.sessionId!==session.id||i.menuCourse!==course||(destinationStation&&liveStationFor(i,session)!==destinationStation));
   const row={...i,...(heading!==undefined?{printCategory:heading}:{}),...(moved?{sessionId:session.id,menuCourse:course}:{})};
-  if(moved){const allowed=allowedDraftFormats(session,course),prior=i.draftPrintFormats||i.printFormats||[];const formats=prior.filter(f=>allowed.includes(f));const copies=Object.fromEntries(Object.entries(i.draftTagCopies||{}).filter(([f])=>formats.includes(f)));Object.assign(row,draftPrintPlan(row,session,formats.length?formats:allowed.slice(0,1),copies));}
+  if(moved){if(destinationStation&&session.liveStations)row.ragaLiveStationId=destinationStation;else delete row.ragaLiveStationId;const allowed=allowedDraftFormats(session,course),prior=i.draftPrintFormats||i.printFormats||[];const formats=prior.filter(f=>allowed.includes(f));const copies=Object.fromEntries(Object.entries(i.draftTagCopies||{}).filter(([f])=>formats.includes(f)));Object.assign(row,draftPrintPlan(row,session,formats.length?formats:allowed.slice(0,1),copies));}
   return row;
  });
- if(session){const seen=new Set();for(const row of next){const key=JSON.stringify([row.id,row.sessionId,row.menuCourse]);if(seen.has(key)&&ids.has(row.eventUid))throw Error('Duplicate dish in destination course');seen.add(key);}for(const row of next.filter(r=>!ids.has(r.eventUid)))if(next.some(r=>ids.has(r.eventUid)&&r.id===row.id&&r.sessionId===row.sessionId&&r.menuCourse===row.menuCourse))throw Error('Duplicate dish in destination course');}
+ if(session){const destinationKey=row=>JSON.stringify([row.id,row.sessionId,row.menuCourse,row.menuCourse==='Live Station'?(row.ragaLiveStationId||(row.sessionId===session.id?liveStationList(session)[0]?.id:undefined)||'live-1'):null]);const seen=new Map();for(const row of next){const key=destinationKey(row),prior=seen.get(key);if(prior&&(ids.has(row.eventUid)||ids.has(prior.eventUid)))throw Error('Duplicate dish in destination course');seen.set(key,row);}}
  return next;
 }
 export function draftPrintPlan(item,session,formats,copies={}){
