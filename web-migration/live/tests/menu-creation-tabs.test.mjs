@@ -5,7 +5,7 @@ import {builderCourses,builderCourseService,createBuilderDish,changeDraftMeal,no
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const bridge=read('../../../scripts/menu-renderer-lab-bridge.mjs');
 const css=read('../../../scripts/menu-renderer-preview.mjs');
-test('linked menu creation has course tabs, independent style-scoped filters and two equal panes without summary preview',()=>{
+test('linked menu creation retains advanced course tools behind the compact session editor',()=>{
  assert.match(bridge,/mealChips\.after\(styleRow,setupMessage,setupButton,courseChips\)/);
  assert.match(bridge,/const filterKey=\(\)=>JSON\.stringify\(\[mealPick\.value,baseMeal\(\)\?\.serviceMode,coursePick\.value,baseMeal\(\)\?\.courseServices\?\.\[coursePick\.value\]/);
  assert.match(bridge,/filterState\.set\(key,/);
@@ -14,7 +14,7 @@ test('linked menu creation has course tabs, independent style-scoped filters and
  assert.match(bridge,/for\(const \[category,rows\] of grouped\(items\)\)/);
  assert.match(bridge,/i\.sessionId===mealPick\.value&&i\.menuCourse===coursePick\.value/);
  assert.match(bridge,/workSummary\.hidden=printStudio\|\|menuBuildOnly/);
- assert.match(bridge,/if\(menuBuildOnly\)\{showEditors\(\);status\.textContent='Menu creation/);
+ assert.match(bridge,/if\(menuBuildOnly\)\{showEditors\(\);renderCompactMenu\(\);status\.textContent='Menu creation/);
  assert.match(css,/\.lab-menu-columns\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
  assert.match(css,/#lab-workspace\[data-menu-build-only\] #po-raga-lab-output\{display:none!important\}/);
  assert.match(bridge,/output\.append\(summary,liveTotals\)/);
@@ -28,4 +28,17 @@ test('course-wise buffet reuses existing validated per-course service and preser
  const row=createBuilderDish(catalog,'d1',meal,'Main Course',[],'uid-1');
  assert.deepEqual(row.allergens,['Milk']);
  assert.throws(()=>createBuilderDish(catalog,'d1',meal,'Main Course',[row],'uid-2'),/already selected/);
+});
+
+test('compact menu uses original summary rows, four-session pages and the shared save contract',()=>{
+ assert.match(bridge,/for\(let offset=0;offset<meals.length;offset\+=4\)/);
+ assert.match(bridge,/summaryBox\(native,items.map/);
+ assert.match(bridge,/compactAddDish\(meal,course,station,id\)/);
+ assert.match(bridge,/createBuilderDish\(dishCatalogue,id,current,course,eventRecords,eventUid\(\),station\?\.id\)/);
+ assert.match(bridge,/saveButton.textContent='Save & Sync'/);
+ assert.match(bridge,/saveMealButton.hidden=true/);
+ assert.match(css,/\.lab-card-session-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(css,/groups.slice\(offset,offset\+4\)/);
+ assert.match(css,/if\(entry\?\.rows.length>1\)/);
+ assert.match(css,/window.ragasaanSummaryFits=allFit/);
 });
