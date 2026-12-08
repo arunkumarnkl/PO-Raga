@@ -387,7 +387,8 @@
     if(label==="Y")return "green";
     if(label==="PE")return "blue";
     if(label==="—")return "grey";
-    if (/overdue/i.test(label)) return "red";
+    if (/overdue|reprint|resend|redistribute|reapproval/i.test(label)) return "red";
+    if (/review|approval pending/i.test(label)) return "amber";
     if (["Not required", "Not recorded"].includes(label)) return "grey";
     if (["Confirmed", "Ready", "Issued", "Printed", "Supplier assigned"].includes(label)) return "green";
     if (/awaiting|sent|prepared|planned|draft/i.test(label)) return "blue";
