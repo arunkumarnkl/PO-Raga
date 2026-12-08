@@ -402,6 +402,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     state.menuLookupStatus=id&&!data.dishes.available?"Menu Studio dish master unavailable in this database. Course names can still be entered manually.":"";
     state.venuePrep=data.venuePrep;
     state.extras=data.extras;state.extraCatalog=data.extraCatalog||[];state.customCategories=data.customCategories||{};state.extraRelease=data.extraRelease||null;
+    state.eventFinance=null;state.ledger=[];state.contract=null;
+    if(id&&canEventTask("finance",event())){
+     try{const l=await call("/api/ops/finance/ledger?eventId="+encodeURIComponent(id));if(!active())return;state.ledger=l.entries||[];state.contract=l.contract||null;state.eventFinance={id,ok:true};}
+     catch(e){if(!active())return;state.eventFinance={id,ok:false};}
+    }
     state.copySources=[];state.copySource=null;state.copySearch="";
     if(id&&state.sheet?.source&&state.sheet.sheet?.status!=="Final"){try{await loadCopySources();}catch{/* Search remains available if suggestions cannot load. */}}
     if(!active())return;
@@ -1067,8 +1072,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(!event())return out;
   if(staffingPermission(getProfile(),"supplierCataloguePrices"))out+='<section class="ops-work-panel" data-cclg-cost-quote></section>';
   if(staffingPermission(getProfile(),"financeStaffing"))out+='<section class="ops-work-panel" data-department-staffing="finance"></section>';
-  out+='<section class="ops-work-panel"><h3>Planner additions for '+esc(event().no||event().id)+'</h3><p>Planner handover: '+esc(state.extraRelease?.status||"Not released")+'</p>'+extrasTable();
-  out+='<form data-ops-form="approval" class="ops-work-fields"><label>Extra to review<select name="extraId">'+state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></label>'+
+  out+='<section class="ops-work-panel"><h3>Planner additions for '+esc(event().no||event().id)+'</h3><p>Planner handover: '+esc(state.extraRelease?.status||"Not released")+'</p>'+extrasTable()+'</section>';
+  out+=eventFinanceDetails();
+  return out;
+ }
+ function eventFinanceDetails(){
+  let out='<section class="ops-work-panel"><h3>Client acceptance</h3><form data-ops-form="approval" class="ops-work-fields"><label>Extra to review<select name="extraId">'+state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></label>'+
    '<label>Client status<select name="clientStatus">'+["Sent","Accepted","Rejected"].map(t=>opt(t,t,"Sent")).join("")+'</select></label>'+
    '<label>Written acceptance / rejection evidence<input name="evidence" required placeholder="Email/date or signed agreement reference"></label><button type="submit">Record Client Status</button></form></section>';
   out+='<section class="ops-work-panel"><h3>Original Contract</h3><form data-ops-form="contract" class="ops-work-fields">'+
@@ -1281,19 +1290,27 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const extra=(id,title,colour)=>{const n=document.createElement('section');n.dataset.docSection=id;n.className='ops-event-document-section';n.style.setProperty('--doc-ink',colour);const h=document.createElement('h3');h.textContent=title;n.append(h);form.insertBefore(n,save||null);return n;};
    const orders=extra('orders','Purchase Orders','#475569');for(const [label,task] of [['CCLG PO','cclg'],['Linen PO','linen'],['Furniture PO','furniture'],['Ice PO','ice']])action(orders,label,task);
    const kitchen=extra('kitchen','Kitchen · Additional item requirements','#21634c');const requirements=document.createElement('div');requirements.dataset.kitchenRequirements='';kitchen.append(requirements);
-   const finance=extra('finance','Finance & Event Ledger','#9d4564');action(finance,'Open Event Ledger','finance');
+   const finance=document.createElement('section');finance.className='ops-event-document-section ops-merged-finance';finance.dataset.docSection='finance';finance.style.setProperty('--doc-ink','#9d4564');
+   const financeHeading=document.createElement('h3');financeHeading.textContent='Finance & Event Ledger';finance.append(financeHeading);
+   const extras=layout.querySelector('[data-extra-charge-panel]');if(extras)finance.append(extras);
+   if(canEventTask('finance',event())){
+    if(state.eventFinance?.id===state.eventId&&state.eventFinance.ok){const financial=document.createElement('div');financial.className='ops-finance-inline-details';financial.innerHTML=eventFinanceDetails();finance.append(financial);}
+    else{const message=document.createElement('p');message.setAttribute('role','status');message.textContent='Finance ledger unavailable. Use the Finance workspace to retry.';finance.append(message);}
+    action(finance,'Open Finance Dashboard','finance');
+   }
+   layout.append(finance);
    const info=section('information');action(info,'Edit planning event','edit-event');action(info,'Upload Event Sheet','upload-event');action(info,'Move to another plan','move-event');action(info,'Remove event','remove-event');
    const tabTargets=new Map();
    const anchor=(label,target,colour)=>{if(!target)return;const key=target.dataset.docSection||label.toLowerCase().replace(/[^a-z]+/g,'-');const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsProTab=key;b.style.setProperty('--nav-ink',colour);tabTargets.set(key,target);b.onclick=()=>showSection(key);nav.append(b);};
    nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Menu & Allergens';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
-   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Finance','finance','#9d4564'],['Suppliers','suppliers','#3d5368'],['Special instructions','instructions','#80452e'],['Welcome note','personalisation','#24527a'],['Client Menu & Tasting','client','#21634c']])anchor(label,section(id),colour);
+   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Suppliers','suppliers','#3d5368'],['Special instructions','instructions','#80452e'],['Welcome note','personalisation','#24527a'],['Client Menu & Tasting','client','#21634c']])anchor(label,section(id),colour);
    // Wide sections retain their full width. Smaller sections flow through
    // balanced independent columns rather than sharing fixed-height grid rows.
    // Move existing nodes only; all inputs and handlers stay in the same form.
    const title=form.querySelector('.ops-event-document-title');if(title)form.prepend(title);
    for(const id of ['information','sessions','itinerary','setup','suppliers','food']){const n=section(id);if(n)form.append(n);}
    const compact=document.createElement('div');compact.className='ops-event-compact-stack';compact.dataset.docPage='details';
-   for(const id of ['drinks','staffing','instructions','personalisation','client','orders','finance']){const n=section(id);if(n)compact.append(n);}
+   for(const id of ['drinks','staffing','instructions','personalisation','client','orders']){const n=section(id);if(n)compact.append(n);}
    if(compact.children.length)form.append(compact);
    const kitchenSection=section('kitchen');if(kitchenSection)form.append(kitchenSection);
    if(floorContent)form.append(floorContent);
@@ -1303,8 +1320,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    anchor('Approval / department handover',approval,'#24527a');
    const venuePrep=layout.querySelector('[data-venue-prep-panel]');anchor('Venue Mis-en-place',venuePrep,'#8a531b');
    const collaboration=[...layout.children].find(n=>n.querySelector('[data-ops-client-review-result]'));anchor('Client Portal',collaboration,'#92733d');
-   const extras=layout.querySelector('[data-extra-charge-panel]');anchor('Extra charges / Post-contract extras',extras,'#9d4564');
-   const adminTabs=new Set([...tabTargets].filter(([key,target])=>key==='prints'||target===approval||target===collaboration||target===extras).map(([key])=>key));
+   anchor('Finance & Event Ledger',finance,'#9d4564');
+   const adminTabs=new Set([...tabTargets].filter(([key,target])=>key==='prints'||target===approval||target===collaboration||target===finance).map(([key])=>key));
    for(const button of nav.querySelectorAll('[data-ops-pro-tab]'))if(adminTabs.has(button.dataset.opsProTab)){button.dataset.eventRibbonOnly='';nav.append(button);}
    const content=document.createElement('div');content.className='ops-event-fixed-content';
    const shell=document.createElement('div');shell.className='ops-event-fixed-shell';const below=[...layout.children].slice([...layout.children].indexOf(nav)+1);
@@ -1322,7 +1339,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
    applyTabVisibility=which=>{
     if(!validTabs.has(which))which='details';
-    const initialChosen=tabTargets.get(which),chosen=initialChosen===extras?content.querySelector('[data-extra-charge-panel]'):initialChosen,ribbonOnly=adminTabs.has(which),full=documentMode==='full'&&!ribbonOnly,overviewMode=documentMode==='overview';
+    const chosen=tabTargets.get(which),ribbonOnly=adminTabs.has(which),full=documentMode==='full'&&!ribbonOnly,overviewMode=documentMode==='overview';
     shell.dataset.documentView=documentMode;
     content.toggleAttribute('data-event-inactive',overviewMode);
     for(const node of sections)setInactive(node,!full&&tabForSection(node.dataset.docSection)!==which);
@@ -1333,7 +1350,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     for(const node of independent())setInactive(node,isRibbonPanel(node)?node!==chosen:!full&&(which==='other'?node===venuePrep:node!==chosen));
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
    };
-   const requested=state.eventSectionView==='overview'?'details':state.eventSectionView==='summary'?'menu':state.eventSectionView;
+   const requested=state.eventSectionView==='overview'?'details':state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
    state.eventSectionView=validTabs.has(requested)?requested:'details';
    documentMode=state.activeEventDocumentView?.eventId===state.eventId?state.activeEventDocumentView.mode:readDocumentView(getProfile(),'event');
    const navBar=document.createElement('div');navBar.className='raga-document-navigator';
