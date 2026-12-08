@@ -3,10 +3,11 @@ import {renderPackagePicker,DRINKS_PICKER_CSS} from "../public/drinks-package-ui
 import {clientReviewPage} from "../menu-client-review.mjs";
 class Element{
  constructor(tag,doc){this.tagName=tag;this.ownerDocument=doc;this.children=[];this.dataset={};this.attrs={};this.value="";this.checked=false;this.hidden=false;this.className="";this.classList={add:x=>{this.className+=" "+x;}};}
- append(...nodes){for(const n of nodes){if(typeof n==="object")n.parentElement=this;this.children.push(n);}}
- replaceChildren(...nodes){this.children=[];this.append(...nodes);}
+ append(...nodes){for(const n of nodes){if(typeof n==="object"){if(n.parentElement)n.remove();n.parentElement=this;}this.children.push(n);}}
+ replaceChildren(...nodes){for(const n of this.children)if(typeof n==="object")n.parentElement=null;this.children=[];this.append(...nodes);}
  setAttribute(k,v){this.attrs[k]=v;}
- remove(){this.parentElement.children=this.parentElement.children.filter(x=>x!==this);}
+ remove(){if(this.parentElement){this.parentElement.children=this.parentElement.children.filter(x=>x!==this);this.parentElement=null;}}
+ focus(){this.ownerDocument.activeElement=this;}
 }
 const doc={createElement:tag=>new Element(tag,doc),createTextNode:text=>({textContent:text})};
 const walk=(x)=>[x,...(x.children||[]).flatMap(walk)];
@@ -27,8 +28,26 @@ test("Shared selector preserves per-meal saves, card changes, selection limits a
  gold.onclick();assert.deepEqual(collect().alcohol.selected.beer,["A"]);assert.equal(collect().alcohol.tableWine,true);
  const slots=walk(root).filter(x=>x.tagName==="select"&&x.attrs["aria-label"]==="Beer choice 1");
  assert.ok(slots.length>=1);assert.ok(slots.some(x=>x.value==="A"));assert.ok(!walk(root).some(x=>x.className==="dp-choice-grid"));
- diamond.onclick();const diamondSlots=walk(root).filter(x=>x.tagName==="select"&&x.attrs["aria-label"]?.startsWith("Beer choice ")&&x.parentElement?.parentElement?.parentElement?.children?.[0]?.textContent==="Diamond · category selections");
- assert.equal(diamondSlots.length,2);diamondSlots[0].value="A";diamondSlots[0].onchange();assert.ok(diamondSlots[1].children.find(o=>o.value==="A").disabled);diamondSlots[1].value="B";diamondSlots[1].onchange();assert.deepEqual(collect().alcohol.selected.beer,["A","B"]);gold.onclick();
+ diamond.onclick();const diamondSlots=walk(root).filter(x=>x.tagName==="select"&&x.attrs["aria-label"]?.startsWith("Beer choice ")&&x.parentElement?.parentElement?.parentElement?.parentElement?.children?.[0]?.textContent==="Diamond · category selections");
+ assert.equal(diamondSlots.length,2);diamondSlots[0].value="A";diamondSlots[0].onchange();assert.ok(diamondSlots[1].children.find(o=>o.value==="A").disabled);diamondSlots[1].value="B";diamondSlots[1].onchange();assert.deepEqual(collect().alcohol.selected.beer,["A","B"]);const removeB=diamondSlots[1].parentElement.children.find(x=>x.className==="dp-choice-remove");assert.equal(removeB.hidden,false);removeB.onclick();assert.equal(diamondSlots[1].value,"");assert.equal(removeB.hidden,true);assert.deepEqual(collect().alcohol.selected.beer,["A"]);assert.equal(diamondSlots[0].children.find(o=>o.value==="B").disabled,false);diamondSlots[1].value="C";diamondSlots[1].onchange();assert.deepEqual(collect().alcohol.selected.beer,["A","C"]);gold.onclick();
  const no=buttons().find(b=>b.children[0].textContent==="No alcohol package");no.onclick();assert.equal(collect().alcohol,null);assert.deepEqual(collect("Reception").soft[0].selected.beer,["C"]);
+});
+test("Unlimited package choices remove items, retain one empty slot, and preserve deletion across tier changes and reload",()=>{
+ const root=doc.createElement("div"),model={sessions:["Dinner"],packages:[makePackage("gold","alcohol","Gold",null),makePackage("diamond","alcohol","Diamond",2)]};
+ let collect=renderPackagePicker(root,model,{alcohol:{packageId:"gold",selected:{beer:["A","B"]},tableWine:true}});
+ const slots=()=>walk(root).filter(x=>x.tagName==="select"&&x.attrs["aria-label"]?.startsWith("Beer choice "));
+ const remove=value=>walk(root).find(x=>x.className==="dp-choice-remove"&&x.attrs["aria-label"]==="Remove "+value+" from Beer");
+ const tier=name=>walk(root).find(x=>x.className==="dp-tier"&&x.children[0].textContent===name);
+ assert.deepEqual(slots().map(x=>x.value),["A","B",""]);
+ remove("B").onclick();assert.deepEqual(collect().alcohol.selected.beer,["A"]);assert.deepEqual(slots().map(x=>x.value),["A",""]);
+ slots()[1].value="C";slots()[1].onchange();assert.deepEqual(slots().map(x=>x.value),["A","C",""]);
+ slots()[2].value="B";slots()[2].onchange();assert.equal(slots().length,3);
+ remove("A").onclick();assert.deepEqual(slots().map(x=>x.value),["C","B",""]);
+ slots()[0].value="";slots()[0].onchange();assert.deepEqual(slots().map(x=>x.value),["B",""]);
+ remove("B").onclick();assert.deepEqual(slots().map(x=>x.value),[""]);
+ assert.deepEqual(collect().alcohol.selected.beer,[]);
+ tier("Diamond").onclick();tier("Gold").onclick();assert.deepEqual(collect().alcohol.selected.beer,[]);
+ const saved=collect();collect=renderPackagePicker(root,model,saved);assert.deepEqual(collect().alcohol.selected.beer,[]);assert.deepEqual(slots().map(x=>x.value),[""]);
+ assert.equal(collect().alcohol.tableWine,true);
 });
 test("Client page includes the same picker and nonce-authorized stylesheet",async()=>{const html=await clientReviewPage(new Request("https://example.test/client-review")).text();assert.ok(html.includes(DRINKS_PICKER_CSS));assert.match(html,/dp-tier-grid/);assert.match(html,/function renderPackagePicker/);assert.doesNotThrow(()=>new Function(html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]));});
