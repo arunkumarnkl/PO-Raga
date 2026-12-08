@@ -910,3 +910,19 @@ color-scheme:light!important;
 #matrix-settings [data-staff-timing] input[type=number]{width:80px}
 
 .staff-person-actions{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}.staff-chef-editor{max-width:900px;margin:6px 0;padding:8px;border:1px solid var(--plan-border,#ccc);border-radius:6px}.staff-chef-editor table{width:100%;table-layout:auto}.staff-chef-editor select{max-width:220px}.staff-chef-editor input[type=number]{max-width:70px}.staff-chef-editor .ops-work-grid{overflow-x:auto}.staff-chef-editor h3{margin:4px 0}.staff-chef-editor p{margin:4px 0}
+
+/* Embedded planning must fit the available workspace, not the monitor width. */
+@media screen{
+ :host([data-ops-unified=true]){display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;container-type:inline-size}
+ :host([data-ops-unified=true]) :is(main,.panel,.planning-period-bar,.planning-period-toolbar,.compact-plan-filters,.report-controls,.grid,.staff-live-table-wrap){min-width:0;max-width:100%;box-sizing:border-box}
+ :host([data-ops-unified=true]) .planning-period-bar>.planning-period-toolbar{flex-wrap:wrap;overflow-x:visible;gap:4px!important}
+ :host([data-ops-unified=true]) .planning-period-toolbar>*{flex:0 1 auto;min-width:0;max-width:100%}
+ :host([data-ops-unified=true]) .planning-period-toolbar :is(button,select,input){max-width:100%}
+ :host([data-ops-unified=true]) :is(.grid,.staff-live-table-wrap){overflow-x:auto}
+ :host([data-ops-unified=true]) :is(.compact-plan-filters,.report-controls) label{min-width:0;max-width:100%}
+ @container (max-width:900px){
+  :host([data-ops-unified=true]) .planning-period-toolbar #active-plan{max-width:min(215px,100%)}
+  :host([data-ops-unified=true]) .compact-plan-filters{gap:4px}
+  :host([data-ops-unified=true]) .compact-weekly :is(th,td){padding-inline:4px}
+ }
+}
