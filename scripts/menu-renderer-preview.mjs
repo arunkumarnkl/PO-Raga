@@ -236,6 +236,11 @@ export function makePreviewHtml(original){
  s=once(s,'async function loadGitHubDatabases() {','async function loadGitHubDatabases() { return;');
  s=once(s,'function saveStyle() {','function saveStyle() { return;');
  // Only transform the generated renderer; immutable upstream asset stays intact.
+ // Named stations must be visible in the kitchen summary as well as A4 station boards.
+ if(s.includes('function summaryBox(session,entryRows)')){
+  s=once(s,"const course=courseDisplay(session,row.item.menuCourse||'Other');","const course=row.item.menuCourse==='Live Station'&&Array.isArray(session.liveStations)&&session.liveStations.length?(session.liveStations.find(st=>st.id===(row.item.ragaLiveStationId||session.liveStations[0].id))?.name||'Live Station'):courseDisplay(session,row.item.menuCourse||'Other');");
+  s=once(s,"if(key==='menuCourse') item.menuCourse=el.value;","if(key==='menuCourse'){item.menuCourse=el.value;const meal=eventSessions.find(m=>m.id===item.sessionId);if(el.value!=='Live Station')delete item.ragaLiveStationId;else if(meal?.liveStations?.length&&!meal.liveStations.some(st=>st.id===item.ragaLiveStationId))item.ragaLiveStationId=meal.liveStations[0].id;}");
+ }
  s=s.replace("if(fmt!=='a4'&&fmt!=='a4-live')return '';","if(!['a4','a4-live','half-a4'].includes(fmt))return '';");
  s=s.replaceAll("(fmt==='a4'||fmt==='a4-live')&&d.aiBorderImage","(['a4','a4-live','half-a4'].includes(fmt))&&d.aiBorderImage");
  s=s.replaceAll("(fmt==='a4'||fmt==='a4-live')&&typeof d.aiBorderImage","(['a4','a4-live','half-a4'].includes(fmt))&&typeof d.aiBorderImage");
