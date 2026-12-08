@@ -1891,3 +1891,42 @@ body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-
 @media(max-width:700px){body.ops-unified #workspace #recipe-book-workspace .catalogue-split{grid-template-columns:minmax(0,1fr)}}
 #recipe-book-workspace .recipe-card h4{margin:8px 0 3px;font-size:13px}#recipe-book-workspace .recipe-card ul{margin:0;padding-left:20px}#recipe-book-workspace .ops-work-actions label{max-width:300px}
 #workspace-nav :is(#open-recipe-book,#open-allergen-db){display:none!important}
+
+/* Viewport fit: the fixed navigation and content share one width budget.
+   Wide data tables scroll locally; screen rules do not affect print output. */
+@media screen{
+ body.ops-unified{--ops-nav-width:clamp(150px,13vw,205px)}
+ body.ops-unified > main{width:100%!important;max-width:100%!important;min-width:0!important}
+ body.ops-unified #workspace{width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box;padding-left:var(--ops-nav-width)}
+ body.ops-unified .ops-sidebar{width:var(--ops-nav-width);max-width:100%;box-sizing:border-box}
+ body.ops-unified .ops-brand{min-height:82px;padding:6px}
+ body.ops-unified .ops-brand .ops-sidebar-logo{max-height:72px;max-width:100%}
+ body.ops-unified .ops-side-nav{padding:6px;gap:2px;overflow-x:hidden}
+ body.ops-unified .ops-side-nav button{min-height:32px;padding:5px 7px;gap:7px;font-size:12px;min-width:0;overflow-wrap:anywhere}
+ body.ops-unified .ops-side-nav .ops-icon{min-width:20px;font-size:18px}
+ body.ops-unified #workspace > :is(.panel,.ops-dashboard,.ops-topbar,#planning-host){width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+ body.ops-unified #workspace .ops-topbar{min-height:58px;padding:8px 12px;gap:8px;flex-wrap:wrap}
+ body.ops-unified .ops-topbar h1{font-size:clamp(19px,2vw,27px)}
+ body.ops-unified .ops-topbar p{font-size:11px}
+ body.ops-unified .ops-top-actions{flex:0 1 auto;min-width:0;max-width:100%;flex-wrap:wrap}
+ body.ops-unified .ops-top-actions .ops-search{min-width:0;width:clamp(110px,15vw,220px);max-width:100%}
+ body.ops-unified #workspace :is(.ops-work-layout,.ops-work-panel,.ops-event-fixed-shell,.ops-event-fixed-content,.ops-event-document-section,.ops-event-compact-stack,.ops-event-reuse,.ops-event-pro-panel,.ops-work-tools,.ops-work-fields,.ops-work-actions,.ops-work-subpanel,.ops-work-event,.raga-document-navigator){min-width:0;max-width:100%;box-sizing:border-box}
+ body.ops-unified #workspace :is(.ops-work-tools,.ops-work-actions,.ops-work-event,.ops-work-header,.ops-event-task-actions){flex-wrap:wrap}
+ body.ops-unified #workspace :is(.ops-work-fields,.ops-work-tools,.ops-work-actions,.ops-event-document-section) > *{min-width:0;max-width:100%}
+ body.ops-unified #workspace :is(.ops-work-tools,.ops-work-fields,.ops-event-reuse) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0;max-width:100%}
+ body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.po-table-scroller,.ops-extra-inline-scroll,.ops-finance-row-scroll,.ops-kitchen-inline-scroll){min-width:0;max-width:100%;overflow-x:auto}
+ body.ops-unified #workspace :is(.ops-work-note,.ops-work-source,.ops-work-event,.ops-event-reuse) {overflow-wrap:anywhere}
+ body.ops-unified #planning-host{display:block;width:100%;min-width:0;max-width:100%;contain:inline-size}
+}
+@media screen and (min-width:741px) and (max-width:1100px){
+ body.ops-unified{--ops-nav-width:142px}
+ body.ops-unified #workspace > :is(.panel,.ops-dashboard){padding-inline:8px}
+ body.ops-unified .ops-side-nav button{font-size:11px;gap:5px;padding:4px}
+ body.ops-unified .ops-top-actions .ops-search{width:135px}
+}
+@media screen and (max-width:740px){
+ body.ops-unified #workspace{padding-left:0;padding-bottom:58px}
+ body.ops-unified .ops-sidebar{width:100%}
+ body.ops-unified .ops-side-nav{overflow-x:auto}
+ body.ops-unified .ops-side-nav button{flex:0 0 auto;width:auto;min-width:55px;min-height:43px}
+}
