@@ -181,15 +181,33 @@ export function cleanFinanceCustomLines(raw,kind){
 export function financeCustomDeliveries(rows){
  return rows.map(x=>({id:"fx-"+x.extraId,financeExtraId:x.extraId,category:x.category,unit:x.unit,hall:x.hall,name:x.name,variety:"",source:x.source,qty:x.qty,pack:1,order:x.qty}));
 }
+export function serviceChoiceKeys(style,name){
+ return ["coffee","dessert","lassi",...(style==="Table service"?["buffetDessert"]:[]),...(style==="Buffet"&&/lunch|dinner/i.test(name)?["thali"]:[]),...(style==="Bowl food"?["white","colour","bowlFork"]:[])];
+}
+export function missingServiceChoices(settings,name){
+ const choices=settings.choiceReview||{};
+ return serviceChoiceKeys(settings.style,name).filter(key=>typeof choices[key]!=="boolean"||(choices[key]===true&&["white","colour","bowlFork"].includes(key)&&!(Number.isSafeInteger(settings[key])&&settings[key]>0)));
+}
 export function cleanOrder(raw,kind="CCLG"){
  if(!raw)return null;
  const sessions=Object.fromEntries(entries(raw.sessions,20).map(([k,s])=>{
   const out={style:cleanText(s.style),hall:cleanText(s.hall,65)};
   if(!Object.hasOwn(rules,out.style))throw Error("Choose a service style.");
-  for(const p of ["tables","katori","white","colour"])if(s[p]!=null)out[p]=number(s[p]);
+  for(const p of ["tables","katori","white","colour","bowlFork"])if(s[p]!=null)out[p]=number(s[p]);
   out.thaliType=cleanText(s.thaliType||"Steel",30);
   if(!thaliTypes.includes(out.thaliType))throw Error("Choose a valid Thali type.");
   for(const p of ["coffee","dessert","lassi","thali","buffetDessert"])out[p]=s[p]===true;
+  if(kind==="CCLG"&&s.choiceReview!=null){
+   const keys=serviceChoiceKeys(out.style,k);
+   out.choiceReview={};
+   for(const [key,value] of entries(s.choiceReview,10)){
+    if(!keys.includes(key)||typeof value!=="boolean")throw Error("Invalid service choice.");
+    out.choiceReview[key]=value;
+    if(["white","colour","bowlFork"].includes(key)){if(!value)out[key]=0;}
+    else out[key]=value;
+   }
+   if(raw.finalised===true&&missingServiceChoices(out,k).length)throw Error("Confirm all required service choices and quantities for "+k+".");
+  }
   out.qty=Object.fromEntries(entries(s.qty,100).map(([id,v])=>{
    if(!Object.hasOwn(items,id))throw Error("Unknown CCLG item.");
    return [id,number(v)];
@@ -256,6 +274,7 @@ export function venueFacility(venue,name){
 }
 export function suggestedRoute(id,event,venue,line={}){
  const [category]=items[id],glass=category==="Glass Ware";
+ if(id==="BOWLFORK")return unitRoute;
  // An event-specific manual route is applied by the CCLG editor before this suggestion.
  // Admin routing rules: venue+hire > venue > hire > global product fallback.
  const matches=(event?.smartRoutingRules||[]).filter(r=>r.enabled!==0&&r.enabled!==false&&
@@ -340,6 +359,7 @@ export function suggestion(id,session,s){
   if(id==="WHITE")return s.white||0;
   if(id==="COLOUR")return s.colour||0;
   if(id==="BOWLTS")return (s.white||0)+(s.colour||0);
+  if(id==="BOWLFORK")return s.bowlFork||0;
  }
  if(items[id][0]==="Coffee/Tea"){
   if(!s.coffee)return 0;
@@ -400,6 +420,7 @@ export function explainCCLGRule(entry){
 }
 export function cclgQuantity(id,session,settings,overrides={},course=null){
  const style=settings.style,name=session.name;
+ if(id==="BOWLFORK")return {quantity:style==="Bowl food"?settings.bowlFork||0:0,basis:"Manual Bowl Food fork requirement · Unit"};
  const activeRule=c=>overrides[cclgRuleKey(style,name,c,id)];
  const evaluate=r=>evaluateCCLGRule(r,session.pax,settings.tables||0);
  const plated=style==="Table service"&&name!=="Reception";
