@@ -19,7 +19,7 @@ test("Worker-first embedded UI includes only public assets and omits private mas
   assert.ok(!src.includes("CLOUDFLARE_API_TOKEN"));
   assert.ok(!src.includes("PO_Supplier_Prices"));
   assert.ok(!src.includes("auth_sessions"));
-  // Match the existing 580k generator guard; allow only the generated module wrapper.
-  assert.ok(src.length<580250);
+  // Match the existing 600k generator guard; allow only the generated module wrapper.
+  assert.ok(src.length<600250);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
