@@ -14,10 +14,10 @@ test('linked menu creation retains advanced course tools behind the compact sess
  assert.match(bridge,/for\(const \[category,rows\] of grouped\(items\)\)/);
  assert.match(bridge,/i\.sessionId===mealPick\.value&&i\.menuCourse===coursePick\.value/);
  assert.match(bridge,/workSummary\.hidden=printStudio\|\|menuBuildOnly/);
- assert.match(bridge,/if\(menuBuildOnly\)\{showEditors\(\);renderCompactMenu\(\);status\.textContent='Menu creation/);
+ assert.match(bridge,/if\(menuBuildOnly\)\{if\(output\.contains\(paper\)\|\|output\.contains\(summary\)\)output\.replaceChildren\(\);showEditors\(\);renderCompactMenu\(\);status\.textContent='';return;/);
  assert.match(css,/\.lab-menu-columns\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
  assert.match(css,/#lab-workspace\[data-menu-build-only\] #po-raga-lab-output\{display:none!important\}/);
- assert.match(bridge,/output\.append\(summary,liveTotals\)/);
+ assert.match(bridge,/if\(summary\.parentNode!==output\|\|liveTotals\.parentNode!==output\)output\.replaceChildren\(summary,liveTotals\)/);
 });
 test('course-wise buffet reuses existing validated per-course service and preserves dish declarations',()=>{
  let meal={id:'dinner',name:'Dinner',serviceMode:'Plated Service',time:'',courseServices:{},courseTimes:{}};
@@ -30,8 +30,8 @@ test('course-wise buffet reuses existing validated per-course service and preser
  assert.throws(()=>createBuilderDish(catalog,'d1',meal,'Main Course',[row],'uid-2'),/already selected/);
 });
 
-test('compact menu uses original summary rows, four-session pages and the shared save contract',()=>{
- assert.match(bridge,/for\(let offset=0;offset<meals.length;offset\+=4\)/);
+test('compact editor filters sessions; printed summary retains four-session pages and shared save contract',()=>{
+ assert.match(bridge,/const visible=compactMealFilter\?meals\.filter\(m=>m\.id===compactMealFilter\):meals/);assert.match(bridge,/for\(const meal of visible\)/);assert.match(css,/for\(let offset=0;offset<groups.length;offset\+=4\)/);
  assert.match(bridge,/summaryBox\(native,items.map/);
  assert.match(bridge,/compactAddDish\(meal,course,station,id\)/);
  assert.match(bridge,/createBuilderDish\(dishCatalogue,id,current,course,eventRecords,eventUid\(\),station\?\.id\)/);
