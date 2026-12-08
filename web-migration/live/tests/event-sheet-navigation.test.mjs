@@ -155,3 +155,15 @@ test("Event Sheet and Purchase Orders open dedicated permission-scoped queues",(
 });
 
 test("Menu tab opens native builder automatically and retains only one visible allergen summary",()=>{const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-workspaces.css");assert.match(ops,/showSection\('menu'\);activateMenu\(\)/);assert.match(ops,/mount\.dataset\.nativeEditorReady=""/);assert.match(ops,/mount\.removeAttribute\('data-native-editor-ready'\)/);assert.match(css,/:has\(\[data-native-editor-ready\]\) \.ops-saved-menu-summary\{display:none!important\}/);assert.match(ops,/menu\.textContent='Menu Entry'/);assert.doesNotMatch(ops,/Menu Studio · Design & Print/);assert.match(ops,/Client Menu & Tasting/);});
+
+test("Event Sheet and Event Management ribbon groups preserve document navigation and saved preferences",()=>{
+ const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-theme.css");
+ assert.match(ops,/\['sheet','Event Sheet'\],\['management','Event Management'\]/);
+ assert.match(ops,/raga\.event-ribbon\.v1\./);
+ assert.match(ops,/rememberSection\(which\)/);
+ assert.match(ops,/node\.hidden=node\.dataset\.ribbonGroup!==group/);
+ assert.match(ops,/const groupTabs=\(\)=>tabs\.filter/);
+ assert.match(ops,/button\.dataset\.ribbonGroup==='management'/);
+ assert.match(css,/\[data-ribbon-group\]\[hidden\]\{display:none!important\}/);
+ assert.match(css,/\[data-ribbon-group-active=management\] \[data-planning-readiness\]\{display:none!important\}/);
+});
