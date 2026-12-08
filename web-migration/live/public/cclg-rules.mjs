@@ -347,6 +347,7 @@ export const items = {
   "",
   false
  ],
+ "BOWLFORK": ["Warehouse","Small / Oyster Forks","",false],
  "BOWLTS": [
   "Warehouse",
   "Bowl-food teaspoons",
