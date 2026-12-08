@@ -1958,3 +1958,10 @@ body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-
  #ops-topbar .ops-page-action {min-height:26px;padding:3px 8px;font-size:12px;white-space:nowrap;}
  #ops-topbar .ops-page-action:disabled {opacity:.65;cursor:not-allowed;}
 }
+
+@media screen {
+ .ops-event-top-title .ops-version-id {font-size:11px;line-height:1.3;overflow-wrap:anywhere;}
+ .ops-version-compare {table-layout:fixed;width:100%;}
+ .ops-version-compare th:first-child {width:23%;}
+ .ops-version-compare pre {font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;max-height:260px;overflow:auto;}
+}
