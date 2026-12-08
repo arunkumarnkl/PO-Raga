@@ -385,7 +385,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
       onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,onEventPlanningView:view=>{$("planning-workspace").dataset.eventPlanningView=view;if(!$("planning-workspace").hidden&&!activeWorkspaceGroup)dashboard.highlight("planning",String(view).toLowerCase().includes("folder")?"Folder view · Event records":"Planning view · Weekly / monthly / yearly");},
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
       historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
-      onPlanningTab:(next)=>{if(next==="Report"){showWorkspaceTabs(null);dashboard.highlight("reports");}else if(next==="Plan"){showWorkspaceTabs(null);dashboard.highlight("planning");}if(next!=="Plan")$("dashboard-portfolio-root").hidden=true;else if(signedIn?.portfolioRole){$("planning-workspace").append($("dashboard-portfolio-root"));void portfolioUI.open(signedIn);}for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
+      onPlanningTab:(next)=>{if(next==="Report"){showWorkspaceTabs(null);dashboard.highlight("reports");}else if(next==="Plan"){showWorkspaceTabs(null);dashboard.highlight("planning");}$("dashboard-portfolio-root").hidden=true;for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
       onOpenPO:async(event,options={})=>{
        rememberPlanningEvent(event);
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
@@ -415,7 +415,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   for(const id of ["open-planning","open-staffing","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
   $(activeButton)?.setAttribute("aria-current","page");
   setThemeScope(tab==="Staffing"?"staffing":tab==="CCLG"?"cclg":tab==="Linen"?"linen":tab==="Furniture"?"linen":tab==="Ice"?"linen":"planning");
-  if(tab==="Plan"&&signedIn?.portfolioRole){$("planning-workspace").append($("dashboard-portfolio-root"));void portfolioUI.open(signedIn);}
+  $("dashboard-portfolio-root").hidden=true;
   if(marker==="fresh-order")planningUI.startOrder?.(tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":tab==="Ice"?"Ice":"CCLG");
  }catch(e){
   if(epoch!==planningEpoch)return;
@@ -428,7 +428,7 @@ function rememberPlanningEvent(e){selectedPlanningEvent=e?{id:e.id,planId:e.plan
 function openDashboardHome(){
  if(!signedIn)return;
  showTool("dashboard-home");dashboard.open(signedIn);
- if(!can(signedIn,"planning")&&signedIn.portfolioRole){$("dashboard-home").append($("dashboard-portfolio-root"));void portfolioUI.open(signedIn);}else $("dashboard-portfolio-root").hidden=true;
+ if(signedIn.portfolioRole){$("dashboard-home").append($("dashboard-portfolio-root"));void portfolioUI.open(signedIn);}else $("dashboard-portfolio-root").hidden=true;
 }
 async function openSelectedEventTask(task,e){
  if(!signedIn||!e?.id)return;rememberPlanningEvent(e);
@@ -704,7 +704,7 @@ $("logout").addEventListener("click",async()=>{
 });
 $("open-dashboard").addEventListener("click",()=>openDashboardHome());
 $("selected-event-return").addEventListener("click",()=>returnToSelectedPlanningEvent().catch(e=>say(e.message)));
-$("open-portfolio").addEventListener("click",async()=>{if(can(signedIn,"planning"))await openPlanningPanel("Plan");else openDashboardHome();$("dashboard-portfolio-root")?.scrollIntoView({block:"start",behavior:"smooth"});});
+$("open-portfolio").addEventListener("click",async()=>{openDashboardHome();$("dashboard-portfolio-root")?.scrollIntoView({block:"start",behavior:"smooth"});});
 $("open-purchase-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="purchase")return;
  if(can(signedIn,"planning")&&can(signedIn,"orders")&&!signedIn.planningOnly){void openPlanningPanel("Build");return;}
