@@ -1,7 +1,7 @@
 import {saveNotice,errorPopup} from './save-notice.mjs';
 import {validateRendererPreviewPackage} from '/menu-renderer-preview-package.mjs';
 import {MAIN,PROTOCOL,validNonce,match,stagingProofAllowed,productionPrintAllowed,proofFormatEntry} from '/menu-renderer-direct.mjs';
-import {prepareRendererDraft,mergeSavedMenuMeal,normalizeSavedDraft,draftDesigns,quickDesignPatch,buildDraftCatalog,searchDraftCatalog,builderCourses,builderCourseService,createBuilderDish,changeDraftMeal,draftPrintPlan,reorderPrintItems,bulkMenuItems,AI_ART_FORMATS,validFramePng} from '/menu-saved-draft.mjs';
+import {prepareRendererDraft,mergeSavedMenuMeal,normalizeSavedDraft,draftDesigns,quickDesignPatch,buildDraftCatalog,searchDraftCatalog,builderCourses,builderCourseService,createBuilderDish,liveStationList,liveStationFor,changeDraftMeal,draftPrintPlan,reorderPrintItems,bulkMenuItems,AI_ART_FORMATS,validFramePng} from '/menu-saved-draft.mjs';
 import {chooseMealFormats} from '/menu-master-defaults.mjs';
 // All rendering uses the original functions, not a replacement print template.
 const $=id=>document.getElementById(id);
@@ -81,7 +81,7 @@ function refreshBulkRows(){
  for(const item of eventRecords){const row=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selectedItems.has(item.eventUid);check.onchange=()=>{if(check.checked)selectedItems.add(item.eventUid);else selectedItems.delete(item.eventUid);};row.append(check,document.createTextNode(' '+item.name+' · '+(eventSessions.find(m=>m.id===item.sessionId)?.name||'')+' · '+item.menuCourse+(item.printCategory?' · '+item.printCategory:'')));selectedRows.append(row);}
 }
 selectAll.onclick=()=>{eventRecords.forEach(i=>selectedItems.add(i.eventUid));refreshBulkRows();};clearAll.onclick=()=>{selectedItems.clear();refreshBulkRows();};
-function applyBulk(move){if(!active||!editing||linkedRevision===null||printReviewOnly)return;try{const meal=move?baseMeal():null;if(move&&!mealReady(meal))throw Error('Choose the destination meal session and serving style before moving dishes');eventRecords=bulkMenuItems(eventRecords,[...selectedItems],meal,coursePick.value,move?undefined:bulkLabel.value);selectedItems.clear();onEventRecordsChanged();draw();refreshBuilder();count.textContent='Selected dishes updated. Save linked draft to retain the changes.';}catch(e){count.textContent=e.message;}}
+function applyBulk(move){if(!active||!editing||linkedRevision===null||printReviewOnly)return;try{const meal=move?baseMeal():null;if(move&&!mealReady(meal))throw Error('Choose the destination meal session and serving style before moving dishes');eventRecords=bulkMenuItems(eventRecords,[...selectedItems],meal,coursePick.value,move?undefined:bulkLabel.value,move&&coursePick.value==='Live Station'?liveStationPick.value:undefined);selectedItems.clear();onEventRecordsChanged();draw();refreshBuilder();count.textContent='Selected dishes updated. Save linked draft to retain the changes.';}catch(e){count.textContent=e.message;}}
 bulkMove.onclick=()=>applyBulk(true);bulkHeading.onclick=()=>applyBulk(false);
 const fill=(select,rows,selected=select.value)=>{select.replaceChildren();for(const [id,label] of rows){const opt=document.createElement('option');opt.value=id;opt.textContent=label;select.append(opt);}if(rows.some(row=>row[0]===selected))select.value=selected;};
 const baseMeal=()=>active?.snapshot.sessions.find(s=>s.id===mealPick.value);
@@ -109,6 +109,44 @@ const mealStyle=document.createElement('select');mealStyle.setAttribute('aria-la
 const styleRow=document.createElement('label');styleRow.className='lab-quick-field';styleRow.append('Serving style',mealStyle);
 mealChips.after(styleRow,setupMessage,setupButton,courseChips);
 const serviceBar=document.createElement('div');serviceBar.className='lab-course-service';courseChips.after(serviceBar);serviceBar.append(servicePick.closest('label'),applyService);
+const liveStationBar=document.createElement('div');liveStationBar.className='lab-action-row';liveStationBar.hidden=true;serviceBar.after(liveStationBar);
+const liveStationPick=document.createElement('select');liveStationPick.setAttribute('aria-label','Choose Live Station');
+const liveStationName=document.createElement('input');liveStationName.type='text';liveStationName.maxLength=100;liveStationName.placeholder='Station name';liveStationName.setAttribute('aria-label','Live Station name');
+const addLiveStation=button('+ Add Live Station'),renameLiveStation=button('Rename'),removeLiveStation=button('×');
+removeLiveStation.setAttribute('aria-label','Remove empty Live Station');renameLiveStation.setAttribute('aria-label','Rename Live Station');
+liveStationBar.append(liveStationPick,liveStationName,addLiveStation,renameLiveStation,removeLiveStation);
+const chosenLiveStation=new Map();
+function refreshLiveStations(){
+ const meal=baseMeal(),isLive=coursePick.value==='Live Station'&&liveStationList(meal).length>0;
+ liveStationBar.hidden=!isLive;if(!isLive)return;
+ const list=liveStationList(meal),selected=chosenLiveStation.get(meal.id);
+ fill(liveStationPick,list.map(st=>[st.id,st.name]),selected);
+ chosenLiveStation.set(meal.id,liveStationPick.value);
+ liveStationName.value=list.find(st=>st.id===liveStationPick.value)?.name||'';
+ const editable=editing&&linkedRevision!==null&&!printReviewOnly;
+ addLiveStation.disabled=renameLiveStation.disabled=!editable;
+ removeLiveStation.disabled=!editable||list.length<=1||eventRecords.some(i=>i.sessionId===meal.id&&i.menuCourse==='Live Station'&&liveStationFor(i,meal)===liveStationPick.value);
+}
+function editLiveStation(type){
+ if(!editing||linkedRevision===null||printReviewOnly||!baseMeal()||coursePick.value!=='Live Station')return;
+ const meal=baseMeal(),list=liveStationList(meal),id=type==='add-live-station'?eventUid():liveStationPick.value;
+ let name=liveStationName.value.trim();
+ if(type==='add-live-station'){
+  let n=list.length+1;while(list.some(st=>st.name.toLowerCase()===('Live Station '+n).toLowerCase()))n++;
+  name='Live Station '+n;
+ }
+ try{
+  const result=changeDraftMeal(active,eventSnapshot(),state.designs,{type,id,mealId:meal.id,name});
+  active.snapshot=structuredClone(result.snapshot);eventSessions=structuredClone(result.snapshot.sessions);eventRecords=structuredClone(result.snapshot.items);
+  chosenLiveStation.set(meal.id,type==='remove-live-station'?liveStationList(active.snapshot.sessions.find(s=>s.id===meal.id))[0].id:id);
+  selectedItems.clear();updateSessionPicker();onEventRecordsChanged();draw();refreshBuilder();
+  liveStationName.focus();liveStationName.select();count.textContent='Live Stations updated. Save & sync the menu to retain changes.';
+ }catch(error){count.textContent=error.message;}
+}
+liveStationPick.onchange=()=>{const meal=baseMeal();if(meal)chosenLiveStation.set(meal.id,liveStationPick.value);refreshLiveStations();updateBuilderSearch();};
+addLiveStation.onclick=()=>editLiveStation('add-live-station');
+renameLiveStation.onclick=()=>editLiveStation('edit-live-station');
+removeLiveStation.onclick=()=>editLiveStation('remove-live-station');
 const columns=document.createElement('div');columns.className='lab-menu-columns';
 const masterPane=document.createElement('section'),chosenPane=document.createElement('section');masterPane.className=chosenPane.className='lab-menu-pane';
 const masterTitle=document.createElement('h3'),chosenTitle=document.createElement('h3');masterTitle.textContent='Dish Master';chosenTitle.textContent='Selected menu';
@@ -122,7 +160,7 @@ const filterKey=()=>JSON.stringify([mealPick.value,baseMeal()?.serviceMode,cours
 const groupName=d=>d.category||'Uncategorised';
 const grouped=items=>{const groups=new Map();for(const d of items){const key=groupName(d);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}return groups;};
 function categoryHeading(parent,name){const h=document.createElement('h4');h.className='lab-category-heading';h.textContent=name;parent.append(h);}
-function activeCourseItems(){return eventRecords.filter(i=>i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);}
+function activeCourseItems(){const meal=baseMeal();return eventRecords.filter(i=>i.sessionId===mealPick.value&&i.menuCourse===coursePick.value&&(coursePick.value!=='Live Station'||liveStationFor(i,meal)===liveStationPick.value));}
 function refreshSelectedCourse(){
  const items=activeCourseItems();chosenTitle.textContent='Selected menu · '+items.length;selectedCourseRows.replaceChildren();
  if(!items.length){const p=document.createElement('p');p.textContent='Add dishes from the master.';selectedCourseRows.append(p);return;}
@@ -153,7 +191,7 @@ function chips(select,container){
 }
 function quickResults(result){
  resultList.replaceChildren();for(const [category,rows] of grouped(result.items)){categoryHeading(resultList,category);for(const dish of rows){const row=document.createElement('div');row.className='lab-search-item';const info=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=dish.name;meta.textContent=[dish.category,dish.subcategory,dish.dietaryType==='vegan'?'VG':dish.dietaryType==='vegetarian'?'V':''].filter(Boolean).join(' · ');info.append(name,meta);
- const already=eventRecords.some(i=>i.id===dish.id&&i.sessionId===mealPick.value&&i.menuCourse===coursePick.value);const add=button(already?'Added':'+ Add');add.disabled=already||!mealReady(baseMeal())||!coursePick.value;add.setAttribute('aria-label','Add '+dish.name);add.addEventListener('click',()=>{dishPick.value=dish.id;updateBuilderService();addDish.click();});row.append(info,add);resultList.append(row);}}
+ const already=activeCourseItems().some(i=>i.id===dish.id);const add=button(already?'Added':'+ Add');add.disabled=already||!mealReady(baseMeal())||!coursePick.value;add.setAttribute('aria-label','Add '+dish.name);add.addEventListener('click',()=>{dishPick.value=dish.id;updateBuilderService();addDish.click();});row.append(info,add);resultList.append(row);}}
  if(!result.items.length){const n=document.createElement('p');n.textContent='No matching dishes. Try another name or category.';resultList.append(n);}
 }
 
@@ -163,7 +201,7 @@ function updateBuilderService(){
  servicePick.disabled=!enabled;applyService.disabled=!enabled;serviceBar.hidden=!enabled;
  addDish.disabled=!mealReady(meal)||!course||!dishPick.value||!dishCatalogue.length;updateMealGate();
 }
-function updateBuilderCourses(){const meal=baseMeal();fill(mealStyle,[['Buffet','Buffet · single menu'],['course-buffet','Buffet · course-wise'],['Plated Service','Plated service / mixed courses'],...['Bowl Food','Thali','Multi Stations','Canapé','Live Station','Other'].map(v=>[v,v])],mealStyleValue(meal));fill(coursePick,builderCourses(meal).slice().sort((a,b)=>{const order=['Canapé','Starter','Main Course','Dessert','Live Station'];return (order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99);}).map(c=>[c,c==='Other'?'Single Menu':c==='Canapé'?'Canapés':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);updateBuilderSearch();}
+function updateBuilderCourses(){const meal=baseMeal();fill(mealStyle,[['Buffet','Buffet · single menu'],['course-buffet','Buffet · course-wise'],['Plated Service','Plated service / mixed courses'],...['Bowl Food','Thali','Multi Stations','Canapé','Live Station','Other'].map(v=>[v,v])],mealStyleValue(meal));fill(coursePick,builderCourses(meal).slice().sort((a,b)=>{const order=['Canapé','Starter','Main Course','Dessert','Live Station'];return (order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99);}).map(c=>[c,c==='Other'?'Single Menu':c==='Canapé'?'Canapés':c.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===c)?.name||c):c]));updateBuilderService();chips(mealPick,mealChips);chips(coursePick,courseChips);refreshLiveStations();updateBuilderSearch();}
 function updateBuilderSearch(){
  const key=filterKey();const stored=filterState.get(key)||{query:'',category:'',subcategory:''};
  const changed=key!==lastFilterKey;if(changed){dishSearch.value=stored.query;lastFilterKey=key;}
@@ -177,13 +215,13 @@ function updateBuilderSearch(){
  fill(dishPick,result.items.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')]));count.textContent='Showing '+result.items.length+' of '+result.total+' matching dishes. '+catalogueExcluded+' master records excluded for review.';updateBuilderService();quickResults(result);refreshSelectedCourse();
 }
 function refreshBuilder(){if(!active)return;refreshBulkRows();fill(mealPick,active.snapshot.sessions.map(s=>[s.id,s.name]));updateBuilderCourses();refreshMealControls();refreshPrintPicker();}
-mealPick.addEventListener('change',updateBuilderCourses);coursePick.addEventListener('change',()=>{updateBuilderService();chips(coursePick,courseChips);updateBuilderSearch();});dishSearch.addEventListener('input',updateBuilderSearch);dishPick.addEventListener('change',updateBuilderService);
+mealPick.addEventListener('change',updateBuilderCourses);coursePick.addEventListener('change',()=>{updateBuilderService();chips(coursePick,courseChips);refreshLiveStations();updateBuilderSearch();});dishSearch.addEventListener('input',updateBuilderSearch);dishPick.addEventListener('change',updateBuilderService);
 addDish.addEventListener('click',()=>{
  if(!active||!editing||linkedRevision===null)return;
  try{
   const meal=baseMeal(),native=eventSessions.find(s=>s.id===meal?.id);if(!native)throw Error('Meal section unavailable');
   if(!mealReady(meal))throw Error('Choose a meal session and serving style before adding dishes.');
-  const item=createBuilderDish(dishCatalogue,dishPick.value,meal,coursePick.value,eventRecords,eventUid());
+  const item=createBuilderDish(dishCatalogue,dishPick.value,meal,coursePick.value,eventRecords,eventUid(),coursePick.value==='Live Station'?liveStationPick.value:undefined);
   // Preserve the master record for inherited dietary labels, not as an edit.
   if(!state.masterDB.some(x=>x.id===item.id))state.masterDB.push(structuredClone(dishCatalogue.find(x=>x.id===item.id)));
   item.printFormats=sharedFormats(meal,native,item.menuCourse);Object.assign(item,draftPrintPlan(item,meal,item.printFormats));eventRecords.push(item);onEventRecordsChanged();draw();refreshPrintPicker();
