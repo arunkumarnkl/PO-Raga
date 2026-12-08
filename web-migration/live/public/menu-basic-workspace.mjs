@@ -61,7 +61,7 @@ export function mountBasicMenu({call,$,getProfile,can,w=window}){
  const fill=(control,rows,placeholder)=>{control.replaceChildren();if(placeholder){const o=el('option',placeholder);o.value='';control.append(o);}for(const [id,label] of rows){const o=el('option',label);o.value=id;control.append(o);}};
  fill(meal,['Breakfast','Lunch','Hi Tea','Dinner','Late Night','Canapés','Other'].map(x=>[x,x]),'Choose meal');
  const custom=field('Custom meal name',el('input'));custom.maxLength=100;custom.closest('label').hidden=true;
- const style=field('2 · Serving style',el('select'));fill(style,[['Buffet','Buffet · single menu'],['course-buffet','Buffet · course-wise'],['Plated Service','Plated / mixed courses'],['Bowl Food','Bowl Food'],['Thali','Thali'],['Multi Stations','Multi Stations'],['Canapé','Canapé'],['Live Station','Live Station'],['Other','Other']],'Choose style');
+ const style=field('2 · Serving style',el('select'));fill(style,[['Buffet','Buffet · single menu'],['course-buffet','Buffet · course-wise'],['Plated Service','Plated / mixed courses'],['Bowl Food','Bowl Food'],['Thali','Thali'],['Multi Stations','Multi station Buffet'],['Live Station','Live Station'],['Other','Other']],'Choose style');
  const time=field('Time (optional)',el('input'));time.type='time';
  const mount=el('div'),status=el('p');status.setAttribute('role','status');
  host.append(heading,hint,tools,fields,start,status,mount);
