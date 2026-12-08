@@ -126,6 +126,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
    for(const [field,label] of [["cclg","CCLG"],["linen","Linen"],["furniture","Furniture"],["ice","Ice"]])if(e[field]?.routingUpdates?.length)flagged.push({e,label:"Review "+label+" PO routing",urgent:false});
    const p=progress.find(x=>x.id===e.id);
    if(p?.allergenReprints?.length)flagged.push({e,label:"Reprint allergen summary",urgent:true});
+   for(const doc of p?.documentPrints||[])if(doc.status==="Reprint required"||doc.status==="Review required")flagged.push({e,label:(doc.status==="Reprint required"?"Reprint ":"Review ")+doc.kind+" Event Sheet",urgent:doc.status==="Reprint required"});
    if(p?.menuChange)flagged.push({e,label:"Review menu approval",urgent:false});
   }
   flagged.sort((a,b)=>Number(b.urgent)-Number(a.urgent)||String(a.e.date).localeCompare(String(b.e.date)));
