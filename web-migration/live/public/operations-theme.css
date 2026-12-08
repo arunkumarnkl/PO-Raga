@@ -1945,3 +1945,11 @@ body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-
   border-inline-end:0!important;
  }
 }
+
+@media screen {
+ #ops-topbar .ops-page-actions {display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;max-width:100%;}
+ #ops-topbar .ops-page-actions:has(> [hidden]:only-child) {display:none;}
+ #ops-topbar #selected-event-return:not([hidden]) {display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:0;margin:0;background:none;border:0;min-width:0;}
+ #ops-topbar #selected-event-return button {white-space:normal;min-height:26px;padding:3px 7px;font-size:12px;}
+ #ops-topbar #selected-event-caption {font-size:11px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+}
