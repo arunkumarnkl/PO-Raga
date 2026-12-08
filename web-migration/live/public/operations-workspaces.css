@@ -694,3 +694,21 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-supplier-table butto
  body.ops-unified #workspace :is(header,.workspace-head,.ops-event-section-head)>.ops-shared-help{float:none;align-self:center;margin-left:auto!important}
  body.ops-unified #workspace .ops-shared-help .ops-heading-help-body{max-height:55vh;overflow:auto}
 }
+
+/* Compact document ribbon and single-row floor / extras input. */
+@media screen{
+body.ops-unified #workspace .ops-floor-inline{display:flex;align-items:center;flex-wrap:nowrap;gap:6px;min-width:0;overflow-x:auto;padding:3px 0}
+body.ops-unified #workspace .ops-floor-inline label{display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0;margin:0}
+body.ops-unified #workspace .ops-floor-inline select{max-width:220px;min-width:100px}
+body.ops-unified #workspace .ops-floor-inline input[type=file]{min-width:100px;max-width:210px;font-size:11px}
+body.ops-unified #workspace .ops-floor-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;min-width:28px;min-height:28px;padding:2px!important;font-size:15px;line-height:1}
+body.ops-unified #workspace [data-extra-charge-panel] .ops-extra-inline-scroll{overflow-x:auto;max-width:100%;padding:3px 0}
+body.ops-unified #workspace :is(.ops-extra-inline-table,.raga-extras-table){width:100%;border-collapse:collapse;table-layout:auto}
+body.ops-unified #workspace :is(.ops-extra-inline-table,.raga-extras-table) :is(th,td){padding:3px 4px;vertical-align:middle;font-size:11px;white-space:nowrap}
+body.ops-unified #workspace :is(.ops-extra-inline-table,.raga-extras-table) :is(input,select){box-sizing:border-box;width:100%;min-width:65px;padding:3px 4px;min-height:25px;font-size:11px;margin:0}
+body.ops-unified #workspace :is(.ops-extra-inline-table,.raga-extras-table) input[type=number]{width:72px;min-width:55px;max-width:80px}
+body.ops-unified #workspace :is(.ops-extra-inline-table,.raga-extras-table) input[name=description]{min-width:145px}
+body.ops-unified #workspace :is(.ops-extra-inline-table,.raga-extras-table) input[name=note]{min-width:85px}
+body.ops-unified #workspace [data-event-ribbon-only]{white-space:normal;line-height:1.2;min-height:28px!important;font-size:11px!important}
+body.ops-unified #workspace .ops-event-fixed-shell[data-document-view=slide] .ops-event-fixed-nav [data-event-ribbon-only]{display:block}
+}
