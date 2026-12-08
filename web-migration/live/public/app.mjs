@@ -17,6 +17,35 @@ import {relatedSettingsFor} from "./related-settings.mjs";
 // Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
+ // Collapse explanatory guidance only; live status, data, warnings and approval gates stay visible.
+ function installWorkspaceHelp(root){
+  if(!root)return;
+  const selectors='p[data-compact-help],p.po-hint,p.ops-work-note,p.admin-note,p.plan-hint';
+  const guidance=/^(Choose|Select|Use|Enter|Set|Blank|This creates|These notes|When|To |For |Each |After |Before |Suppliers and|Compose |Table Only|Single control centre)/i;
+  const critical=/\b(?:error|failed|failure|invalid|unavailable|missing|warning|blocked|required|must|cannot|not approved|not saved|pending|not for service|allergen|cross.contact|approval|review)\b/i;
+  const group=new WeakMap();
+  const collapse=note=>{
+   if(!note.isConnected||note.id||note.hidden||note.hasAttribute('role')||note.hasAttribute('aria-live')||note.closest('.ops-heading-help,[data-event-help],[data-timing-notices],[data-current-allergen-controls]')||note.querySelector('a,button,input,select,textarea,output'))return;
+   if([...note.attributes].some(a=>a.name.startsWith('data-')&&a.name!=='data-compact-help'))return;
+   const text=note.textContent.trim();if(!text||critical.test(text)||(!note.hasAttribute('data-compact-help')&&!guidance.test(text)))return;
+   const parent=note.parentElement;if(!parent)return;
+   let help=group.get(parent);
+   if(!help||!help.isConnected){
+    help=document.createElement('details');help.className='ops-heading-help ops-shared-help';
+    const trigger=document.createElement('summary');trigger.textContent='?';trigger.setAttribute('aria-label','Section guidance');trigger.title='Section guidance';
+    const body=document.createElement('div');body.className='ops-heading-help-body';help.append(trigger,body);
+    const heading=[...parent.children].find(n=>n.matches('h2,h3,h4,header,.workspace-head,.ops-event-section-head'));
+    if(heading?.matches('header,.workspace-head,.ops-event-section-head'))heading.append(help);
+    else if(heading)heading.before(help);else note.before(help);
+    group.set(parent,help);
+   }
+   help.querySelector('.ops-heading-help-body').append(note);
+  };
+  const scan=node=>{if(node.nodeType!==1||node.closest('.ops-heading-help'))return;if(node.matches(selectors))collapse(node);for(const note of node.querySelectorAll(selectors))collapse(note);};
+  scan(root);new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)scan(node);}).observe(root,{childList:true,subtree:true});
+ }
+ installWorkspaceHelp($('workspace'));
+
 let signedIn=null,companyLogo=null,logoVersion=0;
 let cachedRecipes=null;
 const titleNodes=[...document.querySelectorAll("[data-section-title]")];
