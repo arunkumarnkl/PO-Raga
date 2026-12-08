@@ -567,7 +567,7 @@ async function showProfile(profile){
   if(workspace==="finance"&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
   if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
   if(workspace==="staffing"&&!$("open-staffing").hidden){await openPlanningPanel("Staffing",query.get("plan")||null);return;}
-  if(["portfolio","tasks","my-tasks","allocation"].includes(workspace)){if(can(profile,"planning"))await openPlanningPanel("Plan",query.get("plan")||null);else openDashboardHome();return;}
+  if(["portfolio","tasks","my-tasks","allocation"].includes(workspace)){openDashboardHome();return;}
   if(workspace==="planning"&&!$("open-planning").hidden){
    const section=query.get("section")||"Plan",tab=({report:"Report",cclg:"CCLG",stock:"Stock",dispatch:"Dispatch",admin:"Admin",plan:"Plan"})[section.toLowerCase()]||"Plan";
    if(section==="warehouse"&&!$("open-admin-studio").hidden&&can(profile,"ingredients")){$("open-admin-studio").click();return;}
