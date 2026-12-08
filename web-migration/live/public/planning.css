@@ -932,3 +932,13 @@ color-scheme:light!important;
 .staff-suggested-key,.staff-live-table [data-staff-suggestion]{color:var(--quantity-suggested,#806000)!important}
 .staff-edited-key,.staff-saved-key,.staff-live-table tr:is([data-staff-state=active],[data-staff-state=saved]) [data-shift-hours]{color:var(--quantity-accepted,#185d35)!important}
 }
+
+/* Restore vertical column dividers in the unified shadow-root workspaces. */
+@media screen {
+ :host([data-po-theme][data-ops-unified=true]) #planning-shell table > :is(thead,tbody,tfoot) > tr > :is(th,td) {
+  border-inline-end:1px solid var(--plan-border,var(--grid,#b4b0b8))!important;
+ }
+ :host([data-po-theme][data-ops-unified=true]) #planning-shell table > :is(thead,tbody,tfoot) > tr > :is(th,td):last-child {
+  border-inline-end:0!important;
+ }
+}
