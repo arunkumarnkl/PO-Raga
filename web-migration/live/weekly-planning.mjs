@@ -11,7 +11,7 @@ import {floorSessionBasis} from "./public/event-seating.mjs";
 import {staffingSheetSummary} from "./public/staffing-summary.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
-import {eventSheetConflicts,eventSheetConflictSummary} from "./event-sheet-lifecycle.mjs";
+import {eventSheetConflicts,eventSheetConflictSummary,eventNumberInUse} from "./event-sheet-lifecycle.mjs";
 import {isWarehouseBlueRoute,cleanCCLGRules,cleanOrder,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute,notifyPlanningAmendments,changedPlanningMailKinds} from "./planning-mail.mjs";
@@ -1051,7 +1051,9 @@ export async function checkEventSheetDuplicate(db,session,access,input,{excludeI
  try{
   const rec=await stored(db),masters=await masterData(db);
   const dateValue=cleanDate(input?.date);
-  const probe=structuredClone(rec.data),venue=chooseSheetVenue(probe,masters,input||{},rec.data.events.find(e=>e.id===excludeId),dateValue);
+  const existing=rec.data.events.find(e=>e.id===excludeId);
+  if(existing&&sheetCanEdit(session,access,existing)&&eventNumberInUse(rec.data.events,existing,txt(input?.eventNo??existing.no,48)))return {ok:false,error:"EVENT_NUMBER_IN_USE",status:409};
+  const probe=structuredClone(rec.data),venue=chooseSheetVenue(probe,masters,input||{},existing,dateValue);
   const sessions=sheetInputSessions(input?.sessions||[]);
   const candidate={date:dateValue,venueId:venue.venueId,sessions,hall:txt(input?.hall||"",65)};
   const conflicts=eventSheetConflicts(rec.data.events,candidate,{excludeId,
@@ -1075,8 +1077,8 @@ export async function syncPlanningEventFromSheet(db,session,access,input){
   const hall=txt(master.hall||"",65),arrivalTime=txt(master.arrivalTime||"",5);
   const sessions=sheetInputSessions(master.sessions||[]);
   const eventType=select(master.eventType,["",...EVENT_TYPES],"");
-  const eventNo=txt(master.eventNo??old.no,48);
-  if(eventNo&&rec.data.events.some(e=>e.id!==old.id&&String(e.no||"").toLowerCase()===eventNo.toLowerCase()))
+  const eventNo=txt(master.eventNo??old.no,48)||old.no;
+  if(eventNumberInUse(rec.data.events,old,eventNo))
    return {ok:false,error:"EVENT_NUMBER_IN_USE",status:409};
   const venue=chooseSheetVenue(data,masters,master,old,dateValue);
   const candidate={date:dateValue,venueId:venue.venueId,sessions,hall};
