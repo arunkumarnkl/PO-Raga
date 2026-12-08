@@ -626,7 +626,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const extra=!options.some(v=>v.id===savedVenue)&&savedVenue?opt(savedVenue,e.venue+" · current",savedVenue):"";
   const masterDate=details.date??e.date??"";
   return '<section class="ops-work-panel ops-event-master"><details open><summary>Editable Event Information &amp; Meal Guest Counts</summary>'+
-   '<p class="ops-work-note">Any changes to date, venue, meal sessions or guest numbers must be synchronised to Weekly Planning. Linked Drinks / CCLG POs will be flagged for review; existing orders are never overwritten.</p>'+
+   '<p class="ops-work-note" data-event-help>Any changes to date, venue, meal sessions or guest numbers must be synchronised to Weekly Planning. Linked Drinks / CCLG POs will be flagged for review; existing orders are never overwritten.</p>'+
    '<div class="ops-work-fields"><label>Event date<input type="date" name="eventDate" value="'+esc(masterDate)+'" required></label>'+
    '<input type="hidden" name="eventNumber" value="'+esc(details.eventNo??e.no??"")+'">'+
    '<label>Event title<input name="eventTitle" maxlength="100" value="'+esc(details.title??e.title??"")+'"></label>'+
@@ -643,7 +643,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<datalist id="ops-event-session-master">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés","Main Course"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
    table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-event-session","+ Add meal / session",false]])+'</div>'+
-   '<p class="ops-work-note">PAX is editable for each meal separately. Repeated guests across meals must not be added together as one unique guest total.</p>'+
+   '<p class="ops-work-note" data-event-help>PAX is editable for each meal separately. Repeated guests across meals must not be added together as one unique guest total.</p>'+
    '</details></section>';
  }
  function readEventMasterForm(form,{keepBlankSessions=false}={}){
