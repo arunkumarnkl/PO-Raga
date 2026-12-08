@@ -36,3 +36,12 @@ export function eventSheetConflictSummary(conflicts){
   return "Another event already uses this venue, date and one or more meal sessions. Check hall, guest counts and event identity before creating a new record.";
  return "A separate event already exists on this date at this venue. Verify that this is a different event.";
 }
+
+// Historical event numbers can repeat. Identity is the immutable event ID.
+// An edit must not introduce a new duplicate number; unchanged references stay valid.
+export function eventNumberInUse(events,existing,requested){
+ const normalize=v=>String(v??"").trim().toLowerCase();
+ const next=normalize(requested),prior=normalize(existing?.no);
+ if(!next||next===prior)return false;
+ return (events||[]).some(e=>e&&e.id!==existing?.id&&normalize(e.no)===next);
+}
