@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {eventSheetConflicts,eventSheetConflictSummary} from "../event-sheet-lifecycle.mjs";
+import {eventSheetConflicts,eventSheetConflictSummary,eventNumberInUse} from "../event-sheet-lifecycle.mjs";
 import {reuseEventSheetSections,REUSABLE_SHEET_SECTIONS} from "../public/event-sheet-templates.mjs";
 const code=name=>readFileSync(new URL(name,import.meta.url),"utf8");
 
@@ -188,3 +188,19 @@ test("Portal feedback uses a reusable local status element and ignores detached 
  button.isConnected=false;feedback(button,"Detached error");
  assert.equal(status.textContent,"Second error");
 });
+
+ test("Existing duplicate event numbers do not block ID-scoped sheet updates; newly introduced duplicates remain blocked",()=>{
+ const events=[{id:"a",no:"1",date:"2026-12-03"},{id:"b",no:"1",date:"2026-12-04"},{id:"c",no:"R002"}];
+ const before=JSON.stringify(events);
+ assert.equal(eventNumberInUse(events,events[0],"1"),false);
+ assert.equal(eventNumberInUse(events,events[1]," 1 "),false);
+ assert.equal(eventNumberInUse(events,events[0],"r002"),true);
+ assert.equal(eventNumberInUse(events,events[2],"1"),true);
+ assert.equal(eventNumberInUse(events,events[2],"r002"),false);
+ assert.equal(eventNumberInUse(events,events[0],"R003"),false);
+ assert.equal(eventNumberInUse(events,events[0],""),false);
+ assert.equal(JSON.stringify(events),before);
+ const backend=code("../weekly-planning.mjs");
+ assert.match(backend,/eventNumberInUse\(rec\.data\.events,old,eventNo\)/);
+ assert.match(backend,/eventNumberInUse\(rec\.data\.events,existing,txt/);
+ });
