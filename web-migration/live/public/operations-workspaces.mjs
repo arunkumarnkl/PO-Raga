@@ -1076,25 +1076,30 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   out+=eventFinanceDetails();
   return out;
  }
+ function syncFinanceExtraOptions(root){
+  const select=root?.querySelector('.ops-merged-finance [data-ops-form="approval"] [name="extraId"]');
+  if(!select)return;
+  const prior=select.value;select.innerHTML=state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,prior)).join("");
+ }
  function eventFinanceDetails(){
-  let out='<section class="ops-work-panel"><h3>Client acceptance</h3><form data-ops-form="approval" class="ops-work-fields"><label>Extra to review<select name="extraId">'+state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></label>'+
-   '<label>Client status<select name="clientStatus">'+["Sent","Accepted","Rejected"].map(t=>opt(t,t,"Sent")).join("")+'</select></label>'+
-   '<label>Written acceptance / rejection evidence<input name="evidence" required placeholder="Email/date or signed agreement reference"></label><button type="submit">Record Client Status</button></form></section>';
-  out+='<section class="ops-work-panel"><h3>Original Contract</h3><form data-ops-form="contract" class="ops-work-fields">'+
-   '<label>Original sale (£)<input name="sale" type="number" min="0" step=".01" required value="'+esc(state.contract?.original_sale_pence==null?"":(state.contract.original_sale_pence/100).toFixed(2))+'"></label>'+
-   '<label>Original cost (£)<input name="cost" type="number" min="0" step=".01" required value="'+esc(state.contract?.original_cost_pence==null?"":(state.contract.original_cost_pence/100).toFixed(2))+'"></label>'+
-   '<label>Contract reference<input name="reference" value="'+esc(state.contract?.reference||"")+'"></label>'+
-   '<label>Notes<input name="note" value="'+esc(state.contract?.note||"")+'"></label>'+
-   '<button type="submit">Save original contract</button></form></section>';
+  let out='<section class="ops-work-panel"><h3>Client acceptance</h3><form data-ops-form="approval" class="ops-finance-row-scroll"><table class="ops-finance-inline-table"><thead><tr><th>Extra to review</th><th>Client status</th><th>Written evidence</th><th></th></tr></thead><tbody><tr><td><select aria-label="Extra to review" name="extraId">'+state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></td>'+
+   '<td><select aria-label="Client status" name="clientStatus">'+["Sent","Accepted","Rejected"].map(t=>opt(t,t,"Sent")).join("")+'</select></td>'+
+   '<td><input aria-label="Written acceptance / rejection evidence" name="evidence" required placeholder="Email/date or signed agreement reference"></td><td><button type="submit" class="ops-floor-icon" aria-label="Record Client Status" title="Record Client Status">✓</button></td></tr></tbody></table></form></section>';
+  out+='<section class="ops-work-panel"><h3>Original Contract</h3><form data-ops-form="contract" class="ops-finance-row-scroll"><table class="ops-finance-inline-table"><thead><tr><th>Original sale £</th><th>Original cost £</th><th>Contract reference</th><th>Notes</th><th></th></tr></thead><tbody><tr>'+
+   '<td><input aria-label="Original sale (£)" name="sale" type="number" min="0" step=".01" required value="'+esc(state.contract?.original_sale_pence==null?"":(state.contract.original_sale_pence/100).toFixed(2))+'"></td>'+
+   '<td><input aria-label="Original cost (£)" name="cost" type="number" min="0" step=".01" required value="'+esc(state.contract?.original_cost_pence==null?"":(state.contract.original_cost_pence/100).toFixed(2))+'"></td>'+
+   '<td><input aria-label="Contract reference" name="reference" value="'+esc(state.contract?.reference||"")+'"></td>'+
+   '<td><input aria-label="Notes" name="note" value="'+esc(state.contract?.note||"")+'"></td>'+
+   '<td><button type="submit" class="ops-floor-icon" aria-label="Save original contract" title="Save original contract">✓</button></td></tr></tbody></table></form></section>';
   out+='<section class="ops-work-panel"><h3>Event Ledger — Append Only</h3>'+
    table(["Date","Type","Reference","Description","Amount"],state.ledger.map(x=>'<tr><td>'+esc(x.entry_date)+'</td><td>'+esc(x.entry_type)+'</td><td>'+esc(x.reference)+'</td><td>'+esc(x.description)+'</td><td>'+cash(x.amount_pence)+'</td></tr>'))+
-   '<form data-ops-form="ledger" class="ops-work-fields">'+
-   '<label>Entry type<select name="entryType">'+["Invoice","Payment","Credit","Supplier Bill","Supplier Payment"].map(x=>opt(x,x,"Invoice")).join("")+'</select></label>'+
-   '<label>Amount (£)<input name="amount" type="number" min=".01" step=".01" required></label>'+
-   '<label>Entry date<input type="date" name="entryDate" required value="'+currentDate()+'"></label>'+
-   '<label>Invoice / payment reference<input name="reference" maxlength="120"></label>'+
-   '<label>Description<input name="description" maxlength="400"></label>'+
-   '<button type="submit">Post ledger entry</button></form></section>';
+   '<form data-ops-form="ledger" class="ops-finance-row-scroll"><table class="ops-finance-inline-table"><thead><tr><th>Entry type</th><th>Amount £</th><th>Entry date</th><th>Reference</th><th>Description</th><th></th></tr></thead><tbody><tr>'+
+   '<td><select aria-label="Entry type" name="entryType">'+["Invoice","Payment","Credit","Supplier Bill","Supplier Payment"].map(x=>opt(x,x,"Invoice")).join("")+'</select></td>'+
+   '<td><input aria-label="Amount (£)" name="amount" type="number" min=".01" step=".01" required></td>'+
+   '<td><input aria-label="Entry date" type="date" name="entryDate" required value="'+currentDate()+'"></td>'+
+   '<td><input aria-label="Invoice / payment reference" name="reference" maxlength="120"></td>'+
+   '<td><input aria-label="Description" name="description" maxlength="400"></td>'+
+   '<td><button type="submit" class="ops-floor-icon" aria-label="Post ledger entry" title="Post ledger entry">✓</button></td></tr></tbody></table></form></section>';
   return out;
  }
  function routing(){
@@ -2998,7 +3003,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const eventId=state.eventId,profile=getProfile(),root=host(),active=()=>form.isConnected&&state.eventId===eventId&&profile===getProfile()&&root===host();
     const rows=extraEdits(form).map(row=>({row,old:state.extras.find(x=>x.id===row.dataset.extraRow),values:extraValues(row)}));
     if(rows.some(({values:v})=>!v.description||!Number.isSafeInteger(v.quantity)||v.quantity<1||v.quantity>10000||v.unitCostPence>1e8||v.unitSalePence>1e8||!Number.isSafeInteger(v.quantity*v.units*v.unitSalePence)||!Number.isSafeInteger(v.quantity*v.units*v.unitCostPence)))throw Error("Check all extra descriptions, whole quantities and prices before saving.");
-    if(!rows.length){await loadExtras();if(active())form.closest("[data-extra-charge-panel]").outerHTML=extraChargePanel();say("No extra charge changes to save.",true);return;}
+    if(!rows.length){await loadExtras();if(active()){form.closest("[data-extra-charge-panel]").outerHTML=extraChargePanel();syncFinanceExtraOptions(root);}say("No extra charge changes to save.",true);return;}
     const controls=[...form.querySelectorAll("input:not(:disabled),select:not(:disabled),button:not(:disabled)")];for(const control of controls)control.disabled=true;
     let saved=0;
     try{
@@ -3011,7 +3016,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       const record={...old,id:old?.id||result.id,revision:result.revision??1,category:values.category,description:values.description,quantity:values.quantity,units:values.units,unit_cost_pence:values.unitCostPence,unit_sale_pence:values.unitSalePence,vat_basis_points:values.vatBasisPoints,note:values.note,client_status:"Draft",billing_status:"Unbilled"};
       state.extras=[...state.extras.filter(x=>x.id!==record.id),record];row.dataset.extraRow=record.id;row.querySelector('[data-ops-action="remove-extra-row"]')?.remove();saved++;
      }
-     if(active()){await loadExtras();if(active()){const panel=form.closest("[data-extra-charge-panel]");panel.outerHTML=extraChargePanel();say("Extra charges saved as Draft.",true);}}
+     if(active()){await loadExtras();if(active()){const panel=form.closest("[data-extra-charge-panel]");panel.outerHTML=extraChargePanel();syncFinanceExtraOptions(root);say("Extra charges saved as Draft.",true);}}
     }catch(e){if(active()){const msg=saved+" of "+rows.length+" changes saved. Remaining entries retained. "+(e.message||e);state.extraRelease=null;const release=form.closest("[data-extra-charge-panel]")?.querySelector('[data-ops-action="release-extra-charges"]');if(release)release.disabled=true;form.querySelector("[data-extra-grid-status]").textContent=msg;throw Error(msg);}}
     finally{for(const control of controls)control.disabled=false;}
    }else if(kind==="extra"){
