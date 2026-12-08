@@ -321,13 +321,22 @@ body.lab-staging-proof-print #raga-single-print-root{display:block!important;pos
 .lab-batch-row input[type=number]{width:45px}
 .lab-print-block p{font-size:11px;margin:4px 0}
 #lab-workspace[data-studio-view="print"] #paper-render-target>.print-sheet[data-lab-page-inactive]{display:none!important}
-@media(max-width:1000px){#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]){grid-template-columns:minmax(150px,25fr) minmax(0,50fr) minmax(150px,25fr)!important}.lab-format-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media screen{
+#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]){grid-template-columns:clamp(155px,19%,225px) minmax(0,1fr) clamp(130px,17%,195px)!important;grid-template-areas:"editor canvas gallery"!important}
+#lab-workspace[data-studio-view]:not([data-studio-view=""]) #po-raga-lab-output{align-items:flex-start!important;padding:8px!important}
+#lab-workspace[data-studio-view]:not([data-studio-view=""]) #paper-render-target{flex:none;margin:0 auto!important;max-width:none!important}
+#lab-workspace[data-studio-view]:not([data-studio-view=""])[data-expanded=yes]{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"canvas"!important}
+#lab-canvas-tools button[aria-pressed=true]{background:#f4e8c8;border-color:#a78435;font-weight:700}
+@media(max-width:1000px){.lab-format-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]){grid-template-columns:minmax(145px,30%) minmax(0,1fr)!important;grid-template-areas:"editor canvas"!important}#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]) #lab-original-theme-gallery:not([hidden]){display:none!important}}
+}
 </style>`;
 const labHtml=`<section id="po-raga-lab"><header><h1>Original Menu Studio · Local renderer preview</h1><p><strong>DRAFT — NOT FOR SERVICE.</strong> Linked draft saving uses the main app login. No client approval or printing. Fonts use local fallbacks.</p><div class="lab-toolbar"><label>Open saved-menu preview file <input id="lab-file" type="file" accept=".json,application/json"></label><label>Preview <select id="lab-format" disabled><option value="summary">Original A4 allergen summary</option><option value="a4">A4 Menu</option><option value="a4-live">Live Station A4</option><option value="half-a4">Table Menu Card</option><option value="a8-grid">A8 Tags</option><option value="foldtags-grid">FoldTags</option><option value="a6-grid">A6 Tags</option><option value="canape-grid">Canapé Labels</option></select></label></div><button id="lab-edit-toggle" type="button" disabled aria-pressed="false">Edit draft</button> <button id="lab-save-draft" type="button" disabled>Save linked draft</button><p id="lab-save-status" role="status"></p><p id="lab-status" role="status">Select the JSON file exported by the authenticated Event Sheet review.</p></header><div id="lab-workspace"><div id="po-raga-lab-output"></div><aside id="lab-editor" hidden aria-label="Original draft editing controls"><h2 id="lab-editor-heading">Original Menu Studio controls</h2><p class="lab-draft-note">Unsaved local edits until Save linked draft. Saves meal sections, dishes, timings, named buffet stations, format assignments, tag copies and supported styling. Image uploads and page-specific settings are not saved yet. Event Sheet, dish master and approval remain unchanged.</p><div id="lab-summary-editor-slot"></div><div id="lab-style-editor-slot" hidden></div></aside></div></section>`;
 export function makePreviewHtml(original){
  let s=original.replace(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/script>/gi,(tag,url)=>allowedScripts.includes(url.replace(/^\.\//,''))?tag:'');
  s=s.replace(/<link\b[^>]*\bhref\s*=\s*["'](?:https?:)?\/\/[^"']+["'][^>]*>/gi,'');
  s=once(s,'<body class="ragasaan-locked ','<body class="');
+ s=once(s,'function resetZoom() {',"function resetZoom() { if(document.getElementById('paper-render-target')?.closest('#po-raga-lab-output'))return;");
  // Disable original database fetch and event localStorage persistence in this generated QA response only.
  s=once(s,'async function loadGitHubDatabases() {','async function loadGitHubDatabases() { return;');
  s=once(s,'function saveStyle() {','function saveStyle() { return;');
