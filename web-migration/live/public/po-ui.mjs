@@ -289,7 +289,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   alcohol=alcohol.filter(item=>item.id!==id);
   manualItems=manualItems.filter(item=>!added.includes(item));
   clearLineOverrides(id);
-  if(!guides.length&&!added.length)quantityOverrides[id]=0;else removedLines.add(id);
+  // A formula/package can recreate a removed manual line on recalculation.
+  // Keep a persisted zero order override for these drink categories.
+  const category=liveCategory(catalogItem(id)?.category||row.category);
+  if(["Juices","Soft Drinks","Mixers","Water"].includes(category)||!guides.length&&!added.length)quantityOverrides[id]=0;else removedLines.add(id);
   renderManualItems();changedOrder();
  }
  function showSoftPackage(){
@@ -657,6 +660,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     else removeCategoryProduct(row);
    },isExcluded?"secondary":"secondary po-delete");
    remove.setAttribute("aria-label",(isExcluded?"Restore ":"Remove ")+row.ingredient);
+   remove.classList.add("po-visible-remove");remove.title=isExcluded?"Restore calculated order quantity":"Exclude from this order";
    if(canSave()&&byEligible.has(row.id)){
     shown.push(row.id);
     const box=el("input");box.type="checkbox";box.className="po-select-product";box.checked=selectedProducts.has(row.id);
