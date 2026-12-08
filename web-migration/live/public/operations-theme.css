@@ -1965,3 +1965,8 @@ body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-
  .ops-version-compare th:first-child {width:23%;}
  .ops-version-compare pre {font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;max-height:260px;overflow:auto;}
 }
+
+@media screen {
+ body.ops-unified #workspace #po-live-main #po-order-table .po-row-action .po-visible-remove {display:inline-flex;align-items:center;justify-content:center;visibility:visible;max-width:100%;min-height:24px;padding:2px 5px;font-size:10px;white-space:nowrap;}
+ body.ops-unified #workspace #po-live-main #po-order-table .po-row-action {overflow:visible;}
+}
