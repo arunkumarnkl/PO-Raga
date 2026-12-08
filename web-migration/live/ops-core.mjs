@@ -1398,7 +1398,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  const es=path.match(/^\/api\/ops\/event-sheet\/([a-z0-9-]{1,64})$/i);
  if(es){
   const found=await eventContext(db,session,access,es[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
-  const prev=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(es[1]).first();
+  const prev=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at,updated_at FROM ops_event_sheet WHERE event_id=?").bind(es[1]).first();
   if(method==="GET"){
    const raw=prev?JSON.parse(prev.payload):{};
    let menuReview=null;
@@ -1406,7 +1406,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)){
     const {menus=[],mealSetup={},courses=[],specialRequests="",seating=[]}=raw;
     if(prev&&prev.status!=="Final")return fail("FINAL_EVENT_APPROVAL_REQUIRED",403);
-    return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,status:prev.status,data:{menus,mealSetup,courses,specialRequests,seating:withoutGuestNames(seating)},menuReview:menuReview?.approvalStatus==="Final"?menuReview:null}:null});
+    return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,updatedAt:prev.updated_at,status:prev.status,data:{menus,mealSetup,courses,specialRequests,seating:withoutGuestNames(seating)},menuReview:menuReview?.approvalStatus==="Final"?menuReview:null}:null});
    }
    const projected={...sheetData(raw)};
    if(found.event.approvedDrinksPackages)projected.approvedDrinksPackages=approvedPackageSummary(found.event.approvedDrinksPackages);
@@ -1437,7 +1437,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     source.clientContactName=clean(found.event.clientContactName,80);source.clientContactPhone=clean(found.event.clientContactPhone,35);
     source.supplierDirectory=eventSupplierDirectory(lookup,found.data,{includeAgencyEmail:session.role==="Admin"});
    }
-   return reply({ok:true,event:await details(db,found.event),source,sheet:prev?{revision:prev.revision,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
+   return reply({ok:true,event:await details(db,found.event),source,sheet:prev?{revision:prev.revision,updatedAt:prev.updated_at,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
