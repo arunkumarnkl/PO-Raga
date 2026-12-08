@@ -142,7 +142,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
  const paneAllowed=tab=>tab==="staffing"?getProfile()?.role==="Admin"||datasetAllowed("contacts"):tab==="workflow"?getProfile()?.role==="Admin":tab==="prices"?datasetAllowed("po_supplier_prices"):["drinkpackages","company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?allowed("menuMaster"):tab==="foodmenus"?allowed("menuMaster"):tab==="menuconfig"?["menuMaster","menuTemplates","menuClients"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):tab==="ingredients"?allowed("ingredients")||allowed("supplierCatalogue"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
- let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null,activeProductView="catalogue";
+ let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null,activeProductView="catalogue",standaloneAllergens=false;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
  const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner · Restricted profile",description:"Edit assigned events without PO, supplier or master-data access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
@@ -1102,7 +1102,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const products=productGroup.includes(tab),group=adminGroups.find(([,tabs])=>tabs.includes(tab)),members=products?productGroup:group?.[1]||[];
   const host=$("admin-studio");host.dataset.adminMode=products?"products":"settings";host.querySelector(".workspace-head h2").textContent=products?"Products":"Master Settings";
   host.querySelector(".workspace-head .po-hint").textContent=products?"Product records, availability, routing and packing settings.":"Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.";
-  groupNav.hidden=products;groupNav.replaceChildren();
+  const standalone=standaloneAllergens&&tab==="menustudio";
+  if(standalone){host.querySelector(".workspace-head h2").textContent="Allergen Database";host.querySelector(".workspace-head .po-hint").textContent="Shared dish master · Allergen and dietary records";}
+  nav.hidden=standalone;
+  groupNav.hidden=products||standalone;groupNav.replaceChildren();
   if(!products)for(const [title,tabs] of adminGroups){const allowedTabs=tabs.filter(paneAllowed);if(!allowedTabs.length)continue;const b=el("button",title);b.type="button";b.className="secondary";b.setAttribute("aria-pressed",String(group===adminGroups.find(g=>g[0]===title)));b.onclick=()=>showTab(allowedTabs[0]);groupNav.append(b);}
   for(const b of nav.querySelectorAll("[data-admin-tab]")){b.hidden=!members.includes(b.dataset.adminTab)||!paneAllowed(b.dataset.adminTab);b.textContent=tabLabels[b.dataset.adminTab]||b.textContent;}
  }
@@ -1149,8 +1152,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }catch(e){status(e.message,true);}
  }
  document.addEventListener("ops:open-related-settings",async event=>{
-  const {pane,dataset,view}=event.detail||{};
+  const {pane,dataset,view,standalone}=event.detail||{};
   if(!panes.includes(pane)||!paneAllowed(pane))return status("You do not have permission to open those settings.",true);
+  standaloneAllergens=standalone===true&&pane==="menustudio";
   if(pane==="vendors"&&dataset){
    if(!datasetAllowed(dataset))return status("You do not have permission to open this master dataset.",true);
    if(dataset==="contacts"){showTool("admin-studio");await showTab("staffing");return;}
@@ -1171,6 +1175,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  for(const button of document.querySelectorAll("[data-product-view]"))button.addEventListener("click",()=>showProductView(button.dataset.productView).catch(e=>status(e.message,true)));
  $("open-admin-studio").addEventListener("click",async()=>{
   if(!canManage(getProfile()))return say("You do not have access to this section.");
+  standaloneAllergens=false;
   showTool("admin-studio");$("admin").hidden=true;
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);
   for(const button of document.querySelectorAll("[data-admin-formula-edit]"))button.hidden=!datasetAllowed(button.dataset.adminFormulaEdit);
