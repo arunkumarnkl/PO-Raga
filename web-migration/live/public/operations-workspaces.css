@@ -725,3 +725,25 @@ body.ops-unified #workspace .ops-finance-inline-table :is(input,select){box-sizi
 body.ops-unified #workspace .ops-finance-inline-table input[type=number]{min-width:70px;max-width:105px}
 body.ops-unified #workspace .ops-finance-inline-table td:last-child{width:30px}
 }
+
+@media screen{
+body.ops-unified #workspace .ops-tasting-compact{padding:3px!important;margin:0!important;border:0!important}
+body.ops-unified #workspace .ops-tasting-grid{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px 7px;align-items:start}
+body.ops-unified #workspace .ops-tasting-grid label{display:flex;flex-direction:column;gap:2px;font-size:11px;min-width:0;margin:0!important}
+body.ops-unified #workspace .ops-tasting-grid label.ops-work-full{grid-column:span 3!important}
+body.ops-unified #workspace .ops-tasting-grid :is(input,select,textarea){width:100%;box-sizing:border-box;min-width:0;min-height:26px!important;font-size:11px!important;padding:3px 4px!important;margin:0!important}
+body.ops-unified #workspace .ops-tasting-grid textarea{height:32px;min-height:32px!important;resize:vertical}
+body.ops-unified #workspace .ops-kitchen-inline-scroll{overflow-x:auto;max-width:100%}
+body.ops-unified #workspace .ops-kitchen-inline-table{width:100%;border-collapse:collapse;table-layout:auto}
+body.ops-unified #workspace .ops-kitchen-inline-table :is(td,th){padding:3px 4px!important;font-size:11px!important;vertical-align:middle}
+body.ops-unified #workspace .ops-kitchen-inline-table :is(input,select){box-sizing:border-box;width:100%;min-width:65px;font-size:11px!important;min-height:26px!important;margin:0!important;padding:3px!important}
+body.ops-unified #workspace .ops-kitchen-inline-table input[type=number]{min-width:45px;width:65px}
+body.ops-unified #workspace .ops-kitchen-entry-row label{margin:0!important;min-width:0}
+body.ops-unified #workspace .ops-kitchen-entry-row label[hidden]{display:none!important}
+body.ops-unified #workspace .ops-kitchen-entry-row td:nth-child(2){min-width:240px}
+body.ops-unified #workspace .ops-kitchen-entry-row td:nth-child(2) label:not([hidden]){display:inline-block!important;width:48%;vertical-align:middle}
+body.ops-unified #workspace .ops-kitchen-entry-row td:nth-child(2) label:nth-child(3):not([hidden]){width:100%}
+body.ops-unified #workspace [data-kitchen-requirements]>p[role=status]:empty{display:none}
+body.ops-unified #workspace [data-doc-section=kitchen]>h3{display:flex;align-items:center;justify-content:space-between}
+@media(max-width:850px){body.ops-unified #workspace .ops-tasting-grid{grid-template-columns:repeat(3,minmax(0,1fr))}body.ops-unified #workspace .ops-tasting-grid label.ops-work-full{grid-column:span 3!important}}
+}
