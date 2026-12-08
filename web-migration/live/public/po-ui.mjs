@@ -1566,11 +1566,14 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(e.approvedDrinksPackages){
    standalonePackageSelection=null;
    const prefill=packagePOPrefill(e.approvedDrinksPackages,e.sessions,options);
-   if(!planningContext?.order||window.confirm("Apply approved package alcohol products and recipe servings to this draft? Existing manual lines and quantity overrides are retained; review old product selections.")){
-    if(!planningContext?.order){alcohol=prefill.alcohol;drinks=prefill.drinks;}
-    else{for(const a of prefill.alcohol)if(!alcohol.some(x=>x.id===a.id))alcohol.push(a);for(const d of prefill.drinks)if(!drinks.some(x=>x.name===d.name&&x.session===d.session))drinks.push(d);}
-    for(const [meal,id] of Object.entries(prefill.juiceIds)){$("po-juice-"+meal).value=id;delete reviewedJuices[meal];}
+   // The approved package is the authoritative serving choice. Preserve manual
+   // quantity overrides and unrelated items; do not silently delete old selections.
+   if(!planningContext?.order){alcohol=prefill.alcohol;drinks=prefill.drinks;}
+   else{
+    for(const a of prefill.alcohol){const existing=alcohol.find(x=>String(x.id)===String(a.id));if(existing)existing.service=a.service;else alcohol.push(a);}
+    for(const d of prefill.drinks)if(!drinks.some(x=>x.name===d.name&&x.session===d.session))drinks.push(d);
    }
+   for(const [meal,id] of Object.entries(prefill.juiceIds)){$("po-juice-"+meal).value=id;if(value("po-juice-"+meal)===id)reviewedJuices[meal]=id;}
    planningContext.packageWarnings=prefill.warnings;
   }
   updateHallControls();showSoftPackage();showAlcohol();updateReview();
@@ -1594,7 +1597,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(context.order){
    if(!await openDraft(context.order,true))return;
    planningContext={...context,apply:false};
-   if(applyLatest&&context.order.stale)refreshPlanningDraft();
+   if((applyLatest||context.event?.approvedDrinksPackages)&&context.order.stale)refreshPlanningDraft();
    else renderPlanningContext();
   }else await openNew(context);
  }
