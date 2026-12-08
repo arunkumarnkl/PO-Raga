@@ -294,6 +294,60 @@ export function makePreviewHtml(original){
  s=s.replace('data-preview-text="tableMenuHeading"','data-preview-text="tableMenuHeading" data-print-copy="tableMenuHeading"');
  s=s.replace(`editable?'contenteditable="true" onblur="state.design.'+(editable==='buffet'?'menuHeading':'liveTitle')`,`editable?'contenteditable="true" data-print-copy="'+(editable==='buffet'?'menuHeading':'liveTitle')+'" onblur="state.design.'+(editable==='buffet'?'menuHeading':'liveTitle')`);
  s=s.replace('title="Edit the printed meal heading" onblur="ragaUpdatePrintedMealName','data-print-copy="mealHeading" data-print-session="${esc(session.id)}" title="Edit the printed meal heading" onblur="ragaUpdatePrintedMealName');
+ // The generated Kitchen Summary retains the original A4 template and rows.
+ // Group no more than four sessions per page; split overflow before clipping any allergens.
+ if(s.includes('function renderSummaryPaper(){')){
+  s=once(s,"const cols=[[],[]];let totals=[0,0],sl=0;","const groups=[];let sl=0;");
+  s=once(s,"const col=totals[0]<=totals[1]?0:1;cols[col].push({session,rows});\n        totals[col]+=entries.length+2+kitchen.specialRequests.length*3+(kitchen.chefInstructions?2:0);","groups.push({session,rows});");
+  s=once(s,"return (ca<0?99:ca)-(cb<0?99:cb)||a.index-b.index;","return (ca<0?99:ca)-(cb<0?99:cb)||(a.item.menuCourse==='Live Station'&&b.item.menuCourse==='Live Station'?(session.liveStations||[]).findIndex(st=>st.id===(a.item.ragaLiveStationId||session.liveStations?.[0]?.id))-(session.liveStations||[]).findIndex(st=>st.id===(b.item.ragaLiveStationId||session.liveStations?.[0]?.id)):0)||a.index-b.index;");
+  const start=s.indexOf("      const firstPage=buildPage(cols);"),end=s.indexOf("    function printEventSummary(){",start);
+  if(start<0||end<start)throw Error('Original summary pagination marker mismatch');
+  s=s.slice(0,start)+`      screen.replaceChildren();print.replaceChildren();
+      let allFit=true,minimumScale=1;
+      const renderPage=entries=>{
+        const columns=[[],[]];entries.forEach((entry,i)=>columns[i%2].push(entry));
+        const host=document.createElement('div');host.innerHTML=buildPage(columns);
+        const page=host.firstElementChild;screen.append(page);
+        const fits=()=>{
+          if(!page.clientHeight)return true;
+          const cols=[...page.querySelectorAll('.summary-column')],head=page.querySelector('.summary-top-two-lines'),title=page.querySelector('.summary-heading'),footer=page.querySelector('.summary-footer'),pad=getComputedStyle(page);
+          const usable=page.clientHeight-parseFloat(pad.paddingTop)-parseFloat(pad.paddingBottom)-head.offsetHeight-title.offsetHeight-footer.offsetHeight-35;
+          return Math.max(0,...cols.map(x=>x.scrollHeight))<=usable+2;
+        };
+        let scale=1;page.style.setProperty('--summary-fit','1');
+        while(!fits()&&scale>.84){scale=Math.max(.84,Math.round((scale-.025)*1000)/1000);page.style.setProperty('--summary-fit',String(scale));}
+        if(fits()){minimumScale=Math.min(minimumScale,scale);return;}
+        page.remove();
+        if(entries.length>1){const mid=Math.ceil(entries.length/2);renderPage(entries.slice(0,mid));renderPage(entries.slice(mid));return;}
+        const entry=entries[0];
+        if(entry?.rows.length>1){
+          const mid=Math.ceil(entry.rows.length/2);
+          renderPage([{session:{...entry.session,specialRequests:[],chefInstructions:''},rows:entry.rows.slice(0,mid)}]);
+          renderPage([{session:entry.session,rows:entry.rows.slice(mid)}]);return;
+        }
+        const kitchen=entry&&window.RagaMealWorkspace.meal(entry.session);
+        if(entry&&kitchen.specialRequests.length>1){
+          const mid=Math.ceil(kitchen.specialRequests.length/2);
+          renderPage([{session:{...entry.session,specialRequests:kitchen.specialRequests.slice(0,mid),chefInstructions:''},rows:entry.rows}]);
+          renderPage([{session:{...entry.session,specialRequests:kitchen.specialRequests.slice(mid)},rows:[]}]);return;
+        }
+        if(entry&&entry.rows.length&&(kitchen.specialRequests.length||kitchen.chefInstructions)){
+          renderPage([{session:{...entry.session,specialRequests:[],chefInstructions:''},rows:entry.rows}]);
+          renderPage([{session:entry.session,rows:[]}]);return;
+        }
+        // An indivisible oversized entry is never silently clipped on print.
+        screen.append(page);allFit=false;minimumScale=Math.min(minimumScale,scale);
+      };
+      if(!groups.length)renderPage([]);
+      for(let offset=0;offset<groups.length;offset+=4)renderPage(groups.slice(offset,offset+4));
+      for(const page of screen.children)print.append(page.cloneNode(true));
+      window.ragasaanSummaryFits=allFit;requestAnimationFrame(fitSummaryScreen);
+      const label=document.getElementById('summary-page-count'),count=screen.children.length;
+      if(label){label.textContent=allFit?count+' A4 '+(count===1?'page':'pages')+' · 2-column compact fit'+(minimumScale<1?' · text '+Math.round(minimumScale*100)+'%':''):'A summary entry is too large to print legibly. Review the marked page without removing allergen declarations.';label.style.color=allFit?'':'#fca5a5';}
+    }
+`+s.slice(end);
+  s=once(s,"The event summary exceeds one A4 page at the minimum readable font size. Reduce or shorten some dishes before printing so allergens are not cut off.","One summary entry exceeds a full A4 page at the minimum readable size. Review its layout before printing; allergen declarations must not be removed.");
+ }
  // Collapse optional print fields before measuring/paginating the actual sheets.
  // Minimal security-test fixtures intentionally omit the print renderer.
  if(s.includes("const bodyHeader =")||s.includes("const makeTableFront=")){
