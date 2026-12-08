@@ -114,8 +114,8 @@ test("Event deliverables are hosted once within Weekly Planning and legacy navig
  assert.equal((page.match(/id="dashboard-portfolio-root"/g)||[]).length,1);
  assert.match(page,/<section id="planning-workspace"[^>]*><div id="planning-host"><\/div><section id="dashboard-portfolio-root"/);
  assert.doesNotMatch(page,/data-ops-module="portfolio"|id="ops-portfolio-workspace"/);
- assert.match(app,/if\(tab==="Plan"&&signedIn\?\.portfolioRole\)/);
- assert.match(app,/if\(!can\(signedIn,"planning"\)&&signedIn\.portfolioRole\)/);
+ assert.match(app,/\$\("dashboard-portfolio-root"\)\.hidden=true/);assert.match(app,/if\(signedIn\.portfolioRole\)\{\$\("dashboard-home"\)\.append\(\$\("dashboard-portfolio-root"\)\);void portfolioUI\.open\(signedIn\)/);
+ assert.match(app,/if\(\["portfolio","tasks","my-tasks","allocation"\]\.includes\(workspace\)\)\{openDashboardHome\(\);return;\}/);
  assert.match(app,/if\(\["portfolio","tasks","my-tasks","allocation"\]\.includes\(workspace\)\)/);
  assert.match(dash,/if\(module==="portfolio"\)return false/);
 });
@@ -154,7 +154,7 @@ test("Event Sheet and Purchase Orders open dedicated permission-scoped queues",(
  assert.match(planning,/function poQueueReadiness/);
 });
 
-test("Menu tab opens native builder automatically and retains only one visible allergen summary",()=>{const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-workspaces.css");assert.match(ops,/showSection\('menu'\);activateMenu\(\)/);assert.match(ops,/mount\.dataset\.nativeEditorReady=""/);assert.match(ops,/mount\.removeAttribute\('data-native-editor-ready'\)/);assert.match(css,/:has\(\[data-native-editor-ready\]\) \.ops-saved-menu-summary\{display:none!important\}/);assert.match(ops,/menu\.textContent='Menu Entry'/);assert.doesNotMatch(ops,/Menu Studio · Design & Print/);assert.match(ops,/Client Menu & Tasting/);});
+test("Menu tab opens native builder automatically and retains only one visible allergen summary",()=>{const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-workspaces.css");assert.match(ops,/showSection\('menu'\);activateMenu\(\)/);assert.match(ops,/mount\.dataset\.nativeEditorReady=""/);assert.match(ops,/mount\.removeAttribute\('data-native-editor-ready'\)/);assert.match(css,/:has\(\[data-native-editor-ready\]\) \.ops-saved-menu-summary\{display:none!important\}/);assert.match(ops,/menu\.textContent='Menu Entry'/);assert.doesNotMatch(ops,/Menu Studio · Design & Print/);assert.match(ops,/\['Client Menu','client'/);assert.match(ops,/\['Food Tasting','tasting'/);});
 
 test("Event Sheet and Event Management ribbon groups preserve document navigation and saved preferences",()=>{
  const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-theme.css");
