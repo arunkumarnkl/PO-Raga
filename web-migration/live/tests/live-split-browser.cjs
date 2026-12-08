@@ -1152,6 +1152,12 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results .catalogue-split").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2,"Desktop catalogue has left selection and right preview");
   assert.equal(await $("#po-workspace").isVisible(),false);
+  await page.locator('.ops-side-nav [data-ops-target="open-recipe-book"]').click();
+  await $("#recipe-book-results .recipe-card").filter({hasText:"Virgin Mojito"}).waitFor();
+  assert.equal(await $("#recipe-book-results .recipe-card").getByText("Glassware",{exact:true}).count(),1);
+  assert.equal(await $("#recipe-book-results .recipe-card").getByText("Garnish",{exact:true}).count(),1);
+  assert.match(await $("#recipe-book-results .recipe-card").innerText(),/Highball glass/);
+  assert.equal(await page.locator('.ops-side-nav [data-ops-target="open-allergen-db"]').isVisible(),false,"Unprivileged planner cannot open allergen master");
   await openPurchaseTab(page,"po-history-open");
   await openFolders(page);
   await page.getByRole("button",{name:order.number,exact:true}).click();
@@ -1233,6 +1239,9 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-allergen-db"]').click();
+  await adminPage.locator("#admin-studio .workspace-head h2").getByText("Allergen Database",{exact:true}).waitFor();
+  await adminPage.locator('[data-admin-pane="menustudio"]').waitFor({state:"visible"});
   await adminPage.locator("#ops-products-link").click();
   await adminPage.locator('#admin-studio[data-admin-mode="products"]').waitFor();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
