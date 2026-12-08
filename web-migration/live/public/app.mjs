@@ -126,7 +126,7 @@ function showWorkspaceTabs(group,activeId=""){
   nav.append(b);
  }
  nav.hidden=false;
- dashboard.highlight(group==="purchase"?"purchaseGroup":"menuGroup");
+ dashboard.highlight(group==="purchase"?"purchaseGroup":"menuGroup",entries.find(([id])=>id===activeId)?.[1]||"");
 }
  const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace","ops-basic-menu-workspace","recipe-book-workspace"];
  const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing","open-basic-menu","open-recipe-book"];
@@ -166,12 +166,12 @@ function showWorkspaceTabs(group,activeId=""){
   });
   for(const id of ["open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
-  const operation=active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="ops-basic-menu-workspace"?"event":active==="recipe-catalogue"?"recipes":active==="recipe-book-workspace"?"recipeBook":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":active==="ops-dispatch-workspace"?"stock":active==="ops-finance-workspace"?"finance":active==="ops-kitchen-workspace"?"kitchen":active==="ops-event-workspace"?"event":active==="ops-routing-workspace"?"routing":"dashboard";
+  const operation=active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="ops-basic-menu-workspace"?"event":active==="recipe-catalogue"?"recipes":active==="recipe-book-workspace"?"recipeBook":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":active==="po-history"?"history":active==="ops-dispatch-workspace"?"stock":active==="ops-finance-workspace"?"finance":active==="ops-kitchen-workspace"?"kitchen":active==="ops-event-workspace"?"event":active==="ops-routing-workspace"?"routing":"dashboard";
   dashboard.highlight(operation);
   if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
   else if(active==="menu-workspace"){showWorkspaceTabs(null);}
-  else if(active==="ops-basic-menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("event");}
+  else if(active==="ops-basic-menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("event","Basic Menu · Menu creation");}
   else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",soft:"open-soft-packages",packages:"open-drinks-packages"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else showWorkspaceTabs(null);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
@@ -382,7 +382,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      const mounted=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,getProfile:()=>signedIn,viewAccount:signedIn?.username||"",
       plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),createDrinks:can(signedIn,"orders","add"),onStandaloneDrinks:()=>poUI.openNew(),
       eventTasks:()=>({event:!$("open-ops-event-sheet").hidden,packages:!$("open-drinks-packages").hidden&&can(signedIn,"eventSheets","edit"),finance:!$("open-ops-finance").hidden,kitchen:!$("open-ops-kitchen").hidden,dispatch:!$("open-stock").hidden,print:!$("open-menu-studio").hidden&&linkedMenuAccess(signedIn,can,location.origin)}),
-      onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,onEventPlanningView:view=>{$("planning-workspace").dataset.eventPlanningView=view;},
+      onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,onEventPlanningView:view=>{$("planning-workspace").dataset.eventPlanningView=view;if(!$("planning-workspace").hidden&&!activeWorkspaceGroup)dashboard.highlight("planning",String(view).toLowerCase().includes("folder")?"Folder view · Event records":"Planning view · Weekly / monthly / yearly");},
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
       historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
       onPlanningTab:(next)=>{if(next==="Report"){showWorkspaceTabs(null);dashboard.highlight("reports");}else if(next==="Plan"){showWorkspaceTabs(null);dashboard.highlight("planning");}if(next!=="Plan")$("dashboard-portfolio-root").hidden=true;else if(signedIn?.portfolioRole){$("planning-workspace").append($("dashboard-portfolio-root"));void portfolioUI.open(signedIn);}for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
@@ -409,6 +409,8 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   if(poTab)showWorkspaceTabs("purchase",poTab);
   else if(tab==="Staffing")showWorkspaceTabs("staffing","open-staffing");
   else if(tab==="Report"){showWorkspaceTabs(null);dashboard.highlight("reports");}
+  else if(tab==="Stock"||tab==="Dispatch"){showWorkspaceTabs(null);dashboard.highlight("stock",tab==="Stock"?"Warehouse stock":"Warehouse dispatch");}
+  else if(tab==="Admin"){showWorkspaceTabs(null);dashboard.highlight("admin","Planning settings");}
   const activeButton=tab==="Build"?"open-po":tab==="Staffing"?"open-staffing":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
   for(const id of ["open-planning","open-staffing","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
   $(activeButton)?.setAttribute("aria-current","page");
@@ -793,6 +795,7 @@ $("ops-products-link").addEventListener("click",()=>{
  document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"ingredients",view:"catalogue"}}));
  dashboard.highlight("products");
 });
+document.addEventListener("ops:event-section-title",e=>{if(!$("ops-event-workspace").hidden&&typeof e.detail?.title==="string")dashboard.highlight("event",e.detail.title.slice(0,120));});
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
 const basicMenu=mountBasicMenu({call,$,can,getProfile:()=>signedIn});
 const menuDesignStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn,designOnly:true});
