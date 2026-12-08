@@ -1624,10 +1624,30 @@ body.ops-unified #workspace :is(.ops-menu-archive,.ops-menu-archive-detail,.ops-
 
 /* Active Event Sheet tab only. Keep the original form and its conditional states. */
 body.ops-unified #workspace #ops-event-workspace [data-event-inactive]{display:none!important}
-body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="empty"]{background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important}
-body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="progress"]{background:#fff2b3!important;color:#111!important;-webkit-text-fill-color:#111!important}
-body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-section-state="complete"]{background:#d8efdc!important;color:#111!important;-webkit-text-fill-color:#111!important}
-body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[aria-current="location"]{font-weight:700!important;text-decoration:underline;text-underline-offset:3px}
+/* Event progress is shown by a compact meter, not a full-row status tint. */
+@media screen{
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav{background:var(--ui-surface,#fff)!important;border:1px solid var(--ui-border,#d6d6d6);border-radius:6px;gap:2px;padding:5px!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-ops-pro-tab]{display:flex;flex-direction:row!important;justify-content:space-between;align-items:center!important;gap:5px;box-sizing:border-box;min-height:29px!important;padding:5px 6px!important;background:transparent!important;color:var(--ui-text,#20242b)!important;-webkit-text-fill-color:currentColor!important;border:1px solid transparent!important;border-radius:4px;font-size:11px!important;text-decoration:none!important;text-align:left;font-weight:500}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[aria-current="location"]{background:var(--ui-soft,#eee8f5)!important;border-color:var(--ui-action,#63458b)!important;border-left-width:3px!important;font-weight:700!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button:hover{border-color:var(--ui-border,#b8b0c0)!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-ribbon-label]{flex:1;min-width:0;line-height:1.25;overflow-wrap:anywhere}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-document-progress]{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex:0 0 auto;background:transparent!important;color:var(--ui-text,#334155)!important;font-size:10px!important;padding:0!important;font-variant-numeric:tabular-nums}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-document-progress] span{min-width:29px;text-align:right}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav progress{appearance:none;border:0;height:4px;width:24px;flex:0 0 auto;border-radius:6px;background:var(--ui-border,#dedee5);overflow:hidden;--ribbon-meter:#ad8844}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav progress::-webkit-progress-bar{background:transparent;border-radius:6px}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav progress::-webkit-progress-value{background:var(--ribbon-meter);border-radius:6px}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav progress::-moz-progress-bar{background:var(--ribbon-meter);border-radius:6px}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-progress-state=complete] progress{--ribbon-meter:#398453}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-progress-state=review] progress{--ribbon-meter:#c24141}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-progress-state=review]{color:#b42318!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-progress-state=na]{opacity:.7}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-planning-readiness]{width:100%;box-sizing:border-box;padding:6px 6px 9px;margin:0 0 4px;border-bottom:1px solid var(--ui-border,#dedee5);font-size:11px;color:var(--ui-text,#20242b)}
+body.ops-unified #workspace #ops-event-workspace .ops-ribbon-progress-heading{display:flex;justify-content:space-between;align-items:center;gap:5px}
+body.ops-unified #workspace #ops-event-workspace [data-planning-readiness] progress{width:100%;height:6px;margin:5px 0;--ribbon-meter:var(--ui-action,#63458b)}
+body.ops-unified #workspace #ops-event-workspace [data-planning-readiness] small{display:block;font-size:10px}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=slide] .ops-event-fixed-nav button:not([aria-current=location]):not([data-event-ribbon-only]){display:none}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=overview] [data-planning-readiness]{grid-column:1/-1}
+}
 
 /* Shared PO calculated / manual cell design. Dark theme uses a light manual
    foreground for contrast; no tinted input backgrounds or duplicate cells. */
