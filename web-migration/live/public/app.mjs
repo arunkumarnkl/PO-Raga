@@ -151,6 +151,40 @@ function showWorkspaceTabs(group,activeId=""){
    host.append(button);
   }
  }
+ // Header controls delegate to the existing visible controls; no duplicate save path.
+ const pageActionSpecs={
+  "ops-event-workspace":[["Save",'button[data-ops-sync="yes"]'],["Re-use",'[data-event-reuse-top]']],
+  "po-workspace":[["Save & return","#po-save-return"],["Save","#po-save-draft"],["Preview & save","#po-toggle-export"]],
+  "planning-workspace":[["Save PO","button[data-final]"],["Save draft","button[data-save]"],["Print",'button[data-op="print-planning"]'],["+ Event",'button[data-op="add-event"]']],
+  "ops-kitchen-workspace":[["Save preparation",'button[data-ops-action="yellow-prepare"],button[data-ops-action="blue-prepare"],button[data-ops-action="zone-save"]'],["Print",'button[data-ops-action="yellow-print"],button[data-ops-action="blue-print-event"],button[data-ops-action="print-a3"]']],
+  "ops-dispatch-workspace":[["Save preparation",'button[data-ops-action="yellow-prepare"],button[data-ops-action="blue-prepare"],button[data-ops-action="zone-save"]'],["Print",'button[data-ops-action="yellow-print"],button[data-ops-action="blue-print-event"],button[data-ops-action="print-a3"]']]
+ };
+ let headerObserver=null,headerActionPanel=null,headerActionShadow=null,headerFrame=0;
+ const actionVisible=node=>!!node&&node.isConnected&&!node.closest("[hidden],[data-event-inactive]")&&node.getClientRects().length>0;
+ function refreshHeaderActions(){
+  const box=$("ops-page-actions");if(!box)return;
+  const panel=headerActionPanel,scope=panel?.id==="planning-workspace"?$("planning-host")?.shadowRoot:panel;
+  const specs=pageActionSpecs[panel?.id]||[],current=new Map();
+  if(scope&&!panel.hidden)for(const [label,selector] of specs){
+   const target=[...scope.querySelectorAll(selector)].find(actionVisible);
+   if(target)current.set(label,{target,disabled:target.disabled===true});
+  }
+  for(const b of box.querySelectorAll("[data-header-action]"))if(!current.has(b.dataset.headerAction))b.remove();
+  for(const [label,{target,disabled}] of current){
+   let b=[...box.querySelectorAll("[data-header-action]")].find(x=>x.dataset.headerAction===label);
+   if(!b){b=document.createElement("button");b.type="button";b.className="secondary ops-page-action";b.dataset.headerAction=label;b.textContent=label;box.append(b);}
+   b.disabled=disabled;
+   b.onclick=()=>{if(panel.hidden||!actionVisible(target)||target.disabled)return;if(label==="Re-use"){target.scrollIntoView({block:"start",behavior:"smooth"});target.querySelector("input,select,button")?.focus({preventScroll:true});}else target.click();};
+  }
+ }
+ function observeHeaderActions(panel){
+  headerObserver?.disconnect();headerActionPanel=panel;headerActionShadow=null;
+  cancelAnimationFrame(headerFrame);
+  const refresh=()=>{cancelAnimationFrame(headerFrame);headerFrame=requestAnimationFrame(refreshHeaderActions);};
+  if(panel){headerObserver=new MutationObserver(refresh);const opts={subtree:true,childList:true,attributes:true,attributeFilter:["hidden","disabled","data-event-inactive","aria-selected","style","open"]};headerObserver.observe(panel,opts);
+   const shadow=panel.id==="planning-workspace"?$("planning-host")?.shadowRoot:null;if(shadow){headerObserver.observe(shadow,opts);headerActionShadow=shadow;}}
+  refreshHeaderActions();
+ }
  function showTool(active){
   if(active==="dashboard-home"||!active||active==="ops-event-workspace")eventWorkspaceReturnId="";
   $("selected-event-return").hidden=!active||active==="dashboard-home"||(!eventWorkspaceReturnId&&active==="planning-workspace")||!selectedPlanningEvent;
@@ -176,6 +210,7 @@ function showWorkspaceTabs(group,activeId=""){
   else showWorkspaceTabs(null);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
   renderRelatedSettings(active);
+  observeHeaderActions(active?$(active):null);
  }
 function recipeResults(book=false){
  book=book===true;
@@ -366,6 +401,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
    if(!planningMountPromise){
     planningMountPromise=(async()=>{
      const host=$("planning-host"),shadow=host.shadowRoot||host.attachShadow({mode:"open"});
+     if(headerActionPanel?.id==="planning-workspace"&&headerActionShadow!==shadow)observeHeaderActions(headerActionPanel);
      host.dataset.poTheme=document.documentElement.dataset.poTheme||"sage";
      host.dataset.poDensity=document.documentElement.dataset.poDensity||"compact";
      host.dataset.opsUnified="true";
