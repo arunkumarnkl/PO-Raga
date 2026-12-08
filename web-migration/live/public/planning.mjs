@@ -106,6 +106,7 @@ changes?.addEventListener("message",()=>refreshPlanning());
 window.addEventListener("pageshow",e=>{if(e.persisted)refreshPlanning();},{signal:lifecycle.signal});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshPlanning();},{signal:lifecycle.signal});
 $("drawer").addEventListener("close",()=>{if(refreshNeeded)refreshPlanning();});
+$("drawer").addEventListener("cancel",ev=>{if($("staff-chef-editor")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?"))ev.preventDefault();});
 let planningViewMode=["five","week","month","year"].includes(localView.planningMode)?localView.planningMode:"five";
 let fiveAnchor=E.periodRange("Mon–Sun",cfg.initialPlan||href.searchParams.get("plan")?(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())).start;
 const collapsedWeeks=new Set(),expandedEmptyWeeks=new Set();
@@ -146,7 +147,7 @@ const td = (v,cls="") => `<td class="${cls}">${v}</td>`;
 function say(message = "") {
   const n = $("notice"); if(routineSaveMessage(message)){saveNotice(n);return;}n.textContent = message; n.hidden = !message;
 }
-function close() { if ($("drawer").open) $("drawer").close(); }
+function close() { if ($("drawer").open){if($("staff-chef-editor")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?"))return;$("drawer").close();} }
 async function store(message = "", finish = true, staffingDirectoryEdit = false) {
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
@@ -488,7 +489,7 @@ function staffingControls(e,suggestionCell) {
    select("plannerPayShift","Pay shift",[["","Select shift"],"Single","Double"],s.plannerPay&&(!s.plannerPay.useAssigned||s.plannerPay.plannerId===e.plannerId)?s.plannerPay.shift:"",'aria-label="Planner pay shift"'):'<span>'+html(nameOf(state.people,s.plannerPay&&!s.plannerPay.useAssigned?s.plannerPay.plannerId:e.plannerId))+'</span><span>'+html(s.plannerPay?.shift||"—")+'</span>')+'</div>'+
    '<div class="entry additional-manager-row staff-person-row"><strong>Event Manager</strong>'+select("manager","Event Manager",[["","Choose manager"],...lookup(state.managers||[])],s.managerId,'aria-label="Event manager"')+
    select("managerShift","Pay shift",["Single","Double"],s.managerShift||"Single",'aria-label="Manager shift"')+'<span id="manager-rate" class="muted" aria-live="polite"></span></div>'+
-   '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+(s.chefAssignments?.length?s.chefAssignments:[{}]).map(x=>'<div class="staff-person-row"><strong>Chef</strong><span>'+html(x.count?[x.name,nameOf(state.teams,x.agencyId||s.teamId),x.count+" staff"].filter(Boolean).join(" · "):"Not assigned")+'</span><span>'+html(x.shift||"—")+'</span><small>Kitchen</small></div>').join("")+'</div>'+button("+ Add Event Manager","add-event-manager",e.id)+
+   '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+(s.chefAssignments?.length?s.chefAssignments:[{}]).map(x=>'<div class="staff-person-row"><strong>Chef</strong><span>'+html(x.count?[x.name,nameOf(state.teams,x.agencyId||s.teamId),x.count+" staff"].filter(Boolean).join(" · "):"Not assigned")+'</span><span>'+html(x.shift||"—")+'</span><small>Kitchen</small></div>').join("")+'</div><div class="staff-person-actions">'+button("+ Add Event Manager","add-event-manager",e.id)+(role==="OPM"?button("+ Add Chef","add-chef",e.id):"")+'</div><section id="staff-chef-editor" class="staff-chef-editor" hidden></section>'+
    '<p class="muted">Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing.</p>'+
 
    '<p class="muted"><span class="staff-inline-key staff-suggested-key">Suggested</span> · <span class="staff-inline-key staff-edited-key">Edited</span> · <span class="staff-inline-key staff-saved-key">Saved</span> · Opening and closing use 30-minute slots; suggested opening rounds down and closing rounds up. Review labour hours before saving. Existing off-slot times are retained for review.</p>'+
@@ -1376,6 +1377,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     const preview=M.staffingSuggestions(state,candidate),rec=preview[key];if(rec?.count==null)return rec?.missing?.length?'<span title="'+html(rec.missing.join(" · "))+'">Check floor plan / service</span>':"Suggestion pending";const per=staffingSessionSuggestions(M,candidate,preview)[key];return "Suggested: "+html(rec.count)+(key==="floor"?" · B/L/D "+html(per.join("/")):"");
   };
   form(title,header+staffingControls(e,suggestionCell),async f=>{
+      if($("staff-chef-editor")?.hasUnsavedStaffing?.())throw Error("Save Kitchen Staffing before saving Operations staffing.");
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
       const linkedStaff=actual.filter(r=>r.financeExtraId),standard=actual.filter(r=>!r.financeExtraId);
       const floor=standard.filter(r=>r.role==="Floor waiter"),bar=standard.filter(r=>liveBarRoles.includes(r.role)),specialties=standard.filter(r=>M.specialistRoles.includes(r.role));
@@ -2220,7 +2222,12 @@ host.addEventListener("click",ev=>{
    case "add-extra":$("extra-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
    case "add-agency-manager":$("agency-manager-rows")?.insertAdjacentHTML("beforeend",agencyManagerRow());break;
     case "add-event-manager":if(e&&canEditEvent(e))$("additional-event-managers")?.insertAdjacentHTML("beforeend",additionalManagerRow());break;
-    case "add-chef":break; // Kitchen Staffing owns Chef assignments.
+    case "add-chef":{ // Open the canonical Kitchen Staffing record, never legacy chefAssignments.
+     const panel=$("staff-chef-editor");if(!panel||!e||role!=="OPM"||!canEditEvent(e))break;
+     if(!panel.hidden){panel.querySelector('[data-add-kitchen-chef]')?.click();break;}
+     panel.hidden=false;const id=e.id;const active=()=>panel.isConnected&&$("drawer").open&&$("active-form")?.dataset.staffEventId===id;
+     void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountDepartmentStaffing({host:panel,eventId:id,mode:"kitchen",call:(path,method,body)=>api(path,body,method),active,addChefOnOpen:true});}).catch(err=>{if(active())panel.textContent=err.message;});break;
+    }
     case "staff-use-suggestion":{
      const row=b.closest("[data-live-shift]"),frm=$("active-form");if(!row||!frm)break;
      if(staffRowField(row,"Draft").value==="cleared"){
