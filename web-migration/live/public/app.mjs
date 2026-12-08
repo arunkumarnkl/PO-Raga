@@ -14,6 +14,22 @@ import {mountFoodRecipeBook} from "./food-recipe-ui.mjs";
 import {mountPortfolioUI} from "./portfolio-ui.mjs";
 import {mountAdditionalRecordsUI} from "./admin-additional-records-ui.mjs";
 import {relatedSettingsFor} from "./related-settings.mjs";
+// Strip marketing-only query parameters before opening any application workspace.
+// Preserve the original encoding, order, duplicate functional parameters and hash.
+function removeTrackingParameters(w){
+ try{
+  const query=w.location.search;if(!query)return false;
+  const parts=query.slice(1).split('&');
+  const kept=parts.filter(part=>{
+   const key=part.split('=',1)[0];
+   try{return !/^utm_/i.test(decodeURIComponent(key.replace(/\+/g,' ')));}catch{return true;}
+  });
+  if(kept.length===parts.length)return false;
+  w.history.replaceState(w.history.state,'',w.location.pathname+(kept.length?'?'+kept.join('&'):'')+w.location.hash);
+  return true;
+ }catch{return false;}
+}
+removeTrackingParameters(window);
 // Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
