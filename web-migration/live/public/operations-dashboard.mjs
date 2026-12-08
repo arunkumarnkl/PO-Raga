@@ -123,6 +123,8 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
    if(e.dispatch==="Needs reprint")flagged.push({e,label:"Reprint UNIT list",urgent:true});
    else if(e.dispatch==="Needs review")flagged.push({e,label:"Review UNIT list",urgent:false});
    if(e.po?.status==="Needs review")flagged.push({e,label:"Review Drinks PO",urgent:false});
+   for(const [kind,status] of Object.entries(e.mailStatus||{}))if(status!=="Submitted"&&status)flagged.push({e,label:kind+" · "+status,urgent:status==="Resend required"});
+   if(e.mailStatusUnavailable)flagged.push({e,label:"Mail amendment status unavailable",urgent:false});
    for(const [field,label] of [["cclg","CCLG"],["linen","Linen"],["furniture","Furniture"],["ice","Ice"]])if(e[field]?.routingUpdates?.length)flagged.push({e,label:"Review "+label+" PO routing",urgent:false});
    const p=progress.find(x=>x.id===e.id);
    if(p?.allergenReprints?.length)flagged.push({e,label:"Reprint allergen summary",urgent:true});
