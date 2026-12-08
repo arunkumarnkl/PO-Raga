@@ -932,8 +932,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<div class="ops-work-fields">'+
    '<label>Client menu-card / approval reference<input name="clientMenuReference" maxlength="300" placeholder="Link ID, email reference or dated approval" value="'+esc(client.reference||"")+'"></label>'+
    '<label class="ops-work-full">Client-selected dishes / change requests<textarea name="clientMenuNotes" rows="2">'+esc(client.notes||"")+'</textarea></label></div></section>'+
-   '<section class="ops-work-subpanel"><h4>Food Tasting Schedule &amp; Follow-up</h4>'+
-   '<div class="ops-work-fields"><label>Tasting status<select name="tastingStatus">'+["Not booked","Requested","Booked","Completed","Follow-up","Finalised"].map(v=>opt(v,v,tasting.status||"Not booked")).join("")+'</select></label>'+
+   '<section class="ops-work-subpanel ops-tasting-compact" data-tasting-panel><h4>Food Tasting Schedule &amp; Follow-up</h4>'+
+   '<div class="ops-tasting-grid"><label>Status<select name="tastingStatus">'+["Not booked","Requested","Booked","Completed","Follow-up","Finalised"].map(v=>opt(v,v,tasting.status||"Not booked")).join("")+'</select></label>'+
    '<label>Tasting date<input type="date" name="tastingDate" value="'+esc(tasting.date||"")+'"></label>'+
    '<label>Time<input type="time" name="tastingTime" value="'+esc(tasting.time||"")+'"></label>'+
    '<label>Tasting venue / location<input name="tastingVenue" maxlength="180" value="'+esc(tasting.venue||"")+'"></label>'+
@@ -1239,7 +1239,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const getLogistics=title=>logistics.find(n=>n.querySelector('summary')?.textContent.includes(title));
    const master=form.querySelector('.ops-event-master'),masterDetails=master?.querySelector('details'),masterFields=masterDetails?.querySelector('.ops-work-fields');
    const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal / Session & Guests','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Drinks packages & selected items','#60438b'),staff=makeBox('staffing','07 · Staffing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
-   const personal=makeBox('personalisation','Event welcome note','#24527a','overview'),client=makeBox('client','Client menu selection & food tasting','#21634c','overview');
+   const personal=makeBox('personalisation','Event welcome note','#24527a','overview'),client=makeBox('client','Client menu selection','#21634c','overview'),tastingBox=makeBox('tasting','Food Tasting Schedule & Follow-up','#21634c','overview');
    move(info,groups.find(n=>n.querySelector('[name="eventType"]')));move(info,form.querySelector('[data-ops-couple-fields]'));move(info,masterFields);for(const n of [...(masterDetails?.querySelectorAll(":scope > .ops-event-contact-group")||[])])move(info,n);
    if(masterDetails){const table=masterDetails.querySelector('table');const tableWrap=table?.closest('.ops-table-scroll')||table;move(sessions,masterDetails.querySelector('datalist'));move(sessions,tableWrap);move(sessions,masterDetails.querySelector('.ops-work-actions'));for(const n of [...masterDetails.querySelectorAll(':scope > p')])move(sessions,n);master.remove();}
    const notes=field('runSheet')?.closest('label');move(itinerary,notes);const personalGroup=field('welcomeNote')?.closest('.ops-work-fields');move(personal,personalGroup);move(personal,form.querySelector('.ops-work-advanced'));
@@ -1249,12 +1249,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(packageGroup){const group=field('packageNotes')?.closest('.ops-work-fields'),packageNote=field('packageNotes')?.closest('label');const summary=packageGroup.querySelector('[data-event-staffing-summary]');move(staff,summary);move(drinks,packageNote);if(group&&!group.children.length)group.remove();move(sessions,packageGroup.querySelector('[data-event-package-picker]'));flatten(drinks,packageGroup);}
    move(food,form.querySelector('.ops-menu-source'));
    // If the source panel could not be collapsed, retain every remaining field.
-   for(const n of [...form.children])if(n.matches('section.ops-work-subpanel'))move(client,n);
+   for(const n of [...form.children])if(n.matches('section.ops-work-subpanel')){if(n.hasAttribute('data-tasting-panel')){n.querySelector('h4')?.remove();move(tastingBox,n);}else move(client,n);}
    move(instructions,field('specialRequests')?.closest('label'));
    const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(back);}
    const title=document.createElement('div');title.className='ops-event-document-title';title.dataset.docPage='details';title.textContent='RAGASAAN · EVENT SHEET';
    const mainHeading=main.querySelector(':scope > h3');if(mainHeading)mainHeading.hidden=true;const mainNote=main.querySelector(':scope > p');if(mainNote)mainNote.hidden=true;
-   form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,instructions,personal,client);
+   form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,instructions,personal,client,tastingBox);
    foodBox=food;
    // Any ungrouped source controls are still available in the Details view.
    for(const n of [...form.children])if(!n.dataset.docPage&&!n.hasAttribute('data-event-floor-only'))n.dataset.docPage='details';
@@ -1308,7 +1308,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const tabTargets=new Map();
    const anchor=(label,target,colour)=>{if(!target)return;const key=target.dataset.docSection||label.toLowerCase().replace(/[^a-z]+/g,'-');const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsProTab=key;b.style.setProperty('--nav-ink',colour);tabTargets.set(key,target);b.onclick=()=>showSection(key);nav.append(b);};
    nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Menu & Allergens';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
-   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Suppliers','suppliers','#3d5368'],['Special instructions','instructions','#80452e'],['Welcome note','personalisation','#24527a'],['Client Menu & Tasting','client','#21634c']])anchor(label,section(id),colour);
+   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Suppliers','suppliers','#3d5368'],['Special instructions','instructions','#80452e'],['Welcome note','personalisation','#24527a'],['Client Menu','client','#21634c'],['Food Tasting','tasting','#21634c']])anchor(label,section(id),colour);
    // Wide sections retain their full width. Smaller sections flow through
    // balanced independent columns rather than sharing fixed-height grid rows.
    // Move existing nodes only; all inputs and handlers stay in the same form.
@@ -1326,7 +1326,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const venuePrep=layout.querySelector('[data-venue-prep-panel]');anchor('Venue Mis-en-place',venuePrep,'#8a531b');
    const collaboration=[...layout.children].find(n=>n.querySelector('[data-ops-client-review-result]'));anchor('Client Portal',collaboration,'#92733d');
    anchor('Finance & Event Ledger',finance,'#9d4564');
-   const adminTabs=new Set([...tabTargets].filter(([key,target])=>key==='prints'||target===approval||target===collaboration||target===finance).map(([key])=>key));
+   const adminTabs=new Set([...tabTargets].filter(([key,target])=>['prints','tasting','client'].includes(key)||target===approval||target===collaboration||target===finance).map(([key])=>key));
    for(const button of nav.querySelectorAll('[data-ops-pro-tab]'))if(adminTabs.has(button.dataset.opsProTab)){button.dataset.eventRibbonOnly='';nav.append(button);}
    const content=document.createElement('div');content.className='ops-event-fixed-content';
    const shell=document.createElement('div');shell.className='ops-event-fixed-shell';const below=[...layout.children].slice([...layout.children].indexOf(nav)+1);
@@ -1347,7 +1347,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     const chosen=tabTargets.get(which),ribbonOnly=adminTabs.has(which),full=documentMode==='full'&&!ribbonOnly,overviewMode=documentMode==='overview';
     shell.dataset.documentView=documentMode;
     content.toggleAttribute('data-event-inactive',overviewMode);
-    for(const node of sections)setInactive(node,!full&&tabForSection(node.dataset.docSection)!==which);
+    for(const node of sections){const tab=tabForSection(node.dataset.docSection);setInactive(node,adminTabs.has(tab)?tab!==which:!full&&tab!==which);}
     setInactive(floorContent,!full&&which!=='floor');
     setInactive(compact,![...compact.children].some(n=>!n.hasAttribute('data-event-inactive')));
     const hasForm=sections.some(n=>tabForSection(n.dataset.docSection)===which)||which==='floor';
