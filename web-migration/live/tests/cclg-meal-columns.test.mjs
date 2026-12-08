@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {openCCLG} from "../public/cclg-ui.mjs";
+import {serviceChoiceKeys} from "../public/cclg-engine.mjs";
 
 const sessions=[
  {name:"Breakfast",pax:75,hall:"Main"},
@@ -8,7 +9,7 @@ const sessions=[
  {name:"Reception",pax:100,hall:"West"},
  {name:"Dinner",pax:120,hall:"West"}
 ];
-function fixture(kind="CCLG"){
+function fixture(kind="CCLG",reviewed=true){
  let html="",saved=null;
  const cells=new Map();
  const root={
@@ -22,6 +23,8 @@ function fixture(kind="CCLG"){
   show(title,markup){html=markup},host(){return root},
   save:async payload=>{saved=payload;return true},close(){}
  });
+ // Complete service review through the real change handler before testing quantities.
+ if(kind==="CCLG"&&reviewed)for(const [i,meal] of sessions.entries())for(const key of serviceChoiceKeys("Buffet",meal.name))root.onchange({target:{tagName:"SELECT",type:"select-one",dataset:{i:String(i),p:key,choice:key},value:"no",hasAttribute(k){return k==="data-choice"},checkValidity(){return true}}});
  const press=async(name,values={})=>{
   const control={dataset:values,disabled:false,hasAttribute(k){return k===name},matches(s){return name==="data-save"&&s.includes("[data-save]")}};
   await root.onclick({target:{closest(){return control}}});
@@ -38,6 +41,11 @@ function fixture(kind="CCLG"){
  };
  return {get html(){return html},get saved(){return saved},root,cells,press,input,extraInput};
 }
+
+test("Unreviewed CCLG choices must be confirmed before quantity editing",async()=>{
+ const ui=fixture("CCLG",false);await ui.press("data-step",{step:"2"});
+ assert.match(ui.html,/aria-label="Service choices"/);assert.doesNotMatch(ui.html,/cclg-meal-matrix/);
+});
 
 test("CCLG quantity table has a separate editable column for every event meal and live totals",async()=>{
  const ui=fixture();
