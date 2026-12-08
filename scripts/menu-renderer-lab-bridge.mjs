@@ -149,7 +149,7 @@ renameLiveStation.onclick=()=>editLiveStation('edit-live-station');
 removeLiveStation.onclick=()=>editLiveStation('remove-live-station');
 const compactMenu=document.createElement('section');compactMenu.id='lab-compact-menu';compactMenu.hidden=true;builder.before(compactMenu);
 const legacyMenu=document.createElement('details');legacyMenu.id='lab-advanced-menu';const legacyTitle=document.createElement('summary');legacyTitle.textContent='Advanced menu tools';legacyMenu.append(legacyTitle);builder.before(legacyMenu);
-const cardPickers=new Map();
+const cardPickers=new Map();let compactMealFilter='';
 const cEl=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
 const cButton=(symbol,label,handler)=>{const b=button(symbol);b.className='lab-card-icon';b.title=label;b.setAttribute('aria-label',label);b.onclick=handler;return b;};
 const cInput=(type,label,value)=>{const n=cEl('input');n.type=type;n.value=value||'';n.setAttribute('aria-label',label);return n;};
@@ -253,16 +253,23 @@ function compactGroup(card,meal,native,course,station,number){
 function renderCompactMenu(){
  if(!menuBuildOnly||!compactEditable()){compactMenu.hidden=true;return;}
  compactMenu.hidden=false;compactMenu.replaceChildren();
- const meals=active.snapshot.sessions,number={value:0};const all=cEl('div');all.className='lab-card-pages';
- for(let offset=0;offset<meals.length;offset+=4){
-  const page=cEl('section');page.className='lab-card-page';const header=cEl('header');header.className='lab-card-page-header';header.append(cEl('strong','RAGASAAN · EVENT MENU & ALLERGEN SUMMARY'),cEl('span','Page '+(offset/4+1)+' of '+Math.ceil(meals.length/4)),cHelp('Select dishes within each course. Changes are event-specific; master records are not changed. Check all allergen declarations before service. Long menus may require extra printed pages.'));
-  page.append(header);const grid=cEl('div');grid.className='lab-card-session-grid';page.append(grid);
-  for(const meal of meals.slice(offset,offset+4)){
+ const rank=name=>{const n=String(name||'').toLowerCase();return n.includes('breakfast')?0:n.includes('lunch')?1:/hi.?tea|high.?tea|afternoon.?tea/.test(n)?2:n.includes('reception')?3:n.includes('dinner')?4:n.includes('late night')?5:6;};
+ const meals=active.snapshot.sessions.slice().sort((a,b)=>rank(a.name)-rank(b.name));
+ if(!meals.some(m=>m.id===compactMealFilter))compactMealFilter='';
+ const tabs=cEl('nav');tabs.className='lab-card-meal-tabs';tabs.setAttribute('aria-label','Filter meal sessions');
+ for(const [id,label] of [['','All meals'],...meals.map(m=>[m.id,m.name])]){
+  const b=button(label);b.setAttribute('aria-pressed',String(id===compactMealFilter));b.onclick=()=>{compactMealFilter=id;cardPickers.clear();renderCompactMenu();};tabs.append(b);
+ }
+ tabs.append(cHelp('Choose dishes, timings and serving styles. Edits are event-specific; master records are unchanged. Print layouts are available separately in Event Sheet Documents and Menu Studio.'));
+ compactMenu.append(tabs);
+ const visible=compactMealFilter?meals.filter(m=>m.id===compactMealFilter):meals,number={value:0};const all=cEl('div');all.className='lab-card-pages';
+ const page=cEl('section');page.className='lab-card-page';const grid=cEl('div');grid.className='lab-card-session-grid';grid.classList.toggle('lab-single-meal',!!compactMealFilter||visible.length===1);page.append(grid);
+ for(const meal of visible){
    const native=eventSessions.find(m=>m.id===meal.id)||meal,card=cEl('section');card.className='summary-session-card lab-card-session';
-   const head=cEl('div');head.className='summary-session-heading lab-card-session-head';head.append(cEl('strong',meal.name.toUpperCase()));
+   const head=cEl('div');head.className='summary-session-heading lab-card-session-head';head.append(cEl('strong',meal.name));
    const time=cInput('time',meal.name+' time',native.time);time.onchange=()=>compactTiming(meal,null,time.value);
    const styles=[['Buffet','Buffet'],['course-buffet','Course-wise buffet'],['Plated Service','Plated / mixed'],...['Bowl Food','Thali','Multi Stations','Canapé','Live Station','Other'].map(v=>[v,v])];
-   const style=cSelect(meal.name+' serving style',styles,mealStyleValue(meal));style.onchange=()=>compactStyle(meal,style.value);head.append(time,style);card.append(head);
+   const style=cSelect(meal.name+' serving style',styles,mealStyleValue(meal));style.onchange=()=>compactStyle(meal,style.value);head.append(time,style);const count=cEl('small',eventRecords.filter(i=>i.sessionId===meal.id).length+' dishes');count.className='lab-meal-dish-count';head.append(count);card.append(head);
    const courses=builderCourses(meal).slice().sort((a,b)=>{const order=['Canapé','Starter','Main Course','Dessert','Live Station'];return (order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99);});
    for(const course of courses){
     if(course==='Live Station'){
@@ -274,8 +281,7 @@ function renderCompactMenu(){
    const declarations=eventRecords.filter(i=>i.sessionId===meal.id);
    const total=cEl('div');total.className='lab-card-declarations';total.append(cEl('strong','Meal allergen summary'),cEl('span','Declared: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.allergens||[])).join(', ')||'No entries recorded — verify')),cEl('span','May contain: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.mayContain||[])).join(', ')||'No entries recorded — verify')));card.append(total);grid.append(card);
   }
-  all.append(page);
- }
+ all.append(page);
  compactMenu.append(all);const note=cEl('p','Allergens must be checked against the ingredients, recipes and cross-contact risks for this event. Empty declarations do not confirm allergen-free status.');note.className='lab-card-warning';compactMenu.append(note);
 }
 const columns=document.createElement('div');columns.className='lab-menu-columns';
@@ -757,7 +763,7 @@ function draw(){
  queueLiveSave();
  const fmt=selector.value;output.replaceChildren();
  if(fmt==='summary'){
-  if(menuBuildOnly){showEditors();renderCompactMenu();status.textContent='Menu creation · draft revision '+active.sourceRevision;return;}
+  if(menuBuildOnly){showEditors();renderCompactMenu();status.textContent='';return;}
   output.append(summary,liveTotals);renderEventSummary();refreshLiveTotals();fitWorkingSummary();readOnly(summary);showEditors();
   status.textContent='Original summary · revision '+active.sourceRevision+' · '+($('summary-page-count')?.textContent||'fit not checked')+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT');return;
  }
@@ -854,7 +860,14 @@ if(peer&&validNonce(nonce)){
     linkedRevision=envelope.draftRevision;saveButton.disabled=false;$('lab-file').disabled=true;
     savedBaseline=normalizeSavedDraft({...validateRendererPreviewPackage(saved||envelope,{allowEmpty}),designs:saved?.designs||{}},{allowEmpty});
     saveMealButton.hidden=true;
-    if(menuBuildOnly){const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Menu Entry';const p=document.querySelector('#po-raga-lab header p');if(p)p.textContent='Choose meal, serving style, course and dishes.';saveButton.textContent='Save & Sync';$('lab-file').closest('label').hidden=true;}
+    if(menuBuildOnly){
+     document.documentElement.dataset.liveMenuEditor='yes';
+     for(const key of ['bg','surface','soft','text','muted','border','action','action-text','input','input-text','input-border','header']){
+      const value=envelope.editorPalette?.[key];if(typeof value==='string'&&(/^#[0-9a-f]{3,8}$/i.test(value)||/^rgba?\([0-9.,%\s]+\)$/.test(value)))document.documentElement.style.setProperty('--menu-'+key,value);
+     }
+     const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Menu & Allergens';const p=document.querySelector('#po-raga-lab header p');if(p)p.hidden=true;
+     saveButton.textContent='Save & Sync';$('lab-file').closest('label').hidden=true;
+    }
     masterDefaults=envelope.catalog?.defaults||null;
     const defaultsNotice=document.createElement('p');defaultsNotice.className='lab-defaults-note';defaultsNotice.textContent=masterDefaults?.status==='configured'?'Master Settings meal defaults loaded · revision '+masterDefaults.revision+' · New dishes only unless you apply defaults to all.':masterDefaults?.status==='unavailable'?'Master Settings unavailable — original print defaults are used.':'No shared meal defaults configured — original print defaults are used.';printBox.prepend(defaultsNotice);
     const catalog=buildDraftCatalog(envelope.catalog?.items||[]);dishCatalogue=catalog.items;catalogueExcluded=(envelope.catalog?.excluded||0)+catalog.excluded;editing=true;refreshBuilder();showEditors();fitWorkingSummary();
