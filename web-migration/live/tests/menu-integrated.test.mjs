@@ -20,7 +20,7 @@ test('Local renderer is opaque-origin, network-disabled, and serves only public 
  assert.match(p,/sandbox allow-scripts$/);assert.doesNotMatch(p,/allow-same-origin/);assert.match(p,/connect-src 'none'/);assert.match(p,/frame-ancestors http:\/\/127\.0\.0\.1:8787/);assert.equal(r.headers.get('Access-Control-Allow-Origin'),'null');
 });
 test('Integrated renderer uses isolated in-memory storage and local logo without legacy login',()=>{
- const raw=`<html><head></head><body class="ragasaan-locked app-light"><script src="./security-app.js"></script><script>async function loadGitHubDatabases() {} function saveStyle() {} async function loadGitHubCompanyLogo() {} function restoreEventSnapshot(){if(!confirm('Load this event and replace the current event menu and design settings?'))return false;}</script></body></html>`;
+ const raw=`<html><head></head><body class="ragasaan-locked app-light"><script src="./security-app.js"></script><script>function resetZoom() {} async function loadGitHubDatabases() {} function saveStyle() {} async function loadGitHubCompanyLogo() {} function restoreEventSnapshot(){if(!confirm('Load this event and replace the current event menu and design settings?'))return false;}</script></body></html>`;
  const h=integratedHtml(raw,'abc');assert.match(h,/Object.defineProperty\(window,name/);assert.match(h,/data:image\/png;base64,abc/);assert.match(h,/src="\.\/lab-bridge.mjs"/);assert.doesNotMatch(h,/src="\.\/security-app\.js"/);assert.match(h,/DRAFT — NOT FOR SERVICE/);assert.doesNotMatch(h,/if\(!confirm\('Load this event/);
 });
 test('Integrated bridge retains save contract v3 and targets only parent, not popup',()=>{
