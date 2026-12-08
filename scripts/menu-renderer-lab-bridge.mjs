@@ -150,6 +150,23 @@ removeLiveStation.onclick=()=>editLiveStation('remove-live-station');
 const compactMenu=document.createElement('section');compactMenu.id='lab-compact-menu';compactMenu.hidden=true;builder.before(compactMenu);
 const legacyMenu=document.createElement('details');legacyMenu.id='lab-advanced-menu';const legacyTitle=document.createElement('summary');legacyTitle.textContent='Advanced menu tools';legacyMenu.append(legacyTitle);builder.before(legacyMenu);
 const cardPickers=new Map();let compactMealFilter='';
+ // Anchor editor popovers to their actual trigger rather than a scaled print canvas.
+ function positionCompactDropdowns(){
+  for(const details of compactMenu.querySelectorAll('details[open]')){
+   const trigger=details.querySelector(':scope > summary'),panel=details.querySelector(':scope > .lab-card-picker-panel,:scope > .lab-card-dish-fields,:scope > p');
+   if(!trigger||!panel)continue;
+   const r=trigger.getBoundingClientRect(),width=Math.min(310,Math.max(0,window.innerWidth-16));
+   panel.style.position='fixed';panel.style.width=width+'px';panel.style.maxHeight='none';
+   const height=panel.scrollHeight,below=window.innerHeight-r.bottom-8,above=r.top-8,up=below<Math.min(height,180)&&above>below,available=Math.max(0,up?above:below);
+   panel.style.maxHeight=available+'px';panel.style.overflowY='auto';
+   panel.style.left=Math.max(8,Math.min(r.right-width,window.innerWidth-width-8))+'px';panel.style.right='auto';
+   panel.style.top=Math.max(4,up?r.top-4-Math.min(height,available):r.bottom+4)+'px';
+  }
+ }
+ compactMenu.addEventListener('toggle',e=>{if(e.target.matches('details[open]')){for(const other of compactMenu.querySelectorAll('details[open]'))if(other!==e.target&&!other.contains(e.target)&&!e.target.contains(other))other.open=false;positionCompactDropdowns();}},true);
+ window.addEventListener('resize',positionCompactDropdowns);
+ window.addEventListener('scroll',positionCompactDropdowns,{passive:true});
+
 const cEl=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
 const cButton=(symbol,label,handler)=>{const b=button(symbol);b.className='lab-card-icon';b.title=label;b.setAttribute('aria-label',label);b.onclick=handler;return b;};
 const cInput=(type,label,value)=>{const n=cEl('input');n.type=type;n.value=value||'';n.setAttribute('aria-label',label);return n;};
