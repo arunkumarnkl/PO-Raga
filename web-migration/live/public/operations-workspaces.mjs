@@ -1,6 +1,6 @@
 import {halfHourChoices} from "./staffing-summary.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
-import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,sectionProgress,combinedProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
+import {sectionProgress,combinedProgress} from "./document-navigator.mjs";
 import {documentIcon} from "./document-export.mjs";
 import {can as staffingPermission} from "./permissions.mjs";
 import {combineTaskSummaries,sameSummaryScope,taskMatchesStatus} from "./task-overview-summary.mjs";
@@ -1195,14 +1195,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const retained=new Set(children.slice(0,after+1));const detailNodes=children.filter(n=>!retained.has(n));
   const previous=new Map(detailNodes.map(n=>[n,n.hidden]));banner.after(nav,panel);
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
-  let foodBox=null,applyTabVisibility=()=>{},refreshNavigator=()=>{},rememberSection=()=>{},documentMode='slide';
+  let foodBox=null,applyTabVisibility=()=>{},rememberSection=()=>{};
   function showSection(which){
    if(!['menu','summary'].includes(which)&&mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return false;closer.click();if(mount.firstElementChild)return false;}
    if(which==='overview')which='details';if(which==='summary')which='menu';
-   if(documentMode==='overview')documentMode='slide';
-   state.activeEventDocumentView={eventId:state.eventId,mode:documentMode};
    state.eventSectionView=which;
-   rememberSection(which);applyTabVisibility(which);refreshNavigator();
+   rememberSection(which);applyTabVisibility(which);
    const anchor=which==='details'?main?.querySelector('[data-doc-section="information"]'):which==='menu'?panel:which==='floor'?floorContent:nav;
    anchor?.scrollIntoView({block:'start',behavior:'auto'});
    for(const btn of nav.querySelectorAll('[data-ops-pro-tab]'))btn.setAttribute('aria-current',btn.dataset.opsProTab===which?'location':'false');
@@ -1354,38 +1352,20 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
    applyTabVisibility=which=>{
     if(!validTabs.has(which))which='details';
-    const chosen=tabTargets.get(which),ribbonOnly=groupOf(which)==='management',full=documentMode==='full'&&!ribbonOnly,overviewMode=documentMode==='overview'&&!ribbonOnly;updateRibbonGroup(which);
-    shell.dataset.documentView=documentMode;
-    content.toggleAttribute('data-event-inactive',overviewMode);
-    for(const node of sections){const tab=tabForSection(node.dataset.docSection);setInactive(node,adminTabs.has(tab)?tab!==which:!full&&tab!==which);}
-    setInactive(floorContent,!full&&which!=='floor');
+    const chosen=tabTargets.get(which);updateRibbonGroup(which);
+    shell.dataset.documentView='ribbon';
+    content.removeAttribute('data-event-inactive');
+    for(const node of sections)setInactive(node,tabForSection(node.dataset.docSection)!==which);
+    setInactive(floorContent,which!=='floor');
     setInactive(compact,![...compact.children].some(n=>!n.hasAttribute('data-event-inactive')));
     const hasForm=sections.some(n=>tabForSection(n.dataset.docSection)===which)||which==='floor';
-    setInactive(main,!full&&!hasForm);
-    for(const node of independent())setInactive(node,isRibbonPanel(node)?node!==chosen:!full&&(which==='other'?node===venuePrep:node!==chosen));
+    setInactive(main,!hasForm);
+    for(const node of independent())setInactive(node,isRibbonPanel(node)?node!==chosen:which==='other'?node===venuePrep:node!==chosen);
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
    };
    const requested=state.eventSectionView==='overview'?(validTabs.has(remembered.last)?remembered.last:'details'):state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
    state.eventSectionView=validTabs.has(requested)?requested:'details';
-   documentMode=state.activeEventDocumentView?.eventId===state.eventId?state.activeEventDocumentView.mode:readDocumentView(getProfile(),'event');
-   if(groupOf(state.eventSectionView)==='management'&&documentMode==='overview')documentMode='slide';
-   const navBar=document.createElement('div');navBar.className='raga-document-navigator';
-   const modes=document.createElement('div');modes.className='raga-document-modes';
-   const steps=document.createElement('div');steps.className='raga-document-steps';
-   const tabs=[...nav.querySelectorAll('[data-ops-pro-tab]')],modeButtons=new Map();
-   const jump=document.createElement('select');jump.setAttribute('aria-label','Jump to Event Sheet section');
-   const tabLabels=new Map(tabs.map(b=>[b.dataset.opsProTab,b.textContent]));const groupTabs=()=>tabs.filter(b=>groupOf(b.dataset.opsProTab)===groupOf(state.eventSectionView));
-   const prev=document.createElement('button'),next=document.createElement('button'),counter=document.createElement('span');
-   prev.type=next.type='button';prev.textContent='‹ Previous';next.textContent='Next ›';counter.setAttribute('aria-live','polite');
-   const changeSection=delta=>{const visible=groupTabs(),index=visible.findIndex(b=>b.dataset.opsProTab===state.eventSectionView);visible[index+delta]?.click();};
-   prev.onclick=()=>changeSection(-1);next.onclick=()=>changeSection(1);jump.onchange=()=>tabs.find(b=>b.dataset.opsProTab===jump.value)?.click();
-   steps.append(prev,counter,jump,next);navBar.append(modes,steps);shell.prepend(navBar);
-
-   for(const mode of DOCUMENT_VIEWS){const b=document.createElement('button');b.type='button';b.textContent=DOCUMENT_VIEW_LABELS[mode];b.onclick=()=>{documentMode=mode;state.activeEventDocumentView={eventId:state.eventId,mode};if(!writeDocumentView(getProfile(),'event',mode))say('View changed for this session only; preference storage unavailable.');applyTabVisibility(state.eventSectionView);refreshNavigator();};modes.append(b);modeButtons.set(mode,b);}
-   refreshNavigator=()=>{const visible=groupTabs(),index=Math.max(0,visible.findIndex(b=>b.dataset.opsProTab===state.eventSectionView));counter.textContent='Section '+(index+1)+' of '+visible.length;jump.replaceChildren(...visible.map(b=>new Option(tabLabels.get(b.dataset.opsProTab),b.dataset.opsProTab)));jump.value=state.eventSectionView;prev.disabled=index===0;next.disabled=index===visible.length-1;steps.hidden=documentMode!=='slide';modes.hidden=groupOf(state.eventSectionView)==='management';for(const [mode,b] of modeButtons)b.setAttribute('aria-pressed',String(mode===documentMode));};
-   navBar.addEventListener('keydown',ev=>{if(documentMode!=='slide'||!['ArrowLeft','ArrowRight'].includes(ev.key)||ev.target===jump)return;ev.preventDefault();changeSection(ev.key==='ArrowLeft'?-1:1);});
-   attachHorizontalSwipe(content,delta=>{if(documentMode==='slide'&&!busy)changeSection(delta);});
-   applyTabVisibility(state.eventSectionView);refreshNavigator();
+   applyTabVisibility(state.eventSectionView);
    if(state.eventSectionView==='menu')queueMicrotask(()=>{if(mount.isConnected&&state.eventSectionView==='menu')activateMenu();});
   }
   // Preserve focus for section navigation; do not jump on a background refresh.
@@ -2444,8 +2424,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(!state.sheet)state.sheet={sheet:null,source:{}};
     if(!state.sheet.sheet)state.sheet.sheet={revision:0,status:"Draft",data:{}};
     state.sheet.sheet.data={...state.sheet.sheet.data,...data,eventInfo:{...info,sessions:list}};
-    const mode=root.querySelector(".ops-event-fixed-shell")?.dataset.documentView;
-    state.activeEventDocumentView={eventId:state.eventId,mode:mode==="full"?"full":"slide"};
     state.eventSectionView="details";
     render();
     const section=host()?.querySelector('[data-doc-section="sessions"]');
