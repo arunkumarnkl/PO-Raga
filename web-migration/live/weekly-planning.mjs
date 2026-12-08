@@ -1,3 +1,4 @@
+import {planningMailStatus} from "./planning-mail-status.mjs";
 import {dispatchQuantitySnapshot,dispatchQuantityChanges} from "./dispatch-quantity-history.mjs";
 import {cclgRouteAvailable} from "./public/cclg-variant-selection.mjs";
 import {cleanPlannerPay,preserveLegacyKitchenStaffing} from "./review22-staffing.mjs";
@@ -559,6 +560,11 @@ async function projected(db,rec,access,masters){
  const temporary=planner?temporaryFor(d.temporaryVenues,visible):d.temporaryVenues||[];
  const venues=[...masters.venues,...temporary].map(v=>pickVenue(v,d));
  const financeDispatch=admin?await readWarehouseDispatchExtras(db,visible,"BLUE"):new Map();
+ let mailStatus=new Map(),mailStatusUnavailable=false;
+ if(admin||planner)try{
+  const lookup=await loadLookupMasters(db),mailVenues=[...lookup.venues,...(d.temporaryVenues||[])].map(v=>({...v,...d.venueProfiles?.[v.id]}));
+  mailStatus=await planningMailStatus(db,visible,d,mailVenues,lookup,{staff:can(access.session,"staffTiming"),orders:can(access.session,"orders")});
+ }catch{mailStatusUnavailable=true;}
  const inventory=admin?unitInventoryCatalog(masters.productRows||[]):{};
  const financeInventory=admin?financeEquipmentStockDemand(await readWarehouseDispatchExtras(db,visible,"YELLOW"),inventory):{demand:[],unmatched:[]};
  const events=await Promise.all(visible.map(async e=>{
@@ -585,7 +591,7 @@ async function projected(db,rec,access,masters){
   const floorTables=Object.fromEntries((floorBasis||[]).filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables]));
   const eventBookings={...event.bookings,Furniture:event.bookings?.Furniture||{status:M.bookingDefault({...d,venues},event,"Furniture"),supplier:"",userSet:false}};
   if(!can(access.session,"staffTiming"))for(const key of ["staffNote","waiterShifts","barShifts","specialShifts","financeStaffShifts","calc","staffing"])event[key]=key==="staffing"?{status:"Not required",counts:{}}:key.endsWith("Shifts")?[]:undefined;
-  return {...event,bookings:eventBookings,...(admin||planner?{financeExtraDemand:projectExtraDemand(extrasByEvent.get(e.id)||[]).filter(x=>x.target!=="Staffing"||can(access.session,"staffTiming")),smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:{...(snapshot?.meta?.tableCount||{}),...floorTables},floorBasis:floorBasis||[]}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit:hasUnit||!!extra?.allocations.length,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
+  return {...event,...(admin||planner?{mailStatus:mailStatus.get(e.id)||{},mailStatusUnavailable}:{}),bookings:eventBookings,...(admin||planner?{financeExtraDemand:projectExtraDemand(extrasByEvent.get(e.id)||[]).filter(x=>x.target!=="Staffing"||can(access.session,"staffTiming")),smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:{...(snapshot?.meta?.tableCount||{}),...floorTables},floorBasis:floorBasis||[]}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit:hasUnit||!!extra?.allocations.length,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    reportDrinkRoutes:[...new Set(allLines.map(line=>line.source))],
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
