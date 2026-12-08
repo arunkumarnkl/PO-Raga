@@ -1,5 +1,30 @@
 import {sameSummaryScope,combineTaskAlerts} from "./task-overview-summary.mjs";
 import {linkedMenuAccess} from "./menu-linked-library.mjs";
+// Navigation-owned heading: one source of truth for the active workspace.
+const headings={
+ dashboard:["Operations Studio","Unified planning, purchase orders & menu operations"],
+ planning:["Event Planning","Weekly planning · Event requirements · Folder view"],
+ purchaseGroup:["Purchase Orders","Drinks · CCLG · Linen · Furniture · Ice"],
+ orders:["Purchase Orders","Drinks PO"],history:["Purchase Orders","Saved POs"],
+ staffing:["Staffing","Staff planning · Suggested quantities · Shifts"],
+ menu:["Menu Studio","Styling & Graphics · Print formats"],
+ menuGroup:["Menu Card","Food · Cocktails · Mocktails · Drinks packages"],
+ recipes:["Menu Card","Cocktails & mocktails"],recipeBook:["Recipe Book","Ingredients · Quantities · Glassware · Garnishes"],
+ allergens:["Allergen Database","Dietary declarations · Allergens · May contain"],
+ reports:["Reports","Event · Supplier · Staffing reports"],
+ kitchen:["Kitchen Team","Kitchen requirements · Menus · Dispatch"],
+ event:["Event Sheet","Event details · Menu entry · Event management"],
+ finance:["Finance","Contracts · Extra charges · Event ledger"],
+ products:["Products","Product master · Supplier mappings · Prices"],
+ admin:["Master Settings","Users · Permissions · Master data · Appearance"],
+ routing:["Supplier Routing","Supplier allocation · Order routing"],
+ stock:["Warehouse & Dispatch","Stock · Packing · Dispatch"],
+ cclg:["Purchase Orders","CCLG PO"],linen:["Purchase Orders","Linen PO"],furniture:["Purchase Orders","Furniture PO"],ice:["Purchase Orders","Ice PO"]
+};
+export function workspaceHeading(module,subtitle=""){
+ const [title,description]=Object.hasOwn(headings,module)?headings[module]:headings.dashboard;
+ return {title,subtitle:subtitle||description};
+}
 // Operations dashboard — reads only role-filtered existing Planning / PO API results.
 // Never builds its own cross-role list or displays invented metrics.
 export function mountOperationsDashboard({call,$,can,navigate,selectEvent,selectTask,getProfile=null}){
@@ -234,6 +259,12 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   open(next){if(profile!==next){pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();}profile=next;applyAccess();refresh();void refreshTaskAlerts();},
   refresh,
   clear(){clearAlerts();profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
-  highlight(module){for(const b of document.querySelectorAll(".ops-side-nav [data-ops-module]"))b.setAttribute("aria-current",String(b.dataset.opsModule===module?"page":"false"));}
+  highlight(module,subtitle=""){
+   for(const b of document.querySelectorAll(".ops-side-nav [data-ops-module]"))b.setAttribute("aria-current",String(b.dataset.opsModule===module?"page":"false"));
+   const heading=workspaceHeading(module,subtitle),bar=$("ops-topbar");
+   const title=bar?.querySelector?.("h1"),description=bar?.querySelector?.("p");
+   if(title&&title.textContent!==heading.title)title.textContent=heading.title;
+   if(description&&description.textContent!==heading.subtitle)description.textContent=heading.subtitle;
+  }
  };
 }
