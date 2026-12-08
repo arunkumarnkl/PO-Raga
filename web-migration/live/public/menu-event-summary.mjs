@@ -18,7 +18,7 @@ export function eventMenuSummary(result,revision){
  if(s.items.some(i=>!ids.has(i.sessionId)||!Array.isArray(i.allergens)||!Array.isArray(i.mayContain)))return {state:'unavailable'};
  const meals=s.sessions.map(m=>{
   const dishes=s.items.filter(i=>i.sessionId===m.id).map(i=>{
-   const course=i.menuCourse||'Other',name=course.startsWith('station:')?(m.stations?.find(st=>'station:'+st.id===course)?.name||course):course==='Other'?'General / Buffet Items':course;
+   const course=i.menuCourse||'Other',name=course==='Live Station'&&m.liveStations?(m.liveStations.find(st=>st.id===(i.ragaLiveStationId||m.liveStations[0]?.id))?.name||course):course.startsWith('station:')?(m.stations?.find(st=>'station:'+st.id===course)?.name||course):course==='Other'?'General / Buffet Items':course;
    const service=m.serviceMode==='Plated Service'?(['Canapé','Live Station'].includes(course)?course:m.courseServices?.[course]||'Plated Service'):m.serviceMode;
    return {name:i.name,course:name,service,time:m.courseTimes?.[course]||m.time||'',declared:unique(labels(i.allergens)),may:unique(labels(i.mayContain)),dietary:i.dietaryType==='vegan'?'Vegan (VG)':i.dietaryType==='vegetarian'?'Vegetarian (V)':'Not specified'};
   });
