@@ -2370,7 +2370,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     }catch(error){popup.close();throw error;}return;
    }
    if(a.startsWith("print-event-sheet:")){
-    const selectedEvent=event(),id=selectedEvent?.id,revision=state.sheet?.sheet?.revision;
+    const selectedEvent=event(),id=selectedEvent?.id,revision=state.sheet?.sheet?.revision,profile=getProfile();
     if(!id||!revision)throw Error("Save the Event Sheet first.");
     const popup=window.open("","_blank");if(!popup)throw Error("Allow pop-ups to preview the Event Sheet.");popup.opener=null;
     try{const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
@@ -2384,9 +2384,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       }catch{/* retain explicit unavailable warning */}
      }
      if(state.eventId!==id||state.sheet?.sheet?.revision!==revision)throw Error("Event selection changed. Reopen the print preview.");
-     if(saved.sheet.status==="Final"&&saved.sheet.plannerApproved&&saved.sheet.clientApproved){
+     if(["planner","client","venue","operations","staffing"].includes(kind)&&saved.sheet.status==="Final"&&saved.sheet.plannerApproved&&saved.sheet.clientApproved){
       const path="/api/ops/event-document-print/"+encodeURIComponent(id)+"/"+kind,doc=await call(path);
-      if(doc.sheetRevision!==revision||state.eventId!==id||state.sheet?.sheet?.revision!==revision)throw Error("Saved revision changed. Reopen print preview.");
+      if(getProfile()!==profile||doc.sheetRevision!==revision||state.eventId!==id||state.sheet?.sheet?.revision!==revision)throw Error("Saved revision changed. Reopen print preview.");
       const {installDocumentToolbar}=await import("./document-export.mjs");
       installDocumentToolbar(popup,doc.markup);
       const bar=popup.document.querySelector(".document-toolbar"),status=bar.querySelector(".document-status"),confirmButton=popup.document.createElement("button");
@@ -2394,6 +2394,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       const version=popup.document.createElement("p");version.textContent="Document R"+doc.documentRevision+" · Event R"+doc.sheetRevision;popup.document.querySelector(".event-heading")?.append(version);
       confirmButton.type="button";confirmButton.textContent="Confirm printed / PDF saved";
       confirmButton.addEventListener("click",async()=>{
+       if(getProfile()!==profile){status.textContent="Account changed. Reopen this document to record printing.";return;}
        if(!popup.confirm("Confirm this exact document was printed or saved as PDF?"))return;
        confirmButton.disabled=true;
        try{await call(path,"POST",{action:"printed",fingerprint:doc.fingerprint,sheetRevision:doc.sheetRevision});status.textContent="Document R"+doc.documentRevision+" · Print recorded";if(state.eventId===id&&!host()?.hidden)void loadSectionProgress(host());}
