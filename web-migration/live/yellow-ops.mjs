@@ -1,3 +1,4 @@
+import {dispatchQuantitySnapshot,dispatchQuantityChanges} from "./dispatch-quantity-history.mjs";
 import {records} from "./po-engine.mjs";
 import {YELLOW_CATEGORIES,yellowCategory,yellowCatalogId,yellowRowConflict} from "./public/yellow-zone.mjs";
 const out=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store"}});
@@ -102,7 +103,8 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
   const eventStatuses=await Promise.all(base.events.map(async(e,i)=>{
    const fingerprint=await yellowFingerprint(yellowPackingBasis(e,rows,handovers[i],saved.filter(x=>x.eventId===e.id)));
    const blocked=!!e.yellowFinanceWarnings?.length;
-   return {...e,kitchenHandover:handovers[i]?.status||"Draft",yellowFingerprint:fingerprint,yellowDispatch:yellowReceiptStatus(fingerprint,receipts[i],blocked),yellowBlocked:blocked};
+   let previous=null;try{previous=JSON.parse(receipts[i]?.printed_quantities||"null");}catch{}
+   return {...e,kitchenHandover:handovers[i]?.status||"Draft",yellowFingerprint:fingerprint,yellowDispatch:yellowReceiptStatus(fingerprint,receipts[i],blocked),yellowBlocked:blocked,yellowPrintedAt:receipts[i]?.snapshot_printed_at||null,yellowQuantityChanges:dispatchQuantityChanges(previous,dispatchQuantitySnapshot(rows,e.id))};
   }));
   if(method==="POST"){
    let x;try{x=await request.json()}catch{return error("INVALID_JSON");}
@@ -112,7 +114,7 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    if(e.yellowBlocked)return error("FINANCE_WAREHOUSE_REVIEW_REQUIRED",409);
    if(x.action==="printed"){
     if(!["Prepared","Printed"].includes(e.yellowDispatch))return error("PREPARE_YELLOW_FIRST",409);
-    const r=await db.prepare("UPDATE ops_yellow_dispatch_receipts SET printed_at=unixepoch(),printed_by=?,last_printed_fingerprint=fingerprint WHERE event_id=? AND fingerprint=?").bind(session.id,e.id,e.yellowFingerprint).run();
+    const r=await db.prepare("UPDATE ops_yellow_dispatch_receipts SET printed_at=unixepoch(),printed_by=?,last_printed_fingerprint=fingerprint,printed_quantities=?,snapshot_printed_at=unixepoch() WHERE event_id=? AND fingerprint=?").bind(session.id,JSON.stringify(dispatchQuantitySnapshot(rows,e.id)),e.id,e.yellowFingerprint).run();
     if(!r.meta?.changes)return error("REVISION_CONFLICT",409);
    }else{
     if(x.reviewed!==true)return error("CONFIRM_YELLOW_REVIEW",422);
