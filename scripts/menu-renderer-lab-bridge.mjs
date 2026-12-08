@@ -840,15 +840,15 @@ function draw(){
  if(!active)return;
  publishTimingPreview();
  queueLiveSave();
- const fmt=selector.value;output.replaceChildren();
+ const fmt=selector.value;
  if(fmt==='summary'){
-  if(menuBuildOnly){showEditors();renderCompactMenu();status.textContent='';return;}
-  output.append(summary,liveTotals);renderEventSummary();refreshLiveTotals();fitWorkingSummary();readOnly(summary);showEditors();
+  if(menuBuildOnly){if(output.contains(paper)||output.contains(summary))output.replaceChildren();showEditors();renderCompactMenu();status.textContent='';return;}
+  if(summary.parentNode!==output||liveTotals.parentNode!==output)output.replaceChildren(summary,liveTotals);renderEventSummary();refreshLiveTotals();fitWorkingSummary();readOnly(summary);showEditors();
   status.textContent='Original summary · revision '+active.sourceRevision+' · '+($('summary-page-count')?.textContent||'fit not checked')+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT');return;
  }
  // Only render dishes eligible for the selected format according to original rules.
  for(const item of eventRecords){const meal=eventSessions.find(s=>s.id===item.sessionId);item.printFormats=meal&&ragaAllowedFormats(meal,item.menuCourse).includes(fmt)&&(printReviewOnly?Array.isArray(item.draftPrintFormats)&&item.draftPrintFormats.includes(fmt):!Array.isArray(item.draftPrintFormats)||item.draftPrintFormats.includes(fmt))?[fmt]:[];item.tagCopies={...(item.draftTagCopies||{})};}
- normalizeEventFormatRecords();output.append(paper);applyLogoPreview();setLayout(fmt);if(canEditCanvas())enableDraftCanvas();else readOnly(paper);showEditors();syncLogoPanel();if(printStudio)schedulePrintFit();
+ normalizeEventFormatRecords();if(paper.parentNode!==output)output.replaceChildren(paper);applyLogoPreview();setLayout(fmt);if(canEditCanvas())enableDraftCanvas();else readOnly(paper);showEditors();syncLogoPanel();if(printStudio)schedulePrintFit();
  const n=eventRecords.filter(x=>x.printFormats.includes(fmt)).length;
  status.textContent=n?('Original '+selector.selectedOptions[0].text+' · '+n+' selected / eligible dishes'+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT')):'No dishes in this saved menu are eligible for this format. Choose another menu or format.';
  if(!n&&!printStudio)output.replaceChildren();
