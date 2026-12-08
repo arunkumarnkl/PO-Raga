@@ -1338,7 +1338,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const independent=()=>[...content.children].filter(n=>n!==main);
    const ribbonPanelKeys=new Set([...adminTabs].map(key=>tabTargets.get(key)));const isRibbonPanel=n=>ribbonPanelKeys.has(n)||n.matches('[data-extra-charge-panel]');
    const extraPanels=independent().filter(n=>!isRibbonPanel(n)&&n!==venuePrep);
-   if(extraPanels.length){const other=document.createElement('button');other.type='button';other.textContent='Event records & extras';other.dataset.opsProTab='other';other.onclick=()=>showSection('other');nav.append(other);}
+   if(extraPanels.length){const other=document.createElement('button');other.type='button';other.textContent='Event records';other.dataset.opsProTab='other';other.onclick=()=>showSection('other');nav.append(other);}
    const validTabs=new Set([...nav.querySelectorAll('[data-ops-pro-tab]')].map(b=>b.dataset.opsProTab));
    const groupOf=key=>adminTabs.has(key)||key==='other'?'management':'sheet';
    const preferencesKey='raga.event-ribbon.v1.'+encodeURIComponent(String(getProfile()?.id||getProfile()?.username||''))+'.'+encodeURIComponent(state.eventId);
@@ -1368,6 +1368,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const requested=state.eventSectionView==='overview'?(validTabs.has(remembered.last)?remembered.last:'details'):state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
    state.eventSectionView=validTabs.has(requested)?requested:'details';
    documentMode=state.activeEventDocumentView?.eventId===state.eventId?state.activeEventDocumentView.mode:readDocumentView(getProfile(),'event');
+   if(groupOf(state.eventSectionView)==='management'&&documentMode==='overview')documentMode='slide';
    const navBar=document.createElement('div');navBar.className='raga-document-navigator';
    const modes=document.createElement('div');modes.className='raga-document-modes';
    const steps=document.createElement('div');steps.className='raga-document-steps';
@@ -2027,7 +2028,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     button.dataset.ribbonState=progress.state;
     button.title=name.textContent+' — '+(progress.percent===null?progress.label:progress.percent+'% · '+progress.label);
     button.setAttribute('aria-label',button.title);
-    if(button.dataset.ribbonGroup==='management')continue;
+    if(button.dataset.ribbonGroup==='management'){
+     const sheet=state.sheet?.sheet,key=button.dataset.opsProTab;
+     const label=key==='tasting'?sheet?.data?.tasting?.status||'Not booked':key==='approval-department-handover'?(sheet?.status==='Final'?'Final':sheet?.plannerApproved&&sheet?.clientApproved?'Approved':'Pending'):null;
+     if(label){const tag=document.createElement('span');tag.dataset.documentProgress='';tag.textContent=label;button.append(tag);button.title=name.textContent+' — '+label;button.setAttribute('aria-label',button.title);}else{button.title=name.textContent;button.setAttribute('aria-label',button.title);}
+     continue;
+    }
     if(progress.percent===null){
      if(progress.state==='na'){const tag=document.createElement('span');tag.dataset.documentProgress='';tag.dataset.progressState='na';tag.textContent='N/A';button.append(tag);}
      continue;
