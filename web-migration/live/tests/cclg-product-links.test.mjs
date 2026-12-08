@@ -1,11 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {items} from "../public/cclg-rules.mjs";
-import {cclgProductIds,unconfirmedGlassIds,requiresCrateConfirmation} from "../cclg-product-links.mjs";
+import {cclgProductIds,unconfirmedGlassIds,requiresCrateConfirmation,mappedProductOptions} from "../cclg-product-links.mjs";
 
-test("All CCLG formula references have product links",()=>{
- for(const id of Object.keys(items))
-  assert.ok(cclgProductIds(id).length,id);
+test("Static CCLG formulas have product links; bowl forks resolve from the current catalogue",()=>{
+ for(const id of Object.keys(items))if(id!=="BOWLFORK")assert.ok(cclgProductIds(id).length,id);
+ const catalogue={fork:{item:"Small / Oyster Forks",category:"Unit List",unit:"Each"},other:{item:"Dinner Fork",category:"Cutlery",unit:"Each"}};
+ const links=mappedProductOptions(catalogue,{fork:[{source:"Unit"}]});
+ assert.deepEqual(links.BOWLFORK.map(p=>p.id),["fork"]);
+ assert.equal(links.BOWLFORK[0].requiresAvailability,true);
+ assert.equal(mappedProductOptions({other:catalogue.other}).BOWLFORK,undefined);
 });
 
 test("Tea service and cutlery teaspoons share product IDs",()=>{
