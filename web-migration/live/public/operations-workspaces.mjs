@@ -446,6 +446,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<small>Revision '+esc(saved?.revision||0)+' · Operations Manager only.</small></form></section>';
  }
  const header=(title,sub)=>'<header class="ops-work-header"><div><h2>'+esc(title)+'</h2><p>'+esc(sub)+'</p></div><div class="ops-work-actions">'+buttons([["refresh","Refresh",false]])+'</div></header><div class="ops-work-live" data-ops-status aria-live="polite"></div>';
+ function printedQuantityComparison(zone,selected){
+  if(!selected)return "";
+  const changes=selected[zone==="Blue"?"blueQuantityChanges":"yellowQuantityChanges"],at=selected[zone==="Blue"?"bluePrintedAt":"yellowPrintedAt"],status=selected[zone==="Blue"?"dispatch":"yellowDispatch"];
+  if(!Array.isArray(changes))return status==="Needs reprint"?notes("Previous printed quantities were not recorded. Review the current "+zone+" list; a quantity comparison will be available after confirming the next print."):"";
+  if(!changes.length)return status==="Needs reprint"?notes("Quantities unchanged; review other changes to the printed "+zone+" document."):"";
+  const rows=changes.map(x=>"<tr><td>"+esc(x.name)+"</td><td>"+esc(x.printed+" "+(x.printedUnit||x.unit))+"</td><td>"+esc(x.current+" "+x.unit)+"</td><td>"+esc(x.change===null?"Unit changed":(x.change>0?"+":"")+x.change)+"</td></tr>").join("");
+  return '<section class="ops-work-panel"><details open><summary><strong>'+esc(zone+" Zone · "+changes.length+" quantity change(s)")+"</strong></summary>"+(at?'<small>Last confirmed print: '+esc(new Date(at*1000).toLocaleString("en-GB",{timeZone:"Europe/London"}))+"</small>":"")+table(["Item","Printed","Current","Change"],rows)+"</details></section>";
+ }
  function dispatch(){
   const count=items().length;
   let out=header("Kitchen Team · Warehouse Dispatch","Event-wise preparation · Weekly preview")+tools()+eventBanner()+kitchenNav();
@@ -464,12 +472,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const selected=state.yellowWeek?.events?.find(e=>e.id===state.eventId);
    if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?notes("Review outstanding Finance additions before preparing or printing."):"");
    out+='<section class="ops-work-panel"><h3>Kitchen requests · selected event</h3><div data-kitchen-requirements data-zone-filter="YELLOW"></div></section>';
+   out+=printedQuantityComparison("Yellow",selected);
    return out+renderYellowDispatch({data:state.yellowWeek,view:state.view,
     filter:state.yellowFilter,page:state.page,eventId:state.eventId,eventDetail:state.yellowEvent,mealSessions:event()?.sessions||[]});
   }
   if(state.zone==="BLUE"){
    out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["blue-prepare","Save selected event",false],["blue-print-event","Print selected event A3",false]])+'</div>';
    out+='<section class="ops-work-panel"><h3>Kitchen requests · selected event</h3><div data-kitchen-requirements data-zone-filter="BLUE"></div></section>';
+   out+=printedQuantityComparison("Blue",state.blueData?.events?.find(e=>e.id===state.eventId));
    return out+blueDispatchMarkup(state.blueData,state.view,state.eventId,"",state.page,!!state.blueAllocatedOnly);
   }
   out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise input",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["zone-save","Save selected event",false],["print-a3","Print selected event A3",false]])+'<strong class="ops-status-code">'+esc(state.zoneReview?.status||"N")+'</strong></div>';
