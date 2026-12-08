@@ -1017,18 +1017,18 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<form data-ops-form="extras-grid">'+table(["Category","Item / upgrade","No. / Qty","Unit cost £","Unit sale £","Total ex VAT","VAT","Notes","Client status","Billing",""],state.extras.map(x=>extraRow(x)),"raga-extras-table")+
    '<div class="ops-work-actions"><button type="button" data-ops-action="add-extra-row">+ Add item</button><button type="button" data-ops-action="add-extra-guests">+ Additional Guests</button><button type="submit" class="primary">Save Extras</button></div><p data-extra-grid-status role="status"></p></form>'+
    '<details class="ops-work-panel"><summary>Add operational extra / item routing</summary>'+
-   '<form data-ops-form="extra" class="ops-work-fields">'+
-   '<label>Category<select name="category">'+["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","CCLG","Linen","Furniture","Ice","Equipment","Parking","Hotel","Other"].map(t=>opt(t,t,"Other")).join("")+'</select></label>'+
-   '<label>Item filter<select name="operationalFilter" data-extra-filter>'+["Finance only","Staffing","Drinks","CCLG","Linen","Furniture","Ice","Warehouse"].map(t=>opt(t,t,"Finance only")).join("")+'</select></label>'+
-   '<label>Staff role / item<select name="operationalKey" data-extra-item disabled>'+opt("","Select an item","")+'</select></label>'+
-   '<label data-custom-extra-category hidden>Custom / combined item category<select name="customCategory" disabled></select></label>'+
-   '<label>Item / agreed upgrade<input required maxlength="180" name="description" placeholder="Additional waiter, upgraded package, hotel room…"></label>'+
-   '<label>Quantity<input required name="quantity" type="number" min="1" max="10000" value="1"></label>'+
-   '<label>Hours / nights / units<input required name="units" type="number" min="1" max="10000" value="1"></label>'+
-   '<label>Unit cost (£)<input required name="cost" type="number" step=".01" min="0" value="0"></label>'+
-   '<label>Unit sale ex VAT (£)<input required name="sale" type="number" step=".01" min="0" value="0"></label>'+
-   '<label>VAT rate<select name="vat">'+opt("2000","20%","2000")+opt("500","5%","2000")+opt("0","0%","2000")+'</select></label>'+
-   '<label>Notes<input name="note" maxlength="1000"></label><button class="primary" type="submit">Add proposed extra</button></form>'+'</details></section>';
+   '<form data-ops-form="extra" class="ops-extra-inline-scroll"><table class="ops-extra-inline-table"><thead><tr><th>Category</th><th>Item filter</th><th>Staff role / item</th><th>Custom category</th><th>Item / upgrade</th><th>Qty</th><th>Units</th><th>Cost £</th><th>Sale £</th><th>VAT</th><th>Notes</th><th></th></tr></thead><tbody><tr>'+
+   '<td><select aria-label="Category" name="category">'+["Guests","Food","Drinks","Package Upgrade","Staff","Butler","Mixologist","CCLG","Linen","Furniture","Ice","Equipment","Parking","Hotel","Other"].map(t=>opt(t,t,"Other")).join("")+'</select></td>'+
+   '<td><select aria-label="Item filter" name="operationalFilter" data-extra-filter>'+["Finance only","Staffing","Drinks","CCLG","Linen","Furniture","Ice","Warehouse"].map(t=>opt(t,t,"Finance only")).join("")+'</select></td>'+
+   '<td><select aria-label="Staff role / item" name="operationalKey" data-extra-item disabled>'+opt("","Select an item","")+'</select></td>'+
+   '<td><label data-custom-extra-category hidden><select aria-label="Custom / combined item category" name="customCategory" disabled></select></label></td>'+
+   '<td><input aria-label="Item / agreed upgrade" required maxlength="180" name="description" placeholder="Additional waiter, upgraded package, hotel room…"></td>'+
+   '<td><input aria-label="Quantity" required name="quantity" type="number" min="1" max="10000" value="1"></td>'+
+   '<td><input aria-label="Hours / nights / units" required name="units" type="number" min="1" max="10000" value="1"></td>'+
+   '<td><input aria-label="Unit cost (£)" required name="cost" type="number" step=".01" min="0" value="0"></td>'+
+   '<td><input aria-label="Unit sale ex VAT (£)" required name="sale" type="number" step=".01" min="0" value="0"></td>'+
+   '<td><select aria-label="VAT rate" name="vat">'+opt("2000","20%","2000")+opt("500","5%","2000")+opt("0","0%","2000")+'</select></td>'+
+   '<td><input aria-label="Notes" name="note" maxlength="1000"></td><td><button class="primary ops-floor-icon" type="submit" aria-label="Add proposed extra" title="Add proposed extra">+</button></td></tr></tbody></table></form>'+'</details></section>';
  }
  function extrasTable(){
   const r=state.extras.map(x=>'<tr><td>'+esc(extraCategoryLabel(x.category))+'</td><td>'+esc(x.description)+(x.operational_target?' <small>· '+esc(x.operational_target)+(x.operational_key?.startsWith("custom:")?" · custom / combined":"")+'</small>':"")+'</td><td>'+x.quantity+(x.units!==1?' (legacy calculation)':'')+'</td><td>'+cash(x.quantity*x.units*x.unit_cost_pence)+'</td><td>'+cash(x.quantity*x.units*x.unit_sale_pence)+'</td><td>'+esc(x.client_status)+'</td><td>'+esc(x.billing_status)+'</td></tr>');
@@ -1313,16 +1313,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    // Keep one live form. Visibility uses a separate attribute so existing conditional hidden states and values are not changed.
    const reuse=layout.querySelector('[data-event-reuse-top]');if(reuse)banner.before(reuse);
    const sections=[...form.querySelectorAll('[data-doc-section]')];
-   const independent=[...content.children].filter(n=>n!==main);
-   const ribbonPanels=new Set([...adminTabs].map(key=>tabTargets.get(key)));
-   const extraPanels=independent.filter(n=>!ribbonPanels.has(n)&&n!==venuePrep);
+   const independent=()=>[...content.children].filter(n=>n!==main);
+   const ribbonPanelKeys=new Set([...adminTabs].map(key=>tabTargets.get(key)));const isRibbonPanel=n=>ribbonPanelKeys.has(n)||n.matches('[data-extra-charge-panel]');
+   const extraPanels=independent().filter(n=>!isRibbonPanel(n)&&n!==venuePrep);
    if(extraPanels.length){const other=document.createElement('button');other.type='button';other.textContent='Event records & extras';other.dataset.opsProTab='other';other.onclick=()=>showSection('other');nav.append(other);}
    const validTabs=new Set([...nav.querySelectorAll('[data-ops-pro-tab]')].map(b=>b.dataset.opsProTab));
    const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
    applyTabVisibility=which=>{
     if(!validTabs.has(which))which='details';
-    const chosen=tabTargets.get(which),ribbonOnly=adminTabs.has(which),full=documentMode==='full'&&!ribbonOnly,overviewMode=documentMode==='overview';
+    const initialChosen=tabTargets.get(which),chosen=initialChosen===extras?content.querySelector('[data-extra-charge-panel]'):initialChosen,ribbonOnly=adminTabs.has(which),full=documentMode==='full'&&!ribbonOnly,overviewMode=documentMode==='overview';
     shell.dataset.documentView=documentMode;
     content.toggleAttribute('data-event-inactive',overviewMode);
     for(const node of sections)setInactive(node,!full&&tabForSection(node.dataset.docSection)!==which);
@@ -1330,7 +1330,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     setInactive(compact,![...compact.children].some(n=>!n.hasAttribute('data-event-inactive')));
     const hasForm=sections.some(n=>tabForSection(n.dataset.docSection)===which)||which==='floor';
     setInactive(main,!full&&!hasForm);
-    for(const node of independent)setInactive(node,ribbonPanels.has(node)?node!==chosen:!full&&(which==='other'?node===venuePrep:node!==chosen));
+    for(const node of independent())setInactive(node,isRibbonPanel(node)?node!==chosen:!full&&(which==='other'?node===venuePrep:node!==chosen));
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
    };
    const requested=state.eventSectionView==='overview'?'details':state.eventSectionView==='summary'?'menu':state.eventSectionView;
