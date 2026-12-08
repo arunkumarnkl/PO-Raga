@@ -15,15 +15,16 @@ export function cclgMasterReady(ingredients){
 }
 
 export function mappedProductOptions(ingredients,locations={}){
- if(!cclgMasterReady(ingredients))return {};
- return Object.fromEntries(Object.entries(cclgProductLinks).map(([ref,ids])=>[
+ const forkIds=Object.entries(ingredients||{}).filter(([,p])=>/\b(?:small\s*(?:\/\s*oyster\s*)?|oyster\s*|bowl[ -]?food\s*)forks?\b/i.test(String(p.item||""))&&/unit list|cutlery|equipment|warehouse/i.test(String(p.category||""))).map(([id])=>id);
+ const ready=cclgMasterReady(ingredients);const links={...(ready?cclgProductLinks:{}),...(ready||forkIds.length?{BOWLFORK:forkIds}:{})};
+ return Object.fromEntries(Object.entries(links).map(([ref,ids])=>[
   ref,[...new Set([...ids,...(["THALI","KATORI"].includes(ref)?Object.entries(ingredients||{}).filter(([,p])=>ref==="THALI"?/\bthalis?\b/i.test(p.item||"")&&!/\bkatoris?\b/i.test(p.item||""):/\bkatoris?\b/i.test(p.item||"")).map(([id])=>id):[])])].filter(id=>ingredients[id]).map(id=>{
    const p={...ingredients[id],id};
    return {
     id,name:String(p.item),variant:String(p.variant||p.variety||""),
     pack:glassCrateSize(p),
     requiresCrateConfirmation:requiresCrateConfirmation(p),
-    requiresAvailability:newCCLGProductIds.includes(id),
+    requiresAvailability:ref==="BOWLFORK"||newCCLGProductIds.includes(id),
     locations:(locations[id]||[]).map(x=>
      warehouseSource(x.source)?"Warehouse / Unit":x.name)
    };
