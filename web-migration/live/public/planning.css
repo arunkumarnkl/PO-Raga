@@ -873,8 +873,8 @@ color-scheme:light!important;
 :host .staff-live-table :is([data-staff-apply],[data-staff-clear]),.staff-live-table :is([data-staff-apply],[data-staff-clear]){min-height:22px!important;padding:1px 4px!important;font-size:10px!important}
 }
 
-.staff-people{margin:4px 0}
-.staff-people .staff-person-head,.staff-people .staff-person-row{display:grid!important;grid-template-columns:115px minmax(140px,1fr) 115px minmax(45px,auto);align-items:center;gap:4px;padding:2px 4px;margin:0;border-bottom:1px solid var(--plan-border,#ddd);font-size:12px;color:var(--plan-text,#17263a)}
+.staff-people{margin:4px 0;max-width:760px;width:100%}
+.staff-people .staff-person-head,.staff-people .staff-person-row{display:grid!important;grid-template-columns:115px minmax(120px,1fr) 105px 76px;align-items:center;gap:4px;padding:2px 4px;margin:0;border-bottom:1px solid var(--plan-border,#ddd);font-size:12px;color:var(--plan-text,#17263a)}
 .staff-people .staff-person-head{background:var(--plan-soft,#eee);font-weight:700}
 .staff-people .staff-person-row label{display:block;font-size:0;min-width:0;margin:0}
 .staff-people .staff-person-row :is(select,input:not([type=hidden])){width:100%;max-width:100%;min-width:0;min-height:22px!important;height:22px!important;padding:1px 3px!important;border:0!important;box-shadow:none!important;font-size:12px!important}
@@ -908,3 +908,5 @@ color-scheme:light!important;
 #matrix-settings .staff-formula-panel small{display:block;color:#51465e;font-size:11px}
 #matrix-settings [data-staff-timing] td:first-child{min-width:115px}
 #matrix-settings [data-staff-timing] input[type=number]{width:80px}
+
+.staff-person-actions{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}.staff-chef-editor{max-width:900px;margin:6px 0;padding:8px;border:1px solid var(--plan-border,#ccc);border-radius:6px}.staff-chef-editor table{width:100%;table-layout:auto}.staff-chef-editor select{max-width:220px}.staff-chef-editor input[type=number]{max-width:70px}.staff-chef-editor .ops-work-grid{overflow-x:auto}.staff-chef-editor h3{margin:4px 0}.staff-chef-editor p{margin:4px 0}
