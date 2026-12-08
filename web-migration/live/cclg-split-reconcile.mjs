@@ -25,6 +25,7 @@ export function reconcileNewSplitCCLG(event,order,venue,{rules={},routingRules=[
    }
    const suggested=suggestedRoute(id,context,profile,saved);
    if(suggested===venueRoute&&(category==="Ice"||!isDryHire(venue)&&!isDryHire(profile)))return venueRoute;
+   if(id==="BOWLFORK")return unitRoute;
    if(order.defaultSupplier)return order.defaultSupplier;
    return suggested===venueRoute&&(isDryHire(venue)||isDryHire(profile))?unitRoute:suggested||event.bookings?.CCG?.supplier||unitRoute;
   };
