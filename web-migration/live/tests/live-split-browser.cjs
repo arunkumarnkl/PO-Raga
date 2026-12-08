@@ -541,7 +541,8 @@ async function verifyPlanningHandoff(page,base){
  await page.getByRole("button",{name:"Print planning sheet",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.planningSheetPrinted),true);
  await page.getByRole("button",{name:"View report",exact:true}).click();
- await page.getByRole("heading",{name:"Reports",exact:true}).waitFor();
+ await page.locator("#screen").getByRole("heading",{name:"Reports",exact:true}).waitFor();
+ await page.locator("#ops-topbar").getByRole("heading",{name:"Reports",exact:true}).waitFor();
  const reportPicker=page.locator('.raga-report-catalogue [data-op="report-view"]');
  const openReport=async(id)=>{
   const back=page.locator('[data-op="report-catalogue"]');
@@ -595,6 +596,12 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByText("Standalone browser order",{exact:false}).waitFor();
  await agency.getByRole("button",{name:"Confirm event",exact:true}).click();
  assert.equal(await agency.getByRole("checkbox",{name:"Service equipment re-used for all sessions"}).isChecked(),true);
+ await agency.getByRole("button",{name:"Continue",exact:true}).click();
+ await agency.getByRole("heading",{name:"Service choices",exact:true}).waitFor();
+ for(const key of ["coffee","dessert","lassi","thali"]){
+  const choice=agency.locator('select[data-choice="'+key+'"]');
+  await choice.selectOption("no");
+ }
  await agency.getByRole("button",{name:"Continue",exact:true}).click();
  await agency.getByRole("heading",{name:"Edit quantities",exact:true}).waitFor();
  assert.ok(await agency.locator(".cclg-category").count()>0,"CCLG quantities are grouped by category");
@@ -1041,7 +1048,7 @@ async function verify(){
   await moved.locator("tbody").filter({has:pickerFor("Juices","Majestics")}).getByText("Orange Juice",{exact:true}).waitFor();
   assert.equal(await moved.getByLabel("Order Qty quantity for Still Water").inputValue(),beforeMove);
   await $("#po-selected-count").getByText("0 selected",{exact:true}).waitFor();
-  await page.getByRole("button",{name:"Preview & Save",exact:true}).click();
+  await $("#po-toggle-export").click();
   await $("#po-save-export").waitFor();
   if(await $("#po-review-popout").isVisible())await $("#po-review-continue").click();
   assert.equal(await $("#po-live-main").isVisible(),false);
