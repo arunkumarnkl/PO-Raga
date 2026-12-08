@@ -617,12 +617,35 @@ prevPage.setAttribute('aria-label','Previous preview page');nextPage.setAttribut
 canvasTools.append(prevPage,pageLabel,nextPage);
 prevPage.addEventListener('click',()=>{pageIndex=Math.max(0,pageIndex-1);fitPrintCanvas();});
 nextPage.addEventListener('click',()=>{pageIndex++;fitPrintCanvas();});
-function fitPrintCanvas(){if(!printStudio||selector.value==='summary'||!output.clientWidth)return;const pages=[...paper.querySelectorAll(':scope > .print-sheet')];const styling=workspace.dataset.studioView==='style';prevPage.hidden=nextPage.hidden=pageLabel.hidden=false;zoomIn.hidden=zoomOut.hidden=false;if(!pages.length){pageLabel.textContent='No pages';return;}pageIndex=Math.min(pageIndex,pages.length-1);const page=pages[pageIndex];pages.forEach((node,i)=>node.toggleAttribute('data-lab-page-inactive',i!==pageIndex));const width=page.offsetWidth||794,height=page.offsetHeight||1123;const availableWidth=output.clientWidth-24,availableHeight=output.clientHeight-24;if(availableWidth<=0||availableHeight<=0)return;const fitted=Math.min(1,availableWidth/width,availableHeight/height);const scale=canvasZoom===null?fitted:canvasZoom;paper.style.zoom=String(scale);zoomText.textContent=Math.round(scale*100)+'%';pageLabel.textContent=(pageIndex+1)+' / '+pages.length;prevPage.disabled=pageIndex===0;nextPage.disabled=pageIndex>=pages.length-1;}
+// Fit against the stable outer viewport, not the scrollbars created by zoom.
+let printFitFrame=0;
+function schedulePrintFit(){if(!printStudio||selector.value==='summary'||printFitFrame)return;printFitFrame=requestAnimationFrame(()=>{printFitFrame=0;fitPrintCanvas();});}
+function fitPrintCanvas(){
+ if(!printStudio||selector.value==='summary'||!output.isConnected)return;
+ const viewport=output.getBoundingClientRect();
+ if(viewport.width<50||viewport.height<50)return;
+ const pages=[...paper.querySelectorAll(':scope > .print-sheet')];
+ prevPage.hidden=nextPage.hidden=pageLabel.hidden=false;zoomIn.hidden=zoomOut.hidden=false;
+ if(!pages.length){if(pageLabel.textContent!=='No pages')pageLabel.textContent='No pages';return;}
+ pageIndex=Math.max(0,Math.min(pageIndex,pages.length-1));
+ const page=pages[pageIndex];
+ pages.forEach((node,i)=>{const inactive=i!==pageIndex;if(node.hasAttribute('data-lab-page-inactive')!==inactive)node.toggleAttribute('data-lab-page-inactive',inactive);});
+ const width=page.offsetWidth||794,height=page.offsetHeight||1123;
+ // Allow fixed padding and scrollbar space regardless of current scrollbar visibility.
+ const fitted=Math.max(.05,Math.min(1,(viewport.width-44)/width,(viewport.height-44)/height));
+ const scale=canvasZoom===null?Math.floor(fitted*1000)/1000:canvasZoom;
+ if(Math.abs((Number(paper.style.zoom)||1)-scale)>.0005||!paper.style.zoom)paper.style.zoom=String(scale);
+ const zoomLabel=Math.round(scale*100)+'%',label=(pageIndex+1)+' / '+pages.length;
+ if(zoomText.textContent!==zoomLabel)zoomText.textContent=zoomLabel;
+ if(pageLabel.textContent!==label)pageLabel.textContent=label;
+ if(prevPage.disabled!==(pageIndex===0))prevPage.disabled=pageIndex===0;
+ if(nextPage.disabled!==(pageIndex>=pages.length-1))nextPage.disabled=pageIndex>=pages.length-1;
+}
 const setZoom=delta=>{const prior=Number(paper.style.zoom)||1;canvasZoom=Math.max(.2,Math.min(1.5,prior+delta));fitPrintCanvas();};
 zoomOut.addEventListener('click',()=>setZoom(-.1));zoomIn.addEventListener('click',()=>setZoom(.1));fitBtn.addEventListener('click',()=>{canvasZoom=null;fitPrintCanvas();});
-expandBtn.addEventListener('click',()=>{const expanded=workspace.dataset.expanded!=='yes';workspace.dataset.expanded=expanded?'yes':'no';expandBtn.setAttribute('aria-pressed',String(expanded));expandBtn.textContent=expanded?'Show controls':'Expand preview';canvasZoom=null;requestAnimationFrame(fitPrintCanvas);});
-window.addEventListener('resize',()=>{if(printStudio&&selector.value!=='summary')requestAnimationFrame(fitPrintCanvas);});
-if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(printStudio&&selector.value!=='summary')requestAnimationFrame(fitPrintCanvas);}).observe(output);
+expandBtn.addEventListener('click',()=>{const expanded=workspace.dataset.expanded!=='yes';workspace.dataset.expanded=expanded?'yes':'no';expandBtn.setAttribute('aria-pressed',String(expanded));expandBtn.textContent=expanded?'Show controls':'Expand preview';canvasZoom=null;schedulePrintFit();});
+window.addEventListener('resize',schedulePrintFit);
+if(typeof ResizeObserver==='function')new ResizeObserver(schedulePrintFit).observe(output,{box:'border-box'});
 
 
 const liveTotals=document.createElement('section');liveTotals.id='lab-live-totals';
@@ -786,7 +809,7 @@ function draw(){
  }
  // Only render dishes eligible for the selected format according to original rules.
  for(const item of eventRecords){const meal=eventSessions.find(s=>s.id===item.sessionId);item.printFormats=meal&&ragaAllowedFormats(meal,item.menuCourse).includes(fmt)&&(printReviewOnly?Array.isArray(item.draftPrintFormats)&&item.draftPrintFormats.includes(fmt):!Array.isArray(item.draftPrintFormats)||item.draftPrintFormats.includes(fmt))?[fmt]:[];item.tagCopies={...(item.draftTagCopies||{})};}
- normalizeEventFormatRecords();output.append(paper);applyLogoPreview();setLayout(fmt);if(canEditCanvas())enableDraftCanvas();else readOnly(paper);showEditors();syncLogoPanel();if(printStudio)requestAnimationFrame(fitPrintCanvas);
+ normalizeEventFormatRecords();output.append(paper);applyLogoPreview();setLayout(fmt);if(canEditCanvas())enableDraftCanvas();else readOnly(paper);showEditors();syncLogoPanel();if(printStudio)schedulePrintFit();
  const n=eventRecords.filter(x=>x.printFormats.includes(fmt)).length;
  status.textContent=n?('Original '+selector.selectedOptions[0].text+' · '+n+' selected / eligible dishes'+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT')):'No dishes in this saved menu are eligible for this format. Choose another menu or format.';
  if(!n&&!printStudio)output.replaceChildren();
