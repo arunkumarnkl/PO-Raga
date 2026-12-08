@@ -1195,14 +1195,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const retained=new Set(children.slice(0,after+1));const detailNodes=children.filter(n=>!retained.has(n));
   const previous=new Map(detailNodes.map(n=>[n,n.hidden]));banner.after(nav,panel);
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
-  let foodBox=null,applyTabVisibility=()=>{},refreshNavigator=()=>{},documentMode='slide';
+  let foodBox=null,applyTabVisibility=()=>{},refreshNavigator=()=>{},rememberSection=()=>{},documentMode='slide';
   function showSection(which){
    if(!['menu','summary'].includes(which)&&mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return false;closer.click();if(mount.firstElementChild)return false;}
    if(which==='overview')which='details';if(which==='summary')which='menu';
    if(documentMode==='overview')documentMode='slide';
    state.activeEventDocumentView={eventId:state.eventId,mode:documentMode};
    state.eventSectionView=which;
-   applyTabVisibility(which);refreshNavigator();
+   rememberSection(which);applyTabVisibility(which);refreshNavigator();
    const anchor=which==='details'?main?.querySelector('[data-doc-section="information"]'):which==='menu'?panel:which==='floor'?floorContent:nav;
    anchor?.scrollIntoView({block:'start',behavior:'auto'});
    for(const btn of nav.querySelectorAll('[data-ops-pro-tab]'))btn.setAttribute('aria-current',btn.dataset.opsProTab===which?'location':'false');
@@ -1340,11 +1340,21 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const extraPanels=independent().filter(n=>!isRibbonPanel(n)&&n!==venuePrep);
    if(extraPanels.length){const other=document.createElement('button');other.type='button';other.textContent='Event records & extras';other.dataset.opsProTab='other';other.onclick=()=>showSection('other');nav.append(other);}
    const validTabs=new Set([...nav.querySelectorAll('[data-ops-pro-tab]')].map(b=>b.dataset.opsProTab));
+   const groupOf=key=>adminTabs.has(key)||key==='other'?'management':'sheet';
+   const preferencesKey='raga.event-ribbon.v1.'+encodeURIComponent(String(getProfile()?.id||getProfile()?.username||''))+'.'+encodeURIComponent(state.eventId);
+   let remembered={};try{remembered=JSON.parse(localStorage.getItem(preferencesKey)||'{}')||{};}catch{}
+   rememberSection=key=>{const group=groupOf(key);remembered={...remembered,[group]:key,last:key};try{localStorage.setItem(preferencesKey,JSON.stringify(remembered));}catch{}};
+   const ribbonSwitch=document.createElement('div');ribbonSwitch.className='ops-ribbon-switch';ribbonSwitch.setAttribute('aria-label','Event navigation group');
+   const groupButtons=new Map();for(const [key,label] of [['sheet','Event Sheet'],['management','Event Management']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{const target=validTabs.has(remembered[key])&&groupOf(remembered[key])===key?remembered[key]:[...validTabs].find(t=>groupOf(t)===key);if(target)nav.querySelector('[data-ops-pro-tab="'+target+'"]')?.click();};ribbonSwitch.append(b);groupButtons.set(key,b);}nav.prepend(ribbonSwitch);
+   for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.dataset.ribbonGroup=groupOf(b.dataset.opsProTab);
+   const managementOrder=[['CLIENT MANAGEMENT',['client-portal','tasting','client']],['FINANCE',['finance']],['APPROVAL & DOCUMENTS',['approval-department-handover','prints','other']]];
+   for(const [label,keys] of managementOrder){const items=keys.map(key=>nav.querySelector('[data-ops-pro-tab="'+key+'"]')).filter(Boolean);if(!items.length)continue;const heading=document.createElement('div');heading.className='ops-ribbon-group-title';heading.dataset.ribbonGroup='management';heading.textContent=label;nav.append(heading,...items);}
+   function updateRibbonGroup(which){const group=groupOf(which);nav.dataset.ribbonGroupActive=group;for(const [key,b] of groupButtons)b.setAttribute('aria-pressed',String(key===group));for(const node of nav.querySelectorAll('[data-ribbon-group]'))node.hidden=node.dataset.ribbonGroup!==group;}
    const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
    applyTabVisibility=which=>{
     if(!validTabs.has(which))which='details';
-    const chosen=tabTargets.get(which),ribbonOnly=adminTabs.has(which),full=documentMode==='full'&&!ribbonOnly,overviewMode=documentMode==='overview';
+    const chosen=tabTargets.get(which),ribbonOnly=groupOf(which)==='management',full=documentMode==='full'&&!ribbonOnly,overviewMode=documentMode==='overview'&&!ribbonOnly;updateRibbonGroup(which);
     shell.dataset.documentView=documentMode;
     content.toggleAttribute('data-event-inactive',overviewMode);
     for(const node of sections){const tab=tabForSection(node.dataset.docSection);setInactive(node,adminTabs.has(tab)?tab!==which:!full&&tab!==which);}
@@ -1355,7 +1365,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     for(const node of independent())setInactive(node,isRibbonPanel(node)?node!==chosen:!full&&(which==='other'?node===venuePrep:node!==chosen));
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
    };
-   const requested=state.eventSectionView==='overview'?'details':state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
+   const requested=state.eventSectionView==='overview'?(validTabs.has(remembered.last)?remembered.last:'details'):state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
    state.eventSectionView=validTabs.has(requested)?requested:'details';
    documentMode=state.activeEventDocumentView?.eventId===state.eventId?state.activeEventDocumentView.mode:readDocumentView(getProfile(),'event');
    const navBar=document.createElement('div');navBar.className='raga-document-navigator';
@@ -1363,15 +1373,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const steps=document.createElement('div');steps.className='raga-document-steps';
    const tabs=[...nav.querySelectorAll('[data-ops-pro-tab]')],modeButtons=new Map();
    const jump=document.createElement('select');jump.setAttribute('aria-label','Jump to Event Sheet section');
-   for(const b of tabs)jump.add(new Option(b.textContent,b.dataset.opsProTab));
+   const tabLabels=new Map(tabs.map(b=>[b.dataset.opsProTab,b.textContent]));const groupTabs=()=>tabs.filter(b=>groupOf(b.dataset.opsProTab)===groupOf(state.eventSectionView));
    const prev=document.createElement('button'),next=document.createElement('button'),counter=document.createElement('span');
    prev.type=next.type='button';prev.textContent='‹ Previous';next.textContent='Next ›';counter.setAttribute('aria-live','polite');
-   const changeSection=delta=>{const index=tabs.findIndex(b=>b.dataset.opsProTab===state.eventSectionView);tabs[index+delta]?.click();};
+   const changeSection=delta=>{const visible=groupTabs(),index=visible.findIndex(b=>b.dataset.opsProTab===state.eventSectionView);visible[index+delta]?.click();};
    prev.onclick=()=>changeSection(-1);next.onclick=()=>changeSection(1);jump.onchange=()=>tabs.find(b=>b.dataset.opsProTab===jump.value)?.click();
    steps.append(prev,counter,jump,next);navBar.append(modes,steps);shell.prepend(navBar);
 
    for(const mode of DOCUMENT_VIEWS){const b=document.createElement('button');b.type='button';b.textContent=DOCUMENT_VIEW_LABELS[mode];b.onclick=()=>{documentMode=mode;state.activeEventDocumentView={eventId:state.eventId,mode};if(!writeDocumentView(getProfile(),'event',mode))say('View changed for this session only; preference storage unavailable.');applyTabVisibility(state.eventSectionView);refreshNavigator();};modes.append(b);modeButtons.set(mode,b);}
-   refreshNavigator=()=>{const index=Math.max(0,tabs.findIndex(b=>b.dataset.opsProTab===state.eventSectionView));counter.textContent='Section '+(index+1)+' of '+tabs.length;jump.value=state.eventSectionView;prev.disabled=index===0;next.disabled=index===tabs.length-1;steps.hidden=documentMode!=='slide';for(const [mode,b] of modeButtons)b.setAttribute('aria-pressed',String(mode===documentMode));};
+   refreshNavigator=()=>{const visible=groupTabs(),index=Math.max(0,visible.findIndex(b=>b.dataset.opsProTab===state.eventSectionView));counter.textContent='Section '+(index+1)+' of '+visible.length;jump.replaceChildren(...visible.map(b=>new Option(tabLabels.get(b.dataset.opsProTab),b.dataset.opsProTab)));jump.value=state.eventSectionView;prev.disabled=index===0;next.disabled=index===visible.length-1;steps.hidden=documentMode!=='slide';modes.hidden=groupOf(state.eventSectionView)==='management';for(const [mode,b] of modeButtons)b.setAttribute('aria-pressed',String(mode===documentMode));};
    navBar.addEventListener('keydown',ev=>{if(documentMode!=='slide'||!['ArrowLeft','ArrowRight'].includes(ev.key)||ev.target===jump)return;ev.preventDefault();changeSection(ev.key==='ArrowLeft'?-1:1);});
    attachHorizontalSwipe(content,delta=>{if(documentMode==='slide'&&!busy)changeSection(delta);});
    applyTabVisibility(state.eventSectionView);refreshNavigator();
@@ -2017,6 +2027,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     button.dataset.ribbonState=progress.state;
     button.title=name.textContent+' — '+(progress.percent===null?progress.label:progress.percent+'% · '+progress.label);
     button.setAttribute('aria-label',button.title);
+    if(button.dataset.ribbonGroup==='management')continue;
     if(progress.percent===null){
      if(progress.state==='na'){const tag=document.createElement('span');tag.dataset.documentProgress='';tag.dataset.progressState='na';tag.textContent='N/A';button.append(tag);}
      continue;
@@ -2027,7 +2038,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    }
    if(nav&&p?.planningReadiness){
     let total=root.querySelector("[data-planning-readiness]");if(!total){total=document.createElement("div");total.dataset.planningReadiness="";total.setAttribute("role","status");}
-    nav.prepend(total);const ready=p.planningReadiness,percent=ready.progressPercent??ready.percent;
+    const switcher=nav.querySelector('.ops-ribbon-switch');if(switcher)switcher.after(total);else nav.prepend(total);const ready=p.planningReadiness,percent=ready.progressPercent??ready.percent;
     const title=document.createElement('div');title.className='ops-ribbon-progress-heading';const name=document.createElement('strong');name.textContent='Planning progress';const value=document.createElement('strong');value.textContent=percent+'%';title.append(name,value);
     const meter=document.createElement('progress');meter.max=100;meter.value=percent;meter.setAttribute('aria-label','Overall planning progress');
     const count=document.createElement('small');count.textContent=ready.complete+' / '+ready.total+' sections complete';total.replaceChildren(title,meter,count);total.title="Equal-weight average of applicable saved planning checklist sections; separate from final approvals.";
