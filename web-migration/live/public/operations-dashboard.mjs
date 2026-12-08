@@ -22,6 +22,8 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(module==="orders")return can(profile,"orders","add");
   if(module==="history")return can(profile,"orders");
   if(module==="recipes")return can(profile,"recipes")||can(profile,"recipeBook");
+  if(module==="recipeBook")return can(profile,"recipeBook");
+  if(module==="allergens")return can(profile,"menuMaster");
   if(["cclg","linen","furniture","ice"].includes(module))return can(profile,"orders")&&can(profile,"planning");
   if(module==="staffing")return can(profile,"staffTiming");
   // Keep the Operations modules visible after every Dashboard refresh;
