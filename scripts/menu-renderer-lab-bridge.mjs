@@ -147,6 +147,137 @@ liveStationPick.onchange=()=>{const meal=baseMeal();if(meal)chosenLiveStation.se
 addLiveStation.onclick=()=>editLiveStation('add-live-station');
 renameLiveStation.onclick=()=>editLiveStation('edit-live-station');
 removeLiveStation.onclick=()=>editLiveStation('remove-live-station');
+const compactMenu=document.createElement('section');compactMenu.id='lab-compact-menu';compactMenu.hidden=true;builder.before(compactMenu);
+const legacyMenu=document.createElement('details');legacyMenu.id='lab-advanced-menu';const legacyTitle=document.createElement('summary');legacyTitle.textContent='Advanced menu tools';legacyMenu.append(legacyTitle);builder.before(legacyMenu);
+const cardPickers=new Map();
+const cEl=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
+const cButton=(symbol,label,handler)=>{const b=button(symbol);b.className='lab-card-icon';b.title=label;b.setAttribute('aria-label',label);b.onclick=handler;return b;};
+const cInput=(type,label,value)=>{const n=cEl('input');n.type=type;n.value=value||'';n.setAttribute('aria-label',label);return n;};
+const cSelect=(label,rows,value)=>{const n=cEl('select');n.setAttribute('aria-label',label);fill(n,rows,value);return n;};
+const cHelp=note=>{const d=cEl('details'),h=cEl('summary','?');d.className='lab-card-help';h.setAttribute('aria-label','Menu help');d.append(h,cEl('p',note));return d;};
+const compactEditable=()=>!!active&&editing&&linkedRevision!==null&&!printReviewOnly;
+function compactChanged(){onEventRecordsChanged();draw();refreshBuilder();}
+function compactStructure(meal,action){
+ if(!compactEditable())return false;
+ try{
+  const result=changeDraftMeal(active,eventSnapshot(),state.designs,{mealId:meal.id,...action});
+  active.snapshot=structuredClone(result.snapshot);eventSessions=structuredClone(result.snapshot.sessions);eventRecords=structuredClone(result.snapshot.items);
+  selectedItems.clear();updateSessionPicker();compactChanged();return true;
+ }catch(error){saveStatus.textContent=error.message;return false;}
+}
+function compactStyle(meal,value){
+ if(!compactEditable())return;
+ mealPick.value=meal.id;updateBuilderCourses();mealStyle.value=value;mealStyle.dispatchEvent(new Event('change'));
+ renderCompactMenu();
+}
+function compactTiming(meal,course,value){
+ if(!compactEditable())return;
+ const native=eventSessions.find(m=>m.id===meal.id);if(!native)return;
+ if(course){native.courseTimes={...(native.courseTimes||{}),[course]:value};}else native.time=value;
+ compactChanged();
+}
+function compactCourseStyle(meal,course,value){
+ if(!compactEditable())return;
+ try{
+  const current=active.snapshot.sessions.find(m=>m.id===meal.id),native=eventSessions.find(m=>m.id===meal.id);if(!current||!native)throw Error('Meal unavailable');
+  const next=builderCourseService(current,course,value);current.courseServices=next.courseServices;native.courseServices={...next.courseServices};
+  for(const item of eventRecords.filter(i=>i.sessionId===meal.id&&i.menuCourse===course))Object.assign(item,draftPrintPlan(item,current,sharedFormats(current,native,course)));
+  compactChanged();
+ }catch(error){saveStatus.textContent=error.message;renderCompactMenu();}
+}
+function compactAddDish(meal,course,station,id){
+ if(!compactEditable())return;
+ try{
+  const current=active.snapshot.sessions.find(m=>m.id===meal.id),native=eventSessions.find(m=>m.id===meal.id);
+  if(!mealReady(current)||!native)throw Error('Choose a meal and serving style first');
+  const item=createBuilderDish(dishCatalogue,id,current,course,eventRecords,eventUid(),station?.id);
+  if(!state.masterDB.some(x=>x.id===item.id))state.masterDB.push(structuredClone(dishCatalogue.find(x=>x.id===item.id)));
+  item.printFormats=sharedFormats(current,native,course);Object.assign(item,draftPrintPlan(item,current,item.printFormats));
+  eventRecords.push(item);compactChanged();
+ }catch(error){saveStatus.textContent=error.message;}
+}
+function compactDishEditor(item){
+ const details=cEl('details');details.className='lab-card-dish-edit';const trigger=cEl('summary','✎');trigger.title='Edit '+item.name;trigger.setAttribute('aria-label','Edit '+item.name);details.append(trigger);
+ const fields=cEl('div');fields.className='lab-card-dish-fields';const name=cInput('text','Dish name',item.name);name.maxLength=180;
+ const dietary=cSelect('Dietary declaration',[['none','Not specified'],['vegetarian','Vegetarian'],['vegan','Vegan']],item.dietaryOverride||item.dietaryType||'none');
+ const description=cEl('textarea');description.value=item.desc||'';description.maxLength=3000;description.rows=2;description.setAttribute('aria-label','Dish description');
+ const declaration=cEl('div');declaration.innerHTML=ragaTickMarkup(item.eventUid,'allergens',item.allergens,'compact')+ragaTickMarkup(item.eventUid,'mayContain',item.mayContain,'compact');
+ const apply=cButton('✓','Apply event-only dish changes',()=>{
+  if(!compactEditable())return;
+  const current=eventRecords.find(i=>i.eventUid===item.eventUid);if(!current)return;
+  if(!name.value.trim()){saveStatus.textContent='Enter a dish name';return;}
+  const selected=key=>[...declaration.querySelectorAll('[data-raga-uk14-group="'+key+'"] input:checked')].map(x=>x.value);
+  const updated={...current,name:name.value.trim(),desc:description.value,dietaryType:dietary.value,dietaryOverride:dietary.value,allergens:selected('allergens'),mayContain:selected('mayContain')};
+  try{const snapshot=eventSnapshot();normalizeSavedDraft({sourceRevision:active.sourceRevision,snapshot:{...snapshot,items:snapshot.items.map(i=>i.eventUid===item.eventUid?updated:i)},designs:state.designs},{allowEmpty:true});Object.assign(current,updated);compactChanged();}catch(error){saveStatus.textContent=error.message;}
+ });
+ fields.append(name,dietary,description,declaration,apply);details.append(fields);return details;
+}
+function compactPicker(meal,course,station,items,key){
+ const details=cEl('details');details.className='lab-card-picker';const title=cEl('summary','+');title.title='Add dish';title.setAttribute('aria-label','Add dish to '+(station?.name||course)+' · '+meal.name);details.append(title);
+ const saved=cardPickers.get(key)||{open:false,query:''};details.open=saved.open;
+ const panel=cEl('div');panel.className='lab-card-picker-panel';const search=cInput('search','Search dish master for '+meal.name+' '+(station?.name||course),saved.query);search.placeholder='Search dish master…';
+ const list=cEl('select');list.setAttribute('aria-label','Choose master dish');const count=cEl('small');const add=cButton('✓','Add selected master dish',()=>{if(list.value)compactAddDish(meal,course,station,list.value);});
+ function update(){const matches=searchDraftCatalog(dishCatalogue,search.value);const available=matches.items.filter(d=>!items.some(i=>i.id===d.id));fill(list,[['','Choose dish'],...available.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')])],'');count.textContent=available.length+' available from '+matches.total+' matches';add.disabled=!available.length||!list.value;cardPickers.set(key,{open:details.open,query:search.value});}
+ list.onchange=()=>{add.disabled=!list.value;};search.oninput=update;details.addEventListener('toggle',()=>{cardPickers.set(key,{open:details.open,query:search.value});if(details.open)search.focus();});panel.append(search,list,add,count);details.append(panel);update();return details;
+}
+function compactGroup(card,meal,native,course,station,number){
+ const title=station?.name||(course==='Other'?'Single Menu':course==='Canapé'?'Canapés':course.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===course)?.name||course):course);
+ const items=eventRecords.filter(i=>i.sessionId===meal.id&&i.menuCourse===course&&(!station||liveStationFor(i,meal)===station.id));
+ const section=cEl('section');section.className='lab-card-course';const heading=cEl('div');heading.className='summary-course-heading lab-card-course-head';
+ const name=cEl('strong',title);heading.append(name);
+ if(meal.serviceMode==='Plated Service'&&namedCourses.includes(course)){
+  const style=cSelect(title+' serving type',['Plated Service','Buffet','Bowl Food','Thali'].map(v=>[v,v]),meal.courseServices?.[course]||'Plated Service');style.onchange=()=>compactCourseStyle(meal,course,style.value);heading.append(style);
+ }
+ if(meal.serviceMode==='Plated Service'&&!station&&!course.startsWith('station:')){
+  const time=cInput('time',title+' time',native.courseTimes?.[course]);time.onchange=()=>compactTiming(meal,course,time.value);heading.append(time);
+ }
+ if(station){
+  const edit=cEl('details');edit.className='lab-card-help';const trigger=cEl('summary','✎');trigger.setAttribute('aria-label','Rename '+station.name);
+  const field=cInput('text','Live Station name',station.name);field.maxLength=100;
+  const box=cEl('div');box.className='lab-card-picker-panel';box.append(field,cButton('✓','Save station name',()=>compactStructure(meal,{type:'edit-live-station',id:station.id,name:field.value})));
+  edit.append(trigger,box);heading.append(edit);
+  const remove=cButton('×','Remove empty '+station.name,()=>compactStructure(meal,{type:'remove-live-station',id:station.id}));remove.disabled=items.length>0||liveStationList(meal).length<=1;heading.append(remove);
+ }
+ const key=JSON.stringify([meal.id,course,station?.id||'']);heading.append(compactPicker(meal,course,station,items,key));section.append(heading);
+ if(items.length){
+  // Use the actual Kitchen Summary row renderer, including the allergen/dietary wording.
+  const nativeRows=cEl('div');nativeRows.innerHTML=summaryBox(native,items.map(item=>({item,sl:++number.value})));
+  const rows=[...nativeRows.querySelectorAll('.summary-item-row')];
+  items.forEach((item,index)=>{
+   const row=rows[index]||cEl('div',item.name);row.classList.add('lab-card-dish');
+   const tools=cEl('span');tools.className='lab-card-dish-actions';tools.append(compactDishEditor(item),cButton('×','Remove '+item.name,()=>{if(compactEditable()){removeEventRecord(item.eventUid);draw();refreshBuilder();}}));row.append(tools);section.append(row);
+  });
+ }else section.append(cEl('small','No dishes selected'));
+ card.append(section);
+}
+function renderCompactMenu(){
+ if(!menuBuildOnly||!compactEditable()){compactMenu.hidden=true;return;}
+ compactMenu.hidden=false;compactMenu.replaceChildren();
+ const meals=active.snapshot.sessions,number={value:0};const all=cEl('div');all.className='lab-card-pages';
+ for(let offset=0;offset<meals.length;offset+=4){
+  const page=cEl('section');page.className='lab-card-page';const header=cEl('header');header.className='lab-card-page-header';header.append(cEl('strong','RAGASAAN · EVENT MENU & ALLERGEN SUMMARY'),cEl('span','Page '+(offset/4+1)+' of '+Math.ceil(meals.length/4)),cHelp('Select dishes within each course. Changes are event-specific; master records are not changed. Check all allergen declarations before service. Long menus may require extra printed pages.'));
+  page.append(header);const grid=cEl('div');grid.className='lab-card-session-grid';page.append(grid);
+  for(const meal of meals.slice(offset,offset+4)){
+   const native=eventSessions.find(m=>m.id===meal.id)||meal,card=cEl('section');card.className='summary-session-card lab-card-session';
+   const head=cEl('div');head.className='summary-session-heading lab-card-session-head';head.append(cEl('strong',meal.name.toUpperCase()));
+   const time=cInput('time',meal.name+' time',native.time);time.onchange=()=>compactTiming(meal,null,time.value);
+   const styles=[['Buffet','Buffet'],['course-buffet','Course-wise buffet'],['Plated Service','Plated / mixed'],...['Bowl Food','Thali','Multi Stations','Canapé','Live Station','Other'].map(v=>[v,v])];
+   const style=cSelect(meal.name+' serving style',styles,mealStyleValue(meal));style.onchange=()=>compactStyle(meal,style.value);head.append(time,style);card.append(head);
+   const courses=builderCourses(meal).slice().sort((a,b)=>{const order=['Canapé','Starter','Main Course','Dessert','Live Station'];return (order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99);});
+   for(const course of courses){
+    if(course==='Live Station'){
+     const stationHead=cEl('div');stationHead.className='lab-card-station-head';stationHead.append(cEl('strong','Live Stations'));
+     stationHead.append(cButton('+','Add Live Station to '+meal.name,()=>{const list=liveStationList(meal);let n=list.length+1;while(list.some(st=>st.name.toLowerCase()===('Live Station '+n).toLowerCase()))n++;compactStructure(meal,{type:'add-live-station',id:eventUid(),name:'Live Station '+n});}));card.append(stationHead);
+     for(const station of liveStationList(meal))compactGroup(card,meal,native,course,station,number);
+    }else compactGroup(card,meal,native,course,null,number);
+   }
+   const declarations=eventRecords.filter(i=>i.sessionId===meal.id);
+   const total=cEl('div');total.className='lab-card-declarations';total.append(cEl('strong','Meal allergen summary'),cEl('span','Declared: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.allergens||[])).join(', ')||'No entries recorded — verify')),cEl('span','May contain: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.mayContain||[])).join(', ')||'No entries recorded — verify')));card.append(total);grid.append(card);
+  }
+  all.append(page);
+ }
+ compactMenu.append(all);const note=cEl('p','Allergens must be checked against the ingredients, recipes and cross-contact risks for this event. Empty declarations do not confirm allergen-free status.');note.className='lab-card-warning';compactMenu.append(note);
+}
 const columns=document.createElement('div');columns.className='lab-menu-columns';
 const masterPane=document.createElement('section'),chosenPane=document.createElement('section');masterPane.className=chosenPane.className='lab-menu-pane';
 const masterTitle=document.createElement('h3'),chosenTitle=document.createElement('h3');masterTitle.textContent='Dish Master';chosenTitle.textContent='Selected menu';
@@ -214,7 +345,7 @@ function updateBuilderSearch(){
  const result=searchDraftCatalog(pool.filter(d=>!subcategoryFilter.value||d.subcategory===subcategoryFilter.value),dishSearch.value);
  fill(dishPick,result.items.map(d=>[d.id,[d.name,d.category,d.subcategory].filter(Boolean).join(' · ')]));count.textContent='Showing '+result.items.length+' of '+result.total+' matching dishes. '+catalogueExcluded+' master records excluded for review.';updateBuilderService();quickResults(result);refreshSelectedCourse();
 }
-function refreshBuilder(){if(!active)return;refreshBulkRows();fill(mealPick,active.snapshot.sessions.map(s=>[s.id,s.name]));updateBuilderCourses();refreshMealControls();refreshPrintPicker();}
+function refreshBuilder(){if(!active)return;refreshBulkRows();fill(mealPick,active.snapshot.sessions.map(s=>[s.id,s.name]));updateBuilderCourses();refreshMealControls();refreshPrintPicker();renderCompactMenu();}
 mealPick.addEventListener('change',updateBuilderCourses);coursePick.addEventListener('change',()=>{updateBuilderService();chips(coursePick,courseChips);refreshLiveStations();updateBuilderSearch();});dishSearch.addEventListener('input',updateBuilderSearch);dishPick.addEventListener('change',updateBuilderService);
 addDish.addEventListener('click',()=>{
  if(!active||!editing||linkedRevision===null)return;
@@ -368,7 +499,7 @@ function showEditors(){
  builder.hidden=printStudio||!isSummary||linkedRevision===null;mealBox.hidden=builder.hidden;printBox.hidden=menuBuildOnly||(!isSummary&&!printPanel)||linkedRevision===null;
  if(summaryRail){const wrap=$('lab-native-details');if(wrap)wrap.hidden=printStudio;}
  details.hidden=printStudio;removeDish.hidden=printStudio;
- if(menuBuildOnly){selector.closest('label').hidden=true;output.hidden=true;workTabs.hidden=true;toggle.hidden=true;bulkLabel.hidden=bulkHeading.hidden=true;styleSlot.hidden=true;details.hidden=true;}
+ if(menuBuildOnly){selector.closest('label').hidden=true;output.hidden=true;workTabs.hidden=true;toggle.hidden=true;bulkLabel.hidden=bulkHeading.hidden=true;styleSlot.hidden=true;details.hidden=true;if(builder.parentElement!==legacyMenu)legacyMenu.append(builder,mealBox);legacyMenu.hidden=false;}else{legacyMenu.hidden=true;if(builder.parentElement===legacyMenu)legacyMenu.after(builder,mealBox);compactMenu.hidden=true;}
  if(printStudio){toggle.hidden=true;modeBar.hidden=true;designMode='pro';selector.closest('label').hidden=true;printRail.hidden=!printPanel;formatPickers.hidden=printPanel;}
  basic.setAttribute('aria-pressed',String(designMode==='basic'));pro.setAttribute('aria-pressed',String(designMode==='pro'));
  quick.hidden=designMode!=='basic';if(styleControls)styleControls.hidden=designMode!=='pro';
@@ -626,7 +757,7 @@ function draw(){
  queueLiveSave();
  const fmt=selector.value;output.replaceChildren();
  if(fmt==='summary'){
-  if(menuBuildOnly){showEditors();status.textContent='Menu creation · draft revision '+active.sourceRevision;return;}
+  if(menuBuildOnly){showEditors();renderCompactMenu();status.textContent='Menu creation · draft revision '+active.sourceRevision;return;}
   output.append(summary,liveTotals);renderEventSummary();refreshLiveTotals();fitWorkingSummary();readOnly(summary);showEditors();
   status.textContent='Original summary · revision '+active.sourceRevision+' · '+($('summary-page-count')?.textContent||'fit not checked')+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT');return;
  }
@@ -722,8 +853,8 @@ if(peer&&validNonce(nonce)){
    if(Number.isSafeInteger(envelope?.draftRevision)&&envelope.draftRevision>=0){
     linkedRevision=envelope.draftRevision;saveButton.disabled=false;$('lab-file').disabled=true;
     savedBaseline=normalizeSavedDraft({...validateRendererPreviewPackage(saved||envelope,{allowEmpty}),designs:saved?.designs||{}},{allowEmpty});
-    saveMealButton.hidden=!menuBuildOnly;
-    if(menuBuildOnly){const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Menu Entry';const p=document.querySelector('#po-raga-lab header p');if(p)p.textContent='Choose meal, serving style, course and dishes.';saveButton.textContent='Save menu';$('lab-file').closest('label').hidden=true;}
+    saveMealButton.hidden=true;
+    if(menuBuildOnly){const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Menu Entry';const p=document.querySelector('#po-raga-lab header p');if(p)p.textContent='Choose meal, serving style, course and dishes.';saveButton.textContent='Save & Sync';$('lab-file').closest('label').hidden=true;}
     masterDefaults=envelope.catalog?.defaults||null;
     const defaultsNotice=document.createElement('p');defaultsNotice.className='lab-defaults-note';defaultsNotice.textContent=masterDefaults?.status==='configured'?'Master Settings meal defaults loaded · revision '+masterDefaults.revision+' · New dishes only unless you apply defaults to all.':masterDefaults?.status==='unavailable'?'Master Settings unavailable — original print defaults are used.':'No shared meal defaults configured — original print defaults are used.';printBox.prepend(defaultsNotice);
     const catalog=buildDraftCatalog(envelope.catalog?.items||[]);dishCatalogue=catalog.items;catalogueExcluded=(envelope.catalog?.excluded||0)+catalog.excluded;editing=true;refreshBuilder();showEditors();fitWorkingSummary();
