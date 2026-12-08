@@ -36,7 +36,7 @@ test("Menu Card contains catalogue tabs only; Menu Studio is independent and Bas
   assert.ok(tabs.includes('["'+t+'",'),"Recipe Book group missing "+t);
  assert.doesNotMatch(tabs,/"open-menu-studio"/);
  assert.doesNotMatch(tabs,/"open-event-print-studio"/);
- assert.match(app,/active==="ops-basic-menu-workspace"\)\{showWorkspaceTabs\(null\);dashboard.highlight\("event"\)/);
+ assert.match(app,/active==="ops-basic-menu-workspace"\)\{showWorkspaceTabs\(null\);dashboard.highlight\("event","Basic Menu · Menu creation"\)/);
  assert.match(html,/data-ops-target="open-menu-studio" data-ops-module="menu"/);
  assert.match(dashboard,/module==="menu"\)return \$\("open-menu-studio"\)\?\.hidden===false/);
  assert.match(app,/basicMenuAccess\(profile,can,location\.origin\)/);
