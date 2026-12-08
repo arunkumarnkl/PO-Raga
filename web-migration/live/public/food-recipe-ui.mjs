@@ -212,7 +212,7 @@ export function mountFoodRecipeBook({call,$,say}){
     preview.append(node("small","food-menu-brand","RAGASAAN"),node("span","food-menu-ornament","✦"),node("h2","food-menu-title",entry.menu.title));
     let previous=null;for(const row of entry.rows){const group=[row.section||row.course,row.subsection].filter(Boolean).join(" · ")||"Menu";if(group!==previous){preview.append(node("h3",null,group));previous=group;}preview.append(node("p",null,row.name));}
     const details=entry.makeDetails(),summary=details.querySelector("summary");if(summary)summary.replaceWith(node("summary",null,"Dish details / review"));
-    const actions=details.querySelector(".food-menu-actions");if(actions)pane.append(actions);pane.append(preview,details);
+    const actions=details.querySelector(".food-menu-actions")||node("div","food-menu-actions");if(!actions.querySelector("button"))actions.append(button("Print / Save PDF",()=>guestPreview({...entry.menu,dishes:entry.rows})));pane.append(actions,preview,details);
    }
    for(const entry of entries){const choice=node("button","catalogue-choice"),name=node("strong",null,entry.menu.title),theme=foodCardTheme(entry.menu,cardDesign),swatch=node("span","catalogue-swatch","✦");swatch.style.background=theme.paper;swatch.style.color=theme.ink;swatch.style.borderColor=theme.accent;const label=node("span");label.append(name,node("small",null,entry.rows.length+" dishes"));choice.type="button";choice.append(swatch,label);choice.addEventListener("click",()=>show(entry));buttons.push({entry,button:choice});list.append(choice);}
    if(entries.length)show(entries.find(e=>key(e)===expanded)||entries[0]);else gallery.hidden=true;
