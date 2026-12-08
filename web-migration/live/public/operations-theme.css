@@ -1953,3 +1953,8 @@ body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-
  #ops-topbar #selected-event-return button {white-space:normal;min-height:26px;padding:3px 7px;font-size:12px;}
  #ops-topbar #selected-event-caption {font-size:11px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 }
+
+@media screen {
+ #ops-topbar .ops-page-action {min-height:26px;padding:3px 8px;font-size:12px;white-space:nowrap;}
+ #ops-topbar .ops-page-action:disabled {opacity:.65;cursor:not-allowed;}
+}
