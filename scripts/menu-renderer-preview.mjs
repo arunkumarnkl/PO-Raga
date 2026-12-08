@@ -443,6 +443,11 @@ export function makePreviewHtml(original){
  s=once(s,"<div style=\"display:flex;justify-content:center;margin:7px 0\">${wedding()}</div>","${wedding()?`<div style=\"display:flex;justify-content:center;margin:7px 0\">${wedding()}</div>`:''}");
  s=once(s,"${escText(d.clientCoupleTitle||state.event.title)}","${escText(d.clientCoupleTitle??state.event.title)}");
  }
+ // Preserve the captured original renderer; apply the welcome placement only to the integrated output.
+ if(s.includes("const makeTableFront=")){
+  s=once(s,"${d.clientWelcomeMessage?`<p class=\"menu-body-font\" style=\"margin:8px auto;color:${d.textColor};${font(d.descFontSize)}\">${escText(d.clientWelcomeMessage)}</p>`:''}","");
+  s=once(s,"<div style=\"padding-top:${Math.min(Number(d.halfTitleTop)||0, 10)}px\"><h1","<div style=\"padding-top:${Math.min(Number(d.halfTitleTop)||0, 10)}px\">${d.clientWelcomeMessage?`<p class=\"menu-body-font\" style=\"margin:8px auto;color:${d.textColor};${font(d.descFontSize)}\">${escText(d.clientWelcomeMessage)}</p>`:''}<h1");
+ }
  // In the working print workspace inherit the host note unless explicitly overridden.
  s=s.replace("d.clientWelcomeMessage?\x60<p class=", "(d.printWelcomeOverride===true?d.clientWelcomeMessage:(state.event.hostWelcomeNote??d.clientWelcomeMessage))?\x60<p class=");
  s=s.replace("\x24{escText(d.clientWelcomeMessage)}</p>", "\x24{escText(d.printWelcomeOverride===true?d.clientWelcomeMessage:(state.event.hostWelcomeNote??d.clientWelcomeMessage))}</p>");
