@@ -1,3 +1,4 @@
+import {dispatchQuantitySnapshot,dispatchQuantityChanges} from "./dispatch-quantity-history.mjs";
 import {cclgRouteAvailable} from "./public/cclg-variant-selection.mjs";
 import {cleanPlannerPay,preserveLegacyKitchenStaffing} from "./review22-staffing.mjs";
 import {readOperationalExtras,projectExtraDemand} from "./finance-extra-operational.mjs";
@@ -153,6 +154,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   ...(x.ice||old?.ice?{ice:cleanOrder(x.ice??old.ice,"Ice")}:{}),
   extras:admin?extras(x.extras):(old?.extras||[]),ccgUnit:admin?extras(x.ccgUnit):(old?.ccgUnit||[]),
   ...(old?.blueDispatchOverrides?{blueDispatchOverrides:old.blueDispatchOverrides}:{}),
+  ...(old?.bluePrintedQuantities?{bluePrintedQuantities:old.bluePrintedQuantities,bluePrintedAt:old.bluePrintedAt}:{}),
   // Session bar timings are server-managed through the revision-checked shared timing endpoint.
   ...(Array.isArray(old?.barSessionTimings)?{barSessionTimings:old.barSessionTimings}:{}),
   staffNote:txt(x.staffNote,240),staffing:{...(plannerPay?{plannerPay}:{}),teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),
@@ -576,7 +578,7 @@ async function projected(db,rec,access,masters){
    const factor=Number(masters.ingredients[row.id]?.["case size"])||1;
    return {id:String(row.id),sessions:Object.fromEntries(Object.entries(row.sessionQuantities||{}).map(([k,v])=>[k,Math.ceil(v*factor-1e-8)]))};
   });
-  const {ownerAccountId,blueDispatchOverrides,...event}=e;
+  const {ownerAccountId,blueDispatchOverrides,bluePrintedQuantities,bluePrintedAt,...event}=e;
   const sheet=savedSheets.get(e.id),floorBasis=sheet?floorSessionBasis(e,JSON.parse(sheet.payload||"{}")):null;
   if(floorBasis&&can(access.session,"staffTiming"))event.floorBasis=floorBasis;
   if(sheet&&(admin||planner||access.role==="GM"))event.sheetStatus=sheet.status;
@@ -723,6 +725,7 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
   events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
    dispatch:e.dispatch||"To prepare",drinksPOStatus:e.po?.status||"Not created",halls:blueHallsFor(e,null),
    financeWarnings:financeBlue.get(e.id)?.warnings||[],yellowFinanceWarnings:financeYellow.get(e.id)?.warnings||[],staleOverrides:stale.get(e.id)||0,manualCount:Object.keys(e.blueDispatchOverrides||{}).length,
+   bluePrintedAt:e.bluePrintedAt||null,blueQuantityChanges:dispatchQuantityChanges(e.bluePrintedQuantities,dispatchQuantitySnapshot(blueRows,e.id)),
    blueItemCount:blueRows.filter(r=>Number(r.events[e.id]?.qty)>0).length,
    yellowItemCount:yellowRows.filter(r=>Number(r.events[e.id]?.qty)>0).length}))};
  result.reviewKey=await sha256Hex(JSON.stringify([rec.revision,result.rows,result.events]));
@@ -767,7 +770,7 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
  const data={...rec.data,events:rec.data.events.map(e=>{
   const current=changed.get(e.id);if(!current)return e;
   if(action.action==="prepare"&&current.dispatch==="Printed")return e;
-  return {...e,dispatch:action.action==="prepare"?"Prepared":"Printed",printFingerprint:current.dispatchFingerprint};
+  return {...e,dispatch:action.action==="prepare"?"Prepared":"Printed",printFingerprint:current.dispatchFingerprint,...(action.action==="printed"?{bluePrintedQuantities:dispatchQuantitySnapshot(blueRows,e.id),bluePrintedAt:Math.floor(Date.now()/1000)}:{})};
  })};
  const write=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
  if(!write.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
