@@ -162,7 +162,9 @@ test("Event Sheet and Event Management ribbon groups preserve document navigatio
  assert.match(ops,/raga\.event-ribbon\.v1\./);
  assert.match(ops,/rememberSection\(which\)/);
  assert.match(ops,/node\.hidden=node\.dataset\.ribbonGroup!==group/);
- assert.match(ops,/const groupTabs=\(\)=>tabs\.filter/);
+ assert.match(ops,/shell\.dataset\.documentView='ribbon'/);
+ assert.doesNotMatch(ops,/for\(const mode of DOCUMENT_VIEWS\)/);
+ assert.doesNotMatch(ops,/Jump to Event Sheet section/);
  assert.match(ops,/button\.dataset\.ribbonGroup==='management'/);
  assert.match(css,/\[data-ribbon-group\]\[hidden\]\{display:none!important\}/);
  assert.match(css,/\[data-ribbon-group-active=management\] \[data-planning-readiness\]\{display:none!important\}/);
