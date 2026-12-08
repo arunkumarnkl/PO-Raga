@@ -688,3 +688,9 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-supplier-table butto
 }
 }
 @media print{.ops-heading-help,.ops-event-version-toolbar{display:none!important}}
+
+@media screen {
+ body.ops-unified #workspace .ops-shared-help{float:right;clear:right;margin:0 0 3px 5px!important}
+ body.ops-unified #workspace :is(header,.workspace-head,.ops-event-section-head)>.ops-shared-help{float:none;align-self:center;margin-left:auto!important}
+ body.ops-unified #workspace .ops-shared-help .ops-heading-help-body{max-height:55vh;overflow:auto}
+}
