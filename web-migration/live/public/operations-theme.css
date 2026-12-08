@@ -1645,7 +1645,21 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-plan
 body.ops-unified #workspace #ops-event-workspace .ops-ribbon-progress-heading{display:flex;justify-content:space-between;align-items:center;gap:5px}
 body.ops-unified #workspace #ops-event-workspace [data-planning-readiness] progress{width:100%;height:6px;margin:5px 0;--ribbon-meter:var(--ui-action,#63458b)}
 body.ops-unified #workspace #ops-event-workspace [data-planning-readiness] small{display:block;font-size:10px}
-body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=slide] .ops-event-fixed-nav button:not([aria-current=location]):not([data-event-ribbon-only]){display:none}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-ribbon-group][hidden]{display:none!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav button[data-ribbon-group]:not([hidden]){display:flex!important}
+.ops-ribbon-switch{display:grid;grid-template-columns:1fr 1fr;gap:3px;width:100%;position:sticky;top:0;background:var(--ui-surface,#fff);z-index:2;padding:3px 0}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .ops-ribbon-switch button{min-height:32px!important;padding:3px!important;border:1px solid var(--ui-border,#ddd)!important;font-size:10px!important;line-height:1.2;text-align:center;background:transparent!important;color:var(--ui-text,#222)!important}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .ops-ribbon-switch button[aria-pressed=true]{background:var(--ui-action,#63458b)!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+.ops-ribbon-group-title{font-size:10px;font-weight:700;letter-spacing:.035em;color:var(--ui-text,#555);opacity:.8;padding:8px 5px 2px;width:100%}
+.ops-event-fixed-nav[data-ribbon-group-active=management] [data-planning-readiness]{display:none!important}
+.raga-document-modes[hidden]{display:none!important}
+@media(min-width:1025px){
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell:not([data-document-view=overview]){display:grid;grid-template-columns:minmax(160px,21%) minmax(0,1fr);gap:7px;align-items:start}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell:not([data-document-view=overview])>.raga-document-navigator{grid-column:1/-1}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell:not([data-document-view=overview])>.ops-event-fixed-nav{grid-column:1;display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;position:sticky;top:6px;max-height:85vh;overflow:auto}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell:not([data-document-view=overview])>.ops-event-fixed-content{grid-column:2}
+}
+.ops-event-fixed-shell[data-document-view=overview] .ops-ribbon-switch,.ops-event-fixed-shell[data-document-view=overview] .ops-ribbon-group-title{grid-column:1/-1}
 body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=overview] [data-planning-readiness]{grid-column:1/-1}
 }
 
