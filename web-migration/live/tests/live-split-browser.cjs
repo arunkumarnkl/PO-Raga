@@ -29,7 +29,7 @@ let productRevision=1,lastProductEdit=null;
 let productRows=[["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","available_locations"],
  [54,"Still Water","Water",1000,"ml","Supplier",1000,12,8,"Pack",""]];
 let legacyPackageFixture=false,packageDraft=null,packageRevision=0,packageApproval=null;
-const fixturePackages=[{id:"soft-fixture",name:"Fixture Soft Package",type:"soft",enabled:true,groups:[]},{id:"gold",name:"Gold",type:"alcohol",enabled:true,groups:[]}];
+const fixturePackages=[{id:"soft-fixture",name:"Fixture Soft Package",type:"soft",enabled:true,groups:[]},{id:"gold",name:"Gold",type:"alcohol",enabled:true,groups:[{id:"juice",name:"Fruit juice choices",limit:null,kind:"product",choices:["Orange","Apple","Lychee","Mango"].map(label=>({label,defaultSelected:label!=="Mango"}))},{id:"cocktail",name:"Cocktail choices",limit:2,kind:"recipe",choices:["Mojito","Martini","Daiquiri"].map(label=>({label,defaultSelected:label!=="Daiquiri"}))}]}];
 let creates=0,updates=0;
 let savedPlan=null,savedSnapshot=null,calcCount=0,slowStarted=false,deleted=false,photoSave=null,roleSave=null,removedUser=false;
 const plannedEventId="event-handoff";
@@ -373,9 +373,25 @@ async function verifyPlanningHandoff(page,base){
   assert.equal(await packageSelect.inputValue(),"soft-fixture",session+" soft package selected");
  }
  await packagePanel.getByRole("button",{name:/^Gold/}).click();
+ const juiceGroup=packagePanel.locator(".dp-group").filter({has:page.locator(".dp-group-name").filter({hasText:/^Fruit juice choices$/})});
+ await juiceGroup.locator("summary").click();
+ await juiceGroup.getByRole("button",{name:"Remove Lychee from Fruit juice choices",exact:true}).click();
+ assert.equal(await juiceGroup.locator(".dp-count").innerText(),"2 selected");
+ assert.equal(await juiceGroup.getByRole("combobox").count(),3,"Only one blank add slot remains");
+ await juiceGroup.getByRole("combobox",{name:"Fruit juice choices choice 3",exact:true}).selectOption("Mango");
+ assert.equal(await juiceGroup.locator(".dp-count").innerText(),"3 selected");
+ await juiceGroup.getByRole("button",{name:"Remove Mango from Fruit juice choices",exact:true}).click();
+ const cocktailGroup=packagePanel.locator(".dp-group").filter({has:page.locator(".dp-group-name").filter({hasText:/^Cocktail choices$/})});
+ await cocktailGroup.locator("summary").click();
+ await cocktailGroup.getByRole("button",{name:"Remove Martini from Cocktail choices",exact:true}).click();
+ assert.equal(await cocktailGroup.locator(".dp-count").innerText(),"1 / 2 selected");
+ assert.equal(await cocktailGroup.getByRole("combobox").count(),2,"Required group keeps its empty slot");
+ await cocktailGroup.getByRole("combobox",{name:"Cocktail choices choice 2",exact:true}).selectOption("Daiquiri");
  await packagePanel.getByRole("button",{name:"Save planner draft (all sessions & shared alcohol)",exact:true}).click();
  await packagePanel.getByText("Draft saved. Not released to PO.",{exact:true}).waitFor();
  assert.equal(packageDraft.alcohol.packageId,"gold");
+ assert.deepEqual(packageDraft.alcohol.selected.juice,["Orange","Apple"],"Deleted fruit juice must not return in saved draft");
+ assert.deepEqual(packageDraft.alcohol.selected.cocktail,["Mojito","Daiquiri"],"Limited group saves replacement without removed item");
  assert.deepEqual(packageDraft.soft.map(x=>x.session),["Breakfast","Lunch"]);
  assert.equal(packageApproval,null,"Draft save must not approve");
  page.once("dialog",d=>d.accept());
