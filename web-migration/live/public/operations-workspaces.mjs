@@ -1361,6 +1361,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     setInactive(main,!hasForm);
     for(const node of independent())setInactive(node,isRibbonPanel(node)?node!==chosen:which==='other'?node===venuePrep:node!==chosen);
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
+    const activeTitle=[...nav.querySelectorAll('[data-ops-pro-tab]')].find(b=>b.dataset.opsProTab===which)?.textContent?.trim();
+    if(activeTitle&&!root.hidden)document.dispatchEvent(new CustomEvent('ops:event-section-title',{detail:{title:(groupOf(which)==='management'?'Event Management · ':'')+activeTitle}}));
    };
    const requested=state.eventSectionView==='overview'?(validTabs.has(remembered.last)?remembered.last:'details'):state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
    state.eventSectionView=validTabs.has(requested)?requested:'details';
