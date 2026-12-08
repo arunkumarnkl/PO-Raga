@@ -1053,9 +1053,10 @@ function orderSummary(e,kind){
  const name=b&&bookingLabel(e,kind==="CCLG"?"CCG":kind)==="Not required"&&!po&&!supplier?"Not required":supplier||"Not Assigned";
  const sent=kind==="Drinks"?e.drinkOrder==="Order sent"||po?.status==="Issued":b?.status==="Order sent";
  const saved=kind==="Drinks"?po&&po.status!=="Deleted":po&&(po.finalised||po.deliveries?.length||po.lines);
- const message=E.orderCompletion(e,kind);
+ const review=po?.status==="Needs review"||!!po?.routingUpdates?.length;
+ const message=review?"Review PO":E.orderCompletion(e,kind);
  const where=kind==="Drinks"?e.id:e.id+"|"+(kind==="CCLG"?"CCG":kind);
- return `<div class="po-status-cell">${button(name,kind==="Drinks"?"assign-drinks-supplier":"booking",where,"quiet")}${flag(message)}</div>`;
+ return `<div class="po-status-cell">${button(name,kind==="Drinks"?"assign-drinks-supplier":"booking",where,"quiet")}${flag(message,kind==="Drinks"?"drinks-package":"booking",where)}</div>`;
 }
 
 
@@ -1158,14 +1159,18 @@ function planViewV2() {
     const barReview=M.staffingReviewState(e.staffing,staffRec.bar,"bar"),floorReview=M.staffingReviewState(e.staffing,staffRec.floor,"floor");
     const barCount=M.barStaffTotal(e.staffing),bar=(barReview==="pending"?staffRec.bar.count+" suggested":barReview==="missing"?"Needs input":String(barCount));
     const barBadge=["pending","stale"].includes(barReview)?'<span class="sub badge amber">Review required</span>':"";
+    const progress=staffingProgress?.get(e.id),menuWarning=progress?.allergenReprints?.length?"Reprint allergens":progress?.menuChange?"Menu approval pending":"";
+    const eventWarning=progress?.sections?.some(s=>s.status==="Needs review")?"Event review":"";
+    const eventBadge=cfg.eventTasks?.().event?(menuWarning?flag(menuWarning,"open-event-sheet",e.id):eventWarning?flag(eventWarning,"open-event-sheet",e.id):""):"";
+    const dispatchLabel=e.dispatch==="Needs reprint"?"Reprint Unit":e.dispatch==="Needs review"?"Review Unit":E.dispatchCompletion({...e,hasUnit:hasUnitRows(e)});
     const drag=PMode==="five"&&allowed("plan:manage")&&canEditEvent(e)?'<button type="button" draggable="true" data-five-move="'+html(e.id)+'" data-op="move-five-event" data-id="'+html(e.id)+'" class="five-move" aria-label="Move event to another planning week" title="Drag or choose a planning week">↕</button>':"";
     return `<tr data-plan-row="${html(e.planId)}">${td(drag+html(dateText(e.date))+button(e.no,"event",e.id,"row-title")+(other?'<span class="sub">'+(PMode==="five"?"Date outside assigned period":"Other plan")+'</span>':""))}
-      ${td(button(e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet")+button("▱ Files","event-folder-open",e.id,"quiet"))}${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)}
+      ${td(button(e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet")+button("▱ Files","event-folder-open",e.id,"quiet")+eventBadge)}${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)}
       ${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(plannerName,"open-event-sheet",e.id,"row-title"):html(plannerName))}${td(sessionPax(e))}
-      ${td(sessionStaff(e)+flag(E.staffingCompletion(e))+button("Edit floor","staffing",e.id,"quiet"))}
+      ${td(sessionStaff(e)+flag([floorReview,barReview].includes("stale")?"Review staffing":E.staffingCompletion(e),"staffing",e.id)+button("Edit floor","staffing",e.id,"quiet"))}
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
       ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
-      ${td(orderSummary(e,"Drinks"))}${td(orderSummary(e,"CCLG"))}${td(flag(E.dispatchCompletion({...e,hasUnit:hasUnitRows(e)}),"event-dispatch",e.id))}
+      ${td(orderSummary(e,"Drinks"))}${td(orderSummary(e,"CCLG"))}${td(flag(dispatchLabel,"event-dispatch",e.id))}
        ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
   };
   const filter=e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter);
@@ -2136,7 +2141,7 @@ async function saveFormulaMatrix(){
   state.cclgRules=saved.rules;stable.cclgRules=E.clone(saved.rules);revision=saved.revision;formulaEdits.clear();formulaBaseRevision=null;render();say("CCLG formulas saved. Existing POs unchanged.");changes?.postMessage("planning-updated");
  }catch(e){failure(e.message);}finally{busy=false;}
 }
-async function renderSelected(){if(tab==="Staffing"&&rights.staffView===true)await refreshStaffingProgress();render();}
+async function renderSelected(){if(tab==="Staffing"&&rights.staffView===true||tab==="Plan"&&cfg.eventTasks?.().event)await refreshStaffingProgress();render();}
 function resizePlanningColumns(){
  const grid=$("screen").querySelector("table.weekly");if(!grid)return;
  const sizes=localView.columns||{};
