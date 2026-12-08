@@ -63,8 +63,9 @@ test('compact Event Sheet sections use independent balanced columns; wide sectio
  new Function('form','section','document',markup)(form,id=>nodes[id],document);
  const stack=form.children.find(n=>n.className==='ops-event-compact-stack');
  assert.ok(stack);
- assert.deepEqual(stack.children.map(n=>n.id),['drinks','staffing','instructions','personalisation','client','orders','finance']);
+ assert.deepEqual(stack.children.map(n=>n.id),['drinks','staffing','instructions','personalisation','client','orders']);
  assert.deepEqual(form.children.filter(n=>n!==stack).map(n=>n.id),['information','sessions','itinerary','setup','suppliers','food','kitchen']);
+ assert.match(source,/layout\.append\(finance\)/);assert.match(source,/anchor\('Finance & Event Ledger',finance/);
  for(const n of [...form.children.filter(n=>n!==stack),...stack.children])assert.equal(n,nodes[n.id]);
  assert.match(css,/\.ops-event-compact-stack\{column-count:1;column-gap:8px;column-fill:balance/);
  assert.match(css,/@container \(min-width:850px\)\{\.ops-event-fixed-content \.ops-event-compact-stack\{column-count:2\}\}/);
