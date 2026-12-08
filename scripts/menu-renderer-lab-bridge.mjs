@@ -608,10 +608,10 @@ clearLocal.addEventListener('click',()=>{if(saveButton.disabled)return;localLogo
 logoVisible.addEventListener('change',()=>{if(!canEditCanvas()||saveButton.disabled)return;state.designs[selector.value].showCoupleLogo=logoVisible.checked;draw();});
 const canvasTools=document.createElement('div');canvasTools.id='lab-canvas-tools';canvasTools.hidden=true;canvasTools.setAttribute('aria-label','Live canvas preview zoom');
 const canvasLabel=document.createElement('strong');canvasLabel.textContent='Live Canvas Preview · edit headings / drag dishes within a course';
-const zoomOut=document.createElement('button'),zoomIn=document.createElement('button'),fitBtn=document.createElement('button'),expandBtn=document.createElement('button'),zoomText=document.createElement('span');
-for(const [b,label,aria] of [[zoomOut,'−','Zoom out'],[zoomIn,'+','Zoom in'],[fitBtn,'Fit Screen','Fit screen'],[expandBtn,'Expand preview','Expand preview']]){b.type='button';b.textContent=label;b.setAttribute('aria-label',aria);}
-zoomText.setAttribute('aria-live','polite');canvasTools.append(canvasLabel,zoomOut,zoomText,zoomIn,fitBtn,expandBtn);workspace.before(canvasTools);
-let canvasZoom=null,pageIndex=0;
+const zoomOut=document.createElement('button'),zoomIn=document.createElement('button'),fitBtn=document.createElement('button'),widthBtn=document.createElement('button'),expandBtn=document.createElement('button'),zoomText=document.createElement('span');
+for(const [b,label,aria] of [[zoomOut,'−','Zoom out'],[zoomIn,'+','Zoom in'],[fitBtn,'Fit Page','Fit whole page'],[widthBtn,'Fit Width','Fit available canvas width'],[expandBtn,'Expand preview','Expand preview']]){b.type='button';b.textContent=label;b.setAttribute('aria-label',aria);}
+zoomText.setAttribute('aria-live','polite');canvasTools.append(canvasLabel,zoomOut,zoomText,zoomIn,fitBtn,widthBtn,expandBtn);workspace.before(canvasTools);
+let canvasZoom=null,pageIndex=0,canvasFitMode='page';
 const prevPage=button('‹'),nextPage=button('›'),pageLabel=document.createElement('span');
 prevPage.setAttribute('aria-label','Previous preview page');nextPage.setAttribute('aria-label','Next preview page');pageLabel.setAttribute('aria-live','polite');
 canvasTools.append(prevPage,pageLabel,nextPage);
@@ -632,18 +632,20 @@ function fitPrintCanvas(){
  pages.forEach((node,i)=>{const inactive=i!==pageIndex;if(node.hasAttribute('data-lab-page-inactive')!==inactive)node.toggleAttribute('data-lab-page-inactive',inactive);});
  const width=page.offsetWidth||794,height=page.offsetHeight||1123;
  // Allow fixed padding and scrollbar space regardless of current scrollbar visibility.
- const fitted=Math.max(.05,Math.min(1,(viewport.width-44)/width,(viewport.height-44)/height));
+ const widthFit=Math.max(.05,(viewport.width-36)/width),heightFit=Math.max(.05,(viewport.height-36)/height);
+ const fitted=canvasFitMode==='width'?Math.min(1.5,widthFit):Math.min(1.5,widthFit,heightFit);
  const scale=canvasZoom===null?Math.floor(fitted*1000)/1000:canvasZoom;
  if(Math.abs((Number(paper.style.zoom)||1)-scale)>.0005||!paper.style.zoom)paper.style.zoom=String(scale);
  const zoomLabel=Math.round(scale*100)+'%',label=(pageIndex+1)+' / '+pages.length;
+ for(const [b,mode] of [[fitBtn,'page'],[widthBtn,'width']]){const pressed=String(canvasZoom===null&&canvasFitMode===mode);if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);}
  if(zoomText.textContent!==zoomLabel)zoomText.textContent=zoomLabel;
  if(pageLabel.textContent!==label)pageLabel.textContent=label;
  if(prevPage.disabled!==(pageIndex===0))prevPage.disabled=pageIndex===0;
  if(nextPage.disabled!==(pageIndex>=pages.length-1))nextPage.disabled=pageIndex>=pages.length-1;
 }
 const setZoom=delta=>{const prior=Number(paper.style.zoom)||1;canvasZoom=Math.max(.2,Math.min(1.5,prior+delta));fitPrintCanvas();};
-zoomOut.addEventListener('click',()=>setZoom(-.1));zoomIn.addEventListener('click',()=>setZoom(.1));fitBtn.addEventListener('click',()=>{canvasZoom=null;fitPrintCanvas();});
-expandBtn.addEventListener('click',()=>{const expanded=workspace.dataset.expanded!=='yes';workspace.dataset.expanded=expanded?'yes':'no';expandBtn.setAttribute('aria-pressed',String(expanded));expandBtn.textContent=expanded?'Show controls':'Expand preview';canvasZoom=null;schedulePrintFit();});
+zoomOut.addEventListener('click',()=>setZoom(-.1));zoomIn.addEventListener('click',()=>setZoom(.1));fitBtn.addEventListener('click',()=>{canvasFitMode='page';canvasZoom=null;fitPrintCanvas();});widthBtn.addEventListener('click',()=>{canvasFitMode='width';canvasZoom=null;fitPrintCanvas();});
+expandBtn.addEventListener('click',()=>{const expanded=workspace.dataset.expanded!=='yes';workspace.dataset.expanded=expanded?'yes':'no';expandBtn.setAttribute('aria-pressed',String(expanded));expandBtn.textContent=expanded?'Show controls':'Expand preview';canvasFitMode=expanded?'width':'page';canvasZoom=null;schedulePrintFit();});
 window.addEventListener('resize',schedulePrintFit);
 if(typeof ResizeObserver==='function')new ResizeObserver(schedulePrintFit).observe(output,{box:'border-box'});
 
