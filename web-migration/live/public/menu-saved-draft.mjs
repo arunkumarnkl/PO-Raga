@@ -149,6 +149,17 @@ export function builderCourseService(session,course,service){
 }
 export const liveStationList=session=>['Live Station','Plated Service'].includes(session?.serviceMode)?(session.liveStations||[{id:'live-1',name:'Live Station 1'}]):[];
 export const liveStationFor=(item,session)=>item.ragaLiveStationId||liveStationList(session)[0]?.id;
+// Manual dishes use the same event-local snapshot and print plan as master dishes.
+export function createManualBuilderDish(entry,session,course,items,uid,liveStationId){
+ const name=menuLabel(String(entry?.name??''),180),desc=String(entry?.desc??'');
+ if(!name||desc.length>3000||/[<>\x00-\x1f]/.test(name)||!/^[a-z0-9-]{1,100}$/i.test(uid))throw Error('Enter a valid dish name');
+ if(entry.reviewed!==true||!['none','vegetarian','vegan'].includes(entry.dietaryType)||![entry.allergens,entry.mayContain].every(a=>Array.isArray(a)&&a.every(v=>typeof v==='string'&&v.trim())))throw Error('Review and confirm the dietary and allergen declarations before adding');
+ const station=course==='Live Station'?liveStationId||liveStationList(session)[0]?.id:undefined;
+ if(items.some(i=>i.sessionId===session.id&&i.menuCourse===course&&(!station||liveStationFor(i,session)===station)&&masterKey(i.name)===masterKey(name)))throw Error('Dish already selected for this course');
+ const id='manual-event-'+uid;
+ const master={id,name,desc,category:'Manual',subcategory:entry.masterReview===true?'Master review requested':'Event only',dietaryType:entry.dietaryType,allergens:entry.allergens,mayContain:entry.mayContain};
+ return createBuilderDish([master],id,session,course,items,uid,station);
+}
 export function createBuilderDish(catalog,id,session,course,items,uid,liveStationId){
  if(!builderCourses(session).includes(course))throw Error('Unsupported meal course');
  if(!Array.isArray(items)||items.length>=5000)throw Error('Menu dish limit reached');
