@@ -70,14 +70,23 @@ export function validateRendererPreviewPackage(value,{allowEmpty=false}={}){
    // Redundant renderer defaults are omitted from the canonical snapshot.
   }
   const stationData=x.serviceMode==='Multi Stations'&&Object.hasOwn(x,'stations')?{stations:stationsOf(x.stations)}:{};
+  const liveData=['Live Station','Plated Service'].includes(x.serviceMode)&&Object.hasOwn(x,'liveStations')?{liveStations:stationsOf(x.liveStations)}:{};
   const heading=Object.hasOwn(x,'printHeading')?{printHeading:menuLabel(x.printHeading,180)}:{};
-  return {id,name,time:time(x.time),serviceMode:x.serviceMode,courseTimes,courseServices,formatSelection:[],...stationData,...heading};
+  return {id,name,time:time(x.time),serviceMode:x.serviceMode,courseTimes,courseServices,formatSelection:[],...stationData,...liveData,...heading};
  });
  const items=s.items.map((x,i)=>{
   const session=sessions.find(row=>row.id===x.sessionId);
   const station=typeof x.menuCourse==='string'&&x.menuCourse.startsWith('station:');
   const courseOkay=station?session?.serviceMode==='Multi Stations'&&session.stations?.some(st=>'station:'+st.id===x.menuCourse):courses.includes(x.menuCourse)&&!(session?.serviceMode==='Multi Stations'&&session.stations);
   if(!ids.has(x.sessionId)||!courseOkay||!['none','vegan','vegetarian'].includes(x.dietaryType))throw Error('Unsupported course or missing dietary declaration');
+  let liveAssignment={};
+  if(x.ragaLiveStationId!==undefined&&x.ragaLiveStationId!==null&&x.ragaLiveStationId!==''){
+   if(x.menuCourse!=='Live Station'||!['Live Station','Plated Service'].includes(session.serviceMode))throw Error('Invalid Live Station assignment');
+   if(session.liveStations){
+    if(!session.liveStations.some(st=>st.id===x.ragaLiveStationId))throw Error('Unknown Live Station');
+    liveAssignment={ragaLiveStationId:x.ragaLiveStationId};
+   }else if(x.ragaLiveStationId!=='live-1')throw Error('Unknown Live Station');
+  }
   let plan={};
   if(Object.hasOwn(x,'draftPrintFormats')){
    const f=x.draftPrintFormats;
@@ -87,7 +96,7 @@ export function validateRendererPreviewPackage(value,{allowEmpty=false}={}){
    plan={draftPrintFormats:[...f],draftTagCopies:clean};
   }
   const id=txt(x.id,128),name=txt(x.name,180);if(!id||!name)throw Error('Missing master dish identity');
-  return {id,name,category:txt(x.category??'',100),subcategory:txt(x.subcategory??'',100),desc:txt(x.desc??''),allergens:labels(x.allergens),mayContain:labels(x.mayContain),dietaryType:x.dietaryType,eventUid:'preview-'+(i+1),sessionId:x.sessionId,menuCourse:x.menuCourse,printFormats:[],tagCopies:{},serviceType:'',...plan,...(Object.hasOwn(x,'printText')?{printText:validatePrintText(x.printText)}:{}),...(Object.hasOwn(x,'printCategory')?{printCategory:menuLabel(x.printCategory)}:{})};
+  return {id,name,category:txt(x.category??'',100),subcategory:txt(x.subcategory??'',100),desc:txt(x.desc??''),allergens:labels(x.allergens),mayContain:labels(x.mayContain),dietaryType:x.dietaryType,eventUid:'preview-'+(i+1),sessionId:x.sessionId,menuCourse:x.menuCourse,printFormats:[],tagCopies:{},serviceType:'',...plan,...liveAssignment,...(Object.hasOwn(x,'printText')?{printText:validatePrintText(x.printText)}:{}),...(Object.hasOwn(x,'printCategory')?{printCategory:menuLabel(x.printCategory)}:{})};
  });
  return {format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:value.sourceRevision,snapshot:{format:'ragasaan-event-v2',name:txt(s.name??'',180),title:txt(s.title??'',180),date:txt(s.date??'',30),venue:txt(s.venue??'',180),partyNo:'',planningEventNo:txt(s.planningEventNo??'',48),includeClientSummary:false,sessions,items,pageTextSizes:[]}};
 }
