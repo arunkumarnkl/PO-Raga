@@ -52,9 +52,11 @@ async function api(path="/api/planning",input,method="POST"){
    if(!profile.csrf)throw Error("Unable to verify the session token. No changes submitted.");
    csrf=profile.csrf;
   }
-  const r=await fetch(path,{credentials:"same-origin",cache:"no-store",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
+  const request=()=>fetch(path,{credentials:"same-origin",cache:"no-store",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
+  let r;try{r=await request();}catch(cause){const error=Error(input?"Connection interrupted. Save not confirmed. Keep this editor open and check the saved revision before retrying.":"Unable to connect to Planning.");error.uncertainWrite=!!input;throw error;}
+  if(!input&&[502,503,504].includes(r.status)){await new Promise(resolve=>setTimeout(resolve,350));r=await request();}
   const type=r.headers.get("content-type")||"";
-  if(!type.includes("application/json"))throw Error("Planning server returned a non-JSON response (HTTP "+r.status+"). Save not confirmed; reload the event to check the saved state before retrying.");
+  if(!type.includes("application/json")){const error=Error("Planning server returned a non-JSON response (HTTP "+r.status+"). "+(input?"Save not confirmed. Keep this editor open and check the saved revision before retrying.":"Temporary read failure; please refresh when service returns."));error.uncertainWrite=!!input;throw error;}
   const j=await r.json();
   if(!r.ok)throw Error(j.message||({REVISION_CONFLICT:"This PO has changed. Reload the Planning Sheet and try again.",APPLY_LATEST_PLANNING_DETAILS_FIRST:"Open the PO and apply the latest planning details before allocating.",MAILBOX_CONNECTION_REQUIRED:"Connect Gmail in Email Configuration before sending.",GMAIL_RECONNECT_REQUIRED:"Reconnect Gmail in Email Configuration before sending.",PO_ALREADY_SUBMITTED_OR_PENDING:"This email was already submitted or is pending. Check Gmail Sent.",LOGIN_REQUIRED:"Your PO workspace sign-in is no longer valid. Keep this draft open and sign in again using the same account in another tab before retrying.",ROLE_FORBIDDEN:"Your account does not have access to this action.",PASSWORD_CHANGE_REQUIRED:"Update your password in the PO workspace first.",BATCH_PREVIEW_CHANGED:"The allocations or approvals changed after preview. Open Batch Assign and preview again.",PLANNING_REVISION_CONFLICT:"Someone else saved a change to the planning sheet. The latest sheet has been reloaded. Please review it and try again."})[j.error]||j.error||"Unable to connect to planning.");
   return j;
@@ -172,6 +174,7 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false)
     }else load(await api("/api/planning",{revision,state:clean,...(staffingDirectoryEdit?{staffingDirectoryEdit:true}:{})}),selected);
     const mail=savedMailOutcomes.slice();if(finish)close();await renderSelected();say([message,...mail.map(x=>(x.kind?x.kind+" · ":"")+x.status+": "+x.message)].filter(Boolean).join(" | "));changes?.postMessage("planning-updated");return true;
   }catch(e){
+    if(e.uncertainWrite){refreshNeeded=false;failure(e.message);return false;}
     state=E.clone(stable);
     if(e.message.startsWith("Someone else")){try{load(await api(),selected);}catch{}close();}
     render();failure(e.message);return false;
