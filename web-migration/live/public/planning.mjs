@@ -1159,7 +1159,7 @@ function planViewV2() {
     const barReview=M.staffingReviewState(e.staffing,staffRec.bar,"bar"),floorReview=M.staffingReviewState(e.staffing,staffRec.floor,"floor");
     const barCount=M.barStaffTotal(e.staffing),bar=(barReview==="pending"?staffRec.bar.count+" suggested":barReview==="missing"?"Needs input":String(barCount));
     const barBadge=["pending","stale"].includes(barReview)?'<span class="sub badge amber">Review required</span>':"";
-    const progress=staffingProgress?.get(e.id),menuWarning=progress?.allergenReprints?.length?"Reprint allergens":progress?.menuChange?"Menu approval pending":"";
+    const progress=staffingProgress?.get(e.id),menuWarning=progress?.documentPrints?.some(x=>x.status==="Reprint required")?"Reprint event documents":progress?.allergenReprints?.length?"Reprint allergens":progress?.menuChange?"Menu approval pending":"";
     const eventWarning=progress?.sections?.some(s=>s.status==="Needs review")?"Event review":"";
     const eventBadge=cfg.eventTasks?.().event?(menuWarning?flag(menuWarning,"open-event-sheet",e.id):eventWarning?flag(eventWarning,"open-event-sheet",e.id):""):"";
     const dispatchLabel=e.dispatch==="Needs reprint"?"Reprint Unit":e.dispatch==="Needs review"?"Review Unit":E.dispatchCompletion({...e,hasUnit:hasUnitRows(e)});
