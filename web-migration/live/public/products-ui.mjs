@@ -32,6 +32,17 @@ export function supplierMasterTypes(col){
 export function masterLocationColumns(cols,type){
  return type==="all"||type==="review"?cols:cols.filter(c=>supplierMasterTypes(c).includes(type));
 }
+// Category-specific columns are derived from the stored supplier planning types.
+// Unknown classifications remain visible for review rather than guessed by supplier name.
+export function categoryLocationColumns(cols,category,products=[]){
+ if(!category)return cols;
+ const cat=normal(category).replace(/[^a-z0-9]/g,"");
+ const type=cat==="linen"?"LINEN":cat==="furniture"?"FURNITURE":cat==="ice"?"ICE":null;
+ const groups=new Set(products.filter(p=>p.category===category).map(productMasterType));
+ const required=type?[type]:[...(groups.has("cclg")?["CCLG"]:[]),...(groups.has("soft")||groups.has("alcohol")?["DRINKS"]:[])];
+ if(!required.length||groups.has("review"))return cols;
+ return cols.filter(c=>isUnitKey(c.key)||c.planningTypes?.some(t=>required.includes(String(t).trim().toUpperCase())));
+}
 // Visual grouping only; no fuzzy merges, SKU changes or inferred equivalence.
 export function productVariantGroup(p){
  return JSON.stringify([productMasterType(p),normal(p.category),normal(p.item).replace(/\s+/g," ")]);
@@ -69,7 +80,8 @@ export function productLocationEditor(m,id,isNew,warehouse){
  fieldset.append(element("legend","Availability only"));
  const selected=isNew?(warehouse?["warehouse"]:[]):loc(m,id).selected;
  const known=columns(m),row=m.rows.find(r=>sku(product(m,r).id)===sku(id));
- const applicable=masterLocationColumns(known,row?productMasterType(product(m,row)):"review");
+ const p=row?product(m,row):null;
+ const applicable=p?categoryLocationColumns(known,p.category,[p]):known;
  const hidden=selected.filter(k=>!applicable.some(c=>c.key===k||c.key==="warehouse"&&isUnitKey(k)));
  for(const col of applicable){
   const label=element("label"),c=element("input"),text=element("span",col.name);
@@ -118,7 +130,7 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  wrap.className="admin-directory";wrap.append(table);container.append(wrap);
  let locationCols=columns(m),batchLocation=null;
  function refreshColumns(){
-  locationCols=masterLocationColumns(columns(m),catalogueView==="matching"?"review":catalogueView);
+  locationCols=category.value?categoryLocationColumns(columns(m),category.value,records.map(r=>r.p)):masterLocationColumns(columns(m),catalogueView==="matching"?"review":catalogueView);
   head.replaceChildren();for(const label of [...(mayEdit?["Select"]:[]),"Product name","Category","Variant / pack",...locationCols.map(c=>c.name),"Actions"]){const th=element("th",label);th.scope="col";head.append(th);}
   const old=filter.value;filter.replaceChildren(new Option("All products",""),...locationCols.map(c=>new Option(c.name,c.key)),new Option("Supplier to assign","needs-supplier"));filter.value=[...filter.options].some(x=>x.value===old)?old:"";
   if(batchLocation){const old=batchLocation.value;batchLocation.replaceChildren(new Option("Choose location",""),...locationCols.map(c=>new Option(c.name,c.key)));batchLocation.value=[...batchLocation.options].some(x=>x.value===old)?old:"";}
@@ -264,7 +276,7 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
   container.insertBefore(group,wrap);container.insertBefore(bulkPanel,wrap);
 
  }
- category.addEventListener("change",()=>{page.index=0;chosen.clear();render();});
+ category.addEventListener("change",()=>{page.index=0;chosen.clear();filter.value="";render();});
  function resetInline(){
   const old=wrap.querySelector("[data-product-editor]");
   if(old){panel.replaceChildren();productTools.after(panel);old.remove();}
