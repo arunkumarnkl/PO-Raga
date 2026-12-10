@@ -1,3 +1,4 @@
+import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {matchingProductValues} from "./matching-product-create.mjs";
@@ -37,9 +38,9 @@ const priceSourceKey=x=>["Champers","Supplier","Majestics","Unit"].includes(x)||
 export function priceSupplierOptions(vendors){
  const options=[{value:"Unit",label:"Warehouse",vendorId:null,aliases:["Warehouse","Unit","Internal"]}];
  for(const v of vendors){
-  const label=trimmed(v.vendor_name),vendorId=id(v.id),configured=trimmed(v.planning_types);
-  if(!label||!/^\d+$/.test(vendorId)||/^(inactive|archived|disabled)$/i.test(trimmed(v.status||v.vendor_status))||v.active===false||v.active===0)continue;
-  const eligible=configured?configured.split(/[|,;]/).some(t=>t.trim().toUpperCase()==="DRINKS"):/drink|wine|alcohol|beverage/i.test([v.category,v.vendor_type,v.type].join(" "));
+  const label=trimmed(v.vendor_name),vendorId=id(v.id);
+  if(!label||!/^\d+$/.test(vendorId)||!supplierActive(v))continue;
+  const eligible=supplierPlanningTypes(v).includes("DRINKS");
   if(!eligible)continue;
   const legacy=/^champers$/i.test(label)?"Champers":/^majestics?$/i.test(label)?"Majestics":null;
   options.push({value:legacy||"vendor:"+vendorId,label,vendorId,aliases:[label,...(legacy==="Champers"?["Supplier"]:legacy==="Majestics"?["Majestic","Majestics"]:[])]});
