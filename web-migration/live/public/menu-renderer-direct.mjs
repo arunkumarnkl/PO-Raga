@@ -76,6 +76,7 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
  if(options.workspaceMode==='print'&&save!==null)throw Error('Print workspace cannot save changes.');
  if(options.summaryOnly===true&&(!options.mount?.isConnected||options.printStudio||options.printReviewOnly))throw Error('Event summary must be mounted read only.');
  const d=w.document,nonce=Array.from(w.crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+ if(options.mount&&!options.mount.isConnected)throw Error('Menu view changed; reopen the selected menu.');
  const mount=options.mount&&options.mount.isConnected?options.mount:null;
  if(mount?.firstElementChild)throw Error('Close the existing editor before opening another.');
  const inlinePrint=options.inlinePrint===true&&!!mount&&save===null&&(options.workspaceMode==='print'||options.printReviewOnly===true);
