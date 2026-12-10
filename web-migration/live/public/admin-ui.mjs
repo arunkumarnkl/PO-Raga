@@ -1,3 +1,4 @@
+import {normalizeWhatsApp,whatsappContact,whatsappAnchor} from "./whatsapp-contact.mjs";
 import {SUPPLIER_GROUPS,supplierRecordMatches} from "./supplier-record-groups.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {mountCalculationGuide} from "./calculation-guide.mjs";
@@ -134,8 +135,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   po_supplier_prices:["Source","ingredient_id","net_price","price_basis","updated_at"]
  };
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
- const directoryFields={vendor_data:["vendor_name","contact1_name","Address","planning_types","mail_group"],contacts:["name","phone","email","team_role","team_status"]};
- const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Supplier categories",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group"};
+ const directoryFields={vendor_data:["vendor_name","contact1_name","Address","planning_types","mail_group","whatsapp"],contacts:["name","phone","whatsapp","email","team_role","team_status"]};
+ const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Supplier categories",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group",whatsapp:"WhatsApp"};
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
@@ -304,7 +305,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const routing=new Map((planning?.state?.suppliers||[]).filter(x=>x.master).map(x=>[x.id,x.types||[x.type]]));
    currentEditor={...doc,dataset,container,routing,reviewIds:dataset==="ingredients"?reviewIds:[]};
    if(dataset==="vendor_data"&&!currentEditor.headers.includes("planning_types"))currentEditor.headers=[...currentEditor.headers,"planning_types"];
-   const extra=dataset==="vendor_data"?["mail_group"]:dataset==="contacts"?["team_role","team_status"]:[];
+   const extra=dataset==="vendor_data"?["mail_group","whatsapp"]:dataset==="contacts"?["team_role","team_status","whatsapp"]:[];
    currentEditor.headers=[...currentEditor.headers,...extra.filter(name=>!currentEditor.headers.includes(name))];
    if(dataset==="po_supplier_prices"&&container===$("admin-vendor-editor")){
     const canImport=datasetAllowed(dataset,"add")||datasetAllowed(dataset,"edit");
@@ -342,6 +343,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    if(raw)return String(raw).split(/[|,]/).filter(t=>routingTypes.includes(t)).join(" · ");
    return (m.routing.get("vendor-"+String(row[m.headers.indexOf("id")]).replace(/\.0+$/,""))||[]).filter(t=>routingTypes.includes(t)).join(" · ");
   }
+  if(key==="whatsapp"){const get=k=>row[m.headers.indexOf(k)];return whatsappContact(raw,m.dataset==="contacts"?get("phone"):get("contact1_phone")||get("contact1_mobile")||get("mobile")||get("phone"));}
   if(key==="team_status")return raw||"Active";
   return key==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):raw;
  }
@@ -396,7 +398,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(query&&![...row,...values].some(value=>String(value??"").toLowerCase().includes(query)))return;
     found++;
     const tr=body.insertRow();
-    for(const value of values)tr.insertCell().textContent=value||"—";
+    for(let j=0;j<values.length;j++){const cell=tr.insertCell(),value=values[j];if(cols[j]==="whatsapp"){const link=whatsappAnchor(document,value,values[0]);if(link)cell.append(link);else cell.textContent="—";}else cell.textContent=value||"—";}
     const actions=tr.insertCell(),editButton=el("button","Edit");
     editButton.className="secondary";editButton.type="button";
     editButton.hidden=!datasetAllowed(m.dataset,"edit")&&!datasetAllowed(m.dataset,"delete");
@@ -637,7 +639,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const original=!isNew&&m.dataset==="recipe"?row[Number(name)]:
       !isNew?row[m.headers.indexOf(name)]:undefined;
     if(!isNew&&name==="700"&&input.dataset.auto700===input.value)continue;
-    const entered=m.dataset==="ingredients"&&name==="category"&&input.value==="__new__"?categoryNewInput?.value.trim()||"":input.value;
+    let entered=m.dataset==="ingredients"&&name==="category"&&input.value==="__new__"?categoryNewInput?.value.trim()||"":input.value;
+    if(name==="whatsapp"){entered=normalizeWhatsApp(entered);if(entered===null)throw Error("Enter a UK mobile or international WhatsApp number, e.g. +447700900123.");}
      if(m.dataset==="ingredients"&&name==="category"&&!entered)throw Error("Choose or enter a product category.");
      if(isNew||masterFieldChanged(name,original,entered))changes[name]=entered;
    }

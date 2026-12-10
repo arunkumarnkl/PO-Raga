@@ -841,3 +841,5 @@ body #ops-kitchen-workspace .ops-weekly-matrix tr>td:nth-child(n+4):not([colspan
 .ops-unit-weekly tr>td:nth-child(6n+7):not(:last-child):not([colspan]),.unit-legacy-col-4{background:#fce4eb!important;color:#174b30!important}.ops-unit-weekly tr>th:nth-child(6n+7):not(:last-child){background:#f1bfd0!important;color:#172b3d!important}
 .ops-unit-weekly tr>td:nth-child(6n+8):not(:last-child):not([colspan]),.unit-legacy-col-5{background:#e0f4f2!important;color:#174b30!important}.ops-unit-weekly tr>th:nth-child(6n+8):not(:last-child){background:#b6e2de!important;color:#172b3d!important}
 .ops-unit-weekly .ops-blue-qty{background:transparent!important;border:0!important;color:#174b30!important;text-align:right!important}
+
+.whatsapp-contact-link{display:inline-flex;align-items:center;white-space:nowrap;font-size:11px;font-weight:600;padding:2px 6px;border:1px solid #a0d2b1;border-radius:4px;background:#e3f3e6;color:#174b30!important;text-decoration:none}.whatsapp-contact-link:hover,.whatsapp-contact-link:focus-visible{text-decoration:underline;outline:2px solid #297b47;outline-offset:1px}
