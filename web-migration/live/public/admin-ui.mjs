@@ -260,7 +260,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  let drinkMatrix=null,drinkEdits=new Map(),drinkSaving=false;
  const syncMessage="Saved";
  const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Product",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
- let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null,priceVendorScope=null,supplierGroup="",supplierSubcategory="";
+ let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null,priceVendorScope=null,legacyPriceView="matrix",supplierGroup="",supplierSubcategory="";
  const priceImport=mountPriceImport({call,$,allowed:action=>datasetAllowed("po_supplier_prices",action),
   onSaved:async()=>{if(activeTab==="prices"||activeTab==="vendors"&&$("admin-vendor-dataset").value==="po_supplier_prices")await showDataset("po_supplier_prices",parentFor("vendors"),true);}});
 
@@ -349,11 +349,57 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(key==="team_status")return raw||"Active";
   return key==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):raw;
  }
+ function renderLegacyPriceMatrix(container,searchText){
+  const m=currentEditor;container.replaceChildren();const search=makeToolbar(container);
+  const tools=search.closest(".admin-edit-toolbar");const listButton=el("button","Detailed records / add price");listButton.type="button";listButton.onclick=()=>{legacyPriceView="list";renderDirectory(container,search.value);};tools.append(listButton);
+  const note=el("p","Prices per single item (£ net). Pack prices are converted for display only; saving a changed unit price stores a Single price. — means no recorded price.");container.append(note);
+  const key=v=>String(v??"").replace(/\.0+$/,""),col=k=>m.headers.indexOf(k),supplierKey=o=>o.vendorId?"vendor:"+key(o.vendorId):o.value;
+  const options=m.priceSuppliers||[],rows=new Map(),columns=new Map(options.map(o=>[supplierKey(o),o.label]));
+  for(const [i,r] of m.rows.entries()){
+   const source=r[col("Source")],stored=key(r[col("vendor_id")]),o=options.find(o=>o.value===source||source==="Supplier"&&o.value==="Champers"),sk=stored?"vendor:"+stored:o?supplierKey(o):String(source);
+   if(!columns.has(sk))columns.set(sk,String(source)+" · historical");
+   const id=key(r[col("ingredient_id")]);if(!rows.has(id))rows.set(id,new Map());const group=rows.get(id);if(!group.has(sk))group.set(sk,[]);group.get(sk).push({r,i});
+  }
+  const shown=[...columns].filter(([k])=>!priceVendorScope||k==="vendor:"+priceVendorScope.id);
+  if(priceVendorScope){const back=el("button","← All suppliers");back.type="button";back.onclick=()=>{priceVendorScope=null;$("admin-vendor-dataset").value="vendor_data";showVendorDataset("vendor_data");};tools.append(back);}
+  const wrap=el("div"),table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();wrap.className="admin-directory directory-filter-table";wrap.append(table);container.append(wrap);
+  for(const label of ["Product","Category",...shown.map(x=>x[1])]){const th=el("th",label);th.scope="col";head.append(th);}
+  let busy=false;
+  function draw(){
+   body.replaceChildren();const q=search.value.trim().toLowerCase();
+   for(const [id,group] of [...rows].sort(([a],[b])=>String(m.ingredientNames?.[a]||a).localeCompare(String(m.ingredientNames?.[b]||b)))){
+    const name=m.ingredientNames?.[id]||"Unmatched product "+id,details=m.ingredientPriceDetails?.[id]||{};
+    if(q&&![name,id,details.category,...shown.filter(([k])=>group.has(k)).map(x=>x[1])].join(" ").toLowerCase().includes(q))continue;
+    if(priceVendorScope&&!shown.some(([k])=>group.has(k)))continue;
+    const tr=body.insertRow();tr.insertCell().textContent=name;tr.insertCell().textContent=details.category||"—";
+    for(const [sk] of shown){const td=tr.insertCell(),entries=group.get(sk)||[];
+     if(!entries.length){td.textContent="—";continue;}
+     if(entries.length>1){td.textContent="Review duplicate records";continue;}
+     const {r,i}=entries[0],raw=r[col("net_price")],basis=r[col("price_basis")],pack=Number(details.packSize),number=raw===""||raw==null?NaN:Number(raw);
+     const valid=Number.isFinite(number)&&number>=0&&(basis==="Single"||basis==="Pack"&&pack>0);
+     const value=valid?(number/(basis==="Pack"?pack:1)).toFixed(2):"";
+     const option=options.find(o=>supplierKey(o)===sk),source=r[col("Source")];
+     if(!valid||!option||!datasetAllowed(m.dataset,"edit")){td.textContent=value===""?"Review price / pack":("£"+value);continue;}
+     const field=el("input");field.type="number";field.min="0";field.step=".01";field.value=value;field.setAttribute("aria-label",name+" · "+option.label+" · unit price GBP");
+     const save=el("button","Save");save.type="button";save.disabled=true;
+     field.oninput=()=>{save.disabled=busy||field.value===value;};
+     save.onclick=async()=>{if(busy)return;if(!/^\d+(?:\.\d{1,2})?$/.test(field.value)||Number(field.value)>1000000){status("Enter a valid price with up to two decimals.",true);return;}
+      busy=true;save.disabled=true;field.disabled=true;
+      try{await call(masterPath(m.dataset),"PATCH",{index:i+m.rowStart,expectedRevision:m.revision,changes:{net_price:Number(field.value),price_basis:"Single"}});await showDataset(m.dataset,container,true);status("Saved unit price.");}
+      catch(e){status(e.message,true);busy=false;field.disabled=false;save.disabled=false;}
+     };td.append(field,save);
+    }
+   }
+  }
+  search.value=searchText;search.oninput=draw;draw();
+ }
  function renderDirectory(container,searchText){
-  const m=currentEditor,cols=m.dataset==="venue"?m.headers.filter(k=>/^(name|venue_name|address|address1|postcode|contact|contact_name|phone|email|hall_name|hire_type)$/i.test(k)):m.dataset==="po_supplier_prices"?["Source","ingredient_id","net_price","price_basis","updated_at"]:directoryFields[m.dataset];
+  const m=currentEditor;if(m.dataset==="po_supplier_prices"&&legacyPriceView==="matrix")return renderLegacyPriceMatrix(container,searchText);
+  const cols=m.dataset==="venue"?m.headers.filter(k=>/^(name|venue_name|address|address1|postcode|contact|contact_name|phone|email|hall_name|hire_type)$/i.test(k)):m.dataset==="po_supplier_prices"?["Source","ingredient_id","net_price","price_basis","updated_at"]:directoryFields[m.dataset];
   if(!cols.length)cols.push(...m.headers.filter(k=>k!=="id").slice(0,6));
   container.replaceChildren();
   const search=makeToolbar(container);
+  if(m.dataset==="po_supplier_prices"){const b=el("button","Unit price matrix");b.type="button";b.onclick=()=>{legacyPriceView="matrix";renderDirectory(container,search.value);};search.closest(".admin-edit-toolbar").append(b);}
   const wrap=el("div"),table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
   wrap.className="admin-directory directory-filter-table";wrap.append(table);container.append(wrap);
   const filters=new Map(),labels={...directoryLabels,Source:"Supplier",ingredient_id:"Product",net_price:"Net price (£)",price_basis:"Price basis",updated_at:"Updated"};
@@ -404,10 +450,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const actions=tr.insertCell(),editButton=el("button","Edit");
     editButton.className="secondary";editButton.type="button";
     editButton.hidden=!datasetAllowed(m.dataset,"edit")&&!datasetAllowed(m.dataset,"delete");
-    editButton.setAttribute("aria-label","Edit "+values[0]);
+    editButton.setAttribute("aria-label","Edit "+values[0]);if(m.dataset==="vendor_data"){editButton.textContent="✎ Edit";editButton.classList.add("supplier-record-action");}
     editButton.addEventListener("click",()=>showEditForm(i,false));
     actions.append(editButton);
-    if(m.dataset==="vendor_data"&&datasetAllowed("po_supplier_prices")){const price=el("button","Price list");price.type="button";price.className="secondary";price.onclick=()=>{priceVendorScope={id:String(row[m.headers.indexOf("id")]).replace(/\.0+$/,""),label:values[0]};$("admin-vendor-dataset").value="po_supplier_prices";showVendorDataset("po_supplier_prices");};actions.append(price);}
+    if(m.dataset==="vendor_data"&&datasetAllowed("po_supplier_prices")){const price=el("button","£ Prices");price.type="button";price.className="secondary";price.setAttribute("aria-label","Price list for "+values[0]);price.onclick=()=>{legacyPriceView="matrix";priceVendorScope={id:String(row[m.headers.indexOf("id")]).replace(/\.0+$/,""),label:values[0]};$("admin-vendor-dataset").value="po_supplier_prices";showVendorDataset("po_supplier_prices");};actions.append(price);}
     rowPanel(i,true);
    });
    if(!found){const cell=body.insertRow().insertCell();cell.colSpan=cols.length+1;cell.textContent="No matching records.";}
