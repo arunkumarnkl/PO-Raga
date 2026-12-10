@@ -67,8 +67,8 @@ test('compact Event Sheet sections use independent balanced columns; wide sectio
  new Function('form','section','document',markup)(form,id=>nodes[id],document);
  const stack=form.children.find(n=>n.className==='ops-event-compact-stack');
  assert.ok(stack);
- assert.deepEqual(stack.children.map(n=>n.id),['drinks','staffing','instructions','personalisation','client','orders']);
- assert.deepEqual(form.children.filter(n=>n!==stack).map(n=>n.id),['information','sessions','itinerary','setup','suppliers','food','kitchen']);
+ assert.deepEqual(stack.children.map(n=>n.id),['staffing','instructions','personalisation','client','orders']);
+ assert.deepEqual(form.children.filter(n=>n!==stack).map(n=>n.id),['information','sessions','itinerary','setup','suppliers','food','drinks','kitchen']);
  assert.match(source,/layout\.append\(finance\)/);assert.match(source,/anchor\('Finance & Event Ledger',finance/);
  for(const n of [...form.children.filter(n=>n!==stack),...stack.children])assert.equal(n,nodes[n.id]);
  assert.match(css,/\.ops-event-compact-stack\{column-count:1;column-gap:8px;column-fill:balance/);
@@ -87,4 +87,12 @@ test('integrated itinerary shows shared meal start and finish in its single live
  assert.equal((html.match(/<input name="itinActivity"[^>]*value="Lunch service"/g)||[]).length,1);
  assert.doesNotMatch(html,/data-ops-action="save-shared-timing"/);
  assert.match(meal,/data-timing-link=/);
+});
+
+test('Bar service uses compact columns, meal order and a single shared table',()=>{
+ const bar=html.slice(html.indexOf('data-bar-service-table'));
+ assert.match(bar,/<col style="width:18%"><col style="width:35%"><col style="width:47%">/);
+ assert.ok(bar.indexOf('data-bar-package-session="Lunch"')<bar.indexOf('data-bar-package-session="Dinner"'));
+ assert.match(bar,/Lunch<span class="bar-pax"> · 140 PAX/);
+ assert.equal((bar.match(/data-event-package-picker/g)||[]).length,1);
 });

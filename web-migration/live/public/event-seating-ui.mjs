@@ -1,7 +1,7 @@
 import {installDocumentToolbar} from "./document-export.mjs";
 import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables,FLOOR_FIXTURE_TYPES} from "./event-seating.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
-import {combinedRunSheet,runSheetFinish} from "./run-sheet-model.mjs";
+import {combinedRunSheet,runSheetFinish,orderMealSessions} from "./run-sheet-model.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const field=(k,v,max,placeholder="")=>'<input data-seat-field="'+k+'" maxlength="'+max+'" value="'+esc(v)+'" placeholder="'+esc(placeholder)+'" aria-label="'+esc(placeholder||k)+'">';
 const btn=(a,label,attrs="")=>'<button type="button" class="secondary" data-ops-action="seating-'+a+'" '+attrs+'>'+esc(label)+'</button>';
@@ -284,7 +284,7 @@ p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 6px}
 .ops-drinks-session{--section-ink:#60438b;--section-tint:#f1eafa;--section-line:#bdabd5;margin:5px 0;padding:6px;break-inside:avoid}
 .ops-drinks-session ul{margin:4px 0;padding-left:17px;overflow-wrap:anywhere}
 .ops-drinks-session li{margin:2px 0}
-.two-col{column-count:2;column-gap:7mm}\n.bar-service-table{table-layout:fixed;width:100%;border-collapse:collapse}.bar-service-table td,.bar-service-table th{vertical-align:top;overflow-wrap:anywhere}.bar-service-table .bar-hall-heading th{background:#d5c5a0;color:#28241c;text-align:left}.bar-pax{display:block;font-weight:400;font-size:10px}.bar-package-cell>div{margin-bottom:4px}
+.two-col{column-count:2;column-gap:7mm}\n.bar-service-table{table-layout:fixed;width:100%;border-collapse:collapse}.bar-service-table td,.bar-service-table th{vertical-align:top;overflow-wrap:anywhere}.bar-service-table .bar-hall-heading th{background:#d5c5a0;color:#28241c;text-align:left}.bar-pax{display:inline;font-weight:400;font-size:10px}.bar-package-cell>div{margin-bottom:4px}
 @media screen{body{max-width:210mm;margin:12px auto;padding:11mm;border:1px solid #d1d5db}button{padding:8px 14px}}
 @media print{button{display:none}}
 `;
@@ -346,20 +346,22 @@ export function hallSetupGroups(sessions,records,defaultHall=""){
  for(const [index,x] of entries.entries()){const hall=x.hall||"Unassigned hall";if(!groups.has(hall))groups.set(hall,[]);groups.get(hall).push({...x,index});}
  return groups;
 }
-export function barServiceTable(sessions,groups,{editable=false,internalStatus=true,packageCell=()=>"",instructionCell=()=>"",editor=""}={}){
- const seen=new Set();
- const body=[...groups].map(([hall,entries])=>'<tr class="bar-hall-heading"><th colspan="3">'+esc(hall)+'</th></tr>'+entries.map(x=>{
+export function barServiceTable(sessions,groups,{editable=false,internalStatus=true,packageCell=()=>"",instructionCell=()=>"",editor="",itinerary=[]}={}){
+ const seen=new Set(),rank=new Map(orderMealSessions(sessions,itinerary).map((s,i)=>[s.name,i]));
+ const order=x=>rank.get(x.session)??Number.MAX_SAFE_INTEGER;
+ const sorted=[...groups].map(([hall,entries])=>[hall,[...entries].sort((a,b)=>order(a)-order(b))]).sort((a,b)=>order(a[1][0]||{})-order(b[1][0]||{}));
+ const body=sorted.map(([hall,entries])=>'<tr class="bar-hall-heading"><th colspan="3">'+esc(hall==='Unassigned hall'?'Unassigned hall — assign in Event details':hall)+'</th></tr>'+entries.map(x=>{
   const meal=sessions.find(m=>m.name===x.session),primary=!!meal&&!seen.has(meal.name)&&(!meal.hall||meal.hall===hall);
   if(primary)seen.add(meal.name);
   const attrs=editable?' data-bar-row="'+x.index+'"'+(primary?' data-bar-package-session="'+esc(meal.name)+'"':''):"";
-  return '<tr'+attrs+'><th scope="row">'+esc(x.session||"General / activity")+(meal?'<small class="bar-pax">'+esc(meal.pax??0)+' PAX</small>':"")+'</th><td class="bar-package-cell">'+packageCell(x,meal,primary)+'</td><td class="bar-instructions-cell">'+instructionCell(x,meal,primary)+'</td></tr>';
+  return '<tr'+attrs+'><th scope="row">'+esc(x.session||"General / activity")+(meal?'<span class="bar-pax"> · '+esc(meal.pax??0)+' PAX</span>':"")+'</th><td class="bar-package-cell">'+packageCell(x,meal,primary)+'</td><td class="bar-instructions-cell">'+instructionCell(x,meal,primary)+'</td></tr>';
  }).join("")).join("");
- return '<table class="hall-grouped-print bar-service-table" data-bar-service-table><colgroup><col style="width:20%"><col style="width:38%"><col style="width:42%"></colgroup><thead><tr><th>Meal / PAX</th><th>Package'+(internalStatus?' / Status':'')+'</th><th>Bar / Service instructions</th></tr></thead><tbody>'+body+(editor?'<tr data-bar-editor-row><td colspan="3">'+editor+'</td></tr>':"")+'</tbody></table>';
+ return '<table class="hall-grouped-print bar-service-table" data-bar-service-table><colgroup><col style="width:18%"><col style="width:35%"><col style="width:47%"></colgroup><thead><tr><th>Meal / PAX</th><th>Package'+(internalStatus?' / Status':'')+'</th><th>Bar / Service instructions</th></tr></thead><tbody>'+body+(editor?'<tr data-bar-editor-row><td colspan="3">'+editor+'</td></tr>':"")+'</tbody></table>';
 }
 function barServicePrint(sessions,groups,d,internalStatus=true){
  const seen=new Set(),plans=Array.isArray(d.approvedDrinksPackages)?d.approvedDrinksPackages:[];
  const itinerary=Array.isArray(d.itinerary)?d.itinerary:[];
- return barServiceTable(sessions,groups,{internalStatus,packageCell:(x,meal,primary)=>{
+ return barServiceTable(sessions,groups,{internalStatus,itinerary,packageCell:(x,meal,primary)=>{
   if(!primary)return "";
   const chosen=plans.filter(p=>p.sessions?.includes(meal.name));
   if(!chosen.length)return '<div><strong>'+esc(legacyDrinksPackageName(meal.pack))+'</strong></div>'+(internalStatus?'<p>No approved item list recorded for this session.</p>':'<p>Item list not available.</p>');

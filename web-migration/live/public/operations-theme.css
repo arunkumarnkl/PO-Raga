@@ -1984,3 +1984,69 @@ body.ops-unified #workspace .bar-service-table [data-bar-editor-row]>td{padding:
 body.ops-unified #workspace .bar-service-table [hidden],body.ops-unified #workspace [data-supplier-row] input[hidden]{display:none!important}
 :root[data-po-theme="dark"] body.ops-unified #workspace .bar-service-table .dp-package-status[data-package-state="approved"]{color:#a3e0ad!important;-webkit-text-fill-color:#a3e0ad!important}
 :root[data-po-theme="dark"] body.ops-unified #workspace .bar-service-table .dp-package-status[data-package-state="review"]{color:#f5d284!important;-webkit-text-fill-color:#f5d284!important}
+
+
+/* PO-Raga compact Bar service: shared table, inline editing, no premium menu shell. */
+#ops-event-workspace [data-doc-section="drinks"]{grid-column:1/-1!important;min-width:0!important;max-width:100%!important}
+:root body.ops-unified #workspace #ops-event-workspace .ops-event-document-section[data-doc-section="drinks"]>.ops-event-section-head h3,:root[data-po-theme="sage"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section[data-doc-section="drinks"]>.ops-event-section-head h3{color:#32145f!important;-webkit-text-fill-color:#32145f!important;background:transparent!important}
+:root[data-po-theme="dark"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section[data-doc-section="drinks"]>.ops-event-section-head h3{color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important}
+:root[data-po-theme="gold"] body.ops-unified #workspace #ops-event-workspace .ops-event-document-section[data-doc-section="drinks"]>.ops-event-section-head h3{color:#21190b!important;-webkit-text-fill-color:#21190b!important}
+#ops-event-workspace [data-doc-section="drinks"] [name="packageNotes"]{height:30px!important;min-height:30px!important;padding:3px 5px!important;margin:0!important;resize:vertical}
+body.ops-unified #workspace #ops-event-workspace {
+& .ops-bar-service-grid{container-type:inline-size;overflow-x:auto;min-width:0}
+& .ops-bar-service-grid table.bar-service-table{table-layout:fixed!important;width:100%!important;min-width:0!important;white-space:normal!important;border-collapse:collapse!important}
+& .bar-service-table :is(th,td){vertical-align:top!important;white-space:normal!important;height:auto!important;padding:4px 6px!important;min-width:0!important;overflow-wrap:anywhere}
+& .bar-service-table thead th:nth-child(1), & .bar-service-table tr[data-bar-row]>th{width:18%!important;max-width:18%!important;text-align:left!important}
+& .bar-service-table thead th:nth-child(2), & .bar-service-table .bar-package-cell{width:35%!important}
+& .bar-service-table thead th:nth-child(3), & .bar-service-table .bar-instructions-cell{width:47%!important}
+& .bar-service-table .bar-pax{display:inline!important;font-size:11px!important;font-weight:400!important}
+& .bar-service-table .dp-combined-package{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:4px!important}
+& .bar-service-table .dp-combined-package select{flex:1 1 110px!important;width:auto!important;min-width:0!important}
+& .bar-service-table .dp-combined-package :is(button,small,strong){flex:0 1 auto!important;width:auto!important;min-width:0!important;white-space:normal!important;margin:0!important;font-size:11px!important}
+& .bar-service-table .dp-combined-package button{padding:2px 6px!important;min-height:26px!important;height:26px!important}
+& .bar-service-table :is(input,select,button){min-height:26px!important;padding:2px 4px!important;margin:0!important;font-size:12px!important;box-sizing:border-box}
+& .bar-service-table .ops-inline-bar-timing{display:flex!important;flex-wrap:wrap!important;gap:4px 6px!important;align-items:flex-end!important}
+& .bar-service-table .ops-inline-bar-timing label{display:flex!important;flex-direction:column;gap:2px!important;font-size:10px!important;min-width:0!important;margin:0!important}
+& .bar-service-table [data-schedule-bar-times]:not([hidden]){display:flex!important;flex:1 1 210px!important;flex-wrap:wrap!important;gap:4px!important}
+& .bar-service-table [data-schedule-bar-times]>label{flex:1 1 72px!important}
+& .bar-service-table input[type="time"]{width:100%!important;min-width:0!important;max-width:100%!important;height:26px!important}
+& .bar-service-table .ops-bar-note{height:29px!important;min-height:29px!important;margin:3px 0 0!important;padding:3px 4px!important;resize:vertical}
+& .bar-service-table [data-bar-editor-row]>td{padding:4px 6px!important}
+& .dp-event-inline-picker>:is(h3,p), & .dp-event-inline-picker .dp-menu-brand, & .dp-event-inline-picker .dp-premium-side{display:none!important}
+& .dp-event-inline-picker .dp-premium-layout{display:block!important}
+& .dp-event-inline-picker .dp-premium-main{background:transparent!important;border:0!important;padding:0!important;margin:0!important;min-width:0!important;color:inherit!important}
+& .dp-event-inline-picker .dp-premium-main :is(h4,summary){font-family:inherit!important;font-size:12px!important;text-align:left!important;color:inherit!important;-webkit-text-fill-color:currentColor!important}
+& .dp-event-inline-picker .dp-premium-main>.dp-section, & .dp-event-inline-picker .dp-meal-details>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:4px!important;align-items:start}
+& .dp-event-inline-picker :is(h4,.dp-progress,.dp-table-wine){grid-column:1/-1;margin:2px 0!important}
+& .dp-event-inline-picker .dp-group{padding:3px 5px!important;margin:0!important;border:1px solid var(--ui-border,#b6ac96)!important;border-radius:3px!important;min-width:0!important}
+& .dp-event-inline-picker .dp-dropdown-grid{display:grid!important;grid-template-columns:1fr!important;gap:3px!important}
+& .dp-event-inline-picker .dp-choice-slot{display:flex!important;gap:3px!important;min-width:0!important}
+& .dp-event-inline-picker .dp-choice-slot select{flex:1;min-width:0!important}
+& .dp-event-inline-picker .dp-choice-slot button{width:auto!important;flex:0 0 auto!important}
+& .bar-service-table [hidden], & [data-drinks-draft-hidden="yes"]{display:none!important}
+}
+#ops-event-workspace [data-local-drinks-draft]{color:#806000!important;-webkit-text-fill-color:#806000!important;font-size:10px!important;white-space:normal!important}
+:root[data-po-theme="dark"] #ops-event-workspace [data-local-drinks-draft]{color:#f5d284!important;-webkit-text-fill-color:#f5d284!important}
+@container(max-width:620px){body.ops-unified #workspace #ops-event-workspace .bar-service-table .dp-combined-package{align-items:flex-start!important}body.ops-unified #workspace #ops-event-workspace .bar-service-table [data-schedule-bar-times]>label{flex-basis:65px!important}}
+
+/* Compact Bar full-width correction */
+body.ops-unified #workspace #ops-event-workspace
+[data-doc-section="drinks"] {
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  align-self:stretch!important;
+  align-items:stretch!important;
+  grid-column:1/-1!important;
+  box-sizing:border-box!important;
+}
+
+body.ops-unified #workspace #ops-event-workspace
+[data-doc-section="drinks"] .ops-bar-service-grid {
+  display:block!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  align-self:stretch!important;
+  box-sizing:border-box!important;
+}

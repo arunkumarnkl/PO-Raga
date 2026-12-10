@@ -686,7 +686,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),venueContactName:value("eventVenueContactName"),venueContactPhone:value("eventVenueContactPhone"),clientContactName:value("eventClientContactName"),clientContactPhone:value("eventClientContactPhone"),sessions:namedSessions};
  }
  function eventSheetLogistics(e,data,source={}){
-  const origin=Array.isArray(data.eventInfo?.sessions)?data.eventInfo.sessions:Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[];
+  const origin=(Array.isArray(data.eventInfo?.sessions)?data.eventInfo.sessions:Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[]).map(s=>({...s,hall:s.hall||source.sessions?.find(m=>m.name===s.name)?.hall||e.sessions?.find(m=>m.name===s.name)?.hall||data.eventInfo?.hall||e.hall||""}));
   const optionList=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
   const rowsOr=(key,fallback)=>Array.isArray(data[key])?data[key]:fallback;
   const suggested=suggestEventSheet(data.eventType||e.eventType||"Other",origin,source.arrivalTime||"",e.hall||"");
@@ -720,7 +720,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     '<label>Bar service *<select data-schedule-bar-required aria-label="'+esc(meal.name)+' bar service required"'+timingDisabled+'>'+opt("","Choose",required)+opt("yes","Yes",required)+opt("no","No",required)+'</select></label>'+
     '<div data-schedule-bar-times'+(required==="yes"?"":" hidden")+'><label>Open *<input type="time" data-schedule-bar-start aria-label="'+esc(meal.name)+' bar opening" value="'+esc(candidate?.start||"")+'"'+timingDisabled+'></label><label>Close *<input type="time" data-schedule-bar-end aria-label="'+esc(meal.name)+' bar closing" value="'+esc(candidate?.end||"")+'"'+timingDisabled+'></label></div></div>';
   };
-  const barMarkup='<div class="ops-work-grid ops-bar-service-grid">'+barServiceTable(origin,groups,{editable:true,packageCell:(x,meal,primary)=>primary?'<div data-bar-package-control></div><div data-approved-drinks-session="'+esc(meal.name)+'">'+drinksSessionList([meal],data.approvedDrinksPackages)+'</div>':"",instructionCell:(x,meal,primary)=>barControls(x,meal,primary)+'<textarea name="hallStage" aria-label="Bar setup '+esc(x.session||"General / activity")+'" maxlength="140" rows="2">'+esc(x.stage||"")+'</textarea>',editor:'<div data-event-package-picker></div>'})+'</div>'+
+  const barMarkup='<div class="ops-work-grid ops-bar-service-grid">'+barServiceTable(origin,groups,{editable:true,itinerary,packageCell:(x,meal,primary)=>primary?'<div data-bar-package-control></div><div data-approved-drinks-session="'+esc(meal.name)+'">'+drinksSessionList([meal],data.approvedDrinksPackages)+'</div>':"",instructionCell:(x,meal,primary)=>barControls(x,meal,primary)+'<textarea name="hallStage" class="ops-bar-note" placeholder="Service instructions" aria-label="Bar setup '+esc(x.session||"General / activity")+'" maxlength="140" rows="2">'+esc(x.stage||"")+'</textarea>',editor:'<div data-event-package-picker></div>'})+'</div>'+
    '<div class="ops-work-actions" data-shared-timing><label data-schedule-last-container hidden>Final bar last orders *<input type="time" data-schedule-last aria-label="Final bar last orders" value="'+esc(timing?.eventBar?.lastOrders||"")+'"'+timingDisabled+'></label><button type="button" data-ops-action="save-operational-schedule"'+timingDisabled+'>Save timings &amp; sync</button><small>Save event details and package changes first. Confirm all applicable timings together.</small></div>';
 
   const bookingRows=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.status||"Not set")+'</td><td>'+esc(x.supplier||"Not assigned")+'</td></tr>');
@@ -773,7 +773,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<button type="button" data-ops-action="open-drinks-package-planner">Plan / approve drinks packages</button>'+
    '<div class="ops-work-actions"><button type="button" data-ops-action="print-event-sheet:drinks-package"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Drinks Package (A4)</button></div>'+
    staffSummary+
-   '<div class="ops-work-fields"><label class="ops-work-full">Packages / service notes<textarea name="packageNotes" rows="2" maxlength="1800">'+esc(data.packageNotes||"")+'</textarea></label></div>'+
+   '<div class="ops-work-fields"><label class="ops-work-full">Packages / service notes<textarea name="packageNotes" rows="1" maxlength="1800">'+esc(data.packageNotes||"")+'</textarea></label></div>'+
    '<p class="ops-work-note" data-event-help>Preliminary Operations may see only Event Overview and Run Sheet; full staffing and supplier handover requires final Client + Planner approval.</p></details></section>';
  }
  function readEventSheetLogistics(form,omitHallRow=null){
@@ -1336,9 +1336,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    // balanced independent columns rather than sharing fixed-height grid rows.
    // Move existing nodes only; all inputs and handlers stay in the same form.
    const title=form.querySelector('.ops-event-document-title');if(title)form.prepend(title);
-   for(const id of ['information','sessions','itinerary','setup','suppliers','food']){const n=section(id);if(n)form.append(n);}
+   for(const id of ['information','sessions','itinerary','setup','suppliers','food','drinks']){const n=section(id);if(n)form.append(n);}
    const compact=document.createElement('div');compact.className='ops-event-compact-stack';compact.dataset.docPage='details';
-   for(const id of ['drinks','staffing','instructions','personalisation','client','orders']){const n=section(id);if(n)compact.append(n);}
+   for(const id of ['staffing','instructions','personalisation','client','orders']){const n=section(id);if(n)compact.append(n);}
    if(compact.children.length)form.append(compact);
    const kitchenSection=section('kitchen');if(kitchenSection)form.append(kitchenSection);
    if(floorContent)form.append(floorContent);
@@ -1990,7 +1990,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      active.push({row,end:a===null||b===null?-1:b+(access!==null&&a<access?1440:0)+(b<a?1440:0)});}
    }
    const target=active.sort((a,b)=>a.end-b.end).at(-1)?.row;
-   last.hidden=!target;if(target)target.append(last);else form.querySelector('[data-ops-action="save-operational-schedule"]')?.before(last);
+   last.hidden=!target;if(target)target.querySelector("[data-schedule-bar-times]").append(last);else form.querySelector('[data-ops-action="save-operational-schedule"]')?.before(last);
   }
   form.addEventListener("change",ev=>{if(ev.target.closest("[data-shared-timing]"))update();});
   update();
@@ -2107,6 +2107,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(names.length){label.title=m.status+" — "+names.join("; ");label.setAttribute("aria-label",label.title);}
     // Final dual approval already creates departmental handover records. Retain the legacy API for historical releases, not a section-level action.
    }
+   root.querySelector("[data-event-package-picker]")?.refreshPackageIndicators?.();
   }catch(e){if(state.eventId===id&&root===host())for(const bar of root.querySelectorAll("[data-section-actions]"))bar.textContent="Section actions unavailable: "+(e.message||String(e))+". Refresh the event.";}
  }
  function yellowDraftInputs(){

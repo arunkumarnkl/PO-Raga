@@ -130,7 +130,8 @@ export function planningReadiness(models,event,sheet){
  const names=positive.map(s=>s.name),foodNames=names.filter(n=>!/^(reception|drinks|bar)$/i.test(n));
  const timed=r=>validStr(r.activity)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.start||"");
  const completeSetup=r=>[r.activity,r.layout,r.seating,r.stage,r.equipment,r.notes].some(validStr)||Number(r.tables)>0;
- const bookedDrinks=positive.filter(s=>s.pack&&s.pack!=="No drinks");
+ const approvedDrinksNames=new Set(list(v("drinks").packages).flatMap(p=>list(p.sessions)));
+ const bookedDrinks=positive.filter(s=>approvedDrinksNames.has(s.name)||s.pack&&s.pack!=="No drinks");
  const state=(id,applicable,complete,started)=>({id,applicable,state:!applicable?"na":complete?"complete":started?"progress":"empty"});
  const i=v("information"),it=v("itinerary"),h=v("setup"),f=v("food"),d=v("drinks"),staff=v("staffing"),sup=v("suppliers"),ins=v("instructions");
  const rows=[

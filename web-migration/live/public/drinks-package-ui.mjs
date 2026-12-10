@@ -288,6 +288,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const barTable=host.closest("[data-bar-service-table]"),editorRow=host.closest("[data-bar-editor-row]");
   let dirty=false,approvedSelection=event.approved?.selection||null,savedSelection=event.draft?.selection||null;
   const inlineControls=[];
+  let refreshDisclosure=()=>{};
   const normalPick=(choice)=>choice?JSON.stringify([choice.packageId,choice.tableWine===true,choice.mixersRequired??null,Object.entries(choice.selected||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,values])=>[key,[...values].sort()])]):"";
   const scope=(selection,name)=>selection?.alcohol&&["Reception","Dinner"].includes(name)?selection.alcohol:selection?.soft?.find(x=>x.session===name);
   const sync=()=>{
@@ -302,22 +303,40 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const same=normalPick(choice)===normalPick(ap),isSaved=normalPick(choice)===normalPick(saved);
     const state=!choice?(ap?"Changes — approval required":"Not selected"):ap&&same?"Approved":isSaved?"Draft — not approved":ap?"Changes — approval required":"Unsaved draft";
     stamp.textContent=state;stamp.dataset.packageState=state==="Approved"?"approved":state==="Not selected"?"none":"review";
-    view.disabled=!control.value;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
+    view.hidden=secondary;view.disabled=!control.value;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
    }
+   const section=host.closest('[data-doc-section="drinks"]'),nav=host.closest('#ops-event-workspace')?.querySelector('[data-ops-pro-tab="drinks"]');
+   const hasDraft=inlineControls.some(x=>x.stamp.dataset.packageState==="review");
+   for(const target of [section?.querySelector('[data-section-actions="drinks"]'),nav]){
+    if(!target)continue;
+    target.querySelector('[data-local-drinks-draft]')?.remove();
+    const prior=target.querySelector('[data-completion],[data-document-progress]');
+    if(prior?.dataset.drinksDraftHidden==="yes"){prior.hidden=false;delete prior.dataset.drinksDraftHidden;}
+    if(hasDraft){if(prior&&/not applicable|^N\/A$/i.test(prior.textContent.trim())){prior.hidden=true;prior.dataset.drinksDraftHidden="yes";}
+     const tag=make('small','Draft · approval required');tag.dataset.localDrinksDraft='';target.append(tag);}
+   }
+   refreshDisclosure();
   };
+  host.refreshPackageIndicators=sync;
   if(barTable&&editorRow){
-   const details=make("details"),summary=make("summary","Package items, special requests & details");details.className="dp-inline-details";details.append(summary);picker.before(details);details.append(picker);
+   const details=make("details"),summary=make("summary","Close package items");details.className="dp-inline-details";details.hidden=true;details.append(summary);picker.before(details);details.append(picker);picker.classList.add("dp-event-inline-picker");
+   const requests=picker.querySelector(".dp-request-list")?.closest("section");if(requests){const extra=make("details"),title=make("summary","Special requests / add item");requests.before(extra);extra.append(title,requests);extra.className="dp-inline-requests";requests.querySelector("h3")?.remove();}
+   const home=editorRow.parentNode;let opened=null;
+   const close=()=>{opened=null;details.open=false;details.hidden=true;home.append(editorRow);refreshDisclosure();};
+   details.addEventListener("toggle",()=>{if(!details.open&&opened)close();});
    const sidebar=picker.querySelector(".dp-premium-side"),layout=picker.querySelector(".dp-premium-layout");if(sidebar)sidebar.hidden=true;if(layout)layout.style.gridTemplateColumns="minmax(0,1fr)";
    const sources=[...picker.querySelectorAll(".dp-meal-row")],rows=[...barTable.querySelectorAll("[data-bar-package-session]")];
    const findSource=name=>sources.find(row=>row.querySelector("strong")?.textContent.trim()===name);
-   const open=(x)=>{
-    if(!x)return;const primary=x.alcohol?.value?inlineControls.find(y=>y.name==="Reception"&&y.alcohol?.value)||x:x;
-    primary.row.after(editorRow);details.open=true;primary.source.querySelector('button[data-menu-view-only]')?.click();
+   refreshDisclosure=()=>{for(const x of inlineControls){const expanded=opened===x&&details.open;x.view.textContent=expanded?"− Items":"+ Items";x.view.setAttribute("aria-expanded",String(expanded));} };
+   const open=(x,force=false)=>{
+    if(!x||!x.control.value)return;const primary=x.alcohol?.value?inlineControls.find(y=>y.name==="Reception"&&y.alcohol?.value)||x:x;
+    if(!force&&opened===primary&&details.open){close();return;}
+    opened=primary;primary.row.after(editorRow);details.hidden=false;details.open=true;primary.source.querySelector('button[data-menu-view-only]')?.click();refreshDisclosure();
    };
    for(const row of rows){
     const name=row.dataset.barPackageSession,source=findSource(name),wrap=row.querySelector("[data-bar-package-control]"),[soft,alcohol]=source?[...source.querySelectorAll("select")]:[];
     if(!wrap||!soft){if(wrap)wrap.append(make("small","Save session first"));continue;}
-    const control=make("select"),view=make("button","Choose items"),stamp=make("small"),linked=make("strong");
+    const control=make("select"),view=make("button","+ Items"),stamp=make("small"),linked=make("strong");
     control.setAttribute("aria-label",name+" drinks package");control.disabled=locked;view.type="button";view.dataset.menuViewOnly="yes";view.setAttribute("aria-label","Choose drinks for "+name);stamp.className="dp-package-status";linked.hidden=true;wrap.className="dp-combined-package";
     const add=(v,t)=>{const o=make("option",t);o.value=v;control.append(o);};
     add("","No drinks package");for(const o of soft.options)if(o.value)add("soft:"+o.value,o.textContent);if(alcohol)for(const o of alcohol.options)if(o.value)add("alcohol:"+o.value,o.textContent+" · incl. soft drinks");
@@ -331,7 +350,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
       if(alcohol?.value)change(alcohol,"");
       change(soft,selected.startsWith("soft:")?selected.slice(5):"");
      }
-     markPending();sync();open(x);
+     markPending();sync();if(control.value)open(x,true);else close();
     };
     view.onclick=()=>open(x);
    }
