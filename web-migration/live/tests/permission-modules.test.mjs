@@ -17,3 +17,13 @@ test("grouping leaves restrictions unchanged",()=>{
  assert.equal(can(kitchen,"orders"),false);
  assert.throws(()=>normalizePermissions({...defaults("Planner"),prices:["view"]},"Planner"));
 });
+
+test("Venue permission is independently configurable for Planners",()=>{
+ for(const role of ["Planner","Standard user","Admin"]){
+  const profile={role:role==="Admin"?"Admin":"Standard user",policyRole:role,permissions:defaults(role)};
+  for(const action of ["view","add","edit"])assert.equal(can(profile,"venueProfiles",action),true);
+  assert.equal(can(profile,"venueProfiles","delete"),false);
+ }
+ const p={role:"Standard user",policyRole:"Planner",permissions:{...defaults("Planner"),venueProfiles:["view"]}};
+ assert.equal(can(p,"venueProfiles","edit"),false);assert.equal(can(p,"vendors"),false);
+});
