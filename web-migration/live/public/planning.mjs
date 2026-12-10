@@ -1731,7 +1731,7 @@ function register(kind){
     const legacy=(audit.legacy||[]).filter(x=>!x.resolved);
     const legacyMarkup=legacy.length?'<details><summary>Unmapped legacy agency contacts ('+legacy.length+')</summary>'+table(["Saved contact","Role","Saved agency","Agency ID"],legacy.map(x=>"<tr>"+[x.name,x.role,x.agency,x.agencyId].map(v=>td(html(v))).join("")+"</tr>").join(""))+"</details>":"";
     const agencies=state.teams.map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.mailGroup||"Email not set")}</div>`)}${td(html(x.roles?.join(", ")||"Not classified — review roles"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
-    const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html([x.phone,x.email].filter(Boolean).join(" · ")||"Contact details not set")}</div>`)}${td(html(x.role))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
+    const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html([x.phone,x.email].filter(Boolean).join(" · ")||"Contact details not set")}</div>`)}${td(html(x.role+(x.role==="Chef"&&x.canDrive?" / Driver":"")+(x.active===false?" · Inactive":"")))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
     return `<div class="bar"><h2>Agencies &amp; independent staff</h2><div class="tools">${button("+ Add contact","add-register","Contact","primary")}</div></div>
       <p class="muted">Agency contacts only; no agency worker names are collected.</p>${auditMarkup}${legacyMarkup}
       ${(window.location.hostname==="127.0.0.1"||window.location.hostname==="localhost")&&!state.teams.length&&!state.staffRecords.length?
@@ -1778,7 +1778,7 @@ function registerEdit(kind,id){
   const person=oldPerson||{id:uid("record-"),name:"",role:kind==="Manager"||managerContact?"Event Manager":kitchenContact?"Chef":"",phone:"",email:"",rate:"",singleShiftRate:"",doubleShiftRate:""};
   const team=oldTeam||{id:uid("record-"),name:"",mailGroup:"",roles:kitchenContact?["Kitchen Porter"]:[],managers:[],managerProfiles:[]};
   const agencyRoles=kitchenContact?["Kitchen Porter","Chef"]:E.STAFF;
-  const personRoles=kitchenContact?["Chef","Kitchen Porter"]:managerContact?["Event Manager"]:[...new Set([...M.ROLES,"Planner",E.canonicalStaffRole(person.role)])].filter(Boolean);
+  const personRoles=kitchenContact?["Chef","Kitchen Porter"]:managerContact?["Event Manager"]:[...new Set([...M.ROLES,"Planner","Driver",E.canonicalStaffRole(person.role)])].filter(Boolean);
   const typeSelect=isNew?select("contactType","Contact type",[["Agency","Staffing agency"],["Independent","Independent staff"]],initial):
     `<input type="hidden" name="contactType" value="${initial}">`;
   const content=typeSelect+
@@ -1798,6 +1798,13 @@ function registerEdit(kind,id){
     field("rate","Hourly pay rate · £",person.rate,"number",'min="0" step=".01"')+
     field("single","Planner / Manager / Chef / Porter single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
     field("double","Planner / Manager / Chef / Porter double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
+    `<div data-driver-fields>`+
+    select("canDrive","Can drive",[["yes","Yes"],["no","No"]],person.role==="Driver"||person.canDrive===true?"yes":"no")+
+    select("driverActive","Driver status",[["yes","Active"],["no","Inactive"]],person.active===false?"no":"yes")+
+    field("drivingAllowance","Chef driving allowance per event (£)",person.drivingAllowancePence==null?"":(person.drivingAllowancePence/100).toFixed(2),"number",'min="0" max="10000" step=".01"')+
+    field("driverVehicle","Assigned vehicle",person.vehicle||"","text",'maxlength="90"')+
+    field("licenceExpiry","Driving licence expiry",person.licenceExpiry||"","date")+
+    `</div>`+
     `</div>`;
   form(kitchenContact?"Add kitchen staffing contact":managerContact?"Add Event Manager":isNew?"Add staffing contact":"Edit staffing contact",`<div class="contact-compact">${content}</div>`,f=>{
     const type=val(f,"contactType");
@@ -1817,6 +1824,11 @@ function registerEdit(kind,id){
       if(!personRoles.includes(val(f,"role")))throw Error("Choose the correct staff role.");
       Object.assign(person,{name,agency:"",agencyId:"",role:val(f,"role"),plannerContactId:val(f,"role")==="Planner"?val(f,"plannerContactId"):"",phone:val(f,"phone"),email:val(f,"email"),
         rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")});
+      if(["Chef","Driver"].includes(person.role)){
+       const allowance=val(f,"drivingAllowance");
+       if(allowance!==""&&(!Number.isFinite(Number(allowance))||Number(allowance)<0||Number(allowance)>10000))throw Error("Enter a valid driving allowance.");
+       Object.assign(person,{canDrive:person.role==="Driver"||val(f,"canDrive")==="yes",active:val(f,"driverActive")!=="no",drivingAllowancePence:person.role==="Chef"&&allowance!==""?Math.round(Number(allowance)*100):null,vehicle:val(f,"driverVehicle"),licenceExpiry:val(f,"licenceExpiry")});
+      }else for(const k of ["canDrive","active","drivingAllowancePence","vehicle","licenceExpiry"])delete person[k];
       if(!oldPerson)state.staffRecords.push(person);
     }
     store("Staffing contact saved.",true,true);
@@ -1830,7 +1842,18 @@ function registerEdit(kind,id){
       for(const control of group.querySelectorAll("input,select"))control.disabled=!visible;
     }
   };
-  selector.addEventListener("change",toggle);toggle();
+  const roleControl=$("active-form").elements.namedItem("role");
+  const driverFields=$("active-form").querySelector("[data-driver-fields]");
+  const toggleDriver=()=>{
+   if(!driverFields||!roleControl)return;
+   const visible=selector.value==="Independent"&&["Chef","Driver"].includes(roleControl.value);
+   driverFields.hidden=!visible;
+   for(const control of driverFields.querySelectorAll("input,select"))control.disabled=!visible;
+   const driving=$("active-form").elements.namedItem("canDrive"),allowance=$("active-form").elements.namedItem("drivingAllowance");
+   if(visible&&roleControl.value==="Driver"&&driving){driving.value="yes";driving.disabled=true;}
+   if(allowance&&roleControl.value!=="Chef")allowance.disabled=true;
+  };
+  selector.addEventListener("change",()=>{toggle();toggleDriver();});roleControl?.addEventListener("change",toggleDriver);toggle();toggleDriver();
 }
 function printShortages(){
   if(!allowed("unit:manage"))return;
