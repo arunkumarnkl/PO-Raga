@@ -1,3 +1,4 @@
+import {supplierActive,supplierPlanningTypes,supplierWithPlanningProfile} from './public/supplier-record-groups.mjs';
 import {cleanReviewedOffers,prepareReviewedOffers} from "./po-reviewed-offers.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
 import {validPOSource,poLocations,planningWarehouseMatches} from "./warehouse-items.mjs";
@@ -18,7 +19,9 @@ export async function loadLookupMasters(db){
   catch{tables[record.dataset]=[];}
  }
  const missing=names.filter(name=>!Array.isArray(tables[name])||!Array.isArray(tables[name][0]));
- const venues=venueOptions(tables.venue||[]),contacts=contactOptions(tables.contacts||[]),vendors=records(tables.vendor_data||[]);
+ const venues=venueOptions(tables.venue||[]),contacts=contactOptions(tables.contacts||[]);
+ let profiles=[];try{const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();const saved=JSON.parse(row?.payload||"{}");if(Array.isArray(saved.suppliers))profiles=saved.suppliers;}catch{}
+ const vendors=records(tables.vendor_data||[]).map(v=>supplierWithPlanningProfile(v,profiles));
  return {venues,contacts,vendors,missing,dates,counts:{venues:venues.length,contacts:contacts.length,vendors:vendors.length}};
 }
 export async function warehouseRecipeGlasses(db,venue,lookup){
@@ -111,11 +114,7 @@ export function validatePlan(body){if(!body||typeof body!=="object"||Array.isArr
 export async function orderLocations(db,ingredients,vendors){
  const [lookup,matches]=await Promise.all([vendors?Promise.resolve({vendors}):loadLookupMasters(db),planningWarehouseMatches(db)]);
  const routes=poLocations(ingredients,lookup.vendors,matches);
- const drinks=new Set(lookup.vendors.filter(v=>{
-  const configured=String(v.planning_types||"").trim();
-  if(configured)return configured.split(/[|,]/).map(x=>x.trim()).includes("DRINKS");
-  return /drink|wine|alcohol|beverage|champers|majestic|savemore|timesavers/i.test([v.category,v.vendor_type,v.type,v.vendor_name].join(" "));
- }).map(v=>"vendor:"+String(v.id).replace(/\.0+$/,"")));
+ const drinks=new Set(lookup.vendors.filter(v=>supplierActive(v)&&supplierPlanningTypes(v).includes("DRINKS")).map(v=>"vendor:"+String(v.id).replace(/\.0+$/,"")));
  return Object.fromEntries(Object.entries(routes).map(([id,choices])=>[id,choices.filter(x=>x.source==="Unit"||x.source==="warehouse-alc"||drinks.has(x.source))]));
 }
 export function validateOrderLocations(plan,ingredients,locations){

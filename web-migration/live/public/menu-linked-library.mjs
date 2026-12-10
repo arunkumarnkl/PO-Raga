@@ -110,7 +110,7 @@ export function mountLinkedMenuLibrary({call,$,getProfile,can,w=window}){
 // Dedicated Event Print Studio. Reuse the same authorised event APIs and
 // original renderer. No separate event/menu database or approval bypass.
 export async function loadPrintEvent(call,id){
- const saved=await call(savedPath(id));
+ const saved=await call(savedPath(id)+'&presentation=1');
  if(!saved?.ok||!Number.isSafeInteger(saved.sourceRevision)||saved.sourceRevision<1||!Number.isSafeInteger(saved.revision)||saved.revision<0)throw Error('Save the Event Sheet before opening Print Studio.');
  if(saved.locked){
   if(saved.approvalStatus!=='Final'||saved.revision<1)throw Error('Menu is locked while approvals are pending. Complete both approvals, or reopen the draft in Event Sheet.');
@@ -127,7 +127,7 @@ export async function loadPrintEvent(call,id){
   }
   base={...makeRendererPreviewPackage(result),designs:{}};
  }
- return {locked:false,revision:saved.sourceRevision,menuRevision:saved.revision,base:normalizeSavedDraft(base),workingPrintReady:saved.workingPrintReady===true,approvalStatus:saved.approvalStatus,hostWelcomeNote:saved.hostWelcomeNote||""};
+ return {locked:false,revision:saved.sourceRevision,menuRevision:saved.revision,base:normalizeSavedDraft(base),workingPrintReady:saved.workingPrintReady===true,approvalStatus:saved.approvalStatus,hostWelcomeNote:saved.hostWelcomeNote||"",presentation:saved.presentation||{}};
 }
 // The dedicated print workspace may alter only presentation fields and print
 // assignments. Original dishes, meal timings, and declarations come from the
@@ -206,7 +206,7 @@ export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=wi
   const next=await loadPrintEvent(call,id);assertCurrent(next);current=next;
   const [logos,art]=await Promise.all([loadLogoImages(call,id,current.base),loadArtworkImages(call,id,current.base)]);
   if(!active())throw Error('Event selection changed.');
-  return {...current.base,savedDraft:current.base,draftRevision:expected,printStudio:true,workingPrintReady:current.workingPrintReady,approvalStatus:current.approvalStatus,hostWelcomeNote:current.hostWelcomeNote,...logos,...art,...printSelection};
+  return {...current.base,savedDraft:current.base,draftRevision:expected,printStudio:true,workingPrintReady:current.workingPrintReady,approvalStatus:current.approvalStatus,hostWelcomeNote:current.hostWelcomeNote,presentation:current.presentation,...logos,...art,...printSelection};
  },w,workspaceMode==='print'?null:async(input,expectedRevision)=>{
   if(!active()||expectedRevision!==expected)throw Error('Saved menu changed. Select the event again.');
   const draft=await saveLogoChange(call,id,current.base,input,printPresentationDraft(current.base,input),revision,expectedRevision);

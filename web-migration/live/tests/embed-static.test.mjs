@@ -19,7 +19,11 @@ test("Worker-first embedded UI includes only public assets and omits private mas
   assert.ok(!src.includes("CLOUDFLARE_API_TOKEN"));
   assert.ok(!src.includes("PO_Supplier_Prices"));
   assert.ok(!src.includes("auth_sessions"));
-  // Match the existing 600k generator guard; allow only the generated module wrapper.
-  assert.ok(src.length<600250);
+  // Match the bounded 620k public source-map guard; permit only the generated wrapper.
+  assert.ok(src.length<620250);
+  const encoded=src.match(/export const EMBEDDED_ASSETS=(.+);\n/);
+  assert.ok(encoded,"Expected a generated asset map");
+  assert.ok(encoded[1].length<=620000,"Public asset map must stay within the release budget");
+  assert.doesNotThrow(()=>JSON.parse(encoded[1]));
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

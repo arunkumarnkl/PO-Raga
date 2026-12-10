@@ -1,3 +1,4 @@
+import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {addProfileRate,staffRateFields} from "./staff-profile-rates.mjs";
@@ -493,10 +494,10 @@ async function masterData(db){
  });
  const suppliers=l.vendors.flatMap(v=>{
   const name=String(v.vendor_name||"").trim(),cat=String(v.category||v.vendor_type||v.type||"");
-  if(!name)return [];
-  const found=/unit|warehouse/i.test(name+" "+cat)?"Warehouse":/linen/i.test(cat)?"LINEN":/furniture|chairs?|chiavari|chivari/i.test(cat)?"FURNITURE":/glass|cutlery|crockery|cclg|equipment|hire/i.test(cat)?"CCLG":/\bice\b/i.test(cat)?"ICE":/drink|wine|alcohol|beverage/i.test(cat+" "+name)?"DRINKS":null;
-  const configured=String(v.planning_types||"").trim();
-  return [{id:"vendor-"+String(v.id).replace(/\.0+$/,""),name,type:found||"",routing:configured?configured.split(/[|,;]/).map(t=>M.TYPES.find(x=>x.toLowerCase()===t.trim().toLowerCase())).filter(Boolean):null,master:true}];
+  if(!name||!supplierActive(v))return [];
+  const types=supplierPlanningTypes(v).map(t=>M.TYPES.find(x=>x.toUpperCase()===t)).filter(Boolean);
+  const warehouse=/unit|warehouse/i.test(name+" "+cat);
+  return [{id:"vendor-"+String(v.id).replace(/\.0+$/,""),name,type:warehouse?"Warehouse":types[0]||"",routing:warehouse?null:types,master:true}];
  });
  const ingredients=indexIngredients(raw.ingredients||[]);
  const items=Object.entries(ingredients).flatMap(([id,x])=>(isUnitEquipmentProduct(x)||group(displayCategory(x,x.Source))===E.ACCESSORIES)?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);

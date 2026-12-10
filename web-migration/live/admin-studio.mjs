@@ -1,3 +1,4 @@
+import {supplierActive,supplierPlanningTypes,supplierWithPlanningProfile} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {matchingProductValues} from "./matching-product-create.mjs";
@@ -37,9 +38,9 @@ const priceSourceKey=x=>["Champers","Supplier","Majestics","Unit"].includes(x)||
 export function priceSupplierOptions(vendors){
  const options=[{value:"Unit",label:"Warehouse",vendorId:null,aliases:["Warehouse","Unit","Internal"]}];
  for(const v of vendors){
-  const label=trimmed(v.vendor_name),vendorId=id(v.id),configured=trimmed(v.planning_types);
-  if(!label||!/^\d+$/.test(vendorId)||/^(inactive|archived|disabled)$/i.test(trimmed(v.status||v.vendor_status))||v.active===false||v.active===0)continue;
-  const eligible=configured?configured.split(/[|,;]/).some(t=>t.trim().toUpperCase()==="DRINKS"):/drink|wine|alcohol|beverage/i.test([v.category,v.vendor_type,v.type].join(" "));
+  const label=trimmed(v.vendor_name),vendorId=id(v.id);
+  if(!label||!/^\d+$/.test(vendorId)||!supplierActive(v))continue;
+  const eligible=supplierPlanningTypes(v).includes("DRINKS");
   if(!eligible)continue;
   const legacy=/^champers$/i.test(label)?"Champers":/^majestics?$/i.test(label)?"Majestics":null;
   options.push({value:legacy||"vendor:"+vendorId,label,vendorId,aliases:[label,...(legacy==="Champers"?["Supplier"]:legacy==="Majestics"?["Majestic","Majestics"]:[])]});
@@ -292,7 +293,11 @@ export function applyPriceImport(matrix,uploaded,ingredients){
 async function snapshot(db,dataset){const r=await db.prepare("SELECT dataset,payload,row_count,imported_at,revision FROM po_master_snapshots WHERE dataset=?").bind(dataset).first();if(!r)throw Error("MASTER_NOT_IMPORTED");return {name:dataset,rows:JSON.parse(r.payload),revision:Number(r.revision||0),importedAt:r.imported_at};}
 async function vendorRowsForProducts(db){
  const row=await db.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='vendor_data'").first();
- return row?JSON.parse(row.payload):[];
+ if(!row)return [];
+ const rows=JSON.parse(row.payload);if(!Array.isArray(rows)||!Array.isArray(rows[0]))return [];
+ let profiles=[];try{const plan=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();const saved=JSON.parse(plan?.payload||"{}");if(Array.isArray(saved.suppliers))profiles=saved.suppliers;}catch{}
+ const headers=[...new Set([...rows[0],"planning_types"])];
+ return [headers,...records(rows).map(v=>{const merged=supplierWithPlanningProfile(v,profiles);return headers.map(k=>merged[k]??"");})];
 }
 async function safeBody(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const t=await request.text();if(t.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(t);}
 export async function adminStudioRoute(request,env,session,csrfOkay){
@@ -386,12 +391,13 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   if(!ALLOWED.has(dataset))return fail("INVALID_DATASET",404);
   const current=await snapshot(env.DB,dataset);
   if(method==="GET"){
-   let ingredientNames,ingredientSKUs,productAvailability,priceSuppliers;
+   let ingredientNames,ingredientSKUs,ingredientPriceDetails,productAvailability,priceSuppliers;
    if(dataset==="po_supplier_prices")priceSuppliers=priceSupplierOptions(records(await vendorRowsForProducts(env.DB)));
    if(dataset==="recipe"||dataset==="po_supplier_prices"){
     const ingredientMaster=await snapshot(env.DB,"ingredients");
     ingredientSKUs=Object.fromEntries(records(ingredientMaster.rows).filter(p=>p.sku).map(p=>[p.sku,id(p.id)]));
     ingredientNames=Object.fromEntries(Object.entries(indexIngredients(records(ingredientMaster.rows))).map(([id,item])=>[id,item.item]));
+    if(dataset==="po_supplier_prices")ingredientPriceDetails=Object.fromEntries(records(ingredientMaster.rows).map(p=>[id(p.id),{category:p.category||"",packSize:Number(p["case size"]),unit:p.unit||""}]));
    }
    if(dataset==="ingredients"&&url.searchParams.get("locations")==="1"){
     const [vendors,planning]=await Promise.all([vendorRowsForProducts(env.DB),
@@ -399,7 +405,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
     const matches=planning?JSON.parse(planning.payload).warehouseMatches||{}:{};
     productAvailability=buildProductAvailability(current.rows,vendors,matches,planning?.revision||0);
    }
-   return reply({ok:true,dataset,headers:masterHeaders(dataset,current.rows[0]||[]),ingredientNames,ingredientSKUs,productAvailability,priceSuppliers,ingredientLabels:dataset==="recipe"?current.rows[1]:undefined,rows:current.rows.slice(dataset==="recipe"?2:1),rowStart:dataset==="recipe"?2:1,revision:current.revision,importedAt:current.importedAt});}
+   return reply({ok:true,dataset,headers:masterHeaders(dataset,current.rows[0]||[]),ingredientNames,ingredientSKUs,ingredientPriceDetails,productAvailability,priceSuppliers,ingredientLabels:dataset==="recipe"?current.rows[1]:undefined,rows:current.rows.slice(dataset==="recipe"?2:1),rowStart:dataset==="recipe"?2:1,revision:current.revision,importedAt:current.importedAt});}
   if(method!=="PATCH"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const body=await safeBody(request);
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision!==current.revision)return fail("REVISION_CONFLICT",409);

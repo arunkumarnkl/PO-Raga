@@ -229,14 +229,14 @@ export function bindFloorEditor(root,remembered={},onScope=()=>{}){
 // Explicit, recipient-specific projections of saved Event Sheet data.
 // No finance, commercial rates, guest names or raw client approval evidence.
 function legacyDrinksPackageName(pack){return ({'Full':'Standard Soft','Soft Drink Package':'Standard Soft','Standard Soft':'Standard Soft','Table drinks':'Table Only','Table Drink Package':'Table Only','TableOnly':'Table Only','Table Only':'Table Only','No drinks':'No Drinks','No':'No Drinks','None':'No Drinks','No Drinks':'No Drinks','Reception':'Alcohol tier review required'}[pack]||'Not recorded');}
-export function drinksSessionList(sessions,packages){
+export function drinksSessionList(sessions,packages,{itemsOnly=false}={}){
  const rows=Array.isArray(sessions)?sessions:[],plans=Array.isArray(packages)?packages:[];
  return rows.map(s=>{
   const chosen=plans.filter(p=>Array.isArray(p.sessions)&&p.sessions.includes(s.name));
   const groups=new Map();
   for(const p of chosen)for(const i of p.items||[]){if(!groups.has(i.group))groups.set(i.group,new Set());groups.get(i.group).add(i.label);}
   const details=[...groups].map(([group,items])=>'<li><strong>'+esc(group)+':</strong> '+[...items].map(esc).join(', ')+'</li>').join('');
-  return '<section class="ops-drinks-session"><h4>'+esc(s.name)+' · '+esc(s.pax??0)+' guests'+(s.hall?' · '+esc(s.hall):'')+'</h4><p><strong>'+esc(chosen.map(p=>p.name).join(' + ')||legacyDrinksPackageName(s.pack))+'</strong>'+(chosen.some(p=>p.tableWine)?' · Wine on tables':'')+'</p>'+(details?'<ul>'+details+'</ul>':chosen.some(p=>p.calculationMode==='None')?'<p>No package drinks selected.</p>':chosen.some(p=>p.calculationMode)?'<p>Existing service formula; review item quantities in Drinks PO.</p>':'<p>No approved item list recorded for this session.</p>')+'</section>';
+  return '<section class="ops-drinks-session">'+(itemsOnly?'':'<h4>'+esc(s.name)+' · '+esc(s.pax??0)+' guests'+(s.hall?' · '+esc(s.hall):'')+'</h4><p><strong>'+esc(chosen.map(p=>p.name).join(' + ')||legacyDrinksPackageName(s.pack))+'</strong></p>')+(chosen.some(p=>p.tableWine)?'<p>Wine on tables</p>':'')+(details?'<ul>'+details+'</ul>':chosen.some(p=>p.calculationMode==='None')?'<p>No package drinks selected.</p>':chosen.some(p=>p.calculationMode)?'<p>Existing service formula; review item quantities in Drinks PO.</p>':'<p>No approved item list recorded for this session.</p>')+'</section>';
  }).join('');
 }
 const EVENT_PRINT_STYLE=`
@@ -308,7 +308,8 @@ export function eventSheetPrintDocument(kind,event,sheet){
  const mealTiming=x=>(Array.isArray(d.itinerary)?d.itinerary:[]).find(r=>r.session===x.name&&[x.name,x.name+" service","Formal "+x.name+" service"].some(v=>String(r.activity||"").toLowerCase()===v.toLowerCase()));
  const access=(Array.isArray(d.itinerary)?d.itinerary:[]).find(r=>!r.session&&/^supplier access$/i.test(r.activity||""));
  if(access?.start)sections.push(boxNotes("Supplier access","event-overview",[para("Access",access.start)]));
- sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall","Opening","Closing"],sessions.map(x=>{const timing=mealTiming(x);return [x.name,x.pax,x.hall,timing?.start||"",timing?runSheetFinish(timing):""];})));
+ const showPackages=!preliminary&&(internal||client);
+ sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall","Opening","Closing",...(showPackages?["Drinks package"]:[])],sessions.map(x=>{const timing=mealTiming(x),packages=rows(d.approvedDrinksPackages).filter(p=>p.sessions?.includes(x.name));return [x.name,x.pax,x.hall,timing?.start||"",timing?runSheetFinish(timing):"",...(showPackages?[packages.map(p=>p.name+(p.sessions.length>1?" · shared "+p.sessions.join(" & "):"")).join(" + ")||legacyDrinksPackageName(x.pack)]:[])];})));
  const timeline=combinedRunSheet(event,sheet,{includeCourses:!venue,menuState:eventMenuSummary(sheet.menuReview,sheet.revision).state});
  sections.push(table("Itinerary / run sheet",["Time","Activity",...(internal?["Ownership / Instructions"]:[])],timeline.rows.map(x=>[[x.start,runSheetFinish(x)].filter(Boolean).join(" – "),[x.activity+(x.source!=="Itinerary"?" · "+x.source:"")+(x.review?" · Review":""),[x.session,x.hall].filter(Boolean).join(" / ")].filter(Boolean).join("\n"),...(internal?[[x.team,x.notes].filter(Boolean).join("\n")]:[])]),"event-itinerary"));
  if(timeline.warnings.length)sections.push(boxNotes("Timing review","event-itinerary",timeline.warnings.map(w=>para("Review",w))));
@@ -356,7 +357,7 @@ export function barServiceTable(sessions,groups,{editable=false,internalStatus=t
   const attrs=editable?' data-bar-row="'+x.index+'"'+(primary?' data-bar-package-session="'+esc(meal.name)+'"':''):"";
   return '<tr'+attrs+'><th scope="row">'+esc(x.session||"General / activity")+(meal?'<span class="bar-pax"> · '+esc(meal.pax??0)+' PAX</span>':"")+'</th><td class="bar-package-cell">'+packageCell(x,meal,primary)+'</td><td class="bar-instructions-cell">'+instructionCell(x,meal,primary)+'</td></tr>';
  }).join("")).join("");
- return '<table class="hall-grouped-print bar-service-table" data-bar-service-table><colgroup><col style="width:18%"><col style="width:35%"><col style="width:47%"></colgroup><thead><tr><th>Meal / PAX</th><th>Package'+(internalStatus?' / Status':'')+'</th><th>Bar / Service instructions</th></tr></thead><tbody>'+body+(editor?'<tr data-bar-editor-row><td colspan="3">'+editor+'</td></tr>':"")+'</tbody></table>';
+ return '<table class="hall-grouped-print bar-service-table" data-bar-service-table><colgroup><col style="width:18%"><col style="width:35%"><col style="width:47%"></colgroup><thead><tr><th>Meal / PAX</th><th>Selected drinks</th><th>Bar / Service instructions</th></tr></thead><tbody>'+body+(editor?'<tr data-bar-editor-row><td colspan="3">'+editor+'</td></tr>':"")+'</tbody></table>';
 }
 function barServicePrint(sessions,groups,d,internalStatus=true){
  const seen=new Set(),plans=Array.isArray(d.approvedDrinksPackages)?d.approvedDrinksPackages:[];
@@ -364,13 +365,13 @@ function barServicePrint(sessions,groups,d,internalStatus=true){
  return barServiceTable(sessions,groups,{internalStatus,itinerary,packageCell:(x,meal,primary)=>{
   if(!primary)return "";
   const chosen=plans.filter(p=>p.sessions?.includes(meal.name));
-  if(!chosen.length)return '<div><strong>'+esc(legacyDrinksPackageName(meal.pack))+'</strong></div>'+(internalStatus?'<p>No approved item list recorded for this session.</p>':'<p>Item list not available.</p>');
+  if(!chosen.length)return internalStatus?'<p>No approved item list recorded for this session.</p>':'<p>Item list not available.</p>';
   return chosen.map(p=>{
    const shared=p.sessions.length>1,key=JSON.stringify([p.packageId,p.sessions]);
    const duplicate=shared&&seen.has(key);if(shared)seen.add(key);
    const groupItems=new Map();
    for(const item of p.items||[]){if(!groupItems.has(item.group))groupItems.set(item.group,new Set());groupItems.get(item.group).add(item.label);}
-   return '<div><strong>'+esc(p.name)+'</strong>'+(shared?' · '+esc(p.sessions.join(" & ")):"")+(internalStatus?' <small>Approved</small>':"")+(p.tableWine?' · Wine on tables':"")+(p.mixersRequired!==undefined?' · Mixers: '+(p.mixersRequired?'Yes':'No'):"")+(duplicate?'<p>Shared package — see selection above.</p>':[...groupItems].map(([g,labels])=>'<div><strong>'+esc(g)+':</strong> '+[...labels].map(esc).join(", ")+'</div>').join(""))+'</div>';
+   return '<div>'+(p.tableWine?'<div>Wine on tables</div>':"")+(p.mixersRequired!==undefined?'<div>Mixers: '+(p.mixersRequired?'Yes':'No')+'</div>':"")+(duplicate?'<p>Shared drinks — see selection above.</p>':[...groupItems].map(([g,labels])=>'<div><strong>'+esc(g)+':</strong> '+[...labels].map(esc).join(", ")+'</div>').join(""))+'</div>';
   }).join("");
  },instructionCell:(x,meal,primary)=>{
   const timing=primary&&itinerary.find(r=>r.session===meal?.name&&(!r.hall||r.hall===x.hall)&&/^bar service$/i.test(r.activity||""));
@@ -392,7 +393,7 @@ export function eventSectionPrintDocument(kind,event,sheet){
  const title=kind==='hall-setup'?'Hall setup':'Drinks package';
  const head=kind==='hall-setup'?['Activity','Hall','Tables','Layout / seating','Stage / bar','Equipment / setup']:['Hall','Guests','Package'];
  const group=(name,rows)=>'<section class="event-setup"><h2>'+esc(name)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
- let body=kind==='hall-setup'?groupedSetupPrint(sessions,d,event):barServicePrint(sessions,hallSetupGroups(sessions,d.hallSetup,d.eventInfo?.hall||event.hall||''),d);
+ let body=kind==='hall-setup'?groupedSetupPrint(sessions,d,event):group("Meal package overview",sessions.map(m=>[m.hall,m.pax,(d.approvedDrinksPackages||[]).filter(p=>p.sessions?.includes(m.name)).map(p=>p.name).join(" + ")||legacyDrinksPackageName(m.pack)]))+barServicePrint(sessions,hallSetupGroups(sessions,d.hallSetup,d.eventInfo?.hall||event.hall||''),d);
  return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>'+EVENT_PRINT_STYLE+'</style><body><header class="event-heading"><p class="brand">RAGASAAN</p><h1>'+title+'</h1><p>'+esc([event.no||event.id,event.date,event.venue].filter(Boolean).join(' · '))+' · Revision '+sheet.revision+'</p><p class="event-approval'+(final?' is-final':'')+'">'+(final?'FINAL — approved Event Sheet':'DRAFT — not approved for service')+'</p></header><div class="'+''+'">'+body+'</div><p>'+(kind==='drinks-package'?'Package selections only. Use the linked Drinks PO for quantities and procurement.':'Use the separate Venue Mis-en-place Sheet for venue equipment quantities.')+'</p><button id="print-event-sheet">Print / Save PDF</button></body></html>';
 }
 export function openEventSheetPrint(kind,event,sheet,popup){

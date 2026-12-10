@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id);
 const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-output');
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
 let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
-let hostWelcomeNote=null;
+let hostWelcomeNote=null,workingPresentation=null;
 let liveSave=false,liveTimer=null,liveFingerprint="",liveFailed=false;
 let workspaceMode='',printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false,workingPrintReady=false,clientPreview=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
@@ -548,14 +548,35 @@ for(const {input,key,type} of headingFields)input.addEventListener('change',()=>
  const clean=draftDesigns({'half-a4':{[key]:value}})['half-a4'];
  if(Object.hasOwn(clean,key)){Object.assign(d,clean);draw();}else{status.textContent='Invalid venue/date setting. Use valid plain text, size or hexadecimal colour.';}
 });
+const headingTextBox=document.createElement('fieldset');headingTextBox.className='lab-printed-headings';const headingTextLegend=document.createElement('legend');headingTextLegend.textContent='Printed headings';headingTextBox.append(headingTextLegend);printFields.prepend(headingTextBox);
+const printHeadingFields=[
+ ['a4','printEventTitle','Event title',()=>state.event.title||''],
+ ['a4','menuHeading','Menu heading',()=> 'Menu'],
+ ['a4-live','liveTitle','Live station heading',()=> 'Live Station'],
+ ['half-a4','clientCoupleTitle','Couple / event title',()=>state.event.title||''],
+ ['half-a4','tableMenuHeading','Table menu heading',()=> 'Menu']
+].map(([format,key,label,fallback])=>{
+ const input=labelled(headingTextBox,label,'text');input.maxLength=180;
+ input.addEventListener('change',()=>{if(!canEditCanvas()||selector.value!==format)return;const patch=draftDesigns({[format]:{[key]:input.value}})[format];if(!patch||!Object.hasOwn(patch,key)){status.textContent='Use plain text up to 180 characters.';return;}Object.assign(state.designs[format],patch);draw();});
+ const reset=button('Use default');input.closest('label').append(reset);reset.addEventListener('click',()=>{if(!canEditCanvas()||selector.value!==format)return;delete state.designs[format][key];draw();});
+ return {format,key,input,fallback};
+});
 const headingReset=button('Restore default headings');printFields.append(dateLabel,headingReset);styleSlot.prepend(printFields);
 dateToggle.addEventListener('change',()=>{if(!canEditCanvas()||selector.value!=='half-a4')return;state.designs['half-a4'].showEventDate=dateToggle.checked;draw();});
 headingReset.addEventListener('click',()=>{if(!canEditCanvas())return;const fmt=selector.value,d=state.designs[fmt];if(fmt==='a4'){delete d.printEventTitle;d.menuHeading='Menu';d.showMenuHeading=true;for(const m of eventSessions)m.printHeading=m.name;}else if(fmt==='half-a4'){delete d.clientCoupleTitle;d.tableMenuHeading='Menu';for(const {key} of headingFields)delete d[key];}draw();});
 function showEditors(){
- printFields.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','half-a4'].includes(selector.value);
+ printFields.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','a4-live','half-a4'].includes(selector.value);
+ for(const {format,key,input,fallback} of printHeadingFields){input.closest('label').hidden=selector.value!==format;input.value=state.designs[format]?.[key]??fallback();}
+ headingReset.hidden=selector.value==='a4-live';
  dateLabel.hidden=true;venueDateBox.hidden=selector.value!=='half-a4';for(const {input,key,type} of headingFields){const d=state.designs['half-a4']||{};if(type==='checkbox')input.checked=d[key]!==false;else input.value=d[key]??'';if(key==='printVenue')input.placeholder=state.event.venue||'Event venue';if(key==='printDate')input.placeholder=state.event.date||'Event date';}dateToggle.checked=state.designs['half-a4']?.showEventDate!==false;welcomeLabel.hidden=welcomeReset.hidden=selector.value!=='half-a4';welcomeInput.value=state.designs['half-a4']?.printWelcomeOverride?state.designs['half-a4'].clientWelcomeMessage||'':hostWelcomeNote??state.designs['half-a4']?.clientWelcomeMessage??'';
  if(clientPreview){editor.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
- if(printReviewOnly||workspaceMode==='print'){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
+ if(printReviewOnly){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
+ if(workspaceMode==='print'){
+  editing=false;editor.hidden=false;workspace.dataset.editing='no';workspace.dataset.studioView='print';canvasTools.hidden=selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;
+  summarySlot.hidden=false;styleSlot.hidden=true;builder.hidden=true;mealBox.hidden=true;printBox.hidden=true;details.hidden=true;removeDish.hidden=true;legacyMenu.hidden=true;compactMenu.hidden=true;modeBar.hidden=true;quick.hidden=true;
+  const native=$('lab-native-details');if(native)native.hidden=true;
+  printRail.hidden=false;formatPickers.hidden=true;selector.closest('label').hidden=true;$('lab-editor-heading').textContent='Print & Format Studio';return;
+ }
  const isSummary=selector.value==='summary';
  editor.hidden=!editing;workspace.dataset.editing=editing?'yes':'no';syncWorkTabs();
  const printPanel=printStudio&&workView==='print';workspace.dataset.studioView=printStudio?(printPanel?'print':'style'):'';canvasTools.hidden=!printStudio||isSummary;themeRail.hidden=!printStudio||printPanel||isSummary;
@@ -637,7 +658,17 @@ const logoInput=document.createElement('input');logoInput.type='file';logoInput.
 const logoMode=document.createElement('select');for(const [value,text] of [['cloud','Save privately with event (R2)'],['local','Temporary preview only']]){const opt=document.createElement('option');opt.value=value;opt.textContent=text;logoMode.append(opt);}logoMode.setAttribute('aria-label','Logo storage');
 const removeLogo=button('Remove saved logo'),clearLocal=button('Clear temporary logo'),logoVisible=document.createElement('input');logoVisible.type='checkbox';const logoLabel=document.createElement('label');logoLabel.append(logoVisible,' Show logo on selected format');
 const logoNote=document.createElement('p');logoNote.setAttribute('role','status');logoPanel.append(logoTitle,logoMode,logoInput,logoLabel,removeLogo,clearLocal,logoNote);styleSlot.prepend(logoPanel);
-function applyLogoPreview(){if(!clientPreview&&!printStudio&&!storedLogo)return;const image=localLogo||storedLogo;state.sharedCoupleLogo=image;for(const f of Object.keys(state.designs))state.designs[f].coupleLogoUrl=image;}
+function applyLogoPreview(){
+ if(!clientPreview&&!printStudio&&!storedLogo)return;
+ const image=localLogo||storedLogo;state.sharedCoupleLogo=image;
+ for(const f of Object.keys(state.designs))state.designs[f].coupleLogoUrl=image;
+ if(workingPresentation&&!printReviewOnly){
+  if(typeof workingPresentation.company_logo==="string"){state.sharedCompanyLogo=workingPresentation.company_logo;for(const f of Object.keys(state.designs))state.designs[f].logoUrl=state.sharedCompanyLogo;}
+  if(typeof workingPresentation.feedback_qr==="string")window.ragaFeedbackQrData=workingPresentation.feedback_qr;
+  if(workingPresentation.feedback_copy&&state.designs['half-a4']){state.designs['half-a4'].feedbackTitle=workingPresentation.feedback_copy.title;state.designs['half-a4'].feedbackMessage=workingPresentation.feedback_copy.message;}
+  if(workingPresentation.dietary_logos_v1)window.RagasaanDietary?.setLogoConfig(workingPresentation.dietary_logos_v1);
+ }
+}
 function syncLogoPanel(){logoPanel.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','a4-live','half-a4'].includes(selector.value);logoVisible.checked=state.design?.showCoupleLogo===true;}
 async function optimizeLogo(file){
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8_000_000)throw Error('Choose PNG, JPG or WebP, up to 8 MB.');
@@ -896,6 +927,7 @@ if(peer&&validNonce(nonce)){
    clientPreview=envelope?.clientPreview===true;
    summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;workspace.toggleAttribute('data-menu-build-only',menuBuildOnly);draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;workingPrintReady=draftProof&&envelope?.workingPrintReady===true;document.body.classList.toggle('raga-clean-print-preview',workingPrintReady);
    if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
+   workingPresentation=printStudio&&!printReviewOnly&&!clientPreview&&envelope.presentation&&typeof envelope.presentation==='object'?envelope.presentation:null;
    artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
    const allowEmpty=menuBuildOnly&&envelope.initialEmptyDraft===true&&envelope.draftRevision===0&&!saved;
     loadDraft(validateRendererPreviewPackage(saved||envelope,{allowEmpty}),saved?.designs||{});

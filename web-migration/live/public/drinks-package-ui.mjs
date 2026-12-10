@@ -288,7 +288,9 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const barTable=host.closest("[data-bar-service-table]"),editorRow=host.closest("[data-bar-editor-row]");
   let dirty=false,approvedSelection=event.approved?.selection||null,savedSelection=event.draft?.selection||null;
   const inlineControls=[];
-  let refreshDisclosure=()=>{};
+  let refreshDisclosure=()=>{},overviewActions=null;
+  const overview=host.closest("form")?.querySelector('[data-doc-section="sessions"]')||host.closest("form")?.querySelector('[data-event-session-row]')?.closest("section");
+  if(overview){overviewActions=make("div");overviewActions.className="dp-overview-actions";overview.append(overviewActions);overviewActions.append(status);}
   const normalPick=(choice)=>choice?JSON.stringify([choice.packageId,choice.tableWine===true,choice.mixersRequired??null,Object.entries(choice.selected||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,values])=>[key,[...values].sort()])]):"";
   const scope=(selection,name)=>selection?.alcohol&&["Reception","Dinner"].includes(name)?selection.alcohol:selection?.soft?.find(x=>x.session===name);
   const sync=()=>{
@@ -298,13 +300,16 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    for(const x of inlineControls){
     const {row,control,soft,alcohol,view,stamp,linked,name}=x,covered=!!alcohol?.value,secondary=covered&&x!==primary;
     control.value=covered?"alcohol:"+alcohol.value:soft.value?"soft:"+soft.value:"";
-    control.hidden=secondary;linked.hidden=!secondary;linked.textContent=secondary?(alcohol.options[alcohol.selectedIndex]?.textContent||"Alcohol package")+" · Shared with "+primary.name:"";
+    control.hidden=true;linked.hidden=!secondary;linked.textContent=secondary?"Shared drinks with "+primary.name:"";
     const choice=scope(current,name),saved=scope(savedSelection,name),ap=scope(approvedSelection,name);
     const same=normalPick(choice)===normalPick(ap),isSaved=normalPick(choice)===normalPick(saved);
     const state=!choice?(ap?"Changes — approval required":"Not selected"):ap&&same?"Approved":isSaved?"Draft — not approved":ap?"Changes — approval required":"Unsaved draft";
     stamp.textContent=state;stamp.dataset.packageState=state==="Approved"?"approved":state==="Not selected"?"none":"review";
     view.hidden=secondary;view.disabled=!control.value;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
-    if(x.detailControl){x.detailControl.value=control.value;x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary;x.detailStatus.textContent=secondary?linked.textContent:state;}
+    if(x.detailControl){x.detailControl.value=control.value;x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary;x.detailStatus.textContent=secondary?"Shared with "+primary.name+" · "+state:state;}
+    const p=master.packages.find(p=>p.id===choice?.packageId),labels=[];
+    for(const g of p?.groups||[]){if((g.mixerGroup??g.id==="mixers")&&choice.mixersRequired!==true)continue;const selected=g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice.selected?.[g.id]||[];if(selected.length)labels.push(g.name+": "+selected.join(", "));}
+    x.drinkSummary.textContent=secondary?"See shared drinks above.":labels.join(" · ")||(control.value?"Select / review drinks":"No drinks selected");
    }
    const section=host.closest('[data-doc-section="drinks"]'),nav=host.closest('#ops-event-workspace')?.querySelector('[data-ops-pro-tab="drinks"]');
    const hasDraft=inlineControls.some(x=>x.stamp.dataset.packageState==="review");
@@ -320,7 +325,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   };
   host.refreshPackageIndicators=sync;
   if(barTable&&editorRow){
-   const details=make("details"),summary=make("summary","Close package items");details.className="dp-inline-details";details.hidden=true;details.append(summary);picker.before(details);details.append(picker);picker.classList.add("dp-event-inline-picker");
+   const details=make("details"),summary=make("summary","Close package items");details.className="dp-inline-details";details.hidden=true;details.append(summary);picker.before(details);details.append(picker);picker.classList.add("dp-event-inline-picker");picker.querySelector(":scope > h3")?.replaceChildren(doc.createTextNode("Selected drinks / item choices"));picker.querySelector(":scope > p")?.setAttribute("hidden","");
    const requests=picker.querySelector(".dp-request-list")?.closest("section");if(requests){const extra=make("details"),title=make("summary","Special requests / add item");requests.before(extra);extra.append(title,requests);extra.className="dp-inline-requests";requests.querySelector("h3")?.remove();}
    const home=editorRow.parentNode;let opened=null;
    const close=()=>{opened=null;details.open=false;details.hidden=true;home.append(editorRow);refreshDisclosure();};
@@ -328,7 +333,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    const sidebar=picker.querySelector(".dp-premium-side"),layout=picker.querySelector(".dp-premium-layout");if(sidebar)sidebar.hidden=true;if(layout)layout.style.gridTemplateColumns="minmax(0,1fr)";
    const sources=[...picker.querySelectorAll(".dp-meal-row")],rows=[...barTable.querySelectorAll("[data-bar-package-session]")];
    const findSource=name=>sources.find(row=>row.querySelector("strong")?.textContent.trim()===name);
-   refreshDisclosure=()=>{for(const x of inlineControls){const expanded=opened===x&&details.open;x.view.textContent=expanded?"− Items":"+ Items";x.view.setAttribute("aria-expanded",String(expanded));} };
+   refreshDisclosure=()=>{for(const x of inlineControls){const expanded=opened===x&&details.open;x.view.textContent=expanded?"Close items":"Edit drinks";x.view.setAttribute("aria-expanded",String(expanded));} };
    const open=(x,force=false)=>{
     if(!x||!x.control.value)return;const primary=x.alcohol?.value?inlineControls.find(y=>y.name==="Reception"&&y.alcohol?.value)||x:x;
     if(!force&&opened===primary&&details.open){close();return;}
@@ -337,11 +342,12 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    for(const row of rows){
     const name=row.dataset.barPackageSession,source=findSource(name),wrap=row.querySelector("[data-bar-package-control]"),[soft,alcohol]=source?[...source.querySelectorAll("select")]:[];
     if(!wrap||!soft){if(wrap)wrap.append(make("small","Save session first"));continue;}
-    const control=make("select"),view=make("button","+ Items"),stamp=make("small"),linked=make("strong");
+    const control=make("select"),view=make("button","Edit drinks"),stamp=make("small"),linked=make("strong");
     control.setAttribute("aria-label",name+" drinks package");control.disabled=locked;view.type="button";view.dataset.menuViewOnly="yes";view.setAttribute("aria-label","Choose drinks for "+name);stamp.className="dp-package-status";linked.hidden=true;wrap.className="dp-combined-package";
     const add=(v,t)=>{const o=make("option",t);o.value=v;control.append(o);};
     add("","No drinks package");for(const o of soft.options)if(o.value)add("soft:"+o.value,o.textContent);if(alcohol)for(const o of alcohol.options)if(o.value)add("alcohol:"+o.value,o.textContent+" · incl. soft drinks");
-    const x={row,name,source,control,soft,alcohol,view,stamp,linked};inlineControls.push(x);wrap.append(control,linked,stamp,view);
+    const drinkSummary=make("div");drinkSummary.className="dp-selected-drinks";
+   const x={row,name,source,control,soft,alcohol,view,stamp,linked,drinkSummary};inlineControls.push(x);wrap.append(control,linked,drinkSummary,view);control.hidden=true;
     const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event("change",{bubbles:true}));};
     control.onchange=()=>{
      const selected=control.value,prior=alcohol?.value?"alcohol:"+alcohol.value:soft.value?"soft:"+soft.value:"";
@@ -351,7 +357,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
       if(alcohol?.value)change(alcohol,"");
       change(soft,selected.startsWith("soft:")?selected.slice(5):"");
      }
-     markPending();sync();if(control.value)open(x,true);else close();
+     markPending();sync();close();
     };
     view.onclick=()=>open(x);
    }
@@ -367,15 +373,16 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     name.addEventListener("input",()=>{x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;sync();});
    }
    const note=make("small","New or renamed sessions must be saved first. Reception and Dinner share one alcohol package.");
-   host.prepend(note);
+   (overviewActions||host).prepend(note);
   }
   host.dataset.packagePending=event.draft&&!approved?"yes":"no";
   function markPending(){dirty=true;host.dataset.packagePending="yes";status.textContent="Package changes not approved";sync();}
   picker.addEventListener("change",markPending);
   picker.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.hasAttribute("data-menu-view-only"))markPending();});
   sync();
+  if(overviewActions)overviewActions.append(actions);
   if(locked){for(const control of picker.querySelectorAll("button,input,select,textarea"))control.disabled=true;status.textContent="Event Sheet approval locks package editing. Reopen the Event Sheet before making changes.";return;}
-  const settings=make("details"),settingsTitle=make("summary","Client sharing / pricing / finance options");settings.className="dp-event-package-settings";settings.append(settingsTitle);host.insertBefore(settings,actions);
+  const settings=make("details"),settingsTitle=make("summary","Client sharing / pricing / finance options");settings.className="dp-event-package-settings";settings.append(settingsTitle);(overviewActions||host).insertBefore(settings,actions);
   const sharing=make("div");sharing.className="ops-work-actions dp-client-sharing";settings.append(sharing);
   const checkbox=(label,value)=>{const l=make("label"),input=make("input");input.type="checkbox";input.checked=value===true;l.append(input,doc.createTextNode(label));sharing.append(l);return input;};
   const share=checkbox("Enable client package selection",draft.shareWithClient),prices=checkbox("Show client prices",false);prices.disabled=true;prices.closest("label").hidden=true;

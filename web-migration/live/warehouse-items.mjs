@@ -1,3 +1,4 @@
+import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
 // Only distinct products identifiable on the supplied Blue Zone packing sheet.
 export const WAREHOUSE_ADDITIONS=[
  {item:"Coke 1.5 L",category:"SoftDrinks Plastic Big",size:1500,unit:"ml",pack:6},
@@ -49,10 +50,11 @@ const normalized=x=>String(x??"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
 const rowsAsRecords=rows=>(rows?.slice(1)||[]).filter(Array.isArray).map(row=>Object.fromEntries(rows[0].map((name,i)=>[name,row[i]])));
 export function productLocationColumns(vendorRows){
  const vendors=new Map();
- for(const {id,vendor_name,planning_types} of rowsAsRecords(vendorRows)){
+ for(const v of rowsAsRecords(vendorRows)){
+  const {id,vendor_name}=v;
   const key="vendor:"+sku(id),name=String(vendor_name??"").trim();
   if(!/^vendor:\d{1,24}$/.test(key)||!name||["ragasaanunit","warehouseunit","warehouse","warehousealc","supplier","suppliers"].includes(normalized(name)))continue;
-  vendors.set(key,{key,name,...(planning_types&&planning_types!=="-"?{planningTypes:String(planning_types).split(/[|,]/).filter(Boolean)}:{})});
+  vendors.set(key,{key,name,planningTypes:supplierPlanningTypes(v),active:supplierActive(v)});
  }
  return [...stores,...[...vendors.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.key.localeCompare(b.key))];
 }
@@ -116,9 +118,10 @@ export function buildProductAvailability(ingredientRows,vendorRows,matches={},pl
  return {columns,availability,references,unmatched,planningRevision,unitInventory:unitInventoryCatalog(ingredientRows)};
 }
 export function poLocations(ingredientRows,vendors,matches={}){
- const matrix=[["id","vendor_name"],...vendors.map(v=>[v.id,v.vendor_name])];
+ const fields=["id","vendor_name","planning_types","category","vendor_type","type","status","vendor_status","active"];
+ const matrix=[fields,...vendors.map(v=>fields.map(k=>v[k]))];
  const data=buildProductAvailability(ingredientRows,matrix,matches);
- const locations=data.columns.map(c=>({...c,source:c.key==="warehouse"?"Unit":c.key,
+ const locations=data.columns.filter(c=>c.active!==false).map(c=>({...c,source:c.key==="warehouse"?"Unit":c.key,
   ...(c.key==="warehouse"?{name:"Warehouse"}:{})}));
  const byKey=new Map(locations.map(l=>[l.key,l]));
  return Object.fromEntries(Object.entries(data.availability).map(([id,x])=>[id,x.selected.map(k=>byKey.get(k)).filter(Boolean)]));

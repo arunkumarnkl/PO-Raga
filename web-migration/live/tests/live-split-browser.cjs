@@ -1282,6 +1282,14 @@ async function verify(){
   await adminPage.locator('.ops-side-nav [data-ops-target="open-allergen-db"]').click();
   await adminPage.locator("#admin-studio .workspace-head h2").getByText("Allergen Database",{exact:true}).waitFor();
   await adminPage.locator('[data-admin-pane="menustudio"]').waitFor({state:"visible"});
+  const allergenOutcome=await adminPage.waitForFunction(()=>{
+   const error=document.querySelector('dialog[open] [data-error-detail]');
+   if(error)return {error:error.textContent};
+   const list=document.getElementById("admin-menu-list");
+   if(list?.textContent.includes("No imported Menu Studio dishes"))return {loaded:true};
+   return false;
+  });
+  assert.deepEqual(await allergenOutcome.jsonValue(),{loaded:true},"Allergen Database must finish loading without a blocking application error");
   await adminPage.locator("#ops-products-link").click();
   await adminPage.locator('#admin-studio[data-admin-mode="products"]').waitFor();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
@@ -1353,8 +1361,11 @@ async function verify(){
   await teamForm.getByRole("button",{name:"Save changes",exact:true}).click();
   await adminPage.getByRole("cell",{name:"Planner",exact:true}).waitFor();
   assert.equal(directory.contacts.rows[1][directory.contacts.rows[0].indexOf("team_role")],"Planner");
-  await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).click();
-  await adminPage.locator('[data-admin-tab="recipes"]').click();
+  assert.equal(await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).count(),0,"Duplicate master navigation must be removed");
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-recipe-book"]').click();
+  await adminPage.locator("#recipe-book-workspace").waitFor({state:"visible"});
+  await adminPage.locator("#recipe-book-edit").click();
+  await adminPage.locator('[data-admin-pane="recipes"]').waitFor({state:"visible"});
   const lines=adminPage.locator("#admin-recipe-editor .admin-item-line");
   await lines.first().waitFor();
   assert.equal(await lines.count(),1);
@@ -1366,7 +1377,9 @@ async function verify(){
   assert.match(photoSave.data,/^data:image\/jpeg;base64,/);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
   await adminPage.locator('[data-workspace-target="open-mocktails"]').click();
-  const card=adminPage.locator(".recipe-card").filter({hasText:"Virgin Mojito"});
+  await adminPage.locator("#recipe-catalogue").waitFor({state:"visible"});
+  await adminPage.locator("#recipe-book-workspace").waitFor({state:"hidden"});
+  const card=adminPage.locator("#recipe-results .recipe-card").filter({hasText:"Virgin Mojito"});
   await card.waitFor();
   assert.equal(await card.getByText("Glassware",{exact:true}).count(),0);
   assert.equal(await card.getByText("Garnish",{exact:true}).count(),0);
