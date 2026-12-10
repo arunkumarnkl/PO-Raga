@@ -1,3 +1,4 @@
+import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {financeStaffingProjection} from "./review22-staffing.mjs";
 import {readOperationalExtras} from "./finance-extra-operational.mjs";
@@ -253,7 +254,11 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
   }
   }
  }else invalid("Choose staffing or CCLG email.");
- return {drafts:await Promise.all(drafts.map(async d=>({...d,reviewKey:await digest(d)}))),warnings};
+ return {drafts:await Promise.all(drafts.map(async d=>{
+  const recipient=d.kind==="staffing"?(d.id.startsWith("chef:")?(data.staffRecords||[]).find(p=>p.id===d.id.slice(5)):data.teams.find(a=>a.id===d.id)):masters.vendors.find(v=>String(v.id)===d.id);
+  const whatsapp=normalizeWhatsApp(recipient?.whatsapp);
+  return {...d,reviewKey:await digest(d),...(whatsapp?{whatsapp}:{})};
+ })),warnings};
 }
 export async function planningMailRoute(request,env,session,data,venues,masters,scope={}){
  let input;
