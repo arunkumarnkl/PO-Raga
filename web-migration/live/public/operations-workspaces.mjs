@@ -2228,6 +2228,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      // Release those saved snapshots without re-saving the legacy menu source.
      const save=!release||(!["food","drinks"].includes(section)&&state.sheet?.sheet?.status!=="Final");
      if(save){
+      if(section==="drinks")await root.querySelector("[data-event-package-picker]")?.savePackageDraftIfDirty?.();
       const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:state.sheet?.sheet?.revision||0,sectionSave:section,...(u0?{sessionSave:u0.session}:{}),data:readEventForm(form),...(section==="itinerary"&&state.menuApprovalReview?.id===id&&state.menuApprovalReview?.revision===state.sheet?.sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
       if(!active())return;
       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
@@ -3040,6 +3041,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
      if(!data.eventInfo?.venueId&&!data.eventInfo?.venueName)throw Error("Select or enter a venue before syncing Planning.");
      acknowledgement=await duplicateConfirmation({...data.eventInfo,eventType:data.eventType},state.eventId);
     }
+    const packageHost=form.querySelector("[data-event-package-picker]");
+    if(packageHost?.savePackageDraftIfDirty)await packageHost.savePackageDraftIfDirty();
     const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
      expectedRevision:state.sheet?.sheet?.revision||0,data,...(state.menuApprovalReview?.id===state.eventId&&state.menuApprovalReview?.revision===state.sheet?.sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
     if(syncRequested){
