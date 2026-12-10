@@ -39,7 +39,7 @@ export function projectSharedTimings(event,sheet={}){
   const endDay=planning.endDay===1&&itinerary?.endDay===1?1:null;
   return {session:s.name,hall,planning,itinerary,matchCount:matches.length,supported:keys.length>0||event.operationalTimingVersion===1,status:conflict?"conflict":timingInterval(start,end,endDay).status,candidate:conflict?null:{start,end,...(endDay===1?{endDay:1}:{})}};
  });
- return {operationalTimingVersion:event?.operationalTimingVersion||0,timezone:"Europe/London",eventDate:event?.date||"",guestArrival:event?.arrivalTime||"",accessTime:calc.accessTime||"",sessions,barSessions:projectBarSessionTimings(event,sheet),eventBar:{opening:calc.barOpen||"",lastOrders:calc.barLastOrders||"",closing:calc.barClose||"",status:timingInterval(calc.barOpen||"",calc.barClose||"").status},dinnerMainCourse:calc.dinnerStart||"",eventFinish:calc.eventFinish||"",clearanceFinish:calc.dinnerFinish||"",manualShiftCount:["waiterShifts","barShifts","specialShifts"].reduce((n,k)=>n+(Array.isArray(event?.[k])?event[k].length:0),0)};
+ return {operationalTimingVersion:event?.operationalTimingVersion||0,timezone:"Europe/London",eventDate:event?.date||"",guestArrival:event?.arrivalTime||"",accessTime:calc.accessTime||"",sessions,barSessions:projectBarSessionTimings(event,sheet),eventBar:{opening:calc.barOpen||"",lastOrders:calc.barLastOrders||"",closing:calc.barClose||"",status:timingInterval(calc.barOpen||"",calc.barClose||"",event?.operationalTimingVersion===1&&calc.barClose<calc.barOpen?1:null).status},dinnerMainCourse:calc.dinnerStart||"",eventFinish:calc.eventFinish||"",clearanceFinish:calc.dinnerFinish||"",manualShiftCount:["waiterShifts","barShifts","specialShifts"].reduce((n,k)=>n+(Array.isArray(event?.[k])?event[k].length:0),0)};
 }
 
 export function prepareMealTiming(event,sheet,input){
@@ -196,7 +196,37 @@ export function prepareOperationalSchedule(event,sheet,input){
  if(error)return invalid(error);
  if(Object.keys(calc).length>40)return invalid("LEGACY_TIMING_CAPACITY");
  if(itinerary.length>80)return invalid("ITINERARY_CAPACITY");
- const nextEvent={...event,calc,customMealTimings,barSessionTimings,operationalTimingVersion:1};
+ const nextEvent={...event,calc,customMealTimings,barSessionTimings,operationalTimingVersion:1,operationalTimingSessions:scheduleSessionKey(event)};
  const nextSheet={...sheet,itinerary};
  return {ok:true,changed:JSON.stringify(nextEvent)!==JSON.stringify(event)||JSON.stringify(nextSheet)!==JSON.stringify(sheet),event:nextEvent,sheet:nextSheet};
+}
+
+function scheduleSessionKey(event){
+ return (event.sessions||[]).filter(s=>s.name&&Number(s.pax)>0).map(s=>JSON.stringify([s.name,s.hall||event.hall||""])).sort();
+}
+export function operationalTimingIssues(event,sheet={}){
+ const issues=[],projection=projectSharedTimings(event,sheet),rows=Array.isArray(sheet.itinerary)?sheet.itinerary:[],active=(event.sessions||[]).filter(s=>s.name&&Number(s.pax)>0),names=new Set(active.map(s=>s.name));
+ if(event.operationalTimingVersion!==1||JSON.stringify(event.operationalTimingSessions||[])!==JSON.stringify(scheduleSessionKey(event)))issues.push("Confirm timings for the current meal sessions and halls.");
+ const access=projection.accessTime,accessRows=rows.filter(r=>!r.session&&norm(r.activity)==="supplier access");
+ if(clockMinutes(access)===null||accessRows.length!==1||accessRows[0].start!==access||accessRows[0].hidden)issues.push("Supplier access time is required and must match the itinerary.");
+ if(!active.length)issues.push("At least one active meal session is required.");
+ for(const m of projection.sessions.filter(m=>names.has(m.session))){
+  const r=rows.find(r=>norm(r.session)===norm(m.session)&&norm(r.activity)===norm(m.session)+" service");
+  if(m.status!=="valid"||!m.planning.start||!m.planning.end||!m.itinerary||r?.hidden)issues.push(m.session+": confirm opening and closing times in both records.");
+ }
+ const bars=projection.barSessions.filter(b=>names.has(b.session));
+ for(const b of bars)if(!["valid","not-required"].includes(b.status))issues.push(b.session+": confirm bar applicability and timing.");
+ const applicable=bars.filter(b=>b.status==="valid"),lastRows=rows.filter(r=>["bar last orders","last orders at the bar","bar last order"].includes(norm(r.activity)));
+ if(applicable.length){
+  const anchor=clockMinutes(access)??0;
+  const intervals=applicable.map(b=>{const a=clockMinutes(b.candidate.start),z=clockMinutes(b.candidate.end),day=a<anchor?1:0;return {b,start:a+day*1440,end:z+(day+(z<a?1:0))*1440};});
+  const max=Math.max(...intervals.map(x=>x.end)),min=Math.min(...intervals.map(x=>x.start));
+  const last=clockMinutes(projection.eventBar.lastOrders),final=intervals.filter(x=>x.end===max);
+  const validLast=last!==null&&lastRows.length===1&&!lastRows[0].hidden&&lastRows[0].start===projection.eventBar.lastOrders&&final.some(x=>{
+   const at=last+Math.floor(x.start/1440)*1440+(last<x.start%1440?1440:0);return lastRows[0].session===x.b.session&&at>=x.start&&at<=x.end;
+  });
+  if(!validLast)issues.push("One Last Orders time must be recorded within the final bar service.");
+  if(clockMinutes(projection.eventBar.opening)!==min%1440||clockMinutes(projection.eventBar.closing)!==max%1440)issues.push("Event-wide bar opening and closing must match the service intervals.");
+ }else if(lastRows.length||projection.eventBar.lastOrders||projection.eventBar.opening||projection.eventBar.closing)issues.push("Bar times must be cleared when no bar service is required.");
+ return issues;
 }
