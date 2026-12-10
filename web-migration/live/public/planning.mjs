@@ -1,3 +1,4 @@
+import {manualWhatsAppControls} from "./whatsapp-contact.mjs";
 import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
@@ -847,6 +848,11 @@ async function reviewPlanningMail(kind,events,standalone=false,orderType="CCLG")
    <p><strong>Subject</strong> ${html(draft.subject)}</p><div class="mail-body">${html(draft.body)}</div>${(draft.attachments||[]).map(a=>`<p>Attachment: ${html(a.name)} · staffing only</p>`).join("")}
    <button type="button" data-send-mail="${i}" class="primary" ${result.directMail?"":"disabled"}>Send this email</button><p role="status"></p></section>`).join("");
   show(title,notice+(!result.directMail?'<p class="notice warning">Gmail is not connected. You can review the email, but sending is disabled.</p>':"")+markup+(markup?"":"<p>No emails are ready to send.</p>"));
+  for(const group of $("drawer-content").querySelectorAll("[data-mail-draft]")){
+   const draft=result.drafts[Number(group.dataset.mailDraft)];
+   const details=document.createElement("details"),summary=document.createElement("summary");summary.textContent="WhatsApp · manual copy and send";
+   details.append(summary,manualWhatsAppControls(document,{subject:draft.subject,body:draft.body,number:draft.whatsapp||""}));group.append(details);
+  }
   for(const trigger of $("drawer-content").querySelectorAll("[data-send-mail]"))trigger.addEventListener("click",async()=>{
    const draft=result.drafts[Number(trigger.dataset.sendMail)],group=trigger.closest("[data-mail-draft]"),note=group.querySelector('[role="status"]');
    if(!window.confirm("Submit this email from "+draft.from+" to "+draft.to+(draft.cc?" and CC "+draft.cc:"")+"?"))return;
