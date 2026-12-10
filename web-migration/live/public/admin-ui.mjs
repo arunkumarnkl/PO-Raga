@@ -786,7 +786,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const editable=allowed("formulas","edit");
   function cell(tr,record,field,label,detail,numeric=false,create=null){
    const td=el("td");tr.append(td);
-   if(!record&&!create){td.append(el("span",label),el("small",detail));if(!numeric)td.classList.add("formula-needs-review");return;}
+   if(!record&&!create){td.append(el("span",numeric?label:"Review rule"),el("small",detail));if(!numeric)td.classList.add("formula-needs-review");return;}
    if(create){
     const key="new:"+create.rule_id,input=el("input");input.className="admin-matrix-cell";input.type="text";input.placeholder="Enter formula";input.setAttribute("aria-label",label+" · new individual-unit formula");input.value=drinkEdits.get(key)?.values?.formula||"";
     input.oninput=()=>{const formula=input.value.trim();if(formula)drinkEdits.set(key,{values:{...create,formula}});else drinkEdits.delete(key);td.dataset.changed=String(drinkEdits.has(key));$("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;};
@@ -814,11 +814,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(prior!==row.category){const group=el("tr"),th=el("th",row.category);th.colSpan=cols.length+1;group.className="admin-category-heading";group.append(th);target.append(group);prior=row.category;}
     const tr=el("tr");tr.append(el("th",row.name+" · "+row.id));
     for(const d of docs){const r=d.rows.find(x=>x.id===row.id),ids=r?.ruleIds||[],record=ids.length===1&&!r.hybridMethod?records.find(x=>String(x.fields.rule_id)===String(ids[0])):null;
-     const qty=r?.quantity?.[pax],detail=(qty==null?"No estimate":qty+" "+r.unit+" · saved estimate")+(record?" · "+record.fields.quantity_basis:"");
+     const qty=r?.quantity?.[pax],detail=(qty==null?"No estimate — not zero":qty+" "+r.unit+" · saved estimate")+(record?" · "+record.fields.quantity_basis:"");
      // A missing projection can mean an inactive, alternate-package or inherited rule. Do not duplicate it.
      const raw=String(row.rawCategory||"").toLowerCase(),group=raw==="water"?"Water":raw==="juices"||raw==="juice"?"Juices":"";
-     const hasExisting=records.some(x=>String(x.fields.ingredient_id)===String(row.id)&&x.fields.meal===d.meal||group==="Juices"&&x.fields.meal===d.meal&&x.fields.ingredient_id==="TABLE_JUICE");
-     const create=group&&r?.mode==="No guide"&&!hasExisting&&!r.hybridMethod&&allowed("formulas","add")&&String(row.id)!=="52"?{rule_id:"matrix-"+d.meal.toLowerCase()+"-"+row.id,meal:d.meal,group,package:"Any",ingredient_id:row.id,enabled:"TRUE",quantity_basis:"Individual"}:null;
+     const hasExisting=records.some(x=>String(x.fields.ingredient_id)===String(row.id)&&(x.fields.meal===d.meal||x.fields.rule_id==="small-water")||group==="Juices"&&x.fields.meal===d.meal&&x.fields.ingredient_id==="TABLE_JUICE");
+     const create=group&&r?.mode==="No guide"&&!hasExisting&&!r.hybridMethod&&allowed("formulas","add")?{rule_id:"matrix-"+d.meal.toLowerCase()+"-"+row.id,meal:d.meal,group,package:"Any",ingredient_id:row.id,enabled:"TRUE",quantity_basis:"Individual"}:null;
      cell(tr,record,"formula",row.name+" · "+d.meal,record?detail:(r?.formula||r?.mode||"Not configured")+" · "+detail,false,create);
     }target.append(tr);count++;
    }
