@@ -1,4 +1,4 @@
-import {manualWhatsAppControls} from "./whatsapp-contact.mjs";
+import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
 import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
@@ -118,6 +118,7 @@ const hour=x=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:2}).format(x)
 const allowed = action => E.can(role,action)&&(action!=="plan:edit"||rights.edit!==false);
 const editOwn=e=>role==="Planner"&&e?.canEdit===true;
 const canEditEvent=e=>allowed("plan:edit")||editOwn(e);
+const canNotifyStaff=()=>allowed("plan:edit")&&rights.staffEdit===true;
 const canCCLG=e=>role==="OPM"&&cfg.editCCLG!==false||(cfg.editCCLG&&editOwn(e));
 const allowCCLGTab=()=>role==="OPM"||cfg.standaloneCCLG===true;
 const plan = () => byId(state.plans,state.selected) || state.plans[0];
@@ -833,7 +834,7 @@ function filteredPeriodEvents(active){
  return E.eventList(state,active,browse&&PMode==="week"||["month","year"].includes(PMode)).filter(e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter));
 }
 async function reviewPlanningWhatsApp(kind,events,standalone=false,orderType="CCLG"){
- if(kind==="staffing"?!allowed("plan:edit"):!standalone&&!canCCLG(events[0]))return;
+ if(kind==="staffing"?!canNotifyStaff():!standalone&&!canCCLG(events[0]))return;
  if(!events.length)return say("There are no events in the current view.");
  const path=standalone?"/api/planning/cclg/"+encodeURIComponent(events[0].id)+"/mail":"/api/planning/mail";
  const eventIds=events.map(e=>e.id),title="WhatsApp · "+(kind==="staffing"?"Staffing":orderType+" PO");
@@ -850,21 +851,13 @@ async function reviewPlanningWhatsApp(kind,events,standalone=false,orderType="CC
   const root=$("drawer-content");
   root.querySelector("[data-back-email]").onclick=()=>reviewPlanningMail(kind,events,standalone,orderType);
   for(const group of root.querySelectorAll("[data-manual-draft]")){
-   const d=result.drafts[Number(group.dataset.manualDraft)];let status=d.manualStatus;
-   const panel=manualWhatsAppControls(document,{subject:d.subject,body:d.body,number:d.whatsapp});
-   const line=document.createElement("p");line.setAttribute("role","status");
-   const sent=document.createElement("button"),ack=document.createElement("button");
-   sent.type=ack.type="button";sent.textContent="Mark as sent";ack.textContent="Mark acknowledged";
-   const paint=()=>{line.textContent=status.state+(status.sentAt?" · Sent "+new Date(status.sentAt).toLocaleString():"")+(status.acknowledgedAt?" · Acknowledged "+new Date(status.acknowledgedAt).toLocaleString():"");sent.disabled=status.state!=="Not sent";ack.disabled=status.state!=="Sent";};
-   const mark=async(action,prompt)=>{if(!window.confirm(prompt))return;sent.disabled=ack.disabled=true;try{status=(await api(path,{kind,action,eventIds,orderType,recipientId:d.id,reviewKey:d.reviewKey})).manualStatus;paint();}catch(e){paint();line.textContent+=" · "+e.message;}};
-   sent.onclick=()=>mark("manual-sent","Confirm you manually sent this exact message to "+d.whatsapp+"?");
-   ack.onclick=()=>mark("manual-acknowledged","Confirm this recipient acknowledged the message?");
-   group.append(panel,line,sent,ack);paint();
+   const d=result.drafts[Number(group.dataset.manualDraft)];
+   group.append(manualWhatsAppControls(document,{subject:d.subject,body:d.body,number:d.whatsapp}),manualStatusControls(document,{review:d,onMark:action=>api(path,{kind,action,eventIds,orderType,recipientId:d.id,reviewKey:d.reviewKey})}));
   }
  }catch(e){if(wait.isConnected)wait.textContent=e.message;}
 }
 async function reviewPlanningMail(kind,events,standalone=false,orderType="CCLG"){
- if(kind==="staffing"?!allowed("plan:edit"):!standalone&&!canCCLG(events[0]))return;
+ if(kind==="staffing"?!canNotifyStaff():!standalone&&!canCCLG(events[0]))return;
  if(!events.length)return say("There are no events in the current view.");
  const path=standalone?"/api/planning/cclg/"+encodeURIComponent(events[0].id)+"/mail":"/api/planning/mail";
  const eventIds=events.map(e=>e.id),title=kind==="staffing"?"Review staffing emails":"Review "+orderType+" purchase order email";
@@ -1159,14 +1152,14 @@ function staffingWorkspace(){
  const groups=[["agency","Agencies",agencies],["kitchen","Kitchen Staff",kitchen],["managers","Event Managers",managers]];
  const profiles=(groups.find(x=>x[0]===staffingProfiles)||groups[0])[2].filter(x=>[x.name,x.detail].some(v=>String(v).toLowerCase().includes(staffingProfileSearch.toLowerCase())));
 
- return '<div class="bar"><h1>Staffing</h1><div class="tools"><select id="plan-mode" aria-label="Staffing period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="Staffing week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","staffing-refresh")+'</div></div>'+
+ return '<div class="bar"><h1>Staffing</h1><div class="tools"><select id="plan-mode" aria-label="Staffing period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="Staffing week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","staffing-refresh")+(canNotifyStaff()?button("Email staffing","email-staffing")+button("WhatsApp","whatsapp-staffing"):"")+'</div></div>'+
  '<p class="muted">Select a saved Event Sheet to plan shifts. Staffing is independent of final client approval; existing shift and agency rules apply.</p>'+
  '<div class="tools" role="group" aria-label="Staffing status">'+counts.map(([key,label,count])=>button(label+" ("+count+")","staffing-filter",key,staffingFilter===key?"primary":"secondary")).join("")+'</div>'+
  (staffingProgressError?'<p class="notice warning">Event Sheet readiness could not be verified. Refresh or view all events; no unverified sheet is marked ready.</p>':'')+
  '<section class="panel ops-queue-alerts"><h3>Staffing alerts &amp; activity</h3><div class="tools">'+(activity.slice(0,10).map(x=>button(x.activity+" · "+x.title+" · "+dateText(x.e.date),"staffing",x.e.id,"secondary")).join("")||'<span class="muted">No staffing activity in this period.</span>')+'</div>'+(activity.length>10?'<small>Showing first 10; use event filters for remaining events.</small>':"")+'</section>'+
  '<div class="ops-staffing-queue">'+
  '<section class="panel ops-queue-events"><div class="bar"><h2>Event Sheets</h2><label>Search<input id="staffing-search" type="search" value="'+html(staffingSearch)+'" placeholder="Event or venue"></label></div>'+
- (rows.map(({e,venue,title,validSessions,status,done,notRequired,sheet})=>'<article class="ops-queue-row"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:4px 0">'+html(title)+'</h3><div>'+html(venue)+'</div><small>'+html(validSessions.map(s=>(s.name||"Meal")+" · "+s.pax).join(" / ")||"No guest counts")+'</small><div><strong>'+html(status)+'</strong>'+(sheet?.final?' · Final Event Sheet':'')+'</div></div><div class="tools">'+(!notRequired?button(done?"Review staffing":"Plan staffing","staffing",e.id,"primary"):"")+(cfg.eventTasks?.().event?button("Event Sheet","open-event-sheet",e.id,"quiet"):"")+'</div></article>').join("")||'<p class="muted">No events match this period and status. Select All events to include incomplete sheets.</p>')+'</section>'+
+ (rows.map(({e,venue,title,validSessions,status,done,notRequired,sheet})=>'<article class="ops-queue-row"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:4px 0">'+html(title)+'</h3><div>'+html(venue)+'</div><small>'+html(validSessions.map(s=>(s.name||"Meal")+" · "+s.pax).join(" / ")||"No guest counts")+'</small><div><strong>'+html(status)+'</strong>'+(sheet?.final?' · Final Event Sheet':'')+'</div></div><div class="tools">'+(!notRequired?button(done?"Review staffing":"Plan staffing","staffing",e.id,"primary"):"")+(canNotifyStaff()&&!notRequired?button("Email","email-staffing",e.id)+button("WhatsApp","whatsapp-staffing",e.id):"")+(cfg.eventTasks?.().event?button("Event Sheet","open-event-sheet",e.id,"quiet"):"")+'</div></article>').join("")||'<p class="muted">No events match this period and status. Select All events to include incomplete sheets.</p>')+'</section>'+
  '<section class="panel ops-queue-profiles"><h2>Staff Profiles</h2><div class="tools" role="group" aria-label="Profile category">'+groups.map(([key,label,items])=>button(label+" ("+items.length+")","staffing-profiles",key,staffingProfiles===key?"primary":"secondary")).join("")+'</div><label>Search profiles<input id="staffing-profile-search" type="search" value="'+html(staffingProfileSearch)+'"></label><p class="muted">Read-only directory. Availability is not confirmed by this list. Manage profiles in Settings → Staff Profiles.</p>'+
  (profiles.map(x=>'<article class="ops-profile-row"><strong>'+html(x.name)+'</strong><div>'+html(x.detail)+'</div>'+(x.contact?'<small>'+html(x.contact)+'</small>':'')+'</article>').join("")||'<p class="muted">No matching profiles.</p>')+'</section></div>';
 }
@@ -1446,7 +1439,7 @@ function staffCalcPanel(e,{legacy=false}={}){
       if(!legacy)return store("Staffing updated.");
       $("staff-calc-result").textContent="Calculating and saving…";
       if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
-    },{save:legacy?"Calculate and save":"Save staffing",extra:button("Upload event sheet","event-sheet",e.id)});
+    },{save:legacy?"Calculate and save":"Save staffing",extra:button("Upload event sheet","event-sheet",e.id)+(canNotifyStaff()?button("Email saved staffing","email-staffing",e.id)+button("WhatsApp saved staffing","whatsapp-staffing",e.id):"")});
   const frm=$("active-form");frm.dataset.staffEventId=e.id;bindStaffingControls(frm);refreshStaffLabour(frm);
    const refresh=()=>{
      const draft=new FormData(frm),countReview={...e.staffing.countReview};
@@ -2269,7 +2262,8 @@ host.addEventListener("click",ev=>{
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
    case "share":share();break;case "add-event":if(rights.add!==false)editEvent();break;
    case "batch-assign":batchAssign();break;
-   case "email-staffing":emailStaffingPlan();break;
+   case "email-staffing":if(e)reviewPlanningMail("staffing",[e]);else emailStaffingPlan();break;
+   case "whatsapp-staffing":reviewPlanningWhatsApp("staffing",e?[e]:filteredPeriodEvents(viewPeriod()));break;
    case "finance-rates":viewFinanceRates();break;
    case "new-cclg":openStandalone(null,id==="Linen"?"Linen":id==="Furniture"?"Furniture":id==="Ice"?"Ice":"CCLG");break;
    case "match-cclg":if(e)openEventOrder(e,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":sub==="Ice"?"Ice":"CCLG");break;
