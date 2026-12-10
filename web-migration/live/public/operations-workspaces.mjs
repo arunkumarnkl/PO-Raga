@@ -711,7 +711,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const directory=Array.isArray(source.supplierDirectory)?source.supplierDirectory:[];
   const supplierRows=suppliers.map((x,i)=>'<tr data-supplier-row="'+i+'">'+
    '<td><select name="supplierKind" aria-label="Supplier category">'+opt("","Choose category",x.kind||"")+optionList(types,x.kind||"")+'</select></td>'+
-   '<td><select name="supplierId" aria-label="Choose supplier from master">'+opt("",!x.kind?"Choose category first":directory.some(v=>v.categories?.includes(x.kind))?"Choose supplier":"No matching supplier — check master",x.supplierId||"")+(x.supplierId&&!directory.some(v=>v.id===x.supplierId&&v.categories?.includes(x.kind))?opt(x.supplierId,(x.supplier||"Saved supplier")+" (existing allocation — review category)",x.supplierId):"")+directory.filter(v=>v.categories?.includes(x.kind)).map(v=>opt(v.id,v.name,x.supplierId||"")).join("")+'</select><input name="supplierName" maxlength="160" placeholder="Supplier name" value="'+esc(x.supplier||"")+'"></td>'+
+   '<td><select name="supplierId" aria-label="Choose supplier from master">'+opt("",!x.kind?"Choose category first":"Choose supplier",x.supplierId||"")+opt("__one_time__","+ One-time supplier",!x.supplierId&&x.supplier?"__one_time__":x.supplierId||"")+(x.supplierId&&!directory.some(v=>v.id===x.supplierId&&v.categories?.includes(x.kind))?opt(x.supplierId,(x.supplier||"Saved supplier")+" (existing allocation — review category)",x.supplierId):"")+directory.filter(v=>v.categories?.includes(x.kind)).map(v=>opt(v.id,v.name,x.supplierId||"")).join("")+'</select><input name="supplierName" maxlength="160" placeholder="One-time supplier name" aria-label="One-time supplier name" value="'+esc(x.supplier||"")+'"'+(!x.supplierId&&x.supplier?"":" hidden")+'></td>'+
    '<td><select name="supplierStatus">'+optionList(statuses,x.status||"To confirm")+'</select></td>'+
    '<td><select name="supplierArrival" aria-label="Supplier delivery time">'+halfHourChoices(x.arrival).map(([v,t])=>opt(v,t,x.arrival||"")).join("")+'</select></td>'+
    '<td><select name="supplierCollection" aria-label="Supplier collection time">'+halfHourChoices(x.collection).map(([v,t])=>opt(v,t,x.collection||"")).join("")+'</select></td>'+
@@ -744,7 +744,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label class="ops-work-full">Venue setup / access / restrictions<textarea name="venueNotes" maxlength="1800" rows="2">'+esc(data.venueNotes||"")+'</textarea></label>'+
    '</details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
-   '<p class="ops-work-note" data-event-help>Choose the supplier category, then select a supplier. Missing supplier? Add it or update its categories in Master Settings → Suppliers &amp; Venues → Suppliers. Coordination entries do not change linked purchase orders or bookings.</p>'+
+   '<p class="ops-work-note" data-event-help>Choose the supplier category, then select a supplier. Choose + One-time supplier for event-only details. Registered suppliers populate contact details from the master. Coordination entries do not change linked purchase orders or bookings.</p>'+
    table(["Booking type","Planning status","Assigned supplier"],bookingRows)+
    '<datalist id="ops-event-supplier-list">'+(source.suppliers||[]).map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    table(["Type","Supplier","Status","Delivery","Collection","Contact","Instructions",""],supplierRows,"ops-event-line-table ops-event-supplier-table")+
@@ -773,7 +773,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    equipment:value(tr,"hallEquipment"),notes:value(tr,"hallNotes")
   })).filter(x=>x.session||x.activity||x.hall||x.notes||x.equipment||x.stage||x.seating||x.layout||x.tables!=="");
   const supplierPlan=[...form.querySelectorAll("[data-supplier-row]")].map(tr=>({
-   kind:value(tr,"supplierKind"),supplier:value(tr,"supplierName"),supplierId:value(tr,"supplierId"),status:value(tr,"supplierStatus"),
+   kind:value(tr,"supplierKind"),supplier:value(tr,"supplierName"),supplierId:value(tr,"supplierId")==="__one_time__"?"":value(tr,"supplierId"),status:value(tr,"supplierStatus"),
    arrival:value(tr,"supplierArrival"),collection:value(tr,"supplierCollection"),
    contact:value(tr,"supplierContact"),phone:value(tr,"supplierPhone"),email:value(tr,"supplierEmail"),notes:value(tr,"supplierNotes")
   })).filter(x=>x.supplier||x.notes);
@@ -1894,18 +1894,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(t.matches('[name="supplierKind"]')){
    const row=t.closest("[data-supplier-row]");if(!row)return;
    const pick=row.querySelector('[name="supplierId"]'),eligible=(state.sheet?.source?.supplierDirectory||[]).filter(v=>v.categories?.includes(t.value)),previous=pick.value,kept=eligible.some(v=>v.id===previous);
-   pick.innerHTML=opt("",!t.value?"Choose category first":eligible.length?"Choose supplier":"No matching supplier — check master","")+eligible.map(v=>opt(v.id,v.name,kept?previous:"")).join("");
-   if(previous&&!kept){for(const field of ["supplierName","supplierContact","supplierPhone","supplierEmail"])row.querySelector('[name="'+field+'"]').value="";}
+   const manual=previous==="__one_time__";
+   pick.innerHTML=opt("",!t.value?"Choose category first":"Choose supplier","")+opt("__one_time__","+ One-time supplier",manual?previous:"")+eligible.map(v=>opt(v.id,v.name,kept?previous:"")).join("");
+   if(previous&&!kept&&!manual){for(const field of ["supplierName","supplierContact","supplierPhone","supplierEmail"])row.querySelector('[name="'+field+'"]').value="";}
+   row.querySelector('[name="supplierName"]').hidden=!manual;
    return;
   }
   if(t.matches('[name="supplierId"]')){
    const row=t.closest("[data-supplier-row]"),v=state.sheet?.source?.supplierDirectory?.find(x=>x.id===t.value&&x.categories?.includes(row?.querySelector('[name="supplierKind"]')?.value));
-   if(row&&v)for(const [field,key] of [["supplierName","name"],["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]])row.querySelector('[name="'+field+'"]').value=v[key]||"";
+   if(!row)return;
+   const manual=t.value==="__one_time__",name=row.querySelector('[name="supplierName"]');name.hidden=!manual;
+   for(const [field,key] of [["supplierName","name"],["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]])row.querySelector('[name="'+field+'"]').value=v?.[key]||"";
+   if(manual)name.focus();
    return;
   }
   if(t.matches('[name="supplierName"]')){
-   const row=t.closest("[data-supplier-row]"),matches=(state.sheet?.source?.supplierDirectory||[]).filter(v=>v.categories?.includes(row?.querySelector('[name="supplierKind"]')?.value)&&v.name.toLowerCase()===t.value.trim().toLowerCase());
-   if(row){const pick=row.querySelector('[name="supplierId"]');if(matches.length===1){pick.value=matches[0].id;for(const [field,key] of [["supplierContact","contact"],["supplierPhone","phone"],["supplierEmail","email"]]){const input=row.querySelector('[name="'+field+'"]');if(!input.value)input.value=matches[0][key]||"";}}else pick.value="";}
+   // Explicit one-time entry is event-only, even when its name matches a master supplier.
+   const row=t.closest("[data-supplier-row]");if(row){const pick=row.querySelector('[name="supplierId"]');if(!t.hidden)pick.value="__one_time__";}
    return;
   }
   if(t.matches('[name="eventType"]')){
