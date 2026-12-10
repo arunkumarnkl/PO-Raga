@@ -52,7 +52,6 @@ export function mountPortfolioUI({call,$,say,getProfile=()=>null}){
    const dueLabel=(selected==="__custom__"?input("dueLabel").value:selected).trim();
    const ownerRole=input("ownerRole").value,reviewerRole=input("reviewerRole").value;
    if(!dueLabel)return fail(new Error("Choose a target or enter a custom target before saving."));
-   if(ownerRole===reviewerRole)return fail(new Error("Owner and Reviewer must be different roles."));
    const payload={taskKey:r.taskKey,ownerRole,reviewerRole,dueLabel,requirement:input("requirement").value,enabled:input("enabled").checked,expectedRevision:r.revision};
    b.disabled=true;try{
     const result=await call("/api/portfolio/config","POST",payload);
