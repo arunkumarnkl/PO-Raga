@@ -48,7 +48,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
  }
  function syncSettingsSave(){
   const section=sections.find(x=>x.key===loadedKey);
-  let valid=false;try{const value=JSON.parse(settingsJson.value);valid=!!value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length>0;}catch{}
+  let valid=false;try{const value=JSON.parse(settingsJson.value);valid=!!value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length>0&&validOriginalSettings(loadedKey,value);}catch{}
   $("admin-menu-settings-save").disabled=!settingsReady||settingsBusy||!section?.canEdit||!valid||settingsSelect.value!==loadedKey;
  }
  // Option vocabularies transcribed from Menustudio/security/review-only-security-worker.js.
@@ -61,12 +61,22 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
  const printOptions={dinnerPlated:["half-a4","a4"],dinnerCanape:["canape-grid","a8-grid","a6-grid"],selectivePlated:["half-a4","a4"],selectiveBuffet:["a4","half-a4"],dinnerBuffet:["a4","half-a4"],liveStation:["a4-live","a4"],a4Companions:["a8-grid","canape-grid","foldtags-grid","a6-grid"]};
  const originalSections=[["meal-defaults","Print Rules · Meal defaults"],["a4-text-fit","Print Rules · A4 text fit"],["choices","Print Rules · Shared options"],["printing-rules","Print Rules · Dish routing"],["client-formats","Print Rules · Client formats"],["workspace-mode","Workspace"],["dietary-logo-rules","Dietary Logos"],["branding","Logos"]];
  const sectionLabels=new Map(originalSections);
+ function validOriginalSettings(key,value){
+  const enabled=(part,options)=>Array.isArray(part?.enabled)&&part.enabled.length>0&&part.enabled.every(v=>options.includes(v))&&part.enabled.includes(part.default);
+  if(key==="choices")return Object.entries(choiceOptions).every(([k,opts])=>enabled(value[k],opts));
+  if(key==="meal-defaults")return Object.entries(mealOptions).every(([k,opts])=>{const m=value[k];return !!m&&opts.includes(m.service)&&(!m.enabledServices||Array.isArray(m.enabledServices)&&m.enabledServices.includes(m.service)&&m.enabledServices.every(v=>opts.includes(v)))&&Array.isArray(m.formats)&&m.formats.length>0&&m.formats.every(v=>printFormats.includes(v))&&Object.entries(m.courses||{}).every(([course,part])=>courseOptions[course]&&enabled(part,courseOptions[course]))&&Object.entries(m.categoryFormats||{}).every(([course,formats])=>categoryOptions[course]&&Array.isArray(formats)&&formats.length>0&&formats.every(v=>categoryOptions[course].includes(v)));});
+  if(key==="printing-rules")return Object.entries(printOptions).every(([k,opts])=>["dinnerCanape","a4Companions"].includes(k)?Array.isArray(value[k])&&(k!=="dinnerCanape"||value[k].length>0)&&value[k].every(v=>opts.includes(v)):opts.includes(value[k]));
+  if(key==="client-formats"&&Array.isArray(value.formats))return value.formats.length>0&&value.formats.every(v=>["a4","a6-grid","a4-live","half-a4"].includes(v));
+  if(key==="a4-text-fit")return ["shrink","largest"].includes(value.buffet)&&["shrink","largest"].includes(value.live)&&[110,120,130,140,150].includes(Number(value.cap));
+  if(key==="workspace-mode")return ["current","wizard","board"].includes(value.mode);
+  return true;
+ }
  function renderOriginalControls(host,data,editable,key){
   const clone=structuredClone(data),label=v=>formatLabels[v]||String(v).replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,c=>c.toUpperCase());
   const sync=()=>{settingsJson.value=JSON.stringify(clone,null,2);syncSettingsSave();};
   const group=(parent,title)=>{const f=el("fieldset");f.className="ms-setting-group";f.append(el("legend",title));parent.append(f);return f;};
   const select=(parent,title,options,value,change)=>{const l=el("label",title),s=el("select");for(const v of [...new Set([...options,...(value==null?[]:[value])])])s.append(new Option(label(v),v));s.value=String(value??"");s.disabled=!editable;s.onchange=()=>{change(s.value);sync();};l.append(s);parent.append(l);return s;};
-  const checks=(parent,title,options,values,change)=>{const f=group(parent,title),selected=new Set(values||[]);for(const v of [...new Set([...options,...selected])]){const l=el("label"),box=el("input");box.type="checkbox";box.checked=selected.has(v);box.disabled=!editable;box.onchange=()=>{if(box.checked)selected.add(v);else selected.delete(v);change([...selected]);sync();};l.append(box,document.createTextNode(" "+label(v)));f.append(l);}return f;};
+  const checks=(parent,title,options,values,change)=>{const f=group(parent,title),selected=new Set(values||[]);for(const v of [...new Set([...options,...selected])]){const l=el("label"),box=el("input");box.type="checkbox";box.value=v;box.checked=selected.has(v);box.disabled=!editable;box.onchange=()=>{if(box.checked)selected.add(v);else selected.delete(v);change([...selected]);sync();};l.append(box,document.createTextNode(" "+label(v)));f.append(l);}return f;};
   if(key==="choices"){
    for(const [name,options] of Object.entries(choiceOptions)){const part=clone[name];if(!part||!Array.isArray(part.enabled))continue;const f=group(host,label(name));checks(f,"Enabled options",options,part.enabled,v=>{part.enabled=v;});select(f,"Default choice",options,part.default,v=>{part.default=v;});}return true;
   }
@@ -77,7 +87,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
     select(f,"Default service",mealOptions[name],m.service,v=>{m.service=v;m.group=["Plated Service","Buffet-Selective"].includes(v)?"course":"single";});
     checks(f,"Print formats",printFormats,m.formats,v=>{m.formats=v;});
     for(const [course,options] of Object.entries(courseOptions)){const part=m.courses?.[course];if(!part)continue;const g=group(f,course);checks(g,"Allowed service styles",options,part.enabled,v=>{part.enabled=v;});select(g,"Default service",options,part.default,v=>{part.default=v;});}
-    const categories=el("details");categories.append(el("summary","Category-wise print defaults"));f.append(categories);for(const [course,options] of Object.entries(categoryOptions)){const g=group(categories,course),toggle=el("input");toggle.type="checkbox";toggle.checked=Array.isArray(m.categoryFormats?.[course]);toggle.disabled=!editable;const l=el("label");l.append(toggle,document.createTextNode(" Override automatic defaults"));g.append(l);const controls=checks(g,"Formats",options,m.categoryFormats?.[course]||[],v=>{m.categoryFormats??={};if(toggle.checked)m.categoryFormats[course]=v;});controls.hidden=!toggle.checked;toggle.onchange=()=>{m.categoryFormats??={};if(toggle.checked)m.categoryFormats[course]=[...controls.querySelectorAll("input")].flatMap((n,i)=>n.checked?[options[i]]:[]);else delete m.categoryFormats[course];controls.hidden=!toggle.checked;sync();};}
+    const categories=el("details");categories.append(el("summary","Category-wise print defaults"));f.append(categories);for(const [course,options] of Object.entries(categoryOptions)){const g=group(categories,course),toggle=el("input");toggle.type="checkbox";toggle.checked=Array.isArray(m.categoryFormats?.[course]);toggle.disabled=!editable;const l=el("label");l.append(toggle,document.createTextNode(" Override automatic defaults"));g.append(l);const controls=checks(g,"Formats",options,m.categoryFormats?.[course]||[],v=>{m.categoryFormats??={};if(toggle.checked)m.categoryFormats[course]=v;});controls.hidden=!toggle.checked;toggle.onchange=()=>{m.categoryFormats??={};if(toggle.checked)m.categoryFormats[course]=[...controls.querySelectorAll("input")].flatMap(n=>n.checked?[n.value]:[]);else delete m.categoryFormats[course];controls.hidden=!toggle.checked;sync();};}
    }const show=()=>{for(const [name,f] of panels)f.hidden=name!==picker.value;};picker.onchange=show;show();return true;
   }
   if(key==="printing-rules"){
@@ -99,7 +109,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
   if(!data||typeof data!=="object"||Array.isArray(data)||!Object.keys(data).length){
    const empty=el("p","No stored configuration. Import the verified original section using the advanced editor below. No defaults have been invented or applied.");empty.className="po-hint ms-setting-empty";host.append(empty);return;
   }
-  if(renderOriginalControls(host,data,editable,settingsSelect.value))return;
+  if(renderOriginalControls(host,data,editable,settingsSelect.value)){if(!host.querySelector("input,select"))host.append(el("p","The stored section does not match the original control schema. Review its existing configuration before editing."));return;}
   const format=key=>String(key).replace(/([A-Z])/g," $1").replace(/[-_]/g," ").replace(/^./,c=>c.toUpperCase());
   function draw(parent,obj,path=[]){
    for(const [key,value] of Object.entries(obj)){
