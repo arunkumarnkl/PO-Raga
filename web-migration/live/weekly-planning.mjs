@@ -15,7 +15,7 @@ import {staffingSheetSummary} from "./public/staffing-summary.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
 import {eventSheetConflicts,eventSheetConflictSummary,eventNumberInUse} from "./event-sheet-lifecycle.mjs";
-import {isWarehouseBlueRoute,cleanCCLGRules,cleanOrder,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility} from "./public/cclg-engine.mjs";
+import {isWarehouseBlueRoute,cleanCCLGRules,cleanOrder,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility,unavailableVenueRoutes} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute,notifyPlanningAmendments,changedPlanningMailKinds} from "./planning-mail.mjs";
 import {can} from "./public/permissions.mjs";
@@ -233,6 +233,11 @@ function cclgRouteOptions(masters,locations){
 function updateCCLGRouting(event,old,masters,locations,key="cclg"){
  const order=event[key],prev=old?.[key];
  if(!order)return;
+ if(order.finalised&&JSON.stringify(order)!==JSON.stringify(prev)){
+  const venue=masters.venues?.find(v=>v.id===event.venueId);
+  const conflicts=unavailableVenueRoutes(event,order,venue,E.hallVenue,masters.cclgRules||{});
+  if(conflicts.length)bad("Venue availability marked N: "+conflicts.join(", ")+". Review the order route.");
+ }
  const options=cclgRouteOptions(masters,locations);
  const service=({linen:"LINEN",furniture:"FURNITURE",ice:"ICE"})[key]||"CCLG";
  const suppliers=(masters.suppliers||[]).filter(v=>{const types=v.routing??v.types??[v.type];return types.includes(service)||service==="LINEN"&&types.includes("CCLG");}).map(v=>v.name);
@@ -445,7 +450,7 @@ function cleanState(raw,prior,masters,admin){
   if(!venueAssignmentAllowed(prior,ev.venueId,old,ev.date))bad("VENUE_ARCHIVED");
   for(const key of ["cclg","linen","furniture","ice"]){
    if(!admin){if(old?.[key])ev[key]=old[key];else delete ev[key];}
-   else if(y[key])updateCCLGRouting(ev,old,masters,statusMasters.locations,key);
+   else if(y[key])updateCCLGRouting(ev,old,{...masters,venues:statusMasters.venues,cclgRules:prior.cclgRules},statusMasters.locations,key);
   }
   if(!admin&&old&&old.planId!==ev.planId)bad("Only the Operations Manager can move an existing event.");
   return ev;
