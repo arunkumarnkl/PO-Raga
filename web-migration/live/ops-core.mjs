@@ -33,7 +33,7 @@ import {venueSharingEnabled,readVenueGrant,venueGrantManagementView,validVenueGr
 import {venueReviewSnapshot,readVenueRecipient,venueRecipientView,saveVenueRecipient,revokeVenueRecipient} from "./venue-handover-recipient.mjs";
 import {venueExternalPreviewDocument} from "./venue-external-handover.mjs";
 import {mergeSection,sectionModels,readSectionRows,progressForEvent,departmentScope} from "./event-section-progress.mjs";
-import {projectSharedTimings} from "./event-timing-model.mjs";
+import {projectSharedTimings,operationalTimingIssues} from "./event-timing-model.mjs";
 import {saveDraftMealTiming} from "./event-timing-save.mjs";
 import {prepareItineraryMenuSync,prepareWholeSheetItinerarySync,itineraryMenuWrite} from "./itinerary-menu-sync.mjs";
 import {pendingTimingAlerts,recordTimingReview} from "./timing-revision-alerts.mjs";
@@ -889,6 +889,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const event=visible[0];if(!canPlannerEdit(session,access,event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request),sheet=maps.sheets.get(id);
   if(!sheet||x?.expectedRevision!==sheet.revision)return fail("SAVE_SECTION_FIRST_OR_REVISION_CONFLICT",409);
+  if(sheet.status!=="Final"){const issues=operationalTimingIssues(event,JSON.parse(sheet.payload||"{}"));if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
   const section=(await sectionModels(event,sheet,maps.drafts.get(id),maps.releases.filter(r=>r.event_id===id))).find(s=>s.id===x.section);
   // One explicit release action covers all meal/general units. Keep the
   // individual fingerprints and the existing preliminary/final approval rules.
@@ -1537,6 +1538,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
   const approving=x.plannerApproved===true||x.clientApproved===true;
+  if(approving){const issues=operationalTimingIssues(found.event,x.data);if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
   if(x.sectionSave!==undefined&&prev&&!revised)return reply({ok:true,revision:prev.revision,status:prev.status});
   const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
   const acceptance=validateClientAcceptance({approved:x.clientApproved===true,previous:prev,revised,evidence:clientEvidence,canEdit:canPlannerEdit(session,access,found.event)});
