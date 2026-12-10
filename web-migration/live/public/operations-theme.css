@@ -2050,3 +2050,28 @@ body.ops-unified #workspace #ops-event-workspace
   align-self:stretch!important;
   box-sizing:border-box!important;
 }
+
+/* Auto-hide module and Event Sheet ribbons. Expansion overlays the document;
+   pinning deliberately reserves space. The mobile module bar stays unchanged. */
+.ops-ribbon-pin{display:none}
+@media screen and (min-width:741px){
+ body.ops-unified #workspace{padding-left:42px}
+ body.ops-unified #workspace:has(>.ops-sidebar[data-ribbon-pinned]){padding-left:var(--ops-nav-width)}
+ body.ops-unified #workspace>.ops-sidebar{width:var(--ops-nav-width);overflow:hidden}
+ body.ops-unified #workspace>.ops-sidebar>.ops-ribbon-pin{display:block;width:100%;min-height:34px;padding:4px;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--ui-border,#aaa);white-space:nowrap;text-align:left}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within){width:42px}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) :is(.ops-brand,.ops-sidebar-footer,.ops-ribbon-pin span){display:none}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) .ops-side-nav{padding:3px}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) .ops-side-nav button{font-size:0!important;gap:0;padding:4px;min-height:34px;justify-content:center}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) .ops-side-nav .ops-icon{font-size:18px!important;min-width:18px}
+}
+@media screen and (min-width:1025px){
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell:not([data-document-view=overview]){grid-template-columns:38px minmax(0,1fr)}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell:has(>.ops-event-fixed-nav[data-ribbon-pinned]){grid-template-columns:minmax(190px,21%) minmax(0,1fr)}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell>.ops-event-fixed-nav{width:clamp(210px,22vw,300px);max-width:none;z-index:40;box-shadow:4px 3px 10px #0002}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell>.ops-event-fixed-nav[data-ribbon-pinned]{width:100%;box-shadow:none}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav>.ops-ribbon-pin{display:block;min-height:30px!important;padding:4px!important;white-space:nowrap}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav:not([data-ribbon-pinned]):not(:hover):not(:focus-within){width:38px;overflow:hidden;box-shadow:none}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav:not([data-ribbon-pinned]):not(:hover):not(:focus-within)>:not(.ops-ribbon-pin),body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav:not([data-ribbon-pinned]):not(:hover):not(:focus-within)>.ops-ribbon-pin span{display:none!important}
+}
+@media print{.ops-ribbon-pin{display:none!important}}
