@@ -406,6 +406,11 @@ function cleanStaffDirectory(x,prior){
   return {...retain("agency",t,old),managerProfiles:t.managerProfiles.map(m=>retain("manager",m,(old?.managerProfiles||[]).find(x=>x.id===m.id)))};
  })};
 }
+function cleanVenueProfile(r,fields){return {
+  hire:select(r.hire,E.HIRE),band:select(r.band,["","Regular","Premium"]),halls:array(r.halls,30).map(s=>txt(s,65)).filter(Boolean),
+  hallProfiles:unique(array(r.hallProfiles,30).map(h=>({name:txt(h.name,65)||bad(),hire:select(h.hire,E.HIRE),band:select(h.band,["","Regular","Premium"]),facilities:Object.fromEntries(fields.filter(f=>Object.hasOwn(h.facilities||{},f)).map(f=>[f,{status:select(h.facilities[f].status,E.FACILITY_STATES,"Unknown")}]))})),h=>M.norm(h.name)),
+  facilities:Object.fromEntries(fields.flatMap(f=>r.facilities&&Object.hasOwn(r.facilities,f)?[[f,{status:select(r.facilities[f].status,E.FACILITY_STATES),amount:r.facilities[f].amount===""||r.facilities[f].amount==null?"":q(r.facilities[f].amount)}]]:[]))
+ };}
 function cleanState(raw,prior,masters,admin){
  const x=dict(raw),before=new Map(prior.events.map(v=>[v.id,v]));
  const plans=admin?unique(array(x.plans,270).map(p=>{
@@ -440,11 +445,7 @@ function cleanState(raw,prior,masters,admin){
  if(!admin&&!masters.allowEventDelete&&prior.events.some(e=>!events.some(n=>n.id===e.id)))bad("Only the Operations Manager can remove an event.");
  unique(events.filter(e=>e.manualNo&&e.no),e=>e.date+"|"+e.no.toLowerCase());
  const fields=admin?[...new Set([...baseFields,...array(x.fields,55).map(s=>txt(s,48)).filter(s=>s&&!["__proto__","prototype","constructor"].includes(s))])]:prior.fields;
- const profiles=admin?Object.fromEntries(Object.entries(dict(x.venueProfiles)).filter(([k])=>venueIds.has(k)).map(([k,r])=>[k,{
-  hire:select(r.hire,E.HIRE),band:select(r.band,["","Regular","Premium"]),halls:array(r.halls,30).map(s=>txt(s,65)).filter(Boolean),
-  hallProfiles:unique(array(r.hallProfiles,30).map(h=>({name:txt(h.name,65)||bad(),hire:select(h.hire,E.HIRE),band:select(h.band,["","Regular","Premium"]),facilities:Object.fromEntries(fields.filter(f=>Object.hasOwn(h.facilities||{},f)).map(f=>[f,{status:select(h.facilities[f].status,E.FACILITY_STATES,"Unknown")}]))})),h=>M.norm(h.name)),
-  facilities:Object.fromEntries(fields.flatMap(f=>r.facilities&&Object.hasOwn(r.facilities,f)?[[f,{status:select(r.facilities[f].status,E.FACILITY_STATES),amount:r.facilities[f].amount===""||r.facilities[f].amount==null?"":q(r.facilities[f].amount)}]]:[]))
- }])):prior.venueProfiles;
+ const profiles=admin?Object.fromEntries(Object.entries(dict(x.venueProfiles)).filter(([k])=>venueIds.has(k)).map(([k,r])=>[k,cleanVenueProfile(r,fields)])):prior.venueProfiles;
  const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
  const {staffRecords,teams}=admin?cleanStaffDirectory(x,prior):prior;
  const suppliers=admin?unique(array(x.suppliers,500).map(r=>{const types=[...new Set(array(r.types, M.TYPES.length).map(v=>select(v,M.TYPES)))];const type=select(r.type,M.TYPES,types[0]||M.TYPES[0]);return {id:key(r.id),name:txt(r.name,150)||bad(),type,types:types.length?types:[type]};})):prior.suppliers;
@@ -1451,6 +1452,55 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   const next={...rec.data,cclgRules:rules};
   const [write]=await db.batch([stateWrite(db,rec,JSON.stringify(next),session.id),db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","cclg-formulas","master","updated",JSON.stringify({before:rec.data.cclgRules||{},after:rules}),session.id)]);
   return write.meta?.changes?json({ok:true,revision:rec.revision+1,rules}):fail("PLANNING_REVISION_CONFLICT",409);
+ }
+ if(u.pathname==="/api/planning/venue-profiles"){
+  if(!["OPM","Planner"].includes(access.role)||!can(session,"venueProfiles"))return fail("ROLE_FORBIDDEN",403);
+  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
+  const allVenues=[...masters.venues,...(rec.data.temporaryVenues||[]).filter(v=>v.registered===true)];
+  const fields=[...new Set([...baseFields,...(rec.data.fields||[])])];
+  const response=(data,revision)=>json({ok:true,revision,fields,hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,venues:[...masters.venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)].map(v=>pickVenue(v,data)),canAdd:can(session,"venueProfiles","add"),canEdit:can(session,"venueProfiles","edit")});
+  if(method==="GET")return response(rec.data,rec.revision);
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const input=await request.json().catch(()=>null);
+  if(!input||!["add","edit"].includes(input.action)||!can(session,"venueProfiles",input.action))return fail("ROLE_FORBIDDEN",403);
+  if(input.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+  try{
+   const next=structuredClone(rec.data);
+   let venue=allVenues.find(v=>v.id===input.venueId);
+   if(input.action==="add"){
+    const name=txt(input.name,150);
+    if(!name)bad("Enter a venue name.");
+    const match=findVenueRegistration([...masters.venues,...(next.temporaryVenues||[])],"",name);
+    if(match.error||match.venue)bad("Venue already exists or needs duplicate review.");
+    if((next.temporaryVenues||[]).length>=1300)bad("TOO_MANY_TEMPORARY_VENUES");
+    venue={id:"temp-"+crypto.randomUUID(),name,halls:[],hire:"",temporary:true,registered:true,facilities:{}};
+    next.temporaryVenues=[...(next.temporaryVenues||[]),venue];
+   }else if(!venue||venueArchived(next,venue.id))return fail("VENUE_NOT_AVAILABLE",404);
+   if(!input.profile||typeof input.profile!=="object"||Array.isArray(input.profile))bad("Enter a venue profile.");
+   const profile=cleanVenueProfile(input.profile,fields);
+   if(profile.hire==="Dry Hire")for(const f of fields.filter(isCCLGCoveredFacility))profile.facilities[f]={status:"Not provided",amount:""};
+   next.venueProfiles={...next.venueProfiles,[venue.id]:profile};
+   const affected=(next.events||[]).filter(e=>e.venueId===venue.id),refreshed=[],review=[];
+   if(affected.length){
+    const lockSQL="SELECT event_id FROM ops_event_sheet WHERE status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL UNION SELECT event_id FROM ops_event_section_release WHERE state='released' UNION SELECT planning_event_id AS event_id FROM ms_events WHERE status='approved'";
+    const locked=new Set(((await db.prepare(lockSQL).all()).results||[]).map(r=>r.event_id)),linked=await links(db,affected);
+    const oldView={...rec.data,venues:[...masters.venues,...(rec.data.temporaryVenues||[])].map(v=>pickVenue(v,rec.data))};
+    const newView={...next,venues:[...masters.venues,...(next.temporaryVenues||[])].map(v=>pickVenue(v,next))};
+    const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    next.events=next.events.map(e=>{
+     if(e.venueId!==venue.id)return e;
+     const old=rec.data.events.find(x=>x.id===e.id);
+     const result=refreshVenueBookingDefaults(old,e,{today,locked:locked.has(e.id),linked:linked.has(e.id),oldDefault:k=>M.bookingDefault(oldView,old,k),newDefault:k=>M.bookingDefault(newView,e,k)});
+     if(result.changes.length)refreshed.push(e.id);
+     review.push({eventId:e.id,reason:result.reason,changes:result.changes});
+     return result.event;
+    });
+   }
+   const payload=JSON.stringify(next),write=refreshed.length?db.prepare("UPDATE weekly_planning_state SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM (SELECT event_id FROM ops_event_sheet WHERE status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL UNION SELECT event_id FROM ops_event_section_release WHERE state='released' UNION SELECT planning_event_id AS event_id FROM ms_events WHERE status='approved' UNION SELECT event_id FROM weekly_planning_po_links) locks WHERE locks.event_id IN (SELECT value FROM json_each(?)))").bind(payload,session.id,rec.revision,JSON.stringify(refreshed)):stateWrite(db,rec,payload,session.id);
+   const [saved]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","venue-master",venue.id,input.action==="add"?"registered":"profile-updated",JSON.stringify({before:rec.data.venueProfiles?.[venue.id]||null,after:profile,review}),session.id)]);
+   if(!saved.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
+   return response(next,rec.revision+1);
+  }catch(e){return json({ok:false,error:"INVALID_INPUT",message:String(e.message||"Invalid venue profile.")},422);}
  }
  if(u.pathname==="/api/planning/venue-archive"){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
