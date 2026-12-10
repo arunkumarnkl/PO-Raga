@@ -61,6 +61,9 @@ const $=id=>document.getElementById(id);
   scan(root);new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)scan(node);}).observe(root,{childList:true,subtree:true});
  }
  installWorkspaceHelp($('workspace'));
+const modulePin=$("ops-module-pin"),moduleRibbon=$("ops-sidebar");
+modulePin.onclick=()=>{const pinned=moduleRibbon.toggleAttribute("data-ribbon-pinned");modulePin.setAttribute("aria-pressed",String(pinned));modulePin.setAttribute("aria-label",pinned?"Auto-hide module ribbon":"Keep module ribbon expanded");modulePin.querySelector("span").textContent=pinned?"Auto-hide":"Pin modules";};
+moduleRibbon.addEventListener("click",e=>{if(e.detail>0)e.target.closest("button")?.blur();});
 
 let signedIn=null,companyLogo=null,logoVersion=0;
 let cachedRecipes=null;
