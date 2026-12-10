@@ -43,17 +43,37 @@ export function approvedSummaryLinks(result,revision,eventId,origin){
  const base="/api/ops/menu-summary-export/"+encodeURIComponent(eventId)+"/",query="?sheetRevision="+revision+"&amp;menuRevision="+result.revision;
  return '<div class="ops-work-actions"><a class="secondary" target="_blank" rel="noopener noreferrer" href="'+base+'html'+query+'">Print / Save PDF — approved summary</a><a class="secondary" href="'+base+'docx'+query+'">Download Word — approved summary</a></div><p class="ops-work-note">Approved Event Sheet handover only.</p>';
 }
-export function eventMenuSummaryMarkup(result,revision,eventId="",origin=globalThis.location?.origin){
+export function eventMenuSummaryMarkup(result,revision,eventId="",origin=globalThis.location?.origin,{reference=false}={}){
  const x=eventMenuSummary(result,revision);
  if(!['draft','preview'].includes(x.state))return '<p class="ops-work-note">'+esc(messages[x.state])+'</p>';
  const locked=result.locked===true;
  const heading=x.state==='preview'?'Current Event Sheet menu · source preview':locked?(result.approvalStatus==='Final'?'Final Event Sheet · menu revision ':'Locked for combined approval · menu revision '):'Current menu · revision ';
  const notice=x.state==='preview'?'DRAFT SOURCE PREVIEW — declarations come from the current matched dish master. Save and review the menu before approval or service.'+(result.olderMenuRevision?' An older saved designer draft has been retained.':''):locked?(result.approvalStatus==='Final'?'Both approvals recorded on this menu snapshot. Verify ingredients and cross-contact before service.':'Menu snapshot locked while approvals are being collected. Not released to Kitchen or printing.'):result.pendingMaterial?'Current menu changes pending approval. Previous approved handover remains unchanged.':'Current menu — printable; service handover approval is separate.';
  let html='<div class="ops-inline-menu-head"><strong>'+heading+(x.state==='preview'?'':x.revision)+'</strong><span>Event Sheet revision '+x.sourceRevision+' · '+x.count+' dishes</span></div><p class="ops-work-note">'+notice+' An empty declaration is not confirmation that a dish is allergen-free.</p>';
+ if(reference)return html+referenceMenuColumns(x.meals)+approvedSummaryLinks(result,revision,eventId,origin);
  for(const m of x.meals){
   html+='<section class="ops-inline-menu-meal"><h4>'+esc(m.name)+' · '+esc(m.service)+(m.time?' · '+esc(m.time):'')+'</h4><div class="ops-inline-menu-grid">';
   for(const d of m.dishes)html+='<article class="ops-inline-menu-dish"><strong>'+esc(d.name)+'</strong><small>'+esc([d.course,d.service,d.time].filter(Boolean).join(' · '))+'</small><span>'+esc(d.dietary)+'</span><span class="ops-menu-declared">Declared: '+display(d.declared)+'</span><span class="ops-menu-may">May contain: '+display(d.may)+'</span></article>';
   html+='</div><div class="ops-inline-meal-total"><strong>Meal-wise consolidated declarations</strong><span class="ops-menu-declared">Declared: '+display(m.declared)+'</span><span class="ops-menu-may">May contain: '+display(m.may)+'</span>'+(m.unrecordedDeclared||m.unrecordedMay?'<small>Review empty declarations: '+m.unrecordedDeclared+' dish(es) declared; '+m.unrecordedMay+' dish(es) may contain.</small>':'')+'</div></section>';
  }
  return html+approvedSummaryLinks(result,revision,eventId,origin);
+}
+
+/* Shared Event Sheet print/screen projection. Group only recognised meal/course
+   names; all other meals and courses remain visible in their own rows. */
+export function referenceMenuColumns(meals){
+ const norm=v=>String(v||"").trim().toLowerCase();
+ const dish=d=>'<div class="reference-menu-dish"><strong>'+esc(d.name)+'</strong><small>'+esc([d.service,d.time,d.dietary].filter(Boolean).join(' · '))+'</small><span class="ops-menu-declared">Declared: '+display(d.declared)+'</span><span class="ops-menu-may">May contain: '+display(d.may)+'</span></div>';
+ const courseGroups=items=>{const groups=new Map();for(const d of items){if(!groups.has(d.course))groups.set(d.course,[]);groups.get(d.course).push(d);}return [...groups].map(([name,ds])=>'<h5>'+esc(name)+'</h5>'+ds.map(dish).join('')).join('');};
+ const cell=(title,body)=>'<div class="reference-menu-column"><h4>'+esc(title)+'</h4>'+body+'</div>';
+ const row=(columns,n)=>columns.length?'<div class="reference-menu-row" data-menu-columns="'+Math.min(n,columns.length)+'">'+columns.join('')+'</div>':'';
+ const mealLabel=m=>[m.name,m.time,m.service].filter(Boolean).join(' · ');
+ const day=meals.filter(m=>['breakfast','lunch'].includes(norm(m.name))).sort((a,b)=>norm(a.name)==='breakfast'?-1:norm(b.name)==='breakfast'?1:0);
+ const evening=meals.filter(m=>['reception','dinner','canapés','canapes'].includes(norm(m.name)));
+ const other=meals.filter(m=>!day.includes(m)&&!evening.includes(m));
+ const bucket=d=>/canap[eé]|live station|^station/i.test(d.course)?0:/dessert|sweet course/i.test(d.course)?2:/main course|^main$|general \/ buffet/i.test(d.course)?1:3;
+ const categories=['Canapés / Live stations','Main course','Dessert','Other courses'];
+ const columns=categories.map((name,i)=>{const body=evening.map(m=>{const ds=m.dishes.filter(d=>{const k=bucket(d);return k===3&&/^(reception|canap[eé]s)$/i.test(m.name)?0===i:k===i;});return ds.length?'<h5 class="reference-meal-label">'+esc(mealLabel(m))+'</h5>'+courseGroups(ds):'';}).join('');return body?cell(name,body):'';});
+ const totals=meals.map(m=>'<div class="ops-inline-meal-total"><strong>'+esc(m.name)+' · Meal-wise consolidated declarations</strong><span class="ops-menu-declared">Declared: '+display(m.declared)+'</span><span class="ops-menu-may">May contain: '+display(m.may)+'</span>'+(m.unrecordedDeclared||m.unrecordedMay?'<small>Review empty declarations: '+m.unrecordedDeclared+' dish(es) declared; '+m.unrecordedMay+' dish(es) may contain.</small>':'')+'</div>').join('');
+ return '<div class="reference-menu-document">'+row(day.map(m=>cell(mealLabel(m),courseGroups(m.dishes))),2)+row(columns.slice(0,3).filter(Boolean),3)+row(columns.slice(3).filter(Boolean),1)+other.map(m=>row([cell(mealLabel(m),courseGroups(m.dishes))],1)).join('')+totals+'</div>';
 }
