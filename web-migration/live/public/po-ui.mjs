@@ -1,4 +1,4 @@
-import {manualPOText,manualWhatsAppControls} from "./whatsapp-contact.mjs";
+import {manualPOText,manualWhatsAppControls,renderManualTemplate} from "./whatsapp-contact.mjs";
 import {halfHourChoices,roundShiftClock} from "./staffing-summary.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {renderPackagePicker} from "./drinks-package-ui.mjs";
@@ -959,7 +959,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     if(!details.deliveryDate||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(details.deliveryTime)||details.deliveryAddress.trim().length<8||details.deliveryContact.trim().length<2)return exportStatus("Enter the delivery date, time, full address and contact before preparing the WhatsApp message.",true);
     const dialog=el("dialog");dialog.className="po-mail-review";dialog.setAttribute("aria-label","Review WhatsApp purchase order");
     const close=el("button","Close");close.type="button";close.onclick=()=>dialog.close();
-    dialog.append(el("h2","Manual WhatsApp · "+vendor.name),manualWhatsAppControls(document,{body:manualPOText(previewData,details),number:vendor.whatsapp}),close);
+    dialog.append(el("h2","Manual WhatsApp · "+vendor.name),manualWhatsAppControls(document,{body:renderManualTemplate(info.manualTemplate,manualPOText(previewData,details)),number:vendor.whatsapp}),close);
     dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
    };
    const emailNote=el("p");emailNote.className="po-hint";
