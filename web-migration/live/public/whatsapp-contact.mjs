@@ -26,3 +26,25 @@ export function whatsappAnchor(doc,number,name){
  if(!href)return null;
  const a=doc.createElement("a");a.href=href;a.target="_blank";a.rel="noopener noreferrer";a.className="whatsapp-contact-link";a.textContent="WhatsApp";a.title=number;a.setAttribute("aria-label","Open WhatsApp chat with "+name+" ("+number+")");return a;
 }
+
+/** Plain text for a saved supplier order; retain per-hall quantities and units. */
+export function manualPOText(data,details={}){
+ const fields=[["PO",data.poNumber],["Event",data.eventName],["Event reference",details.eventNumber],["Venue",data.venue],["Event date",details.eventDate],["Supplier",details.supplier],["Delivery date",details.deliveryDate],["Delivery time",details.deliveryTime],["Delivery address",details.deliveryAddress],["Contact",details.deliveryContact]];
+ const lines=["SUPPLIER PURCHASE ORDER",...fields.filter(([,v])=>String(v??"").trim()).map(([k,v])=>k+": "+v),""];
+ for(const item of data.items||[]){
+  const locations=data.locations||[];
+  const quantities=locations.length?locations.map((label,i)=>[label,item.locationQuantities?.[i]]).filter(([,q])=>Number(q)>0).map(([label,q])=>label+": "+q+(item.unit?" "+item.unit:"")).join(" · "):String(item.quantity??0)+(item.unit?" "+item.unit:"");
+  if(quantities)lines.push(item.item+" — "+quantities);
+ }
+ return [...lines,"","Please confirm receipt and availability."].join("\n");
+}
+/** Manual copy/open only; never submit or mark sent. */
+export function manualWhatsAppControls(doc,{subject="",body,number=""}){
+ const panel=doc.createElement("div");panel.className="po-live-actions";
+ const text=doc.createElement("textarea");text.readOnly=true;text.rows=5;text.value=[subject,body].filter(Boolean).join("\n\n");text.setAttribute("aria-label","WhatsApp message");text.style.width="100%";
+ const copy=doc.createElement("button");copy.type="button";copy.className="secondary";copy.textContent="Copy WhatsApp message";
+ const note=doc.createElement("p");note.setAttribute("role","status");note.textContent="Review recipient and message, then paste and send manually. Copying does not mark the message as sent.";
+ copy.onclick=async()=>{try{await doc.defaultView.navigator.clipboard.writeText(text.value);note.textContent="Copied. Paste into the correct WhatsApp conversation and send manually.";}catch{ text.focus();text.select();note.textContent="Clipboard unavailable. Press Ctrl+C (or Command+C) to copy the selected text."; }};
+ const open=doc.createElement("a");open.href=whatsappLink(number)||"https://web.whatsapp.com/";open.target="_blank";open.rel="noopener noreferrer";open.className="whatsapp-contact-link";open.textContent=whatsappLink(number)?"Open recipient WhatsApp":"Open WhatsApp · choose recipient";
+ panel.append(text,copy,open,note);return panel;
+}
