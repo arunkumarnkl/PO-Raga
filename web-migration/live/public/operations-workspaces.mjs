@@ -10,7 +10,7 @@ import {recoverMenuDraft} from "./menu-saved-draft.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
-import {drinksSessionList} from "./event-seating-ui.mjs";
+import {drinksSessionList,hallSetupGroups,barServiceTable} from "./event-seating-ui.mjs";
 import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot} from "./run-sheet-model.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
@@ -693,19 +693,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select></td>'+
    '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes==="Suggested · confirm timing and scope"?"":x.notes||"")+'"></td>'+
    '<td><button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'Show':'Hide'):'×')+'</button></td></tr>');
-  // Hall-first layout. Both tables edit the same existing setup records.
-  const hallRows=halls.map(x=>({...x,hall:x.hall||origin.find(m=>m.name===x.session)?.hall||data.eventInfo?.hall||e.hall||""}));
-  for(const meal of origin){const hall=meal.hall||data.eventInfo?.hall||e.hall||"";if(meal.name&&!hallRows.some(x=>x.session===meal.name&&x.hall===hall))hallRows.push({session:meal.name,hall,generated:true});}
-  const groups=new Map();
-  for(const [i,x] of hallRows.entries()){const hall=x.hall||"Unassigned hall";if(!groups.has(hall))groups.set(hall,[]);groups.get(hall).push({...x,index:i});}
+  // Both the editable and printed Bar table use the same hall grouping.
+  const groups=hallSetupGroups(origin,halls,data.eventInfo?.hall||e.hall||"");
   const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value??"")+'">';
-  const hallMarkup=[false,true].map(bar=>'<section class="ops-hall-note-table"><h4>'+ (bar?"Bar Setup &amp; Drinks Instructions":"Setup Instructions")+'</h4>'+[...groups].map(([hall,entries])=>'<h5>'+esc(hall)+'</h5>'+entries.map((x,i)=>{
-   const meal=origin.find(m=>m.name===x.session),id=x.index;
-   const label=esc(x.session||"General / activity");
-   const summary=bar&&meal&&!entries.slice(0,i).some(r=>r.session===x.session)?'<div data-approved-drinks-session="'+esc(meal.name)+'">'+drinksSessionList([meal],data.approvedDrinksPackages)+'</div>':"";
-   const extra=bar?"":'<details><summary>More setup fields</summary><div class="ops-work-fields"><label>Activity<input name="hallActivity" maxlength="180" value="'+esc(x.activity||"")+'"></label><label>Tables<input name="hallTables" type="number" min="0" max="3000" value="'+esc(x.tables??"")+'"></label><label>Layout<input name="hallLayout" maxlength="140" value="'+esc(x.layout||"")+'"></label><label>Seating<input name="hallSeating" maxlength="140" value="'+esc(x.seating||"")+'"></label><label>Equipment<input name="hallEquipment" maxlength="200" value="'+esc(x.equipment||"")+'"></label></div></details>';
-   return '<div class="ops-hall-note-row" '+(bar?'data-bar-row="'+id+'"':'data-hall-row="'+id+'"')+'><div class="ops-hall-note-meal">'+label+'</div><div class="ops-hall-note-entry">'+(bar?summary+'<textarea name="hallStage" aria-label="Bar setup '+label+'" maxlength="140" rows="2">'+esc(x.stage||"")+'</textarea>':hidden("hallSession",x.session)+hidden("hallName",x.hall)+'<textarea name="hallNotes" aria-label="Hall setup '+label+'" maxlength="400" rows="2">'+esc(x.notes||"")+'</textarea>'+extra)+'</div></div>';
-  }).join("")).join("")+'</section>').join("");
+  const hallMarkup='<section class="ops-hall-note-table"><h4>Setup Instructions</h4>'+[...groups].map(([hall,entries])=>'<h5>'+esc(hall)+'</h5>'+entries.map(x=>{
+   const id=x.index,label=esc(x.session||"General / activity");
+   const extra='<details><summary>More setup fields</summary><div class="ops-work-fields"><label>Activity<input name="hallActivity" maxlength="180" value="'+esc(x.activity||"")+'"></label><label>Tables<input name="hallTables" type="number" min="0" max="3000" value="'+esc(x.tables??"")+'"></label><label>Layout<input name="hallLayout" maxlength="140" value="'+esc(x.layout||"")+'"></label><label>Seating<input name="hallSeating" maxlength="140" value="'+esc(x.seating||"")+'"></label><label>Equipment<input name="hallEquipment" maxlength="200" value="'+esc(x.equipment||"")+'"></label></div></details>';
+   return '<div class="ops-hall-note-row" data-hall-row="'+id+'"><div class="ops-hall-note-meal">'+label+'</div><div class="ops-hall-note-entry">'+hidden("hallSession",x.session)+hidden("hallName",x.hall)+'<textarea name="hallNotes" aria-label="Hall setup '+label+'" maxlength="400" rows="2">'+esc(x.notes||"")+'</textarea>'+extra+'</div></div>';
+  }).join("")).join("")+'</section>';
+  const barMarkup='<div class="ops-work-grid ops-bar-service-grid">'+barServiceTable(origin,groups,{editable:true,packageCell:(x,meal,primary)=>primary?'<div data-bar-package-control></div><div data-approved-drinks-session="'+esc(meal.name)+'">'+drinksSessionList([meal],data.approvedDrinksPackages)+'</div>':"",instructionCell:x=>'<textarea name="hallStage" aria-label="Bar setup '+esc(x.session||"General / activity")+'" maxlength="140" rows="2">'+esc(x.stage||"")+'</textarea>',editor:'<div data-event-package-picker></div>'})+'</div>';
   const bookingRows=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.status||"Not set")+'</td><td>'+esc(x.supplier||"Not assigned")+'</td></tr>');
   if(source.drinkSupplier||source.drinkOrder)bookingRows.push('<tr><td>Drinks PO</td><td>'+esc(source.drinkOrder||"Not set")+'</td><td>'+esc(source.drinkSupplier||"Not assigned")+'</td></tr>');
   const directory=Array.isArray(source.supplierDirectory)?source.supplierDirectory:[];
@@ -736,7 +732,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    table(["Start","End","Activity / itinerary","Hall","Team","Instructions",""],itineraryRows,"ops-event-line-table ops-itinerary-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'<label class="ops-show-hidden"><input type="checkbox" data-show-hidden-itinerary> Show hidden linked activities</label></div></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
-   '<p class="ops-work-note" data-event-help>Meal headings and hall details come from Planning. Bar package items are read-only; existing CCLG/venue routes remain unchanged.</p>'+
+   '<p class="ops-work-note" data-event-help>Meal headings and hall details come from Planning. Edit drinks packages and bar service instructions in the Bar &amp; Drinks Service table.</p>'+
    '<div class="ops-work-fields"><label class="ops-work-full">Seating and table layout instructions<textarea name="seatingNotes" rows="2" maxlength="1800">'+esc(data.seatingNotes||"")+'</textarea></label></div>'+
    '<datalist id="ops-setup-activities">'+[...new Set(itinerary.map(x=>x.activity).filter(Boolean))].map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    hallMarkup+
@@ -752,8 +748,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<label class="ops-work-full">Supplier handover notes<textarea name="supplierNotes" maxlength="1800" rows="2">'+esc(data.supplierNotes||"")+'</textarea></label></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Packages, Staffing &amp; Department Handover</summary>'+
    '<p class="ops-work-note" data-event-help>Guest counts, drink packages and staffing status are already held in Planning. Editing the notes below does not change the linked Drinks/CCLG POs or staffing calculations.</p>'+
-   '<details class="ops-approved-package-details"><summary>Approved drinks selections</summary><div data-inline-approved-drinks>'+drinksSessionList(origin,data.approvedDrinksPackages)+'</div></details>'+
-   '<div data-event-package-picker></div>'+
+   barMarkup+
    '<button type="button" data-ops-action="open-drinks-package-planner">Plan / approve drinks packages</button>'+
    '<div class="ops-work-actions"><button type="button" data-ops-action="print-event-sheet:drinks-package"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Drinks Package (A4)</button></div>'+
    staffSummary+
@@ -1245,7 +1240,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const logistics=[...form.querySelectorAll(':scope > .ops-event-logistics')];
    const getLogistics=title=>logistics.find(n=>n.querySelector('summary')?.textContent.includes(title));
    const master=form.querySelector('.ops-event-master'),masterDetails=master?.querySelector('details'),masterFields=masterDetails?.querySelector('.ops-work-fields');
-   const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal / Session & Guests','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Drinks packages & selected items','#60438b'),staff=makeBox('staffing','07 · Staffing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
+   const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal / Session & Guests','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Bar & Drinks Service','#60438b'),staff=makeBox('staffing','07 · Staffing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
    const personal=makeBox('personalisation','Event welcome note','#24527a','overview'),client=makeBox('client','Client menu selection','#21634c','overview'),tastingBox=makeBox('tasting','Food Tasting Schedule & Follow-up','#21634c','overview');
    move(info,groups.find(n=>n.querySelector('[name="eventType"]')));move(info,form.querySelector('[data-ops-couple-fields]'));move(info,masterFields);for(const n of [...(masterDetails?.querySelectorAll(":scope > .ops-event-contact-group")||[])])move(info,n);
    if(masterDetails){const table=masterDetails.querySelector('table');const tableWrap=table?.closest('.ops-table-scroll')||table;move(sessions,masterDetails.querySelector('datalist'));move(sessions,tableWrap);move(sessions,masterDetails.querySelector('.ops-work-actions'));for(const n of [...masterDetails.querySelectorAll(':scope > p')])move(sessions,n);master.remove();}
@@ -1253,7 +1248,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const flatten=(box,node)=>{if(!node)return;const body=node.querySelector('details');for(const child of [...(body?.children||[])])if(child.tagName!=='SUMMARY')move(box,child);node.remove();};
    flatten(itinerary,getLogistics('Event Overview'));flatten(setup,getLogistics('Hall Setup'));flatten(suppliers,getLogistics('Suppliers, Bookings'));
    const packageGroup=getLogistics('Packages, Staffing');
-   if(packageGroup){const group=field('packageNotes')?.closest('.ops-work-fields'),packageNote=field('packageNotes')?.closest('label');const summary=packageGroup.querySelector('[data-event-staffing-summary]');move(staff,summary);move(drinks,packageNote);if(group&&!group.children.length)group.remove();move(sessions,packageGroup.querySelector('[data-event-package-picker]'));flatten(drinks,packageGroup);}
+   if(packageGroup){const group=field('packageNotes')?.closest('.ops-work-fields'),packageNote=field('packageNotes')?.closest('label');const summary=packageGroup.querySelector('[data-event-staffing-summary]');move(staff,summary);move(drinks,packageNote);if(group&&!group.children.length)group.remove();flatten(drinks,packageGroup);}
    move(food,form.querySelector('.ops-menu-source'));
    // If the source panel could not be collapsed, retain every remaining field.
    for(const n of [...form.children])if(n.matches('section.ops-work-subpanel')){if(n.hasAttribute('data-tasting-panel')){n.querySelector('h4')?.remove();move(tastingBox,n);}else move(client,n);}
