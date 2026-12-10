@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id);
 const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-output');
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
 let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
-let hostWelcomeNote=null;
+let hostWelcomeNote=null,workingPresentation=null;
 let liveSave=false,liveTimer=null,liveFingerprint="",liveFailed=false;
 let workspaceMode='',printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false,workingPrintReady=false,clientPreview=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
@@ -658,7 +658,17 @@ const logoInput=document.createElement('input');logoInput.type='file';logoInput.
 const logoMode=document.createElement('select');for(const [value,text] of [['cloud','Save privately with event (R2)'],['local','Temporary preview only']]){const opt=document.createElement('option');opt.value=value;opt.textContent=text;logoMode.append(opt);}logoMode.setAttribute('aria-label','Logo storage');
 const removeLogo=button('Remove saved logo'),clearLocal=button('Clear temporary logo'),logoVisible=document.createElement('input');logoVisible.type='checkbox';const logoLabel=document.createElement('label');logoLabel.append(logoVisible,' Show logo on selected format');
 const logoNote=document.createElement('p');logoNote.setAttribute('role','status');logoPanel.append(logoTitle,logoMode,logoInput,logoLabel,removeLogo,clearLocal,logoNote);styleSlot.prepend(logoPanel);
-function applyLogoPreview(){if(!clientPreview&&!printStudio&&!storedLogo)return;const image=localLogo||storedLogo;state.sharedCoupleLogo=image;for(const f of Object.keys(state.designs))state.designs[f].coupleLogoUrl=image;}
+function applyLogoPreview(){
+ if(!clientPreview&&!printStudio&&!storedLogo)return;
+ const image=localLogo||storedLogo;state.sharedCoupleLogo=image;
+ for(const f of Object.keys(state.designs))state.designs[f].coupleLogoUrl=image;
+ if(workingPresentation&&!printReviewOnly){
+  if(typeof workingPresentation.company_logo==="string"){state.sharedCompanyLogo=workingPresentation.company_logo;for(const f of Object.keys(state.designs))state.designs[f].logoUrl=state.sharedCompanyLogo;}
+  if(typeof workingPresentation.feedback_qr==="string")window.ragaFeedbackQrData=workingPresentation.feedback_qr;
+  if(workingPresentation.feedback_copy&&state.designs['half-a4']){state.designs['half-a4'].feedbackTitle=workingPresentation.feedback_copy.title;state.designs['half-a4'].feedbackMessage=workingPresentation.feedback_copy.message;}
+  if(workingPresentation.dietary_logos_v1)window.RagasaanDietary?.setLogoConfig(workingPresentation.dietary_logos_v1);
+ }
+}
 function syncLogoPanel(){logoPanel.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','a4-live','half-a4'].includes(selector.value);logoVisible.checked=state.design?.showCoupleLogo===true;}
 async function optimizeLogo(file){
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8_000_000)throw Error('Choose PNG, JPG or WebP, up to 8 MB.');
@@ -917,6 +927,7 @@ if(peer&&validNonce(nonce)){
    clientPreview=envelope?.clientPreview===true;
    summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;workspace.toggleAttribute('data-menu-build-only',menuBuildOnly);draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;workingPrintReady=draftProof&&envelope?.workingPrintReady===true;document.body.classList.toggle('raga-clean-print-preview',workingPrintReady);
    if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
+   workingPresentation=printStudio&&!printReviewOnly&&!clientPreview&&envelope.presentation&&typeof envelope.presentation==='object'?envelope.presentation:null;
    artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
    const allowEmpty=menuBuildOnly&&envelope.initialEmptyDraft===true&&envelope.draftRevision===0&&!saved;
     loadDraft(validateRendererPreviewPackage(saved||envelope,{allowEmpty}),saved?.designs||{});
