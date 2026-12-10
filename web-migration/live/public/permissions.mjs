@@ -9,7 +9,7 @@ export const ROLE_DESCRIPTIONS={
 export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","Finance","Kitchen"];
 // Planner has two access profiles under one visible role. The planning-only
 // profile is capped server-side, even if a stale policy tries to grant PO access.
-export const PLANNING_ONLY_FEATURES=["planning","eventSheets","staffTiming","reports","batchAssign","batchAssignOverwrite"];
+export const PLANNING_ONLY_FEATURES=["planning","eventSheets","staffTiming","reports","batchAssign","batchAssignOverwrite","venueProfiles"];
 export const FEATURES={
  planning:{label:"Weekly Planning",description:"View, add, edit or delete planning events.",scope:"Planner access stays assignment-scoped",actions:ACTIONS},
  batchAssign:{label:"Weekly Planning · Batch Assign",description:"Preview and apply multiple allocations to selected events; existing event and departmental permissions still apply.",scope:"Assigned-event scope; approved events and locked allocations protected",actions:["view","edit"]},
@@ -29,6 +29,7 @@ export const FEATURES={
  supplierCatalogue:{label:"Supplier CCLG catalogue",description:"Manage supplier offers against existing common product SKUs.",scope:"Admin and authorised Finance; price access separately controlled",actions:["view","edit"]},
  supplierCataloguePrices:{label:"Supplier catalogue commercial rates",description:"View or edit supplier pack prices and price history.",scope:"Requires supplier catalogue access",actions:["view","edit"]},
  ingredients:{label:"Ingredients",description:"Manage ingredients, pack sizes and prices.",scope:"Shared master records",actions:["view","add","edit"]},
+ venueProfiles:{label:"Venue Profiles",description:"View, add and edit shared operational venue profiles.",scope:"Admin and Planners; no supplier master or deletion access",actions:["view","add","edit"]},
  vendors:{label:"Vendors, venues and contacts",description:"Manage supplier and event contact records.",scope:"Shared master records",actions:ACTIONS},
  prices:{label:"Supplier prices",description:"Manage supplier price records.",scope:"Shared master records",actions:["view","add","edit"]},
  formulas:{label:"Editable calculations",description:"Manage meal rules, alcohol guides and calculation settings.",scope:"Shared rules",actions:["view","add","edit"]},
@@ -48,6 +49,7 @@ export function defaults(role){
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
   role==="Kitchen"&&["kitchenDashboard","kitchenPacking","kitchenStaffing"].includes(key)?[...feature.actions]:
   role==="Finance"&&["financeStaffing","pettyCash","supplierCatalogue","supplierCataloguePrices"].includes(key)?["view","edit"]:
+  key==="venueProfiles"&&["Planner","Standard user"].includes(role)?["view","add","edit"]:
   key==="reports"&&["GM","Planner","Standard user","Finance"].includes(role)?["view"]:
   key==="eventSheets"&&["Planner","Standard user","GM"].includes(role)?role==="GM"?["view"]:["view","add","edit"]:
   ["GM","Planner","Standard user","Finance"].includes(role)&&["planning","staffTiming"].includes(key)?role==="Finance"?["view"]:key==="planning"&&role==="GM"?["view","add","edit"]:["view","edit"]:
@@ -58,6 +60,7 @@ export function defaults(role){
 export function normalizePermissions(input,role=""){
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("INVALID_PERMISSIONS");
  const out=defaults("");
+ if(!Object.hasOwn(input,"venueProfiles"))out.venueProfiles=defaults(role).venueProfiles;
  if(!Object.hasOwn(input,"planning"))out.planning=defaults(role).planning;
  if(!Object.hasOwn(input,"eventSheets"))out.eventSheets=defaults(role).eventSheets;
  if(!Object.hasOwn(input,"staffTiming"))out.staffTiming=defaults(role).staffTiming;
@@ -92,9 +95,10 @@ export function can(profile,feature,action="view"){
  if(!POLICY_ROLES.includes(role))return false;
  if(role==="Planner"&&!PLANNING_ONLY_FEATURES.includes(feature))return false;
  if(["financeStaffing","pettyCash","supplierCatalogue","supplierCataloguePrices"].includes(feature)&&!["Admin","Finance"].includes(role))return false;
+ if(feature==="venueProfiles"&&!["Admin","Planner","Standard user"].includes(role))return false;
  if(feature==="kitchenStaffing"&&!["Admin","Kitchen"].includes(role))return false;
  const matrix=profile.permissions??defaults(role);
- const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:["eventSheets","reports","batchAssign","batchAssignOverwrite"].includes(feature)?defaults(role)[feature]:[];
+ const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:["eventSheets","reports","batchAssign","batchAssignOverwrite","venueProfiles"].includes(feature)?defaults(role)[feature]:[];
  return allowed.includes("view")&&allowed.includes(action)&&(feature!=="supplierCataloguePrices"||can(profile,"supplierCatalogue",action))&&(feature!=="word"||matrix.orders?.includes("view"))&&(feature!=="kitchenStaffing"||can(profile,"kitchenDashboard"))&&(feature!=="reports"||can(profile,"planning"))&&(feature!=="batchAssign"||can(profile,"planning",action))&&(feature!=="batchAssignOverwrite"||can(profile,"batchAssign","edit"));
 }
 export const canManage=profile=>["supplierCatalogue","recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuClients","menuAdmin","accounts"].some(feature=>can(profile,feature));
