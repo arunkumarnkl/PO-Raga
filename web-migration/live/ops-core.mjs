@@ -1,4 +1,4 @@
-import {readManualStatus,recordManualStatus} from "./manual-whatsapp-status.mjs";
+import {readManualStatus,recordManualStatus,manualDocumentReview,warehouseWhatsAppText} from "./manual-whatsapp-status.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {miseEnPlaceRoute} from "./mise-en-place.mjs";
 import {vanEventBasis,cleanVanInput,vanScheduleProjection} from "./van-schedule-model.mjs";
@@ -943,6 +943,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method==="GET")return reply({ok:true,...doc,documentRevision:nextVersion,printStatus:printDocumentStatus(previous,doc),printedAt:previous?.printedAt||null});
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const x=await body(request);
+  if(["manual-review","manual-sent","manual-acknowledged"].includes(x?.action)){
+   if(x.fingerprint!==doc.fingerprint||x.sheetRevision!==sheet.revision)return fail("REVISION_CONFLICT",409);
+   const message=["Ragasaan · "+kind.charAt(0).toUpperCase()+kind.slice(1)+" Event Sheet","Event: "+(found.event.no||id),"Date: "+found.event.date,"Event revision: "+sheet.revision,"Please find the approved document attached. Please confirm receipt."].join("\n");
+   try{return reply(await manualDocumentReview(db,{kind:"event-sheet-"+kind,eventId:id,revision:doc.fingerprint,message,number:x.number,action:x.action,reviewKey:x.reviewKey},session.id));}catch(e){return fail(e.message,409);}
+  }
   if(x?.action!=="printed"||x.fingerprint!==doc.fingerprint||x.sheetRevision!==sheet.revision)return fail("REVISION_CONFLICT",409);
   const write=await db.prepare("INSERT INTO ops_event_document_prints(event_id,kind,fingerprint,sheet_revision,document_revision,printed_at,printed_by) SELECT ?,?,?,?,1,unixepoch(),? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND payload=? AND status='Final') AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(event_id,kind) DO UPDATE SET document_revision=ops_event_document_prints.document_revision+CASE WHEN ops_event_document_prints.fingerprint<>excluded.fingerprint THEN 1 ELSE 0 END,fingerprint=excluded.fingerprint,sheet_revision=excluded.sheet_revision,printed_at=excluded.printed_at,printed_by=excluded.printed_by").bind(id,kind,doc.fingerprint,sheet.revision,session.id,id,sheet.revision,sheet.payload,found.planningRevision).run();
   if(!write.meta?.changes)return fail("REVISION_CONFLICT",409);
@@ -1087,6 +1092,19 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method==="POST"){
    const x=await body(request);
    if(!obj(x))return fail("INVALID_BLUE_ACTION");
+   if(["manual-review","manual-sent","manual-acknowledged"].includes(x.action)){
+    const data=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"");
+    if(!data.ok)return reply(data,data.status||400);
+    if(!data.canEdit)return fail("ROLE_FORBIDDEN",403);
+    const selected=data.events.find(e=>e.id===x.eventId);
+    if(!selected||!await eventContext(db,session,access,selected.id,kitchen))return fail("EVENT_NOT_FOUND",404);
+    if(selected.financeWarnings?.length||selected.staleOverrides||!["Prepared","Printed"].includes(selected.dispatch))return fail("DISPATCH_REVIEW_REQUIRED",409);
+    try{
+     const message=warehouseWhatsAppText("BLUE",selected,data.rows);
+     const revision=await sha256Hex(JSON.stringify([selected.id,selected.date,selected.venue,data.rows.filter(r=>r.events?.[selected.id]).map(r=>[r.id,r.name,r.unit,r.events[selected.id]])]));
+     return reply(await manualDocumentReview(db,{kind:"warehouse-blue",eventId:selected.id,revision,message,number:x.number,action:x.action,reviewKey:x.reviewKey},session.id));
+    }catch(e){return fail(e.message,409);}
+   }
    const result=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"",x);
    return reply(result,result.status||200);
   }
