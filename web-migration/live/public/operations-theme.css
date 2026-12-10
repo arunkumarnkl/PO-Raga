@@ -1970,3 +1970,17 @@ body.ops-unified #workspace #recipe-catalogue #recipe-drinks-panel>.admin-title-
  body.ops-unified #workspace #po-live-main #po-order-table .po-row-action .po-visible-remove {display:inline-flex;align-items:center;justify-content:center;visibility:visible;max-width:100%;min-height:24px;padding:2px 5px;font-size:10px;white-space:nowrap;}
  body.ops-unified #workspace #po-live-main #po-order-table .po-row-action {overflow:visible;}
 }
+
+/* Integrated Event Sheet Bar table: matches the saved document column order. */
+body.ops-unified #workspace .ops-bar-service-grid table.bar-service-table{width:100%;table-layout:fixed;border-collapse:collapse;min-width:0}
+body.ops-unified #workspace .bar-service-table :is(th,td){vertical-align:top;overflow-wrap:anywhere;min-width:0;border:1px solid var(--ui-border,#b6ac96)}
+body.ops-unified #workspace .bar-service-table .bar-hall-heading th{background:#d5c5a0!important;color:#28241c!important;-webkit-text-fill-color:#28241c!important;text-align:left}
+body.ops-unified #workspace .bar-service-table .bar-pax{display:block;font-weight:400;font-size:11px}
+body.ops-unified #workspace .bar-service-table .dp-combined-package{display:grid;gap:3px;min-width:0}
+body.ops-unified #workspace .bar-service-table :is(select,textarea){max-width:100%!important;min-width:0!important;width:100%;box-sizing:border-box}
+body.ops-unified #workspace .bar-service-table .dp-package-status[data-package-state="approved"]{color:#176438!important;-webkit-text-fill-color:#176438!important}
+body.ops-unified #workspace .bar-service-table .dp-package-status[data-package-state="review"]{color:#806000!important;-webkit-text-fill-color:#806000!important}
+body.ops-unified #workspace .bar-service-table [data-bar-editor-row]>td{padding:6px!important}
+body.ops-unified #workspace .bar-service-table [hidden],body.ops-unified #workspace [data-supplier-row] input[hidden]{display:none!important}
+:root[data-po-theme="dark"] body.ops-unified #workspace .bar-service-table .dp-package-status[data-package-state="approved"]{color:#a3e0ad!important;-webkit-text-fill-color:#a3e0ad!important}
+:root[data-po-theme="dark"] body.ops-unified #workspace .bar-service-table .dp-package-status[data-package-state="review"]{color:#f5d284!important;-webkit-text-fill-color:#f5d284!important}
