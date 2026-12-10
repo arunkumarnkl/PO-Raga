@@ -320,17 +320,21 @@ function renderCompactMenu(){
  const page=cEl('section');page.className='lab-card-page';const grid=cEl('div');grid.className='lab-card-session-grid';grid.classList.toggle('lab-single-meal',!!compactMealFilter||visible.length===1);page.append(grid);
  for(const meal of visible){
    const native=eventSessions.find(m=>m.id===meal.id)||meal,card=cEl('section');card.className='summary-session-card lab-card-session';
+   const daytime=/^(breakfast|lunch)$/i.test(meal.name.trim());card.dataset.referenceMeal=daytime?'daytime':'wide';
    const head=cEl('div');head.className='summary-session-heading lab-card-session-head';head.append(cEl('strong',meal.name));
    const time=cInput('time',meal.name+' time',native.time);time.onchange=()=>compactTiming(meal,null,time.value);
    const styles=[['Buffet','Buffet'],['course-buffet','Course-wise buffet'],['Plated Service','Plated / mixed'],...['Bowl Food','Thali','Multi Stations','Live Station','Other',...(meal?.serviceMode==='Canapé'?['Canapé']:[])].map(v=>[v,v==='Multi Stations'?'Multi station Buffet':v==='Canapé'?'Canapé (saved menu)':v])];
    const style=cSelect(meal.name+' serving style',styles,mealStyleValue(meal));style.onchange=()=>compactStyle(meal,style.value);head.append(time,style);const count=cEl('small',eventRecords.filter(i=>i.sessionId===meal.id).length+' dishes');count.className='lab-meal-dish-count';head.append(count);card.append(head);
    const courses=builderCourses(meal).slice().sort((a,b)=>{const order=['Canapé','Live Station','Starter','Main Course','Dessert'];return (order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99);});
-   for(const course of courses){
+   const courseGrid=cEl('div');courseGrid.className='lab-reference-courses';card.append(courseGrid);
+   const groupFor=course=>{const group=cEl('div');group.className='lab-reference-course';group.dataset.course=course;courseGrid.append(group);return group;};
+   const evening=/^(dinner|reception|canap[eé]s)$/i.test(meal.name.trim());courseGrid.dataset.referenceColumns=String(evening&&courses.length>1?3:1);
+   for(const course of courses){const group=groupFor(course);
     if(course==='Live Station'){
      const stationHead=cEl('div');stationHead.className='lab-card-station-head';stationHead.append(cEl('strong','Live Stations'));
-     stationHead.append(cButton('+','Add Live Station to '+meal.name,()=>{const list=liveStationList(meal);let n=list.length+1;while(list.some(st=>st.name.toLowerCase()===('Live Station '+n).toLowerCase()))n++;compactStructure(meal,{type:'add-live-station',id:eventUid(),name:'Live Station '+n});}));card.append(stationHead);
-     for(const station of liveStationList(meal))compactGroup(card,meal,native,course,station,number);
-    }else compactGroup(card,meal,native,course,null,number);
+     stationHead.append(cButton('+','Add Live Station to '+meal.name,()=>{const list=liveStationList(meal);let n=list.length+1;while(list.some(st=>st.name.toLowerCase()===('Live Station '+n).toLowerCase()))n++;compactStructure(meal,{type:'add-live-station',id:eventUid(),name:'Live Station '+n});}));group.append(stationHead);
+     for(const station of liveStationList(meal))compactGroup(group,meal,native,course,station,number);
+    }else compactGroup(group,meal,native,course,null,number);
    }
    const declarations=eventRecords.filter(i=>i.sessionId===meal.id);
    const total=cEl('div');total.className='lab-card-declarations';total.append(cEl('strong','Meal allergen summary'),cEl('span','Declared: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.allergens||[])).join(', ')||'No entries recorded — verify')),cEl('span','May contain: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.mayContain||[])).join(', ')||'No entries recorded — verify')));card.append(total);grid.append(card);
@@ -941,6 +945,26 @@ if(peer&&validNonce(nonce)){
     saveMealButton.hidden=true;
     if(menuBuildOnly){
      document.documentElement.dataset.liveMenuEditor='yes';
+     if(!document.getElementById('lab-reference-document-style')){
+      const referenceStyle=document.createElement('style');referenceStyle.id='lab-reference-document-style';
+      referenceStyle.textContent=`
+html[data-live-menu-editor=yes] #po-raga-lab .lab-card-page{background:#fff!important;padding:4px!important}
+html[data-live-menu-editor=yes] #po-raga-lab .lab-card-session-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px!important;align-items:start}
+html[data-live-menu-editor=yes] #po-raga-lab .lab-card-session-grid.lab-single-meal{grid-template-columns:minmax(0,1fr)}
+html[data-live-menu-editor=yes] #po-raga-lab .lab-card-session[data-reference-meal=wide]{grid-column:1/-1}
+html[data-live-menu-editor=yes] #po-raga-lab .lab-card-session{background:#fff!important;color:#222!important;border:1px solid #555!important;border-radius:0!important;padding:0!important;min-width:0}
+html[data-live-menu-editor=yes] #po-raga-lab :is(.lab-card-session-head,.lab-card-course-head,.lab-card-station-head){background:#d5c5a0!important;color:#222!important;border:0!important;border-bottom:1px solid #666!important;border-radius:0!important;padding:3px 5px!important;font:700 12px/1.3 Arial,sans-serif!important;gap:4px!important;flex-wrap:wrap}
+html[data-live-menu-editor=yes] #po-raga-lab .lab-reference-courses{display:grid;grid-template-columns:minmax(0,1fr);gap:0;align-items:start}
+html[data-live-menu-editor=yes] #po-raga-lab .lab-reference-courses[data-reference-columns="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+html[data-live-menu-editor=yes] #po-raga-lab .lab-reference-course{min-width:0;border:1px solid #777}
+html[data-live-menu-editor=yes] #po-raga-lab .lab-card-course{background:#fff!important;color:#222!important;border:0!important;border-radius:0!important;margin:0!important;padding:0!important}
+html[data-live-menu-editor=yes] #po-raga-lab .lab-card-dish{background:#fff!important;color:#222!important;border-bottom:1px solid #ddd!important;padding:3px 4px!important;font-size:12px!important}
+html[data-live-menu-editor=yes] #po-raga-lab .lab-card-declarations{background:#fff!important;color:#222!important;border-top:1px solid #666!important;padding:4px!important;font-size:11px!important}
+html[data-live-menu-editor=yes] #po-raga-lab :is(.lab-card-session-head,.lab-card-course-head) :is(input,select,button){max-width:100%;min-width:0;min-height:24px!important;padding:2px 4px!important;font-size:11px!important}
+@media(max-width:680px){html[data-live-menu-editor=yes] #po-raga-lab :is(.lab-card-session-grid,.lab-reference-courses[data-reference-columns="3"]){grid-template-columns:minmax(0,1fr)}}
+`;document.head.append(referenceStyle);
+     }
+
      for(const key of ['bg','surface','soft','text','muted','border','action','action-text','input','input-text','input-border','header']){
       const value=envelope.editorPalette?.[key];if(typeof value==='string'&&(/^#[0-9a-f]{3,8}$/i.test(value)||/^rgba?\([0-9.,%\s]+\)$/.test(value)))document.documentElement.style.setProperty('--menu-'+key,value);
      }
