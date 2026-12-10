@@ -1535,12 +1535,15 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   priorEventName=e.title||"";$("po-event-no").value=e.no;$("po-date").value=e.date;$("po-venue").value=v.name;
   useVenue();
   $("po-delivery-address").value=savedAddress||v.address||matchName(options?.venues,v.name)?.address||"";
-  const suggestion=globalThis.WeeklyPlanning?.deliveryBeforeArrival(e.date,e.arrivalTime||e.firstArrival);
+  let suggestion=globalThis.WeeklyPlanning?.deliveryBeforeArrival(e.date,e.arrivalTime||e.firstArrival);
+  const access=e.operationalTimingVersion===1?e.calc?.accessTime:"",earliest=roundShiftClock(access,true);
+  const accessDate=earliest&&earliest<access?globalThis.WeeklyPlanning?.addDays(e.date,1):e.date;
+  if(earliest&&accessDate&&(!suggestion||suggestion.date<accessDate||suggestion.date===accessDate&&suggestion.time<earliest))suggestion={date:accessDate,time:earliest,accessLimited:true};
   const deliveryNote=$("po-delivery-suggestion");
   deliveryNote.hidden=!suggestion;
   if(suggestion){
    const slot=roundShiftClock(suggestion.time);
-   deliveryNote.textContent="Suggested delivery: "+suggestion.date+" at "+slot+" (at least 30 minutes before arrival).";
+   deliveryNote.textContent="Suggested delivery: "+suggestion.date+" at "+slot+(suggestion.accessLimited?" (earliest supplier access slot; review setup time).":" (at least 30 minutes before arrival).")+(earliest?" Supplier access: "+access+".":"");
    if(!deliveryTime()){setDeliveryTime(slot);$("po-delivery-date").value=suggestion.date;}
   }
   $("po-export-date").value=value("po-delivery-date")||e.date;
