@@ -39,7 +39,7 @@ export async function clientDrinksModel(db,eventId,sessions){
  const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
  const requests=requestItems(options).map(({id,label,category})=>({id,label,category}));
  const overrides=normalizeEventPackagePrices(saved.priceOverrides||[],saved.selection,packages);
- return {packages:packageProjection(applyEventPackagePrices(packages,overrides),saved.showPrices===true),sessions,requests,revision:draft.revision,masterRevision:master.revision,initial:saved.selection};
+ return {packages:packageProjection(applyEventPackagePrices(packages,overrides),false),sessions,requests,revision:draft.revision,masterRevision:master.revision,initial:saved.selection};
 }
 export async function drinksPackageRoute(request,env,session,csrfOkay,access){
  const db=env.DB,method=request.method,admin=session.role==="Admin",editor=admin||access.role==="Planner"&&can(session,"eventSheets","edit");
@@ -52,7 +52,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(path==="/api/drinks-packages"){
    if(method==="GET"){
     const options=await packageOptions(db);
-    const expanded=addRecipeChoices(structuredClone(master.packages),options),packages=admin?expanded:packageProjection(expanded,true);
+    const expanded=addRecipeChoices(structuredClone(master.packages),options),packages=admin?expanded:packageProjection(expanded,editor);
     return json({ok:true,packages,revision:master.revision,canEdit:admin,canSelect:editor,options:editor?options:{products:[],recipes:[]},requests:editor?requestItems(options):[]});
    }
    if(method!=="POST"||!admin)return fail("ROLE_FORBIDDEN",403);
@@ -117,7 +117,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const selectedIds=new Set([selection.alcohol?.packageId,...selection.soft.map(x=>x.packageId)].filter(Boolean));
   const retained=(previous?.priceOverrides||[]).filter(x=>selectedIds.has(x.packageId));
   const priceOverrides=normalizeEventPackagePrices(input.priceOverrides===undefined?retained:input.priceOverrides,selection,packages);
-  const payload=JSON.stringify({selection,masterRevision:master.revision,shareWithClient:input.shareWithClient,showPrices:input.showPrices,status:"Draft",...(priceOverrides.length||input.priceOverrides!==undefined||previous?.priceOverrides!==undefined?{priceOverrides}: {})});
+  const payload=JSON.stringify({selection,masterRevision:master.revision,shareWithClient:input.shareWithClient,showPrices:false,status:"Draft",...(priceOverrides.length||input.priceOverrides!==undefined||previous?.priceOverrides!==undefined?{priceOverrides}: {})});
   const r=await db.prepare("INSERT INTO ops_drinks_package_requests(event_id,payload,revision,updated_by) VALUES(?,?,1,?) ON CONFLICT(event_id) DO UPDATE SET payload=excluded.payload,revision=ops_drinks_package_requests.revision+1,updated_by=excluded.updated_by WHERE ops_drinks_package_requests.revision=?").bind(eventId,payload,session.id,current?.revision||0).run();
   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
   return json({ok:true,revision:(current?.revision||0)+1,status:"Draft"});
