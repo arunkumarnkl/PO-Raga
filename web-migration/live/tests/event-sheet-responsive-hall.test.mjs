@@ -29,7 +29,8 @@ test('hall-first setup renders both separate tables with saved notes and actual 
  assert.ok(hall.includes('Keep entrance clear'));assert.ok(hall.includes('Saved old setup'));
  assert.ok(hall.includes('Tray stand'));assert.ok(hall.includes('Extra setup'));
  assert.ok(bar.includes('Coke'));assert.ok(bar.includes('Merlot'));
- assert.equal((bar.match(/Standard Soft/g)||[]).length,1);
+ assert.equal((bar.match(/Standard Soft/g)||[]).length,0);
+ assert.match(bar,/<th>Selected drinks<\/th>/);
  assert.equal((hall.match(/data-hall-row=/g)||[]).length,4);
  assert.equal((bar.match(/data-bar-row=/g)||[]).length,4);
 });
