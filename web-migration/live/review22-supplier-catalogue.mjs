@@ -1,5 +1,6 @@
 // Supplier offers are a separate commercial catalogue, never a rewrite of PO formula IDs.
 import {productMasterType,supplierMasterTypes} from "./public/products-ui.mjs";
+import {supplierActive,supplierPlanningTypes} from "./public/supplier-record-groups.mjs";
 import {resolveCclgOffer} from "./review22-cclg-identity.mjs";
 import {items} from "./public/cclg-rules.mjs";
 import {records} from "./po-engine.mjs";
@@ -21,7 +22,7 @@ export function allCatalogueMasters(matrix){
   .map(p=>({sku:String(p.sku),productId:String(p.id),name:String(p.item||""),category:String(p.category),masterType:type(p),packSize:Number(p["case size"])||1,unit:String(p.unit||""),size:p["Bottle Size"]??""}));
 }
 export function catalogueSupplier(v){
- const name=String(v.vendor_name||""),planningTypes=String(v.planning_types||"").split(/[|,]/).map(s=>s.trim()).filter(Boolean);
+ const name=String(v.vendor_name||""),planningTypes=supplierPlanningTypes(v);
  return {id:String(v.id),name,masterTypes:supplierMasterTypes({name,planningTypes})};
 }
 export function cleanSupplierOffer(input,masters,suppliers,offerId){
@@ -48,7 +49,7 @@ export async function supplierCatalogueRoute(request,db,session,editable,mayView
  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
  const [source,lookup]=await Promise.all([db.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='ingredients'").first(),loadLookupMasters(db)]);
  const masters=allCatalogueMasters(source?JSON.parse(source.payload):[]);
- const suppliers=lookup.vendors.map(catalogueSupplier).filter(v=>v.id&&v.name);
+ const suppliers=lookup.vendors.filter(supplierActive).map(catalogueSupplier).filter(v=>v.id&&v.name);
  const url=new URL(request.url);
  if(method==="GET"){
   const history=url.searchParams.get("history"),supplier=url.searchParams.get("supplier");
