@@ -1,4 +1,4 @@
-import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
+import {supplierActive,supplierPlanningTypes,supplierWithPlanningProfile} from './public/supplier-record-groups.mjs';
 import {cleanReviewedOffers,prepareReviewedOffers} from "./po-reviewed-offers.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
 import {validPOSource,poLocations,planningWarehouseMatches} from "./warehouse-items.mjs";
@@ -19,7 +19,9 @@ export async function loadLookupMasters(db){
   catch{tables[record.dataset]=[];}
  }
  const missing=names.filter(name=>!Array.isArray(tables[name])||!Array.isArray(tables[name][0]));
- const venues=venueOptions(tables.venue||[]),contacts=contactOptions(tables.contacts||[]),vendors=records(tables.vendor_data||[]);
+ const venues=venueOptions(tables.venue||[]),contacts=contactOptions(tables.contacts||[]);
+ let profiles=[];try{const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();const saved=JSON.parse(row?.payload||"{}");if(Array.isArray(saved.suppliers))profiles=saved.suppliers;}catch{}
+ const vendors=records(tables.vendor_data||[]).map(v=>supplierWithPlanningProfile(v,profiles));
  return {venues,contacts,vendors,missing,dates,counts:{venues:venues.length,contacts:contacts.length,vendors:vendors.length}};
 }
 export async function warehouseRecipeGlasses(db,venue,lookup){
