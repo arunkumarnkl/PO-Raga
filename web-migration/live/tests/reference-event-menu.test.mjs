@@ -22,3 +22,25 @@ test('reference output is revision-gated and shared by planner print',()=>{
  assert.ok(html.includes(eventMenuSummaryMarkup(result,5,'',null,{reference:true})));
  assert.match(html,/data-menu-columns="3"/);
 });
+
+import {readFileSync} from 'node:fs';
+test('editable reference menu retains existing meal, course, timing and dish handlers',()=>{
+ const bridge=readFileSync(new URL('../../../scripts/menu-renderer-lab-bridge.mjs',import.meta.url),'utf8');
+ assert.ok(bridge.includes("card.dataset.referenceMeal=daytime?'daytime':'wide'"));
+ assert.ok(bridge.includes("courseGrid.dataset.referenceColumns=String(evening&&courses.length>1?3:1)"));
+ assert.ok(bridge.includes("compactGroup(group,meal,native,course,station,number)"));
+ assert.ok(bridge.includes("compactGroup(group,meal,native,course,null,number)"));
+ assert.ok(bridge.includes("compactTiming(meal,null,time.value)"));
+ assert.ok(bridge.includes("compactPicker(meal,course,station,items,key)"));
+ assert.ok(bridge.includes("data-live-menu-editor=yes"));
+});
+test('Event Details package selector mirrors the existing revision-checked Bar picker without a second data source',()=>{
+ const ui=readFileSync(new URL('../public/drinks-package-ui.mjs',import.meta.url),'utf8');
+ assert.ok(ui.includes('detailControl.removeAttribute("name")'));
+ assert.ok(ui.includes('x.detailControl.value=control.value'));
+ assert.ok(ui.includes('x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary'));
+ assert.ok(ui.includes('x.control.dispatchEvent(new Event("change",{bubbles:true}))'));
+ assert.ok(ui.includes('expectedRevision:event.revision,masterRevision:master.revision'));
+ assert.ok(ui.includes('host.savePackageDraftIfDirty=()=>dirty?run(false,true):Promise.resolve(true)'));
+ assert.ok(ui.includes('Client sharing / pricing / finance options'));
+});
