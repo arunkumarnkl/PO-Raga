@@ -282,6 +282,7 @@ p{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 5px}
 .bar-service-table{table-layout:fixed;width:100%;border-collapse:collapse}.bar-service-table td,.bar-service-table th{vertical-align:top;overflow-wrap:anywhere}.bar-service-table .bar-hall-heading th{background:#d5c5a0;color:#28241c;text-align:left}.bar-pax{display:inline;font-weight:400;font-size:9px}.bar-package-cell>div{margin-bottom:3px}
 @media screen{body{max-width:210mm;margin:10px auto;padding:9mm;border:1px solid #555}button{padding:6px 10px}}
 @media print{button{display:none}}
+.reference-menu-row{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));align-items:stretch}.reference-menu-row[data-menu-columns="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}.reference-menu-row[data-menu-columns="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}.reference-menu-column{border:1px solid #555;min-width:0;text-align:center}.reference-menu-column h4,.reference-menu-column h5{background:#d5c5a0;color:#222;padding:3px;margin:0;border-bottom:1px solid #777;break-after:avoid}.reference-menu-column h5{background:#fff;text-decoration:underline;font-size:10px}.reference-menu-dish{padding:2px 4px;break-inside:avoid;overflow-wrap:anywhere}.reference-menu-dish :is(small,span){display:block;font-size:9px}.reference-menu-dish .ops-menu-declared{color:#a00000}
 `;
 export function eventSheetPrintDocument(kind,event,sheet){
  if(!['planner','client','venue','operations','staffing'].includes(kind))throw Error("Unknown Event Sheet print version.");
@@ -320,7 +321,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
    const reviewed=sheet.menuReview;
    const current=eventMenuSummary(reviewed,sheet.revision);
    if((current.state==='draft'&&(!final||reviewed.locked===true&&reviewed.approvalStatus==='Final'))||(!final&&current.state==='preview')){
-    sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2>'+eventMenuSummaryMarkup(reviewed,sheet.revision,"",null)+'</section>');
+    sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2>'+eventMenuSummaryMarkup(reviewed,sheet.revision,"",null,{reference:true})+'</section>');
    }else{
     sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")]),"event-food"));
     sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2><p>Current revision-linked allergen summary unavailable. Verify the approved Menu Studio record before service. Empty declarations are not proof of allergen-free status.</p></section>');
