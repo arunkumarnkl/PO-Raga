@@ -62,8 +62,11 @@ const $=id=>document.getElementById(id);
  }
  installWorkspaceHelp($('workspace'));
 const modulePin=$("ops-module-pin"),moduleRibbon=$("ops-sidebar");
-modulePin.onclick=()=>{const pinned=moduleRibbon.toggleAttribute("data-ribbon-pinned");modulePin.setAttribute("aria-pressed",String(pinned));modulePin.setAttribute("aria-label",pinned?"Auto-hide module ribbon":"Keep module ribbon expanded");modulePin.querySelector("span").textContent=pinned?"Auto-hide":"Pin modules";};
+function pinModules(pinned){moduleRibbon.toggleAttribute("data-ribbon-pinned",pinned);modulePin.setAttribute("aria-pressed",String(pinned));const label=pinned?"Auto-hide module ribbon":"Keep module ribbon expanded";modulePin.setAttribute("aria-label",label);modulePin.title=label;modulePin.querySelector("span").textContent=pinned?"Auto-hide":"Pin modules";}
+modulePin.onclick=()=>pinModules(!moduleRibbon.hasAttribute("data-ribbon-pinned"));
+for(const button of moduleRibbon.querySelectorAll(".ops-side-nav button")){const label=button.textContent.replace(button.querySelector(".ops-icon")?.textContent||"","").trim();if(label){button.setAttribute("aria-label",label);button.title=label;}}
 moduleRibbon.addEventListener("click",e=>{if(e.detail>0)e.target.closest("button")?.blur();});
+moduleRibbon.addEventListener("keydown",e=>{if(e.key==="Escape"){pinModules(false);document.activeElement?.blur();}});
 
 let signedIn=null,companyLogo=null,logoVersion=0;
 let cachedRecipes=null;
