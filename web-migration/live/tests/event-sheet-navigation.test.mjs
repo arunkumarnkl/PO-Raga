@@ -99,7 +99,7 @@ test("Fixed Event Sheet navigation isolates the active tab while retaining one l
  assert.match(ops,/tabForSection=id=>id===\x27information\x27\|\|id===\x27sessions\x27\?\x27details\x27/);
  assert.match(text("../public/operations-theme.css"),/\[data-event-inactive\]\{display:none!important\}/);
  assert.match(ops,/main\?\.classList\.remove\('ops-event-overview-only','ops-event-document-only','ops-event-floor-only'\)/);
- assert.match(ops,/if\(food\)\{food\.append\(panel\);if\(summary\)food\.append\(summary\);\}/);
+ assert.match(ops,/if\(food\)\{food\.append\(menuViews,panel\);if\(summary\)food\.append\(summary\);applyMenuPane\(\);\}/);
  assert.match(ops,/shell\.append\(nav,content\)/);
  assert.match(ops,/content\.append\(main\)/);
  assert.doesNotMatch(ops,/n\.hidden=!!previous\.get\(n\)/);
@@ -154,7 +154,7 @@ test("Event Sheet and Purchase Orders open dedicated permission-scoped queues",(
  assert.match(planning,/function poQueueReadiness/);
 });
 
-test("Menu tab opens native builder automatically and retains only one visible allergen summary",()=>{const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-workspaces.css");assert.match(ops,/showSection\('menu'\);activateMenu\(\)/);assert.match(ops,/mount\.dataset\.nativeEditorReady=""/);assert.match(ops,/mount\.removeAttribute\('data-native-editor-ready'\)/);assert.match(css,/:has\(\[data-native-editor-ready\]\) \.ops-saved-menu-summary\{display:none!important\}/);assert.match(ops,/menu\.textContent='Menu Entry'/);assert.doesNotMatch(ops,/Menu Studio · Design & Print/);assert.match(ops,/\['Client Menu','client'/);assert.match(ops,/\['Food Tasting','tasting'/);});
+test("Menu tab opens native builder automatically and retains only one visible allergen summary",()=>{const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-workspaces.css");assert.match(ops,/showSection\('menu'\);applyMenuPane\(\);activateMenu\(\)/);assert.match(ops,/mount\.dataset\.nativeEditorReady=""/);assert.match(ops,/mount\.removeAttribute\('data-native-editor-ready'\)/);assert.match(css,/:has\(\[data-native-editor-ready\]\) \.ops-saved-menu-summary\{display:none!important\}/);assert.match(ops,/menu\.textContent='Menu Entry'/);assert.doesNotMatch(ops,/Menu Studio · Design & Print/);assert.match(ops,/\['Client Menu','client'/);assert.match(ops,/\['Food Tasting','tasting'/);});
 
 test("Event Sheet and Event Management ribbon groups preserve document navigation and saved preferences",()=>{
  const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-theme.css");
@@ -168,4 +168,16 @@ test("Event Sheet and Event Management ribbon groups preserve document navigatio
  assert.match(ops,/button\.dataset\.ribbonGroup==='management'/);
  assert.match(css,/\[data-ribbon-group\]\[hidden\]\{display:none!important\}/);
  assert.match(css,/\[data-ribbon-group-active=management\] \[data-planning-readiness\]\{display:none!important\}/);
+});
+
+test("Module ribbon auto-hide applies to the shared application shell, not only Event Sheet",()=>{
+ const page=text("../public/index.html"),app=text("../public/app.mjs"),css=text("../public/operations-theme.css");
+ assert.match(page,/id="ops-sidebar" class="ops-sidebar"/);
+ assert.match(page,/id="ops-module-pin" aria-pressed="false"/);
+ assert.ok(app.includes('moduleRibbon.toggleAttribute("data-ribbon-pinned",pinned)'));
+ assert.ok(app.includes('button.setAttribute("aria-label",label)'));
+ assert.ok(css.includes('body.ops-unified #workspace{padding-left:42px}'));
+ assert.ok(css.includes('body.ops-unified #workspace:has(>.ops-sidebar[data-ribbon-pinned]){padding-left:var(--ops-nav-width)}'));
+ assert.ok(css.includes('.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within){width:42px}'));
+ assert.ok(css.includes('.ops-event-fixed-nav:not([data-ribbon-pinned]):not(:hover):not(:focus-within){width:38px'));
 });
