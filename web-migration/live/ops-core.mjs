@@ -274,12 +274,15 @@ export function kitchenWeekTotals(plan){
 }
 async function kitchenStaffingWeek(db,session,access,kitchen,week){
  if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
- const date=new Date(week+"T12:00:00Z");
+ const all=week==="all";
+ let end="";
+ if(!all){const date=new Date(week+"T12:00:00Z");
  if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+date)||date.toISOString().slice(0,10)!==week||date.getUTCDay()!==1)return fail("INVALID_WEEK");
- date.setUTCDate(date.getUTCDate()+7);const end=date.toISOString().slice(0,10);
+ date.setUTCDate(date.getUTCDate()+7);end=date.toISOString().slice(0,10);}
+
  const {data}=await state(db),lookup=await loadLookupMasters(db);
  const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
- const events=(data.events||[]).filter(e=>e.date>=week&&e.date<end&&allowedEvent(session,access,e,kitchen));
+ const events=(data.events||[]).filter(e=>(all||e.date>=week&&e.date<end)&&allowedEvent(session,access,e,kitchen));
  const rows=[];
  for(let i=0;i<events.length;i+=50){
   const ids=events.slice(i,i+50).map(e=>e.id),q=ids.map(()=>"?").join(",");
