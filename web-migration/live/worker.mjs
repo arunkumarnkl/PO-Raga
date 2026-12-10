@@ -1,3 +1,4 @@
+import {getManualTemplates,validateManualTemplates} from "./manual-whatsapp-status.mjs";
 import {readUserRestriction,validateUserRestrictions,restrictUserPermissions} from "./review22-user-restrictions.mjs";
 import {resolveAccountPolicy,reminderAccount} from "./account-policy.mjs";
 import {pinRoute,validatePinSession} from "./trusted-device-pin.mjs";
@@ -335,6 +336,15 @@ async function route(request,env){
   if(values.some(v=>!v||v.includes(",")||!v.endsWith("@ragasaan.com")))return fault(422,"INVALID_MAIL_ROUTE");
   await env.DB.prepare("INSERT INTO po_email_sender_settings(singleton,staffing_from,staffing_cc,po_from) VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET staffing_from=excluded.staffing_from,staffing_cc=excluded.staffing_cc,po_from=excluded.po_from").bind(...values).run();
   return json({ok:true,...await getLiveMailSettings(env)});
+ }
+ if(path==="/api/po/whatsapp-templates"){
+  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+  if(method==="GET")return json({ok:true,templates:await getManualTemplates(env.DB)});
+  if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
+  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  let templates;try{templates=validateManualTemplates(await body(request,12000));}catch{return fault(422,"INVALID_MANUAL_TEMPLATE");}
+  await env.DB.prepare("INSERT INTO manual_whatsapp_templates(singleton,templates,updated_by,updated_at) VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET templates=excluded.templates,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(templates),session.id,new Date().toISOString()).run();
+  return json({ok:true,templates});
  }
  if(path==="/api/po/email-templates"){
   if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");

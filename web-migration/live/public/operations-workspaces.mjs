@@ -1,3 +1,4 @@
+import {manualRecipientReviewControls} from "./whatsapp-contact.mjs";
 import {halfHourChoices} from "./staffing-summary.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {sectionProgress,combinedProgress} from "./document-navigator.mjs";
@@ -2470,6 +2471,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
        catch(error){status.textContent=error.message;}
        finally{confirmButton.disabled=false;}
       });bar.append(confirmButton);
+      const share=popup.document.createElement("details"),summary=popup.document.createElement("summary");summary.textContent="WhatsApp · manual";
+      const active=()=>!popup.closed&&getProfile()===profile&&state.eventId===id&&state.sheet?.sheet?.revision===revision;
+      const input={fingerprint:doc.fingerprint,sheetRevision:doc.sheetRevision};
+      share.append(summary,manualRecipientReviewControls(popup.document,{active,onReview:number=>call(path,"POST",{...input,action:"manual-review",number}),onMark:(number,review,action)=>call(path,"POST",{...input,action,number,reviewKey:review.reviewKey})}));bar.append(share);
      }else openEventSheetPrint(kind,saved.event||selectedEvent,saved.sheet,popup);
     }catch(err){popup.close();throw err;}return;
    }

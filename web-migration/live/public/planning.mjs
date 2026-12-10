@@ -1,3 +1,4 @@
+import {manualWhatsAppControls} from "./whatsapp-contact.mjs";
 import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
@@ -831,12 +832,44 @@ function filteredPeriodEvents(active){
  if(tab==="Plan"&&PMode==="five"&&!fiveVisiblePlans().some(p=>p.id===active.id))return [];
  return E.eventList(state,active,browse&&PMode==="week"||["month","year"].includes(PMode)).filter(e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter));
 }
+async function reviewPlanningWhatsApp(kind,events,standalone=false,orderType="CCLG"){
+ if(kind==="staffing"?!allowed("plan:edit"):!standalone&&!canCCLG(events[0]))return;
+ if(!events.length)return say("There are no events in the current view.");
+ const path=standalone?"/api/planning/cclg/"+encodeURIComponent(events[0].id)+"/mail":"/api/planning/mail";
+ const eventIds=events.map(e=>e.id),title="WhatsApp · "+(kind==="staffing"?"Staffing":orderType+" PO");
+ show(title,'<p id="manual-whatsapp-review" aria-live="polite">Preparing current saved message…</p>');
+ const wait=$("manual-whatsapp-review");
+ try{
+  const result=await api(path,{kind,action:"manual-review",eventIds,orderType});
+  if(!wait.isConnected)return;
+  const notice=(result.warnings||[]).map(x=>'<p class="notice warning">'+html(x)+'</p>').join("");
+  show(title,'<p class="notice">Manual sending only. This is the complete current saved allocation, not an automatic amendment or cancellation. Confirm any previous orders separately before sending.</p>'+notice+
+   '<button type="button" data-back-email class="secondary">Email review</button>'+
+   result.drafts.map((d,i)=>'<section class="panel" data-manual-draft="'+i+'"><h3>'+html(d.label)+'</h3><p>WhatsApp: '+html(d.whatsapp)+'</p></section>').join("")+
+   (!result.drafts.length?'<p>No messages available. Check assigned recipients, saved allocations and their registered WhatsApp numbers.</p>':""));
+  const root=$("drawer-content");
+  root.querySelector("[data-back-email]").onclick=()=>reviewPlanningMail(kind,events,standalone,orderType);
+  for(const group of root.querySelectorAll("[data-manual-draft]")){
+   const d=result.drafts[Number(group.dataset.manualDraft)];let status=d.manualStatus;
+   const panel=manualWhatsAppControls(document,{subject:d.subject,body:d.body,number:d.whatsapp});
+   const line=document.createElement("p");line.setAttribute("role","status");
+   const sent=document.createElement("button"),ack=document.createElement("button");
+   sent.type=ack.type="button";sent.textContent="Mark as sent";ack.textContent="Mark acknowledged";
+   const paint=()=>{line.textContent=status.state+(status.sentAt?" · Sent "+new Date(status.sentAt).toLocaleString():"")+(status.acknowledgedAt?" · Acknowledged "+new Date(status.acknowledgedAt).toLocaleString():"");sent.disabled=status.state!=="Not sent";ack.disabled=status.state!=="Sent";};
+   const mark=async(action,prompt)=>{if(!window.confirm(prompt))return;sent.disabled=ack.disabled=true;try{status=(await api(path,{kind,action,eventIds,orderType,recipientId:d.id,reviewKey:d.reviewKey})).manualStatus;paint();}catch(e){paint();line.textContent+=" · "+e.message;}};
+   sent.onclick=()=>mark("manual-sent","Confirm you manually sent this exact message to "+d.whatsapp+"?");
+   ack.onclick=()=>mark("manual-acknowledged","Confirm this recipient acknowledged the message?");
+   group.append(panel,line,sent,ack);paint();
+  }
+ }catch(e){if(wait.isConnected)wait.textContent=e.message;}
+}
 async function reviewPlanningMail(kind,events,standalone=false,orderType="CCLG"){
  if(kind==="staffing"?!allowed("plan:edit"):!standalone&&!canCCLG(events[0]))return;
  if(!events.length)return say("There are no events in the current view.");
  const path=standalone?"/api/planning/cclg/"+encodeURIComponent(events[0].id)+"/mail":"/api/planning/mail";
  const eventIds=events.map(e=>e.id),title=kind==="staffing"?"Review staffing emails":"Review "+orderType+" purchase order email";
- show(title,'<p id="planning-mail-review" aria-live="polite">Preparing email review…</p>');
+ show(title,'<button type="button" data-manual-review class="secondary">WhatsApp · manual</button><p id="planning-mail-review" aria-live="polite">Preparing email review…</p>');
+ $("drawer-content").querySelector("[data-manual-review]").onclick=()=>reviewPlanningWhatsApp(kind,events,standalone,orderType);
  const wait=$("planning-mail-review");
  try{
   const result=await api(path,{kind,action:"review",eventIds,orderType});
@@ -846,7 +879,8 @@ async function reviewPlanningMail(kind,events,standalone=false,orderType="CCLG")
    <p><strong>From</strong> ${html(draft.from||"Gmail not connected")}<br><strong>To</strong> ${html(draft.to)}${draft.cc?"<br><strong>CC</strong> "+html(draft.cc):""}${draft.replyTo?"<br><strong>Reply to</strong> "+html(draft.replyTo):""}</p>
    <p><strong>Subject</strong> ${html(draft.subject)}</p><div class="mail-body">${html(draft.body)}</div>${(draft.attachments||[]).map(a=>`<p>Attachment: ${html(a.name)} · staffing only</p>`).join("")}
    <button type="button" data-send-mail="${i}" class="primary" ${result.directMail?"":"disabled"}>Send this email</button><p role="status"></p></section>`).join("");
-  show(title,notice+(!result.directMail?'<p class="notice warning">Gmail is not connected. You can review the email, but sending is disabled.</p>':"")+markup+(markup?"":"<p>No emails are ready to send.</p>"));
+  show(title,'<button type="button" data-manual-review class="secondary">WhatsApp · manual</button>'+notice+(!result.directMail?'<p class="notice warning">Gmail is not connected. You can review the email, but sending is disabled.</p>':"")+markup+(markup?"":"<p>No emails are ready to send.</p>"));
+  $("drawer-content").querySelector("[data-manual-review]").onclick=()=>reviewPlanningWhatsApp(kind,events,standalone,orderType);
   for(const trigger of $("drawer-content").querySelectorAll("[data-send-mail]"))trigger.addEventListener("click",async()=>{
    const draft=result.drafts[Number(trigger.dataset.sendMail)],group=trigger.closest("[data-mail-draft]"),note=group.querySelector('[role="status"]');
    if(!window.confirm("Submit this email from "+draft.from+" to "+draft.to+(draft.cc?" and CC "+draft.cc:"")+"?"))return;

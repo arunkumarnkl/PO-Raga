@@ -1,3 +1,4 @@
+import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
 import {zipStored} from "./document-export.mjs";
 // Department staffing workspace. Finance read-only until cost integration.
 const el=(tag,text="")=>{const n=document.createElement(tag);n.textContent=text;return n;};
@@ -111,7 +112,17 @@ function mountAgencyBills(host,{call,eventId,active}){
      if(isActive())await load();
     }catch(e){if(isActive()){message.textContent=e.message;save.disabled=false;}}
    };
-   details.append(g.wrap,add,totals,save,message);panel.append(details);update();
+   const follow=button("WhatsApp · invoice follow-up"),followPanel=el("div");follow.disabled=!data.editable;
+   follow.onclick=async()=>{
+    if(!isActive()||follow.disabled)return;follow.disabled=true;followPanel.textContent="Preparing saved invoice follow-up…";
+    try{
+     const input={agencyId:agency.id},review=await call(endpoint,"POST",{...input,action:"manual-review"});
+     if(!isActive()||!followPanel.isConnected)return;
+     followPanel.replaceChildren(el("p","Registered agency: "+agency.name+" · "+review.whatsapp),manualWhatsAppControls(document,{body:review.body,number:review.whatsapp}),manualStatusControls(document,{review,onMark:action=>call(endpoint,"POST",{...input,action,reviewKey:review.reviewKey})}));
+    }catch(e){if(isActive())followPanel.textContent=e.message;}
+    finally{if(isActive())follow.disabled=!data.editable;}
+   };
+   details.append(g.wrap,add,totals,save,message,follow,followPanel);panel.append(details);update();
   }
  }
  open.onclick=load;

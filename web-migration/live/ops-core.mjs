@@ -1,3 +1,5 @@
+import {readManualStatus,recordManualStatus,manualDocumentReview} from "./manual-whatsapp-status.mjs";
+import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {miseEnPlaceRoute} from "./mise-en-place.mjs";
 import {vanEventBasis,cleanVanInput,vanScheduleProjection} from "./van-schedule-model.mjs";
 import {reconcileEventAgencyBill} from "./event-agency-bill.mjs";
@@ -488,6 +490,20 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!editable)return fail("ROLE_FORBIDDEN",403);
   const input=await body(request),agency=agencies.find(a=>a.id===input?.agencyId);
   if(!agency)return fail("AGENCY_NOT_ALLOCATED");
+  if(["manual-review","manual-sent","manual-acknowledged"].includes(input.action)){
+   const recipient=teams.find(t=>t.id===agency.id),whatsapp=normalizeWhatsApp(recipient?.whatsapp);
+   if(!whatsapp)return fail("WHATSAPP_NUMBER_REQUIRED",422);
+   const bill=agency.record;
+   const message=["Hello "+agency.name+",","Event: "+(found.event.no||eventId),"Event date: "+found.event.date,
+    bill?"Invoice reference: "+bill.invoiceReference:"",
+    !bill?"Please send the invoice for this event.":bill.paymentStatus==="Paid"?"Our records show this invoice as paid. Please confirm receipt.":"Please confirm the current status of this invoice.",
+    "Thank you, Ragasaan Finance"].filter(Boolean).join("\n");
+   const reviewKey=await sha256Hex(JSON.stringify(["manual-whatsapp","finance-agency",eventId,agency.id,bill?.revision||0,whatsapp,message]));
+   const route={kind:"finance-agency",id:agency.id,eventIds:[eventId],whatsapp,reviewKey};
+   if(input.action==="manual-review")return reply({ok:true,body:message,whatsapp,reviewKey,manualStatus:await readManualStatus(db,reviewKey)});
+   if(input.reviewKey!==reviewKey)return fail("MANUAL_MESSAGE_CHANGED_REFRESH",409);
+   try{return reply({ok:true,manualStatus:await recordManualStatus(db,route,session.id,input.action)});}catch(e){return fail(e.message,409);}
+  }
   if(input.expectedRevision!==(agency.record?.revision||0)||input.planningRevision!==found.planningRevision||input.kitchenRevision!==(plan?.revision||0))return fail("AGENCY_BILL_REVISION_CONFLICT",409);
   let bill;
   try{bill=reconcileEventAgencyBill({...input,eventId,originalEstimatePence:agency.record?agency.record.originalEstimatePence:agency.latestEstimatePence,latestEstimatePence:agency.latestEstimatePence});}catch(e){return fail(e.message);}
@@ -927,6 +943,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method==="GET")return reply({ok:true,...doc,documentRevision:nextVersion,printStatus:printDocumentStatus(previous,doc),printedAt:previous?.printedAt||null});
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const x=await body(request);
+  if(["manual-review","manual-sent","manual-acknowledged"].includes(x?.action)){
+   if(x.fingerprint!==doc.fingerprint||x.sheetRevision!==sheet.revision)return fail("REVISION_CONFLICT",409);
+   const message=["Ragasaan · "+kind.charAt(0).toUpperCase()+kind.slice(1)+" Event Sheet","Event: "+(found.event.no||id),"Date: "+found.event.date,"Event revision: "+sheet.revision,"Please find the approved document attached. Please confirm receipt."].join("\n");
+   try{return reply(await manualDocumentReview(db,{kind:"event-sheet-"+kind,eventId:id,revision:doc.fingerprint,message,number:x.number,action:x.action,reviewKey:x.reviewKey},session.id));}catch(e){return fail(e.message,409);}
+  }
   if(x?.action!=="printed"||x.fingerprint!==doc.fingerprint||x.sheetRevision!==sheet.revision)return fail("REVISION_CONFLICT",409);
   const write=await db.prepare("INSERT INTO ops_event_document_prints(event_id,kind,fingerprint,sheet_revision,document_revision,printed_at,printed_by) SELECT ?,?,?,?,1,unixepoch(),? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND payload=? AND status='Final') AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(event_id,kind) DO UPDATE SET document_revision=ops_event_document_prints.document_revision+CASE WHEN ops_event_document_prints.fingerprint<>excluded.fingerprint THEN 1 ELSE 0 END,fingerprint=excluded.fingerprint,sheet_revision=excluded.sheet_revision,printed_at=excluded.printed_at,printed_by=excluded.printed_by").bind(id,kind,doc.fingerprint,sheet.revision,session.id,id,sheet.revision,sheet.payload,found.planningRevision).run();
   if(!write.meta?.changes)return fail("REVISION_CONFLICT",409);
