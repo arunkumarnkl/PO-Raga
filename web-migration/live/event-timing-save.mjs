@@ -43,7 +43,7 @@ async function saveOperationalSchedule(db,rec,event,prior,input,actor){
  // Do not sync against an Event Sheet whose session structure is not yet
  // synchronised with Planning.
  if(Array.isArray(raw.eventInfo?.sessions)){
-  const clean=xs=>JSON.stringify(xs.map(s=>[s.name,Number(s.pax),s.hall||""]));
+  const clean=xs=>JSON.stringify(xs.map(s=>JSON.stringify([s.name,Number(s.pax),s.hall||event.hall||""])).sort());
   if(clean(raw.eventInfo.sessions)!==clean(event.sessions||[]))return fail("SYNC_MEAL_SESSIONS_BEFORE_TIMINGS",409);
  }
  const result=prepareOperationalSchedule(event,raw,input);
