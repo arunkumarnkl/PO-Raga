@@ -351,7 +351,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  }
  function renderLegacyPriceMatrix(container,searchText){
   const m=currentEditor;container.replaceChildren();const search=makeToolbar(container);
-  const tools=search.closest(".admin-edit-toolbar");const listButton=el("button","Detailed records / add price");listButton.type="button";listButton.onclick=()=>{legacyPriceView="list";renderDirectory(container,search.value);};tools.append(listButton);
+  const tools=search.closest(".admin-edit-toolbar");for(const b of tools.querySelectorAll("button"))if(b.textContent==="+ New item")b.hidden=true;const listButton=el("button","Detailed records / add price");listButton.type="button";listButton.onclick=()=>{legacyPriceView="list";renderDirectory(container,search.value);};tools.append(listButton);
   const note=el("p","Prices per single item (£ net). Pack prices are converted for display only; saving a changed unit price stores a Single price. — means no recorded price.");container.append(note);
   const key=v=>String(v??"").replace(/\.0+$/,""),col=k=>m.headers.indexOf(k),supplierKey=o=>o.vendorId?"vendor:"+key(o.vendorId):o.value;
   const options=m.priceSuppliers||[],rows=new Map(),columns=new Map(options.map(o=>[supplierKey(o),o.label]));
@@ -379,7 +379,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      const valid=Number.isFinite(number)&&number>=0&&(basis==="Single"||basis==="Pack"&&pack>0);
      const value=valid?(number/(basis==="Pack"?pack:1)).toFixed(2):"";
      const option=options.find(o=>supplierKey(o)===sk),source=r[col("Source")];
-     if(!valid||!option||!datasetAllowed(m.dataset,"edit")){td.textContent=value===""?"Review price / pack":("£"+value);continue;}
+     if(!valid||!option||!(option.value===source||source==="Supplier"&&option.value==="Champers")||!datasetAllowed(m.dataset,"edit")){td.textContent=value===""?"Review price / pack":("£"+value);continue;}
      const field=el("input");field.type="number";field.min="0";field.step=".01";field.value=value;field.setAttribute("aria-label",name+" · "+option.label+" · unit price GBP");
      const save=el("button","Save");save.type="button";save.disabled=true;
      field.oninput=()=>{save.disabled=busy||field.value===value;};
