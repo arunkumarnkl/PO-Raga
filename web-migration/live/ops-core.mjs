@@ -330,7 +330,7 @@ async function eventQueue(db,session,access,kitchen){
   const result=await db.prepare("SELECT event_id,status,revision,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id IN ("+q+")").bind(...ids).all();
   for(const row of result.results||[])sheets.set(row.event_id,row);
   if(canStaff){
-   const result=await db.prepare("SELECT a.event_id,count(*) AS count,max(a.recorded_at) AS latest FROM ops_operations_audit a WHERE a.event_id IN ("+q+") AND a.record_type='shared-timing' AND a.action IN ('draft-meal-timing-confirmed','draft-bar-timing-confirmed','approved-meal-timing-confirmed') AND NOT EXISTS(SELECT 1 FROM ops_operations_audit r WHERE r.event_id=a.event_id AND r.record_type='shared-timing-review' AND r.record_id=a.id AND r.action='review-recorded') GROUP BY a.event_id").bind(...ids).all();
+   const result=await db.prepare("SELECT a.event_id,count(*) AS count,max(a.recorded_at) AS latest FROM ops_operations_audit a WHERE a.event_id IN ("+q+") AND a.record_type='shared-timing' AND a.action IN ('draft-meal-timing-confirmed','draft-bar-timing-confirmed','approved-meal-timing-confirmed','draft-operational-timing-confirmed') AND NOT EXISTS(SELECT 1 FROM ops_operations_audit r WHERE r.event_id=a.event_id AND r.record_type='shared-timing-review' AND r.record_id=a.id AND r.action='review-recorded') GROUP BY a.event_id").bind(...ids).all();
    for(const row of result.results||[])timings.set(row.event_id,row);
   }
  }
