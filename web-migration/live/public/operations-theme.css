@@ -2169,3 +2169,14 @@ body.ops-unified #workspace #ops-event-workspace
 #admin-studio #admin-menu-settings-fields input[type=checkbox]{width:15px;height:15px;min-height:0;flex:0 0 15px;margin:0}
 #admin-studio #admin-menu-settings-fields select{width:100%;max-width:100%;min-width:0}
 @media(max-width:850px){#admin-studio #admin-menu-settings-nav{display:none}}
+
+
+/* Calculation matrix: explicit rule provenance and compact spreadsheet cells. */
+#admin-studio[data-admin-mode="settings"]:has(>[data-admin-pane="formulas"]:not([hidden])){display:block;width:100%;max-width:none;min-width:0;box-sizing:border-box}
+#admin-studio[data-admin-mode="settings"]:has(>[data-admin-pane="formulas"]:not([hidden]))>.admin-group-nav{flex-direction:row;align-items:center;flex-wrap:wrap}
+#admin-studio .admin-formula-table td.formula-needs-review{box-shadow:inset 3px 0 #b85b51;background:#fff7f4!important;color:#742a23!important}
+#admin-studio .admin-formula-table td.formula-needs-review small{color:#742a23!important}
+#admin-studio .admin-formula-table td[data-changed=true] .admin-matrix-cell{color:#185d35!important;-webkit-text-fill-color:#185d35!important;font-weight:700}
+#admin-studio .admin-formula-table td:has(.admin-matrix-cell):not([data-changed=true]):not(.formula-needs-review) small{color:#806000!important;font-weight:600}
+:root[data-po-theme=dark] #admin-studio .admin-formula-table td.formula-needs-review{background:#382725!important;color:#ffbdb0!important}
+:root[data-po-theme=dark] #admin-studio .admin-formula-table td.formula-needs-review small{color:#ffbdb0!important}
