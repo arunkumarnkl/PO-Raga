@@ -6,6 +6,7 @@ const STATUSES=["Not started","In progress","Ready for review","Completed","Bloc
 const response=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const error=(msg,status=422)=>response({ok:false,error:msg},status);
 const key=x=>typeof x==="string"&&/^[a-z0-9][a-z0-9-]{0,63}$/i.test(x);
+const taskKey=x=>typeof x==="string"&&/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(x);
 const integer=x=>Number.isSafeInteger(x)&&x>=0&&x<=1000000;
 const short=(x,max)=>typeof x==="string"&&x.length<=max&&!/[\x00-\x08\x0e-\x1f]/.test(x);
 async function me(db,s){
@@ -85,7 +86,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
  if(p==="/api/portfolio/config"&&method==="POST"){
   if(!admin)return error("ADMIN_REQUIRED",403);
   let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
-  if(!key(x?.taskKey)||!ROLES.includes(x.ownerRole)||!["",...ROLES].includes(x.reviewerRole)||
+  if(!taskKey(x?.taskKey)||!ROLES.includes(x.ownerRole)||!["",...ROLES].includes(x.reviewerRole)||
      !short(x.dueLabel,80)||!x.dueLabel.trim()||!["Required","When required","Full Hire"].includes(x.requirement)||
      typeof x.enabled!=="boolean"||!integer(x.expectedRevision))return error("INVALID_PORTFOLIO_RULE");
   const res=await db.prepare("UPDATE ops_portfolio_rules SET owner_role=?,reviewer_role=?,due_label=?,requirement=?,enabled=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE task_key=? AND revision=?")
@@ -140,7 +141,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
  }
  if(p==="/api/portfolio/task"&&method==="POST"){
   let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
-  if(!key(x?.eventId)||!key(x.taskKey)||!STATUSES.includes(x.status)||!integer(x.expectedRevision)||
+  if(!key(x?.eventId)||!taskKey(x.taskKey)||!STATUSES.includes(x.status)||!integer(x.expectedRevision)||
    !short(x.note||"",1000)||(["Blocked","Not required"].includes(x.status)&&!x.note?.trim()))return error("INVALID_TASK_UPDATE");
   const data=await planning(db),e=eventList(data).find(e=>e.id===x.eventId);
   if(!(await visible(db,session,role,data,e)))return error("EVENT_NOT_FOUND",404);
