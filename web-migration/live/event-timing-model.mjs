@@ -141,7 +141,7 @@ export function prepareOperationalSchedule(event,sheet,input){
  for(const session of sessions){
   const x=input.meals.find(m=>m.session===session.name),t=interval(x),hall=session.hall||event.hall||"";
   if(!t)return invalid("MEAL_OPEN_AND_CLOSE_REQUIRED: "+session.name);
-  const keys=mealFields[norm(session.name)];
+  const name=norm(session.name),keys=Object.hasOwn(mealFields,name)?mealFields[name]:null;
   if(keys){
    calc[keys[0]]=t.start;calc[keys[1]]=t.end;
    if(t.endDay)calc[keys[2]]=t.start+"/"+t.end+"/1";else delete calc[keys[2]];
