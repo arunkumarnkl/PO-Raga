@@ -1,3 +1,4 @@
+import {manualPOText,manualWhatsAppControls} from "./whatsapp-contact.mjs";
 import {halfHourChoices,roundShiftClock} from "./staffing-summary.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {renderPackagePicker} from "./drinks-package-ui.mjs";
@@ -950,6 +951,17 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    button.addEventListener("click",()=>downloadSupplierWord(source,select.value,button,eventNo.value.trim()));
    const send=el("button",info.routingUpdates?.length?"Review revised PO email":"Review PO email");send.type="button";send.disabled=true;
    send.hidden=!permitted("orders","edit");
+   const manual=el("button","WhatsApp");manual.type="button";manual.className="secondary";manual.disabled=true;manual.hidden=!permitted("orders","edit");
+   manual.onclick=()=>{
+    if(!previewData||!select.value||dirty||savedDraft!==draft||version!==workspaceSerial)return;
+    const vendor=info.vendors.find(v=>v.id===select.value);if(!vendor)return;
+    const details={supplier:vendor.name,eventNumber:eventNo.value.trim(),eventDate:info.eventDate,deliveryDate:value("po-export-date"),deliveryTime:deliveryTime(),deliveryAddress:value("po-export-address"),deliveryContact:value("po-export-contact")};
+    if(!details.deliveryDate||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(details.deliveryTime)||details.deliveryAddress.trim().length<8||details.deliveryContact.trim().length<2)return exportStatus("Enter the delivery date, time, full address and contact before preparing the WhatsApp message.",true);
+    const dialog=el("dialog");dialog.className="po-mail-review";dialog.setAttribute("aria-label","Review WhatsApp purchase order");
+    const close=el("button","Close");close.type="button";close.onclick=()=>dialog.close();
+    dialog.append(el("h2","Manual WhatsApp · "+vendor.name),manualWhatsAppControls(document,{body:manualPOText(previewData,details),number:vendor.whatsapp}),close);
+    dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+   };
    const emailNote=el("p");emailNote.className="po-hint";
    const recipients=()=>unit?info.warehouseMailGroup||"":info.vendors.find(v=>v.id===select.value)?.mailGroup||"";
    const preview=el("div","Loading saved quantities…");preview.className="po-word-preview";
@@ -957,6 +969,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    const showMail=()=>{
     if(unit){send.disabled=true;emailNote.textContent="Internal Blue Zone dispatch. No separate Warehouse Word PO or PO email is required.";return;}
     const to=recipients();
+    manual.disabled=!previewData||!select.value||sending;
     send.disabled=!previewData||!to||sending||submittedFor===select.value;
     emailNote.textContent=to?("From: "+(routing.gmailSender||"Not connected")+" · To: "+to+(routing.directMail?"":" · Connect Gmail to send.")):
       (unit||select.value?"Set the PO mail group on the recipient’s Vendors record. No default recipient will be used.":"Choose a supplier to see its recipient group.");
@@ -1010,7 +1023,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
      preview.replaceChildren(el("p","Preview unavailable: "+e.message),retry);
     }
    }
-   if(unit){const route=el("span","Items saved in this Drinks PO feed Warehouse Dispatch → Blue Zone. Print the consolidated Blue Zone sheet there.");route.className="po-hint";toolbar.append(group,route);}else{label.append(select);toolbar.append(group,label,button,send);}
+   if(unit){const route=el("span","Items saved in this Drinks PO feed Warehouse Dispatch → Blue Zone. Print the consolidated Blue Zone sheet there.");route.className="po-hint";toolbar.append(group,route);}else{label.append(select);toolbar.append(group,label,button,send,manual);}
    card.append(toolbar,emailNote,preview);target.append(card);showMail();
    previews.push(load());
   }
