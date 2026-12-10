@@ -20,17 +20,14 @@ export function productMasterType(p){
  return "review";
 }
 export function supplierMasterTypes(col){
- const name=normal(col.name).replace(/[^a-z0-9]/g,"");
  if(col.key==="warehouse")return ["soft","alcohol","cclg"];
  if(col.key==="warehouse-alc")return ["alcohol"];
  const types=col.planningTypes||[];
  if(types.length)return [...(types.includes("DRINKS")?["soft","alcohol"]:[]),...(types.some(t=>["CCLG","LINEN","FURNITURE","ICE"].includes(t))?["cclg"]:[])];
- if(["champers","timesavers","savemore","majestic","majestics"].includes(name))return ["soft","alcohol"];
- if(["capitalh","celebration","celeberation","windsor"].includes(name))return ["cclg"];
  return [];
 }
 export function masterLocationColumns(cols,type){
- return type==="all"||type==="review"?cols:cols.filter(c=>supplierMasterTypes(c).includes(type));
+ return cols.filter(c=>c.active!==false&&(type==="all"||type==="review"||!c.planningTypes?.length||supplierMasterTypes(c).includes(type)));
 }
 // Category-specific columns are derived from the stored supplier planning types.
 // Unknown classifications remain visible for review rather than guessed by supplier name.
@@ -40,8 +37,7 @@ export function categoryLocationColumns(cols,category,products=[]){
  const type=cat==="linen"?"LINEN":cat==="furniture"?"FURNITURE":cat==="ice"?"ICE":null;
  const groups=new Set(products.filter(p=>p.category===category).map(productMasterType));
  const required=type?[type]:[...(groups.has("cclg")?["CCLG"]:[]),...(groups.has("soft")||groups.has("alcohol")?["DRINKS"]:[])];
- if(!required.length||groups.has("review"))return cols;
- return cols.filter(c=>isUnitKey(c.key)||c.planningTypes?.some(t=>required.includes(String(t).trim().toUpperCase())));
+ return cols.filter(c=>c.active!==false&&(!required.length||groups.has("review")||isUnitKey(c.key)||!c.planningTypes?.length||c.planningTypes.some(t=>required.includes(t))));
 }
 // Visual grouping only; no fuzzy merges, SKU changes or inferred equivalence.
 export function productVariantGroup(p){
@@ -326,6 +322,7 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
     cell.textContent=p?(there?"Y":"N")+(c.key==="warehouse"&&balance?" · "+balance.qty+" pcs":""):"—";
     if(c.key==="warehouse")cell.title=balance?"Recorded stock quantity; shortage checks enabled":"No inventory count: no equipment-shortage alerts";
     cell.setAttribute("aria-label",c.name+(there?" available":" not marked"));
+    if(p&&mayEdit){const toggle=action(there?"Y":"N",async()=>{toggle.disabled=true;const keys=new Set(info.selected);for(const k of there?(c.key==="warehouse"?unitKeys:[c.key]):locationKeys(c.key,info.selected))there?keys.delete(k):keys.add(k);try{await batch([{operation:"patch",index:index+m.rowStart,changes:{available_locations:JSON.stringify([...keys].sort())}}]);}catch(e){toggle.title=e.message;window.alert(e.message);toggle.disabled=false;}});toggle.setAttribute("aria-label",p.item+" · "+c.name+" · "+(there?"remove availability":"mark available"));toggle.setAttribute("aria-pressed",String(there));cell.replaceChildren(toggle);if(c.key==="warehouse"&&balance)cell.append(document.createTextNode(" · "+balance.qty+" pcs"));}
    }
    const buttons=tr.insertCell();
    if(ref){
