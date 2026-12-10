@@ -7,6 +7,7 @@ const headings={
  purchaseGroup:["Purchase Orders","Drinks · CCLG · Linen · Furniture · Ice"],
  orders:["Purchase Orders","Drinks PO"],history:["Purchase Orders","Saved POs"],
  staffing:["Staffing","Staff planning · Suggested quantities · Shifts"],
+ staffProfiles:["Staff Profiles","Agencies · Independent staff · Roles · Rates"],
  menu:["Menu Studio","Styling & Graphics · Print formats"],
  menuGroup:["Menu Card","Food · Cocktails · Mocktails · Drinks packages"],
  recipes:["Menu Card","Cocktails & mocktails"],recipeBook:["Recipe Book","Ingredients · Quantities · Glassware · Garnishes"],
@@ -51,6 +52,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(module==="allergens")return can(profile,"menuMaster");
   if(["cclg","linen","furniture","ice"].includes(module))return can(profile,"orders")&&can(profile,"planning");
   if(module==="staffing")return can(profile,"staffTiming");
+  if(module==="staffProfiles")return profile.policyRole?["Admin","Finance"].includes(profile.policyRole):profile.role==="Admin"||profile.finance===true||["OPM","Finance"].includes(profile.planningRole);
   // Keep the Operations modules visible after every Dashboard refresh;
   // the login view also sets these links, but this filter previously hid them again.
   if(module==="event")return can(profile,"eventSheets");
