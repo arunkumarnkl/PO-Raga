@@ -773,6 +773,23 @@ async function verify(){
    "Dashboard date-range dropdown must use compact desktop height");
   assert.ok(await $(".ops-side-nav [data-ops-target='open-planning']").evaluate(node=>node.getBoundingClientRect().height)<=38,
    "Sidebar buttons must be compact but legible");
+  await page.setViewportSize({width:1100,height:900});
+  await page.mouse.move(600,100);
+  const moduleWidth=()=>$("#ops-sidebar").evaluate(n=>Math.round(n.getBoundingClientRect().width));
+  assert.equal(await moduleWidth(),42,"Global ribbon starts collapsed");
+  const workspacePadding=()=>$("#workspace").evaluate(n=>parseFloat(getComputedStyle(n).paddingLeft));
+  assert.equal(await workspacePadding(),42,"Collapsed ribbon releases working width");
+  await $("#ops-sidebar").hover();
+  assert.ok(await moduleWidth()>42,"Hover reveals modules");
+  assert.equal(await workspacePadding(),42,"Hover overlays without resizing content");
+  await $("#ops-module-pin").click();
+  await page.mouse.move(600,100);
+  assert.ok(await moduleWidth()>42,"Pin keeps navigation expanded");
+  assert.ok(await workspacePadding()>42,"Pin reserves ribbon width");
+  await $("#ops-module-pin").click();
+  await page.mouse.move(600,100);
+  assert.equal(await moduleWidth(),42,"Auto-hide resumes after unpin");
+  assert.equal(await workspacePadding(),42);
   // Catch compact-layout clipping and unintentional page-wide overflow at
   // desktop/laptop/mobile sizes. Wide data tables may scroll inside their own
   // wrapper but dashboard content and card footers must stay in their borders.
