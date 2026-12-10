@@ -18,7 +18,7 @@ test("Shared selector preserves per-meal saves, card changes, selection limits a
  const buttons=()=>walk(root).filter(x=>x.className==="dp-tier");
  assert.equal(buttons().find(b=>b.children[0].textContent==="Gold").attrs["aria-pressed"],"true");
  assert.equal(collect().alcohol.tableWine,true);assert.equal(collect("Lunch").alcohol,null);
- assert.deepEqual(collect("Lunch").soft,[{session:"Lunch",packageId:"silver",selected:{beer:["B"]}}]);
+ assert.deepEqual(collect("Lunch").soft,[{session:"Lunch",packageId:"silver",selected:{beer:["B"]},mixersRequired:false}]);
  assert.equal(collect().soft.find(x=>x.session==="Reception").selected.beer[0],"C");
  assert.ok(walk(root).some(x=>x.className==="dp-coverage"&&x.textContent.includes("Included in alcohol")));
  assert.ok(!walk(root).some(x=>String(x.textContent||"").includes("£")));
@@ -49,5 +49,21 @@ test("Unlimited package choices remove items, retain one empty slot, and preserv
  tier("Diamond").onclick();tier("Gold").onclick();assert.deepEqual(collect().alcohol.selected.beer,[]);
  const saved=collect();collect=renderPackagePicker(root,model,saved);assert.deepEqual(collect().alcohol.selected.beer,[]);assert.deepEqual(slots().map(x=>x.value),[""]);
  assert.equal(collect().alcohol.tableWine,true);
+});
+test("Mixer defaults are explicit, persist with a saved selection and hide only the standalone mixer group",()=>{
+ const root=doc.createElement("div"),gold=makePackage("gold","alcohol","Gold",1),soft=makePackage("silver","soft","Silver",1);
+ const group={id:"mixers",name:"Mixers",fixed:true,kind:"product",limit:null,choices:[{label:"Tonic"},{label:"Soda"}]};
+ gold.groups.push(group);soft.groups.push(group);
+ const collect=renderPackagePicker(root,{sessions:["Lunch","Dinner"],packages:[gold,soft]},{alcohol:{packageId:"gold",selected:{beer:["A"]}},soft:[{session:"Lunch",packageId:"silver",selected:{beer:["B"]}}]});
+ assert.equal(collect().alcohol.mixersRequired,true);
+ assert.equal(collect("Lunch").soft[0].mixersRequired,false);
+ assert.deepEqual(collect().alcohol.selected.mixers,["Tonic","Soda"]);
+ assert.equal(Object.hasOwn(collect("Lunch").soft[0].selected,"mixers"),false);
+ const switches=walk(root).filter(x=>x.tagName==="select"&&x.parentElement?.textContent==="Mixers required ");
+ const enabled=switches.find(x=>x.value==="yes");assert.ok(enabled);
+ enabled.value="no";enabled.onchange();
+ assert.equal(collect().alcohol.mixersRequired,false);
+ assert.equal(Object.hasOwn(collect().alcohol.selected,"mixers"),false);
+ assert.deepEqual(collect().alcohol.selected.beer,["A"]);
 });
 test("Client page includes the same picker and nonce-authorized stylesheet",async()=>{const html=await clientReviewPage(new Request("https://example.test/client-review")).text();assert.ok(html.includes(DRINKS_PICKER_CSS));assert.match(html,/dp-tier-grid/);assert.match(html,/function renderPackagePicker/);assert.doesNotThrow(()=>new Function(html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]));});
