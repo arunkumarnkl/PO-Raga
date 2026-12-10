@@ -1363,7 +1363,8 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  if(u.pathname==="/api/planning/staff-profiles"){
   if(!["OPM","Finance"].includes(access.role))return fail("ROLE_FORBIDDEN",403);
   const rec=await stored(db);
-  const directoryResponse=(data,revision)=>json({ok:true,revision,staffRecords:data.staffRecords||[],teams:data.teams||[],audit:staffingDirectoryDiagnostics(data)});
+  const directoryOptions=await loadLookupMasters(db);
+  const directoryResponse=(data,revision)=>json({ok:true,revision,staffRecords:data.staffRecords||[],teams:data.teams||[],roles:[...new Set([...M.ROLES,"Planner","Driver"])],agencyRoles:M.ROLES,people:(directoryOptions.contacts||[]).map(p=>({id:p.id,name:p.name})),audit:staffingDirectoryDiagnostics(data)});
   if(method==="GET")return directoryResponse(rec.data,rec.revision);
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   try{
