@@ -1,3 +1,4 @@
+import {readManualStatus,recordManualStatus} from "./manual-whatsapp-status.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {financeStaffingProjection} from "./review22-staffing.mjs";
@@ -115,6 +116,7 @@ export function kitchenMailSections(ev,plan,staffingState,venue,masters){
  return {sections,warnings};
 }
 export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_ROUTES,templates=DEFAULT_TEMPLATES){
+ const manual=input.channel==="manual-whatsapp";
  const ids=input.eventIds;
  if(!Array.isArray(ids)||!ids.length||ids.length>MAX_EVENTS||ids.some(x=>!knownId(x)))invalid("Choose 1–100 saved events. Narrow the planning date or filters to email a smaller group.");
  const events=[...new Set(ids)].map(id=>data.events.find(e=>e.id===id));
@@ -138,7 +140,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
     const diff=staffingRevision(current,previous);if(!diff)continue;
     const chef=department==="kitchen"&&id.startsWith("chef:");
     const agency=chef?(data.staffRecords||[]).find(p=>p.id===id.slice(5)&&p.role==="Chef"&&!p.agency&&!p.agencyId):data.teams.find(a=>a.id===id),to=agency&&externalMailGroup(chef?agency.email:agency.mailGroup,routes);
-    if(!to||chef&&to.includes(",")||previous&&previous.to!==to){warnings.push(shortEvent(ev,venue(ev))+" · "+(agency?.name||id)+" · Recipient changed or unavailable; review previous recipient manually.");continue;}
+    if(manual?!normalizeWhatsApp(agency?.whatsapp):(!to||chef&&to.includes(",")||previous&&previous.to!==to)){warnings.push(shortEvent(ev,venue(ev))+" · "+(agency?.name||id)+" · Recipient changed or unavailable; review previous recipient manually.");continue;}
     const section=diff.section,range=dateLabel(ev.date),details=[section.title,...section.details,...section.rows.map(r=>r.line)].join("\n");
     const template=renderMail(templates,"staffing",{recipient:agency.name,date:range,details:"{{details}}"}).body;
     const mail=renderMail(templates,"staffing",{recipient:agency.name,date:range,details});
@@ -214,7 +216,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
     const entry=groups.get(id),prior=history.history.get(id);
     if(history.pending.has(id)){warnings.push("Supplier "+id+" · previous submission unresolved; check Gmail Sent.");continue;}
     const vendor=entry?.vendor||masters.vendors.find(v=>String(v.id)===id),to=vendorMailGroup(vendor,routes);
-    if(!to||prior&&prior.to!==to){warnings.push("Supplier "+id+" · recipient changed or unavailable; review manually.");continue;}
+    if(manual?!normalizeWhatsApp(vendor?.whatsapp):(!to||prior&&prior.to!==to)){warnings.push("Supplier "+id+" · recipient changed or unavailable; review manually.");continue;}
     const label=vendor.vendor_name;
     const current=entry?{reference,date:e.date,venue:eventVenue,event:shortEvent(e,venue(e)),logistics,lines:[...entry.lines].sort()}:null;
     const diff=supplierRevision(current,prior);if(!diff)continue;
@@ -257,7 +259,7 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
  return {drafts:await Promise.all(drafts.map(async d=>{
   const recipient=d.kind==="staffing"?(d.id.startsWith("chef:")?(data.staffRecords||[]).find(p=>p.id===d.id.slice(5)):data.teams.find(a=>a.id===d.id)):masters.vendors.find(v=>String(v.id)===d.id);
   const whatsapp=normalizeWhatsApp(recipient?.whatsapp);
-  return {...d,reviewKey:await digest(d),...(whatsapp?{whatsapp}:{})};
+  return {...d,reviewKey:await digest(manual?["manual-whatsapp",d.kind,d.id,d.eventIds,d.subject,d.body,whatsapp]:d),...(whatsapp?{whatsapp}:{})};
  })),warnings};
 }
 export async function planningMailRoute(request,env,session,data,venues,masters,scope={}){
@@ -267,7 +269,9 @@ export async function planningMailRoute(request,env,session,data,venues,masters,
   const body=await request.text();
   if(body.length>32768)return replies({ok:false,error:"MAIL_REQUEST_TOO_LARGE"},413);
   input=JSON.parse(body);
-  if(!input||!["review","send"].includes(input.action))invalid("Choose Review or Send.");
+  if(!input||!["review","send","manual-review","manual-sent","manual-acknowledged"].includes(input.action))invalid("Choose Review or Send.");
+  const manual=input.action.startsWith("manual-");
+  input.channel=manual?"manual-whatsapp":"email";
   if(scope.onlyKind&&scope.onlyKind!==input.kind)return replies({ok:false,error:"ROLE_FORBIDDEN"},403);
   if(input.kind==="staffing"){
    const dept=scope.department||"operations";
@@ -277,10 +281,18 @@ export async function planningMailRoute(request,env,session,data,venues,masters,
   const [routes,templates]=await Promise.all([getLiveMailSettings(env),getMailTemplates(env)]);
   if(input.kind==="staffing"&&Array.isArray(input.eventIds)&&input.eventIds.length<=MAX_EVENTS&&input.eventIds.every(knownId)){
    const ids=[...new Set(input.eventIds)];
-   data={...data,staffMailHistory:await readStaffingMailHistory(env.DB,ids,input.department),events:await Promise.all(data.events.map(async e=>ids.includes(e.id)?{...e,mailFinanceDemand:await readOperationalExtras(env.DB,e.id)}:e))};
+   data={...data,staffMailHistory:manual?{history:new Map(),pending:new Set()}:await readStaffingMailHistory(env.DB,ids,input.department),events:await Promise.all(data.events.map(async e=>ids.includes(e.id)?{...e,mailFinanceDemand:await readOperationalExtras(env.DB,e.id)}:e))};
   }
-  if(input.kind==="cclg"&&Array.isArray(input.eventIds)&&input.eventIds.length===1&&knownId(input.eventIds[0])){const e=data.events.find(e=>e.id===input.eventIds[0]);if(e){const kind=["Linen","Furniture","Ice"].includes(e.kind)?e.kind:["Linen","Furniture","Ice"].includes(input.orderType)?input.orderType:"CCLG";data={...data,supplierHistory:await supplierMailHistory(env.DB,e.id,kind)};}}
+  if(input.kind==="cclg"&&Array.isArray(input.eventIds)&&input.eventIds.length===1&&knownId(input.eventIds[0])){const e=data.events.find(e=>e.id===input.eventIds[0]);if(e){const kind=["Linen","Furniture","Ice"].includes(e.kind)?e.kind:["Linen","Furniture","Ice"].includes(input.orderType)?input.orderType:"CCLG";data={...data,supplierHistory:manual?{history:new Map(),pending:new Set()}:await supplierMailHistory(env.DB,e.id,kind)};}}
   const reviewed=await buildPlanningMail(input,data,venues,masters,routes,templates);
+  if(manual){
+   // Review the complete current saved allocation, independent of email dispatch history.
+   const drafts=reviewed.drafts.filter(d=>d.whatsapp);
+   if(input.action==="manual-review")return replies({ok:true,drafts:await Promise.all(drafts.map(async d=>({kind:d.kind,id:d.id,label:d.label,eventIds:d.eventIds,subject:d.subject,body:d.body,whatsapp:d.whatsapp,reviewKey:d.reviewKey,manualStatus:await readManualStatus(env.DB,d.reviewKey)}))),warnings:reviewed.warnings});
+   const route=drafts.find(d=>d.id===input.recipientId&&d.reviewKey===input.reviewKey);
+   if(!route)return replies({ok:false,error:"MANUAL_MESSAGE_CHANGED_REFRESH"},409);
+   return replies({ok:true,manualStatus:await recordManualStatus(env.DB,route,session.id,input.action)});
+  }
   if(input.action==="review")return replies({ok:true,...reviewed,directMail:routes.directMail});
   const route=reviewed.drafts.find(d=>d.id===input.recipientId&&d.reviewKey===input.reviewKey);
   if(!route)return replies({ok:false,error:"MAIL_RECIPIENTS_CHANGED_REFRESH",message:"The recipient group, template or order changed. Review the email again."},409);
