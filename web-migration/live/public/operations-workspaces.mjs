@@ -1173,19 +1173,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     try{display=await resolveEventMenuSummary(call,id,revision,result,{allowSourcePreview:true});}catch{/* Preserve exact saved-draft status. */}
    }
    if(active()){
-    region.innerHTML=eventMenuSummaryMarkup(display,revision);
+    region.innerHTML=eventMenuSummaryMarkup(display,revision,state.eventId,window.location.origin,{reference:true});
     const chronology=host()?.querySelector("[data-ops-chronology]");if(chronology)chronology.innerHTML=chronologyMarkup(event(),{...state.sheet.sheet,menuReview:display});
     if(eventMenuSummary(display,revision).state==="draft"&&!display.locked&&display.saved?.snapshot)syncMenuItinerary(host(),display.saved.snapshot);
-    if(state.eventSectionView==="menu"&&state.menuPane==="summary"&&["draft","preview"].includes(eventMenuSummary(display,revision).state)&&!host()?.querySelector("[data-ops-pro-editor][data-native-editor-ready]")){
-     const fallback=document.createElement("div");while(region.firstChild)fallback.append(region.firstChild);
-     const native=document.createElement("div");native.className="ops-native-summary-mount";region.append(native,fallback);
-     try{await openIntegratedRenderer(async()=>{
-      if(!active()||state.eventSectionView!=="menu"||state.menuPane!=="summary"||!native.isConnected)throw Error("Event selection changed.");
-      return {savedDraft:display.saved,summaryFinal:display.locked===true&&display.approvalStatus==="Final"};
-     },window,null,{mount:native,summaryOnly:true});
-     if(active()){fallback.innerHTML=(display.sourcePreview?'<p class="ops-work-note">Current Event Sheet source preview — not a saved or approved Menu Studio revision. Review all declarations and save the menu before service.</p>':"")+'';}
-     }catch{native.remove();/* Preserve the validated text summary if native rendering is unavailable. */}
-    }
+    // Saved Summary uses the same revision-linked reference projection as print; no second renderer is mounted.
    }
   }catch(e){if(active())region.textContent="Saved menu summary unavailable. Review the Event Sheet menu and permissions.";}
  }
@@ -1222,7 +1213,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   entryView.type=summaryView.type='button';entryView.textContent='Menu entry';summaryView.textContent='Saved summary';menuViews.append(entryView,summaryView);
   const locked=()=>state.sheet?.sheet?.status==='Final'||!state.sheet?.source;
   if(locked())state.menuPane='summary';
-  const applyMenuPane=()=>{const editing=state.menuPane!=='summary'&&!locked();panel.hidden=!editing;if(summary){summary.hidden=editing;if(editing)summary.querySelector('.ops-native-summary-mount')?.remove();}entryView.disabled=locked();entryView.setAttribute('aria-pressed',String(editing));summaryView.setAttribute('aria-pressed',String(!editing));};
+  const applyMenuPane=()=>{const editing=state.menuPane!=='summary'&&!locked();panel.hidden=!editing;if(summary)summary.hidden=editing;entryView.disabled=locked();entryView.setAttribute('aria-pressed',String(editing));summaryView.setAttribute('aria-pressed',String(!editing));};
   entryView.onclick=()=>{if(locked())return;state.menuPane='editor';applyMenuPane();activateMenu();};
   summaryView.onclick=()=>{if(mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return;closer.click();if(mount.firstElementChild)return;}state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();};
   const children=[...layout.children];const after=children.indexOf(banner);
