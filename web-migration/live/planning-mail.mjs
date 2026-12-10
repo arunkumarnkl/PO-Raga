@@ -1,5 +1,5 @@
-import {readManualStatus,recordManualStatus} from "./manual-whatsapp-status.mjs";
-import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
+import {readManualStatus,recordManualStatus,getManualTemplates} from "./manual-whatsapp-status.mjs";
+import {normalizeWhatsApp,renderManualTemplate} from "./public/whatsapp-contact.mjs";
 import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {financeStaffingProjection} from "./review22-staffing.mjs";
 import {readOperationalExtras} from "./finance-extra-operational.mjs";
@@ -259,7 +259,8 @@ export async function buildPlanningMail(input,data,venues,masters,routes=MAIL_RO
  return {drafts:await Promise.all(drafts.map(async d=>{
   const recipient=d.kind==="staffing"?(d.id.startsWith("chef:")?(data.staffRecords||[]).find(p=>p.id===d.id.slice(5)):data.teams.find(a=>a.id===d.id)):masters.vendors.find(v=>String(v.id)===d.id);
   const whatsapp=normalizeWhatsApp(recipient?.whatsapp);
-  return {...d,reviewKey:await digest(manual?["manual-whatsapp",d.kind,d.id,d.eventIds,d.subject,d.body,whatsapp]:d),...(whatsapp?{whatsapp}:{})};
+  const messageBody=manual?renderManualTemplate(data.manualTemplates?.[d.kind==="staffing"?"staffing":"po"],d.body):d.body;
+  return {...d,body:messageBody,reviewKey:await digest(manual?["manual-whatsapp",d.kind,d.id,d.eventIds,d.subject,messageBody,whatsapp]:d),...(whatsapp?{whatsapp}:{})};
  })),warnings};
 }
 export async function planningMailRoute(request,env,session,data,venues,masters,scope={}){
@@ -284,7 +285,8 @@ export async function planningMailRoute(request,env,session,data,venues,masters,
    data={...data,staffMailHistory:manual?{history:new Map(),pending:new Set()}:await readStaffingMailHistory(env.DB,ids,input.department),events:await Promise.all(data.events.map(async e=>ids.includes(e.id)?{...e,mailFinanceDemand:await readOperationalExtras(env.DB,e.id)}:e))};
   }
   if(input.kind==="cclg"&&Array.isArray(input.eventIds)&&input.eventIds.length===1&&knownId(input.eventIds[0])){const e=data.events.find(e=>e.id===input.eventIds[0]);if(e){const kind=["Linen","Furniture","Ice"].includes(e.kind)?e.kind:["Linen","Furniture","Ice"].includes(input.orderType)?input.orderType:"CCLG";data={...data,supplierHistory:manual?{history:new Map(),pending:new Set()}:await supplierMailHistory(env.DB,e.id,kind)};}}
-  const reviewed=await buildPlanningMail(input,data,venues,masters,routes,templates);
+  if(manual)data={...data,manualTemplates:await getManualTemplates(env.DB)};
+  const reviewed=await buildPlanningMail(input,data,venues,masters,routes,manual?DEFAULT_TEMPLATES:templates);
   if(manual){
    // Review the complete current saved allocation, independent of email dispatch history.
    const drafts=reviewed.drafts.filter(d=>d.whatsapp);
