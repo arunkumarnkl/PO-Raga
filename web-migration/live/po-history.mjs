@@ -1,3 +1,4 @@
+import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {prepareReviewedOffers} from "./po-reviewed-offers.mjs";
 import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
@@ -44,7 +45,7 @@ async function exportMasters(db){
 }
 const exportOptions=(record,snapshot,masters,routes,corrections=[])=>{
  const sources=exportSuppliers(snapshot),vendors=masters.vendors.filter(x=>masterText(x.vendor_name)).map(x=>({
-  id:String(x.id),name:masterText(x.vendor_name),mailGroup:vendorMailGroup(x,routes)
+  id:String(x.id),name:masterText(x.vendor_name),mailGroup:vendorMailGroup(x,routes),whatsapp:normalizeWhatsApp(x.whatsapp)||""
  }));
  const defaults={},sourceLabels={};
  for(const source of sources){
