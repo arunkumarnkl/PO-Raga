@@ -336,6 +336,13 @@ function preserveStaffingDirectory(prior,incoming,explicit){
  if(!Array.isArray(incoming.teams)||!Array.isArray(incoming.staffRecords))bad("Staffing directory is incomplete. Reload before saving.");
  const ids=new Set(incoming.teams.map(t=>t.id));
  if((prior.teams||[]).some(t=>!ids.has(t.id)))bad("Existing agency IDs must be retained. Do not overwrite or delete the agency directory.");
+ const personIds=new Set(incoming.staffRecords.map(p=>p.id));
+ if((prior.staffRecords||[]).some(p=>!personIds.has(p.id)))bad("Deactivate existing staff instead of deleting them.");
+ for(const old of prior.teams||[]){
+  const current=incoming.teams.find(t=>t.id===old.id);
+  const managerIds=new Set((current?.managerProfiles||[]).map(p=>p.id));
+  if((old.managerProfiles||[]).some(p=>!managerIds.has(p.id)))bad("Deactivate existing agency managers instead of deleting them.");
+ }
  const old=staffingDirectoryDiagnostics(prior),next=staffingDirectoryDiagnostics({...prior,teams:incoming.teams,staffRecords:incoming.staffRecords});
  const previous=new Set(old.missingManagers.map(m=>m.id));
  if(next.missingManagers.some(m=>!previous.has(m.id)))bad("Reassign existing Event Manager allocations before removing a manager.");
