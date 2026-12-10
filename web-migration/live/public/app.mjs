@@ -789,14 +789,14 @@ async function openStaffProfiles(){
   refresh.type="button";refresh.className="secondary";refresh.onclick=openStaffProfiles;
   bar.append(heading,filter,search,refresh);
   const grid=node("div");grid.className="ops-work-grid";
-  const rows=[...(data.teams||[]).map(t=>({name:t.name,type:"Agency",roles:t.roles||[],contact:t.mailGroup||"",active:t.active!==false,rate:t.hourlyRate,single:t.porterSingleShiftRate,double:t.porterDoubleShiftRate})),...(data.staffRecords||[]).map(p=>({name:p.name,type:p.role,roles:[p.role,...(p.role==="Chef"&&p.canDrive?["Driver"]:[])],contact:[p.phone,p.email].filter(Boolean).join(" · "),active:p.active!==false,rate:p.rate,single:p.singleShiftRate,double:p.doubleShiftRate,allowance:p.drivingAllowancePence==null?null:p.drivingAllowancePence/100})),...(data.teams||[]).flatMap(t=>(t.managerProfiles||[]).map(p=>({name:p.name,type:"Event Manager",roles:["Event Manager"],contact:t.name,active:t.active!==false&&p.active!==false,single:p.singleShiftRate,double:p.doubleShiftRate})))];
+  const rows=[...(data.teams||[]).map(t=>({name:t.name,type:"Agency",roles:t.roles||[],contact:t.mailGroup||"",active:t.active!==false,rate:t.hourlyRate,single:t.porterSingleShiftRate,double:t.porterDoubleShiftRate})),...(data.staffRecords||[]).map(p=>({name:p.name,type:p.role,independent:!p.agency&&!p.agencyId,roles:[p.role,...(p.role==="Chef"&&p.canDrive?["Driver"]:[])],contact:[p.phone,p.email].filter(Boolean).join(" · "),active:p.active!==false,rate:p.rate,single:p.singleShiftRate,double:p.doubleShiftRate,allowance:p.drivingAllowancePence==null?null:p.drivingAllowancePence/100})),...(data.teams||[]).flatMap(t=>(t.managerProfiles||[]).map(p=>({name:p.name,type:"Event Manager",roles:["Event Manager"],contact:t.name,active:t.active!==false&&p.active!==false,single:p.singleShiftRate,double:p.doubleShiftRate})))];
   const money=v=>v===""||v==null||!Number.isFinite(Number(v))?"—":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(v));
   function render(){
    const q=search.value.trim().toLowerCase(),kind=filter.value;
    const table=node("table"),head=node("thead"),header=node("tr"),body=node("tbody");
    for(const label of ["Name","Role / type","Contact","Hourly","Single","Double","Driving allowance","Status"])header.append(node("th",label));
    head.append(header);
-   for(const p of rows.filter(p=>(kind==="All profiles"||kind==="Agencies"&&p.type==="Agency"||kind==="Independent"&&p.type!=="Agency"||p.roles.includes(kind))&&[p.name,p.type,p.contact,...p.roles].join(" ").toLowerCase().includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name)))){
+   for(const p of rows.filter(p=>(kind==="All profiles"||kind==="Agencies"&&p.type==="Agency"||kind==="Independent"&&p.independent===true||p.roles.includes(kind))&&[p.name,p.type,p.contact,...p.roles].join(" ").toLowerCase().includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name)))){
     const tr=node("tr");
     for(const v of [p.name,p.type==="Agency"?"Agency · "+p.roles.join(", "):p.roles.join(" / "),p.contact||"—",money(p.rate),money(p.single),money(p.double),money(p.allowance),p.active?"Active":"Inactive"])tr.append(node("td",v));
     body.append(tr);
