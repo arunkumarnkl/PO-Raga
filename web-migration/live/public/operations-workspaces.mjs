@@ -696,19 +696,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
   const itineraryRows=itinerary.map((x,i)=>'<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'">'+
-   '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"></td>'+
-   '<td><div class="ops-itin-end"><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"><span data-itin-next'+(inferOvernightFinish(x.start,x.end)?'':' hidden')+'>+1 day</span></div></td>'+
-   '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(x.timingLink?' readonly':'')+'><input type="hidden" name="itinSession" value="'+esc(x.session||"")+'"></td>'+
-   '<td><input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"'+(x.timingLink?' readonly':'')+'></td>'+
-   '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select></td>'+
-   '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes==="Suggested · confirm timing and scope"?"":x.notes||"")+'"></td>'+
-   '<td><button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'Show':'Hide'):'×')+'</button></td></tr>');
+   '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'">'+
+   '<div class="ops-itin-end"><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"><span data-itin-next'+(inferOvernightFinish(x.start,x.end)?'':' hidden')+'>+1 day</span></div></td>'+
+   '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(x.timingLink?' readonly':'')+'><input type="hidden" name="itinSession" value="'+esc(x.session||"")+'">'+
+   '<input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"'+(x.timingLink?' readonly':'')+'></td>'+
+   '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select>'+
+   '<input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes==="Suggested · confirm timing and scope"?"":x.notes||"")+'">'+
+   '<button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'Show':'Hide'):'×')+'</button></td></tr>');
   // Both the editable and printed Bar table use the same hall grouping.
   const groups=hallSetupGroups(origin,halls,data.eventInfo?.hall||e.hall||"");
   const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value??"")+'">';
   const hallMarkup='<section class="ops-hall-note-table"><h4>Setup Instructions</h4>'+[...groups].map(([hall,entries])=>'<h5>'+esc(hall)+'</h5>'+entries.map(x=>{
    const id=x.index,label=esc(x.session||"General / activity");
-   const extra='<details><summary>More setup fields</summary><div class="ops-work-fields"><label>Activity<input name="hallActivity" maxlength="180" value="'+esc(x.activity||"")+'"></label><label>Tables<input name="hallTables" type="number" min="0" max="3000" value="'+esc(x.tables??"")+'"></label><label>Layout<input name="hallLayout" maxlength="140" value="'+esc(x.layout||"")+'"></label><label>Seating<input name="hallSeating" maxlength="140" value="'+esc(x.seating||"")+'"></label><label>Equipment<input name="hallEquipment" maxlength="200" value="'+esc(x.equipment||"")+'"></label></div></details>';
+   const extra='<div class="ops-work-fields reference-setup-fields"><label>Activity<input name="hallActivity" maxlength="180" value="'+esc(x.activity||"")+'"></label><label>Tables<input name="hallTables" type="number" min="0" max="3000" value="'+esc(x.tables??"")+'"></label><label>Layout<input name="hallLayout" maxlength="140" value="'+esc(x.layout||"")+'"></label><label>Seating<input name="hallSeating" maxlength="140" value="'+esc(x.seating||"")+'"></label><label>Equipment<input name="hallEquipment" maxlength="200" value="'+esc(x.equipment||"")+'"></label></div>';
    return '<div class="ops-hall-note-row" data-hall-row="'+id+'"><div class="ops-hall-note-meal">'+label+'</div><div class="ops-hall-note-entry">'+hidden("hallSession",x.session)+hidden("hallName",x.hall)+'<textarea name="hallNotes" aria-label="Hall setup '+label+'" maxlength="400" rows="2">'+esc(x.notes||"")+'</textarea>'+extra+'</div></div>';
   }).join("")).join("")+'</section>';
   const timing=source.sharedTiming,timingDisabled=timing?.canSave?"":" disabled";
@@ -723,8 +723,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   const barMarkup='<div class="ops-work-grid ops-bar-service-grid">'+barServiceTable(origin,groups,{editable:true,itinerary,packageCell:(x,meal,primary)=>primary?'<div data-bar-package-control></div><div data-approved-drinks-session="'+esc(meal.name)+'">'+drinksSessionList([meal],data.approvedDrinksPackages)+'</div>':"",instructionCell:(x,meal,primary)=>barControls(x,meal,primary)+'<textarea name="hallStage" class="ops-bar-note" placeholder="Service instructions" aria-label="Bar setup '+esc(x.session||"General / activity")+'" maxlength="140" rows="2">'+esc(x.stage||"")+'</textarea>',editor:'<div data-event-package-picker></div>'})+'</div>'+
    '<div class="ops-work-actions" data-shared-timing><label data-schedule-last-container hidden>Final bar last orders *<input type="time" data-schedule-last aria-label="Final bar last orders" value="'+esc(timing?.eventBar?.lastOrders||"")+'"'+timingDisabled+'></label><button type="button" data-ops-action="save-operational-schedule"'+timingDisabled+'>Save timings &amp; sync</button><small>Save event details and package changes first. Confirm all applicable timings together.</small></div>';
 
-  const bookingRows=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.status||"Not set")+'</td><td>'+esc(x.supplier||"Not assigned")+'</td></tr>');
-  if(source.drinkSupplier||source.drinkOrder)bookingRows.push('<tr><td>Drinks PO</td><td>'+esc(source.drinkOrder||"Not set")+'</td><td>'+esc(source.drinkSupplier||"Not assigned")+'</td></tr>');
+  const linkedBookings=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier);
+  const bookingList=[...linkedBookings,...((source.drinkSupplier||source.drinkOrder)&&!linkedBookings.some(x=>/^drinks( po)?$/i.test(x.type))?[{type:"Drinks PO",supplier:source.drinkSupplier,status:source.drinkOrder}]:[])];
+  const bookingRows=bookingList.map(x=>'<tr class="reference-linked-supplier"><td>'+esc(x.type)+'</td><td>'+esc(x.supplier||"Not assigned")+'</td><td>'+esc(x.status||"Not set")+'</td><td colspan="5">Linked Planning / PO allocation · edit in originating module</td></tr>');
   const directory=Array.isArray(source.supplierDirectory)?source.supplierDirectory:[];
   const supplierRows=suppliers.map((x,i)=>'<tr data-supplier-row="'+i+'">'+
    '<td><select name="supplierKind" aria-label="Supplier category">'+opt("","Choose category",x.kind||"")+optionList(types,x.kind||"")+'</select></td>'+
@@ -750,7 +751,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    timingNotices+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
-   table(["Start","End","Activity / itinerary","Hall","Team","Instructions",""],itineraryRows,"ops-event-line-table ops-itinerary-table")+
+   table(["Time","Activity / Hall","Ownership / Instructions"],itineraryRows,"ops-event-line-table ops-itinerary-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'<label class="ops-show-hidden"><input type="checkbox" data-show-hidden-itinerary> Show hidden linked activities</label></div></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
    '<p class="ops-work-note" data-event-help>Meal headings and hall details come from Planning. Edit drinks packages and bar service instructions in the Bar &amp; Drinks Service table.</p>'+
@@ -762,9 +763,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '</details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
    '<p class="ops-work-note" data-event-help>Choose the supplier category, then select a supplier. Choose + One-time supplier for event-only details. Registered suppliers populate contact details from the master. Coordination entries do not change linked purchase orders or bookings.</p>'+
-   table(["Booking type","Planning status","Assigned supplier"],bookingRows)+
    '<datalist id="ops-event-supplier-list">'+(source.suppliers||[]).map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
-   table(["Type","Supplier","Status","Delivery","Collection","Contact","Instructions",""],supplierRows,"ops-event-line-table ops-event-supplier-table")+
+   table(["Type","Supplier","Status","Delivery","Collection","Contact","Instructions",""],[...bookingRows,...supplierRows],"ops-event-line-table ops-event-supplier-table")+
    '<div class="ops-work-actions">'+buttons([["add-supplier","+ Add supplier / delivery",false]])+'</div>'+
    '<label class="ops-work-full">Supplier handover notes<textarea name="supplierNotes" maxlength="1800" rows="2">'+esc(data.supplierNotes||"")+'</textarea></label></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Packages, Staffing &amp; Department Handover</summary>'+
