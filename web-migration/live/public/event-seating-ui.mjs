@@ -283,7 +283,7 @@ p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 6px}
 .ops-drinks-session{--section-ink:#60438b;--section-tint:#f1eafa;--section-line:#bdabd5;margin:5px 0;padding:6px;break-inside:avoid}
 .ops-drinks-session ul{margin:4px 0;padding-left:17px;overflow-wrap:anywhere}
 .ops-drinks-session li{margin:2px 0}
-.two-col{column-count:2;column-gap:7mm}
+.two-col{column-count:2;column-gap:7mm}\n.bar-service-table{table-layout:fixed;width:100%;border-collapse:collapse}.bar-service-table td,.bar-service-table th{vertical-align:top;overflow-wrap:anywhere}.bar-service-table .bar-hall-heading th{background:#d5c5a0;color:#28241c;text-align:left}.bar-pax{display:block;font-weight:400;font-size:10px}.bar-package-cell>div{margin-bottom:4px}
 @media screen{body{max-width:210mm;margin:12px auto;padding:11mm;border:1px solid #d1d5db}button{padding:8px 14px}}
 @media print{button{display:none}}
 `;
@@ -310,7 +310,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
  if(timeline.warnings.length)sections.push(boxNotes("Timing review","event-itinerary",timeline.warnings.map(w=>para("Review",w))));
  if(internal)sections.push(boxNotes("Run sheet notes","event-itinerary",[para("Run sheet",d.runSheet)]));
  if(!preliminary){
-  sections.push(groupedSetupPrint(sessions,d,event,internal||client));
+  sections.push(groupedSetupPrint(sessions,d,event,internal||client,internal));
   if(rows(d.seating).length)sections.push('<p class="document-reference">Floor Plan — separate document. Use the Floor Plan tab to print the saved schematic for this event.</p>');
   if(internal||venue)sections.push(boxNotes("Venue instructions","event-setup",[para("Setup instructions",d.venueNotes),para("Seating instructions",d.seatingNotes)]));
   if(internal||client){
@@ -332,17 +332,51 @@ export function eventSheetPrintDocument(kind,event,sheet){
  }
  return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title><style>'+EVENT_PRINT_STYLE+'</style><body>'+sections.join("")+'<button id="print-event-sheet">Print / Save PDF</button></body></html>';
 }
-export function groupedSetupPrint(sessions,d,event,includeBar=true){
- const records=Array.isArray(d.hallSetup)?d.hallSetup:[],groups=new Map();
- const hallFor=x=>x.hall||sessions.find(m=>m.name===x.session)?.hall||d.eventInfo?.hall||event.hall||"Unassigned hall";
- const entries=records.map(x=>({...x,hall:hallFor(x)}));
- for(const meal of sessions){const hall=hallFor({hall:meal.hall,session:meal.name});if(meal.name&&!entries.some(x=>x.session===meal.name&&x.hall===hall))entries.push({session:meal.name,hall});}
- for(const row of entries){if(!groups.has(row.hall))groups.set(row.hall,[]);groups.get(row.hall).push(row);}
- return [false,...(includeBar?[true]:[])].map(bar=>'<section class="'+(bar?'event-drinks':'event-setup')+'"><h2>'+(bar?'Bar Setup &amp; Drinks Instructions':'Setup Instructions')+'</h2><table class="hall-grouped-print"><tbody>'+[...groups].map(([hall,rows])=>'<tr><th colspan="2" style="background:#d8e6f1;color:#11465c;text-align:left">'+esc(hall)+'</th></tr>'+rows.map((x,i)=>{
-  const meal=sessions.find(m=>m.name===x.session),pkg=bar&&meal&&!rows.slice(0,i).some(r=>r.session===x.session)?drinksSessionList([meal],d.approvedDrinksPackages):'';
-  const note=bar?x.stage:[x.activity,x.tables!=null&&x.tables!==''?x.tables+' tables':'',x.layout,x.seating,x.equipment,x.notes].filter(Boolean).join(' · ');
-  return '<tr><th style="width:24%;text-align:center;vertical-align:middle;background:#f1f6f9;color:#11465c">'+esc(x.session||'General / activity')+'</th><td style="white-space:pre-wrap;min-height:30px">'+pkg+esc(note||'')+'</td></tr>';
- }).join('')).join('')+'</tbody></table></section>').join('');
+// Hall grouping and the three-column Bar table are shared by entry and print.
+// Render callbacks supply editable controls or saved, escaped text, never copies
+// of the event's underlying package/itinerary records.
+export function hallSetupGroups(sessions,records,defaultHall=""){
+ const groups=new Map(),hallFor=x=>x.hall||sessions.find(m=>m.name===x.session)?.hall||defaultHall||"Unassigned hall";
+ const entries=(Array.isArray(records)?records:[]).map(x=>({...x,hall:hallFor(x)}));
+ for(const meal of sessions){const hall=hallFor({hall:meal.hall,session:meal.name});if(meal.name&&!entries.some(x=>x.session===meal.name&&x.hall===hall))entries.push({session:meal.name,hall,generated:true});}
+ for(const [index,x] of entries.entries()){if(!groups.has(x.hall))groups.set(x.hall,[]);groups.get(x.hall).push({...x,index});}
+ return groups;
+}
+export function barServiceTable(sessions,groups,{editable=false,internalStatus=true,packageCell=()=>"",instructionCell=()=>"",editor=""}={}){
+ const seen=new Set();
+ const body=[...groups].map(([hall,entries])=>'<tr class="bar-hall-heading"><th colspan="3">'+esc(hall)+'</th></tr>'+entries.map(x=>{
+  const meal=sessions.find(m=>m.name===x.session),primary=!!meal&&!seen.has(meal.name)&&(!meal.hall||meal.hall===hall);
+  if(primary)seen.add(meal.name);
+  const attrs=editable?' data-bar-row="'+x.index+'"'+(primary?' data-bar-package-session="'+esc(meal.name)+'"':''):"";
+  return '<tr'+attrs+'><th scope="row">'+esc(x.session||"General / activity")+(meal?'<small class="bar-pax">'+esc(meal.pax??0)+' PAX</small>':"")+'</th><td class="bar-package-cell">'+packageCell(x,meal,primary)+'</td><td class="bar-instructions-cell">'+instructionCell(x,meal)+'</td></tr>';
+ }).join("")).join("");
+ return '<table class="hall-grouped-print bar-service-table" data-bar-service-table><colgroup><col style="width:20%"><col style="width:38%"><col style="width:42%"></colgroup><thead><tr><th>Meal / PAX</th><th>Package'+(internalStatus?' / Status':'')+'</th><th>Bar / Service instructions</th></tr></thead><tbody>'+body+(editor?'<tr data-bar-editor-row><td colspan="3">'+editor+'</td></tr>':"")+'</tbody></table>';
+}
+function barServicePrint(sessions,groups,d,internalStatus=true){
+ const seen=new Set(),plans=Array.isArray(d.approvedDrinksPackages)?d.approvedDrinksPackages:[];
+ return barServiceTable(sessions,groups,{internalStatus,packageCell:(x,meal,primary)=>{
+  if(!primary)return "";
+  const chosen=plans.filter(p=>p.sessions?.includes(meal.name));
+  if(!chosen.length)return '<span>No approved package recorded</span>';
+  return chosen.map(p=>{
+   const shared=p.sessions.length>1,key=JSON.stringify([p.packageId,p.sessions]);
+   const duplicate=shared&&seen.has(key);if(shared)seen.add(key);
+   const groupItems=new Map();
+   for(const item of p.items||[]){if(!groupItems.has(item.group))groupItems.set(item.group,new Set());groupItems.get(item.group).add(item.label);}
+   return '<div><strong>'+esc(p.name)+'</strong>'+(shared?' · '+esc(p.sessions.join(" & ")):"")+(internalStatus?' <small>Approved</small>':"")+(p.tableWine?' · Wine on tables':"")+(duplicate?'<p>Shared package — see selection above.</p>':[...groupItems].map(([g,labels])=>'<div><strong>'+esc(g)+':</strong> '+[...labels].map(esc).join(", ")+'</div>').join(""))+'</div>';
+  }).join("");
+ },instructionCell:(x,meal)=>{
+  const timing=(d.itinerary||[]).find(r=>r.session===meal?.name&&(!r.hall||r.hall===x.hall)&&!r.hidden&&/^bar service$/i.test(r.activity||""));
+  return (timing?'<div><strong>Open:</strong> '+esc(timing.start||"Not set")+' · <strong>Close:</strong> '+esc(timing.end||"Not set")+(timing.endDay===1?' (+1 day)':'')+'</div>':"")+'<div style="white-space:pre-wrap">'+esc(x.stage||"")+'</div>';
+ }});
+}
+export function groupedSetupPrint(sessions,d,event,includeBar=true,internalStatus=true){
+ const groups=hallSetupGroups(sessions,d.hallSetup,d.eventInfo?.hall||event.hall||"");
+ const setup='<section class="event-setup"><h2>Setup Instructions</h2><table class="hall-grouped-print"><tbody>'+[...groups].map(([hall,rows])=>'<tr><th colspan="2" style="background:#d8e6f1;color:#11465c;text-align:left">'+esc(hall)+'</th></tr>'+rows.map(x=>{
+  const note=[x.activity,x.tables!=null&&x.tables!==""?x.tables+' tables':'',x.layout,x.seating,x.equipment,x.notes].filter(Boolean).join(' · ');
+  return '<tr><th style="width:24%;text-align:center;vertical-align:middle;background:#f1f6f9;color:#11465c">'+esc(x.session||'General / activity')+'</th><td style="white-space:pre-wrap;min-height:30px">'+esc(note)+'</td></tr>';
+ }).join("")).join("")+'</tbody></table></section>';
+ return setup+(includeBar?'<section class="event-drinks"><h2>Bar Setup &amp; Drinks Instructions</h2>'+barServicePrint(sessions,groups,d,internalStatus)+'</section>':"");
 }
 export function eventSectionPrintDocument(kind,event,sheet){
  if(!['hall-setup','drinks-package'].includes(kind)||!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");
@@ -350,8 +384,8 @@ export function eventSectionPrintDocument(kind,event,sheet){
  const title=kind==='hall-setup'?'Hall setup':'Drinks package';
  const head=kind==='hall-setup'?['Activity','Hall','Tables','Layout / seating','Stage / bar','Equipment / setup']:['Hall','Guests','Package'];
  const group=(name,rows)=>'<section class="event-setup"><h2>'+esc(name)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
- let body=kind==='hall-setup'?groupedSetupPrint(sessions,d,event):drinksSessionList(sessions,d.approvedDrinksPackages);
- return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>'+EVENT_PRINT_STYLE+'</style><body><header class="event-heading"><p class="brand">RAGASAAN</p><h1>'+title+'</h1><p>'+esc([event.no||event.id,event.date,event.venue].filter(Boolean).join(' · '))+' · Revision '+sheet.revision+'</p><p class="event-approval'+(final?' is-final':'')+'">'+(final?'FINAL — approved Event Sheet':'DRAFT — not approved for service')+'</p></header><div class="'+(kind==='drinks-package'&&sessions.length>2?'two-col':'')+'">'+body+'</div><p>'+(kind==='drinks-package'?'Package selections only. Use the linked Drinks PO for quantities and procurement.':'Use the separate Venue Mis-en-place Sheet for venue equipment quantities.')+'</p><button id="print-event-sheet">Print / Save PDF</button></body></html>';
+ let body=kind==='hall-setup'?groupedSetupPrint(sessions,d,event):barServicePrint(sessions,hallSetupGroups(sessions,d.hallSetup,d.eventInfo?.hall||event.hall||''),d);
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>'+EVENT_PRINT_STYLE+'</style><body><header class="event-heading"><p class="brand">RAGASAAN</p><h1>'+title+'</h1><p>'+esc([event.no||event.id,event.date,event.venue].filter(Boolean).join(' · '))+' · Revision '+sheet.revision+'</p><p class="event-approval'+(final?' is-final':'')+'">'+(final?'FINAL — approved Event Sheet':'DRAFT — not approved for service')+'</p></header><div class="'+''+'">'+body+'</div><p>'+(kind==='drinks-package'?'Package selections only. Use the linked Drinks PO for quantities and procurement.':'Use the separate Venue Mis-en-place Sheet for venue equipment quantities.')+'</p><button id="print-event-sheet">Print / Save PDF</button></body></html>';
 }
 export function openEventSheetPrint(kind,event,sheet,popup){
  const markup=['hall-setup','drinks-package'].includes(kind)?eventSectionPrintDocument(kind,event,sheet):eventSheetPrintDocument(kind,event,sheet);
